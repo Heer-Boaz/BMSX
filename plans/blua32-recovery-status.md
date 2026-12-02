@@ -334,3 +334,184 @@ publication to master; the handoff records the actual commit and fresh-fetch
 verification. Large logs and build artifacts remain outside Git.
 
 No further feature or architecture work is part of this recovery assignment.
+
+## SNES Mini construction-frame attribution (2026-12-02)
+
+Measured on the physical SNES Mini from `59c7de20d` (the same release core,
+host, BIOS and Pietious as the follow-up above; only the `<bit>` include
+differs). Configuration, timeline and frame count are unchanged. Logs are
+outside Git in `~/.cache/bmsx/host-baseline-recovery/`.
+
+Runs:
+
+- **A (release core):** `--profile-native-compilation`. Maximum frame 154.9 ms,
+  mean 7.13 ms, p99 19 ms, 23 frames over the period, 4 ALSA underruns.
+  The worst frame reproduces at 153-155 ms in all three runs.
+- **B (diagnostic core):** a one-off build with
+  `BMSX_DIAGNOSTIC_CPU_SLICES=ON`, run with both profiles. Same configuration;
+  mean 7.40 ms, maximum 155.1 ms.
+
+### Frame 51: cartridge warmup
+
+| Component | Time |
+| --- | --- |
+| Synchronous native compilation (64 regions) | 107.1 ms |
+| Discovery | 5.1 ms |
+| Execution of 545k guest cycles | about 43 ms |
+
+The compilation is the one-shot `prepareNativeImageCode` cartridge warmup
+(`NATIVE_IMAGE_WARMUP_MAX_PAGES` = 32, `NATIVE_IMAGE_WARMUP_MAX_HINTS` = 256).
+It runs on the CPU thread when the worker is idle. It is the run's only
+foreground compilation: all 107.05 ms of `compilation_ms` fall in this frame.
+
+All later compilation ran on the worker: 698 jobs, 540.6 ms of generation
+time, none cancelled. The page bound limits warmup work, but it is not a
+frame-time bound: on the Mini it produces a single 107 ms block.
+
+### Frames 52-81: CPU-bound construction
+
+- **Guest work:** every frame consumes the full 681k-cycle grant (frame 73 is a
+  double grant). This takes about 20M cycles over roughly 30 frames.
+- **Other costs:** foreground JIT preparation is 0.2-1 ms per frame. GC is 0-3 ms
+  per frame; the whole run has 4 collections, 142.5 ms in total, with a longest
+  step of 4.8 ms. Neither explains the overruns.
+
+A least-squares fit over the 24 full-grant frames separates host cost by tier.
+The input was frame time minus preparation and GC, against interpreter cycles.
+The largest residual is 7.8 ms.
+
+| Tier | Host cost per guest cycle | Full 681k-cycle frame |
+| --- | --- | --- |
+| Native | 22.0 ns | about 15 ms, including about 1.3 ms of scanout and upload |
+| Interpreter | 87.6 ns (22.0 + 65.6) | about 60 ms |
+
+The interpreter share decides the frame:
+
+- Frames 58-64 are mostly native and take 15-20 ms.
+- Frames with 230-430k interpreter cycles take 30-44 ms.
+- From frame 65 the share rises again as construction reaches uncompiled code.
+
+Even fully native code leaves only about 5 ms of the 20.1 ms period. A
+grant-saturating phase overruns whenever a substantial part runs in the
+interpreter. Code that executes fewer than `NATIVE_BLOCK_COMPILATION_THRESHOLD`
+(64) times stays there.
+
+### x86 attribution of the interpreter cost
+
+This is an indicative x86 profile, not a Mini profile. Build: Release with
+`-g`, native blocks on, worker on, software backend. It covers Pietious up to
+frame 82 with the same timeline.
+
+Callgrind collected only inside `CPU::runUntilDepth` and only on the CPU
+thread (`--separate-threads`), giving 787M Ir. Valgrind serialises threads, so
+the worker lags and the interpreter share exceeds the Mini's.
+
+| Category | Share of CPU-thread Ir |
+| --- | --- |
+| Interpreter loop, register reads and writes | 40.5% |
+| JIT work on the CPU thread | 16.8% |
+| Calls, frames and returns | 12.3% |
+| Table operations | 11.9% |
+| Allocation, GC and strings | 8.6% |
+| Instruction decode and function directory | 4.8% |
+| Native code and native exits | 2.0% |
+
+Of the JIT work, about 10 percentage points are the warmup. The rest is mainly
+the `prepareNativeBlock` demand path.
+
+A `perf` sample of 25 native runs places 2,597 samples in
+`runLoop<true, false>`. Mapped by source line:
+
+| Part of `runLoop` | Share of samples |
+| --- | --- |
+| Opcode handlers | 41% |
+| Fetch bookkeeping: PC from frame control, decoded-page binding, refresh state, width, current/last PC | 32% |
+| Frame transitions, including the native-entry check | 11% |
+| Hotness counter and tier selection | 8% |
+| Grant admission | 5% |
+| Indirect dispatch jump | 1% |
+
+`prepareNativeBlock` ran 492,840 times in this window. That is roughly 110 Ir
+each, plus `publishNativeCompilation` and `serviceNativeDemand`.
+
+The cause is the hotness counter. It saturates at the threshold, so a block
+whose compilation is pending re-requests it on every entry while the worker is
+busy. `NativeDemandQueue` deduplicates the request, but the call, the
+publication check and the demand service repeat. Valgrind exaggerates this; the
+size of the effect on the Mini is unmeasured.
+
+Profiles and scripts are outside Git in
+`~/.cache/bmsx/host-baseline-recovery/x86-construction-profile/`. Callgrind
+recorded no source-line information for this GCC 15 build (all lines 0, also
+with `-gdwarf-4`). Line attribution therefore comes from `perf` with
+`addr2line`.
+
+### Candidate owners: outcome (2026-12-02)
+
+All Mini runs below use the same configuration as above. Diagnostic-core runs
+are compared only with diagnostic-core runs.
+
+**1. Cartridge warmup: removed.**
+
+Disabling the warmup (two runs per variant) gave:
+
+| Measure | Change |
+| --- | --- |
+| Frame 51 | 155 ms to 40-41 ms |
+| Frames 52-81 | Unchanged within noise |
+| Frames over the period | Unchanged (22-24) |
+| Interpreter cycles | 8.41M to 8.50-8.56M (+1-2%) |
+| Mean frame | Run-to-run noise (+/-0.2 ms) |
+
+The worker compiles the same code a few frames later, so the one-shot warmup
+cost 114 ms for no measurable benefit. The TS compiled tier has no warmup.
+
+What was removed:
+
+- `NativeImageWarmup` and its EXEC scheduling;
+- the grant-boundary warmup in `runUntilDepthNormal`;
+- the cartridge branches of image preparation.
+
+What remains: `prepareSystemNativeCode`, the explicit host request at content
+load outside frame timing, still prepares the system image with the warmup page
+admission.
+
+Test changes:
+
+- `cpu_cart_precompile_test` is deleted. Its record-constructor,
+  image-constant and numeric-feedback cases moved to
+  `cpu_native_image_code_test` on prepared system code against an instrumented
+  reference. Its warmup-policy cases have no remaining owner.
+- `cpu_cross_image_resume_test` (`oneStableGate`) now publishes the cartridge
+  caller and continuation by repeated real calls instead of relying on the
+  warmup.
+
+Release-core result over two runs:
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Maximum frame | 154.9 ms | 50.2-51.3 ms (frame 73, unchanged) |
+| Frames 51-90 | 908 ms | 793-794 ms |
+| Frames over the period | 23 | 22-23 |
+| ALSA underruns | 4 | 2 |
+
+**2. Interpreter fetch path: no change.**
+
+A decoded instruction is 16 bytes, and same-page dispatch already skips the
+fetch path. The sampled fetch cost is mostly the load of the decoded record.
+The remaining per-instruction bookkeeping is small: the PC, last-PC and budget
+stores, the register-window check, and the hotness test on warm instructions.
+No single avoidable cost justified a change without a Mini A/B measurement.
+
+**3. Repeated `prepareNativeBlock` requests: rejected after measurement.**
+
+A requested visit state stopped entries from re-requesting an outstanding
+compilation. On the Mini this nearly doubled interpreter cycles (8.56M to
+15.2-15.7M) and slowed frames 59-63 from about 20 ms to 33 ms. Native
+preparations fell from 700 to 653.
+
+The cause: those repeated calls are the worker pump. They run
+`publishNativeCompilation` and `serviceNativeDemand` at hot entries, so a ready
+result is published and the next demand submitted promptly. Valgrind
+exaggerated the cost because it serialises the worker. The change was reverted.
+The TS tier compiles synchronously and has no outstanding request to suppress.

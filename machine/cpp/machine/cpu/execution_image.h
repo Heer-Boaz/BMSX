@@ -109,13 +109,6 @@ private:
 	std::array<u8, DECODED_PAGE_WORDS> m_indices{};
 	std::vector<std::unique_ptr<NativeBlock>> m_blocks;
 };
-
-// Resident source hints and one-shot cartridge scheduling, never guest or
-// saved state. Explicit system preparation does not consume the schedule.
-struct NativeImageWarmup {
-	std::optional<u32> entryPc;
-	bool consumed = false;
-};
 #endif
 
 struct DecodedInstructionPage {
@@ -200,7 +193,6 @@ struct Blua32ExecutionImage {
 	u32 globalMapBytes() const { return 4u * (globalNameCount + systemNameCount); }
 	bool admitsFunctionPc(u32 record, u32 pc) const;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	NativeImageWarmup nativeWarmup;
 	// Dispatch storage outlives the decoded descriptors which borrow its cells.
 	std::unique_ptr<NativeCodeLookup> nativeCodeLookup;
 #endif

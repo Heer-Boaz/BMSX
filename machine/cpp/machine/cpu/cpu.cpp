@@ -893,12 +893,6 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	m_concat = {};
 	u32 closure = staticClosureForRecord(decodePrototype(m_functionRecordLatch));
 	pushFrame(closure, {}, {});
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// A later native grant may warm this entry. EXEC only commits the machine
-	// activation and never waits for or runs the compiler itself.
-	auto& warmup = m_activeExecutionImage->nativeWarmup;
-	if (m_activeExecutionDomainId >= 0 && !warmup.consumed) warmup.entryPc = m_functionRecordLatch.codeAddress;
-#endif
 }
 
 void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
@@ -2457,24 +2451,6 @@ RunResult CPU::runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBud
 #endif
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	cpu.publishNativeCompilation();
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (auto* image = cpu.m_activeExecutionImage; image && image->nativeWarmup.entryPc
-		&& cpu.admitGrant(*cpu.m_activeThread, targetDepth, instructionBudget) == GrantAdmission::Admitted
-		&& cpu.m_activeThread->currentFrame->executionImage == image
-		&& !cpu.tableRebuild.record && !cpu.m_concat.active() && !cpu.m_stringComparison.remaining && cpu.m_pendingMemory.kind == PendingMemoryKind::None
-		&& cpu.peekPendingInterrupt() == AcceptedInterruptKind::None) {
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-		// Preserve the request until no worker snapshot can overlap it.
-		if (!cpu.m_nativeCompilerWorker || cpu.m_nativeCompilerWorker->idle())
-#endif
-		{
-			auto& warmup = image->nativeWarmup;
-			cpu.prepareNativeImageCode(*image, warmup.entryPc);
-			warmup.entryPc.reset();
-			warmup.consumed = true;
-		}
-	}
 #endif
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	cpu.serviceNativeDemand();

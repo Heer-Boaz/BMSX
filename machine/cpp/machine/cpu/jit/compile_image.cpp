@@ -122,17 +122,13 @@ void CPU::prepareSystemNativeCode() {
 		publishNativeCompilation();
 	}
 #endif
-	const auto* startup = m_systemImage->romFunctions.find(m_executionAddressSpace.resolveSystemDomain().startupFunctionAddress);
-	prepareNativeImageCode(*m_systemImage, startup ? std::optional{startup->entry.codeAddress} : std::nullopt);
-}
-
-void CPU::prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32> entryPc) {
+	auto& image = *m_systemImage;
 	const auto& functions = image.romFunctions;
 	if (m_nativeCode.full() || functions.versions.empty()) return;
+	const auto* startup = functions.find(m_executionAddressSpace.resolveSystemDomain().startupFunctionAddress);
+	const auto entryPc = startup ? std::optional{startup->entry.codeAddress} : std::nullopt;
 	const auto versions = std::span(functions.versions).first(std::min<size_t>(functions.versions.size(), NATIVE_IMAGE_WARMUP_MAX_HINTS));
-	const bool system = image.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID;
-	const u32 slot = system ? 0u : static_cast<u32>(image.executionDomainId);
-	const auto busSignals = executionBusSignalsForDomain(image.executionDomainId);
+	const auto busSignals = executionBusSignalsForDomain(SYSTEM_EXECUTION_DOMAIN_ID);
 
 	// Limit candidate pages before allocating either the worklist node or its
 	// decoded page. Source outside the initial batch retains the hot compiler.
@@ -153,8 +149,7 @@ void CPU::prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32>
 	const auto enqueue = [&](u32 pc) -> NativeCompilationSource* {
 		if ((pc & (INSTRUCTION_BYTES - 1u)) != 0u
 			|| (!functions.mappedCode && !functions.instructionHead(pc))) return nullptr;
-		if (system ? m_memory.mappedRegion(pc) != MemoryRegionKind::SystemRom
-			: pc < CART_ROM_BASE || pc >= CART_RAM_BASE) return nullptr;
+		if (m_memory.mappedRegion(pc) != MemoryRegionKind::SystemRom) return nullptr;
 		const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
 		MappedPageBinding binding;
 		m_memory.bindMappedPage(pagePc, busSignals | MAPPED_BUS_INSTRUCTION_FETCH, binding);
@@ -164,7 +159,7 @@ void CPU::prepareNativeImageCode(Blua32ExecutionImage& image, std::optional<u32>
 		const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		if (decoded.nativeBlocks && decoded.nativeBlocks->entry(word)) return nullptr;
 		const auto [entry, added] = pages.try_emplace(binding.key,
-			decoded, pagePc, busSignals, slot, !functions.mappedCode);
+			decoded, pagePc, busSignals, 0u, !functions.mappedCode);
 		auto& source = entry->second;
 		if (added) publicationOrder[publicationCount++] = &source;
 		source.enqueue(pc, true, nullptr, true);

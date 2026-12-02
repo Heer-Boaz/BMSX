@@ -18,8 +18,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 using namespace bmsx;
@@ -217,8 +219,36 @@ struct Machine {
 		}
 		throw std::runtime_error("ordinary EXEC and CLOSURE reach the real cartridge activation");
 	}
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	bool publishedAt(u32 pc) const {
+		const auto& image = *cpu.rootThread()->firstFrame->executionImage;
+		const auto* page = image.nativeCodeLookup ? image.nativeCodeLookup->find(pc, slot) : nullptr;
+		return page && page->nativeBlocks && page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	}
+	// Cartridge code compiles only by heat. Repeat the real call and its
+	// continuation until both entries are published, then reenter the caller
+	// with the guest-visible markers cleared.
+	void stopBeforeWarmCall() {
+		stopBeforeCall();
+		const u32 function = images.cards[slot].functionAddresses[0];
+		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+		for (int round = 0; round <= NATIVE_BLOCK_COMPILATION_THRESHOLD || !publishedAt(cartPc(2)) || !publishedAt(cartPc(5)); ++round) {
+			require(std::chrono::steady_clock::now() < deadline, "repeated cartridge calls publish the caller and its continuation");
+			require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "each warm round reaches the cartridge HALT");
+			memory.writeMappedU32LE(IO_CART_SELECT, slot);
+			cpu.clearHaltUntilIrq();
+			cpu.writeFrameExecution(0, static_cast<ExecutionDomainId>(slot), function, cartPc(2));
+			std::this_thread::yield();
+		}
+		for (const char* name : {"systemMarker", "cartMarker", "cartSystemMarker"})
+			cpu.setGlobalByKey(cpu.stringPool().intern(name), valueNil());
+	}
+#endif
 	void stopBeforeReturn() {
 		stopBeforeCall();
+		advanceToReturn();
+	}
+	void advanceToReturn() {
 		for (int step = 0; step != 16; ++step) {
 			cpu.runUntilDepth(0, 1);
 			if (cpu.getFrameDepth() == 2 && cpu.activeThread()->currentFrame->readControl(bmsx::FrameField::Pc) == returnPc()) return;
@@ -318,7 +348,8 @@ void irqInSystemCallee(const Images& images, u32 slot) {
 void oneStableGate(const Images& images, u32 slot, bool returning, bool cold, bool exhausted, int targetDepth = 0) {
 	Machine m(images, slot, false);
 	auto* systemImage = m.cpu.rootThread()->firstFrame->executionImage;
-	if (returning) m.stopBeforeReturn(); else m.stopBeforeCall();
+	m.stopBeforeWarmCall();
+	if (returning) m.advanceToReturn();
 	auto* frame = m.cpu.activeThread()->currentFrame;
 	auto* sourceImage = frame->executionImage;
 	const u32 sourceSlot = m.memory.cartridgeController().selectedSlot(m.cpu.readExecutionBusSignals());
