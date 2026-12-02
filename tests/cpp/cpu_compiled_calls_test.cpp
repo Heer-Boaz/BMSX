@@ -468,14 +468,6 @@ void nativeCallRouting(int params, int args, bool vararg, bool open, bool coldTa
 	const auto before = fallbackCalls;
 #endif
 	require(machine.cpu.runUntilDepth(0, grant) == RunResult::Yielded, "CALL placements and its first callee instruction retain grant accounting");
-	if (grant <= BASE_CYCLES[static_cast<u8>(OpCode::MOV)]) {
-		require(machine.cpu.instructionBudgetRemaining == grant - BASE_CYCLES[static_cast<u8>(OpCode::MOV)]
-			&& thread->currentFrame == caller && caller->readControl(bmsx::FrameField::Pc) == machine.rom.textAddress + 3 * INSTRUCTION_BYTES
-			&& caller->registers.get(base) == caller->registers.get(6)
-			&& machine.cpu.getGlobalByKey(marker) == valueBool(false),
-			"a grant exhausted by MOV stops before CALL and frame placement");
-		return;
-	}
 	if (grant <= callPrefix + placed) {
 		require(machine.cpu.instructionBudgetRemaining == grant - callPrefix - placed
 			&& machine.cpu.getGlobalByKey(marker) == valueBool(false)
@@ -558,28 +550,30 @@ void wideNativeClosureCallResumesAfterItsBody() {
 		registers.set(1, valueInteger(0));
 	}
 
-	const int enterGrant = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)];
+	const int enterGrant = BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
 	require(test::runCpuParity(native.cpu, scalar.cpu, enterGrant) == RunResult::Yielded,
-		"the short grant pays for the complete WIDE call and one callee instruction");
+		"the first grant completes the WIDE call and publishes its callee entry");
 	requireParity(native, scalar);
-	require(native.cpu.getFrameDepth() == 2 && native.cpu.readFramePc(1) == calleePc + INSTRUCTION_BYTES
-		&& native.cpu.readFrameRegister(1, 0) == valueInteger(27), "the closure is suspended immediately before RET");
+	require(native.cpu.getFrameDepth() == 2 && native.cpu.readFramePc(1) == calleePc,
+		"an exhausted CALL publishes the callee before its first instruction");
 	require(native.cpu.readFrameCallSitePc(1) == bodyPc && native.cpu.readFramePc(0) == continuationPc,
 		"the callee records the physical CALL body and its caller the following instruction");
 	require(caller.nativeContinuationCells[0] == fallthrough && caller.nativeContinuationPc == continuationPc,
 		"the direct native CALL gate, not the scalar helper, binds the caller's live continuation");
 
-	require(test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1) == RunResult::Yielded,
-		"RET and one result placement exhaust the next grant");
+	const int returnGrant = BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+	require(test::runCpuParity(native.cpu, scalar.cpu, returnGrant) == RunResult::Yielded,
+		"the callee's complete KSMI/RET group and one result placement exhaust the next grant");
 	requireParity(native, scalar);
 	require(native.cpu.getFrameDepth() == 1 && native.cpu.readFramePc(0) == continuationPc
 		&& native.cpu.readFrameRegister(0, callBase) == valueInteger(27)
 		&& native.cpu.readFrameRegister(0, 1) == valueInteger(0), "the return commits without executing the fallthrough");
-	require(test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::K1)]) == RunResult::Yielded,
-		"the next grant runs exactly the caller continuation");
+	const int finishGrant = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+	require(test::runCpuParity(native.cpu, scalar.cpu, finishGrant) == RunResult::Halted,
+		"the next grant completes the caller continuation");
 	requireParity(native, scalar);
-	require(native.cpu.lastPc == continuationPc && native.cpu.readFramePc(0) == continuationPc + INSTRUCTION_BYTES
-		&& native.cpu.readFrameRegister(0, 1) == valueInteger(1), "resume executes the instruction after the WIDE body");
+	require(native.cpu.lastPc == continuationPc + INSTRUCTION_BYTES && native.cpu.readFramePc(0) == continuationPc + 2 * INSTRUCTION_BYTES
+		&& native.cpu.readFrameRegister(0, 1) == valueInteger(1), "resume executes the continuation after the WIDE body and its HALT");
 }
 
 void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 formals) {
@@ -677,20 +671,23 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 			"the known prototype only takes semantic CALL when the grant cannot enter its body");
 #endif
 		requireParity(generated, scalar);
-		const auto& callee = *generated.cpu.activeThread()->currentFrame;
-		require(callee.registers.get(1) == (padded ? valueNil() : valueInteger(91)),
-			"fixed arity preserves the supplied argument or nil-pads the missing one");
-		if (formals == 3) require(callee.registers.get(2) == valueNil(), "padding clears every missing tagged slot");
-		if (grant == throughGetup) {
-			require(generated.cpu.readFrameRegister(1, 0) == valueInteger(27),
-				"the materialized callee has the actual closure's capture before RET");
-			const int retCycles = BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
-			require(test::runCpuParity(generated.cpu, scalar.cpu, retCycles) == RunResult::Yielded
-				&& generated.cpu.getFrameDepth() == 1 && generated.cpu.readFramePc(0) == pc + INSTRUCTION_BYTES
-				&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
-				"an exact grant returns to the caller without executing its continuation");
-			requireParity(generated, scalar);
+		const int calleeCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETUP)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+		if (grant <= callCycles) {
+			const auto& callee = *generated.cpu.activeThread()->currentFrame;
+			require(generated.cpu.getFrameDepth() == 2 && callee.registers.get(1) == (padded ? valueNil() : valueInteger(91)),
+				"fixed arity preserves the supplied argument or nil-pads the missing one");
+			if (formals == 3) require(callee.registers.get(2) == valueNil(), "padding clears every missing tagged slot");
+			require(test::runCpuParity(generated.cpu, scalar.cpu, calleeCycles) == RunResult::Yielded
+				&& generated.cpu.instructionBudgetRemaining == 0,
+				"the complete capture-read and return group pays every base and result-placement charge once");
+		} else {
+			require(generated.cpu.instructionBudgetRemaining == grant - callCycles - calleeCycles,
+				"positive callee admission completes its return and retains the full negative debt");
 		}
+		require(generated.cpu.getFrameDepth() == 1 && generated.cpu.readFramePc(0) == pc + INSTRUCTION_BYTES
+			&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
+			"the actual closure's capture returns without executing the caller continuation");
+		requireParity(generated, scalar);
 		require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 			&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
 			"a different closure with the same prototype keeps its own captured value");
@@ -1012,8 +1009,11 @@ void nativeReturnPublishesCallerTopAtMappedObserver() {
 		});
 		cpu.rootThread()->currentFrame->registers.set(1, valueInteger(address));
 		cpu.prepareSystemNativeCode();
-		for (int step = 0; step != 4; ++step)
-			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "a short grant executes one caller instruction");
+		const int callerCharge = BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::K1)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
+		require(cpu.runUntilDepth(0, callerCharge) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0,
+			"the caller grant publishes the completed CALL without entering its callee");
 		require(cpu.getFrameDepth() == 2 && cpu.getFrameRegisterCount(0) == 8
 			&& cpu.readFramePc(1) == machine.rom.textAddress + MAPPED_PAGE_BYTE_SIZE, "the real call suspends a wider logical caller range");
 

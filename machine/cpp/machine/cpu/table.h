@@ -67,7 +67,7 @@ public:
 	// and its complete field set; nil values do not occupy hash nodes.
 	static TableConstructorLayout planStringRecord(std::span<const StringId> keys) noexcept;
 	void fillStringRecord(const TableConstructorLayout& layout, std::span<const StringId> keys,
-		std::span<const Value> values, bool allPresent) noexcept;
+		std::span<const Value> values) noexcept;
 
 	Value get(const Value& key) const;
 	void set(const Value& key, const Value& value, CPU* cpu = nullptr);

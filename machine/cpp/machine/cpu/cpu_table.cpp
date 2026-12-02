@@ -203,6 +203,9 @@ void CPU::advanceTableStore(CallFrame& frame) {
 
 bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) {
 	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+	i32 integerKey;
+	if (valueToInteger(key, integerKey)
+		&& TableRecord(m_heap, valuePayload(base)).tryAssignIntegerArrayKey(integerKey, value)) return false;
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveAssignment(key, result);
 	if (finishTableAssignment(frame, key, value, result)) return true;

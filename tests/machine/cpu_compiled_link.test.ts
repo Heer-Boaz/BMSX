@@ -39,16 +39,16 @@ test('helper continuations are predeclared entries and read their own current Va
 		const registers = new ValueSlots(9), block = entries[start];
 		registers.setEncoded(0, ValueTag.False, 37); registers.setInteger(1, DYNAMIC_RAM_BASE); registers.set(8, start === 1 ? valueInteger(31) : valueTable(table));
 		memory.writeMappedWord(DYNAMIC_RAM_BASE, 17);
-		const run = { remainingCycles: 1, registerTop: 0, memoryAddress: 0 };
-		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
-		assert.ok(exit === entries[2].terminal, 'one generated invocation executes the complete suffix');
 		const suffixes = [
 			BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.LOAD_MEM] + BASE_CYCLES[OpCode.MOV]
 				+ BASE_CYCLES[OpCode.STORE_MEM] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 			BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.STORE_MEM] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 			BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 		];
-		assert.deepEqual(run, { remainingCycles: 1 - suffixes[start], registerTop: start === 0 ? 9 : 6, memoryAddress: 0 });
+		const run = { remainingCycles: suffixes[start], registerTop: 0, memoryAddress: 0 };
+		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
+		assert.ok(exit === entries[2].terminal, 'one generated invocation with sufficient credit executes the complete suffix');
+		assert.deepEqual(run, { remainingCycles: 0, registerTop: start === 0 ? 9 : 6, memoryAddress: 0 });
 		if (start === 0) {
 			assert.equal(registers.getInteger(0), 17); assert.equal(registers.getInteger(4), 1);
 			assert.equal(registers.getInteger(5), 17); assert.equal(registers.getInteger(8), 1);

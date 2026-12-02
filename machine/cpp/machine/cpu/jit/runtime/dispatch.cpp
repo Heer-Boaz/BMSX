@@ -447,13 +447,10 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				if (record->requiredSlots <= static_cast<u32>(frame->stackCapacity())
 					&& record->bindKeys(frame->executionImage->constPool)) {
 					std::array<Value, TABLE_RECORD_FIELDS_MAX> values;
-					bool allPresent = true;
-					for (int field = 0; field < fields; ++field) {
+					for (int field = 0; field < fields; ++field)
 						values[field] = readRK(*frame->executionImage, frame->registers, record->operands[field]);
-						allPresent &= !isNil(values[field]);
-					}
 					TableRecord(cpu.m_heap, address).fillStringRecord(record->layout, std::span(record->keys).first(fields),
-						std::span(values).first(fields), allPresent);
+						std::span(values).first(fields));
 					cpu.instructionBudgetRemaining -= fields * fieldCycles;
 					cpu.m_currentInstructionPc = record->lastInstructionPc;
 					cpu.lastPc = record->lastWordPc;

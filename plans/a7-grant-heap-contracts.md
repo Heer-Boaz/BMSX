@@ -89,10 +89,18 @@ to two, with one owner for each build directory.
   resolver charged a field miss. Both scalar owners now use the existing
   integer conversion for that same array key. The focused table/constructor
   JS selection passes 25 tests under the 8 GiB gate.
-- The first owning C++ selection builds. Full owning validation and the
-  remaining old tiny-grant expectations are still in progress. The original
-  two-route constructor is checkpointed before applying the user's subsequent
-  explicit decision to discard physical iteration order; the one-recipe
-  constructor above is the target of the next checkpoint.
+- The one-recipe constructor is implemented. Its C++ storage and native-image
+  owning targets pass, covering all nil masks, later growth, own restore, GC
+  retention and exact Float array-key tariffs. The same array-hit rule also
+  applies in the shared read/write helpers; no separate JIT conversion path
+  or runtime ledger is added.
+- Native IR/block/link/compare, nominal tariffs and source-rewrite owning tests
+  pass, including the 64-instruction boundary followed by a fused narrow/WIDE
+  jump. CALL fixture updates and wider integration validation are in progress.
+- The first wider JS selection ran 812 tests: 781 passed, 17 failed and 14
+  were skipped by their existing conditions. The remaining failures are being
+  investigated at their owning boundaries; this is not a green-suite claim.
+- Cartlib/FSM and cart order-dependency follow-ups are being reviewed
+  separately. Unordered callbacks do not by themselves justify an order list.
 
 This checkpoint is not a completed implementation or validation report.

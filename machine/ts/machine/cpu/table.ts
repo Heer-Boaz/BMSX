@@ -392,7 +392,7 @@ export class TableRecords {
 		const key = canonicalTableKey(rawKey), arrayIndex = this.getArrayIndex(key);
 		result.value = validKey ? this.getCanonical(record, key, arrayIndex) : valueNil();
 		result.slot = -1;
-		if (!isNil(result.value)) {
+		if (!isNil(result.value) || (arrayIndex >= 0 && arrayIndex < this.arrayCapacity(record) && this.metatableAddress(record) === 0)) {
 			result.extraVisits = 0; result.status = TableLookupStatus.Resolved; return 0;
 		}
 		return this.resolveIndexMiss(record, indexKey, key, validKey, arrayIndex, result, visitLimit);

@@ -884,7 +884,9 @@ void rewriteAndObserveAfterShortGrant() {
 		require(test::runCpuParity(native.cpu, scalar.cpu, 1) == RunResult::Yielded,
 			"the first bounded grant publishes a settled frontier");
 		for (auto* machine : {&native, &scalar}) {
-			auto* frame = machine->cpu.activeThread()->frameAtDepth(0);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			const auto* page = machine->cpu.activeThread()->frameAtDepth(0)->decodedPage;
+#endif
 			if (restore) machine->cpu.restoreRuntimeState(machine->cpu.captureRuntimeState());
 			// An explicit restart is a published CPU mutation. Rewriting and
 			// adding an observer must see this state regardless of where a
@@ -896,8 +898,7 @@ void rewriteAndObserveAfterShortGrant() {
 			machine->memory.writeBytes(DYNAMIC_RAM_BASE + INSTRUCTION_BYTES, replacement.data(), replacement.size());
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			if (machine == &native && !restore) {
-				const auto* page = frame->decodedPage;
-				require(!page->nativeBlocks || !page->nativeBlocks->entry((DYNAMIC_RAM_BASE & MAPPED_PAGE_BYTE_MASK) >> 2),
+				require(page && (!page->nativeBlocks || !page->nativeBlocks->entry((DYNAMIC_RAM_BASE & MAPPED_PAGE_BYTE_MASK) >> 2)),
 					"rewriting a dependent word retires the published native predecessor");
 			}
 #endif

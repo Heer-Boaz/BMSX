@@ -35,6 +35,12 @@ std::vector<Value> iteratedKeys(const TableRecord& table) {
 	return keys;
 }
 
+std::vector<Value> mappedKeys(const TableRecord& table) {
+	auto keys = iteratedKeys(table);
+	std::ranges::sort(keys);
+	return keys;
+}
+
 // Prepared system code is the explicit synchronous publication owner. The
 // scalar reference runs the same image on the instrumented interpreter.
 struct Machine {
@@ -363,7 +369,7 @@ void recordConstructorPublishesBoundedGroups() {
 			return asTable(machine.cpu.activeThread()->frameAtDepth(0)->registers.get(0), machine.cpu.gcHeap());
 		};
 		auto a = table(prepared), b = table(scalar);
-		require(iteratedKeys(a) == iteratedKeys(b), "the execution tier does not change visible constructor iteration");
+		require(mappedKeys(a) == mappedKeys(b), "both execution tiers enumerate exactly the constructed fields");
 		for (auto* machine : {&prepared, &scalar}) {
 			int source = 1;
 			for (const auto* key : {"castle", "room", "player", "room_number", "item_id"}) {
@@ -529,7 +535,7 @@ void recordConstructorUsesItsImageKeys() {
 		const auto a = table(prepared), b = table(scalar);
 		require(a.getStringKey(prepared.cpu.stringPool().intern(key)) == valueInteger(duplicate ? 2 : 1),
 			"the image's keys drive the recipe and duplicate keys retain ordered writes");
-		require(iteratedKeys(a) == iteratedKeys(b), "the image's key set preserves visible iteration on both routes");
+		require(mappedKeys(a) == mappedKeys(b), "the image's key set is complete on both execution routes");
 		for (const auto* field : {key, "room", "player", "room_number", "item_id"})
 			require(a.getStringKey(prepared.cpu.stringPool().intern(field)) == b.getStringKey(scalar.cpu.stringPool().intern(field)),
 				"every mapping agrees after duplicate-key resolution");

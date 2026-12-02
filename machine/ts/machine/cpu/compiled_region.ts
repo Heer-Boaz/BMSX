@@ -46,7 +46,7 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	const blocks: ReturnType<typeof emitJavaScriptBlock>[] = [];
 	const writeBacks = new CompiledExitWriteBacks();
 	for (let index = 0; index < plans.length; ++index) {
-		// Helper-success spans inherit all actual definitions and no new admission.
+		// Warm fallthroughs inherit the resident bank; cold entries load it.
 		if (index !== 0 && plans[index - 1].fallthrough) residents[index] = blocks[index - 1].registers.residents;
 		const plan = plans[index];
 		let tableCache = tableCaches.get(plan.page);

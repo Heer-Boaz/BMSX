@@ -116,7 +116,6 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 		}
 		assert.equal(countStores, 1, 'the read-only comparison publishes the dirty resident value only once');
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
-		const linkedWord = expected ? 5 : 7;
 		for (const cpu of [js, ref]) {
 			const current = cpu.rootThread.frameAtDepth(0);
 			current.registers.setInteger(3, 0);
@@ -124,9 +123,10 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		}
 		assert.equal(runCpuParity(js, ref, grant + 2 + BASE_CYCLES[OpCode.MOV] + (expected ? 0 : BASE_CYCLES[OpCode.JMP])), RunResult.Yielded);
-		assert.equal(frame.pc, pc + (linkedWord + 1) * INSTRUCTION_BYTES);
-		assert.equal(js.lastPc, pc + linkedWord * INSTRUCTION_BYTES);
-		assert.equal(js.instructionBudgetRemaining, 0);
+		assert.equal(frame.pc, pc + 8 * INSTRUCTION_BYTES);
+		assert.equal(js.lastPc, pc + (expected ? 6 : 7) * INSTRUCTION_BYTES);
+		assert.equal(js.instructionBudgetRemaining, expected ? -BASE_CYCLES[OpCode.JMP] : 0,
+			'the admitted successor completes through its branch or the next branch-target boundary');
 		assert.equal(frame.registers.getInteger(expected ? 7 : 8), 2, 'the linked successor sees the retained value');
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 	}

@@ -57,7 +57,7 @@ test('aligned String identities distribute home slots and preserve displaced col
 	}
 });
 
-test('known string chains preserve mixed-key collisions, cached updates, tombstones and visible iteration', () => {
+test('known string chains preserve mixed-key collisions, cached updates, tombstones and complete iteration', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const keys: number[] = [];
@@ -73,11 +73,11 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 	const slots = new ValueSlots(2);
 	let prediction = 0;
 	const cached = { slot: -1, value: valueNil() };
-	const storedEntries = (record: number): [Value, Value][] => {
+	const mappings = (record: number): [Value, Value][] => {
 		const entries: [Value, Value][] = [];
 		for (let slot = 0; slot < cpu.gc.tables.storedSlotCount(record); slot += 1)
 			if (cpu.gc.tables.loadStoredEntry(record, slot, slots, 0)) entries.push([slots.get(0), slots.get(1)]);
-		return entries;
+		return entries.sort(([left], [right]) => left - right);
 	};
 	const compare = () => {
 		const bytes = cpu.gc.tables.getTrackedHeapBytes(strings);
@@ -91,9 +91,9 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 			assert.equal(cached.value, expected);
 		}
 		assert.equal(cpu.gc.tables.getTrackedHeapBytes(strings), bytes, 'lookups reserve no guest storage');
-		// Iteration exposes the ordered mappings, not empty backing slots or
-		// allocator metadata. Both execution routes keep that visible order.
-		assert.deepEqual(storedEntries(strings), storedEntries(generic));
+		// next/pairs enumerate mappings; physical order and empty slots are
+		// private to each table's current representation.
+		assert.deepEqual(mappings(strings), mappings(generic));
 	};
 	compare();
 	for (const key of [valueInteger(0), valueBool(false), objectKey]) {

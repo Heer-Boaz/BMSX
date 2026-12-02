@@ -231,13 +231,13 @@ void stringOrderingKeepsResidentValuesAndExactFrontiers() {
 			registers.set(4, valueInteger(1));
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], pc);
 		}
-		const auto linkedWord = expected ? 5u : 7u;
-		const int continuation = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + (expected ? 0 : BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
+		const int continuation = BASE_CYCLES[static_cast<u8>(OpCode::MOV)]
+			+ (expected ? 1 : 2) * BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 		require(test::runCpuParity(native.cpu, scalar.cpu, grant + 2 + continuation) == RunResult::Yielded
-			&& native.cpu.readFramePc(0) == pc + (linkedWord + 1u) * INSTRUCTION_BYTES
-			&& native.cpu.lastPc == pc + linkedWord * INSTRUCTION_BYTES && native.cpu.instructionBudgetRemaining == 0
+			&& native.cpu.readFramePc(0) == pc + (expected ? 8u : 0u) * INSTRUCTION_BYTES
+			&& native.cpu.lastPc == pc + (expected ? 6u : 8u) * INSTRUCTION_BYTES && native.cpu.instructionBudgetRemaining == 0
 			&& native.cpu.readFrameRegister(0, expected ? 7 : 8) == valueInteger(2),
-			"the linked successor sees the retained value with its exact known charge");
+			"the complete linked successor retains the value and charges its MOV and branch");
 		require(native.cpu.captureRuntimeState() == scalar.cpu.captureRuntimeState()
 			&& test::sameLanguageRam(native.cpu, scalar.cpu), "the linked successor publishes the same architectural state");
 	}

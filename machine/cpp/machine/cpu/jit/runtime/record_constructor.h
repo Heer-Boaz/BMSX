@@ -8,8 +8,8 @@
 
 namespace bmsx {
 
-// A compiled fixed-key construction recipe. One full placement and the key
-// homes serve all executions; publication binds the continuation cells.
+// A compiled fixed-key construction recipe. One placement serves every
+// value combination; publication binds the continuation cells.
 struct NativeTableConstructor : NativeRecordPlan {
 	explicit NativeTableConstructor(const NativeRecordPlan& plan) : NativeRecordPlan(plan) {}
 	bool bindKeys(ConstValueSpan constants);

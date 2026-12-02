@@ -147,6 +147,46 @@ void boundedGroupsKeepGuardedNativeResumeEntries() {
 		"a first-row replay charges no consumer work and does not invent a predecessor for a cold entry");
 }
 
+void comparisonAtGroupLimitDefersItsFusedJump() {
+	constexpr size_t count = NATIVE_BLOCK_MAX_INSTRUCTIONS;
+	constexpr u32 firstPc = 0xc000u, destination = 0xd000u;
+	std::array<DecodedInstruction, count> decoded{};
+	std::array<NativeBlockInstruction, count> source{};
+	for (size_t row = 0; row < count; ++row) {
+		auto& instruction = decoded[row];
+		instruction.op = static_cast<u8>(OpCode::ADD);
+		instruction.a = instruction.b = 0; instruction.c = 2;
+		instruction.width = 1;
+		source[row] = {&instruction, firstPc + static_cast<u32>(row) * INSTRUCTION_BYTES};
+	}
+	decoded.back().op = static_cast<u8>(OpCode::EQ);
+	decoded.back().a = decoded.back().b = 1;
+	for (auto& instruction : decoded) instruction.baseCycles = BASE_CYCLES[instruction.op];
+	const int groupCharge = static_cast<int>(count - 1) * BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::EQ)];
+	const u32 jumpPc = firstPc + count * INSTRUCTION_BYTES;
+	for (const u8 width : {u8{1}, u8{2}}) {
+		DecodedInstruction jump{};
+		jump.op = static_cast<u8>(OpCode::JMP); jump.width = width;
+		jump.baseCycles = BASE_CYCLES[jump.op]; jump.setBx(destination);
+		const std::array runs{NativeBlockSource{source, &jump}};
+		const auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory, cpu.stringPool()));
+		require(blocks.size() == 1, "a comparison at the group limit still permits branch fusion");
+		for (const bool equal : {false, true}) for (const int grant : {1, groupCharge, groupCharge + 1, groupCharge + jump.baseCycles}) {
+			ValueSlots registers(3);
+			registers.set(0, valueInteger(0)); registers.set(1, valueInteger(equal ? 1 : 2)); registers.set(2, valueInteger(1));
+			NativeBlockRunState state{.remainingCycles = grant};
+			const auto* exit = blocks[0]->run(registers.view(), state);
+			const bool jumped = equal && grant > groupCharge;
+			const u32 nextPc = jumped ? destination : equal ? jumpPc : jumpPc + width * INSTRUCTION_BYTES;
+			require(registers.get(0) == valueInteger(count - 1) && state.remainingCycles == grant - groupCharge - (jumped ? jump.baseCycles : 0)
+				&& exit->nextPc == nextPc && exit->currentPc == (jumped ? jumpPc : jumpPc - INSTRUCTION_BYTES)
+				&& exit->lastPc == (jumped ? jumpPc + (width - 1) * INSTRUCTION_BYTES : jumpPc - INSTRUCTION_BYTES),
+				"the 64th comparison publishes before its fused narrow/WIDE jump unless a new positive grant remainder admits it");
+		}
+	}
+}
+
 void multipleRegisterDefinitionsSurviveCallAndExit() {
 	NativeBlockRunState nativeRunState;
 	const std::array ops{OpCode::K1, OpCode::KSMI, OpCode::ADD, OpCode::ADD, OpCode::ADD, OpCode::MUL,
@@ -1665,6 +1705,7 @@ int main() {
 		require(cpu.heapAllocator().setFloor(DYNAMIC_RAM_BASE + 0x85000u), "native datapath buffers occupy public static RAM");
 		preparationAdmissionPrecedesIrAllocation();
 		boundedGroupsKeepGuardedNativeResumeEntries();
+		comparisonAtGroupLimitDefersItsFusedJump();
 		multipleRegisterDefinitionsSurviveCallAndExit();
 		sharedExitMapsPublishRawValuesFromEitherRegisterBank();
 		independentEntriesBindTheirOwnValueBanks();

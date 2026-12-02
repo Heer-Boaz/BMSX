@@ -156,7 +156,7 @@ void grantsAndTargetRetirement(bool inRam) {
 		const NativeBlockExitSite* expectedExit;
 		for (;;) {
 			const auto& current = *page.nativeBlocks->entry(base + segment);
-			if (remaining <= BASE_CYCLES[static_cast<u8>(OpCode::ADD)]) { expectedExit = nullptr; break; }
+			if (remaining <= 0) { expectedExit = nullptr; break; }
 			if (segment == 0) {
 				expected[8] = valueInteger(asInteger(expected[8]) + 1); top = std::max(top, 9);
 			} else if (segment == 2) {

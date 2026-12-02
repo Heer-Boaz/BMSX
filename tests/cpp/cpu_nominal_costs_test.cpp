@@ -68,11 +68,17 @@ void expensiveInstructionDebtAndSkip() {
 			auto& f = *m->cpu.activeThread()->currentFrame;
 			f.registers.set(0, valueInteger(17)); f.registers.set(1, valueInteger(2)); f.registers.set(2, valueInteger(3));
 		}
-		require(test::runCpuParity(generated.cpu, scalar.cpu, 1) == RunResult::Yielded
-			&& generated.cpu.instructionBudgetRemaining == 1 - price
-			&& generated.cpu.readFramePc(0) == generated.rom.textAddress + (wide ? 8u : 4u)
+		const int haltCharge =
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+#else
+			0;
+#endif
+		require(test::runCpuParity(generated.cpu, scalar.cpu, 1) == (haltCharge ? RunResult::Halted : RunResult::Yielded)
+			&& generated.cpu.instructionBudgetRemaining == 1 - price - haltCharge
+			&& generated.cpu.readFramePc(0) == generated.rom.textAddress + (wide ? 8u : 4u) + (haltCharge ? INSTRUCTION_BYTES : 0)
 			&& generated.cpu.readFrameRegister(0, 0) == (op == OpCode::POW ? valueFloat(8) : op == OpCode::DIV ? valueFloat(2.0f / 3.0f) : valueInteger(op == OpCode::MOD ? 2 : 0)),
-			"one positive grant executes one complete narrow/WIDE arithmetic instruction and retains literal negative debt");
+			"one positive grant completes the admitted arithmetic group and retains its full literal debt");
 		const auto pc = generated.cpu.readFramePc(0);
 		test::runCpuParity(generated.cpu, scalar.cpu, 0);
 		require(generated.cpu.readFramePc(0) == pc, "zero grant cannot execute the successor of an expensive instruction");
@@ -149,10 +155,9 @@ void creationAndCallWorkOnce() {
 	Machine call(image, false), callScalar(image, true);
 	test::runCpuParity(call.cpu, callScalar.cpu, 1);
 	require(call.cpu.instructionBudgetRemaining == -7, "CLOSURE pays literal8 once, including its record allowance, without another six-word charge");
-	test::runCpuParity(call.cpu, callScalar.cpu, 2);
-	test::runCpuParity(call.cpu, callScalar.cpu, 1);
-	require(call.cpu.instructionBudgetRemaining == -31 && call.cpu.getFrameDepth() == 2,
-		"CALL pays literal32 and no placement charge for its supplied aliased fixed argument");
+	test::runCpuParity(call.cpu, callScalar.cpu, 34);
+	require(call.cpu.instructionBudgetRemaining == 0 && call.cpu.getFrameDepth() == 2,
+		"KSMI plus CALL pays literal2+32 and no placement charge for its supplied aliased fixed argument");
 	test::runCpuParity(call.cpu, callScalar.cpu, 1);
 	require(call.cpu.instructionBudgetRemaining == -16 && call.cpu.getFrameDepth() == 1 && call.cpu.readFrameRegister(0, 0) == valueInteger(7),
 		"RET pays literal16 plus one actual receiving slot, with no duplicate CALL or function-record charge");

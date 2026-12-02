@@ -2,6 +2,118 @@ import { test } from 'node:test';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
+test('FSM autostart requires an explicit initial; concurrent regions do not require a main child', () => {
+	const { cpu } = createCartlibProgramHarness(`
+local fsm<const> = require('cartlib/fsm/fsm')
+local owner<const> = { id='explicit_initial', entries=0, ticks=0, events=0, tags={} }
+function owner:_retain_tag(tag) self.tags[tag] = true end
+function owner:_release_tag(tag) self.tags[tag] = nil end
+local enter<const> = function(self) self.entries = self.entries + 1 end
+local tick<const> = function(self) self.ticks = self.ticks + 1 end
+local definition<const> = fsm.state_definition.new('explicit_initial', {
+	update=tick,
+	states={
+		_implicit={entering_state=enter, update=tick},
+		['#implicit']={entering_state=enter},
+		parallel={is_concurrent=true, initial='awake', states={
+			awake={entering_state=enter, update=tick, tags={'listening'}, on={
+				ping=function(self) self.events = self.events + 1 end,
+			}},
+		}},
+	},
+})
+local machine<const> = fsm.state.new(definition, owner, nil, nil, function() end)
+machine:start()
+assert(definition.initial == nil and machine.current_state == nil and machine.current_id == nil)
+assert(owner.entries == 1, 'a state name or hash traversal selected a main child')
+machine:update()
+assert(owner.ticks == 2, 'missing main child suppressed local or concurrent frame work')
+assert(machine:dispatch_event('ping', nil, nil, owner.id) and owner.events == 1)
+assert(owner.tags.listening and machine:matches_state_tag('listening'))
+local collected<const> = {}
+machine:collect_active_state_tags(collected)
+assert(collected.listening)
+machine:transition_to('/_implicit')
+assert(owner.entries == 2 and machine.current_id == '_implicit')
+assert(#machine:get_history_snapshot() == 0, 'first explicit selection invented history')
+machine:reset()
+assert(machine.current_state == nil and owner.tags.listening)
+`, { optLevel: 3 });
+	runGuestToHalt(cpu, 10_000_000);
+});
+
+test('An explicit descendant path skips default sibling lifecycle, tags and history, including a refused guard', () => {
+	const { cpu } = createCartlibProgramHarness(`
+local fsm<const> = require('cartlib/fsm/fsm')
+local owner<const> = { id='path_entry', allowed=false, parent_entries=0, selected_entries=0, parallel_entries=0, tags={} }
+function owner:_retain_tag(tag) self.tags[tag] = true end
+function owner:_release_tag(tag) self.tags[tag] = nil end
+local unexpected<const> = function() error('explicit path entered or exited its default sibling') end
+local definition<const> = fsm.state_definition.new('path_entry', {
+	initial='idle', states={
+		idle={},
+		branch={initial='default', data={entered=false}, entering_state=function(self, state)
+			self.parent_entries = self.parent_entries + 1
+			state.data.entered = true
+		end, states={
+			default={entering_state=unexpected, exiting_state=unexpected, tags={'wrong'}},
+			selected={initial='leaf', transition_guards={can_enter=function(self) return self.allowed end}, states={
+				leaf={entering_state=function(self) self.selected_entries = self.selected_entries + 1 end, tags={'selected'}},
+			}},
+			parallel={is_concurrent=true, entering_state=function(self) self.parallel_entries = self.parallel_entries + 1 end, tags={'parallel'}},
+		}},
+	},
+})
+local machine<const> = fsm.state.new(definition, owner)
+machine:start()
+machine:transition_to('/branch/selected')
+local branch<const> = machine.states.branch
+assert(machine.current_state == branch and branch.current_state == nil)
+assert(owner.parent_entries == 1 and owner.parallel_entries == 1 and owner.selected_entries == 0)
+assert(branch.data.entered and #branch:get_history_snapshot() == 0)
+assert(not owner.tags.wrong and not owner.tags.selected and owner.tags.parallel)
+owner.allowed = true
+machine:transition_to('/branch/selected')
+assert(branch.current_id == 'selected' and branch.current_state.current_id == 'leaf')
+assert(owner.selected_entries == 1 and owner.parent_entries == 1 and owner.parallel_entries == 1)
+assert(#branch:get_history_snapshot() == 0 and owner.tags.selected and not owner.tags.wrong)
+machine:transition_to('/idle')
+assert(not owner.tags.selected and not owner.tags.parallel)
+machine:transition_to('/branch/selected')
+assert(owner.parent_entries == 2 and owner.parallel_entries == 2 and owner.selected_entries == 2)
+assert(#branch:get_history_snapshot() == 0)
+`, { optLevel: 3 });
+	runGuestToHalt(cpu, 10_000_000);
+});
+
+test('An explicit concurrent descendant starts its selected child once while the main region follows its initial', () => {
+	const { cpu } = createCartlibProgramHarness(`
+local fsm<const> = require('cartlib/fsm/fsm')
+local owner<const> = { id='parallel_path', main_entries=0, parallel_entries=0, selected_entries=0 }
+local definition<const> = fsm.state_definition.new('parallel_path', {
+	initial='idle', states={idle={}, branch={initial='main', states={
+		main={entering_state=function(self) self.main_entries = self.main_entries + 1 end},
+		parallel={is_concurrent=true, initial='default', entering_state=function(self)
+			self.parallel_entries = self.parallel_entries + 1
+		end, states={
+			default={entering_state=function() error('entered parallel default') end},
+			selected={entering_state=function(self) self.selected_entries = self.selected_entries + 1 end},
+		}},
+	}}},
+})
+local machine<const> = fsm.state.new(definition, owner)
+machine:start()
+machine:transition_to('/branch/parallel/selected')
+local branch<const> = machine.current_state
+assert(branch.current_id == 'main' and branch.states.parallel.current_id == 'selected')
+assert(owner.main_entries == 1 and owner.parallel_entries == 1 and owner.selected_entries == 1)
+assert(#branch.states.parallel:get_history_snapshot() == 0)
+machine:transition_to('/branch/parallel/selected')
+assert(owner.main_entries == 1 and owner.parallel_entries == 1 and owner.selected_entries == 1)
+`, { optLevel: 3 });
+	runGuestToHalt(cpu, 10_000_000);
+});
+
 test('FSM entry constructs timeline targets before autoplay, including compound and concurrent entry', () => {
 	const { cpu } = createCartlibProgramHarness(`
 local events<const> = require('cartlib/event_emitter')

@@ -501,8 +501,8 @@ void TableRecord::freeRecord() {
 }
 
 namespace {
-// Ordinary insertion, rebuild and nil-valued fixed-key construction share
-// the chained hash mutation algorithm and its visible iteration order.
+// Ordinary insertion and rebuild share the chained hash mutation algorithm.
+// Fresh fixed-key records can place all homes before their collision nodes.
 template <typename Body, typename TakeFree, typename Move>
 int insertAbsentHashKey(const Body& body, u32 mainSlot, const Value& key, const Value& value,
 	TakeFree takeFree, Move move) noexcept {
@@ -581,75 +581,50 @@ int TableRecord::insertHashWithoutGrowth(const HashBody& body, u32 home, const V
 TableConstructorLayout TableRecord::planStringRecord(std::span<const StringId> keys) noexcept {
 	const u32 count = static_cast<u32>(hashCapacity(static_cast<int>(keys.size())));
 	TableConstructorLayout layout;
-	layout.free = static_cast<i8>(count - 1u);
-	for (u32 field = 0; field < keys.size(); ++field)
-		layout.homes[field] = static_cast<u8>(hashCanonicalTableKey(valueString(keys[field])) & (count - 1u));
-	u32 available = (1u << count) - 1u;
+	std::array<u8, TABLE_RECORD_FIELDS_MAX> homes;
 	for (u32 field = 0; field < keys.size(); ++field) {
-		const u32 home = layout.homes[field];
-		auto& head = layout.nodes[home];
+		homes[field] = static_cast<u8>(hashCanonicalTableKey(valueString(keys[field])) & (count - 1u));
+		layout.homes |= static_cast<u8>(1u << homes[field]);
+	}
+	u32 available = ((1u << count) - 1u) & ~static_cast<u32>(layout.homes);
+	for (u32 field = 0; field < keys.size(); ++field) {
+		auto& head = layout.nodes[homes[field]];
 		if (head.field < 0) {
 			head.field = static_cast<i8>(field);
-			available &= ~(1u << home);
 		} else {
-			const u32 slot = std::bit_width(available) - 1u;
-			available &= ~(1u << slot);
-			layout.free = static_cast<i8>(slot) - 1;
-			const u32 occupiedHome = layout.homes[static_cast<u32>(head.field)];
-			if (occupiedHome == home) {
-				layout.nodes[slot] = {.field = static_cast<i8>(field), .next = head.next};
-				head.next = static_cast<i8>(slot);
-			} else {
-				layout.nodes[slot] = head;
-				u32 previous = occupiedHome;
-				while (layout.nodes[previous].next != static_cast<i8>(home))
-					previous = static_cast<u32>(layout.nodes[previous].next);
-				layout.nodes[previous].next = static_cast<i8>(slot);
-				head = {.field = static_cast<i8>(field), .next = -1};
-			}
+			const u32 slot = std::countr_zero(available);
+			available &= available - 1u;
+			layout.nodes[slot] = {.field = static_cast<i8>(field), .next = head.next};
+			head.next = static_cast<i8>(slot);
 		}
 	}
 	return layout;
 }
 
 void TableRecord::fillStringRecord(const TableConstructorLayout& layout, std::span<const StringId> keys,
-	std::span<const Value> values, bool allPresent) noexcept {
+	std::span<const Value> values) noexcept {
 	const auto body = hashBody(hashSlots());
-	if (allPresent) {
-		for (u32 slot = 0; slot < body.count; ++slot) {
-			const auto& node = layout.nodes[slot];
-			if (node.field < 0) continue;
-			const auto field = static_cast<u32>(node.field);
+	bool present = false;
+	for (u32 homes = layout.homes; homes; homes &= homes - 1u) {
+		const u32 home = std::countr_zero(homes);
+		i32 previous = -1;
+		for (i32 source = static_cast<i32>(home); source >= 0; source = layout.nodes[source].next) {
+			const auto field = static_cast<u32>(layout.nodes[source].field);
+			if (isNil(values[field])) continue;
+			// The first live member owns its hash home. Later members keep
+			// their fixed collision slots; skipped nodes remain truly free.
+			const u32 slot = previous < 0 ? home : static_cast<u32>(source);
+			if (previous >= 0) body.setNext(static_cast<u32>(previous), static_cast<i32>(slot));
 			const StringId key = keys[field];
 			body.slots.set(slot, valueString(key));
 			body.slots.set(slot + body.count, values[field]);
 			if (key == m_heap->newIndexKey) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
-			if (node.next >= 0) body.setNext(slot, node.next);
+			previous = static_cast<i32>(slot);
+			present = true;
 		}
-		if (layout.free != static_cast<i8>(body.count - 1u)) writeHeader(TableHeader::Free, static_cast<u32>(layout.free));
-		m_heap->writeBarrier(m_address, GC_RECORD_LINK);
-		return;
 	}
-	// Unique fixed keys fit the already reserved empty backing. Its at most
-	// eight free nodes fit in one local word; no mask-dependent plan, guest
-	// census, temporary Value table or per-field collector barrier is needed.
-	u32 available = (1u << body.count) - 1u;
-	i32 freeCursor = static_cast<i32>(body.count) - 1;
-	bool present = false;
-	for (u32 field = 0; field < keys.size(); ++field) {
-		if (isNil(values[field])) continue;
-		const StringId key = keys[field];
-		const int slot = insertAbsentHashKey(body, layout.homes[field], valueString(key), values[field], [&] {
-			const u32 free = std::bit_width(available) - 1u;
-			available &= ~(1u << free);
-			freeCursor = static_cast<i32>(free) - 1;
-			return static_cast<int>(free);
-		}, [] {});
-		available &= ~(1u << slot);
-		if (key == m_heap->newIndexKey) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
-		present = true;
-	}
-	if (freeCursor != static_cast<i32>(body.count) - 1) writeHeader(TableHeader::Free, static_cast<u32>(freeCursor));
+	// Keep the initial free cursor: it can discover every omitted node, also
+	// above the collision slots used by this particular value combination.
 	if (present) m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 }
 
@@ -913,6 +888,11 @@ void TableRecord::resolveIndexChain(int slot, TableLookupResult& result, Lookup&
 u32 TableRecord::resolveIndex(const Value& rawKey, TableLookupResult& result, u32 visitLimit) const {
 	if (valueIsString(rawKey)) return resolveStringIndexCached(asStringId(rawKey), -1, result, visitLimit);
 	const Value key = canonicalTableKey(rawKey);
+	Value own;
+	if (valueIsInteger(key) && getIntegerArrayKey(asInteger(key), own)) {
+		result = {own, -1, 0, TableLookupStatus::Resolved, m_address};
+		return 0;
+	}
 	const bool miss = isNil(key) || valueIsNaN(key);
 	resolveIndexChain(-1, result, [key, miss](const TableRecord& table, int&) {
 		return miss ? valueNil() : table.getCanonical(key);

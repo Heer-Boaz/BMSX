@@ -1136,17 +1136,15 @@ void dumpDistinguishesFoldedEdgesFromPublicEntries() {
 		require(branch.entryTypes.size() == 1 && branch.entryTypes[0].slot == 7
 			&& branch.entryTypes[0].tag == (truthy ? ValueTag::True : ValueTag::False) && blocks[0].provesEntryTo(1),
 			"an independently entered branch still checks the proof that selected its jump");
-		require(branch.edgeReplay[0] && !branch.edgeReplay[1] && replays.size() == blocks.size() + 1,
-			"only the selected successor has a linked admission replay");
-		const auto& replay = replays[*branch.edgeReplay[0]];
-		require(replay.nextPc == destination && replay.currentPc == branchPc && replay.lastPc == branchPc + 4
-			&& replay.operands.replay.hasCompletedInstruction && replay.cycles == 0
+		require(!branch.edgeReplay[0] && !branch.edgeReplay[1] && replays.size() == blocks.size(),
+			"a successor without entry assumptions needs no linked admission replay");
+		require(branch.terminal.currentPc == branchPc && branch.terminal.lastPc == branchPc + 4
 			&& branch.terminal.cycles == decoded[2].baseCycles,
-			"the surviving replay keeps the already charged WIDE branch as its exact prefix");
+			"the selected edge retains the completed WIDE branch and its full charge");
 		std::ostringstream report;
 		dumpNativeIr(report, region);
 		const auto text = report.str();
-		require(text.find("edge b" + std::to_string(chosen) + " replay=r") != std::string::npos
+		require(text.find("edge b" + std::to_string(chosen)) != std::string::npos
 			&& text.find("edge b" + std::to_string(discarded)) == std::string::npos
 			&& text.find("block b" + std::to_string(discarded) + " pc=") != std::string::npos,
 			"folding removes the dead edge from the plan, not its independent entry");
