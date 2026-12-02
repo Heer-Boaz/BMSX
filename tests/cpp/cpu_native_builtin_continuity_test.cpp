@@ -206,6 +206,75 @@ void completedDebtDoesNotRunTheSuccessor() {
 	}
 }
 
+void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
+	for (const auto wanted : {GcPhase::Mark, GcPhase::MarkAgain, GcPhase::Atomic}) {
+		test::Blua32TestImage source;
+		source.text.resize(MAPPED_PAGE_BYTE_SIZE);
+		writeInstruction(source.text, 0, static_cast<u8>(OpCode::MOV), 1, 9, 0);
+		writeInstruction(source.text, 1, static_cast<u8>(OpCode::LOADNIL), 9, 1, 0);
+		writeInstruction(source.text, 2, static_cast<u8>(OpCode::NEWT), 2, 0, 0);
+		writeInstruction(source.text, 3, static_cast<u8>(OpCode::SETI), 0, 1, 1);
+		writeInstruction(source.text, 4, static_cast<u8>(OpCode::LOADNIL), 1, 2, 0);
+		writeInstruction(source.text, 5, static_cast<u8>(OpCode::K1), 4, 0, 0);
+		writeInstruction(source.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		source.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 16}};
+		const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, source);
+		Machine machine(rom, false);
+		auto& cpu = machine.cpu;
+		auto& heap = cpu.gcHeap();
+		cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
+		auto receiver = cpu.createTable(2, 0);
+		receiver.setInteger(1, valueInteger(17));
+		auto child = cpu.createTable(1, 0), descendant = cpu.createTable();
+		child.setInteger(1, valueTable(descendant.address()));
+		const u32 pending = wanted == GcPhase::Atomic ? 0u : cpu.createTable(32768, 0).address();
+		auto& frame = *cpu.rootThread()->currentFrame;
+		frame.registers.set(0, valueTable(receiver.address()));
+		if (wanted == GcPhase::Mark) frame.registers.set(7, valueTable(pending));
+		frame.setTop(10);
+		if (wanted != GcPhase::Mark) {
+			const auto black = [&] {
+				return (machine.memory.readRamRecordByte(receiver.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 3u;
+			};
+			for (unsigned n = 0; n != 4096 && (heap.phase() != GcPhase::MarkAgain || !black()); ++n)
+				heap.step(valueNil(), valueNil(), valueNil(), 0u, false, 1);
+			require(heap.phase() == GcPhase::MarkAgain && black() && !heap.isAlive(child.address()),
+				"an actual second pass supplies a black receiver and a white graph before the allocation");
+			if (pending) receiver.setInteger(2, valueTable(pending));
+		}
+		frame.registers.set(9, valueTable(child.address()));
+		frame.registers.set(4, valueNil());
+		cpu.luaHeap().setCollectionTarget(cpu.luaHeap().usedBytes());
+		require(heap.nativeGrantAllowed(), "the pre-allocation grant is natively admissible");
+		auto* page = frame.executionImage->nativeCodeLookup->find(rom.textAddress, 0);
+		const u32 word = (rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		require(page && page->nativeCode && *page->nativeCode->cell(word), "the actual allocating region is published");
+		NativeCpuRunState run(cpu, 0);
+		run.enterFrame(frame, 10000);
+		const auto* bus = reinterpret_cast<NativeBlockGate::Entry>(nativeBlockGate().entry)(
+			&run.state, *page->nativeCode->cell(word), &frame.registers);
+		if (run.error) std::rethrow_exception(run.error);
+		require(!bus && heap.phase() == wanted && cpu.instructionBudgetRemaining > 0,
+			"a real allocation assist reaches the requested phase with a live positive grant");
+		if (wanted == GcPhase::Atomic) {
+			require(frame.registers.get(4) == valueNil() && frame.registers.get(1) == valueTable(child.address())
+				&& frame.readControl(FrameField::Pc) == rom.textAddress + 3 * INSTRUCTION_BYTES,
+				"Atomic returns to the CPU before the generated suffix; the dirty child was published before collection");
+			cpu.runUntilDepth(0, cpu.instructionBudgetRemaining);
+		} else {
+			require(frame.registers.get(4) == valueInteger(1),
+				"the same native gate resumes after Mark or MarkAgain and executes its actual generated suffix");
+		}
+		require(frame.registers.get(1) == valueNil() && frame.registers.get(2) == valueNil()
+			&& frame.registers.get(9) == valueNil() && receiver.getInteger(1) == valueTable(child.address()),
+			"the completed program retains the child only through its written table edge");
+		for (unsigned n = 0; heap.active() && n != 4096; ++n) heap.step(valueNil(), valueNil(), valueNil());
+		require(!heap.active() && heap.tableRecordAddress(child.address()) == child.address()
+			&& heap.tableRecordAddress(descendant.address()) == descendant.address(),
+			"the published prefix and the later write barrier preserve the entire child graph through sweep");
+	}
+}
+
 void mutableCalleesUseTheirCurrentIdentity() {
 	const auto rom=image(2,3);Machine machine(rom,false);auto* caller=preparedCaller(machine);
 	for(const auto id:{BuiltinFunctionId::StringByte,BuiltinFunctionId::SetMetatable,BuiltinFunctionId::GetMetatable,BuiltinFunctionId::Type}) {
@@ -434,6 +503,7 @@ int main() {
 		rawContinuity(BuiltinFunctionId::StringByte,2,0,3,true);
 		for (const float p : {0.0f,-1.0f,2.0f,2.9f,2147483520.0f,0x1p32f}) rawContinuity(BuiltinFunctionId::StringByte,2,0,p);
 		rawDeclines();completedDebtDoesNotRunTheSuccessor();mutableCalleesUseTheirCurrentIdentity();unboundStandaloneStillReturnsCall();
+		allocatingHelpersResumeOnlyBeforeFinalAtomic();
 		for(const bool nmi:{false,true})for(const bool wide:{false,true})inlineInterruptStop(nmi,wide);
 #endif
 		integerStringByteAtGrantBoundary();
