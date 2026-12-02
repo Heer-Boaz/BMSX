@@ -160,18 +160,26 @@ local spawn_destroyed_rock_inventory_items<const> = function(room)
 end
 
 local spawn_rock_drops<const> = function(room)
-	for id, drop in pairs(room.castle.session.region_drops) do
-		if drop.scene_id == room.scene_id then
-			room.scene:spawn('world_item', {
-				position = { x = drop.x, y = drop.y },
-				imgid = world_item_sprite[drop.item_type],
-				space_id = 'main',
-				room = room,
-				player = room.player,
-				item_id = id,
-				item_type = drop.item_type,
-				rock_drop_id = id,
-			})
+	local drops<const> = room.castle.session.region_drops
+	-- Recreate actors in the room's authored rock order. The session map is
+	-- lookup-only; its hash layout does not select World admission order.
+	for i = 1, #room.rocks do
+		local rock<const> = room.rocks[i]
+		if room.progress.destroyed_rocks[rock.member_id] then
+			local id<const> = 'drop.' .. rock.member_id
+			local drop<const> = drops[id]
+			if drop ~= nil and drop.scene_id == room.scene_id then
+				room.scene:spawn('world_item', {
+					position = { x = drop.x, y = drop.y },
+					imgid = world_item_sprite[drop.item_type],
+					space_id = 'main',
+					room = room,
+					player = room.player,
+					item_id = id,
+					item_type = drop.item_type,
+					rock_drop_id = id,
+				})
+			end
 		end
 	end
 end

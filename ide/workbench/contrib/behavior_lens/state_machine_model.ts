@@ -69,7 +69,7 @@ export type StateMachineScope = {
 
 export type StateMachineSourceUnknown = {
 	readonly kind: 'unresolved';
-	readonly reason: 'dynamic-value' | 'unknown-callback' | 'partial-source' | 'implicit-initial'
+	readonly reason: 'dynamic-value' | 'unknown-callback' | 'partial-source'
 		| 'unknown-states' | 'missing-state' | 'above-root' | 'empty-path' | 'unterminated-quoted-segment'
 		| 'invalid-value';
 };

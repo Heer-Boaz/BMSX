@@ -10,7 +10,7 @@ local blueprint<const> = {
 		} },
 		left = shared, right = shared,
 		idle = {}, _idle = {}, ['#idle'] = {}, _alias = {}, ['#hash'] = {},
-		['a/b'] = { states = { c = {} } }, ["quote'\\"] = {},
+		['a/b'] = { initial = 'c', states = { c = {} } }, ["quote'\\"] = {},
 		truthy = { is_concurrent = 0 },
 	},
 }
@@ -78,7 +78,7 @@ machines.register('fixture.first', {
 	entering_state = function() return '/ignored-root' end,
 	states = { left = shared, right = shared },
 })
-machines.register('fixture.second', { states = { idle = {}, active = {} } })
+machines.register('fixture.second', { initial = 'idle', states = { idle = {}, active = {} } })
 `;
 
 /** Identical returns and reused callbacks deliberately have different source-use owners. */

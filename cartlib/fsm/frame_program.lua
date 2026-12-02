@@ -20,7 +20,7 @@ end
 
 local current_only<const> = function(state)
 	local current<const> = state.current_state
-	if current.active_frame_work then current:frame_evaluator() end
+	if current ~= nil and current.active_frame_work then current:frame_evaluator() end
 end
 
 -- Most evaluating states only visit their active child or run a local update.
@@ -36,7 +36,7 @@ function frame_program.bind_state_evaluator(definition, no_op)
 		if has_current_frame_work then
 			return function(state)
 				local current<const> = state.current_state
-				if current.active_frame_work then current:frame_evaluator() end
+				if current ~= nil and current.active_frame_work then current:frame_evaluator() end
 				local next_state<const> = update_handler(state.target, state)
 				if next_state and next_state ~= no_op then state:transition_to(next_state) end
 			end
@@ -52,7 +52,7 @@ function frame_program.bind_state_evaluator(definition, no_op)
 	return function(state)
 		if has_current_frame_work then
 			local current<const> = state.current_state
-			if current.active_frame_work then current:frame_evaluator() end
+			if current ~= nil and current.active_frame_work then current:frame_evaluator() end
 		end
 		if frame_concurrent_state_count ~= 0 then
 			local concurrent<const> = state.frame_concurrent_states

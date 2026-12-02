@@ -47,7 +47,7 @@ local function configure<init>()
 			parked = {},
 		},
 	})
-	fsm_library.register('companion', { states = { resting = {} } })
+	fsm_library.register('companion', { initial = 'resting', states = { resting = {} } })
 	trees.configure(inspection_init_count)
 end
 configure()

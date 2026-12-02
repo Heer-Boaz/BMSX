@@ -65,6 +65,7 @@ GC/history publication stays with the existing write owners.
 | JS compiler | Matching admission and source bound, local group charges, JS continuation and grant tests |
 | Table construction | One immutable key recipe, nil-aware initialization, mapping/mutation/restore checks |
 | Test contracts | Align completed work and verify semantic state without asserting whole private heap layout |
+| Cartlib and Studio | Explicit FSM initial selection and direct descendant entry; matching source graph semantics |
 | Integration | Preserve scheduler behavior, fault/IRQ/MMIO order, published state, replay and GC retention |
 
 Tests run through the existing npm routes under the actual 8 GiB kernel
@@ -100,7 +101,23 @@ to two, with one owner for each build directory.
 - The first wider JS selection ran 812 tests: 781 passed, 17 failed and 14
   were skipped by their existing conditions. The remaining failures are being
   investigated at their owning boundaries; this is not a green-suite claim.
-- Cartlib/FSM and cart order-dependency follow-ups are being reviewed
-  separately. Unordered callbacks do not by themselves justify an order list.
+- FSM initial selection now comes only from `def.initial`; neither hash order
+  nor `_`/`#` name prefixes select it. A compound can be active without a main
+  child, including with active concurrent regions. Explicit descendant paths
+  enter their selected child directly, without running a default sibling's
+  callbacks/timeline/history first. Existing path plans carry the selection;
+  there is no new per-frame order or path ledger.
+- Studio no longer invents an unresolved implicit-initial relation when the
+  author omitted `initial`. Actual default consumers in fixtures/profiles are
+  explicit. Pietious `world_transition` intentionally remains without a
+  default, because its transitions already name their desired child.
+- Pietious rock drops use the existing authored `room.rocks` sequence and look
+  up saved drop data in the session map. The audit found no demonstrated need
+  to sort IRQ/overlap/effect/timeline maps; those remain unordered.
+- Fresh debug BIOS, Pietious, Studio and headless-tooling builds succeeded.
+  The two session-rebind unit cases and three black-wait room-admission game
+  cases passed using those matching new ROMs. The focused FSM lifecycle/reset,
+  bookmark and state-graph selection passed 29 tests; recorder workloads kept
+  their existing cycle/overhead limits. No Mini timing result is inferred.
 
 This checkpoint is not a completed implementation or validation report.

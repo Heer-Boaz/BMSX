@@ -89,15 +89,15 @@
 -- RUNTIME MECHANICS — how the FSM runtime works under the hood.
 --
 -- 7. COMPOUND STATE AUTO-ENTRY (enter_initial_substate_chain).
---    When a state with substates is entered (either on transition or on
---    machine start), the runtime calls enter_initial_substate_chain() which
---    recursively enters the active child tree: the current main child plus
---    any concurrent siblings. Completion bindings are installed before entry;
+--    Only an authored `initial` selects a main child automatically. A compound
+--    state without one remains active without a main child until a transition
+--    selects one. An explicit descendant path selects that child directly,
+--    without entering and leaving a default sibling on the way. Concurrent
+--    regions still start with their parent. Completion bindings precede entry;
 --    entering_state constructs its targets before autoplay samples them.
 --    Both finish before descending into each active child. This ensures
---    that entering a compound state like /shrine always also enters
---    /shrine/entering, and that concurrent regions are initialized before the
---    first update/draw.
+--    that /shrine enters its authored initial /shrine/entering, and that all
+--    selected regions are initialized before the first update/draw.
 --
 -- 8. CONCURRENT REGIONS (is_concurrent = true).
 --    A state marked is_concurrent runs in parallel with the main (non-concurrent)
@@ -150,7 +150,6 @@ local input<const> = require('cartlib/input/input')
 local state_definition<const> = {}
 state_definition.__index = state_definition
 
-local start_state_prefixes<const> = { ['_'] = true, ['#'] = true }
 local no_op<const> = 'no_op'
 local ignored_relative_segments<const> = { [''] = true, ['.'] = true }
 local default_event_filter<const> = {}
@@ -339,9 +338,6 @@ function state_definition.new(id, def, root, parent)
 		for state_id, state_def in pairs(source_states) do
 			local child<const> = state_definition.new(state_id, state_def, self.root, self)
 			states[state_id] = child
-			if not self.initial and start_state_prefixes[string.sub(state_id, 1, 1)] then
-				self.initial = state_id
-			end
 		end
 	end
 	self.states = states
@@ -383,9 +379,6 @@ function state_definition.new(id, def, root, parent)
 	self.frame_concurrent_state_ids = frame_concurrent_state_ids
 	self.frame_concurrent_state_count = frame_concurrent_state_count
 	self.has_current_frame_work = has_current_frame_work
-	if not self.initial then
-		self.initial = state_ids[1]
-	end
 	self.has_local_frame_work = self.update ~= nil or self.input_handler_count ~= 0
 	self.has_subtree_frame_work = self.has_local_frame_work
 	if not self.has_subtree_frame_work then
@@ -885,28 +878,41 @@ end
 -- The current main child is entered first, followed by concurrent siblings.
 -- After each active child is entered, the runtime descends into that child's
 -- own active substate tree.
-function state:enter_initial_substate_chain()
+function state:enter_initial_substate_chain(plan, path_index)
 	if not self:is_active() then
-		return
+		return true
 	end
 	if self.state_count == 0 then
-		return
+		return true
 	end
+	local path_key
+	if plan ~= nil and path_index <= plan.count then
+		path_key = plan[path_index * 2 - 1]
+	end
+	local entered = true
 	local current<const> = self.current_state
-	if current == nil then
-		return
+	if path_key ~= nil and not plan[path_index * 2] then
+		entered = self:transition_to_state(path_key, plan, path_index + 1)
+	elseif current ~= nil then
+		self:enter_child_state(current)
+		current:enter_initial_substate_chain()
 	end
-	self:enter_child_state(current)
-	current:enter_initial_substate_chain()
 	local concurrent_states<const> = self.concurrent_states
 	for i = 1, self.concurrent_state_count do
 		if not self:is_active() then
-			return
+			return entered
 		end
 		local child<const> = concurrent_states[i]
 		self:enter_child_state(child)
-		child:enter_initial_substate_chain()
+		if child.localdef_id == path_key then
+			if not child:enter_initial_substate_chain(plan, path_index + 1) then
+				entered = false
+			end
+		else
+			child:enter_initial_substate_chain()
+		end
 	end
+	return entered
 end
 
 function state:enter_critical_section()
@@ -956,9 +962,9 @@ end
 -- Compiled path requests are queued at the root before reaching this method;
 -- guards are evaluated here before changing the active child.
 -- Sequence: exit current state → release scoped work → push history →
--- set new current_id → bind scoped work → entering_state → autoplay →
--- if entered state has substates, reset_submachine + enter_initial_substate_chain.
-function state:transition_to_state(state_id)
+-- reset selected compound → set new current_id → bind scoped work →
+-- entering_state → autoplay → enter the selected child tree.
+function state:transition_to_state(state_id, plan, path_index)
 	if self.current_id == state_id then
 		return true
 	end
@@ -981,19 +987,31 @@ function state:transition_to_state(state_id)
 	self.current_id = state_id
 	self.current_state = cur
 	blua32.trace(self.root, 'fsm.transition', self, prev_instance, cur, true)
-	local cur_def<const> = cur.definition
-	cur:add_active_subtree_tags()
-
-	self:enter_child_state(cur)
-
-	if cur_def.initial then
-		cur:remove_active_subtree_tags()
+	local has_children<const> = cur.state_count ~= 0
+	if has_children then
 		cur:reset_submachine(true)
-		cur:add_active_subtree_tags()
-		cur:enter_initial_substate_chain()
+		-- The retained path already supplies these selections. Leave them empty
+		-- until their guards and entry callbacks run; defaults never become
+		-- active merely because they precede the requested child in a table.
+		if plan ~= nil then
+			local ctx = cur
+			for i = path_index, plan.count do
+				if not plan[i * 2] then
+					ctx.current_id = nil
+					ctx.current_state = nil
+				end
+				ctx = ctx.states[plan[i * 2 - 1]]
+			end
+		end
+	end
+	cur:add_active_subtree_tags()
+	self:enter_child_state(cur)
+	local entered = true
+	if has_children then
+		entered = cur:enter_initial_substate_chain(plan, path_index)
 	end
 	self:leave_critical_section()
-	return true
+	return entered
 end
 
 function state:exit_active_subtree()
@@ -1183,9 +1201,7 @@ local apply_cached_path_plan<const> = function(start_state, plan)
 		local key<const> = plan[i * 2 - 1]
 		local child<const> = ctx.states[key]
 		if not plan[i * 2] and ctx.current_id ~= key then
-			if not ctx:transition_to_state(key) then
-				return false
-			end
+			return ctx:transition_to_state(key, plan, i + 1)
 		end
 		ctx = child
 	end
@@ -1357,15 +1373,13 @@ function state:matches_state_tag(tag)
 	end
 
 	local child<const> = self.current_state
-	if child ~= nil then
-		if child:matches_state_tag(tag) then
+	if child ~= nil and child:matches_state_tag(tag) then
+		return true
+	end
+	local concurrent_states<const> = self.concurrent_states
+	for i = 1, self.concurrent_state_count do
+		if concurrent_states[i]:matches_state_tag(tag) then
 			return true
-		end
-		local concurrent_states<const> = self.concurrent_states
-		for i = 1, self.concurrent_state_count do
-			if concurrent_states[i]:matches_state_tag(tag) then
-				return true
-			end
 		end
 	end
 	return false
@@ -1383,10 +1397,10 @@ function state:collect_active_state_tags(out)
 	local child<const> = self.current_state
 	if child ~= nil then
 		child:collect_active_state_tags(out)
-		local concurrent_states<const> = self.concurrent_states
-		for i = 1, self.concurrent_state_count do
-			concurrent_states[i]:collect_active_state_tags(out)
-		end
+	end
+	local concurrent_states<const> = self.concurrent_states
+	for i = 1, self.concurrent_state_count do
+		concurrent_states[i]:collect_active_state_tags(out)
 	end
 end
 
@@ -1420,13 +1434,14 @@ function state:add_active_subtree_tags()
 			increment_active_state_tag_ref(root, tags[i])
 		end
 	end
+	if self.state_count == 0 then return end
 	local child<const> = self.current_state
 	if child ~= nil then
 		child:add_active_subtree_tags()
-		local concurrent_states<const> = self.concurrent_states
-		for i = 1, self.concurrent_state_count do
-			concurrent_states[i]:add_active_subtree_tags()
-		end
+	end
+	local concurrent_states<const> = self.concurrent_states
+	for i = 1, self.concurrent_state_count do
+		concurrent_states[i]:add_active_subtree_tags()
 	end
 end
 
@@ -1438,13 +1453,14 @@ function state:remove_active_subtree_tags()
 			decrement_active_state_tag_ref(root, tags[i])
 		end
 	end
+	if self.state_count == 0 then return end
 	local child<const> = self.current_state
 	if child ~= nil then
 		child:remove_active_subtree_tags()
-		local concurrent_states<const> = self.concurrent_states
-		for i = 1, self.concurrent_state_count do
-			concurrent_states[i]:remove_active_subtree_tags()
-		end
+	end
+	local concurrent_states<const> = self.concurrent_states
+	for i = 1, self.concurrent_state_count do
+		concurrent_states[i]:remove_active_subtree_tags()
 	end
 end
 
@@ -1602,15 +1618,15 @@ dispatch_resolved_event = function(self, event_name, payload, emitter, emitter_i
 	local child<const> = self.current_state
 	if child ~= nil then
 		handled = dispatch_resolved_event(child, event_name, payload, emitter, emitter_id)
-		local concurrent_states<const> = self.concurrent_states
-		for i = 1, self.concurrent_state_count do
-			if dispatch_resolved_event(concurrent_states[i], event_name, payload, emitter, emitter_id) then
-				handled = true
-			end
+	end
+	local concurrent_states<const> = self.concurrent_states
+	for i = 1, self.concurrent_state_count do
+		if dispatch_resolved_event(concurrent_states[i], event_name, payload, emitter, emitter_id) then
+			handled = true
 		end
-		if handled then
-			return true
-		end
+	end
+	if handled then
+		return true
 	end
 	return self:handle_event(event_name, payload, emitter, emitter_id)
 end

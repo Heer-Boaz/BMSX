@@ -14,8 +14,8 @@ import { reconcileStateMachineSourceSelection, selectStateMachineSource } from '
 for (const siblings of [32, 1024]) {
 	const source = `local machines<const> = require('cartlib/fsm/library')
 local callback<const> = function(owner) if owner.done then return '../active' end return '../active' end
-local branch<const> = { states = { idle = { update = callback, on = { go = '../active' } }, active = {} } }
-machines.register('profile', { states = {${Array.from({ length: siblings }, (_, index) => `lane${index}=branch`).join(',')}} })`;
+local branch<const> = { initial = 'idle', states = { idle = { update = callback, on = { go = '../active' } }, active = {} } }
+machines.register('profile', { initial = 'lane0', states = {${Array.from({ length: siblings }, (_, index) => `lane${index}=branch`).join(',')}} })`;
 	const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'profile.lua', location: { kind: 'workspace' as const, path: 'profile.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'profile.lua', source: { type: 'lua', resid: 'profile' } }, 'lua', source);
 	const document = buildBehaviorSourceDocument(model.resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, model.resource)], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 	const view = createBehaviorLensViewState(document, model, 'outline', assert.fail);
