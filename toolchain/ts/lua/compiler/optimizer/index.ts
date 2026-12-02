@@ -2157,7 +2157,10 @@ export const optimizeInstructions = (
 		current = cleanupControlFlow(current);
 		current = applyGlobalOptimizations(current, context);
 		current = cleanupControlFlow(current);
-		current = scalarReplacePrivateTables(current, context);
+		const promoted = scalarReplacePrivateTables(current, context);
+		// Promoted fields are ordinary registers; resolve their join/loop phis
+		// and snapshot copies with the same SSA owner as authored locals.
+		if (promoted !== current) current = applyGlobalOptimizations(promoted, context);
 		current = runMidLevelOptimizations(current, context);
 		if (inlineLocalSlots !== undefined) {
 			current.inlineLocalSlots = inlineLocalSlots;

@@ -81,5 +81,18 @@ measurements, remaining limitations and actual publication.
   batched cycles versus 443,576 individual-evaluator cycles, evaluator entries
   1 versus 64 per update, and zero steady guest heap allocation. These are
   interpreter guest work charges, not physical Cortex-A7 timings.
-- Compiler/native work is in progress. This checkpoint does not claim the six
-  selected optimizations or their full integration validation are complete.
+- Second implementation checkpoint: the toolchain now tracks private Table
+  allocation identities through the CFG and promotes fixed fields into ordinary
+  compiler registers, including branch joins, loop-carried values and already
+  inlined callees. Existing SSA resolves the resulting scalar phis and copies.
+  Escaped identities, overlapping live allocation generations, weakly observable
+  reference lifetimes, call-window crossings and dynamic result tails retain
+  real objects when their proof is insufficient.
+- Owning scalar tests: 8/8 new cases and the compiler suite (59 passed, two
+  optional native checks skipped in that invocation); toolchain typecheck passed.
+  At 128 iterations, the five measured O0→O3 reservation counts were 320→0,
+  2→0, 257→0, 256→0 and 256→0. All five O3 kernels allocate zero bytes and keep
+  stable stack capacity on interpreter and JS. A weak-reference lifetime case
+  was reproduced failing before the reference-observation proof and now passes.
+- Native work and integration validation are in progress. These checkpoints do
+  not claim all six selected optimizations or full validation are complete.
