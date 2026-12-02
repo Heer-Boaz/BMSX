@@ -6,7 +6,9 @@ import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_COLOR_MASK,
 import * as Closure from './closure';
 import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_WORD } from './upvalue';
 import * as Upvalue from './upvalue';
-import { TableRecords, type TableStringProbe } from './table';
+import {
+	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_SHIFT, HASH_NODE_VALUE_WORD, TableRecords, type TableStringProbe,
+} from './table';
 import type { StringId } from './string_pool';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
 import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FrameField, PROTECTED_CALL_BYTES, PROTECTED_CALL_HANDLER_BUILTIN, PROTECTED_CALL_KIND_MASK, ProtectedCallKind, ProtectedField } from './call_state';
@@ -558,13 +560,13 @@ export class GcHeap {
 			// The implicit Integer array key never owns a collector edge.
 			if (valueTagHasGcEdge(tag)) this.markValue(valueFromTag(tag, memory.readRamRecordWord(arrayWords + slot * 4)));
 		}
-		const words = tables.hashAddress(table), tags = words + 8 * hash;
+		const nodes = tables.hashAddress(table);
 		for (let slot = Math.max(first, array); slot < hashEnd; ++slot) {
-			const key = slot - array, value = key + hash;
-			const keyTag = memory.readRamRecordByte(tags + key), tag = memory.readRamRecordByte(tags + value);
+			const node = nodes + ((slot - array) << HASH_NODE_SHIFT);
+			const keyTag = memory.readRamRecordByte(node + HASH_NODE_KEY_TAG), tag = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG);
 			if (keyTag === ValueTag.Nil || tag === ValueTag.Nil) continue;
-			if (keys && valueTagHasGcEdge(keyTag)) this.markValue(valueFromTag(keyTag, memory.readRamRecordWord(words + key * 4)));
-			if (values && valueTagHasGcEdge(tag)) this.markValue(valueFromTag(tag, memory.readRamRecordWord(words + value * 4)));
+			if (keys && valueTagHasGcEdge(keyTag)) this.markValue(valueFromTag(keyTag, memory.readRamRecordWord(node + HASH_NODE_KEY_WORD)));
+			if (values && valueTagHasGcEdge(tag)) this.markValue(valueFromTag(tag, memory.readRamRecordWord(node + HASH_NODE_VALUE_WORD)));
 		}
 	}
 	private traceTableEntries(table: number, mode: number, next: number, work: number, limit: number): number {

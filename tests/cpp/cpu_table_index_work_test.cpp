@@ -229,9 +229,8 @@ void exhaustedStringChainCharges() {
 			auto probe = root.beginStringProbe(key);
 			const int home = probe.node;
 			root.advanceStringProbe(key, probe, 7);
-			const auto links = root.hashAddress() + capacity * 10u;
-			if (capacity <= TableRecord::BYTE_LINK_CAPACITY) m->memory.writeRamRecordByte(links + probe.node, static_cast<u8>(home));
-			else m->memory.writeRamRecordWord(links + 4u * probe.node, home);
+			m->memory.writeRamRecordWord(root.hashAddress() + (static_cast<u32>(probe.node) << HASH_NODE_SHIFT)
+				+ static_cast<u32>(HashNodeField::Link), static_cast<u32>(home));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
 		test::runCpuParity(generated.cpu, scalar.cpu, 3);

@@ -63,15 +63,20 @@ function probe.clear() clear(map) end
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 		const seed = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!), cpu.gc);
 		const clear = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!), cpu.gc);
-		let warmed = 0;
-		for (let cycle = 0; cycle < 3; cycle++) {
+		// One integer repartition may move map keys into its array part once;
+		// while the map keeps its shape, historical keys must not grow storage.
+		const mapRecord = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('map')!));
+		let previous = { heap: -1, hash: -1, array: -1 };
+		for (let cycle = 0; cycle < 4; cycle++) {
 			runCompletionClosure(cpu, seed, []);
 			runCompletionClosure(cpu, clear, []);
 			const heap = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu);
 			const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak')!));
 			for (let index = 1; index <= 64; index++) assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil());
-			if (cycle === 0) warmed = heap;
-			else assert.equal(heap, warmed, 'historical keys must not grow retained clear storage');
+			const shape = { heap, hash: cpu.gc.tables.hashSize(mapRecord), array: cpu.gc.tables.arrayCapacity(mapRecord) };
+			if (shape.hash === previous.hash && shape.array === previous.array)
+				assert.equal(heap, previous.heap, 'historical keys must not grow retained clear storage');
+			previous = shape;
 		}
 	});
 

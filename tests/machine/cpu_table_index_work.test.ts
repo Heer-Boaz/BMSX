@@ -243,7 +243,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			const { image } = readProgram(op, false), { cpu } = createTestSystemCpu(image, backend);
 			const frame = cpu.rootThread.currentFrame!, start = frame.pc;
 			const key = valueString(cpu.stringPool.intern('field')), root = cpu.createTable(0, 8);
-			frame.registers.setTable(0, root); frame.registers.set(1, key);
+			// The receiver and key stay collector roots while the chain is built.
+			frame.registers.setTable(0, root); frame.registers.set(1, key); frame.top = 2;
 			for (let n = 0, placed = 0; placed < 8; ++n) {
 				const candidate = valueString(cpu.stringPool.intern('chain' + n));
 				if (((hashCanonicalTableKey(candidate) ^ hashCanonicalTableKey(key)) & 7) === 0)

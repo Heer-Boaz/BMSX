@@ -456,8 +456,7 @@ int TableRecord::rebuildHashOnly(const RebuildBody& source, const RebuildBody& b
 			source.setNext(collisions++, i);
 		}
 	}
-	if (collisions) m_memory->invalidateRamWrite(source.links & RAM_RECORD_WORD_MASK,
-		collisions * (source.count <= BYTE_LINK_CAPACITY ? 1u : 4u));
+	if (collisions) m_memory->invalidateRamWrite(source.storage & RAM_RECORD_WORD_MASK, collisions * HASH_NODE_BYTES);
 	for (u32 c = 0; c < collisions; ++c) {
 		const u32 i = source.next(c);
 		const Value k = source.slots.get(i);
@@ -490,13 +489,20 @@ void TableRecord::initializeArray(u32 address, u32 capacity, u32 retained) {
 	m_memory->invalidateRamWrite(first, capacity * 5u - retained * 4u);
 }
 
+void fillEmptyHashNodes(u8* nodes, u32 from, u32 to) {
+	if (from >= to) return;
+	std::fill(nodes + from, nodes + to, u8{0});
+	constexpr u32 link = static_cast<u32>(HashNodeField::Link);
+	for (u32 node = from & ~(HASH_NODE_BYTES - 1u); node < to; node += HASH_NODE_BYTES)
+		for (u32 at = std::max(from, node + link); at < std::min(to, node + HASH_NODE_BYTES); ++at) nodes[at] = 0xff;
+}
+
 void TableRecord::initializeHash(u32 address, u32 count) {
 	if (!count) return;
 	const u32 base = address & RAM_RECORD_WORD_MASK;
 	u8* words = m_memory->ramData() + base;
 	const u32 bytes = hashNodeBytes(count);
-	std::fill(words, words + count * 10u, u8{0});
-	std::fill(words + count * 10u, words + bytes, u8{0xff});
+	fillEmptyHashNodes(words, 0u, bytes);
 	u32 total = bytes;
 	if (count > HASH_CENSUS_LIMIT) {
 		total = hashStorageBytes(count);

@@ -21,7 +21,7 @@ import {
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { runCompiledLua } from '../helpers/cpu_test_harness';
-import { TableHeader } from '../../machine/ts/machine/cpu/table';
+import { HASH_NODE_LINK, HASH_NODE_SHIFT, HASH_NODE_VALUE_WORD, TableHeader } from '../../machine/ts/machine/cpu/table';
 import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 
@@ -177,7 +177,7 @@ test('table values come directly from the allocator-owned RAM block', () => {
 	const headerBytes = arena.allocationBytes(table - GC_OBJECT_PREFIX), backingBytes = arena.allocationBytes(base);
 	assert.equal(arena.occupiedBytes() - occupiedBefore, headerBytes + backingBytes + arena.allocationBytes(hash), 'the header and body are separate chunks');
 	assert.equal(memory.readRamRecordWord(base), 71);
-	assert.equal(memory.readRamRecordByte(hash + 10), 0xff, 'the one-node chain ends after the two payloads and tags');
+	assert.equal(memory.readRamRecordWord(hash + HASH_NODE_LINK) | 0, -1, 'the one-node chain ends at its own link field');
 	const tags = base + 2 * 4;
 	assert.equal(memory.readRamRecordByte(tags), ValueTag.Integer);
 	assert.equal(memory.readRamRecordWord(table + TableHeader.Hash), 1, 'the table header owns the hash capacity');
@@ -296,7 +296,7 @@ test('hash rebuild routes a stored Integer by its current RAM word', () => {
 	const table = cpu.createTable(4, 128), tables = cpu.gc.tables;
 	for (let k = -1; k >= -128; --k) tables.setInteger(table, k, valueInteger(-k));
 	const words = tables.hashAddress(table);
-	const prior = valueInteger(memory.readRamRecordWord(words + 4 * 128));
+	const prior = valueInteger(memory.readRamRecordWord(words + HASH_NODE_VALUE_WORD));
 	memory.writeRamRecordWord(words, 4);
 	tables.setInteger(table, -129, valueBool(false));
 	assert.equal(tables.getInteger(table, 4), prior);
@@ -307,10 +307,10 @@ test('numeric hash mixing distributes negative integral keys and preserves canon
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const table = cpu.createTable(0, 1024);
 	for (let key = -1; key >= -1024; key--) cpu.gc.tables.setInteger(table, key, valueInteger(key));
-	const links = cpu.gc.tables.hashAddress(table) + 1024 * 10;
+	const nodes = cpu.gc.tables.hashAddress(table);
 	for (let slot = 0; slot < 1024; slot++) {
 		let count = 0;
-		for (let next = slot; next !== -1; next = (memory.readRamRecordWord(links + next * 4) | 0)) {
+		for (let next = slot; next !== -1; next = memory.readRamRecordWord(nodes + (next << HASH_NODE_SHIFT) + HASH_NODE_LINK) | 0) {
 			assert.ok(++count <= 8, `bucket ${slot} exceeded its chain depth bound`);
 		}
 		assert.equal(cpu.gc.tables.getInteger(table, -(slot + 1)), valueInteger(-(slot + 1)));

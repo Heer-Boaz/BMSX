@@ -61,7 +61,7 @@ public:
 	CartridgeController& cartridgeController() { return m_cartridgeController; }
 	const CartridgeController& cartridgeController() const { return m_cartridgeController; }
 	u8* ramData() { return m_ram.data(); }
-	size_t ramByteCount() const { return m_ram.size(); }
+	size_t ramByteCount() const { return m_ramByteCount; }
 	MappedPageWriteWatches& ramWriteWatches() { return m_ramPageWriteWatches; }
 	const MappedPageWriteWatches& ramWriteWatches() const { return m_ramPageWriteWatches; }
 	// The CPU record port addresses physical RAM, including bytes under MMIO.
@@ -200,6 +200,11 @@ private:
 	};
 	// Keep the physical RAM port within ARM's immediate load range. The
 	// MMIO slot table is too large to place before these fields.
+	// Host storage extends past guest RAM by RAM_HOST_TAIL_BYTES. A record
+	// consumer may mask a node address once and read its fixed fields; those
+	// reads stay in host memory and never become guest-visible bytes.
+	static constexpr size_t RAM_HOST_TAIL_BYTES = 16;
+	size_t m_ramByteCount;
 	std::vector<u8> m_ram;
 	u32 m_ramBusEnd;
 	MappedPageWriteWatches m_ramPageWriteWatches;

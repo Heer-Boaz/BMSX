@@ -37,11 +37,10 @@ public:
 
 // Inputs: R0 points to the aligned table header; R1 is a logical array slot. Returns the physical RAM offset.
 void emitArraySlotOffset(sljit_compiler*, sljit_s32 destination, bool word);
-// R0 = header, R1 = slot, R3 = hash count. Bind backing once for both
-// independently mirrored key lanes. Returns word in R1 and tag in R3.
+// R0 = header, R1 = slot, R3 = hash count. Masks the node once and returns
+// the key word offset in R1 and the key tag offset in R3, clobbering R2.
 void emitHashKeyOffsets(sljit_compiler*);
-// With the header in R0, advance the key offsets in R1 (word) and R3
-// (tag) to the corresponding value, clobbering R2.
+// Advance the key offsets in R1 (word) and R3 (tag) to the same node's value.
 void emitHashValueOffsets(sljit_compiler*);
 
 // R0 = aligned receiver header, SP[keyWord] = StringId. Returns R0 = visit

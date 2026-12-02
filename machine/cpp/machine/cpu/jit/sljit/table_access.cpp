@@ -14,29 +14,31 @@ void emitArraySlotOffset(sljit_compiler* c, sljit_s32 destination, bool word) {
 	}
 	sljit_emit_op2(c, SLJIT_ADD32, destination, 0, destination, 0, SLJIT_MEM1(SLJIT_R0),
 		static_cast<u32>(TableHeader::ArrayStorage));
-	sljit_emit_op2(c, SLJIT_AND, destination, 0, destination, 0, SLJIT_IMM,
-		word ? RAM_RECORD_WORD_MASK : MAIN_RAM_SIZE - 1u);
+	NativeBlockAbi::emitRamMask(c, destination, destination, word ? RAM_RECORD_WORD_MASK : MAIN_RAM_SIZE - 1u);
 }
 
+namespace {
+constexpr sljit_sw nodeKeyWord = static_cast<u32>(HashNodeField::KeyWord);
+constexpr sljit_sw nodeValueWord = static_cast<u32>(HashNodeField::ValueWord);
+constexpr sljit_sw nodeKeyTag = static_cast<u32>(HashNodeField::KeyTag);
+constexpr sljit_sw nodeValueTag = static_cast<u32>(HashNodeField::ValueTag);
+constexpr sljit_sw nodeLink = static_cast<u32>(HashNodeField::Link);
+} // namespace
+
 void emitHashKeyOffsets(sljit_compiler* c) {
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::HashStorage));
-	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 3);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R1, 0);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, MAIN_RAM_SIZE - 1u);
-	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 2);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R2, 0);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, RAM_RECORD_WORD_MASK);
+	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R2, 0, SLJIT_R1, 0, SLJIT_IMM, HASH_NODE_SHIFT);
+	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::HashStorage));
+	NativeBlockAbi::emitRamMask(c, SLJIT_R1, SLJIT_R2, RAM_RECORD_WORD_MASK);
+	// The tag shares the masked node; the host RAM tail covers its offset.
+	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_R1, 0, SLJIT_IMM, nodeKeyTag);
 }
 
 void emitHashValueOffsets(sljit_compiler* c) {
-	// Advance to the value lane and mirror the two offsets independently.
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::Hash));
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
-	sljit_emit_op2(c, SLJIT_AND, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, MAIN_RAM_SIZE - 1u);
-	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 2);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R2, 0);
-	sljit_emit_op2(c, SLJIT_AND, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, RAM_RECORD_WORD_MASK);
+	// Value offsets are written by stores and watched writes: keep them in guest RAM.
+	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, nodeValueWord - nodeKeyWord);
+	NativeBlockAbi::emitRamMask(c, SLJIT_R1, SLJIT_R1, RAM_RECORD_WORD_MASK);
+	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, nodeValueTag - nodeKeyTag);
+	NativeBlockAbi::emitRamMask(c, SLJIT_R3, SLJIT_R3, MAIN_RAM_SIZE - 1u);
 }
 
 namespace {
@@ -46,6 +48,20 @@ constexpr sljit_sw hash = static_cast<u32>(TableHeader::Hash);
 constexpr sljit_sw meta = static_cast<u32>(TableHeader::Metatable);
 constexpr sljit_sw stringTag = static_cast<u8>(ValueTag::String);
 constexpr sljit_sw nilTag = static_cast<u8>(ValueTag::Nil);
+
+// The returning probe meters collision walks in tables beyond this many nodes.
+constexpr u32 METERED_WALK_NODES = 128;
+
+// R3 = R2 + (R1 << 4): the host address of node R1 in the bound hash.
+void emitNodeAddress(sljit_compiler* c) {
+	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R3, 0, SLJIT_R1, 0, SLJIT_IMM, HASH_NODE_SHIFT);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R2, 0, SLJIT_R3, 0);
+}
+
+// destination = signed collision link of the node at R3.
+void emitNodeLink(sljit_compiler* c, sljit_s32 destination) {
+	sljit_emit_op1(c, SLJIT_MOV_S32, destination, 0, SLJIT_MEM1(SLJIT_R3), nodeLink);
+}
 
 // An own prediction miss is not an absence proof. Follow the live chain,
 // with the signed cursor and visit bound of TableRecord::HashBody.
@@ -70,21 +86,20 @@ sljit_jump* emitReceiverSearch(sljit_compiler* c, bool stringKey, sljit_jump** m
 	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R2, 0);
 	// A shifted unsigned StringId cannot have a negative home; a mixed key can.
 	auto* negativeHome = stringKey ? nullptr : sljit_emit_cmp(c, SLJIT_SIG_LESS | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0),
-		static_cast<u32>(TableHeader::HashStorage), SLJIT_IMM, RAM_RECORD_WORD_MASK);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::HashStorage));
+	NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R2);
-	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 3);
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R2, 0, SLJIT_R3, 0);
+	emitNodeAddress(c);
 	// Most colliding field names are also Strings. Reject the wrong identity
-	// before touching the tag plane; equal payload bits alone are not a match.
+	// before reading the tag; equal payload bits alone are not a match.
 	auto compareWord = [&] {
-		return sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM2(SLJIT_R2, SLJIT_R1), 2,
+		return sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R3), nodeKeyWord,
 			SLJIT_MEM1(SLJIT_SP), NativeTableScratch::keyWord);
 	};
 	auto* otherKey = compareWord();
 	auto* checkTag = sljit_emit_label(c);
 	auto rejectTag = [&] {
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM2(SLJIT_R3, SLJIT_R1), 0);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R3), nodeKeyTag);
 		return sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0,
 			stringKey ? SLJIT_IMM : SLJIT_MEM1(SLJIT_SP), stringKey ? stringTag : NativeTableScratch::keyTag);
 	};
@@ -92,55 +107,44 @@ sljit_jump* emitReceiverSearch(sljit_compiler* c, bool stringKey, sljit_jump** m
 	auto* loadValue = sljit_emit_label(c);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::header);
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), hash);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R3, 0, SLJIT_MEM2(SLJIT_R3, SLJIT_R1), 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), nodeValueWord);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), nodeValueTag);
 	auto* nilMatch = stringKey ? sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R3, 0, SLJIT_IMM, nilTag) : nullptr;
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM2(SLJIT_R2, SLJIT_R1), 2);
 	auto* found = sljit_emit_jump(c, SLJIT_JUMP);
 
 	auto* different = sljit_emit_label(c);
 	sljit_set_label(otherTag, different);
 	sljit_set_label(otherKey, different);
-	// Beyond a rejected home, keep the signed link plane and the remaining
-	// node count in registers. Only a matching payload needs the tag plane.
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::header);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R0), hash);
-	auto* wide = sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, TableRecord::BYTE_LINK_CAPACITY);
-	sljit_jump* exhausted[2];
-	sljit_jump* end[2];
-	sljit_jump* matched = nullptr;
-	for (int word = 0; word <= 1; ++word) {
-		if (word) sljit_set_label(wide, sljit_emit_label(c));
-		sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
-		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R0, 0);
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::remaining);
-		if (word && meteredExit) {
-			// The returning probe cannot retain a cursor across grants. Do
-			// not start a wide collision walk speculatively if its remaining
-			// bound exceeds the grant. A terminal home needs no walk.
-			auto* admitted = sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R0, 0, NativeBlockAbi::budget, 0);
-			*meteredExit = sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
-				SLJIT_MEM2(SLJIT_R3, SLJIT_R1), 2, SLJIT_IMM, 0);
-			sljit_set_label(admitted, sljit_emit_label(c));
-		}
-		auto* rejected = sljit_emit_label(c);
-		sljit_emit_op2(c, SLJIT_SUB32 | SLJIT_SET_Z, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
-		exhausted[word] = sljit_emit_jump(c, SLJIT_EQUAL);
-		sljit_emit_op1(c, word ? SLJIT_MOV32 : SLJIT_MOV_S8, SLJIT_R1, 0, SLJIT_MEM2(SLJIT_R3, SLJIT_R1), word ? 2 : 0);
-		end[word] = sljit_emit_cmp(c, SLJIT_SIG_LESS | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
-		sljit_set_label(compareWord(), rejected);
-		if (!word) matched = sljit_emit_jump(c, SLJIT_JUMP);
+	// Beyond a rejected home, R2 keeps the node base, R3 the current node and
+	// R0 the remaining node count. Only a matching payload reads the tag.
+	if (meteredExit) {
+		// The returning probe cannot retain a cursor across grants. Do not
+		// start a large-table collision walk speculatively if its remaining
+		// bound exceeds the grant. A terminal home needs no walk.
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::header);
+		auto* small = sljit_emit_cmp(c, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R0), hash, SLJIT_IMM, METERED_WALK_NODES);
+		auto* admitted = sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::remaining,
+			NativeBlockAbi::budget, 0);
+		emitNodeLink(c, SLJIT_R0);
+		*meteredExit = sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0);
+		auto* walk = sljit_emit_label(c);
+		sljit_set_label(small, walk);
+		sljit_set_label(admitted, walk);
 	}
-	sljit_set_label(matched, sljit_emit_label(c));
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::remaining);
+	auto* rejected = sljit_emit_label(c);
+	sljit_emit_op2(c, SLJIT_SUB32 | SLJIT_SET_Z, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
+	auto* exhausted = sljit_emit_jump(c, SLJIT_EQUAL);
+	emitNodeLink(c, SLJIT_R1);
+	auto* end = sljit_emit_cmp(c, SLJIT_SIG_LESS | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
+	emitNodeAddress(c);
+	sljit_set_label(compareWord(), rejected);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::remaining, SLJIT_R0, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::header);
-	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R0), hash, SLJIT_IMM, 3);
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R2, 0, SLJIT_R3, 0);
 	if (meteredExit) {
 		// A home hit visits one included node. Only a matching successor
 		// needs the saved walk distance; a wrong tag must not charge a hit.
 		sljit_set_label(rejectTag(), different);
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::header);
-
 		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R0), hash,
 			SLJIT_MEM1(SLJIT_SP), NativeTableScratch::remaining);
 		auto* included = sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, TABLE_STRING_HIT_BASE_NODES);
@@ -151,8 +155,8 @@ sljit_jump* emitReceiverSearch(sljit_compiler* c, bool stringKey, sljit_jump** m
 	}
 	sljit_set_label(sljit_emit_jump(c, SLJIT_JUMP), meteredExit ? loadValue : checkTag);
 	auto* missed = sljit_emit_label(c);
-	for (auto* jump : exhausted) sljit_set_label(jump, missed);
-	for (auto* jump : end) sljit_set_label(jump, missed);
+	sljit_set_label(exhausted, missed);
+	sljit_set_label(end, missed);
 	if (meteredExit) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::remaining, SLJIT_R0, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::header);
 
@@ -174,7 +178,7 @@ sljit_jump* emitReceiverSearch(sljit_compiler* c, bool stringKey, sljit_jump** m
 }
 
 void emitTableHeaderAddress(sljit_compiler* c) {
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, RAM_RECORD_WORD_MASK);
+	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
 }
 
@@ -276,8 +280,8 @@ sljit_label* emitTableLengthProbe(sljit_compiler* c) {
 
 	// Bind the tag at array[hint]. Neither a cached length nor an empty
 	// array proves a boundary by itself: integer keys can live in the hash.
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R0),
-		static_cast<u32>(TableHeader::ArrayStorage), SLJIT_IMM, RAM_RECORD_WORD_MASK);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::ArrayStorage));
+	NativeBlockAbi::emitRamMask(c, SLJIT_R3, SLJIT_R3, RAM_RECORD_WORD_MASK);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R3, SLJIT_R3);
 	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), array, SLJIT_IMM, 2);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
@@ -306,7 +310,7 @@ sljit_label* emitTableIteratorScan(sljit_compiler* c) {
 	using Scratch = NativeTableIteratorScratch;
 	auto* entry = sljit_emit_label(c);
 	sljit_emit_op_dst(c, SLJIT_FAST_ENTER, SLJIT_MEM1(SLJIT_SP), Scratch::returnAddress);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, RAM_RECORD_WORD_MASK);
+	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), array);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R0), hash);
@@ -318,7 +322,7 @@ sljit_label* emitTableIteratorScan(sljit_compiler* c) {
 	}
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), Scratch::arrayEnd, SLJIT_R2, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), Scratch::hashCount, SLJIT_R3, 0);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, RAM_RECORD_WORD_MASK);
+	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), Scratch::words, SLJIT_R0, 0);
 	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 2);
@@ -352,18 +356,17 @@ sljit_label* emitTableIteratorScan(sljit_compiler* c) {
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), Scratch::hashStorage);
 	if constexpr (std::endian::native == std::endian::big)
 		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, RAM_RECORD_WORD_MASK);
+	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), Scratch::words, SLJIT_R0, 0);
-	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_SP), Scratch::hashCount, SLJIT_IMM, 3);
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_R2, 0);
+	// One node holds both tags and payloads; an empty mapping skips payloads.
 	auto* hashLoop = sljit_emit_label(c);
 	auto* exhausted = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0,
 		SLJIT_MEM1(SLJIT_SP), Scratch::hashCount);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R2, 0, SLJIT_MEM2(SLJIT_R0, SLJIT_R1), 0);
+	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R3, 0, SLJIT_R1, 0, SLJIT_IMM, HASH_NODE_SHIFT);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R0, 0, SLJIT_R3, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), nodeKeyTag);
 	auto* missingKey = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, nilTag);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), Scratch::hashCount);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R2, 0, SLJIT_MEM2(SLJIT_R0, SLJIT_R3), 0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), nodeValueTag);
 	auto* hashHit = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, nilTag);
 	sljit_set_label(missingKey, sljit_emit_label(c));
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 1);
@@ -371,10 +374,9 @@ sljit_label* emitTableIteratorScan(sljit_compiler* c) {
 
 	sljit_set_label(hashHit, sljit_emit_label(c));
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), Scratch::valueTag, SLJIT_R2, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_SP), Scratch::words);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R3, 0, SLJIT_MEM2(SLJIT_R2, SLJIT_R3), 2);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM2(SLJIT_R0, SLJIT_R1), 0);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM2(SLJIT_R2, SLJIT_R1), 2);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R3), nodeKeyTag);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), nodeKeyWord);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), nodeValueWord);
 	if constexpr (std::endian::native == std::endian::big) {
 		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R2, 0, SLJIT_R2, 0);
 		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R3, 0, SLJIT_R3, 0);

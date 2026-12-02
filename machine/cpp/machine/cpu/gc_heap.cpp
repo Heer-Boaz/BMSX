@@ -598,15 +598,16 @@ void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 e
 		// The implicit Integer array key never owns a collector edge.
 		if (valueTagHasGcEdge(tag)) markValue(valueFromTag(tag, readLE32(arrayWords + slot * 4u)));
 	}
-	const u8* words = memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
-	const u8* tags = words + 8u * hash;
+	const u8* nodes = memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
 	for (u32 slot = std::max(first, array); slot < std::min(array + hash, end); ++slot) {
-		const u32 key = slot - array, value = key + hash;
-		const auto keyTag = static_cast<ValueTag>(tags[key]);
-		const auto tag = static_cast<ValueTag>(tags[value]);
+		const u8* node = nodes + ((slot - array) << HASH_NODE_SHIFT);
+		const auto keyTag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::KeyTag)]);
+		const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
 		if (keyTag == ValueTag::Nil || tag == ValueTag::Nil) continue;
-		if (keys && valueTagHasGcEdge(keyTag)) markValue(valueFromTag(keyTag, readLE32(words + key * 4u)));
-		if (values && valueTagHasGcEdge(tag)) markValue(valueFromTag(tag, readLE32(words + value * 4u)));
+		if (keys && valueTagHasGcEdge(keyTag))
+			markValue(valueFromTag(keyTag, readLE32(node + static_cast<u32>(HashNodeField::KeyWord))));
+		if (values && valueTagHasGcEdge(tag))
+			markValue(valueFromTag(tag, readLE32(node + static_cast<u32>(HashNodeField::ValueWord))));
 	}
 }
 

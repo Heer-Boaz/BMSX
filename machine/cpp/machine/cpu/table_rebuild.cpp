@@ -53,9 +53,7 @@ int TableRecord::advanceRebuild(TableRebuild& j, int cycles) {
 	if (j.cleared < bytes) {
 		const u32 n = std::min(bytes - j.cleared, 16u * std::min(static_cast<u32>(cycles), (bytes + 15u) / 16u));
 		const u32 end = j.cleared + n;
-		const u32 split = std::clamp(10u * j.capacity, j.cleared, end);
-		std::fill(dst.slots.words + j.cleared, dst.slots.words + split, u8{0});
-		std::fill(dst.slots.words + split, dst.slots.words + end, u8{0xff});
+		fillEmptyHashNodes(dst.slots.nodes, j.cleared, end);
 		m_memory->invalidateRamWrite((j.storage & RAM_RECORD_WORD_MASK) + j.cleared, n);
 		j.cleared = end;
 		cycles -= static_cast<int>((n + 15u) / 16u);

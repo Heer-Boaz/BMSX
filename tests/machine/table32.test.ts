@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { TableLookupStatus } from '../../machine/ts/machine/cpu/table';
+import { HASH_NODE_LINK, TableLookupStatus } from '../../machine/ts/machine/cpu/table';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -28,9 +28,9 @@ test('Table budget charges allocated Value and hash slots rather than physical h
 	assert.equal(cpu.luaHeap.usedBytes() - start, 32 + 5 * 8 + 10 * 16);
 	assert.equal(cpu.heapAllocator.occupiedBytes() - occupied, cpu.gc.tables.getTrackedHeapBytes(table));
 	const base = cpu.gc.tables.arrayAddress(table);
-	const links = cpu.gc.tables.hashAddress(table) + 16 * 10;
 	const tags = base + 8 * 4;
-	assert.equal(cpu.memory.readRamRecordByte(links), 0xff);
+	// An empty node terminates its own collision link.
+	assert.equal(cpu.memory.readRamRecordWord(cpu.gc.tables.hashAddress(table) + HASH_NODE_LINK) | 0, -1);
 	cpu.gc.tables.setInteger(table, 3, v.valueFloatBits(0xffa12345));
 	assert.equal(cpu.memory.readRamRecordWord(base + 8), 0xffa12345);
 	assert.equal(cpu.memory.readRamRecordByte(tags + 2), v.ValueTag.Float);

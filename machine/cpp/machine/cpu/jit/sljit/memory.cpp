@@ -139,7 +139,8 @@ void NativeLowering::emitStoreBarriers() {
 		m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
 		if (!global) {
 			const auto address = cell ? SLJIT_R2 : SLJIT_R0;
-			sljit_emit_op2(c, SLJIT_AND32, address, 0, SLJIT_MEM1(SLJIT_SP), savedAddress, SLJIT_IMM, RAM_RECORD_WORD_MASK);
+			sljit_emit_op1(c, SLJIT_MOV32, address, 0, SLJIT_MEM1(SLJIT_SP), savedAddress);
+			NativeBlockAbi::emitRamMask(c, address, address, RAM_RECORD_WORD_MASK);
 			NativeBlockAbi::emitRamAddress(c, address, address);
 		}
 		sljit_set_label(sljit_emit_jump(c, SLJIT_JUMP), barrier.resume);

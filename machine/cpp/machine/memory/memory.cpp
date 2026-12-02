@@ -96,7 +96,7 @@ inline bool addressRangeWithin(uint32_t addr, uint32_t base, size_t size, size_t
 } // namespace
 
 Memory::Memory(const MemoryInit& init, u32 ramByteCount)
-	: m_ram(ramByteCount)
+	: m_ramByteCount(ramByteCount), m_ram(ramByteCount + RAM_HOST_TAIL_BYTES)
 	, m_ramBusEnd(RAM_BASE + ramByteCount)
 	, m_ramPageWriteWatches(ramByteCount)
 	, m_systemRom(init.systemRom)
@@ -173,7 +173,7 @@ void Memory::bindMappedPage(
 			return;
 		}
 		const size_t offset = static_cast<size_t>(addr - RAM_BASE);
-		if (offset < m_ram.size()) {
+		if (offset < m_ramByteCount) {
 			out.cacheable = true;
 			if (isRamRange(addr, MAPPED_PAGE_BYTE_SIZE)) {
 				out.readBytes = m_ram.data() + offset;
@@ -273,7 +273,7 @@ u32 Memory::firstBlockedMappedWordWrite(uint32_t addr, uint32_t wordCount) {
 }
 
 MemorySaveState Memory::captureSaveState(std::vector<u8> ram) const {
-	ram.assign(m_ram.begin(), m_ram.end());
+	ram.assign(m_ram.begin(), m_ram.begin() + static_cast<std::ptrdiff_t>(m_ramByteCount));
 	return {captureBusState(), std::move(ram)};
 }
 
@@ -291,7 +291,7 @@ void Memory::restoreBusState(const MemoryBusState& state) {
 	if (m_mappedPageInvalidator) {
 		m_mappedPageInvalidator->invalidateMappedRange(
 			RAM_BASE,
-			static_cast<u64>(RAM_BASE) + m_ram.size()
+			static_cast<u64>(RAM_BASE) + m_ramByteCount
 		);
 	}
 	m_busFaultCode = state.busFaultCode;

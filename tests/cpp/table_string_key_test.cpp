@@ -328,7 +328,7 @@ void rebuildRoutesStoredIntegerByItsCurrentWord(CPU& cpu, Memory& memory) {
 	auto table = cpu.createTable(4, 128);
 	for (int k = -1; k >= -128; --k) table.setInteger(k, valueInteger(-k));
 	const auto words = table.hashAddress();
-	const Value prior = valueInteger(static_cast<i32>(memory.readRamRecordWord(words + 4 * 128)));
+	const Value prior = valueInteger(static_cast<i32>(memory.readRamRecordWord(words + static_cast<u32>(HashNodeField::ValueWord))));
 	memory.writeRamRecordWord(words, 4);
 	table.setInteger(-129, valueBool(false));
 	require(table.getInteger(4) == prior, "the stored key word selects the reserved array slot during rebuild");

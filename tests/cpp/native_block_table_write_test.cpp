@@ -165,10 +165,14 @@ void inheritedReadFollowsLiveOwners(CPU& cpu, Memory& memory) {
 	const auto read = [&](Value want, int hops, TableLookupStatus status = TableLookupStatus::Resolved) {
 		grant.remainingCycles = 100;
 		registers.set(0, valueInteger(73));
+		// Collision links walked on the live path depend on the heap layout; the semantic owner counts them.
+		TableLookupResult owner;
+		const int links = static_cast<int>(root.resolveStringIndexCached(key, -1, owner, TABLE_INDEX_CHAIN_LIMIT));
 		const auto* exit = block->run(registers.view(), grant);
 		if (status == TableLookupStatus::Resolved) {
-			require(exit->exit == NativeBlockExit::Continue && registers.get(0) == want && grant.remainingCycles == 100 - decoded.baseCycles - hops * TABLE_INDEX_VISIT_CYCLES,
-				"the native read follows the live path and charges each visit");
+			require(exit->exit == NativeBlockExit::Continue && registers.get(0) == want
+				&& grant.remainingCycles == 100 - decoded.baseCycles - hops * TABLE_INDEX_VISIT_CYCLES - links,
+				"the native read follows the live path and charges each visit and walked link like its semantic owner");
 			return;
 		}
 		require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == instructions[0].pc

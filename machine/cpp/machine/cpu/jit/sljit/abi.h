@@ -28,12 +28,14 @@ struct NativeBlockAbi {
 	// SLJIT memory operand for a single access at a mirrored RAM offset.
 	// scratch may alias offset; non-pinned targets then materialize the address.
 	static sljit_s32 ramOperand(sljit_compiler*, sljit_s32 scratch, sljit_s32 offset);
-	static constexpr sljit_s32 words = SLJIT_S0, tags = SLJIT_S1, state = SLJIT_S2, budget = SLJIT_S3;
-	// The main-RAM base is pinned in S4 only where the value cache keeps all of
-	// its word registers (x86-64, AArch64). ARMv7 reads it from the run state at
-	// each RAM access instead of giving up a cached register.
-	static constexpr bool pinnedRam = nativeWordCacheRegisters(5) == nativeWordCacheRegisters(4);
-	static constexpr int fixedSaved = pinnedRam ? 5 : 4;
+	static constexpr sljit_s32 words = SLJIT_S0, tags = SLJIT_S1, state = SLJIT_S2, budget = SLJIT_S3, ram = SLJIT_S4;
+	// The main-RAM base is pinned in S4 on every target. Each heap access is
+	// then one indexed load; on ARMv7 this costs one cached word register.
+	static constexpr int fixedSaved = 5;
+	// destination = source & mask for a main-RAM offset mask. Thumb-2 cannot
+	// encode these masks as immediates; a bitfield extract replaces the
+	// movw/movt/and sequence.
+	static void emitRamMask(sljit_compiler*, sljit_s32 destination, sljit_s32 source, u32 mask);
 	static constexpr int savedWords = std::min(4, SLJIT_NUMBER_OF_SAVED_REGISTERS - fixedSaved);
 	static constexpr int scratchWords =
 		std::min(4 - savedWords, SLJIT_NUMBER_OF_REGISTERS - SLJIT_NUMBER_OF_SAVED_REGISTERS - 4);

@@ -2,6 +2,7 @@
 #include "machine/cpu/jit/sljit/abi.h"
 #include "machine/cpu/jit/sljit/table_access.h"
 
+#include <bit>
 #include <new>
 #include "common/scope_exit.h"
 #include "machine/cpu/cpu.h"
@@ -10,28 +11,30 @@
 #endif
 
 namespace bmsx {
-namespace {
-// Valid only when NativeBlockAbi::pinnedRam; on ARMv7 S4 is a cached word register.
-constexpr sljit_s32 PINNED_RAM = SLJIT_S4;
-} // namespace
-
 void NativeBlockAbi::emitRamAddress(sljit_compiler* compiler, sljit_s32 destination, sljit_s32 offset) {
-	if constexpr (pinnedRam) {
-		sljit_emit_op2(compiler, SLJIT_ADD, destination, 0, offset, 0, PINNED_RAM, 0);
-	} else {
-		sljit_emit_op2(compiler, SLJIT_ADD, destination, 0, offset, 0,
-			SLJIT_MEM1(state), offsetof(NativeBlockRunState, ram));
-	}
+	sljit_emit_op2(compiler, SLJIT_ADD, destination, 0, offset, 0, NativeBlockAbi::ram, 0);
 }
 
-sljit_s32 NativeBlockAbi::ramOperand(sljit_compiler* compiler, sljit_s32 scratch, sljit_s32 offset) {
-	if constexpr (pinnedRam) return SLJIT_MEM2(PINNED_RAM, offset);
-	if (scratch == offset) {
-		emitRamAddress(compiler, scratch, offset);
-		return SLJIT_MEM1(scratch);
+sljit_s32 NativeBlockAbi::ramOperand(sljit_compiler*, sljit_s32, sljit_s32 offset) {
+	return SLJIT_MEM2(NativeBlockAbi::ram, offset);
+}
+
+void NativeBlockAbi::emitRamMask(sljit_compiler* compiler, sljit_s32 destination, sljit_s32 source, u32 mask) {
+#if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
+	const u32 low = static_cast<u32>(std::countr_zero(mask));
+	const u32 width = static_cast<u32>(std::popcount(mask));
+	static_assert(MAIN_RAM_SIZE <= (1u << 31));
+	if (mask != 0u && width < 32u && (mask >> low) == (1u << width) - 1u) {
+		const auto rd = static_cast<sljit_u32>(sljit_get_register_index(SLJIT_GP_REGISTER, destination));
+		const auto rn = static_cast<sljit_u32>(sljit_get_register_index(SLJIT_GP_REGISTER, source));
+		// UBFX rd, rn, #low, #width (T1).
+		sljit_u32 ubfx = ((0xF3C0u | rn) << 16) | ((low >> 2u) << 12) | (rd << 8) | ((low & 3u) << 6) | (width - 1u);
+		sljit_emit_op_custom(compiler, &ubfx, sizeof(ubfx));
+		if (low != 0u) sljit_emit_op2(compiler, SLJIT_SHL, destination, 0, destination, 0, SLJIT_IMM, low);
+		return;
 	}
-	sljit_emit_op1(compiler, SLJIT_MOV_P, scratch, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, ram));
-	return SLJIT_MEM2(scratch, offset);
+#endif
+	sljit_emit_op2(compiler, SLJIT_AND, destination, 0, source, 0, SLJIT_IMM, mask);
 }
 
 NativeBlockGate::NativeBlockGate() {
@@ -46,9 +49,8 @@ NativeBlockGate::NativeBlockGate() {
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_S2, 0);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_S1, 0);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::state, 0, SLJIT_S0, 0);
-	if constexpr (NativeBlockAbi::pinnedRam)
-		sljit_emit_op1(compiler, SLJIT_MOV_P, PINNED_RAM, 0, SLJIT_MEM1(NativeBlockAbi::state),
-			offsetof(NativeBlockRunState, ram));
+	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::ram, 0, SLJIT_MEM1(NativeBlockAbi::state),
+		offsetof(NativeBlockRunState, ram));
 	auto* bindWindow = sljit_emit_label(compiler);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::words, 0, SLJIT_MEM1(SLJIT_R1), ValueSpan::wordsOffset());
 	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::tags, 0, SLJIT_MEM1(SLJIT_R1), ValueSpan::tagsOffset());

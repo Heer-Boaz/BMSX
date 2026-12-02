@@ -26,6 +26,12 @@ inline constexpr int TABLE_INDEX_CHAIN_LIMIT = 32;
 enum class TableHeader : u32 {
 	Kind = 0, Gray = 4, Metatable = 8, HashStorage = 12, Array = 16, Hash = 20, Length = 24, Free = 28, ArrayStorage = 32,
 };
+// One 16-byte hash node holds a whole mapping: both payload words, both tags
+// and the signed collision link. Node n starts at storage + (n << 4).
+enum class HashNodeField : u32 { KeyWord = 0, ValueWord = 4, KeyTag = 8, ValueTag = 9, Link = 12 };
+inline constexpr u32 HASH_NODE_SHIFT = 4, HASH_NODE_BYTES = 1u << HASH_NODE_SHIFT;
+// Writes empty nodes (nil key and value, terminated link) over the node bytes [from, to).
+void fillEmptyHashNodes(u8* nodes, u32 from, u32 to);
 // Method absence belongs to the table holding the own mapping. Byte +1
 // is the GC color, and byte +3 belongs to the collector visit list.
 inline constexpr u32 TABLE_NEW_INDEX_ABSENT_BYTE = 2u;
@@ -41,10 +47,9 @@ class TableRecord {
 public:
 	TableRecord(GcHeap& heap, u32 address) : m_heap(&heap), m_memory(&heap.memory), m_address(address) {}
 	static constexpr u32 HEADER_BYTES = 36, HEADER_CHARGE = 32;
-	static constexpr u32 BYTE_LINK_CAPACITY = 128;
 	static constexpr u32 HASH_CENSUS_LIMIT = 64;
 	static constexpr u32 HASH_BAND_CAPACITY = 1024;
-	static constexpr u32 hashNodeBytes(size_t hash) { return static_cast<u32>(hash * (hash <= BYTE_LINK_CAPACITY ? 11u : 14u)); }
+	static constexpr u32 hashNodeBytes(size_t hash) { return static_cast<u32>(hash << HASH_NODE_SHIFT); }
 	static constexpr u32 hashStorageBytes(size_t hash) { return hashNodeBytes(hash) + (hash > HASH_CENSUS_LIMIT ? 4u : 0u) + (hash >= HASH_BAND_CAPACITY ? 32u * 4u : 0u); }
 	static u32 storageBytes(size_t arraySize, size_t hashSize);
 	static u32 allocationCharge(size_t arraySize, size_t hashSize);
@@ -255,11 +260,35 @@ private:
 			if constexpr (!BulkWrite) memory->invalidateRamValueSlot(payload, tags + index);
 		}
 	};
+	// Logical hash slots: keys are [0, count), their values [count, 2 * count).
+	template<bool BulkWrite> struct HashSlots {
+		Memory* memory;
+		u8* nodes;
+		u32 count;
+		u8* payload(u32 index) const {
+			return index < count ? nodes + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::KeyWord)
+				: nodes + ((index - count) << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::ValueWord);
+		}
+		u8* tagByte(u32 index) const {
+			return index < count ? nodes + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::KeyTag)
+				: nodes + ((index - count) << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::ValueTag);
+		}
+		ValueTag tag(u32 index) const { return static_cast<ValueTag>(*tagByte(index)); }
+		u32 word(u32 index) const { return readLE32(payload(index)); }
+		Value get(size_t index) const { return valueFromTag(tag(static_cast<u32>(index)), word(static_cast<u32>(index))); }
+		void set(size_t index, Value value) const {
+			u8* word = payload(static_cast<u32>(index));
+			u8* tag = tagByte(static_cast<u32>(index));
+			writeLE32(word, valuePayload(value));
+			*tag = static_cast<u8>(valueTag(value));
+			if constexpr (!BulkWrite) memory->invalidateRamValueSlot(word, tag);
+		}
+	};
 	template<bool BulkWrite> struct HashStorage {
-		ValueSlots<BulkWrite> slots;
-		u32 count, links;
+		HashSlots<BulkWrite> slots;
+		u32 count, storage;
 		int findFreeIndex(int first) const;
-		u32 liveAddress() const { return links + count * (count <= BYTE_LINK_CAPACITY ? 1u : 4u); }
+		u32 liveAddress() const { return storage + hashNodeBytes(count); }
 		u32 live() const { return slots.memory->readRamRecordWord(liveAddress()); }
 		void setLive(u32 n) const { slots.memory->writeRamRecordWord(liveAddress(), n); }
 		void adjustIntegerBand(Value key, int delta) const {
@@ -269,18 +298,11 @@ private:
 			slots.memory->writeRamRecordWord(address, slots.memory->readRamRecordWord(address) + delta);
 		}
 		i32 next(u32 index) const {
-			const u8* lane = slots.tags + 2u * count;
-			if (count <= BYTE_LINK_CAPACITY) return static_cast<i8>(lane[index]);
-			return static_cast<i32>(readLE32(lane + index * 4u));
+			return static_cast<i32>(readLE32(slots.nodes + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::Link)));
 		}
 		void setNext(u32 index, i32 next) const {
-			if (count <= BYTE_LINK_CAPACITY) {
-				if constexpr (BulkWrite) slots.tags[2u * count + index] = static_cast<u8>(next);
-				else slots.memory->writeRamRecordByte(links + index, static_cast<u8>(next));
-			} else {
-				if constexpr (BulkWrite) writeLE32(slots.tags + 2u * count + index * 4u, static_cast<u32>(next));
-				else slots.memory->writeRamRecordWord(links + index * 4u, static_cast<u32>(next));
-			}
+			if constexpr (BulkWrite) writeLE32(slots.nodes + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::Link), static_cast<u32>(next));
+			else slots.memory->writeRamRecordWord(storage + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::Link), static_cast<u32>(next));
 		}
 		int findNode(const Value& key, u32 home, bool matchDead = false) const;
 		int scanStringNodes(StringId key, i32& node, u32& available) const;
@@ -302,8 +324,8 @@ private:
 	}
 	template<bool BulkWrite = false>
 	HashStorage<BulkWrite> hashBodyAt(u32 storage, u32 count) const {
-		u8* words = m_memory->ramData() + (storage & RAM_RECORD_WORD_MASK);
-		return {{m_memory, words, words + 8u * count}, count, storage + 10u * count};
+		u8* nodes = m_memory->ramData() + (storage & RAM_RECORD_WORD_MASK);
+		return {{m_memory, nodes, count}, count, storage};
 	}
 	static Value findStringField(const HashBody& body, StringId key, int& slot, u32* linkCycles);
 	static bool loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value);
