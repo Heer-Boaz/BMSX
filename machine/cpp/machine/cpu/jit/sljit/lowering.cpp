@@ -45,6 +45,7 @@ void NativeLowering::Workspace::clear() {
 	numericWordMisses.clear();
 	romReads.clear();
 	localIoWrites.clear();
+	storeBarriers.clear();
 }
 
 NativeLowering::~NativeLowering() {
@@ -279,6 +280,7 @@ void* NativeLowering::finish(size_t& codeBytes) {
 	emitRomReads();
 	emitNumericWordMisses();
 	emitLocalIoWrites();
+	emitStoreBarriers();
 	// Share identical cold publications, retaining the baseline CALL/RET
 	// precharge and frame-top protocol on their own emitted paths.
 	auto& coldExits = m_workspace.coldExits;

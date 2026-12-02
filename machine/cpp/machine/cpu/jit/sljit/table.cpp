@@ -147,6 +147,7 @@ void NativeLowering::emitArrayStore(int value, NativeStorePlan plan, NativeBlock
 	}
 	sljit_set_label(unchanged, sljit_emit_label(c));
 
+	emitStoreBarrier(value, plan.barrier, StoreBarrierRecord::Table);
 	emitTableValueWrite(value);
 	auto* keep = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), arrayLength, SLJIT_IMM, -1);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::Length),
@@ -253,6 +254,9 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 		fault(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0,
 			SLJIT_IMM, static_cast<u8>(ValueTag::Nil)), exit, missState);
 	}
+	// R0 still names the owner, R1 its admitted node. Only the returning
+	// black-owner arm saves these addresses; ordinary stores need no spill.
+	emitStoreBarrier(value, plan.barrier, StoreBarrierRecord::TableField);
 	if (m_bindings.historyWriteWatches && !plan.historyValueAdmitted) {
 		// Allocations are eight-byte aligned. The word and tag can straddle
 		// a history page even though hash nodes have a 16-byte stride.

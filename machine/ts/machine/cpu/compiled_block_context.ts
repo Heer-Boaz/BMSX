@@ -4,6 +4,8 @@ import { ThreadField } from './thread_record';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueTag } from './value';
 import { OpCode } from '../../spec/blua32/opcode';
+import { GC_COLOR_MASK, GC_COLOR_OFFSET } from './gc_object';
+import { emitGcEdgeWrite } from './compiled_block_gc';
 import type { DecodedInstructionPage } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
@@ -31,9 +33,10 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 		case OpCode.SETGL:
 		case OpCode.SETSYS: {
 			const bank = op === OpCode.SETGL ? 'gl' : 'sy', slot = page.bx[word];
+			const barrier = emitGcEdgeWrite('t', registers.knownTag(a), 'h.writeGlobalRoot(t,v);');
 			return `{if(${bank}.writeWatched(${slot})) ${registers.exit(exit)}
 				const t=${registers.tagOperand(a)},v=${registers.wordOperand(a)};
-				${bank}.s(${slot},t,v);}`;
+				${bank}.s(${slot},t,v);${barrier}}`;
 		}
 		case OpCode.GETUP:
 		case OpCode.SETUP: {
@@ -56,10 +59,12 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 					}else r.s(${a},m.rb(c+${UPVALUE_VALUE_TAG}),m.rd(c+${UPVALUE_VALUE_WORD}));}${registers.reloadRange(a, a + 1)}`;
 			}
 			const tag = registers.tagOperand(a), word = registers.wordOperand(a);
+			const barrier = emitGcEdgeWrite('t', registers.knownTag(a),
+				`if((m.rb(c+${GC_COLOR_OFFSET})&${GC_COLOR_MASK})===3)h.writeBlackClosedValue(c,t,v);`);
 			return `{${base}
 				if(m.rb(c+${UPVALUE_FLAGS})&${UPVALUE_OPEN}) ${failure}
 				const t=${tag},v=${word};
-				m.wd(c+${UPVALUE_VALUE_WORD},v);m.wb(c+${UPVALUE_VALUE_TAG},t);}`;
+				${barrier}m.wd(c+${UPVALUE_VALUE_WORD},v);m.wb(c+${UPVALUE_VALUE_TAG},t);}`;
 		}
 		case OpCode.VARARG: {
 			if (b === 1) return '';

@@ -91,8 +91,9 @@ public:
 	u8 white() const { return memory.readRamRecordByte(m_controlOffset + 1u) & 1u; }
 	bool active() const { return phase() != GcPhase::Pause; }
 	bool nativeGrantAllowed() const {
-		const auto current = phase();
-		return current < GcPhase::Mark || current > GcPhase::Atomic;
+		// Returning native write barriers preserve incremental marking.
+		// Final remark remains owned by the stopped, published mutator.
+		return phase() != GcPhase::Atomic;
 	}
 	bool finalMarkPending() const { return phase() == GcPhase::Atomic; }
 	u32 fullEpochs() const { return memory.readRamRecordByte(m_controlOffset + GC_FULL_EPOCHS); }

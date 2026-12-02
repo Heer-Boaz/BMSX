@@ -665,8 +665,8 @@ void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 		const int prediction = field ? owner.setStringKey(name, valueInteger(17)) : -1;
 		const auto control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 		memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::Pause));
-		memory.writeRamRecordByte(owner.address() + GC_COLOR_OFFSET, 3u);
 		auto& heap = cpu.gcHeap();
+		memory.writeRamRecordByte(owner.address() + GC_COLOR_OFFSET, heap.white());
 		const auto changed = memory.readRamRecordWord(heap.changedHeadOffset());
 		const auto childColor = memory.readRamRecordByte(valuePayload(child) + GC_COLOR_OFFSET);
 		const auto traceHead = memory.readRamRecordWord(control + GC_TRACE_HEAD);
@@ -702,7 +702,7 @@ void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 		require((field ? owner.getStringKey(name) : owner.getInteger(1)) == child
 			&& owner.lengthHint() == (field ? 0u : 1u), "the exact input and append effect committed at the original store");
 		const u32 record = valuePayload(child);
-		require(memory.readRamRecordByte(owner.address() + GC_COLOR_OFFSET) == 3u
+		require(memory.readRamRecordByte(owner.address() + GC_COLOR_OFFSET) == heap.white()
 			&& memory.readRamRecordWord(heap.changedHeadOffset()) == changed
 			&& memory.readRamRecordByte(record + GC_COLOR_OFFSET) == childColor
 			&& memory.readRamRecordWord(control + GC_TRACE_HEAD) == traceHead,

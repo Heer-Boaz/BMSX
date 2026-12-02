@@ -792,6 +792,46 @@ void onlyConsumedEntryProofsSurviveCopies() {
 	require(blocks[1].entryTypes[0].slot == 7 && blocks[2].entryTypes[0].slot == 10
 		&& blocks[2].entryTypes[0].tag == ValueTag::Integer,
 		"the proof follows the copied value, not the separately read global-store operand");
+	require(std::get<NativeGlobalAccess>(blocks[1].instructions[1].operation).barrier == NativeGcBarrier::Dynamic,
+		"a global store does not buy an entry guard solely to remove its dynamic edge check");
+}
+
+void gcBarrierPlansFollowProvedValueTypes() {
+	for (const auto tag : {ValueTag::Nil, ValueTag::False, ValueTag::True, ValueTag::Integer, ValueTag::Float,
+		ValueTag::String, ValueTag::Table, ValueTag::Closure, ValueTag::BuiltinFunction, ValueTag::Thread}) {
+		for (const bool known : {false, true}) {
+			std::array decoded{
+				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::LOADK)},
+				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::SETGL)},
+				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::SETSYS)},
+				DecodedInstruction{.c = 1, .op = static_cast<u8>(OpCode::SETFIELD)},
+				DecodedInstruction{.b = 1, .c = 1, .op = static_cast<u8>(OpCode::SETI)},
+				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::SETUP)},
+			};
+			std::array<NativeBlockInstruction, decoded.size()> source;
+			for (size_t i = 0; i != decoded.size(); ++i) {
+				decoded[i].width = 1; decoded[i].baseCycles = BASE_CYCLES[decoded[i].op];
+				source[i] = {&decoded[i], 0x9000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
+			}
+			const std::array constants{NativeImageConstant{0, valueFromTag(tag, 0)}};
+			const std::array runs{NativeBlockSource{source}};
+			NativeRegisterUses uses;
+			NativeIrRegion region;
+			region.build(runs, uses, false, {}, {.imageConstants = known ? std::span(constants) : std::span<const NativeImageConstant>{}});
+			const auto expected = !known ? NativeGcBarrier::Dynamic
+				: valueTagHasGcEdge(tag) ? NativeGcBarrier::Reference : NativeGcBarrier::None;
+			const auto& rows = region.blocks().front().instructions;
+			require(rows.size() == decoded.size(), "all admitted stores retain their value proof in the source region");
+			for (size_t i : {1u, 2u})
+				require(std::get<NativeGlobalAccess>(rows[i].operation).barrier == expected,
+					"both global banks use the exact source's edge proof");
+			for (size_t i : {3u, 4u})
+				require(std::get<NativeTableAccess>(rows[i].operation).store.barrier == expected,
+					"field and array stores use a proved edge, proved scalar, or one dynamic tag test");
+			require(std::get<NativeUpvalueAccess>(rows[5].operation).barrier == expected,
+				"closed captures classify the same value independently of history admission");
+		}
+	}
 }
 
 void forwardJoinMeetsTagsNotValues() {
@@ -1432,6 +1472,7 @@ int main() {
 		successorsImportLogicalTypesBeforeLowering();
 		admissionReplaysPreserveTheExactFusedPredecessor();
 		onlyConsumedEntryProofsSurviveCopies();
+		gcBarrierPlansFollowProvedValueTypes();
 		forwardJoinMeetsTagsNotValues();
 		rootLoopProofsIncludeEveryBackedge();
 		loopProofsFlowThroughCopiesAndConflictingPredecessors();

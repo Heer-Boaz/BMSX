@@ -446,7 +446,7 @@ void hotUpvalueAlias() {
 			const auto child = valueTable(m->cpu.createTable().address());
 			const auto control = m->cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 			m->memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::Mark));
-			require(!m->cpu.gcHeap().nativeGrantAllowed(), "marking rejects a native context grant");
+			require(m->cpu.gcHeap().nativeGrantAllowed(), "incremental marking admits native context writes");
 			m->memory.writeRamRecordByte(frame.captureAddress(1) + GC_COLOR_OFFSET, flags);
 			frame.registers.set(12, child);
 			frame.registers.set(6, valueInteger(73));
@@ -465,8 +465,8 @@ void hotUpvalueAlias() {
 			"open and closed writes complete in the same exact loop grant");
 		requireParity(native, scalar);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
-		require(writes.entries == previousWrites && writes.resumes == previousResumes,
-			"marking keeps both context writes on the interpreter path");
+		require(writes.entries == previousWrites + 1 && writes.resumes == previousResumes + 1,
+			"only the open capture uses a returning semantic exit during marking");
 #endif
 		const bool black = (flags & GC_COLOR_MASK) == 3u;
 		require(native.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == (black ? 2u : flags)
@@ -517,12 +517,12 @@ void markingGlobalWritesForwardTheirWhiteChildren() {
 		&& !heap.isAlive(child.address()), "the table graphs are genuinely white after the initial global scan");
 	frame.registers.set(0, valueTable(cart.address()));
 	frame.registers.set(1, valueTable(system.address()));
-	require(!heap.nativeGrantAllowed(), "remarking rejects the already resident native entry");
+	require(heap.nativeGrantAllowed(), "remarking admits the already resident native entry");
 	require(cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded
 		&& cpu.readFramePc(0) == machine.rom.textAddress && cpu.instructionBudgetRemaining == 0
 		&& frame.registers.get(0) == valueNil() && frame.registers.get(1) == valueNil()
 		&& frame.registers.get(2) == valueInteger(1),
-		"the CPU executes global stores through the marking-aware interpreter");
+		"the CPU executes both global stores and their compiled continuation during remarking");
 	require(heap.isAlive(cart.address()) && heap.isAlive(system.address()) && !heap.isAlive(child.address()),
 		"both marking-aware stores enqueue the new parents without tracing inside the mutator");
 	for (int step = 0; heap.active() && step < 16; ++step)
@@ -651,13 +651,14 @@ void rawContextValues(CpuMachine& machine) {
 		"an unvisited cell accepts the reference natively without a collector mutation");
 
 	const auto queued = cpu.createTable().address();
+	machine.memory.writeRamRecordByte(cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET,
+		static_cast<u8>(GcPhase::Mark));
 	machine.memory.writeRamRecordByte(queued + GC_COLOR_OFFSET, 3u);
 	heap.writeBarrier(queued, GC_RECORD_LINK);
 	machine.memory.writeRamRecordByte(closed + GC_COLOR_OFFSET, 3u);
 	const u32 head = heap.changedHeadOffset();
 	const u32 previousHead = machine.memory.readRamRecordWord(head);
 	require(previousHead == ((queued & GC_RECORD_MASK) >> GC_RECORD_SHIFT), "the closed cell will link to an existing changed object");
-	const u32 previousLink = machine.memory.readRamRecordWord(closed + UPVALUE_NEXT);
 	auto& watches = machine.memory.ramWriteWatches();
 	const u32 cellLink = (closed + UPVALUE_NEXT) & RAM_RECORD_WORD_MASK;
 	watches.armCodeRange(cellLink, sizeof(u32));
@@ -676,11 +677,11 @@ void rawContextValues(CpuMachine& machine) {
 	const auto& watchedLinkExit = *outerRead.blocks.front()->run(captureRegisters, closedStore);
 	require(watchedLinkExit.exit == NativeBlockExit::Continue && watchedLinkExit.currentPc == outerRead.source.back().pc
 		&& watchedLinkExit.nextPc == 0 && Upvalue::load(machine.memory, closed) == child
-		&& machine.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == 3u
-		&& machine.memory.readRamRecordWord(closed + UPVALUE_NEXT) == previousLink
-		&& machine.memory.readRamRecordWord(head) == previousHead
+		&& machine.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == 2u
+		&& machine.memory.readRamRecordWord(closed + UPVALUE_NEXT) == previousHead
+		&& machine.memory.readRamRecordWord(head) == ((closed & GC_RECORD_MASK) >> GC_RECORD_SHIFT)
 		&& captureRegisters.get(3) == valueInteger(2) && captureRegisters.get(6) == child,
-		"an admitted non-mark store leaves collector links untouched, even when they have code watches");
+		"a returning reference barrier uses the private GC link port and preserves the native suffix");
 	watches.clearCodeRange(cellLink, sizeof(u32));
 	closedStore.remainingCycles = 100;
 	const auto& blackReferenceExit = *outerRead.blocks.front()->run(captureRegisters, closedStore);
@@ -690,10 +691,10 @@ void rawContextValues(CpuMachine& machine) {
 		&& blackReferenceExit.nextPc == 0 && closedStore.remainingCycles == 100 - loopCycles
 		&& captureRegisters.get(3) == valueInteger(2) && captureRegisters.get(6) == child
 		&& Upvalue::load(machine.memory, closed) == child
-		&& machine.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == 3u
-		&& machine.memory.readRamRecordWord(closed + UPVALUE_NEXT) == previousLink
-		&& machine.memory.readRamRecordWord(head) == previousHead,
-		"an admitted non-mark reference store preserves its live prefix without collector mutations");
+		&& machine.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == 2u
+		&& machine.memory.readRamRecordWord(closed + UPVALUE_NEXT) == previousHead
+		&& machine.memory.readRamRecordWord(head) == ((closed & GC_RECORD_MASK) >> GC_RECORD_SHIFT),
+		"a second store to the gray cell preserves its prefix without enqueueing the owner again");
 	const std::array literals{valueNil(), valueBool(false), valueBool(true), values[6], valueFloat(-0.f), valueFloatBits(0xffa12345), valueInteger(11)};
 	ValueSlots constants(literals.size());
 	for (size_t i = 0; i < literals.size(); ++i) constants.set(i, literals[i]);
@@ -743,10 +744,10 @@ void remarkClosedCaptureForwardsTheCommittedValue() {
 	memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::MarkAgain));
 	memory.writeRamRecordByte(cell + GC_COLOR_OFFSET, 3u);
 	frame.registers.set(0, child);
-	require(!heap.nativeGrantAllowed() && cpu.runUntilDepth(0, grant) == RunResult::Yielded
+	require(heap.nativeGrantAllowed() && cpu.runUntilDepth(0, grant) == RunResult::Yielded
 		&& cpu.readFramePc(0) == machine.rom.textAddress && cpu.instructionBudgetRemaining == 0
 		&& Upvalue::load(memory, cell) == child && frame.registers.get(1) == child,
-		"remarking routes a resident capture store through the interpreter and preserves its following read");
+		"remarking retains the resident native capture store and its following read");
 	require(memory.readRamRecordByte(cell + GC_COLOR_OFFSET) == 3u && memory.readRamRecordWord(cell + UPVALUE_NEXT) == 0u
 		&& memory.readRamRecordWord(heap.changedHeadOffset()) == 0u
 		&& memory.readRamRecordByte(valuePayload(child) + GC_COLOR_OFFSET) == 2u

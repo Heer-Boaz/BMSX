@@ -9,7 +9,7 @@ import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { asClosure, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, ValueTag, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET } from '../../machine/ts/machine/cpu/gc_object';
+import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { DYNAMIC_RAM_BASE, RAM_BASE, RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
@@ -71,7 +71,8 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 	assert.deepEqual(js.captureRuntimeState(), saved, 'retained bank capacity is not serialized as extra globals');
 });
 
-test('warm SETGL and SETSYS use the scalar barrier while tracing and preserve descendants', () => {
+for (const [phaseName, phase] of [['Mark', GcPhase.Mark], ['MarkAgain', GcPhase.MarkAgain]] as const)
+test(`warm SETGL and SETSYS retain generated execution in ${phaseName} and preserve descendants`, () => {
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.SETGL, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.SETSYS, 1, 0, 0);
@@ -91,8 +92,8 @@ test('warm SETGL and SETSYS use the scalar barrier while tracing and preserve de
 	const cart = cpu.createTable(1, 0), system = cpu.createTable(1, 0), descendant = cpu.createTable();
 	gc.tables.setInteger(cart, 1, valueTable(descendant));
 	gc.tables.setInteger(system, 1, valueTable(descendant));
-	for (let step = 0; step < 256 && gc.phase() !== GcPhase.MarkAgain; ++step) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
-	assert.equal(gc.phase(), GcPhase.MarkAgain);
+	for (let step = 0; step < 256 && gc.phase() !== phase; ++step) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
+	assert.equal(gc.phase(), phase);
 	assert.equal(gc.isAlive(cart), false);
 	assert.equal(gc.isAlive(system), false);
 	assert.equal(gc.isAlive(descendant), false);
@@ -105,7 +106,7 @@ test('warm SETGL and SETSYS use the scalar barrier while tracing and preserve de
 	} });
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 	cpu.runUntilDepth(0, loopCycles);
-	assert.equal(generatedCalls, 0, 'marking excludes generated stores from the grant');
+	assert.ok(generatedCalls > 0, 'marking admits generated stores with their root barriers');
 	assert.equal(frame.pc, pc);
 	assert.equal(cpu.instructionBudgetRemaining, 0);
 	assert.equal(frame.registers.get(0), valueNil());
@@ -426,11 +427,13 @@ test('compiled upvalues follow open aliases and closed values without stale nume
 	assert.equal(r.get(3), valueInteger(2));
 });
 
-test('compiled SETUP forwards a new edge from a black closed cell in the second mark pass', () => {
+for (const [phaseName, phase] of [['Mark', GcPhase.Mark], ['MarkAgain', GcPhase.MarkAgain]] as const)
+test(`compiled SETUP preserves consecutive new edges from a black closed cell in ${phaseName}`, () => {
 	const image = linkTestSystemBlua32(compileLuaSource(`
 local captured
-function set_captured(value)
-	captured = value
+function set_captured(first, last)
+	captured = first
+	captured = last
 	return 1
 end
 `));
@@ -439,18 +442,18 @@ end
 		runGuestToHalt(cpu, 1000);
 		const setter = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('set_captured')!), gc);
 		for (let i = 0; i <= COMPILED_BLOCK_THRESHOLD; ++i)
-			runCompletionClosure(cpu, setter, [valueNil()], 1000);
+			runCompletionClosure(cpu, setter, [valueNil(), valueNil()], 1000);
 
-		const cell = ClosureRecord.captureAddress(memory, setter, 0), child = cpu.createTable();
-		for (let i = 0; i < 256 && gc.phase() !== GcPhase.MarkAgain; ++i)
+		const cell = ClosureRecord.captureAddress(memory, setter, 0), first = cpu.createTable(), child = cpu.createTable();
+		for (let i = 0; i < 1024 && (gc.phase() !== phase || (memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK) !== 3); ++i)
 			gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
-		assert.equal(gc.phase(), GcPhase.MarkAgain);
+		assert.equal(gc.phase(), phase);
 		assert.equal(Upvalue.isOpen(memory, cell), false);
 		assert.equal(memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK, 3);
 		assert.equal(gc.isAlive(child), false);
 		const changed = memory.readRamRecordWord(gc.changedHeadOffset());
 
-		cpu.beginCompletionCall(setter, [valueTable(child)]);
+		cpu.beginCompletionCall(setter, [valueTable(first), valueTable(child)]);
 		let generatedExit: CompiledBlockExit | undefined;
 		if (backend === CpuExecutionBackend.JavaScript) {
 			const frame = cpu.rootThread.frameAtDepth(0), pc = frame.pc;
@@ -465,10 +468,19 @@ end
 		}
 		runGuestToHalt(cpu, 1000);
 		if (backend === CpuExecutionBackend.JavaScript)
-			assert.equal(generatedExit, undefined, 'marking runs through the scalar barrier');
+			assert.equal(generatedExit, CompiledBlockExit.Return, 'the generated barrier returns into the compiled suffix');
 		assert.equal(Upvalue.load(memory, cell), valueTable(child));
-		assert.equal(gc.isAlive(child), true, 'the new edge is traced before final remark');
-		assert.equal(memory.readRamRecordWord(gc.changedHeadOffset()), changed, 'the cell is not queued for a rescan');
+		if (phase === GcPhase.MarkAgain) {
+			assert.equal(gc.isAlive(first), true);
+			assert.equal(gc.isAlive(child), true, 'each new edge is marked before final remark');
+			assert.equal(memory.readRamRecordWord(gc.changedHeadOffset()), changed, 'the cell is not queued for a rescan');
+		} else {
+			assert.equal(memory.readRamRecordWord(gc.changedHeadOffset()), (cell & RAM_RECORD_WORD_MASK) >>> GC_RECORD_SHIFT);
+			assert.equal(memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK, 2);
+		}
+		for (let step = 0; gc.active() && step < 16; ++step) gc.step();
+		assert.equal(gc.phase(), GcPhase.Pause);
+		assert.equal(gc.tableRecordAddress(child), child, 'the closed cell retains the last edge after the generated activation returns');
 	}
 });
 

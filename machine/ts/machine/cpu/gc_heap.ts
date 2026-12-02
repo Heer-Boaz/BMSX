@@ -153,8 +153,9 @@ export class GcHeap {
 	}
 	public active(): boolean { return this.phase() !== GcPhase.Pause; }
 	public nativeGrantAllowed(): boolean {
-		const phase = this.phase();
-		return phase < GcPhase.Mark || phase > GcPhase.Atomic;
+		// Returning write barriers preserve incremental marking. Final remark
+		// remains owned by the stopped, published mutator.
+		return this.phase() !== GcPhase.Atomic;
 	}
 	public finalMarkPending(): boolean { return this.phase() === GcPhase.Atomic; }
 	public isAlive(address: number): boolean { return address !== 0 && !this.unmarked(this.memory.readRamRecordByte(address + GC_COLOR_OFFSET)); }
@@ -208,6 +209,11 @@ export class GcHeap {
 	public writeTableAssignment(address: number, tag: ValueTag, word: number, insertedKey?: Value): void {
 		if (!valueTagHasGcEdge(tag) && (insertedKey === undefined || !valueTagHasGcEdge(valueTag(insertedKey)))) return;
 		if (this.markColor(address) !== 3) return;
+		this.writeBlackTableValue(address, tag, word, insertedKey);
+	}
+	// Generated overwrites prove the owner black and the value a collector edge.
+	// These returning barriers only mark/enqueue; they cannot collect or allocate.
+	public writeBlackTableValue(address: number, tag: ValueTag, word: number, insertedKey?: Value): void {
 		if (this.phase() === GcPhase.MarkAgain && this.tables.metatableAddress(address) === 0) {
 			if (insertedKey !== undefined) this.markValue(insertedKey);
 			this.markValue(valueFromTag(tag, word));

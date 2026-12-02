@@ -716,14 +716,15 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 			}
 			const u32 owner = wanted == GcPhase::Mark ? pending.address() : table.address();
 			require(gc.phase() == wanted && color(owner) == 3u && !gc.isAlive(child),
-				"each rejected native grant begins with a black owner and an unreachable white referent");
+				"each mutation grant begins with a black owner and an unreachable white referent");
 			registers.set(0, valueTable(owner));
 			registers.set(2, valueTable(child));
-			require(!gc.nativeGrantAllowed(), "marking excludes native mutation grants");
+			require(gc.nativeGrantAllowed() == (wanted != GcPhase::Atomic),
+				"only final Atomic excludes native mutation grants");
 			cpu.runUntilDepth(0, 1);
 			require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
 				&& TableRecord(gc, owner).getStringKey(key) == valueTable(child)
-				&& (gc.isAlive(child) || color(owner) == 2u), "the scalar field barrier retains a newly stored edge at the ordinary own-hit tariff");
+				&& (gc.isAlive(child) || color(owner) == 2u), "the native or stopped scalar field barrier retains the new edge at the own-hit tariff");
 			registers.set(2, valueNil());
 			while (gc.active()) step();
 			require(gc.tableRecordAddress(child) == child && TableRecord(gc, owner).getStringKey(key) == valueTable(child),

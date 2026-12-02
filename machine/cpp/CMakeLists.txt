@@ -422,6 +422,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/control.cpp
 		machine/cpu/jit/sljit/edges.cpp
 		machine/cpu/jit/sljit/gate.cpp
+		machine/cpu/jit/sljit/gc_barrier.cpp
 		machine/cpu/jit/sljit/fixed_call_gate.cpp
 		machine/cpu/jit/sljit/return_gate.cpp
 		machine/cpu/jit/sljit/length.cpp
@@ -1419,6 +1420,9 @@ if(BMSX_BUILD_TESTS)
 		add_executable(bmsx_native_block_table_write_tests ../../tests/cpp/native_block_table_write_test.cpp)
 		target_link_libraries(bmsx_native_block_table_write_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_block_table_write_tests COMMAND bmsx_native_block_table_write_tests)
+		add_executable(bmsx_native_gc_barrier_tests ../../tests/cpp/native_gc_barrier_test.cpp)
+		target_link_libraries(bmsx_native_gc_barrier_tests PRIVATE bmsx_core)
+		add_test(NAME bmsx_native_gc_barrier_tests COMMAND bmsx_native_gc_barrier_tests)
 		add_executable(bmsx_cpu_compiled_memory_tests ../../tests/cpp/cpu_compiled_memory_test.cpp ${BMSX_TEST_ROM_OBJECTS})
 		target_link_libraries(bmsx_cpu_compiled_memory_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 		add_test(NAME bmsx_cpu_compiled_memory_tests COMMAND bmsx_cpu_compiled_memory_tests)

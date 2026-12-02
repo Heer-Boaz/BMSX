@@ -318,6 +318,23 @@ struct NativeTypePropagation::Transfer {
 
 	void operator()(NativeTruthBranch& op) const { op.sourceTruthy = truth(); }
 
+	NativeGcBarrier barrier(size_t operand) const {
+		const auto type = input(operand);
+		// A raw context store needs no speculative admission proof. Reuse
+		// unconditional facts, without buying a new entry guard solely to
+		// remove this short inline tag test.
+		if (!type || type->assumption != 0) return NativeGcBarrier::Dynamic;
+		return valueTagHasGcEdge(type->tag) ? NativeGcBarrier::Reference : NativeGcBarrier::None;
+	}
+
+	void operator()(NativeGlobalAccess& op) const {
+		if (op.access == NativeAccess::Write) op.barrier = barrier(0);
+	}
+
+	void operator()(NativeUpvalueAccess& op) const {
+		if (op.access == NativeAccess::Write) op.barrier = barrier(0);
+	}
+
 	void operator()(NativeTableAccess& op) const {
 		op.receiverCheck = check(0, ValueTag::Table);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
@@ -337,7 +354,8 @@ struct NativeTypePropagation::Transfer {
 			if (const auto type = input(2)) {
 				facts.require(type);
 				op.store = {type->tag == ValueTag::Nil ? NativeNilValue::Nil : NativeNilValue::Present,
-					type->tag == ValueTag::Nil ? NativeArrayLengthEffect::RetreatAtBoundary : NativeArrayLengthEffect::AdvanceAtBoundary};
+					type->tag == ValueTag::Nil ? NativeArrayLengthEffect::RetreatAtBoundary : NativeArrayLengthEffect::AdvanceAtBoundary,
+					valueTagHasGcEdge(type->tag) ? NativeGcBarrier::Reference : NativeGcBarrier::None};
 			}
 			return;
 		}

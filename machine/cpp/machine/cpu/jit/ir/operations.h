@@ -47,6 +47,7 @@ enum class NativeAccess : u8 { Read, Write };
 enum class NativeGlobalBank : u8 { Execution, System };
 enum class NativeTagCheck : u8 { Dynamic, Proved, Rejected };
 enum class NativeWordSource : u8 { Dynamic, Integer, Float, Invalid };
+enum class NativeGcBarrier : u8 { None, Reference, Dynamic };
 enum class NativeNilValue : u8 { Dynamic, Nil, Present };
 enum class NativeArrayLengthEffect : u8 { ByValue, AdvanceAtBoundary, RetreatAtBoundary };
 
@@ -54,6 +55,9 @@ struct NativeStorePlan {
 	NativeNilValue nilValue = NativeNilValue::Dynamic;
 	// Applies only on an admitted in-capacity integer-key route.
 	NativeArrayLengthEffect arrayLength = NativeArrayLengthEffect::ByValue;
+	// An admitted type proof removes the tag test, or the whole barrier for
+	// values which cannot introduce a collector edge.
+	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
 	// An earlier successful store to this receiver/key already marked both
 	// value lanes in this straight span. Header effects retain their own mark.
 	bool historyValueAdmitted = false;
@@ -160,6 +164,7 @@ struct NativeGlobalAccess {
 	u32 index;
 	NativeGlobalBank bank;
 	NativeAccess access;
+	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
 	constexpr NativeSlotAccess slots() const {
 		return access == NativeAccess::Read ? NativeSlotAccess{.writes = {slot, 1}}
 			: NativeSlotAccess{.reads = {static_cast<i16>(slot), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};
@@ -169,6 +174,7 @@ struct NativeUpvalueAccess {
 	NativeSlot slot;
 	u16 capture;
 	NativeAccess access;
+	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
 	constexpr NativeSlotAccess slots() const {
 		return access == NativeAccess::Read ? NativeSlotAccess{.writes = {slot, 1}}
 			: NativeSlotAccess{.reads = {static_cast<i16>(slot), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};

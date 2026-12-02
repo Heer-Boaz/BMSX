@@ -110,6 +110,9 @@ private:
 	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3);
 	void admitTableValueWrite();
 	void emitTableValueWrite(int value);
+	enum class StoreBarrierRecord : u8 { Table, TableField, ClosedUpvalue, Global };
+	void emitStoreBarrier(int source, NativeGcBarrier barrier, StoreBarrierRecord record);
+	void emitStoreBarriers();
 	void emitRamWordWriteWatch(NativeBlockExitSite&, sljit_s32 address, sljit_sw addressArg,
 		sljit_s32 bits, sljit_s32 group);
 	void emitRamRecordWriteWatch(sljit_s32 address, sljit_sw addressArg, sljit_s32 bits, sljit_s32 group);
@@ -174,6 +177,13 @@ private:
 		u32 width;
 		MemoryAccessKind format;
 	};
+	struct StoreBarrier {
+		sljit_jump* mutation;
+		sljit_label* resume;
+		State registers;
+		StoreBarrierRecord record;
+		int source;
+	};
 	std::array<NativeWordConstraints, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_constraints;
 	std::array<u8, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_fieldAddressSpills;
 	size_t m_current = 0, m_instruction = 0;
@@ -192,6 +202,7 @@ struct NativeLowering::Workspace {
 	std::vector<NumericWordMiss> numericWordMisses;
 	std::vector<RomRead> romReads;
 	std::vector<LocalIoWrite> localIoWrites;
+	std::vector<StoreBarrier> storeBarriers;
 
 	void prepare(std::span<const std::unique_ptr<NativeBlock>> blocks);
 	void clear();
