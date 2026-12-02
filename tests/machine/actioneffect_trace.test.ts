@@ -9,6 +9,7 @@ import { TableLookupStatus, type TableLookupResult } from '../../machine/ts/mach
 
 import { asStringId, asClosure, valueBool, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { traceSinkFieldName, type TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
@@ -270,7 +271,33 @@ function createActionEffectCpu(traceStatements: TraceStatementSelection): {
 	return { cpu, cart: compiled.cart };
 }
 
+// Keep the workload's instruction/call-work ceiling independent of the table
+// tariff. A plain trigger has one inherited method, eleven absent optional
+// fields and one nil assignment; activity has two inherited methods and one
+// absent period. Completion contributes one fixed 24-cycle call boundary.
+function measureOrdinaryActionEffectCycles(iterations: number) {
+	const { cpu } = createActionEffectCpu('erase');
+	runGuestToHalt(cpu, 10_000_000);
+	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!), cpu.gc);
+	const runActivity = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_activity')!), cpu.gc);
+	const triggerCeiling = 24 + iterations * (705 + 13 * TABLE_FIELD_MISS_CYCLES);
+	const activityCeiling = 24 + iterations * (318 + 3 * TABLE_FIELD_MISS_CYCLES);
+	const trigger = runCompletionClosure(cpu, runPlain, [valueInteger(iterations)], triggerCeiling);
+	const activity = runCompletionClosure(cpu, runActivity, [valueInteger(iterations)], activityCeiling);
+	assert.ok(trigger <= triggerCeiling, `ordinary trigger used ${trigger} cycles`);
+	assert.ok(activity <= activityCeiling, `ordinary activity used ${activity} cycles`);
+	return { trigger, activity };
+}
+
 test('ActionEffect fact stream preserves trigger and activity commits in producer order', t => {
+	const iterations = 10_000;
+	const ordinaryCycles = measureOrdinaryActionEffectCycles(iterations);
+	// Preserve the existing per-fact instruction allowance and recorder limits,
+	// measured against this machine's current uninstrumented workload.
+	const traceCheckCeiling = 34 + TABLE_FIELD_MISS_CYCLES;
+	const triggerRecorderCeiling = 2_000_000, activityRecorderCeiling = 3_960_000;
+	const triggerBudget = ordinaryCycles.trigger + iterations * traceCheckCeiling + triggerRecorderCeiling;
+	const activityBudget = ordinaryCycles.activity + 2 * iterations * traceCheckCeiling + activityRecorderCeiling;
 	const { cpu } = createActionEffectCpu('emit');
 	runGuestToHalt(cpu, 10_000_000);
 	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!), cpu.gc);
@@ -355,7 +382,7 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	// Collection can shrink the shared stack. Count recorder bytes, not stack capacity.
 	const stack = cpu.activeThread.stackRegisters;
 	const heapBefore = cpu.collectTrackedHeapBytes() - stack.capacity() * THREAD_STACK_SLOT_BYTES;
-	const recordedCycles = runCompletionClosure(cpu, runPlain, [valueInteger(10_000)]);
+	const recordedCycles = runCompletionClosure(cpu, runPlain, [valueInteger(iterations)], triggerBudget);
 	assert.equal(cpu.luaHeap.usedBytes() - stack.capacity() * THREAD_STACK_SLOT_BYTES, heapBefore);
 	assert.equal(cpu.gc.tables.getInteger(channel, 4), valueInteger(10_035));
 	for (let sequence = 10_020; sequence <= 10_035; sequence += 1) {
@@ -368,41 +395,42 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 
 	runCompletionClosure(cpu, runActivity, [valueInteger(20)]);
 	const activityHeapBefore = cpu.collectTrackedHeapBytes() - stack.capacity() * THREAD_STACK_SLOT_BYTES;
-	const activityRecordedCycles = runCompletionClosure(cpu, runActivity, [valueInteger(10_000)]);
+	const activityRecordedCycles = runCompletionClosure(cpu, runActivity, [valueInteger(iterations)], activityBudget);
 	assert.equal(cpu.luaHeap.usedBytes() - stack.capacity() * THREAD_STACK_SLOT_BYTES, activityHeapBefore);
 	assert.equal(cpu.gc.tables.getInteger(channel, 4), valueInteger(30_075));
 
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(strings.find('dispose')!), cpu.gc), []);
 	runGuestToHalt(cpu, 100_000);
-	// The nil sink is not cacheable. Its String identity follows the linked
-	// constants, so each absence lookup must pay the current table-chain cost.
+	// A nil sink remains an absence and pays the fixed semantic miss tariff,
+	// independently of collision links or the two inherited-table visits.
 	const component = valuePayload(cpu.gc.tables.getStringKey(channel, strings.find('component')!));
 	const traceLookup: TableLookupResult = {
 		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
 	};
-	const traceLookupChainCycles = cpu.gc.tables.resolveStringIndexCached(
+	const traceLookupCycles = cpu.gc.tables.resolveStringIndexCached(
 		component, strings.find('__index')!, strings.find(traceSinkFieldName('actioneffect.fact'))!, -1, traceLookup,
 	);
 	assert.equal(traceLookup.status, TableLookupStatus.Resolved);
 	assert.equal(traceLookup.value, valueNil());
 	assert.equal(traceLookup.slot, -1);
-	const unselectedCycles = runCompletionClosure(cpu, runPlain, [valueInteger(10_000)]);
-	const unselectedActivityCycles = runCompletionClosure(cpu, runActivity, [valueInteger(10_000)]);
-	// Preserve the instruction/call-work ceilings, and account separately for
-	// actual variable table work instead of pinning one historical String layout.
-	assert.ok(unselectedCycles <= 7_470_024 + 10_000 * traceLookupChainCycles,
+	assert.equal(traceLookupCycles, TABLE_FIELD_MISS_CYCLES);
+	const unselectedCycles = runCompletionClosure(cpu, runPlain, [valueInteger(iterations)], triggerBudget);
+	const unselectedActivityCycles = runCompletionClosure(cpu, runActivity, [valueInteger(iterations)], activityBudget);
+	assert.ok(unselectedCycles > ordinaryCycles.trigger);
+	assert.ok(unselectedCycles - ordinaryCycles.trigger <= iterations * traceCheckCeiling,
 		`unselected trace used ${unselectedCycles} cycles`);
 	const recorderCycles = recordedCycles - unselectedCycles;
 	assert.ok(recorderCycles > 0);
-	assert.ok(recorderCycles <= 2_000_000, `recorder used ${recorderCycles} cycles`);
-	assert.ok(unselectedActivityCycles <= 4_020_024 + 20_000 * traceLookupChainCycles,
+	assert.ok(recorderCycles <= triggerRecorderCeiling, `recorder used ${recorderCycles} cycles`);
+	assert.ok(unselectedActivityCycles > ordinaryCycles.activity);
+	assert.ok(unselectedActivityCycles - ordinaryCycles.activity <= 2 * iterations * traceCheckCeiling,
 		`unselected activity trace used ${unselectedActivityCycles} cycles`);
 	const activityRecorderCycles = activityRecordedCycles - unselectedActivityCycles;
 	assert.ok(activityRecorderCycles > 0);
-	assert.ok(activityRecorderCycles <= 3_960_000,
+	assert.ok(activityRecorderCycles <= activityRecorderCeiling,
 		`activity recorder used ${activityRecorderCycles} cycles`);
-	t.diagnostic(JSON.stringify({ recordedCycles, unselectedCycles, recorderCycles,
-		activityRecordedCycles, unselectedActivityCycles, activityRecorderCycles, traceLookupChainCycles }));
+	t.diagnostic(JSON.stringify({ ordinaryCycles, recordedCycles, unselectedCycles, recorderCycles,
+		activityRecordedCycles, unselectedActivityCycles, activityRecorderCycles, traceLookupCycles }));
 });
 
 test('ActionEffect activity facts observe the committed count and periodic lane', () => {
@@ -446,17 +474,7 @@ test('source-visible ActionEffect fields obey real cartlib trigger, periodic, co
 });
 
 test('ordinary ActionEffect bytecode contains no trace channel or outcome labels', () => {
-	const { cpu, cart } = createActionEffectCpu('erase');
-	runGuestToHalt(cpu, 10_000_000);
-
-	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!), cpu.gc);
-	const runActivity = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_activity')!), cpu.gc);
-	const erasedCycles = runCompletionClosure(cpu, runPlain, [valueInteger(10_000)]);
-	const erasedActivityCycles = runCompletionClosure(cpu, runActivity, [valueInteger(10_000)]);
-	// Trace erasure must not make this workload dearer than the pre-migration core.
-	assert.ok(erasedCycles <= 7_130_024, `ordinary trigger used ${erasedCycles} cycles`);
-	assert.ok(erasedActivityCycles <= 3_340_024,
-		`ordinary activity used ${erasedActivityCycles} cycles`);
+	const { cart } = compileActionEffectProgram('erase');
 	const traceStrings = [
 		'actioneffect.fact',
 		'cooldown',

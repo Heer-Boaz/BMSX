@@ -20,7 +20,6 @@
 
 namespace bmsx {
 
-inline constexpr u32 TABLE_STRING_HIT_BASE_NODES = 64;
 inline constexpr int TABLE_INDEX_CHAIN_LIMIT = 32;
 
 enum class TableHeader : u32 {
@@ -75,19 +74,10 @@ public:
 	// A resolved opcode write may suspend only on a physical backing refusal.
 	int assignScheduled(Value key, Value value, CPU& cpu, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
 	bool resumeAssignment(Value key, Value value, u8 extraHashSlots, CPU* cpu = nullptr);
-	// The caller supplies a Table key. An absent mapping checks __newindex.
-	// Growth returns in place when no collection is required. Declining leaves the table and collector unchanged.
-	bool tryAssignIdentityHash(Value key, Value value) noexcept;
-	// The Integer key is outside the current array. Growth can move it into the new array.
-	bool tryAssignIntegerHash(i32 key, Value value) noexcept;
-	// A field write may complete without a VM handoff. Return the actual
-	// slot (-1 for completed nil), or HASH_STORE_DECLINED before mutation.
 	int advanceRebuild(TableRebuild& job, int cycles);
 	bool advanceCensus(CPU& cpu);
 	static constexpr i32 HASH_STORE_PENDING = -4;
 	static constexpr i32 HASH_STORE_DECLINED = -2;
-	int tryAssignStringField(StringId key, Value value, u8 extraHashSlots = 0) noexcept;
-	int tryAssignCachedStringField(StringId key, Value value, int predicted, u8 extraHashSlots) noexcept;
 	bool getIntegerArrayKey(int key, Value& value) const {
 		return getArraySlot(arraySlot(key), value);
 	}
@@ -107,37 +97,15 @@ public:
 	}
 	Value getInteger(int index) const;
 	void setInteger(int index, const Value& value);
-	Value getStringKey(StringId key, u32* linkCycles = nullptr) const;
+	Value getStringKey(StringId key) const;
 	TableStringProbe beginStringProbe(StringId key) const;
 	size_t advanceStringProbe(StringId key, TableStringProbe& probe, size_t limit) const;
-	Value getStringKeyCached(StringId key, int& predictedSlot, u32* linkCycles = nullptr) const;
-	// A plain table resolves even an absent field. An unresolved lookup
-	// must visit the live metatable; it must not train the receiver's slot.
-	std::optional<Value> readOwnStringField(StringId key, int& predicted, u32* linkCycles = nullptr) const {
-		const u32 count = hashSlots();
-		if (count) {
-			const auto body = hashBody(count);
-			if (count <= TABLE_STRING_HIT_BASE_NODES && predicted >= 0 && static_cast<u32>(predicted) < count) {
-				const auto own = body.predictedString(predicted, key);
-				if (!isNil(own)) return own;
-			}
-			int slot;
-			const auto own = findStringField(body, key, slot, linkCycles);
-			if (slot >= 0) {
-				predicted = slot;
-				return own;
-			}
-		}
-		if (metatableAddress()) return std::nullopt;
-		return valueNil();
-	}
+	Value getStringKeyCached(StringId key, int& predictedSlot) const;
 	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0, CPU* cpu = nullptr);
-	bool storePredictedStringKey(StringId key, Value value, int predicted) noexcept;
 	Value metatableField(StringId key) const;
 	u32 resolveIndex(const Value& key, TableLookupResult& result, u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
 	u32 resolveIntegerIndex(int key, TableLookupResult& result) const;
 	void resolveStringIndex(StringId key, TableLookupResult& result) const;
-	u32 resolveMissingStringIndex(StringId key, TableLookupResult& result) const;
 	u32 resolveStringIndexCached(StringId key, int predictedSlot, TableLookupResult& result, u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
 	void resolveAssignment(Value key, TableLookupResult& result) const;
 	void resolveIntegerAssignment(int key, TableLookupResult& result) const;
@@ -227,16 +195,14 @@ private:
 	void countArrayRange(ArrayDensity&, u32 end) const;
 	void spendCensusGrant(ArrayDensity&, u32 capacity, int& cycles) const;
 	ResizePlan planRehash(Value key, u8 extraHashSlots, const ArrayDensity* counted) const;
-	enum class HashStore : u8 { General, Scheduled, Resume, ReturningIndex, ReturningField };
+	enum class HashStore : u8 { General, Scheduled, Resume };
 	template <HashStore Policy>
 	int insertHashWithAdmission(Value key, Value value, u8 extraHashSlots, CPU* cpu = nullptr,
-		const ArrayDensity* counted = nullptr, LuaAllocationRecovery recovery = LuaAllocationRecovery::CurrentOrFresh)
-		noexcept(Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField);
+		const ArrayDensity* counted = nullptr, LuaAllocationRecovery recovery = LuaAllocationRecovery::CurrentOrFresh);
 	template <HashStore Policy>
 	int setOwn(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0, CPU* cpu = nullptr);
 	template <HashStore Policy>
-	int commitHashPlan(const ResizePlan&, Value key, Value value, u32 previous, u32 requested, CPU* cpu)
-		noexcept(Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField);
+	int commitHashPlan(const ResizePlan&, Value key, Value value, u32 previous, u32 requested, CPU* cpu);
 	int resize(const ResizePlan&, u32 base, u32 storage, Value key, Value value, u32 previous, u32 requested);
 	void bindHash(size_t hashSize, u32 address);
 	void initializeArray(u32 address, u32 capacity, u32 retained);
@@ -306,7 +272,7 @@ private:
 		}
 		int findNode(const Value& key, u32 home, bool matchDead = false) const;
 		int scanStringNodes(StringId key, i32& node, u32& available) const;
-		int findString(StringId key, u32 home, u32* linkCycles = nullptr) const;
+		int findString(StringId key, u32 home) const;
 		bool matchesString(u32 node, StringId key) const {
 			const u32 slot = node;
 			return slots.tag(slot) == ValueTag::String && slots.word(slot) == key;
@@ -327,7 +293,7 @@ private:
 		u8* nodes = m_memory->ramData() + (storage & RAM_RECORD_WORD_MASK);
 		return {{m_memory, nodes, count}, count, storage};
 	}
-	static Value findStringField(const HashBody& body, StringId key, int& slot, u32* linkCycles);
+	static Value findStringField(const HashBody& body, StringId key, int& slot);
 	static bool loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value);
 	u32 nextStoredEntry(const HashBody& body, u32 position, Value& key, Value& value) const;
 	int rebuildHashOnly(const RebuildBody& source, const RebuildBody& body, Value key, Value value);
@@ -335,20 +301,18 @@ private:
 	int insertHashWithoutGrowth(const HashBody& body, u32 home, const Value& key, const Value& value) noexcept;
 	int setHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0, CPU* cpu = nullptr);
 	template <HashStore Policy>
-	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0, CPU* cpu = nullptr)
-		noexcept(Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField);
+	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0, CPU* cpu = nullptr);
 	template <HashStore Policy>
-	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value, u8 extraHashSlots, CPU* cpu = nullptr)
-		noexcept(Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField);
+	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value, u8 extraHashSlots, CPU* cpu = nullptr);
 	void publishHashInsertion(Value key, Value value);
 	u32 newIndexMetatable() const;
 	void removeFromHash(const Value& key, int slot);
 	void markHashNodeDead(size_t index);
 	Value getCanonical(const Value& key) const;
 	Value getHash(const Value& key) const;
-	template <bool Assignment = false, bool OwnMiss = false, typename Lookup>
+	template <bool Assignment = false, bool ProbeAssignment = false, typename Lookup>
 	void resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup,
-		u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT, u32* linkCycles = nullptr) const;
+		u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
 
 	ValueSlots<false> values() const { u8* words = m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK);
 		return {m_memory, words, words + arrayCapacity() * 4u}; }

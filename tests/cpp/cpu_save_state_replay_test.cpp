@@ -62,6 +62,40 @@ bmsx::test::Blua32TestImage allocationImage() {
 	return image;
 }
 
+void snapshotsRequireACompletedCpuGrant() {
+	SnapshotMachine machine(allocationImage());
+	auto& cpu = machine.runtime.machine.cpu;
+	const auto anchor = cpu.captureRuntimeState();
+	const auto pc = cpu.readFramePc(0);
+	struct Observer {
+		bmsx::CPU& cpu;
+		const bmsx::CpuRuntimeState& anchor;
+		bool captureRejected = false, restoreRejected = false;
+	} observer{cpu, anchor};
+	cpu.setExecutionHook({
+		.hook = [](void* context, bmsx::ExecutionDomainId, bmsx::u32) {
+			auto& observer = *static_cast<Observer*>(context);
+			try { observer.cpu.captureRuntimeState(); }
+			catch (const std::exception&) { observer.captureRejected = true; }
+			try { observer.cpu.restoreRuntimeState(observer.anchor); }
+			catch (const std::exception&) { observer.restoreRejected = true; }
+			return true;
+		},
+		.context = &observer,
+		.domainMask = bmsx::SYSTEM_EXECUTION_DOMAIN_MASK,
+		.preMaskableInterruptDomainMask = 0u,
+	});
+	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::ExecutionStopped,
+		"execution hook publishes a stopped grant");
+	require(observer.captureRejected && observer.restoreRejected && cpu.readFramePc(0) == pc,
+		"capture and restore reject an active grant before changing its state");
+	cpu.captureRuntimeState();
+	cpu.restoreRuntimeState(anchor);
+	cpu.setExecutionHook({});
+	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted,
+		"published snapshots remain usable after the observer returns");
+}
+
 void replayAllocationIdentities() {
 	SnapshotMachine machine(allocationImage());
 	auto& cpu = machine.runtime.machine.cpu;
@@ -513,6 +547,7 @@ void diagnosticGcPhasesDoNotBecomeMachineState() {
 
 int main() {
 	try {
+		snapshotsRequireACompletedCpuGrant();
 		replayAllocationIdentities();
 		preserveCallerPrefixAcrossOpenResultCall();
 		capturesUsePhysicalRecords();

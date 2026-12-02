@@ -54,6 +54,8 @@ async function fixture(t: TestContext, init = '', cartModules: readonly { path: 
 	for (let tick = 0; tick < 100 && !cpu.isCartridgeExecutionActive(); tick++) target.advanceGame(10000);
 	assert.equal(cpu.isCartridgeExecutionActive(), true);
 	assert.equal(cpu.isUserMode(), true);
+	for (let tick = 0; tick < 100 && runtime.frameLoop.frameActive; tick++) target.advanceGame(runtime.timing.cycleBudgetPerFrame);
+	assert.equal(runtime.admitVideoBoundaryMutation(), true);
 	const guest = new SuspendedGuestSession(runtime);
 	const debuggerState = createRuntimeDebuggerState(runtime, sources);
 	const audio = { muteRuntimeTask() {}, mutePause() {} } as unknown as HostAudioOutput;
@@ -284,8 +286,9 @@ test('Hot Resume with accepted time owes the retained IRQ to the scheduler befor
 	history.captureCheckpoint();
 
 	const operation = f.service.resume();
-	assert.equal((await operation.admission).status, 'not-admitted');
-	assert.equal((await operation.completion).status, 'rejected');
+	for (let tries = 0; tries < 1000 && operation.status !== 'waiting-for-vblank'; tries++) await setImmediate();
+	assert.equal(operation.status, 'waiting-for-vblank');
+	assert.equal(f.tasks.ready, true, 'waiting cannot hold the exclusive runtime queue');
 	assert.equal(history.mode, HistoryMode.Recording);
 	assert.equal(history.checkpointCount, 1);
 	assert.equal(f.debuggerState.plans.controlActive, false);
@@ -293,6 +296,76 @@ test('Hot Resume with accepted time owes the retained IRQ to the scheduler befor
 	assert.equal(cpu.getFrameDepth(), depth);
 	assert.equal(cpu.readFramePc(depth - 1), pc);
 	assert.equal(scheduler.nowCycles, clock);
+	for (let tick = 0; tick < 100 && !f.runtime.admitVideoBoundaryMutation(); tick++) f.target.advanceGame(f.runtime.timing.cycleBudgetPerFrame);
+	assert.equal((await operation.admission).status, 'accepted');
+	assert.equal((await operation.completion).status, 'completed');
+	assert.equal(history.mode, HistoryMode.Disabled);
+});
+
+test('Hot Resume waits for a physical video boundary without holding the task queue', async t => {
+	const f = await fixture(t);
+	f.runtime.frameScheduler.runCyclesToNextLogicalTick(1);
+	assert.equal(f.runtime.frameLoop.frameActive, true);
+	const media = f.sources.currentBlua32Media, clock = f.runtime.machine.scheduler.nowCycles;
+	const operation = f.service.resume();
+	for (let tries = 0; tries < 1000 && operation.status !== 'waiting-for-vblank'; tries++) await setImmediate();
+	assert.equal(operation.status, 'waiting-for-vblank');
+	assert.equal(f.tasks.ready, true);
+	assert.equal(f.sources.currentBlua32Media, media);
+	assert.equal(f.runtime.machine.scheduler.nowCycles, clock);
+	const sequence = f.runtime.frameScheduler.lastTickSequence;
+	f.target.advanceGame(f.runtime.timing.cycleBudgetPerFrame);
+	assert.deepEqual(await operation.completion, { status: 'completed', applied: true });
+	assert.equal(f.runtime.frameScheduler.lastTickSequence, sequence + 1);
+	assert.equal(f.runtime.videoBoundaryPending, false);
+	assert.notEqual(f.sources.currentBlua32Media, media);
+});
+
+test('cancelled Hot Resume removes a video wait without touching installed state', async t => {
+	const f = await fixture(t);
+	f.runtime.frameScheduler.runCyclesToNextLogicalTick(1);
+	const media = f.sources.currentBlua32Media, clock = f.runtime.machine.scheduler.nowCycles;
+	const request = new AbortController(), operation = f.service.resume('game', request.signal);
+	for (let tries = 0; tries < 1000 && operation.status !== 'waiting-for-vblank'; tries++) await setImmediate();
+	assert.equal(operation.status, 'waiting-for-vblank');
+	request.abort();
+	assert.equal((await operation.admission).status, 'not-admitted');
+	assert.deepEqual(await operation.completion, { status: 'cancelled', applied: false, reason: 'interrupted' });
+	assert.equal(f.runtime.videoBoundaryPending, false);
+	assert.equal(f.tasks.ready, true);
+	assert.equal(f.sources.currentBlua32Media, media);
+	assert.equal(f.runtime.machine.scheduler.nowCycles, clock);
+});
+
+test('Hot Resume rejects an unfinished history review instead of waiting for a stopped clock', async t => {
+	const f = await fixture(t);
+	f.runtime.frameScheduler.runCyclesToNextLogicalTick(1);
+	f.runtime.history.mode = HistoryMode.Reviewing;
+	const media = f.sources.currentBlua32Media, clock = f.runtime.machine.scheduler.nowCycles;
+	const operation = f.service.resume();
+	assert.equal((await operation.admission).status, 'not-admitted');
+	assert.equal((await operation.completion).status, 'rejected');
+	assert.equal(f.runtime.videoBoundaryPending, false);
+	assert.equal(f.tasks.ready, true);
+	assert.equal(f.sources.currentBlua32Media, media);
+	assert.equal(f.runtime.machine.scheduler.nowCycles, clock);
+});
+
+test('Hot Resume rejects stale build media after waiting for vblank', async t => {
+	const f = await fixture(t);
+	f.runtime.frameScheduler.runCyclesToNextLogicalTick(1);
+	f.model.pushEditOperations([{ offset: f.model.buffer.length, deleteLength: 0, text: '\n-- changed during a frame\n' }]);
+	const operation = f.service.resume();
+	for (let tries = 0; tries < 1000 && operation.status !== 'waiting-for-vblank'; tries++) await setImmediate();
+	assert.equal(operation.status, 'waiting-for-vblank');
+	const replacement = { ...f.sources.currentBlua32Media };
+	f.sources.currentBlua32Media = replacement;
+	f.target.advanceGame(f.runtime.timing.cycleBudgetPerFrame);
+	assert.equal((await operation.admission).status, 'not-admitted');
+	assert.equal((await operation.completion).status, 'rejected');
+	assert.equal(operation.applied, false);
+	assert.equal(f.sources.currentBlua32Media, replacement);
+	assert.equal(f.tasks.ready, true);
 });
 
 test('Hot Resume ends review only after the build is accepted, without recording admission', async t => {

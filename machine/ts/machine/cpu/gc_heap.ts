@@ -152,6 +152,10 @@ export class GcHeap {
 		return this.objectRecordAddress(address, THREAD_RECORD_KIND);
 	}
 	public active(): boolean { return this.phase() !== GcPhase.Pause; }
+	public nativeGrantAllowed(): boolean {
+		const phase = this.phase();
+		return phase < GcPhase.Mark || phase > GcPhase.Atomic;
+	}
 	public finalMarkPending(): boolean { return this.phase() === GcPhase.Atomic; }
 	public isAlive(address: number): boolean { return address !== 0 && !this.unmarked(this.memory.readRamRecordByte(address + GC_COLOR_OFFSET)); }
 	private markColor(address: number): number { return this.memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK; }

@@ -136,7 +136,7 @@ test.describe('Source editor views', () => {
 			createScenarioTestSourceRecord('cartlib/progression.lua', 1, ''),
 		]);
 		const runtime = createTestRuntime(createTestRuntimeRomPayload()), guest = new SuspendedGuestSession(runtime);
-		const transport = new RuntimeTransport(runtime, null!, null!, null!, () => true);
+		const transport = new RuntimeTransport(runtime, null!, null!, null!, () => true, () => false);
 		const controller = new LuaProgramController(sources, guest, null!, transport), group = createTestEditorGroup();
 		afterTest(t, () => group.dispose());
 		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'program.lua' })!;
@@ -180,7 +180,7 @@ test.describe('Source editor views', () => {
 		const runtime = createTestRuntime(createTestRuntimeRomPayload()), guest = new SuspendedGuestSession(runtime);
 		const rewind = new HostRewind(runtime, null!, null!, null!, null!, null!);
 		const inspection = new BehaviorRuntimeInspection(sources, guest, rewind, 0, sources.currentBlua32Media.cartridgeSlots[0]!, undefined,
-			new RuntimeTransport(runtime, null!, null!, null!, () => true));
+			new RuntimeTransport(runtime, null!, null!, null!, () => true, () => false));
 		source.runtimeInspection = inspection; afterTest(t, () => inspection.dispose());
 		const before = captureBehaviorLensView(source), input = source.createView!(); afterTest(t, () => input.dispose());
 		assert.ok(input !== source && input.workingCopy === model && input.view !== source.view);

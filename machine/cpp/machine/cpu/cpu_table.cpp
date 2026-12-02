@@ -29,20 +29,11 @@ bool CPU::finishTableRead(CallFrame& frame, int destination, Value base, Value k
 	while (result.status == TableLookupStatus::Forward) {
 		carried += result.extraVisits;
 		base = result.value;
-		if (!valueIsString(base) || isNil(m_stringIndexTable)) {
-			instructionBudgetRemaining -= static_cast<int>(carried) * TABLE_INDEX_VISIT_CYCLES;
-			throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
-		}
-		// A forwarded String uses its live installed index Table, but retains
-		// its own Value as the receiver for a callable at this first visit.
-		if (++carried == TABLE_INDEX_CHAIN_LIMIT) {
-			instructionBudgetRemaining -= (TABLE_INDEX_CHAIN_LIMIT - 1) * TABLE_INDEX_VISIT_CYCLES;
-			throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-		}
-		instructionBudgetRemaining -= static_cast<int>(TableRecord(m_heap, valuePayload(m_stringIndexTable)).resolveIndex(key,
-			result, TABLE_INDEX_CHAIN_LIMIT - carried));
+		const u32 receiver = tableIndexAddress(base);
+		if (++carried == TABLE_INDEX_CHAIN_LIMIT) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
+		// The initial miss already paid the entire semantic resolution.
+		TableRecord(m_heap, receiver).resolveIndex(key, result, TABLE_INDEX_CHAIN_LIMIT - carried);
 	}
-	instructionBudgetRemaining -= static_cast<int>(carried + result.extraVisits) * TABLE_INDEX_VISIT_CYCLES;
 	if (result.status == TableLookupStatus::ChainExhausted) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	if (result.status == TableLookupStatus::Invoke) {
 		const std::array args{result.extraVisits == 0u ? base : valueTable(result.receiver), key};
@@ -67,7 +58,9 @@ bool CPU::loadTableIntegerIndex(CallFrame& frame, int destination, Value base, i
 }
 
 bool CPU::finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result) {
-	instructionBudgetRemaining -= static_cast<int>(result.extraVisits) * TABLE_INDEX_VISIT_CYCLES;
+	if (!(valueIsString(key) && !isNil(value) && result.status == TableLookupStatus::Store
+		&& result.extraVisits == 0u && result.slot >= 0 && !isNil(result.value)))
+		instructionBudgetRemaining -= TABLE_FIELD_MISS_CYCLES;
 	switch (result.status) {
 	case TableLookupStatus::Store: return false;
 	case TableLookupStatus::ChainExhausted: throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);

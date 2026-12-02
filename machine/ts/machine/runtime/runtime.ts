@@ -43,6 +43,7 @@ export class Runtime {
 	public onStateRestored: ((origin: RuntimeRestoreOrigin) => void) | null = null;
 	public onStateReset: (() => void) | null = null;
 	private readonly completionValues: Value[] = [];
+	private videoBoundaryWaiters: Set<() => void> | undefined;
 
 	public resetHardwareState(): void {
 		this.history.stop();
@@ -89,10 +90,42 @@ export class Runtime {
 		this.onStateReset?.();
 	}
 
-	/** A host call or image change may not consume clock already owned by scheduled ticks. */
+	/** A host call may not consume clock already owned by scheduled ticks. */
 	public admitExternalCpuMutation(): boolean {
 		const { scheduler, gxGpu } = this.machine;
 		return scheduler.acceptedCpuCycles === 0 && !scheduler.isCpuSliceActive() && !gxGpu.backendServiceBlocksMachine();
+	}
+
+	/** UI mutation waits for a completed video tick; explicit published debugger/fault stops are quiescent. */
+	public admitVideoBoundaryMutation(stoppedFrame = false): boolean {
+		return (!this.frameLoop.frameActive || stoppedFrame) && this.admitExternalCpuMutation();
+	}
+
+	public get videoBoundaryPending(): boolean { return this.videoBoundaryWaiters !== undefined && this.videoBoundaryWaiters.size !== 0; }
+
+	/** Register before blocking the mutation queue so the host can finish the current tick. */
+	public async waitForVideoBoundary(signal: AbortSignal, stoppedFrame: () => boolean): Promise<void> {
+		signal.throwIfAborted();
+		if (this.admitVideoBoundaryMutation(stoppedFrame())) return;
+		const waiters = this.videoBoundaryWaiters ??= new Set();
+		let publish!: () => void;
+		let abort!: () => void;
+		try {
+			await new Promise<void>((resolve, reject) => {
+				publish = () => { if (this.admitVideoBoundaryMutation(stoppedFrame())) resolve(); };
+				abort = () => reject(signal.reason);
+				waiters.add(publish);
+				signal.addEventListener('abort', abort, { once: true });
+			});
+		} finally {
+			waiters.delete(publish);
+			signal.removeEventListener('abort', abort);
+		}
+	}
+
+	/** Called after scheduled execution and device settlement, never from a guest instruction. */
+	public publishCpuBoundary(): void {
+		if (this.videoBoundaryWaiters !== undefined) for (const publish of this.videoBoundaryWaiters) publish();
 	}
 
 	/** The borrowed result view is invalidated by subsequent CPU execution, call entry, reset, or state restore. */

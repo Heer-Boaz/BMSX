@@ -44,9 +44,6 @@ void NativeLowering::Workspace::clear() {
 	numericWordMisses.clear();
 	romReads.clear();
 	localIoWrites.clear();
-	storeBarriers.clear();
-	singleStringReads.clear();
-	stringStoreMisses.clear();
 }
 
 NativeLowering::~NativeLowering() {
@@ -79,14 +76,20 @@ void NativeLowering::emitPoolWord(u32 index, sljit_s32 word) {
 		return;
 	}
 	constexpr auto base = offsetof(NativeBlockRunState, constants);
-	sljit_emit_op1(c, SLJIT_MOV_P, word, 0, SLJIT_MEM1(NativeBlockAbi::state), base + ConstValueSpan::wordsOffset());
-	sljit_emit_op1(c, SLJIT_MOV32, word, 0, SLJIT_MEM1(word), index * sizeof(u32));
+	NativeBlockAbi::loadState(c, word);
+	sljit_jump* loaded = nullptr;
 	if constexpr (std::endian::native == std::endian::big) {
-		auto* hostPool = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(NativeBlockAbi::state),
+		auto* hostPool = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(word),
 			base + ConstValueSpan::ramOffset(), SLJIT_IMM, 0);
-		sljit_emit_op1(c, SLJIT_REV32, word, 0, word, 0);
+		sljit_emit_op1(c, SLJIT_MOV_P, word, 0, SLJIT_MEM1(word), base + ConstValueSpan::wordsOffset());
+		sljit_emit_op1(c, SLJIT_REV32, word, 0, SLJIT_MEM1(word), index * sizeof(u32));
+		loaded = sljit_emit_jump(c, SLJIT_JUMP);
 		sljit_set_label(hostPool, sljit_emit_label(c));
 	}
+	sljit_emit_op1(c, SLJIT_MOV_P, word, 0, SLJIT_MEM1(word), base + ConstValueSpan::wordsOffset());
+	sljit_emit_op1(c, SLJIT_MOV32, word, 0, SLJIT_MEM1(word), index * sizeof(u32));
+	if constexpr (std::endian::native == std::endian::big)
+		sljit_set_label(loaded, sljit_emit_label(c));
 }
 
 void NativeLowering::emitPoolTag(u32 index, sljit_s32 tag) {
@@ -95,7 +98,8 @@ void NativeLowering::emitPoolTag(u32 index, sljit_s32 tag) {
 		sljit_emit_op1(c, SLJIT_MOV32, tag, 0, SLJIT_IMM, static_cast<u8>(valueTag(*constant)));
 		return;
 	}
-	sljit_emit_op1(c, SLJIT_MOV_P, tag, 0, SLJIT_MEM1(NativeBlockAbi::state),
+	NativeBlockAbi::loadState(c, tag);
+	sljit_emit_op1(c, SLJIT_MOV_P, tag, 0, SLJIT_MEM1(tag),
 		offsetof(NativeBlockRunState, constants) + ConstValueSpan::tagsOffset());
 	sljit_emit_op1(c, SLJIT_MOV_U8, tag, 0, SLJIT_MEM1(tag), index);
 }
@@ -246,9 +250,8 @@ void NativeLowering::lower(const NativeInstruction& source) {
 	sljit_sw offset = counters[static_cast<size_t>(source.attempt)];
 	if (offset >= 0) {
 		offset += offsetof(NativeBlockRunState, diagnosticOpcodes);
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(NativeBlockAbi::state), offset);
-		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::state), offset, SLJIT_R0, 0);
+		NativeBlockAbi::loadState(m_compiler, SLJIT_R0);
+		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_MEM1(SLJIT_R0), offset, SLJIT_MEM1(SLJIT_R0), offset, SLJIT_IMM, 1);
 	}
 #endif
 	std::visit([&](const auto& op) {
@@ -258,7 +261,8 @@ void NativeLowering::lower(const NativeInstruction& source) {
 
 void NativeLowering::endBlock() {
 	if (!m_terminal) {
-		m_cache.reserveScratch(nativeEdgeWordUses);
+		const auto next = m_ir[m_current].successors[0];
+		m_cache.reserveScratch(next != m_ir.size() && !m_ir[next].publicEntry ? 0u : nativeEdgeWordUses);
 		emitExit(m_blocks[m_current]->terminal);
 	}
 }
@@ -267,16 +271,13 @@ void* NativeLowering::finish(size_t& codeBytes) {
 	// execute the public admission and its register imports.
 	for (size_t i = 0; i < m_blocks.size(); ++i) {
 		const auto& entry = m_workspace.entries[i];
-		if (!entry.fallthrough) continue;
+		if (!m_ir[i].publicEntry || entry.guarded) continue;
 		emitPublicEntry(i);
 		sljit_set_label(sljit_emit_jump(m_compiler, SLJIT_JUMP), entry.proven);
 	}
 	emitRomReads();
 	emitNumericWordMisses();
 	emitLocalIoWrites();
-	emitStoreBarriers();
-	emitSingleStringReads();
-	emitStringStoreMisses();
 	// Share identical cold publications, retaining the baseline CALL/RET
 	// precharge and frame-top protocol on their own emitted paths.
 	auto& coldExits = m_workspace.coldExits;
@@ -323,7 +324,7 @@ void* NativeLowering::finish(size_t& codeBytes) {
 			// The hot edge already charged its predecessor. Only a positive
 			// short grant replays; an exhausted one ends at the completed edge.
 			auto* positive = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER | SLJIT_32,
-				NativeBlockAbi::budget, 0, SLJIT_IMM, 0);
+				SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, 0);
 			emitPublishedLeave(*exit.target.exhausted, Charge::Paid);
 			sljit_set_label(positive, sljit_emit_label(m_compiler));
 		}
@@ -347,7 +348,8 @@ void* NativeLowering::finish(size_t& codeBytes) {
 		throw std::bad_alloc();
 	codeBytes = sljit_get_generated_code_size(m_compiler);
 	for (size_t index = 0; index < m_blocks.size(); ++index) {
-		m_blocks[index]->m_body = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].guarded));
+		if (m_ir[index].publicEntry)
+			m_blocks[index]->m_body = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].guarded));
 	}
 	for (const auto& branch : m_workspace.external) {
 		branch.link->patchAddress = sljit_get_jump_addr(branch.jump);

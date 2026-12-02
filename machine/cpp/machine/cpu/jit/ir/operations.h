@@ -47,17 +47,13 @@ enum class NativeAccess : u8 { Read, Write };
 enum class NativeGlobalBank : u8 { Execution, System };
 enum class NativeTagCheck : u8 { Dynamic, Proved, Rejected };
 enum class NativeWordSource : u8 { Dynamic, Integer, Float, Invalid };
-enum class NativeGcBarrier : u8 { Dynamic, None, Reference };
 enum class NativeNilValue : u8 { Dynamic, Nil, Present };
 enum class NativeArrayLengthEffect : u8 { ByValue, AdvanceAtBoundary, RetreatAtBoundary };
-enum class NativeHashStore : u8 { Exit, Index, Integer, Identity, String };
 
 struct NativeStorePlan {
-	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
 	NativeNilValue nilValue = NativeNilValue::Dynamic;
 	// Applies only on an admitted in-capacity integer-key route.
 	NativeArrayLengthEffect arrayLength = NativeArrayLengthEffect::ByValue;
-	NativeHashStore hash = NativeHashStore::Exit;
 };
 
 struct NativeReplay {
@@ -161,7 +157,6 @@ struct NativeGlobalAccess {
 	u32 index;
 	NativeGlobalBank bank;
 	NativeAccess access;
-	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
 	constexpr NativeSlotAccess slots() const {
 		return access == NativeAccess::Read ? NativeSlotAccess{.writes = {slot, 1}}
 			: NativeSlotAccess{.reads = {static_cast<i16>(slot), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};
@@ -171,7 +166,6 @@ struct NativeUpvalueAccess {
 	NativeSlot slot;
 	u16 capture;
 	NativeAccess access;
-	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
 	constexpr NativeSlotAccess slots() const {
 		return access == NativeAccess::Read ? NativeSlotAccess{.writes = {slot, 1}}
 			: NativeSlotAccess{.reads = {static_cast<i16>(slot), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};
@@ -227,9 +221,6 @@ enum class NativeTableKey : u8 { Value, Integer, Field };
 // A Value key remains a selector in the bytecode and in its semantic exit.
 // Its proved representation selects only the reachable lowering arms.
 enum class NativeTableIndexType : u8 { Dynamic, Integer, String, Table };
-// The inherited read requires a variable-cost checkpoint. A checked own
-// slot can instead be used within an admitted fixed-cost segment.
-enum class NativeTableReadPlan : u8 { Checkpoint, OwnSlot, StringLookup, IndexLookup };
 using NativeOwnFieldAddressId = u8;
 struct NativeTableAccess {
 	NativeValueRef value;
@@ -244,7 +235,6 @@ struct NativeTableAccess {
 	std::optional<NativeOwnFieldAddressId> ownFieldAddress{};
 	// A cold own-slot site can learn reuse from a peer on the source page.
 	std::optional<u16> reusePeerWord{};
-	NativeTableReadPlan readPlan = NativeTableReadPlan::Checkpoint;
 	NativeTableIndexType indexType = NativeTableIndexType::Dynamic;
 	u8 extraHashSlots = 0;
 

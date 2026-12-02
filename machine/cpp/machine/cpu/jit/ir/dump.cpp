@@ -101,7 +101,6 @@ void writeNumericPlan(std::ostream& out, const NativeArithmetic& arithmetic) {
 
 constexpr std::array tagChecks{"guard", "proved", "rejected"};
 constexpr std::array wordSources{"dynamic", "integer", "float", "invalid"};
-constexpr std::array barriers{"dynamic", "none", "reference"};
 
 // Render the decisions in the finalized plan, without re-deriving them
 // from the opcode, speculation feedback or the emitted instructions.
@@ -156,19 +155,13 @@ struct OperationPlan {
 		}
 		if (op.mode == NativeTableMode::Write) {
 			constexpr std::array nilPlans{"dynamic", "nil", "present"};
-			out << " barrier=" << barriers[unsigned(op.store.barrier)] << " value=" << nilPlans[unsigned(op.store.nilValue)];
-			if (op.store.hash == NativeHashStore::Index) out << " return-index-hash";
-			if (op.store.hash == NativeHashStore::Integer) out << " return-integer-hash";
-			if (op.store.hash == NativeHashStore::Identity) out << " return-identity-hash";
-			if (op.store.hash == NativeHashStore::String) out << " return-string-hash";
+			out << " value=" << nilPlans[unsigned(op.store.nilValue)];
 			if (op.keyKind == NativeTableKey::Integer || (op.keyKind == NativeTableKey::Value
 					&& (op.indexType == NativeTableIndexType::Dynamic || op.indexType == NativeTableIndexType::Integer))) {
 				constexpr std::array hintEffects{"by-value", "advance-at-boundary", "retreat-at-boundary"};
 				out << " array-hint=" << hintEffects[unsigned(op.store.arrayLength)];
 			}
-		} else if (op.readPlan == NativeTableReadPlan::StringLookup) out << " string-lookup";
-		else if (op.readPlan == NativeTableReadPlan::IndexLookup) out << " index-lookup";
-		else if (op.readPlan == NativeTableReadPlan::OwnSlot) out << " own-only";
+		}
 	}
 	void operator()(const NativeMemoryAccess& op) const {
 		constexpr std::array modes{"load", "store", "store-words"};
@@ -188,7 +181,6 @@ struct OperationPlan {
 	}
 	void operator()(const NativeUpvalueAccess& op) const {
 		out << (op.access == NativeAccess::Read ? " read" : " write") << " capture=" << op.capture;
-		if (op.access == NativeAccess::Write) out << " barrier=" << barriers[unsigned(op.barrier)];
 	}
 	void operator()(const NativeCallSite& op) const {
 		out << " supplied=" << op.supplied << " results=" << op.requested;
@@ -216,11 +208,14 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 	const auto blocks = region.blocks();
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		const auto& block = blocks[index];
-		out << "block b" << index << " pc=" << block.firstPc
-			<< " admit-cycles=" << block.admissionCycles << " replay=r" << block.entryReplay
-			<< " required-slots=" << block.requiredSlots << '\n';
-		for (auto type : block.entryTypes)
-			out << "  admit R" << type.slot << " tag=" << unsigned(type.tag) << '\n';
+		out << "block b" << index << " pc=" << block.firstPc;
+		if (block.publicEntry)
+			out << " admit-cycles=" << block.admissionCycles << " replay=r" << block.entryReplay;
+		else out << " linear-continuation";
+		out << " required-slots=" << block.requiredSlots << '\n';
+		if (block.publicEntry)
+			for (auto type : block.entryTypes)
+				out << "  admit R" << type.slot << " tag=" << unsigned(type.tag) << '\n';
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const auto target = block.successors[edge];
 			if (target == blocks.size() || (edge != 0 && target == block.successors[0]

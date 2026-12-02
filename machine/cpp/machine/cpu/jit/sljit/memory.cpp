@@ -3,10 +3,6 @@
 #include <bit>
 #include <limits>
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/gc_heap.h"
-#include "machine/cpu/gc_object.h"
-#include "machine/cpu/jit/sljit/table_access.h"
-#include "machine/cpu/upvalue.h"
 #include "machine/memory/mapped_page.h"
 #include "machine/memory/memory.h"
 #include "spec/blua32/memory_access_kind.h"
@@ -18,133 +14,40 @@ namespace {
 u32 SLJIT_FUNC writeLocalIoWord(Memory* memory, u32 address, u32 value) {
 	return memory->tryWriteLocalIoWord(address, value);
 }
-template <u32 Link>
-void SLJIT_FUNC writeNativeBarrier(GcHeap* heap, u32 address, u32 word, u32 tag) {
-	const auto value = valueFromTag(static_cast<ValueTag>(tag), word);
-	if constexpr (Link == UPVALUE_NEXT) heap->writeBlackClosedValue(address, value);
-	else heap->writeBlackTableValue(address, value);
-}
-void SLJIT_FUNC markNativeGlobalWrite(GcHeap* heap, u32 word, u32 tag) {
-	heap->markGlobalWrite(valueFromTag(static_cast<ValueTag>(tag), word));
-}
 } // namespace
 
-void NativeLowering::emitRamWordWriteWatch(NativeBlockExitSite& slow, sljit_s32 address, sljit_sw addressArg,
-	sljit_s32 bits, sljit_s32 group, std::optional<u32> codeWords) {
-	if (!codeWords && !m_bindings.historyWriteWatches) return;
+void NativeLowering::emitRamRecordWriteWatch(sljit_s32 address, sljit_sw addressArg,
+	sljit_s32 bits, sljit_s32 group) {
+	if (!m_bindings.historyWriteWatches) return;
 	auto* c = m_compiler;
-	sljit_emit_op2(c, SLJIT_LSHR32, bits, 0, address, addressArg, SLJIT_IMM, MAPPED_PAGE_BYTE_SHIFT - 2u);
-	sljit_emit_op2(c, SLJIT_AND32, bits, 0, bits, 0, SLJIT_IMM, -4);
-	sljit_emit_op1(c, SLJIT_MOV_U32, bits, 0, SLJIT_MEM1(bits), reinterpret_cast<sljit_sw>(m_bindings.ramWriteGroups));
-	auto* clear = codeWords ? sljit_emit_cmp(c, SLJIT_EQUAL, bits, 0, SLJIT_IMM, 0) : nullptr;
-	if (m_bindings.historyWriteWatches) {
-		sljit_emit_op2u(c, SLJIT_AND32 | SLJIT_SET_Z, bits, 0, SLJIT_IMM, MAPPED_WATCH_HISTORY_CLEAN);
-		fault(sljit_emit_jump(c, SLJIT_NOT_ZERO), slow, m_cache.state());
-	}
-	if (!codeWords) return;
-	// Retire decoded words only if the write overlaps their exact mask.
-	sljit_emit_op2(c, SLJIT_LSHR32, bits, 0, address, addressArg, SLJIT_IMM, MAPPED_WATCH_GROUP_BYTE_SHIFT - 2u);
-	sljit_emit_op2(c, SLJIT_AND32, bits, 0, bits, 0, SLJIT_IMM, -4);
-	sljit_emit_op1(c, SLJIT_MOV32, bits, 0, SLJIT_MEM1(bits), reinterpret_cast<sljit_sw>(m_bindings.ramCodeWatchWords));
-	sljit_emit_op2(c, SLJIT_LSHR32, group, 0, address, addressArg, SLJIT_IMM, 2);
-	sljit_emit_op2(c, SLJIT_MLSHR32, bits, 0, bits, 0, group, 0);
-	sljit_emit_op2u(c, SLJIT_AND32 | SLJIT_SET_Z, bits, 0, SLJIT_IMM, *codeWords);
-	fault(sljit_emit_jump(c, SLJIT_NOT_ZERO), slow, m_cache.state());
-	sljit_set_label(clear, sljit_emit_label(c));
+	// Private heap records cannot contain guest code. Record their changed
+	// history group inline; the checkpoint owner snapshots the dirty pages.
+	sljit_emit_op2(c, SLJIT_LSHR32, group, 0, address, addressArg, SLJIT_IMM, MAPPED_PAGE_BYTE_SHIFT - 2u);
+	sljit_emit_op2(c, SLJIT_AND32, group, 0, group, 0, SLJIT_IMM, -4);
+	sljit_emit_op2(c, SLJIT_ADD, group, 0, group, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(m_bindings.ramWriteGroups));
+	sljit_emit_op1(c, SLJIT_MOV32, bits, 0, SLJIT_MEM1(group), 0);
+	sljit_emit_op2(c, SLJIT_AND32, SLJIT_MEM1(group), 0, bits, 0, SLJIT_IMM, ~MAPPED_WATCH_HISTORY_CLEAN);
+}
+
+void NativeLowering::emitRamWordWriteWatch(NativeBlockExitSite& slow, sljit_s32 address, sljit_sw addressArg,
+	sljit_s32 bits, sljit_s32 group) {
+	auto* c = m_compiler;
+	// A single page summary admits an ordinary write. Exact watched-code
+	// masks and first history writes belong to the cold semantic bus path.
+	sljit_emit_op2(c, SLJIT_LSHR32, group, 0, address, addressArg, SLJIT_IMM, MAPPED_PAGE_BYTE_SHIFT - 2u);
+	sljit_emit_op2(c, SLJIT_AND32, group, 0, group, 0, SLJIT_IMM, -4);
+	sljit_emit_op1(c, SLJIT_MOV_U32, bits, 0, SLJIT_MEM1(group), reinterpret_cast<sljit_sw>(m_bindings.ramWriteGroups));
+	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, bits, 0, SLJIT_IMM, 0), slow, m_cache.state());
 }
 
 void NativeLowering::emitRamPairWriteWatch(NativeBlockExitSite& slow) {
-	// Shift the group's exact watch bits once for both words. At its last
-	// word the second bit shifts out, so probe the successor independently
-	// (including its history flag if it is on another page).
-	emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2, 3u);
-	constexpr auto lastWord = (1u << MAPPED_WATCH_GROUP_BYTE_SHIFT) - sizeof(u32);
-	sljit_emit_op2(m_compiler, SLJIT_AND32, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, lastWord);
+	emitRamWordWriteWatch(slow, SLJIT_R1, 0, SLJIT_R3, SLJIT_R2);
+	constexpr auto lastWord = MAPPED_PAGE_BYTE_SIZE - sizeof(u32);
+	sljit_emit_op2(m_compiler, SLJIT_AND32, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, MAPPED_PAGE_BYTE_MASK);
 	auto* sameGroup = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, lastWord);
 	sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, sizeof(u32));
-	emitRamWordWriteWatch(slow, SLJIT_R0, 0, SLJIT_R3, SLJIT_R2, 1u);
+	emitRamWordWriteWatch(slow, SLJIT_R0, 0, SLJIT_R3, SLJIT_R2);
 	sljit_set_label(sameGroup, sljit_emit_label(m_compiler));
-}
-
-
-void NativeLowering::emitStoreBarrier(int source, NativeGcBarrier barrier, StoreBarrierRecord record, NativeBlockExitSite& exit) {
-	const bool global = record == StoreBarrierRecord::Global;
-	if (barrier == NativeGcBarrier::None || (global && !m_bindings.gcPhase)) return;
-	auto* c = m_compiler;
-	// A Table already has its raw receiver in the table scratch; a Cell
-	// keeps its private RAM offset in R3 until the cold arm.
-	const bool cell = record == StoreBarrierRecord::ClosedUpvalue;
-	const auto address = cell ? SLJIT_R2 : SLJIT_R0;
-	const auto flags = global ? SLJIT_R1 : cell ? SLJIT_R0 : SLJIT_R2;
-	const auto test = cell ? SLJIT_R1 : SLJIT_R3;
-	std::array<sljit_jump*, 2> scalar{};
-	if (barrier == NativeGcBarrier::Dynamic) {
-		// Match valueTagHasGcEdge: BuiltinFunction is not a heap edge.
-		constexpr auto first = static_cast<u8>(ValueTag::String);
-		// Global stores have just written their tag from R1.
-		if (!global) emitTag(source, flags);
-		sljit_emit_op2(c, SLJIT_SUB32, flags, 0, flags, 0, SLJIT_IMM, first);
-		scalar = {
-			sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, flags, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Thread) - first),
-			sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, flags, 0, SLJIT_IMM, static_cast<u8>(ValueTag::BuiltinFunction) - first),
-		};
-	}
-	sljit_jump* mutation;
-	if (global) {
-		sljit_emit_op1(c, SLJIT_MOV_U8, flags, 0, SLJIT_MEM0(), reinterpret_cast<sljit_sw>(m_bindings.gcPhase));
-		sljit_emit_op2(c, SLJIT_AND32, flags, 0, flags, 0, SLJIT_IMM, 7);
-		sljit_emit_op2(c, SLJIT_SUB32, flags, 0, flags, 0, SLJIT_IMM, static_cast<u8>(GcPhase::Mark));
-		mutation = sljit_emit_cmp(c, SLJIT_LESS_EQUAL | SLJIT_32, flags, 0, SLJIT_IMM,
-			static_cast<u8>(GcPhase::Atomic) - static_cast<u8>(GcPhase::Mark));
-	} else {
-		sljit_emit_op1(c, SLJIT_MOV_U8, flags, 0, SLJIT_MEM1(address), GC_COLOR_OFFSET);
-		sljit_emit_op2(c, SLJIT_AND32, test, 0, flags, 0, SLJIT_IMM, GC_COLOR_MASK);
-		mutation = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, test, 0, SLJIT_IMM, 3);
-	}
-	if (barrier == NativeGcBarrier::Dynamic) {
-		auto* ready = sljit_emit_label(c);
-		for (auto* skip : scalar) if (skip) sljit_set_label(skip, ready);
-	}
-	m_workspace.storeBarriers.push_back({mutation, m_cache.state(), sljit_emit_label(c), record, &exit, source});
-}
-
-void NativeLowering::emitStoreBarriers() {
-	auto* c = m_compiler;
-	for (const auto& barrier : m_workspace.storeBarriers) {
-		sljit_set_label(barrier.mutation, sljit_emit_label(c));
-		m_cache.setState(barrier.registers);
-		const bool global = barrier.record == StoreBarrierRecord::Global;
-		const bool cell = barrier.record == StoreBarrierRecord::ClosedUpvalue;
-		const auto savedAddress = cell ? NativeBlockAbi::helperResultOffset : NativeTableScratch::receiver;
-		if (cell) {
-			// The ordinary Cell store admitted its two value words. The
-			// changed-list link must be admitted too, before either write.
-			emitRamWordWriteWatch(*barrier.exit, SLJIT_R3, 0, SLJIT_R1, SLJIT_R2,
-				1u << (UPVALUE_NEXT / sizeof(u32)));
-			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), savedAddress, SLJIT_R3, 0);
-		}
-		// The leaf marks or enqueues the exact input, without tracing,
-		// allocating or inspecting any unpublished activation.
-		emitRawLoad(barrier.source, global ? SLJIT_R1 : SLJIT_R2, global ? SLJIT_R2 : SLJIT_R3);
-		m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(NativeBlockAbi::state), offsetof(NativeBlockRunState, heap));
-		if (global) {
-			sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS3V(P, 32, 32), SLJIT_IMM, SLJIT_FUNC_ADDR(&markNativeGlobalWrite));
-		} else {
-			sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), savedAddress);
-			const auto target = cell ? SLJIT_FUNC_ADDR(&writeNativeBarrier<UPVALUE_NEXT>)
-				: SLJIT_FUNC_ADDR(&writeNativeBarrier<GC_RECORD_LINK>);
-			sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS4V(P, 32, 32, 32), SLJIT_IMM, target);
-		}
-		m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
-		if (!global) {
-			const auto address = cell ? SLJIT_R2 : SLJIT_R0;
-			sljit_emit_op1(c, SLJIT_MOV32, address, 0, SLJIT_MEM1(SLJIT_SP), savedAddress);
-			NativeBlockAbi::emitRamMask(c, address, address, RAM_RECORD_WORD_MASK);
-			NativeBlockAbi::emitRamAddress(c, address, address);
-		}
-		sljit_set_label(sljit_emit_jump(c, SLJIT_JUMP), barrier.resume);
-	}
 }
 
 void NativeLowering::emitBackingLoad(MemoryAccessKind kind, bool unaligned) {

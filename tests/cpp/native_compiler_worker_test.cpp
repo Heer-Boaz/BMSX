@@ -36,7 +36,7 @@ NativeCompileSpecializationBuffer& captureRuns(NativeCompilerWorker& worker, std
 		for (const auto& row : run.instructions)
 			workspace.instructions.push_back({worker.captureInstruction(*row.decoded), row.pc});
 		workspace.sources.push_back({std::span(workspace.instructions).subspan(first),
-			run.skippedInstruction ? worker.captureInstruction(*run.skippedInstruction) : nullptr});
+			run.skippedInstruction ? worker.captureInstruction(*run.skippedInstruction) : nullptr, run.publicEntry});
 	}
 	return workspace.specializations;
 }

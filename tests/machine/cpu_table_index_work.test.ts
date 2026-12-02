@@ -11,7 +11,7 @@ import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode, TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { compileCoroutineTest } from '../helpers/coroutine';
@@ -174,7 +174,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 					cpu.gc.tables.set(meta, other, valueInteger(i));
 				}
 			}
-			const total = 2 + BASE_CYCLES[op] + (inherited ? 32 + 8 : 95);
+			const total = 2 + BASE_CYCLES[op] + TABLE_FIELD_MISS_CYCLES;
 			cpu.runUntilDepth(0, (total + 4) * 68);
 			for (const grant of [3, total, total + 1]) {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
@@ -190,12 +190,12 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 				cpu.runUntilDepth(0, 3);
 				assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
-				assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op] + 32 * 32 + 31 * 8);
+				assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op] + TABLE_FIELD_MISS_CYCLES);
 			}
 		}
 	});
 
-	test(`a trained String slot pays for its current chain depth, including after restore (${backend})`, () => {
+	test(`a trained String slot keeps its flat semantic price, including after restore (${backend})`, () => {
 		for (const op of [OpCode.GETFIELD, OpCode.GETT, OpCode.SELF]) {
 			const { image } = readProgram(op, false), { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!;
@@ -212,7 +212,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 					}
 					++placed;
 				}
-				const charge = 2 + BASE_CYCLES[op] + depth - 64;
+				const charge = 2 + BASE_CYCLES[op];
 				cpu.runUntilDepth(0, (charge + 4) * 68);
 				if (backend === CpuExecutionBackend.JavaScript)
 					assert.ok(frame.decodedPage!.compiledBlocks!.entries[(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
@@ -233,12 +233,12 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			chain(cpu, root, 2, key, valueBool(false));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 			cpu.runUntilDepth(0, 3);
-			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op] + 32 + 8);
+			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op] + TABLE_FIELD_MISS_CYCLES);
 			assert.equal(frame.registers.get(6), valueBool(false));
 		}
 	});
 
-	test(`an exhausted eight-node String chain charges seven cycles before its successor (${backend})`, () => {
+	test(`an exhausted String chain pays one fixed miss cost before its successor (${backend})`, () => {
 		for (const op of [OpCode.GETFIELD, OpCode.GETT, OpCode.SELF]) {
 			const { image } = readProgram(op, false), { cpu } = createTestSystemCpu(image, backend);
 			const frame = cpu.rootThread.currentFrame!, start = frame.pc;
@@ -250,7 +250,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				if (((hashCanonicalTableKey(candidate) ^ hashCanonicalTableKey(key)) & 7) === 0)
 					cpu.gc.tables.set(root, candidate, valueInteger(++placed));
 			}
-			const total = 2 + BASE_CYCLES[op] + 7;
+			const total = 2 + BASE_CYCLES[op] + TABLE_FIELD_MISS_CYCLES;
 			cpu.runUntilDepth(0, (total + 4) * 68);
 			if (backend === CpuExecutionBackend.JavaScript)
 				assert.ok(frame.decodedPage!.compiledBlocks!.entries[(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
@@ -269,7 +269,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 			cpu.runUntilDepth(0, 3);
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
-			assert.equal(3 - cpu.instructionBudgetRemaining, total + 31 * (8 + 7));
+			assert.equal(3 - cpu.instructionBudgetRemaining, total);
 		}
 	});
 }
@@ -300,7 +300,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 			if (depth === 1) {
 				const meta = cpu.createTable(0, 1); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(root)); cpu.gc.tables.setMetatableAddress(root, meta);
 			}
-			const lookup = (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16) + 8 * (depth - 1);
+			const lookup = (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16) + (depth === 1 ? 0 : TABLE_FIELD_MISS_CYCLES);
 			const charges = [2, lookup, 2, 2], total = charges.reduce((a, b) => a + b, 0);
 			const heap = cpu.luaHeap.usedBytes();
 			for (let grant = 0; grant <= total; ++grant) {
@@ -349,7 +349,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 			frame.registers.setInteger(8, 57);
 			cpu.runUntilDepth(0, 3);
-			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16) + 248);
+			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16) + TABLE_FIELD_MISS_CYCLES);
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
 			assert.equal(cpu.readEpcWord(), base + starts[1] * INSTRUCTION_BYTES, 'WIDE fault belongs to prefix start');
 			assert.equal(frame.registers.get(6), valueTable(root), 'failed inherited read retains original aliased destination');
@@ -371,7 +371,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 		const loop = base + starts[0] * INSTRUCTION_BYTES;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 		frame.registers.setInteger(8, 57); cpu.runUntilDepth(0, 3);
-		assert.equal(cpu.instructionBudgetRemaining, 3 - 2 - 32);
+		assert.equal(cpu.instructionBudgetRemaining, 3 - 2 - 16 - TABLE_FIELD_MISS_CYCLES);
 		assert.equal(frame.registers.getInteger(6), 73); assert.equal(frame.registers.getInteger(8), 57);
 		cpu.gc.tables.setStringKey(cpu.gc.tables.metatableAddress(installed), cpu.stringPool.intern('__index'), valueTable(cpu.createTable()));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
@@ -400,7 +400,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			r.setTable(0, table); r.set(1, valueFloat(capacity + 1)); r.setInteger(8, 91);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 			assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
-			assert.equal(3 - cpu.instructionBudgetRemaining, 18 + (spare || capacity >= 1024 ? 0 : (capacity - 64 + 3) >>> 2));
+			assert.equal(3 - cpu.instructionBudgetRemaining, 18 + TABLE_FIELD_MISS_CYCLES + (spare || capacity >= 1024 ? 0 : (capacity - 64 + 3) >>> 2));
 			if (capacity === 8192 && !spare) {
 				cpu.runUntilDepth(0, (capacity - 64) / 4); assert.ok(cpu.tableRebuild.arrayStorage);
 				assert.equal(cpu.tableRebuild.record, table); assert.equal(tables.getInteger(table, capacity + 1), valueNil());

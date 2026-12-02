@@ -71,6 +71,7 @@ struct NativeIrBlock {
 	NativeIrSideExit beforeFusedJump{};
 	NativeIrSideExit completedCall{};
 	bool nativeSuccessor = true;
+	bool publicEntry = true;
 	bool inlineBuiltin = false;
 	std::span<const NativeSlotType> entryTypes{};
 	std::array<bool, 2> provesSuccessorTypes{};
@@ -126,6 +127,7 @@ private:
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block);
+	void planLinearGrants();
 	void planAdmissionReplays();
 	void bindOwnFieldAddresses(NativeIrBlock& block, std::span<const NativeFieldAddressUse> uses, size_t firstRow);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);

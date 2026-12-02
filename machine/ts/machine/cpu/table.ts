@@ -1,3 +1,4 @@
+import { TABLE_FIELD_MISS_CYCLES } from '../../spec/blua32/opcode';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
 import { ceilLog2, nextPowerOfTwo } from '../common/numeric';
@@ -15,7 +16,6 @@ import type { ValueWriteTarget } from './value_slots';
 
 const TABLE_HASH_NEXT_END = -1;
 const TABLE_MAX_ARRAY_INDEX = 0x7fffffff;
-const TABLE_STRING_HIT_BASE_NODES = 64;
 const TABLE_HASH_SLOT_BUDGET_BYTES = 10;
 // A fixed-string Store carries an unprobed, absent (-1), or matched hash node,
 // including a matched tombstone.
@@ -366,54 +366,36 @@ export class TableRecords {
 		return memory.readRamRecordByte(hashSlotTag(words, hash, keySlot)) === ValueTag.String
 			&& memory.readRamRecordWord(hashSlotWord(words, hash, keySlot)) === key ? keySlot + hash : -1;
 	}
-	public loadPredictedStringKey(record: number, key: StringId, predicted: number, target: ValueWriteTarget, destination: number): boolean {
-		const hash = this.hashSize(record);
-		if (hash > TABLE_STRING_HIT_BASE_NODES) predicted = hashCanonicalTableKey(valueString(key)) & (hash - 1);
-		if (predicted < 0 || predicted >= hash) return false;
-		const words = this.hashAddress(record);
-		const keySlot = predicted;
-		const slot = this.matchingStringValueSlot(key, keySlot, hash, words);
-		if (slot < 0) return false;
-		const memory = this.heap.memory, tag = memory.readRamRecordByte(hashSlotTag(words, hash, slot));
-		if (tag === ValueTag.Nil) return false;
-		target.setEncoded(destination, tag, memory.readRamRecordWord(hashSlotWord(words, hash, slot)));
-		return true;
-	}
-
-	public getStringKeyCached(record: number, key: StringId, predicted: number, result: TableLookupSlot): number {
+	public getStringKeyCached(record: number, key: StringId, predicted: number, result: TableLookupSlot): void {
 		const hash = this.hashSize(record);
 		if (hash !== 0) {
-			const words = this.hashAddress(record);
-			const memory = this.heap.memory;
-			if (hash <= TABLE_STRING_HIT_BASE_NODES && predicted >= 0 && predicted < hash) {
+			const words = this.hashAddress(record), memory = this.heap.memory;
+			if ((predicted >>> 0) < hash) {
 				const slot = this.matchingStringValueSlot(key, predicted, hash, words);
 				if (slot >= 0) {
 					const tag = memory.readRamRecordByte(hashSlotTag(words, hash, slot));
 					if (tag !== ValueTag.Nil) {
-						result.value = valueFromTag(tag, memory.readRamRecordWord(hashSlotWord(words, hash, slot))); result.slot = predicted; return 0;
+						result.value = valueFromTag(tag, memory.readRamRecordWord(hashSlotWord(words, hash, slot))); result.slot = predicted; return;
 					}
 				}
 			}
-			const home = hashCanonicalTableKey(valueString(key)) & (hash - 1);
-			const inspected = this.scanStringNodes(key, home, hash, words, hash, result);
-			if (result.slot < 0) return Math.max(0, inspected - 1);
+			this.scanStringNodes(key, hashCanonicalTableKey(valueString(key)) & (hash - 1), hash, words, hash, result);
 			if (isNil(result.value)) { result.slot = -1; result.value = valueNil(); }
-			return Math.max(0, inspected - TABLE_STRING_HIT_BASE_NODES);
+			return;
 		}
-		result.value = valueNil(); result.slot = -1; return 0;
+		result.value = valueNil(); result.slot = -1;
 	}
 	public resolveIndex(record: number, indexKey: StringId, rawKey: Value, result: TableLookupResult,
 		visitLimit = TABLE_INDEX_CHAIN_LIMIT): number {
 		if (valueTag(rawKey) === ValueTag.String) return this.resolveStringIndexCached(record, indexKey, valuePayload(rawKey), -1, result, visitLimit);
 		const validKey = !isNil(rawKey) && !valueIsNaN(rawKey);
-		const key = canonicalTableKey(rawKey);
-		const arrayIndex = this.getArrayIndex(key);
+		const key = canonicalTableKey(rawKey), arrayIndex = this.getArrayIndex(key);
 		result.value = validKey ? this.getCanonical(record, key, arrayIndex) : valueNil();
 		result.slot = -1;
 		if (!isNil(result.value)) {
 			result.extraVisits = 0; result.status = TableLookupStatus.Resolved; return 0;
 		}
-		return this.resolveIndexMiss(record, indexKey, key, validKey, arrayIndex, result, visitLimit, 0);
+		return this.resolveIndexMiss(record, indexKey, key, validKey, arrayIndex, result, visitLimit);
 	}
 	public resolveIntegerIndex(record: number, indexKey: StringId, key: number, result: TableLookupResult): void {
 		this.resolveIndex(record, indexKey, valueInteger(key), result);
@@ -426,23 +408,23 @@ export class TableRecords {
 		return meta !== 0 ? this.getStringKey(meta, key) : valueNil();
 	}
 	public resolveStringIndexCached(record: number, indexKey: StringId, key: StringId, predicted: number, result: TableLookupResult, visitLimit = TABLE_INDEX_CHAIN_LIMIT): number {
-		const links = this.getStringKeyCached(record, key, predicted, result);
+		this.getStringKeyCached(record, key, predicted, result);
 		if (result.slot >= 0) {
-			result.extraVisits = 0; result.status = TableLookupStatus.Resolved; return links;
+			result.extraVisits = 0; result.status = TableLookupStatus.Resolved; return 0;
 		}
-		return this.resolveIndexMiss(record, indexKey, valueString(key), true, -1, result, visitLimit, links);
+		return this.resolveIndexMiss(record, indexKey, valueString(key), true, -1, result, visitLimit);
 	}
 	private resolveIndexMiss(current: number, indexKey: StringId, key: Value, validKey: boolean, arrayIndex: number,
-		result: TableLookupResult, visitLimit: number, links: number): number {
+		result: TableLookupResult, visitLimit: number): number {
 		const stringKey = valueTag(key) === ValueTag.String;
-		let depth = 0, anchor = 0, anchorDepth = 0, anchorLinks = 0;
+		let depth = 0, anchor = 0, anchorDepth = 0;
 		for (;;) {
 			const meta = this.metatableAddress(current);
 			if (meta === 0) {
-				if (depth !== 0) result.value = valueNil();
-				result.extraVisits = depth; result.status = TableLookupStatus.Resolved; return links;
+				result.value = valueNil(); result.slot = -1;
+				result.extraVisits = depth; result.status = TableLookupStatus.Resolved; return TABLE_FIELD_MISS_CYCLES;
 			}
-			links += this.getStringKeyCached(meta, indexKey, -1, result);
+			this.getStringKeyCached(meta, indexKey, -1, result);
 			const next = result.value;
 			result.slot = -1;
 			const tag = valueTag(next);
@@ -451,67 +433,47 @@ export class TableRecords {
 				if (tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction) {
 					result.receiver = current; result.status = TableLookupStatus.Invoke;
 				} else result.status = tag === ValueTag.Nil ? TableLookupStatus.Resolved : TableLookupStatus.Forward;
-				return links;
+				return TABLE_FIELD_MISS_CYCLES;
 			}
 			current = valuePayload(next);
 			++depth;
 			// An inherited visit never uses the original receiver's slot hint.
-			// A complete repeated period has the same key, edges and probe cost.
-			if (anchorDepth !== 0 && current === anchor) {
-				const period = depth - anchorDepth;
-				const repeats = ((visitLimit - depth) / period) >>> 0;
-				links += repeats * (links - anchorLinks);
-				depth += repeats * period;
-			} else if ((depth & (depth - 1)) === 0) {
-				anchor = current; anchorDepth = depth; anchorLinks = links;
-			}
+			if (anchorDepth !== 0 && current === anchor) depth = visitLimit;
+			else if ((depth & (depth - 1)) === 0) { anchor = current; anchorDepth = depth; }
 			if (depth === visitLimit) {
-				result.extraVisits = visitLimit - 1; result.status = TableLookupStatus.ChainExhausted; return links;
+				result.extraVisits = visitLimit - 1; result.status = TableLookupStatus.ChainExhausted; return TABLE_FIELD_MISS_CYCLES;
 			}
-			if (stringKey) {
-				links += this.getStringKeyCached(current, valuePayload(key), -1, result);
-			} else {
-				result.value = validKey ? this.getCanonical(current, key, arrayIndex) : valueNil();
-			}
+			if (stringKey) this.getStringKeyCached(current, valuePayload(key), -1, result);
+			else result.value = validKey ? this.getCanonical(current, key, arrayIndex) : valueNil();
 			if (!isNil(result.value)) {
-				result.extraVisits = depth; result.status = TableLookupStatus.Resolved; return links;
+				result.extraVisits = depth; result.status = TableLookupStatus.Resolved; return TABLE_FIELD_MISS_CYCLES;
 			}
 		}
 	}
-	public resolveAssignment(record: number, rawKey: Value, result: TableLookupResult,
-		fixedString = false): void {
+	public resolveAssignment(record: number, rawKey: Value, result: TableLookupResult, fixedString = false): void {
+		fixedString ||= valueTag(rawKey) === ValueTag.String;
 		const validKey = fixedString || (!isNil(rawKey) && !valueIsNaN(rawKey));
 		const key = fixedString ? rawKey : canonicalTableKey(rawKey);
 		const arrayIndex = fixedString ? -1 : this.getArrayIndex(key);
 		for (let depth = 0; depth < TABLE_INDEX_CHAIN_LIMIT; ++depth) {
 			const meta = this.newIndexMetatable(record);
-			let slot = meta === 0 ? TABLE_HASH_UNPROBED : -1;
-			let next = valueNil();
-			if (meta !== 0) {
-				if (fixedString) {
-					const hash = this.hashSize(record);
-					let own = false;
-					if (hash !== 0) {
-						const words = this.hashAddress(record);
-						slot = this.findStringNodeIndex(valuePayload(key), hashCanonicalTableKey(key) & (hash - 1), hash, words);
-						own = slot >= 0 && this.heap.memory.readRamRecordByte(hashSlotTag(words, hash, hash + slot)) !== ValueTag.Nil;
-					}
-					if (!own) next = this.getStringKey(meta, valuePayload(this.newIndexKey));
-				} else if (!validKey || isNil(this.getCanonical(record, key, arrayIndex))) {
-					next = this.getStringKey(meta, valuePayload(this.newIndexKey));
+			let slot = TABLE_HASH_UNPROBED, own = valueNil();
+			if (fixedString) {
+				const hash = this.hashSize(record);
+				slot = -1;
+				if (hash !== 0) {
+					const words = this.hashAddress(record);
+					slot = this.findStringNodeIndex(valuePayload(key), hashCanonicalTableKey(key) & (hash - 1), hash, words);
+					if (slot >= 0) own = valueFromTag(this.heap.memory.readRamRecordByte(hashSlotTag(words, hash, hash + slot)), this.heap.memory.readRamRecordWord(hashSlotWord(words, hash, hash + slot)));
 				}
-			}
+			} else if (meta !== 0 && validKey) own = this.getCanonical(record, key, arrayIndex);
+			const next = meta !== 0 && isNil(own) ? this.getStringKey(meta, valuePayload(this.newIndexKey)) : valueNil();
 			const tag = valueTag(next);
-			if (tag === ValueTag.Table) {
-				record = valuePayload(next);
-				continue;
-			}
-			result.extraVisits = depth;
-			result.receiver = record;
-			result.value = next;
+			if (tag === ValueTag.Table) { record = valuePayload(next); continue; }
+			result.extraVisits = depth; result.receiver = record;
+			result.value = tag === ValueTag.Nil ? own : next;
 			result.status = tag === ValueTag.Nil ? TableLookupStatus.Store
-				: tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction ? TableLookupStatus.Invoke
-				: TableLookupStatus.Forward;
+				: tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction ? TableLookupStatus.Invoke : TableLookupStatus.Forward;
 			result.slot = tag === ValueTag.Nil ? slot : -1;
 			return;
 		}
@@ -591,17 +553,6 @@ export class TableRecords {
 	public storeStringKey(record: number, key: StringId, tag: ValueTag, word: number,
 		resolved = TABLE_HASH_UNPROBED, extraHashSlots = 0, budget?: CPU): number {
 		return this.setHash(record, valueString(key), valueFromTag(tag, word), resolved, HashStore.General, extraHashSlots, budget);
-	}
-	public storePredictedStringKey(record: number, key: StringId, predicted: number, tag: ValueTag, word: number): boolean {
-		if (tag === ValueTag.Nil || predicted < 0) return false;
-		const hash = this.hashSize(record);
-		if (predicted >= hash) return false;
-		const memory = this.heap.memory, words = this.hashAddress(record);
-		const keySlot = predicted, valueSlot = keySlot + hash;
-		if (memory.readRamRecordByte(hashSlotTag(words, hash, keySlot)) !== ValueTag.String || memory.readRamRecordWord(hashSlotWord(words, hash, keySlot)) !== key
-			|| memory.readRamRecordByte(hashSlotTag(words, hash, valueSlot)) === ValueTag.Nil) return false;
-		this.heap.writeTableAssignment(record, tag, word);
-		this.writeHashSlot(words, hash, valueSlot, tag, word); return true;
 	}
 	private findFreeIndex(record: number, hash: number, words: number): number {
 		const memory = this.heap.memory;

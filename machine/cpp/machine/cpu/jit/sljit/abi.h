@@ -12,15 +12,9 @@ struct NativeRegisterHost {
 	bool calleeSaved;
 };
 
-// Word registers left for the value cache when `fixedSaved` saved registers are pinned.
-inline constexpr int nativeWordCacheRegisters(int fixedSaved) {
-	const int saved = std::min(4, SLJIT_NUMBER_OF_SAVED_REGISTERS - fixedSaved);
-	return saved + std::min(4 - saved, SLJIT_NUMBER_OF_REGISTERS - SLJIT_NUMBER_OF_SAVED_REGISTERS - 4);
-}
-
-// Every linked region shares this one native frame. Only the word/tag bases,
-// run state, cycle grant and, where it is free, the main-RAM base are pinned;
-// the remaining banks own raw payloads.
+// Every linked region shares this one native frame. Only the word/tag and
+// main-RAM bases are pinned. Run state and the grant live in the frame;
+// S2/S3 remain available to guest values between actual exits.
 struct NativeBlockAbi {
 	// destination = host address of the main-RAM byte offset in `offset`.
 	// Materialize only when the pointer itself is required.
@@ -28,10 +22,10 @@ struct NativeBlockAbi {
 	// SLJIT memory operand for a single access at a mirrored RAM offset.
 	// scratch may alias offset; non-pinned targets then materialize the address.
 	static sljit_s32 ramOperand(sljit_compiler*, sljit_s32 scratch, sljit_s32 offset);
-	static constexpr sljit_s32 words = SLJIT_S0, tags = SLJIT_S1, state = SLJIT_S2, budget = SLJIT_S3, ram = SLJIT_S4;
+	static constexpr sljit_s32 words = SLJIT_S0, tags = SLJIT_S1, ram = SLJIT_S4;
 	// The main-RAM base is pinned in S4 on every target. Each heap access is
-	// then one indexed load; on ARMv7 this costs one cached word register.
-	static constexpr int fixedSaved = 5;
+	// then one indexed load. S2/S3 are guest-value registers.
+	static constexpr int fixedSaved = 3;
 	// destination = source & mask for a main-RAM offset mask. Thumb-2 cannot
 	// encode these masks as immediates; a bitfield extract replaces the
 	// movw/movt/and sequence.
@@ -40,6 +34,10 @@ struct NativeBlockAbi {
 	static constexpr int scratchWords =
 		std::min(4 - savedWords, SLJIT_NUMBER_OF_REGISTERS - SLJIT_NUMBER_OF_SAVED_REGISTERS - 4);
 	static constexpr int wordCount = savedWords + scratchWords;
+	static_assert(fixedSaved + savedWords >= 5, "the shared frame must declare its pinned S4 RAM base");
+#if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
+	static_assert(savedWords >= 2, "Thumb-2 needs two callee-saved guest words beside words/tags/ram");
+#endif
 	static constexpr int savedFloats = std::min(4, SLJIT_NUMBER_OF_SAVED_FLOAT_REGISTERS);
 	static constexpr int scratchFloats =
 		3 + std::min(4 - savedFloats, SLJIT_NUMBER_OF_FLOAT_REGISTERS - SLJIT_NUMBER_OF_SAVED_FLOAT_REGISTERS - 3);
@@ -51,19 +49,25 @@ struct NativeBlockAbi {
 	static constexpr int fieldAddressBytes = 4 * sizeof(u32);
 	static constexpr int helperResultOffset = fieldAddressOffset + NATIVE_OWN_FIELD_TEMPORARIES * fieldAddressBytes;
 	static constexpr int coldExitOffset = helperResultOffset + 64;
-	static constexpr int stackBytes = coldExitOffset + sizeof(void*);
+	static constexpr int stateOffset = coldExitOffset + sizeof(void*);
+	static constexpr int budgetOffset = stateOffset + sizeof(void*);
+	static constexpr int returnPcOffset = budgetOffset + sizeof(u32);
+	static constexpr int stackBytes = returnPcOffset + sizeof(u32);
+	static void loadState(sljit_compiler* compiler, sljit_s32 destination) {
+		sljit_emit_op1(compiler, SLJIT_MOV_P, destination, 0, SLJIT_MEM1(SLJIT_SP), stateOffset);
+	}
 	static constexpr int signature = SLJIT_ARGS3(P, P, P, P);
 	static constexpr auto wordRegisters = [] {
 		std::array<NativeRegisterHost, wordCount + 4> result{};
 		for (int i = 0; i < wordCount; ++i)
-			result[i] = {i < savedWords ? SLJIT_S(fixedSaved + i) : SLJIT_R(4 + i - savedWords), i < savedWords};
+			result[i] = {i < savedWords ? SLJIT_S(i < 2 ? i + 2 : i + 3) : SLJIT_R(4 + i - savedWords), i < savedWords};
 		for (int i = 0; i < 4; ++i) result[wordCount + i] = {SLJIT_R(i), false};
 		return result;
 	}();
 	// A transfer can call C++ after materializing the register cache. Keep
 	// its exit only until the helper either admits the transfer or declines.
 	static_assert(wordRegisters[0].calleeSaved);
-	static constexpr sljit_s32 transitionExit = wordRegisters[0].reg;
+	static constexpr sljit_s32 transitionExit = SLJIT_S3;
 	static constexpr auto floatRegisters = [] {
 		std::array<NativeRegisterHost, floatCount> result{};
 		for (int i = 0; i < floatCount; ++i)

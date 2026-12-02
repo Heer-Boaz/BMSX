@@ -23,9 +23,6 @@ public:
 	void* dispatch;
 	void* publishSegment;
 	void* leaveSegment;
-	void* stringReadProbe;
-	void* ownStringSlotProbe;
-	void* indexReadProbe;
 	void* tableLengthProbe;
 	void* tableIteratorScan;
 };

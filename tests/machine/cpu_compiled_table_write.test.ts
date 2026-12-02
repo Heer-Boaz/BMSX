@@ -9,7 +9,7 @@ import { ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { INSTRUCTION_BYTES, packInstructionWord, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { BASE_CYCLES, OpCode, TABLE_INDEX_VISIT_CYCLES } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode, TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -115,7 +115,7 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 		assert.equal(runCpuParity(cases[0].cpu, cases[1].cpu, 1), RunResult.Yielded);
 		for (const { cpu, table, source, oldKey, key } of cases) {
 			const tables = cpu.gc.tables;
-			assert.equal(cpu.instructionBudgetRemaining, 1 - cycles - (throughMetatable ? TABLE_INDEX_VISIT_CYCLES : 0));
+			assert.equal(cpu.instructionBudgetRemaining, 1 - cycles - (throughMetatable ? TABLE_FIELD_MISS_CYCLES : 0));
 			assert.equal(cpu.readFramePc(0), pc + width * INSTRUCTION_BYTES);
 			assert.equal(tables.hashSize(table), expected);
 			assert.equal(tables.getStringKey(table, oldKey), valueInteger(9));

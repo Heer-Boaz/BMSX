@@ -1,5 +1,5 @@
 import { nextSetBit } from '../../common/bitset';
-import { COMPILED_BLOCK_MAX_INSTRUCTIONS, type CompiledBlock, type CompiledBlockExitSite } from './compiled_block';
+import type { CompiledBlock, CompiledBlockExitSite } from './compiled_block';
 import { DECODED_PAGE_WORDS, DecodedDispatchOp, type DecodedInstructionPage } from './execution_image';
 import type { CompiledRegion } from './compiled_region';
 
@@ -42,6 +42,15 @@ export class CompiledCodeCache {
 	public install(region: CompiledRegion, replaced: ReadonlySet<CompiledRegion>): boolean {
 		if (region.sourceUnits > this.capacity) return false;
 		for (const old of replaced) this.retireRegion(old);
+		// A later demand may enter the middle of an old linear span. Replace
+		// its owner before publishing the new real entry, including ROM spans.
+		for (const block of region.entries) {
+			const cache = block.page.compiledBlocks!, end = Math.min(DECODED_PAGE_WORDS, block.firstWord + block.sourceWords);
+			for (let word = nextSetBit(cache.occupied, 0, end); word < end; word = nextSetBit(cache.occupied, word + 1, end)) {
+				const previous = cache.entries[word]!;
+				if (word + previous.sourceWords > block.firstWord) this.retireRegion(previous.region);
+			}
+		}
 		const retainedBudget = this.capacity - region.sourceUnits;
 		if (this.sourceUnits > retainedBudget) {
 			// Set iteration is publication order, including when its current item is deleted.
@@ -82,9 +91,8 @@ export class CompiledCodeCache {
 	public retirePage(page: DecodedInstructionPage, firstWord = 0, endWord = DECODED_PAGE_WORDS + 1): void {
 		const cache = page.compiledBlocks;
 		if (cache === null || cache.entryCount === 0) return;
-		const firstEntry = Math.max(0, firstWord - 2 * (COMPILED_BLOCK_MAX_INSTRUCTIONS + 1));
 		const endEntry = Math.min(DECODED_PAGE_WORDS, endWord);
-		for (let word = nextSetBit(cache.occupied, firstEntry, endEntry); word < endEntry;
+		for (let word = nextSetBit(cache.occupied, 0, endEntry); word < endEntry;
 			word = nextSetBit(cache.occupied, word + 1, endEntry)) {
 			const block = cache.entries[word]!;
 			if (word + block.sourceWords > firstWord) this.retireRegion(block.region);

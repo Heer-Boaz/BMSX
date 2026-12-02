@@ -73,6 +73,7 @@ export class FrameSchedulerState {
 	private canRunScheduledUpdate(): boolean {
 		const runtime = this.runtime;
 		if (runtime.history.executionPaused || runtime.machine.gxGpu.backendServiceBlocksMachine()) return false;
+		if (runtime.videoBoundaryPending && runtime.admitVideoBoundaryMutation()) return false;
 		if (runtime.machine.scheduler.acceptedCpuCycles !== 0) return true;
 		if (runtime.machine.cpu.gc.stoppedFinalMarkPending()) return false;
 		if (runtime.machine.cpu.allocationParked()) return runtime.machine.cpu.allocationReady();
@@ -111,6 +112,7 @@ export class FrameSchedulerState {
 	/** Reconcile backend suspension without executing or admitting another tick. */
 	public synchronizeBackendService(): void {
 		this.backendServiceSuspended = this.runtime.machine.gxGpu.backendServiceBlocksMachine();
+		this.runtime.publishCpuBoundary();
 	}
 
 	private beginScheduledFrame(budget: number, carry: number): void {

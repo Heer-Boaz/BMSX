@@ -9,7 +9,7 @@ import { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import { SystemOutputLog } from '../../hosts/common/system_output_log';
 import { RuntimeRestoreOrigin } from '../../machine/ts/machine/runtime/save_state';
 import type { BuiltFixtureProgram } from '../testing/fixture_media';
-import { createRuntimeFaultState, readSupervisorFaultReport } from '../runtime/fault_state';
+import { createRuntimeFaultState, hasActiveRuntimeFault, readSupervisorFaultReport } from '../runtime/fault_state';
 import { createSourceExecutionState, runtimeDebuggerExecutionIntent, willExecuteRuntimeDebuggerPlan, didExecuteRuntimeDebuggerPlan,
 	didFaultRuntimeDebuggerPlan, discardRuntimeDebuggerPlans, type SourceExecutionState } from '../runtime/debugger_state';
 import { RuntimeDebuggerExecution } from '../runtime/debugger_execution';
@@ -80,7 +80,8 @@ export class PlayRuntimeSession implements PlaySession {
 		this.actorExecution = new ActorExecutionService(runtime, this, this.guest, this.debugger, this.fault, this.tasks, this.execution, this.rewind);
 		this.transport = new RuntimeTransport(runtime, this.execution, this.rewind, this.navigation, control => this.ready && this.tasks.ready
 			&& !this.execution.frameStepPending && (control === 'requested-pause' || this.debugger.source.stop === undefined)
-			&& !this.debugger.plans.controlActive);
+			&& !this.debugger.plans.controlActive,
+			() => this.debugger.source.stop !== undefined || this.debugger.plans.controlSuspended || hasActiveRuntimeFault(this.fault, runtime));
 		this.evidence = new PlayEvidence(runtime, () => this.fixture.readContext());
 		this.fixture = new PlayFixture(target, target.input.fixture, program, this.evidence, budgets);
 		runtime.onStateRestored = origin => {

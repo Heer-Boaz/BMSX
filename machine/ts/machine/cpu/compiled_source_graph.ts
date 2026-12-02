@@ -1,6 +1,6 @@
 import { nextSetBit } from '../../common/bitset';
 import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
-import { COMPILED_BLOCK_MAX_INSTRUCTIONS, compiledBlockEndsBlock, compiledBlockHasContinuation, type CompiledBlockSource } from './compiled_block';
+import { compiledBlockEndsBlock, compiledBlockHasContinuation, type CompiledBlockSource } from './compiled_block';
 import { COMPILED_VERSION_MAX_PAGES, DECODED_PAGE_SHIFT, DECODED_PAGE_WORDS, type DecodedInstructionPage } from './execution_image';
 
 export const enum SourceWord { Queued = 1, Root = 2, Available = 4 }
@@ -60,17 +60,14 @@ export class CompiledSourceGraph {
 			head = nextSetBit(this.leaders, head + 1, this.end)) {
 			if (!(this.flags[head] & SourceWord.Available)) continue;
 			const page = pages[head >>> DECODED_PAGE_SHIFT], first = head & (DECODED_PAGE_WORDS - 1), base = head - first;
-			let cursor = first, count = 0;
+			// The discovery window and physical page already bound emission.
+			// A length-only compiler partition is not an executable entry.
+			let cursor = first;
 			for (;;) {
-				++count;
 				const successor = cursor + page.widths[cursor], index = base + successor;
 				if (compiledBlockEndsBlock(page.ops[cursor], page.b[cursor]) || successor >= DECODED_PAGE_WORDS
 					|| index >= this.end || !(this.flags[index] & SourceWord.Available)
 					|| (this.leaders[index >>> 5] & (1 << (index & 31)))) break;
-				if (count === COMPILED_BLOCK_MAX_INSTRUCTIONS) {
-					this.leaders[index >>> 5] |= 1 << (index & 31);
-					break;
-				}
 				cursor = successor;
 			}
 			const end = cursor + page.widths[cursor];

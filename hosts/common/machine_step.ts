@@ -49,6 +49,12 @@ export function executeHostUpdate(
 		}
 		return;
 	}
+	if (runtime.videoBoundaryPending || session.execution.userPaused && !runtime.admitVideoBoundaryMutation()) {
+		session.execution.consumeElapsedTime(0);
+		if (!runtime.admitVideoBoundaryMutation()) executeHostLogicalTick(session, runtime, presenter, audioOutput, screen);
+		runtime.publishCpuBoundary();
+		return;
+	}
 	const previousTickSequence = runtime.frameScheduler.lastTickSequence;
 	runtime.frameScheduler.run(session.execution.consumeElapsedTime(hostDeltaMs));
 	const gxGpu = runtime.machine.gxGpu;

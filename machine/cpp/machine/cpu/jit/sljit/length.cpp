@@ -24,7 +24,8 @@ void NativeLowering::lowerOperation(const NativeLength& length, const NativeInst
 	emitValueTransportStore(m_compiler, SLJIT_SP, value, SLJIT_R0, SLJIT_R1);
 	const auto state = m_cache.state();
 	m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
-	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(NativeBlockAbi::state),
+	NativeBlockAbi::loadState(m_compiler, SLJIT_R0);
+	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R0),
 		offsetof(NativeBlockRunState, heap));
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(m_bindings.strings));
 	sljit_get_local_base(m_compiler, SLJIT_R2, 0, value);

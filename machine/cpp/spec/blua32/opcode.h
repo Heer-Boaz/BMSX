@@ -19,7 +19,7 @@ inline constexpr int INLINE_STRING_COMPARE_BYTES = 64;
 
 // Select the next Table-valued __index target and test its own mapping.
 // This semantic traversal stage does not fetch another instruction.
-inline constexpr int TABLE_INDEX_VISIT_CYCLES = 8;
+inline constexpr int TABLE_FIELD_MISS_CYCLES = 8;
 // One logical own-integer presence test; no instruction-supply allowance.
 
 extern const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES;

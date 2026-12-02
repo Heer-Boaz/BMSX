@@ -6,7 +6,7 @@ import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import {
 	buildBlua32ExecutionRevision,
 } from '../../toolchain/ts/rompack/blua32_revision';
-import { clearFaultSnapshot } from './fault_state';
+import { clearFaultSnapshot, hasActiveRuntimeFault } from './fault_state';
 import {
 	buildBlua32Media,
 	installBlua32Media,
@@ -295,7 +295,8 @@ export function admitHotResume(
 	report: (event: HotResumeEvent) => void,
 	context: RuntimeDebuggerExecutionContext = 'game',
 ): HotResumeAdmission {
-	if (!runtime.admitExternalCpuMutation()) {
+	runtime.machine.cpu.requirePublishedState();
+	if (!runtime.admitVideoBoundaryMutation(hasActiveRuntimeFault(fault, runtime) || debuggerState.source.stop !== undefined || debuggerState.plans.controlSuspended)) {
 		report({ kind: 'rejected', error: new Error('Finish the active CPU/device frontier before installing an image revision.') });
 		return 'rejected';
 	}
@@ -391,6 +392,7 @@ export function admitHotResume(
 		failedCompletionFrameIndex,
 	};
 	const installation = (): HotResumeAdmission => {
+		cpu.requirePublishedState();
 		if (deferUntilUserExecution && !runtime.admitExternalCpuMutation()) {
 			report({ kind: 'rejected', error: new Error('Finish the active CPU/device frontier before installing an image revision.') });
 			return 'rejected';

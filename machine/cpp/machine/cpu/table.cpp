@@ -127,15 +127,11 @@ inline int TableRecord::HashStorage<BulkWrite>::scanStringNodes(StringId key, i3
 }
 
 template<bool BulkWrite>
-inline int TableRecord::HashStorage<BulkWrite>::findString(StringId key, u32 home, u32* linkCycles) const {
+inline int TableRecord::HashStorage<BulkWrite>::findString(StringId key, u32 home) const {
 	i32 node = static_cast<i32>(home);
 	u32 remaining = count;
 	const int slot = scanStringNodes(key, node, remaining);
-	if (linkCycles) {
-		const u32 inspected = count - remaining;
-		const u32 included = slot >= 0 ? TABLE_STRING_HIT_BASE_NODES : 1u;
-		if (inspected > included) *linkCycles += inspected - included;
-	}
+
 	return slot;
 }
 
@@ -246,8 +242,7 @@ TableRecord::ResizePlan TableRecord::planRehash(Value key, u8 extraHashSlots, co
 }
 
 template <TableRecord::HashStore Policy>
-int TableRecord::commitHashPlan(const ResizePlan& plan, Value key, Value value, u32 previous, u32 requested, CPU* cpu)
-	noexcept(Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField) {
+int TableRecord::commitHashPlan(const ResizePlan& plan, Value key, Value value, u32 previous, u32 requested, CPU* cpu) {
 	const u32 bytes = storageBytes(plan.array > arrayCapacity() ? plan.array : 0u, plan.keepHash ? 0u : plan.hash);
 	if constexpr (Policy == HashStore::Scheduled || Policy == HashStore::General) {
 		if (GcHeap::pacedPhase(m_heap->phase())) m_heap->assistBeforeReservation(bytes, valueTable(m_address), key, value);
@@ -266,24 +261,22 @@ int TableRecord::commitHashPlan(const ResizePlan& plan, Value key, Value value, 
 			return HASH_STORE_DECLINED;
 		}
 	}
-	if constexpr (Policy != HashStore::ReturningIndex && Policy != HashStore::ReturningField) {
-		if (stagedGrowth || (cpu && oldArray >= 1024 && plan.array < oldArray) || (cpu && oldHash > 64 && (plan.array == oldArray || !oldArray) && !plan.keepHash)) {
-			const u32 array = plan.array != oldArray ? plan.array : 0;
-			const u32 hash = plan.keepHash ? 0u : plan.hash;
-			cpu->tableRebuild = {.record=m_address, .source=plan.keepHash ? 0u : hashAddress(), .count=plan.keepHash ? 0u : oldHash,
-				.storage=plan.keepHash ? 0u : storage, .capacity=hash, .arrayStorage=plan.array != oldArray ? base : 0u,
-				.arraySlots=array, .free=hash - 1u, .key=key, .value=value};
-			cpu->instructionBudgetRemaining = advanceRebuild(cpu->tableRebuild, cpu->instructionBudgetRemaining);
-			return HASH_STORE_PENDING;
-		}
+	if (stagedGrowth || (cpu && oldArray >= 1024 && plan.array < oldArray) || (cpu && oldHash > 64 && (plan.array == oldArray || !oldArray) && !plan.keepHash)) {
+		const u32 array = plan.array != oldArray ? plan.array : 0;
+		const u32 hash = plan.keepHash ? 0u : plan.hash;
+		cpu->tableRebuild = {.record=m_address, .source=plan.keepHash ? 0u : hashAddress(), .count=plan.keepHash ? 0u : oldHash,
+			.storage=plan.keepHash ? 0u : storage, .capacity=hash, .arrayStorage=plan.array != oldArray ? base : 0u,
+			.arraySlots=array, .free=hash - 1u, .key=key, .value=value};
+		cpu->instructionBudgetRemaining = advanceRebuild(cpu->tableRebuild, cpu->instructionBudgetRemaining);
+		return HASH_STORE_PENDING;
 	}
+
 	return resize(plan, base, storage, key, value, previous, requested);
 }
 
 template <TableRecord::HashStore Policy>
 int TableRecord::insertHashWithAdmission(Value key, Value value, u8 extraHashSlots, CPU* cpu,
-	const ArrayDensity* counted, LuaAllocationRecovery recovery)
-	noexcept(Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField) {
+	const ArrayDensity* counted, LuaAllocationRecovery recovery) {
 	auto& budget = m_heap->budget;
 	const u32 array = arrayCapacity(), hash = hashSlots();
 	const u32 previous = allocationCharge(array, hash);
@@ -294,9 +287,6 @@ int TableRecord::insertHashWithAdmission(Value key, Value value, u8 extraHashSlo
 		? static_cast<int>((array - included + 3u) / 4u) : 0;
 	const int hashCycles = hash > included && hash < HASH_BAND_CAPACITY && valueIsInteger(key) && asInteger(key) > 0
 		? static_cast<int>((hash - included) / 2u) : 0;
-	if constexpr (Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField) {
-		if (hash > HASH_CENSUS_LIMIT || arrayCycles) return HASH_STORE_DECLINED; // the semantic owner holds the live grant
-	}
 	for (;;) {
 		if constexpr (Policy == HashStore::General || Policy == HashStore::Scheduled || Policy == HashStore::Resume) {
 			if (cpu && !counted && array >= 1024 && arrayCycles &&
@@ -314,17 +304,7 @@ int TableRecord::insertHashWithAdmission(Value key, Value value, u8 extraHashSlo
 		counted = nullptr;
 		const u32 requested = allocationCharge(plan.array, plan.hash);
 		bool admitted = true;
-		if constexpr (Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField) {
-			if (requested > previous && !budget.canAdmitWithoutAssist(requested - previous)) {
-				// Only a hard budget refusal rejects the preference. If GC
-				// work is due, the published path decides the same request.
-				if (!extraHashSlots || budget.usedBytes() + requested - previous <= budget.capacity())
-					return HASH_STORE_DECLINED;
-				admitted = false;
-			}
-			if (admitted && m_heap->reservationAssistDue(storageBytes(plan.array > arrayCapacity() ? plan.array : 0u, plan.keepHash ? 0u : plan.hash)))
-				return HASH_STORE_DECLINED;
-		} else if (requested > previous) {
+		if (requested > previous) {
 			admitted = Policy == HashStore::Resume || recovery != LuaAllocationRecovery::CurrentOrFresh
 				? budget.usedBytes() + requested - previous <= budget.capacity()
 				: budget.prepareAllocation(requested - previous, owner, key, value);
@@ -749,49 +729,32 @@ void TableRecord::publishHashInsertion(Value key, Value value) {
 }
 
 template <TableRecord::HashStore Policy>
-int TableRecord::assignHash(Value key, Value value, int nodeIndex, u8 extraHashSlots, CPU* cpu)
-	noexcept(Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField) {
+int TableRecord::assignHash(Value key, Value value, int nodeIndex, u8 extraHashSlots, CPU* cpu) {
 	const u32 count = hashSlots();
 	const auto body = hashBody(count);
 	const u32 home = hashCanonicalTableKey(key) & (count - 1u);
 	if (nodeIndex == TABLE_HASH_UNPROBED) {
 		nodeIndex = -1;
 		if (count != 0u) {
-			if constexpr (Policy == HashStore::ReturningIndex) nodeIndex = body.findNode(key, home, true);
-			else if constexpr (Policy == HashStore::ReturningField) nodeIndex = body.findString(asStringId(key), home);
-			else nodeIndex = valueIsString(key) ? body.findString(asStringId(key), home) : body.findNode(key, home, true);
+			nodeIndex = valueIsString(key) ? body.findString(asStringId(key), home) : body.findNode(key, home, true);
 		}
 	}
 	return assignProbedHash<Policy>(body, home, nodeIndex, key, value, extraHashSlots, cpu);
 }
 
 template <TableRecord::HashStore Policy>
-int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value, u8 extraHashSlots, CPU* cpu)
-	noexcept(Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField) {
-	constexpr bool returning = Policy == HashStore::ReturningIndex || Policy == HashStore::ReturningField;
-	const auto tag = valueTag(value);
-	const bool erase = returning && tag == ValueTag::Nil;
+int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value, u8 extraHashSlots, CPU* cpu) {
 	const u32 count = body.count;
 	if (nodeIndex >= 0) {
 		const u32 valueSlot = static_cast<u32>(nodeIndex) + count;
 		const auto prior = body.slots.tag(valueSlot);
 		if (prior != ValueTag::Nil && prior != ValueTag::DeadKey) {
-			if (erase) {
-				markHashNodeDead(nodeIndex);
-				return -1;
-			}
 			m_heap->writeTableValue(m_address, value);
 			body.slots.set(valueSlot, value);
 			return nodeIndex;
 		}
 	}
-	// Only an absent own field can trigger __newindex. Keep the probe's
-	// slot (including a tombstone) for the insertion below.
-	if constexpr (returning) {
-		const u32 meta = newIndexMetatable();
-		if (meta != 0u && !isNil(TableRecord(*m_heap, meta).getStringKey(m_heap->newIndexKey))) return HASH_STORE_DECLINED;
-		if (erase) return -1;
-	}
+
 	if (count != 0u) {
 		if (nodeIndex >= 0) {
 			const u32 slot = static_cast<u32>(nodeIndex);
@@ -812,40 +775,6 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 	return nodeIndex;
 }
 
-bool TableRecord::tryAssignIdentityHash(Value key, Value value) noexcept {
-	return assignHash<HashStore::ReturningIndex>(key, value) != HASH_STORE_DECLINED;
-}
-
-bool TableRecord::tryAssignIntegerHash(i32 key, Value value) noexcept {
-	if (assignHash<HashStore::ReturningIndex>(valueInteger(key), value) == HASH_STORE_DECLINED) return false;
-	const u32 slot = arraySlot(key);
-	if (slot != NO_ARRAY_SLOT) updateLengthHint(slot, !isNil(value));
-	return true;
-}
-
-int TableRecord::tryAssignStringField(StringId key, Value value, u8 extraHashSlots) noexcept {
-	return assignHash<HashStore::ReturningField>(valueString(key), value, TABLE_HASH_UNPROBED, extraHashSlots);
-}
-
-int TableRecord::tryAssignCachedStringField(StringId key, Value value, int predicted, u8 extraHashSlots) noexcept {
-	const u32 count = hashSlots();
-	const auto body = hashBody(count);
-	// The site supplies a hint, never an authoritative assignment slot.
-	// A hit needs neither a hash nor a chain walk; on miss keep the same body.
-	if (static_cast<u32>(predicted) < count && body.matchesString(predicted, key)) {
-		const u32 slot = count + static_cast<u32>(predicted);
-		if (!isNil(value) && body.slots.tag(slot) != ValueTag::Nil) {
-			m_heap->writeTableValue(m_address, value);
-			body.slots.set(slot, value);
-			return predicted;
-		}
-	} else predicted = TABLE_HASH_UNPROBED;
-	const Value string = valueString(key);
-	const u32 home = hashCanonicalTableKey(string) & (count - 1u);
-	if (predicted == TABLE_HASH_UNPROBED) predicted = count ? body.findString(key, home) : -1;
-	return assignProbedHash<HashStore::ReturningField>(body, home, predicted, string, value, extraHashSlots);
-}
-
 Value TableRecord::getInteger(int indexValue) const {
 	const u32 index = arraySlot(indexValue);
 	if (index < arrayCapacity()) return values().get(index);
@@ -863,11 +792,11 @@ void TableRecord::setInteger(int indexValue, const Value& value) {
 	if (index != NO_ARRAY_SLOT) updateLengthHint(index, present);
 }
 
-Value TableRecord::getStringKey(StringId key, u32* linkCycles) const {
+Value TableRecord::getStringKey(StringId key) const {
 	const u32 count = hashSlots();
 	if (count == 0u) return valueNil();
 	const auto body = hashBody(count);
-	const int nodeIndex = body.findString(key, hashCanonicalTableKey(valueString(key)) & (count - 1u), linkCycles);
+	const int nodeIndex = body.findString(key, hashCanonicalTableKey(valueString(key)) & (count - 1u));
 	return nodeIndex < 0 ? valueNil() : body.slots.get(count + static_cast<u32>(nodeIndex));
 }
 
@@ -887,8 +816,8 @@ size_t TableRecord::advanceStringProbe(StringId key, TableStringProbe& probe, si
 	return inspected;
 }
 
-Value TableRecord::findStringField(const HashBody& body, StringId key, int& slot, u32* linkCycles) {
-	const int node = body.findString(key, hashCanonicalTableKey(valueString(key)) & (body.count - 1u), linkCycles);
+Value TableRecord::findStringField(const HashBody& body, StringId key, int& slot) {
+	const int node = body.findString(key, hashCanonicalTableKey(valueString(key)) & (body.count - 1u));
 	if (node >= 0) {
 		const Value value = body.slots.get(body.count + static_cast<u32>(node));
 		if (!isNil(value)) {
@@ -900,15 +829,15 @@ Value TableRecord::findStringField(const HashBody& body, StringId key, int& slot
 	return valueNil();
 }
 
-Value TableRecord::getStringKeyCached(StringId key, int& predictedSlot, u32* linkCycles) const {
+Value TableRecord::getStringKeyCached(StringId key, int& predictedSlot) const {
 	const u32 count = hashSlots();
 	if (count != 0u) {
 		const auto body = hashBody(count);
-		if (count <= TABLE_STRING_HIT_BASE_NODES && predictedSlot >= 0 && static_cast<u32>(predictedSlot) < count) {
+		if (predictedSlot >= 0 && static_cast<u32>(predictedSlot) < count) {
 			const Value predicted = body.predictedString(predictedSlot, key);
 			if (!isNil(predicted)) return predicted;
 		}
-		return findStringField(body, key, predictedSlot, linkCycles);
+		return findStringField(body, key, predictedSlot);
 	}
 	predictedSlot = -1;
 	return valueNil();
@@ -924,76 +853,43 @@ u32 TableRecord::newIndexMetatable() const {
 	return meta != 0u && m_memory->readRamRecordByte(meta + TABLE_NEW_INDEX_ABSENT_BYTE) == 1u ? 0u : meta;
 }
 
-template <bool Assignment, bool OwnMiss, typename Lookup>
-void TableRecord::resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup,
-	u32 visitLimit, u32* linkCycles) const {
+template <bool Assignment, bool ProbeAssignment, typename Lookup>
+void TableRecord::resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup, u32 visitLimit) const {
 	TableRecord current = *this;
-	u32 anchor = 0, anchorDepth = 0, anchorLinks = 0;
+	u32 anchor = 0, anchorDepth = 0;
 	for (u32 depth = 0; depth < visitLimit; ++depth) {
 		const u32 receiver = current.address();
 		u32 metatable;
 		if constexpr (Assignment) {
 			metatable = current.newIndexMetatable();
-			if (metatable == 0u) {
+			if constexpr (!ProbeAssignment) if (metatable == 0u) {
 				result = {valueNil(), TABLE_HASH_UNPROBED, depth, TableLookupStatus::Store, receiver};
 				return;
 			}
 		}
-		const auto own = [&] {
-			if constexpr (OwnMiss) {
-				static_assert(!Assignment);
-				if (depth == 0u) return valueNil();
-			}
-			return lookup(current, slot);
-		}();
-		if constexpr (Assignment) {
-			if (own) {
-				result = {valueNil(), slot, depth, TableLookupStatus::Store, receiver};
-				return;
-			}
-		} else if (!isNil(own)) {
-			result = {own, slot, depth, TableLookupStatus::Resolved};
+		const Value own = lookup(current, slot);
+		if (!isNil(own)) {
+			result = {own, slot, depth, Assignment ? TableLookupStatus::Store : TableLookupStatus::Resolved, receiver};
 			return;
 		}
-		if constexpr (!Assignment) {
-			metatable = current.metatableAddress();
-			if (metatable == 0u) {
-				result = {depth == 0u ? own : valueNil(), -1, depth, TableLookupStatus::Resolved};
-				return;
-			}
+		if constexpr (!Assignment) metatable = current.metatableAddress();
+		if (metatable == 0u) {
+			result = {own, Assignment ? slot : -1, depth, Assignment ? TableLookupStatus::Store : TableLookupStatus::Resolved, receiver};
+			return;
 		}
 		current.m_address = metatable;
-		Value parent;
-		if constexpr (Assignment) {
-			parent = current.getStringKey(m_heap->newIndexKey);
-		} else parent = current.getStringKey(m_heap->indexKey, linkCycles);
+		const Value parent = current.getStringKey(Assignment ? m_heap->newIndexKey : m_heap->indexKey);
 		if (!valueIsTable(parent)) {
 			if (valueIsClosure(parent) || valueIsBuiltinFunction(parent))
 				result = {parent, -1, depth, TableLookupStatus::Invoke, receiver};
 			else if (!isNil(parent)) result = {parent, -1, depth, TableLookupStatus::Forward};
-			else if constexpr (Assignment) result = {valueNil(), slot, depth, TableLookupStatus::Store, receiver};
-			else result = {valueNil(), -1, depth, TableLookupStatus::Resolved};
+			else result = {valueNil(), Assignment ? slot : -1, depth, Assignment ? TableLookupStatus::Store : TableLookupStatus::Resolved, receiver};
 			return;
 		}
 		current.m_address = valuePayload(parent);
-		if constexpr (!Assignment) {
-			// No guest code runs on Table-to-Table edges. From the same
-			// receiver and key, one full period repeats the same probe work.
-			// Anchor at inherited depths 1,2,4,..., where there is no initial
-			// slot prediction or pre-probed own miss to skew the first period.
-			const u32 nextDepth = depth + 1u;
-			if (anchorDepth && current.m_address == anchor) {
-				if (!linkCycles) break;
-				const u32 period = nextDepth - anchorDepth;
-				const u32 repeats = (visitLimit - nextDepth) / period;
-				*linkCycles += repeats * (*linkCycles - anchorLinks);
-				depth += repeats * period;
-			} else if (std::has_single_bit(nextDepth)) {
-				anchor = current.m_address;
-				anchorDepth = nextDepth;
-				if (linkCycles) anchorLinks = *linkCycles;
-			}
-		}
+		const u32 nextDepth = depth + 1u;
+		if (anchorDepth && current.m_address == anchor) break;
+		if (std::has_single_bit(nextDepth)) { anchor = current.m_address; anchorDepth = nextDepth; }
 		slot = -1;
 	}
 	result = {valueNil(), -1, visitLimit - 1, TableLookupStatus::ChainExhausted};
@@ -1003,71 +899,50 @@ u32 TableRecord::resolveIndex(const Value& rawKey, TableLookupResult& result, u3
 	if (valueIsString(rawKey)) return resolveStringIndexCached(asStringId(rawKey), -1, result, visitLimit);
 	const Value key = canonicalTableKey(rawKey);
 	const bool miss = isNil(key) || valueIsNaN(key);
-	u32 links = 0;
 	resolveIndexChain(-1, result, [key, miss](const TableRecord& table, int&) {
 		return miss ? valueNil() : table.getCanonical(key);
-	}, visitLimit, &links);
-	return links;
+	}, visitLimit);
+	return result.status == TableLookupStatus::Resolved && result.extraVisits == 0u && !isNil(result.value) ? 0u : TABLE_FIELD_MISS_CYCLES;
 }
 
 u32 TableRecord::resolveIntegerIndex(int key, TableLookupResult& result) const {
-	u32 links = 0;
-	resolveIndexChain(-1, result, [key](const TableRecord& table, int&) { return table.getInteger(key); }, TABLE_INDEX_CHAIN_LIMIT, &links);
-	return links;
+	return resolveIndex(valueInteger(key), result);
 }
 
 void TableRecord::resolveStringIndex(StringId key, TableLookupResult& result) const {
-	resolveIndexChain(-1, result, [key](const TableRecord& table, int&) { return table.getStringKey(key); });
-}
-
-u32 TableRecord::resolveMissingStringIndex(StringId key, TableLookupResult& result) const {
-	u32 links = 0;
-	resolveIndexChain<false, true>(-1, result, [&](const TableRecord& table, int& slot) { return table.getStringKeyCached(key, slot, &links); }, TABLE_INDEX_CHAIN_LIMIT, &links);
-	return links;
+	resolveStringIndexCached(key, -1, result);
 }
 
 u32 TableRecord::resolveStringIndexCached(StringId key, int predictedSlot, TableLookupResult& result, u32 visitLimit) const {
-	u32 links = 0;
-	resolveIndexChain(predictedSlot, result, [&](const TableRecord& table, int& slot) { return table.getStringKeyCached(key, slot, &links); }, visitLimit, &links);
-	return links;
+	resolveIndexChain(predictedSlot, result, [key](const TableRecord& table, int& slot) { return table.getStringKeyCached(key, slot); }, visitLimit);
+	return result.status == TableLookupStatus::Resolved && result.extraVisits == 0u && !isNil(result.value) ? 0u : TABLE_FIELD_MISS_CYCLES;
 }
 
 void TableRecord::resolveAssignment(Value rawKey, TableLookupResult& result) const {
+	if (valueIsString(rawKey)) { resolveStringAssignment(asStringId(rawKey), result); return; }
 	const Value key = canonicalTableKey(rawKey);
 	const bool miss = isNil(key) || valueIsNaN(key);
 	resolveIndexChain<true>(-1, result, [key, miss](const TableRecord& table, int&) {
-		return !miss && !isNil(table.getCanonical(key));
+		return miss ? valueNil() : table.getCanonical(key);
 	});
 }
 
 void TableRecord::resolveIntegerAssignment(int key, TableLookupResult& result) const {
-	resolveIndexChain<true>(-1, result, [key](const TableRecord& table, int&) { return !isNil(table.getInteger(key)); });
+	resolveAssignment(valueInteger(key), result);
 }
 
 void TableRecord::resolveStringAssignment(StringId key, TableLookupResult& result) const {
-	resolveIndexChain<true>(-1, result, [key](const TableRecord& table, int& slot) {
+	resolveIndexChain<true, true>(-1, result, [key](const TableRecord& table, int& slot) {
 		const u32 count = table.hashSlots();
-		if (count == 0u) return false;
+		if (count == 0u) { slot = -1; return valueNil(); }
 		const auto body = table.hashBody(count);
 		slot = body.findString(key, hashCanonicalTableKey(valueString(key)) & (count - 1u));
-		return slot >= 0 && body.slots.tag(body.count + static_cast<u32>(slot)) != ValueTag::Nil;
+		return slot >= 0 ? body.slots.get(body.count + static_cast<u32>(slot)) : valueNil();
 	});
 }
 
 int TableRecord::setStringKey(StringId key, const Value& value, int slot, u8 extraHashSlots, CPU* cpu) {
 	return setHash(valueString(key), value, slot, extraHashSlots, cpu);
-}
-
-bool TableRecord::storePredictedStringKey(StringId key, Value value, int predicted) noexcept {
-	if (isNil(value) || predicted < 0) return false;
-	const u32 count = hashSlots();
-	if (static_cast<u32>(predicted) >= count) return false;
-	const auto body = hashBody(count);
-	const u32 node = static_cast<u32>(predicted), valueSlot = node + count;
-	if (!body.matchesString(node, key) || body.slots.tag(valueSlot) == ValueTag::Nil) return false;
-	m_heap->writeTableValue(m_address, value);
-	body.slots.set(valueSlot, value);
-	return true;
 }
 
 i32 TableRecord::length(TableRecord* table) noexcept {

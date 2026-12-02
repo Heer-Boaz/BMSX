@@ -95,7 +95,7 @@ void cycle(CPU& cpu, TableRecord root) {
 void grantsAndRestore() {
 	for (bool wide : {false, true}) for (const auto [op, kind] : forms) for (int depth : {1, 2, 3, 5, 32}) {
 		Program program(op, wide); Machine generated(program.image, false), scalar(program.image, true);
-		const std::array charges{2, (op == OpCode::SELF ? 17 : op == OpCode::GETI ? 8 : 16) + 8 * (depth - 1), 2, 2};
+		const std::array charges{2, (op == OpCode::SELF ? 17 : op == OpCode::GETI ? 8 : 16) + (depth > 1 ? TABLE_FIELD_MISS_CYCLES : 0), 2, 2};
 		const int total = charges[0] + charges[1] + charges[2] + charges[3];
 		for (auto* m : {&generated, &scalar}) {
 			auto root = m->cpu.createTable(2, 2); const auto key = keyFor(m->cpu, kind);
@@ -201,12 +201,12 @@ void exhaustedStringChainCharges() {
 				if (placed == 4) {
 					// A payload match partway down the chain must inspect its tag
 					// and resume at this node, with the original traversal bound.
-					m->memory.writeRamRecordWord(root.hashAddress() + 4u * slot, key);
-					m->memory.writeRamRecordByte(root.hashAddress() + 8u * capacity + slot, static_cast<u8>(ValueTag::Integer));
+					m->memory.writeRamRecordWord(root.hashAddress() + (static_cast<u32>(slot) << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::KeyWord), key);
+					m->memory.writeRamRecordByte(root.hashAddress() + (static_cast<u32>(slot) << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::KeyTag), static_cast<u8>(ValueTag::Integer));
 				}
 			}
 		}
-		const int total = 2 + BASE_CYCLES[static_cast<u8>(op)] + 7;
+		const int total = 2 + BASE_CYCLES[static_cast<u8>(op)] + TABLE_FIELD_MISS_CYCLES;
 		for (int grant : {3, total - 1, total, total + 1}) {
 			for (auto* m : {&generated, &scalar}) {
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
@@ -217,7 +217,7 @@ void exhaustedStringChainCharges() {
 			require(generated.cpu.instructionBudgetRemaining == grant - total - (marker ? 2 : 0)
 				&& isNil(generated.cpu.readFrameRegister(0, 6))
 				&& generated.cpu.readFrameRegister(0, 8) == (marker ? valueNil() : valueInteger(91)),
-				"an eight-node absent String key charges seven cycles before the following instruction");
+				"an absent String key pays one fixed miss cost before its successor");
 		}
 		for (auto* m : {&generated, &scalar}) {
 			auto& cpu = m->cpu;
@@ -235,8 +235,8 @@ void exhaustedStringChainCharges() {
 		}
 		test::runCpuParity(generated.cpu, scalar.cpu, 3);
 		require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
-			&& 3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + 32 * (capacity - 1) + 31 * TABLE_INDEX_VISIT_CYCLES,
-			"fault replay pays all 32 searches and 31 inherited visits exactly once");
+			&& 3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + TABLE_FIELD_MISS_CYCLES,
+			"fault resolution pays the fixed semantic miss cost once");
 	}
 }
 
@@ -268,7 +268,7 @@ void growingStringHitCharges() {
 					&& probe.value == valueInteger(73), "the field stays at the live chain tail");
 			}
 			n = next; previousDepth = depth;
-			const int charge = 2 + BASE_CYCLES[static_cast<u8>(op)] + depth - 64;
+			const int charge = 2 + BASE_CYCLES[static_cast<u8>(op)];
 			for (const int grant : {3, charge, charge + 1}) {
 				for (auto* m : {&generated, &scalar}) {
 					m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
@@ -279,7 +279,7 @@ void growingStringHitCharges() {
 				require(generated.cpu.instructionBudgetRemaining == grant - charge - (marker ? 2 : 0)
 					&& generated.cpu.readFrameRegister(0, 6) == valueInteger(73)
 					&& generated.cpu.readFrameRegister(0, 8) == valueInteger(marker ? 73 : 91),
-					"training a still-valid slot cannot hide a growing successful chain from the grant");
+					"a live own result has the same price at every collision depth");
 			}
 		}
 		for (auto* m : {&generated, &scalar}) {
@@ -291,9 +291,9 @@ void growingStringHitCharges() {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
 		test::runCpuParity(generated.cpu, scalar.cpu, 3);
-		require(3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + 32 + TABLE_INDEX_VISIT_CYCLES
+		require(3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + TABLE_FIELD_MISS_CYCLES
 			&& generated.cpu.readFrameRegister(0, 6) == valueBool(false),
-			"a matched tombstone retains its hit cost when the lookup continues on another table");
+			"a matched tombstone pays one semantic miss when lookup continues on another table");
 	}
 }
 
@@ -320,7 +320,7 @@ void directIndexMemberWork() {
 				}
 			}
 		}
-		const int total = 2 + BASE_CYCLES[static_cast<u8>(op)] + (inherited ? 32 + TABLE_INDEX_VISIT_CYCLES : 95);
+		const int total = 2 + BASE_CYCLES[static_cast<u8>(op)] + TABLE_FIELD_MISS_CYCLES;
 		for (int grant : {3, total, total + 1}) {
 			for (auto* m : {&generated, &scalar}) {
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
@@ -344,7 +344,7 @@ void directIndexMemberWork() {
 			}
 			test::runCpuParity(generated.cpu, scalar.cpu, 3);
 			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
-				&& 3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + 32 * 32 + 31 * TABLE_INDEX_VISIT_CYCLES,
+				&& 3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + TABLE_FIELD_MISS_CYCLES,
 				"a fault retains every direct method search without repaying speculative native probes");
 		}
 	}
@@ -372,21 +372,16 @@ void periodicIndexChainKeepsThePartialTail() {
 				}
 			}
 		}
-		u32 links = 0;
-		int position = 0;
 		TableLookupResult result;
 		for (u32 limit = 1; limit <= TABLE_INDEX_CHAIN_LIMIT; ++limit) {
-			links += 1 + position;
-			position = next[position];
-			require(roots[0].resolveIndex(key, result, limit) == links && result.extraVisits == limit - 1
+			require(roots[0].resolveIndex(key, result, limit) == TABLE_FIELD_MISS_CYCLES && result.extraVisits == limit - 1
 				&& result.status == TableLookupStatus::ChainExhausted,
-				"a nonuniform period after an acyclic prefix charges exactly the admitted visits and fractional last period");
+				"a periodic metatable chain has one fixed fault cost");
 		}
 		cpu.activeThread()->currentFrame->registers.set(0, valueTable(roots[0].address()));
 	}
 	test::runCpuParity(generated.cpu, scalar.cpu, 3);
-	// Two prefix visits (1+2), then ten periods of 3+4+5.
-	require(3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + 123 + 31 * TABLE_INDEX_VISIT_CYCLES
+	require(3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + TABLE_FIELD_MISS_CYCLES
 		&& generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP,
 		"the generated read publishes the same complete periodic fault as the scalar path");
 }
@@ -400,8 +395,8 @@ void faultsOnce() {
 			auto r = m->cpu.activeThread()->currentFrame->registers; r.set(0, valueTable(root.address())); r.set(1, key); r.set(8, valueInteger(57));
 		}
 		test::runCpuParity(generated.cpu, scalar.cpu, 3);
-		require(3 - generated.cpu.instructionBudgetRemaining == 2 + (op == OpCode::SELF ? 17 : op == OpCode::GETI ? 8 : 16) + 248,
-			"attempted32 visits cost31 extras once, not once in native leaf and again in scalar fault replay");
+		require(3 - generated.cpu.instructionBudgetRemaining == 2 + (op == OpCode::SELF ? 17 : op == OpCode::GETI ? 8 : 16) + TABLE_FIELD_MISS_CYCLES,
+			"chain exhaustion pays one fixed miss cost");
 		require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
 			&& generated.cpu.readEpcWord() == generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES,
 			"chain error belongs to actual instruction/prefix start");
@@ -517,7 +512,7 @@ void callableIndexUsesARealDetachedActivation() {
 			frame->registers.set(8, valueInteger(57)); frame->registers.set(9, valueInteger(99));
 		}
 		const int baseCycles = BASE_CYCLES[static_cast<u8>(op)];
-		const int callCycles = 2 + baseCycles + TABLE_INDEX_VISIT_CYCLES + 2;
+		const int callCycles = 2 + baseCycles + TABLE_FIELD_MISS_CYCLES + 2;
 		const int grant = wide ? 3 : callCycles;
 		require(test::runCpuParity(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
 			"a short grant suspends after entering the metamethod, before its first instruction");
@@ -587,7 +582,7 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 		} else {
 			const Value result = frame->registers.get(6);
 			require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "table"
-				&& generated.cpu.instructionBudgetRemaining == 3 - 2 - 17 - 1 - 1,
+				&& generated.cpu.instructionBudgetRemaining == 3 - 2 - 17 - TABLE_FIELD_MISS_CYCLES - 1 - 1,
 				"the builtin sees the receiver Table and returns one result at its ordinary primitive price");
 		}
 		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());

@@ -265,6 +265,7 @@ public:
 		ExecutionDomainId executionDomainId,
 		u32 functionAddress
 	);
+	void requirePublishedState() const;
 	// Move an evicted snapshot here to reuse its storage without copying it.
 	CpuRuntimeState captureRuntimeState(std::vector<Value> completionStorage = {}) const;
 	void restoreRuntimeState(const CpuRuntimeState& state);
@@ -527,8 +528,6 @@ private:
 	void observeNativeCallTarget(CallFrame&, DecodedInstructionPage&, u32 pc);
 	static void* tryReturnNativeFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
 	static u32 readNativeLength(GcHeap*, const StringPool*, Value* operand) noexcept;
-	static i32 assignNativeTableField(CPU*, u32 receiver, StringId key, const Value*) noexcept;
-	static i32 assignNativeHintedTableField(CPU*, u32 receiver, StringId key, const NativeHintedFieldWrite*) noexcept;
 	static int placeNativeVarargs(NativeBlockRunState*, int first, int requested) noexcept;
 	friend class NativeLowering;
 	static void* dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite* exit) noexcept;

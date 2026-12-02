@@ -37,9 +37,10 @@ export class HostExecutionControl {
 		return (this.pauseReasons & HostPauseReason.VibrationInitialization) !== 0;
 	}
 
-	public executionBlocked(intent = HostExecutionIntent.None): boolean {
+	public executionBlocked(intent = HostExecutionIntent.None, completingTick = false): boolean {
 		let ignored = intent !== HostExecutionIntent.None ? HostPauseReason.Requested : 0;
 		if (intent === HostExecutionIntent.Workbench) ignored |= HostPauseReason.Workbench;
+		if (completingTick) ignored |= HostPauseReason.Requested | HostPauseReason.Workbench;
 		if (this.pendingFrameStep) ignored |= HostPauseReason.Requested | HostPauseReason.Workbench;
 		return (this.pauseReasons & ~ignored) !== 0;
 	}

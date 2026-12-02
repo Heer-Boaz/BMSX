@@ -58,6 +58,7 @@ void RuntimeHistory::stop() {
 }
 
 void RuntimeHistory::captureCheckpoint() {
+	requirePublishedRuntimeState(runtime);
 	const i64 cycles = runtime.machine.scheduler.currentNowCycles();
 	const size_t index = (firstCheckpoint + count) % checkpoints.size();
 	auto& slot = checkpoints[index];
@@ -94,6 +95,7 @@ void RuntimeHistory::recordInputBoundary(bool high) {
 }
 
 void RuntimeHistory::beginSeek(i64 cycles) {
+	requirePublishedRuntimeState(runtime);
 	cycles = std::clamp(cycles, earliestCycles(), endCycles);
 	size_t slot = firstCheckpoint;
 	for (size_t index = 1; index < count; ++index) {

@@ -63,7 +63,7 @@ return component`;
 	runtime.onStateReset = () => guest.invalidate('heap-replaced');
 	const rewind = { active: historical, seeking: false, playing: false };
 	const choice = readStateMachineInstances(sources, guest, -1).items[0];
-	const transport = new RuntimeTransport(runtime, null!, rewind as HostRewind, null!, () => true);
+	const transport = new RuntimeTransport(runtime, null!, rewind as HostRewind, null!, () => true, () => false);
 	const componentHashId = guest.identityScalar(choice.component, ValueTag.Table), machineHashId = guest.identityScalar(choice.machine, ValueTag.Table);
 	const machineObject = valuePayload(choice.machine);
 	const inspection = new BehaviorRuntimeInspection(sources, guest, rewind as HostRewind, -1, sources.currentBlua32Media.system!,

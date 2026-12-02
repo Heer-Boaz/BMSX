@@ -56,7 +56,7 @@ function fixture(t: TestContext, optLevel: 0 | 3, source = ENTRY, extraModules: 
 	const model = new EditorTextModel({ contextLabel: 'fixture-source', sourceFilePath: 'entry.lua', location: { kind: 'workspace' as const, path: 'entry.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'entry.lua', source: {type: 'lua', resid: 'entry'} }, 'lua', source);
 	const input = new LuaProgramInput(model, 'progression', {start: 0, end: source.length}, guest);
 	afterTest(t, () => input.dispose());
-	const transport = new RuntimeTransport(runtime, null!, null!, null!, () => true);
+	const transport = new RuntimeTransport(runtime, null!, null!, null!, () => true, () => false);
 	input.inspectRuntime(transport);
 	input.runtimeDomain = 0; input.runtimeImage = sources.currentBlua32Media.cartridgeSlots[0]!;
 	const choices = readProgramInstances(sources, guest, 0, 'progression');

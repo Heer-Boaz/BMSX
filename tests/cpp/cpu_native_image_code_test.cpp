@@ -144,7 +144,7 @@ void preparedCodeRecordsNumericFieldFeedback() {
 		frame.registers.set(1, valueFloat(0.5f));
 		frame.setTop(5);
 		const int completeLoop = loopCycles + BASE_CYCLES[static_cast<u8>(OpCode::K1)]
-			+ (inherited ? TABLE_INDEX_VISIT_CYCLES : 0);
+			+ (inherited ? TABLE_FIELD_MISS_CYCLES : 0);
 		if (!inherited) {
 			// The original ROM star positions first contain integers, then
 			// ordinary movement settles on Float. Exercise the same startup

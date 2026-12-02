@@ -18,8 +18,10 @@ void NativeLowering::lowerOperation(const NativeControlAccess& access, const Nat
 	const bool writesWord = access.mode == NativeControlMode::WriteWord;
 	const bool integer = access.operand == NativeWordSource::Integer;
 	constexpr auto bank = offsetof(NativeBlockRunState, cop0Words);
-	if (access.checkPrivilege || readsWord || (integer && writesWord))
-		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::state), bank);
+	if (access.checkPrivilege || readsWord || (integer && writesWord)) {
+		NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
+		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), bank);
+	}
 	if (access.checkPrivilege) {
 		sljit_emit_op2(m_compiler, SLJIT_AND32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), COP0_STATUS * sizeof(u32), SLJIT_IMM,
 			CPU_STATUS_USER_MODE_CURRENT);
@@ -51,7 +53,8 @@ void NativeLowering::lowerOperation(const NativeControlAccess& access, const Nat
 		if (!writesWord) return;
 		word = SLJIT_R0;
 		// Conversion can call the numeric leaf and clobber R2.
-		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::state), bank);
+		NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
+		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), bank);
 	}
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), offset, word, 0);
 }

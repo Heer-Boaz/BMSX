@@ -1383,7 +1383,7 @@ test('global run controls and audio retain their selected physical owner indepen
 	const guest = new SuspendedGuestSession(other.runtime);
 	const navigation = new RuntimeFrameNavigation(other.runtime, execution, rewind, tasks, state, fault, guest);
 	const debuggerExecution = new RuntimeDebuggerExecution(other.runtime, state, execution, rewind, tasks, fault, guest, navigation);
-	const transport = new RuntimeTransport(other.runtime, execution, rewind, navigation, () => tasks.ready);
+	const transport = new RuntimeTransport(other.runtime, execution, rewind, navigation, () => tasks.ready, () => false);
 	const selected = { transport, audio, debuggerExecution };
 	afterTest(t, async () => {
 		ide.runTargets.retire(selected);

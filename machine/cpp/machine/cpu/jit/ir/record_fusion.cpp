@@ -14,18 +14,23 @@ bool collectRecordFields(std::span<const u16> successors, std::span<const Native
 	std::span<const NativeIrExit> exits, const NativeTableAllocation& allocation,
 	u32 pagePc, NativeRecordPlan& record) {
 	auto entry = successors.begin();
+	const NativeIrBlock* block = nullptr;
+	size_t row = 0;
 	for (u32 field = 0; field < record.count; ++field) {
-		// An independent entry at a WIDE body isn't on this fallthrough.
-		while (entry != successors.end() && blocks[*entry].instructions.front().pc < record.nextPc) ++entry;
-		if (entry == successors.end()) return false;
-		const auto& block = blocks[*entry++];
-		const auto& inst = block.instructions.front();
+		if (!block || row == block->instructions.size()) {
+			// An independent entry at a WIDE body isn't on this fallthrough.
+			while (entry != successors.end() && blocks[*entry].instructions.front().pc < record.nextPc) ++entry;
+			if (entry == successors.end()) return false;
+			block = &blocks[*entry++];
+			row = 0;
+		}
+		const auto& inst = block->instructions[row++];
 		const auto* store = std::get_if<NativeTableAccess>(&inst.operation);
 		if (inst.pc != record.nextPc || !store || store->mode != NativeTableMode::Write
 			|| store->keyKind != NativeTableKey::Field || store->receiver != allocation.result
 			|| store->value == allocation.result) return false;
 		// A decoded WIDE head at the page tail does not make its body immutable.
-		const auto& checked = exits[block.firstSideExit + *inst.slow];
+		const auto& checked = exits[block->firstSideExit + *inst.slow];
 		if (checked.lastPc - pagePc >= MAPPED_PAGE_BYTE_SIZE) return false;
 		const auto key = static_cast<u16>(store->key);
 		const auto end = record.keySelectors.begin() + field;
@@ -51,7 +56,7 @@ void NativeIrRegion::planRecordConstructors(std::span<const u16> byAddress) {
 		if (!allocation || allocation->arraySize != 0 || entry.terminal.lastPc - immutablePagePc >= MAPPED_PAGE_BYTE_SIZE)
 			continue;
 		const auto count = static_cast<u32>(allocation->hashSize);
-		if (count < 2 || count > TABLE_RECORD_FIELDS_MAX || count >= byAddress.size() - index) continue;
+		if (count < 2 || count > TABLE_RECORD_FIELDS_MAX) continue;
 
 		NativeRecordPlan record;
 		record.count = count;

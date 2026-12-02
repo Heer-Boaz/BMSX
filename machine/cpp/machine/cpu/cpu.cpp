@@ -927,7 +927,13 @@ void CPU::beginCompletionCallInExecutionDomain(
 	beginCompletionCall(staticClosureForRecord(decodePrototype(m_functionRecordLatch)));
 }
 
+void CPU::requirePublishedState() const {
+	if (m_runKind != CpuRunKind::Idle)
+		throw BMSX_RUNTIME_ERROR("CPU state is not published during an active execution grant.");
+}
+
 CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) const {
+	requirePublishedState();
 	CpuRuntimeState state;
 	state.rootThreadAddress = m_rootView.address;
 	state.activeThreadAddress = m_activeThread->address;
@@ -978,6 +984,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 }
 
 void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
+	requirePublishedState();
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	discardNativeCompilation();
 #endif
@@ -2146,7 +2153,7 @@ dispatch_instruction:
 					// reaching the next native entry. Only bypass its exact PC.
 					const bool replay = nativeState.replay && nativeState.replay->pc == pc;
 					if (!replay || !nativeState.replay->arithmetic) nativeState.replay.reset();
-					if (replay || std::endian::native == std::endian::big || thread.stackRequiresScalar()) {
+					if (replay || std::endian::native == std::endian::big || thread.stackRequiresScalar() || !m_heap.nativeGrantAllowed()) {
 						FRAME.compilationEntry = rewritten || nativeBlockEndsBlock(decoded->op, decoded->b);
 						dispatchOp = decoded->op;
 						goto dispatch_instruction;
@@ -2333,7 +2340,7 @@ dispatch_rebind_frame:
 					decodedPage = &decodedPageForFrame(FRAME, pc);
 					if (decodedPage->nativeBlocks) {
 						nativeBlock = decodedPage->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
-						if (nativeBlock && std::endian::native == std::endian::little && !thread.stackRequiresScalar()) {
+						if (nativeBlock && std::endian::native == std::endian::little && !thread.stackRequiresScalar() && m_heap.nativeGrantAllowed()) {
 							nativeFirstDispatchCycles = 0;
 							goto dispatch_native_block;
 						}

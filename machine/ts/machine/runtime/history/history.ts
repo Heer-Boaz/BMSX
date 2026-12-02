@@ -1,7 +1,7 @@
 import { clamp } from '../../../common/clamp';
 import type { InputControllerInputSource } from '../../devices/input/contracts';
 import type { Runtime } from '../runtime';
-import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, RuntimeRestoreOrigin, type RuntimeCheckpointState } from '../save_state';
+import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, requirePublishedRuntimeState, RuntimeRestoreOrigin, type RuntimeCheckpointState } from '../save_state';
 import { InputJournal } from './input_journal';
 import { HistoryInputSource } from './input_source';
 import { RamHistory } from './ram_history';
@@ -159,6 +159,7 @@ export class RuntimeHistory {
 
 	/** Seek endpoints are retained PCRTC boundaries, selected by machine cycles. */
 	public beginSeek(cycles: number): void {
+		requirePublishedRuntimeState(this.runtime);
 		cycles = clamp(cycles, this.earliestCycles, this.endCycles);
 		let slot = this.firstCheckpoint;
 		for (let index = 1; index < this.count; index += 1) {

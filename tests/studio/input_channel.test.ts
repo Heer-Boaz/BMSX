@@ -47,7 +47,7 @@ test('focused physical recipients are exclusive; the primary supervisor and host
 test('a game viewport focus attachment names its recipient and retains one bounds binding across layouts', t => {
 	const f = createRuntimeInspectionFixture(createFrameRuntime(), createScenarioTestSourceState([]));
 	const input = f.input;
-	const transport = new RuntimeTransport(f.runtime, f.execution, f.rewind, f.frameNavigation, () => true);
+	const transport = new RuntimeTransport(f.runtime, f.execution, f.rewind, f.frameNavigation, () => true, () => false);
 	afterTest(t, () => { f.frameNavigation.dispose(); f.presenter.dispose(); });
 	const channel = new InputChannel(input), parent = inputFocus.createTarget();
 	const frames = new FrameBitmap();

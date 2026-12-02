@@ -15,7 +15,7 @@ import type { EditorTextModelService } from '../editor/model/model_service';
 import { createRuntimeDebuggerState, discardRuntimeDebuggerPlans, resetRuntimeDebuggerExecution, type RuntimeDebuggerState } from '../runtime/debugger_state';
 import { RuntimeDebuggerExecution } from '../runtime/debugger_execution';
 import { RuntimeEventHistory } from '../runtime/event_history';
-import { clearFaultSnapshot, createRuntimeFaultState } from '../runtime/fault_state';
+import { clearFaultSnapshot, createRuntimeFaultState, hasActiveRuntimeFault } from '../runtime/fault_state';
 import { RuntimeFrameNavigation } from '../runtime/frame_navigation';
 import { RuntimeGpuHistory } from '../runtime/gpu_history';
 import { RuntimeGteHistory } from '../runtime/gte_history';
@@ -151,7 +151,8 @@ export class StudioWorkbench {
 		this.transport = new RuntimeTransport(runtime, execution, rewind, this.frameNavigation, control => runtimeTasks.ready
 			&& !execution.frameStepPending && this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
 			&& (control === 'requested-pause' || this.debugger.source.stop === undefined)
-			&& !this.debugger.plans.controlActive && !this.scenarioRuns.active);
+			&& !this.debugger.plans.controlActive && !this.scenarioRuns.active,
+			() => this.debugger.source.stop !== undefined || this.debugger.plans.controlSuspended || hasActiveRuntimeFault(this.fault, runtime));
 		this.runTargets = new RunTargetSelection(this);
 		audioOutput.device.select(audioOutput);
 		this.unbindRunTargetAudio = this.runTargets.onDidChange(target => audioOutput.device.select(target === undefined ? null : target.audio));

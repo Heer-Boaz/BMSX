@@ -306,7 +306,7 @@ test('authored Behavior graph controls do not acquire a runtime command subject 
 	assert.ok(input !== undefined);
 	f.first.panes.activePane!.focus();
 	const graph = inputFocus.target!, pane = f.first.panes.activePane as BehaviorLensEditorPane;
-	const transport = new RuntimeTransport(createTestRuntime(createTestRuntimeRomPayload()), null!, null!, null!, () => true);
+	const transport = new RuntimeTransport(createTestRuntime(createTestRuntimeRomPayload()), null!, null!, null!, () => true, () => false);
 	const interaction = new InputInteraction(transport);
 	pane.inspector.show({ title: '', items: [], interaction, canOpenSource: () => false, openSource() {} }, false);
 	assert.equal(pane.inspector.visible, true);

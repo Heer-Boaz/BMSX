@@ -181,3 +181,16 @@ test('disconnect between inspection acquisition and publication releases the new
 	await assert.rejects(Promise.resolve(tools.execute('studio_inspect_runtime', { target: f.inspection.target })), { name: 'AbortError' });
 	assert.equal(acquired!.lifetime.isDisposed, true);
 });
+
+
+test('inspection and image capture require an ordinarily paused video boundary', async () => {
+	const f = fixture();
+	f.runtime.frameLoop.beginFrameState(23, 0);
+	assert.equal(f.inspection.canInspect, false);
+	assert.throws(() => f.inspection.open(), /paused, idle/);
+	let captured = 0;
+	await assert.rejects(f.inspection.capture({ capture: async () => { captured++; throw new Error('must not capture'); } }, new AbortController().signal), /paused, idle/);
+	assert.equal(captured, 0);
+	f.runtime.frameLoop.abandonFrameState();
+	assert.equal(f.inspection.canInspect, true);
+});

@@ -38,20 +38,26 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 	require(table.setStringKey(incoming, valueInteger(33)) == slot && table.hashSlots() == 8,
 		"an incoming home displaces the chain member without growing the body");
 	int prediction = slot;
-	require(table.readOwnStringField(collided, prediction) == valueInteger(22) && prediction != slot,
+	require(table.getStringKeyCached(collided, prediction) == valueInteger(22) && prediction != slot,
 		"a displaced own field repairs its site from the live collision chain");
-	require(table.tryAssignCachedStringField(incoming, valueBool(false), prediction, 0) == slot
+	TableLookupResult assignment;
+	table.resolveStringAssignment(incoming, assignment);
+	require(assignment.slot == slot && assignment.value == valueInteger(33)
+		&& table.setStringKey(incoming, valueBool(false), assignment.slot) == slot
 		&& table.getStringKey(collided) == valueInteger(22),
 		"a displaced write hint cannot overwrite a different live key");
-	require(table.readOwnStringField(incoming, prediction) == valueBool(false) && prediction == slot,
+	require(table.getStringKeyCached(incoming, prediction) == valueBool(false) && prediction == slot,
 		"a false field repairs the prediction too");
 	const auto absent = keys[1][1];
-	require(table.readOwnStringField(absent, prediction) == valueNil() && prediction == slot,
+	TableLookupResult absentResult;
+	require(table.resolveStringIndexCached(absent, prediction, absentResult) == TABLE_FIELD_MISS_CYCLES
+		&& isNil(absentResult.value) && absentResult.slot == -1 && prediction == slot,
 		"plain absence resolves to nil without poisoning the prediction");
 	table.setMetatableAddress(cpu.createTable().address());
-	require(!table.readOwnStringField(absent, prediction) && prediction == slot,
-		"absence with a metatable leaves the lookup to __index resolution");
-	require(table.readOwnStringField(collided, prediction) == valueInteger(22) && prediction != slot,
+	require(table.resolveStringIndexCached(absent, prediction, absentResult) == TABLE_FIELD_MISS_CYCLES
+		&& isNil(absentResult.value) && prediction == slot,
+		"absence with a metatable uses the shared miss resolution");
+	require(table.getStringKeyCached(collided, prediction) == valueInteger(22) && prediction != slot,
 		"a cold own field on a metatable-backed receiver resolves without traversing __index");
 	auto probe = table.beginStringProbe(collided);
 	require(table.advanceStringProbe(collided, probe, 8) == 2 && probe.value == valueInteger(22)
@@ -72,9 +78,11 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 		require(table.advanceStringProbe(key, cursor, 1) == 1 && cursor.node < 0 && cursor.remaining == 6
 			&& isNil(cursor.value) && cursor.slot == (key == collided ? prediction : -1),
 			"the sliced result distinguishes a retained nil key from an exhausted search");
-		int hint = -1; u32 cost = 0;
-		require(isNil(table.getStringKeyCached(key, hint, &cost)) && hint == -1 && cost == (key == collided ? 0u : 1u),
-			"the unsliced read prices that same nil match differently from absence");
+		int hint = -1;
+		TableLookupResult miss;
+		require(isNil(table.getStringKeyCached(key, hint)) && hint == -1
+			&& table.resolveStringIndexCached(key, hint, miss) == TABLE_FIELD_MISS_CYCLES,
+			"a nil mapping and absence have the same fixed semantic miss price");
 	}
 }
 
@@ -122,8 +130,7 @@ void collisionAndMutationParity(CPU& cpu) {
 		const auto key = keys[(n * 7u) & 15u];
 		const Value value = values[(n >> 4u) & 7u];
 		generic.set(valueString(key), value);
-		if ((n & 1u) == 0u || !strings.storePredictedStringKey(key, value, prediction))
-			prediction = strings.setStringKey(key, value);
+		prediction = strings.setStringKey(key, value);
 		if ((n & 15u) == 0u) {
 			generic.setInteger(static_cast<int>(n / 16u) + 1, valueInteger(n));
 			strings.setInteger(static_cast<int>(n / 16u) + 1, valueInteger(n));
@@ -165,8 +172,8 @@ void collisionAndMutationParity(CPU& cpu) {
 	TableLookupResult assignment;
 	source.resolveStringAssignment(keys[0], assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
-		&& assignment.extraVisits == 1 && assignment.slot == TABLE_HASH_UNPROBED,
-		"a terminal with no method leaves the sole probe to the mutator");
+		&& assignment.extraVisits == 1 && assignment.slot == -1 && isNil(assignment.value),
+		"a terminal with no method reports the probed own absence");
 	const int holderSlot = holder.setStringKey(keys[0], valueBool(false), assignment.slot);
 	require(holderSlot >= 0 && holderSlot != sourceSlot && holder.hashSlots() == 2
 		&& holder.getStringKey(keys[1]) == valueInteger(22) && isNil(source.getStringKey(keys[0])),
@@ -177,18 +184,19 @@ void collisionAndMutationParity(CPU& cpu) {
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
 		&& assignment.extraVisits == 1 && assignment.slot == holderSlot,
 		"the live false terminal slot wins before its own forwarding method");
-	require(holder.storePredictedStringKey(keys[0], valueFloatBits(0x80000000u), assignment.slot)
+	require(holder.setStringKey(keys[0], valueFloatBits(0x80000000u), assignment.slot) == holderSlot
 		&& holder.getStringKey(keys[0]) == valueFloatBits(0x80000000u),
-		"a warmed owned slot accepts an exact tagged overwrite");
-	require(holder.tryAssignCachedStringField(keys[0], valueNil(), assignment.slot, 0) == -1
-		&& holder.tryAssignCachedStringField(keys[0], valueInteger(47), holderSlot, 0) == TableRecord::HASH_STORE_DECLINED
-		&& isNil(holder.getStringKey(keys[0])), "deletion makes a matching hint defer to the live __newindex");
+		"a resolved own slot accepts an exact tagged overwrite");
+	holder.setStringKey(keys[0], valueNil(), holderSlot);
+	holder.resolveStringAssignment(keys[0], assignment);
+	require(assignment.status == TableLookupStatus::ChainExhausted && isNil(holder.getStringKey(keys[0])),
+		"deletion makes a matching key defer to the live cyclic __newindex chain");
 	holderMeta.setStringKey(newIndex, valueNil());
 	source.resolveStringAssignment(keys[0], assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
-		&& assignment.extraVisits == 1 && assignment.slot == TABLE_HASH_UNPROBED
-		&& !holder.storePredictedStringKey(keys[0], valueInteger(47), holderSlot) && isNil(holder.getStringKey(keys[0])),
-		"the removed method leaves reactivation to the mutator without a premature probe");
+		&& assignment.extraVisits == 1 && assignment.slot == holderSlot
+		&& isNil(assignment.value) && isNil(holder.getStringKey(keys[0])),
+		"the removed method exposes the retained own tombstone for reactivation");
 	require(holder.setStringKey(keys[0], valueInteger(47), assignment.slot) == holderSlot
 		&& holder.getStringKey(keys[0]) == valueInteger(47) && holder.getInteger(1) == valueInteger(53),
 		"a terminal tombstone can be reactivated without displacing a colliding key or array value");
@@ -196,8 +204,8 @@ void collisionAndMutationParity(CPU& cpu) {
 	holder.setMetatableAddress(0);
 	source.resolveStringAssignment(keys[0], assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
-		&& assignment.extraVisits == 1 && assignment.slot == TABLE_HASH_UNPROBED,
-		"a metatable-free terminal does not claim to have probed its hash");
+		&& assignment.extraVisits == 1 && assignment.slot == holderSlot && assignment.value == valueInteger(47),
+		"a metatable-free terminal reports the live own slot and prior value");
 }
 
 void preparedLayoutMatchesAllMasks(CPU& cpu, Memory& memory) {
@@ -348,7 +356,11 @@ void fullHashGrowsAndRetainsMappings(CPU& cpu) {
 	int prediction = table.setStringKey(missing, valueInteger(19));
 	require(table.hashSlots() == 2u && table.getStringKey(present) == valueInteger(73)
 		&& table.getStringKey(missing) == valueInteger(19), "a full hash grows once and preserves both raw mappings");
-	require(table.storePredictedStringKey(missing, valueInteger(97), prediction), "the full hash has the live predicted field");
+	TableLookupResult assignment;
+	table.resolveStringAssignment(missing, assignment);
+	require(assignment.slot == prediction && assignment.value == valueInteger(19)
+		&& table.setStringKey(missing, valueInteger(97), assignment.slot) == prediction,
+		"the full hash has the resolved live own field");
 	require(table.hashSlots() == 2u && table.getStringKey(missing) == valueInteger(97),
 		"an existing mapping is replaced without growing the full hash again");
 }
@@ -368,10 +380,9 @@ void inheritedAndFullWordKeys(CPU& cpu, Memory& memory) {
 	child.resolveStringIndexCached(key, -1, result);
 	require(result.slot >= 0 && result.value == valueBool(false) && result.extraVisits == 1, "inherited cached search returns the same value and semantic work");
 	int receiverHint = -1;
-	require(!child.readOwnStringField(key, receiverHint), "an inherited field is not an own slot");
-	child.resolveMissingStringIndex(key, result);
-	require(result.value == valueBool(false) && result.extraVisits == 1 && receiverHint == -1,
-		"continuing after an own miss preserves the inherited false value and charges one visit");
+	require(child.resolveStringIndexCached(key, receiverHint, result) == TABLE_FIELD_MISS_CYCLES
+		&& result.value == valueBool(false) && result.extraVisits == 1 && receiverHint == -1,
+		"an inherited false value uses the fixed miss price without training the receiver hint");
 	parent.setStringKey(key, valueNil());
 	child.resolveStringIndexCached(key, result.slot, result);
 	require(result.slot == -1 && isNil(result.value), "deletion invalidates inherited predictions");

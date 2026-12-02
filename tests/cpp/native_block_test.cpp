@@ -49,6 +49,95 @@ void preparationAdmissionPrecedesIrAllocation() {
 		"the sum of individually bounded runs cannot bypass region admission");
 }
 
+void compilerChunksShareOneGrantButArchitecturalEntriesRemainIndependent() {
+	constexpr size_t chunk = NATIVE_BLOCK_MAX_INSTRUCTIONS;
+	constexpr u32 firstPc = 0x9000u;
+	std::array<DecodedInstruction, chunk + 3> decoded{};
+	std::array<NativeBlockInstruction, decoded.size()> source{};
+	for (size_t row = 0; row < decoded.size(); ++row) {
+		auto& instruction = decoded[row];
+		instruction.op = static_cast<u8>(OpCode::ADD);
+		instruction.a = instruction.b = 0;
+		instruction.c = 1;
+		instruction.width = 1;
+		source[row] = {&instruction, firstPc + static_cast<u32>(row) * INSTRUCTION_BYTES};
+	}
+	decoded[0].op = static_cast<u8>(OpCode::K1);
+	decoded[1].op = static_cast<u8>(OpCode::K1); decoded[1].a = 1;
+	decoded[2].op = static_cast<u8>(OpCode::KSMI); decoded[2].a = 7; decoded[2].setSbx(13);
+	decoded[chunk].a = 2;
+	decoded[chunk + 1].a = 3; decoded[chunk + 1].b = 2; decoded[chunk + 1].c = 4;
+	decoded[chunk + 2].op = static_cast<u8>(OpCode::JMP); decoded[chunk + 2].setBx(0xb000u);
+	for (auto& instruction : decoded) instruction.baseCycles = BASE_CYCLES[instruction.op];
+	const std::array initial{valueInteger(5), valueInteger(3), valueInteger(41), valueInteger(42),
+		valueInteger(5), valueNil(), valueNil(), valueInteger(99)};
+	for (const bool architecturalEntry : {false, true}) {
+		const std::array runs{
+			NativeBlockSource{std::span(source).first(chunk)},
+			NativeBlockSource{std::span(source).subspan(chunk), nullptr, architecturalEntry},
+		};
+		const auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory, cpu.stringPool()));
+		require(blocks.size() == 2 && blocks[0]->publicEntry && blocks[1]->publicEntry == architecturalEntry,
+			"source working-set cuts do not manufacture architectural entries");
+		constexpr int grant = 10000;
+		auto registers = test::valueBank(initial);
+		NativeBlockRunState state{.remainingCycles = grant, .registerTop = 1};
+		const auto* exit = blocks[0]->run(registers.view(), state);
+		const int prefix = architecturalEntry ? blocks[0]->terminal.cycles : 0;
+		require(exit == &blocks[1]->terminal && state.remainingCycles == grant - exit->cycles - prefix
+			&& state.registerTop == 8 && registers.get(2) == valueInteger(chunk - 1)
+			&& registers.get(3) == valueInteger(chunk + 4),
+			"one linear grant retains live payloads and the full prefix top across compiler chunks");
+		registers = test::valueBank(initial);
+		registers.set(4, valueBool(false));
+		state = {.remainingCycles = grant, .registerTop = 1};
+		exit = blocks[0]->run(registers.view(), state);
+		require(exit->exit == NativeBlockExit::InvalidOperand && exit->currentPc == source[chunk + 1].pc
+			&& state.remainingCycles == grant - exit->cycles - prefix && state.registerTop == 8
+			&& registers.get(2) == valueInteger(chunk - 1) && registers.get(3) == initial[3],
+			"a later chunk fault publishes the completed prefix without executing the failed write");
+		registers = test::valueBank(initial);
+		if (architecturalEntry) {
+			state = {.remainingCycles = grant, .registerTop = 1};
+			exit = blocks[1]->run(registers.view(), state);
+			require(exit == &blocks[1]->terminal && state.remainingCycles == grant - exit->cycles
+				&& state.registerTop == 4 && registers.get(2) == valueInteger(8)
+				&& registers.get(3) == valueInteger(13) && registers.get(7) == initial[7],
+				"a real interior entry admits its own values, prefix charge and top");
+		} else {
+			const int shortGrant = blocks[0]->admissionCycles;
+			state = {.remainingCycles = shortGrant, .registerTop = 1};
+			exit = blocks[0]->run(registers.view(), state);
+			require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == firstPc
+				&& state.remainingCycles == shortGrant && state.registerTop == 1
+				&& test::matchesValues(registers.view(), initial),
+				"a grant too short for the linear span declines before changing guest state");
+		}
+	}
+	// The first row can reject a speculative tag after its private prefix
+	// completed. Its replay descriptor still owns that predecessor's PC.
+	decoded[chunk].c = 4;
+	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
+		decoded[chunk].observeNativeNumericTypes(valueInteger(2), valueInteger(3));
+	const std::array speculativeRuns{
+		NativeBlockSource{std::span(source).first(chunk)},
+		NativeBlockSource{std::span(source).subspan(chunk), nullptr, false},
+	};
+	const auto speculative = NativeCompiler{}.compile(speculativeRuns, NativeCodeBindings(memory, cpu.stringPool()));
+	require(speculative.size() == 2 && !speculative[1]->publicEntry,
+		"an instruction-local numeric guard needs no extra public chunk entry");
+	auto registers = test::valueBank(initial);
+	registers.set(4, valueBool(false));
+	NativeBlockRunState state{.remainingCycles = 10000, .registerTop = 1};
+	const auto* replay = speculative[0]->run(registers.view(), state);
+	require(replay->exit == NativeBlockExit::ScalarBoundary && replay->operands.replay.hasCompletedInstruction
+		&& replay->currentPc == source[chunk - 1].pc && replay->lastPc == source[chunk - 1].pc
+		&& replay->nextPc == source[chunk].pc && state.registerTop == 8
+		&& state.remainingCycles == 10000 - speculative[0]->terminal.cycles
+		&& registers.get(2) == initial[2] && registers.get(3) == initial[3],
+		"a first-row replay publishes the exact preceding PC and the completed prefix only");
+}
+
 void multipleRegisterDefinitionsSurviveCallAndExit() {
 	NativeBlockRunState nativeRunState;
 	const std::array ops{OpCode::K1, OpCode::KSMI, OpCode::ADD, OpCode::ADD, OpCode::ADD, OpCode::MUL,
@@ -1497,6 +1586,7 @@ int main() {
 	try {
 		require(cpu.heapAllocator().setFloor(DYNAMIC_RAM_BASE + 0x85000u), "native datapath buffers occupy public static RAM");
 		preparationAdmissionPrecedesIrAllocation();
+		compilerChunksShareOneGrantButArchitecturalEntriesRemainIndependent();
 		multipleRegisterDefinitionsSurviveCallAndExit();
 		sharedExitMapsPublishRawValuesFromEitherRegisterBank();
 		independentEntriesBindTheirOwnValueBanks();

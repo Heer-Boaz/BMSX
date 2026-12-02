@@ -202,10 +202,11 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 		auto* feedback = pending ? &pending->feedbackHeads[codePageCount] : nullptr;
 		if (feedback) feedback->reset();
 #endif
-		// A length split adds a leader at least one full bitmap group ahead:
-		// the current group's intersection can be consumed in registers.
+		// Length splits partition compiler storage without turning the next
+		// instruction into an architectural entry. Keep semantic leaders intact.
+		auto runs = leaders;
 		static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS >= NativePageWords::GROUP_BITS);
-		available.forEachCommon(leaders, [&](u32 entry) {
+		available.forEachCommon(runs, [&](u32 entry) {
 			const size_t start = instructionCount;
 			u32 cursor = entry;
 			for (;;) {
@@ -225,8 +226,8 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 #endif
 				const u32 successor = cursor + instruction.width;
 				if (nativeBlockEndsBlock(instruction.op, instruction.b) || successor >= DECODED_PAGE_WORDS
-					|| !available[successor] || leaders[successor]) break;
-				if (instructionCount - start == NATIVE_BLOCK_MAX_INSTRUCTIONS) { leaders.set(successor); break; }
+					|| !available[successor] || runs[successor]) break;
+				if (instructionCount - start == NATIVE_BLOCK_MAX_INSTRUCTIONS) { runs.set(successor); break; }
 				cursor = successor;
 			}
 			const DecodedInstruction* skippedInstruction = nullptr;
@@ -244,7 +245,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 #endif
 				}
 			}
-			sources.push_back({instructions.subspan(start, instructionCount - start), skippedInstruction});
+			sources.push_back({instructions.subspan(start, instructionCount - start), skippedInstruction, leaders[entry]});
 		});
 		if (instructionCount != firstInstruction) {
 			codePages[codePageCount++] = {pagePc, &page, binding.key, immutable};

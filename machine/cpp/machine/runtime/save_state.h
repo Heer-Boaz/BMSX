@@ -17,6 +17,8 @@ struct RuntimeSaveState : RuntimeCheckpointState {
 	std::vector<u8> ram;
 };
 
+void requirePublishedRuntimeState(const Runtime& runtime);
+
 // Storage is consumed; callers reusing a capture transfer its ownership with a move.
 RuntimeSaveState captureRuntimeSaveState(Runtime& runtime, RuntimeSaveState storage = {});
 enum class RuntimeRestoreOrigin { ExternalLoad, HistorySeek };

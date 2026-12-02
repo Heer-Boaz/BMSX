@@ -287,7 +287,7 @@ void nativeFieldExitsPublishCyclesAndFaultPc() {
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 		}
 		const auto beforeStore = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]
-			+ (inherited ? TABLE_INDEX_VISIT_CYCLES : 0);
+			+ (inherited ? TABLE_FIELD_MISS_CYCLES : 0);
 		require(test::runCpuParity(native.cpu, scalar.cpu, beforeStore) == RunResult::Yielded,
 			"a mismatched tag or inherited read can end the grant at the original successor");
 		require(native.cpu.readFramePc(0) == native.rom.textAddress + 3u * INSTRUCTION_BYTES

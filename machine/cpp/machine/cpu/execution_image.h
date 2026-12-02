@@ -94,9 +94,7 @@ struct NativeCodeSourcePage {
 
 struct NativeBlockPage {
 	~NativeBlockPage();
-	const std::unique_ptr<NativeBlock>& entry(u32 word) const {
-		return occupied[word] ? m_blocks[m_indices[word]] : EMPTY_ENTRY;
-	}
+	const std::unique_ptr<NativeBlock>& entry(u32 word) const;
 	NativeBlock* residentEntry(u32 word) const { return m_blocks[m_indices[word]].get(); }
 	std::span<const std::unique_ptr<NativeBlock>> blocks() const { return m_blocks; }
 	void insert(u32 word, std::unique_ptr<NativeBlock> block);

@@ -13,7 +13,7 @@ void NativeLowering::lowerOperation(const NativeComparison& comparison, const Na
 	const auto outcome = [&](bool skip, EdgePosition position) {
 		if (!skip && ir.beforeFusedJump) {
 			auto& deferred = *sideExit(ir.beforeFusedJump);
-			fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::budget, 0, SLJIT_IMM,
+			fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM,
 					  deferred.cycles),
 				deferred, m_cache.state());
 		}
@@ -74,18 +74,13 @@ void NativeLowering::lowerOperation(const NativeComparison& comparison, const Na
 		emitRawLoad(comparison.right, SLJIT_R0, SLJIT_R1);
 		emitValueTransportStore(m_compiler, SLJIT_SP, args + sizeof(Value), SLJIT_R0, SLJIT_R1);
 		m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::state),
-			offsetof(NativeBlockRunState, remainingCycles), NativeBlockAbi::budget, 0);
 		sljit_get_local_base(m_compiler, SLJIT_R0, 0, args);
 		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(m_bindings.strings));
-		sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R2, 0, NativeBlockAbi::state, 0, SLJIT_IMM,
-			offsetof(NativeBlockRunState, remainingCycles));
+		sljit_get_local_base(m_compiler, SLJIT_R2, 0, NativeBlockAbi::budgetOffset);
 		const auto kernel = op == OpCode::EQ ? &testValueComparison<OpCode::EQ>
 			: op == OpCode::LT ? &testValueComparison<OpCode::LT> : &testValueComparison<OpCode::LE>;
 		sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS3(32, P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(kernel));
 		m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, NativeBlockAbi::budget, 0, SLJIT_MEM1(NativeBlockAbi::state),
-			offsetof(NativeBlockRunState, remainingCycles));
 		if (op != OpCode::EQ) {
 			fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, LONG_STRING_COMPARISON),
 				*sideExit(instruction.replay), m_cache.state());

@@ -1,11 +1,12 @@
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
+import { HistoryMode } from '../../../../machine/ts/machine/runtime/history/history';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
 import type { Input } from '../../../../hosts/common/input/manager';
 import { HostPauseReason, type HostExecutionControl } from '../../../../hosts/common/execution_control';
 import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
 import type { RuntimeSourceState } from '../../../runtime/sources';
-import type { RuntimeFaultState } from '../../../runtime/fault_state';
+import { hasActiveRuntimeFault, type RuntimeFaultState } from '../../../runtime/fault_state';
 import type { RuntimeDebuggerState } from '../../../runtime/debugger_state';
 import type { RuntimeDebuggerExecutionContext } from '../../../runtime/debugger_plans';
 import { admitHotResume, buildBlua32Revision, type BuiltBlua32Revision, type HotResumeEvent } from '../../../runtime/hot_resume';
@@ -25,7 +26,7 @@ export type HotResumeAdmissionResult =
 	| { readonly status: 'accepted'; readonly mode: 'applied' | 'deferred' }
 	| { readonly status: 'not-admitted'; readonly result: HotResumeResult };
 
-export type HotResumeStatus = 'queued' | 'building' | 'waiting-for-user' | 'installing' | 'initializing' | HotResumeResult['status'];
+export type HotResumeStatus = 'queued' | 'building' | 'waiting-for-vblank' | 'waiting-for-user' | 'installing' | 'initializing' | HotResumeResult['status'];
 
 export interface HotResumeOperation {
 	readonly id: number;
@@ -43,6 +44,7 @@ class PendingHotResume implements HotResumeOperation {
 	public result: HotResumeResult | null = null;
 	public acceptance: 'applied' | 'deferred' | null = null;
 	public admission!: Promise<HotResumeAdmissionResult>;
+	public readonly boundaryWait = new AbortController();
 	private resolveCompletion!: (result: HotResumeResult) => void;
 	public readonly completion = new Promise<HotResumeResult>(resolve => { this.resolveCompletion = resolve; });
 
@@ -65,6 +67,7 @@ class PendingHotResume implements HotResumeOperation {
 		this.signal?.removeEventListener('abort', this.onAbort);
 		this.result = result;
 		this.status = result.status;
+		this.boundaryWait.abort();
 		this.resolveCompletion(result);
 	}
 
@@ -94,6 +97,7 @@ export class HotResumeService {
 	private latest: HotResumeOperation | null = null;
 	private closing = false;
 	private serial = 0;
+	private admissionTail = Promise.resolve();
 
 	public constructor(
 		private readonly models: EditorTextModelService,
@@ -120,7 +124,17 @@ export class HotResumeService {
 		this.latest = operation;
 		this.pending.add(operation);
 		void operation.completion.then(() => this.pending.delete(operation));
-		operation.admission = this.tasks.schedule(async () => {
+		operation.admission = this.admissionTail.then(() => this.admit(operation, context));
+		this.admissionTail = operation.admission.then(() => {});
+		return operation;
+	}
+
+	private async admit(operation: PendingHotResume, context: RuntimeDebuggerExecutionContext): Promise<HotResumeAdmissionResult> {
+		if (!operation.isCurrent()) return { status: 'not-admitted', result: operation.result! };
+		let built: BuiltBlua32Revision | null = null;
+		let baseMedia = this.sources.currentBlua32Media;
+		const failed = (error: unknown) => operation.finish({ status: 'failed', applied: operation.applied, error });
+		await this.tasks.schedule(async () => {
 			if (!operation.isCurrent()) return;
 			if (context === 'workbench' && this.debuggerState.plans.mutationActive && this.fault.faultSnapshot === null) {
 				operation.finish({ status: 'rejected', applied: false, phase: 'admission',
@@ -128,16 +142,38 @@ export class HotResumeService {
 				return;
 			}
 			operation.status = 'building';
-			let built: BuiltBlua32Revision | null;
 			try {
 				await applyAllWorkspaceSourceOverrides(this.sources.catalog, this.dirtyRecords);
 				if (!operation.isCurrent()) return;
 				applyLuaTextModelSources(this.sources.catalog, operation.sourceSnapshots);
+				baseMedia = this.sources.currentBlua32Media;
 				built = blua32MediaRequiresRebuild(this.sources)
 					? buildBlua32Revision(this.sources, this.runtime, prepareBlua32SourceBuildRequest(this.sources))
 					: null;
 			} catch (error) {
 				operation.finish({ status: 'rejected', phase: 'build', applied: false, error });
+				return;
+			}
+		}, failed);
+		if (operation.isCurrent()) {
+			const stoppedFrame = () => hasActiveRuntimeFault(this.fault, this.runtime) || this.debuggerState.source.stop !== undefined
+				|| this.debuggerState.plans.controlSuspended;
+			if (!this.runtime.admitVideoBoundaryMutation(stoppedFrame())) {
+				if (this.runtime.history.mode === HistoryMode.Reviewing) {
+					operation.finish({ status: 'rejected', applied: false, phase: 'admission',
+						error: new Error('Hot Resume requires a completed video tick or a published debugger stop. Leave the unfinished history frame before installing an image.') });
+				} else {
+					operation.status = 'waiting-for-vblank';
+					try { await this.runtime.waitForVideoBoundary(operation.boundaryWait.signal, stoppedFrame); }
+					catch (error) { if (operation.isCurrent()) failed(error); }
+				}
+			}
+		}
+		if (operation.isCurrent()) await this.tasks.schedule(() => {
+			if (!operation.isCurrent()) return;
+			if (this.sources.currentBlua32Media !== baseMedia) {
+				operation.finish({ status: 'rejected', applied: false, phase: 'admission',
+					error: new Error('The installed program changed while Hot Resume waited for vblank. Build the revision against the current program.') });
 				return;
 			}
 			const admission = admitHotResume(this.sources, this.guest, this.fault, this.debuggerState,
@@ -146,11 +182,10 @@ export class HotResumeService {
 					operation.report(event);
 				}, context);
 			if (admission !== 'rejected') operation.accept(admission);
-		}, error => operation.finish({ status: 'failed', applied: operation.applied, error })).then(() =>
-			operation.acceptance === null
-				? { status: 'not-admitted', result: operation.result! }
-				: { status: 'accepted', mode: operation.acceptance });
-		return operation;
+		}, failed);
+		return operation.acceptance === null
+			? { status: 'not-admitted', result: operation.result! }
+			: { status: 'accepted', mode: operation.acceptance };
 	}
 
 	public cancelPending(reason: 'machine-reset' | 'shutdown'): void {
@@ -165,6 +200,6 @@ export class HotResumeService {
 	public shutdown(): Promise<void> {
 		this.closing = true;
 		this.cancelPending('shutdown');
-		return this.tasks.join();
+		return this.admissionTail.then(() => this.tasks.join());
 	}
 }

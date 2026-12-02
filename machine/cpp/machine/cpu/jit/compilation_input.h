@@ -69,11 +69,12 @@ struct NativeCompilationOptions {
 	bool immutableSource = false;
 };
 
-// A contiguous source run between guest entries or control-flow boundaries.
-// The compiler can create more entries inside it for precise timing and exits.
+// A bounded source run. Length-only splits are compiler working-set
+// boundaries, not independent guest execution entries.
 struct NativeBlockSource {
 	std::span<const NativeBlockInstruction> instructions;
 	const DecodedInstruction* skippedInstruction = nullptr;
+	bool publicEntry = true;
 };
 
 } // namespace bmsx

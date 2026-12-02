@@ -39,13 +39,7 @@ u32 CPU::readNativeLength(GcHeap* heap, const StringPool* strings, Value* operan
 	return 1;
 }
 
-i32 CPU::assignNativeTableField(CPU* cpu, u32 receiver, StringId key, const Value* value) noexcept {
-	return TableRecord(cpu->m_heap, receiver).tryAssignStringField(key, *value);
-}
 
-i32 CPU::assignNativeHintedTableField(CPU* cpu, u32 receiver, StringId key, const NativeHintedFieldWrite* write) noexcept {
-	return TableRecord(cpu->m_heap, receiver).tryAssignStringField(key, write->value, write->extraHashSlots);
-}
 
 NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState* state, const NativeBlockExitSite* exit, u32 builtinWord) noexcept {
 	const auto& call = exit->operands.call;
@@ -86,7 +80,7 @@ NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState
 	}
 	state->registerTop = base + receiving;
 	state->remainingCycles -= static_cast<int>(function.cycleBase) + receiving;
-	if (state->remainingCycles <= 0 || cpu->m_runSignals || cpu->canAcceptMaskableInterruptLine()
+	if (state->remainingCycles <= 0 || !cpu->m_heap.nativeGrantAllowed() || cpu->m_runSignals || cpu->canAcceptMaskableInterruptLine()
 		|| cpu->retargetsHaltedFrame(*frame.thread, static_cast<int>(state->frameDepth)))
 		return NativeBuiltinCallOutcome::CompletedStop;
 	return NativeBuiltinCallOutcome::CompletedResume;
@@ -338,7 +332,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (stringKey) {
 				auto& slot = *exit->tableRead.decoded;
 				state.remainingCycles -= static_cast<int>(table.resolveStringIndexCached(asStringId(key), slot, result));
-				if (result.extraVisits == 0u && result.slot >= 0) slot = result.slot;
+				if (valueIsTable(base) && result.extraVisits == 0u && result.slot >= 0) slot = result.slot;
 			} else if (kind == NativeBlockExit::ReadInteger) {
 				state.remainingCycles -= static_cast<int>(table.resolveIntegerIndex(access.key, result));
 			} else state.remainingCycles -= static_cast<int>(table.resolveIndex(key, result));
@@ -360,7 +354,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (resolved && !contradicts && !reuse) {
 				frame->registers.setAdmitted(access.value, result.value);
 				state.registerTop = std::max(state.registerTop, access.value + 1);
-				state.remainingCycles -= static_cast<int>(result.extraVisits) * TABLE_INDEX_VISIT_CYCLES;
 				// This cell belongs to the installed image and no operation
 				// above can change its bank, stack window or interrupt state.
 				if (state.remainingCycles > 0) {
@@ -442,7 +435,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			}
 			cpu.retireNewTable(*frame, a, address);
 			if (record) {
-				const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
+				const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES;
 				const int fields = static_cast<int>(record->count);
 				// The final store may exhaust the grant, but every store must
 				// begin with positive budget. Otherwise use the original PCs.
@@ -483,7 +476,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 			return nullptr;
 		}
-		if (cpu.instructionBudgetRemaining <= 0) {
+		if (cpu.instructionBudgetRemaining <= 0 || !cpu.m_heap.nativeGrantAllowed()) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif

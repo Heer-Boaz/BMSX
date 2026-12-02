@@ -9,7 +9,7 @@ import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ResourceDomain } from '../common/resource';
 import { DisposableStore } from '../common/lifecycle';
 import { runtimeDebuggerExecutionIntent, runtimeDebuggerExecutionRequested, RuntimeDebuggerStopReason, type RuntimeDebuggerState } from './debugger_state';
-import type { RuntimeFaultState } from './fault_state';
+import { hasActiveRuntimeFault, type RuntimeFaultState } from './fault_state';
 import type { Blua32SourceImage, RuntimeSourceState } from './sources';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { InspectionValues } from './inspection_values';
@@ -46,7 +46,10 @@ export class RuntimeInspectionService {
 	}
 
 	private get suspended(): boolean {
-		return this.debuggerExecution.active === undefined && this.navigation.active === undefined && !this.execution.launchPending && !this.execution.frameStepPending
+		return (!this.runtime.frameLoop.frameActive || hasActiveRuntimeFault(this.fault, this.runtime)
+			|| this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended)
+			&& !this.runtime.machine.scheduler.isCpuSliceActive()
+			&& this.debuggerExecution.active === undefined && this.navigation.active === undefined && !this.execution.launchPending && !this.execution.frameStepPending
 			&& !this.rewind.seeking && !this.rewind.playing && this.fault.hostFrameFailure === undefined
 			&& (this.rewind.active || this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended
 				|| this.execution.executionBlocked(runtimeDebuggerExecutionIntent(this.debuggerState)));
@@ -82,6 +85,7 @@ export class RuntimeInspectionService {
 	/** Observe the same stopped target after its pending history readback, without borrowing its heap. */
 	public async capture(capture: GameImageCapture, signal: AbortSignal) {
 		signal.throwIfAborted();
+		this.runtime.machine.cpu.requirePublishedState();
 		if (!this.suspended || !this.tasks.mutationReady) throw new Error('Game capture requires a paused, idle target.');
 		if (!this.tasks.ready) {
 			let invalidated = false;
@@ -106,6 +110,7 @@ export class RuntimeInspectionService {
 	}
 
 	public open(): RuntimeInspection {
+		this.runtime.machine.cpu.requirePublishedState();
 		if (!this.canInspect) throw new Error('Runtime inspection requires a paused, idle target.');
 		return new RuntimeInspection(this, this.sources, this.guest, this.runtime);
 	}
@@ -183,6 +188,7 @@ export class RuntimeInspection {
 
 	public requireSuspended(): void {
 		if (this.lifetime.isDisposed) throw new Error('Inspection expired. Open a new inspection of the current stopped target.');
+		this.runtime.machine.cpu.requirePublishedState();
 		if (!this.owner.canInspect) {
 			this.dispose();
 			throw new Error('Target is no longer available for suspended inspection.');

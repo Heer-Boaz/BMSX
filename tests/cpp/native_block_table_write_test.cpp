@@ -3,6 +3,7 @@
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
+#include "machine/runtime/history/ram_history.h"
 #include "spec/bmsx/model.h"
 #include "support/native_region_fixture.h"
 
@@ -73,6 +74,65 @@ void retainedFieldAddressesKeepIndependentLifetimes(CPU& cpu, Memory& memory) {
 	values[1] = valueBool(false);
 	table.setStringKey(keys[1], values[1]);
 	check();
+}
+
+void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
+	const auto key = cpu.stringPool().intern("field under register pressure");
+	auto table = cpu.createTable(0, 4);
+	const int prediction = table.setStringKey(key, valueInteger(41));
+	ValueSlots constants(1); constants.set(0, valueString(key));
+	for (const auto firstRead : {OpCode::GETFIELD, OpCode::SELF}) {
+		// Six live typed words span the saved bank and the remaining inline
+		// word registers. Both cold frontiers must publish their exact prefix.
+		std::array<DecodedInstruction, 16> decoded{};
+		for (size_t i = 0; i != 6; ++i) {
+			decoded[i].op = static_cast<u8>(OpCode::KSMI);
+			decoded[i].a = static_cast<u16>(i + 1);
+			decoded[i].setSbx(static_cast<i32>((i + 1) * 11));
+		}
+		decoded[6].op = static_cast<u8>(firstRead); decoded[6].a = 7;
+		decoded[7].op = static_cast<u8>(OpCode::GETFIELD); decoded[7].a = 9;
+		for (size_t i : {6u, 7u}) decoded[i].tableCacheSlot() = prediction;
+		for (size_t i = 8; i != 15; ++i) {
+			decoded[i].op = static_cast<u8>(OpCode::ADD); decoded[i].a = 10;
+			decoded[i].b = i == 8 ? 1 : 10;
+			decoded[i].c = static_cast<i16>(i < 13 ? i - 6 : i == 13 ? 7 : 9);
+		}
+		decoded.back().op = static_cast<u8>(OpCode::JMP); decoded.back().setBx(0x2000u);
+		std::array<NativeBlockInstruction, decoded.size()> source;
+		for (size_t i = 0; i != decoded.size(); ++i) {
+			decoded[i].width = 1; decoded[i].baseCycles = BASE_CYCLES[decoded[i].op];
+			source[i] = {&decoded[i], 0x1000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
+		}
+		auto block = test::compileNative(source, memory, cpu.stringPool());
+		for (const int miss : {-1, 0, 1}) {
+			for (int i = 0; i != 2; ++i)
+				block->sideExits[i].tableRead.standalone = i == miss ? -1 : prediction;
+			ValueSlots registers(11);
+			for (size_t i = 0; i != registers.capacity(); ++i) registers.set(i, valueInteger(-77));
+			registers.set(0, valueTable(table.address()));
+			NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap(),
+				.remainingCycles = instructionCharge(decoded)};
+			const auto* exit = block->run(registers.view(), state);
+			for (size_t i = 1; i <= 6; ++i)
+				require(registers.get(i) == valueInteger(static_cast<i32>(i * 11)),
+					"live typed values survive field scratch, result allocation and cold publication");
+			if (firstRead == OpCode::SELF)
+				require(registers.get(8) == valueTable(table.address()), "SELF retains its receiver under register pressure");
+			require(registers.get(7) == valueInteger(miss == 0 ? -77 : 41)
+				&& registers.get(9) == valueInteger(miss < 0 ? 41 : -77)
+				&& registers.get(10) == valueInteger(miss < 0 ? 313 : -77),
+				"fresh and retained field reads publish only completed destinations and their suffix");
+			if (miss < 0) {
+				require(exit == &block->terminal && state.remainingCycles == 0,
+					"field reads and arithmetic finish within one exact native grant");
+			} else {
+				require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == source[6 + miss].pc
+					&& state.remainingCycles == instructionCharge(std::span(decoded).subspan(7 + miss)),
+					"a cold field preserves live values and charges precisely through the started read");
+			}
+		}
+	}
 }
 
 void numericFieldArithmeticKeepsNativeFrame(CPU& cpu, Memory& memory) {
@@ -165,24 +225,26 @@ void inheritedReadFollowsLiveOwners(CPU& cpu, Memory& memory) {
 	const auto read = [&](Value want, int hops, TableLookupStatus status = TableLookupStatus::Resolved) {
 		grant.remainingCycles = 100;
 		registers.set(0, valueInteger(73));
-		// Collision links walked on the live path depend on the heap layout; the semantic owner counts them.
 		TableLookupResult owner;
-		const int links = static_cast<int>(root.resolveStringIndexCached(key, -1, owner, TABLE_INDEX_CHAIN_LIMIT));
+		const u32 missCycles = root.resolveStringIndexCached(key, hint.standalone, owner, TABLE_INDEX_CHAIN_LIMIT);
+		const bool hit = status == TableLookupStatus::Resolved && hops == 0 && !isNil(want)
+			&& owner.slot == hint.standalone;
 		const auto* exit = block->run(registers.view(), grant);
-		if (status == TableLookupStatus::Resolved) {
-			require(exit->exit == NativeBlockExit::Continue && registers.get(0) == want
-				&& grant.remainingCycles == 100 - decoded.baseCycles - hops * TABLE_INDEX_VISIT_CYCLES - links,
-				"the native read follows the live path and charges each visit and walked link like its semantic owner");
-			return;
+		require(grant.remainingCycles == 100 - decoded.baseCycles,
+			"the native hit or semantic exit charges only the base opcode cost");
+		if (hit) {
+			require(exit->exit == NativeBlockExit::Continue && registers.get(0) == want,
+				"a trained own field reads the live raw value without the resolver");
+		} else {
+			require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == instructions[0].pc
+				&& exit->nextPc == instructions[0].pc + INSTRUCTION_BYTES && registers.get(0) == valueInteger(73),
+				"an untrained, stale or inherited field exits before doing semantic lookup");
 		}
-		require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == instructions[0].pc
-			&& exit->nextPc == instructions[0].pc + INSTRUCTION_BYTES && registers.get(0) == valueInteger(73)
-			&& grant.remainingCycles == 100 - decoded.baseCycles,
-			"the gate publishes the read boundary before resolving an unproved field");
-		TableLookupResult result;
-		root.resolveStringIndexCached(key, hint.standalone, result);
-		require(result.status == status && result.value == want && result.extraVisits == static_cast<u32>(hops),
-			"the resolver follows live owners, preserves the raw result and counts each actual hop");
+		require(owner.status == status && owner.value == want && owner.extraVisits == static_cast<u32>(hops)
+			&& missCycles == (status == TableLookupStatus::Resolved && hops == 0 && !isNil(want) ? 0u : TABLE_FIELD_MISS_CYCLES),
+			"the sole semantic resolver follows live owners and charges one fixed miss");
+		if (status == TableLookupStatus::Resolved && hops == 0 && owner.slot >= 0)
+			hint.standalone = owner.slot;
 	};
 	// Resolve an inherited field on a holder with an array prefix.
 	firstMeta.setStringKey(indexKey, valueTable(holder.address()));
@@ -287,15 +349,16 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 			const auto heap = std::pair{cpu.luaHeap().usedBytes(), cpu.luaHeap().collectionTarget()};
 			NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap(), .tableIndexKey = indexKey, .remainingCycles = 100};
 			const auto* exit = block->run(registers.view(), state);
-			require(exit->exit == NativeBlockExit::Continue && registers.get(destination) == value
-				&& registers.get(9) == values[3] && registers.get(10) == values[0],
-				"a missing or inherited field completes before the suffix, including aliased operands");
+			require(exit->exit == (op == OpCode::GETT ? NativeBlockExit::ReadIndex : NativeBlockExit::ReadField)
+				&& registers.get(destination) == (destination == 0 ? valueTable(table.address()) : destination == 1 ? valueString(key) : valueInteger(73))
+				&& registers.get(9) == valueInteger(73) && registers.get(10) == valueInteger(73),
+				"a missing or inherited field leaves its destination and suffix to the shared semantic owner");
 			if (op == OpCode::SELF) require(registers.get(destination + 1) == valueTable(table.address()), "SELF retains its receiver before the read");
 			require(cpu.luaHeap().usedBytes() == heap.first
 				&& cpu.luaHeap().collectionTarget() == heap.second,
 				"read resolution changes neither tracked allocation nor collection thresholds");
-			require(state.remainingCycles == 100 - cycles - TABLE_INDEX_VISIT_CYCLES,
-				"the inherited read charges one visit");
+			require(state.remainingCycles == 100 - instructionCharge(std::span(decoded).first<4>()),
+				"the raw exit charges the started opcode; the semantic owner charges the fixed miss");
 		}
 		for (int mutation = 0; mutation < 4; ++mutation) {
 			if (mutation == 0) block->sideExits[0].tableRead.standalone = table.setStringKey(key, values[0]);
@@ -309,10 +372,13 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 			NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap(), .tableIndexKey = indexKey, .remainingCycles = 100};
 			const auto* exit = block->run(registers.view(), state);
 			const bool hit = exit->exit == NativeBlockExit::Continue;
-			require(hit == (mutation != 3), "only the non-table __index requires a semantic exit");
+			int liveSlot = -1;
+			const auto ownValue = table.getStringKeyCached(key, liveSlot);
+			require(hit == (!isNil(ownValue) && liveSlot == block->sideExits[0].tableRead.standalone),
+				"only the checked live prediction completes in the native grant");
 			if (hit)
-				require(exit->nextPc == decoded[6].bx() && registers.get(destination) == (mutation == 2 ? valueInteger(91) : values[0])
-					&& state.remainingCycles == 100 - cycles - (mutation == 2 ? TABLE_INDEX_VISIT_CYCLES : 0), "a matching own lookup preserves raw bits and completes the suffix");
+				require(exit->nextPc == decoded[6].bx() && registers.get(destination) == values[0]
+					&& state.remainingCycles == 100 - cycles, "a matching own lookup preserves raw bits and completes the suffix");
 			else {
 				const auto original = destination == 0 ? valueTable(table.address()) : destination == 1 ? valueString(key) : valueNil();
 				require(exit->currentPc == source[3].pc && exit->nextPc == source[4].pc
@@ -329,8 +395,8 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 			stringRegisters.set(5, valueString(key));
 			NativeBlockRunState stringState{.heap = &cpu.gcHeap(), .tableIndexKey = indexKey, .remainingCycles = 100};
 			const auto* stringExit = block->run(stringRegisters.view(), stringState);
-			require(stringExit->exit == NativeBlockExit::Continue && stringRegisters.get(destination) == valueInteger(91),
-				"the mixed site resolves its inherited string key");
+			require(stringExit->exit == NativeBlockExit::ReadIndex,
+				"the mixed site delegates its inherited string key to the shared resolver");
 			const int stringHint = block->sideExits[0].tableRead.standalone;
 			require(stringHint >= 0, "the site retains its prior own-slot prediction");
 			for (const auto key : {valueInteger(-17), valueFloat(-17.0f), objectKey}) {
@@ -401,113 +467,42 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 	}
 }
 
-void oneHopStringReadsProveTheCurrentPath(CPU& cpu, Memory& memory) {
-	const auto key = cpu.stringPool().intern("bounded lookup");
-	const auto indexKey = cpu.stringPool().intern("__index");
-	const u32 home = hashCanonicalTableKey(valueString(key)) & 1u;
-	StringId collision = 0;
-	for (int i = 0; i < 64 && !collision; ++i) {
-		const auto candidate = cpu.stringPool().intern("bounded collision " + std::to_string(i));
-		if ((hashCanonicalTableKey(valueString(candidate)) & 1u) == home) collision = candidate;
-	}
-	require(collision != 0u, "a real live chain shares the lookup home");
-	ValueSlots constants(1);
-	constants.set(0, valueString(key));
-	const auto firstResult = valueFloatBits(0xffa12345u), secondResult = valueFromTag(ValueTag::False, 73);
-	for (const auto op : {OpCode::GETFIELD, OpCode::SELF, OpCode::GETT}) {
-		DecodedInstruction lookup{}, suffix{};
-		lookup.op = static_cast<u8>(op);
-		lookup.a = 2; lookup.b = 0; lookup.c = op == OpCode::GETT ? 1 : 0;
-		lookup.tableCacheSlot() = -1;
-		lookup.width = suffix.width = 1;
-		suffix.op = static_cast<u8>(OpCode::K1); suffix.a = 4;
-		lookup.baseCycles = BASE_CYCLES[lookup.op];
-		suffix.baseCycles = BASE_CYCLES[suffix.op];
-		const std::array source{NativeBlockInstruction{&lookup, 0x1000u}, NativeBlockInstruction{&suffix, 0x1004u}};
+void fieldPredictionsAreCheckedAtEverySize(CPU& cpu, Memory& memory) {
+	const auto key = cpu.stringPool().intern("checked native prediction");
+	const auto other = cpu.stringPool().intern("different native prediction");
+	ValueSlots constants(1); constants.set(0, valueString(key));
+	for (const u32 capacity : {1u, 8u, 256u}) {
+		auto table = cpu.createTable(0, capacity);
+		const int slot = table.setStringKey(key, valueFromTag(ValueTag::False, 73));
+		DecodedInstruction lookup{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 1,
+			.op = static_cast<u8>(OpCode::GETFIELD), .width = 1, .baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]};
+		const std::array source{NativeBlockInstruction{&lookup, 0x1000u}};
 		auto block = test::compileNative(source, memory, cpu.stringPool());
-		auto table = cpu.createTable(0, 2), meta = cpu.createTable(2, 1);
-		auto holder = cpu.createTable(3, 1), nextHolder = cpu.createTable(1, 1);
-		holder.setStringKey(key, firstResult);
-		nextHolder.setStringKey(key, secondResult);
-		meta.setStringKey(indexKey, valueTable(holder.address()));
-		table.setMetatableAddress(meta.address());
-		const auto slow = op == OpCode::GETT ? NativeBlockExit::ReadIndex : NativeBlockExit::ReadField;
-		auto& cache = block->sideExits[0].tableRead;
-		const auto run = [&](const TableRecord& base, int grant, Value result, int hops = 1) {
-			ValueSlots registers(5);
-			registers.set(0, valueTable(base.address()));
-			registers.set(1, valueString(key));
-			registers.set(2, valueInteger(31));
-			registers.set(3, valueInteger(32));
-			registers.set(4, valueInteger(33));
-			// A trained hit uses only the admitted RAM and native frame,
-			// not the C++ heap owner needed by the semantic lookup.
-			NativeBlockRunState state{.constants = constants.view(), .tableIndexKey = indexKey, .remainingCycles = grant};
+		auto& prediction = block->sideExits.front().tableRead.standalone;
+		ValueSlots registers(2); registers.set(0, valueTable(table.address()));
+		NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap()};
+		for (const int stale : {-1, static_cast<int>(capacity), std::numeric_limits<int>::max(), slot}) {
+			prediction = stale; registers.set(1, valueInteger(31)); state.remainingCycles = lookup.baseCycles;
 			const auto* exit = block->run(registers.view(), state);
-			require(registers.get(3) == (op == OpCode::SELF ? registers.get(0) : valueInteger(32)),
-				"SELF keeps its original receiver independently of a one-hop hit");
-			const int debt = grant - lookup.baseCycles;
-			if (hops < 0) {
-				require(exit->exit == slow && exit->currentPc == source[0].pc && exit->nextPc == source[1].pc
-					&& state.remainingCycles == debt && registers.get(2) == valueInteger(31)
-					&& registers.get(4) == valueInteger(33) && state.registerTop == (op == OpCode::SELF ? 4 : 0),
-					"an unproved path performs no inherited work or destination write before the semantic owner");
-			} else {
-				const bool completedSuffix = debt > hops * TABLE_INDEX_VISIT_CYCLES;
-				require(exit->exit == NativeBlockExit::Continue && exit->currentPc == source[completedSuffix].pc
-					&& state.remainingCycles == debt - hops * TABLE_INDEX_VISIT_CYCLES - (completedSuffix ? suffix.baseCycles : 0)
-					&& registers.get(2) == result && registers.get(4) == valueInteger(completedSuffix ? 1 : 33)
-					&& state.registerTop == (completedSuffix ? 5 : op == OpCode::SELF ? 4 : 3),
-					"one native hop preserves exact value bits and charges the extra visit before admitting its successor");
-			}
-		};
-		run(table, 100, firstResult);
-		for (const int grant : {1, lookup.baseCycles + TABLE_INDEX_VISIT_CYCLES,
-			lookup.baseCycles + TABLE_INDEX_VISIT_CYCLES + 1}) run(table, grant, firstResult);
-
-		table.setStringKey(collision, valueInteger(42));
-		require(table.setStringKey(key, secondResult) != static_cast<i32>(home) && cache.standalone == -1,
-			"the stale receiver prediction is absent while the live own mapping is in a collision node");
-		run(table, 100, secondResult, 0);
-
-		auto other = cpu.createTable();
-		other.setMetatableAddress(meta.address());
-		run(other, 100, firstResult);
-		meta.setStringKey(indexKey, valueTable(nextHolder.address()));
-		run(other, 100, secondResult);
-		nextHolder.setStringKey(key, valueNil());
-		auto nextMeta = cpu.createTable(0, 1);
-		nextMeta.setStringKey(indexKey, valueTable(holder.address()));
-		nextHolder.setMetatableAddress(nextMeta.address());
-		run(other, 100, firstResult, 2);
-		meta.setStringKey(indexKey, valueTable(holder.address()));
-		run(other, 100, firstResult);
-		meta.setStringKey(indexKey, valueBool(false));
-		run(other, 100, valueNil(), -1);
-
-		auto wide = cpu.createTable(0, 256);
-		const int wideHome = wide.beginStringProbe(key).node;
-		Value head;
-		for (int i = 0;; ++i) {
-			head = valueInteger(i);
-			if (static_cast<int>(hashCanonicalTableKey(head) & 255u) == wideHome) break;
+			const bool hit = stale == slot;
+			require(exit->exit == (hit ? NativeBlockExit::Continue : NativeBlockExit::ReadField)
+				&& registers.get(1) == (hit ? valueFromTag(ValueTag::False, 73) : valueInteger(31))
+				&& state.remainingCycles == 0 && prediction == stale,
+				"the live unsigned bound works at every size and never changes the shared hint on a miss");
 		}
-		wide.set(head, valueInteger(19));
-		run(wide, 1, valueNil(), 0); // A terminal home has no unbounded work.
-		wide.setStringKey(key, secondResult);
-		run(wide, 1, valueNil(), -1);
-		run(wide, 512, secondResult, 0);
-		auto wideMeta = cpu.createTable(0, 256);
-		const int metaHome = wideMeta.beginStringProbe(indexKey).node;
-		for (int i = 0;; ++i) {
-			head = valueInteger(i);
-			if (static_cast<int>(hashCanonicalTableKey(head) & 255u) == metaHome) break;
+		const u32 node = table.hashAddress() + (static_cast<u32>(slot) << HASH_NODE_SHIFT);
+		for (const auto invalid : {HashNodeField::KeyWord, HashNodeField::KeyTag, HashNodeField::ValueTag}) {
+			const auto offset = static_cast<u32>(invalid);
+			const auto saved = invalid == HashNodeField::KeyWord ? memory.readRamRecordWord(node + offset) : memory.readRamRecordByte(node + offset);
+			if (invalid == HashNodeField::KeyWord) memory.writeRamRecordWord(node + offset, other);
+			else memory.writeRamRecordByte(node + offset, static_cast<u8>(ValueTag::Nil));
+			registers.set(1, valueInteger(31)); state.remainingCycles = lookup.baseCycles;
+			require(block->run(registers.view(), state)->exit == NativeBlockExit::ReadField
+				&& registers.get(1) == valueInteger(31) && prediction == slot && state.remainingCycles == 0,
+				"key identity, key tag and nil value each reject a stale node before publishing a value");
+			if (invalid == HashNodeField::KeyWord) memory.writeRamRecordWord(node + offset, saved);
+			else memory.writeRamRecordByte(node + offset, saved);
 		}
-		wideMeta.set(head, valueInteger(20));
-		wideMeta.setStringKey(indexKey, valueTable(holder.address()));
-		other.setMetatableAddress(wideMeta.address());
-		run(other, 1, valueNil(), -1);
-		run(other, 512, firstResult);
 	}
 }
 
@@ -692,7 +687,7 @@ void compactArraySlots(CPU& cpu, Memory& memory) {
 	}
 }
 
-void remarkTableStoresForwardTheCommittedValue() {
+void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 	for (const bool field : {false, true}) {
 		Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
@@ -701,10 +696,12 @@ void remarkTableStoresForwardTheCommittedValue() {
 		const auto name = cpu.stringPool().intern("remark field");
 		const int prediction = field ? owner.setStringKey(name, valueInteger(17)) : -1;
 		const auto control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-		memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::MarkAgain));
+		memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::Idle));
 		memory.writeRamRecordByte(owner.address() + GC_COLOR_OFFSET, 3u);
 		auto& heap = cpu.gcHeap();
 		const auto changed = memory.readRamRecordWord(heap.changedHeadOffset());
+		const auto childColor = memory.readRamRecordByte(valuePayload(child) + GC_COLOR_OFFSET);
+		const auto traceHead = memory.readRamRecordWord(control + GC_TRACE_HEAD);
 
 		// Exercise a register-source Table append and a trained field
 		// overwrite with a Thread loaded directly from the constant bank.
@@ -733,16 +730,15 @@ void remarkTableStoresForwardTheCommittedValue() {
 		const auto* exit = block->run(registers.view(), state);
 		require(exit->exit == NativeBlockExit::Continue && exit->currentPc == source.back().pc
 			&& exit->nextPc == 0x2000u && state.remainingCycles == 0 && registers.get(3) == valueInteger(1),
-			"the black-store helper preserves the native prefix and completes the next native instruction");
+			"an admitted non-mark store preserves the native prefix and completes the next native instruction");
 		require((field ? owner.getStringKey(name) : owner.getInteger(1)) == child
 			&& owner.lengthHint() == (field ? 0u : 1u), "the exact input and append effect committed at the original store");
 		const u32 record = valuePayload(child);
 		require(memory.readRamRecordByte(owner.address() + GC_COLOR_OFFSET) == 3u
 			&& memory.readRamRecordWord(heap.changedHeadOffset()) == changed
-			&& memory.readRamRecordByte(record + GC_COLOR_OFFSET) == 2u
-			&& memory.readRamRecordWord(control + GC_TRACE_HEAD) == (record & GC_RECORD_MASK) >> GC_RECORD_SHIFT
-			&& (memory.readRamRecordWord(record + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK) == 0u,
-			"the committed referent joins the live trace once; the strong owner does not join the changed queue");
+			&& memory.readRamRecordByte(record + GC_COLOR_OFFSET) == childColor
+			&& memory.readRamRecordWord(control + GC_TRACE_HEAD) == traceHead,
+			"an admitted non-mark store does not touch collector colors or lists");
 	}
 }
 
@@ -766,19 +762,67 @@ void firstPrivateArrayWriteMarksAllHistoryPages(CPU& cpu, Memory& memory) {
 	NativeBlockRunState state{.heap = &cpu.gcHeap(), .remainingCycles = 100};
 	auto& watches = memory.ramWriteWatches();
 	watches.armHistoryWrites();
-	require(block->run(registers.view(), state)->exit == NativeBlockExit::WriteInteger
-		&& isNil(table.getInteger(1)) && table.lengthHint() == 0,
-		"the first watched array write leaves the complete operation to the history-aware record port");
+	require(block->run(registers.view(), state)->exit == NativeBlockExit::Continue
+		&& table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
+		"the first private array write marks its history groups inline and completes the append");
 	for (const u32 page : pages)
-		require(!watches.historyPageDirty(page, page + 1), "the declined write did not touch any lane");
-	table.setInteger(1, registers.get(2));
-	for (const u32 page : pages)
-		require(watches.historyPageDirty(page, page + 1), "the record port accounts for all three pages, including the hint");
+		require(watches.historyPageDirty(page, page + 1), "inline stores account for all three pages, including the hint");
 	registers.set(2, valueInteger(102));
 	state.remainingCycles = 100;
 	require(block->run(registers.view(), state)->exit == NativeBlockExit::Continue && table.getInteger(1) == valueInteger(102),
 		"an already tracked overwrite can complete directly");
 	watches.disarmHistoryWrites();
+}
+
+void fieldHistoryRestoresBothPagesOfAStraddlingNode() {
+	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
+	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
+	auto table = cpu.createTable(0, 256);
+	for (unsigned attempt = 0; (table.hashAddress() & 15u) != 8u && attempt != 8; ++attempt) {
+		cpu.heapAllocator().allocate(16, true);
+		table = cpu.createTable(0, 256);
+	}
+	require((table.hashAddress() & 15u) == 8u, "the fixture uses a real eight-byte-aligned hash backing");
+	u32 prediction = 0;
+	while (((table.hashAddress() + (prediction << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::ValueWord)) & 4095u) != 4092u)
+		++prediction;
+	require(prediction < table.hashSlots(), "a real hash node straddles the archive page boundary");
+	StringId key = 0;
+	for (unsigned i = 0; i != 8192 && !key; ++i) {
+		const auto candidate = cpu.stringPool().intern("straddling field " + std::to_string(i));
+		if (table.beginStringProbe(candidate).node == static_cast<i32>(prediction)) key = candidate;
+	}
+	require(key != 0, "an ordinary String key occupies the straddling slot");
+	const auto before = valueInteger(0x12345678), after = valueFromTag(ValueTag::False, 0x87654321u);
+	require(table.setStringKey(key, before) == static_cast<i32>(prediction), "the semantic table owner populates the selected slot");
+	const u32 node = table.hashAddress() + (prediction << HASH_NODE_SHIFT);
+	const u32 word = (node + static_cast<u32>(HashNodeField::ValueWord)) & RAM_RECORD_WORD_MASK;
+	const u32 tag = (node + static_cast<u32>(HashNodeField::ValueTag)) & (MAIN_RAM_SIZE - 1u);
+	DecodedInstruction store{.payload = DecodedInstruction::Payload::tableSlot(static_cast<i32>(prediction)),
+		.c = 1, .op = static_cast<u8>(OpCode::SETFIELD), .width = 1,
+		.baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]};
+	const std::array source{NativeBlockInstruction{&store, 0x1000u}};
+	auto block = test::compileNative(source, memory, cpu.stringPool());
+	ValueSlots constants(1), registers(2);
+	constants.set(0, valueString(key)); registers.set(0, valueTable(table.address())); registers.set(1, after);
+	RamHistory archive;
+	RamHistory::PageMap first, second;
+	archive.capture(memory, nullptr, first);
+	NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap(), .remainingCycles = store.baseCycles};
+	require(block->run(registers.view(), state)->exit == NativeBlockExit::Continue && table.getStringKey(key) == after,
+		"a watched own-field overwrite completes in the admitted native sequence");
+	for (const u32 offset : {word, tag}) {
+		const u32 page = offset >> MAPPED_PAGE_BYTE_SHIFT;
+		require(memory.ramWriteWatches().historyPageDirty(page, page + 1), "both value lanes mark their separate history groups");
+	}
+	archive.capture(memory, &first, second);
+	require(first[word / 4096] != second[word / 4096] && first[tag / 4096] != second[tag / 4096],
+		"both archive pages receive independent changed versions");
+	archive.restore(memory, second, first);
+	require(table.getStringKey(key) == before, "rewind restores the original payload and tag together");
+	archive.restore(memory, first, second);
+	require(table.getStringKey(key) == after, "forward restore retains the complete native write");
+	memory.ramWriteWatches().disarmHistoryWrites();
 }
 
 void boundaryLengthRetainsNativeFrame(CPU& cpu, Memory& memory) {
@@ -1028,14 +1072,16 @@ int main() {
 		IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
 		inheritedReadFollowsLiveOwners(cpu, memory);
 		stringReadsFollowLiveTables(cpu, memory);
-		oneHopStringReadsProveTheCurrentPath(cpu, memory);
+		fieldPredictionsAreCheckedAtEverySize(cpu, memory);
 		retainedFieldAddressesKeepIndependentLifetimes(cpu, memory);
+		liveValuesSurviveFieldReadsAndColdExits(cpu, memory);
 		numericFieldArithmeticKeepsNativeFrame(cpu, memory);
 		storesRequireAPredictedOverwrite(cpu, memory);
 		compactArraySlots(cpu, memory);
-		remarkTableStoresForwardTheCommittedValue();
+		nonMarkTableStoresLeaveCollectorStateUnchanged();
 
 		firstPrivateArrayWriteMarksAllHistoryPages(cpu, memory);
+		fieldHistoryRestoresBothPagesOfAStraddlingNode();
 		boundaryLengthRetainsNativeFrame(cpu, memory);
 		guardedTableFactsFollowRegisterDefinitions(cpu, memory);
 		tableFactsAreValidatedAtIndependentRegionEntries(cpu, memory);

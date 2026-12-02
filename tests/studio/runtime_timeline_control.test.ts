@@ -31,7 +31,7 @@ async function fixture(t: TestContext, initiallyVisible = false) {
 	editorViewState.lineHeight = editorViewState.font.lineHeight;
 	editorViewState.viewportWidth = 384; editorViewState.viewportHeight = 288;
 	const content = inputFocus.createTarget(); content.bindKeyboard(() => {}); content.focus();
-	const transport = new RuntimeTransport(runtime, execution, rewind, navigation, () => true);
+	const transport = new RuntimeTransport(runtime, execution, rewind, navigation, () => true, () => false);
 	const interaction = new InputInteraction(transport);
 	const context = { target: content, interaction };
 	content.scope.runtime = context; content.scope.interaction = interaction;

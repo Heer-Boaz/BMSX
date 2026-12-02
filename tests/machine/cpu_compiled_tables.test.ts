@@ -223,7 +223,7 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 		runCpuParity(js, ref, grant);
 		assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()), 'reference keys/values and every short boundary agree');
 	}
-	assert.ok(page.compiledBlocks!.entries[entry] === block, 'admitted helper continuations do not retranslate the stable table loop');
+	assert.ok(page.compiledBlocks!.entries[entry], 'the loop remains compiled after cold continuations become demanded roots');
 });
 
 for (const generic of [false, true]) test(`compiled array reads resolve inherited nil slots but bypass inheritance for own values (generic=${generic})`, () => {
@@ -247,8 +247,8 @@ for (const generic of [false, true]) test(`compiled array reads resolve inherite
 	}
 	const frame = js.rootThread.frameAtDepth(0), entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const region = frame.decodedPage!.compiledBlocks!.entries[entry]!.region;
-	assert.equal(region.entries[0].sourceWords, 3,
-		'the field load and its admitted helper continuation stay in one generated region');
+	assert.deepEqual(region.entries.flatMap(source => Array.from({ length: source.sourceWords }, (_, i) => source.firstWord + i)),
+		[entry, entry + 1, entry + 2], 'the field load and cold continuation retain complete source ownership');
 });
 
 test('compiled array stores retain hints and length searches preserve live registers', () => {

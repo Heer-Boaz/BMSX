@@ -43,11 +43,6 @@ export function advanceStudioFrame(
 		&& !workbench.debugger.plans.controlSuspended && workbench.debugger.source.stop === undefined;
 	let action: HostFrameAction;
 	const executionIntent = runtimeDebuggerExecutionIntent(workbench.debugger);
-	const machineWillAdvance = (
-		hostMenuInput === HostMenuInput.Inactive
-		&& !session.execution.executionBlocked(executionIntent)
-		&& runtimeReady
-	);
 	action = prepareHostUpdate(
 		session,
 		runtime,
@@ -55,6 +50,7 @@ export function advanceStudioFrame(
 		hostMenuInput,
 		executionIntent,
 	);
+	const machineWillAdvance = action === HostFrameAction.Execute;
 	if (action === HostFrameAction.Execute) {
 		if (workbench.debugger.plans.controlActive) willExecuteRuntimeDebuggerPlan(workbench.debugger);
 		workbench.guest.invalidate();
@@ -85,6 +81,7 @@ export function advanceStudioFrame(
 		if (workbench.debugger.stopPresentationPending) workbench.publishDebuggerStop();
 		action = HostFrameAction.PresentPending;
 	}
+	runtime.publishCpuBoundary();
 	workbench.microtasks.flush();
 	if (machineWillAdvance) {
 		syncRuntimeSourceActivity(workbench.sources, runtime.machine.cpu.activeCartridgeSlot());

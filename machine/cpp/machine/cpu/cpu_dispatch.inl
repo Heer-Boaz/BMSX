@@ -161,19 +161,25 @@ DISPATCH_LABEL(SELF) {
 	const Value base = REG(decoded->b);
 	const StringId key = asStringId(IMAGE.constPool.get(static_cast<size_t>(decoded->c)));
 	if (decoded->op == static_cast<u8>(OpCode::SELF)) SET_REGISTER_FAST(a + 1, base);
-	const TableRecord table(m_heap, tableIndexAddress(base));
 	int& predicted = TABLE_CACHE_SLOT();
-	u32 links = 0;
-	if (const auto own = table.readOwnStringField(key, predicted, &links)) {
-		CYCLES_ADD(static_cast<int>(links));
-		SET_REGISTER_FAST(a, *own);
-		DISPATCH_NEXT();
+	if (valueIsTable(base)) {
+		const u8* ram = m_memory.ramData();
+		const u8* header = ram + (valuePayload(base) & RAM_RECORD_WORD_MASK);
+		if (static_cast<u32>(predicted) < readLE32(header + static_cast<u32>(TableHeader::Hash))) {
+			const u8* node = ram + (readLE32(header + static_cast<u32>(TableHeader::HashStorage)) & RAM_RECORD_WORD_MASK)
+				+ (static_cast<u32>(predicted) << HASH_NODE_SHIFT);
+			const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
+			if (node[static_cast<u32>(HashNodeField::KeyTag)] == static_cast<u8>(ValueTag::String)
+				&& readLE32(node + static_cast<u32>(HashNodeField::KeyWord)) == key && tag != ValueTag::Nil) {
+				SET_REGISTER_FAST(a, valueFromTag(tag, readLE32(node + static_cast<u32>(HashNodeField::ValueWord))));
+				DISPATCH_NEXT();
+			}
+		}
 	}
 	TableLookupResult result;
-	links += table.resolveMissingStringIndex(key, result);
-	CYCLES_ADD(static_cast<int>(links));
+	CYCLES_ADD(static_cast<int>(TableRecord(m_heap, tableIndexAddress(base)).resolveStringIndexCached(key, -1, result)));
+	if (valueIsTable(base) && result.extraVisits == 0u && result.slot >= 0) predicted = result.slot;
 	if (result.status == TableLookupStatus::Resolved) {
-		CYCLES_ADD(static_cast<int>(result.extraVisits) * TABLE_INDEX_VISIT_CYCLES);
 		SET_REGISTER_FAST(a, result.value);
 		DISPATCH_NEXT();
 	}
@@ -191,21 +197,27 @@ DISPATCH_LABEL(SETFIELD) {
 	const StringId key = asStringId(IMAGE.constPool.get(static_cast<size_t>(decoded->b)));
 	const Value value = readRK(IMAGE, FRAME.registers, decoded->c);
 	int& predicted = TABLE_CACHE_SLOT();
-	// An own overwrite and its write barrier do not observe the frame.
-	const bool isTable = valueIsTable(base);
-	const u8 extraHashSlots = instructionFieldExtraHashSlots(decodedPage->sourceWords[pageOffset], decoded->width);
-	if (isTable) {
-		TableRecord table(m_heap, valuePayload(base));
-		if constexpr (!Instrumented) {
-			const int slot = table.tryAssignCachedStringField(key, value, predicted, extraHashSlots);
-			if (slot != TableRecord::HASH_STORE_DECLINED) {
-				predicted = slot;
+	if (valueIsTable(base) && !isNil(value)) {
+		u8* ram = m_memory.ramData();
+		const u8* header = ram + (valuePayload(base) & RAM_RECORD_WORD_MASK);
+		if (static_cast<u32>(predicted) < readLE32(header + static_cast<u32>(TableHeader::Hash))) {
+			const u32 offset = (readLE32(header + static_cast<u32>(TableHeader::HashStorage)) & RAM_RECORD_WORD_MASK)
+				+ (static_cast<u32>(predicted) << HASH_NODE_SHIFT);
+			u8* node = ram + offset;
+			if (node[static_cast<u32>(HashNodeField::KeyTag)] == static_cast<u8>(ValueTag::String)
+				&& readLE32(node + static_cast<u32>(HashNodeField::KeyWord)) == key
+				&& node[static_cast<u32>(HashNodeField::ValueTag)] != static_cast<u8>(ValueTag::Nil)) {
+				const auto phase = m_heap.phase();
+				if (phase >= GcPhase::Mark && phase <= GcPhase::Atomic) m_heap.writeTableValue(valuePayload(base), value);
+				writeLE32(node + static_cast<u32>(HashNodeField::ValueWord), valuePayload(value));
+				node[static_cast<u32>(HashNodeField::ValueTag)] = static_cast<u8>(valueTag(value));
+				auto& watches = m_memory.ramWriteWatches();
+				if (watches.historyEpoch() & 1u) watches.consumeHistoryWrites(offset + static_cast<u32>(HashNodeField::ValueWord), 6u);
 				DISPATCH_NEXT();
 			}
-		} else if (table.storePredictedStringKey(key, value, predicted)) {
-			DISPATCH_NEXT();
 		}
 	}
+	const u8 extraHashSlots = instructionFieldExtraHashSlots(decodedPage->sourceWords[pageOffset], decoded->width);
 	PUBLISH_SCALAR_FRONTIER();
 	if (storeTableFieldIndexCached(FRAME, predicted, base, key, value, extraHashSlots)) {
 		if (allocationParked()) return RunResult::ParkedAllocation;
@@ -236,7 +248,13 @@ DISPATCH_LABEL(GETT) {
 		}
 	}
 	PUBLISH_SCALAR_FRONTIER();
-	if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
+	if (valueIsString(key)) {
+		TableLookupResult result;
+		int& predicted = TABLE_CACHE_SLOT();
+		instructionBudgetRemaining -= static_cast<int>(TableRecord(m_heap, tableIndexAddress(tableValue)).resolveStringIndexCached(asStringId(key), predicted, result));
+		if (valueIsTable(tableValue) && result.extraVisits == 0u && result.slot >= 0) predicted = result.slot;
+		if (finishTableRead(FRAME, a, tableValue, key, result)) DISPATCH_CONTINUE();
+	} else if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -254,7 +272,10 @@ DISPATCH_LABEL(SETT) {
 		DISPATCH_NEXT();
 	}
 	PUBLISH_SCALAR_FRONTIER();
-	if (storeTableIndex(FRAME, tableValue, key, value)) {
+	const bool changedFrame = valueIsString(key)
+		? storeTableFieldIndexCached(FRAME, TABLE_CACHE_SLOT(), tableValue, asStringId(key), value, 0)
+		: storeTableIndex(FRAME, tableValue, key, value);
+	if (changedFrame) {
 		if (allocationParked()) return RunResult::ParkedAllocation;
 		DISPATCH_CONTINUE();
 	}

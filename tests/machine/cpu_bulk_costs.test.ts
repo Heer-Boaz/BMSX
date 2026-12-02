@@ -12,7 +12,7 @@ import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, TABLE_FIELD_MISS_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
@@ -131,7 +131,7 @@ return true`, 3);
   });
  }
 
- test(`field growth charges completed scans, initialization and relocation (${backend})`, () => {
+ test(`field insertion has a fixed semantic charge independent of storage growth (${backend})`, () => {
   const text = new Uint8Array(2 * INSTRUCTION_BYTES);
   writeInstruction(text, 0, OpCode.SETT, 0, 1, 2);
   writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
@@ -156,10 +156,10 @@ return true`, 3);
    for (let index = 0; index < keys.length; index += 1) {
     frame.registers.setString(1, keys[index]);
     cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-    const grant = BASE_CYCLES[OpCode.SETT] + 1;
+    const grant = BASE_CYCLES[OpCode.SETT] + TABLE_FIELD_MISS_CYCLES;
     assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
-    assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.JMP]);
-    assert.equal(frame.pc, entry,
+    assert.equal(cpu.instructionBudgetRemaining, 0);
+    assert.equal(frame.pc, entry + INSTRUCTION_BYTES,
      'growth finishes atomically and stops before the following instruction');
     assert.equal(cpu.gc.tables.getStringKey(table, keys[index]), valueInteger(73));
     const capacity = cpu.gc.tables.storedSlotCount(table);
@@ -293,7 +293,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
   for (let i = 1; i <= 1024; ++i) tables.setInteger(t, i <= dense ? i : -i, valueInteger(i));
   r.setTable(0, t); r.setInteger(1, dense+1); r.setInteger(2, 73);
   const grant = (cycles: number) => cpu.runUntilDepth(0, cycles, cpu.rootThread.address, CpuRunKind.Scheduled);
-  grant(16); assert.equal(cpu.instructionBudgetRemaining, 0); grant(8);
+  grant(BASE_CYCLES[OpCode.SETT] + TABLE_FIELD_MISS_CYCLES); assert.equal(cpu.instructionBudgetRemaining, 0); grant(8);
   assert.equal(tables.arrayCapacity(t), 0);
   assert.equal(tables.getInteger(t, dense+1), valueNil());
   assert.equal(cpu.tableRebuild.arrayCleared, 128);
@@ -384,7 +384,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
  });
 
  for (const op of [OpCode.SETT, OpCode.SETI, OpCode.SETFIELD, OpCode.CALL]) {
-  test(`table-write routes charge large scans but not overwrites (${backend}, ${op})`, () => {
+  test(`table writes separate the semantic miss from bounded rebuild work (${backend}, ${op})`, () => {
    const text = new Uint8Array(2 * INSTRUCTION_BYTES);
    writeInstruction(text, 0, op, 0, op === OpCode.SETFIELD ? 0 : op === OpCode.CALL ? 4 : 1, op === OpCode.CALL ? 1 : 2);
    writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
@@ -412,7 +412,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
    const table = prepare(0, 0);
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
    const base = BASE_CYCLES[op] + (op === OpCode.CALL ? 1 : 0);
-   assert.equal(cpu.runUntilDepth(0, base), RunResult.Yielded);
+   assert.equal(cpu.runUntilDepth(0, base + (op === OpCode.CALL ? 0 : TABLE_FIELD_MISS_CYCLES)), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 0);
    assert.equal(frame.pc, entry + INSTRUCTION_BYTES);
    assert.equal(cpu.gc.tables.get(table, key), valueInteger(73));
@@ -421,7 +421,9 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
     for (let i = 1; i <= hash; ++i) cpu.gc.tables.setInteger(full, -i, valueInteger(i));
     for (const overwrite of [false, true]) {
      cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-     assert.equal(cpu.runUntilDepth(0, base, cpu.rootThread.address, kind), RunResult.Yielded);
+     const cold = op === OpCode.CALL ? false : integer ? cpu.gc.tables.arrayCapacity(full) === 0 : !overwrite;
+     const grant = base + (cold ? TABLE_FIELD_MISS_CYCLES : 0);
+     assert.equal(cpu.runUntilDepth(0, grant, cpu.rootThread.address, kind), RunResult.Yielded);
      assert.equal(cpu.instructionBudgetRemaining, integer && !overwrite && hash > 64 && hash < 1024 ? -(hash - 64) / 2 : 0);
      assert.equal(frame.pc, entry + INSTRUCTION_BYTES);
      if (!integer && !overwrite && hash > 64) {
@@ -443,7 +445,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 
 for (const backend of [CpuExecutionBackend.Interpreter]) {
  for (const scenario of ['array-growth', 'hash-to-array', 'array-to-hash', 'mixed', 'same-capacity', 'weak-collection', 'failed-growth'] as const) {
-  test(`table rebuild adds no storage surcharge: ${scenario} (${backend})`, () => {
+  test(`table rebuild preserves its fixed semantic miss and recovery charges: ${scenario} (${backend})`, () => {
    const text = new Uint8Array(33 * INSTRUCTION_BYTES);
    writeInstruction(text, 0, OpCode.SETT, 0, 1, 2);
    writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
@@ -505,10 +507,10 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    }
    const key = r.get(1);
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-   assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.SETT]), RunResult.Yielded);
+   assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.SETT] + TABLE_FIELD_MISS_CYCLES), RunResult.Yielded);
    const recoveryCost = scenario === 'failed-growth' ? GC_WORK_WORD_CYCLES *
     cpu.memory.readRamRecordWord(cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK) : 0;
-   assert.equal(cpu.instructionBudgetRemaining + recoveryCost, 0, 'a hash-only retry uses the live count again; only recovery work adds to the base charge');
+   assert.equal(cpu.instructionBudgetRemaining + recoveryCost, 0, 'the semantic miss is charged once; only recovery work adds to it');
    assert.equal(frame.pc, scenario === 'failed-growth' ? entry : entry + INSTRUCTION_BYTES);
    assert.equal(cpu.gc.tables.storedSlotCount(table), capacity);
    if (scenario === 'failed-growth') {

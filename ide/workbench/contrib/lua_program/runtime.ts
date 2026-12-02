@@ -110,7 +110,9 @@ export class LuaProgramRuntimeProjection {
 			guest.visitTableEntries(keys, (key, slot) => {
 				this.stateRows.push({ slot: asInteger(slot), element: this.append(input, guest.formatValue(key), '') });
 			});
-			guest.visitTableEntries(guest.readStringMember(program, 'rules_by_event'), (event, rules) => {
+			const rulesByEvent = valuePayload(guest.readStringMember(program, 'rules_by_event'));
+			guest.visitTableEntries(guest.readStringMember(program, 'event_names'), (_index, event) => {
+				const rules = guest.cpu.gc.tables.get(rulesByEvent, event);
 				guest.visitTableEntries(rules, (_index, rule) => {
 					const id = guest.readStringMember(rule, 'id');
 					const element = this.append(input, `${guest.formatValue(id)} / ${guest.formatValue(event)}`, '',

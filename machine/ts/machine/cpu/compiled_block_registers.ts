@@ -2,7 +2,7 @@ import { f32BitsToNumber } from '../../common/float32';
 import type { Blua32ExecutionImage } from './execution_image';
 import { ValueTag } from './value';
 
-type LocalValue = { readonly tag: string; readonly word: string };
+type LocalValue = { readonly tag: string; readonly word: string; readonly knownTag?: ValueTag };
 
 /**
  * Region exits store their dirty registers once, after the region loop. Every
@@ -51,6 +51,10 @@ export class JavaScriptRegisterCache {
 		if (selector < 0) return `${this.constants.constTags[-selector - 1]}`;
 		return this.locals.get(selector)?.tag ?? (this.residents.has(selector) ? `y${selector}` : `r.t(${selector})`);
 	}
+	/** Facts come from constants or definitions in this admitted block, never feedback. */
+	public knownTag(selector: number): ValueTag | undefined {
+		return selector < 0 ? this.constants.constTags[-selector - 1] : this.locals.get(selector)?.knownTag;
+	}
 	public wordOperand(selector: number): string {
 		if (selector < 0) return `${this.constants.constWords[-selector - 1]}`;
 		return this.locals.get(selector)?.word ?? (this.residents.has(selector) ? `z${selector}` : `r.p(${selector})`);
@@ -71,22 +75,22 @@ export class JavaScriptRegisterCache {
 		return `(${tag}!==${ValueTag.Nil}&&${tag}!==${ValueTag.False})`;
 	}
 	public writeInteger(register: number, expression: string): string {
-		return this.writeEncoded(register, `${ValueTag.Integer}`, `(${expression})>>>0`);
+		return this.writeEncoded(register, `${ValueTag.Integer}`, `(${expression})>>>0`, ValueTag.Integer);
 	}
 	public writeFloatBits(register: number, expression: string): string {
-		return this.writeEncoded(register, `${ValueTag.Float}`, expression);
+		return this.writeEncoded(register, `${ValueTag.Float}`, expression, ValueTag.Float);
 	}
-	public writeEncoded(register: number, tag: string, word: string): string {
+	public writeEncoded(register: number, tag: string, word: string, knownTag?: ValueTag): string {
 		const local = this.localCount++, t = `t${local}`, w = `w${local}`;
 		// Snapshot both sources before changing a resident: MOV/SELF and loads
 		// can alias a source with the destination's tag or payload.
 		this.discard(register);
-		this.locals.set(register, { tag: t, word: w });
+		this.locals.set(register, { tag: t, word: w, knownTag });
 		if (this.residents.has(register) || this.outputs.has(register)) this.residents.set(register, true);
 		return `${t}=${tag};${w}=${word};${this.residents.has(register) ? `y${register}=${t};z${register}=${w};` : ''}`;
 	}
 	public copy(register: number, source: number): string {
-		return register === source ? '' : this.writeEncoded(register, this.tagOperand(source), this.wordOperand(source));
+		return register === source ? '' : this.writeEncoded(register, this.tagOperand(source), this.wordOperand(source), this.knownTag(source));
 	}
 	public copyFrom(register: number, bank: string, source: string): string {
 		return this.writeEncoded(register, `${bank}.t(${source})`, `${bank}.p(${source})`);

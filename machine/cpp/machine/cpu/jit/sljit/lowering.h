@@ -95,30 +95,24 @@ private:
 	void emitCheckedFloat(sljit_s32 word, sljit_s32 tag, sljit_s32 dest, bool allowInteger, NativeBlockExitSite& invalid, const State& prefix);
 	void emitFloatCanonicalization(sljit_s32 reg);
 	void emitWordOperand(int selector, NativeWordSource source, NativeBlockExitSite& invalid);
-	sljit_jump* emitArrayRead(NativeBlockExitSite&, bool routeOutside = false);
-	sljit_jump* emitArrayStore(int value, NativeStorePlan store, NativeBlockExitSite&, bool routeOutside);
-	void emitOwnIndexRead(NativeBlockExitSite&, std::optional<ValueTag> keyTag = {});
-	void emitOwnIndexStore(int value, NativeBlockExitSite&, NativeHashStore key);
-	enum class StoreBarrierRecord : u8 { Table, ClosedUpvalue, Global };
+	void emitArrayRead(NativeBlockExitSite&);
+	void emitArrayStore(int value, NativeStorePlan store, NativeBlockExitSite&);
 	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
-	void emitStoreBarrier(int value, NativeGcBarrier, StoreBarrierRecord, NativeBlockExitSite&);
-	void emitStoreBarriers();
 	void assignFieldAddressSpills(std::span<const NativeOwnFieldAddress>);
 	std::array<sljit_jump*, 3> emitStringValueAddress(NativeBlockExitSite&, bool load,
 		std::optional<StringId> fixedKey, std::optional<u8> temporary);
-	sljit_jump* emitStringValueTag(bool load, std::optional<ValueTag> resultTag);
+	sljit_jump* emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag);
 	void emitStringPayload();
 	void emitStringSlot(bool load, int value, NativeBlockExitSite&, std::optional<u16> keyIndex,
-		std::optional<ValueTag> resultTag, NativeStorePlan store, NativeTableReadPlan,
+		std::optional<ValueTag> resultTag, NativeStorePlan store,
 		std::optional<u8> temporary = {});
 	void emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite&, std::optional<ValueTag> resultTag);
-	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag);
-	void emitSingleStringReads();
-	void emitStringStoreMisses();
-	void admitTableValueWrite(NativeBlockExitSite&);
+	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3);
+	void admitTableValueWrite();
 	void emitTableValueWrite(int value);
 	void emitRamWordWriteWatch(NativeBlockExitSite&, sljit_s32 address, sljit_sw addressArg,
-		sljit_s32 bits, sljit_s32 group, std::optional<u32> codeWords = 1u);
+		sljit_s32 bits, sljit_s32 group);
+	void emitRamRecordWriteWatch(sljit_s32 address, sljit_sw addressArg, sljit_s32 bits, sljit_s32 group);
 	// R2 is the host address; result is a word in R0 or external binary64 in FR0.
 	void emitBackingLoad(MemoryAccessKind kind, bool unaligned);
 	void emitRomReads();
@@ -179,31 +173,6 @@ private:
 		u32 width;
 		MemoryAccessKind format;
 	};
-	struct StoreBarrier {
-		sljit_jump* mutation;
-		State registers;
-		sljit_label* resume;
-		StoreBarrierRecord record;
-		NativeBlockExitSite* exit;
-		int source;
-	};
-	struct SingleStringRead {
-		std::array<sljit_jump*, 4> ownMisses;
-		std::optional<StringId> fixedKey;
-		State registers;
-		NativeBlockExitSite* exit;
-		sljit_label* result;
-		i32* ownPrediction;
-		bool ownOnly;
-	};
-	struct StringStoreMiss {
-		std::array<sljit_jump*, 5> misses;
-		State registers;
-		NativeBlockExitSite* exit;
-		sljit_label* resume;
-		int value;
-		std::optional<u16> keyIndex;
-	};
 	std::array<NativeWordConstraints, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_constraints;
 	std::array<u8, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_fieldAddressSpills;
 	size_t m_current = 0, m_instruction = 0;
@@ -222,9 +191,6 @@ struct NativeLowering::Workspace {
 	std::vector<NumericWordMiss> numericWordMisses;
 	std::vector<RomRead> romReads;
 	std::vector<LocalIoWrite> localIoWrites;
-	std::vector<StoreBarrier> storeBarriers;
-	std::vector<SingleStringRead> singleStringReads;
-	std::vector<StringStoreMiss> stringStoreMisses;
 
 	void prepare(std::span<const std::unique_ptr<NativeBlock>> blocks);
 	void clear();

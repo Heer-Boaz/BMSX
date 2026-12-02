@@ -246,21 +246,6 @@ struct NativeTypePropagation::Transfer {
 
 	void operator()(NativeTruthBranch& op) const { op.sourceTruthy = truth(); }
 
-	void operator()(NativeGlobalAccess& op) const {
-		if (op.access != NativeAccess::Write) return;
-		// An incoming tag proof would buy two cheap tests at the cost of
-		// a new entry admission guard. Only local definitions remove the tests.
-		if (const auto type = input(0); type && type->assumption == 0)
-			op.barrier = valueTagHasGcEdge(type->tag) ? NativeGcBarrier::Reference : NativeGcBarrier::None;
-	}
-
-	void operator()(NativeUpvalueAccess& op) const {
-		if (const auto type = input(0)) {
-			facts.require(type);
-			op.barrier = valueTagHasGcEdge(type->tag) ? NativeGcBarrier::Reference : NativeGcBarrier::None;
-		}
-	}
-
 	void operator()(NativeTableAccess& op) const {
 		op.receiverCheck = check(0, ValueTag::Table);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
@@ -279,19 +264,9 @@ struct NativeTypePropagation::Transfer {
 		if (op.mode == NativeTableMode::Write) {
 			if (const auto type = input(2)) {
 				facts.require(type);
-				op.store = {valueTagHasGcEdge(type->tag) ? NativeGcBarrier::Reference : NativeGcBarrier::None,
-					type->tag == ValueTag::Nil ? NativeNilValue::Nil : NativeNilValue::Present,
+				op.store = {type->tag == ValueTag::Nil ? NativeNilValue::Nil : NativeNilValue::Present,
 					type->tag == ValueTag::Nil ? NativeArrayLengthEffect::RetreatAtBoundary : NativeArrayLengthEffect::AdvanceAtBoundary};
 			}
-			if (op.keyKind == NativeTableKey::Field)
-				op.store.hash = NativeHashStore::String;
-			else if (op.keyKind == NativeTableKey::Integer || op.indexType == NativeTableIndexType::Integer) {
-				op.store.hash = NativeHashStore::Integer;
-			} else if (op.indexType == NativeTableIndexType::String)
-				op.store.hash = NativeHashStore::String;
-			else if (op.indexType == NativeTableIndexType::Table) {
-				op.store.hash = NativeHashStore::Identity;
-			} else if (!key) op.store.hash = NativeHashStore::Index;
 			return;
 		}
 		if (op.resultTag) result(*op.resultTag);

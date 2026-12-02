@@ -90,6 +90,10 @@ public:
 	GcPhase phase() const { return decodePhase(memory.readRamRecordByte(m_controlOffset)); }
 	u8 white() const { return memory.readRamRecordByte(m_controlOffset + 1u) & 1u; }
 	bool active() const { return phase() != GcPhase::Pause; }
+	bool nativeGrantAllowed() const {
+		const auto current = phase();
+		return current < GcPhase::Mark || current > GcPhase::Atomic;
+	}
 	bool finalMarkPending() const { return phase() == GcPhase::Atomic; }
 	u32 fullEpochs() const { return memory.readRamRecordByte(m_controlOffset + GC_FULL_EPOCHS); }
 	bool stoppedFinalMarkPending() const;

@@ -7,8 +7,7 @@
 namespace bmsx {
 
 sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, sljit_label* semanticCall) {
-	constexpr auto state = NativeBlockAbi::state;
-	constexpr auto budget = NativeBlockAbi::budget;
+	constexpr auto state = SLJIT_S2;
 	constexpr auto saved = NativeBlockAbi::transitionExit;
 	constexpr auto words = NativeBlockAbi::words;
 	constexpr auto tags = NativeBlockAbi::tags;
@@ -33,11 +32,12 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	static_assert(callDepth + sizeof(u32) <= NativeBlockAbi::stackBytes);
 
 	auto* label = sljit_emit_label(c);
+	NativeBlockAbi::loadState(c, state);
 	sljit_emit_op1(c, SLJIT_MOV32_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0),
 		offsetof(NativeBlockExitSite, callStrategy));
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM,
 		static_cast<sljit_sw>(NativeCallStrategy::Fixed)), semanticCall);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, budget, 0,
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
 		SLJIT_MEM1(SLJIT_R0), plan + offsetof(NativeFixedCallPlan, padded)), semanticCall);
 
 	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), base);
@@ -114,7 +114,7 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	// window. The shared entry reloads the paid grant from the run state.
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), plan + offsetof(NativeFixedCallPlan, padded));
 	auto* noPadding = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
-	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, remainingCycles), budget, 0, SLJIT_R1, 0);
+	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, remainingCycles), SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R0), base);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_R1, 0);

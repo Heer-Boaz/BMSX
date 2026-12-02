@@ -1,4 +1,4 @@
-import { HostPauseReason, type HostExecutionControl } from '../../hosts/common/execution_control';
+import { HostExecutionIntent, HostPauseReason, type HostExecutionControl } from '../../hosts/common/execution_control';
 import type { HostRewind } from '../../hosts/common/rewind';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { RuntimeFrameNavigation } from './frame_navigation';
@@ -9,10 +9,14 @@ export class RuntimeTransport {
 	private retirementListeners: Set<() => void> | undefined;
 	public constructor(public readonly runtime: Runtime, public readonly execution: HostExecutionControl,
 		public readonly rewind: HostRewind, public readonly navigation: RuntimeFrameNavigation,
-		private readonly canControl: (control: 'requested-pause' | 'playback') => boolean) {}
+		private readonly canControl: (control: 'requested-pause' | 'playback') => boolean,
+		private readonly stoppedFrame: () => boolean) {}
 	public get state(): 'SEEKING' | 'PAUSED' | 'REPLAY' | 'LIVE' {
 		if (this.rewind.seeking) return 'SEEKING';
-		if (this.execution.paused || this.rewind.active && !this.rewind.playing) return 'PAUSED';
+		if (this.stoppedFrame()) return 'PAUSED';
+		const completingTick = !this.runtime.admitVideoBoundaryMutation()
+			&& (this.execution.userPaused || this.runtime.videoBoundaryPending);
+		if (this.execution.executionBlocked(HostExecutionIntent.None, completingTick) || this.rewind.active && !this.rewind.playing) return 'PAUSED';
 		return this.rewind.active ? 'REPLAY' : 'LIVE';
 	}
 	public get available(): boolean { return !this.retired; }

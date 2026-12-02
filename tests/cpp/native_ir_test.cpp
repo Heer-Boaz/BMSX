@@ -188,17 +188,16 @@ void fieldSelectionPreservesColdCodeAndContinuation() {
 		NativeRegisterUses uses;
 		NativeIrRegion region;
 		region.build(runs, uses, false, {.observesArithmetic = true});
-		require(region.instructionCount() == decoded.size() && region.blocks().size() == 2,
+		require(region.instructionCount() == decoded.size() && region.blocks().size() == 1,
 			"unknown types select generic arithmetic without removing its field load or unrelated instructions");
-		require(std::get<NativeTableAccess>(region.blocks().front().instructions[1].operation).readPlan
-			== NativeTableReadPlan::StringLookup,
-			"a checkpointed untyped field read can recover its own slot");
+		require(nativeOperationFlow(region.blocks().front().instructions[1].operation) == NativeOperationFlow::Linear,
+			"an untyped field hit stays in the admitted sequence and keeps its semantic miss exit");
 		const auto& block = region.blocks().back();
 		const auto& sum = block.instructions.back();
 		const auto& plan = std::get<NativeNumericPlan>(std::get<NativeArithmetic>(sum.operation).strategy);
 		const auto exits = region.sideExits(block);
 		require(plan.action == NativeNumericAction::Kernel && plan.sampleOperands && !sum.replay
-			&& sum.slow && exits.size() == 1,
+			&& sum.slow && exits.size() == 2,
 			"the generic sum samples in its kernel without an exit to rebuild the region");
 		const auto& fault = exits[*sum.slow];
 		require(fault.exit == NativeBlockExit::InvalidOperand && fault.currentPc == sum.pc
@@ -223,9 +222,8 @@ void fieldSelectionPreservesColdCodeAndContinuation() {
 		NativeIrRegion region;
 		region.build(runs, uses);
 		const auto& field = std::get<NativeTableAccess>(region.blocks().front().instructions[1].operation);
-		require(region.blocks().size() == 2 && !field.resultTag
-			&& region.blocks()[1].firstPc == pc + 2 * INSTRUCTION_BYTES,
-			"an overwritten field does not donate a type and its real lookup can charge variable work");
+		require(region.blocks().size() == 1 && !field.resultTag,
+			"an overwritten field does not donate a type while its own hit remains linear");
 	}
 }
 
@@ -373,7 +371,6 @@ void nestedFieldsShareOnlyTheCheckedAddress() {
 	const auto& first = std::get<NativeTableAccess>(block.instructions[0].operation);
 	const auto& second = std::get<NativeTableAccess>(block.instructions[3].operation);
 	require(first.ownFieldAddress && first.ownFieldAddress == second.ownFieldAddress
-		&& first.readPlan == NativeTableReadPlan::OwnSlot && second.readPlan == NativeTableReadPlan::OwnSlot
 		&& first.resultTag == ValueTag::Table && second.resultTag == ValueTag::Table,
 		"the two t.a loads share a checked address but keep their own Table result checks");
 	const auto& definition = block.ownFieldAddresses[*first.ownFieldAddress];
@@ -396,8 +393,8 @@ void nestedFieldsShareOnlyTheCheckedAddress() {
 	require(text.find("%addr0 = checked-own-field R0, K0") != std::string::npos
 		&& text.find("R1 = load-own-field %addr0") != std::string::npos
 		&& text.find("R2 = load-own-field %addr0") != std::string::npos
-		&& text.find(" own-only miss=e") != std::string::npos,
-		"the diagnostic exposes the checked address, both consumers and the selected own-only path");
+		&& text.find(" miss=e") != std::string::npos,
+		"the diagnostic exposes the checked address, both consumers and their semantic misses");
 
 	const std::array rejected{NativeRejectedFieldProof{source[0].pc, ValueTag::Table}};
 	NativeIrRegion adapted;
@@ -491,16 +488,14 @@ void fieldAddressesStopAtDefinitionsAndEffects() {
 		const auto& definition = firstBlock.ownFieldAddresses[*first.ownFieldAddress];
 		if (boundary == Boundary::Copy || boundary == Boundary::EmptyVararg) {
 			require(&firstBlock == &lastBlock && first.ownFieldAddress == last.ownFieldAddress
-				&& definition.lastUseRow == 2 && first.readPlan == NativeTableReadPlan::OwnSlot
-				&& last.readPlan == NativeTableReadPlan::OwnSlot && !first.resultTag && !last.resultTag,
+				&& definition.lastUseRow == 2 && !first.resultTag && !last.resultTag,
 				"repeated untyped loads share the checked address across operations without conflicting effects");
 		} else {
-			require(!definition.lastUseRow && first.readPlan == NativeTableReadPlan::StringLookup
-				&& last.readPlan == NativeTableReadPlan::StringLookup,
+			require(!definition.lastUseRow,
 				"different receivers, keys, seeds or intervening effects do not retain checked addresses");
 			if (boundary == Boundary::UncheckedField) {
-				const auto& peer = std::get<NativeTableAccess>(region.blocks()[1].instructions.front().operation);
-				require(peer.reusePeerWord && peer.readPlan == NativeTableReadPlan::StringLookup,
+				const auto& peer = std::get<NativeTableAccess>(region.blocks().front().instructions[1].operation);
+				require(peer.reusePeerWord.has_value(),
 					"an own-slot miss that can reproject a peer still goes to its semantic owner");
 			}
 		}
@@ -863,14 +858,13 @@ void tableIndexProofsFollowTheKeyAcrossEntries() {
 	struct Case {
 		OpCode definition;
 		NativeTableIndexType index;
-		NativeHashStore store;
 		std::optional<ValueTag> tag;
 	};
 	const std::array cases{
-		Case{OpCode::K1, NativeTableIndexType::Integer, NativeHashStore::Integer, ValueTag::Integer},
-		Case{OpCode::LOADK, NativeTableIndexType::String, NativeHashStore::String, ValueTag::String},
-		Case{OpCode::GETI, NativeTableIndexType::Table, NativeHashStore::Identity, ValueTag::Table},
-		Case{OpCode::MOV, NativeTableIndexType::Dynamic, NativeHashStore::Index, {}},
+		Case{OpCode::K1, NativeTableIndexType::Integer, ValueTag::Integer},
+		Case{OpCode::LOADK, NativeTableIndexType::String, ValueTag::String},
+		Case{OpCode::GETI, NativeTableIndexType::Table, ValueTag::Table},
+		Case{OpCode::MOV, NativeTableIndexType::Dynamic, {}},
 	};
 	const std::array constants{NativeImageConstant{0, valueString(12)}, NativeImageConstant{1, valueNil()}};
 	for (const auto& item : cases) for (const bool nil : {false, true}) {
@@ -910,7 +904,7 @@ void tableIndexProofsFollowTheKeyAcrossEntries() {
 				const auto& op = std::get<NativeTableAccess>(row.operation);
 				const bool write = row.pc == joinPc + 4;
 				require(op.keyKind == NativeTableKey::Value && op.key == 4 && op.indexType == item.index
-					&& (!write || (op.store.hash == item.store && (!nil || op.store.nilValue == NativeNilValue::Nil))),
+					&& (!write || !nil || op.store.nilValue == NativeNilValue::Nil),
 					"both dynamic-key operations select the proved type without changing the key selector");
 				const auto& exit = region.sideExits(block)[*row.slow];
 				require(exit.exit == (write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex)
@@ -954,10 +948,10 @@ void dataflowPlansTableAndMemoryInputs() {
 	region.build(runs, uses);
 	const auto blocks = region.blocks();
 	const auto& table = std::get<NativeTableAccess>(blocks[1].instructions.front().operation);
-	const auto& memory = std::get<NativeMemoryAccess>(blocks[2].instructions.front().operation);
+	const auto& memory = std::get<NativeMemoryAccess>(blocks[1].instructions[1].operation);
 	const auto& receiver = std::get<NativeConstantLoad>(blocks[0].instructions.front().operation);
 	require(receiver.index == 0 && receiver.result == 7
-		&& table.receiverCheck == NativeTagCheck::Dynamic && table.store.barrier == NativeGcBarrier::None
+		&& table.receiverCheck == NativeTagCheck::Dynamic
 		&& table.store.nilValue == NativeNilValue::Present,
 		"the table plan distinguishes a live constant bank load from an immediate with a proved tag");
 	require(memory.addressCheck == NativeTagCheck::Proved && memory.store == NativeWordSource::Dynamic,
@@ -965,7 +959,7 @@ void dataflowPlansTableAndMemoryInputs() {
 	std::ostringstream report;
 	dumpNativeIr(report, region);
 	const auto text = report.str();
-	require(text.find("table-write R7 R8 K2 receiver=guard barrier=none value=present") != std::string::npos
+	require(text.find("table-write R7 R8 K2 receiver=guard value=present") != std::string::npos
 		&& text.find("address=proved") != std::string::npos && text.find("source-word=dynamic") != std::string::npos
 		&& text.find("terminal kind=") != std::string::npos,
 		"the dump exposes store, address, value and continuation choices directly");

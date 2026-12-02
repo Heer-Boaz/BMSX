@@ -127,6 +127,13 @@ export function clearFaultSnapshot(fault: RuntimeFaultState): void {
 	fault.faultOverlayNeedsFlush = false;
 }
 
+/** Retained diagnostics alone cannot stand in for a current architectural fault. */
+export function hasActiveRuntimeFault(fault: RuntimeFaultState, runtime: Runtime): boolean {
+	const cpu = runtime.machine.cpu;
+	return fault.faultSnapshot !== null && (cpu.readCauseWord() & CPU_CAUSE_CODE_MASK) !== 0
+		&& cpu.readExceptionReturnFrameDepth() >= 0;
+}
+
 function captureRuntimeCpuFaultFrames(
 	sources: RuntimeInstalledSourceState,
 	runtime: Runtime,

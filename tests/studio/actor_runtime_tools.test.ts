@@ -105,7 +105,7 @@ test.describe('Actor runtime tools', () => {
 		const f = createRuntimeInspectionFixture(runtime, sources);
 		f.inspection.pause();
 		const inspection = f.inspection.open(), actors = inspection.lifetime.add(new ActorRuntimeInspection(inspection));
-		const transport = new RuntimeTransport(runtime, f.execution, f.rewind, f.frameNavigation, () => f.actorExecution.canExecute);
+		const transport = new RuntimeTransport(runtime, f.execution, f.rewind, f.frameNavigation, () => f.actorExecution.canExecute, () => false);
 		const presentation = createTestGroupPresentation(), surfaces = presentation.surfaces;
 		const contextMenu = new ContextMenuController(inputFocus, pointerCapture, presentation.workArea);
 		const commands = { isEnabled: () => false, execute() {} };

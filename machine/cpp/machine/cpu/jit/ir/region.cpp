@@ -21,7 +21,7 @@ struct OperationFlow {
 	Flow operator()(const NativeComparison&) const { return Flow::Terminal; }
 	Flow operator()(const NativeReplay&) const { return Flow::LeavesNative; }
 
-	Flow operator()(const NativeTableAccess& op) const { return op.readPlan == NativeTableReadPlan::OwnSlot ? Flow::Linear : Flow::Checkpoint; }
+	Flow operator()(const NativeTableAccess&) const { return Flow::Linear; }
 	Flow operator()(const NativeVararg& op) const { return op.requested == 0 ? Flow::Linear : Flow::Checkpoint; }
 	Flow operator()(const NativeLength&) const { return Flow::Checkpoint; }
 	Flow operator()(const NativeMemoryAccess&) const { return Flow::Checkpoint; }
@@ -119,6 +119,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				last ? source.skippedInstruction : nullptr};
 			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
 			m_blocks.back().sourcePc = source.instructions.front().pc;
+			m_blocks.back().publicEntry = segment != 0 || source.publicEntry;
 			bindOwnFieldAddresses(m_blocks.back(), std::span(addressUses).subspan(segment, length), segment);
 			segment = index + 1;
 		}
@@ -217,6 +218,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		}
 		return slots != block.requiredSlots || captures != block.requiredCaptures;
 	});
+	planLinearGrants();
 	planAdmissionReplays();
 	if (options.immutableSource) planRecordConstructors(directory);
 }

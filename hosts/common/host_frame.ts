@@ -115,7 +115,10 @@ export function prepareHostUpdate(
 		runtime.frameScheduler.clearQueuedTime();
 		return HostFrameAction.PresentPending;
 	}
-	if (session.execution.executionBlocked(executionIntent)) return HostFrameAction.PresentPaused;
+	const completingTick = !runtime.admitVideoBoundaryMutation()
+		&& (session.execution.userPaused || runtime.videoBoundaryPending);
+	if (session.execution.executionBlocked(executionIntent, completingTick)) return HostFrameAction.PresentPaused;
+	if (runtime.videoBoundaryPending && !completingTick) return HostFrameAction.PresentPending;
 	if (!runReady) {
 		runtime.frameScheduler.clearQueuedTime();
 		return HostFrameAction.PresentPending;

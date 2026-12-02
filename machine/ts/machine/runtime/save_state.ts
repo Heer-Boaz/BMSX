@@ -13,6 +13,12 @@ export type RuntimeSaveState = RuntimeCheckpointState & { ram: Uint8Array };
 
 export const enum RuntimeRestoreOrigin { ExternalLoad, HistorySeek }
 
+/** Host snapshots and RAM replacement require a fully published CPU, even during a video tick. */
+export function requirePublishedRuntimeState(runtime: Runtime): void {
+	runtime.machine.cpu.requirePublishedState();
+	if (runtime.machine.scheduler.isCpuSliceActive()) throw new Error('Runtime state requires a published CPU slice boundary.');
+}
+
 /** Storage, when supplied, is consumed from an exclusive capture of this runtime/media. */
 export function captureRuntimeSaveState(runtime: Runtime, storage?: RuntimeSaveState): RuntimeSaveState {
 	const state = captureRuntimeCheckpointState(runtime, storage);
@@ -22,6 +28,7 @@ export function captureRuntimeSaveState(runtime: Runtime, storage?: RuntimeSaveS
 }
 
 export function captureRuntimeCheckpointState(runtime: Runtime, storage?: RuntimeCheckpointState): RuntimeCheckpointState {
+	requirePublishedRuntimeState(runtime);
 	return {
 		machineState: captureRuntimeSaveMachineState(runtime, storage?.machineState),
 		cpuState: runtime.machine.cpu.captureRuntimeState(storage?.cpuState.completionValues),
@@ -30,6 +37,7 @@ export function captureRuntimeCheckpointState(runtime: Runtime, storage?: Runtim
 }
 
 export function applyRuntimeSaveState(runtime: Runtime, state: RuntimeSaveState): void {
+	requirePublishedRuntimeState(runtime);
 	runtime.history.stop();
 	runtime.machine.memory.ramData().set(state.ram);
 	applyRuntimeCheckpointState(runtime, state, RuntimeRestoreOrigin.ExternalLoad);
@@ -37,6 +45,7 @@ export function applyRuntimeSaveState(runtime: Runtime, state: RuntimeSaveState)
 
 /** The caller has installed main RAM and owns any retained history. */
 export function applyRuntimeCheckpointState(runtime: Runtime, state: RuntimeCheckpointState, origin: RuntimeRestoreOrigin): void {
+	requirePublishedRuntimeState(runtime);
 	applyRuntimeSaveMachineState(runtime, state.machineState);
 	runtime.machine.cpu.restoreRuntimeState(state.cpuState);
 	// The CPU's restored GP0 write wait is observable only after CPU restore.

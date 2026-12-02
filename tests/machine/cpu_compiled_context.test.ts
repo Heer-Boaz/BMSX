@@ -71,7 +71,7 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 	assert.deepEqual(js.captureRuntimeState(), saved, 'retained bank capacity is not serialized as extra globals');
 });
 
-test('generated SETGL and SETSYS forward white referents and keep executing', () => {
+test('warm SETGL and SETSYS use the scalar barrier while tracing and preserve descendants', () => {
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.SETGL, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.SETSYS, 1, 0, 0);
@@ -97,10 +97,17 @@ test('generated SETGL and SETSYS forward white referents and keep executing', ()
 	assert.equal(gc.isAlive(system), false);
 	assert.equal(gc.isAlive(descendant), false);
 	frame.registers.setTable(0, cart); frame.registers.setTable(1, system);
-	const run = { remainingCycles: loopCycles, registerTop: frame.top, memoryAddress: 0 };
-	const exit = block.region.exits[block.region.execute(frame.registers, frame.executionImage.constWords, page, frame, block.entry, run)];
-	assert.equal(exit.nextPc, pc);
-	assert.equal(run.remainingCycles, 0);
+	let generatedCalls = 0;
+	const execute = block.region.execute;
+	Object.defineProperty(block.region, 'execute', { value: (...args: Parameters<typeof execute>) => {
+		++generatedCalls;
+		return execute(...args);
+	} });
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+	cpu.runUntilDepth(0, loopCycles);
+	assert.equal(generatedCalls, 0, 'marking excludes generated stores from the grant');
+	assert.equal(frame.pc, pc);
+	assert.equal(cpu.instructionBudgetRemaining, 0);
 	assert.equal(frame.registers.get(0), valueNil());
 	assert.equal(frame.registers.get(1), valueNil());
 	assert.equal(frame.registers.get(2), valueInteger(1));
@@ -458,7 +465,7 @@ end
 		}
 		runGuestToHalt(cpu, 1000);
 		if (backend === CpuExecutionBackend.JavaScript)
-			assert.equal(generatedExit, CompiledBlockExit.Return, 'the generated store did not take a side exit');
+			assert.equal(generatedExit, undefined, 'marking runs through the scalar barrier');
 		assert.equal(Upvalue.load(memory, cell), valueTable(child));
 		assert.equal(gc.isAlive(child), true, 'the new edge is traced before final remark');
 		assert.equal(memory.readRamRecordWord(gc.changedHeadOffset()), changed, 'the cell is not queued for a rescan');

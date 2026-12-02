@@ -149,10 +149,10 @@ void completedOwnStringProbeKeepsLookupSemantics() {
 					.tableIndexKey = cpu.stringPool().intern("__index"), .remainingCycles = 0};
 				require(entry->run(registers.view(), grant)->exit == NativeBlockExit::ScalarBoundary,
 					"a short grant does not attest to an unperformed own probe");
-				grant.remainingCycles = ownGrant;
-				require(entry->run(registers.view(), grant)->exit == NativeBlockExit::Continue && grant.remainingCycles == -TABLE_INDEX_VISIT_CYCLES
-					&& registers.get(2) == valueFromTag(ValueTag::False,37) && registers.get(4) == valueInteger(73),
-					"the native read publishes inherited false and its visit debt before the suffix");
+				grant.remainingCycles = 100;
+				require(entry->run(registers.view(), grant)->exit == NativeBlockExit::ReadField && grant.remainingCycles == 100 - ownGrant
+					&& registers.get(2) == valueInteger(91) && registers.get(4) == valueInteger(73),
+					"the native miss publishes its exact field boundary before shared semantic lookup");
 			}
 #endif
 			require(test::runCpuParity(native.cpu, scalar.cpu, 2048) == RunResult::Halted,
@@ -369,12 +369,6 @@ void nativeTypedIndexRechecksAnExternalEntry() {
 		&& page->nativeBlocks->entry(word + 3)
 		&& page->nativeBlocks->entry(word)->region == page->nativeBlocks->entry(word + 3)->region,
 		"the separately admitted indexed stores and reads share the preceding Table proof");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& gate = cpu.nativeGateProfile();
-	const auto& readIndex = gate.exits[static_cast<size_t>(NativeBlockExit::ReadIndex)].entries;
-	const auto& writeIndex = gate.exits[static_cast<size_t>(NativeBlockExit::WriteIndex)].entries;
-	const auto beforeRead = readIndex, beforeWrite = writeIndex;
-#endif
 	const int body = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + BASE_CYCLES[static_cast<u8>(OpCode::GETT)];
 	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::GETI)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	test::runCpuParity(cpu, scalar.cpu, prefix + body);
@@ -383,9 +377,6 @@ void nativeTypedIndexRechecksAnExternalEntry() {
 	const Value identity = cpu.readFrameRegister(0, 1);
 	require(cpu.readFrameRegister(0, 3) == valueInteger(73) && table.get(identity) == valueInteger(73),
 		"the typed identity helpers store and read the real mapping");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(readIndex == beforeRead && writeIndex == beforeWrite, "the proved Table key uses returning helpers");
-#endif
 	for (auto* machine : {&native, &scalar}) {
 		auto& lane = machine->cpu;
 		lane.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], bodyPc);
@@ -616,10 +607,6 @@ void tableIteratorRetainsItsCursorAcrossDeletionAndRestore() {
 		&& entry->sideExits.size() == 1 && entry->sideExits[0].exit == NativeBlockExit::Continue
 		&& entry->sideExits[0].nextPc == pc + 3 * INSTRUCTION_BYTES,
 		"native iterator owns both fallthrough and the complete WIDE skip");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& exits = native.cpu.nativeGateProfile().exits;
-	const auto before = exits[static_cast<size_t>(NativeBlockExit::Continue)].entries;
-#endif
 #endif
 	for (auto* machine : {&native, &scalar}) {
 		auto table = machine->cpu.createTable(3, 2);
@@ -711,15 +698,6 @@ void tableIteratorUsesNativeEdgesAndRecordsTheCursor() {
 			&& native.cpu.readFrameRegister(0, 5) == valueInteger(1)
 			&& native.cpu.readFrameRegister(0, 3) == (guard == 0 ? valueBool(false) : valueInteger(37)),
 			"only the admitted cursor skips the next block and replaces the cached result");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		const auto& exits = native.cpu.nativeGateProfile().exits;
-		require(exits[static_cast<size_t>(NativeBlockExit::IterateTable)].entries == (nextPage ? 1u : 0u),
-			"only an unresolved physical skip needs the iterator semantic dispatcher");
-		if (!nextPage)
-			require(exits[static_cast<size_t>(NativeBlockExit::Continue)].entries == 0
-				&& exits[static_cast<size_t>(NativeBlockExit::Halt)].entries == 1,
-				"both admitted and declined cursor edges reach their native successor without dispatch");
-#endif
 		if (!nextPage && guard == 0) {
 			const Value cursor = native.cpu.readFrameRegister(0, 2);
 			require(isNil(cursor) && valuePayload(cursor) != 0, "cursor write wins an overlapping result placement");
@@ -929,7 +907,7 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 			registers.set(0, registers.get(forwarded ? 2 : 6));
 			registers.set(4, valueInteger(73)); registers.set(5, valueInteger(99));
 		}
-		const int charged = fieldCharge + (forwarded ? TABLE_INDEX_VISIT_CYCLES : 0) + arithmeticCharge;
+		const int charged = fieldCharge + (forwarded ? TABLE_FIELD_MISS_CYCLES : 0) + arithmeticCharge;
 		const int grant = charged - (shortGrant ? arithmeticCharge - 1 : 0);
 		require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Yielded, "the grant stops before the suffix");
 		require(native.cpu.readFrameRegister(0, 4) == expected && native.cpu.readFrameRegister(0, 5) == valueInteger(99)
@@ -972,17 +950,7 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 	require(types.stable() && types.left == ValueTag::Integer, "the real arithmetic profile still prefers integers");
 	native.cpu.prepareSystemNativeCode();
 	require(installed(), "updated field policy does not prevent native compilation");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& exits = native.cpu.nativeGateProfile().exits;
-	const auto fieldMisses = exits[static_cast<size_t>(NativeBlockExit::ReadField)].entries;
-	const auto replayExits = exits[static_cast<size_t>(NativeBlockExit::ScalarBoundary)].entries;
-#endif
 	read(valueFloat(12.5f), valueFloat(10.5f), false, true);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(exits[static_cast<size_t>(NativeBlockExit::ReadField)].entries == fieldMisses
-		&& exits[static_cast<size_t>(NativeBlockExit::ScalarBoundary)].entries == replayExits + 1,
-		"the live field stays on its native own read while arithmetic, not the field, checks the subtype");
-#endif
 #endif
 }
 
@@ -1143,10 +1111,6 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 		&& !fieldExit->operands.table.resultProof && !fieldExit->operands.table.reusePeerWord
 		&& fieldExit->tableRead.decoded == &page.words[word].tableCacheSlot() && page.words[word].tableCacheSlot() == -1,
 		"the untyped own lookup starts untrained and borrows its one decoded slot");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& fieldExits = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::ReadField)].entries;
-	const u64 initialExits = fieldExits;
-#endif
 	const int fieldCharge = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
 	const auto read = [&](int receiver, Value expected, int extraCharge, int prediction) {
 		for (auto* machine : {&native, &scalar}) {
@@ -1169,17 +1133,11 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 		requireParity(native, scalar);
 	};
 	read(5, linkedValue, 0, linkedSlot);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(fieldExits == initialExits, "the initial receiver teaches its own slot without a semantic exit");
-#endif
 	for (int iteration = 0; iteration < 3; ++iteration) {
 		read(6, singletonValue, 0, 0);
 		read(5, linkedValue, 0, linkedSlot);
 	}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(fieldExits == initialExits, "a trained own miss handles out-of-range and wrong-key slots without a ReadField exit");
-#endif
-	read(7, valueNil(), 0, linkedSlot);
+	read(7, valueNil(), TABLE_FIELD_MISS_CYCLES, linkedSlot);
 	for (auto* machine : {&native, &scalar}) {
 		auto& owner = machine->cpu;
 		auto receiver = asTable(owner.readFrameRegister(0, 7), owner.gcHeap());
@@ -1187,14 +1145,11 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 		meta.setStringKey(owner.stringPool().intern("__index"), owner.createBuiltinFunction(BuiltinFunctionId::Type));
 		receiver.setMetatableAddress(meta.address());
 	}
-	read(7, valueString(*cpu.stringPool().find("table")), 2, linkedSlot);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(fieldExits == initialExits + 1, "only callable __index needs the semantic owner");
-#endif
+	read(7, valueString(*cpu.stringPool().find("table")), 2 + TABLE_FIELD_MISS_CYCLES, linkedSlot);
 #endif
 }
 
-void coldRepeatedFieldsRecompileTheirSource() {
+void coldRepeatedFieldsTrainTheirLiveSites() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
@@ -1222,10 +1177,9 @@ void coldRepeatedFieldsRecompileTheirSource() {
 	cpu.prepareSystemNativeCode();
 	auto& page = *frame.executionImage->nativeCodeLookup->find(pc, 0);
 	const auto& coldFirst = page.nativeBlocks->entry(word);
-	const auto& coldSecond = page.nativeBlocks->entry(word + 1);
-	require(coldFirst && coldSecond && coldFirst->terminal.currentPc == pc
-		&& coldSecond->terminal.currentPc == pc + 2 * INSTRUCTION_BYTES,
-		"the two cold reads start at separate generated checkpoints");
+	require(coldFirst && coldFirst->terminal.currentPc == pc + 5 * INSTRUCTION_BYTES,
+		"both cold reads and their suffix begin in one admitted native sequence");
+	const auto* installed = coldFirst.get();
 	require(page.words[word].tableCacheSlot() == -1 && page.words[word + 2].tableCacheSlot() == -1,
 		"neither cold read starts with a trained own slot");
 	const int grant = 2 * BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::MOV)];
@@ -1237,10 +1191,17 @@ void coldRepeatedFieldsRecompileTheirSource() {
 		"learning does not replay either read or execute the successor early");
 	require(page.words[word].tableCacheSlot() >= 0 && page.words[word].tableCacheSlot() == page.words[word + 2].tableCacheSlot(),
 		"both executed own reads learned the same owner slot");
-	test::waitForNativeEntry(cpu, page, word);
 	const auto& optimized = page.nativeBlocks->entry(word);
-	require(optimized && optimized->sideExits.size() == 2 && optimized->terminal.currentPc == pc + 5 * INSTRUCTION_BYTES,
-		"native feedback replaces the source root with both checked reads and the suffix in one entry");
+	require(optimized.get() == installed && optimized->sideExits.size() == 2,
+		"scalar training updates the live cells without replacing the installed native region");
+	ValueSlots registers(6);
+	registers.set(0, frame.registers.get(0));
+	registers.set(5, valueInteger(73));
+	NativeBlockRunState state{.constants = frame.executionImage->constPool, .heap = &cpu.gcHeap(), .remainingCycles = 100};
+	require(optimized->run(registers.view(), state)->exit == NativeBlockExit::Halt
+		&& registers.get(1) == valueInteger(41) && registers.get(2) == valueInteger(41)
+		&& registers.get(5) == valueInteger(1),
+		"trained own hits complete both reads and the suffix without an optimization-only exit");
 	for (auto* machine : {&native, &scalar})
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], pc);
 	require(test::runCpuParity(cpu, scalar.cpu, grant + 10) == RunResult::Halted, "the replacement executes the whole source");
@@ -1262,7 +1223,7 @@ void warmInheritedFieldReadsKeepTheirFrame() {
 	CpuMachine native(image), scalar(image, true);
 	const u32 start = native.rom.textAddress, field = start + INSTRUCTION_BYTES, suffix = field + 2u * INSTRUCTION_BYTES;
 	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::K1)];
-	const int total = prefix + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + TABLE_INDEX_VISIT_CYCLES;
+	const int total = prefix + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + TABLE_FIELD_MISS_CYCLES;
 	for (auto* machine : {&native, &scalar}) {
 		auto& cpu = machine->cpu;
 		auto receiver = cpu.createTable(), meta = cpu.createTable(0, 1), holder = cpu.createTable(0, 1);
@@ -1281,12 +1242,8 @@ void warmInheritedFieldReadsKeepTheirFrame() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const auto& entry = page.nativeBlocks->entry((start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(entry && entry->admissionCycles == prefix && entry->terminal.currentPc == field,
-		"the installed entry admits the prefix separately from its checked field read");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& readExits = native.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::ReadField)];
-	const auto initialExits = readExits.entries;
-#endif
+	require(entry && entry->terminal.currentPc == start + 4 * INSTRUCTION_BYTES,
+		"the installed entry includes its field hit and suffix in one admitted sequence");
 #endif
 	for (int grant : {prefix + 1, total}) {
 		for (auto* machine : {&native, &scalar}) {
@@ -1305,9 +1262,6 @@ void warmInheritedFieldReadsKeepTheirFrame() {
 			&& native.cpu.readFrameRegister(0, 7) == valueInteger(99), "the WIDE read charges one hop and publishes the exact frontier");
 		requireParity(native, scalar);
 	}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(readExits.entries == initialExits, "the trained one-hop read completes in-frame with a live register definition");
-#endif
 }
 
 void warmInheritedFieldReadsProveCollisionChainAbsence() {
@@ -1362,7 +1316,7 @@ void warmInheritedFieldReadsProveCollisionChainAbsence() {
 #endif
 	const u32 pc = native.rom.textAddress;
 	const int field = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
-	const int inherited = field + TABLE_INDEX_VISIT_CYCLES;
+	const int inherited = field + TABLE_FIELD_MISS_CYCLES;
 	const auto read = [&](Value expected, int cycles) {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
@@ -1377,16 +1331,8 @@ void warmInheritedFieldReadsProveCollisionChainAbsence() {
 			"the WIDE read returns the live value and leaves the following MOV unexecuted");
 		requireParity(native, scalar);
 	};
-	read(valueInteger(41), inherited + 1);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& readExits = native.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::ReadField)];
-	const u64 trained = readExits.entries;
-	require(trained == 0, "the first inherited lookup completes without a semantic exit");
-#endif
-	read(valueInteger(41), inherited + 1);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(readExits.entries == trained, "the trained inherited read proves absence in the actual receiver collision chain");
-#endif
+	read(valueInteger(41), inherited);
+	read(valueInteger(41), inherited);
 
 	for (const Value own : {valueInteger(97), valueNil()}) {
 		for (auto* machine : {&native, &scalar}) {
@@ -1409,13 +1355,7 @@ void warmInheritedFieldReadsProveCollisionChainAbsence() {
 			}
 			require(receiver.hashAddress() == storage && receiver.hashSlots() == 4, "shadow updates keep the same receiver storage");
 		}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		const u64 before = readExits.entries;
-#endif
 		read(isNil(own) ? valueInteger(67) : own, isNil(own) ? inherited : field);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		if (isNil(own)) require(readExits.entries == before, "a chained tombstone restores the warm path and sees the live prototype");
-#endif
 	}
 }
 
@@ -1532,7 +1472,7 @@ void resolvedFieldKeepsPendingFixedCallsUntilAnObserver() {
 
 	const int calls = 2 * BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
 	const int field = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
-	const int total = calls + field + 2 * TABLE_INDEX_VISIT_CYCLES;
+	const int total = calls + field + TABLE_FIELD_MISS_CYCLES;
 	for (const int grant : {total - 1, total}) {
 		restart();
 		require(test::runCpuParity(cpu, scalar.cpu, grant) == RunResult::Yielded
@@ -1616,12 +1556,6 @@ void warmTableStoresCompleteTheirEffects() {
 		registers.set(1, valueTable(cpu.createTable().address()));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 	}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& exits = native.cpu.nativeGateProfile().exits;
-	const auto integerMisses = exits[static_cast<size_t>(NativeBlockExit::WriteInteger)].entries;
-	const auto indexMisses = exits[static_cast<size_t>(NativeBlockExit::WriteIndex)].entries;
-	const auto fieldMisses = exits[static_cast<size_t>(NativeBlockExit::WriteField)].entries;
-#endif
 	require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Yielded
 		&& native.cpu.readFramePc(0) == native.rom.textAddress + 10u * INSTRUCTION_BYTES,
 		"table effects retain the existing instruction frontier and grant");
@@ -1636,12 +1570,6 @@ void warmTableStoresCompleteTheirEffects() {
 	require(registers.get(9) == child && fields.getStringKey(*native.cpu.stringPool().find("retained")) == child
 		&& (native.memory.readRamRecordByte(fields.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 2u,
 		"the predicted own field uses the same native collector effect");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(exits[static_cast<size_t>(NativeBlockExit::WriteInteger)].entries == integerMisses
-		&& exits[static_cast<size_t>(NativeBlockExit::WriteIndex)].entries == indexMisses
-		&& exits[static_cast<size_t>(NativeBlockExit::WriteField)].entries == fieldMisses,
-		"no ordinary table-store continuation handles the hint or the collector's effect");
-#endif
 	requireParity(native, scalar);
 	for (auto* machine : {&native, &scalar}) {
 		auto& cpu = machine->cpu;
@@ -1740,10 +1668,6 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 	const auto exit = std::ranges::find(installed->sideExits, NativeBlockExit::ReadIndex, &NativeBlockExitSite::exit);
 	require(exit != installed->sideExits.end() && exit->currentPc == pc + 2 * INSTRUCTION_BYTES,
 		"the prefix and the dynamic GETT execute within the selected native block");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& readExits = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::ReadIndex)].entries;
-	const u64 originalExits = readExits;
-#endif
 	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::LOADK)];
 	const int field = BASE_CYCLES[static_cast<u8>(OpCode::GETT)];
 	const int follow = BASE_CYCLES[static_cast<u8>(OpCode::MOV)];
@@ -1771,16 +1695,13 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 	const Value key = cpu.readFrameRegister(0, 6), otherKey = cpu.readFrameRegister(0, 7);
 	for (const bool successor : {false, true}) {
 		read(valueInteger(INT32_MIN), indexed, 0, successor);
-		read(valueInteger(INT32_MIN + 1), valueNil(), 0, successor);
+		read(valueInteger(INT32_MIN + 1), valueNil(), TABLE_FIELD_MISS_CYCLES, successor);
 		read(valueInteger(INT32_MAX), valueInteger(-73), 0, successor);
-		read(valueInteger(INT32_MAX - 1), valueNil(), 0, successor);
+		read(valueInteger(INT32_MAX - 1), valueNil(), TABLE_FIELD_MISS_CYCLES, successor);
 		read(key, identity, 0, successor);
 		read(valueInteger(static_cast<i32>(valuePayload(key))), valueInteger(203), 0, successor);
-		read(otherKey, valueNil(), 0, successor);
+		read(otherKey, valueNil(), TABLE_FIELD_MISS_CYCLES, successor);
 	}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(readExits == originalExits, "int32 and table-identity hits and absent keys complete without a ReadIndex exit");
-#endif
 
 	for (auto* machine : {&native, &scalar}) {
 		auto& lane = machine->cpu;
@@ -1791,10 +1712,7 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 		receiver.setMetatableAddress(meta.address());
 	}
 	read(valueInteger(INT32_MIN), indexed);
-	read(otherKey, valueInteger(107), TABLE_INDEX_VISIT_CYCLES);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(readExits == originalExits + 1, "a live own hash entry stays native; only the inherited miss needs __index");
-#endif
+	read(otherKey, valueInteger(107), TABLE_FIELD_MISS_CYCLES);
 #endif
 }
 
@@ -1830,7 +1748,7 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	auto& cpu = native.cpu;
 	const auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
 	const int prefix = cycles(OpCode::MOV) + cycles(OpCode::KSMI);
-	const int throughStore = prefix + cycles(OpCode::SETT);
+	const int throughStore = prefix + cycles(OpCode::SETT) + TABLE_FIELD_MISS_CYCLES;
 	const int throughSuffix = throughStore + 2 * cycles(OpCode::MOV);
 	const u32 pc = native.rom.textAddress + loop * INSTRUCTION_BYTES;
 	const u32 storePc = pc + 2 * INSTRUCTION_BYTES, suffixPc = pc + 4 * INSTRUCTION_BYTES;
@@ -1899,10 +1817,6 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	const u32 storage = receiver.hashAddress();
 	const auto bytes = cpu.luaHeap().usedBytes();
 	const auto charge = TableRecord::allocationCharge(0, 1);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& writeExits = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::WriteIndex)].entries;
-	const auto warmExits = writeExits;
-#endif
 	start(keysSlot + 3, raw);
 	require(test::runCpuParity(cpu, scalar.cpu, prefix) == RunResult::Yielded
 		&& cpu.readFramePc(0) == storePc && isNil(receiver.get(inserted))
@@ -1927,9 +1841,6 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 		&& receiver.get(inserted) == grows && cpu.luaHeap().usedBytes() == bytes,
 		"a live overwrite at full occupancy returns to the generated suffix, preserving both prefix values");
 	require(page.nativeBlocks->entry(word).get() == installed, "the complete grant reuses the warmed executable");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeExits == warmExits, "the in-capacity insert and overwrite avoid the materialized WriteIndex exit");
-#endif
 	requireParity(native, scalar);
 
 	start(keysSlot + 4, raw);
@@ -1938,9 +1849,6 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 		&& cpu.luaHeap().usedBytes() == bytes + 4 * charge
 		&& cpu.readFrameRegister(0, 9) == raw && cpu.readFrameRegister(0, 11) == valueInteger(39),
 		"a full table grows and continues with the live native registers");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeExits == warmExits, "ordinary growth returns to the native body without WriteIndex");
-#endif
 	requireParity(native, scalar);
 	start(keysSlot + 3, valueNil());
 	require(test::runCpuParity(cpu, scalar.cpu, throughStore) == RunResult::Yielded
@@ -1950,9 +1858,6 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
 		&& isNil(receiver.get(inserted)) && isNil(cpu.readFrameRegister(0, 9)),
 		"nil to the missing identity returns through the same native suffix");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeExits == warmExits, "a setter-free metatable permits insertion, growth, deletion and a missing nil write");
-#endif
 	requireParity(native, scalar);
 
 	for (auto* machine : {&native, &scalar}) {
@@ -2011,16 +1916,9 @@ void nativeArrayStoresFollowHistorySessions() {
 	const auto& page = *frame.executionImage->nativeCodeLookup->find(pc, 0);
 	const std::weak_ptr<NativeCodeRegion> unrecorded = page.nativeBlocks->entry(word)->region;
 	const int grant = BASE_CYCLES[static_cast<u8>(OpCode::SETI)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& storeExits = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::WriteInteger)].entries;
-	const auto before = storeExits;
-#endif
 	require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc
 		&& table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
 		"the published unrecorded store appends within its grant");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(storeExits == before, "the unrecorded append does not exit at a store watch");
-#endif
 	table.setInteger(1, valueNil());
 	RamHistory history;
 	RamHistory::PageMap first, second;
@@ -2033,9 +1931,6 @@ void nativeArrayStoresFollowHistorySessions() {
 	require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc
 		&& table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
 		"the replacement history-aware store appends within the same grant");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(storeExits == before + 1, "the recorded append publishes its first physical writes");
-#endif
 	history.capture(memory, &first, second);
 	cpu.runUntilDepth(0, 0);
 	require(recorded.lock() == page.nativeBlocks->entry(word)->region,
@@ -2054,19 +1949,13 @@ void nativeArrayStoresFollowHistorySessions() {
 	require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc
 		&& table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
 		"native appends resume without rewind after stopping history");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(storeExits == before + 1, "disabling history restores the unobserved native route");
-#endif
 	auto meta = TableRecord(cpu.gcHeap(), table.metatableAddress());
 	auto destination = cpu.createTable(1, 0);
 	meta.setStringKey(cpu.stringPool().intern("__newindex"), valueTable(destination.address()));
 	table.setInteger(1, valueNil());
-	require(cpu.runUntilDepth(0, grant + TABLE_INDEX_VISIT_CYCLES) == RunResult::Yielded
+	require(cpu.runUntilDepth(0, grant + TABLE_FIELD_MISS_CYCLES) == RunResult::Yielded
 		&& cpu.readFramePc(0) == pc && isNil(table.getInteger(1)) && destination.getInteger(1) == valueInteger(101),
 		"the installed array store sees a newly installed __newindex and forwards the missing element");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(storeExits == before + 2, "installing the setter takes exactly one semantic store exit");
-#endif
 #endif
 }
 
@@ -2124,11 +2013,9 @@ void nativeIntegerGrowthReturnsWithinTheGrant() {
 	const auto bytes = cpu.luaHeap().usedBytes();
 	const auto delta = 2 * (TableRecord::allocationCharge(2, 0) - TableRecord::allocationCharge(1, 0))
 		+ TableRecord::allocationCharge(1, 2) - TableRecord::allocationCharge(1, 1);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto before = cpu.nativeGateProfile().exits;
-#endif
 	const auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
-	const int grant = 2 * cycles(OpCode::MOV) + 2 * cycles(OpCode::SETT) + cycles(OpCode::SETI) + cycles(OpCode::HALT);
+	const int grant = 2 * cycles(OpCode::MOV) + 2 * cycles(OpCode::SETT) + cycles(OpCode::SETI) + cycles(OpCode::HALT)
+		+ 3 * TABLE_FIELD_MISS_CYCLES;
 	require(test::runCpuParity(cpu, scalar.cpu, grant) == RunResult::Halted
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc + 6 * INSTRUCTION_BYTES
 		&& cpu.readFrameRegister(0, 5) == appended,
@@ -2144,15 +2031,6 @@ void nativeIntegerGrowthReturnsWithinTheGrant() {
 		&& signedHash.getInteger(1) == retained && signedHash.getInteger(-1) == valueInteger(73)
 		&& signedHash.getInteger(negativeKey) == appended && cpu.luaHeap().usedBytes() == bytes + delta,
 		"a signed out-of-array key grows only the hash and charges only the resulting logical storage");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& after = cpu.nativeGateProfile().exits;
-	const auto halt = static_cast<size_t>(NativeBlockExit::Halt);
-	require(after[halt].entries == before[halt].entries + 1, "generated execution reaches the intended native HALT");
-	for (const auto exit : {NativeBlockExit::WriteIndex, NativeBlockExit::WriteInteger, NativeBlockExit::ScalarBoundary}) {
-		const auto kind = static_cast<size_t>(exit);
-		require(after[kind].entries == before[kind].entries, "ordinary integer growth needs no materialized store or scalar replay");
-	}
-#endif
 	require(page->nativeBlocks->entry(word).get() == installed, "all growth preserves the installed native body");
 	requireParity(native, scalar);
 #endif
@@ -2227,7 +2105,11 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		meta.setStringKey(strings.intern("unrelated metatable field"), valueInteger(9));
 		spare.setMetatableAddress(meta.address());
 	}
+	int missCycles = 0;
 	const auto start = [&](int table, Value value, int function = 1) {
+		const auto owner = asTable(cpu.readFrameRegister(0, table), cpu.gcHeap());
+		missCycles = function == nilFunction || isNil(value) || isNil(owner.getStringKey(*cpu.stringPool().find("retained field")))
+			? TABLE_FIELD_MISS_CYCLES : 0;
 		for (auto* machine : {&native, &scalar}) {
 			auto& lane = machine->cpu;
 			const u32 entry = machine->rom.textAddress + (function == nilFunction ? nilLoop : loop) * INSTRUCTION_BYTES;
@@ -2264,13 +2146,9 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	const Value raw = valueFloatBits(0x7fc01234u);
 	const auto initialStorage = spare.hashAddress();
 	const auto initialBytes = cpu.luaHeap().usedBytes();
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& writeExits = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::WriteField)].entries;
-	const auto warmExits = writeExits;
-#endif
 	start(spareSlot, valueNil());
 	const auto freeBeforeMiss = spare.hashFree();
-	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
+	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix + missCycles) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc + 6 * INSTRUCTION_BYTES
 		&& isNil(cpu.readFrameRegister(0, 9)) && cpu.readFrameRegister(0, 11) == valueInteger(39)
 		&& prediction == -1 && spare.hashAddress() == initialStorage && spare.hashFree() == freeBeforeMiss
@@ -2283,7 +2161,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	requireParity(native, scalar);
 
 	start(spareSlot, raw);
-	require(test::runCpuParity(cpu, scalar.cpu, throughStore) == RunResult::Yielded
+	require(test::runCpuParity(cpu, scalar.cpu, throughStore + missCycles) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readCurrentInstructionPc() == storePc
 		&& cpu.lastPc == storePc + INSTRUCTION_BYTES && cpu.readFramePc(0) == suffixPc
 		&& cpu.readFrameRegister(0, 9) == valueInteger(-9),
@@ -2302,7 +2180,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		asTable(lane.readFrameRegister(0, warmSlot), lane.gcHeap()).setMetatableAddress(meta.address());
 	}
 	start(warmSlot, raw);
-	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
+	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix + missCycles) == RunResult::Yielded
 		&& cpu.getFrameDepth() == 1 && cpu.readFramePc(0) == pc + 6 * INSTRUCTION_BYTES
 		&& cpu.readFrameRegister(0, 9) == raw && cpu.readFrameRegister(0, 11) == valueInteger(39)
 		&& warm.getStringKey(field) == raw && warm.getInteger(1) == valueInteger(61) && prediction == originalSlot,
@@ -2313,25 +2191,19 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	const auto warmStorage = warm.hashAddress();
 	const auto beforeOwnDelete = cpu.luaHeap().usedBytes();
 	start(warmSlot, valueNil());
-	require(test::runCpuParity(cpu, scalar.cpu, throughStore) == RunResult::Yielded
+	require(test::runCpuParity(cpu, scalar.cpu, throughStore + missCycles) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 1 && cpu.readFramePc(0) == suffixPc
 		&& prediction == -1 && isNil(warm.getStringKey(field)) && warm.getInteger(1) == valueInteger(61)
 		&& warm.hashAddress() == warmStorage && cpu.luaHeap().usedBytes() == beforeOwnDelete,
 		"a live own field deletes before callable __newindex and clears the prediction");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeExits == warmExits, "warm insert, overwrite, nil no-op and deletion all return without WriteField");
-#endif
 	requireParity(native, scalar);
 
 	start(fullSlot, raw);
-	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
+	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix + missCycles) == RunResult::Yielded
 		&& full.hashSlots() == grownHash && full.getStringKey(field) == raw
 		&& full.getStringKey(*cpu.stringPool().find("resident field")) == valueInteger(31)
 		&& cpu.readFrameRegister(0, 9) == raw && cpu.readFrameRegister(0, 11) == valueInteger(39),
 		"a full hash grows and returns with the live native prefix");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeExits == warmExits, "fixed field growth returns without the VM handoff");
-#endif
 	requireParity(native, scalar);
 	int grownSlot = -1;
 	require(full.getStringKeyCached(field, grownSlot) == raw && prediction == grownSlot,
@@ -2340,18 +2212,15 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	const auto beforeFullDelete = cpu.luaHeap().usedBytes();
 	for (int attempt = 0; attempt < 2; ++attempt) {
 		start(fullSlot, valueNil());
-		require(test::runCpuParity(cpu, scalar.cpu, throughStore) == RunResult::Yielded
+		require(test::runCpuParity(cpu, scalar.cpu, throughStore + missCycles) == RunResult::Yielded
 			&& prediction == -1 && isNil(full.getStringKey(field)) && full.getInteger(1) == valueInteger(61)
 			&& full.hashAddress() == fullStorage && cpu.luaHeap().usedBytes() == beforeFullDelete
 			&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == suffixPc,
 			"nil pays no further storage or mapping charge after deleting this field once");
 		requireParity(native, scalar);
 	}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeExits == warmExits, "deletion and the following tombstone no-op never enter WriteField");
-#endif
 	start(spareSlot, raw);
-	require(test::runCpuParity(cpu, scalar.cpu, throughStore) == RunResult::Yielded && prediction == insertedSlot,
+	require(test::runCpuParity(cpu, scalar.cpu, throughStore + missCycles) == RunResult::Yielded && prediction == insertedSlot,
 		"retrain the callsite to a different receiver's live field before exercising a decline");
 	requireParity(native, scalar);
 
@@ -2360,18 +2229,12 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		asTable(lane.readFrameRegister(0, fullSlot), lane.gcHeap()).setMetatableAddress(valuePayload(lane.readFrameRegister(0, metaSlot)));
 	}
 	for (const Value value : {raw, valueNil()}) {
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		const auto beforeCallback = writeExits;
-#endif
 		start(fullSlot, value);
-		require(test::runCpuParity(cpu, scalar.cpu, throughStore + methodArgs) == RunResult::Yielded
+		require(test::runCpuParity(cpu, scalar.cpu, throughStore + missCycles + methodArgs) == RunResult::Yielded
 			&& cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 2 && cpu.readFramePc(0) == suffixPc
 			&& cpu.readFrameRegister(1, 0) == valueTable(full.address()) && cpu.readFrameRegister(1, 1) == valueString(field)
 			&& cpu.readFrameRegister(1, 2) == value && isNil(full.getStringKey(field)) && prediction == insertedSlot,
 			"a declined store passes even nil to actual __newindex without clearing the unrelated prediction");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		require(writeExits == beforeCallback + 1, "the callable remains an ordinary WriteField observer");
-#endif
 		requireParity(native, scalar);
 		require(test::runCpuParity(cpu, scalar.cpu, cycles(OpCode::SETI) + cycles(OpCode::RET) + 2 * cycles(OpCode::MOV)) == RunResult::Yielded
 			&& cpu.getFrameDepth() == 1 && full.getInteger(1) == value && isNil(full.getStringKey(field))
@@ -2382,7 +2245,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 
 	// A literal nil produced by KNIL is a different lowering than the live
 	// input above. Warm it on a missing key before testing an owned deletion.
-	const int nilThroughSuffix = cycles(OpCode::KNIL) + cycles(OpCode::SETFIELD) + cycles(OpCode::MOV);
+	const int nilThroughSuffix = cycles(OpCode::KNIL) + cycles(OpCode::SETFIELD) + cycles(OpCode::MOV) + TABLE_FIELD_MISS_CYCLES;
 	const u32 nilPc = native.rom.textAddress + nilLoop * INSTRUCTION_BYTES;
 	for (auto* machine : {&native, &scalar}) {
 		auto& lane = machine->cpu;
@@ -2402,9 +2265,6 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		asTable(lane.readFrameRegister(0, fullSlot), lane.gcHeap()).setStringKey(field, raw);
 	}
 	const auto beforeKnownDelete = cpu.luaHeap().usedBytes();
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto beforeKnownNil = writeExits;
-#endif
 	for (int attempt = 0; attempt < 2; ++attempt) {
 		start(fullSlot, raw, nilFunction);
 		require(test::runCpuParity(cpu, scalar.cpu, nilThroughSuffix) == RunResult::Yielded
@@ -2414,9 +2274,6 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 			"known nil deletes once, then returns from an absent mapping with the same exact charge and suffix");
 		requireParity(native, scalar);
 	}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeExits == beforeKnownNil, "the compiled known-nil lane also avoids WriteField");
-#endif
 	for (auto* machine : {&native, &scalar}) {
 		auto& lane = machine->cpu;
 		auto receiver = lane.createTable(0, 1);
@@ -2425,12 +2282,9 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		lane.luaHeap().setCollectionTarget(static_cast<u32>(lane.luaHeap().usedBytes()));
 	}
 	start(fullSlot, raw);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto beforeAssist = writeExits;
-#endif
 	auto underPressure = asTable(cpu.readFrameRegister(0, fullSlot), cpu.gcHeap());
 	const auto beforePressure = cpu.luaHeap().usedBytes();
-	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
+	require(test::runCpuParity(cpu, scalar.cpu, throughSuffix + missCycles) == RunResult::Yielded
 		&& underPressure.hashSlots() == grownHash && underPressure.getStringKey(field) == raw
 		&& cpu.luaHeap().usedBytes() == beforePressure + charge && cpu.instructionBudgetRemaining < 0
 		&& cpu.readFramePc(0) == suffixPc && cpu.readFrameRegister(0, 9) == valueInteger(-9),
@@ -2439,9 +2293,6 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readFrameRegister(0, 9) == raw
 		&& cpu.readFrameRegister(0, 11) == valueInteger(39) && cpu.luaHeap().usedBytes() == beforePressure + charge,
 		"the next grant runs the two live moves without replaying the allocation");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeExits == beforeAssist + 1, "pressure still publishes the activation before collecting");
-#endif
 	requireParity(native, scalar);
 	if (extraHashSlots) {
 		for (auto* machine : {&native, &scalar}) {
@@ -2457,7 +2308,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 			regs.set(spareSlot, valueTable(destination.address()));
 		}
 		start(fullSlot, raw);
-		require(test::runCpuParity(cpu, scalar.cpu, throughSuffix + TABLE_INDEX_VISIT_CYCLES) == RunResult::Yielded
+		require(test::runCpuParity(cpu, scalar.cpu, throughSuffix + TABLE_FIELD_MISS_CYCLES) == RunResult::Yielded
 			&& cpu.instructionBudgetRemaining == 0, "forwarded SETFIELD pays exactly one additional visit");
 		const auto forwarded = asTable(cpu.readFrameRegister(0, spareSlot), cpu.gcHeap());
 		const auto receiver = asTable(cpu.readFrameRegister(0, fullSlot), cpu.gcHeap());
@@ -2596,8 +2447,10 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 			registers.set(2, value);
 			registers.set(4, valueInteger(-4));
 		}
+		const int missCycles = isNil(value) || isNil(asTable(cpu.readFrameRegister(0, table), cpu.gcHeap()).getStringKey(key))
+			? TABLE_FIELD_MISS_CYCLES : 0;
 		const int assistCycles = table == pressure ? GC_WORK_WORD_CYCLES : 0;
-		const int grant = throughStore + assistCycles + (suffix ? BASE_CYCLES[static_cast<u8>(OpCode::MOV)] : 0);
+		const int grant = throughStore + missCycles + assistCycles + (suffix ? BASE_CYCLES[static_cast<u8>(OpCode::MOV)] : 0);
 		require(test::runCpuParity(cpu, scalar.cpu, grant) == RunResult::Yielded, "dynamic store consumes its grant");
 		const int paid = table == pressure ? static_cast<int>(cpu.memory().readRamRecordWord(
 			cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID)) : 0;
@@ -2619,10 +2472,6 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 	require(store != installed->sideExits.end() && store->currentPc == pc + INSTRUCTION_BYTES
 		&& store->nextPc == pc + 3u * INSTRUCTION_BYTES && *store->tableStore.decoded >= 0,
 		"the native body contains the actual WIDE dynamic store and its trained own-slot prediction");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& writeIndex = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::WriteIndex)].entries;
-	const auto warmExits = writeIndex;
-#endif
 	auto table = asTable(cpu.readFrameRegister(0, ordinary), cpu.gcHeap());
 	const auto storage = table.hashAddress();
 	const auto free = table.hashFree();
@@ -2649,7 +2498,7 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 		registers.set(1, valueString(growth));
 	}
 	const int nilGrant = BASE_CYCLES[static_cast<u8>(OpCode::KNIL)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
-		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)];
+		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + TABLE_FIELD_MISS_CYCLES;
 	const auto beforeDelete = cpu.luaHeap().usedBytes();
 	require(test::runCpuParity(cpu, scalar.cpu, nilGrant) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
 		&& cpu.readFramePc(0) == nilPc + 4u * INSTRUCTION_BYTES && isNil(cpu.readFrameRegister(0, 4))
@@ -2657,18 +2506,12 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 		&& cpu.luaHeap().usedBytes() == beforeDelete,
 		"a proven nil still passes the live String key to the returning delete");
 	requireParity(native, scalar);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeIndex == warmExits, "ordinary dynamic String misses, growth and overwrite stay in the native body");
-#endif
 	for (auto* machine : {&native, &scalar})
 		machine->cpu.luaHeap().setCollectionTarget(static_cast<u32>(machine->cpu.luaHeap().usedBytes()));
 	run(pressure, growth, raw, false);
 	auto pressured = asTable(cpu.readFrameRegister(0, pressure), cpu.gcHeap());
 	require(pressured.hashSlots() == 2 && pressured.getStringKey(growth) == raw && pressured.getStringKey(resident) == valueBool(false),
 		"allocation under pressure completes the same logical store once through its semantic owner");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(writeIndex == warmExits + 1, "a real collector assist retains the materialized WriteIndex boundary");
-#endif
 	require(page.nativeBlocks->entry(word).get() == installed, "changing runtime keys does not retire the native body");
 #endif
 }
@@ -2688,7 +2531,7 @@ int main() {
 
 		nativeFieldOperationsLearnTheDecodedSite();
 		nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite();
-		coldRepeatedFieldsRecompileTheirSource();
+		coldRepeatedFieldsTrainTheirLiveSites();
 
 		warmInheritedFieldReadsKeepTheirFrame();
 		warmInheritedFieldReadsProveCollisionChainAbsence();

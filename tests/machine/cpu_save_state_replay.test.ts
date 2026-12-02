@@ -16,6 +16,33 @@ import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource } from '../helpers/cpu_test_harness';
 
+test('CPU snapshots require a completed execution grant', () => {
+	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeInstruction(code, 0, OpCode.K1, 0, 0, 0);
+	writeInstruction(code, 1, OpCode.RET, 0, 2, 0);
+	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({
+		text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 1 }],
+	}));
+	const saved = cpu.captureRuntimeState(), pc = cpu.readFramePc(0);
+	let observed = false;
+	cpu.setExecutionHook(() => {
+		assert.throws(() => cpu.captureRuntimeState());
+		assert.throws(() => cpu.restoreRuntimeState(saved));
+		observed = true;
+		return true;
+	}, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.ExecutionStopped);
+	assert.ok(observed);
+	assert.equal(cpu.readFramePc(0), pc);
+	cpu.captureRuntimeState();
+	cpu.restoreRuntimeState(saved);
+	cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	const values: Value[] = [];
+	cpu.readCompletionValues(values);
+	assert.deepEqual(values, [valueInteger(1)]);
+});
+
 for (const [op, name] of [[OpCode.K1, 'constant'], [OpCode.NEWT, 'table']] as const) test(`checkpoint and GC retain a ${name} in the preserved caller prefix after an open-result call`, () => {
 	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, op, 0, 0, 0);

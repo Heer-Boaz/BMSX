@@ -55,7 +55,7 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode, TABLE_INDEX_VISIT_CYCLES } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode, TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { linkRawTestSystemBlua32 } from '../helpers/blua32';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
 import { applyRuntimeMachineState, captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
@@ -116,6 +116,30 @@ function cancelAudioServices(runtime: Runtime): void {
 	runtime.machine.scheduler.cancelDeviceService(DEVICE_SERVICE_APU);
 	runtime.machine.scheduler.cancelDeviceService(DEVICE_SERVICE_APU_TRANSFER);
 }
+
+test('runtime checkpoints require a published CPU and scheduler state before changing any owner', () => {
+	const runtime = createTimingRuntime(), { scheduler, memory } = runtime.machine;
+	const saved = captureRuntimeSaveState(runtime);
+	memory.ram[128] = 37;
+	runtime.history.start({ checkpointCapacity: 2, inputCapacity: 8, checkpointIntervalCycles: 1000000 });
+	runtime.history.captureCheckpoint();
+	const count = runtime.history.checkpointCount, mode = runtime.history.mode;
+	scheduler.beginCpuSlice(32);
+	assert.throws(() => captureRuntimeSaveState(runtime), /published|active/i);
+	assert.throws(() => applyRuntimeSaveState(runtime, saved), /published|active/i);
+	assert.throws(() => runtime.history.beginSeek(runtime.history.latestCycles), /published|active/i);
+	assert.equal(memory.ram[128], 37);
+	assert.equal(runtime.history.checkpointCount, count);
+	assert.equal(runtime.history.mode, mode);
+	assert.equal(scheduler.isCpuSliceActive(), true);
+	scheduler.endCpuSlice();
+	runtime.frameLoop.beginFrameState(23, 0);
+	const midFrame = captureRuntimeSaveState(runtime);
+	runtime.frameLoop.setRemainingCycleBudget(1);
+	applyRuntimeSaveState(runtime, midFrame);
+	assert.equal(runtime.frameLoop.frameActive, true);
+	assert.equal(runtime.frameLoop.remainingCycleBudget(), 23, 'settled mid-frame checkpoints remain valid');
+});
 
 test('replacing and canceling fixed device deadlines preserves their equal-cycle delivery order', () => {
 	const { scheduler } = createTimingRuntime().machine;
@@ -597,7 +621,7 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 		assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
 		assert.ok(cpu.allocationParked());
 		const scan = (512 - 64) / 4;
-		const charge = BASE_CYCLES[OpCode.SETT] + TABLE_INDEX_VISIT_CYCLES + 2 * scan + 3 * (memory.readRamRecordWord(paidAt) - beforeAssist);
+		const charge = BASE_CYCLES[OpCode.SETT] + TABLE_FIELD_MISS_CYCLES + 2 * scan + 3 * (memory.readRamRecordWord(paidAt) - beforeAssist);
 		let accepted = 1;
 		const unchanged = () => {
 			assert.equal(scheduler.nowCycles, edge - 1);

@@ -14,6 +14,30 @@ export function compiledArithmeticSupports(op: number): boolean {
 export function emitArithmetic(page: DecodedInstructionPage, word: number, r: JavaScriptRegisterCache, fault: string): string {
 	const op = page.ops[word], a = page.a[word], b = page.b[word], c = page.c[word];
 	const unary = op === OpCode.UNM || op === OpCode.BNOT;
+	const leftTag = r.knownTag(b), rightTag = unary ? leftTag : r.knownTag(c);
+	if (leftTag === ValueTag.Integer && rightTag === ValueTag.Integer) {
+		const left = r.wordOperand(b), right = r.wordOperand(c);
+		let expression: string | undefined;
+		switch (op) {
+			case OpCode.ADD: expression = `${left}+${right}`; break;
+			case OpCode.SUB: expression = `${left}-${right}`; break;
+			case OpCode.MUL: expression = `Math.imul(${left},${right})`; break;
+			case OpCode.UNM: expression = `-${left}`; break;
+			case OpCode.BAND: expression = `${left}&${right}`; break;
+			case OpCode.BOR: expression = `${left}|${right}`; break;
+			case OpCode.BXOR: expression = `${left}^${right}`; break;
+			case OpCode.BNOT: expression = `~${left}`; break;
+			case OpCode.SHL: expression = `shl(${left}|0,${right}|0)`; break;
+			case OpCode.SHR: expression = `shr(${left}|0,${right}|0)`; break;
+		}
+		if (expression !== undefined) return r.writeInteger(a, expression);
+	}
+	if (leftTag === ValueTag.Float && rightTag === ValueTag.Float) {
+		const left = r.wordOperand(b), right = r.wordOperand(c);
+		if (op === OpCode.UNM) return r.writeFloatBits(a, `(${left}^0x80000000)>>>0`);
+		if (op === OpCode.ADD || op === OpCode.SUB || op === OpCode.MUL)
+			return r.writeFloatBits(a, `fr(bf(${left})${op === OpCode.ADD ? '+' : op === OpCode.SUB ? '-' : '*'}bf(${right}))`);
+	}
 	const tags = `const lt=${r.tagOperand(b)}${unary ? '' : `,rt=${r.tagOperand(c)}`};`;
 	const guard = `if((lt!==${ValueTag.Integer}&&lt!==${ValueTag.Float})${unary ? '' : `||(rt!==${ValueTag.Integer}&&rt!==${ValueTag.Float})`}) ${fault}`;
 	const operands = `const lw=${r.wordOperand(b)}${unary ? '' : `,rw=${r.wordOperand(c)}`};`;

@@ -148,7 +148,7 @@ void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 	parity(generated, scalar, 1);
 	const auto result = generated.cpu.readFrameRegister(0, 0);
 	require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "string"
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - TABLE_INDEX_VISIT_CYCLES - 2,
+		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - TABLE_FIELD_MISS_CYCLES - 2,
 		"a String forwarding target enters its installed Table but passes the String itself to its function");
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
@@ -160,7 +160,7 @@ void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 	parity(generated, scalar, 1);
 	require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
 		&& generated.cpu.readEpcWord() == generated.rom.textAddress
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - (TABLE_INDEX_CHAIN_LIMIT - 1) * TABLE_INDEX_VISIT_CYCLES,
+		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - (TABLE_INDEX_CHAIN_LIMIT - 1) * TABLE_FIELD_MISS_CYCLES,
 		"Table-to-String forwarding cannot reset the 32-visit chain bound");
 }
 
@@ -190,7 +190,7 @@ void tableValuedNewIndexAndOwnOverwrite() {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
 		parity(generated, scalar, 1);
-		require(isNil(read(0)) && read(3) == valueInteger(37) && generated.cpu.instructionBudgetRemaining == 1 - cycles(op) - TABLE_INDEX_VISIT_CYCLES
+		require(isNil(read(0)) && read(3) == valueInteger(37) && generated.cpu.instructionBudgetRemaining == 1 - cycles(op) - TABLE_FIELD_MISS_CYCLES
 			&& generated.cpu.readFrameRegister(0, 8) == valueInteger(57), "after deleting the own entry, the same site writes the live holder and charges its visit");
 	}
 }
@@ -229,7 +229,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 			auto registers = cpu.activeThread()->currentFrame->registers;
 			registers.set(2, value); registers.set(8, valueInteger(57));
 		}
-		parity(generated, scalar, cycles(OpCode::SETFIELD) + inheritedVisits * TABLE_INDEX_VISIT_CYCLES);
+		parity(generated, scalar, cycles(OpCode::SETFIELD) + inheritedVisits * TABLE_FIELD_MISS_CYCLES);
 		const auto& cpu = generated.cpu;
 		require(cpu.instructionBudgetRemaining == 0 && cpu.readCurrentInstructionPc() == generated.rom.textAddress
 			&& cpu.lastPc == generated.rom.textAddress + INSTRUCTION_BYTES

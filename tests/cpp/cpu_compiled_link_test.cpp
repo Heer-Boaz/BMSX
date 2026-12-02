@@ -418,6 +418,59 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 }
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+void compilerChunkBoundariesKeepOnlyArchitecturalEntries() {
+	test::Blua32TestImage image;
+	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
+	for (u32 word = 0; word < 130; ++word)
+		writeInstruction(image.text, word, static_cast<u8>(OpCode::ADD), 0, 0, 1);
+	writeInstruction(image.text, 130, static_cast<u8>(OpCode::JMP), 0, 61, 61, 255);
+	writeInstruction(image.text, 160, static_cast<u8>(OpCode::JMP), 0, 62, 31, 255);
+	image.functions = {{.firstWord = 0, .wordCount = 161, .maxStack = 12}};
+	CpuMachine native(image, false), scalar(image, true);
+	native.cpu.setNativeCompilationProfiling(true);
+	for (auto* machine : {&native, &scalar}) {
+		machine->memory.writeBytes(DYNAMIC_RAM_BASE, image.text.data(), image.text.size());
+		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
+		frame.registers.set(0, valueInteger(0)); frame.registers.set(1, valueInteger(1));
+		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+			machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
+	}
+	test::runCpuParity(native.cpu, scalar.cpu, 32768);
+	requireParity(native, scalar);
+	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
+	test::waitForNativeEntry(native.cpu, page, 0);
+	require(page.nativeBlocks->occupied[64] && page.nativeBlocks->occupied[128]
+		&& !page.nativeBlocks->entry(64) && !page.nativeBlocks->entry(128)
+		&& !page.nativeCode->cell(64) && !page.nativeCode->cell(128),
+		"bounded compiler chunks retain source ownership without public dispatch cells");
+	const auto originalRegion = page.nativeBlocks->entry(0)->region;
+	require(page.nativeBlocks->residentEntry(64)->region == originalRegion
+		&& page.nativeBlocks->residentEntry(128)->region == originalRegion,
+		"one source region owns every private continuation");
+	for (auto* machine : {&native, &scalar})
+		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+			machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + 160u * INSTRUCTION_BYTES);
+	test::runCpuParity(native.cpu, scalar.cpu, 4096);
+	requireParity(native, scalar);
+	test::waitForNativeEntry(native.cpu, page, 64);
+	require(page.nativeBlocks->entry(64)->region != originalRegion
+		&& std::ranges::none_of(page.nativeBlocks->blocks(), [&](const auto& block) {
+			return block->region == originalRegion;
+		}), "a newly demanded architectural entry replaces the conflicting private owner");
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+	test::waitForFixtureWorkerRequests(native.cpu);
+#endif
+	std::array<u8, INSTRUCTION_BYTES> replacement{};
+	writeInstruction(replacement, 0, static_cast<u8>(OpCode::SUB), 0, 0, 1);
+	for (auto* machine : {&native, &scalar})
+		machine->memory.writeBytes(DYNAMIC_RAM_BASE + 128u * INSTRUCTION_BYTES,
+			replacement.data(), replacement.size());
+	require(!page.nativeBlocks || !page.nativeBlocks->entry(64),
+		"changing a private source chunk retires its complete public region");
+	test::runCpuParity(native.cpu, scalar.cpu, 32768);
+	requireParity(native, scalar);
+}
+
 void compilationProfilingIsOptInAndSurvivesReset() {
 	test::Blua32TestImage image; image.text.resize(2 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 0, 1, 0);
@@ -755,6 +808,7 @@ int main() {
 		grantsAndTargetRetirement(false); grantsAndTargetRetirement(true); entriesIntoWideBodiesRetainIndependentOwners(); crossPageLinksRetireTheirTargetsAndKeepBoundedStack();
 		shortGrantsDoNotPromoteSequentialPositions(false); shortGrantsDoNotPromoteSequentialPositions(true);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		compilerChunkBoundariesKeepOnlyArchitecturalEntries();
 		compilationProfilingIsOptInAndSurvivesReset();
 		adjacentLocalAndPublicEntryFrontiers();
 		mergedLocationsDoNotMergeValues();

@@ -16,7 +16,7 @@ function fixture(t: TestContext) {
 	const physical = () => {
 		const runtime = createFrameRuntime();
 		const state = createRuntimeInspectionFixture(runtime, createScenarioTestSourceState([]));
-		const transport = new RuntimeTransport(runtime, state.execution, state.rewind, state.frameNavigation, () => state.tasks.ready);
+		const transport = new RuntimeTransport(runtime, state.execution, state.rewind, state.frameNavigation, () => state.tasks.ready, () => false);
 		return { ...state, transport };
 	};
 	const primary = physical(), secondary = physical(), focus = new InputFocusService();

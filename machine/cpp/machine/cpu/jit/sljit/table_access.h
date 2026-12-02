@@ -4,57 +4,28 @@
 
 namespace bmsx {
 
-// Shared scratch layout for string-table callers and the in-frame leaf.
-// These are host temporaries, not table records or callsite feedback.
+// Host temporaries for private table storage; never decoded feedback.
 struct NativeTableScratch {
 private:
 	struct Layout {
 		u32 receiver;
 		union { u32 keyWord, arrayLength; };
 		u32 wordOffset, tagOffset;
-		u32 keyTag;
-		sljit_sw returnAddress;
-		sljit_sw header;
-		u32 remaining;
 	};
-	static constexpr auto begin = (NativeBlockAbi::helperResultOffset + alignof(Layout) - 1)
-		& ~(alignof(Layout) - 1);
+	static constexpr auto begin = NativeBlockAbi::helperResultOffset;
 	static_assert(begin + sizeof(Layout) <= NativeBlockAbi::stackBytes);
 public:
-	static constexpr auto header = begin + offsetof(Layout, header);
-	static constexpr auto remaining = begin + offsetof(Layout, remaining);
 	static constexpr auto receiver = begin + offsetof(Layout, receiver);
 	static constexpr auto keyWord = begin + offsetof(Layout, keyWord);
 	static constexpr auto arrayLength = begin + offsetof(Layout, arrayLength);
 	static constexpr auto wordOffset = begin + offsetof(Layout, wordOffset);
 	static constexpr auto tagOffset = begin + offsetof(Layout, tagOffset);
-	static constexpr auto fieldKey = receiver;
-	static constexpr auto visitCost = wordOffset;
-	static constexpr auto linkCycles = tagOffset;
-	static constexpr auto keyTag = begin + offsetof(Layout, keyTag);
-	static constexpr auto returnAddress = begin + offsetof(Layout, returnAddress);
 };
 
 // Inputs: R0 points to the aligned table header; R1 is a logical array slot. Returns the physical RAM offset.
 void emitArraySlotOffset(sljit_compiler*, sljit_s32 destination, bool word);
-// R0 = header, R1 = slot, R3 = hash count. Masks the node once and returns
-// the key word offset in R1 and the key tag offset in R3, clobbering R2.
-void emitHashKeyOffsets(sljit_compiler*);
-// Advance the key offsets in R1 (word) and R3 (tag) to the same node's value.
-void emitHashValueOffsets(sljit_compiler*);
 
-// R0 = aligned receiver header, SP[keyWord] = StringId. Returns R0 = visit
-// charge (-1 for semantic exit), R1 = own slot or -1, R2/R3 = value lanes.
-sljit_label* emitStringReadProbe(sljit_compiler*);
-
-// Repair an own-slot hint without entering an inherited path. Preserves the
-// receiver header in R0; returns the nonnil slot or -1 in R1, value in R2/R3.
-sljit_label* emitOwnStringSlotProbe(sljit_compiler*);
-
-// R0 = receiver header, R2 = Integer or Table tag, R3 = key payload.
-// Preserves R0 and returns the raw value in R2/R3, or nil on absence.
-sljit_label* emitIndexReadProbe(sljit_compiler*);
-
+inline constexpr auto NATIVE_TABLE_LENGTH_RETURN = NativeBlockAbi::helperResultOffset;
 // R0 = table address. Returns its verified array boundary or -1 for semantic lookup.
 sljit_label* emitTableLengthProbe(sljit_compiler*);
 

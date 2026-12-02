@@ -552,3 +552,19 @@ test('mapped source proof survives capture without becoming a separate compiler 
 	assert.equal(frame.line, 2);
 	assert.equal(captured.sources.get(frame), proof, 'mapped locations retain the exact source record selected by the builder');
 });
+
+
+test('a live supervisor fault remains inspectable with device debt but a stale diagnostic does not publish a later frame', () => {
+	const f = fixture("raise_fault('current fault')", 0, undefined, true);
+	recordSupervisorFault(f.fault, f.sources, f.runtime, f.guest);
+	f.runtime.frameLoop.beginFrameState(23, 0);
+	f.runtime.machine.scheduler.acceptedCpuCycles = 7;
+	assert.equal(f.inspection.canInspect, true, 'read-only fault inspection must not await device settlement');
+	const inspection = f.inspection.open();
+	assert.ok(inspection.readStack(0, 100).frames.length > 0);
+	inspection.dispose();
+	f.runtime.machine.cpu.reset();
+	assert.notEqual(f.fault.faultSnapshot, null);
+	assert.equal(f.inspection.canInspect, false);
+	assert.throws(() => f.inspection.open(), /paused, idle/);
+});

@@ -475,7 +475,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
 		"the physically refused WIDE SETT parks before the scheduled edge");
 	const int scan = (512 - 64) / 4;
-	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + TABLE_INDEX_VISIT_CYCLES + 2 * scan
+	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + TABLE_FIELD_MISS_CYCLES + 2 * scan
 		+ 3 * static_cast<int>(machine.memory.readRamRecordWord(paidAt) - beforeAssist);
 	i64 accepted = 1;
 	const auto unchanged = [&] {

@@ -73,7 +73,7 @@ export const OPCODE_COUNT = 64;
 
 // Select the next Table-valued __index target and test its own mapping.
 // This semantic traversal stage does not fetch another instruction.
-export const TABLE_INDEX_VISIT_CYCLES = 8;
+export const TABLE_FIELD_MISS_CYCLES = 8;
 // One logical own-integer presence test; no instruction-supply allowance.
 
 export const encodeFixedValueCount = (count: number): number => count + 1;

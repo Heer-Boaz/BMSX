@@ -13,6 +13,8 @@ NativeTableAccess* fixedFieldRead(NativeOperation& operation) {
 }
 
 bool invalidatesFieldAddresses(const NativeOperation& operation) {
+	if (const auto* table = std::get_if<NativeTableAccess>(&operation); table && table->mode == NativeTableMode::Write)
+		return true;
 	if (const auto* global = std::get_if<NativeGlobalAccess>(&operation))
 		return global->access == NativeAccess::Write;
 	return nativeOperationFlow(operation) != NativeOperationFlow::Linear;
@@ -56,7 +58,7 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions, std::span<c
 			continue;
 		}
 		if (learn) {
-			// A cold pair keeps ordinary checkpointed reads. Request
+			// A cold pair keeps independent semantic miss exits. Request
 			// reprojection only when the owning slots establish reuse.
 			auto& peer = std::get<NativeTableAccess>(instructions[*learn].operation);
 			if (!hasSlot) field->reusePeerWord = pageWord(*learn);
@@ -65,7 +67,6 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions, std::span<c
 		candidates[count++] = static_cast<u8>(index);
 	}
 
-	int inlineThrough = -1;
 	std::array<int, NATIVE_OWN_FIELD_TEMPORARIES> liveEnds;
 	liveEnds.fill(-1);
 	for (size_t index = 0; index < instructions.size(); ++index) {
@@ -77,13 +78,10 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions, std::span<c
 			if (available != liveEnds.end()) {
 				use.lastUse = static_cast<u8>(firstRow + lastUses[index]);
 				*available = lastUses[index];
-				inlineThrough = std::max(inlineThrough, *available);
 			}
 		}
 		if (const size_t definition = use.definition - firstRow; definition != index && !uses[definition].lastUse)
 			use.definition = static_cast<u8>(firstRow + index);
-		if (field->resultTag || static_cast<int>(index) <= inlineThrough)
-			field->readPlan = NativeTableReadPlan::OwnSlot;
 	}
 }
 
