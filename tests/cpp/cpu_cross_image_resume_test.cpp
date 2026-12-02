@@ -345,7 +345,7 @@ void irqInSystemCallee(const Images& images, u32 slot) {
 }
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-void oneStableGate(const Images& images, u32 slot, bool returning, bool cold, bool exhausted, int targetDepth = 0) {
+void nativeCallAndStableReturn(const Images& images, u32 slot, bool returning, bool cold, bool exhausted, int targetDepth = 0) {
 	Machine m(images, slot, false);
 	auto* systemImage = m.cpu.rootThread()->firstFrame->executionImage;
 	m.stopBeforeWarmCall();
@@ -364,12 +364,22 @@ void oneStableGate(const Images& images, u32 slot, bool returning, bool cold, bo
 		targetPage->retireNativeBlocks();
 	}
 	const int grant = exhausted ? BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1 : 100;
+	if (!returning && !cold) {
+		// The system callee writes IO_CART_SELECT. That real host bus boundary
+		// leaves the gate before the CPU owner performs the transfer and
+		// re-admits the continuation with the live cartridge binding.
+		require(m.cpu.runUntilDepth(targetDepth, grant) == RunResult::Halted,
+			"a warm native cross-image CALL resumes through its real CPU bus boundary and reaches the cartridge HALT");
+		m.completedMarkers();
+		return;
+	}
 	const auto& gate = nativeBlockGate();
 	NativeCpuRunState run(m.cpu, targetDepth);
 	run.enterFrame(*frame, grant);
 	// No CPU run loop surrounds this call. Only a same-stable-gate resume can
 	// execute the genuine guest marker instructions before the gate returns.
-	reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, body, &frame->registers);
+	const auto* busExit = reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, body, &frame->registers);
+	require(!busExit, "isolated cold transfers and RET continuations contain no general bus operation requiring the CPU owner");
 	if (run.error) std::rethrow_exception(run.error);
 	if (cold || exhausted || targetDepth == 1) {
 		require(m.global("cartMarker") == valueNil() && m.cpu.getFrameDepth() == (returning ? 1 : 2),
@@ -404,12 +414,12 @@ int main() {
 			shortGrantsAndRestore(images, slot, false); shortGrantsAndRestore(images, slot, true);
 			irqInSystemCallee(images, slot);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			oneStableGate(images, slot, false, false, false);
-			oneStableGate(images, slot, true, false, false);
-			oneStableGate(images, slot, false, true, false);
-			oneStableGate(images, slot, true, true, false);
-			oneStableGate(images, slot, true, false, true);
-			oneStableGate(images, slot, true, false, false, 1);
+			nativeCallAndStableReturn(images, slot, false, false, false);
+			nativeCallAndStableReturn(images, slot, true, false, false);
+			nativeCallAndStableReturn(images, slot, false, true, false);
+			nativeCallAndStableReturn(images, slot, true, true, false);
+			nativeCallAndStableReturn(images, slot, true, false, true);
+			nativeCallAndStableReturn(images, slot, true, false, false, 1);
 #endif
 		}
 		std::cout << "Cross-image native resume tests passed\n";

@@ -420,8 +420,13 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				cpu.executeMemoryStore(*frame, access.slot, access.format, address);
 			else
 				cpu.executeWordStores(*frame, address, access.slot, access.wordCount);
-			transition = NativeBlockTransition::Redispatch;
-			break;
+			// The gate already returned to the host before general bus work.
+			// Ordinary CPU dispatch now owns the next grant and binding; do
+			// not resolve a native target here only to look it up again there.
+#if defined(BMSX_NATIVE_GATE_PROFILE)
+			++gateProfile.returns;
+#endif
+			return nullptr;
 		}
 		case NativeBlockExit::AllocateTable: {
 			const auto& allocation = exit->operands.allocation;

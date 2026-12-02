@@ -30,7 +30,7 @@ test::Blua32TestRom image(int results, int args, bool wide = false) {
 	if (wide) writeInstruction(source.text, word++, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(source.text, word++, static_cast<u8>(OpCode::CALL), 0, args, results);
 	writeInstruction(source.text, word, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(source.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::STORE_MEM), 7, 11, static_cast<u8>(MemoryAccessKind::Word));
+	writeInstruction(source.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::STORE_MEM), 7, 11, static_cast<u8>(MemoryAccessKind::F32LE));
 	writeInstruction(source.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	writeInstruction(source.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	source.functions = {{.firstWord=0, .wordCount=word+1, .maxStack=16},
@@ -131,7 +131,8 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 	run.enterFrame(*frame, grant);
 	// The typed gate models an already admitted segment, not outer-loop IRQ admission.
 	if (interrupt) machine.cpu.requestNonMaskableInterrupt();
-	reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, (*page->nativeCode->cell(word)), &frame->registers);
+	const auto* busExit = reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, (*page->nativeCode->cell(word)), &frame->registers);
+	require(!busExit, "the isolated builtin continuation contains only an inline RAM Float store, so no host bus owner is needed");
 	if (run.error) std::rethrow_exception(run.error);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	require(run.state.diagnosticOpcodes.call == 1, "the admitted native CALL is counted once");
@@ -152,7 +153,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 		return;
 	}
 	if (!cold && !interrupt && grant == 64 && id != BuiltinFunctionId::Type) {
-		require(machine.marker() == 99, "one real native gate follows the builtin raw continuation, not C++ CALL redispatch");
+		require(machine.marker() == valuePayload(valueFloat(99.75f)), "one real native gate follows the builtin raw continuation and stores its preserved Float bits");
 		require(machine.cpu.instructionBudgetRemaining == 64 - 2 - 32 - BUILTIN_FUNCTION_COSTS[static_cast<size_t>(id)].base - receiving - 3 - 2,
 			"prefix, CALL, primitive, receiving slots and marker are each charged once");
 	} else if (id == BuiltinFunctionId::Type) {

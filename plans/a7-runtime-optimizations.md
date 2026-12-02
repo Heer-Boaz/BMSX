@@ -65,7 +65,8 @@ measurements, remaining limitations and actual publication.
 ## Progress
 
 - Baseline and remote heads verified; implementation branch created.
-- The three independent compiler/runtime owners and cartlib owner are active.
+- The three independent compiler/runtime owners and cartlib owner completed
+  their implementation, owning validation and cross-owner review.
 - First implementation checkpoint: input action-effect programs now share a
   generated evaluator across instances. Its generated body loops over a
   structurally retained contiguous program run; owner bindings, operand values,
@@ -88,8 +89,8 @@ measurements, remaining limitations and actual publication.
   Escaped identities, overlapping live allocation generations, weakly observable
   reference lifetimes, call-window crossings and dynamic result tails retain
   real objects when their proof is insufficient.
-- Owning scalar tests: 8/8 new cases and the compiler suite (59 passed, two
-  optional native checks skipped in that invocation); toolchain typecheck passed.
+- Owning scalar tests: 8/8 new cases and the final compiler suite with its native
+  runner (62 passed, none skipped); toolchain typecheck passed.
   At 128 iterations, the five measured O0→O3 reservation counts were 320→0,
   2→0, 257→0, 256→0 and 256→0. All five O3 kernels allocate zero bytes and keep
   stable stack capacity on interpreter and JS. A weak-reference lifetime case
@@ -106,13 +107,33 @@ measurements, remaining limitations and actual publication.
   Existing nested CALL/MMIO block, capture/restore, return and fault fixtures
   verify the published living chain. Dead frame-control bytes are excluded
   from raw-memory comparisons; all live controls remain compared.
-- Root integration so far: full TypeScript machine suite 1,775 passed, with
-  29 optional native checks awaiting the updated runner; stack/runtime
+- Root integration: full TypeScript machine suite 1,775 passed, with
+  29 optional native checks subsequently covered by the 91/91 runner-enabled
+  selection; stack/runtime
   inspection 29/29 passed; machine/toolchain/ROM-packer/IDE typechecks passed.
   Independent review also added helper-identity template invalidation and an
   external __len weak-reference observation regression; their owning gates pass.
-- ARM integration, complete host CTest and worker-enabled verification are in
-  progress. This checkpoint is not the final six-optimization delivery.
+- Final complete host CTest: 121/121 passed. Cortex-A7 QEMU integration:
+  23/23 passed, including the actual host-callback FP boundary, cross-image
+  transfer, diagnostics and native perf-map consumers. Worker-enabled owning
+  checks: 3/3 passed. State/history/GC selection: 121/121 passed. Runtime replay,
+  TS/C++ host rewind and libretro pause/rewind conformance all passed against a
+  freshly built O3 BIOS. The final ARM probes also passed and were disassembled.
+- The Float probe shrank from 238 to 172 bytes. Repeated proved field writes
+  need 78 fewer bytes of history tracking than independent definitions. Root
+  and preheader loop probes retain Integer and Float values over their steady
+  backedges without guest payload/tag spills or repeated tag checks. These are
+  emitted-work measurements, not physical hardware timing claims.
+- All six selected owners are implemented and validated. This closing
+  checkpoint is ready for feature-branch publication and whole-tree
+  verification. Evidence is split into the compiler, native, loops and
+  integration reports beside this plan.
+- Scope remains explicit: program batching currently applies to the actual
+  input action-effect evaluator, not arbitrary BT/FSM programs. Scalar
+  replacement covers proved private objects through CFG joins and loops;
+  escaping/observably weak objects and unsupported call-window crossings
+  retain ordinary allocation. Living stack inspection remains available at
+  publication points in the same runtime used for release execution.
 - User-requested follow-up: examine ownership of tick registration and batching
   outside World/Space only after these six optimizations are completed,
   committed and pushed. That architectural follow-up has not started.

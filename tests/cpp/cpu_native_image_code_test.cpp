@@ -188,13 +188,17 @@ void preparedCodeRecordsNumericFieldFeedback() {
 			"negative motion branches to the wrap continuation even when no grant remains for a jump");
 
 		frame.registers.set(1, valueInteger(1));
+		frame.registers.set(2, valueInteger(73));
 		frame.registers.set(3, valueInteger(99));
+		frame.registers.set(4, valueBool(false));
 		grant.remainingCycles = prefixCycles + compareGrant;
 		exit = entry->run(frame.registers, grant);
-		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == pc + INSTRUCTION_BYTES
-			&& grant.remainingCycles == compareGrant - readCycles && frame.registers.get(2) == valueFloat(0.25f)
-			&& frame.registers.get(3) == valueInteger(99),
-			"a change in the step's tag publishes the read but leaves the arithmetic at its original guest PC");
+		// The loop's invariant step is admitted at its public header. A
+		// changed tag declines before K1 or the field read can mutate state.
+		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == root
+			&& grant.remainingCycles == prefixCycles + compareGrant && frame.registers.get(2) == valueInteger(73)
+			&& frame.registers.get(3) == valueInteger(99) && frame.registers.get(4) == valueBool(false),
+			"a changed loop invariant declines admission without retiring or publishing any body instruction");
 	}
 }
 

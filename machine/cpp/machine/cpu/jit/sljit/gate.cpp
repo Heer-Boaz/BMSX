@@ -118,14 +118,14 @@ NativeBlockGate::NativeBlockGate() {
 	sljit_set_label(sljit_emit_jump(compiler, SLJIT_JUMP), returned);
 	auto* dispatched = sljit_emit_label(compiler);
 	sljit_emit_op1(compiler, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, exit));
+	auto* call = sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(NativeBlockExit::Call));
+	auto* ret = sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(NativeBlockExit::Return));
 	// General bus access can invoke host/device observers. Return the already
 	// charged descriptor to C++ with the host FP environment restored; that
 	// owner executes it once before ordinary CPU redispatch. Inline RAM and
 	// end-silent DeviceLocal writes never pass through this boundary.
 	for (const auto busExit : {NativeBlockExit::ReadMemory, NativeBlockExit::WriteMemory, NativeBlockExit::WriteWords})
 		sljit_set_label(sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(busExit)), returned);
-	auto* call = sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(NativeBlockExit::Call));
-	auto* ret = sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(NativeBlockExit::Return));
 	auto* cold = sljit_emit_label(compiler);
 	NativeBlockAbi::loadState(compiler, state);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_R0, 0);

@@ -96,11 +96,11 @@ The common return restores the host in two instructions, **6 bytes**:
 02: vmsr fpscr, r2
 ```
 
-The complete entry/return diagnostic ranges measured before the final cold-bus
-boundary are 66/16 bytes, including their ordinary ABI setup/teardown. ARM32
-needs one four-byte FP save slot. Removing the now-unused retired-frame PC slot
-places that save directly after the budget at offset 156; the final frame and
-gate allocation sizes are verified by the final integration probe. ARM64 stores
+The final entry/return diagnostic ranges are **66/16 bytes**, including their
+ordinary ABI setup/teardown. ARM32 needs one four-byte FP save slot. Removing the
+now-unused retired-frame PC slot places that save directly after the budget at
+offset **156**. The final A7 disassembly reserves and releases **160 bytes** of
+local stack, plus its existing 32-byte GPR and 32-byte VFP save areas. ARM64 stores
 two four-byte FP registers. No guest heap or per-operation allocation is added.
 The fixed entry/return work is also paid by an integer-only native invocation;
 it is shared across all linked regions within that invocation.
@@ -126,12 +126,17 @@ loads/stores and NaN widening/narrowing behavior. The ARM64 emission is present
 under the same ownership contract, but no ARM64 execution result is claimed by
 this A7 evidence section.
 
-The final integration run also includes a real CPU-level general-bus callback
+The final Cortex-A7 integration run passes the real CPU-level general-bus callback
 regression for loads, scalar stores and counted stores. It checks all four host
 rounding modes, FZ/status preservation, readiness callbacks, the published PC
 and charged grant, exactly one access, and a read callback that changes the host
 FP environment before throwing. The existing pending-write, partial-fault and
 source-retirement cases continue to own the bus semantics.
+
+The final gate keeps the existing CALL/RET dispatch checks ahead of the cold
+bus classification, so those transfers acquire no new bus-kind comparisons.
+After a general bus operation the semantic dispatcher returns directly to the
+CPU loop; it does not resolve a native target that would then be looked up again.
 
 ## History write sequences
 

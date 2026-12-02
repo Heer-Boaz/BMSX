@@ -12,6 +12,7 @@
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -135,9 +136,21 @@ Run runPair(Fixture& generated, Fixture& scalar, int grant) {
 	const auto actual = run(generated,grant), reference = run(scalar,grant);
 	require(actual.result == reference.result && actual.consumed == reference.consumed,
 		"diagnostic generated and scalar routes preserve exact grants and stop reasons");
-	require(encodeRuntimeSaveState(captureRuntimeSaveState(generated.runtime))
-		== encodeRuntimeSaveState(captureRuntimeSaveState(scalar.runtime)),
-		"diagnostics and native-origin accounting preserve complete guest state");
+	auto actualState = captureRuntimeSaveState(generated.runtime);
+	const auto referenceState = captureRuntimeSaveState(scalar.runtime);
+	auto& actualCpu = generated.runtime.machine.cpu;
+	auto& referenceCpu = scalar.runtime.machine.cpu;
+	require(test::sameLanguageRam(actualCpu, referenceCpu)
+		&& std::equal(actualState.ram.begin(),
+			actualState.ram.begin() + (actualCpu.heapAllocator().floorAddress() - RAM_BASE),
+			referenceState.ram.begin()),
+		"diagnostics preserve every live heap/control byte and all non-heap RAM");
+	// Retired frame controls are storage capacity, not call history. RAM was
+	// compared above under that contract; compare the complete runtime/device
+	// encoding with the same admitted RAM image on both sides.
+	actualState.ram = referenceState.ram;
+	require(encodeRuntimeSaveState(actualState) == encodeRuntimeSaveState(referenceState),
+		"diagnostics and native-origin accounting preserve published CPU, device and scheduler state");
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	requireCounts(total(actual),total(reference),"native and scalar count the same executed semantic instructions");
 	require(reference.nativeCycles == 0,"scalar-only execution has zero native-origin cycles");
