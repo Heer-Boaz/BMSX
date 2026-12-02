@@ -908,7 +908,7 @@ void rewriteAndObserveAfterShortGrant() {
 		const auto result = test::runFixedOffer(native.cpu, scalar.cpu, loopCycles);
 		const auto left = native.cpu.captureRuntimeState(), right = scalar.cpu.captureRuntimeState();
 		require(result == RunResult::Yielded && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
-			&& left.lastPc == right.lastPc && (left == right && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)),
+			&& left.lastPc == right.lastPc && (test::samePublishedCpuState(left, right) && test::sameLanguageRam(native.cpu, scalar.cpu)),
 			"source rewrite and late observation after a short grant preserve the complete guest state");
 		require(seenNative == 1 && seenScalar == 1
 			&& native.cpu.readFrameRegister(0, 1) == valueInteger(1),

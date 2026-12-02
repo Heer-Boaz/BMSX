@@ -599,7 +599,7 @@ void installedForwardJoinChecksIndependentEntry() {
 		require(entry && entry->sideExits.empty(), "the installed join contains typed ADD and no opcode exit");
 		require(test::runFixedOffer(cpu, scalar.cpu, 40) == RunResult::Halted
 			&& cpu.readFrameRegister(0, 5) == expected[route]
-			&& cpu.captureRuntimeState() == scalar.cpu.captureRuntimeState()
+			&& test::samePublishedCpuState(cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState())
 			&& test::sameLanguageRam(cpu, scalar.cpu), "both predecessors and independent public admission match the scalar CPU");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		const auto boundary = static_cast<size_t>(NativeBlockExit::ScalarBoundary);

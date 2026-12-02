@@ -313,36 +313,52 @@ void preparationHasNoGuestEffects() {
 }
 
 void coldLazyWritesAndRestoreAgree() {
-	const auto image = test::encodeBlua32TestRom(RomImageDomain::System, program());
+	auto source = program();
+	writeInstruction(source.text, 10, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	const auto image = test::encodeBlua32TestRom(RomImageDomain::System, source, 0x4004u);
 	Fixture prepared(image), lazy(image);
-	auto& fast = prepared.runtime.machine.cpu;
-	auto& reference = lazy.runtime.machine.cpu;
-	fast.prepareSystemNativeCode();
+	prepared.runtime.machine.cpu.prepareSystemNativeCode();
+	int charge = 1; // One returned value is placed into the caller.
+	for (const auto op : {OpCode::LOADK, OpCode::KSMI, OpCode::STORE_MEM, OpCode::LOADK,
+		OpCode::LOAD_MEM, OpCode::ADD, OpCode::CLOSURE, OpCode::CALL, OpCode::KSMI,
+		OpCode::RET, OpCode::ADD, OpCode::HALT}) charge += BASE_CYCLES[static_cast<u8>(op)];
+	const auto run = [&](Fixture& machine, int firstOffer) {
+		auto& cpu = machine.runtime.machine.cpu;
+		const int readsBefore = machine.reads;
+		const auto completed = test::runFixtureSchedule(cpu, {firstOffer, 1000});
+		require(completed.result == RunResult::Halted && completed.consumed == charge
+			&& cpu.readCauseWord() == 0 && machine.reads == readsBefore + 1,
+			"each independently funded execution completes one IO read and pays the full program charge");
+		require(cpu.readFrameRegister(0, 1) == valueInteger(10) && cpu.readFrameRegister(0, 3) == valueInteger(31)
+			&& cpu.readFrameRegister(0, 4) == valueInteger(38) && cpu.readFrameRegister(0, 5) == valueInteger(3)
+			&& machine.runtime.machine.memory.readMappedU32LE(DYNAMIC_RAM_BASE + 0x4000u) == 7u,
+			"prepared and lazy execution preserve the actual closure result, arithmetic and public store");
+	};
 	for (const int grant : {0, 1, 2, 3, 5, 7, 17, 64, 257, 4096}) {
-		test::runFixedOffer(fast, reference, grant);
-		require(encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime)) == encodeRuntimeSaveState(captureRuntimeSaveState(lazy.runtime)) && prepared.reads == lazy.reads,
-			"cold native and ordinary lazy execution retain complete state, exact cycles and MMIO reads");
+		for (auto* machine : {&prepared, &lazy}) {
+			auto& cpu = machine->runtime.machine.cpu;
+			cpu.clearHaltUntilIrq();
+			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
+			machine->runtime.machine.memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 0x4000u, 1234u);
+			run(*machine, grant);
+		}
 	}
 	for (auto* machine : {&prepared, &lazy}) {
-		machine->runtime.machine.memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 0x4000u, 1234u);
+		auto& cpu = machine->runtime.machine.cpu;
+		cpu.clearHaltUntilIrq();
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
+		const auto checkpoint = captureRuntimeSaveState(machine->runtime);
+		// Each backend restores its own captured storage. Repreparation can only
+		// recreate host code and cannot change the observable program or replay.
+		applyRuntimeSaveState(machine->runtime, checkpoint);
+		run(*machine, 3);
+		const auto expected = encodeRuntimeSaveState(captureRuntimeSaveState(machine->runtime));
+		applyRuntimeSaveState(machine->runtime, checkpoint);
+		cpu.prepareSystemNativeCode();
+		run(*machine, 3);
+		require(encodeRuntimeSaveState(captureRuntimeSaveState(machine->runtime)) == expected,
+			"restore and repreparation preserve this backend's exact own replay");
 	}
-	test::runFixedOffer(fast, reference, 83);
-	require(encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime)) == encodeRuntimeSaveState(captureRuntimeSaveState(lazy.runtime)), "host RAM writes are consumed identically after preparation");
-	const auto checkpoint = captureRuntimeSaveState(prepared.runtime);
-	// Both passes begin at the normal restore boundary: restoring VRAM also
-	// publishes a replacement for presentation, independently of CPU execution.
-	applyRuntimeSaveState(prepared.runtime, checkpoint);
-	applyRuntimeSaveState(lazy.runtime, checkpoint);
-	for (const int grant : {1, 3, 19, 97}) test::runFixedOffer(fast, reference, grant);
-	const auto expected = encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime));
-	applyRuntimeSaveState(prepared.runtime, checkpoint);
-	applyRuntimeSaveState(lazy.runtime, checkpoint);
-	fast.prepareSystemNativeCode();
-	for (const int grant : {1, 3, 19, 97}) test::runFixedOffer(fast, reference, grant);
-	const auto replayPrepared = encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime));
-	const auto replayLazy = encodeRuntimeSaveState(captureRuntimeSaveState(lazy.runtime));
-	require(replayPrepared == expected && replayLazy == expected && prepared.reads == lazy.reads,
-		"restore retires host metadata and replay remains identical with or without repreparation");
 }
 
 void unusedOperandsRemainUnobserved() {

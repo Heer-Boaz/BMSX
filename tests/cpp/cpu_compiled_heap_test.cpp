@@ -50,6 +50,7 @@ void publishedFixtureOracle() {
 	require(a.address() == b.address(), "the shared oracle fixture starts with identical object identities");
 	native.cpu.activeThread()->currentFrame->registers.set(0, valueTable(a.address()));
 	scalar.cpu.activeThread()->currentFrame->registers.set(0, valueTable(b.address()));
+	for (auto* machine : {&native, &scalar}) machine->cpu.activeThread()->currentFrame->extendTop(2);
 	std::array<Value, 2> keys{};
 	for (i32 candidate = -1, found = 0; found < 2; --candidate)
 		if ((hashCanonicalTableKey(valueInteger(candidate)) & 7u) == 0u) keys[found++] = valueInteger(candidate);
@@ -62,6 +63,21 @@ void publishedFixtureOracle() {
 	auto garbage = native.cpu.createTable(16, 8);
 	garbage.setInteger(1, valueInteger(973));
 	require(test::sameLanguageRam(native.cpu, scalar.cpu), "unreachable private allocations are outside language parity");
+	auto& nativeThread = *native.cpu.activeThread();
+	const u32 originalBacking = nativeThread.stackOffset();
+	nativeThread.resizeStack(1024, valueTable(a.address()));
+	nativeThread.currentFrame->growRegisterWindow(64);
+	require(nativeThread.stackOffset() != originalBacking
+		&& nativeThread.currentFrame->stackCapacity() != scalar.cpu.activeThread()->currentFrame->stackCapacity()
+		&& nativeThread.stackTop() != scalar.cpu.activeThread()->stackTop(),
+		"real window growth relocates the backing and changes only physical reservation extents");
+	nativeThread.currentFrame->registers.set(3, valueInteger(137));
+	nativeThread.currentFrame->registers.set(63, valueFloatBits(0xffc01234u));
+	require(test::sameLanguageRam(native.cpu, scalar.cpu), "inactive slots, frame capacity and moved stack backing are private");
+	nativeThread.currentFrame->setTop(3);
+	require(!test::sameLanguageRam(native.cpu, scalar.cpu), "different live result extents remain observable even when the added slot is nil");
+	nativeThread.currentFrame->setTop(2);
+
 	const u32 ram = DYNAMIC_RAM_BASE;
 	require(ram + sizeof(u32) <= native.cpu.heapAllocator().floorAddress(), "the oracle probe uses public RAM");
 	const u32 saved = native.memory.readU32(ram);
@@ -93,6 +109,73 @@ void publishedFixtureOracle() {
 	for (i32 i = 1; i <= 64; ++i) a.set(valueInteger(-2000000 - i), valueNil());
 	require(a.hashSlots() > b.hashSlots(), "real growth and deletion leave different private table capacities");
 	require(test::sameLanguageRam(native.cpu, scalar.cpu), "equivalent table contents may use different private backing layouts");
+	// Real vararg activations can reserve different caller windows while
+	// retaining the same live tuple and relative callee registers.
+	auto varargImage = image;
+	varargImage.functions[0].isVararg = true;
+	CpuMachine varargNative(varargImage), varargScalar(varargImage, true);
+	varargNative.cpu.activeThread()->resizeStack(64);
+	varargNative.cpu.activeThread()->currentFrame->growRegisterWindow(16);
+	ValueSlots arguments(2); arguments.set(0, valueInteger(17)); arguments.set(1, valueBool(false));
+	for (auto* machine : {&varargNative, &varargScalar}) {
+		auto& cpu = machine->cpu;
+		cpu.beginCompletionCall(cpu.activeThread()->currentFrame->closureAddress(), BuiltinArgsView(arguments.view()));
+		require(cpu.activeThread()->currentFrame->readWindow(FrameField::VarargCount) == 2,
+			"the fixture enters a real two-value vararg activation");
+	}
+	auto& varargThread = *varargNative.cpu.activeThread();
+	auto& varargFrame = *varargThread.currentFrame;
+	const u32 varargBase = static_cast<u32>(varargFrame.readWindow(FrameField::VarargBase));
+	require(varargBase != static_cast<u32>(varargScalar.cpu.activeThread()->currentFrame->readWindow(FrameField::VarargBase))
+		&& test::sameLanguageRam(varargNative.cpu, varargScalar.cpu), "each live vararg window is read from its own physical base");
+	varargThread.stack.set(varargBase, valueInteger(18));
+	require(!test::sameLanguageRam(varargNative.cpu, varargScalar.cpu), "a live vararg outside the fixed-register Top is compared");
+	varargThread.stack.set(varargBase, valueInteger(17));
+	varargFrame.writeControl(FrameField::VarargCount, 1);
+	require(!test::sameLanguageRam(varargNative.cpu, varargScalar.cpu), "vararg tuple cardinality remains semantic state");
+	varargFrame.writeControl(FrameField::VarargCount, 2);
+	require(test::sameLanguageRam(varargNative.cpu, varargScalar.cpu), "restoring the tuple restores semantic parity");
+
+	// Identical published registers can still retain different bus operations.
+	// Releasing readiness does not erase the decoded target or issue it again.
+	test::Blua32TestImage writeImage; writeImage.text.resize(2 * INSTRUCTION_BYTES);
+	writeInstruction(writeImage.text, 0, static_cast<u8>(OpCode::STORE_MEM), 0, 1, static_cast<u8>(MemoryAccessKind::Word));
+	writeInstruction(writeImage.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeImage.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 2}};
+	CpuMachine firstWrite(writeImage), secondWrite(writeImage, true);
+	struct Endpoint { bool ready = false; u32 address = 0, value = 0, writes = 0; } endpoints[2];
+	const std::array writers{&firstWrite, &secondWrite};
+	for (size_t i = 0; i < writers.size(); ++i) {
+		auto& machine = *writers[i]; auto& cpu = machine.cpu;
+		const u32 port = IO_BASE + 0x5000u + static_cast<u32>(i) * sizeof(u32);
+		machine.memory.mapIoWrite(port, &endpoints[i], [](void* context, u32 address, u32 value, MappedBusSignals) {
+			auto& endpoint = *static_cast<Endpoint*>(context);
+			endpoint.address = address; endpoint.value = value; ++endpoint.writes;
+		}, IoWriteStorage::Device);
+		machine.memory.mapIoWriteReady(port, [](void* context, u32, MappedBusSignals) { return static_cast<Endpoint*>(context)->ready; });
+		auto& frame = *cpu.activeThread()->currentFrame;
+		frame.registers.set(0, valueInteger(73)); frame.registers.set(1, valueInteger(port)); frame.setTop(2);
+		require(cpu.runUntilDepth(0, 1) == RunResult::Halted && cpu.isMemoryWriteBlocked() && endpoints[i].writes == 0,
+			"each device keeps its real store pending before producing any effect");
+		frame.registers.set(1, valueInteger(0)); // The already decoded target owns the pending write.
+		endpoints[i].ready = true; cpu.resumeMemoryWrite(port);
+	}
+	require(test::sameLanguageRam(firstWrite.cpu, secondWrite.cpu)
+		&& !test::samePublishedCpuState(firstWrite.cpu.captureRuntimeState(), secondWrite.cpu.captureRuntimeState()),
+		"matching live values do not hide different retained MMIO targets after readiness releases the block");
+	const auto readyWrite = firstWrite.cpu.captureRuntimeState();
+	firstWrite.cpu.requestYield();
+	require(!test::samePublishedCpuState(readyWrite, firstWrite.cpu.captureRuntimeState())
+		&& firstWrite.cpu.runUntilDepth(0, 8) == RunResult::Yielded && endpoints[0].writes == 0,
+		"a requested yield changes the control observation and precedes the retained bus effect");
+	for (size_t i = 0; i < writers.size(); ++i) {
+		require(writers[i]->cpu.runUntilDepth(0, 8) == RunResult::Halted && endpoints[i].writes == 1
+			&& endpoints[i].address == IO_BASE + 0x5000u + i * sizeof(u32) && endpoints[i].value == 73u,
+			"the next funded call performs exactly its own originally decoded write");
+	}
+	require(test::samePublishedCpuState(firstWrite.cpu.captureRuntimeState(), secondWrite.cpu.captureRuntimeState())
+		&& test::sameLanguageRam(firstWrite.cpu, secondWrite.cpu),
+		"inactive write metadata does not distinguish the completed CPU observations");
 }
 
 void installedImageBanksOracle() {
@@ -142,6 +225,47 @@ void installedImageBanksOracle() {
 			require(test::sameLanguageRam(native.cpu, scalar.cpu), "restoring the name mapping restores logical parity");
 		}
 	}
+	// Relocate through the real owners, then restore their new banks. Ordinals,
+	// names, Values and image bindings remain unchanged while storage moves.
+	const auto relocateBank = [&](GlobalBankState original) {
+		GlobalBank before(native.memory, native.cpu.gcHeap()), after(native.memory, native.cpu.gcHeap());
+		before.bind(original);
+		for (u32 slot = 0; slot < original.count; ++slot) {
+			const Value value = before.readSlot(slot);
+			require(after.registerName(before.name(slot), value) == slot, "relocated names preserve their published ordinal");
+			after.writeSlot(slot, value);
+		}
+		const auto moved = after.captureState();
+		require(moved.base != original.base && moved.count == original.count, "the real global-bank owner allocates distinct backing");
+		return moved;
+	};
+	auto relocated = native.cpu.captureRuntimeState();
+	relocated.globals = relocateBank(relocated.globals);
+	relocated.systemGlobals = relocateBank(relocated.systemGlobals);
+	const auto relocateBytes = [&](u32 original, u32 bytes) {
+		const u32 moved = native.cpu.luaHeap().allocateRecord(bytes, false, 0, 0);
+		for (u32 byte = 0; byte < bytes; ++byte)
+			native.memory.writeRamRecordByte(moved + byte, native.memory.readRamRecordByte(original + byte));
+		require(moved != original, "the image bank moves to a distinct admitted record");
+		return moved;
+	};
+	for (u32 index : {0u, 1u}) {
+		relocated.constantPoolBases[index] = relocateBytes(relocated.constantPoolBases[index], image.constants.size() * 5u);
+		relocated.globalMapBases[index] = relocateBytes(relocated.globalMapBases[index],
+			(image.globalNames.size() + image.systemGlobalNames.size()) * sizeof(u32));
+	}
+	native.cpu.restoreRuntimeState(relocated);
+	require(native.cpu.captureRuntimeState() != scalar.cpu.captureRuntimeState()
+		&& test::samePublishedCpuState(native.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState())
+		&& test::sameLanguageRam(native.cpu, scalar.cpu),
+		"moved global, constant and image-name banks retain the same published CPU controls and live contents");
+	for (auto* machine : {&native, &scalar}) {
+		const auto key = *machine->cpu.stringPool().find("ordinary-first");
+		machine->cpu.setGlobalByKey(key, valueInteger(73));
+		require(machine->cpu.getGlobalByKey(key) == valueInteger(73), "the relocated namespace remains usable by the real CPU owner");
+	}
+	require(test::samePublishedCpuState(native.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState())
+		&& test::sameLanguageRam(native.cpu, scalar.cpu), "matching writes remain equal through each bank's own storage");
 }
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -219,7 +343,7 @@ void fixedHelperContinuation(OpCode operation) {
 
 void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
-	require(a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu),
+	require(test::samePublishedCpuState(a, b) && test::sameLanguageRam(native.cpu, scalar.cpu),
 		"published values and control state agree at the fixture checkpoint");
 	require(std::tie(a.statusWord, a.causeWord, a.epcWord, a.badAddressWord, a.luaFaultReasonWord, a.exceptionDomainWord,
 		a.nmiReturnCauseWord, a.nmiReturnEpcWord, a.nmiReturnBadAddressWord, a.nmiReturnLuaFaultReasonWord,
@@ -230,14 +354,14 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 		b.nmiReturnExceptionDomainWord, b.nonMaskableInterruptPending, b.hardHalted, b.haltedUntilIrqFrameDepth,
 		b.haltedUntilIrqThreadAddress, b.interruptEventPending, b.memoryWriteBlocked, b.memoryWriteBlockedAddress, b.yieldRequested),
 		"all control words, interrupt and execution latches agree");
-	require(native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
-		&& native.cpu.lastPc == scalar.cpu.lastPc && native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc(),
-		"cycle grants and the physical instruction prefix/body boundary agree");
+	require(native.cpu.lastPc == scalar.cpu.lastPc && native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc(),
+		"the physical instruction prefix/body boundary agrees");
 	const auto& left = *native.cpu.activeThread(); const auto& right = *scalar.cpu.activeThread();
 	const CallFrame* x = left.firstFrame; const CallFrame* y = right.firstFrame;
 	require(left.frameDepth() == right.frameDepth(), "frame depths agree");
-	for (size_t i = 0; i < left.frameDepth(); ++i, x = x->next, y = y->next) require(x->readControl(bmsx::FrameField::Pc) == y->readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(x->readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(y->readControl(bmsx::FrameField::Top))
-		&& x->stackBase() == y->stackBase() && x->stackCapacity() == y->stackCapacity(), "live frame extents agree");
+	for (size_t i = 0; i < left.frameDepth(); ++i, x = x->next, y = y->next)
+		require(x->readControl(FrameField::Pc) == y->readControl(FrameField::Pc) && x->readWindow(FrameField::Top) == y->readWindow(FrameField::Top),
+			"published frame extents agree");
 }
 
 void concatKindsAndAliases(int destination) {
@@ -477,7 +601,9 @@ void closureAddressAlias(int source) {
 	for (auto* m : {&native, &scalar}) {
 		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(m->rom.functionAddresses[1]));
 	}
-	test::runFixedOffer(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 400);
+	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETGL)] + BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	test::runFixedOffer(native.cpu, scalar.cpu, (NATIVE_BLOCK_COMPILATION_THRESHOLD + 8) * loopCycles);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -523,24 +649,27 @@ void concatAllocationFault(bool range, int bytes) {
 	const auto& block = page.nativeBlocks->entry(word);
 	require(block && block->terminal.exit == (range ? NativeBlockExit::ConcatRange : NativeBlockExit::Concat), "the allocation fault leaves generated code before throwing");
 #endif
-	const auto lastWorkAt = native.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK;
-	for (auto* m : {&native, &scalar})
+	for (auto* m : {&native, &scalar}) {
+		const auto lastWorkAt = m->cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK;
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
-	const int beforeWork = native.memory.readRamRecordWord(lastWorkAt);
-	test::runFixedOffer(native.cpu, scalar.cpu, range ? 5 : 4); requireParity(native, scalar);
-	if (2 * bytes < MAIN_RAM_SIZE) {
-		require(native.cpu.instructionBudgetRemaining == -(range ? 2 : 0), "the issue grant did not assemble payload bytes");
-		test::runFixedOffer(native.cpu, scalar.cpu, 2 * bytes); requireParity(native, scalar);
+		const int beforeWork = m->memory.readRamRecordWord(lastWorkAt);
+		m->cpu.runUntilDepth(0, range ? 5 : 4);
+		if (2 * bytes < static_cast<int>(MAIN_RAM_SIZE)) {
+			require(m->cpu.instructionBudgetRemaining == -(range ? 2 : 0), "each issue grant did not assemble payload bytes");
+			m->cpu.runUntilDepth(0, 2 * bytes);
+		}
+		require(m->cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY
+			&& m->cpu.readEpcWord() == m->rom.textAddress + INSTRUCTION_BYTES, "each allocation fault uses the completed prefix PC");
+		const int afterWork = m->memory.readRamRecordWord(lastWorkAt);
+		const bool fitsArena = 2 * bytes + BLUA32_STRING_RECORD_HEADER_SIZE <= m->cpu.luaHeap().capacity();
+		const int work = fitsArena ? afterWork : 0;
+		require(fitsArena ? work > 0 : afterWork == beforeWork, "only a record that could fit attempts its owner's recovery");
+		require(m->cpu.instructionBudgetRemaining == (2 * bytes < static_cast<int>(MAIN_RAM_SIZE) ? 0 : -static_cast<int>(MAIN_RAM_SIZE) - (range ? 2 : 0)) - GC_WORK_WORD_CYCLES * work,
+			"each oversized result saturates its byte debit and retains only its own recovery work charge");
+		require(m->cpu.readFrameRegister(0, 0) == valueInteger(73) && m->cpu.activeThread()->frameAtDepth(0)->readWindow(FrameField::Top) == 9,
+			"each failed allocation preserves its destination and published top");
 	}
-	require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY
-		&& native.cpu.readEpcWord() == native.rom.textAddress + INSTRUCTION_BYTES, "allocation faults use the completed prefix PC");
-	const int afterWork = native.memory.readRamRecordWord(lastWorkAt);
-	const bool fitsArena = 2 * bytes + BLUA32_STRING_RECORD_HEADER_SIZE <= native.cpu.luaHeap().capacity();
-	const int work = fitsArena ? afterWork : 0;
-	require(fitsArena ? work > 0 : afterWork == beforeWork, "only a record that could fit attempts recovery");
-	require(native.cpu.instructionBudgetRemaining == (2 * bytes < MAIN_RAM_SIZE ? 0 : -static_cast<int>(MAIN_RAM_SIZE) - (range ? 2 : 0)) - 3 * work,
-		"oversized result saturates the byte debit; an ordinary allocation fault retains recovery work");
-	require(native.cpu.readFrameRegister(0, 0) == valueInteger(73) && static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 9, "the failed allocation preserves its destination and published top");
+	requireParity(native, scalar);
 }
 void concatRangeAtMixedLengthBoundary(bool over) {
 	test::Blua32TestImage image;

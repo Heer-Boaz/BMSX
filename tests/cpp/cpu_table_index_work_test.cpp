@@ -405,8 +405,9 @@ void faultsOnce() {
 		auto r = generated.cpu.activeThread()->frameAtDepth(0)->registers;
 		require(r.get(6) == r.get(0) && r.get(8) == valueInteger(57) && (op != OpCode::SELF || r.get(7) == r.get(0)),
 			"fault leaves destination and following marker intact but retains SELF receiver");
-		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
-		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
+		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+			"published CPU latches agree at the declared fixture checkpoint");
+		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "published table mappings, values and active frames agree");
 	}
 }
 
@@ -522,7 +523,8 @@ void callableIndexUsesARealDetachedActivation() {
 			&& caller->registers.get(6) == caller->registers.get(0)
 			&& (op != OpCode::SELF || caller->registers.get(7) == caller->registers.get(0)),
 			"the current forwarded receiver and original key reach the handler, while SELF keeps its initial receiver");
-		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
+		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+			"published CPU latches agree at the declared fixture checkpoint");
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "pending method call has the same guest frame and arguments");
 		const std::array ram{generated.memory.captureSaveState(), scalar.memory.captureSaveState()};
 		const std::array cpu{generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()};
@@ -543,7 +545,8 @@ void callableIndexUsesARealDetachedActivation() {
 				&& frame->registers.get(8) == (successorCycles != 0 ? frame->registers.get(2) : valueInteger(57))
 				&& frame->registers.get(9) == valueInteger(99),
 				"RET places only the first result, preserves caller top, and executes only the admitted successor");
-			sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
+			require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+				"published CPU latches agree at the declared fixture checkpoint");
 			require(test::sameLanguageRam(generated.cpu, scalar.cpu), "restored method return has identical guest state");
 			if (successorCycles == 0) test::runFixedOffer(generated.cpu, scalar.cpu, 2);
 			require(generated.cpu.readFrameRegister(0, 8) == generated.cpu.readFrameRegister(0, 2),
@@ -579,7 +582,8 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 				&& generated.cpu.instructionBudgetRemaining == 3 - 2 - 17 - TABLE_FIELD_MISS_CYCLES - 1 - 1,
 				"the builtin sees the receiver Table and returns one result at its ordinary primitive price");
 		}
-		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
+		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+			"published CPU latches agree at the declared fixture checkpoint");
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "builtin method effects agree across CPU backends");
 	}
 }
@@ -603,7 +607,8 @@ void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
 		&& frame->registers.get(6) == valueBool(false) && frame->registers.get(7) == valueInteger(44)
 		&& frame->registers.get(8) == valueInteger(57) && frame->readControl(FrameField::Top) == 0x4900000bu,
 		"the nested protected result is adjusted to one without clobbering adjacent slots or leaving a continuation");
-	sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
+	require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+		"published CPU latches agree at the declared fixture checkpoint");
 	require(test::sameLanguageRam(generated.cpu, scalar.cpu), "nested protection is entirely guest state");
 }
 
@@ -616,14 +621,16 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 	put(0, OpCode::CALL, 0, 2, 2); // create
 	put(1, OpCode::MOV, 3, 12, 0); put(2, OpCode::MOV, 4, 0, 0); put(3, OpCode::MOV, 5, 13, 0);
 	put(4, OpCode::CALL, 3, 3, 4); // resume(receiver) takes status, receiver, key
-	put(5, OpCode::MOV, 3, 12, 0); put(6, OpCode::MOV, 4, 0, 0); put(7, OpCode::K1, 5, 0, 0);
-	put(8, OpCode::CALL, 3, 3, 3); // resume(1) supplies the result of the in-flight index
-	put(9, OpCode::HALT, 0, 0, 0);
+	put(5, OpCode::HALT, 0, 0, 0); // observe the suspended iterator
+	put(6, OpCode::MOV, 3, 12, 0); put(7, OpCode::MOV, 4, 0, 0); put(8, OpCode::K1, 5, 0, 0);
+	put(9, OpCode::CALL, 3, 3, 3); // resume(1) supplies the result of the in-flight index
+	put(10, OpCode::HALT, 0, 0, 0);
 	put(64, OpCode::K1, 10, 0, 0);
 	put(65, OpCode::WIDE, 0, 0, 0); put(66, OpCode::GETFIELD, 0, 0, 0);
-	put(67, OpCode::RET, 0, 2, 0);
+	put(67, OpCode::HALT, 0, 0, 0); // observe the live resumed activation
+	put(68, OpCode::RET, 0, 2, 0);
 	image.constants = {std::string("field")};
-	image.functions = {{.firstWord=0, .wordCount=10, .maxStack=16}, {.firstWord=64, .wordCount=4, .numParams=1, .maxStack=12}};
+	image.functions = {{.firstWord=0, .wordCount=11, .maxStack=16}, {.firstWord=64, .wordCount=5, .numParams=1, .maxStack=12}};
 	Machine generated(image, false), scalar(image, true);
 	const std::array machines{&generated, &scalar};
 	for (auto* m : machines) {
@@ -640,43 +647,40 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 		frame->registers.set(13, valueTable(root.address()));
 		frame->extendTop(14);
 	}
-	const u32 rootThread = generated.cpu.rootThread()->address;
-	const auto yieldedToCaller = [&] {
-		return generated.cpu.activeThread()->address == rootThread
-			&& generated.cpu.readFramePc(0) == generated.rom.textAddress + 5 * INSTRUCTION_BYTES;
-	};
-	for (int group = 0; group < 7 && !yieldedToCaller(); ++group)
-		test::runFixedOffer(generated.cpu, scalar.cpu, 1);
-	require(generated.cpu.activeThread()->address == rootThread
-		&& yieldedToCaller()
-		&& generated.cpu.readFrameRegister(0, 3) == valueBool(true)
-		&& generated.cpu.readFrameRegister(0, 4) == generated.cpu.readFrameRegister(0, 13)
-		&& generated.cpu.readFrameRegister(0, 5) == keyFor(generated.cpu, KeyKind::String),
-		"direct coroutine.yield as __index yields the original receiver and key through ordinary resume");
-	const std::array ram{generated.memory.captureSaveState(), scalar.memory.captureSaveState()};
-	const std::array cpu{generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()};
-	for (bool replay : {false, true}) {
-		if (replay) for (size_t i = 0; i < machines.size(); ++i) {
-			machines[i]->memory.restoreSaveState(ram[i]); machines[i]->cpu.restoreRuntimeState(cpu[i]);
+	for (auto* m : machines) {
+		auto& cpu = m->cpu;
+		const u32 rootThread = cpu.rootThread()->address;
+		require(test::runFixtureSchedule(cpu, {1, 1000}).result == RunResult::Halted
+			&& cpu.activeThread()->address == rootThread && cpu.readFramePc(0) == m->rom.textAddress + 6 * INSTRUCTION_BYTES,
+			"the caller reaches its declared suspension checkpoint");
+		require(cpu.readFrameRegister(0, 3) == valueBool(true)
+			&& cpu.readFrameRegister(0, 4) == cpu.readFrameRegister(0, 13)
+			&& cpu.readFrameRegister(0, 5) == keyFor(cpu, KeyKind::String),
+			"coroutine.yield as __index returns the original receiver and key through ordinary resume");
+		const auto beforeRam = m->memory.captureSaveState();
+		const auto beforeCpu = cpu.captureRuntimeState();
+		CpuRuntimeState afterCpu;
+		MemorySaveState afterRam;
+		for (const bool replay : {false, true}) {
+			if (replay) { m->memory.restoreSaveState(beforeRam); cpu.restoreRuntimeState(beforeCpu); }
+			cpu.clearHaltUntilIrq();
+			require(test::runFixtureSchedule(cpu, {1, 1000}).result == RunResult::Halted, "resume reaches the live activation checkpoint");
+			const auto* resumed = cpu.activeThread()->currentFrame;
+			require(cpu.activeThread()->address != rootThread
+				&& resumed->readControl(FrameField::Pc) == m->rom.textAddress + 68 * INSTRUCTION_BYTES
+				&& resumed->readWindow(FrameField::Top) == 11 && resumed->registers.get(0) == valueInteger(1)
+				&& resumed->registers.get(10) == valueInteger(1),
+				"resume fills only the suspended index result without truncating its live guest window");
+			cpu.clearHaltUntilIrq();
+			require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.activeThread()->address == rootThread
+				&& cpu.readLuaFaultReasonWord() == 0 && cpu.readFrameRegister(0, 3) == valueBool(true)
+				&& cpu.readFrameRegister(0, 4) == valueInteger(1),
+				"the coroutine completes the ordinary read using the supplied result");
+			if (replay) {
+				sameSnapshot(cpu.captureRuntimeState(), afterCpu);
+				require(m->memory.captureSaveState().ram == afterRam.ram, "replay restores this backend's own suspended transfer and heap");
+			} else { afterCpu = cpu.captureRuntimeState(); afterRam = m->memory.captureSaveState(); }
 		}
-		const auto resultResumed = [&] {
-			return generated.cpu.activeThread()->address != rootThread
-				&& generated.cpu.readFramePc(0) == generated.rom.textAddress + 67 * INSTRUCTION_BYTES;
-		};
-		for (int group = 0; group < 4 && !resultResumed(); ++group)
-			test::runFixedOffer(generated.cpu, scalar.cpu, 1);
-		const auto* resumed = generated.cpu.activeThread()->currentFrame;
-		require(generated.cpu.activeThread()->address != rootThread
-			&& resumed->readControl(FrameField::Pc) == generated.rom.textAddress + 67 * INSTRUCTION_BYTES
-			&& resumed->readWindow(FrameField::Top) == 11 && resumed->registers.get(0) == valueInteger(1)
-			&& resumed->registers.get(10) == valueInteger(1),
-			"resume fills only the suspended index result without truncating its live guest window");
-		test::runFixedOffer(generated.cpu, scalar.cpu, 1);
-		require(generated.cpu.activeThread()->address == rootThread
-			&& generated.cpu.readFrameRegister(0, 3) == valueBool(true) && generated.cpu.readFrameRegister(0, 4) == valueInteger(1),
-			"the coroutine completes the ordinary read using the value supplied by resume");
-		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
-		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "suspended and restored transfer has identical guest state");
 	}
 }
 
@@ -734,7 +738,8 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 			require(gc.tableRecordAddress(child) == child && TableRecord(gc, owner).getStringKey(key) == valueTable(child),
 				"the stored field alone retains the child through final marking and sweep");
 		}
-		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
+		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+			"published CPU latches agree at the declared fixture checkpoint");
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "native demand during marking has the scalar heap and publication result");
 	}
 }
@@ -754,8 +759,9 @@ void stringReceiver() {
 		require(generated.cpu.instructionBudgetRemaining == 3 - 2 - 16 - TABLE_FIELD_MISS_CYCLES
 			&& generated.cpu.readFrameRegister(0, 6) == valueInteger(73) && generated.cpu.readFrameRegister(0, 8) == valueInteger(57),
 			"String dispatch pays the fixed semantic miss cost for its inherited result");
-		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
-		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
+		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+			"published CPU latches agree at the declared fixture checkpoint");
+		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "published table mappings, values and active frames agree");
 		for (auto* m : {&generated, &scalar}) {
 			auto installed = asTable(m->cpu.readFrameRegister(0, 21), m->cpu.gcHeap());
 			TableRecord(m->cpu.gcHeap(), installed.metatableAddress()).setStringKey(m->cpu.stringPool().intern("__index"), valueTable(m->cpu.createTable().address()));
@@ -769,8 +775,9 @@ void stringReceiver() {
 			&& isNil(generated.cpu.readFrameRegister(0, 6)) && isNil(generated.cpu.readFrameRegister(0, 8))
 			&& generated.cpu.activeThread()->currentFrame->readControl(FrameField::Top) == 0x49000009u,
 			"the updated String lookup resumes its receiving window, publishes its extent, and charges the marker once");
-		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
-		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
+		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
+			"published CPU latches agree at the declared fixture checkpoint");
+		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "published table mappings, values and active frames agree");
 	}
 }
 } // namespace

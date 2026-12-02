@@ -15,11 +15,18 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 using namespace bmsx;
 void require(bool value, const char* message) {
 	if (!value) throw std::runtime_error(message);
+}
+
+std::vector<int> fundingFor(int total, int quantum) {
+	std::vector<int> funding(static_cast<size_t>(total / quantum), quantum);
+	if (total % quantum != 0) funding.push_back(total % quantum);
+	return funding;
 }
 
 // Assemble synthetic runs in the worker lane just as the CPU discovery pass
@@ -242,6 +249,19 @@ struct CpuMachine {
 	}
 };
 
+void requireLoopObservation(CpuMachine& generated, CpuMachine& reference, const char* message) {
+	require(generated.cpu.readCurrentInstructionPc() == reference.cpu.readCurrentInstructionPc()
+		&& generated.cpu.lastPc == reference.cpu.lastPc
+		&& generated.cpu.readLastExecutionDomain() == reference.cpu.readLastExecutionDomain()
+		&& generated.cpu.readCauseWord() == reference.cpu.readCauseWord()
+		&& generated.cpu.readEpcWord() == reference.cpu.readEpcWord()
+		&& generated.cpu.readBadAddressWord() == reference.cpu.readBadAddressWord()
+		&& generated.cpu.readLuaFaultReasonWord() == reference.cpu.readLuaFaultReasonWord()
+		&& generated.cpu.readExceptionDomainWord() == reference.cpu.readExceptionDomainWord()
+		&& generated.cpu.isHaltedUntilIrq() == reference.cpu.isHaltedUntilIrq()
+		&& test::sameLanguageRam(generated.cpu, reference.cpu), message);
+}
+
 void retainedDemandFollowsPhysicalRoots() {
 	test::Blua32TestImage source;
 	source.text.resize(INSTRUCTION_BYTES);
@@ -363,13 +383,27 @@ void cpuInvalidationAndLifecycle() {
 			test::runFixedOffer(generated.cpu, reference.cpu, 16);
 			std::this_thread::yield();
 		}
-		for (int step = 0; step < 100; ++step) {
-			test::runFixedOffer(generated.cpu, reference.cpu, 17);
-			const auto a = generated.cpu.captureRuntimeState(), b = reference.cpu.captureRuntimeState();
-			require((a == b && bmsx::test::sameLanguageRam(generated.cpu, reference.cpu)) && a.lastPc == b.lastPc,
+		observations.fill(0);
+		const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+		for (int quantum = 1; quantum <= 100; ++quantum) {
+			const auto funding = fundingFor(8 * loopCycles, quantum);
+			for (auto* machine : {&generated, &reference}) {
+				const u32 entry = mutation == 3 ? machine->rom.textAddress : ramPc;
+				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], entry);
+				auto& frame = *machine->cpu.activeThread()->currentFrame;
+				frame.registers.set(0, valueInteger(0)); frame.registers.set(1, valueInteger(0)); frame.setTop(0);
+				const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+				require(executed.result == RunResult::Yielded && executed.consumed == 8 * loopCycles
+					&& machine->cpu.readFramePc(0) == entry && machine->cpu.getFrameRegisterCount(0) == 2
+					&& frame.registers.get(0) == valueInteger(mutation == 0 ? 7 : 1)
+					&& frame.registers.get(1) == valueInteger(8 * (mutation == 0 ? 7 : 1)),
+					"each independently funded lifecycle replay completes eight authored loops with exact values, Top and charge");
+			}
+			requireLoopObservation(generated, reference,
 				"published background code preserves guest state after invalidation, restore, observer changes, reset and rewind transitions");
 		}
-		if (mutation == 2) require(observations[0] > 0 && observations[0] == observations[1],
+		if (mutation == 2) require(observations[0] == 800 && observations[1] == 800,
 			"an observer inserted during compilation observes every executed instruction after publication");
 		if (mutation == 0) require(generated.cpu.activeThread()->currentFrame->registers.get(0) == valueInteger(7),
 			"an invalidated pending region never reinstalls pre-write instructions");
@@ -479,10 +513,21 @@ void imageReplacementRetiresBorrowedConstants() {
 		test::runFixedOffer(generated.cpu, reference.cpu, 16);
 		std::this_thread::yield();
 	}
-	for (int step = 0; step < 100; ++step) {
-		test::runFixedOffer(generated.cpu, reference.cpu, 17);
-		const auto a = generated.cpu.captureRuntimeState(), b = reference.cpu.captureRuntimeState();
-		require((a == b && bmsx::test::sameLanguageRam(generated.cpu, reference.cpu)) && a.lastPc == b.lastPc,
+	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::EQ)] + BASE_CYCLES[static_cast<u8>(OpCode::KTRUE)]
+		+ 2 * BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	for (int quantum = 1; quantum <= 100; ++quantum) {
+		const auto funding = fundingFor(8 * loopCycles, quantum);
+		for (auto* machine : {&generated, &reference}) {
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, replacement.functionAddresses[0], replacement.textAddress);
+			auto& frame = *machine->cpu.activeThread()->currentFrame;
+			frame.registers.set(1, valueBool(false)); frame.setTop(1);
+			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+			require(executed.result == RunResult::Yielded && executed.consumed == 8 * loopCycles
+				&& machine->cpu.readFramePc(0) == replacement.textAddress && machine->cpu.getFrameRegisterCount(0) == 2
+				&& frame.registers.get(1) == valueBool(true),
+				"the replacement String constant completes eight independently funded true paths at the authored tariff");
+		}
+		requireLoopObservation(generated, reference,
 			"replacement constant type is specialized only against the new image");
 	}
 	require(generated.cpu.activeThread()->currentFrame->registers.get(1) == valueBool(true),
@@ -533,10 +578,21 @@ void invalidatedPendingMergeDoesNotRetireDeadOwners() {
 		test::runFixedOffer(generated.cpu, reference.cpu, 16);
 		std::this_thread::yield();
 	}
-	for (int step = 0; step < 100; ++step) {
-		test::runFixedOffer(generated.cpu, reference.cpu, 17);
-		const auto a = generated.cpu.captureRuntimeState(), b = reference.cpu.captureRuntimeState();
-		require((a == b && bmsx::test::sameLanguageRam(generated.cpu, reference.cpu)) && a.lastPc == b.lastPc,
+	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	for (int quantum = 1; quantum <= 100; ++quantum) {
+		const auto funding = fundingFor(8 * loopCycles, quantum);
+		for (auto* machine : {&generated, &reference}) {
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], ramPc);
+			auto& frame = *machine->cpu.activeThread()->currentFrame;
+			frame.registers.set(0, valueInteger(0)); frame.registers.set(1, valueInteger(0)); frame.setTop(0);
+			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+			require(executed.result == RunResult::Yielded && executed.consumed == 8 * loopCycles
+				&& machine->cpu.readFramePc(0) == ramPc && machine->cpu.getFrameRegisterCount(0) == 2
+				&& frame.registers.get(0) == valueInteger(7) && frame.registers.get(1) == valueInteger(56),
+				"the invalidated merge completes eight current-source loops with exact effects and work");
+		}
+		requireLoopObservation(generated, reference,
 			"a pending merge cannot inspect freed region owners or revive their old instructions");
 	}
 	require(generated.cpu.activeThread()->currentFrame->registers.get(0) == valueInteger(7),
@@ -584,7 +640,16 @@ void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 	}
 	require(page.nativeBlocks->entry(0)->region == oldRegion.lock() && page.nativeBlocks->entry(2)->region != oldRegion.lock(),
 		"new body entry preserves original executable owner");
-	for (int grant = 1; grant <= 64; ++grant) test::runFixedOffer(generated.cpu, reference.cpu, grant);
+	const int originalLoopCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)]
+		+ 2 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	const int bodyTailCycles = 2 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	for (auto* machine : {&generated, &reference}) {
+		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+			machine->rom.functionAddresses[0], pc + 2 * INSTRUCTION_BYTES);
+		auto& frame = *machine->cpu.activeThread()->currentFrame;
+		frame.registers.set(0, valueInteger(1)); frame.registers.set(1, valueInteger(0)); frame.registers.set(2, valueInteger(0)); frame.setTop(0);
+	}
+	test::runFixedOffer(generated.cpu, reference.cpu, bodyTailCycles + 8 * originalLoopCycles);
 	require(page.nativeBlocks->entry(2)->terminal.link.target == page.nativeBlocks->entry(0).get(),
 		"independent body region links back to the original entry");
 	std::array<u32, 2> observations{};
@@ -621,8 +686,28 @@ void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 		}
 		require(oldRegion.expired(), "restoring state releases the native owners before rebuilding them");
 	}
-	for (int grant = 1; grant <= 64; ++grant) test::runFixedOffer(generated.cpu, reference.cpu, grant);
-	if (mutation == 3) require(observations[0] != 0 && observations[0] == observations[1],
+	observations.fill(0);
+	const int loopCycles = originalLoopCycles + (mutation == 0 ? BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] : 0);
+	const int total = bodyTailCycles + 8 * loopCycles;
+	for (int quantum = 1; quantum <= 64; ++quantum) {
+		const auto funding = fundingFor(total, quantum);
+		for (auto* machine : {&generated, &reference}) {
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+				machine->rom.functionAddresses[0], pc + 2 * INSTRUCTION_BYTES);
+			auto& frame = *machine->cpu.activeThread()->currentFrame;
+			frame.registers.set(0, valueInteger(1)); frame.registers.set(1, valueInteger(0)); frame.registers.set(2, valueInteger(0)); frame.setTop(0);
+			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+			require(executed.result == RunResult::Yielded && executed.consumed == total
+				&& machine->cpu.readFramePc(0) == pc && machine->cpu.getFrameRegisterCount(0) == 3
+				&& frame.registers.get(0) == valueInteger(1)
+				&& frame.registers.get(1) == valueInteger(mutation == 0 ? 8 : mutation == 1 ? 7 : 9)
+				&& frame.registers.get(2) == valueInteger(mutation == 2 ? 7 : 9),
+				"each overlapping-owner transition completes its raw body and eight whole loops with exact current-source effects");
+		}
+		requireLoopObservation(generated, reference,
+			"independent schedules preserve published state after prefix, body, suffix, observer and restore invalidation");
+	}
+	if (mutation == 3) require(observations[0] == 64 && observations[1] == 64,
 		"late observation agrees after native owners retire");
 }
 

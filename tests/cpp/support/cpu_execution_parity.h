@@ -5,8 +5,10 @@
 #include <chrono>
 #include <cstring>
 #include <initializer_list>
+#include <span>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 #include <unordered_set>
 #include <vector>
 
@@ -56,6 +58,8 @@ inline void waitForNativeEntry(CPU& cpu, const DecodedInstructionPage& page, u32
 // Values (including Integer and raw Float bits) and reference identities remain
 // exact; this is deliberately not a cross-layout graph-isomorphism oracle.
 // Constructor tests with different identities assert their own observable roots.
+// Open captures also keep their logical thread-slot numbering in these fixtures;
+// this oracle does not infer a new correspondence between live activation graphs.
 class PublishedFixtureValues {
 public:
 	PublishedFixtureValues(CPU& left, CPU& right) : left(left), right(right) {}
@@ -75,11 +79,14 @@ public:
 			|| a.completionValues.size() != b.completionValues.size()) return false;
 		for (size_t i = 0; i < a.completionValues.size(); ++i)
 			if (!value(a.completionValues[i], b.completionValues[i])) return false;
-		if (!reference(ValueTag::Table, a.rebuild.record, b.rebuild.record)
-			|| !value(a.rebuild.key, b.rebuild.key) || !value(a.rebuild.value, b.rebuild.value)
-			|| a.concat.source != b.concat.source || a.concat.sources.size() != b.concat.sources.size()) return false;
-		for (size_t i = a.concat.source; i < a.concat.sources.size(); ++i)
-			if (!value(a.concat.sources[i].value, b.concat.sources[i].value)) return false;
+		if (!reference(ValueTag::Table, a.rebuild.record, b.rebuild.record)) return false;
+		if (a.rebuild.record && (!value(a.rebuild.key, b.rebuild.key) || !value(a.rebuild.value, b.rebuild.value))) return false;
+		if (a.concat.active() != b.concat.active()) return false;
+		if (a.concat.active()) {
+			if (a.concat.source != b.concat.source || a.concat.sources.size() != b.concat.sources.size()) return false;
+			for (size_t i = a.concat.source; i < a.concat.sources.size(); ++i)
+				if (!value(a.concat.sources[i].value, b.concat.sources[i].value)) return false;
+		}
 		if (a.pendingAllocation.recovery != AllocationRecovery::None || b.pendingAllocation.recovery != AllocationRecovery::None) {
 			const auto* x = std::get_if<PendingTableAssignment>(&a.pendingAllocation.operands);
 			const auto* y = std::get_if<PendingTableAssignment>(&b.pendingAllocation.operands);
@@ -190,7 +197,7 @@ private:
 	}
 	bool thread(u32 address) {
 		auto& a = left.memory(); auto& b = right.memory();
-		for (const auto field : {ThreadField::Status, ThreadField::StackTop, ThreadField::CallBase,
+		for (const auto field : {ThreadField::Status, ThreadField::CallBase,
 			ThreadField::ReturnCount, ThreadField::FrameDepth, ThreadField::ProtectedDepth})
 			if (ThreadRecord::read(a, address, field) != ThreadRecord::read(b, address, field)) return false;
 		if (!reference(ValueTag::Thread, ThreadRecord::read(a, address, ThreadField::Resumer), ThreadRecord::read(b, address, ThreadField::Resumer))
@@ -200,13 +207,19 @@ private:
 		const u32 depth = ThreadRecord::count(a, address, ThreadField::FrameDepth);
 		for (u32 i = 0; i < depth; ++i) {
 			const u32 af = x.frameAddress(i), bf = y.frameAddress(i);
-			if (!words(af, bf, FRAME_CONTROL_BYTES)
-				|| !reference(ValueTag::Closure, a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure)))
+			// These controls describe the activation and its continuation. Window
+			// bases and reservation capacities only locate each owner's storage.
+			for (const auto field : {FrameField::Function, FrameField::CallSite, FrameField::Protected,
+				FrameField::Flags, FrameField::Pc, FrameField::ReturnBase, FrameField::ReturnCount})
+				if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
+			if (!reference(ValueTag::Closure, a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure)))
 				|| !cell(a.readRamRecordWord(af + static_cast<u32>(FrameField::OpenHead)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::OpenHead)))) return false;
-			for (const auto& [baseField, countField] : {std::pair{FrameField::StackBase, FrameField::StackCapacity}, std::pair{FrameField::VarargBase, FrameField::VarargCount}}) {
-				const u32 base = a.readRamRecordWord(af + static_cast<u32>(baseField)) & FRAME_WINDOW_MASK;
+			for (const auto& [baseField, countField] : {std::pair{FrameField::StackBase, FrameField::Top}, std::pair{FrameField::VarargBase, FrameField::VarargCount}}) {
 				const u32 count = a.readRamRecordWord(af + static_cast<u32>(countField)) & FRAME_WINDOW_MASK;
-				if (!slots(x.slots(a).subspan(base, count), y.slots(b).subspan(base, count), count)) return false;
+				if (count != (b.readRamRecordWord(bf + static_cast<u32>(countField)) & FRAME_WINDOW_MASK)) return false;
+				const u32 abase = a.readRamRecordWord(af + static_cast<u32>(baseField)) & FRAME_WINDOW_MASK;
+				const u32 bbase = b.readRamRecordWord(bf + static_cast<u32>(baseField)) & FRAME_WINDOW_MASK;
+				if (!slots(x.slots(a).subspan(abase, count), y.slots(b).subspan(bbase, count), count)) return false;
 			}
 		}
 		const u32 protectedDepth = ThreadRecord::count(a, address, ThreadField::ProtectedDepth);
@@ -249,6 +262,72 @@ private:
 	std::vector<Value> pending;
 };
 
+// Compare CPU controls at an authored common observation point. These fixtures
+// share reference identities, as required by PublishedFixtureValues above.
+// Installed banks are compared there through each CPU's own bases. Allocation
+// recovery and table rebuilding may use different storage and work frontiers;
+// only their retained operation and eventual result placement belong here.
+// String/concat continuations retain their guest-charged byte/operand progress:
+// fixtures comparing those must declare that work or finish the operation.
+inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeState& b) {
+	if (std::tie(a.executionCartridgeSlot, a.programExecutionDomainId, a.executionResidencyMask,
+		a.systemGlobals.count, a.globals.count, a.hardHalted, a.stringIndexTable,
+		a.rootThreadAddress, a.activeThreadAddress, a.completionThreadAddress, a.completionValues,
+		a.lastExecutionDomainId, a.lastPc, a.haltedUntilIrqFrameDepth, a.haltedUntilIrqThreadAddress,
+		a.interruptEventPending, a.memoryWriteBlocked, a.statusWord, a.causeWord, a.epcWord,
+		a.badAddressWord, a.luaFaultReasonWord, a.exceptionDomainWord, a.nmiReturnCauseWord,
+		a.nmiReturnEpcWord, a.nmiReturnBadAddressWord, a.nmiReturnLuaFaultReasonWord,
+		a.nmiReturnExceptionDomainWord, a.nonMaskableInterruptPending, a.yieldRequested)
+		!= std::tie(b.executionCartridgeSlot, b.programExecutionDomainId, b.executionResidencyMask,
+		b.systemGlobals.count, b.globals.count, b.hardHalted, b.stringIndexTable,
+		b.rootThreadAddress, b.activeThreadAddress, b.completionThreadAddress, b.completionValues,
+		b.lastExecutionDomainId, b.lastPc, b.haltedUntilIrqFrameDepth, b.haltedUntilIrqThreadAddress,
+		b.interruptEventPending, b.memoryWriteBlocked, b.statusWord, b.causeWord, b.epcWord,
+		b.badAddressWord, b.luaFaultReasonWord, b.exceptionDomainWord, b.nmiReturnCauseWord,
+		b.nmiReturnEpcWord, b.nmiReturnBadAddressWord, b.nmiReturnLuaFaultReasonWord,
+		b.nmiReturnExceptionDomainWord, b.nonMaskableInterruptPending, b.yieldRequested)) return false;
+	if (a.memoryWriteBlocked && a.memoryWriteBlockedAddress != b.memoryWriteBlockedAddress) return false;
+	const auto& am = a.pendingMemory; const auto& bm = b.pendingMemory;
+	if (am.kind != bm.kind) return false;
+	if (am.kind != PendingMemoryKind::None
+		&& std::tie(am.instructionPc, am.nextPc, am.address, am.accessKind, am.registerIndex, am.wordCount)
+			!= std::tie(bm.instructionPc, bm.nextPc, bm.address, bm.accessKind, bm.registerIndex, bm.wordCount)) return false;
+	const auto& as = a.stringComparison; const auto& bs = b.stringComparison;
+	if ((as.remaining != 0u) != (bs.remaining != 0u)) return false;
+	if (as.remaining && std::tie(as.left, as.right, as.offset, as.remaining, as.order, as.skipLess, as.skipTie)
+		!= std::tie(bs.left, bs.right, bs.offset, bs.remaining, bs.order, bs.skipLess, bs.skipTie)) return false;
+	const auto& ac = a.concat; const auto& bc = b.concat;
+	if (ac.active() != bc.active()) return false;
+	if (ac.active()) {
+		if (std::tie(ac.length, ac.instructionPc, ac.destination, ac.source, ac.offset, ac.hash,
+			ac.nextRegister, ac.registersLeft, ac.bytes)
+			!= std::tie(bc.length, bc.instructionPc, bc.destination, bc.source, bc.offset, bc.hash,
+			bc.nextRegister, bc.registersLeft, bc.bytes) || ac.sources.size() != bc.sources.size()) return false;
+		for (size_t i = ac.source; i < ac.sources.size(); ++i)
+			if (ac.sources[i].value != bc.sources[i].value || ac.sources[i].bytes != bc.sources[i].bytes) return false;
+	}
+	const auto& ar = a.rebuild; const auto& br = b.rebuild;
+	if (ar.record != br.record) return false;
+	if (ar.record && std::tie(ar.key, ar.value, ar.result, ar.destination, ar.wanted, ar.instructionPc)
+		!= std::tie(br.key, br.value, br.result, br.destination, br.wanted, br.instructionPc)) return false;
+	const auto& aa = a.pendingAllocation; const auto& ba = b.pendingAllocation;
+	if ((aa.recovery != AllocationRecovery::None) != (ba.recovery != AllocationRecovery::None)) return false;
+	if (aa.recovery != AllocationRecovery::None) {
+		if (std::tie(aa.instructionPc, aa.lastPc, aa.nextPc) != std::tie(ba.instructionPc, ba.lastPc, ba.nextPc)
+			|| aa.operands.index() != ba.operands.index()) return false;
+		if (const auto* x = std::get_if<PendingTableAssignment>(&aa.operands)) {
+			const auto& y = std::get<PendingTableAssignment>(ba.operands);
+			if (std::tie(x->receiver, x->key, x->value) != std::tie(y.receiver, y.key, y.value)) return false;
+		} else {
+			const auto& createA = std::get<PendingTableCreation>(aa.operands);
+			const auto& createB = std::get<PendingTableCreation>(ba.operands);
+			if (std::tie(createA.destination, createA.arraySize, createA.hashSize)
+				!= std::tie(createB.destination, createB.arraySize, createB.hashSize)) return false;
+		}
+	}
+	return true;
+}
+
 // Same-backend checkpoint/history tests retain their byte-exact comparisons.
 inline bool sameLanguageRam(CPU& left, CPU& right) { return PublishedFixtureValues(left, right).same(); }
 
@@ -287,7 +366,7 @@ struct FixtureExecution {
 // The fixture declares funding before either backend runs. Carry this CPU's
 // actual credit/debt between offers, just as its caller must; never derive an
 // offer or a stopping point from another CPU's reported work.
-inline FixtureExecution runFixtureSchedule(CPU& cpu, std::initializer_list<int> funding,
+inline FixtureExecution runFixtureSchedule(CPU& cpu, std::span<const int> funding,
 	int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
 	int supplied = 0, remaining = 0;
 	RunResult result = RunResult::Yielded;
@@ -300,6 +379,11 @@ inline FixtureExecution runFixtureSchedule(CPU& cpu, std::initializer_list<int> 
 		if (result != RunResult::Yielded) break;
 	}
 	return {result, supplied - remaining};
+}
+
+inline FixtureExecution runFixtureSchedule(CPU& cpu, std::initializer_list<int> funding,
+	int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
+	return runFixtureSchedule(cpu, std::span<const int>{funding.begin(), funding.size()}, depth, kind);
 }
 
 } // namespace bmsx::test

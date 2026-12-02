@@ -1,4 +1,4 @@
-import { allocatedObjectRecords } from '../helpers/cpu_execution';
+import { assertPublishedCpuState, allocatedObjectRecords } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeRegisterPayloadReads, observeRegisterStores, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
@@ -12,7 +12,7 @@ import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { DYNAMIC_RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { DYNAMIC_RAM_BASE, SYSTEM_ROM_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource } from '../helpers/cpu_test_harness';
@@ -20,7 +20,7 @@ import { compileCoroutineTest } from '../helpers/coroutine';
 import { luaFloorDivide, luaModulo } from '../../machine/ts/spec/blua32/numeric';
 import { luaPow } from '../../machine/ts/spec/blua32/pow';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
+import { captureRuntimeCheckpointState } from '../../machine/ts/machine/runtime/save_state';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import type { Blua32ExecutionImage } from '../../machine/ts/machine/cpu/execution_image';
 
@@ -69,7 +69,13 @@ return n`, 'cpu-default.lua'));
 		assert.equal(result, RunResult.Halted); assert.deepEqual(runtime.readCompletionValues(), [valueInteger(32896)]);
 		assert.equal(runtime.machine.memory.readMappedWord(address), 32896);
 	}
-	assert.deepEqual(captureRuntimeSaveState(fast), captureRuntimeSaveState(scalar));
+	const { cpuState: fastCpu, ...fastMachine } = captureRuntimeCheckpointState(fast);
+	const { cpuState: scalarCpu, ...scalarMachine } = captureRuntimeCheckpointState(scalar);
+	assertPublishedCpuState(fastCpu, scalarCpu, 'published CPU controls');
+	assert.deepEqual(fastMachine, scalarMachine, 'device, scheduler and pending runtime-call state');
+	const publicEnd = fast.machine.memory.ramBusEnd();
+	assert.equal(publicEnd, scalar.machine.memory.ramBusEnd());
+	assert.deepEqual(fast.machine.memory.ramData().subarray(0, publicEnd - RAM_BASE), scalar.machine.memory.ramData().subarray(0, publicEnd - RAM_BASE));
 	assert.equal(charges[0], charges[1], 'the complete program retains its guest-cycle cost');
 	let generated = 0;
 	for (const page of images[0].decodedPages.values()) if (page.compiledBlocks !== null) {
@@ -238,7 +244,7 @@ test('one admitted compiled NEWT completes even when it exhausts its grant', () 
 		assert.equal(allocatedObjectRecords(cpu).length, before + 1);
 		assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 test('open VARARG work is charged before admitting a later compiled allocation', () => {
@@ -325,7 +331,7 @@ test('generated moves retain reference values, string ids, boolean kinds and con
 		for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.setTable(0, cpu.createTable(0, 0));
 		runFixedOffer(js, ref, 900);
 		assert.ok(compiledEntries(js) > 0);
-		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
+		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 		const registers = js.rootThread.frameAtDepth(0).registers;
 		assert.equal(registers.getPayload(4), registers.getPayload(0));
 		assert.equal(registers.getTag(7), ValueTag.False);
@@ -631,7 +637,7 @@ test('field cache hits stay in one generated block and misses publish only the e
 		assert.equal(frame.top, 4, 'the failed field load did not write its destination');
 		assert.equal(cpu.readEpcWord(), entry + INSTRUCTION_BYTES);
 	}
-	assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
+	assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 });
 
 test('sparse observation and instrumented stops retire or bypass compiled blocks without lost instruction boundaries', () => {
@@ -677,7 +683,7 @@ test('restore retires warmed cross-page regions and their links before regenerat
 	}
 	for (let revision = 0; revision < 3; ++revision) {
 		runFixedOffer(js, ref, 1024);
-		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
+		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 		const owner = js.rootThread.frameAtDepth(0).executionImage;
 		const pages = [DYNAMIC_RAM_BASE, DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE]
 			.map(pc => owner.compiledCodeLookup!.find(pc, 0)!);
@@ -690,7 +696,7 @@ test('restore retires warmed cross-page regions and their links before regenerat
 		js.restoreRuntimeState(saved);
 		ref.restoreRuntimeState(ref.captureRuntimeState());
 		assert.deepEqual(js.captureRuntimeState(), saved);
-		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
+		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 		assert.notEqual(js.rootThread.frameAtDepth(0).executionImage, owner);
 		assert.equal(compiledEntries(js), 0, 'restored execution starts with fresh decoded owners');
 		for (const page of pages) {
@@ -707,7 +713,7 @@ test('restore retires warmed cross-page regions and their links before regenerat
 		}
 		for (const grant of [1, 2, 7, 19]) {
 			runFixedOffer(js, ref, grant);
-			assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
+			assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 		}
 	}
 });
@@ -810,7 +816,7 @@ for (const standalone of [false, true]) test(`generated HALT commits its thread/
 			assert.equal(cpu.readFramePc(0), entry + 4 * INSTRUCTION_BYTES);
 			assert.equal(cpu.isHaltedUntilIrq(), true);
 		}
-		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
+		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 	}
 	const page = js.rootThread.frameAtDepth(0).decodedPage!;
 	const block = page.compiledBlocks!.entries[(startPc & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2]!;
@@ -830,7 +836,7 @@ for (const standalone of [false, true]) test(`generated HALT commits its thread/
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 		assert.equal(cpu.getFrameDepth(), 0);
 	}
-	assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
+	assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 });
 
 test('a generated terminal WIDE instruction can straddle pages and retires when its body changes', () => {

@@ -17,12 +17,19 @@
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#include <vector>
 
 namespace {
 using namespace bmsx;
 
 void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
+}
+
+std::vector<int> fundingFor(int total, int quantum) {
+	std::vector<int> funding(static_cast<size_t>(total / quantum), quantum);
+	if (total % quantum != 0) funding.push_back(total % quantum);
+	return funding;
 }
 
 struct CpuMachine {
@@ -47,9 +54,9 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	require(first.readControl(bmsx::FrameField::Pc) == second.readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(first.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(second.readControl(bmsx::FrameField::Top))
 		&& native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc()
 		&& native.cpu.lastPc == scalar.cpu.lastPc,
-		"linked blocks publish the same PC, WIDE body, register extent and cycle boundary as scalar instructions");
+		"completed linked work publishes the same PC, WIDE body and register extent as scalar instructions");
 	for (int reg = 0; reg < 12; ++reg) require(first.registers.get(reg) == second.registers.get(reg),
-		"linked execution preserves each raw live register at every grant");
+		"completed linked work preserves each raw live register");
 }
 
 void grantsAndTargetRetirement(bool inRam) {
@@ -188,12 +195,30 @@ void grantsAndTargetRetirement(bool inRam) {
 	}
 
 #endif
-	for (const Value flag : {valueBool(true), valueBool(false), valueInteger(0), valueFloatBits(0x7fc00000u)}) for (int grant = 1; grant <= 96; ++grant) {
+	const int loopCycles = 2 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMPIF)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::SHL)] + BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	const auto restart = [&](Value flag) {
 		for (auto* machine : {&native, &scalar}) {
-			auto& frame = *machine->cpu.activeThread()->frameAtDepth(0); frame.registers.set(2, flag); frame.writeControl(bmsx::FrameField::Top, 0);
+			auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
+			frame.registers.clear(0, 12); frame.registers.set(0, valueInteger(2)); frame.registers.set(1, valueInteger(1));
+			frame.registers.set(2, flag); frame.registers.set(8, valueInteger(0)); frame.setTop(0);
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], startPc);
 		}
-		require(test::runFixedOffer(native.cpu, scalar.cpu, grant) == RunResult::Yielded, "each short grant completes its admitted segment");
+	};
+	for (const Value flag : {valueBool(true), valueBool(false), valueInteger(0), valueFloatBits(0x7fc00000u)}) for (int grant = 1; grant <= 96; ++grant) {
+		restart(flag);
+		const auto funding = fundingFor(8 * loopCycles, grant);
+		for (auto* machine : {&native, &scalar}) {
+			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+			const auto& frame = *machine->cpu.activeThread()->currentFrame;
+			const bool truthy = flag != valueBool(false);
+			require(executed.result == RunResult::Yielded && executed.consumed == 8 * loopCycles
+				&& frame.readControl(FrameField::Pc) == startPc && frame.readWindow(FrameField::Top) == 9 && frame.registers.get(8) == valueInteger(8)
+				&& frame.registers.get(0) == valueInteger(truthy ? 512 : 2)
+				&& frame.registers.get(3) == (truthy ? valueInteger(8) : valueNil())
+				&& frame.registers.get(4) == valueInteger(truthy ? 520 : 10),
+				"independent short funding completes eight priced branch loops with exact truthiness and live values");
+		}
 		requireParity(native, scalar);
 	}
 	if (!inRam) return;
@@ -211,17 +236,14 @@ void grantsAndTargetRetirement(bool inRam) {
 			"rewriting the WIDE body retires every native source that depends on it");
 	}
 #endif
-	for (auto* machine : {&native, &scalar}) {
-		machine->cpu.activeThread()->frameAtDepth(0)->registers.set(2, valueBool(true));
-		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
-	}
-	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
+	restart(valueBool(true));
+	test::runFixedOffer(native.cpu, scalar.cpu, 128 * loopCycles);
 	requireParity(native, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 	for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(0) || !page.nativeBlocks->entry(4)); ++pass) {
-		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 128 * loopCycles);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
@@ -229,7 +251,11 @@ void grantsAndTargetRetirement(bool inRam) {
 	require(page.nativeBlocks && page.nativeBlocks->entry(0) && page.nativeBlocks->entry(4),
 		"both the surviving source and updated target have native entries");
 #endif
-	test::runFixedOffer(native.cpu, scalar.cpu, 600002);
+	restart(valueBool(true));
+	test::runFixedOffer(native.cpu, scalar.cpu, 50000 * loopCycles);
+	require(native.cpu.readFramePc(0) == startPc && native.cpu.readFrameRegister(0, 8) == valueInteger(50000)
+		&& native.cpu.readFrameRegister(0, 4) == valueInteger(-50000),
+		"the regenerated SUB target completes a long bounded-stack loop with its new effect");
 	requireParity(native, scalar);
 	// This also destroys a cyclic incoming/outgoing graph under the sanitizers.
 	native.cpu.reset();
@@ -284,19 +310,38 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 		"both cross-page edges enter the real successor body without the CPU dispatcher");
 	root->terminal.link.disconnect();
 #endif
-	for (int grant = 1; grant <= 128; ++grant) {
+	const int loopCycles = 2 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::MUL)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + 2 * BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	const auto restart = [&] {
 		for (auto* machine : {&native, &scalar}) {
+			auto& frame = *machine->cpu.activeThread()->currentFrame;
+			frame.registers.clear(0, 12); frame.registers.set(0, valueInteger(2)); frame.registers.set(1, valueInteger(1));
+			frame.registers.set(8, valueInteger(0)); frame.setTop(0);
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		test::runFixedOffer(native.cpu, scalar.cpu, grant);
-		requireParity(native, scalar);
+	};
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (grant == root->terminal.cycles)
-			require(!root->terminal.link.target, "an expired source grant leaves even a warm target untouched");
-		if (grant == root->terminal.cycles + 1)
-			require(root->terminal.link.target == target,
-				"a positive grant links the warm target, preserving parity when its guarded entry needs scalar execution");
+	// Admission of a successor is a native-local assertion. The complete-work
+	// comparison below gives both backends the same predeclared funding.
+	for (const int extra : {0, 1}) {
+		restart(); root->terminal.link.disconnect();
+		require(native.cpu.runUntilDepth(0, root->terminal.cycles + extra) == RunResult::Yielded,
+			"the native cross-page source publishes its own exhausted frontier");
+		require(extra == 0 ? !root->terminal.link.target : root->terminal.link.target == target,
+			"only positive remaining credit admits and links the warm cross-page successor");
+	}
 #endif
+	for (int grant = 1; grant <= 128; ++grant) {
+		restart();
+		const auto funding = fundingFor(8 * loopCycles, grant);
+		for (auto* machine : {&native, &scalar}) {
+			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+			require(executed.result == RunResult::Yielded && executed.consumed == 8 * loopCycles
+				&& machine->cpu.readFramePc(0) == DYNAMIC_RAM_BASE && machine->cpu.readFrameRegister(0, 8) == valueInteger(8)
+				&& machine->cpu.readFrameRegister(0, 3) == valueInteger(8) && machine->cpu.readFrameRegister(0, 4) == valueInteger(10),
+				"short independent funding completes eight exact cross-page loops");
+		}
+		requireParity(native, scalar);
 	}
 	std::array<u8, INSTRUCTION_BYTES> replacement{};
 	writeInstruction(replacement, 0, static_cast<u8>(OpCode::SUB), 4, 0, 8);
@@ -308,25 +353,27 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 	require((*firstPage->nativeCode->cell(0)) && secondPage->nativeCode && (*secondPage->nativeCode->cell(0)) == nullptr,
 		"retirement withdraws the native dispatch bank before releasing the last target region");
 #endif
-	for (auto* machine : {&native, &scalar}) {
-		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
-	}
-	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
+	restart();
+	test::runFixedOffer(native.cpu, scalar.cpu, 128 * loopCycles);
 	requireParity(native, scalar);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 	for (int pass = 0; pass < 4 && (!targetDecoded.nativeBlocks || !targetDecoded.nativeBlocks->entry(0)); ++pass) {
-		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 128 * loopCycles);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 	test::waitForNativeEntry(native.cpu, targetDecoded, 0);
-	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 128 * loopCycles);
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	require(root->terminal.link.target == secondPage->nativeBlocks->entry(0).get(), "a rewritten target regenerates and links again");
 	require(secondPage->nativeCode && (*secondPage->nativeCode->cell(0)), "a regenerated target republishes its native dispatch word");
 #endif
-	test::runFixedOffer(native.cpu, scalar.cpu, 600002);
+	restart();
+	test::runFixedOffer(native.cpu, scalar.cpu, 50000 * loopCycles);
+	require(native.cpu.readFramePc(0) == DYNAMIC_RAM_BASE && native.cpu.readFrameRegister(0, 8) == valueInteger(50000)
+		&& native.cpu.readFrameRegister(0, 4) == valueInteger(-49998),
+		"a long regenerated cross-page loop retains bounded host stack and executes the replacement SUB");
 	requireParity(native, scalar);
 	native.cpu.reset();
 }
@@ -342,13 +389,14 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 	native.cpu.setNativeCompilationProfiling(true);
 #endif
 	const u32 start = inRam ? DYNAMIC_RAM_BASE : native.rom.textAddress;
+	const int loopCycles = 12 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	for (auto* machine : {&native, &scalar}) {
 		if (inRam) machine->memory.writeBytes(start, image.text.data(), image.text.size());
 		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
 		frame.registers.set(0, valueInteger(0)); frame.registers.set(1, valueInteger(1));
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
 	}
-	test::runFixedOffer(native.cpu, scalar.cpu, 4096);
+	test::runFixedOffer(native.cpu, scalar.cpu, 128 * loopCycles);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const auto entry = (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -382,12 +430,17 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 		&& initialProfile.maxPreparePagePc == (start & ~MAPPED_PAGE_BYTE_MASK),
 		"the worst prepare reports its raw guest identity rather than source or debugger metadata");
 #endif
-	for (int run = 0; run < 512; ++run) {
-		test::runFixedOffer(native.cpu, scalar.cpu, 1);
-		requireParity(native, scalar);
-	}
-	for (int grant = 2; grant <= 31; ++grant) {
-		test::runFixedOffer(native.cpu, scalar.cpu, grant);
+	for (int grant = 1; grant <= 31; ++grant) {
+		const auto funding = fundingFor(16 * loopCycles, grant);
+		for (auto* machine : {&native, &scalar}) {
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
+			auto& frame = *machine->cpu.activeThread()->currentFrame;
+			frame.registers.set(0, valueInteger(0)); frame.setTop(2);
+			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+			require(executed.result == RunResult::Yielded && executed.consumed == 16 * loopCycles
+				&& machine->cpu.readFramePc(0) == start && frame.registers.get(0) == valueInteger(16 * 12),
+				"each independently funded schedule completes sixteen loops without promoting resumptions");
+		}
 		requireParity(native, scalar);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -400,8 +453,12 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 #endif
 	for (auto* machine : {&native, &scalar}) {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start + 32 * INSTRUCTION_BYTES);
+		machine->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(0));
 	}
-	test::runFixedOffer(native.cpu, scalar.cpu, 128);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2 * BASE_CYCLES[static_cast<u8>(OpCode::JMP)]
+		+ 8 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + 128 * loopCycles);
+	require(native.cpu.readFramePc(0) == start && native.cpu.readFrameRegister(0, 0) == valueInteger(8 + 128 * 12),
+		"the real interior branch executes its eight-operation tail before complete loop work");
 	requireParity(native, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(native.cpu, page, entry + 4);
@@ -429,6 +486,7 @@ void boundedGroupsResumeWithoutRetranslation() {
 	image.functions = {{.firstWord = 0, .wordCount = 161, .maxStack = 12}};
 	CpuMachine native(image, false), scalar(image, true);
 	native.cpu.setNativeCompilationProfiling(true);
+	const int loopCycles = 130 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	for (auto* machine : {&native, &scalar}) {
 		machine->memory.writeBytes(DYNAMIC_RAM_BASE, image.text.data(), image.text.size());
 		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
@@ -436,7 +494,7 @@ void boundedGroupsResumeWithoutRetranslation() {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 			machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runFixedOffer(native.cpu, scalar.cpu, 32768);
+	test::runFixedOffer(native.cpu, scalar.cpu, 128 * loopCycles);
 	requireParity(native, scalar);
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, page, 0);
@@ -456,20 +514,24 @@ void boundedGroupsResumeWithoutRetranslation() {
 		machine->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(0));
 	}
 	for (const int completed : {64, 128}) {
-		require(test::runFixedOffer(native.cpu, scalar.cpu, 1) == RunResult::Yielded
+		require(native.cpu.runUntilDepth(0, 1) == RunResult::Yielded
 			&& native.cpu.readFramePc(0) == DYNAMIC_RAM_BASE + completed * INSTRUCTION_BYTES
 			&& native.cpu.readFrameRegister(0, 0) == valueInteger(completed)
 			&& native.cpu.instructionBudgetRemaining == 1 - 64 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)],
 			"each positive short grant completes exactly one bounded native group and retains its full debt");
-		requireParity(native, scalar);
 	}
 	require(native.cpu.readNativeCompilationProfile().regionsPublished == published
 		&& page.nativeBlocks->entry(64)->region == originalRegion,
 		"the second grant reuses the existing guarded group entry without translation");
-	for (auto* machine : {&native, &scalar})
+	for (auto* machine : {&native, &scalar}) {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 			machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + 160u * INSTRUCTION_BYTES);
-	test::runFixedOffer(native.cpu, scalar.cpu, 4096);
+		machine->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(0));
+	}
+	test::runFixedOffer(native.cpu, scalar.cpu, 2 * BASE_CYCLES[static_cast<u8>(OpCode::JMP)]
+		+ 66 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + 128 * loopCycles);
+	require(native.cpu.readFramePc(0) == DYNAMIC_RAM_BASE && native.cpu.readFrameRegister(0, 0) == valueInteger(66 + 128 * 130),
+		"the branch resumes at group 64 and completes its remaining tail and predeclared loops");
 	requireParity(native, scalar);
 	test::waitForNativeEntry(native.cpu, page, 64);
 	require(page.nativeBlocks->entry(64)->region == originalRegion,
@@ -484,13 +546,19 @@ void boundedGroupsResumeWithoutRetranslation() {
 			replacement.data(), replacement.size());
 	require(!page.nativeBlocks || !page.nativeBlocks->entry(64),
 		"changing a source group retires every resume entry of its region");
-	test::runFixedOffer(native.cpu, scalar.cpu, 32768);
+	for (auto* machine : {&native, &scalar}) {
+		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
+		machine->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(0));
+	}
+	test::runFixedOffer(native.cpu, scalar.cpu, 128 * loopCycles);
+	require(native.cpu.readFrameRegister(0, 0) == valueInteger(128 * 128),
+		"the invalidated final group executes SUB exactly once per rebuilt loop");
 	requireParity(native, scalar);
 	// Restore intentionally rebuilds execution-image views and code caches.
 	// The published group frontier must still resume with the same effects.
 	for (auto* machine : {&native, &scalar})
 		machine->cpu.restoreRuntimeState(machine->cpu.captureRuntimeState());
-	test::runFixedOffer(native.cpu, scalar.cpu, 32768);
+	test::runFixedOffer(native.cpu, scalar.cpu, 128 * loopCycles);
 	requireParity(native, scalar);
 }
 
@@ -545,6 +613,15 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 	writeInstruction(image.text, 16, static_cast<u8>(OpCode::JMP), 0, 63, 48, 255);
 	image.functions = {{.firstWord = 0, .wordCount = 17, .maxStack = 12}};
 	CpuMachine native(image, false), scalar(image, true);
+	const int loopCycles = 2 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	const auto restart = [&](u32 offset) {
+		for (auto* machine : {&native, &scalar}) {
+			auto& frame = *machine->cpu.activeThread()->currentFrame;
+			frame.registers.set(0, valueInteger(0)); frame.registers.set(1, valueInteger(1)); frame.registers.set(2, valueInteger(0)); frame.setTop(0);
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+				machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + offset * INSTRUCTION_BYTES);
+		}
+	};
 	for (auto* machine : {&native, &scalar}) {
 		machine->memory.writeBytes(DYNAMIC_RAM_BASE, image.text.data(), image.text.size());
 		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
@@ -565,10 +642,8 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 	}
 #endif
 	for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
-		for (auto* machine : {&native, &scalar}) {
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + 16u * INSTRUCTION_BYTES);
-		}
-		test::runFixedOffer(native.cpu, scalar.cpu, 128);
+		restart(16);
+		test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + 64 * loopCycles);
 		requireParity(native, scalar);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -578,10 +653,16 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 		"prefix and raw-body entries own independent overlapping native sources");
 #endif
 	for (const u32 offset : {0u, 1u, 2u}) for (int grant = 1; grant <= 31; ++grant) {
+		restart(offset);
+		const int total = 8 * loopCycles + (offset == 2 ? BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)] : 0);
+		const auto funding = fundingFor(total, grant);
 		for (auto* machine : {&native, &scalar}) {
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + offset * INSTRUCTION_BYTES);
+			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+			require(executed.result == RunResult::Yielded && executed.consumed == total
+				&& machine->cpu.readFramePc(0) == DYNAMIC_RAM_BASE && machine->cpu.readFrameRegister(0, 0) == valueInteger(8)
+				&& machine->cpu.readFrameRegister(0, 2) == valueInteger(9),
+				"prefix, body and suffix entries complete their authored path and eight whole loops");
 		}
-		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		requireParity(native, scalar);
 	}
 	std::array<u8, INSTRUCTION_BYTES> replacement{};
@@ -593,9 +674,16 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 		"rewriting the shared suffix retires both overlapping owners");
 #endif
 	for (const u32 offset : {0u, 1u, 2u}) for (int grant = 1; grant <= 31; ++grant) {
-		for (auto* machine : {&native, &scalar})
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + offset * INSTRUCTION_BYTES);
-		test::runFixedOffer(native.cpu, scalar.cpu, grant);
+		restart(offset);
+		const int total = 8 * loopCycles + (offset == 2 ? BASE_CYCLES[static_cast<u8>(OpCode::SUB)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)] : 0);
+		const auto funding = fundingFor(total, grant);
+		for (auto* machine : {&native, &scalar}) {
+			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+			require(executed.result == RunResult::Yielded && executed.consumed == total
+				&& machine->cpu.readFramePc(0) == DYNAMIC_RAM_BASE && machine->cpu.readFrameRegister(0, 0) == valueInteger(8)
+				&& machine->cpu.readFrameRegister(0, 2) == valueInteger(7),
+				"every regenerated owner executes the changed SUB suffix with the same complete-work charge");
+		}
 		requireParity(native, scalar);
 	}
 	std::array<u32, 2> observed{};
@@ -608,9 +696,8 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 		machine->cpu.setInstructionObserver(std::move(observer));
 	}
 	for (const u32 offset : {0u, 1u}) {
-		for (auto* machine : {&native, &scalar})
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + offset * INSTRUCTION_BYTES);
-		test::runFixedOffer(native.cpu, scalar.cpu, 1);
+		restart(offset);
+		test::runFixedOffer(native.cpu, scalar.cpu, loopCycles);
 		requireParity(native, scalar);
 	}
 	require(observed[0] == 1 && observed[1] == 1,

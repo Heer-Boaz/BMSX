@@ -45,9 +45,10 @@ void parity(Number32Machine& native, Number32Machine& scalar) {
 		a.hardHalted == b.hardHalted && a.memoryWriteBlocked == b.memoryWriteBlocked &&
 		a.memoryWriteBlockedAddress == b.memoryWriteBlockedAddress,
 		"memory exits retain exact fault and blocking state");
-	std::vector<Value> nativeResults, scalarResults;
-	native.cpu.readCompletionValues(nativeResults); scalar.cpu.readCompletionValues(scalarResults);
-	require(nativeResults == scalarResults, "completed memory programs return the same scalar values");
+	const auto nativeResults = native.cpu.readCompletionValues(), scalarResults = scalar.cpu.readCompletionValues();
+	require(nativeResults.size() == scalarResults.size(), "completed memory programs return the same result count");
+	for (size_t i = 0; i < nativeResults.size(); ++i)
+		require(nativeResults.get(i) == scalarResults.get(i), "completed memory programs return the same scalar values");
 	require(native.memory.ramBusEnd() == scalar.memory.ramBusEnd(), "the public RAM window agrees");
 	require(std::equal(native.memory.ramData(), native.memory.ramData() + native.memory.ramBusEnd() - RAM_BASE, scalar.memory.ramData()),
 		"public memory effects, including a partial word span, match exactly");

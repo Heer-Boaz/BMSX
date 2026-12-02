@@ -12,15 +12,23 @@
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 
+#include <array>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace {
 using namespace bmsx;
 
 void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
+}
+
+std::vector<int> fundingFor(int total, int quantum) {
+	std::vector<int> funding(static_cast<size_t>(total / quantum), quantum);
+	if (total % quantum != 0) funding.push_back(total % quantum);
+	return funding;
 }
 
 struct CpuMachine {
@@ -40,25 +48,28 @@ struct CpuMachine {
 
 void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	const auto& first = *native.cpu.activeThread(); const auto& second = *scalar.cpu.activeThread();
-	require(first.frameDepth() == second.frameDepth() && first.stackTop() == second.stackTop()
+	require(first.frameDepth() == second.frameDepth()
 		&& native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc()
 		&& native.cpu.lastPc == scalar.cpu.lastPc && native.cpu.readLastExecutionDomain() == scalar.cpu.readLastExecutionDomain()
 		&& native.cpu.readCauseWord() == scalar.cpu.readCauseWord() && native.cpu.readEpcWord() == scalar.cpu.readEpcWord()
 		&& native.cpu.readBadAddressWord() == scalar.cpu.readBadAddressWord(),
-		"compiled calls and returns preserve exact frame, PC, execution-domain and cycle boundaries");
+		"completed calls and returns preserve exact frame, PC, execution-domain and fault observations");
 	const CallFrame* firstFrame = first.firstFrame; const CallFrame* secondFrame = second.firstFrame;
+	const auto sameValue = [&](Value left, Value right) {
+		if (valueIsClosure(left)) require(valueIsClosure(right) && native.cpu.readClosureBinding(asClosure(left, native.cpu.gcHeap())).functionAddress == scalar.cpu.readClosureBinding(asClosure(right, scalar.cpu.gcHeap())).functionAddress,
+			"corresponding closures retain the same raw function address");
+		else require(left == right, "every published numeric/tagged value agrees across call transitions");
+	};
 	for (size_t index = 0; index < first.frameDepth(); ++index, firstFrame = firstFrame->next, secondFrame = secondFrame->next) {
 		const auto& a = *firstFrame; const auto& b = *secondFrame;
-		require(a.readControl(bmsx::FrameField::Pc) == b.readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::Top)) && a.readControl(FrameField::Function) == b.readControl(FrameField::Function) && a.stackCapacity() == b.stackCapacity()
-			&& a.stackBase() == b.stackBase() && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::VarargBase)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::VarargBase)) && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::VarargCount)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::VarargCount))
-			&& static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::ReturnBase)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::ReturnBase)) && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::ReturnCount)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::ReturnCount)) && a.readControl(FrameField::CallSite) == b.readControl(FrameField::CallSite),
-			"both executions retain the same caller, callee and result ranges after stack growth");
-		for (int reg = 0; reg < a.stackCapacity(); ++reg) {
-			const Value left = a.registers.get(reg), right = b.registers.get(reg);
-			if (valueIsClosure(left)) require(valueIsClosure(right) && native.cpu.readClosureBinding(asClosure(left, native.cpu.gcHeap())).functionAddress == scalar.cpu.readClosureBinding(asClosure(right, scalar.cpu.gcHeap())).functionAddress,
-				"corresponding closures retain the same raw function address");
-			else require(left == right, "every retained numeric/tagged register agrees across call transitions");
-		}
+		for (const auto field : {FrameField::Pc, FrameField::Top, FrameField::Function, FrameField::VarargCount,
+			FrameField::ReturnBase, FrameField::ReturnCount, FrameField::CallSite, FrameField::Flags, FrameField::Protected})
+			require(a.readControl(field) == b.readControl(field),
+				"both executions retain the same caller, callee, live extent and result ranges after stack growth");
+		for (int reg = 0; reg < a.readWindow(FrameField::Top); ++reg) sameValue(a.registers.get(reg), b.registers.get(reg));
+		for (int arg = 0; arg < a.readWindow(FrameField::VarargCount); ++arg)
+			sameValue(first.stack.get(a.readWindow(FrameField::VarargBase) + arg),
+				second.stack.get(b.readWindow(FrameField::VarargBase) + arg));
 	}
 }
 
@@ -158,8 +169,16 @@ void inactiveFrameMetadata() {
 	auto oldRegisters = spare->registers;
 	const u32 oldClosure = spare->readControl(bmsx::FrameField::Closure);
 	auto* oldImage = spare->executionImage;
+	const auto retiredTables = std::array{valuePayload(generated.cpu.activeThread()->currentFrame->registers.get(0)),
+		valuePayload(scalar.cpu.activeThread()->currentFrame->registers.get(0))};
+	const auto retiredClosures = std::array{oldClosure,
+		scalar.cpu.activeThread()->currentFrame->readControl(FrameField::Closure)};
+	for (auto* machine : {&generated, &scalar})
+		require(valueIsTable(machine->cpu.activeThread()->currentFrame->registers.get(0)),
+			"the retiring activation owns an actual newly allocated Table before returning");
 	test::runFixedOffer(generated.cpu, scalar.cpu, 1, 1);
 	for (auto* machine : {&generated, &scalar}) machine->cpu.activeThread()->currentFrame->registers.set(0, valueNil());
+	const auto cleanCheckpoint = generated.cpu.captureRuntimeState();
 	// Populate the inactive node with its genuine previous activation bits even
 	// when the retirement implementation clears them. Neither collection nor
 	// capture may follow these non-roots; the next activation overwrites them.
@@ -172,12 +191,15 @@ void inactiveFrameMetadata() {
 	require(page && page->nativeCode && (*page->nativeCode->cell(word)), "inactive hints can name a real published entry cell");
 	spare->nativeContinuationCells = {&(*page->nativeCode->cell(word)), &(*page->nativeCode->cell(word))};
 #endif
-	const auto before = generated.cpu.captureRuntimeState(), reference = scalar.cpu.captureRuntimeState();
-	require((before == reference && bmsx::test::sameLanguageRam(generated.cpu, scalar.cpu)),
+	require(generated.cpu.captureRuntimeState() == cleanCheckpoint && test::sameLanguageRam(generated.cpu, scalar.cpu),
 		"inactive activation bits are not part of the checkpoint value graph");
-	generated.cpu.collectHeap(); scalar.cpu.collectHeap();
-	require(generated.cpu.luaHeap().usedBytes() == scalar.cpu.luaHeap().usedBytes(),
-		"inactive closure and register pointers do not retain their retired table or closure");
+	for (size_t index = 0; index < retiredTables.size(); ++index) {
+		auto& cpu = index == 0 ? generated.cpu : scalar.cpu;
+		cpu.collectHeap();
+		require(cpu.gcHeap().tableRecordAddress(retiredTables[index]) == 0u
+			&& cpu.gcHeap().closureRecordAddress(retiredClosures[index]) == 0u,
+			"inactive closure and register pointers do not retain that owner's retired table or closure");
+	}
 	for (auto* machine : {&generated, &scalar}) {
 		auto& cpu = machine->cpu;
 		auto* thread = cpu.activeThread();
@@ -662,38 +684,52 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	requireParity(generated, scalar);
 	const int callCycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + padded;
 	const int throughGetup = callCycles + BASE_CYCLES[static_cast<u8>(OpCode::GETUP)];
+	const int calleeCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETUP)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+	restart(2);
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, callCycles) == RunResult::Yielded,
+		"exact CALL funding publishes admission before either backend enters the callee");
+	for (auto* machine : {&generated, &scalar}) {
+		const auto& callee = *machine->cpu.activeThread()->currentFrame;
+		require(machine->cpu.getFrameDepth() == 2 && callee.registers.get(1) == (padded ? valueNil() : valueInteger(91)),
+			"fixed arity preserves the supplied argument or nil-pads the missing one");
+		if (formals == 3) require(callee.registers.get(2) == valueNil(), "padding clears every missing tagged slot");
+	}
+	requireParity(generated, scalar);
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, calleeCycles) == RunResult::Yielded
+		&& generated.cpu.instructionBudgetRemaining == 0 && scalar.cpu.instructionBudgetRemaining == 0,
+		"the complete capture-read and return pays every base and result-placement charge once");
+	require(generated.cpu.getFrameDepth() == 1 && generated.cpu.readFramePc(0) == pc + INSTRUCTION_BYTES
+		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
+		"the actual closure's capture returns without executing the caller continuation");
+	requireParity(generated, scalar);
+
+	// Bounded-group progress belongs to the native implementation. Give the
+	// independent completion schedules below enough authored funding for HALT.
+	restart(2);
+	require(generated.cpu.runUntilDepth(0, throughGetup) == RunResult::Yielded
+		&& generated.cpu.getFrameDepth() == 1 && generated.cpu.readFramePc(0) == pc + INSTRUCTION_BYTES
+		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27)
+		&& generated.cpu.instructionBudgetRemaining == throughGetup - callCycles - calleeCycles,
+		"positive native callee admission completes its return and retains the complete negative debt");
+	const int completeCycles = callCycles + calleeCycles + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 	for (const int grant : {1, callCycles, throughGetup}) {
 		restart(2);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		const auto& coldCalls = generated.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Call)].entries;
 		const u64 before = coldCalls;
 #endif
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, grant) == RunResult::Yielded, "precise native CALL prefix stops on budget");
+		for (auto* machine : {&generated, &scalar}) {
+			const auto executed = test::runFixtureSchedule(machine->cpu, {grant, completeCycles - grant});
+			require(executed.result == RunResult::Halted && executed.consumed == completeCycles
+				&& machine->cpu.getFrameDepth() == 1 && machine->cpu.getFrameRegisterCount(0) == 5
+				&& machine->cpu.readFrameRegister(0, 4) == valueInteger(27),
+				"fixed independent funding completes the actual capture call with exact result placement and tariff");
+		}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		require(coldCalls == before + static_cast<u64>(grant <= callCycles),
 			"the known prototype only takes semantic CALL when the grant cannot enter its body");
 #endif
 		requireParity(generated, scalar);
-		const int calleeCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETUP)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
-		if (grant <= callCycles) {
-			const auto& callee = *generated.cpu.activeThread()->currentFrame;
-			require(generated.cpu.getFrameDepth() == 2 && callee.registers.get(1) == (padded ? valueNil() : valueInteger(91)),
-				"fixed arity preserves the supplied argument or nil-pads the missing one");
-			if (formals == 3) require(callee.registers.get(2) == valueNil(), "padding clears every missing tagged slot");
-			require(test::runFixedOffer(generated.cpu, scalar.cpu, calleeCycles) == RunResult::Yielded
-				&& generated.cpu.instructionBudgetRemaining == 0,
-				"the complete capture-read and return group pays every base and result-placement charge once");
-		} else {
-			require(generated.cpu.instructionBudgetRemaining == grant - callCycles - calleeCycles,
-				"positive callee admission completes its return and retains the full negative debt");
-		}
-		require(generated.cpu.getFrameDepth() == 1 && generated.cpu.readFramePc(0) == pc + INSTRUCTION_BYTES
-			&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
-			"the actual closure's capture returns without executing the caller continuation");
-		requireParity(generated, scalar);
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
-			&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
-			"a different closure with the same prototype keeps its own captured value");
 	}
 	restart(3);
 	require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
@@ -1704,8 +1740,24 @@ void crossPageCalls(bool open, u32 recordOffset) {
 	}
 	require(call && ret, "both callers and their cross-page callees execute generated blocks");
 #endif
+	const int loopCycles = callPrefix + 2 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 2
+		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	for (int grant = 1; grant <= 128; ++grant) {
-		test::runFixedOffer(native.cpu, scalar.cpu, grant);
+		const auto funding = fundingFor(8 * loopCycles, grant);
+		for (auto* machine : {&native, &scalar}) {
+			auto& frame = *machine->cpu.activeThread()->currentFrame;
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+				machine->rom.functionAddresses[0], machine->rom.textAddress + 2 * INSTRUCTION_BYTES);
+			frame.registers.set(3, valueInteger(99)); frame.registers.clear(4, 3); frame.setTop(1);
+			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
+			require(executed.result == RunResult::Yielded && executed.consumed == 8 * loopCycles
+				&& machine->cpu.getFrameDepth() == 1 && machine->cpu.readFramePc(0) == machine->rom.textAddress + 2 * INSTRUCTION_BYTES
+				&& machine->cpu.getFrameRegisterCount(0) == 6 && machine->cpu.readFrameRegister(0, 3) == valueInteger(10)
+				&& machine->cpu.readFrameRegister(0, 4) == valueInteger(7) && machine->cpu.readFrameRegister(0, 5) == valueInteger(3)
+				&& machine->cpu.readFrameRegister(0, 6) == valueInteger(4),
+				"independent short funding completes eight cross-page calls, returns and caller continuations with exact values and tariffs");
+		}
 		requireParity(native, scalar);
 	}
 	for (auto* machine : {&native, &scalar}) {
@@ -1913,23 +1965,28 @@ void rawClosureCallBinding(bool ramRecord, bool marker) {
 #else
 	(void)marker;
 #endif
-	const auto savedCpu = generated.cpu.captureRuntimeState();
-	const auto savedRam = generated.memory.captureSaveState();
+	const auto savedCpu = std::array{generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()};
+	const auto savedRam = std::array{generated.memory.captureSaveState(), scalar.memory.captureSaveState()};
+	const int completeCycles = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1
+		+ BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 	for (const bool restore : {false, true}) {
-		for (auto* machine : {&generated, &scalar}) {
+		for (size_t index = 0; index < savedCpu.size(); ++index) {
+			auto* machine = index == 0 ? &generated : &scalar;
 			if (restore) {
-				machine->memory.restoreSaveState(savedRam);
-				machine->cpu.restoreRuntimeState(savedCpu);
+				machine->memory.restoreSaveState(savedRam[index]);
+				machine->cpu.restoreRuntimeState(savedCpu[index]);
 			}
+			const auto executed = test::runFixtureSchedule(machine->cpu, {0, 1, 2, 3, 5, 32, 1, 100});
+			require(executed.result == RunResult::Halted && executed.consumed == completeCycles
+				&& machine->cpu.readFrameRegister(0, 4) == valueInteger(27)
+				&& machine->cpu.readFrameRegister(0, 12) == valueInteger(73),
+				"independent short funding completes the raw-binding call with exact result, preserved values and tariff");
 		}
-		for (const int grant : {0, 1, 2, 3, 5, 32, 1, 100}) {
-			test::runFixedOffer(generated.cpu, scalar.cpu, grant);
-			requireParity(generated, scalar);
-			require(generated.cpu.captureRuntimeState() == scalar.cpu.captureRuntimeState()
-				&& test::sameLanguageRam(generated.cpu, scalar.cpu), "all guest RAM and CPU latches agree at every raw-binding grant boundary");
-		}
-		require(generated.cpu.isHaltedUntilIrq() && generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
-			"new CALL uses the current closure binding without changing an already active frame");
+		requireParity(generated, scalar);
+		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState())
+			&& test::sameLanguageRam(generated.cpu, scalar.cpu),
+			"completed raw-binding calls agree in published values, public RAM and CPU latches after own-backend restore");
 	}
 }
 

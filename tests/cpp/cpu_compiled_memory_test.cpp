@@ -133,9 +133,9 @@ void alignmentOnIndependentLoadEntry() {
 	second.a = 1;
 	second.setBx(1);
 	const std::array rows{NativeBlockInstruction{&first, 0x1000}, NativeBlockInstruction{&second, 0x1004}};
-	const std::array runs{NativeBlockSource{rows}};
+	const std::array runs{NativeBlockSource{std::span{rows}.first(1)}, NativeBlockSource{std::span{rows}.subspan(1)}};
 	auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory, cpu.stringPool()));
-	require(blocks.size() == 2, "each load is independently enterable");
+	require(blocks.size() == 2, "both explicitly declared source entries are independently enterable");
 	ValueSlots slots(3);
 	constexpr u32 offset = DYNAMIC_RAM_BASE - RAM_BASE;
 	memory.writeRamRecordWord(offset, 11);
@@ -280,10 +280,11 @@ void ramScalarDatapathsAndGuards() {
 	shortRegisters.set(2, valueInteger(73));
 	NativeBlockRunState shortGrant{.remainingCycles = BASE_CYCLES[store.op] + 1};
 	const auto* deadline = numeric->run(shortRegisters.view(), shortGrant);
-	require(deadline->exit == NativeBlockExit::Continue && deadline->currentPc == 0x1000
-		&& deadline->lastPc == 0x1004 && deadline->nextPc == 0x1008 && shortGrant.remainingCycles == -1
-		&& memory.readMappedF64LE(target) == 4.25 && shortRegisters.get(2) == valueInteger(73),
-		"the full F64 store charge exhausts the grant before its following load starts");
+	require(deadline->exit == NativeBlockExit::Continue && deadline->currentPc == 0x1008
+		&& deadline->lastPc == 0x100c && deadline->nextPc == 0x1010
+		&& shortGrant.remainingCycles == BASE_CYCLES[store.op] + 1 - 2 * (BASE_CYCLES[store.op] + 2)
+		&& memory.readMappedF64LE(target) == 4.25 && shortRegisters.get(2) == valueFloat(4.25f),
+		"the admitted RAM group completes both F64 transfers and retains their full debit");
 
 	// F64LE is a conversion. F32LE above instead preserves the exact input bits.
 	for (u32 high = 0; high <= 0xffffu; ++high) {
@@ -463,13 +464,14 @@ void localIoStoresFollowLivePortBindings() {
 		auto& frame = *cpu.activeThread()->currentFrame;
 		cpu.prepareSystemNativeCode();
 		const u32 pc = machine.rom.textAddress;
-		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM)];
+		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 		const auto write = [&](u32 port, u32 word) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], pc);
 			frame.registers.set(0, valueInteger(word));
 			frame.registers.set(1, valueInteger(port));
-			require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc + 3 * INSTRUCTION_BYTES
-				&& cpu.instructionBudgetRemaining == 0, "a local device store consumes its exact grant");
+			require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc
+				&& cpu.instructionBudgetRemaining == 0, "one fully priced source iteration performs the device store exactly once");
 		};
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		const auto& exits = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::WriteMemory)].entries;
@@ -970,7 +972,7 @@ void wordProducerContinuationsMatchCompletedResults() {
 			require(machine->cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the word producer fixture reaches its own HALT");
 		}
 		auto* page = native.cpu.activeThread()->currentFrame->decodedPage;
-		test::waitForNativeEntry(native.cpu, *page, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+		native.cpu.prepareSystemNativeCode();
 		require(page->nativeBlocks && page->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 			"the word producer/consumer body is compiled before boundary mutations");
 		for (const auto incoming : {valueInteger(5), valueInteger(INT32_MAX),

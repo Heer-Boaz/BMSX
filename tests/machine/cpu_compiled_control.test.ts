@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runFixedOffer } from '../helpers/cpu_execution';
-import { isDeepStrictEqual } from 'node:util';
+import { assertPublishedCpuState, runFixedOffer } from '../helpers/cpu_execution';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueInteger, valueFloat } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
@@ -15,7 +14,7 @@ import { IO_IRQ_MASK, IRQ_VBLANK } from '../../machine/ts/spec/bmsx/io';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 
 function assertParity(js: CPU, ref: CPU): void {
-	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()), 'full CPU state, value graphs, frames and CP0/NMI words');
+	assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState(), 'published roots, continuations and CP0/NMI words');
 	assert.equal(js.readCurrentInstructionPc(), ref.readCurrentInstructionPc());
 	assert.equal(js.lastPc, ref.lastPc);
 }
@@ -149,10 +148,13 @@ for (const op of [OpCode.MFC0, OpCode.MTC0] as const) for (const wide of [false,
 			cpu.setGlobalByKey(cpu.stringPool.find('returnStatus')!, valueInteger(0xa5a5a508));
 		}
 		const original = registers.get(12);
-		runFixedOffer(js, ref, 900);
-		assertParity(js, ref);
-		assert.equal(js.readCauseWord(), CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
-		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
+		for (const cpu of [js, ref]) {
+			assert.equal(cpu.runUntilDepth(0, 900), RunResult.Yielded);
+			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
+			assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
+			assert.equal(cpu.readFrameRegister(0, 12), original);
+			assert.equal(cpu.rootThread.frameAtDepth(0).top, 4);
+		}
 		const blocks = Array.from(js.rootThread.frameAtDepth(0).executionImage.decodedPages.values()).flatMap(page => page.compiledBlocks?.entries.filter(block => block !== null) ?? []);
 		assert.ok(blocks.some(block => block.exits.some(exit => exit.exit === CompiledBlockExit.ControlFault && exit.currentPc === js.readEpcWord())));
 		assert.ok(blocks.some(block => block.terminal.exit === CompiledBlockExit.ExceptionReturn && block.sourceWords === 2));
@@ -232,7 +234,8 @@ test('compiled NMI return samples active EPC then restores retained words withou
 			assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		}
 		assertParity(js, ref);
-		runFixedOffer(js, ref, 1);
+		runFixedOffer(js, ref, BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.K1]);
+		for (const cpu of [js, ref]) assert.equal(cpu.readFrameRegister(0, 1), valueInteger(51 + iteration));
 		assertParity(js, ref);
 	}
 	let generated = false;

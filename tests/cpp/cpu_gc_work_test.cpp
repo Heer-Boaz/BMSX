@@ -385,33 +385,31 @@ void collectorWorkIgnoresInactiveThreadFrames() {
 }
 
 void explicitCollectionAndNoReplay() {
-	for (bool wide : {false, true}) {
-		Machine generated(image(OpCode::CALL, wide)), scalar(image(OpCode::CALL, wide), true);
-		for (auto* m : {&generated, &scalar}) {
-			auto& frame = *m->cpu.rootThread()->currentFrame;
-			frame.registers.set(0, m->cpu.createBuiltinFunction(BuiltinFunctionId::CollectGarbage));
-			frame.writeControl(bmsx::FrameField::Top, 1);
-		}
-		const auto doomed = generated.cpu.createTable(16384, 0).address();
-		require(scalar.cpu.createTable(16384, 0).address() == doomed, "both backends start with the same garbage");
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, 36) == RunResult::Yielded
-			&& generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.gcHeap().fullEpochs() == 1,
+	for (bool wide : {false, true}) for (bool interpreter : {false, true}) {
+		Machine machine(image(OpCode::CALL, wide), interpreter);
+		auto& cpu = machine.cpu;
+		auto& frame = *cpu.rootThread()->currentFrame;
+		frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::CollectGarbage));
+		frame.setTop(1);
+		const auto doomed = cpu.createTable(16384, 0).address();
+		require(cpu.runUntilDepth(0, 36) == RunResult::Yielded
+			&& cpu.instructionBudgetRemaining == 0 && cpu.gcHeap().fullEpochs() == 1,
 			"issue retires before collection starts");
-		for (int grants = 0; generated.cpu.gcHeap().fullEpochs(); ++grants) {
-			require(grants < 64 && test::runFixedOffer(generated.cpu, scalar.cpu, 96, 0, CpuRunKind::Scheduled) == RunResult::CollectionProgress
-				&& isNil(generated.cpu.readFrameRegister(0, 7)), "the collector holds the successor across grants");
+		for (int grants = 0; cpu.gcHeap().fullEpochs(); ++grants) {
+			require(grants < 64 && cpu.runUntilDepth(0, 96, 0u, CpuRunKind::Scheduled) == RunResult::CollectionProgress
+				&& isNil(cpu.readFrameRegister(0, 7)), "the collector holds the successor across grants");
 		}
-		require(generated.cpu.gcHeap().tableRecordAddress(doomed) == 0u,
+		require(cpu.gcHeap().tableRecordAddress(doomed) == 0u,
 			"explicit collection reclaims its unreachable record before the next instruction");
-		require(generated.cpu.readFramePc(0) == generated.rom.textAddress + (wide ? 8 : 4)
-			&& isNil(generated.cpu.readFrameRegister(0, 7)), "collection completes but cannot execute its successor");
-		test::runFixedOffer(generated.cpu, scalar.cpu, 0);
-		require(generated.cpu.instructionBudgetRemaining == 0 && isNil(generated.cpu.readFrameRegister(0, 7)),
+		require(cpu.readFramePc(0) == machine.rom.textAddress + (wide ? 8 : 4)
+			&& isNil(cpu.readFrameRegister(0, 7)), "collection completes but cannot execute its successor");
+		cpu.runUntilDepth(0, 0);
+		require(cpu.instructionBudgetRemaining == 0 && isNil(cpu.readFrameRegister(0, 7)),
 			"zero grant performs no replay or collection");
-		require(test::runFixedOffer(generated.cpu, scalar.cpu,
+		require(cpu.runUntilDepth(0,
 			BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]) == RunResult::Halted,
 			"a funded successor group reaches HALT");
-		require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.readFrameRegister(0, 7) == valueInteger(37),
+		require(cpu.instructionBudgetRemaining == 0 && cpu.readFrameRegister(0, 7) == valueInteger(37),
 			"fresh grant charges only the actual successor group, not the completed builtin");
 	}
 }
@@ -521,24 +519,23 @@ void concatRecoveryChargesIssuingInstruction() {
 }
 
 void allocationCollectionAndFailure() {
-	for (bool wide : {false, true}) for (const int grant : {1, 24 + 192}) {
-		Machine generated(image(OpCode::NEWT, wide)), scalar(image(OpCode::NEWT, wide), true);
-		for (auto* m : {&generated, &scalar}) {
-			m->cpu.luaHeap().setCollectionTarget(0);
-		}
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, grant) == RunResult::Yielded, "NEWT exhausts the short grant");
-		const auto work = generated.memory.readRamRecordWord(generated.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID);
+	for (bool wide : {false, true}) for (const int grant : {1, 24 + 192}) for (bool interpreter : {false, true}) {
+		Machine machine(image(OpCode::NEWT, wide), interpreter);
+		auto& cpu = machine.cpu;
+		cpu.luaHeap().setCollectionTarget(0);
+		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "NEWT exhausts the short grant");
+		const auto work = machine.memory.readRamRecordWord(cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID);
 		require(grant == 1 ? work == 0u : work >= 64u && work < 64u + THREAD_HEAP_BYTES / 4u,
 			"ordinary allocation requests only funded work up to an indivisible record header");
-		require(generated.cpu.instructionBudgetRemaining == grant - 24 - 3 * static_cast<int>(work)
-			&& generated.cpu.collecting() == (grant > 24),
+		require(cpu.instructionBudgetRemaining == grant - 24 - 3 * static_cast<int>(work)
+			&& cpu.collecting() == (grant > 24),
 			"NEWT pays its base charge and actual allocation assist");
-		require(generated.cpu.luaHeap().usedBytes() == bootBytes + 52 && valueIsTable(generated.cpu.readFrameRegister(0, 0))
-			&& isNil(generated.cpu.readFrameRegister(0, 7)), "request52 is admitted after collection");
-		require(test::runFixedOffer(generated.cpu, scalar.cpu,
+		require(cpu.luaHeap().usedBytes() == bootBytes + 52 && valueIsTable(cpu.readFrameRegister(0, 0))
+			&& isNil(cpu.readFrameRegister(0, 7)), "request52 is admitted after collection");
+		require(cpu.runUntilDepth(0,
 			BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]) == RunResult::Halted,
 			"the funded post-allocation successor reaches HALT");
-		require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.readFrameRegister(0, 7) == valueInteger(37),
+		require(cpu.instructionBudgetRemaining == 0 && cpu.readFrameRegister(0, 7) == valueInteger(37),
 			"allocation and GC are not replayed on the next grant");
 	}
 	Machine failure(image()); auto& cpu = failure.cpu;
@@ -584,28 +581,31 @@ void collectionPrimitivePaysActualWork() {
 			const size_t work = step ? inspected.cpu.stepHeap(valueNil(), valueNil(), valueNil()) : inspected.cpu.collectHeap();
 			require(work > previousWork, "the same guest instruction causes different physical work");
 			previousWork = work;
-			require(test::runFixedOffer(generated.cpu, scalar.cpu, 1) == RunResult::Yielded, "the primitive is issued once");
-			int cycles = 1 - generated.cpu.instructionBudgetRemaining;
-			const auto trace = generated.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD;
-			int markSlices = 0, remarkSlices = 0;
-			for (int grants = 0; generated.cpu.gcHeap().fullEpochs(); ++grants) {
-				constexpr int grant = 3 * 512;
-				const auto phase = generated.cpu.gcHeap().phase();
-				const auto record = generated.memory.readRamRecordWord(trace);
-				require(grants < 100 && test::runFixedOffer(generated.cpu, scalar.cpu, grant, 0, CpuRunKind::Scheduled) == RunResult::CollectionProgress, "full collection advances");
-				const int paid = grant - generated.cpu.instructionBudgetRemaining;
-				if (record && generated.memory.readRamRecordWord(trace) == record && generated.cpu.gcHeap().phase() == phase) {
-					if (phase == GcPhase::Mark) ++markSlices;
-					else if (phase == GcPhase::Atomic) ++remarkSlices;
-					require(paid >= grant && paid <= grant + 3, "mid-array and stack scans stop within one slot of the grant");
+			for (auto* machine : {&generated, &scalar}) {
+				auto& cpu = machine->cpu;
+				require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "the primitive is issued once");
+				int cycles = 1 - cpu.instructionBudgetRemaining;
+				const auto trace = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD;
+				int markSlices = 0, remarkSlices = 0;
+				for (int grants = 0; cpu.gcHeap().fullEpochs(); ++grants) {
+					constexpr int grant = 3 * 512;
+					const auto phase = cpu.gcHeap().phase();
+					const auto record = machine->memory.readRamRecordWord(trace);
+					require(grants < 100 && cpu.runUntilDepth(0, grant, 0u, CpuRunKind::Scheduled) == RunResult::CollectionProgress, "full collection advances");
+					const int paid = grant - cpu.instructionBudgetRemaining;
+					if (record && machine->memory.readRamRecordWord(trace) == record && cpu.gcHeap().phase() == phase) {
+						if (phase == GcPhase::Mark) ++markSlices;
+						else if (phase == GcPhase::Atomic) ++remarkSlices;
+						require(paid >= grant && paid <= grant + 3, "mid-array and stack scans stop within one slot of the grant");
+					}
+					cycles += paid;
 				}
-				cycles += paid;
+				if (capacity > 1 && !step) require(markSlices > 1 && remarkSlices > 1, "both mark and atomic scans span short grants");
+				require(cycles == 32 + 4 + 1 + 3 * static_cast<int>(work)
+					&& cpu.readFrameRegister(0, 0) == (step ? valueBool(false) : valueNil())
+					&& cpu.collecting() == step,
+					"both execution routes pay CALL, primitive, placement and the measured collector work");
 			}
-			if (capacity > 1 && !step) require(markSlices > 1 && remarkSlices > 1, "both mark and atomic scans span short grants");
-			require(cycles == 32 + 4 + 1 + 3 * static_cast<int>(work)
-				&& generated.cpu.readFrameRegister(0, 0) == (step ? valueBool(false) : valueNil())
-				&& generated.cpu.collecting() == step,
-				"both execution routes pay CALL, primitive, placement and the measured collector work");
 		}
 	}
 }

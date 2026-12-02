@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { ValueTag, valueInteger, type Value } from '../../machine/ts/machine/cpu/value';
-import { captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
+import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -334,7 +334,7 @@ test('ROM replacement, data selection, reset and restore keep a generated RAM en
 		cpu.runUntilDepth(0, 9); assert.equal(frame.registers.get(0), valueInteger(55));
 		if (index === 0) assert.equal(page.compiledBlocks!.entries[0], block, 'the existing RAM entry resumes after media regrowth');
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 test('F64 on physical storage reports the first unbacked word without committing the load', () => {
@@ -369,7 +369,7 @@ test('F64 on physical storage reports the first unbacked word without committing
 			assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), failingWord);
 			assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_F64);
 		}
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 });
 
@@ -467,7 +467,7 @@ test('warm continuations resolve the live instruction socket after an in-block M
 			assert.equal(frame.registers.get(6), valueInteger(slot), 'the first instruction after the mux write comes from the newly selected ROM');
 			assert.equal(frame.pc, CART_ROM_BASE); assert.equal(cpu.instructionBudgetRemaining, 0);
 		}
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	// Replace a hot physical ROM without replacing the decoded-page owner.
 	const page = lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, 1)!;
@@ -479,7 +479,7 @@ test('warm continuations resolve the live instruction socket after an in-block M
 		cpu.runUntilDepth(0, 11); assert.equal(frame.registers.get(6), valueInteger(7));
 	}
 	assert.equal(lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, 1), page);
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 for (const cartridgeBound of [false, true]) test(`cross-page links follow the instruction chip select (cartridgeBound=${cartridgeBound})`, () => {
@@ -539,7 +539,7 @@ for (const cartridgeBound of [false, true]) test(`cross-page links follow the in
 			assert.equal(frame.registers.get(3), valueInteger(!cartridgeBound && (select & 1) !== 0 ? 22 : 11));
 			assert.equal(frame.pc, DYNAMIC_RAM_BASE); assert.equal(cpu.instructionBudgetRemaining, 0);
 		}
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	const replacement = new Uint8Array(INSTRUCTION_BYTES); writeInstruction(replacement, 0, OpCode.MOV, 0, 4, 0);
 	for (const { memory } of machines) memory.writeBytes(DYNAMIC_RAM_BASE, replacement);
@@ -548,7 +548,7 @@ for (const cartridgeBound of [false, true]) test(`cross-page links follow the in
 		cpu.writeFrameExecution(0, domain, functionAddress, DYNAMIC_RAM_BASE); cpu.runUntilDepth(0, 1200);
 		assert.equal(cpu.rootThread.frameAtDepth(0).registers.get(0), valueInteger(73));
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 for (const ramRecord of [false, true]) {

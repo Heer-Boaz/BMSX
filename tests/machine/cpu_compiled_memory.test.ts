@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
+import { assertPublishedCpuState, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32 } from '../../machine/ts/common/endian';
 import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -113,7 +113,7 @@ for (const op of [OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D, OpCode.STORE_MEM_WORDS_
 			assert.equal(cpu.memory.readMappedU32LE(fence - 4), load ? 0x12345678 : counted ? 29 : 0,
 				'only the completed public half of a store commits');
 		}
-		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
+		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 	});
 }
 
@@ -156,11 +156,17 @@ test('cached values reach field, memory and fault owners without stale tags or n
 	assert.equal(block.sourceWords, 13);
 	assert.equal(block.region.exits[block.region.execute(frame.registers, frame.executionImage.constWords, page, frame, block.entry, { remainingCycles: loopCycles, registerTop: frame.top, memoryAddress: 0 })].nextPc, image.image.functions[0].codeAddress);
 	machines[1].cpu.runUntilDepth(0, loopCycles);
-	assert.equal(machines[0].memory.readMappedWord(address), 0);
-	assert.equal(machines[0].memory.readMappedWord(address + 4), 0x7ff80000);
-	assert.equal(Buffer.compare(machines[0].memory.ramData(), machines[1].memory.ramData()), 0,
-		'float stores consume the canonical guest number');
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	for (const { cpu, memory } of machines) {
+		assert.equal(memory.readMappedWord(address), 0); assert.equal(memory.readMappedWord(address + 4), 0x7ff80000);
+		const r = cpu.rootThread.frameAtDepth(0).registers;
+		assert.equal(r.getTag(1), ValueTag.Table);
+		assert.equal(cpu.gc.tables.getStringKey(r.getPayload(1), cpu.stringPool.find('stable')!), valueInteger(22));
+		assert.equal(cpu.gc.tables.getStringKey(r.getPayload(1), cpu.stringPool.find('result')!), valueFloat(NaN));
+		assert.equal(r.get(9), valueInteger(23)); assert.equal(r.get(11), valueFloat(NaN));
+	}
+	assert.deepEqual(machines[0].memory.ramData().subarray(0, machines[0].memory.ramBusEnd() - RAM_BASE),
+		machines[1].memory.ramData().subarray(0, machines[1].memory.ramBusEnd() - RAM_BASE), 'public RAM retains canonical numeric bits');
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	for (const { cpu } of machines) {
 		const current = cpu.rootThread.frameAtDepth(0);
 		current.registers.setInteger(1, 5); current.top = 0;
@@ -171,7 +177,7 @@ test('cached values reach field, memory and fault owners without stale tags or n
 		assert.equal(current.top, 1);
 		assert.equal(cpu.readEpcWord(), entry + INSTRUCTION_BYTES);
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 for (let format = 0; format <= 5; ++format) for (const displaced of [false, true]) {
@@ -260,7 +266,7 @@ test('an invalid scalar store faults at WIDE without writing either half or exec
 				assert.equal(memory.readMappedWord(DYNAMIC_RAM_BASE), 0x11223344);
 				assert.equal(memory.readMappedWord(DYNAMIC_RAM_BASE + 4), 0x55667788);
 			}
-			assert.deepEqual(js.cpu.captureRuntimeState(), ref.cpu.captureRuntimeState());
+			assertPublishedCpuState(js.cpu.captureRuntimeState(), ref.cpu.captureRuntimeState());
 		}
 	}
 });
@@ -289,7 +295,7 @@ test('a generated MMIO store checks readiness before width faults or source cons
 		assert.equal(memory.readBusFaultSequence(), 1);
 		assert.equal(device.writes, 0, 'the attempted U16 store faults rather than becoming a register write');
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 test('a generated F64 load retains its destination when the second bus transfer faults', () => {
@@ -308,7 +314,7 @@ test('a generated F64 load retains its destination when the second bus transfer 
 		assert.equal(cpu.captureRuntimeState().epcWord, image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		assert.equal(memory.readBusFaultSequence(), 1);
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 test('a watched RAM store retires its own generated source only after returning', () => {
@@ -335,8 +341,9 @@ test('a watched RAM store retires its own generated source only after returning'
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0] === null);
 		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-	assert.deepEqual(machines[0].memory.ramData(), machines[1].memory.ramData());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assert.deepEqual(machines[0].memory.ramData().subarray(0, machines[0].memory.ramBusEnd() - RAM_BASE),
+		machines[1].memory.ramData().subarray(0, machines[1].memory.ramBusEnd() - RAM_BASE), 'public source bytes and effects agree');
 });
 
 test('a DMA memory span retires generated RAM code before its next execution', () => {
@@ -443,7 +450,7 @@ for (const grant of [5, 9]) test(`an MMIO read can retire its source and resume 
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0] === null);
 		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 test('fatal helper errors unwind after the completed generated prefix, without retrying IO', () => {

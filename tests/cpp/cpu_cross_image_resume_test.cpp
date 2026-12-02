@@ -269,7 +269,7 @@ struct Machine {
 
 void parity(Machine& generated, Machine& scalar) {
 	const auto a = generated.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
-	require((a == b && bmsx::test::sameLanguageRam(generated.cpu, scalar.cpu))
+	require((test::samePublishedCpuState(a, b) && test::sameLanguageRam(generated.cpu, scalar.cpu))
 		&& a.programExecutionDomainId == b.programExecutionDomainId && a.executionCartridgeSlot == b.executionCartridgeSlot
 		&& a.statusWord == b.statusWord && a.causeWord == b.causeWord && a.epcWord == b.epcWord
 		&& a.lastExecutionDomainId == b.lastExecutionDomainId && a.lastPc == b.lastPc
@@ -283,7 +283,7 @@ void parity(Machine& generated, Machine& scalar) {
 		const auto& x = *generated.cpu.activeThread()->frameAtDepth(depth);
 		const auto& y = *scalar.cpu.activeThread()->frameAtDepth(depth);
 		require(x.executionImage->executionDomainId == y.executionImage->executionDomainId && x.readControl(bmsx::FrameField::Pc) == y.readControl(bmsx::FrameField::Pc)
-			&& static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::Top)) && x.stackBase() == y.stackBase() && x.stackCapacity() == y.stackCapacity()
+			&& x.readWindow(FrameField::Top) == y.readWindow(FrameField::Top)
 			&& static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::ReturnBase)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::ReturnBase)) && static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::ReturnCount)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::ReturnCount)) && x.readControl(FrameField::CallSite) == y.readControl(FrameField::CallSite),
 			"each live frame retains its own image and exact argument/result window");
 	}

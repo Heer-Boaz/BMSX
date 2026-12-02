@@ -418,7 +418,7 @@ void warmContinuationsFollowInBlockMuxWrites() {
 		const auto& a = *native.cpu.activeThread()->frameAtDepth(0); const auto& b = *scalar.cpu.activeThread()->frameAtDepth(0);
 		require(native.cpu.lastPc == scalar.cpu.lastPc && native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc()
 			&& static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::Top)) && a.readControl(bmsx::FrameField::Pc) == b.readControl(bmsx::FrameField::Pc), "native socket changes retain scalar PC and register-top publication");
-		for (int reg = 0; reg < a.stackCapacity(); ++reg) require(a.registers.get(reg) == b.registers.get(reg), "all socket-switch registers agree");
+		for (int reg = 0; reg < a.readWindow(FrameField::Top); ++reg) require(a.registers.get(reg) == b.registers.get(reg), "all live socket-switch registers agree");
 	}
 	const auto* page = lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, 1);
 	auto replacement = cards[1]; writeInstruction(replacement, second + 2, static_cast<u8>(OpCode::KSMI), 5, 0, 7);

@@ -301,6 +301,7 @@ void freshVarargActivationGrowsBeforeWarmContinuation() {
 		auto& cpu = machine->cpu;
 		const auto& root = *cpu.activeThread()->frameAtDepth(0);
 		require(root.registers.size() == 16, "the existing activation has already grown");
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
 		cpu.beginCompletionCall(root.closureAddress(), BuiltinArgsView(arguments.view()));
 		require(cpu.activeThread()->frameAtDepth(1)->registers.size() == 8,
 			"the new activation starts with the original function reservation");
@@ -312,7 +313,7 @@ void freshVarargActivationGrowsBeforeWarmContinuation() {
 	require(frame.registers.size() == 16 && frame.registers.get(15) == valueInteger(44)
 		&& native.cpu.readFramePc(1) == start + INSTRUCTION_BYTES && native.cpu.instructionBudgetRemaining == 0,
 		"the complete placement grows and charges the fresh window before the continuation");
-	test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)], 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)], 1);
 	requireParity(native, scalar);
 	require(native.cpu.readFrameRegister(1, 0) == valueInteger(44), "the continuation reads the grown slot");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
