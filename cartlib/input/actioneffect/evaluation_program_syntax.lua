@@ -28,6 +28,13 @@ local return_statement<const> = syntax_factory.return_statement
 local break_statement<const> = syntax_factory.break_statement
 
 local symbols<const> = {
+	components = generated_symbol('components'),
+	first = generated_symbol('first'),
+	last = generated_symbol('last'),
+	instance_index = generated_symbol('instance_index'),
+	program = generated_symbol('program'),
+	player_index = generated_symbol('player_index'),
+	clock_source = generated_symbol('clock_source'),
 	component = generated_symbol('component'),
 	frame = generated_symbol('frame'),
 	owner = generated_symbol('owner'),
@@ -90,6 +97,62 @@ local effect_kind<const> = {
 }
 evaluation_program_syntax.effect_kind = effect_kind
 
+local append_effect_shape<const> = function(shape, effects, first, last)
+	if last == nil then
+		shape[#shape + 1] = 0
+		return
+	end
+	shape[#shape + 1] = last - first + 1
+	for index = first, last do
+		local effect<const> = effects[index]
+		shape[#shape + 1] = effect.kind
+		shape[#shape + 1] = effect.id_operand_index or 0
+		shape[#shape + 1] = effect.payload_operand_index or 0
+		shape[#shape + 1] = effect.event_operand_index or 0
+		shape[#shape + 1] = effect.operand_index or 0
+	end
+end
+
+-- These are exactly the facts cooked into the generated control flow. Binding
+-- closures, owner paths, player/clock and effect values remain instance data.
+-- Comparing this cold shape also makes edits to a reused authored table safe.
+function evaluation_program_syntax.shape(program, effect_program)
+	local bindings<const> = program.bindings
+	local shape<const> = {
+		program.stop_after_match, #bindings,
+		not not program.has_press, not not program.has_hold, not not program.has_combo,
+		program.release_binding_count, program.max_custom_count,
+		effect_program.queued_event_capacity, effect_program.queued_command_capacity,
+		#effect_program.operands,
+		effect_program.environment.trigger ~= nil, effect_program.environment.input_consume ~= nil,
+	}
+	for binding_index = 1, #bindings do
+		local binding<const> = bindings[binding_index]
+		local modes<const> = binding.modes
+		shape[#shape + 1] = modes and #modes or 0
+		if modes ~= nil then
+			for mode_index = 1, #modes do
+				local mode<const> = modes[mode_index]
+				shape[#shape + 1] = mode.path ~= nil
+				shape[#shape + 1] = mode.tag ~= nil
+				shape[#shape + 1] = mode.negated
+			end
+		end
+		for slot_index = 1, #input_slots do
+			local slot<const> = input_slots[slot_index]
+			shape[#shape + 1] = binding[slot.member] ~= nil
+			append_effect_shape(shape, effect_program.effects, binding[slot.effect_start], binding[slot.effect_end])
+		end
+		local custom<const> = binding.custom
+		shape[#shape + 1] = #custom
+		for index = 1, #custom do
+			local entry<const> = custom[index]
+			append_effect_shape(shape, effect_program.effects, entry.effect_start, entry.effect_end)
+		end
+	end
+	return shape
+end
+
 local operand_expression<const> = function(index)
 	if index == 0 then
 		return syntax_factory.nil_literal()
@@ -97,7 +160,7 @@ local operand_expression<const> = function(index)
 	return index_expression(reference(symbols.operands), numeric_literal(index))
 end
 
-local emit_effect<const> = function(statements, effect, player_index, clock_source)
+local emit_effect<const> = function(statements, effect)
 	if effect.kind == effect_kind.trigger then
 		statements[#statements + 1] = call_statement(call_expression(reference(symbols.trigger), {
 			member_expression(reference(symbols.owner), 'actioneffects'),
@@ -106,8 +169,8 @@ local emit_effect<const> = function(statements, effect, player_index, clock_sour
 		}))
 	elseif effect.kind == effect_kind.consume then
 		statements[#statements + 1] = call_statement(call_expression(reference(symbols.input_consume), {
-			numeric_literal(player_index),
-			numeric_literal(clock_source),
+			reference(symbols.player_index),
+			reference(symbols.clock_source),
 			operand_expression(effect.operand_index),
 		}))
 	elseif effect.kind == effect_kind.event then
@@ -149,7 +212,7 @@ local emit_effect_range<const> = function(statements, values, first, last)
 	end
 	local effects<const> = values.effect_program.effects
 	for index = first, last do
-		emit_effect(statements, effects[index], values.player_index, values.clock_source)
+		emit_effect(statements, effects[index])
 	end
 end
 
@@ -389,18 +452,6 @@ local emit_input_locals<const> = function(statements, program)
 end
 
 local emit_dependency_captures<const> = function(statements, effect_program)
-	statements[#statements + 1] = local_statement(
-		reference(symbols.bindings),
-		identifier('action_bindings'),
-		true
-	)
-	if #effect_program.operands > 0 then
-		statements[#statements + 1] = local_statement(
-			reference(symbols.operands),
-			identifier('effect_operands'),
-			true
-		)
-	end
 	if effect_program.environment.trigger ~= nil then
 		statements[#statements + 1] = local_statement(
 			reference(symbols.trigger),
@@ -488,19 +539,23 @@ local emit_event_flush<const> = function(statements)
 	)
 end
 
-function evaluation_program_syntax.build(program, effect_program, player_index, clock_source)
+function evaluation_program_syntax.build(program, effect_program)
 	local values<const> = {
 		program = program,
 		bindings = program.bindings,
 		effect_program = effect_program,
-		player_index = player_index,
-		clock_source = clock_source,
 		has_release = false,
 		record_match = false,
 	}
 	local statements<const> = {}
 	emit_dependency_captures(statements, effect_program)
 	local body<const> = {
+		local_statement(reference(symbols.component),
+			index_expression(reference(symbols.components), reference(symbols.instance_index)), false),
+		local_statement(reference(symbols.program),
+			member_expression(reference(symbols.component), 'program'), false),
+		local_statement(reference(symbols.bindings),
+			member_expression(reference(symbols.program), 'bindings'), false),
 		local_statement(
 			reference(symbols.owner),
 			member_expression(reference(symbols.component), 'owner'),
@@ -508,6 +563,16 @@ function evaluation_program_syntax.build(program, effect_program, player_index, 
 		),
 		local_statement(reference(symbols.binding), nil, false),
 	}
+	if #effect_program.operands > 0 then
+		body[#body + 1] = local_statement(reference(symbols.operands),
+			member_expression(reference(symbols.program), 'operands'), false)
+	end
+	if effect_program.environment.input_consume ~= nil then
+		body[#body + 1] = local_statement(reference(symbols.player_index),
+			member_expression(reference(symbols.program), 'player_index'), false)
+		body[#body + 1] = local_statement(reference(symbols.clock_source),
+			member_expression(reference(symbols.program), 'clock_source'), false)
+	end
 	if effect_program.queued_command_capacity > 0 then
 		body[#body + 1] = local_statement(
 			reference(symbols.commands),
@@ -556,8 +621,9 @@ function evaluation_program_syntax.build(program, effect_program, player_index, 
 	end
 	statements[#statements + 1] = return_statement({
 		function_expression(
-			{ reference(symbols.component), reference(symbols.frame) },
-			block(body)
+			{ reference(symbols.components), reference(symbols.first), reference(symbols.last), reference(symbols.frame) },
+			block({ numeric_for_statement(reference(symbols.instance_index),
+				reference(symbols.first), reference(symbols.last), nil, block(body)) })
 		),
 	})
 	return syntax_factory.chunk(block(statements))

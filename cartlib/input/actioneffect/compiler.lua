@@ -172,6 +172,8 @@ function compiler.compile_program(owner, program, clock_source)
 	table.sort(bindings, binding_precedes)
 	local compiled<const> = {
 		bindings = bindings,
+		player_index = player_index,
+		clock_source = clock_source,
 		stop_after_match = program.eval == nil or program.eval == 'first',
 		has_press = has_press,
 		has_hold = has_hold,
@@ -181,7 +183,7 @@ function compiler.compile_program(owner, program, clock_source)
 		max_custom_count = max_custom_count,
 	}
 	local evaluate<const>, uses_effect_triggers<const>, queued_event_capacity<const>, queued_command_capacity<const>
-		= evaluation_program.compile(compiled, effects, player_index, clock_source)
+		= evaluation_program.compile(compiled, effects, program)
 	compiled.evaluate = evaluate
 	compiled.queued_event_capacity = queued_event_capacity
 	compiled.queued_command_capacity = queued_command_capacity

@@ -66,5 +66,20 @@ measurements, remaining limitations and actual publication.
 
 - Baseline and remote heads verified; implementation branch created.
 - The three independent compiler/runtime owners and cartlib owner are active.
-- Implementation and validation are pending; this planning checkpoint is not a
-  completed delivery.
+- First implementation checkpoint: input action-effect programs now share a
+  generated evaluator across instances. Its generated body loops over a
+  structurally retained contiguous program run; owner bindings, operand values,
+  player/clock, release latches and command/event queues remain instance-owned.
+- World tick lanes maintain run boundaries on admission/removal, retaining their
+  existing dense order. No steady regrouping or new per-frame collections.
+  Reused authored input tables are compared by their code-shaping facts at
+  admission, so structural edits compile a new template and value-only edits
+  still reuse code with new operands. Weak source keys bound template lifetime.
+- Cartlib owning checks: 11/11 input/World checks, followed by 14/14 batching and
+  Studio runtime-projection checks (including detach/reattach). All used the
+  actual 8 GiB gate. A 64-instance, 16-update guest benchmark measured 312,216
+  batched cycles versus 443,576 individual-evaluator cycles, evaluator entries
+  1 versus 64 per update, and zero steady guest heap allocation. These are
+  interpreter guest work charges, not physical Cortex-A7 timings.
+- Compiler/native work is in progress. This checkpoint does not claim the six
+  selected optimizations or their full integration validation are complete.

@@ -38,20 +38,28 @@ end
 function input_actioneffect_system:update()
 	local frame<const> = self.gameplay_frame + 1
 	self.gameplay_frame = frame
-	local components<const> = self._gameplay_tick_view.components
-	for i = 1, #components do
-		local component<const> = components[i]
-		component.program.evaluate(component, frame)
+	local view<const> = self._gameplay_tick_view
+	local components<const> = view.components
+	local ends<const>, programs<const> = view.program_ends, view.programs
+	local first = 1
+	while first <= #components do
+		local last<const> = ends[first]
+		programs[first](components, first, last, frame)
+		first = last + 1
 	end
 end
 
 function input_actioneffect_system:update_frame()
 	local frame<const> = self.frame + 1
 	self.frame = frame
-	local components<const> = self._frame_tick_view.components
-	for i = 1, #components do
-		local component<const> = components[i]
-		component.program.evaluate(component, frame)
+	local view<const> = self._frame_tick_view
+	local components<const> = view.components
+	local ends<const>, programs<const> = view.program_ends, view.programs
+	local first = 1
+	while first <= #components do
+		local last<const> = ends[first]
+		programs[first](components, first, last, frame)
+		first = last + 1
 	end
 end
 

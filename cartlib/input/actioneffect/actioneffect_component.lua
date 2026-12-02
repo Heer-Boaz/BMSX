@@ -8,6 +8,10 @@ input_actioneffect_component.__index = input_actioneffect_component
 input_actioneffect_component.unique = true
 setmetatable(input_actioneffect_component, { __index = base_component })
 
+function input_actioneffect_component.tick_program(component)
+	return component.program.evaluate
+end
+
 function input_actioneffect_component.new(owner, configuration)
 	local self<const>, definition<const> = base_component.new(owner, configuration)
 	setmetatable(self, input_actioneffect_component)
@@ -15,7 +19,6 @@ function input_actioneffect_component.new(owner, configuration)
 	self.id_local = id_local
 	self.source_program = definition.program
 	self.clock_source = definition.clock_source or clock.gameplay
-	self:set_tick_clock_enabled(self.clock_source, true)
 	return self
 end
 
@@ -86,9 +89,13 @@ function input_actioneffect_component:on_activate()
 		end
 		self.queued_event_count = 0
 	end
+	-- Admission follows binding: a retained batch never contains an instance
+	-- whose evaluator has not been compiled yet.
+	self:set_tick_clock_enabled(self.clock_source, true)
 end
 
 function input_actioneffect_component:on_detach()
+	self:set_tick_clock_enabled(self.clock_source, false)
 	self.program = nil
 	self.binding_latch = nil
 	self.custom_matches = nil

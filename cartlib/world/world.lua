@@ -216,7 +216,7 @@ function world_class:_commit_active_space(space_id)
 	local tick_views<const> = self._active_tick_view_list
 	for view_index = 1, #tick_views do
 		local view<const> = tick_views[view_index]
-		view.components = active_space:tick_bucket(view.component_class, view.clock_source)
+		view.components, view.program_ends, view.programs = active_space:tick_bucket(view.component_class, view.clock_source)
 	end
 	self._visual_revision = self._visual_revision + 1
 end
@@ -363,7 +363,7 @@ function world_class:active_tick_view(component_class, clock_source)
 		partition:register_tick_class(component_class, clock_source)
 	end
 	if self._active_space ~= nil then
-		created.components = self._active_space:tick_bucket(component_class, clock_source)
+		created.components, created.program_ends, created.programs = self._active_space:tick_bucket(component_class, clock_source)
 	end
 	return created
 end
