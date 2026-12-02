@@ -21,14 +21,14 @@ development-host timing is a substitute for that physical measurement.
 
 ## Owners and target contracts
 
-| Work | Owner | Target |
+| Work | Production owner | Implemented contract |
 | --- | --- | --- |
-| Native execution during marking | native_fields | Typed reference barriers reuse existing mark/enqueue owners. Mark and MarkAgain admit and resume native code; the stopped final-mark boundary remains explicit. |
-| JavaScript execution during marking | native_registers | Matching generated-store semantics and generated progress across marking phases and collecting helpers. |
-| Program definitions | tables_interpreters | Immutable admitted input definitions share static binding/effect plans and generated evaluators. Instances own only bindings and mutable state. Structural edits replace definitions at existing admission boundaries. |
-| Repeated timeline playback | tables_interpreters | Reuse the compiled program for the identified HUD animation shape; varying playback data remains instance-owned. Preserve compact ranges. |
-| Construction transport and FSM storage | root | Remove intermediate spawn-option materialization at its real construction owner, and avoid per-instance materialization of unused FSM containers while retaining explicit mutable state and inspectable live instances. |
-| Integration and publication | root | Coordinated consumer changes, owning evidence, regular checkpoints, non-force publication and fresh full-tree verification. |
+| Native execution during marking | Native IR/lowering and GcHeap | Typed reference barriers reuse existing mark/enqueue owners. Mark and MarkAgain admit and resume native code; the stopped final-mark boundary remains explicit. |
+| JavaScript execution during marking | Generated context/table stores and GcHeap | Matching generated-store semantics and generated progress across marking phases and collecting helpers. |
+| Program definitions | Input compiler and component admission | Immutable admitted input definitions share static binding/effect plans and generated evaluators. Instances own only bindings and mutable state. Structural edits replace definitions at existing admission boundaries. |
+| Repeated timeline playback | Timeline entry/evaluators and Pietious UI | Reuse the compiled program for the identified HUD animation shape; varying playback data remains instance-owned. Preserve compact ranges. |
+| Construction transport and FSM storage | World, Scene and FSM state | Remove intermediate spawn-option materialization at its real construction owner, and avoid per-instance materialization of unused FSM containers while retaining explicit mutable state and inspectable live instances. |
+| Integration and publication | Feature branch and owning test routes | Coordinated consumer changes, owning evidence, regular checkpoints, non-force publication and fresh full-tree verification. |
 
 ## GC constraints
 
@@ -79,7 +79,9 @@ enabled, rewind disabled and the same BIOS/cart/input workload.
 
 - Basis integrated; feature branch created.
 - Actual test gate confirmed `memory.max = 8589934592`.
-- Implementation in progress. No GC speedup or completion is claimed yet.
+- All production changes and coordinated consumers are implemented. Machine,
+  C++, ARM, Studio and real-cart integration checks are complete. No physical
+  Mini speedup is claimed from these tests.
 
 ### Construction checkpoint
 
@@ -101,7 +103,7 @@ enabled, rewind disabled and the same BIOS/cart/input workload.
   Actual successful reservations for 32 spawns are equal for already-authored
   effective inputs and separate overrides: 384 reservations / 42,864 bytes.
   This measures construction storage, not physical Mini speed.
-- Native/JS GC and program-definition implementation is still in progress.
+- This first checkpoint preceded the GC and program-definition changes below.
 
 ### GC and construction evidence checkpoints
 
@@ -118,6 +120,69 @@ enabled, rewind disabled and the same BIOS/cart/input workload.
 - FSM/Studio integration passes 35/35. Live leaf-to-branch replacement can now
   enter the new child directly through its guard while retaining the parent;
   initial child entry records no phantom exit or history.
-- Input/HUD implementation is under final independent review. A prefix-loop
-  boundary issue found in event/nested evaluators is being corrected before
-  that cohort's publication. Broader cart, machine and C++ integration follows.
+- Shared input definitions and retained HUD playback are implemented and
+  published as `853cef42acb7ee69c417e06aad1ca52107f1c414`. Definition caches
+  retain no abandoned plans; live instances keep their plan strongly alive.
+  Source/helper edits use new-definition admission, with no shape polling.
+- Independent review found a prefix-loop boundary issue in event/tag/nested
+  evaluators. All actual wrap owners now use the playback entry boundary.
+  Tag carry retires between the old cycle's end and the new origin; no clipped
+  authored event is synthesized. The regression runs real frame/time events,
+  tags and nested children. The final focused prefix/HUD selection passes 3/3.
+
+## Integrated acceptance
+
+| Check | Result |
+| --- | --- |
+| Complete TS machine suite with all four native runners | 1,834/1,834 pass; zero skips. |
+| Complete host C++ build and CTest | 122/122 pass. |
+| ARMv7/Thumb-2 on Cortex-A7 QEMU | 14/14 owning suites and the 17-allocation code probe pass. |
+| Native compiler worker enabled | 3/3 link/image/publication suites pass. |
+| FSM and Studio state/inspection selection | 35/35 pass, including live first-child admission. |
+| Additional timeline/ActionEffect/Studio integration | 48/48 pass; final machine run also covers the later prefix correction. |
+| Input/HUD and Studio projection owners | 32/32 pass before the review correction; the corrected prefix/HUD file then passes 3/3 and is included in the complete machine run. |
+| Source editor | 36/36 pass. |
+| TypeScript projects | Machine, Lua toolchain, ROM packer and IDE pass. |
+| Rebuilt real-cart scenarios | 8/8 pass across Pietious, Starcatch, Nemesis S and cartlib_test, using freshly rebuilt O3 ROMs and BIOS. |
+
+The BIOS, all four ROMs, host atlas and headless tooling rebuild successfully.
+Debug source metadata is retained for these O3 guest integration artifacts;
+this is independent of guest optimization and is not a Mini release timing run.
+Pietious covers two distinct seal admissions sharing one evaluator, interrupted
+HUD playback, physical spyglass input and authored member reordering. Starcatch
+covers scene construction, arrival, movement and firing. Nemesis S covers intro
+input isolation and two-player pause/resume. Cartlib covers physical keyboard
+sequences and completed lifecycle publication. These final scenarios required
+no additional production corrections.
+
+A final fresh fetch still found `origin/master` at
+`fc77f7bb91a7d8c4c08c24483049615b4df37e67`. The branch retains that GCC 10.2
+compatibility fix and the prior component-work ownership implementation. All
+publication uses expected-head, non-force branch updates and fresh full-tree
+verification; master remains for the user to merge.
+
+The [native report](a7-gc-native-evidence.md) records real allocation-helper
+phase changes, 108 native mutation combinations with rewind, complete RAM
+parity and the A7 disassembly. Proved Integer/Float field stores emit no GC
+instructions. A proved reference field store adds four hot instructions
+(10 bytes); its returning arm in the probe is 14 instructions (38 bytes),
+followed by the existing shared collector helper. The shared stack frame,
+Integer/Float chains and loops retain their previous sizes.
+
+The [integration report](a7-gc-integration-evidence.md) records exact runner
+paths, commands, independent review outcomes and TypeScript checks. The
+[construction report](a7-construction-evidence.md) and
+[program report](a7-program-definition-evidence.md) record successful
+reservations and lifetime/ownership contracts. These measurements do not
+substitute for the reported Mini setup.
+
+## Hardware acceptance still to measure
+
+The code removes the identified phase-wide native veto. A hardware run is
+still needed to quantify the resulting construction time. Use the same GLES2,
+framebuffer, audio-on, rewind-off setup and `pietious_demo.json` without captures,
+2,400 frames and `--timing-warmup 1`. The default 500-frame warmup hides the
+construction interval. Compare frames 51–90, full-interpreter frames during
+incremental marking, longest frame, over-period frames and ALSA underruns.
+Keep the release timing runs separate from Release diagnostic CPU-slice runs.
+No actual Mini run, raw-log reanalysis or deployment is claimed here.

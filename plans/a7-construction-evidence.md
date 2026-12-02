@@ -91,6 +91,11 @@ history, subsequent ordinary exit/history, real source edits, retained runtime
 inspection and rewind. Its log is
 `/workspace/scratch/553f35ebbae5/a7-fsm-studio-integration.log`.
 
-Real-cart and broader integration validation will be recorded in the closing
-report. The above results do not establish the reported Mini regression's
-wall-clock improvement.
+The completed integration passes all 1,834 machine cases with all four native
+comparison runners enabled and no skips. Fresh O3 BIOS and production-cart
+builds also pass, followed by eight real headless scenarios across Pietious,
+Starcatch, Nemesis S and cartlib_test. The scene-order and Starcatch scenarios
+exercise final-owner construction; the World fixture verifies that publication
+includes completed lifecycle work. Exact commands and artifacts are in
+[program and cart evidence](a7-program-definition-evidence.md). These results
+do not establish the reported Mini regression's wall-clock improvement.
