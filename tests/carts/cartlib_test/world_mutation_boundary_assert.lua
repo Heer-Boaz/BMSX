@@ -12,6 +12,8 @@ local scene<const> = require('cartlib/world/scene')
 
 local scene_plan<const> = require('cartlib/world/scene_plan')
 
+local system_manager<const> = require('cartlib/world/system_manager')
+
 local world<const> = require('cartlib/world/world')
 
 local world_object<const> = require('cartlib/world/world_object')
@@ -76,7 +78,9 @@ return {
 	tests = {
 		publication_includes_lifecycle_completion = function(t)
 			world:clear()
-			local manager<const> = world._system_manager
+			-- This fixture drives isolated schedules without component-work views.
+			-- Keep the World's configured systems and bound update runners together.
+			local manager<const> = system_manager.new(world)
 			local update<const> = manager:configure({ test_system }, 20, 20)
 			for mode = 1, 2 do
 				state.stop_schedule = mode == 2

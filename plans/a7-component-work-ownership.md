@@ -144,7 +144,48 @@ and component `tick_program` convention have no remaining code consumers.
   presents its existing lifecycle state; no executed-tick indicator or new
   tick dashboard is claimed.
 
-All tests use the actual 8 GiB gate. Logs are
-`a7-component-work-owning.log` and `a7-component-work-studio-audit.log` in the
-validation workspace. The remaining system selection and actual cart-package
-fixture checks are in progress and will be recorded in the closing checkpoint.
+- Additional movement/effect selection: **6/6 passed**, no skips, 11.64 s:
+  spatial motion, fixed motion and action-effect traces. The fixed-motion
+  fixture also used the current C++ CPU runner. These test the movement and
+  effect semantics; constructor integration is supplied by the actual cart
+  execution below.
+- Current `cartlib_test` and `nemesis_s` debug ROMs built successfully with O3,
+  and the existing `node-headless-tooling` product also built successfully.
+  This verifies packaging/discovery of the new module. Nemesis configures all
+  seven affected systems.
+- Existing real-cart headless tests: **3/3 passed**:
+  `publication_includes_lifecycle_completion`,
+  `clock_resume_preserves_levels_not_modal_edges` and
+  `intro_confirm_is_not_a_story_confirm`. The last case boots Nemesis and
+  traverses its intro, story and title/input Spaces. This harness uses the TS
+  interpreter; no additional native execution claim is attached to it.
+
+The mutation-boundary unit fixture keeps its separately driven, view-free
+schedule manager. Reconfiguring the live World manager alone would replace
+its system list while leaving World's already-bound update functions pointing
+at the previous configuration. The fixture therefore does not replace either
+half of that live pair. Systems requesting component-work views use the
+actual World-owned registry; the timeline fixture was migrated accordingly.
+
+O3 ROM artifact identifiers:
+
+| Cart | Artifact identifier | ROM bytes |
+| --- | --- | ---: |
+| `cartlib_test` | `58fe58f3f03f2ecb2b6bb93fdc7039e74cfd98c80c1d15817329de0b287f8e2b` | 2,821,548 |
+| `nemesis_s` | `ffc4b56f7c6a470249c863b12d5da173fd4b2a36a043f457e0180df427bf6832` | 28,573,745 |
+
+All tests use the actual 8 GiB gate. The sandbox cannot create the IPC socket
+used by the `tsx` CLI wrapper, so the existing build entrypoints were run with
+`node --import tsx` under `npm run test:exec`; no build/test framework changed.
+The normal `npm run headless:test` commands executed the three cart fixtures.
+
+Logs in the validation workspace are `a7-component-work-owning.log`,
+`a7-component-work-studio-audit.log`, `a7-component-work-movement-effects.log`,
+`a7-component-work-{cart-build,headless-build,nemesis-build}.log` and
+`a7-component-work-{boundary-cart,input-clock-cart,nemesis-cart}.log`.
+
+Implementation checkpoint `1d9af9311510e2d7768c18f74af04c23a084807f` is published;
+its complete remote tree `3d0a28c02c93f838af99c6a32ce3ed326f3ec669` matched the
+reviewed local tree after a fresh fetch. The closing checkpoint records these
+final results and the verified fixture correction. No further production
+change was needed after the 36 owning and 69 Studio tests.
