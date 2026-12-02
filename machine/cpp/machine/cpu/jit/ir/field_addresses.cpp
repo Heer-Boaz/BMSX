@@ -7,6 +7,14 @@
 namespace bmsx {
 namespace {
 
+struct HistoryWrite {
+	NativeValueId receiver;
+	NativeTableKey kind;
+	i16 key;
+	NativeValueId keyValue;
+	bool operator==(const HistoryWrite&) const = default;
+};
+
 NativeTableAccess* fixedFieldRead(NativeOperation& operation) {
 	auto* access = std::get_if<NativeTableAccess>(&operation);
 	return access && access->readsFixedField() ? access : nullptr;
@@ -181,14 +189,7 @@ void NativeIrRegion::truncateOwnFieldAddresses(NativeIrBlock& block) {
 }
 
 void planNativeHistoryWrites(std::span<NativeInstruction> instructions, NativeSlotValues& values) {
-	struct Write {
-		NativeValueId receiver;
-		NativeTableKey kind;
-		i16 key;
-		NativeValueId keyValue;
-		bool operator==(const Write&) const = default;
-	};
-	std::array<Write, NATIVE_BLOCK_MAX_INSTRUCTIONS> writes;
+	std::array<HistoryWrite, NATIVE_BLOCK_MAX_INSTRUCTIONS> writes;
 	size_t count = 0;
 	values.beginScope();
 	for (u16 row = 0; row < instructions.size(); ++row) {
@@ -215,7 +216,7 @@ void planNativeHistoryWrites(std::span<NativeInstruction> instructions, NativeSl
 		const bool dynamicKey = access->keyKind == NativeTableKey::Value;
 		if (dynamicKey && (access->key < 0 || inputs.inputs[1] == NativeValueId::None
 			|| values.origin(inputs.inputs[1]).producer == NativeValueOrigin::Opaque)) continue;
-		const Write write{inputs.inputs[0], access->keyKind, dynamicKey ? i16{0} : access->key,
+		const HistoryWrite write{inputs.inputs[0], access->keyKind, dynamicKey ? i16{0} : access->key,
 			dynamicKey ? inputs.inputs[1] : NativeValueId::None};
 		const auto prior = std::span(writes).first(count);
 		access->store.historyValueAdmitted = std::ranges::find(prior, write) != prior.end();
