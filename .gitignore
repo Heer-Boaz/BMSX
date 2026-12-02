@@ -10,8 +10,6 @@
 **.js.map
 # Ignore all minimised CSS files
 **.min.css
-# Ignore all temporary files
-tmp/**
 # Ignore all .js files in the rom-folder
 rom/**/*.js
 !pako_inflate.min.js
@@ -44,6 +42,8 @@ scripts/tmp
 **/.bmsx/
 # Ignore all files in the `/temp` folder
 temp/**
+# Ignore the repository tmp directory and everything under it
+/tmp/
 
 # =============================================================================
 # C++ build artifacts
@@ -105,8 +105,6 @@ carts/pietious/res/_ignore/**
 # !carts/pietious/res/_ignore/c++/**.cpp
 # !carts/pietious/res/_ignore/c++/gameinteractions.cpp
 # !carts/pietious/res/_ignore/**.py
-!tmp/**
-
 # Workspace artifact/job store, independent of dist exports
 /.bmsx/
 
