@@ -11,6 +11,9 @@ world_item.__index = world_item
 setmetatable(world_item, { __index = sprite_object })
 
 function world_item:ctor()
+	if self.scene_member_id ~= nil then
+		self.item_id = self.scene_member_id
+	end
 	self.collider = self:get_component(collider_2d_component)
 end
 

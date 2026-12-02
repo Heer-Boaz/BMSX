@@ -442,6 +442,7 @@ state.__index = state
 local bst_max_history<const> = 10
 
 local reset_state_data<const> = function(data, defaults)
+	if data == nil then return end
 	clear_map(data)
 	if defaults then
 		for key, value in pairs(defaults) do
@@ -540,8 +541,10 @@ function state.new(definition, target, parent, frame_work_owner, frame_work_chan
 		self.frame_work_changed = frame_work_changed
 	end
 	self.id = self:make_id()
-	self.data = definition.data and table.copy(definition.data) or {}
-	self.states = {}
+	-- Definitions declare mutable state; event-only/leaf states need no empty
+	-- per-instance containers. Structural replacement owns later additions.
+	if definition.data ~= nil then self.data = table.copy(definition.data) end
+	if definition.state_count ~= 0 then self.states = {} end
 	-- Runtime nodes own mutable child instances; their traversal shape remains
 	-- the definition's retained, immutable representation.
 	self.state_ids = definition.state_ids
@@ -653,7 +656,15 @@ rebind_definition_tree = function(self, definition)
 	local actioneffects_active<const> = self.actioneffects_active
 	local previous_state_ids<const> = self.state_ids
 	local previous_state_count<const> = self.state_count
-	if previous_state_count == 0 and definition.state_count ~= 0 then self._hist = {} end
+	if previous_state_count == 0 and definition.state_count ~= 0 then
+		self.states = {}
+		self._hist = {}
+	end
+	if definition.data == nil then
+		self.data = nil
+	elseif self.data == nil then
+		self.data = table.copy(definition.data)
+	end
 	if active then
 		local previous_bindings<const> = self.timeline_bindings
 		if previous_bindings ~= nil then

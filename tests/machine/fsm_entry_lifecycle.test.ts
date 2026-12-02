@@ -86,7 +86,7 @@ assert(not transport:get('parent').playing and not transport:get('child').playin
 	runGuestToHalt(cpu, 10_000_000);
 });
 
-test('Empty definition lanes do not share live state and a rebind can add descendants', () => {
+test('Declared data is instance-owned and structural replacement adds missing child storage', () => {
 	const { cpu } = createCartlibProgramHarness(`
 local fsm<const> = require('cartlib/fsm/fsm')
 local events = 0
@@ -95,27 +95,58 @@ local handler<const> = function()
 	return 'no_op'
 end
 local authored<const> = { ping = handler }
-local blueprint<const> = { initial = 'idle', states = { idle = {}, awake = { on = authored } } }
+local blueprint<const> = { initial = 'idle', states = { idle = { data = {} }, awake = { on = authored } } }
 local compiled<const> = fsm.state_definition.new('sparse', blueprint)
 local second_definition<const> = fsm.state_definition.new('sparse', blueprint)
 local left<const> = fsm.state.new(compiled, { id = 'left' })
 local right<const> = fsm.state.new(second_definition, { id = 'right' })
+assert(left.data == nil and left.states.idle.states == nil and left.states.awake.data == nil)
 left.states.idle.data.note = 12
 assert(right.states.idle.data.note == nil and not left:dispatch_event('ping', nil, nil, 'left'))
 local replacement<const> = fsm.state_definition.new('sparse', {
 	initial = 'idle',
-	states = { idle = { states = { child = { on = authored } } }, awake = { on = authored } },
+	states = { idle = { data = {}, states = { child = { on = authored } } }, awake = { on = authored } },
 })
 fsm.assert_rebind_compatible(compiled, replacement)
 left:rebind_definition(replacement)
 assert(left.states.idle.data.note == 12 and left.states.idle.states.child ~= nil)
-assert(right.states.idle.states.child == nil and authored.ping == handler)
+assert(right.states.idle.states == nil and authored.ping == handler)
 fsm.transition_state_path(left, fsm.bind_state_path(replacement, '/awake'))
 fsm.transition_state_path(left, fsm.bind_state_path(replacement, '/idle'))
 left:dispatch_event('ping', nil, nil, 'left')
 assert(events == 1, 'added child did not own its compiled handler')
 left:reset()
 assert(left.states.idle.data.note == nil and right.states.idle.data.note == nil)
+`, { optLevel: 3 });
+	runGuestToHalt(cpu, 10_000_000);
+});
+
+test('Definition replacement owns creation and retirement of optional mutable state', () => {
+	const { cpu } = createCartlibProgramHarness(`
+local fsm<const> = require('cartlib/fsm/fsm')
+local empty<const> = fsm.state_definition.new('replacement', {})
+local first<const> = fsm.state.new(empty, {id='first'})
+local second<const> = fsm.state.new(empty, {id='second'})
+assert(first.data == nil and first.states == nil and second.data == nil and second.states == nil)
+first:reset()
+local replacement<const> = fsm.state_definition.new('replacement', {
+ data={count=4,enabled=false}, initial='idle', states={idle={}},
+})
+fsm.assert_rebind_compatible(empty, replacement)
+first:rebind_definition(replacement)
+assert(first.data.count == 4 and first.data.enabled == false and first.states.idle.parent == first)
+assert(first.states.idle.data == nil and first.states.idle.states == nil)
+assert(second.data == nil and second.states == nil)
+first.data.count = 8
+first:reset()
+assert(first.current_state == first.states.idle and first.data.count == 4)
+local without_data<const> = fsm.state_definition.new('replacement', {initial='idle',states={idle={}}})
+fsm.assert_rebind_compatible(replacement, without_data)
+first:rebind_definition(without_data)
+assert(first.data == nil and first.current_state == first.states.idle)
+first:reset()
+first:dispose()
+second:dispose()
 `, { optLevel: 3 });
 	runGuestToHalt(cpu, 10_000_000);
 });

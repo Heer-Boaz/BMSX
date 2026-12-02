@@ -49,7 +49,7 @@ assert(supplied.wxx==2 and supplied.wyx==1 and supplied.wyy==3 and supplied.wox=
  'default identity displaced or failed to snapshot an authored nonidentity affine')
 `);
 
-	rom.test(`Construction hooks share the final owner and raw options before Scene and procedural admission (O${optLevel})`, `
+	rom.test(`Construction hooks share the final effective owner before Scene and procedural admission (O${optLevel})`, `
 world:start()
 
 local component<const> = setmetatable({}, {__index=base_component})
@@ -57,14 +57,15 @@ component.__index=component
 local shared<const> = {retained=true}
 local initialized<const> = {}
 local class<const> = {
- initialize=function(self,options)
-  initialized[self]=options
+ initialize=function(self,...)
+  assert(select('#', ...)==0)
+  initialized[self]=self
   assert(self.value==20 and self.other==2 and self.shared==shared and self.flag==false,
    'effective gameplay defaults/options were unavailable before component construction')
  end,
- ctor=function(self,options)
-  assert(initialized[self]==options and self.part.owner==self and self.part.value==self.value,
-   'construction replaced the final owner or raw options identity')
+ ctor=function(self,...)
+  assert(select('#', ...)==0 and initialized[self]==self and self.part.owner==self and self.part.value==self.value,
+   'construction replaced the final owner or copied another input context')
  end,
 }
 prefab.define({def_id='inputs.actor',
@@ -87,8 +88,8 @@ local scene<const> = scenes.instantiate('inputs.scene')
 local actor<const> = scene.members.actor
 local options<const> = {value=20,flag=false}
 local procedural<const> = world:spawn('inputs.actor',options)
-assert(initialized[procedural]==options and options.other==nil and options.shared==nil,
- 'construction mutated or replaced caller-owned raw options')
+assert(initialized[procedural]==procedural and options.other==nil and options.shared==nil,
+ 'construction mutated caller-owned inputs')
 assert(actor.part.owner==actor and procedural.part.owner==procedural and actor.part~=procedural.part
  and actor.other==2 and procedural.other==2 and actor.shared==shared and procedural.shared==shared,
  'Scene and procedural construction disagree about actual owner state')
@@ -461,8 +462,8 @@ world:start()
 
 local spawned=0
 local actor<const> = setmetatable({}, {__index=object_2d})
-function actor:ctor(options)
- assert(options==self._construction_options and self.owner==nil and self.spatial==nil)
+function actor:ctor(...)
+ assert(select('#', ...)==0 and self.owner==nil and self.spatial==nil)
  if self.make_child then
   self.child=world:spawn('pending.actor',{parent=self,position={x=7,y=8}})
   assert(self.child.parent==self and registry:get(self.id)==nil and registry:get(self.child.id)==nil)

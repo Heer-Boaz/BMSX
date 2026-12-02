@@ -43,10 +43,10 @@ function component:on_attach()
 	owner.part = self
 	order[#order + 1] = 'component:' .. owner.scene_member_id
 end
-function actor:ctor(options)
+function actor:ctor(...)
 	assert(self.part.owner == self and self.wox == self.expected_x and self.woy == self.expected_y
 		and self.woz == self.expected_z, 'constructor did not receive final identity and pose')
-	assert(self.definition_id == 'batch.actor' and options.expected_x == self.expected_x,
+	assert(self.definition_id == 'batch.actor' and select('#', ...) == 0,
 		'constructor arguments changed')
 	constructed = constructed + 1
 	order[#order + 1] = 'ctor:' .. self.scene_member_id

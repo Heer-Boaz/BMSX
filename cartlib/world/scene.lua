@@ -1,7 +1,6 @@
 -- One live composition. Definitions and game/session state have independent
 -- lifetimes; this owner retains only its current World objects.
 local dense_set<const> = require('cartlib/util/dense_set')
-local shallow_copy<const> = table.copy
 local world<const> = require('cartlib/world/world')
 
 local scene<const> = {}
@@ -42,13 +41,6 @@ end
 -- later (a revealed pickup or a scrolling enemy) without cloning the definition.
 function scene:spawn_member(member_id, overrides)
 	local member<const> = self.definition.members_by_id[member_id]
-	local options = member.options
-	if overrides ~= nil then
-		options = shallow_copy(options)
-		for key, value in pairs(overrides) do
-			options[key] = value
-		end
-	end
 	local parent
 	if member.parent_index ~= nil then
 		local parent_object<const> = self._members_by_index[member.parent_index]
@@ -57,7 +49,7 @@ function scene:spawn_member(member_id, overrides)
 		end
 		parent = parent_object
 	end
-	return world:_spawn_definition(member.definition, options, member, overrides, parent, self, member_id)
+	return world:_spawn_definition(member.definition, member.options, member, overrides, parent, self, member_id, overrides)
 end
 
 function scene:spawn_members(member_ids, overrides)

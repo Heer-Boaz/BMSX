@@ -80,3 +80,25 @@ enabled, rewind disabled and the same BIOS/cart/input workload.
 - Basis integrated; feature branch created.
 - Actual test gate confirmed `memory.max = 8589934592`.
 - Implementation in progress. No GC speedup or completion is claimed yet.
+
+### Construction checkpoint
+
+- World construction hooks now receive the final owner only. Effective fields
+  and resolved placement are present before initializers, component factories
+  and constructors. Caller inputs are neither mutated nor retained as a second
+  construction representation. All current options-consuming hooks were updated.
+- Scene member options and overrides are copied directly into that final owner;
+  single and batch admission no longer allocate a merged options table.
+- Pietious room membership reuses one room-owned binding table. Authored item
+  identity comes from its already-published Scene member identity; procedural
+  drops retain their explicit item identities.
+- FSM instances allocate data only for a definition that declares it, and child
+  maps only for nonleaf states. Structural definition replacement owns creation
+  or retirement of these containers. Live state identities and explicit data
+  remain instance-owned and resettable.
+- Owning validation: 38/38 World/spatial/FSM cases passed; the follow-up selection
+  passed 8/8 including two new contracts (40 distinct cases across the runs).
+  Actual successful reservations for 32 spawns are equal for already-authored
+  effective inputs and separate overrides: 384 reservations / 42,864 bytes.
+  This measures construction storage, not physical Mini speed.
+- Native/JS GC and program-definition implementation is still in progress.
