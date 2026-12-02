@@ -83,7 +83,7 @@ void rawKeysAndReadForwarding() {
 			r.set(0, valueTable(root.address())); r.set(1, key); r.set(8, valueInteger(57));
 		}
 		parity(generated, scalar, 1);
-		require(generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT), "an inadmissible raw key does not add work or charge its unadmitted successor");
+		require(generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - TABLE_FIELD_MISS_CYCLES, "an inadmissible raw key pays its semantic miss without charging its successor");
 		if (invalidForward) {
 			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NON_TABLE
 				&& generated.cpu.readEpcWord() == generated.rom.textAddress && valueIsTable(generated.cpu.readFrameRegister(0, 0)),
@@ -160,7 +160,7 @@ void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 	parity(generated, scalar, 1);
 	require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
 		&& generated.cpu.readEpcWord() == generated.rom.textAddress
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - (TABLE_INDEX_CHAIN_LIMIT - 1) * TABLE_FIELD_MISS_CYCLES,
+		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - TABLE_FIELD_MISS_CYCLES,
 		"Table-to-String forwarding cannot reset the 32-visit chain bound");
 }
 
@@ -314,7 +314,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	};
 
 	start(valueBool(false));
-	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
+	require(cpu.runUntilDepth(0, throughStore + TABLE_FIELD_MISS_CYCLES) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
 		&& cpu.readCurrentInstructionPc() == storePc && cpu.lastPc == storePc + INSTRUCTION_BYTES
 		&& cpu.readFramePc(0) == successor && cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 11
 		&& cpu.readFrameRegister(0, 8) == valueInteger(57) && cpu.readFrameRegister(0, 10) == valueInteger(1),
@@ -372,7 +372,7 @@ void callableNewIndexDiscardsAllResults() {
 		const auto* child = generated.cpu.activeThread()->currentFrame;
 		require(child->previous && child->readControl(FrameField::CallSite) == generated.rom.textAddress
 			&& child->registers.get(0) == child->previous->registers.get(0) && child->registers.get(1) == key
-			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT) - 3,
+			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT) - TABLE_FIELD_MISS_CYCLES - 3,
 			"the callback sees the original nil or raw NaN and starts a real three-argument activation");
 		parity(generated, scalar, cycles(OpCode::SETFIELD) + cycles(OpCode::RET));
 		const auto* caller = generated.cpu.activeThread()->currentFrame;

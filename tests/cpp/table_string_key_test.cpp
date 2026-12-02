@@ -235,9 +235,12 @@ void preparedLayoutMatchesAllMasks(CPU& cpu, Memory& memory) {
 void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 	const auto newIndex = cpu.stringPool().intern("__newindex");
 	const auto field = cpu.stringPool().intern("unwritten");
-	auto target = cpu.createTable();
+	auto target = cpu.createTable(1, 0);
 	auto meta = cpu.createTable(0, 1);
 	target.setMetatableAddress(meta.address());
+	require(target.tryAssignIntegerArrayKey(1, valueInteger(37)) && target.getInteger(1) == valueInteger(37),
+		"an empty array slot stays a direct store when the metatable has no __newindex");
+	target.setInteger(1, valueNil());
 	TableLookupResult assignment;
 	target.resolveStringAssignment(field, assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == target.address(),
@@ -245,6 +248,8 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 	const std::array keys{newIndex};
 	const std::array values{valueBool(false)};
 	meta.fillStringRecord(TableRecord::planStringRecord(keys, 1), keys, values);
+	require(!target.tryAssignIntegerArrayKey(1, valueInteger(38)) && isNil(target.getInteger(1)),
+		"a live non-nil __newindex declines an empty array slot before mutation");
 	target.resolveStringAssignment(field, assignment);
 	require(assignment.status == TableLookupStatus::Forward && assignment.value == valueBool(false),
 		"bulk construction must not hide a non-nil false method");
@@ -277,6 +282,8 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 	require(isNil(copy.getStringKey(newIndex)) && assignment.status == TableLookupStatus::Store
 		&& assignment.receiver == target.address() && assignment.extraVisits == 0,
 		"collector deletion clears the forwarding method without changing the receiver's metatable");
+	require(target.tryAssignIntegerArrayKey(1, valueInteger(39)) && target.getInteger(1) == valueInteger(39),
+		"collector deletion restores direct array admission without a spurious field miss");
 }
 
 void rebuildFullCollisionChain(CPU& cpu) {

@@ -91,6 +91,36 @@ struct TickRuntimeFixture {
 	}
 };
 
+void testPublishedRuntimeCheckpointBoundary() {
+	using namespace bmsx;
+	TickRuntimeFixture fixture;
+	auto& runtime = fixture.runtime;
+	auto& scheduler = runtime.machine.scheduler;
+	auto saved = captureRuntimeSaveState(runtime);
+	runtime.machine.memory.ramData()[128] = 37;
+	runtime.history.start({2, 8, 1000000});
+	runtime.history.captureCheckpoint();
+	const auto count = runtime.history.checkpointCount();
+	const auto mode = runtime.history.mode;
+	scheduler.beginCpuSlice(32);
+	auto rejects = [](auto&& action) {
+		try { action(); } catch (const std::runtime_error&) { return true; }
+		return false;
+	};
+	require(rejects([&] { (void)captureRuntimeSaveState(runtime); }), "capture rejects an active scheduler slice");
+	require(rejects([&] { applyRuntimeSaveState(runtime, saved); }), "restore rejects before replacing RAM or history");
+	require(rejects([&] { runtime.history.beginSeek(runtime.history.latestCycles()); }), "seek rejects before changing history ownership");
+	require(runtime.machine.memory.ramData()[128] == 37 && runtime.history.checkpointCount() == count
+		&& runtime.history.mode == mode && scheduler.isCpuSliceActive(), "rejected operations leave every owner unchanged");
+	scheduler.endCpuSlice();
+	runtime.frameLoop.beginFrameState(runtime, 23, 0);
+	auto midFrame = captureRuntimeSaveState(runtime);
+	runtime.frameLoop.frameState.cycleBudgetRemaining = 1;
+	applyRuntimeSaveState(runtime, midFrame);
+	require(runtime.frameLoop.frameActive && runtime.frameLoop.frameState.cycleBudgetRemaining == 23,
+		"settled mid-frame checkpoints remain valid published machine states");
+}
+
 void testOneDeadlinePerDevice() {
 	using namespace bmsx;
 	TickRuntimeFixture fixture;
@@ -630,7 +660,7 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	const i64 clock = runtime.machine.scheduler.nowCycles();
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
 		"physical failure parks rather than exiting the protected frame");
-	const int charge = base + 3 * scan + 2
+	const int charge = base + TABLE_FIELD_MISS_CYCLES + 3 * scan + 2
 		+ 3 * static_cast<int>(runtime.machine.memory.readRamRecordWord(paidAt) - beforeAssist);
 	require(inlineCharge > charge && runtime.frameLoop.frameState.deferredAllocationCycles == charge - 2 - 2 * scan,
 		"the first refusal retains one scan, not the two retries or result placement");
@@ -2205,6 +2235,7 @@ void testRuntimeResetNotification() {
 }
 
 int main() {
+	testPublishedRuntimeCheckpointBoundary();
 	testMappedStringCompletesBeforeVblank();
 	testAcceptedStringCyclesAcrossVblanks(false);
 	testAcceptedStringCyclesAcrossVblanks(true);

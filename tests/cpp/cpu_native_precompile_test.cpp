@@ -502,7 +502,7 @@ void crossPageWideDependenciesRemainOwned() {
 		"the adaptive compilation worker also publishes both pages in one region");
 }
 
-void coldPreparationPublishesLengthSplitEntries() {
+void coldPreparationRetainsPrivateLengthChunks() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
@@ -521,10 +521,22 @@ void coldPreparationPublishesLengthSplitEntries() {
 	const u32 pc = machine.rom.textAddress + first * INSTRUCTION_BYTES;
 	const auto* head = entryAt(cpu, pc);
 	require(head, "cold preparation installs the long straight-line body");
+	const auto& page = *cpu.rootThread()->frameAtDepth(0)->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
 	for (u32 word = NATIVE_BLOCK_MAX_INSTRUCTIONS; word < length; word += NATIVE_BLOCK_MAX_INSTRUCTIONS) {
-		const auto* split = entryAt(cpu, pc + word * INSTRUCTION_BYTES);
-		require(split && split->region == head->region, "a newly discovered length split is published in the same region");
+		require(page.nativeBlocks->occupied[word]
+			&& page.nativeBlocks->residentEntry(word)->region == head->region,
+			"bounded source chunks share the prepared region's source ownership");
+		require(!entryAt(cpu, pc + word * INSTRUCTION_BYTES) && !page.nativeCode->cell(word),
+			"a length-only continuation has no public entry or dispatch cell");
 	}
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
+	require(cpu.runUntilDepth(1, 4096) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(1),
+		"the prepared function executes through its private source continuation");
+	cpu.invalidateMappedWords(pc, NATIVE_BLOCK_MAX_INSTRUCTIONS + 1u, NATIVE_BLOCK_MAX_INSTRUCTIONS + 2u);
+	require(!entryAt(cpu, pc) && (!page.nativeBlocks
+		|| (!page.nativeBlocks->occupied[NATIVE_BLOCK_MAX_INSTRUCTIONS]
+			&& !page.nativeBlocks->occupied[2u * NATIVE_BLOCK_MAX_INSTRUCTIONS])),
+		"invalidating a private source chunk retires its complete public region");
 }
 
 void verifiedSinglePagePreparationSharesTheColdBatch() {
@@ -788,7 +800,7 @@ int main() {
 		preparationPreservesConfiguredObservation();
 		preparationLeavesFetchFaultsAtExecution();
 		crossPageWideDependenciesRemainOwned();
-		coldPreparationPublishesLengthSplitEntries();
+		coldPreparationRetainsPrivateLengthChunks();
 		verifiedSinglePagePreparationSharesTheColdBatch();
 		adaptiveBranchSelectsExecutedDestinations(false);
 		adaptiveBranchSelectsExecutedDestinations(true);

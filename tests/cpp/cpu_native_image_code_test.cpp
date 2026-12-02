@@ -125,9 +125,8 @@ void preparedCodeRecordsNumericFieldFeedback() {
 		machine.enterBody();
 		const u32 root = machine.rom.textAddress + INSTRUCTION_BYTES, pc = root + INSTRUCTION_BYTES;
 		const auto* cold = entryAt(cpu, root);
-		require(cold && cold->terminal.currentPc == pc && entryAt(cpu, pc + INSTRUCTION_BYTES)
-			&& entryAt(cpu, root + 64u * INSTRUCTION_BYTES),
-			"cold code prepares the field read, its generic continuation and the other function");
+		require(cold && entryAt(cpu, root + 64u * INSTRUCTION_BYTES),
+			"cold code prepares the complete field body and the independent callable entry");
 		const auto coldRegion = cold->region;
 		auto& frame = *cpu.activeThread()->frameAtDepth(0);
 		auto receiver = cpu.createTable(0, 1);
@@ -245,7 +244,7 @@ void refusedRecordConstructorRetiresOnlyAllocation() {
 	const u32 paidAt = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID;
 	const u32 beforeAssist = prepared.memory.readRamRecordWord(paidAt);
 	const int grant = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)] +
-		5 * BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
+		5 * (BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES);
 	require(cpu.runUntilDepth(0, grant, 0, CpuRunKind::Scheduled) == RunResult::ParkedAllocation,
 		"native allocation declines even with enough accepted cycles for all fused fields");
 	const auto assist = prepared.memory.readRamRecordWord(paidAt) - beforeAssist;
@@ -268,7 +267,7 @@ void refusedRecordConstructorRetiresOnlyAllocation() {
 void recordConstructorPreservesGrantAndLayout() {
 	const auto image = recordConstructorProgram();
 	const int allocateCycles = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
-	const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
+	const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES;
 	for (const bool shortGrant : {true, false}) {
 		Machine prepared(image), scalar(image, true);
 		prepared.cpu.prepareSystemNativeCode();
@@ -346,8 +345,8 @@ void recordConstructorPreservesGrantAndLayout() {
 		scalar.enterBody();
 		const u32 start = prepared.rom.textAddress + INSTRUCTION_BYTES;
 		const auto* recipe = entryAt(prepared.cpu, start)->terminal.recordConstructor;
-		require(recipe && recipe->continuation[0] && *recipe->continuation[0],
-			"publication binds the completed recipe to its warm successor");
+		require(recipe && recipe->count == 5,
+			"publication retains the complete constructor recipe");
 		const int fullGrant = allocateCycles + 5 * fieldCycles + BASE_CYCLES[static_cast<u8>(OpCode::HALT)] + 1;
 		for (auto* machine : {&prepared, &scalar}) {
 			require(machine->cpu.runUntilDepth(0, fullGrant) == RunResult::Halted
@@ -369,7 +368,7 @@ void recordConstructorPreservesGrantAndLayout() {
 		frame.registers.set(1, valueInteger(47));
 		frame.setTop(2);
 		frame.writeControl(FrameField::Pc, firstFieldPc);
-		require(entryAt(cpu, firstFieldPc) && cpu.runUntilDepth(0, fieldCycles) == RunResult::Yielded
+		require(cpu.runUntilDepth(0, fieldCycles) == RunResult::Yielded
 			&& cpu.readFramePc(0) == firstFieldPc + INSTRUCTION_BYTES
 			&& other.getStringKey(cpu.stringPool().intern("castle")) == valueInteger(47),
 			"an independent field entry executes one ordinary store against its own receiver");
@@ -407,7 +406,7 @@ void recordConstructorPreservesGrantAndLayout() {
 
 void recordConstructorUsesItsImageKeys() {
 	const int allocateCycles = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
-	const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
+	const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES;
 	const int grant = allocateCycles + 5 * fieldCycles;
 	for (const char* key : {"castle", "observatory", "room"}) {
 		const auto image = recordConstructorProgram(key);
@@ -420,12 +419,12 @@ void recordConstructorUsesItsImageKeys() {
 			for (int field = 1; field <= 5; ++field) frame.registers.set(field, valueInteger(field));
 			frame.setTop(6);
 		}
-		test::runCpuParity(prepared.cpu, scalar.cpu, grant);
+		const bool duplicate = std::string_view(key) == "room";
+		test::runCpuParity(prepared.cpu, scalar.cpu, grant - (duplicate ? TABLE_FIELD_MISS_CYCLES : 0));
 		const auto table = [](Machine& machine) {
 			return asTable(machine.cpu.activeThread()->frameAtDepth(0)->registers.get(0), machine.cpu.gcHeap());
 		};
 		const auto a = table(prepared), b = table(scalar);
-		const bool duplicate = std::string_view(key) == "room";
 		require(a.getStringKey(prepared.cpu.stringPool().intern(key)) == valueInteger(duplicate ? 2 : 1)
 			&& a.hashFree() == b.hashFree(),
 			"the image's keys drive the recipe and duplicate keys retain ordered writes");

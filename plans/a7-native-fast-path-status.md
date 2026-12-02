@@ -1,79 +1,146 @@
 # A7 native fast path: implementation and verification
 
-## Basis and scope
+## Basis and delivery
 
-The feature branch starts at `37fe22e16d45fbcb97f7632d4bb6f7b9ddc5aa1b`.
+The feature branch is `feature/a7-native-fast-path-20261202`, based on
+`37fe22e16d45fbcb97f7632d4bb6f7b9ddc5aa1b`. A fresh fetch on 2026-12-02
+confirmed that `master` still has that head. Master is not modified.
+
 The target is `docs/plans/a7-native-fast-path.md`, with the user's explicit
 refinements: rewind observes published CPU states, UI installation/pause waits
 for a display boundary, and equal instruction progress after each tiny grant
-is not a required interpreter/JIT contract. Lua values, effects, faults and
+is not an interpreter/JIT requirement. Lua values, effects, faults and
 consistent published state remain required.
 
 An interrupted executor lost the earlier local commits before publication.
-This checkpoint restores the source from retained patches and agent summaries
-on the same basis. Validation below refers only to the restored tree, not to
-test results from the lost checkout. This is a recovery checkpoint; final
-native, ARM and integration acceptance is still in progress.
+Retained agent patches and summaries restored the implementation on the same
+basis. These are new commits, not recovered old Git objects. All validation
+below was repeated on the restored source. The first recovery checkpoint was
+published as `0d97e771b44793322a465ce1d6b82166f36bb3c2`; a fresh fetch confirmed
+its complete tree matched the reviewed local tree exactly.
 
-## Implemented contracts
+The implementation work is complete. One numerical goal remains unmet:
+the full safe field-hit sequence is 21 Thumb-2 instructions from the live slot
+load through the value-word load, rather than the handover's six to eight.
+The measurement report explains the scope and the retained checks. Physical
+Cortex-A7 throughput has not been measured; the ARM tests execute under QEMU.
+See [A7 measurements](a7-native-fast-path-measurements.md).
 
-- The baseline already has one 16-byte hash-node layout in both languages.
-  Trained own string hits now use the live slot, current count, key and non-nil
-  value checks at every table size. Cold/stale own hits also cost only the
-  opcode base. A semantic miss or hash mutation costs one fixed eight-cycle
-  charge, independently of collision depth and cache warmth.
-- C++, TypeScript and generated code use inline own-hit loads/stores and one
-  shared semantic resolver per language. The old size gate, per-node tariff,
-  native hash walker and returning native hash mutators are removed.
-- Native data stores preserve history dirtiness without code-word watches or
-  GC-color checks. Grants are excluded during Mark, MarkAgain and Atomic.
-  The scalar collector barrier remains the owner during those phases.
-- Native state and budget live in the entry frame; words, tags and RAM remain
-  pinned. Proved integer/float chains retain cache registers. Private bounded
-  compiler chunks share one grant and publish accumulated cycles, top and PC
-  only at real exits. JavaScript integer facts come from definitions/constants.
-- Long JavaScript spans split at semantic roots. Publication and source
-  invalidation retire overlapping owners, including distant writes and newly
-  demanded interior entries.
-- Capture/restore rejects active grants. Settled mid-frame checkpoints remain
-  valid; UI pause and hot resume use the stricter display-boundary contract.
-  Fault inspection uses the published fault state without adding hot-path PC
-  stores. The standalone machine traceback remains available.
+## Plan coverage
 
-## Decisions correcting assumptions in the plan
+| Owner/requirement | Implementation and evidence |
+| --- | --- |
+| One hash-node format | The selected baseline already has one 16-byte layout. C++ and TS agree; obsolete narrow/wide and stride consumers are absent. |
+| Flat own-field cost | A receiver's live own String value costs the opcode base, including cold/stale prediction recovery. Actual absent/inherited lookup and cold hash mutation pay one fixed eight-cycle charge. Table size and collision depth do not change that tariff. |
+| Inline live prediction | C++ dispatch, TS switch, SLJIT and JS regions check the live signed slot as unsigned against count, key identity/tag and non-nil value. Metatable results never train the receiver's cell. |
+| One cold semantic owner | Generated misses leave through the shared interpreter resolver. Duplicate native hash walkers, returning hash-mutator helpers and obsolete read-plan variants are removed. |
+| RAM access | A fresh RAM record address is normalized at admission; node fields reuse the admitted address. Actual String/closure/table address domains remain intact. |
+| Data stores and history | Table/array and closed-upvalue writes preserve record-history dirtiness without code-word watches or GC-color checks. A straddling node marks both history groups/pages. Generic memory writes and supported public/mirrored global banks retain their code-watch contract. |
+| Collector admission | Native/JS grants are declined during Mark, MarkAgain and Atomic. Returning helpers recheck admission. The scalar path owns marking barriers. |
+| Native ABI and numeric cache | Words, tags and RAM remain pinned. State/budget live in the entry frame. Proved Integer and Float values remain in GPR/FPR caches; fixed field reads reserve R0–R2, retaining R3 for a live value. |
+| Linear grants and publication | Bounded 64-row compiler chunks remain private source owners, with one statically accumulated charge/top for the admitted linear span. Calls, returns, faults and real exits publish PC/top. Real independent branch entries retain independent admission. |
+| JS regions and invalidation | Definition/constant facts eliminate repeated Integer type dispatch. Long spans split at semantic roots. Distant writes and newly demanded interior entries retire the complete overlapping source owner. |
+| Rewind/snapshot | CPU capture/restore rejects an active grant. Runtime snapshot rejection precedes RAM/device/history mutation. Settled mid-frame checkpoints remain supported. |
+| UI pause and Hot Resume | Running UI operations wait for the display boundary without forcing extra guest progress. Build/install remain queued and serialized, while boundary waiting releases the mutation queue. Cancellation, changed media and unfinished history review are handled. |
+| Stopped-frame liveness | A published debugger/fault stop with pending physical work cannot reach the requested boundary. Both an immediate and a later stop end waiting with explicit admission rejection, preserving RAM, CPU, clock and budgets. |
+| Machine traceback | Console/guest tracebacks remain on the existing cold exception/call publication path. No instruction observer or per-opcode PC store is added. A first-private-row replay also inherits its completed predecessor PC. |
 
-- Guest string/closure/table values retain their actual address domains.
-  Literal strings can belong to ROM or a cartridge. Masking every payload
-  into main RAM would change semantics. Fresh RAM record addresses are masked
-  at admission; a retained field address is not repeatedly masked.
-- The heap allocator guarantees eight-byte alignment. A 16-byte node can
-  straddle history groups/pages. The native store marks both groups when the
-  word and tag straddle, instead of assuming 16-byte alignment or changing
-  every allocator consumer.
-- A scalar semantic exit shares the interpreter's existing resolver. Duplicating
-  a collision/metatable walker in each native region would retain two owners.
-- Snapshot/rewind publication is distinct from UI installation admission. A
-  blanket vblank-only rule for generic CPU mutations would invalidate legitimate
-  device and settled mid-frame operations.
-- Small-grant tests may compare different intermediate PCs across backends.
-  Tests for exact semantic work or a specific published fault frontier remain
-  precise; no additional hot bookkeeping is added solely for tiny-grant parity.
+An invalid initial receiver faults before semantic lookup admission, at the
+opcode's base cost. The eight-cycle charge describes admitted lookup/assignment
+work, not every possible type fault. Allocation, growth, census and GC retain
+their separate bounded work accounting.
 
-## Fresh validation at this checkpoint
+## Decisions correcting assumptions in the handover
 
-All tests use the repository runner under its actual 8 GiB cgroup limit.
-The sandbox needs a read-only cgroup2 mount in a private user/mount/cgroup
-namespace; the limit is not increased or bypassed.
+**Canonical values are not all RAM offsets.** Literal strings can belong to
+ROM or a cartridge. Masking every guest payload into main RAM would change
+semantics. The optimization is at the actual RAM consumer boundary.
 
-- TypeScript bulk costs, decoded operands and snapshot replay: 70/70 pass.
-- JavaScript context, tables, linking and source graph: 54/54 pass.
-- Long proved integer chain and source-owner regression: 2/2 pass.
-- ActionEffect tracing: 4/4 pass. For 10,000 operations, trigger/activity
-  cycles are 8,070,024 / 3,420,024 without tracing, 8,330,024 / 3,940,024
-  unselected, and 10,110,024 / 7,460,024 recorded. Existing recorder-overhead
-  ceilings remain enforced.
-- Host C++ compilation has passed all core/JIT objects; tests and final link
-  are still in progress. ARM measurement and full integration are pending.
+**A compiler working-set cut is not an architectural entry.** Keeping the
+bounded 64-row proof workspace is useful, but it does not justify a grant
+comparison, snapshot boundary or public dispatch cell at each cut. Private
+chunks retain their descriptors for source ownership and invalidation.
 
-The final update will replace this checkpoint status with completed evidence
-and identify any remaining hardware-only measurement limits explicitly.
+**A cache miss is not necessarily semantic guest work.** A stale/untrained
+hint that resolves to the receiver's own live String field has the same price
+as a trained hit. This keeps recording/replay independent of host feedback
+while avoiding per-node pricing.
+
+**History must respect the allocator's actual alignment.** Hash backing is
+eight-byte aligned, so a 16-byte node can straddle write-watch groups and
+archive pages. The emitted history path marks both where necessary; the
+allocator and all its consumers do not need a new alignment contract.
+
+**Snapshot publication and video admission are different boundaries.**
+A blanket vblank-only rule for generic CPU mutations or rewind would reject
+legitimate settled mid-frame operations. Image installation and requested UI
+pause use the stricter display contract. A frozen incomplete frontier is
+rejected instead of retaining an unreachable asynchronous waiter.
+
+**Standalone tracebacks do not require hot bookkeeping.** Fault exits carry
+the failing instruction PC; caller frames carry their call-site PCs. A pause
+sample describes the published resume location. These contracts preserve the
+machine feature without flushing the native cache per opcode.
+
+**Typecheck integration:** the private presented framebuffer now retains its
+actual `ArrayBuffer` type through `borrowPresentedPixels()`. This fixes the
+existing TypeScript 6 `ImageData` incompatibility without a pixel copy, cast,
+new allocation or runtime fallback.
+
+## Fresh validation
+
+All tests use the repository runner and its actual 8 GiB cgroup limit.
+The sandbox needed the existing cgroup2 hierarchy exposed read-only inside a
+private user/mount/cgroup namespace. The limit was not changed.
+
+| Check | Result |
+| --- | --- |
+| Full TypeScript machine suite | 1,787 cases: 1,758 pass, 29 optional native-runner cases skipped in the default invocation; all 29 are exercised by the additional runner-enabled checks below. |
+| Full host CTest, native enabled | 120/120 pass. |
+| Runner-enabled machine checks | 84/84 pass, zero skips, with all four native runner paths set. |
+| Variable-grant semantic comparisons | 7/7 pass, zero skips: 180 warmed execution pairs across five explicit grant schedules, compared at return or published fault. |
+| Native compiler worker enabled | Compiled links, native image code and worker publication: 3/3 pass. |
+| ARMv7/Thumb-2 under Cortex-A7 QEMU | 19/19 owning suites pass: 13 field/cache/grant/GC/snapshot suites and six memory/word/ROM/CALL/RET/builtin suites. |
+| ARM executable-code probe | Five cases pass: Integer chain, Float chain, private linear chunks, history-off fields and history-on fields. |
+| Affected UI/Hot Resume/transport consumers | 338/338 pass. The final stopped-frontier fix then passes all 57 direct owning tests: 35 Hot Resume/hostframe and 22 runtime timing. |
+| GC allocation-pressure conformance | Eight guest cases, both backend pairs: 8,959 allocation boundaries each, including restore during a live collection. |
+| Table iteration conformance | Ten guest cases pass across C++ and TS, including continuation after an actual save-state restore. |
+| Runtime replay/host rewind/libretro | Cross-core observations match for both TS interpreter and JS; native replay, host rewind, paused restore, menu pause and rewind ABI pass. |
+| TypeScript project checks | Machine, Lua toolchain, ROM packer and IDE pass. |
+| Source hygiene | `git diff --check` passes; deleted stride/cost/probe names have no remaining machine or test consumers. |
+
+The additional native-runner audit found and fixed an actual scalar tariff
+mismatch: C++ rejected a nil array slot merely because it had a metatable,
+while TS/native used the existing proof that `__newindex` was absent. The C++
+array admission now uses that same proof. A regression covers absence, a live
+non-nil method and a method cleared by weak GC. The previously divergent O3
+weak-reference program now has identical results and total work charges.
+
+The seven optional generated-region tests previously demanded identical PC,
+registers and budget after every grant from 1 through 100. They now deliberately
+run five schedules to a return or published fault and compare raw results,
+partial writes, heap/upvalue effects and precise fault information. Fresh
+warmed pairs avoid carrying a previous fault/halt into the next input. This
+retains semantic coverage without reinstating the rejected tiny-grant contract.
+
+The table-iteration entry used the existing bundled conformance runner via
+`npm run test:exec`; the sandbox denies the standalone `tsx` CLI's optional
+IPC listener. The test entry and the 8 GiB gate are unchanged.
+
+For 10,000 ActionEffect operations, trigger/activity guest cycles are
+8,070,024 / 3,420,024 without tracing, 8,330,024 / 3,940,024 unselected, and
+10,110,024 / 7,460,024 recorded. The measured recorder deltas are 1,780,000
+and 3,520,000; the existing overhead ceilings remain enforced.
+
+### Reproduce the sandbox test gate
+
+```sh
+unshare --user --map-root-user --mount --cgroup --fork sh -c '
+  mount -t cgroup2 -o ro cgroup2 /sys/fs/cgroup &&
+  exec setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs "$@"
+' a7-test npm test -- tests/machine/a7_fast_path.test.ts
+```
+
+The same prefix is used for `npm run test:machine` and
+`npm run test:exec -- ctest --test-dir BUILD_DIRECTORY --output-on-failure`.
+The kernel limit reported by `memory.max` is `8589934592` bytes.

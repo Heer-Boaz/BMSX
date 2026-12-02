@@ -411,3 +411,57 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		}
 	});
 }
+
+
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+	test(`field tariff and published state do not depend on cold, trained, stale or restored hints (${backend})`, () => {
+		for (const capacity of [8, 128]) {
+			const { image } = readProgram(OpCode.GETFIELD, false), { cpu } = createTestSystemCpu(image, backend);
+			let frame = cpu.rootThread.currentFrame!;
+			const start = frame.pc, table = cpu.createTable(0, capacity), key = cpu.stringPool.intern('field');
+			const otherKey = cpu.stringPool.intern('other');
+			cpu.gc.tables.setStringKey(table, key, valueBool(false));
+			cpu.gc.tables.setStringKey(table, otherKey, valueInteger(91));
+			const result = { value: valueNil(), slot: -1 };
+			cpu.gc.tables.getStringKeyCached(table, key, -1, result);
+			const slot = result.slot;
+			cpu.gc.tables.getStringKeyCached(table, otherKey, -1, result);
+			const other = result.slot;
+			frame.registers.setTable(0, table);
+			cpu.runUntilDepth(0, (BASE_CYCLES[OpCode.GETFIELD] + 6) * 68);
+			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
+			const checkpoint = captureCpuCheckpoint(cpu);
+			const word = ((start + INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+			const bindRead = () => {
+				// Restore invalidates decoded instructions as well as their hints.
+				// Decode the read before changing the prediction under test.
+				cpu.runUntilDepth(0, BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.GETFIELD]);
+				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
+				cpu.runUntilDepth(0, BASE_CYCLES[OpCode.MOV]);
+				return frame.decodedPage!;
+			};
+			for (const hint of [-1, slot, other, 0x7fffffff]) {
+				restoreCpuCheckpoint(cpu, checkpoint);
+				frame = cpu.rootThread.currentFrame!;
+				const page = bindRead();
+				page.tableCacheSlots[word] = hint;
+				assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+				assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.GETFIELD]);
+				assert.equal(frame.registers.get(6), valueBool(false));
+				assert.equal(page.tableCacheSlots[word], slot, 'only a live own result trains the shared site');
+			}
+			for (const inherited of [false, true]) {
+				restoreCpuCheckpoint(cpu, checkpoint);
+				frame = cpu.rootThread.currentFrame!;
+				const page = bindRead();
+				cpu.gc.tables.setStringKey(table, key, valueNil());
+				if (inherited) chain(cpu, table, 2, valueString(key), valueInteger(73));
+				page.tableCacheSlots[word] = other;
+				cpu.runUntilDepth(0, 1);
+				assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.GETFIELD] - TABLE_FIELD_MISS_CYCLES);
+				assert.equal(frame.registers.get(6), inherited ? valueInteger(73) : valueNil());
+				assert.equal(page.tableCacheSlots[word], other, 'absence and inherited results cannot train an own-slot hint');
+			}
+		}
+	});
+}

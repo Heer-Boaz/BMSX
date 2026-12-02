@@ -175,7 +175,7 @@ void rejectedFieldProofIsFrozenForWorker() {
 	sourceProfile.forget(0);
 	worker.wait();
 	auto blocks = worker.take();
-	require(blocks.size() == 2 && blocks.front()->sideExits.front().exit == NativeBlockExit::ReadField
+	require(blocks.size() == 1 && blocks.front()->sideExits.front().exit == NativeBlockExit::ReadField
 		&& !blocks.front()->sideExits.front().operands.table.resultProof,
 		"the worker retains the submitted rejection after the source profile drops it");
 	captureRuns(worker, sources);

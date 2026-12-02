@@ -91,7 +91,7 @@ public:
 	}
 	bool tryAssignIntegerArrayKey(int key, const Value& value) {
 		const u32 slot = arraySlot(key);
-		if (slot >= arrayCapacity() || (metatableAddress() != 0u && values().tag(slot) == ValueTag::Nil)) return false;
+		if (slot >= arrayCapacity() || (values().tag(slot) == ValueTag::Nil && newIndexMetatable() != 0u)) return false;
 		setArraySlot(slot, value);
 		return true;
 	}

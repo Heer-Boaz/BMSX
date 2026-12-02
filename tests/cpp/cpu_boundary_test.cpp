@@ -123,6 +123,7 @@ void equalityUsesValueKindsInsteadOfUnusedPayloads() {
 void nativeFieldGuardsAndRawSlotAccess() {
 	NativeBlockRunState nativeRunState;
 	CpuMachine machine(returnImage());
+	machine.cpu.luaHeap().setCollectionTarget(machine.cpu.luaHeap().capacity());
 	const StringId key = machine.cpu.stringPool().intern("native-field");
 	const StringId other = machine.cpu.stringPool().intern("other-field");
 	TableRecord table = machine.cpu.createTable(0, 2);
@@ -166,11 +167,6 @@ void nativeFieldGuardsAndRawSlotAccess() {
 			hint = prediction;
 			const auto destination = registers.get(0);
 			const auto* exit = block->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = block->terminal.cycles});
-			if (!store) {
-				require(exit->exit == NativeBlockExit::Continue && registers.get(0) == valueInteger(31)
-					&& nativeRunState.remainingCycles == 0 && hint == slot, "a stale read slot repairs itself on the live receiver");
-				continue;
-			}
 			require(exit->exit == semanticExit && exit->currentPc == source[0].pc && nativeRunState.remainingCycles == 0
 				&& registers.get(0) == destination && table.getStringKey(key) == valueInteger(31) && hint == prediction,
 				"a stale prediction reaches the charged CPU operation without changing either value or the cache");
@@ -188,9 +184,9 @@ void nativeFieldGuardsAndRawSlotAccess() {
 		registers.set(0, valueTable(table.address())); registers.set(1, valueTable(table.address()));
 		table.setStringKey(key, valueNil());
 		const auto* deletedExit = block->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = block->terminal.cycles});
-		require(deletedExit->exit == (store ? semanticExit : NativeBlockExit::Continue) && isNil(table.getStringKey(key))
-			&& registers.get(0) == (store ? valueTable(table.address()) : valueNil()),
-			"an absent read yields nil; insertion into a deleted slot is a separate store operation");
+		require(deletedExit->exit == semanticExit && isNil(table.getStringKey(key))
+			&& registers.get(0) == valueTable(table.address()),
+			"a deleted slot delegates both lookup and insertion to shared CPU semantics");
 		slot = table.setStringKey(key, valueInteger(1));
 		hint = slot;
 		if (!store) {
@@ -198,8 +194,8 @@ void nativeFieldGuardsAndRawSlotAccess() {
 			require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::Continue,
 				"a live own field bypasses inheritance even when the table has a metatable");
 			table.setStringKey(key, valueNil());
-			require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::Continue
-				&& registers.get(0) == valueNil(), "an empty metatable terminates a missing field read with nil");
+			require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::ReadField
+				&& registers.get(0) == valueInteger(1), "a missing field leaves metatable resolution to the shared cold owner");
 			table.setMetatableAddress(0u);
 			slot = table.setStringKey(key, valueInteger(1));
 		}
@@ -244,8 +240,8 @@ void nativeFieldExitsPublishCyclesAndFaultPc() {
 	require(read && write, "the table loop really uses native field read and write entries");
 	auto& nativeFrame = *native.cpu.activeThread()->frameAtDepth(0);
 	const auto& loop = nativeFrame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-	require(loop && loop->sourceWords == 6 && loop->terminal.currentPc == native.rom.textAddress + 4u * INSTRUCTION_BYTES,
-		"the warmed read and arithmetic have no internal transfer before the field write");
+	require(loop && loop->sourceWords == 6 && loop->terminal.currentPc == native.rom.textAddress + 5u * INSTRUCTION_BYTES,
+		"the warmed read, arithmetic and field write stay linear through the final branch");
 	for (auto* machine : {&native, &scalar}) {
 		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
 		asTable(frame.registers.get(0), machine->cpu.gcHeap()).setStringKey(machine->cpu.stringPool().intern("field"), valueInteger(0));

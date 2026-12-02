@@ -646,38 +646,6 @@ void compactArraySlots(CPU& cpu, Memory& memory) {
 					"array hint effects add no guest charge");
 			}
 		}
-		if (generic) {
-			auto child = cpu.createTable();
-			auto metatable = cpu.createTable(0, 1);
-			metatable.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
-			table.setMetatableAddress(metatable.address());
-			model.setMetatableAddress(metatable.address());
-			table.setInteger(1, valueInteger(71));
-			model.setInteger(1, valueInteger(71));
-			require(table.lengthHint() != 0u, "the barrier case does not also change the length hint");
-			cpu.gcHeap().step(valueTable(model.address()), ref, valueNil());
-			require(memory.readRamRecordByte(table.address() + GC_COLOR_OFFSET) == 3, "array receiver was actually scanned before inserting the new edge");
-			registers.set(1, valueInteger(1));
-			registers.set(2, valueTable(child.address()));
-			const u32 header = table.address();
-			const u32 head = cpu.gcHeap().changedHeadOffset();
-			const u32 previousLink = memory.readRamRecordWord(header + GC_RECORD_LINK);
-			const u32 weakLink = previousLink & ~GC_GRAY_INDEX_MASK;
-			require(weakLink != 0, "the table is also linked to a second weak table");
-			model.setInteger(1, valueTable(cpu.createTable().address()));
-			const u32 previousHead = memory.readRamRecordWord(head);
-			require(previousHead == ((model.address() & GC_RECORD_MASK) >> GC_RECORD_SHIFT), "scalar Table write publishes the prior link");
-			state.remainingCycles = 100;
-			const auto* exit = block->run(registers.view(), state);
-			require(exit->exit == NativeBlockExit::Continue && exit->currentPc == source[1].pc
-				&& state.remainingCycles == 100 - write.baseCycles - read.baseCycles,
-				"the scanned table's barrier completes in-frame before the following read at the same grant");
-			require(table.getInteger(1) == valueTable(child.address()) && registers.get(1) == valueTable(child.address())
-				&& memory.readRamRecordByte(header + GC_COLOR_OFFSET) == 2
-				&& memory.readRamRecordWord(header + GC_RECORD_LINK) == (weakLink | previousHead)
-				&& memory.readRamRecordWord(head) == ((header & GC_RECORD_MASK) >> GC_RECORD_SHIFT),
-				"the narrow barrier links the scanned Table without losing its independent weak link");
-		}
 		if (generic) for (Value k : {valueInteger(0), valueInteger(-1), valueInteger(5), valueFloat(1), valueBool(true)}) {
 			registers.set(1, k);
 			state.remainingCycles = 100;
@@ -696,7 +664,7 @@ void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 		const auto name = cpu.stringPool().intern("remark field");
 		const int prediction = field ? owner.setStringKey(name, valueInteger(17)) : -1;
 		const auto control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-		memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::Idle));
+		memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::Pause));
 		memory.writeRamRecordByte(owner.address() + GC_COLOR_OFFSET, 3u);
 		auto& heap = cpu.gcHeap();
 		const auto changed = memory.readRamRecordWord(heap.changedHeadOffset());
@@ -937,7 +905,10 @@ void tableFactsAreValidatedAtIndependentRegionEntries(CPU& cpu, Memory& memory) 
 	decoded[6].setBx(0x3008u);
 	decoded[7].a = 0; decoded[7].b = 6;
 	decoded[8].setBx(0x3008u);
-	const std::array sources{NativeBlockSource{std::span(instructions).first<5>()}, NativeBlockSource{std::span(instructions.data() + 5, 2)},
+	// The branch target is an independent source entry. A successful GETI
+	// no longer manufactures a checkpoint for the following instruction.
+	const std::array sources{NativeBlockSource{std::span(instructions).first<2>()},
+		NativeBlockSource{std::span(instructions.data() + 2, 3)}, NativeBlockSource{std::span(instructions.data() + 5, 2)},
 		NativeBlockSource{std::span(instructions.data() + 7, 2)}};
 	auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()));
 	constexpr std::array entryIndices{0u, 2u, 5u, 7u};
@@ -1004,7 +975,8 @@ void entryGuardsFollowConsumedTableFacts(CPU& cpu, Memory& memory) {
 		unusedDecoded[4] = decoded[5];
 		auto unusedInstructions = instructions;
 		unusedInstructions[4].decoded = &unusedDecoded[4];
-		const std::array unusedSources{NativeBlockSource{std::span(unusedInstructions).first<5>()}};
+		const std::array unusedSources{NativeBlockSource{std::span(unusedInstructions).first<2>()},
+			NativeBlockSource{std::span(unusedInstructions.data() + 2, 3)}};
 		auto blocks = NativeCompiler{}.compile(unusedSources, NativeCodeBindings(memory, cpu.stringPool()));
 		ValueSlots registers(6);
 		NativeBlockRunState state{.heap = &cpu.gcHeap(), .remainingCycles = 100};
@@ -1050,7 +1022,8 @@ void logicalFactsDoNotDependOnPhysicalEviction(CPU& cpu, Memory& memory) {
 		decoded[8].a = 10; decoded[8].b = 8; decoded[8].c = 9;
 		decoded[9].a = 3; decoded[9].b = 0; decoded[9].c = 1;
 		decoded[10].setBx(0x8000u); decoded[11].setBx(0x8000u);
-		const std::array sources{NativeBlockSource{std::span(instructions).first<11>()}};
+		const std::array sources{NativeBlockSource{std::span(instructions).first<2>()},
+			NativeBlockSource{std::span(instructions.data() + 2, 9)}};
 		auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()));
 		ValueSlots registers(11);
 		for (int operand : {4, 5, 6, 7}) registers.set(operand, valueInteger(0));

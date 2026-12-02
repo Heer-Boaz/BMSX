@@ -115,7 +115,7 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 		assert.equal(runCpuParity(cases[0].cpu, cases[1].cpu, 1), RunResult.Yielded);
 		for (const { cpu, table, source, oldKey, key } of cases) {
 			const tables = cpu.gc.tables;
-			assert.equal(cpu.instructionBudgetRemaining, 1 - cycles - (throughMetatable ? TABLE_FIELD_MISS_CYCLES : 0));
+			assert.equal(cpu.instructionBudgetRemaining, 1 - cycles - TABLE_FIELD_MISS_CYCLES);
 			assert.equal(cpu.readFramePc(0), pc + width * INSTRUCTION_BYTES);
 			assert.equal(tables.hashSize(table), expected);
 			assert.equal(tables.getStringKey(table, oldKey), valueInteger(9));
@@ -255,8 +255,10 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 			for (const value of [values[n], valueNil(), values[n], values[n]]) {
 				r.setTable(0, table); r.set(3, values[n]); r.set(4, value);
 				const before = cpu.gc.tables.getTrackedHeapBytes(table);
+				const written = constant ? valueBool(false) : value;
+				const miss = cpu.gc.tables.getStringKey(table, key) === valueNil() || written === valueNil();
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-				cpu.runUntilDepth(0, 24);
+				cpu.runUntilDepth(0, 24 + (miss ? TABLE_FIELD_MISS_CYCLES : 0));
 				assert.equal(cpu.gc.tables.getStringKey(table, key), constant ? valueBool(false) : value);
 				assert.equal(cpu.gc.tables.getTrackedHeapBytes(table), before);
 				assert.equal(r.get(8), values[n]); assert.equal(r.get(9), values[n]); assert.equal(r.get(2), value);
@@ -268,7 +270,7 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 		const existing = cpu.createTable(0, 8);
 		r.setTable(0, existing); r.setInteger(4, 17);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.runUntilDepth(0, 24);
+		cpu.runUntilDepth(0, 24 + TABLE_FIELD_MISS_CYCLES);
 		r.setInteger(4, 29);
 		const inline = { remainingCycles: 24, registerTop: frame.top, memoryAddress: 0 };
 		const updated = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, inline)];

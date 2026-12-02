@@ -250,9 +250,8 @@ void distinctFieldValuesSurviveCopiesAndSlotReuse() {
 	NativeRegisterUses uses;
 	NativeIrRegion cold;
 	cold.build(runs, uses, false, {.observesArithmetic = true});
-	const auto& coldSum = std::get<NativeArithmetic>(cold.blocks().back().instructions.front().operation);
-	require(cold.instructionCount() == decoded.size() && cold.blocks().size() == 3
-		&& cold.blocks().back().firstPc == source[4].pc && std::get<NativeNumericPlan>(coldSum.strategy).sampleOperands,
+	const auto& coldSum = std::get<NativeArithmetic>(cold.blocks().front().instructions[4].operation);
+	require(cold.instructionCount() == decoded.size() && cold.blocks().size() == 1 && std::get<NativeNumericPlan>(coldSum.strategy).sampleOperands,
 		"initial generic code keeps both field producers and the consumer");
 
 	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
@@ -846,11 +845,10 @@ void nativeTableGuardProvesTheFollowingReceiver() {
 	region.build(sources, uses);
 	const auto blocks = region.blocks();
 	const auto& first = std::get<NativeTableAccess>(blocks[0].instructions[0].operation);
-	const auto& second = std::get<NativeTableAccess>(blocks[1].instructions[0].operation);
+	const auto& second = std::get<NativeTableAccess>(blocks[0].instructions[1].operation);
 	require(first.receiverCheck == NativeTagCheck::Dynamic && second.receiverCheck == NativeTagCheck::Proved
-		&& blocks[0].provesEntryTo(1) && blocks[1].entryTypes.size() == 1
-		&& blocks[1].entryTypes[0].slot == 0 && blocks[1].entryTypes[0].tag == ValueTag::Table,
-		"the direct edge carries a successful receiver guard, whereas semantic and public entry must admit it");
+		&& blocks.size() == 1 && blocks[0].entryTypes.empty(),
+		"a successful receiver guard is reused by the next field within the admitted sequence");
 }
 
 void tableIndexProofsFollowTheKeyAcrossEntries() {
@@ -1108,8 +1106,8 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 			&& recipe->lastInstructionPc == start + 2 * INSTRUCTION_BYTES && recipe->lastWordPc == start + 3 * INSTRUCTION_BYTES
 			&& recipe->nextPc == start + 4 * INSTRUCTION_BYTES && entry.sourceWords == 4,
 			"the typed plan preserves operands, guest positions and complete source coverage");
-		require(readonly.blocks()[0].firstPc == fields[0].pc && readonly.blocks()[1].firstPc == fields[1].pc,
-			"each field retains its ordinary independent entry");
+		require(readonly.blocks()[0].firstPc == fields[0].pc && readonly.blocks()[0].instructions[1].pc == fields[1].pc,
+			"the ordinary field sequence retains each semantic instruction and its precise exit");
 		std::ostringstream report;
 		dumpNativeIr(report, readonly);
 		require(report.str().find("allocate-record {K0=K0, K1=R70}") != std::string::npos,

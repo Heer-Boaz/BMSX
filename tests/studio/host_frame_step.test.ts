@@ -66,7 +66,7 @@ test('a requested pause finishes the active video tick before publishing the sto
 	assert.equal(runtime.frameScheduler.lastTickSequence, sequence + 1);
 	assert.equal(runtime.frameLoop.frameActive, false);
 	assert.equal(runtime.admitVideoBoundaryMutation(), true);
-	assert.ok(runtime.frameLoop.remainingCycleBudget() > 0, 'pausing must not drain the guest budget');
+	assert.ok(runtime.frameScheduler.remainingCycleBudget() > 0, 'pausing must not drain the guest budget');
 	assert.equal(execution.userPaused, true);
 	assert.equal(prepareHostUpdate(session, runtime, true, HostMenuInput.Inactive), HostFrameAction.PresentPaused);
 });
@@ -95,14 +95,14 @@ test('a pending host mutation waits outside the runtime queue and stops at one v
 	runtime.frameScheduler.runCyclesToNextLogicalTick(1);
 	const sequence = runtime.frameScheduler.lastTickSequence;
 	let completed = false;
-	const wait = runtime.waitForVideoBoundary(new AbortController().signal, () => false).then(() => { completed = true; });
+	const wait = runtime.waitForVideoBoundary(new AbortController().signal, () => false).then(result => { completed = true; return result; });
 	assert.equal(tasks.ready, true);
 	assert.equal(completed, false);
 	assert.equal(prepareHostUpdate(session, runtime, true, HostMenuInput.Inactive), HostFrameAction.Execute);
 	executeHostUpdate(session, runtime, presenter, audio, screen, 30_000);
 	assert.equal(runtime.frameScheduler.lastTickSequence, sequence + 1);
 	assert.equal(prepareHostUpdate(session, runtime, true, HostMenuInput.Inactive), HostFrameAction.PresentPending);
-	await wait;
+	assert.equal(await wait, 'ready');
 	assert.equal(completed, true);
 	assert.equal(runtime.videoBoundaryPending, false);
 	assert.equal(runtime.admitVideoBoundaryMutation(), true);
@@ -111,14 +111,14 @@ test('a pending host mutation waits outside the runtime queue and stops at one v
 test('cancelling a video-boundary waiter releases its hold without advancing the machine', async () => {
 	const { runtime } = createHostFrameFixture();
 	runtime.frameScheduler.runCyclesToNextLogicalTick(1);
-	const clock = runtime.machine.scheduler.currentNowCycles(), budget = runtime.frameLoop.remainingCycleBudget();
+	const clock = runtime.machine.scheduler.currentNowCycles(), budget = runtime.frameScheduler.remainingCycleBudget();
 	const request = new AbortController();
 	const wait = runtime.waitForVideoBoundary(request.signal, () => false);
 	request.abort();
 	await assert.rejects(wait, { name: 'AbortError' });
 	assert.equal(runtime.videoBoundaryPending, false);
 	assert.equal(runtime.machine.scheduler.currentNowCycles(), clock);
-	assert.equal(runtime.frameLoop.remainingCycleBudget(), budget);
+	assert.equal(runtime.frameScheduler.remainingCycleBudget(), budget);
 });
 
 test('requested pause settles debt after a completed tick without accepting fresh host time', () => {

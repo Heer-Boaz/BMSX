@@ -288,16 +288,14 @@ int TableRecord::insertHashWithAdmission(Value key, Value value, u8 extraHashSlo
 	const int hashCycles = hash > included && hash < HASH_BAND_CAPACITY && valueIsInteger(key) && asInteger(key) > 0
 		? static_cast<int>((hash - included) / 2u) : 0;
 	for (;;) {
-		if constexpr (Policy == HashStore::General || Policy == HashStore::Scheduled || Policy == HashStore::Resume) {
-			if (cpu && !counted && array >= 1024 && arrayCycles &&
-				(Policy == HashStore::Resume || arrayCycles > cpu->instructionBudgetRemaining)) {
-				auto& j = cpu->tableRebuild;
-				j = {.record=m_address, .key=key, .value=value, .instructionPc=cpu->readCurrentInstructionPc(),
-					.census=Policy == HashStore::General ? TableCensus::General : Policy == HashStore::Scheduled
-						? TableCensus::Scheduled : TableCensus::RetryCurrent, .recovery=recovery};
-				if constexpr (Policy != HashStore::Resume) spendCensusGrant(j.density, array, cpu->instructionBudgetRemaining);
-				return HASH_STORE_PENDING;
-			}
+		if (cpu && !counted && array >= 1024 && arrayCycles &&
+			(Policy == HashStore::Resume || arrayCycles > cpu->instructionBudgetRemaining)) {
+			auto& j = cpu->tableRebuild;
+			j = {.record=m_address, .key=key, .value=value, .instructionPc=cpu->readCurrentInstructionPc(),
+				.census=Policy == HashStore::General ? TableCensus::General : Policy == HashStore::Scheduled
+					? TableCensus::Scheduled : TableCensus::RetryCurrent, .recovery=recovery};
+			if constexpr (Policy != HashStore::Resume) spendCensusGrant(j.density, array, cpu->instructionBudgetRemaining);
+			return HASH_STORE_PENDING;
 		}
 		if (cpu) cpu->instructionBudgetRemaining -= (counted ? 0 : arrayCycles) + hashCycles;
 		const auto plan = planRehash(key, extraHashSlots, counted);

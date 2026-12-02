@@ -4,12 +4,13 @@ import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { hashCanonicalTableKey, ValueTag, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueString, type Value } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult } from '../../machine/ts/machine/cpu/table';
+import { TableLookupStatus, type TableLookupResult } from '../../machine/ts/machine/cpu/table';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../machine/ts/spec/blua32/image_format';
 import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { cartridgeSlots } from '../helpers/cartridge';
 
@@ -50,7 +51,8 @@ test('aligned String identities distribute home slots and preserve displaced col
 		assert.equal(tables.advanceStringProbe(table, key, probe, 1), 1);
 		assert.deepEqual([probe.node, probe.remaining, probe.value, probe.slot],
 			[-1, 6, valueNil(), key === collided ? displaced : -1]);
-		assert.equal(tables.getStringKeyCached(table, key, -1, probe), key === collided ? 0 : 1);
+		tables.getStringKeyCached(table, key, -1, probe);
+		assert.equal(probe.value, valueNil());
 		assert.equal(probe.slot, -1, 'neither nil result publishes a prediction');
 	}
 });
@@ -106,11 +108,7 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 		const value = values[(n >> 4) & 7];
 		cpu.gc.tables.set(generic, valueString(key), value);
 		slots.set(0, value);
-		if ((n & 1) === 0) {
-			cpu.gc.tables.storeStringKey(strings, key, slots.getTag(0), slots.getPayload(0));
-		} else if (!cpu.gc.tables.storePredictedStringKey(strings, key, prediction, slots.getTag(0), slots.getPayload(0))) {
-			prediction = cpu.gc.tables.storeStringKey(strings, key, slots.getTag(0), slots.getPayload(0));
-		}
+		prediction = cpu.gc.tables.storeStringKey(strings, key, slots.getTag(0), slots.getPayload(0));
 		if ((n & 15) === 0) {
 			cpu.gc.tables.setInteger(generic, (n >> 4) + 1, valueInteger(n));
 			cpu.gc.tables.setInteger(strings, (n >> 4) + 1, valueInteger(n));
@@ -183,8 +181,9 @@ test('known string lookup follows changing inherited fields and preserves false 
 	prediction = result.slot;
 	assert.equal(result.value, valueInteger(42));
 	assert.ok(prediction >= 0);
-	assert.equal(cpu.gc.tables.loadPredictedStringKey(raw, key, prediction, slots, 0), true);
-	assert.equal(slots.get(0), valueInteger(42));
+	cpu.gc.tables.getStringKeyCached(raw, key, prediction, result);
+	assert.equal(result.value, valueInteger(42));
+	assert.equal(result.slot, prediction);
 });
 
 
@@ -201,7 +200,7 @@ test('deleting a string mapping allows its reserved hash placement to be reused'
 	assert.equal(cpu.gc.tables.getStringKey(table, missing), valueInteger(19));
 });
 
-test('fixed string assignment probes the terminal table only if it can invoke a setter', () => {
+test('fixed string assignment reports the terminal own slot and previous value', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, source = cpu.createTable(), forwarded = cpu.createTable(0, 2);
@@ -213,33 +212,35 @@ test('fixed string assignment probes the terminal table only if it can invoke a 
 	const ownSlot = tables.storeStringKey(forwarded, field, ValueTag.False, 0);
 
 	tables.resolveAssignment(source, valueString(field), result, true);
-	assert.equal(result.slot, TABLE_HASH_UNPROBED, 'without a metatable the mutator owns the only probe');
+	assert.equal(result.slot, ownSlot, 'the terminal own slot is available even without a metatable');
+	assert.equal(result.value, valueBool(false));
 	assert.equal(result.receiver, forwarded);
 	assert.equal(result.extraVisits, 1);
 
 	tables.setMetatableAddress(forwarded, terminalMeta);
 	tables.setStringKey(terminalMeta, newIndex, valueBool(false));
 	tables.resolveAssignment(source, valueString(field), result, true);
-	assert.deepEqual(result, { value: valueNil(), slot: ownSlot, extraVisits: 1, status: TableLookupStatus.Store, receiver: forwarded },
-		'false is a live field, but its payload is not the result of an assignment lookup');
+	assert.deepEqual(result, { value: valueBool(false), slot: ownSlot, extraVisits: 1, status: TableLookupStatus.Store, receiver: forwarded },
+		'false is a live field and its previous value owns the semantic tariff');
 	tables.storeStringKey(result.receiver, field, ValueTag.Nil, 0, result.slot);
 	assert.equal(tables.getStringKey(forwarded, field), valueNil());
 	tables.resolveAssignment(source, valueString(field), result, true);
 	assert.equal(result.status, TableLookupStatus.Forward, 'a tombstone does not shadow a method, even one with a false value');
 	tables.setStringKey(terminalMeta, newIndex, valueNil());
 	tables.resolveAssignment(source, valueString(field), result, true);
-	assert.equal(result.slot, TABLE_HASH_UNPROBED, 'with no possible setter the mutator owns the only probe');
+	assert.equal(result.slot, ownSlot, 'the retained tombstone can be reactivated after removing the method');
+	assert.equal(result.value, valueNil());
 	assert.equal(tables.storeStringKey(result.receiver, field, ValueTag.Integer, 19, result.slot), ownSlot);
 	assert.equal(tables.getStringKey(forwarded, field), valueInteger(19));
 
 	tables.resolveAssignment(source, valueString(absent), result, true);
-	assert.deepEqual(result, { value: valueNil(), slot: TABLE_HASH_UNPROBED, extraVisits: 1, status: TableLookupStatus.Store, receiver: forwarded });
+	assert.deepEqual(result, { value: valueNil(), slot: -1, extraVisits: 1, status: TableLookupStatus.Store, receiver: forwarded });
 	tables.storeStringKey(result.receiver, absent, ValueTag.Nil, 0, result.slot);
 	assert.equal(tables.getStringKey(forwarded, absent), valueNil());
 	assert.equal(tables.getStringKey(source, field), valueNil());
 });
 
-test('a periodic __index path retains the cost of its prefix and last incomplete round', () => {
+test('a periodic __index path keeps its semantic visit bound at one fixed miss cost', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, next = [1, 2, 3, 4, 2], roots = next.map(() => cpu.createTable());
@@ -257,11 +258,8 @@ test('a periodic __index path retains the cost of its prefix and last incomplete
 		}
 	}
 	const result = { value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0 };
-	let links = 0, position = 0;
 	for (let limit = 1; limit <= 32; ++limit) {
-		links += 1 + position;
-		position = next[position];
-		assert.equal(tables.resolveIndex(roots[0], indexKey, key, result, limit), links);
+		assert.equal(tables.resolveIndex(roots[0], indexKey, key, result, limit), TABLE_FIELD_MISS_CYCLES);
 		assert.equal(result.extraVisits, limit - 1);
 		assert.equal(result.status, TableLookupStatus.ChainExhausted);
 	}

@@ -135,10 +135,10 @@ test('runtime checkpoints require a published CPU and scheduler state before cha
 	scheduler.endCpuSlice();
 	runtime.frameLoop.beginFrameState(23, 0);
 	const midFrame = captureRuntimeSaveState(runtime);
-	runtime.frameLoop.setRemainingCycleBudget(1);
+	runtime.frameLoop.frameState.cycleBudgetRemaining = 1;
 	applyRuntimeSaveState(runtime, midFrame);
 	assert.equal(runtime.frameLoop.frameActive, true);
-	assert.equal(runtime.frameLoop.remainingCycleBudget(), 23, 'settled mid-frame checkpoints remain valid');
+	assert.equal(runtime.frameScheduler.remainingCycleBudget(), 23, 'settled mid-frame checkpoints remain valid');
 });
 
 test('replacing and canceling fixed device deadlines preserves their equal-cycle delivery order', () => {
@@ -850,7 +850,7 @@ test('parked WIDE SETT resumes the fresh epoch and faults once through pcall', (
 	assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
 	assert.ok(cpu.allocationParked());
 	const scan = (512 - 64) / 4;
-	const charge = BASE_CYCLES[OpCode.SETT] + 3 * scan + 2
+	const charge = BASE_CYCLES[OpCode.SETT] + TABLE_FIELD_MISS_CYCLES + 3 * scan + 2
 		+ 3 * (cpu.memory.readRamRecordWord(paidAt) - beforeAssist);
 	assert.ok(inlineCharge > charge);
 	assert.equal(runtime.frameLoop.frameState.deferredAllocationCycles, charge - 2 - 2 * scan);
@@ -996,6 +996,8 @@ test('host machine-cycle grants remain exact while PCRTC is stopped', () => {
 	const runtime = {
 		history: { mode: HistoryMode.Disabled, executionPaused: false },
 		timing: { cpuHz: 5_000_000, cpuCyclesPerMillisecond: 5_000, pcrtcRunning: false },
+		videoBoundaryPending: false,
+		publishCpuBoundary() {},
 		machine: createTimingRuntime().machine,
 		frameLoop,
 	} as unknown as Runtime;

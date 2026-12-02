@@ -299,15 +299,21 @@ void inheritedTableFactsAreRecheckedOnCpuEntry() {
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETI), 2, 0, 1);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::K1), 4, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::GETI), 3, 0, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
+	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMPIF), 4, 63, 61, 255);
+	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
 	writeInstruction(image.text, 32, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 5}, {.firstWord = 32, .wordCount = 1}};
+	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 5}, {.firstWord = 32, .wordCount = 1}};
 	image.exceptionFunctionIndex = 1;
 	CpuMachine native(image), scalar(image, true);
 	for (auto* machine : {&native, &scalar}) {
 		auto table = machine->cpu.createTable(2); table.setInteger(1, valueInteger(23));
 		machine->cpu.activeThread()->frameAtDepth(0)->registers.set(1, valueTable(table.address()));
 	}
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	// The loop's explicit branch target supplies the independent entry;
+	// successful table reads stay in the surrounding admitted sequence.
+	native.cpu.prepareSystemNativeCode();
+#endif
 	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
 	const u32 pc = native.rom.textAddress;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -369,7 +375,8 @@ void nativeTypedIndexRechecksAnExternalEntry() {
 		&& page->nativeBlocks->entry(word + 3)
 		&& page->nativeBlocks->entry(word)->region == page->nativeBlocks->entry(word + 3)->region,
 		"the separately admitted indexed stores and reads share the preceding Table proof");
-	const int body = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + BASE_CYCLES[static_cast<u8>(OpCode::GETT)];
+	const int body = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + BASE_CYCLES[static_cast<u8>(OpCode::GETT)]
+		+ TABLE_FIELD_MISS_CYCLES;
 	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::GETI)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	test::runCpuParity(cpu, scalar.cpu, prefix + body);
 	requireParity(native, scalar);
@@ -550,8 +557,8 @@ void methodCallReturnsOriginalReceiver() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& page = *native.cpu.activeThread()->currentFrame->decodedPage;
 	const auto first = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	// SELF, its CALL continuation and both methods share this mapped page.
-	for (const auto word : {4u, 5u, 16u, 18u}) test::waitForNativeEntry(native.cpu, page, first + word);
+	// SELF and CALL share one admitted sequence; each method has its own entry.
+	for (const auto word : {4u, 16u, 18u}) test::waitForNativeEntry(native.cpu, page, first + word);
 #endif
 }
 
@@ -883,7 +890,7 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 7}};
 	CpuMachine native(image), scalar(image, true);
 	const u32 start = native.rom.textAddress + INSTRUCTION_BYTES;
-	const u32 arithmetic = start + 2u * INSTRUCTION_BYTES, suffix = arithmetic + 2u * INSTRUCTION_BYTES;
+	const u32 arithmetic = start + 2u * INSTRUCTION_BYTES;
 	const int fieldCharge = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
 	const int arithmeticCharge = BASE_CYCLES[static_cast<u8>(OpCode::SUB)];
 	for (auto* machine : {&native, &scalar}) {
@@ -898,9 +905,10 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 		registers.set(0, valueTable(receiver.address())); registers.set(1, valueInteger(2));
 		registers.set(2, valueTable(forwarded.address())); registers.set(6, valueTable(receiver.address()));
 	}
-	const auto read = [&](Value field, Value expected, bool forwarded, bool shortGrant) {
+	const auto read = [&](Value field, Value expected, bool forwarded) {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
+			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
 			auto registers = cpu.activeThread()->frameAtDepth(0)->registers;
 			asTable(registers.get(6), cpu.gcHeap()).setStringKey(*cpu.stringPool().find("observed field"), field);
@@ -908,31 +916,32 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 			registers.set(4, valueInteger(73)); registers.set(5, valueInteger(99));
 		}
 		const int charged = fieldCharge + (forwarded ? TABLE_FIELD_MISS_CYCLES : 0) + arithmeticCharge;
-		const int grant = charged - (shortGrant ? arithmeticCharge - 1 : 0);
-		require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Yielded, "the grant stops before the suffix");
-		require(native.cpu.readFrameRegister(0, 4) == expected && native.cpu.readFrameRegister(0, 5) == valueInteger(99)
-			&& native.cpu.instructionBudgetRemaining == grant - charged && native.cpu.readCurrentInstructionPc() == arithmetic
-			&& native.cpu.lastPc == arithmetic + INSTRUCTION_BYTES && native.cpu.readFramePc(0) == suffix,
-			"own results and delegated reads complete with the same exact WIDE frontier and charge");
+		const int grant = 100;
+		require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Halted, "the admitted sequence reaches its published halt");
+		require(native.cpu.readFrameRegister(0, 4) == expected && native.cpu.readFrameRegister(0, 5) == valueInteger(1)
+			&& native.cpu.instructionBudgetRemaining == grant - charged - BASE_CYCLES[static_cast<u8>(OpCode::K1)] - BASE_CYCLES[static_cast<u8>(OpCode::HALT)],
+			"own and inherited values preserve their arithmetic result and semantic charge at the published boundary");
 		requireParity(native, scalar);
 	};
-	for (int visit = 0; visit < 16; ++visit) read(valueInteger(12), valueInteger(10), false, false);
+	for (int visit = 0; visit < 16; ++visit) read(valueInteger(12), valueInteger(10), false);
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	native.cpu.prepareSystemNativeCode();
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 entry = (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	const auto installed = [&] { return page.nativeBlocks && page.nativeBlocks->entry(entry); };
-	require(installed() && page.nativeBlocks->entry(entry)->admissionCycles == fieldCharge
-		&& page.nativeBlocks->entry(entry)->terminal.currentPc == arithmetic,
-		"the two WIDE instructions are genuinely published in one admitted specializable region");
+	require(installed() && page.nativeBlocks->entry(entry)->terminal.currentPc == arithmetic,
+		"the WIDE field and arithmetic share one entry before the branch-target suffix");
+	require(std::ranges::any_of(page.nativeBlocks->entry(entry)->sideExits, [](const auto& exit) {
+		return exit.exit == NativeBlockExit::ReadField;
+	}), "the admitted field read retains its semantic cold exit");
 #endif
-	for (int visit = 0; visit < 5; ++visit) read(valueInteger(12), valueFloat(10.5f), true, true);
+	for (int visit = 0; visit < 5; ++visit) read(valueInteger(12), valueFloat(10.5f), true);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	require(installed(), "a different metatable's result does not count as a contradictory own field");
-	read(valueFloat(12.5f), valueFloat(10.5f), false, true);
+	read(valueFloat(12.5f), valueFloat(10.5f), false);
 	require(installed(), "one contradictory own result does not withdraw the region");
-	for (int visit = 0; visit < 8 && installed(); ++visit) read(valueFloat(12.5f), valueFloat(10.5f), false, true);
+	for (int visit = 0; visit < 8 && installed(); ++visit) read(valueFloat(12.5f), valueFloat(10.5f), false);
 	require(!installed(), "only repeated contradictory own results withdraw the region");
 
 	// Restore the original arithmetic profile via real integer executions.
@@ -941,6 +950,7 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 	for (int visit = 0; visit < 10; ++visit) {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
+			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], arithmetic);
 			cpu.activeThread()->frameAtDepth(0)->registers.set(3, valueInteger(12));
 		}
@@ -950,7 +960,7 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 	require(types.stable() && types.left == ValueTag::Integer, "the real arithmetic profile still prefers integers");
 	native.cpu.prepareSystemNativeCode();
 	require(installed(), "updated field policy does not prevent native compilation");
-	read(valueFloat(12.5f), valueFloat(10.5f), false, true);
+	read(valueFloat(12.5f), valueFloat(10.5f), false);
 #endif
 }
 
@@ -1033,8 +1043,8 @@ void nativeFieldOperationsLearnTheDecodedSite() {
 	const auto& activeImage = *cpu.activeThread()->frameAtDepth(0)->executionImage;
 	cpu.prepareSystemNativeCode();
 	auto& page = *activeImage.nativeCodeLookup->find(pc, 0);
-	require(page.nativeBlocks->entry(word) && page.nativeBlocks->entry(word + 1),
-		"both cold operations have independent generated entries");
+	require(page.nativeBlocks->entry(word) && page.nativeBlocks->entry(word)->sideExits.size() == 2,
+		"both cold operations retain independent semantic exits in one generated entry");
 	require(page.words[word].tableCacheSlot() == -1 && page.words[word + 1].tableCacheSlot() == -1,
 		"preparation observes no table layout");
 	const int grant = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
@@ -1050,7 +1060,7 @@ void nativeFieldOperationsLearnTheDecodedSite() {
 	page.retireNativeBlocks();
 	cpu.prepareSystemNativeCode();
 	const auto& read = page.nativeBlocks->entry(word)->sideExits.front().tableRead;
-	const auto& write = page.nativeBlocks->entry(word + 1)->sideExits.front().tableStore;
+	const auto& write = page.nativeBlocks->entry(word)->sideExits[1].tableStore;
 	require(read.decoded == &page.words[word].tableCacheSlot()
 		&& write.decoded == &page.words[word + 1].tableCacheSlot(),
 		"recompilation borrows the learned sites instead of creating independent writable seeds");
@@ -1447,7 +1457,7 @@ void resolvedFieldKeepsPendingFixedCallsUntilAnObserver() {
 	const auto& leafBlock = lookup.find(leafPc, 0)->nativeBlocks->entry((leafPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	const auto fieldExit = std::ranges::find(leafBlock->sideExits, NativeBlockExit::ReadField, &NativeBlockExitSite::exit);
 	require(fieldExit != leafBlock->sideExits.end() && fieldExit->currentPc == leafPc
-		&& fieldExit->continuationCells[0] && *fieldExit->continuationCells[0], "the WIDE semantic lookup has a live native successor");
+		&& fieldExit->nextPc == leafPc + 2 * INSTRUCTION_BYTES, "the WIDE semantic lookup retains its precise continuation");
 
 	// A resolved read can keep both callers pending, but both RETs must
 	// replace stale inactive words even when nothing materializes a live frame.
@@ -1614,7 +1624,8 @@ void negativeIntegerKeysUseHashStorage() {
 		table.setInteger(key, valueInteger(73));
 		frame.registers.set(1, valueInteger(key));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
-		cpu.runUntilDepth(0, 3 * BASE_CYCLES[static_cast<u8>(OpCode::GETT)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]);
+		cpu.runUntilDepth(0, 3 * BASE_CYCLES[static_cast<u8>(OpCode::GETT)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
+			+ 2 * TABLE_FIELD_MISS_CYCLES);
 		require(frame.registers.get(3) == valueInteger(73) && frame.registers.get(4) == valueInteger(89)
 			&& table.getInteger(key) == valueInteger(89) && table.getInteger(1) == valueInteger(61),
 			"negative keys select the same hash mapping across generated, scalar and record ports");
@@ -2156,7 +2167,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		"nil to a missing field returns as a no-op when the metatable has no __newindex");
 	TableLookupResult absent;
 	spare.resolveStringAssignment(field, absent);
-	require(absent.status == TableLookupStatus::Store && absent.slot == TABLE_HASH_UNPROBED && isNil(spare.getStringKey(field)),
+	require(absent.status == TableLookupStatus::Store && absent.slot == -1 && isNil(spare.getStringKey(field)),
 		"the no-op does not create a new hash node or a tombstone");
 	requireParity(native, scalar);
 

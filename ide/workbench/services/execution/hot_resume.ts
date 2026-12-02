@@ -164,7 +164,12 @@ export class HotResumeService {
 						error: new Error('Hot Resume requires a completed video tick or a published debugger stop. Leave the unfinished history frame before installing an image.') });
 				} else {
 					operation.status = 'waiting-for-vblank';
-					try { await this.runtime.waitForVideoBoundary(operation.boundaryWait.signal, stoppedFrame); }
+					try {
+						if (await this.runtime.waitForVideoBoundary(operation.boundaryWait.signal, stoppedFrame) === 'stopped') {
+							operation.finish({ status: 'rejected', applied: false, phase: 'admission',
+								error: new Error('Hot Resume requires a settled CPU and device frontier. The program is stopped with pending work; advance or restart the machine, then retry.') });
+						}
+					}
 					catch (error) { if (operation.isCurrent()) failed(error); }
 				}
 			}

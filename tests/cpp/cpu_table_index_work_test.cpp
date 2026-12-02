@@ -60,8 +60,10 @@ struct Machine {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		else {
 			cpu.prepareSystemNativeCode();
+			require(cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup != nullptr,
+				"the native fixture supplies a fully backed immutable code page");
 			const auto* page = cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(rom.textAddress, 0);
-			require(page && page->nativeBlocks->entry((rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
+			require(page && page->nativeBlocks && page->nativeBlocks->entry((rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 				"the real read body is published before all short-grant checks");
 		}
 #endif
@@ -115,7 +117,7 @@ void grantsAndRestore() {
 			int remaining = grant, completed = 0;
 			while (remaining > 0) remaining -= charges[completed++];
 			auto* frame = generated.cpu.activeThread()->currentFrame; auto r = frame->registers;
-			require(generated.cpu.instructionBudgetRemaining == remaining, "each additionally visited Table costs exactly8, including debt");
+			require(generated.cpu.instructionBudgetRemaining == remaining, "each inherited lookup pays one fixed miss cost, including debt");
 			require(frame->readControl(bmsx::FrameField::Pc) == generated.rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
 				"the completed read frontier precedes every unadmitted marker");
 			const int top = completed >= 3 ? 9 : completed == 2 && op == OpCode::SELF ? 8 : completed != 0 ? 7 : 2;
@@ -167,7 +169,7 @@ void integerStoreCensus() {
 		}
 		test::runCpuParity(generated.cpu, scalar.cpu, 3);
 		const int scan = spare ? 0 : (capacity - 64 + 3) / 4;
-		require(3 - generated.cpu.instructionBudgetRemaining == 18 + (capacity >= 1024 ? 0 : scan)
+		require(3 - generated.cpu.instructionBudgetRemaining == 18 + TABLE_FIELD_MISS_CYCLES + (capacity >= 1024 ? 0 : scan)
 			&& generated.cpu.readFrameRegister(0, 8) == valueInteger(91),
 			"only an actual positive-integer repartition charges its array scan before the suffix");
 		auto table = asTable(generated.cpu.readFrameRegister(0, 0), generated.cpu.gcHeap());
@@ -675,6 +677,63 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 	}
 }
 
+void fieldWritesDuringMarkingRetainTheirReferents() {
+	for (const auto wanted : {GcPhase::Mark, GcPhase::MarkAgain, GcPhase::Atomic}) {
+		test::Blua32TestImage image;
+		image.text.resize(MAPPED_PAGE_BYTE_SIZE);
+		writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETFIELD), 0, 0, 2);
+		writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		image.constants = {std::string("field")};
+		image.functions = {{.firstWord=0, .wordCount=2, .maxStack=4}};
+		Machine generated(image, false), scalar(image, true);
+		for (auto* machine : {&generated, &scalar}) {
+			auto& cpu = machine->cpu;
+			auto& gc = cpu.gcHeap();
+			cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
+			auto table = cpu.createTable(2 * GC_STEP_WORDS, 8);
+			auto pending = cpu.createTable(2 * GC_STEP_WORDS, 8);
+			const u32 child = cpu.createTable().address();
+			const auto key = cpu.stringPool().intern("field");
+			table.setStringKey(key, valueBool(false));
+			pending.setStringKey(key, valueBool(false));
+			auto& frame = *cpu.activeThread()->currentFrame;
+			auto registers = frame.registers;
+			registers.set(0, valueTable(table.address()));
+			registers.set(1, valueTable(pending.address()));
+			registers.set(2, valueInteger(7));
+			frame.setTop(3);
+			cpu.runUntilDepth(0, 1);
+			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
+			const u32 control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
+			const auto color = [&](u32 address) { return machine->memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK; };
+			const auto step = [&] { gc.step(valueNil(), valueNil(), valueNil(), 0u, false, 256u); };
+			for (unsigned n = 0; n < 512 && (color(pending.address()) != 3u
+				|| machine->memory.readRamRecordWord(control + GC_TRACE_RECORD) == pending.address()); ++n) step();
+			require(gc.phase() == GcPhase::Mark && color(pending.address()) == 3u, "the first pass supplies a fully scanned owner");
+			if (wanted != GcPhase::Mark) {
+				pending.setInteger(1, valueTable(table.address()));
+				for (unsigned n = 0; n < 512 && gc.phase() != wanted; ++n) step();
+			}
+			const u32 owner = wanted == GcPhase::Mark ? pending.address() : table.address();
+			require(gc.phase() == wanted && color(owner) == 3u && !gc.isAlive(child),
+				"each rejected native grant begins with a black owner and an unreachable white referent");
+			registers.set(0, valueTable(owner));
+			registers.set(2, valueTable(child));
+			require(!gc.nativeGrantAllowed(), "marking excludes native mutation grants");
+			cpu.runUntilDepth(0, 1);
+			require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
+				&& TableRecord(gc, owner).getStringKey(key) == valueTable(child)
+				&& (gc.isAlive(child) || color(owner) == 2u), "the scalar field barrier retains a newly stored edge at the ordinary own-hit tariff");
+			registers.set(2, valueNil());
+			while (gc.active()) step();
+			require(gc.tableRecordAddress(child) == child && TableRecord(gc, owner).getStringKey(key) == valueTable(child),
+				"the stored field alone retains the child through final marking and sweep");
+		}
+		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
+		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "native demand during marking has the scalar heap and publication result");
+	}
+}
+
 void stringReceiver() {
 	for (bool wide : {false, true}) {
 		Program program(OpCode::GETFIELD, wide, true); Machine generated(program.image, false), scalar(program.image, true);
@@ -687,9 +746,9 @@ void stringReceiver() {
 			require(cpu.runUntilDepth(0, 7) == RunResult::Yielded, "the real builtin installs the String index Table");
 		}
 		test::runCpuParity(generated.cpu, scalar.cpu, 3);
-		require(generated.cpu.instructionBudgetRemaining == 3 - 2 - 32
+		require(generated.cpu.instructionBudgetRemaining == 3 - 2 - 16 - TABLE_FIELD_MISS_CYCLES
 			&& generated.cpu.readFrameRegister(0, 6) == valueInteger(73) && generated.cpu.readFrameRegister(0, 8) == valueInteger(57),
-			"String dispatch's first installed Table is covered by base; only two inherited targets add16");
+			"String dispatch pays the fixed semantic miss cost for its inherited result");
 		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
 			require(generated.cpu.luaHeap().usedBytes() == scalar.cpu.luaHeap().usedBytes()
@@ -718,7 +777,7 @@ void stringReceiver() {
 } // namespace
 int main() {
 	try {
-		grantsAndRestore(); integerStoreCensus(); exhaustedStringChainCharges(); growingStringHitCharges(); directIndexMemberWork(); periodicIndexChainKeepsThePartialTail(); faultsOnce(); warmedOneHopUsesLiveMappings();
+		fieldWritesDuringMarkingRetainTheirReferents(); grantsAndRestore(); integerStoreCensus(); exhaustedStringChainCharges(); growingStringHitCharges(); directIndexMemberWork(); periodicIndexChainKeepsThePartialTail(); faultsOnce(); warmedOneHopUsesLiveMappings();
 		callableIndexUsesARealDetachedActivation(); builtinIndexPreservesResultAndFaultBoundaries();
 		protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries(); yieldingBuiltinIndexRestoresItsPlacement(); stringReceiver();
 	}

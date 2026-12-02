@@ -103,16 +103,22 @@ export class Runtime {
 
 	public get videoBoundaryPending(): boolean { return this.videoBoundaryWaiters !== undefined && this.videoBoundaryWaiters.size !== 0; }
 
-	/** Register before blocking the mutation queue so the host can finish the current tick. */
-	public async waitForVideoBoundary(signal: AbortSignal, stoppedFrame: () => boolean): Promise<void> {
+	/** Wait outside the mutation queue; a published stop cannot finish an unsettled frontier. */
+	public async waitForVideoBoundary(signal: AbortSignal, stoppedFrame: () => boolean): Promise<'ready' | 'stopped'> {
 		signal.throwIfAborted();
-		if (this.admitVideoBoundaryMutation(stoppedFrame())) return;
+		const stopped = stoppedFrame();
+		if (this.admitVideoBoundaryMutation(stopped)) return 'ready';
+		if (stopped) return 'stopped';
 		const waiters = this.videoBoundaryWaiters ??= new Set();
 		let publish!: () => void;
 		let abort!: () => void;
 		try {
-			await new Promise<void>((resolve, reject) => {
-				publish = () => { if (this.admitVideoBoundaryMutation(stoppedFrame())) resolve(); };
+			return await new Promise<'ready' | 'stopped'>((resolve, reject) => {
+				publish = () => {
+					const stopped = stoppedFrame();
+					if (this.admitVideoBoundaryMutation(stopped)) resolve('ready');
+					else if (stopped) resolve('stopped');
+				};
 				abort = () => reject(signal.reason);
 				waiters.add(publish);
 				signal.addEventListener('abort', abort, { once: true });

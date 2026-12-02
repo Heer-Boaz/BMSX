@@ -124,11 +124,11 @@ export class HeadlessGPUBackend implements GPUBackend {
 	private passIdSeq = 0;
 	private bufferIdSeq = 0;
 	private vaoIdSeq = 0;
-	public framebufferPixels: Uint8Array = new Uint8Array(0);
+	private defaultFramebufferPixels = new Uint8Array(0);
+	public framebufferPixels: Uint8Array = this.defaultFramebufferPixels;
 	public framebufferWords: Uint32Array = new Uint32Array(0);
 	public framebufferWidth = 0;
 	public framebufferHeight = 0;
-	private defaultFramebufferPixels = this.framebufferPixels;
 	private defaultFramebufferWords = this.framebufferWords;
 	private defaultWidth = 0;
 	private defaultHeight = 0;
@@ -210,7 +210,7 @@ export class HeadlessGPUBackend implements GPUBackend {
 		}
 	}
 
-	public borrowPresentedPixels(): Uint8Array {
+	public borrowPresentedPixels(): Uint8Array<ArrayBuffer> {
 		return this.defaultFramebufferPixels;
 	}
 

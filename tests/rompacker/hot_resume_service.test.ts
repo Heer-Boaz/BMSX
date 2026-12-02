@@ -29,6 +29,7 @@ import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { createRuntimeFaultState } from '../../ide/runtime/fault_state';
 import { createRuntimeDebuggerState, discardRuntimeDebuggerPlans, willExecuteRuntimeDebuggerPlan, didExecuteRuntimeDebuggerPlan } from '../../ide/runtime/debugger_state';
+import { RuntimeDebuggerPlanResult } from '../../ide/runtime/debugger_plans';
 import { HotResumeService } from '../../ide/workbench/services/execution/hot_resume';
 import { clearWorkspaceSourceCaches } from '../../ide/workspace/cache';
 import { EditorTextModelService, editorTextModelService } from '../../ide/editor/model/model_service';
@@ -297,14 +298,22 @@ test('Hot Resume with accepted time owes the retained IRQ to the scheduler befor
 	assert.equal(cpu.readFramePc(depth - 1), pc);
 	assert.equal(scheduler.nowCycles, clock);
 	for (let tick = 0; tick < 100 && !f.runtime.admitVideoBoundaryMutation(); tick++) f.target.advanceGame(f.runtime.timing.cycleBudgetPerFrame);
+	assert.equal(f.runtime.admitVideoBoundaryMutation(), true);
 	assert.equal((await operation.admission).status, 'accepted');
-	assert.equal((await operation.completion).status, 'completed');
+	for (let tick = 0; tick < 100 && operation.result === null; tick++) {
+		willExecuteRuntimeDebuggerPlan(f.debuggerState);
+		f.target.advanceGame(f.runtime.timing.cycleBudgetPerFrame);
+		didExecuteRuntimeDebuggerPlan(f.debuggerState);
+		await setImmediate();
+	}
+	assert.deepEqual(operation.result, { status: 'completed', applied: true });
 	assert.equal(history.mode, HistoryMode.Disabled);
 });
 
 test('Hot Resume waits for a physical video boundary without holding the task queue', async t => {
 	const f = await fixture(t);
 	f.runtime.frameScheduler.runCyclesToNextLogicalTick(1);
+	f.model.pushEditOperations([{ offset: f.model.buffer.length, deleteLength: 0, text: '\n-- install at the completed tick\n' }]);
 	assert.equal(f.runtime.frameLoop.frameActive, true);
 	const media = f.sources.currentBlua32Media, clock = f.runtime.machine.scheduler.nowCycles;
 	const operation = f.service.resume();
@@ -335,6 +344,66 @@ test('cancelled Hot Resume removes a video wait without touching installed state
 	assert.equal(f.tasks.ready, true);
 	assert.equal(f.sources.currentBlua32Media, media);
 	assert.equal(f.runtime.machine.scheduler.nowCycles, clock);
+});
+
+for (const timing of ['published', 'waiting'] as const) test(`Hot Resume rejects a ${timing} stop with unsettled device work without retaining admission`, async t => {
+	const f = await fixture(t);
+	const { scheduler, gxGpu, memory } = f.runtime.machine;
+	f.model.pushEditOperations([{ offset: f.model.buffer.length, deleteLength: 0, text: '\n-- rejected while devices owe time\n' }]);
+	if (timing === 'waiting') f.runtime.frameScheduler.runCyclesToNextLogicalTick(1);
+	const stop = () => {
+		scheduler.acceptedCpuCycles = 7;
+		if (timing === 'published') {
+			f.debuggerState.plans.pushControlPlan({
+				honorUserStops: true, executionDomainMask: 0, preMaskableInterruptDomainMask: 0,
+				shouldStop: () => true, willExecute() {},
+				didExecute: () => RuntimeDebuggerPlanResult.Active,
+				didFault: () => RuntimeDebuggerPlanResult.Active, discard() {},
+			});
+			f.debuggerState.plans.setControlSuspended(true);
+		} else {
+			const depth = f.cpu.getFrameDepth() - 1;
+			const domain = f.cpu.readFrameExecutionDomain(depth), pc = f.cpu.readFramePc(depth);
+			f.debuggerState.breakpoints.bindings.pcs[domain + 1].set(pc, 0);
+			assert.equal(f.debuggerState.source.shouldStop(domain, pc), true);
+			t.mock.method(gxGpu, 'backendServiceBlocksMachine', () => true);
+		}
+	};
+	if (timing === 'published') stop();
+	const operation = f.service.resume();
+	if (timing === 'waiting') {
+		for (let tries = 0; tries < 1000 && operation.status !== 'waiting-for-vblank'; tries++) await setImmediate();
+		assert.equal(operation.status, 'waiting-for-vblank');
+		assert.equal(f.runtime.videoBoundaryPending, true);
+		stop();
+	}
+	const media = f.sources.currentBlua32Media, cpu = f.cpu.captureRuntimeState(), ram = memory.ramData().slice();
+	const clock = scheduler.nowCycles, budget = f.runtime.frameScheduler.remainingCycleBudget();
+	const frameActive = f.runtime.frameLoop.frameActive, sequence = f.runtime.frameScheduler.lastTickSequence;
+	f.runtime.publishCpuBoundary();
+	for (let tries = 0; tries < 1000 && operation.result === null; tries++) await setImmediate();
+	assert.equal(operation.status, 'rejected', 'a stopped clock cannot complete a vblank wait');
+	assert.equal((await operation.admission).status, 'not-admitted');
+	const result = await operation.completion;
+	assert.equal(result.status, 'rejected');
+	if (result.status !== 'rejected') assert.fail('expected admission rejection');
+	assert.equal(result.phase, 'admission');
+	assert.equal(result.applied, false);
+	assert.match(String(result.error), /stopped.*pending work.*advance or restart/i);
+	assert.equal(f.runtime.videoBoundaryPending, false);
+	assert.equal(f.tasks.ready, true);
+	assert.equal((await f.service.resume().admission).status, 'not-admitted', 'rejection releases the serial admission queue');
+	let ran = false;
+	await f.tasks.schedule(() => { ran = true; }, assert.ifError);
+	assert.equal(ran, true, 'rejection releases the runtime task queue');
+	assert.equal(f.sources.currentBlua32Media, media);
+	assert.deepEqual(f.cpu.captureRuntimeState(), cpu);
+	assert.deepEqual(memory.ramData(), ram);
+	assert.equal(scheduler.acceptedCpuCycles, 7);
+	assert.equal(scheduler.nowCycles, clock);
+	assert.equal(f.runtime.frameScheduler.remainingCycleBudget(), budget);
+	assert.equal(f.runtime.frameLoop.frameActive, frameActive);
+	assert.equal(f.runtime.frameScheduler.lastTickSequence, sequence);
 });
 
 test('Hot Resume rejects an unfinished history review instead of waiting for a stopped clock', async t => {
