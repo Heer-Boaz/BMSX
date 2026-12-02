@@ -108,9 +108,22 @@ sound. A violation must be corrected at its owner before integration.
   both execution cost and code size. Do not duplicate whole algorithms at each
   use or rediscover facts already established by an earlier stage.
 - JIT native helpers and caches are implementation choices, not new semantics.
-  They must preserve machine-visible cycles, memory access, faults, interrupts
-  and continuations. Account for all persistent and temporary native storage;
+  They preserve guest work tariffs, memory effects, faults, interrupts and
+  continuations. A positive grant may admit a statically bounded execution
+  group of at most 64 source instructions; its complete charge may overdraw
+  the offer. Publish and yield before starting another group without credit.
+  Identical progress after each tiny grant is not a backend parity contract.
+  Preserve the existing semantic checkpoints and variable-work charges.
+  Host throughput or wall-clock measurements must not change guest tariffs or
+  select a different guest execution budget. Account for native storage;
   admission precedes proportional allocation, and eviction preserves behavior.
+- The runtime heap is private storage above the ordinary RAM bus boundary.
+  Allocator metadata, free slots and inactive storage are not language-level
+  backend parity requirements. Compare published values, identity/aliasing,
+  reachable state and guest-visible effects instead of whole-heap bytes.
+  Public RAM, device effects, numeric bits and observable table iteration stay
+  exact. Rewind and save/load still restore the captured implementation state;
+  this does not require two backends to have identical allocation storage.
 
 ### Active design status
 

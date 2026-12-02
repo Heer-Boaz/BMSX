@@ -12,6 +12,13 @@ for a display boundary, and equal instruction progress after each tiny grant
 is not an interpreter/JIT requirement. Lua values, effects, faults and
 consistent published state remain required.
 
+The [grant and heap contract follow-up](a7-grant-heap-contracts.md) applies
+that tiny-grant decision to the remaining C++ gates and both generated
+backends. It also removes internal heap byte layout from cross-backend
+parity while preserving guest-visible effects and table iteration. The
+scheduler's queued-time and GC clock policies are outside that change:
+host speed must not choose a different emulated console budget.
+
 An interrupted executor lost the earlier local commits before publication.
 Retained agent patches and summaries restored the implementation on the same
 basis. These are new commits, not recovered old Git objects. All validation
