@@ -2,10 +2,13 @@
 
 ## Basis and scope
 
-Work starts from `e2c18306fc3c967bf064f5c9c271d04973d773eb` on
+Implemented from `e2c18306fc3c967bf064f5c9c271d04973d773eb` on
 `feature/a7-grant-heap-contracts-20261202`. A fresh fetch confirmed master
 at `fc77f7bb9`; that fix and the GC/construction follow-up are already
 ancestors of the selected basis. The user owns the merge to master.
+
+Implementation and the integration checks below are complete. Physical Mini
+performance remains unmeasured for this follow-up.
 
 The user selected priorities 1 and 3 of the contract audit. Priority 2,
 host-dependent guest slowdown through adaptive scheduling or discarding
@@ -101,7 +104,11 @@ and history retain their exact checks.
 The shared C++ fixture oracle compares published reachable state and public RAM.
 It compares table mappings and cardinality without asserting physical node order.
 Its scope is fixtures with the same object identities, not general graph
-isomorphism. Direct generated/scalar comparisons align completed source work by
+isomorphism. Installed constant pools and ordinary/system name-to-slot maps are
+also compared, including images without an active frame. A negative fixture
+proves that corrupting these banks is detected while their saved base addresses
+remain unchanged; private allocation and capacity differences remain allowed.
+Direct generated/scalar comparisons align completed source work by
 offering the scalar CPU one cycle at a time after the original offer; they do not
 fund additional GC upfront. Scheduled runs keep their actual scheduler offers.
 
@@ -144,8 +151,8 @@ historical evidence, not measurements of this branch.
 | Check | Result |
 | --- | --- |
 | JS CPU, generated execution, tables, history, timing, save state and interpreter integration | 812 selected cases: 798 passed and 14 existing native-runner conditions skipped in the broad invocation. All 14 then passed with the freshly built C++ CPU32 runner, zero skips. Thus all 812 cases were exercised across these invocations. |
-| C++ native host integration | Final selected matrix pending. |
-| Release with native compiler worker and diagnostic CPU slices enabled | 4/4 owning targets passed: worker publication, backend diagnostic accounting, native blocks and native precompilation. |
+| C++ native host integration | All 49 selected executable targets built; 64/64 CTest checks passed on the final source and imagebank oracle. |
+| Release with native compiler worker and diagnostic CPU slices enabled | Final rebuild and 4/4 owning targets passed with the same imagebank oracle: worker publication, backend diagnostic accounting, native blocks and native precompilation. |
 | Shared table iteration conformance | 10 guest cases passed in both runtimes, including continuation after an actual save-state restore. |
 | FSM lifecycle and reset | 9/9 passed on the final leaf-entry implementation. |
 | Studio state-machine source and initial-state semantics | 18/18 passed. |
@@ -154,6 +161,7 @@ historical evidence, not measurements of this branch.
 | Rebuilt BIOS, Pietious cart, Studio cart and Node headless tooling | All four built successfully. |
 | Pietious session rebind and room admission with matching rebuilt BIOS/cart | 5/5 passed: authored rock order, progress preservation, admission before reveal, incomplete-room retirement and immediate vertical-edge entry. |
 | TypeScript project checks | Machine and Studio passed. |
+| Source hygiene | `git diff --check` passed. Removed admission fields and private-entry flags have no remaining generated-execution consumers. |
 
 The bounded-group cases cover zero, tiny and exhausted credit, complete debt,
 the 64-instruction limit, resident continuation over two groups, edited cold

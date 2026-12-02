@@ -11,6 +11,8 @@
 
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/execution_image.h"
+#include "common/endian.h"
+#include "spec/blua32/image_format.h"
 #include "spec/bmsx/memory_map.h"
 
 namespace bmsx::test {
@@ -62,7 +64,8 @@ public:
 		if (floor != right.heapAllocator().floorAddress()
 			|| std::memcmp(left.memory().ramData(), right.memory().ramData(), floor - RAM_BASE) != 0) return false;
 		const auto a = left.captureRuntimeState(), b = right.captureRuntimeState();
-		if (!reference(ValueTag::Thread, a.rootThreadAddress, b.rootThreadAddress)
+		if (!installedImageBanks(a, b)
+			|| !reference(ValueTag::Thread, a.rootThreadAddress, b.rootThreadAddress)
 			|| !reference(ValueTag::Thread, a.activeThreadAddress, b.activeThreadAddress)
 			|| !reference(ValueTag::Thread, a.completionThreadAddress, b.completionThreadAddress)
 			|| !reference(ValueTag::Thread, a.haltedUntilIrqThreadAddress, b.haltedUntilIrqThreadAddress)
@@ -113,6 +116,31 @@ private:
 	}
 	bool slots(ConstValueSpan a, ConstValueSpan b, size_t count) {
 		for (size_t i = 0; i < count; ++i) if (!value(a.get(i), b.get(i))) return false;
+		return true;
+	}
+	bool installedImageBanks(const CpuRuntimeState& a, const CpuRuntimeState& b) {
+		if (a.executionResidencyMask != b.executionResidencyMask) return false;
+		ExecutionAddressSpace x(left.memory()), y(right.memory());
+		for (u32 index = 0; index < EXECUTION_DOMAIN_COUNT; ++index) {
+			if ((a.executionResidencyMask & (1u << index)) == 0u) continue;
+			// Use the same resident-image metadata as restoreRuntimeState. A
+			// retained image owns these live banks even without an active frame.
+			const auto domain = static_cast<ExecutionDomainId>(index) - 1;
+			const auto ab = x.resolveDomain(domain), bb = y.resolveDomain(domain);
+			if (!ab || !bb) return false;
+			Span<const u8> ah, bh;
+			x.bindReadOnlyView(domain, ab->imageAddress, BLUA32_IMAGE_HEADER_SIZE, ah);
+			y.bindReadOnlyView(domain, bb->imageAddress, BLUA32_IMAGE_HEADER_SIZE, bh);
+			for (u32 offset : {BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
+				BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET})
+				if (readLE32(ah.data() + offset) != readLE32(bh.data() + offset)) return false;
+			const u32 count = readLE32(ah.data() + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET);
+			const u32 names = readLE32(ah.data() + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET)
+				+ readLE32(ah.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET);
+			if (!slots(ConstValueSpan(left.memory(), a.constantPoolBases[index], a.constantPoolBases[index] + 4u * count, count),
+				ConstValueSpan(right.memory(), b.constantPoolBases[index], b.constantPoolBases[index] + 4u * count, count), count)
+				|| !words(a.globalMapBases[index], b.globalMapBases[index], 4u * names)) return false;
+		}
 		return true;
 	}
 	bool globals(GlobalBankState a, GlobalBankState b) {

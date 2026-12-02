@@ -31,9 +31,10 @@ struct CpuMachine {
 	IrqController irq;
 	ExecutionAddressSpace addresses;
 	CPU cpu;
-	CpuMachine(const test::Blua32TestImage& image, bool scalar = false)
+	CpuMachine(const test::Blua32TestImage& image, bool scalar = false,
+		CartridgeSocketMediaPair cartridges = test::cartridgeSlots())
 		: rom(test::encodeBlua32TestRom(RomImageDomain::System, image, test::RAM_CODE_FIXTURE_BYTES))
-		, memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes)
+		, memory(MemoryInit{rom.bytes, cartridges}, PSX_MACHINE_SPEC.ramBytes)
 		, irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
@@ -92,6 +93,55 @@ void publishedFixtureOracle() {
 	for (i32 i = 1; i <= 64; ++i) a.set(valueInteger(-2000000 - i), valueNil());
 	require(a.hashSlots() > b.hashSlots(), "real growth and deletion leave different private table capacities");
 	require(test::sameLanguageRam(native.cpu, scalar.cpu), "equivalent table contents may use different private backing layouts");
+}
+
+void installedImageBanksOracle() {
+	test::Blua32TestImage image; image.text.resize(INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 4}};
+	image.constants = {11, Blua32FloatConstant{0x80000000u}};
+	image.globalNames = {"ordinary-first", "ordinary-second"};
+	image.systemGlobalNames = {"system-first", "system-second"};
+	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image);
+	CpuMachine native(image, false, test::cartridgeSlots(cart.bytes));
+	CpuMachine scalar(image, true, test::cartridgeSlots(cart.bytes));
+	for (auto* machine : {&native, &scalar}) {
+		machine->cpu.writeFrameExecution(0, 0, cart.functionAddresses[0], cart.textAddress);
+		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+			machine->rom.functionAddresses[0], machine->rom.textAddress);
+	}
+	const auto state = native.cpu.captureRuntimeState();
+	require(state.executionResidencyMask == (SYSTEM_EXECUTION_DOMAIN_MASK | executionDomainBit(0))
+		&& native.cpu.readFrameExecutionDomain(0) == SYSTEM_EXECUTION_DOMAIN_ID,
+		"the oracle probe retains a cartridge image without an active cartridge frame");
+	require(test::sameLanguageRam(native.cpu, scalar.cpu), "all installed image banks initially agree");
+	for (u32 index : {0u, 1u}) {
+		const u32 base = state.constantPoolBases[index];
+		ValueSpan constants(native.memory, base, base + 4u * image.constants.size(), image.constants.size());
+		const Value saved = constants.get(0);
+		for (Value corrupt : {valueInteger(12), valueFloatBits(11)}) {
+			constants.set(0, corrupt);
+			require(native.cpu.captureRuntimeState() == state,
+				"constant corruption leaves the saved CPU bank addresses unchanged");
+			require(!test::sameLanguageRam(native.cpu, scalar.cpu),
+				"unused constant payloads and tags remain observable in every installed image");
+			constants.set(0, saved);
+			require(test::sameLanguageRam(native.cpu, scalar.cpu), "restoring the constant restores logical parity");
+		}
+		for (u32 slot : {0u, static_cast<u32>(image.globalNames.size())}) {
+			const u32 address = state.globalMapBases[index] + 4u * slot;
+			const u32 savedSlot = native.memory.readRamRecordWord(address);
+			const u32 otherSlot = native.memory.readRamRecordWord(address + 4u);
+			require(savedSlot != otherSlot, "each name map contains distinct valid destinations");
+			native.memory.writeRamRecordWord(address, otherSlot);
+			require(native.cpu.captureRuntimeState() == state,
+				"name-map corruption leaves the saved CPU bank addresses unchanged");
+			require(!test::sameLanguageRam(native.cpu, scalar.cpu),
+				"both ordinary and system name-map entries are checked in every installed image");
+			native.memory.writeRamRecordWord(address, savedSlot);
+			require(test::sameLanguageRam(native.cpu, scalar.cpu), "restoring the name mapping restores logical parity");
+		}
+	}
 }
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -161,7 +211,8 @@ void fixedHelperContinuation(OpCode operation) {
 	test::waitForNativeEntry(native.cpu, *targetPage, 16u);
 	native.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, native.rom.functionAddresses[0], sourcePc);
 	(*targetPage->nativeCode->cell(0)) = (*targetPage->nativeCode->cell(16));
-	native.cpu.runUntilDepth(0, 5);
+	native.cpu.activeThread()->currentFrame->registers.set(1, valueInteger(0));
+	native.cpu.runUntilDepth(0, 64);
 	require(native.cpu.readFrameRegister(0, 1) == valueInteger(29), "helper resumes through the raw code cell, not a second descriptor lookup");
 }
 #endif
@@ -197,10 +248,12 @@ void concatKindsAndAliases(int destination) {
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 16}};
 	CpuMachine native(image), scalar(image, true);
-	for (auto* m : {&native, &scalar}) for (int warm = 0; warm < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++warm) {
-		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
-		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(1)); frame.registers.set(1, valueInteger(2));
-		m->cpu.runUntilDepth(0, 4);
+	for (int warm = 0; warm < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++warm) {
+		for (auto* m : {&native, &scalar}) {
+			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+			auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(1)); frame.registers.set(1, valueInteger(2));
+		}
+		test::runCpuParity(native.cpu, scalar.cpu, 4);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
@@ -229,7 +282,7 @@ void concatKindsAndAliases(int destination) {
 			}
 			frame.registers.set(1, valueString(m->cpu.stringPool().intern("!")));
 		}
-		require(native.cpu.runUntilDepth(0, 4) == scalar.cpu.runUntilDepth(0, 4), "aliasing concatenation consumes the same grant"); requireParity(native, scalar);
+		test::runCpuParity(native.cpu, scalar.cpu, 4); requireParity(native, scalar);
 		require(native.cpu.stringPool().toString(asStringId(native.cpu.readFrameRegister(0, destination))) == expected, "every language kind uses the specified text conversion");
 		require(static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 9, "the numeric prefix top is retained");
 	}
@@ -241,7 +294,8 @@ void concatConstants() {
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CONCAT), 0, 63, 62, 63);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8}}; image.constants = {Blua32FloatConstant{0x80000000u}, std::string("🍻")};
-	CpuMachine native(image), scalar(image, true); native.cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 320); scalar.cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 320); requireParity(native, scalar);
+	CpuMachine native(image), scalar(image, true);
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 320); requireParity(native, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -269,13 +323,13 @@ void concatRange(int count) {
 			for (int i = 0; i < count; ++i) registers.set(512 + i, i == 0 ? valueString(m->cpu.stringPool().intern("L"))
 				: i == 1 ? valueBool(false) : valueInteger(i % 10));
 		}
-		require(native.cpu.runUntilDepth(0, 5) == scalar.cpu.runUntilDepth(0, 5), "WIDE ranges consume the same grant"); requireParity(native, scalar);
+		test::runCpuParity(native.cpu, scalar.cpu, 5); requireParity(native, scalar);
 		if (count == 513) {
 			require(native.cpu.readFrameRegister(0, 513) == valueBool(false), "destination remains live during assembly");
 			const auto pending = native.cpu.captureRuntimeState().concat;
 			require(pending.registersLeft == static_cast<u32>(count) && pending.length == 0u, "a base-only grant has sampled no source registers");
-			native.cpu.runUntilDepth(0, count); scalar.cpu.runUntilDepth(0, count); requireParity(native, scalar);
-			native.cpu.runUntilDepth(0, expected.size()); scalar.cpu.runUntilDepth(0, expected.size()); requireParity(native, scalar);
+			test::runCpuParity(native.cpu, scalar.cpu, count); requireParity(native, scalar);
+			test::runCpuParity(native.cpu, scalar.cpu, static_cast<int>(expected.size())); requireParity(native, scalar);
 		}
 		require(native.cpu.stringPool().toString(asStringId(native.cpu.readFrameRegister(0, 513))) == expected, "every source is read before the overlapping destination is written");
 	}
@@ -307,8 +361,8 @@ void allocationRoots(bool closure) {
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
 		auto r = m->cpu.activeThread()->frameAtDepth(0)->registers; r.set(9, valueInteger(1)); r.set(1, valueInteger(2)); r.set(2, valueInteger(3));
-		m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * (closure ? 405 : 400));
 	}
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * (closure ? 405 : 400));
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -326,7 +380,7 @@ void allocationRoots(bool closure) {
 		const auto heap = std::pair{m->cpu.luaHeap().usedBytes(), m->cpu.luaHeap().collectionTarget()};
 		m->cpu.luaHeap().setCollectionTarget(heap.first);
 	}
-	require(native.cpu.runUntilDepth(0, 516) == scalar.cpu.runUntilDepth(0, 516), "the allocating instruction consumes the same grant"); requireParity(native, scalar);
+	test::runCpuParity(native.cpu, scalar.cpu, 516); requireParity(native, scalar);
 	for (auto* m : {&native, &scalar}) {
 		auto& strings = m->cpu.stringPool();
 		auto r = m->cpu.activeThread()->frameAtDepth(0)->registers; TableRecord retained = asTable(r.get(7), m->cpu.gcHeap());
@@ -350,8 +404,9 @@ void canonicalImmediateClosure() {
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
 		const u32 offset = m->rom.functionAddresses[1] - SYSTEM_ROM_BASE;
-		m->memory.writeBytes(DYNAMIC_RAM_BASE, m->rom.bytes.data() + offset, BLUA32_FUNCTION_RECORD_SIZE); m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 500);
+		m->memory.writeBytes(DYNAMIC_RAM_BASE, m->rom.bytes.data() + offset, BLUA32_FUNCTION_RECORD_SIZE);
 	}
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 500);
 	requireParity(native, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
@@ -375,8 +430,9 @@ void closureBusFault(bool descriptors) {
 		{.firstWord = 16, .wordCount = 1, .staticClosure = false, .upvalues = {{true, 7}}}}; image.globalNames = {"target"};
 	CpuMachine native(image), scalar(image, true); constexpr u32 bad = 0xdead0000u;
 	for (auto* m : {&native, &scalar}) {
-		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(m->rom.functionAddresses[1])); m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 504);
+		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(m->rom.functionAddresses[1]));
 	}
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 504);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -387,6 +443,7 @@ void closureBusFault(bool descriptors) {
 		"the actual hot register-address path retains its WIDE destination");
 #endif
 	for (auto* m : {&native, &scalar}) {
+		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		if (descriptors) {
 			const u32 offset = m->rom.functionAddresses[1] - SYSTEM_ROM_BASE;
 			m->memory.writeBytes(DYNAMIC_RAM_BASE, m->rom.bytes.data() + offset, BLUA32_FUNCTION_RECORD_SIZE);
@@ -395,7 +452,7 @@ void closureBusFault(bool descriptors) {
 		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(descriptors ? DYNAMIC_RAM_BASE : bad));
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(256, valueInteger(73)); frame.writeControl(bmsx::FrameField::Top, 0);
 	}
-	require(native.cpu.runUntilDepth(0, 6) == RunResult::Halted && scalar.cpu.runUntilDepth(0, 6) == RunResult::Halted, "a metadata bus fault hard-halts both paths"); requireParity(native, scalar);
+	require(test::runCpuParity(native.cpu, scalar.cpu, 6) == RunResult::Halted, "a metadata bus fault hard-halts both paths"); requireParity(native, scalar);
 	require(native.cpu.captureRuntimeState().hardHalted && native.cpu.readFrameRegister(0, 256) == valueInteger(73)
 		&& static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 8, "the failed instruction does not write or extend its destination");
 	require(native.cpu.readCurrentInstructionPc() == native.rom.textAddress + 2u * INSTRUCTION_BYTES
@@ -413,8 +470,9 @@ void closureAddressAlias(int source) {
 		{.firstWord = 16, .wordCount = 1}, {.firstWord = 16, .wordCount = 1, .staticClosure = false}}; image.globalNames = {"target"};
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
-		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(m->rom.functionAddresses[1])); m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 400);
+		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(m->rom.functionAddresses[1]));
 	}
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 400);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -429,7 +487,7 @@ void closureAddressAlias(int source) {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(m->rom.functionAddresses[index]));
 		}
-		require(native.cpu.runUntilDepth(0, 4) == scalar.cpu.runUntilDepth(0, 4), "both live operand paths consume the same grant"); requireParity(native, scalar);
+		test::runCpuParity(native.cpu, scalar.cpu, 4); requireParity(native, scalar);
 		require(native.cpu.readClosureBinding(asClosure(native.cpu.readFrameRegister(0, source), native.cpu.gcHeap())).functionAddress == native.rom.functionAddresses[index], "the full source address is sampled before its slot is replaced");
 	}
 }
@@ -444,7 +502,10 @@ void concatAllocationFault(bool range, int bytes) {
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(1, valueInteger(1)); frame.registers.set(2, valueInteger(2));
-		m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * (range ? 396 : 320));
+	}
+	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * (range ? 396 : 320));
+	for (auto* m : {&native, &scalar}) {
+		auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
 		m->cpu.luaHeap().setCollectionTarget(m->cpu.luaHeap().capacity());
 		const StringId id = m->cpu.stringPool().intern(std::string(bytes, 'x'));
 		frame.registers.set(1, valueString(id)); frame.registers.set(2, valueString(id)); frame.registers.set(0, valueInteger(73)); frame.writeControl(bmsx::FrameField::Top, 0);
@@ -458,11 +519,13 @@ void concatAllocationFault(bool range, int bytes) {
 	require(block && block->terminal.exit == (range ? NativeBlockExit::ConcatRange : NativeBlockExit::Concat), "the allocation fault leaves generated code before throwing");
 #endif
 	const auto lastWorkAt = native.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK;
+	for (auto* m : {&native, &scalar})
+		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 	const int beforeWork = native.memory.readRamRecordWord(lastWorkAt);
-	require(native.cpu.runUntilDepth(0, range ? 5 : 4) == scalar.cpu.runUntilDepth(0, range ? 5 : 4), "failed allocations consume the same grant"); requireParity(native, scalar);
+	test::runCpuParity(native.cpu, scalar.cpu, range ? 5 : 4); requireParity(native, scalar);
 	if (2 * bytes < MAIN_RAM_SIZE) {
 		require(native.cpu.instructionBudgetRemaining == -(range ? 2 : 0), "the issue grant did not assemble payload bytes");
-		native.cpu.runUntilDepth(0, 2 * bytes); scalar.cpu.runUntilDepth(0, 2 * bytes); requireParity(native, scalar);
+		test::runCpuParity(native.cpu, scalar.cpu, 2 * bytes); requireParity(native, scalar);
 	}
 	require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY
 		&& native.cpu.readEpcWord() == native.rom.textAddress + INSTRUCTION_BYTES, "allocation faults use the completed prefix PC");
@@ -498,6 +561,7 @@ void concatRangeAtMixedLengthBoundary(bool over) {
 int main() {
 	try {
 		publishedFixtureOracle();
+		installedImageBanksOracle();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		fixedHelperContinuation(OpCode::NEWT);
 		fixedHelperContinuation(OpCode::GETI);
