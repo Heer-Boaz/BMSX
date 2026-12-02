@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <initializer_list>
 #include <stdexcept>
 #include <thread>
 #include <unordered_set>
@@ -267,29 +268,38 @@ inline u32 allocatedObjectRecords(CPU& cpu) {
 	return records.count;
 }
 
-// Direct fixtures compare the same completed source work. Give both routes the
-// original grant, then finish a generated group's overshoot one scalar opcode
-// at a time. Offering the whole overshoot upfront would change the amount of GC
-// or pending-helper work admitted by that grant. Scheduled work is never caught
-// up here. Check the actual total debit before rebasing the reference's test
-// funding; its remaining debt then describes the original offer. Device-time
-// and interrupt scheduling have separate scheduler-owned tests.
-inline RunResult runCpuParity(CPU& generated, CPU& reference, int grant, int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
+// For fixtures with an explicitly chosen common endpoint. Each CPU receives
+// exactly the stated offer. Tests own their expected charges and observations;
+// this helper neither advances either CPU again nor changes published state.
+inline RunResult runFixedOffer(CPU& generated, CPU& reference, int grant, int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
 	const auto result = generated.runUntilDepth(depth, grant, 0u, kind);
-	const int consumed = grant - generated.instructionBudgetRemaining;
-	auto referenceResult = reference.runUntilDepth(depth, grant, 0u, kind);
-	int referenceConsumed = grant - reference.instructionBudgetRemaining;
-	while (kind == CpuRunKind::Direct && referenceResult == RunResult::Yielded && referenceConsumed < consumed) {
-		referenceResult = reference.runUntilDepth(depth, 1, 0u, kind);
-		const int step = 1 - reference.instructionBudgetRemaining;
-		if (step <= 0) throw std::runtime_error("scalar execution made no progress toward the published work boundary");
-		referenceConsumed += step;
-	}
-	if (referenceResult != result || referenceConsumed != consumed) {
-		throw std::runtime_error("generated and scalar execution differ at the published work boundary");
-	}
-	reference.instructionBudgetRemaining = grant - consumed;
+	const auto referenceResult = reference.runUntilDepth(depth, grant, 0u, kind);
+	if (referenceResult != result)
+		throw std::runtime_error("the fixed fixture offer reaches different outcomes");
 	return result;
+}
+
+struct FixtureExecution {
+	RunResult result;
+	int consumed;
+};
+
+// The fixture declares funding before either backend runs. Carry this CPU's
+// actual credit/debt between offers, just as its caller must; never derive an
+// offer or a stopping point from another CPU's reported work.
+inline FixtureExecution runFixtureSchedule(CPU& cpu, std::initializer_list<int> funding,
+	int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
+	int supplied = 0, remaining = 0;
+	RunResult result = RunResult::Yielded;
+	for (const int offer : funding) {
+		supplied += offer;
+		remaining += offer;
+		if (remaining <= 0) continue;
+		result = cpu.runUntilDepth(depth, remaining, 0u, kind);
+		remaining = cpu.instructionBudgetRemaining;
+		if (result != RunResult::Yielded) break;
+	}
+	return {result, supplied - remaining};
 }
 
 } // namespace bmsx::test

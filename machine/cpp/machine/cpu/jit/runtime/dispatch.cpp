@@ -444,8 +444,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				const int fields = static_cast<int>(record->count);
 				// Allocation and its proved fixed fields finish the admitted
 				// bounded group, including when NEWT exhausted its credit.
-				if (record->requiredSlots <= static_cast<u32>(frame->stackCapacity())
-					&& record->bindKeys(frame->executionImage->constPool)) {
+				if (record->requiredSlots <= static_cast<u32>(frame->stackCapacity())) {
 					std::array<Value, TABLE_RECORD_FIELDS_MAX> values;
 					for (int field = 0; field < fields; ++field)
 						values[field] = readRK(*frame->executionImage, frame->registers, record->operands[field]);

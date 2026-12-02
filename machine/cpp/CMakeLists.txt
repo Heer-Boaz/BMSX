@@ -441,7 +441,6 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/runtime/feedback.cpp
 		machine/cpu/jit/runtime/numeric_kernel.cpp
 		machine/cpu/jit/runtime/publication.cpp
-		machine/cpu/jit/runtime/record_constructor.cpp
 		machine/cpu/jit/runtime/return.cpp
 	)
 	target_compile_definitions(bmsx_core PUBLIC BMSX_ENABLE_NATIVE_BLOCKS=1)

@@ -98,7 +98,7 @@ void pageTailEntry(int width, bool straddles) {
 				auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
 				frame.registers.set(0, valueInteger(38)); frame.registers.set(1, valueInteger(4)); frame.registers.set(3, valueInteger(7));
 			}
-			test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+			test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 			require(native.cpu.readFrameRegister(0, 3) == valueInteger(expected)
 				&& native.cpu.readFramePc(0) == pc + width * INSTRUCTION_BYTES && native.cpu.lastPc == bodyPc,
 				"one cycle executes only the complete standalone tail instruction");
@@ -133,7 +133,7 @@ void pageTailEntry(int width, bool straddles) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			require(!page->nativeBlocks || !page->nativeBlocks->entry(index), "installing an observer retires the page-tail body");
 #endif
-			test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+			test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 			require(observations[0] == 1u && observations[1] == 1u, "both observers see the exact tail instruction once");
 		}
 	}
@@ -152,7 +152,7 @@ void pageTailBeforeFetchFault(bool wide) {
 	for (auto* m : {&native, &scalar}) m->memory.writeBytes(pc, code.data(), width * INSTRUCTION_BYTES);
 	for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 		for (auto* m : {&native, &scalar}) m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], pc);
-		test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+		test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 		require(native.cpu.readFrameRegister(0, 3) == valueInteger(1) && native.cpu.readFramePc(0) == end
 			&& native.memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_NONE,
 			"the final backed instruction completes without prefetching the absent next page");
@@ -162,7 +162,7 @@ void pageTailBeforeFetchFault(bool wide) {
 	test::waitForNativeEntry(native.cpu, page, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(page.nativeBlocks && page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES), "the last backed instruction is generated");
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+	test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 	require(native.cpu.readEpcWord() == end && native.memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED
 		&& native.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == end, "only the following grant raises the precise successor fetch fault");
 }
@@ -190,7 +190,7 @@ void plainSpansAndCycles(int count, bool displaced) {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(12, value); frame.writeControl(bmsx::FrameField::Top, 0);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		requireParity(native, scalar); require(std::equal(native.memory.ramData(), native.memory.ramData() + PSX_MACHINE_SPEC.ramBytes, scalar.memory.ramData()), "all plain-RAM bytes agree at every short grant");
 	}
 	require(static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 10 && native.cpu.readFrameRegister(0, 7) == valueInteger(2), "source ranges never inflate top and clean cached values remain live after the native call");
@@ -254,7 +254,7 @@ void invalidWordAfterCommittedPrefix() {
 			m->cpu.activeThread()->currentFrame->registers.set(9, invalid);
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], pc);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+		test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 		for (auto* m : {&native, &scalar}) {
 			require(m->cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && m->cpu.readEpcWord() == pc
 				&& m->cpu.instructionBudgetRemaining == 1 - 3 - 3, "invalid second word pays for the admitted span and faults at WIDE");
@@ -299,7 +299,7 @@ void zeroCount(bool unaligned) {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			m->cpu.activeThread()->frameAtDepth(0)->registers.set(0, valueInteger(address));
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 20);
+		test::runFixedOffer(native.cpu, scalar.cpu, 20);
 		index = 0;
 		for (auto* m : {&native, &scalar}) {
 			require(probeCounts[index++] == 0 && m->memory.readBusFaultSequence() == 0u && !m->cpu.captureRuntimeState().memoryWriteBlocked, "empty spans neither preflight readiness nor access the bus");
@@ -462,7 +462,7 @@ void typedSuccessorRechecksLoopEntry() {
 	// result must not depend on a short grant forcing scalar execution.
 	constexpr int firstIterationCycles = 12; // K1, JMP, ADD, MOV, LOADK, JMP
 	constexpr int subsequentIterationCycles = 8; // ADD, MOV, LOADK, JMP
-	require(test::runCpuParity(native.cpu, scalar.cpu, firstIterationCycles + subsequentIterationCycles) == RunResult::Yielded,
+	require(test::runFixedOffer(native.cpu, scalar.cpu, firstIterationCycles + subsequentIterationCycles) == RunResult::Yielded,
 		"both paths complete two loop iterations in the same grant");
 	requireParity(native, scalar);
 	const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
@@ -476,7 +476,7 @@ void typedSuccessorRechecksLoopEntry() {
 	// loop group completes with the Float from the preceding backedge.
 	for (auto* machine : {&native, &scalar})
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
-	require(test::runCpuParity(native.cpu, scalar.cpu, firstIterationCycles + 1) == RunResult::Yielded,
+	require(test::runFixedOffer(native.cpu, scalar.cpu, firstIterationCycles + 1) == RunResult::Yielded,
 		"both paths publish the complete second group after its small positive offer");
 	requireParity(native, scalar);
 	require(frame.registers.get(2) == valueFloat(2.5f) && frame.registers.get(1) == valueFloat(2.5f),

@@ -132,12 +132,9 @@ void NativeLowering::emitPublicEntry(size_t index) {
 void NativeLowering::emitTop(int extent) {
 	if (extent == 0)
 		return;
-	NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2),
-		offsetof(NativeBlockRunState, registerTop));
-	auto* retained = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, extent);
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2),
-		offsetof(NativeBlockRunState, registerTop), SLJIT_IMM, extent);
+	auto* retained = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
+		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_IMM, extent);
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_IMM, extent);
 	sljit_set_label(retained, sljit_emit_label(m_compiler));
 }
 void NativeLowering::emitLeave(NativeBlockExitSite& exit, Charge charge) {

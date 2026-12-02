@@ -381,14 +381,14 @@ void integerStringByteAtGrantBoundary() {
 		const int grant = 4 * movCycles + BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2 + receiving;
 		const u32 successor = rom.textAddress + (row.wide ? 6u : 5u) * INSTRUCTION_BYTES;
 		const Value result = receiving ? row.expected : valueBuiltinFunction(BuiltinFunctionId::StringByte);
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		parity(native, scalar);
 		require(native.cpu.readFramePc(0) == successor && native.cpu.instructionBudgetRemaining == 0
 			&& native.cpu.rootThread()->currentFrame->readWindow(bmsx::FrameField::Top) == receiving
 			&& native.cpu.readFrameRegister(0, 0) == result && native.cpu.readFrameRegister(0, 8) == valueInteger(-8),
 			"StringByte commits its result and exact top at the exhausted grant, before its successor");
 		const int successorCharge = 2 * movCycles + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
-		require(test::runCpuParity(native.cpu, scalar.cpu, successorCharge) == RunResult::Halted,
+		require(test::runFixedOffer(native.cpu, scalar.cpu, successorCharge) == RunResult::Halted,
 			"the committed builtin resumes into its complete final source group");
 		parity(native, scalar);
 		require(native.cpu.readFramePc(0) == successor + 3 * INSTRUCTION_BYTES
@@ -402,17 +402,27 @@ void grantsAndRestore() {
 	for (const bool wide : {false,true}) for (const int results : {0,1,2}) for (int grant=0;grant<=24;++grant) {
 		const auto rom=image(results,3,wide); Machine native(rom,false),scalar(rom,true);
 		native.seed(BuiltinFunctionId::StringByte);scalar.seed(BuiltinFunctionId::StringByte);
-		test::runCpuParity(native.cpu,scalar.cpu,grant);parity(native,scalar);
-		const auto n=native.cpu.captureRuntimeState(),s=scalar.cpu.captureRuntimeState();
-		native.cpu.restoreRuntimeState(n);scalar.cpu.restoreRuntimeState(s);
-		test::runCpuParity(native.cpu,scalar.cpu,64);parity(native,scalar);
+		const int receiving = results == 1 ? 0 : 1;
+		const int charge = 6 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
+			+ BUILTIN_FUNCTION_COSTS[static_cast<size_t>(BuiltinFunctionId::StringByte)].base
+			+ receiving + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		for (auto* machine : {&native, &scalar}) {
+			auto& cpu = machine->cpu;
+			const auto prefix = test::runFixtureSchedule(cpu, {grant});
+			require(prefix.result == RunResult::Yielded, "the short first offer publishes this execution's own frontier");
+			cpu.restoreRuntimeState(cpu.captureRuntimeState());
+			const auto suffix = test::runFixtureSchedule(cpu, {64 - prefix.consumed});
+			require(suffix.result == RunResult::Halted && prefix.consumed + suffix.consumed == charge,
+				"restoring each frontier retains the exact total opcode and placement charge");
+		}
+		parity(native,scalar);
 		require(native.cpu.readCauseWord()==0 && native.cpu.isHaltedUntilIrq(),"every split grant and restored frontier completes the original builtin/successor");
 	}
 	for (const bool wide : {false,true}) for (const auto [mode, position] :
 		{std::pair{2, 3.f}, std::pair{3, 3.f}, std::pair{0, std::numeric_limits<float>::infinity()}, std::pair{0, std::numeric_limits<float>::quiet_NaN()}}) {
 		const auto rom=image(2,3,wide);Machine native(rom,false),scalar(rom,true);
 		native.seed(BuiltinFunctionId::StringByte,mode,position);scalar.seed(BuiltinFunctionId::StringByte,mode,position);
-		test::runCpuParity(native.cpu,scalar.cpu,15);parity(native,scalar);
+		test::runFixedOffer(native.cpu,scalar.cpu,15);parity(native,scalar);
 		require(native.cpu.readLuaFaultReasonWord()==LUA_FAULT_REASON_INVALID_ARGUMENT
 			&& native.cpu.readEpcWord()==rom.textAddress+4*INSTRUCTION_BYTES,
 			"declined bad raw arguments fault at the original narrow/WIDE CALL, before its result or successor");
@@ -448,7 +458,7 @@ void tableCopyReturnsThroughAllocatingCall() {
 	const u32 beforeCollectionWork = native.memory.readRamRecordWord(gcControl + GC_EPOCH_WORK);
 	const u32 scalarGcControl = scalar.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 	const u32 scalarBeforeCollectionWork = scalar.memory.readRamRecordWord(scalarGcControl + GC_EPOCH_WORK);
-	test::runCpuParity(native.cpu, scalar.cpu, grant);
+	test::runFixedOffer(native.cpu, scalar.cpu, grant);
 	parity(native, scalar);
 	auto& cpu = native.cpu;
 	const u32 collectionWork = native.memory.readRamRecordWord(gcControl + GC_EPOCH_WORK) - beforeCollectionWork;

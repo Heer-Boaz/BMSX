@@ -65,7 +65,7 @@ struct Machine {
 };
 
 void parity(Machine& generated, Machine& scalar, int grant) {
-	test::runCpuParity(generated.cpu, scalar.cpu, grant);
+	test::runFixedOffer(generated.cpu, scalar.cpu, grant);
 	const auto g = generated.cpu.captureRuntimeState(), s = scalar.cpu.captureRuntimeState();
 	require(g == s && g.epcWord == s.epcWord && g.luaFaultReasonWord == s.luaFaultReasonWord && g.lastPc == s.lastPc
 		&& test::sameLanguageRam(generated.cpu, scalar.cpu), "native and scalar table semantics preserve the same guest state");

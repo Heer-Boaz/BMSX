@@ -195,6 +195,7 @@ void recordPlanIsReadyBeforePublication() {
 	ValueSlots constants(2);
 	constants.set(0, valueString(cpu.stringPool().intern("first")));
 	constants.set(1, valueString(cpu.stringPool().intern("last")));
+	const std::array keys{asStringId(constants.get(0)), asStringId(constants.get(1))};
 	constexpr u32 page = CART_ROM_BASE;
 	std::array decoded{
 		DecodedInstruction{.c = 2, .op = static_cast<u8>(OpCode::NEWT)},
@@ -210,14 +211,17 @@ void recordPlanIsReadyBeforePublication() {
 	const std::array sources{NativeBlockSource{std::span(instructions).first<1>()},
 		NativeBlockSource{std::span(instructions).last<2>()}};
 	NativeCompilerWorker worker;
-	captureRuns(worker, sources);
+	captureRuns(worker, sources).imageConstants = {{0, constants.get(0)}, {1, constants.get(1)}};
 	worker.submit(NativeCodeBindings(memory, cpu.stringPool(), &cpu), {.immutableSource = true});
 	decoded.fill({});
+	constants.set(0, valueNil());
+	constants.set(1, valueInteger(7));
 	worker.wait();
 	auto blocks = worker.take();
 	const auto* recipe = blocks.front()->terminal.recordConstructor;
-	require(recipe && recipe->count == 2 && recipe->nextPc == page + 3 * INSTRUCTION_BYTES,
-		"the worker builds the recipe from the captured source and page provenance");
+	require(recipe && recipe->count == 2 && recipe->nextPc == page + 3 * INSTRUCTION_BYTES
+		&& recipe->keys[0] == keys[0] && recipe->keys[1] == keys[1] && recipe->layout.homes != 0,
+		"the worker freezes the constructor keys and layout before publication without rereading the source pool");
 	require(recipe->continuation[0] == nullptr && recipe->continuation[1] == nullptr,
 		"publication alone binds the CPU-owned continuation directory");
 }
@@ -310,7 +314,7 @@ void cpuInvalidationAndLifecycle() {
 		}
 		for (int step = 0; generated.cpu.readNativeCompilationProfile().prepareRequests == 0; ++step) {
 			require(step < NATIVE_BLOCK_COMPILATION_THRESHOLD * 8, "a warmed RAM loop submits a bounded compilation request");
-			test::runCpuParity(generated.cpu, reference.cpu, 1);
+			test::runFixedOffer(generated.cpu, reference.cpu, 1);
 		}
 		require(generated.cpu.readNativeCompilationProfile().regionsPublished == 0,
 			"submission does not synchronously publish the outstanding request");
@@ -345,7 +349,7 @@ void cpuInvalidationAndLifecycle() {
 				else watches.armHistoryWrites();
 			}
 			if (mutation == 6) {
-				test::runCpuParity(generated.cpu, reference.cpu, 0);
+				test::runFixedOffer(generated.cpu, reference.cpu, 0);
 				for (auto* machine : {&generated, &reference}) machine->memory.ramWriteWatches().disarmHistoryWrites();
 			}
 			test::waitForFixtureWorkerRequests(generated.cpu);
@@ -356,11 +360,11 @@ void cpuInvalidationAndLifecycle() {
 		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 		while (generated.cpu.readNativeCompilationProfile().regionsPublished == 0) {
 			require(std::chrono::steady_clock::now() < deadline, "a valid replacement request is eventually published");
-			test::runCpuParity(generated.cpu, reference.cpu, 16);
+			test::runFixedOffer(generated.cpu, reference.cpu, 16);
 			std::this_thread::yield();
 		}
 		for (int step = 0; step < 100; ++step) {
-			test::runCpuParity(generated.cpu, reference.cpu, 17);
+			test::runFixedOffer(generated.cpu, reference.cpu, 17);
 			const auto a = generated.cpu.captureRuntimeState(), b = reference.cpu.captureRuntimeState();
 			require((a == b && bmsx::test::sameLanguageRam(generated.cpu, reference.cpu)) && a.lastPc == b.lastPc,
 				"published background code preserves guest state after invalidation, restore, observer changes, reset and rewind transitions");
@@ -460,7 +464,7 @@ void imageReplacementRetiresBorrowedConstants() {
 		machine->cpu.activeThread()->currentFrame->registers.set(0, valueString(machine->cpu.stringPool().intern("replacement")));
 	for (int step = 0; generated.cpu.readNativeCompilationProfile().prepareRequests == 0; ++step) {
 		require(step < NATIVE_BLOCK_COMPILATION_THRESHOLD * 8, "the old constant pool is captured by a pending compilation");
-		test::runCpuParity(generated.cpu, reference.cpu, 1);
+		test::runFixedOffer(generated.cpu, reference.cpu, 1);
 	}
 	for (auto* machine : {&generated, &reference}) {
 		machine->memory.installSystemRom(replacement.bytes);
@@ -472,11 +476,11 @@ void imageReplacementRetiresBorrowedConstants() {
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 	while (generated.cpu.readNativeCompilationProfile().regionsPublished == 0) {
 		require(std::chrono::steady_clock::now() < deadline, "replacement image is compiled and adopted");
-		test::runCpuParity(generated.cpu, reference.cpu, 16);
+		test::runFixedOffer(generated.cpu, reference.cpu, 16);
 		std::this_thread::yield();
 	}
 	for (int step = 0; step < 100; ++step) {
-		test::runCpuParity(generated.cpu, reference.cpu, 17);
+		test::runFixedOffer(generated.cpu, reference.cpu, 17);
 		const auto a = generated.cpu.captureRuntimeState(), b = reference.cpu.captureRuntimeState();
 		require((a == b && bmsx::test::sameLanguageRam(generated.cpu, reference.cpu)) && a.lastPc == b.lastPc,
 			"replacement constant type is specialized only against the new image");
@@ -507,7 +511,7 @@ void invalidatedPendingMergeDoesNotRetireDeadOwners() {
 			&& page->nativeBlocks->entry(0)->sourceWords == 3
 			&& profile.backgroundCompleted == profile.prepareRequests) break;
 		require(std::chrono::steady_clock::now() < deadline, "the complete original RAM loop becomes one idle compiled region");
-		test::runCpuParity(generated.cpu, reference.cpu, 16);
+		test::runFixedOffer(generated.cpu, reference.cpu, 16);
 		std::this_thread::yield();
 	}
 	auto& page = *generated.cpu.activeThread()->currentFrame->decodedPage;
@@ -515,7 +519,7 @@ void invalidatedPendingMergeDoesNotRetireDeadOwners() {
 	const auto before = generated.cpu.readNativeCompilationProfile();
 	for (auto* machine : {&generated, &reference})
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], ramPc + INSTRUCTION_BYTES);
-	test::runCpuParity(generated.cpu, reference.cpu, 1);
+	test::runFixedOffer(generated.cpu, reference.cpu, 1);
 	require(generated.cpu.readNativeCompilationProfile().prepareRequests == before.prepareRequests + 1
 		&& page.nativeBlocks->entry(0) && !page.nativeBlocks->entry(1),
 		"splitting an interior entry compiles a replacement without retiring live code first");
@@ -526,11 +530,11 @@ void invalidatedPendingMergeDoesNotRetireDeadOwners() {
 	while (generated.cpu.readNativeCompilationProfile().backgroundCancelled == before.backgroundCancelled
 		|| generated.cpu.readNativeCompilationProfile().regionsPublished == before.regionsPublished) {
 		require(std::chrono::steady_clock::now() < replacementDeadline, "invalidated merge is discarded and current code is published");
-		test::runCpuParity(generated.cpu, reference.cpu, 16);
+		test::runFixedOffer(generated.cpu, reference.cpu, 16);
 		std::this_thread::yield();
 	}
 	for (int step = 0; step < 100; ++step) {
-		test::runCpuParity(generated.cpu, reference.cpu, 17);
+		test::runFixedOffer(generated.cpu, reference.cpu, 17);
 		const auto a = generated.cpu.captureRuntimeState(), b = reference.cpu.captureRuntimeState();
 		require((a == b && bmsx::test::sameLanguageRam(generated.cpu, reference.cpu)) && a.lastPc == b.lastPc,
 			"a pending merge cannot inspect freed region owners or revive their old instructions");
@@ -564,7 +568,7 @@ void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 			&& page->nativeBlocks->entry(0)->sourceWords == 5
 			&& profile.prepareRequests == profile.backgroundCompleted) break;
 		require(std::chrono::steady_clock::now() < deadline, "original wide loop publishes");
-		test::runCpuParity(generated.cpu, reference.cpu, 32);
+		test::runFixedOffer(generated.cpu, reference.cpu, 32);
 		std::this_thread::yield();
 	}
 	auto& page = *generated.cpu.activeThread()->currentFrame->decodedPage;
@@ -573,14 +577,14 @@ void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], pc + 2u * INSTRUCTION_BYTES);
 	while (!page.nativeBlocks->entry(2)) {
 		require(std::chrono::steady_clock::now() < deadline, "wide body publishes as independent entry");
-		test::runCpuParity(generated.cpu, reference.cpu, 32);
+		test::runFixedOffer(generated.cpu, reference.cpu, 32);
 		for (auto* machine : {&generated, &reference})
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], pc + 2u * INSTRUCTION_BYTES);
 		std::this_thread::yield();
 	}
 	require(page.nativeBlocks->entry(0)->region == oldRegion.lock() && page.nativeBlocks->entry(2)->region != oldRegion.lock(),
 		"new body entry preserves original executable owner");
-	for (int grant = 1; grant <= 64; ++grant) test::runCpuParity(generated.cpu, reference.cpu, grant);
+	for (int grant = 1; grant <= 64; ++grant) test::runFixedOffer(generated.cpu, reference.cpu, grant);
 	require(page.nativeBlocks->entry(2)->terminal.link.target == page.nativeBlocks->entry(0).get(),
 		"independent body region links back to the original entry");
 	std::array<u32, 2> observations{};
@@ -617,7 +621,7 @@ void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 		}
 		require(oldRegion.expired(), "restoring state releases the native owners before rebuilding them");
 	}
-	for (int grant = 1; grant <= 64; ++grant) test::runCpuParity(generated.cpu, reference.cpu, grant);
+	for (int grant = 1; grant <= 64; ++grant) test::runFixedOffer(generated.cpu, reference.cpu, grant);
 	if (mutation == 3) require(observations[0] != 0 && observations[0] == observations[1],
 		"late observation agrees after native owners retire");
 }

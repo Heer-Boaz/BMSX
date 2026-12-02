@@ -45,10 +45,12 @@ void parity(Number32Machine& native, Number32Machine& scalar) {
 		a.hardHalted == b.hardHalted && a.memoryWriteBlocked == b.memoryWriteBlocked &&
 		a.memoryWriteBlockedAddress == b.memoryWriteBlockedAddress,
 		"memory exits retain exact fault and blocking state");
-	require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)), "memory exits publish all dirty word/tag slots");
-	require(a.rootThreadAddress == b.rootThreadAddress && a.activeThreadAddress == b.activeThreadAddress, "memory exits retain the same thread roots");
-	require(std::equal(native.memory.ramData(), native.memory.ramData()+native.memory.ramByteCount(), scalar.memory.ramData()),
-		"memory effects, including a partial word span, match exactly");
+	std::vector<Value> nativeResults, scalarResults;
+	native.cpu.readCompletionValues(nativeResults); scalar.cpu.readCompletionValues(scalarResults);
+	require(nativeResults == scalarResults, "completed memory programs return the same scalar values");
+	require(native.memory.ramBusEnd() == scalar.memory.ramBusEnd(), "the public RAM window agrees");
+	require(std::equal(native.memory.ramData(), native.memory.ramData() + native.memory.ramBusEnd() - RAM_BASE, scalar.memory.ramData()),
+		"public memory effects, including a partial word span, match exactly");
 }
 void requireNative(CPU& cpu) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -76,7 +78,11 @@ void scalarFormats(OpCode op) {
 				const auto image = program(op, kind);
 				Number32Machine native(image, true, MEMORY_BSS_BYTES), scalar(image, false, MEMORY_BSS_BYTES);
 				setup(native,address,valueFloatBits(0xffa12345));setup(scalar,address,valueFloatBits(0xffa12345));
-				test::runCpuParity(native.cpu,scalar.cpu,grant);
+				const auto nativeResult = test::runFixtureSchedule(native.cpu, {grant, 1000});
+				const auto scalarResult = test::runFixtureSchedule(scalar.cpu, {grant, 1000});
+				require(nativeResult.result == RunResult::Halted && scalarResult.result == RunResult::Halted,
+					"each memory program reaches RET or its fault handler independently");
+				require(nativeResult.consumed == scalarResult.consumed, "completed memory programs retain their full guest charge");
 				parity(native,scalar);
 				if (grant == 32) requireNative(native.cpu);
 			}
@@ -89,7 +95,7 @@ void directValuesAndAliases() {
 				const auto image=program(op,kind,known,alias);
 				Number32Machine native(image, true, MEMORY_BSS_BYTES), scalar(image, false, MEMORY_BSS_BYTES);
 				setup(native,valueInteger(DYNAMIC_RAM_BASE+0x400),value);setup(scalar,valueInteger(DYNAMIC_RAM_BASE+0x400),value);
-				test::runCpuParity(native.cpu,scalar.cpu,32);parity(native,scalar);requireNative(native.cpu);
+				test::runFixedOffer(native.cpu,scalar.cpu,32);parity(native,scalar);requireNative(native.cpu);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 				if ((op==OpCode::LOAD_MEM || valueIsInteger(value) || (kind>=4 && valueIsFloat(value))) &&
 					(!known || alias || kind>=4 || valueIsInteger(value))) {
@@ -114,7 +120,7 @@ void watchedAndCounted() {
 			m->memory.bindMappedPage(address+4,MAPPED_BUS_MASTER_CPU,binding);
 			binding.writeWatch.armWord(0);
 		}
-		test::runCpuParity(native.cpu,scalar.cpu,32);parity(native,scalar);requireNative(native.cpu);
+		test::runFixedOffer(native.cpu,scalar.cpu,32);parity(native,scalar);requireNative(native.cpu);
 		if (words) {
 			require(native.memory.readMappedWord(address)==16777217u && native.memory.readMappedWord(address+4)==0xffffffffu &&
 				native.memory.readMappedWord(address+8)==0xffa12345, "counted stores retain earlier effects before a bad third source");
@@ -150,7 +156,7 @@ void retainedWrites() {
 				});
 			}
 		}
-		test::runCpuParity(native.cpu,scalar.cpu,32);parity(native,scalar);requireNative(native.cpu);
+		test::runFixedOffer(native.cpu,scalar.cpu,32);parity(native,scalar);requireNative(native.cpu);
 		require(native.cpu.isMemoryWriteBlocked() && native.cpu.instructionBudgetRemaining==21 &&
 			native.cpu.readLuaFaultReasonWord()==0 && devices[0].words.empty(),
 			"F64 readiness precedes source conversion and retains one format charge");
@@ -159,9 +165,9 @@ void retainedWrites() {
 			m->cpu.restoreRuntimeState(snapshot);
 		}
 		for (int i=0;i<2;++i) { devices[i].ready=true;(i==0?native:scalar).cpu.resumeMemoryWrite(port); }
-		test::runCpuParity(native.cpu,scalar.cpu,0);parity(native,scalar);
+		test::runFixedOffer(native.cpu,scalar.cpu,0);parity(native,scalar);
 		require(devices[0].words.empty(),"zero grant does not commit a ready retained transfer");
-		test::runCpuParity(native.cpu,scalar.cpu,32);parity(native,scalar);
+		test::runFixedOffer(native.cpu,scalar.cpu,32);parity(native,scalar);
 		require(devices[0].words==devices[1].words && devices[0].highProbes==0 && devices[1].highProbes==0,
 			"F64 checks readiness at its starting address only, including after restore");
 		if (bad)

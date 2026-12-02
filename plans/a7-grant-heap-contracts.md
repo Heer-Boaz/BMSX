@@ -1,5 +1,10 @@
 # Bounded grants and private heap storage
 
+The subsequent [runtime ownership review](a7-runtime-ownership.md) replaces the
+test catch-up mechanism described below and moves immutable constructor data
+and native execution state to their proper owners. Its current checkpoint
+status and validation are separate from this earlier delivery.
+
 ## Basis and scope
 
 Implemented from `e2c18306fc3c967bf064f5c9c271d04973d773eb` on

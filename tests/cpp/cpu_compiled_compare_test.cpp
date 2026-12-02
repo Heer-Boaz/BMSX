@@ -131,7 +131,7 @@ void compareWithOneIntegerProof() {
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[i], pc);
 				machine->cpu.activeThread()->currentFrame->registers.set(0, dynamic);
 			}
-			test::runCpuParity(native.cpu, scalar.cpu, grant);
+			test::runFixedOffer(native.cpu, scalar.cpu, grant);
 			require(native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0) && native.cpu.instructionBudgetRemaining == 0,
 				"one proven Integer compares exactly across types in either operand position");
 		}
@@ -214,7 +214,7 @@ void stringOrderingKeepsResidentValuesAndExactFrontiers() {
 			registers.set(0, valueString(machine->cpu.stringPool().intern("mz")));
 			registers.set(1, valueString(machine->cpu.stringPool().intern("my")));
 		}
-		require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Yielded,
+		require(test::runFixedOffer(native.cpu, scalar.cpu, grant) == RunResult::Yielded,
 			"the String comparison consumes both bytes and exhausts the grant");
 		for (auto* machine : {&native, &scalar}) {
 			const auto& cpu = machine->cpu;
@@ -233,7 +233,7 @@ void stringOrderingKeepsResidentValuesAndExactFrontiers() {
 		}
 		const int continuation = BASE_CYCLES[static_cast<u8>(OpCode::MOV)]
 			+ (expected ? 1 : 2) * BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-		require(test::runCpuParity(native.cpu, scalar.cpu, grant + 2 + continuation) == RunResult::Yielded
+		require(test::runFixedOffer(native.cpu, scalar.cpu, grant + 2 + continuation) == RunResult::Yielded
 			&& native.cpu.readFramePc(0) == pc + (expected ? 8u : 0u) * INSTRUCTION_BYTES
 			&& native.cpu.lastPc == pc + (expected ? 6u : 8u) * INSTRUCTION_BYTES && native.cpu.instructionBudgetRemaining == 0
 			&& native.cpu.readFrameRegister(0, expected ? 7 : 8) == valueInteger(2),
@@ -265,7 +265,7 @@ void numericRkComparisonsBelongToTheirExecutionImage() {
 				domain == SYSTEM_EXECUTION_DOMAIN_ID ? machine->rom.functionAddresses[0] : cart.functionAddresses[0], DYNAMIC_RAM_BASE);
 			machine->cpu.activeThread()->currentFrame->registers.set(0, valueString(machine->cpu.stringPool().intern("same-slot")));
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 1024);
+		test::runFixedOffer(native.cpu, scalar.cpu, 1024);
 		const auto& frame = *native.cpu.activeThread()->currentFrame;
 		require(frame.registers.get(1) == valueBool(domain == 0) && frame.readControl(bmsx::FrameField::Pc) == DYNAMIC_RAM_BASE,
 			"the same RAM instruction and RK index use the activation's Number or String pool, not another resident image");
@@ -287,7 +287,7 @@ void numericRkComparisonsBelongToTheirExecutionImage() {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, replacement.functionAddresses[0], DYNAMIC_RAM_BASE);
 		machine->cpu.activeThread()->currentFrame->registers.set(0, valueString(machine->cpu.stringPool().intern("same-slot")));
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 4);
+	test::runFixedOffer(native.cpu, scalar.cpu, 4);
 	require(native.cpu.activeThread()->currentFrame->registers.get(1) == valueBool(false),
 		"replacing raw ROM bytes does not mutate an already activated numeric constant pool");
 	for (auto* machine : {&native, &scalar}) {
@@ -296,7 +296,7 @@ void numericRkComparisonsBelongToTheirExecutionImage() {
 		// the suspended activation before executing it again.
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, replacement.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 1024);
+	test::runFixedOffer(native.cpu, scalar.cpu, 1024);
 	require(native.cpu.activeThread()->currentFrame->registers.get(1) == valueBool(true),
 		"image replacement recompiles the same RK index as String rather than retaining numeric specialization");
 	const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
@@ -368,7 +368,7 @@ void changingSkippedBytesRetireResolvedEdges() {
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 		test::waitForFixtureWorkerRequests(native.cpu);
 		for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(0)); ++pass) {
-			test::runCpuParity(native.cpu, scalar.cpu, 800);
+			test::runFixedOffer(native.cpu, scalar.cpu, 800);
 			test::waitForFixtureWorkerRequests(native.cpu);
 		}
 #endif
@@ -396,7 +396,7 @@ void maximumLengthSkipDependencyRetires() {
 		auto& frame = *machine->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(0)); frame.registers.set(1, valueInteger(1));
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 8192);
+	test::runFixedOffer(native.cpu, scalar.cpu, 8192);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, page, 0);
@@ -410,7 +410,7 @@ void maximumLengthSkipDependencyRetires() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	require(!page.nativeBlocks || !page.nativeBlocks->entry(0), "the last dependent word retires the complete native body");
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 8192);
+	test::runFixedOffer(native.cpu, scalar.cpu, 8192);
 	const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 	require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu))
 		&& native.cpu.lastPc == scalar.cpu.lastPc,
@@ -439,7 +439,7 @@ void resolvedComparisonLinksBothPaths() {
 			machine->cpu.activeThread()->frameAtDepth(0)->registers.set(0, valueInteger(value));
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -449,7 +449,7 @@ void resolvedComparisonLinksBothPaths() {
 			machine->cpu.activeThread()->frameAtDepth(0)->registers.set(0, valueInteger(value));
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
@@ -470,7 +470,7 @@ void resolvedComparisonLinksBothPaths() {
 			machine->cpu.activeThread()->frameAtDepth(0)->registers.set(0, valueInteger(value));
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 		require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu))
 			&& native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc() && native.cpu.lastPc == scalar.cpu.lastPc,
@@ -490,7 +490,7 @@ void resolvedComparisonLinksBothPaths() {
 		machine->cpu.activeThread()->frameAtDepth(0)->registers.set(0, valueInteger(0));
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 512);
+	test::runFixedOffer(native.cpu, scalar.cpu, 512);
 	const auto observedNative = native.cpu.captureRuntimeState(), observedScalar = scalar.cpu.captureRuntimeState();
 	require(observations[0] > 0 && observations[0] == observations[1]
 		&& (observedNative == observedScalar && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)),
@@ -500,7 +500,7 @@ void resolvedComparisonLinksBothPaths() {
 	test::waitForFixtureWorkerRequests(native.cpu);
 	for (int pass = 0; pass < 4 && (!native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks
 		|| !native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry(0)); ++pass) {
-		test::runCpuParity(native.cpu, scalar.cpu, 512);
+		test::runFixedOffer(native.cpu, scalar.cpu, 512);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
@@ -552,7 +552,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 			for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 				for (auto* machine : {&native, &scalar}) machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 					machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
-				test::runCpuParity(native.cpu, scalar.cpu, 1);
+				test::runFixedOffer(native.cpu, scalar.cpu, 1);
 			}
 			test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage, 0);
 #endif
@@ -561,7 +561,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 					machine->cpu.activeThread()->frameAtDepth(0)->registers.set(0, valueInteger(value));
 					machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 				}
-				test::runCpuParity(native.cpu, scalar.cpu, 1024);
+				test::runFixedOffer(native.cpu, scalar.cpu, 1024);
 			}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
@@ -604,7 +604,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 					for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 						for (auto* machine : {&native, &scalar}) machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 							machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + entryWord * INSTRUCTION_BYTES);
-						test::runCpuParity(native.cpu, scalar.cpu, 1);
+						test::runFixedOffer(native.cpu, scalar.cpu, 1);
 					}
 					const auto& decodedPredecessor = *native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.find(
 						(DYNAMIC_RAM_BASE + entryWord * INSTRUCTION_BYTES) & ~MAPPED_PAGE_BYTE_MASK);
@@ -654,7 +654,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 					machine->cpu.activeThread()->frameAtDepth(0)->registers.set(0, valueInteger(value));
 					machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 				}
-				test::runCpuParity(native.cpu, scalar.cpu, grant);
+				test::runFixedOffer(native.cpu, scalar.cpu, grant);
 				const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 				require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu))
 					&& native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc() && native.cpu.lastPc == scalar.cpu.lastPc,
@@ -666,14 +666,14 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 				for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 					for (auto* machine : {&native, &scalar}) machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 						machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + entered * INSTRUCTION_BYTES);
-					test::runCpuParity(native.cpu, scalar.cpu, 1);
+					test::runFixedOffer(native.cpu, scalar.cpu, 1);
 				}
 				test::waitForNativeEntry(native.cpu, page, entered);
 #endif
 				for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 					for (auto* machine : {&native, &scalar}) machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 						machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + entered * INSTRUCTION_BYTES);
-					test::runCpuParity(native.cpu, scalar.cpu, 64);
+					test::runFixedOffer(native.cpu, scalar.cpu, 64);
 					const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 					require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)), "independent entries preserve the full machine state");
 				}
@@ -695,14 +695,14 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 			require(!page.nativeBlocks || !page.nativeBlocks->entry(0),
 				"changing a paired target retires the comparison, including the second word of a WIDE JMP");
 #endif
-			test::runCpuParity(native.cpu, scalar.cpu, 1024);
+			test::runFixedOffer(native.cpu, scalar.cpu, 1024);
 			const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 			require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)), "the rewritten paired jump executes exactly the new target");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 			test::waitForFixtureWorkerRequests(native.cpu);
 			for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(0)); ++pass) {
-				test::runCpuParity(native.cpu, scalar.cpu, 1024);
+				test::runFixedOffer(native.cpu, scalar.cpu, 1024);
 				test::waitForFixtureWorkerRequests(native.cpu);
 			}
 #endif
@@ -734,7 +734,7 @@ void pairedJumpLinksAcrossPages() {
 		for (int reg = 0; reg < 5; ++reg) machine->cpu.activeThread()->frameAtDepth(0)->registers.set(reg, valueInteger(reg == 1 ? 1 : 0));
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
@@ -743,13 +743,13 @@ void pairedJumpLinksAcrossPages() {
 	auto& targetPage = *pages.find(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE);
 	for (int pass = 0; pass < 4 && (!sourcePage.nativeBlocks || !sourcePage.nativeBlocks->entry(0)
 		|| !targetPage.nativeBlocks || !targetPage.nativeBlocks->entry(0)); ++pass) {
-		test::runCpuParity(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 	test::waitForNativeEntry(native.cpu, sourcePage, 0);
 	test::waitForNativeEntry(native.cpu, targetPage, 0);
 	// Resolve the link with actual guest execution after both bodies publish.
-	test::runCpuParity(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 	test::waitForFixtureWorkerRequests(native.cpu);
 #endif
 	const auto& lookup = *native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup;
@@ -769,18 +769,18 @@ void pairedJumpLinksAcrossPages() {
 	for (auto* machine : {&native, &scalar}) {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 	const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 	require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)), "a paired cross-page jump sees the rewritten target");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 	for (int pass = 0; pass < 4 && (!targetPage.nativeBlocks || !targetPage.nativeBlocks->entry(0)); ++pass) {
-		test::runCpuParity(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 	test::waitForNativeEntry(native.cpu, targetPage, 0);
-	test::runCpuParity(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 #endif
 	require(jumped.link.target && jumped.link.target == target->nativeBlocks->entry(0).get(), "the paired jump links its regenerated target");
 #endif

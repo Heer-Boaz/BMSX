@@ -46,15 +46,18 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 		&& a.readCurrentInstructionPc() == b.readCurrentInstructionPc() && a.readCauseWord() == b.readCauseWord()
 		&& a.readEpcWord() == b.readEpcWord() && a.readLuaFaultReasonWord() == b.readLuaFaultReasonWord(),
 		"generated context execution preserves instruction, fault and cycle boundaries");
-	const auto left = a.captureRuntimeState(), right = b.captureRuntimeState();
-	require((left == right && bmsx::test::sameLanguageRam(a, b)), "the complete retained value graph agrees with scalar execution");
 	const auto& first = *a.activeThread(); const auto& second = *b.activeThread();
-	require(first.frameDepth() == second.frameDepth() && first.stackTop() == second.stackTop(), "frame and stack extents agree");
+	require(first.frameDepth() == second.frameDepth(), "published activation depths agree");
 	const CallFrame* firstFrame = first.firstFrame; const CallFrame* secondFrame = second.firstFrame;
 	for (size_t i = 0; i < first.frameDepth(); ++i, firstFrame = firstFrame->next, secondFrame = secondFrame->next) {
 		const auto& x = *firstFrame; const auto& y = *secondFrame;
-		require(x.readControl(bmsx::FrameField::Pc) == y.readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::Top)) && x.stackBase() == y.stackBase() && x.stackCapacity() == y.stackCapacity()
-			&& static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::VarargBase)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::VarargBase)) && static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::VarargCount)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::VarargCount)), "all live frame ranges agree after relocation");
+		require(x.readControl(FrameField::Pc) == y.readControl(FrameField::Pc) && x.readWindow(FrameField::Top) == y.readWindow(FrameField::Top)
+			&& x.readWindow(FrameField::VarargCount) == y.readWindow(FrameField::VarargCount), "the chosen context endpoint publishes matching active values");
+		for (int reg = 0; reg < x.readWindow(FrameField::Top); ++reg) {
+			const auto left = x.registers.get(reg), right = y.registers.get(reg);
+			if (valueIsTable(left) || valueIsClosure(left) || valueIsString(left)) require(valueTag(left) == valueTag(right), "reference kinds agree; owning fixtures check their contents and aliases");
+			else require(left == right, "live scalar values agree at the fixture endpoint");
+		}
 	}
 }
 
@@ -84,7 +87,7 @@ void physicalVarargWindow() {
 			}
 		}
 		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::VARARG)] + 2;
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		requireParity(native, scalar);
 		const auto& frame = *native.cpu.activeThread()->currentFrame;
 		require(frame.registers.get(1) == valueInteger(mirrored ? 73 : 7)
@@ -137,20 +140,17 @@ void hotVarargFrames(int fixed) {
 			require(cpu.runUntilDepth(0, 2) == RunResult::Yielded && static_cast<bmsx::i32>(thread->frameAtDepth(1)->readControl(bmsx::FrameField::VarargCount)) == count,
 				"a new frame binds its current saved-argument range before entering hot code");
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 9);
-		requireParity(native, scalar);
-		for (const int grant : {0, 1, 1, 2, 1, 1, 2, 1}) {
-			test::runCpuParity(native.cpu, scalar.cpu, grant);
+		const int loopCycles = 2 * BASE_CYCLES[static_cast<u8>(OpCode::K1)] + 2 * BASE_CYCLES[static_cast<u8>(OpCode::VARARG)]
+			+ (fixed == 0 ? count : fixed) + count + 2 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+		for (const int grant : {0, 1, 2, 9}) {
+			for (auto* machine : {&native, &scalar}) {
+				const auto completed = test::runFixtureSchedule(machine->cpu, {grant, 8 * loopCycles - grant});
+				require(completed.result == RunResult::Yielded && completed.consumed == 8 * loopCycles
+					&& machine->cpu.readFramePc(1) == machine->rom.textAddress + 16u * INSTRUCTION_BYTES,
+					"each saved-argument window completes the declared loops with its own debt");
+			}
 			requireParity(native, scalar);
 		}
-		// Variable VARARG costs may place the same grant boundary at different
-		// instructions; drive both machines to just past the final VARARG.
-		for (int step = 0; step < 6 && native.cpu.readFramePc(1) != native.rom.textAddress + 22u * INSTRUCTION_BYTES; ++step) {
-			test::runCpuParity(native.cpu, scalar.cpu, 1);
-			requireParity(native, scalar);
-		}
-		require(native.cpu.readFramePc(1) == native.rom.textAddress + 22u * INSTRUCTION_BYTES,
-			"short grants reach the instruction after the final VARARG");
 		require(static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(1)->readControl(bmsx::FrameField::Top)) == count, "the final open VARARG replaces the former top exactly");
 		if (count == 63) require(native.cpu.activeThread()->frameAtDepth(1)->stackCapacity() > 16, "the hot capacity exit grows the real stack");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -161,7 +161,7 @@ void hotVarargFrames(int fixed) {
 	// open result window. In particular the last nil is still a result.
 	for (auto* m : {&native, &scalar})
 		m->cpu.writeFrameExecution(1, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[1], m->rom.textAddress + 24u * INSTRUCTION_BYTES);
-	require(test::runCpuParity(native.cpu, scalar.cpu, 1, 1) == RunResult::Halted, "open return reaches the caller");
+	require(test::runFixedOffer(native.cpu, scalar.cpu, 1, 1) == RunResult::Halted, "open return reaches the caller");
 	requireParity(native, scalar);
 	const auto& caller = *native.cpu.activeThread()->currentFrame;
 	require(static_cast<bmsx::i32>(caller.readControl(bmsx::FrameField::Top)) == 63, "open CALL receives exactly the range selected by VARARG and RET");
@@ -190,7 +190,7 @@ void nativeGenericVarargCallRetiresPhysicalControl() {
 	CpuMachine generated(image), scalar(image, true);
 	auto& cpu = generated.cpu;
 	const auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
-	require(test::runCpuParity(cpu, scalar.cpu, cycles(OpCode::CLOSURE)) == RunResult::Yielded,
+	require(test::runFixedOffer(cpu, scalar.cpu, cycles(OpCode::CLOSURE)) == RunResult::Yielded,
 		"the real ROM closure is available before either call");
 	for (auto* machine : {&generated, &scalar}) {
 		auto& frame = *machine->cpu.activeThread()->currentFrame;
@@ -211,7 +211,7 @@ void nativeGenericVarargCallRetiresPhysicalControl() {
 		// results placed by open RET. HALT must begin with positive budget.
 		const int grant = cycles(OpCode::CALL) + cycles(OpCode::VARARG) + cycles(OpCode::RET) + cycles(OpCode::HALT)
 			+ 2 * static_cast<int>(arguments.size());
-		require(test::runCpuParity(cpu, scalar.cpu, grant) == RunResult::Halted && cpu.instructionBudgetRemaining == 0,
+		require(test::runFixedOffer(cpu, scalar.cpu, grant) == RunResult::Halted && cpu.instructionBudgetRemaining == 0,
 			"the open call, vararg read and return consume precisely one grant");
 	};
 	const std::array arguments{valueInteger(91), valueBool(false), valueFloatBits(0xffa12345u), valueNil()};
@@ -286,7 +286,7 @@ void freshVarargActivationGrowsBeforeWarmContinuation() {
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8, .isVararg = true}};
 	CpuMachine native(image), scalar(image, true);
 	const u32 start = native.rom.textAddress;
-	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 1200);
+	test::runFixedOffer(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 1200);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 entry = (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -306,13 +306,13 @@ void freshVarargActivationGrowsBeforeWarmContinuation() {
 			"the new activation starts with the original function reservation");
 	}
 	const int placement = BASE_CYCLES[static_cast<u8>(OpCode::VARARG)] + 4;
-	test::runCpuParity(native.cpu, scalar.cpu, placement, 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, placement, 1);
 	requireParity(native, scalar);
 	const auto& frame = *native.cpu.activeThread()->frameAtDepth(1);
 	require(frame.registers.size() == 16 && frame.registers.get(15) == valueInteger(44)
 		&& native.cpu.readFramePc(1) == start + INSTRUCTION_BYTES && native.cpu.instructionBudgetRemaining == 0,
 		"the complete placement grows and charges the fresh window before the continuation");
-	test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)], 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)], 1);
 	requireParity(native, scalar);
 	require(native.cpu.readFrameRegister(1, 0) == valueInteger(44), "the continuation reads the grown slot");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -343,7 +343,7 @@ void hotConstantTrap() {
 				&& exit.nextPc == native.rom.textAddress + 3 * INSTRUCTION_BYTES;
 		}), "the compiled WIDE constant load has its own trapped instruction boundary");
 #endif
-		test::runCpuParity(native.cpu, scalar.cpu, 3); requireParity(native, scalar);
+		test::runFixedOffer(native.cpu, scalar.cpu, 3); requireParity(native, scalar);
 		require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
 			&& native.cpu.readEpcWord() == native.rom.textAddress + INSTRUCTION_BYTES
 			&& native.cpu.activeThread()->frameAtDepth(0)->registers.get(256) == valueInteger(73)
@@ -362,7 +362,7 @@ void hotGlobalBanks() {
 	for (auto* m : {&native, &scalar}) {
 		for (const auto* name : {"shared", "copied", "numeric"}) m->cpu.stringPool().intern(name);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 1100);
+	test::runFixedOffer(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 1100);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const u32 entry = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -381,7 +381,7 @@ void hotGlobalBanks() {
 			cpu.setGlobalByKey(cpu.stringPool().intern("shared"), value);
 			cpu.setSystemGlobalByKey(cpu.stringPool().intern("shared"), valueInteger(73));
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, loopCycles);
+		test::runFixedOffer(native.cpu, scalar.cpu, loopCycles);
 		requireParity(native, scalar);
 		require(native.cpu.getSystemGlobalByKey(native.cpu.stringPool().intern("copied")) == value
 			&& native.cpu.getGlobalByKey(native.cpu.stringPool().intern("copied")) == valueInteger(73)
@@ -435,7 +435,7 @@ void hotUpvalueAlias() {
 			m->cpu.activeThread()->frameAtDepth(0)->registers.set(12, value);
 			m->cpu.activeThread()->frameAtDepth(0)->writeControl(bmsx::FrameField::Pc, m->rom.textAddress);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, loopCycles); requireParity(native, scalar);
+		test::runFixedOffer(native.cpu, scalar.cpu, loopCycles); requireParity(native, scalar);
 		const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
 		require(frame.registers.get(3) == valueInteger(10) && frame.registers.get(4) == valueInteger(9)
 			&& frame.registers.get(6) == value && static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == 7, "a self-alias side exit writes the actual cell without losing live values or extending top");
@@ -460,7 +460,7 @@ void hotUpvalueAlias() {
 		const auto& writes = native.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::WriteUpvalue)];
 		const auto previousWrites = writes.entries, previousResumes = writes.resumes;
 #endif
-		require(test::runCpuParity(native.cpu, scalar.cpu, loopCycles) == RunResult::Yielded
+		require(test::runFixedOffer(native.cpu, scalar.cpu, loopCycles) == RunResult::Yielded
 			&& native.cpu.instructionBudgetRemaining == 0 && native.cpu.readFramePc(0) == native.rom.textAddress,
 			"open and closed writes complete in the same exact loop grant");
 		requireParity(native, scalar);

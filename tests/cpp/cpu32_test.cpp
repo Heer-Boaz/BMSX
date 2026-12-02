@@ -597,7 +597,7 @@ void installedForwardJoinChecksIndependentEntry() {
 		const auto* page = active.nativeCodeLookup->find(join, 0);
 		const auto& entry = page->nativeBlocks->entry((join & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(entry && entry->sideExits.empty(), "the installed join contains typed ADD and no opcode exit");
-		require(test::runCpuParity(cpu, scalar.cpu, 40) == RunResult::Halted
+		require(test::runFixedOffer(cpu, scalar.cpu, 40) == RunResult::Halted
 			&& cpu.readFrameRegister(0, 5) == expected[route]
 			&& cpu.captureRuntimeState() == scalar.cpu.captureRuntimeState()
 			&& test::sameLanguageRam(cpu, scalar.cpu), "both predecessors and independent public admission match the scalar CPU");
@@ -632,26 +632,36 @@ void typedLoopBoundaries() {
 					frame->registers.set(5, valueInteger(0));
 				}
 			}
-			const auto result = test::runCpuParity(native.cpu, scalar.cpu, grant);
-			const auto published = [&](Number32Machine& m) {
+			const auto completed = [&](Number32Machine& m) {
+				int consumed = 0;
+				RunResult result = RunResult::Yielded;
+				// The input schedule belongs to this fixture. Both CPUs independently
+				// finish the function; no progress is chosen from the other's debit.
+				for (const int offer : {grant, 1000}) {
+					result = m.cpu.runUntilDepth(0, offer);
+					consumed += offer - m.cpu.instructionBudgetRemaining;
+					if (result == RunResult::Halted) break;
+					require(result == RunResult::Yielded, "typed loop schedule remains runnable until return");
+				}
 				const auto* frame = m.cpu.activeThread()->currentFrame;
 				const bool active = frame != nullptr;
+				require(result == RunResult::Halted && !active, "the declared typed-loop schedule reaches completion");
 				std::array<Value, 24> registers{};
 				if (active)
 					for (int i = 0; i < 24; ++i)
 						registers[i] = frame->registers.get(i);
 				std::vector<Value> values;
-				const auto completed = m.cpu.readCompletionValues();
-				for (size_t i = 0; i < completed.size(); ++i)
-					values.push_back(completed.get(i));
-				return std::tuple{result, m.cpu.instructionBudgetRemaining, active ? frame->readControl(bmsx::FrameField::Pc) : 0,
+				const auto results = m.cpu.readCompletionValues();
+				for (size_t i = 0; i < results.size(); ++i)
+					values.push_back(results.get(i));
+				return std::tuple{result, consumed, active ? frame->readControl(bmsx::FrameField::Pc) : 0,
 					active ? static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) : 0, registers, values, m.cpu.readCauseWord(), m.cpu.readLuaFaultReasonWord(),
 					m.cpu.lastPc};
 			};
-			const auto expected = published(scalar), actual = published(native);
+			const auto expected = completed(scalar), actual = completed(native);
 			if (actual != expected) {
 				std::cerr << "typed loop variant " << variant << " grant " << grant << '\n';
-				throw std::runtime_error("native integer/F32 jump maps match the interpreter at the published work boundary");
+				throw std::runtime_error("native integer/F32 loop results and total charges match after independent completion");
 			}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			require(scalar.cpu.readNativeCompilationProfile().codeBytes == 0,

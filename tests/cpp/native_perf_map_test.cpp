@@ -120,7 +120,7 @@ void publishedAllocationsAndGuestParity(const Images& images, u32 slot) {
 		&& generated.memory.readBusFaultSequence() == fault && cpu.instructionBudgetRemaining == budget,
 		"symbol registration during preparation changes no guest state, bus fault or cycle budget");
 	for (const int grant : {0, 1, 2, 3, 7, 31, 32, 67, 257}) {
-		test::runCpuParity(cpu, scalar.cpu, grant);
+		test::runFixedOffer(cpu, scalar.cpu, grant);
 		const auto a = cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 		require(a == b && test::sameLanguageRam(cpu, scalar.cpu)
 			&& a.programExecutionDomainId == b.programExecutionDomainId && a.lastPc == b.lastPc,

@@ -603,7 +603,7 @@ TableConstructorLayout TableRecord::planStringRecord(std::span<const StringId> k
 
 void TableRecord::fillStringRecord(const TableConstructorLayout& layout, std::span<const StringId> keys,
 	std::span<const Value> values) noexcept {
-	const auto body = hashBody(hashSlots());
+	const auto body = hashBody<true>(hashSlots());
 	bool present = false;
 	for (u32 homes = layout.homes; homes; homes &= homes - 1u) {
 		const u32 home = std::countr_zero(homes);
@@ -625,7 +625,10 @@ void TableRecord::fillStringRecord(const TableConstructorLayout& layout, std::sp
 	}
 	// Keep the initial free cursor: it can discover every omitted node, also
 	// above the collision slots used by this particular value combination.
-	if (present) m_heap->writeBarrier(m_address, GC_RECORD_LINK);
+	if (present) {
+		m_memory->invalidateRamWrite(body.storage & RAM_RECORD_WORD_MASK, hashNodeBytes(body.count));
+		m_heap->writeBarrier(m_address, GC_RECORD_LINK);
+	}
 }
 
 void TableRecord::removeFromHash(const Value& key, int slot) {

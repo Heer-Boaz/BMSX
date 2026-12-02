@@ -84,7 +84,6 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 // successor if the ordinary CPU can return there.
 inline constexpr bool nativeBlockHasTerminalContinuation(u8 op, int field) {
 	switch (static_cast<OpCode>(op)) {
-		case OpCode::STORE_MEM_WORDS: case OpCode::STORE_MEM_WORDS_D:
 		case OpCode::NEWT: case OpCode::CONCAT: case OpCode::CONCATN:
 		case OpCode::CLOSURE: case OpCode::CALL:
 			return true;
@@ -108,7 +107,7 @@ inline constexpr auto NATIVE_BLOCK_BOUNDARY_OPS = [] {
 	std::array<bool, 256> boundaries{};
 	for (const auto op : {OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::HALT,
 		OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::CLOSURE, OpCode::CONCAT, OpCode::CONCATN,
-		OpCode::STORE_MEM_WORDS, OpCode::STORE_MEM_WORDS_D, OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE, OpCode::ITERN}) {
+		OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE, OpCode::ITERN}) {
 		boundaries[static_cast<u8>(op)] = true;
 	}
 	return boundaries;

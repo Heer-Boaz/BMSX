@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { observeRegisterStores, runCpuParity } from '../helpers/cpu_execution';
+import { observeRegisterStores, runFixedOffer } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { CompiledBlockPage, CompiledCodeCache, linkCompiledBlock } from '../../machine/ts/machine/cpu/compiled_code_cache';
 import { compileJavaScriptRegion, type CompiledRegion } from '../../machine/ts/machine/cpu/compiled_region';
@@ -85,7 +85,7 @@ test('helper-success fallthrough does not execute a later store without a grant'
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 			memory.writeU32(DYNAMIC_RAM_BASE, 17);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, grant);
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 		assert.equal(machines[0].memory.readU32(DYNAMIC_RAM_BASE), machines[1].memory.readU32(DYNAMIC_RAM_BASE));
@@ -161,7 +161,7 @@ for (const [label, op, a, b, c, slots] of [
 		if (op === OpCode.STORE_MEM_WORDS && c === 0) r.setInteger(15, DYNAMIC_RAM_BASE);
 	}
 	const warm = 2048;
-	runCpuParity(js, scalar, warm);
+	runFixedOffer(js, scalar, warm);
 	const frame = js.rootThread.frameAtDepth(0), start = image.image.functions[0].codeAddress;
 	const first = (start & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const block = frame.decodedPage!.compiledBlocks!.entries[first]!;
@@ -171,7 +171,7 @@ for (const [label, op, a, b, c, slots] of [
 		cpu.rootThread.frameAtDepth(0).top = 4;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 	}
-	runCpuParity(js, scalar, 90);
+	runFixedOffer(js, scalar, 90);
 	assert.deepEqual(js.captureRuntimeState(), scalar.captureRuntimeState());
 	assert.equal(Buffer.compare(js.memory.ramData(), scalar.memory.ramData()), 0);
 });
@@ -199,7 +199,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setBoolean(2, flag);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		assert.equal(runCpuParity(machines[0].cpu, machines[1].cpu, 2048), RunResult.Yielded);
+		assert.equal(runFixedOffer(machines[0].cpu, machines[1].cpu, 2048), RunResult.Yielded);
 	}
 	const page = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!, cache = page.compiledBlocks!;
 	const root = cache.entries[0]!, taken = root.exits.find(exit => exit.nextPc === DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES)!;
@@ -244,7 +244,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.set(2, flag); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		assert.equal(runCpuParity(machines[0].cpu, machines[1].cpu, grant), RunResult.Yielded);
+		assert.equal(runFixedOffer(machines[0].cpu, machines[1].cpu, grant), RunResult.Yielded);
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
 			`internal branch charges the same cycles for grant ${grant}`);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
@@ -258,12 +258,12 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 		cpu.rootThread.frameAtDepth(0).registers.setBoolean(2, true);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 2048);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	assert.ok(cache.entries[0] !== null && cache.entries[4]?.region === cache.entries[0].region,
 		'the changed target and source regenerate in one function');
 	// A large hot chain must use bounded JS stack, rather than recursive tail calls.
-	runCpuParity(machines[0].cpu, machines[1].cpu, 600002);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 600002);
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	machines[0].cpu.reset();
 	assert.equal(taken.linkedBlock, null); assert.equal(root.terminal.linkedBlock, null);
@@ -286,7 +286,7 @@ test('cross-page chains retain successor page ownership and disconnect rewritten
 		frame.registers.setInteger(0, 2); frame.registers.setInteger(1, 1); frame.registers.setInteger(8, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 2048);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
 	const lookup = machines[0].cpu.rootThread.frameAtDepth(0).executionImage.compiledCodeLookup!;
 	const firstPage = lookup.find(DYNAMIC_RAM_BASE, 0)!, secondPage = lookup.find(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE, 0)!;
 	const root = firstPage.compiledBlocks!.entries[0]!, target = secondPage.compiledBlocks!.entries[0]!;
@@ -299,7 +299,7 @@ test('cross-page chains retain successor page ownership and disconnect rewritten
 		for (const { cpu } of machines) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, grant);
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
 			`cross-page linked execution charges the same cycles for grant ${grant}`);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
@@ -310,10 +310,10 @@ test('cross-page chains retain successor page ownership and disconnect rewritten
 	for (const { cpu } of machines) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 2048);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	assert.equal(root.terminal.linkedBlock, secondPage.compiledBlocks!.entries[0]); assert.ok(root.terminal.linkedBlock);
-	runCpuParity(machines[0].cpu, machines[1].cpu, 600002);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 600002);
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	machines[0].cpu.reset(); assert.equal(root.terminal.linkedBlock, null);
 });
@@ -331,17 +331,17 @@ for (const inRam of [false, true]) test(`short grants do not promote sequential 
 		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 1);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 4096);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 4096);
 	const lookup = machines[0].cpu.rootThread.frameAtDepth(0).executionImage.compiledCodeLookup!;
 	const page = lookup.find(start, 0)!, cache = page.compiledBlocks!;
 	const entry = (start & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	assert.ok(cache.entries[entry]); assert.equal(cache.entries[entry]!.sourceWords, 13);
 	for (let run = 0; run < 512; ++run) {
-		runCpuParity(machines[0].cpu, machines[1].cpu, 1);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, 1);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	for (let grant = 2; grant <= 31; ++grant) {
-		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, grant);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	assert.equal(cache.entries.filter(block => block !== null).length, 1,
@@ -350,7 +350,7 @@ for (const inRam of [false, true]) test(`short grants do not promote sequential 
 	for (const { cpu } of machines) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start + 32 * INSTRUCTION_BYTES);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 128);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 128);
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	assert.ok(cache.entries[entry + 4], 'a real branch into the same interior position is still eligible');
 });
@@ -380,7 +380,7 @@ test('linked counted stores need only one cycle, then stop or block before the f
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(7, 99);
 		}
-		assert.equal(runCpuParity(js.cpu, ref.cpu, grant), RunResult.Yielded);
+		assert.equal(runFixedOffer(js.cpu, ref.cpu, grant), RunResult.Yielded);
 		for (const { cpu } of [js, ref]) assert.equal(cpu.rootThread.frameAtDepth(0).registers.getInteger(7), grant <= prefixCycles + storeCycles ? 99 : 1);
 		assert.deepEqual(js.cpu.captureRuntimeState(), ref.cpu.captureRuntimeState());
 	}
@@ -428,7 +428,7 @@ test('linked memory side exits retain predecessor state before MMIO and synchron
 		frame.registers.setInteger(2, 0); frame.registers.setInteger(9, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 1200);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 1200);
 	const page = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!, root = page.compiledBlocks!.entries[0]!;
 	assert.ok(page.compiledBlocks!.entries[4]?.region === root.region, 'the memory successor remains inside the source region');
 	for (const address of [IO_SYS_BUS_FAULT_CODE, 0x01000000]) {
@@ -436,7 +436,7 @@ test('linked memory side exits retain predecessor state before MMIO and synchron
 			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, address); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, 6);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, 6);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	assert.equal(machines[0].cpu.readEpcWord(), DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES);
@@ -456,12 +456,12 @@ test('an external entry into a WIDE body shares its sequential join without dupl
 		frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 1); frame.registers.setInteger(2, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 1200);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 1200);
 	for (let visit = 0; visit < 16; ++visit) {
 		for (const { cpu } of machines) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE + 16 * INSTRUCTION_BYTES);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, 128);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, 128);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	const entries = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries;
@@ -472,7 +472,7 @@ test('an external entry into a WIDE body shares its sequential join without dupl
 		for (const { cpu } of machines) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, grant);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 });

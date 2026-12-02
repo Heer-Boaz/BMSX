@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { observeRegisterStores, runCpuParity } from '../helpers/cpu_execution';
+import { observeRegisterStores, runFixedOffer } from '../helpers/cpu_execution';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
@@ -36,7 +36,7 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 		globalNames: ['shared', 'copied', 'numeric'], systemGlobalNames: ['shared', 'copied', 'numeric'] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const loopCycles = BASE_CYCLES[OpCode.GETGL] + 2 * BASE_CYCLES[OpCode.SETSYS] + BASE_CYCLES[OpCode.GETSYS] + 2 * BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
-	runCpuParity(js, ref, 50 * loopCycles);
+	runFixedOffer(js, ref, 50 * loopCycles);
 	const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!;
 	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const block = page.compiledBlocks!.entries[entry]!;
@@ -51,7 +51,7 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 			cpu.setGlobalByKey(cpu.stringPool.intern('shared'), r.get(12));
 			cpu.setSystemGlobalByKey(cpu.stringPool.intern('shared'), valueInteger(73));
 		}
-		runCpuParity(js, ref, loopCycles);
+		runFixedOffer(js, ref, loopCycles);
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 		assert.equal(js.getSystemGlobalByKey(js.stringPool.find('copied')!), frame.registers.get(12));
 		assert.equal(js.getGlobalByKey(js.stringPool.find('copied')!), valueInteger(73));
@@ -62,7 +62,7 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 		r.setTable(12, cpu.createTable(0, 0));
 		cpu.setGlobalByKey(cpu.stringPool.intern('shared'), r.get(12));
 	}
-	runCpuParity(js, ref, loopCycles);
+	runFixedOffer(js, ref, loopCycles);
 	assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 	assert.equal(js.getSystemGlobalByKey(js.stringPool.find('copied')!), frame.registers.get(12));
 	assert.ok(page.compiledBlocks!.entries[entry] === block, 'growing the bank does not retire or strand the compiled consumer');
@@ -149,7 +149,7 @@ for (const alias of [false, true]) test(`compiled LOADNIL and LOADKR preserve ki
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 			cpu.rootThread.frameAtDepth(0).registers.set(2, input);
 		}
-		runCpuParity(js, ref, 2 * BASE_CYCLES[OpCode.K1] + 2 * BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.LOADKR] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
+		runFixedOffer(js, ref, 2 * BASE_CYCLES[OpCode.K1] + 2 * BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.LOADKR] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 		assert.equal(frame.registers.get(3), expected[index]);
 		assert.equal(frame.registers.getTag(8), ValueTag.Nil);
@@ -176,7 +176,7 @@ test('a hot WIDE LOADKR fault publishes its prefix before trapping without writi
 			cpu.rootThread.frameAtDepth(0).registers.set(513, bad);
 			cpu.rootThread.frameAtDepth(0).top = 0;
 		}
-		runCpuParity(js, ref, 3);
+		runFixedOffer(js, ref, 3);
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 		assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
@@ -263,7 +263,7 @@ test('a hot comparison skips a WIDE invalid selector without executing it', () =
 	}
 	const pc = image.image.functions[0].codeAddress;
 	const loopCycles = BASE_CYCLES[OpCode.EQ] + BASE_CYCLES[OpCode.JMP];
-	assert.equal(runCpuParity(js, ref, 50 * loopCycles), RunResult.Yielded);
+	assert.equal(runFixedOffer(js, ref, 50 * loopCycles), RunResult.Yielded);
 	assert.equal(js.readCauseWord(), 0);
 	assert.equal(js.readFramePc(0), pc);
 	const frame = js.rootThread.frameAtDepth(0);
@@ -271,10 +271,10 @@ test('a hot comparison skips a WIDE invalid selector without executing it', () =
 	assert.ok(frame.decodedPage!.compiledBlocks!.entries[entry]);
 	assert.equal(frame.decodedPage!.compiledBlocks!.entries[entry + 1], null);
 	for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 10);
-	assert.equal(runCpuParity(js, ref, BASE_CYCLES[OpCode.EQ]), RunResult.Yielded);
+	assert.equal(runFixedOffer(js, ref, BASE_CYCLES[OpCode.EQ]), RunResult.Yielded);
 	assert.equal(js.readFramePc(0), pc + INSTRUCTION_BYTES);
 	assert.equal(js.readCauseWord(), 0);
-	assert.equal(runCpuParity(js, ref, 1), RunResult.Yielded);
+	assert.equal(runFixedOffer(js, ref, 1), RunResult.Yielded);
 	assert.equal(js.readEpcWord(), pc + INSTRUCTION_BYTES);
 	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 	assert.equal(frame.registers.get(2), valueInteger(73));
@@ -358,14 +358,14 @@ test('a generated capture access admits the currently bound closure', () => {
 		frame.closureAddress = replacement;
 	}
 	const loopCycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.GETUP] + BASE_CYCLES[OpCode.JMP];
-	assert.equal(runCpuParity(js, ref, 50 * loopCycles), RunResult.Yielded);
+	assert.equal(runFixedOffer(js, ref, 50 * loopCycles), RunResult.Yielded);
 	const entry = (pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	assert.equal(frames[0].decodedPage!.compiledBlocks!.entries[entry]!.region.requiredCaptures, 1);
 	for (const [index, frame] of frames.entries()) {
 		frame.closureAddress = original[index];
 		frame.registers.setInteger(1, 73);
 	}
-	assert.equal(runCpuParity(js, ref, BASE_CYCLES[OpCode.K1] + 1), RunResult.Yielded);
+	assert.equal(runFixedOffer(js, ref, BASE_CYCLES[OpCode.K1] + 1), RunResult.Yielded);
 	assert.equal(js.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.GETUP]);
 	assert.equal(js.readEpcWord(), pc + INSTRUCTION_BYTES);
 	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -406,7 +406,7 @@ test('compiled upvalues follow open aliases and closed values without stale nume
 	for (const value of [valueNil(), valueBool(false), valueBool(true), valueInteger(0), valueFloat(-0), valueFloatBits(0x7fa12345), 'upvalue'] as const) {
 		for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.set(12,
 			value === 'upvalue' ? valueString(cpu.stringPool.intern(value)) : value);
-		runCpuParity(js, ref, loopCycles);
+		runFixedOffer(js, ref, loopCycles);
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 		assert.equal(frame.registers.get(3), valueInteger(10), 'SETUP invalidates the earlier cached alias of R0');
 		assert.equal(frame.registers.get(4), valueInteger(9));
@@ -510,7 +510,7 @@ test('a fresh frame grows through scalar VARARG before using a warm generated re
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 8, isVararg: true }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 	const scalar = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-	runCpuParity(js, scalar, 1200);
+	runFixedOffer(js, scalar, 1200);
 	const root = js.rootThread.frameAtDepth(0), start = image.image.functions[0].codeAddress;
 	const at = (start & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const entries = root.decodedPage!.compiledBlocks!.entries;
@@ -529,7 +529,7 @@ test('a fresh frame grows through scalar VARARG before using a warm generated re
 		assert.equal(cpu.rootThread.frameAtDepth(1).stackCapacity, 8);
 	}
 	const loop = BASE_CYCLES[OpCode.VARARG] + 4 + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
-	runCpuParity(js, scalar, 4 * loop, 1);
+	runFixedOffer(js, scalar, 4 * loop, 1);
 	assert.equal(firstEntry, continuation.entry, 'the generated continuation accepts the exact grown window');
 	assert.equal(js.readFrameRegister(1, 0), valueInteger(44));
 	assert.deepEqual(js.captureRuntimeState(), scalar.captureRuntimeState());
@@ -576,15 +576,15 @@ for (const fixed of [0, 5]) test(`hot VARARG handles exact top resets, nil paddi
 			assert.equal(cpu.runUntilDepth(0, 2), RunResult.Yielded);
 			assert.equal(cpu.rootThread.frameAtDepth(1).varargCount, count);
 		}
-		runCpuParity(js, ref, 9);
+		runFixedOffer(js, ref, 9);
 		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState(), 'a full hot-block grant also covers the growing exit');
 		for (const grant of [0, 1, 1, 2, 1, 1, 2, 1]) {
-			runCpuParity(js, ref, grant);
+			runFixedOffer(js, ref, grant);
 			assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 		}
 		const secondVarargEnd = image.image.functions[1].codeAddress + 6 * INSTRUCTION_BYTES;
 		while (js.rootThread.frameAtDepth(1).pc !== secondVarargEnd) {
-			runCpuParity(js, ref, 1);
+			runFixedOffer(js, ref, 1);
 			assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
 		}
 		if (count === 63) assert.ok(js.rootThread.frameAtDepth(1).stackCapacity > 16);

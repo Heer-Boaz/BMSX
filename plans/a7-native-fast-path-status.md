@@ -1,5 +1,10 @@
 # A7 native fast path: implementation and verification
 
+The latest [runtime ownership follow-up](a7-runtime-ownership.md) records the
+compiler-owned constructor templates, native local execution state, inline
+memory grouping and independent execution tests. See that report for its
+current implementation and validation status.
+
 ## Original delivery and current follow-ups
 
 The original feature branch was `feature/a7-native-fast-path-20261202`, based on

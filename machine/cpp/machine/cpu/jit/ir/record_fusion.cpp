@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "machine/cpu/table.h"
 #include "machine/memory/mapped_page.h"
 #include "spec/blua32/instruction_format.h"
 
@@ -12,7 +13,7 @@ namespace {
 // ordinary entries stay available for other predecessors.
 bool collectRecordFields(std::span<const u16> successors, std::span<const NativeIrBlock> blocks,
 	std::span<const NativeIrExit> exits, const NativeTableAllocation& allocation,
-	u32 pagePc, NativeRecordPlan& record) {
+	std::span<const NativeImageConstant> constants, u32 pagePc, NativeRecordPlan& record) {
 	auto entry = successors.begin();
 	const NativeIrBlock* block = nullptr;
 	size_t row = 0;
@@ -32,10 +33,14 @@ bool collectRecordFields(std::span<const u16> successors, std::span<const Native
 		// A decoded WIDE head at the page tail does not make its body immutable.
 		const auto& checked = exits[block->firstSideExit + *inst.slow];
 		if (checked.lastPc - pagePc >= MAPPED_PAGE_BYTE_SIZE) return false;
-		const auto key = static_cast<u16>(store->key);
-		const auto end = record.keySelectors.begin() + field;
-		if (std::find(record.keySelectors.begin(), end, key) != end) return false;
-		record.keySelectors[field] = key;
+		const auto constant = nativeImageConstant(constants, static_cast<u32>(store->key));
+		if (!constant || !valueIsString(*constant)) return false;
+		const auto key = asStringId(*constant);
+		const auto end = record.keys.begin() + field;
+		// Different constant selectors can name the same interned key.
+		// Ordered assignments own that case; it is not a record template.
+		if (std::find(record.keys.begin(), end, key) != end) return false;
+		record.keys[field] = key;
 		record.operands[field] = store->value;
 		if (store->value >= 0)
 			record.requiredSlots = std::max(record.requiredSlots, static_cast<u32>(store->value) + 1u);
@@ -48,7 +53,7 @@ bool collectRecordFields(std::span<const u16> successors, std::span<const Native
 
 } // namespace
 
-void NativeIrRegion::planRecordConstructors(std::span<const u16> byAddress) {
+void NativeIrRegion::planRecordConstructors(std::span<const u16> byAddress, std::span<const NativeImageConstant> constants) {
 	for (size_t index = 0; index < byAddress.size(); ++index) {
 		auto& entry = m_blocks[byAddress[index]];
 		auto* allocation = std::get_if<NativeTableAllocation>(&entry.instructions.back().operation);
@@ -63,8 +68,9 @@ void NativeIrRegion::planRecordConstructors(std::span<const u16> byAddress) {
 		record.count = count;
 		record.requiredSlots = static_cast<u32>(allocation->result) + 1u;
 		record.nextPc = entry.terminal.nextPc;
-		if (!collectRecordFields(byAddress.subspan(index + 1), m_blocks, m_sideExits, *allocation, immutablePagePc, record))
+		if (!collectRecordFields(byAddress.subspan(index + 1), m_blocks, m_sideExits, *allocation, constants, immutablePagePc, record))
 			continue;
+		record.layout = TableRecord::planStringRecord(std::span(record.keys).first(count));
 		entry.sourceWords = std::max(entry.sourceWords, static_cast<u16>((record.nextPc - entry.firstPc) / INSTRUCTION_BYTES));
 		allocation->record = static_cast<NativeRecordId>(m_records.size());
 		m_records.push_back(std::move(record));

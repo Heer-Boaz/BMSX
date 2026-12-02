@@ -29,7 +29,7 @@ import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_pa
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, createTestBlua32PairCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { cartridgeSlots } from '../helpers/cartridge';
-import { runCpuParity } from '../helpers/cpu_execution';
+import { runFixedOffer } from '../helpers/cpu_execution';
 
 function returnImage(op = OpCode.RET, a = 0, b = 2, c = 0) {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
@@ -143,7 +143,7 @@ test('generated CALL publishes its sequential PC and prefix top before a builtin
 			current.top = 2;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		}
-		assert.equal(runCpuParity(js, scalar, grant), RunResult.Yielded);
+		assert.equal(runFixedOffer(js, scalar, grant), RunResult.Yielded);
 		assert.equal(frame.registers.get(0), byte ? valueInteger(nextPc & 0xff) : valueTable(7));
 		assert.equal(frame.pc, nextPc);
 		assert.equal(frame.top, 1);

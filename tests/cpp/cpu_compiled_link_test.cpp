@@ -84,7 +84,7 @@ void grantsAndTargetRetirement(bool inRam) {
 	for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 		for (auto* machine : {&native, &scalar}) machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 			machine->rom.functionAddresses[0], startPc);
-		test::runCpuParity(native.cpu, scalar.cpu, 1);
+		test::runFixedOffer(native.cpu, scalar.cpu, 1);
 	}
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 		(startPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
@@ -94,7 +94,7 @@ void grantsAndTargetRetirement(bool inRam) {
 			machine->cpu.activeThread()->frameAtDepth(0)->registers.set(2, valueBool(flag));
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], startPc);
 		}
-		require(test::runCpuParity(native.cpu, scalar.cpu, 2048) == RunResult::Yielded, "warm both branch paths");
+		require(test::runFixedOffer(native.cpu, scalar.cpu, 2048) == RunResult::Yielded, "warm both branch paths");
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
@@ -112,7 +112,7 @@ void grantsAndTargetRetirement(bool inRam) {
 				machine->cpu.activeThread()->frameAtDepth(0)->registers.set(2, valueBool(flag));
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], startPc);
 			}
-			test::runCpuParity(native.cpu, scalar.cpu, 2048);
+			test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 			test::waitForFixtureWorkerRequests(native.cpu);
 			if (page.nativeBlocks && page.nativeBlocks->entry(target)) break;
 		}
@@ -124,7 +124,7 @@ void grantsAndTargetRetirement(bool inRam) {
 			machine->cpu.activeThread()->frameAtDepth(0)->registers.set(2, valueBool(flag));
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], startPc);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 	}
 #endif
 	const auto* root = page.nativeBlocks->entry(base).get();
@@ -193,7 +193,7 @@ void grantsAndTargetRetirement(bool inRam) {
 			auto& frame = *machine->cpu.activeThread()->frameAtDepth(0); frame.registers.set(2, flag); frame.writeControl(bmsx::FrameField::Top, 0);
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], startPc);
 		}
-		require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Yielded, "each short grant completes its admitted segment");
+		require(test::runFixedOffer(native.cpu, scalar.cpu, grant) == RunResult::Yielded, "each short grant completes its admitted segment");
 		requireParity(native, scalar);
 	}
 	if (!inRam) return;
@@ -215,13 +215,13 @@ void grantsAndTargetRetirement(bool inRam) {
 		machine->cpu.activeThread()->frameAtDepth(0)->registers.set(2, valueBool(true));
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 	requireParity(native, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 	for (int pass = 0; pass < 4 && (!page.nativeBlocks || !page.nativeBlocks->entry(0) || !page.nativeBlocks->entry(4)); ++pass) {
-		test::runCpuParity(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
@@ -229,7 +229,7 @@ void grantsAndTargetRetirement(bool inRam) {
 	require(page.nativeBlocks && page.nativeBlocks->entry(0) && page.nativeBlocks->entry(4),
 		"both the surviving source and updated target have native entries");
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 600002);
+	test::runFixedOffer(native.cpu, scalar.cpu, 600002);
 	requireParity(native, scalar);
 	// This also destroys a cyclic incoming/outgoing graph under the sanitizers.
 	native.cpu.reset();
@@ -256,7 +256,7 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 		frame.registers.set(0, valueInteger(2)); frame.registers.set(1, valueInteger(1)); frame.registers.set(8, valueInteger(0));
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 	auto& decodedPages = native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages;
@@ -264,12 +264,12 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 	auto& targetDecoded = *decodedPages.find(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE);
 	for (int pass = 0; pass < 4 && (!sourceDecoded.nativeBlocks || !sourceDecoded.nativeBlocks->entry(0)
 		|| !targetDecoded.nativeBlocks || !targetDecoded.nativeBlocks->entry(0)); ++pass) {
-		test::runCpuParity(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 	test::waitForNativeEntry(native.cpu, sourceDecoded, 0);
 	test::waitForNativeEntry(native.cpu, targetDecoded, 0);
-	test::runCpuParity(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 	test::waitForFixtureWorkerRequests(native.cpu);
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -288,7 +288,7 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 		for (auto* machine : {&native, &scalar}) {
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		requireParity(native, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (grant == root->terminal.cycles)
@@ -311,22 +311,22 @@ void crossPageLinksRetireTheirTargetsAndKeepBoundedStack() {
 	for (auto* machine : {&native, &scalar}) {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 	requireParity(native, scalar);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 	for (int pass = 0; pass < 4 && (!targetDecoded.nativeBlocks || !targetDecoded.nativeBlocks->entry(0)); ++pass) {
-		test::runCpuParity(native.cpu, scalar.cpu, 2048);
+		test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 	test::waitForNativeEntry(native.cpu, targetDecoded, 0);
-	test::runCpuParity(native.cpu, scalar.cpu, 2048);
+	test::runFixedOffer(native.cpu, scalar.cpu, 2048);
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	require(root->terminal.link.target == secondPage->nativeBlocks->entry(0).get(), "a rewritten target regenerates and links again");
 	require(secondPage->nativeCode && (*secondPage->nativeCode->cell(0)), "a regenerated target republishes its native dispatch word");
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 600002);
+	test::runFixedOffer(native.cpu, scalar.cpu, 600002);
 	requireParity(native, scalar);
 	native.cpu.reset();
 }
@@ -348,7 +348,7 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 		frame.registers.set(0, valueInteger(0)); frame.registers.set(1, valueInteger(1));
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 4096);
+	test::runFixedOffer(native.cpu, scalar.cpu, 4096);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const auto entry = (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -383,11 +383,11 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 		"the worst prepare reports its raw guest identity rather than source or debugger metadata");
 #endif
 	for (int run = 0; run < 512; ++run) {
-		test::runCpuParity(native.cpu, scalar.cpu, 1);
+		test::runFixedOffer(native.cpu, scalar.cpu, 1);
 		requireParity(native, scalar);
 	}
 	for (int grant = 2; grant <= 31; ++grant) {
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		requireParity(native, scalar);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -401,7 +401,7 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 	for (auto* machine : {&native, &scalar}) {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start + 32 * INSTRUCTION_BYTES);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 128);
+	test::runFixedOffer(native.cpu, scalar.cpu, 128);
 	requireParity(native, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(native.cpu, page, entry + 4);
@@ -436,7 +436,7 @@ void boundedGroupsResumeWithoutRetranslation() {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 			machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 32768);
+	test::runFixedOffer(native.cpu, scalar.cpu, 32768);
 	requireParity(native, scalar);
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, page, 0);
@@ -456,7 +456,7 @@ void boundedGroupsResumeWithoutRetranslation() {
 		machine->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(0));
 	}
 	for (const int completed : {64, 128}) {
-		require(test::runCpuParity(native.cpu, scalar.cpu, 1) == RunResult::Yielded
+		require(test::runFixedOffer(native.cpu, scalar.cpu, 1) == RunResult::Yielded
 			&& native.cpu.readFramePc(0) == DYNAMIC_RAM_BASE + completed * INSTRUCTION_BYTES
 			&& native.cpu.readFrameRegister(0, 0) == valueInteger(completed)
 			&& native.cpu.instructionBudgetRemaining == 1 - 64 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)],
@@ -469,7 +469,7 @@ void boundedGroupsResumeWithoutRetranslation() {
 	for (auto* machine : {&native, &scalar})
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 			machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + 160u * INSTRUCTION_BYTES);
-	test::runCpuParity(native.cpu, scalar.cpu, 4096);
+	test::runFixedOffer(native.cpu, scalar.cpu, 4096);
 	requireParity(native, scalar);
 	test::waitForNativeEntry(native.cpu, page, 64);
 	require(page.nativeBlocks->entry(64)->region == originalRegion,
@@ -484,13 +484,13 @@ void boundedGroupsResumeWithoutRetranslation() {
 			replacement.data(), replacement.size());
 	require(!page.nativeBlocks || !page.nativeBlocks->entry(64),
 		"changing a source group retires every resume entry of its region");
-	test::runCpuParity(native.cpu, scalar.cpu, 32768);
+	test::runFixedOffer(native.cpu, scalar.cpu, 32768);
 	requireParity(native, scalar);
 	// Restore intentionally rebuilds execution-image views and code caches.
 	// The published group frontier must still resume with the same effects.
 	for (auto* machine : {&native, &scalar})
 		machine->cpu.restoreRuntimeState(machine->cpu.captureRuntimeState());
-	test::runCpuParity(native.cpu, scalar.cpu, 32768);
+	test::runFixedOffer(native.cpu, scalar.cpu, 32768);
 	requireParity(native, scalar);
 }
 
@@ -551,7 +551,7 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 		frame.registers.set(0, valueInteger(0)); frame.registers.set(2, valueInteger(0)); frame.registers.set(1, valueInteger(1));
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 1200);
+	test::runFixedOffer(native.cpu, scalar.cpu, 1200);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	auto& decoded = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, decoded, 0);
@@ -559,7 +559,7 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 		for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 			for (auto* machine : {&native, &scalar}) machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 				machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + entry * INSTRUCTION_BYTES);
-			test::runCpuParity(native.cpu, scalar.cpu, 1);
+			test::runFixedOffer(native.cpu, scalar.cpu, 1);
 		}
 		test::waitForNativeEntry(native.cpu, decoded, entry);
 	}
@@ -568,7 +568,7 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 		for (auto* machine : {&native, &scalar}) {
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + 16u * INSTRUCTION_BYTES);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 128);
+		test::runFixedOffer(native.cpu, scalar.cpu, 128);
 		requireParity(native, scalar);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -581,7 +581,7 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 		for (auto* machine : {&native, &scalar}) {
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + offset * INSTRUCTION_BYTES);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		requireParity(native, scalar);
 	}
 	std::array<u8, INSTRUCTION_BYTES> replacement{};
@@ -595,7 +595,7 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 	for (const u32 offset : {0u, 1u, 2u}) for (int grant = 1; grant <= 31; ++grant) {
 		for (auto* machine : {&native, &scalar})
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + offset * INSTRUCTION_BYTES);
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		requireParity(native, scalar);
 	}
 	std::array<u32, 2> observed{};
@@ -610,7 +610,7 @@ void entriesIntoWideBodiesRetainIndependentOwners() {
 	for (const u32 offset : {0u, 1u}) {
 		for (auto* machine : {&native, &scalar})
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + offset * INSTRUCTION_BYTES);
-		test::runCpuParity(native.cpu, scalar.cpu, 1);
+		test::runFixedOffer(native.cpu, scalar.cpu, 1);
 		requireParity(native, scalar);
 	}
 	require(observed[0] == 1 && observed[1] == 1,

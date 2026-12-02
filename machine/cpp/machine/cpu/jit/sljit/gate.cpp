@@ -109,6 +109,8 @@ NativeBlockGate::NativeBlockGate() {
 		SLJIT_MEM1(SLJIT_R1), ValueSpan::sizeOffset());
 	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_MEM1(state),
 		offsetof(NativeBlockRunState, remainingCycles));
+	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_MEM1(state),
+		offsetof(NativeBlockRunState, registerTop));
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_R0, 0);
 	auto* returned = sljit_emit_label(compiler);
 	emitFloatEnvironment(compiler, false);
@@ -165,20 +167,21 @@ NativeBlockGate::NativeBlockGate() {
 	// Ordinary exits carry the exact outstanding charge and top floor in
 	// their descriptor. Linked edges and scalar boundaries already applied them.
 	auto* publish = sljit_emit_label(compiler);
-	NativeBlockAbi::loadState(compiler, state);
 	sljit_emit_op2(compiler, SLJIT_SUB32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
 		SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, cycles));
 	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, registerTop));
 	auto* noTop = sljit_emit_cmp(compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
 	auto* retained = sljit_emit_cmp(compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R1, 0,
-		SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop));
-	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R1, 0);
+		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset);
+	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_R1, 0);
 	auto* leave = sljit_emit_label(compiler);
 	NativeBlockAbi::loadState(compiler, state);
 	sljit_set_label(noTop, leave);
 	sljit_set_label(retained, leave);
 	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state),
 		offsetof(NativeBlockRunState, remainingCycles), SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset);
+	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state),
+		offsetof(NativeBlockRunState, registerTop), SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset);
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_MEM1(state), offsetof(NativeBlockRunState, exitCode));
 	auto* lengthProbe = emitTableLengthProbe(compiler);
 	auto* iteratorScan = emitTableIteratorScan(compiler);

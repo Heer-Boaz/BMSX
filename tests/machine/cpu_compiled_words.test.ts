@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { observeRegisterStores, runCpuParity } from '../helpers/cpu_execution';
+import { observeRegisterStores, runFixedOffer } from '../helpers/cpu_execution';
 import { isDeepStrictEqual } from 'node:util';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CompiledBlockExit, CpuExecutionBackend, compiledBlockSupports } from '../../machine/ts/machine/cpu/compiled_block';
@@ -60,7 +60,7 @@ for (const layout of ['last-word', 'wide-exact-end', 'wide-straddle'] as const) 
 				const frame = cpu.rootThread.frameAtDepth(0);
 				frame.registers.setInteger(0, 38); frame.registers.setInteger(1, 4); frame.registers.setInteger(3, 7);
 			}
-			runCpuParity(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
+			runFixedOffer(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
 			assert.equal(js.cpu.readFrameRegister(0, 3), valueInteger(expected));
 			assert.equal(js.cpu.readFramePc(0), pc + width * INSTRUCTION_BYTES);
 			assert.equal(js.cpu.lastPc, bodyPc);
@@ -81,7 +81,7 @@ for (const layout of ['last-word', 'wide-exact-end', 'wide-straddle'] as const) 
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			}
 			assert.equal(page.compiledBlocks!.entries[index], null, 'installing an observer retires the page-tail body');
-			runCpuParity(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
+			runFixedOffer(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
 			assert.deepEqual(observations, [1, 1]);
 		}
 	}
@@ -100,13 +100,13 @@ for (const wide of [false, true]) test(`a compiled nonterminal at the executable
 	for (const { memory } of [js, ref]) memory.writeBytes(pc, code);
 	for (let visit = 0; visit < 12; ++visit) {
 		for (const { cpu } of [js, ref]) cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		runCpuParity(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
+		runFixedOffer(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
 		assert.equal(js.cpu.readFrameRegister(0, 3), valueInteger(1)); assert.equal(js.cpu.readFramePc(0), end);
 		assert.equal(js.memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_NONE);
 	}
 	const index = (pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	assert.ok(js.cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries[index], 'the last backed instruction is generated');
-	runCpuParity(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
+	runFixedOffer(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
 	assert.equal(js.cpu.readEpcWord(), end);
 	assert.equal(js.memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
 	assert.equal(js.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), end);
@@ -130,7 +130,7 @@ for (const displaced of [false, true]) for (const count of [0, 5, 1025]) test(`g
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 				cpu.rootThread.frameAtDepth(0).registers.set(12, value); cpu.rootThread.frameAtDepth(0).top = 0;
 			}
-			runCpuParity(js.cpu, ref.cpu, grant);
+			runFixedOffer(js.cpu, ref.cpu, grant);
 			assertParity(js.cpu, ref.cpu); assert.deepEqual(js.memory.ramData(), ref.memory.ramData());
 		}
 	}
@@ -154,7 +154,7 @@ test('an invalid word after a valid prefix faults at WIDE, without undoing the p
 			r.set(9, invalid);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		}
-		runCpuParity(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
+		runFixedOffer(js.cpu, ref.cpu, 1); assertParity(js.cpu, ref.cpu);
 		for (const { cpu, memory } of [js, ref]) {
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT); assert.equal(cpu.readEpcWord(), pc);
 			assert.equal(cpu.instructionBudgetRemaining, 1 - 3 - 3);
@@ -192,7 +192,7 @@ for (const unaligned of [false, true]) test(`a zero-count store checks only alig
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			cpu.rootThread.frameAtDepth(0).registers.setInteger(0, address);
 		}
-		runCpuParity(js.cpu, ref.cpu, 20);
+		runFixedOffer(js.cpu, ref.cpu, 20);
 		assertParity(js.cpu, ref.cpu); assert.equal(probes.length, 0); assert.equal(js.memory.readBusFaultSequence(), 0);
 		assert.equal(js.cpu.captureRuntimeState().memoryWriteBlocked, false);
 		if (unaligned) { assert.equal(js.cpu.readCauseWord(), CPU_CAUSE_CODE_ADDRESS_ERROR_STORE); assert.equal(js.cpu.readBadAddressWord(), address); assert.equal(js.cpu.readEpcWord(), pc + 3 * INSTRUCTION_BYTES); }

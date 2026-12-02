@@ -110,8 +110,9 @@ sound. A violation must be corrected at its owner before integration.
 - JIT native helpers and caches are implementation choices, not new semantics.
   They preserve guest work tariffs, memory effects, faults, interrupts and
   continuations. A positive grant may admit a statically bounded execution
-  group of at most 64 source instructions; its complete charge may overdraw
-  the offer. Publish and yield before starting another group without credit.
+  group; its complete charge may overdraw the offer. The compiler's current
+  source bound is an implementation limit, not a guest-visible stop promise.
+  Publish and yield before starting another group without credit.
   Identical progress after each tiny grant is not a backend parity contract.
   Preserve the existing semantic checkpoints and variable-work charges.
   Host throughput or wall-clock measurements must not change guest tariffs or
@@ -172,6 +173,10 @@ sound. A violation must be corrected at its owner before integration.
   integration validation. Say which tests ran.
 - Tests verify observable behavior, not labels, wording or pixel positions. Do
   not add production state or APIs only for tests.
+- Differential tests choose their work and funding before execution, and compare
+  explicit completion, fault or effect observations. Do not advance one backend
+  to the other's reported debit/PC or rewrite processor budgets to manufacture
+  parity. Test grant granularity and own snapshot/replay independently.
 
 ## Architecture gates
 

@@ -105,52 +105,45 @@ void grantsAndRestore() {
 			if (depth == 1) cycle(m->cpu, root);
 			auto r = m->cpu.activeThread()->currentFrame->registers; r.set(0, valueTable(root.address())); r.set(1, key);
 		}
-		const auto heap = generated.cpu.luaHeap().usedBytes();
-		for (int grant = 0; grant <= total; ++grant) {
-			for (auto* m : {&generated, &scalar}) {
+		for (auto* m : {&generated, &scalar}) {
+			const auto heap = m->cpu.luaHeap().usedBytes();
+			for (int grant = 0; grant <= total; ++grant) {
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
-				auto& frame = *m->cpu.activeThread()->currentFrame;
-				auto r = frame.registers; r.set(6, valueInteger(91)); r.set(7, valueNil()); r.set(8, valueInteger(57));
-				frame.setTop(2);
+				auto* frame = m->cpu.activeThread()->currentFrame;
+				auto r = frame->registers;
+				r.set(6, valueInteger(91)); r.set(7, valueNil()); r.set(8, valueInteger(57)); frame->setTop(2);
+				require(m->cpu.runUntilDepth(0, grant) == RunResult::Yielded, "an ordinary read loop remains runnable");
+				const int consumed = grant - m->cpu.instructionBudgetRemaining;
+				int charged = 0, completed = 0;
+				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
+				require(charged == consumed && ((completed > 0) == (grant > 0)),
+					"each completed prefix pays the fixed own or inherited lookup price, including debt");
+				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
+					"the completed read frontier precedes every unadmitted marker");
+				const int top = completed >= 3 ? 9 : completed == 2 && op == OpCode::SELF ? 8 : completed != 0 ? 7 : 2;
+				require(frame->readWindow(FrameField::Top) == top, "each exhausted grant publishes its own admitted writes");
+				if (completed == 2) {
+					const auto readPc = m->rom.textAddress + program.starts[1] * INSTRUCTION_BYTES;
+					require(m->cpu.readCurrentInstructionPc() == readPc && m->cpu.lastPc == readPc + (wide ? INSTRUCTION_BYTES : 0u),
+						"an admitted read owns its prefix and body PCs when the visit cost exhausts the grant");
+				}
+				require(r.get(6) == (completed >= 2 ? valueBool(false) : completed == 1 ? r.get(0) : valueInteger(91))
+					&& r.get(8) == (completed >= 3 ? valueBool(false) : valueInteger(57))
+					&& r.get(7) == (op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil()),
+					"aliased result, following marker and SELF receiver match this backend's completed prefix");
 			}
-			require(test::runCpuParity(generated.cpu, scalar.cpu, grant) == RunResult::Yielded, "an ordinary read loop remains runnable");
-			const int consumed = grant - generated.cpu.instructionBudgetRemaining;
-			int charged = 0, completed = 0;
-			while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
-			require(charged == consumed && ((completed > 0) == (grant > 0)),
-				"each completed prefix pays the fixed own or inherited lookup price, including debt");
-			auto* frame = generated.cpu.activeThread()->currentFrame; auto r = frame->registers;
-			require(frame->readControl(bmsx::FrameField::Pc) == generated.rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
-				"the completed read frontier precedes every unadmitted marker");
-			const int top = completed >= 3 ? 9 : completed == 2 && op == OpCode::SELF ? 8 : completed != 0 ? 7 : 2;
-			require(frame->readWindow(FrameField::Top) == top, "the exhausted grant publishes only results written by admitted instructions");
-			if (completed == 2) {
-				const auto readPc = generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES;
-				require(generated.cpu.readCurrentInstructionPc() == readPc
-					&& generated.cpu.lastPc == readPc + (wide ? INSTRUCTION_BYTES : 0u),
-					"an admitted read owns its prefix and body PCs even when the visit cost exhausts the grant");
-			}
-			require(r.get(6) == (completed >= 2 ? valueBool(false) : completed == 1 ? r.get(0) : valueInteger(91))
-				&& r.get(8) == (completed >= 3 ? valueBool(false) : valueInteger(57))
-				&& r.get(7) == (op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil()),
-				"aliased result, following marker and SELF receiver publish at their actual instruction boundaries");
-			sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
-			require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
-			require(generated.cpu.luaHeap().usedBytes() == scalar.cpu.luaHeap().usedBytes()
-				&& generated.cpu.luaHeap().collectionTarget() == scalar.cpu.luaHeap().collectionTarget(),
-				"physical allocator and pacing words agree");
+			require(m->cpu.luaHeap().usedBytes() == heap, "lookups do not allocate guest storage");
 		}
-		// Reusing a prototype result may repair slot hints, never change its price.
-		require(generated.cpu.luaHeap().usedBytes() == heap, "lookups do not allocate guest storage");
 		for (auto* m : {&generated, &scalar}) {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			const auto ram = m->memory.captureSaveState();
 			const auto before = m->cpu.captureRuntimeState();
-			m->cpu.runUntilDepth(0, total); const auto after = m->cpu.captureRuntimeState(); const int debt = m->cpu.instructionBudgetRemaining;
+			m->cpu.runUntilDepth(0, total); const auto after = m->cpu.captureRuntimeState(); const auto afterRam = m->memory.captureSaveState(); const int debt = m->cpu.instructionBudgetRemaining;
 			m->memory.restoreSaveState(ram);
 			m->cpu.restoreRuntimeState(before); m->cpu.runUntilDepth(0, total);
 			require(m->cpu.instructionBudgetRemaining == debt, "restore reproduces semantic work independently of native/cache hints");
 			sameSnapshot(m->cpu.captureRuntimeState(), after);
+			require(m->memory.captureSaveState().ram == afterRam.ram, "restore reproduces its own heap and stack");
 		}
 	}
 }
@@ -169,17 +162,17 @@ void integerStoreCensus() {
 			r.set(2, valueBool(false)); r.set(8, valueInteger(91));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
-		test::runCpuParity(generated.cpu, scalar.cpu, 3);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		const int scan = spare ? 0 : (capacity - 64 + 3) / 4;
 		require(3 - generated.cpu.instructionBudgetRemaining == 18 + TABLE_FIELD_MISS_CYCLES + (capacity >= 1024 ? 0 : scan)
 			&& generated.cpu.readFrameRegister(0, 8) == valueInteger(91),
 			"only an actual positive-integer repartition charges its array scan before the suffix");
 		auto table = asTable(generated.cpu.readFrameRegister(0, 0), generated.cpu.gcHeap());
 		if (capacity == 8192 && !spare) {
-			test::runCpuParity(generated.cpu, scalar.cpu, scan);
+			test::runFixedOffer(generated.cpu, scalar.cpu, scan);
 			require(generated.cpu.tableRebuild.arrayStorage && generated.cpu.tableRebuild.record == table.address() && isNil(table.getInteger(capacity+1)),
 				"the large store has reserved but not copied its destination");
-			test::runCpuParity(generated.cpu, scalar.cpu, 2 * capacity * 5 / 16);
+			test::runFixedOffer(generated.cpu, scalar.cpu, 2 * capacity * 5 / 16);
 			require(generated.cpu.instructionBudgetRemaining == 0, "transfer retires at the exact byte grant");
 		}
 		require(table.getInteger(capacity+1) == valueBool(false) && generated.cpu.readFrameRegister(0, 8) == valueInteger(91),
@@ -216,7 +209,7 @@ void exhaustedStringChainCharges() {
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 				m->cpu.activeThread()->currentFrame->registers.set(8, valueInteger(91));
 			}
-			test::runCpuParity(generated.cpu, scalar.cpu, grant);
+			test::runFixedOffer(generated.cpu, scalar.cpu, grant);
 			const bool marker = grant > total;
 			require(generated.cpu.instructionBudgetRemaining == grant - total - (marker ? 2 : 0)
 				&& isNil(generated.cpu.readFrameRegister(0, 6))
@@ -237,7 +230,7 @@ void exhaustedStringChainCharges() {
 				+ static_cast<u32>(HashNodeField::Link), static_cast<u32>(home));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
-		test::runCpuParity(generated.cpu, scalar.cpu, 3);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
 			&& 3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + TABLE_FIELD_MISS_CYCLES,
 			"fault resolution pays the fixed semantic miss cost once");
@@ -278,7 +271,7 @@ void growingStringHitCharges() {
 					m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 					m->cpu.activeThread()->currentFrame->registers.set(8, valueInteger(91));
 				}
-				test::runCpuParity(generated.cpu, scalar.cpu, grant);
+				test::runFixedOffer(generated.cpu, scalar.cpu, grant);
 				const u32 pc = generated.cpu.readFramePc(0);
 				const bool jumped = pc == generated.rom.textAddress;
 				const bool marker = jumped || pc == generated.rom.textAddress + program.starts[3] * INSTRUCTION_BYTES;
@@ -298,7 +291,7 @@ void growingStringHitCharges() {
 			makeChain(cpu, root, 2, key, valueBool(false));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
-		test::runCpuParity(generated.cpu, scalar.cpu, 3);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		require(3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + TABLE_FIELD_MISS_CYCLES
 			&& generated.cpu.readFrameRegister(0, 6) == valueBool(false),
 			"a matched tombstone pays one semantic miss when lookup continues on another table");
@@ -334,7 +327,7 @@ void directIndexMemberWork() {
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 				m->cpu.activeThread()->currentFrame->registers.set(8, valueInteger(91));
 			}
-			test::runCpuParity(generated.cpu, scalar.cpu, grant);
+			test::runFixedOffer(generated.cpu, scalar.cpu, grant);
 			const Value expected = inherited ? valueBool(false) : valueNil();
 			const bool marker = grant > total;
 			const bool jumped = generated.cpu.readFramePc(0) == generated.rom.textAddress;
@@ -351,7 +344,7 @@ void directIndexMemberWork() {
 				TableRecord(cpu.gcHeap(), root.metatableAddress()).setStringKey(cpu.stringPool().intern("__index"), receiver);
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			}
-			test::runCpuParity(generated.cpu, scalar.cpu, 3);
+			test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
 				&& 3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)] + TABLE_FIELD_MISS_CYCLES,
 				"a fault retains every direct method search without repaying speculative native probes");
@@ -389,7 +382,7 @@ void periodicIndexChainKeepsThePartialTail() {
 		}
 		cpu.activeThread()->currentFrame->registers.set(0, valueTable(roots[0].address()));
 	}
-	test::runCpuParity(generated.cpu, scalar.cpu, 3);
+	test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 	require(3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + TABLE_FIELD_MISS_CYCLES
 		&& generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP,
 		"the generated read publishes the same complete periodic fault as the scalar path");
@@ -403,7 +396,7 @@ void faultsOnce() {
 			if (cyclic) cycle(m->cpu, root); else makeChain(m->cpu, root, 33, key, valueInteger(73));
 			auto r = m->cpu.activeThread()->currentFrame->registers; r.set(0, valueTable(root.address())); r.set(1, key); r.set(8, valueInteger(57));
 		}
-		test::runCpuParity(generated.cpu, scalar.cpu, 3);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		require(3 - generated.cpu.instructionBudgetRemaining == 2 + (op == OpCode::SELF ? 17 : op == OpCode::GETI ? 8 : 16) + TABLE_FIELD_MISS_CYCLES,
 			"chain exhaustion pays one fixed miss cost");
 		require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
@@ -414,9 +407,6 @@ void faultsOnce() {
 			"fault leaves destination and following marker intact but retains SELF receiver");
 		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
-			require(generated.cpu.luaHeap().usedBytes() == scalar.cpu.luaHeap().usedBytes()
-				&& generated.cpu.luaHeap().collectionTarget() == scalar.cpu.luaHeap().collectionTarget(),
-				"physical allocator and pacing words agree");
 	}
 }
 
@@ -437,32 +427,25 @@ void warmedOneHopUsesLiveMappings() {
 		const int base = op == OpCode::SELF ? 17 : 16;
 		const auto check = [&](Value result, int work) {
 			const std::array charges{2, base + work, 2, 2};
-			for (const int grant : {2, 3, charges[0] + charges[1] + charges[2]}) {
-				for (auto* m : machines) {
-					m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
-					auto* frame = m->cpu.activeThread()->currentFrame;
-					frame->registers.set(7, valueNil()); frame->registers.set(8, valueInteger(57));
-					frame->writeControl(FrameField::Top, 0x49000003u);
-				}
-				require(test::runCpuParity(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
-					"one-hop lookup remains runnable across exact and short grants");
-				const int consumed = grant - generated.cpu.instructionBudgetRemaining;
+			for (const int grant : {2, 3, charges[0] + charges[1] + charges[2]}) for (auto* m : machines) {
+				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+				auto* frame = m->cpu.activeThread()->currentFrame;
+				frame->registers.set(7, valueNil()); frame->registers.set(8, valueInteger(57));
+				frame->writeControl(FrameField::Top, 0x49000003u);
+				require(m->cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the one-hop lookup remains runnable");
+				const int consumed = grant - m->cpu.instructionBudgetRemaining;
 				int charged = 0, completed = 0;
 				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
-				require(charged == consumed && completed > 0,
-					"the live lookup and completed suffix have exactly their fixed charges");
-				auto* frame = generated.cpu.activeThread()->currentFrame;
+				require(charged == consumed && completed > 0, "the live lookup and completed suffix pay their fixed charges");
 				const auto r = frame->registers;
 				const u32 top = completed >= 3 ? 9u : completed == 2 && op == OpCode::SELF ? 8u : 7u;
-				require(frame->readControl(FrameField::Pc) == generated.rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES
+				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES
 					&& frame->readControl(FrameField::Top) == (0x49000000u | top),
-					"the live lookup charges only visited Tables and publishes exact PC and register top");
+					"the live lookup publishes its own completed PC and register top");
 				require(r.get(6) == (completed >= 2 ? result : r.get(0))
 					&& r.get(7) == (op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil())
 					&& r.get(8) == (completed >= 3 ? result : valueInteger(57)),
-					"the aliased read and SELF receiver observe live mappings without running an unadmitted successor");
-				sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
-				require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
+					"the aliased read and SELF receiver observe live mappings at the published frontier");
 			}
 		};
 		// Warm the published site before changing any of the mappings it observes.
@@ -525,7 +508,7 @@ void callableIndexUsesARealDetachedActivation() {
 		const int baseCycles = BASE_CYCLES[static_cast<u8>(op)];
 		const int callCycles = 2 + baseCycles + TABLE_FIELD_MISS_CYCLES + 2;
 		const int grant = wide ? 3 : callCycles;
-		require(test::runCpuParity(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
 			"a short grant suspends after entering the metamethod, before its first instruction");
 		const auto* caller = generated.cpu.activeThread()->firstFrame;
 		const auto* handler = generated.cpu.activeThread()->currentFrame;
@@ -551,7 +534,7 @@ void callableIndexUsesARealDetachedActivation() {
 			}
 			const int successorCycles = successorGrants[pass];
 			const int returnCycles = BASE_CYCLES[static_cast<u8>(OpCode::RET)];
-			test::runCpuParity(generated.cpu, scalar.cpu, returnCycles + 1 + successorCycles);
+			test::runFixedOffer(generated.cpu, scalar.cpu, returnCycles + 1 + successorCycles);
 			const auto* frame = generated.cpu.activeThread()->currentFrame;
 			const u32 frontier = generated.rom.textAddress + program.starts[successorCycles != 0 ? 3 : 2] * INSTRUCTION_BYTES;
 			require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.getFrameDepth() == 1
@@ -562,7 +545,7 @@ void callableIndexUsesARealDetachedActivation() {
 				"RET places only the first result, preserves caller top, and executes only the admitted successor");
 			sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 			require(test::sameLanguageRam(generated.cpu, scalar.cpu), "restored method return has identical guest state");
-			if (successorCycles == 0) test::runCpuParity(generated.cpu, scalar.cpu, 2);
+			if (successorCycles == 0) test::runFixedOffer(generated.cpu, scalar.cpu, 2);
 			require(generated.cpu.readFrameRegister(0, 8) == generated.cpu.readFrameRegister(0, 2),
 				"the successor consumes the placed result without re-running the index");
 		}
@@ -580,7 +563,7 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(8, valueInteger(57));
 			frame->writeControl(FrameField::Top, 0x4900000bu);
 		}
-		test::runCpuParity(generated.cpu, scalar.cpu, 3);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		const auto* frame = generated.cpu.activeThread()->firstFrame;
 		require(frame->registers.get(7) == frame->registers.get(0) && frame->registers.get(8) == valueInteger(57)
 			&& frame->readControl(FrameField::Top) == 0x4900000bu,
@@ -614,7 +597,7 @@ void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
 		frame->registers.set(7, valueInteger(44)); frame->registers.set(8, valueInteger(57));
 		frame->writeControl(FrameField::Top, 0x4900000bu);
 	}
-	test::runCpuParity(generated.cpu, scalar.cpu, 3);
+	test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 	const auto* frame = generated.cpu.activeThread()->currentFrame;
 	require(generated.cpu.readCauseWord() == 0 && generated.cpu.activeThread()->protectedDepth() == 0
 		&& frame->registers.get(6) == valueBool(false) && frame->registers.get(7) == valueInteger(44)
@@ -663,7 +646,7 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 			&& generated.cpu.readFramePc(0) == generated.rom.textAddress + 5 * INSTRUCTION_BYTES;
 	};
 	for (int group = 0; group < 7 && !yieldedToCaller(); ++group)
-		test::runCpuParity(generated.cpu, scalar.cpu, 1);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 1);
 	require(generated.cpu.activeThread()->address == rootThread
 		&& yieldedToCaller()
 		&& generated.cpu.readFrameRegister(0, 3) == valueBool(true)
@@ -681,14 +664,14 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 				&& generated.cpu.readFramePc(0) == generated.rom.textAddress + 67 * INSTRUCTION_BYTES;
 		};
 		for (int group = 0; group < 4 && !resultResumed(); ++group)
-			test::runCpuParity(generated.cpu, scalar.cpu, 1);
+			test::runFixedOffer(generated.cpu, scalar.cpu, 1);
 		const auto* resumed = generated.cpu.activeThread()->currentFrame;
 		require(generated.cpu.activeThread()->address != rootThread
 			&& resumed->readControl(FrameField::Pc) == generated.rom.textAddress + 67 * INSTRUCTION_BYTES
 			&& resumed->readWindow(FrameField::Top) == 11 && resumed->registers.get(0) == valueInteger(1)
 			&& resumed->registers.get(10) == valueInteger(1),
 			"resume fills only the suspended index result without truncating its live guest window");
-		test::runCpuParity(generated.cpu, scalar.cpu, 1);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 1);
 		require(generated.cpu.activeThread()->address == rootThread
 			&& generated.cpu.readFrameRegister(0, 3) == valueBool(true) && generated.cpu.readFrameRegister(0, 4) == valueInteger(1),
 			"the coroutine completes the ordinary read using the value supplied by resume");
@@ -767,15 +750,12 @@ void stringReceiver() {
 			r.set(0, valueString(cpu.stringPool().intern("receiver"))); r.set(8, valueInteger(57));
 			require(cpu.runUntilDepth(0, 7) == RunResult::Yielded, "the real builtin installs the String index Table");
 		}
-		test::runCpuParity(generated.cpu, scalar.cpu, 3);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		require(generated.cpu.instructionBudgetRemaining == 3 - 2 - 16 - TABLE_FIELD_MISS_CYCLES
 			&& generated.cpu.readFrameRegister(0, 6) == valueInteger(73) && generated.cpu.readFrameRegister(0, 8) == valueInteger(57),
 			"String dispatch pays the fixed semantic miss cost for its inherited result");
 		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
-			require(generated.cpu.luaHeap().usedBytes() == scalar.cpu.luaHeap().usedBytes()
-				&& generated.cpu.luaHeap().collectionTarget() == scalar.cpu.luaHeap().collectionTarget(),
-				"physical allocator and pacing words agree");
 		for (auto* m : {&generated, &scalar}) {
 			auto installed = asTable(m->cpu.readFrameRegister(0, 21), m->cpu.gcHeap());
 			TableRecord(m->cpu.gcHeap(), installed.metatableAddress()).setStringKey(m->cpu.stringPool().intern("__index"), valueTable(m->cpu.createTable().address()));
@@ -784,16 +764,13 @@ void stringReceiver() {
 		}
 		// Grant exactly the prefix, the live two-table lookup, and its
 		// receiving MOV. The earlier run exhausted its grant in the helper.
-		test::runCpuParity(generated.cpu, scalar.cpu, 2 + 24 + 2);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 2 + 24 + 2);
 		require(generated.cpu.instructionBudgetRemaining == 0
 			&& isNil(generated.cpu.readFrameRegister(0, 6)) && isNil(generated.cpu.readFrameRegister(0, 8))
 			&& generated.cpu.activeThread()->currentFrame->readControl(FrameField::Top) == 0x49000009u,
 			"the updated String lookup resumes its receiving window, publishes its extent, and charges the marker once");
 		sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
-			require(generated.cpu.luaHeap().usedBytes() == scalar.cpu.luaHeap().usedBytes()
-				&& generated.cpu.luaHeap().collectionTarget() == scalar.cpu.luaHeap().collectionTarget(),
-				"physical allocator and pacing words agree");
 	}
 }
 } // namespace

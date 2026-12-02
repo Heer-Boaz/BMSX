@@ -577,19 +577,24 @@ void loadAlignmentFollowsTheAddressValue() {
 		load.width = 1;
 		rows[i] = {&load, 0x5400u + i * INSTRUCTION_BYTES};
 	}
-	const std::array runs{NativeBlockSource{std::span(rows).first(5)}, NativeBlockSource{std::span(rows).last(1)}};
+	const std::array linear{NativeBlockSource{std::span(rows).first(5)}, NativeBlockSource{std::span(rows).last(1)}};
 	NativeRegisterUses uses;
 	NativeIrRegion region;
+	region.build(linear, uses);
+	require(region.blocks().size() == 2 && region.blocks().front().instructions.size() == 5,
+		"direct memory accesses remain in their source group with precise checked exits");
+	std::array<NativeBlockSource, 6> runs;
+	for (size_t i = 0; i < runs.size(); ++i) runs[i] = {std::span(rows).subspan(i, 1)};
 	region.build(runs, uses);
 	const std::array expected{0, 0, 3, 3, 0, 3};
-	require(region.blocks().size() == expected.size(), "each memory continuation has a public entry");
+	require(region.blocks().size() == expected.size(), "explicit source entries retain independent memory admission");
 	for (unsigned i = 0; i < expected.size(); ++i)
 		require(region.blocks()[i].entryAlignment == expected[i],
 			"only a successful load from the unchanged base moves alignment to public admission");
 	DecodedInstruction alternate{.op = static_cast<u8>(OpCode::JMP), .width = 1};
 	alternate.setBx(rows[2].pc);
 	const std::array edge{NativeBlockInstruction{&alternate, 0x5600u}};
-	const std::array joined{runs[0], runs[1], NativeBlockSource{edge}};
+	const std::array joined{runs[0], runs[1], runs[2], runs[3], runs[4], runs[5], NativeBlockSource{edge}};
 	region.build(joined, uses);
 	require(region.blocks()[2].entryAlignment == 0,
 		"an alternative predecessor cannot borrow the adjacent load's address proof");
@@ -1197,6 +1202,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 	last.width = 2;
 	for (auto* instruction : {&allocation, &first, &last}) instruction->baseCycles = BASE_CYCLES[instruction->op];
 	constexpr u32 page = 0x1000;
+	const std::array constants{NativeImageConstant{0, valueString(0x1000)}, NativeImageConstant{1, valueString(0x1010)}};
 	for (const u32 start : {page, page + MAPPED_PAGE_BYTE_SIZE - 3 * INSTRUCTION_BYTES}) {
 		const std::array head{NativeBlockInstruction{&allocation, start}};
 		const std::array fields{NativeBlockInstruction{&first, start + INSTRUCTION_BYTES},
@@ -1208,7 +1214,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 		writable.build(sources, uses, true);
 		require(writable.recordPlans().empty(), "writable code never owns a record recipe");
 		NativeIrRegion readonly;
-		readonly.build(sources, uses, true, {.immutableSource = true});
+		readonly.build(sources, uses, true, {.immutableSource = true}, {.imageConstants = constants});
 		const auto& entry = readonly.blocks().back();
 		const auto& allocation = std::get<NativeTableAllocation>(entry.instructions.back().operation);
 		const auto* recipe = allocation.record ? &readonly.recordPlans()[*allocation.record] : nullptr;
@@ -1217,7 +1223,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 			continue;
 		}
 		require(recipe && recipe->count == 2 && recipe->requiredSlots == 71
-			&& recipe->keySelectors[0] == 0 && recipe->keySelectors[1] == 1 && recipe->operands[0] == -1 && recipe->operands[1] == 70
+			&& recipe->keys[0] == 0x1000 && recipe->keys[1] == 0x1010 && recipe->operands[0] == -1 && recipe->operands[1] == 70
 			&& recipe->lastInstructionPc == start + 2 * INSTRUCTION_BYTES && recipe->lastWordPc == start + 3 * INSTRUCTION_BYTES
 			&& recipe->nextPc == start + 4 * INSTRUCTION_BYTES && entry.sourceWords == 4,
 			"the typed plan preserves operands, guest positions and complete source coverage");
@@ -1225,7 +1231,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 			"the ordinary field sequence retains each semantic instruction and its precise exit");
 		std::ostringstream report;
 		dumpNativeIr(report, readonly);
-		require(report.str().find("allocate-record {K0=K0, K1=R70}") != std::string::npos,
+		require(report.str().find("allocate-record {S4096=K0, S4112=R70}") != std::string::npos,
 			"the fused constructor recipe is visible in the IR beside ordinary field entries");
 	}
 }

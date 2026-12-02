@@ -24,7 +24,9 @@ struct OperationFlow {
 	Flow operator()(const NativeTableAccess&) const { return Flow::Linear; }
 	Flow operator()(const NativeVararg& op) const { return op.requested == 0 ? Flow::Linear : Flow::Checkpoint; }
 	Flow operator()(const NativeLength&) const { return Flow::Checkpoint; }
-	Flow operator()(const NativeMemoryAccess&) const { return Flow::Checkpoint; }
+	// Direct backing access stays in the source group. Its existing guards
+	// send MMIO, faults and watched code writes to an exact semantic exit.
+	Flow operator()(const NativeMemoryAccess&) const { return Flow::Linear; }
 	Flow operator()(const NativeUpvalueAccess& op) const {
 		return op.access == NativeAccess::Write ? Flow::Checkpoint : Flow::Linear;
 	}
@@ -219,7 +221,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		return slots != block.requiredSlots || captures != block.requiredCaptures;
 	});
 	planAdmissionReplays();
-	if (options.immutableSource) planRecordConstructors(directory);
+	if (options.immutableSource) planRecordConstructors(directory, specializations.imageConstants);
 }
 
 } // namespace bmsx

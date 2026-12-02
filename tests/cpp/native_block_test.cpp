@@ -342,7 +342,7 @@ void entryAdmitsOnlyReachableSlots() {
 		&& wideState.registerTop == 16, "the independently published entry retains its own larger window");
 }
 
-void helperContinuationsReloadTheCurrentRegisterMap() {
+void independentMemoryEntriesReloadTheCurrentRegisterMap() {
 	std::array<DecodedInstruction, 6> decoded{};
 	std::array<NativeBlockInstruction, 6> source{};
 	const std::array ops{OpCode::K1, OpCode::LOAD_MEM, OpCode::MOV, OpCode::STORE_MEM, OpCode::MOV, OpCode::JMP};
@@ -357,17 +357,18 @@ void helperContinuationsReloadTheCurrentRegisterMap() {
 	decoded[4].a = 5; decoded[4].b = 0;
 	decoded[5].setBx(0x1800u);
 	const std::span instructions(source);
-	const std::array plans{NativeBlockSource{instructions}};
+	const std::array plans{NativeBlockSource{instructions.first(2)},
+		NativeBlockSource{instructions.subspan(2, 2)}, NativeBlockSource{instructions.last(2)}};
 	constexpr u32 target = DYNAMIC_RAM_BASE + 0x84000u;
 	const Value payload = valueInteger(0x13574201);
 	std::weak_ptr<NativeCodeRegion> region;
 	{
 		auto blocks = NativeCompiler{}.compile(plans, NativeCodeBindings(memory, cpu.stringPool()));
 		region = blocks[0]->region;
-		require(blocks[0]->region == blocks[1]->region && blocks[1]->region == blocks[2]->region,
-			"helper continuations are entries of one executable allocation");
-		require(blocks[0]->sourceWords == 6 && blocks[1]->sourceWords == 4 && blocks[2]->sourceWords == 2,
-			"positive budget admits each continuation's bounded linear suffix");
+		require(blocks.size() == 3 && blocks[0]->region == blocks[1]->region && blocks[1]->region == blocks[2]->region,
+			"explicit incoming roots share one executable allocation");
+		require(blocks[0]->sourceWords == 2 && blocks[1]->sourceWords == 2 && blocks[2]->sourceWords == 2,
+			"source dependencies belong to each independently entered span");
 		for (const Value incoming : {valueInteger(16777217), valueInteger(-1), valueInteger(INT32_MIN)})
 		for (int iteration = 0; iteration < 32; ++iteration) for (size_t entry = 0; entry < blocks.size(); ++entry) {
 			ValueSlots registers(9);
@@ -382,7 +383,7 @@ void helperContinuationsReloadTheCurrentRegisterMap() {
 			if (entry == 0) require(registers.get(0) == valueInteger(17) && registers.get(4) == valueInteger(1)
 				&& registers.get(5) == valueInteger(17) && registers.get(8) == valueInteger(1)
 				&& memory.readMappedWord(target) == 1u && state.registerTop == 9,
-				"fast helper fallthrough preserves dirty live native registers");
+				"direct memory fallthrough preserves dirty live native registers");
 			else require(registers.get(0) == payload && registers.get(5) == payload && registers.get(8) == incoming
 				&& registers.get(4) == (entry == 1 ? incoming : valueNil())
 				&& memory.readMappedWord(target) == (entry == 1 ? valuePayload(incoming) : 17u) && state.registerTop == 6,
@@ -418,7 +419,7 @@ void helperContinuationsReloadTheCurrentRegisterMap() {
 						&& state.registerTop == 9 && registers.get(5) == (entry == 0 ? valueInteger(17) : payload)
 						&& registers.get(8) == (entry == 0 ? valueInteger(1) : incoming)
 						&& memory.readMappedWord(target) == (entry == 0 ? 1u : entry == 1 ? valuePayload(incoming) : 17u),
-						"patched edges enter inherited helper continuations with current values and the target's payload map");
+						"patched edges enter current values through the target's payload map");
 				}
 			}
 		}
@@ -1711,7 +1712,7 @@ int main() {
 		independentEntriesBindTheirOwnValueBanks();
 		standaloneIteratorAdmitsItsFullWindow();
 		entryAdmitsOnlyReachableSlots();
-		helperContinuationsReloadTheCurrentRegisterMap();
+		independentMemoryEntriesReloadTheCurrentRegisterMap();
 		residentValuesCrossInternalComparisonBranches();
 		segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions();
 		admissionReplayPublishesOnlyThePaidPrefix();

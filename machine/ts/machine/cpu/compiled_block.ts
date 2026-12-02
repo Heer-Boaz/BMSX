@@ -170,7 +170,7 @@ export function compiledBlockSupports(op: number, a: number, c: number): boolean
 const blockBoundaryOps = new Uint8Array(256);
 for (const op of [OpCode.JMP, OpCode.JMPIF, OpCode.JMPIFNOT, OpCode.HALT,
 	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.CLOSURE, OpCode.CONCAT, OpCode.CONCATN,
-	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D, OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE, OpCode.ITERN]) {
+	OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE, OpCode.ITERN]) {
 	blockBoundaryOps[op] = 1;
 }
 
@@ -180,8 +180,9 @@ export function compiledBlockEndsBlock(op: number, field: number): boolean {
 }
 
 const continuationOps = new Uint8Array(256);
-for (const op of [OpCode.SETUP, OpCode.VARARG, OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D,
-	OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D, OpCode.NEWT, OpCode.CONCAT, OpCode.CONCATN,
+// Inline RAM/ROM access continues in the current group. Its existing aperture,
+// alignment and write-watch guards publish through the bus exit when needed.
+for (const op of [OpCode.SETUP, OpCode.VARARG, OpCode.NEWT, OpCode.CONCAT, OpCode.CONCATN,
 	OpCode.CLOSURE, OpCode.CALL]) continuationOps[op] = 1;
 
 /** Returning semantic operations have a statically known continuation PC. */

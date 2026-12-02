@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runCpuParity } from '../helpers/cpu_execution';
+import { runFixedOffer } from '../helpers/cpu_execution';
 import { isDeepStrictEqual } from 'node:util';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueInteger, valueFloat } from '../../machine/ts/machine/cpu/value';
@@ -79,7 +79,7 @@ test('compiled CP0 writes convert words without changing their sources or ignore
 			const frame = cpu.rootThread.frameAtDepth(0);
 			frame.registers.set(0, source); frame.pc = image.image.functions[0].codeAddress;
 		}
-		runCpuParity(js, ref, BASE_CYCLES[OpCode.ADD] + 2 * BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.MFC0] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
+		runFixedOffer(js, ref, BASE_CYCLES[OpCode.ADD] + 2 * BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.MFC0] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
 		assertParity(js, ref);
 		assert.equal(js.readEpcWord(), word); assert.equal(js.readCauseWord(), 0);
 		assert.equal(js.readFrameRegister(0, 0), source);
@@ -149,7 +149,7 @@ for (const op of [OpCode.MFC0, OpCode.MTC0] as const) for (const wide of [false,
 			cpu.setGlobalByKey(cpu.stringPool.find('returnStatus')!, valueInteger(0xa5a5a508));
 		}
 		const original = registers.get(12);
-		runCpuParity(js, ref, 900);
+		runFixedOffer(js, ref, 900);
 		assertParity(js, ref);
 		assert.equal(js.readCauseWord(), CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
@@ -232,7 +232,7 @@ test('compiled NMI return samples active EPC then restores retained words withou
 			assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		}
 		assertParity(js, ref);
-		runCpuParity(js, ref, 1);
+		runFixedOffer(js, ref, 1);
 		assertParity(js, ref);
 	}
 	let generated = false;

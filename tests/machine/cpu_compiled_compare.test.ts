@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { observeRegisterStores, runCpuParity } from '../helpers/cpu_execution';
+import { observeRegisterStores, runFixedOffer } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import type { Blua32ExecutionImage } from '../../machine/ts/machine/cpu/execution_image';
@@ -45,7 +45,7 @@ for (const op of [OpCode.EQ, OpCode.LT, OpCode.LE]) for (const expected of [fals
 		const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 		const inputs = machines.map(({ cpu }) => values(cpu));
 		const entry = image.image.functions[0].codeAddress;
-		runCpuParity(machines[0].cpu, machines[1].cpu, 800);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, 800);
 		const frame = machines[0].cpu.rootThread.frameAtDepth(0), page = frame.decodedPage!;
 		const block = page.compiledBlocks!.entries[(entry & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2]!;
 		assert.equal(block.sourceWords, 4, 'the fixed skip retains its fetched successor as a source dependency');
@@ -91,7 +91,7 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 				cpu.rootThread.frameAtDepth(0).registers.setInteger(0, left);
 				cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 1);
 			}
-			runCpuParity(js, ref, 256);
+			runFixedOffer(js, ref, 256);
 		}
 		const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!;
 		const block = page.compiledBlocks!.entries[entry]!;
@@ -107,7 +107,7 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		}
 		countStores = 0;
-		assert.equal(runCpuParity(js, ref, grant), RunResult.Yielded);
+		assert.equal(runFixedOffer(js, ref, grant), RunResult.Yielded);
 		for (const cpu of [js, ref]) {
 			assert.equal(cpu.rootThread.frameAtDepth(0).pc, pc + (expected ? 5 : 4) * INSTRUCTION_BYTES);
 			assert.equal(cpu.readCurrentInstructionPc(), pc + 2 * INSTRUCTION_BYTES);
@@ -122,7 +122,7 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 			current.registers.setInteger(4, 1);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		}
-		assert.equal(runCpuParity(js, ref, grant + 2 + BASE_CYCLES[OpCode.MOV] + (expected ? 0 : BASE_CYCLES[OpCode.JMP])), RunResult.Yielded);
+		assert.equal(runFixedOffer(js, ref, grant + 2 + BASE_CYCLES[OpCode.MOV] + (expected ? 0 : BASE_CYCLES[OpCode.JMP])), RunResult.Yielded);
 		assert.equal(frame.pc, pc + 8 * INSTRUCTION_BYTES);
 		assert.equal(js.lastPc, pc + (expected ? 6 : 7) * INSTRUCTION_BYTES);
 		assert.equal(js.instructionBudgetRemaining, expected ? -BASE_CYCLES[OpCode.JMP] : 0,
@@ -138,13 +138,13 @@ test('comparison RK constants agree after each admitted segment, including short
 		const image = comparisonImage(op, true, selectors[0], selectors[1], constants);
 		const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 		const entry = image.image.functions[0].codeAddress;
-		runCpuParity(machines[0].cpu, machines[1].cpu, 800);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, 800);
 		for (let grant = 1; grant <= 31; ++grant) for (const value of [valueNil(), valueBool(false), valueFloatBits(0xffc01234), valueFloat(-0), valueFloat(0.25), valueFloat(Infinity)]) {
 			for (const { cpu } of machines) {
 				const current = cpu.rootThread.frameAtDepth(0); current.registers.set(0, value); current.registers.set(1, value);
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 			}
-			runCpuParity(machines[0].cpu, machines[1].cpu, grant);
+			runFixedOffer(machines[0].cpu, machines[1].cpu, grant);
 			assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 		}
 	}
@@ -171,7 +171,7 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 				? images.systemSymbols.functionAddresses[0] : images.cartSymbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 			cpu.rootThread.frameAtDepth(0).registers.set(0, valueString(cpu.stringPool.intern('same-slot')));
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, 1024);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, 1024);
 		const frame = machines[0].cpu.rootThread.frameAtDepth(0);
 		assert.equal(frame.registers.get(1), valueBool(domain === 0),
 			'the same physical RAM instruction and RK index consume the activation-owned Number or String pool');
@@ -193,7 +193,7 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, replacement.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		cpu.rootThread.frameAtDepth(0).registers.set(0, valueString(cpu.stringPool.intern('same-slot')));
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 4);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 4);
 	assert.equal(machines[0].cpu.rootThread.frameAtDepth(0).registers.get(1), valueBool(false),
 		'replacing ROM bytes does not mutate an activated Number constant pool');
 	assert.equal(systemPage.compiledBlocks!.entries[0], systemBlock);
@@ -205,7 +205,7 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, replacement.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
 	assert.equal(systemPage.compiledBlocks!.entries[0], null, 'image replacement retires the old numeric comparison');
-	runCpuParity(machines[0].cpu, machines[1].cpu, 1024);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 1024);
 	const frame = machines[0].cpu.rootThread.frameAtDepth(0);
 	assert.notEqual(frame.executionImage, systemOwner);
 	assert.equal(frame.registers.get(1), valueBool(true), 'the recompiled comparison consumes String K0 rather than the old numeric specialization');
@@ -263,7 +263,7 @@ test('resolved comparison skips retire when their fetched WIDE width changes', (
 		}
 		assert.equal(page.compiledBlocks!.entries[0], null, 'the resolved edge must not retain its old width');
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-		runCpuParity(machines[0].cpu, machines[1].cpu, 800);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, 800);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 		assert.ok(page.compiledBlocks!.entries[0], 'the changed comparison warms and compiles again');
 	}
@@ -287,14 +287,14 @@ test('a maximum-length compiled comparison retains both words of its skipped WID
 		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 1);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 8192);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 8192);
 	const cache = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!;
 	assert.equal(cache.entries[0]!.sourceWords, 130);
 	const replacement = new Uint8Array(INSTRUCTION_BYTES);
 	writeInstruction(replacement, 0, OpCode.K0, 2, 0, 0);
 	for (const { memory } of machines) memory.writeBytes(DYNAMIC_RAM_BASE + 129 * INSTRUCTION_BYTES, replacement);
 	assert.equal(cache.entries[0], null, 'the final dependent word lies beyond the ordinary 128-word body span');
-	runCpuParity(machines[0].cpu, machines[1].cpu, 8192);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 8192);
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
@@ -318,7 +318,7 @@ test('both resolved comparison paths stay in one region and return their full cy
 			cpu.rootThread.frameAtDepth(0).registers.setInteger(0, value);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, 2048);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
 	}
 	const cache = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!, root = cache.entries[0]!;
 	assert.equal(root.sourceWords, 2);
@@ -334,7 +334,7 @@ test('both resolved comparison paths stay in one region and return their full cy
 			cpu.rootThread.frameAtDepth(0).registers.setInteger(0, value);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, grant);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	const observations = [0, 0];
@@ -345,7 +345,7 @@ test('both resolved comparison paths stay in one region and return their full cy
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
 	assert.equal(cache.entries[0], null, 'adding an observer retires the region that consumed the JMP');
-	runCpuParity(machines[0].cpu, machines[1].cpu, 512);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 512);
 	assert.ok(observations[0] > 0); assert.equal(observations[0], observations[1]);
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	assert.equal(cache.entries[0]!.terminal.currentPc, DYNAMIC_RAM_BASE, 'an observed JMP is not consumed by the comparison');
@@ -419,7 +419,7 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 					cpu.rootThread.frameAtDepth(0).registers.setInteger(0, value);
 					cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 				}
-				runCpuParity(machines[0].cpu, machines[1].cpu, 1024);
+				runFixedOffer(machines[0].cpu, machines[1].cpu, 1024);
 			}
 			const cache = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!;
 			const root = cache.entries[0]!, jumped = root.exits.find(exit => exit.currentPc === DYNAMIC_RAM_BASE + jumpWord * INSTRUCTION_BYTES)!;
@@ -475,7 +475,7 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 					cpu.rootThread.frameAtDepth(0).registers.setInteger(0, value);
 					cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 				}
-				runCpuParity(machines[0].cpu, machines[1].cpu, grant);
+				runFixedOffer(machines[0].cpu, machines[1].cpu, grant);
 				assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 				assert.equal(machines[0].cpu.readCurrentInstructionPc(), machines[1].cpu.readCurrentInstructionPc());
 				assert.equal(machines[0].cpu.lastPc, machines[1].cpu.lastPc);
@@ -484,7 +484,7 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 				for (let visit = 0; visit < 16; ++visit) {
 					for (const { cpu } of machines) cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 						image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE + entered * INSTRUCTION_BYTES);
-					runCpuParity(machines[0].cpu, machines[1].cpu, 64);
+					runFixedOffer(machines[0].cpu, machines[1].cpu, 64);
 					assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 				}
 				assert.ok(cache.entries[entered], 'an independently entered JMP prefix or body acquires its own native entry');
@@ -497,7 +497,7 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 			}
 			assert.equal(cache.entries[0], null, 'changing the paired target retires the comparison, including a WIDE JMP body');
-			runCpuParity(machines[0].cpu, machines[1].cpu, 1024);
+			runFixedOffer(machines[0].cpu, machines[1].cpu, 1024);
 			assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 			assert.equal(cache.entries[0]!.exits.find(exit => exit.currentPc === DYNAMIC_RAM_BASE + jumpWord * INSTRUCTION_BYTES)!.nextPc,
 				DYNAMIC_RAM_BASE + 20 * INSTRUCTION_BYTES);
@@ -519,7 +519,7 @@ test('a paired JMP chains to another physical page and unlinks when that target 
 		for (let reg = 0; reg < 5; ++reg) cpu.rootThread.frameAtDepth(0).registers.setInteger(reg, reg === 1 ? 1 : 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 2048);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
 	const lookup = machines[0].cpu.rootThread.frameAtDepth(0).executionImage.compiledCodeLookup!;
 	const page = lookup.find(DYNAMIC_RAM_BASE, 0)!, target = lookup.find(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE, 0)!;
 	const root = page.compiledBlocks!.entries[0]!, jumped = root.exits.find(exit => exit.currentPc === DYNAMIC_RAM_BASE + INSTRUCTION_BYTES)!;
@@ -530,7 +530,7 @@ test('a paired JMP chains to another physical page and unlinks when that target 
 	for (const { cpu } of machines) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 2048);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
 	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	assert.ok(jumped.linkedBlock); assert.equal(jumped.linkedBlock, target.compiledBlocks!.entries[0]);
 });
@@ -554,7 +554,7 @@ test('a paired JMP defers the target fetch until positive budget remains', () =>
 		r.setInteger(0, 1); r.setInteger(1, 1); r.setInteger(2, 0); r.setInteger(3, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 1024);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 1024);
 	for (const { cpu } of machines) {
 		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 0); cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 	}

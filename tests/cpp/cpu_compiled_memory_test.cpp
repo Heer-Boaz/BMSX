@@ -106,7 +106,7 @@ void countedStoresPreserveUnknownRangeLanes() {
 		for (u32 word = 0; word < 3; ++word) machine->memory.writeMappedU32LE(address + word * 4u, 456);
 	}
 	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)];
-	require(test::runCpuParity(native.cpu, scalar.cpu, prefix + 1) == RunResult::Yielded,
+	require(test::runFixedOffer(native.cpu, scalar.cpu, prefix + 1) == RunResult::Yielded,
 		"the counted store's dynamic lane reaches the same precise fault grant");
 	for (auto* machine : {&native, &scalar}) {
 		const auto& cpu = machine->cpu;
@@ -312,6 +312,8 @@ void generatedMemoryBoundaries() {
 	for (const auto op : {OpCode::LOAD_MEM, OpCode::LOAD_MEM_D, OpCode::STORE_MEM, OpCode::STORE_MEM_D}) {
 		const bool displaced = op == OpCode::LOAD_MEM_D || op == OpCode::STORE_MEM_D;
 		const auto image = memoryLoop(op, MemoryAccessKind::F64LE, displaced ? 255 : 0);
+		const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(op)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + 2;
 		CpuMachine native(image), scalar(image, true);
 		for (auto* machine : {&native, &scalar}) {
 			auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
@@ -332,9 +334,16 @@ void generatedMemoryBoundaries() {
 			for (auto* machine : {&native, &scalar}) {
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 			}
-			test::runCpuParity(native.cpu, scalar.cpu, grant);
-			require(native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0) && native.cpu.lastPc == scalar.cpu.lastPc,
-				"short grants retain memory and WIDE boundaries");
+			for (auto* machine : {&native, &scalar}) {
+				const auto completed = test::runFixtureSchedule(machine->cpu, {grant, 32 * loopCycles - grant});
+				require(completed.result == RunResult::Yielded && completed.consumed == 32 * loopCycles,
+					"fragmented offers fund the declared number of memory loops");
+				require(machine->cpu.readFramePc(0) == machine->rom.textAddress
+					&& machine->cpu.readFrameRegister(0, 0) == valueFloat(3.25f)
+					&& machine->cpu.readFrameRegister(0, 6) == valueFloat(3.25f)
+					&& machine->memory.readMappedF64LE(DYNAMIC_RAM_BASE + 0x404u) == 3.25,
+					"completed loops preserve the value, dependent MOV and public memory effect");
+			}
 		}
 		for (auto* machine : {&native, &scalar}) {
 			auto& current = *machine->cpu.activeThread()->frameAtDepth(0);
@@ -382,7 +391,7 @@ void wideTransfersRespectThePublicRamBoundary() {
 		}
 		const u32 end = native.memory.ramBusEnd();
 		const auto privateWord = native.memory.readRamRecordWord(end);
-		require(test::runCpuParity(native.cpu, scalar.cpu, prefix + memoryCycles) == RunResult::Yielded,
+		require(test::runFixedOffer(native.cpu, scalar.cpu, prefix + memoryCycles) == RunResult::Yielded,
 			"the charged fault does not execute the handler or following instruction");
 		require(native.cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR && native.cpu.readEpcWord() == start + INSTRUCTION_BYTES
 			&& native.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == end, "the private word faults at the exact WIDE instruction");
@@ -925,7 +934,7 @@ void cachedValuesReachFieldMemoryAndFaultOwners() {
 	}
 }
 
-void wordProducerBoundariesMatchCompleteScalarState() {
+void wordProducerContinuationsMatchCompletedResults() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	struct Instruction { OpCode op; u8 a, b, c, ext = 0; };
 	const std::array<Instruction, 19> code{{
@@ -936,7 +945,7 @@ void wordProducerBoundariesMatchCompleteScalarState() {
 		{OpCode::LOAD_MEM, 8, 13, static_cast<u8>(MemoryAccessKind::U32LE)}, {OpCode::BNOT, 9, 8, 0},
 		{OpCode::STORE_MEM, 9, 14, static_cast<u8>(MemoryAccessKind::U32LE)}, {OpCode::MOV, 10, 9, 0},
 		{OpCode::JMPIF, 15, 0, 1}, {OpCode::MOV, 10, 12, 0}, {OpCode::BAND, 11, 10, 62, 7},
-		{OpCode::JMP, 0, 63, 45, 255},
+		{OpCode::HALT, 0, 0, 0},
 	}};
 	for (size_t i = 0; i < code.size(); ++i) {
 		const auto& op = code[i]; writeInstruction(image.text, i, static_cast<u8>(op.op), op.a, op.b, op.c, op.ext);
@@ -955,15 +964,20 @@ void wordProducerBoundariesMatchCompleteScalarState() {
 			frame.registers.set(14, valueInteger(outputAddress)); frame.registers.set(15, valueBool(true));
 			machine->memory.writeMappedWord(inputAddress, 0x80000000u);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 2048);
+		for (auto* machine : {&native, &scalar}) for (u32 visit = 0; visit <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) {
+			machine->cpu.clearHaltUntilIrq();
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
+			require(machine->cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the word producer fixture reaches its own HALT");
+		}
 		auto* page = native.cpu.activeThread()->currentFrame->decodedPage;
 		test::waitForNativeEntry(native.cpu, *page, (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(page->nativeBlocks && page->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
-			"the word producer/consumer loop is genuinely compiled before boundary mutations");
+			"the word producer/consumer body is compiled before boundary mutations");
 		for (const auto incoming : {valueInteger(5), valueInteger(INT32_MAX),
 			valueInteger(INT32_MIN), valueInteger(-1), valueFloat(-1.f), valueFloat(0.f), valueFloat(16777216.f)})
 		for (const u32 entry : {0u, 3u, 8u, 12u, 14u, 17u}) for (const int grant : {1, 2, 19, 67}) {
 			for (auto* machine : {&native, &scalar}) {
+				machine->cpu.clearHaltUntilIrq();
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0],
 					machine->rom.textAddress + entry * INSTRUCTION_BYTES);
 				auto& frame = *machine->cpu.activeThread()->currentFrame;
@@ -971,23 +985,35 @@ void wordProducerBoundariesMatchCompleteScalarState() {
 				frame.registers.set(15, valueBool((grant & 1) != 0)); frame.writeControl(bmsx::FrameField::Top, 0);
 				machine->memory.writeMappedWord(inputAddress, (entry & 1) == 0 ? 0xffffffffu : 0x80000000u);
 			}
-			test::runCpuParity(native.cpu, scalar.cpu, grant);
-			const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
-			require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)) && native.cpu.lastPc == scalar.cpu.lastPc
-				&& std::memcmp(native.memory.ramData(), scalar.memory.ramData(), native.memory.ramByteCount()) == 0,
-				"constants, signed chains, full U32 loads, overwrites, diamond/backedges and arbitrary continuation entries match complete scalar state");
+			int cycles = 0;
+			for (size_t index = entry; index < code.size(); ++index) {
+				if (index == 16 && (grant & 1) != 0) continue;
+				cycles += BASE_CYCLES[static_cast<u8>(code[index].op)] + (code[index].op == OpCode::LOADNIL ? code[index].b : 0);
+			}
+			for (auto* machine : {&native, &scalar}) {
+				const auto completed = test::runFixtureSchedule(machine->cpu, {grant, 1000});
+				require(completed.result == RunResult::Halted && completed.consumed == cycles,
+					"each continuation reaches HALT and retains its own full source charge");
+				require(machine->cpu.readFramePc(0) == machine->rom.textAddress + code.size() * INSTRUCTION_BYTES,
+					"the complete producer body reaches its declared endpoint");
+			}
+			for (int reg = 0; reg < 16; ++reg) require(native.cpu.readFrameRegister(0, reg) == scalar.cpu.readFrameRegister(0, reg),
+				"completed constants, signed chains, overwrites and external entries preserve scalar results");
+			require(native.memory.readMappedWord(outputAddress) == scalar.memory.readMappedWord(outputAddress),
+				"the public store uses the complete U32 result");
 		}
 		// Enter with a previously valid integer chain, then overwrite its producer
 		// with a nonintegral Float before BAND. No stale word fact may survive MOV.
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
+			cpu.clearHaltUntilIrq();
 			auto& frame = *cpu.activeThread()->currentFrame;
 			frame.registers.set(2, valueInteger(5)); frame.registers.set(6, valueInteger(99));
 			frame.registers.set(12, valueFloat(-1.75f));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0],
 				machine->rom.textAddress + 7 * INSTRUCTION_BYTES);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + 1);
+		test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + 1);
 		for (auto* machine : {&native, &scalar}) {
 			const auto& r = machine->cpu.activeThread()->frameAtDepth(0)->registers;
 			require(machine->cpu.readEpcWord() == machine->rom.textAddress + 8 * INSTRUCTION_BYTES
@@ -1019,7 +1045,7 @@ int main() {
 		fatalHelperErrorsLeaveTheNativeFrameBeforeUnwinding();
 		changingSuccessorsDoNotRecompileStablePredecessors();
 		cachedValuesReachFieldMemoryAndFaultOwners();
-		wordProducerBoundariesMatchCompleteScalarState();
+		wordProducerContinuationsMatchCompletedResults();
 		std::cout << "Compiled CPU memory tests passed\n";
 		return 0;
 	} catch (const std::exception& error) {

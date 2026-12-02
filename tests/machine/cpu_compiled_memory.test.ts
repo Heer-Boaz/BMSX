@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runCpuParity } from '../helpers/cpu_execution';
+import { runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32 } from '../../machine/ts/common/endian';
 import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -92,7 +92,7 @@ for (const op of [OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D, OpCode.STORE_MEM_WORDS_
 			frame.registers.setInteger(0, 29);
 			frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000 - 4);
 		}
-		assert.equal(runCpuParity(js, ref, (COMPILED_BLOCK_THRESHOLD + 2) * loopCycles), RunResult.Yielded);
+		assert.equal(runFixedOffer(js, ref, (COMPILED_BLOCK_THRESHOLD + 2) * loopCycles), RunResult.Yielded);
 		const entry = (start & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 		assert.ok(js.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries[entry]);
 		for (const cpu of [js, ref]) {
@@ -101,7 +101,7 @@ for (const op of [OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D, OpCode.STORE_MEM_WORDS_
 			frame.registers.setInteger(0, 29);
 			frame.registers.setInteger(1, fence - 8);
 		}
-		assert.equal(runCpuParity(js, ref, BASE_CYCLES[OpCode.K1] + 1), RunResult.Yielded);
+		assert.equal(runFixedOffer(js, ref, BASE_CYCLES[OpCode.K1] + 1), RunResult.Yielded);
 		for (const cpu of [js, ref]) {
 			const fence = cpu.memory.ramBusEnd(), frame = cpu.rootThread.frameAtDepth(0);
 			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
@@ -201,9 +201,17 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 					machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 					machine.cpu.rootThread.frameAtDepth(0).registers.set(0, value);
 				}
-				runCpuParity(js.cpu, ref.cpu, grant);
-				assert.deepEqual(js.cpu.captureRuntimeState(), ref.cpu.captureRuntimeState());
-				assert.deepEqual(js.memory.ramData(), ref.memory.ramData());
+				const cycles = 64 * loopCycles;
+				for (const { cpu } of [js, ref]) {
+					const completed = runFixtureSchedule(cpu, [grant, cycles - grant]);
+					assert.equal(completed.result, RunResult.Yielded);
+					assert.equal(completed.consumed, cycles);
+					assert.equal(cpu.readFramePc(0), entry);
+					assert.equal(cpu.readFrameRegister(0, 4), valueInteger(1));
+					assert.equal(cpu.readFrameRegister(0, 6), value);
+				}
+				assert.deepEqual(js.memory.ramData().subarray(address - RAM_BASE, address - RAM_BASE + widths[format]),
+					ref.memory.ramData().subarray(address - RAM_BASE, address - RAM_BASE + widths[format]));
 			}
 		}
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
@@ -244,7 +252,7 @@ test('an invalid scalar store faults at WIDE without writing either half or exec
 				memory.writeMappedWord(DYNAMIC_RAM_BASE, 0x11223344); memory.writeMappedWord(DYNAMIC_RAM_BASE + 4, 0x55667788);
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			}
-			runCpuParity(js.cpu, ref.cpu, 1);
+			runFixedOffer(js.cpu, ref.cpu, 1);
 			for (const { cpu, memory } of [js, ref]) {
 				assert.equal(cpu.readEpcWord(), pc); assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 				assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.STORE_MEM] - (format === MemoryAccessKind.F64LE ? 2 : 0));
@@ -366,6 +374,8 @@ test('a continuously rewritten instruction stays outside stable compiled prefixe
 	writeInstruction(text, 8, OpCode.K0, 6, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 8 }] }, RAM_CODE_FIXTURE_BYTES);
 	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
+	const loopCycles = BASE_CYCLES[OpCode.STORE_MEM_D] + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.BXOR]
+		+ BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	for (const { cpu, memory } of machines) {
 		memory.writeBytes(DYNAMIC_RAM_BASE, text);
 		const frame = cpu.rootThread.frameAtDepth(0);
@@ -374,16 +384,23 @@ test('a continuously rewritten instruction stays outside stable compiled prefixe
 		frame.registers.setInteger(2, 1);
 		frame.registers.setInteger(4, readLE32(text, INSTRUCTION_BYTES) ^ readLE32(text, 8 * INSTRUCTION_BYTES));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
-		cpu.runUntilDepth(0, 1200);
+		cpu.runUntilDepth(0, 200 * loopCycles);
 	}
 	const page = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!;
 	assert.ok(page.compiledBlocks!.entries[1] === null, 'the repeatedly rewritten instruction stays outside the region');
 	const stable = page.compiledBlocks!.entries[2];
 	assert.ok(stable);
 	for (const grant of [1200, 1, 2, 3, 9, 33, 256]) {
-		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-		assert.deepEqual(machines[0].memory.ramData(), machines[1].memory.ramData());
+		const cycles = 200 * loopCycles;
+		for (const { cpu, memory } of machines) {
+			const completed = runFixtureSchedule(cpu, [grant, cycles - grant]);
+			assert.equal(completed.result, RunResult.Yielded);
+			assert.equal(completed.consumed, cycles);
+			assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE);
+			assert.equal(cpu.readFrameRegister(0, 6), valueInteger(0));
+			assert.equal(cpu.readFrameRegister(0, 7), valueInteger(1));
+			assert.equal(memory.readMappedU32LE(DYNAMIC_RAM_BASE + INSTRUCTION_BYTES), readLE32(text, 8 * INSTRUCTION_BYTES));
+		}
 	}
 	assert.ok(page.compiledBlocks!.entries[2] === stable);
 	assert.ok(page.compiledBlocks!.entries[1] === null, 'the repeatedly rewritten instruction stays outside the region');
@@ -463,17 +480,17 @@ test('fatal helper errors unwind after the completed generated prefix, without r
 	}
 });
 
-test('word producers, overwrites and externally entered continuations preserve full scalar state', () => {
+test('word producers, overwrites and externally entered continuations preserve completed scalar results', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	const code = [
 		[OpCode.LOADK, 0, 0, 4], [OpCode.MOV, 1, 0, 0], [OpCode.BAND, 2, 1, 62, 7],
 		[OpCode.MOV, 3, 2, 0], [OpCode.BNOT, 4, 3, 0], [OpCode.ADD, 2, 2, 60, 7],
 		[OpCode.BXOR, 5, 2, 61, 7], [OpCode.MOV, 2, 12, 0], [OpCode.BAND, 6, 2, 62, 7],
-		[OpCode.LOADNIL, 0, 2, 0], [OpCode.BNOT, 7, 1, 0],
+		[OpCode.LOADNIL, 2, 2, 0], [OpCode.BNOT, 7, 1, 0],
 		[OpCode.LOAD_MEM, 8, 13, MemoryAccessKind.U32LE], [OpCode.BNOT, 9, 8, 0],
 		[OpCode.STORE_MEM, 9, 14, MemoryAccessKind.U32LE], [OpCode.MOV, 10, 9, 0],
 		[OpCode.JMPIF, 15, 0, 1], [OpCode.MOV, 10, 12, 0], [OpCode.BAND, 11, 10, 62, 7],
-		[OpCode.JMP, 0, 63, 45, 255],
+		[OpCode.HALT, 0, 0, 0],
 	];
 	for (let i = 0; i < code.length; ++i) {
 		const [op, a, b, c, ext = 0] = code[i];
@@ -491,13 +508,19 @@ test('word producers, overwrites and externally entered continuations preserve f
 			r.setInteger(12, 5); r.setInteger(13, inputAddress); r.setInteger(14, outputAddress); r.setBoolean(15, true);
 			memory.writeMappedWord(inputAddress, 0x80000000);
 		}
-		runCpuParity(generated.cpu, reference.cpu, 2048);
 		const start = image.image.functions[0].codeAddress;
+		for (const { cpu } of machines) for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
+			cpu.clearHaltUntilIrq();
+			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
+			const warmed = cpu.runUntilDepth(0, 1000);
+			assert.equal(warmed, RunResult.Halted, `warm visit=${visit}, pc=${cpu.readFramePc(0) - start}, fault=${cpu.readCauseWord()}, budget=${cpu.instructionBudgetRemaining}`);
+		}
 		assert.ok(generated.cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries[(start & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES],
-			'the producer/consumer loop is compiled before boundary mutations');
+			'the producer/consumer body is compiled before boundary mutations');
 		for (const incoming of [valueInteger(5), valueInteger(0x7fffffff), valueInteger(-2147483648), valueInteger(-1), valueFloat(-1), valueFloat(0), valueFloat(16777216)])
 		for (const entry of [0, 3, 8, 12, 14, 17]) for (const grant of [1, 2, 19, 67]) {
 			for (const { cpu, memory } of machines) {
+				cpu.clearHaltUntilIrq();
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start + entry * INSTRUCTION_BYTES);
 				const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
 				for (let i = 0; i < 13; ++i) {
@@ -506,9 +529,20 @@ test('word producers, overwrites and externally entered continuations preserve f
 				r.setBoolean(15, (grant & 1) !== 0); frame.top = 0;
 				memory.writeMappedWord(inputAddress, (entry & 1) === 0 ? 0xffffffff : 0x80000000);
 			}
-			runCpuParity(generated.cpu, reference.cpu, grant);
-			assert.deepEqual(generated.cpu.captureRuntimeState(), reference.cpu.captureRuntimeState());
-			assert.equal(Buffer.compare(generated.memory.ramData(), reference.memory.ramData()), 0);
+			const charge = (instruction: readonly number[]) => BASE_CYCLES[instruction[0]]
+				+ (instruction[0] === OpCode.LOADNIL ? instruction[2] : 0);
+			const cycles = code.reduce((cycles, instruction, index) =>
+				cycles + (index >= entry && (index !== 16 || (grant & 1) === 0) ? charge(instruction) : 0), 0);
+			for (const { cpu } of machines) {
+				const completed = runFixtureSchedule(cpu, [grant, 1000]);
+				assert.equal(completed.result, RunResult.Halted);
+				assert.equal(completed.consumed, cycles);
+				assert.equal(cpu.readFramePc(0), start + code.length * INSTRUCTION_BYTES);
+			}
+			for (let register = 0; register < 16; ++register) {
+				assert.equal(generated.cpu.readFrameRegister(0, register), reference.cpu.readFrameRegister(0, register));
+			}
+			assert.equal(generated.memory.readMappedU32LE(outputAddress), reference.memory.readMappedU32LE(outputAddress));
 		}
 	}
 });

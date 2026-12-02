@@ -107,7 +107,9 @@ void preparedCodeUsesItsImageConstants() {
 			frame.registers.set(2, valueInteger(0));
 			frame.registers.set(3, valueTable(table.address()));
 		}
-		test::runCpuParity(prepared.cpu, scalar.cpu, grant);
+		for (auto* machine : {&prepared, &scalar})
+			require(machine->cpu.runUntilDepth(0, grant) == RunResult::Yielded,
+				"each backend independently completes one iteration at the original offer");
 		for (auto* machine : {&prepared, &scalar}) {
 			const auto& frame = *machine->cpu.activeThread()->frameAtDepth(0);
 			const auto table = asTable(frame.registers.get(3), machine->cpu.gcHeap());
@@ -146,10 +148,10 @@ void integralFloatArrayKeysKeepTheirDirectPrice() {
 			}
 			const bool inArray = key == valueInteger(1) || key == valueFloat(1.0f);
 			const int charge = baseCycles + (inArray ? 0 : TABLE_FIELD_MISS_CYCLES * (isNil(value) ? 2 : 1));
-			require(test::runCpuParity(prepared.cpu, scalar.cpu, charge + 1) == RunResult::Halted
-				&& prepared.cpu.instructionBudgetRemaining == 1,
-				"exact Float array keys have the Integer price; fractional and out-of-range keys retain hash miss prices");
 			for (auto* machine : {&prepared, &scalar}) {
+				require(machine->cpu.runUntilDepth(0, charge + 1) == RunResult::Halted
+					&& machine->cpu.instructionBudgetRemaining == 1,
+					"exact Float array keys have the Integer price; fractional and out-of-range keys retain hash miss prices");
 				const auto table = asTable(machine->cpu.readFrameRegister(0, 0), machine->cpu.gcHeap());
 				require(machine->cpu.readFrameRegister(0, 3) == value && table.get(key) == value
 					&& (inArray || table.getInteger(1) == valueInteger(99)),
@@ -347,8 +349,10 @@ void recordConstructorPublishesBoundedGroups() {
 			frame.setTop(6);
 		}
 		auto* plan = entryAt(prepared.cpu, start)->terminal.recordConstructor;
-		require(plan && plan->count == 5 && plan->keySelectors[4] == (1u << BASE_OPERAND_BC_BITS),
-			"native preparation plans the exact fixed-key recipe including the extended WIDE constant");
+		require(plan && plan->count == 5
+			&& plan->keys[4] == asStringId(prepared.cpu.activeThread()->currentFrame->executionImage->constPool.get(1u << BASE_OPERAND_BC_BITS))
+			&& plan->layout.homes != 0,
+			"native preparation already binds the image keys and layout, including the extended WIDE constant");
 		const size_t before = prepared.cpu.luaHeap().usedBytes();
 		if (grant == 0) {
 			require(prepared.cpu.runUntilDepth(0, 0) == RunResult::Yielded
@@ -528,7 +532,13 @@ void recordConstructorUsesItsImageKeys() {
 			frame.setTop(6);
 		}
 		const bool duplicate = std::string_view(key) == "room";
-		test::runCpuParity(prepared.cpu, scalar.cpu, grant - (duplicate ? TABLE_FIELD_MISS_CYCLES : 0));
+		const auto* recipe = entryAt(prepared.cpu, prepared.rom.textAddress + INSTRUCTION_BYTES)->terminal.recordConstructor;
+		require((recipe != nullptr) == !duplicate,
+			"duplicate image keys select ordinary ordered stores before any constructor executes");
+		const int charge = grant - (duplicate ? TABLE_FIELD_MISS_CYCLES : 0) + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		for (auto* machine : {&prepared, &scalar})
+			require(machine->cpu.runUntilDepth(0, charge) == RunResult::Halted && machine->cpu.instructionBudgetRemaining == 0,
+				"each backend independently pays the complete constructor and HALT charge");
 		const auto table = [](Machine& machine) {
 			return asTable(machine.cpu.activeThread()->frameAtDepth(0)->registers.get(0), machine.cpu.gcHeap());
 		};
@@ -542,6 +552,61 @@ void recordConstructorUsesItsImageKeys() {
 	}
 }
 
+void recordTemplatesFollowImageLifetime() {
+	Machine machine(recordConstructorProgram());
+	auto& cpu = machine.cpu;
+	cpu.prepareSystemNativeCode();
+	machine.enterBody();
+	const auto initializeValues = [&] {
+		auto& frame = *cpu.activeThread()->currentFrame;
+		for (u32 field = 1; field <= 5; ++field) frame.registers.set(field, valueInteger(field));
+		frame.setTop(6);
+	};
+	initializeValues();
+	const u32 start = machine.rom.textAddress + INSTRUCTION_BYTES;
+	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)]
+		+ 5 * (BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES)
+		+ BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+	const auto savedMemory = machine.memory.captureSaveState();
+	const auto savedCpu = cpu.captureRuntimeState();
+	for (int attempt = 0; attempt < 2; ++attempt) {
+		if (attempt != 0) {
+			machine.memory.restoreSaveState(savedMemory);
+			cpu.restoreRuntimeState(savedCpu);
+			require(!entryAt(cpu, start), "restore retires image-owned constructor templates with their execution image");
+			cpu.prepareSystemNativeCode();
+		}
+		const auto* recipe = entryAt(cpu, start)->terminal.recordConstructor;
+		require(recipe && recipe->keys[0] == cpu.stringPool().intern("castle") && recipe->layout.homes != 0,
+			"each installed image owns a fully bound template before construction starts");
+		require(cpu.runUntilDepth(0, charge) == RunResult::Halted && cpu.instructionBudgetRemaining == 0,
+			"construction before and after restore independently pays its full fixed charge");
+		const auto table = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());
+		require(table.getStringKey(cpu.stringPool().intern("castle")) == valueInteger(1)
+			&& table.getStringKey(cpu.stringPool().intern("room")) == valueInteger(2),
+			"restored compilation initializes the captured image's field mappings");
+	}
+
+	// The replacement aliases two selectors to one StringId. Reusing the
+	// previous image's recipe would overwrite the wrong mapping and charge.
+	const auto replacement = test::encodeBlua32TestRom(RomImageDomain::System, recordConstructorProgram("room"));
+	machine.memory.installSystemRom(replacement.bytes);
+	cpu.replaceExecutionImage(machine.addresses.resolveSystemDomain());
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, replacement.functionAddresses[0], replacement.textAddress);
+	cpu.clearHaltUntilIrq();
+	cpu.prepareSystemNativeCode();
+	machine.enterBody();
+	initializeValues();
+	require(!entryAt(cpu, replacement.textAddress + INSTRUCTION_BYTES)->terminal.recordConstructor,
+		"replacement validates its own key identities and rejects the obsolete unique-key template");
+	require(cpu.runUntilDepth(0, charge - TABLE_FIELD_MISS_CYCLES) == RunResult::Halted
+		&& cpu.instructionBudgetRemaining == 0,
+		"the replacement executes and charges its two ordered writes to the same field");
+	const auto table = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());
+	require(table.getStringKey(cpu.stringPool().intern("room")) == valueInteger(2) && mappedKeys(table).size() == 4,
+		"the replacement's duplicate field overwrites exactly once without an obsolete extra mapping");
+}
+
 } // namespace
 
 int main() {
@@ -553,6 +618,7 @@ int main() {
 		recordConstructorPublishesBoundedGroups();
 		recordConstructorsRespectTheGroupBound();
 		recordConstructorUsesItsImageKeys();
+		recordTemplatesFollowImageLifetime();
 		std::cout << "NATIVE-IMAGE-CODE:PASS\n";
 		return 0;
 	} catch (const std::exception& error) {

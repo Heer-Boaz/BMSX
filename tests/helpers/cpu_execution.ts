@@ -2,25 +2,29 @@ import assert from 'node:assert/strict';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 
-/** Compare the same completed guest work. Keep the original reference offer:
- * granting a whole overrun up front could fund additional GC work. Finish any
- * admitted generated suffix with single-instruction scalar offers instead.
- * Rebase credit only after independently checking all charges and the outcome. */
-export function runCpuParity(generated: CPU, reference: CPU, grant: number, depth = 0): RunResult {
+/** Execute an offer chosen by the fixture independently on both CPUs.
+ * Use this only when that offer reaches a known common observation point;
+ * grant-granularity tests inspect each backend independently. */
+export function runFixedOffer(generated: CPU, reference: CPU, grant: number, depth = 0): RunResult {
 	const result = generated.runUntilDepth(depth, grant);
-	const consumed = grant - generated.instructionBudgetRemaining;
-	let referenceResult = reference.runUntilDepth(depth, grant);
-	let referenceConsumed = grant - reference.instructionBudgetRemaining;
-	while (referenceConsumed < consumed && referenceResult === RunResult.Yielded) {
-		referenceResult = reference.runUntilDepth(depth, 1);
-		const step = 1 - reference.instructionBudgetRemaining;
-		assert.ok(step > 0, 'scalar completion makes guest progress');
-		referenceConsumed += step;
-	}
-	assert.equal(referenceResult, result, 'execution outcome after the same completed guest work');
-	assert.equal(referenceConsumed, consumed, 'every executed guest cycle is charged');
-	reference.instructionBudgetRemaining = grant - consumed;
+	const referenceResult = reference.runUntilDepth(depth, grant);
+	assert.equal(referenceResult, result, 'the fixture offer reaches the declared observation point in both backends');
 	return result;
+}
+
+/** Funding is chosen before execution; each CPU carries only its own debt.
+ * The fixture names a finite completion or a known whole-work observation. */
+export function runFixtureSchedule(cpu: CPU, funding: readonly number[], depth = 0): { result: RunResult; consumed: number } {
+	let credit = 0, consumed = 0, result = RunResult.Yielded;
+	for (const offer of funding) {
+		const available = offer + credit;
+		if (available <= 0) { credit = available; continue; }
+		result = cpu.runUntilDepth(depth, available);
+		credit = cpu.instructionBudgetRemaining;
+		consumed += available - credit;
+		if (result !== RunResult.Yielded) break;
+	}
+	return { result, consumed };
 }
 
 /** Generated regions store and read registers through the `s` and `p` aliases. */

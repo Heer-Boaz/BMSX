@@ -71,7 +71,7 @@ void writeRecord(std::ostream& out, const NativeRecordPlan& record) {
 	out << " {";
 	for (u32 field = 0; field < record.count; ++field) {
 		if (field != 0) out << ", ";
-		out << 'K' << record.keySelectors[field] << '=';
+		out << 'S' << record.keys[field] << '=';
 		writeValue(out, record.operands[field]);
 	}
 	out << "} required-slots=" << record.requiredSlots << " last-pc=" << record.lastInstructionPc

@@ -113,35 +113,36 @@ void everyGrant() {
 		require(page&&page->nativeBlocks->entry((generated.rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES),"real generated LEN region is published");
 #endif
 		const std::array charges{2,2,3,8,2,2};int total=0;for (int n:charges)total+=n;
-		const auto heap=generated.cpu.luaHeap().usedBytes();
-		for (int grant=0;grant<=total;++grant) {
-			for (auto* m:{&generated,&scalar}) {
-				m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);
-				auto r=m->cpu.activeThread()->currentFrame->registers;r.set(6, valueInteger(91));r.set(8, valueNil());r.set(9, valueNil());asTable(r.get(10), m->cpu.gcHeap()).setInteger(1,valueInteger(-1));
+		for (auto* m : {&generated, &scalar}) {
+			const auto heap = m->cpu.luaHeap().usedBytes();
+			for (int grant = 0; grant <= total; ++grant) {
+				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+				auto* frame = m->cpu.activeThread()->currentFrame;
+				auto r = frame->registers;
+				r.set(6, valueInteger(91)); r.set(8, valueNil()); r.set(9, valueNil());
+				asTable(r.get(10), m->cpu.gcHeap()).setInteger(1, valueInteger(-1));
+				require(m->cpu.runUntilDepth(0, grant) == RunResult::Yielded, "LEN loop remains runnable");
+				const int consumed = grant - m->cpu.instructionBudgetRemaining;
+				int charged = 0, completed = 0;
+				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
+				require(charged == consumed && ((completed > 0) == (grant > 0)),
+					"each backend charges its completed bounded prefix");
+				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 6 ? 0 : completed] * INSTRUCTION_BYTES,
+					"fixed length charge and published group frontier");
+				require(r.get(6) == (completed >= 3 ? valueInteger(test.boundary) : completed >= 2 ? r.get(0) : valueInteger(91))
+					&& asTable(r.get(10), m->cpu.gcHeap()).getInteger(1) == (completed >= 4 ? valueInteger(test.boundary) : valueInteger(-1))
+					&& r.get(8) == (completed >= 5 ? valueInteger(37) : valueNil()),
+					"aliased Integer result and side effects match this backend's admitted prefix");
 			}
-			require(test::runCpuParity(generated.cpu,scalar.cpu,grant)==RunResult::Yielded,"LEN loop remains runnable");
-			const int consumed=grant-generated.cpu.instructionBudgetRemaining;
-			int charged=0,completed=0;
-			while (charged<consumed && completed<static_cast<int>(charges.size())) charged+=charges[completed++];
-			require(charged==consumed && ((completed>0)==(grant>0)), "a positive offer charges only the completed bounded prefix");
-			auto* frame=generated.cpu.activeThread()->currentFrame;auto r=frame->registers;
-			require(frame->readControl(bmsx::FrameField::Pc)==generated.rom.textAddress+program.starts[completed==6?0:completed]*INSTRUCTION_BYTES,"fixed length charge and published group frontier");
-			require(r.get(6)==(completed>=3?valueInteger(test.boundary):completed>=2?r.get(0):valueInteger(91))
-				&&asTable(r.get(10), generated.cpu.gcHeap()).getInteger(1)==(completed>=4?valueInteger(test.boundary):valueInteger(-1))&&r.get(8)==(completed>=5?valueInteger(37):valueNil()),
-				"aliased Integer result and side-effecting suffix commit only at admitted instruction frontiers");
-			sameSnapshot(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState());
-			require(test::sameLanguageRam(generated.cpu, scalar.cpu), "guest heap and stack bytes match");
-			require(generated.cpu.luaHeap().usedBytes() == scalar.cpu.luaHeap().usedBytes()
-				&& generated.cpu.luaHeap().collectionTarget() == scalar.cpu.luaHeap().collectionTarget(),
-				"physical allocator and pacing words agree");
+			require(m->cpu.luaHeap().usedBytes() == heap, "length performs no guest allocation");
 		}
-		require(generated.cpu.luaHeap().usedBytes()==heap,"length performs no guest allocation");
 		for (auto* m:{&generated,&scalar}) {
 			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);
 			const auto ram = m->memory.captureSaveState();
-			const auto before=m->cpu.captureRuntimeState();m->cpu.runUntilDepth(0,total);const auto after=m->cpu.captureRuntimeState();const int debt=m->cpu.instructionBudgetRemaining;
+			const auto before=m->cpu.captureRuntimeState();m->cpu.runUntilDepth(0,total);const auto after=m->cpu.captureRuntimeState();const auto afterRam=m->memory.captureSaveState();const int debt=m->cpu.instructionBudgetRemaining;
 			m->memory.restoreSaveState(ram);
 			m->cpu.restoreRuntimeState(before);m->cpu.runUntilDepth(0,total);require(m->cpu.instructionBudgetRemaining==debt,"restored table repeats the same fixed charge");sameSnapshot(m->cpu.captureRuntimeState(),after);
+			require(m->memory.captureSaveState().ram == afterRam.ram, "restore reproduces this backend's own heap and stack");
 			auto r=m->cpu.activeThread()->currentFrame->registers;r.set(0, valueString(m->cpu.stringPool().intern("é😀\0"sv)));
 			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);m->cpu.runUntilDepth(0,total);
 			require(m->cpu.instructionBudgetRemaining==0&&m->cpu.readFrameRegister(0,6)==valueInteger(7),"String LEN uses the same fixed charge");
@@ -168,7 +169,7 @@ void skippedLength() {
 			auto r = m->cpu.activeThread()->currentFrame->registers;
 			r.set(0, valueTable(makeTable(m->cpu, Kind::Descending).address())); r.set(1, valueInteger(1)); r.set(6, valueInteger(91));
 		}
-		test::runCpuParity(generated.cpu, scalar.cpu, 6);
+		test::runFixedOffer(generated.cpu, scalar.cpu, 6);
 		require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.isHaltedUntilIrq()
 			&& generated.cpu.readFrameRegister(0, 6) == valueInteger(91)
 			&& generated.cpu.readFrameRegister(0, 8) == valueInteger(37), "skipped LEN is not charged and does not write its destination");

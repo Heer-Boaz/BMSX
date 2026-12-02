@@ -147,18 +147,18 @@ void inactiveFrameMetadata() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	generated.cpu.prepareSystemNativeCode();
 #endif
-	test::runCpuParity(generated.cpu, scalar.cpu, 2 * BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]);
+	test::runFixedOffer(generated.cpu, scalar.cpu, 2 * BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]);
 	for (auto* machine : {&generated, &scalar}) {
 		auto& cpu = machine->cpu;
 		auto* root = cpu.activeThread()->currentFrame;
 		cpu.beginCompletionCall(asClosure(root->registers.get(0), cpu.gcHeap()));
 	}
-	test::runCpuParity(generated.cpu, scalar.cpu, 1, 1);
+	test::runFixedOffer(generated.cpu, scalar.cpu, 1, 1);
 	auto* spare = generated.cpu.activeThread()->currentFrame;
 	auto oldRegisters = spare->registers;
 	const u32 oldClosure = spare->readControl(bmsx::FrameField::Closure);
 	auto* oldImage = spare->executionImage;
-	test::runCpuParity(generated.cpu, scalar.cpu, 1, 1);
+	test::runFixedOffer(generated.cpu, scalar.cpu, 1, 1);
 	for (auto* machine : {&generated, &scalar}) machine->cpu.activeThread()->currentFrame->registers.set(0, valueNil());
 	// Populate the inactive node with its genuine previous activation bits even
 	// when the retirement implementation clears them. Neither collection nor
@@ -195,7 +195,7 @@ void inactiveFrameMetadata() {
 			"reuse retains the required decode, protected-return and exception admission state");
 		cpu.restoreRuntimeState(cpu.captureRuntimeState());
 	}
-	test::runCpuParity(generated.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1, 1);
+	test::runFixedOffer(generated.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1, 1);
 	requireParity(generated, scalar);
 	for (auto* machine : {&generated, &scalar}) {
 		const auto values = machine->cpu.readCompletionValues();
@@ -525,7 +525,7 @@ void wideNativeClosureCallResumesAfterItsBody() {
 
 	CpuMachine native(image, false), scalar(image, true);
 	native.cpu.prepareSystemNativeCode();
-	require(test::runCpuParity(native.cpu, scalar.cpu, 1000) == RunResult::Halted,
+	require(test::runFixedOffer(native.cpu, scalar.cpu, 1000) == RunResult::Halted,
 		"a complete guest call leaves a retained frame and sufficient stack backing");
 	native.cpu.prepareSystemNativeCode();
 	const u32 prefixPc = native.rom.textAddress + prefix * INSTRUCTION_BYTES;
@@ -553,7 +553,7 @@ void wideNativeClosureCallResumesAfterItsBody() {
 
 	const int enterGrant = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-	require(test::runCpuParity(native.cpu, scalar.cpu, enterGrant) == RunResult::Yielded,
+	require(test::runFixedOffer(native.cpu, scalar.cpu, enterGrant) == RunResult::Yielded,
 		"the first grant enters the raw WIDE call and completes the callee's first source group");
 	requireParity(native, scalar);
 	require(native.cpu.getFrameDepth() == 2 && native.cpu.readFramePc(1) == calleePc + 2 * INSTRUCTION_BYTES
@@ -565,14 +565,14 @@ void wideNativeClosureCallResumesAfterItsBody() {
 		"the direct native CALL gate, not the scalar helper, binds the caller's live continuation");
 
 	const int returnGrant = BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
-	require(test::runCpuParity(native.cpu, scalar.cpu, returnGrant) == RunResult::Yielded,
+	require(test::runFixedOffer(native.cpu, scalar.cpu, returnGrant) == RunResult::Yielded,
 		"the callee's RET and one result placement exhaust the next grant");
 	requireParity(native, scalar);
 	require(native.cpu.getFrameDepth() == 1 && native.cpu.readFramePc(0) == continuationPc
 		&& native.cpu.readFrameRegister(0, callBase) == valueInteger(27)
 		&& native.cpu.readFrameRegister(0, 1) == valueInteger(0), "the return commits without executing the fallthrough");
 	const int finishGrant = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
-	require(test::runCpuParity(native.cpu, scalar.cpu, finishGrant) == RunResult::Halted,
+	require(test::runFixedOffer(native.cpu, scalar.cpu, finishGrant) == RunResult::Halted,
 		"the next grant completes the caller continuation");
 	requireParity(native, scalar);
 	require(native.cpu.lastPc == continuationPc + INSTRUCTION_BYTES && native.cpu.readFramePc(0) == continuationPc + 2 * INSTRUCTION_BYTES
@@ -617,7 +617,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 		{9, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
 	CpuMachine generated(image, false), scalar(image, true);
 	generated.cpu.prepareSystemNativeCode();
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "ROM constructs both actual closures");
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "ROM constructs both actual closures");
 	const u32 pc = generated.rom.textAddress + callWord * INSTRUCTION_BYTES;
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	const auto* owner = generated.cpu.activeThread()->currentFrame->executionImage;
@@ -640,7 +640,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 		}
 	};
 	restart(1);
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(11),
 		"first observation executes the actual ordinary CALL and its return");
 	requireParity(generated, scalar);
@@ -654,7 +654,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 		&& fixed.fixedCall.entryCells[0] && *fixed.fixedCall.entryCells[0],
 		"the installed call learns its guarded layout and entry cell without eviction or recompilation");
 	restart(2);
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
 		"a warmed closure with its own captures calls and returns within one native grant");
 	require(generated.cpu.getFrameDepth() == 1 && generated.cpu.getFrameRegisterCount(0) == 5,
@@ -668,7 +668,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 		const auto& coldCalls = generated.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Call)].entries;
 		const u64 before = coldCalls;
 #endif
-		require(test::runCpuParity(generated.cpu, scalar.cpu, grant) == RunResult::Yielded, "precise native CALL prefix stops on budget");
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, grant) == RunResult::Yielded, "precise native CALL prefix stops on budget");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		require(coldCalls == before + static_cast<u64>(grant <= callCycles),
 			"the known prototype only takes semantic CALL when the grant cannot enter its body");
@@ -680,7 +680,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 			require(generated.cpu.getFrameDepth() == 2 && callee.registers.get(1) == (padded ? valueNil() : valueInteger(91)),
 				"fixed arity preserves the supplied argument or nil-pads the missing one");
 			if (formals == 3) require(callee.registers.get(2) == valueNil(), "padding clears every missing tagged slot");
-			require(test::runCpuParity(generated.cpu, scalar.cpu, calleeCycles) == RunResult::Yielded
+			require(test::runFixedOffer(generated.cpu, scalar.cpu, calleeCycles) == RunResult::Yielded
 				&& generated.cpu.instructionBudgetRemaining == 0,
 				"the complete capture-read and return group pays every base and result-placement charge once");
 		} else {
@@ -691,12 +691,12 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 			&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
 			"the actual closure's capture returns without executing the caller continuation");
 		requireParity(generated, scalar);
-		require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 			&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
 			"a different closure with the same prototype keeps its own captured value");
 	}
 	restart(3);
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(39), "a new prototype calls the actual semantic target");
 	require(page->words[word].nativeCallTarget() == DecodedInstruction::CALL_TARGET_DISABLED
 		&& page->nativeBlocks->entry(word).get() == original && original->region == fixedRegion
@@ -725,7 +725,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	const auto newRegion = newOriginal->region;
 	require(newPage->words[word].nativeCallTarget() == DecodedInstruction::CALL_TARGET_UNSEEN,
 		"the replacement source starts without feedback from the old code");
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(39), "the same live closure calls the replacement code");
 	require(newPage->words[word].nativeCallTarget() == prototype && newPage->nativeBlocks
 		&& newPage->nativeBlocks->entry(word).get() == newOriginal && newOriginal->region == newRegion,
@@ -811,7 +811,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 		});
 	}
 	generated.cpu.prepareSystemNativeCode();
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted,
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted,
 		"the initial halt retains both ordinary ROM closures");
 	const auto restart = [&](u32 target = IO_GX_GPU_GP0) {
 		for (auto* machine : {&generated, &scalar}) {
@@ -844,7 +844,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 		calls[i] = {page, word, generated.rom.functionAddresses[i + 1u], block, block->region};
 	}
 	restart();
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 200) == RunResult::Halted, "warm both genuine call sites");
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted, "warm both genuine call sites");
 	for (u32 i = 0; i < calls.size(); ++i) {
 		const auto& call = calls[i];
 		require(((openOuter && i == 0) || call.page->words[call.word].nativeCallTarget() == call.prototype) && call.page->nativeBlocks
@@ -873,14 +873,14 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	parkedMiddle.writeControl(FrameField::CallSite, inactiveCallSite);
 	parkedLeaf.writeControl(FrameField::CallSite, inactiveCallSite);
 	restart(DYNAMIC_RAM_BASE);
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 200) == RunResult::Halted
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted
 		&& generated.memory.readU32(DYNAMIC_RAM_BASE) == 73u && scalar.memory.readU32(DYNAMIC_RAM_BASE) == 73u
 		&& generated.cpu.readFrameRegister(0, 0) == valueInteger(73),
 		"the complete native chain returns its value without exposing departed frames");
 	requireParity(generated, scalar);
 	restart();
 	for (auto& device : devices) device.ready = false;
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 200) == RunResult::Halted
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted
 		&& generated.cpu.isMemoryWriteBlocked() && generated.cpu.getFrameDepth() == 3,
 		"the nested grant materializes both pending activations when the real MMIO write blocks");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -908,7 +908,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 			device.committed = 0;
 			device.machine.cpu.resumeMemoryWrite(IO_GX_GPU_GP0);
 		}
-		require(test::runCpuParity(generated.cpu, scalar.cpu, 200) == RunResult::Halted
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted
 			&& generated.cpu.readFrameRegister(0, 0) == valueInteger(73)
 			&& generated.cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 1,
 			"the blocked store and both returns continue after restoring the saved RAM frames");
@@ -931,7 +931,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	auto& retiredLeaf = *thread.currentFrame->next->next;
 	retiredLeaf.writeControl(FrameField::CallSite, inactiveCallSite);
 	restart(DYNAMIC_RAM_BASE);
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 200) == RunResult::Halted
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 0) == valueInteger(73)
 		&& thread.frameDepth() == 1 && thread.currentFrame->readWindow(FrameField::Top) == 1,
 		"the admitted cold RET publishes its still-live parent and places the result once");
@@ -960,14 +960,14 @@ void pendingReturnPlacement(int produced, int requested, int first) {
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	CpuMachine generated(image, false), scalar(image, true);
 	generated.cpu.prepareSystemNativeCode();
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 120) == RunResult::Halted, "warm the actual CALL");
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 120) == RunResult::Halted, "warm the actual CALL");
 	auto* child = generated.cpu.activeThread()->currentFrame->next;
 	child->writeControl(FrameField::CallSite, 0x12345678u);
 	for (auto* m : {&generated, &scalar}) {
 		m->cpu.clearHaltUntilIrq();
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 	}
-	require(test::runCpuParity(generated.cpu, scalar.cpu, 120) == RunResult::Halted
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 120) == RunResult::Halted
 		&& generated.cpu.getFrameDepth() == 1,
 		"pending RET exposes only its receiving caller, regardless of inactive control bytes");
 	const int available = produced < 0 ? std::max(3 - first, 0) : produced;
@@ -1199,8 +1199,8 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 	for (auto* machine : {&native, &scalar}) {
 		machine->memory.writeBytes(record, machine->rom.bytes.data() + machine->rom.functionAddresses[1], BLUA32_FUNCTION_RECORD_SIZE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 12000);
-	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, 12000);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100, 1);
 	for (auto* machine : {&native, &scalar}) {
 		auto* thread = machine->cpu.activeThread();
 		auto* caller = thread->currentFrame;
@@ -1214,7 +1214,7 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 		for (int index = 0; index < args; ++index) caller->registers.set(base + 1 + index, alias ? valueInteger(71 + index) : payloads[index]);
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress + 2 * INSTRUCTION_BYTES);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 3);
+	test::runFixedOffer(native.cpu, scalar.cpu, 3);
 	requireParity(native, scalar);
 	for (auto* machine : {&native, &scalar}) {
 		auto* thread = machine->cpu.activeThread();
@@ -1233,7 +1233,7 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 			== (alias ? valueInteger(71 + params + index) : payloads[params + index]),
 			"saved varargs remain in their original slots below relocated fixed parameters");
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100, 1);
 	requireParity(native, scalar);
 	if (alias) return;
 	// Exercise the raw-argument owner as well, with the same reused storage and
@@ -1593,7 +1593,7 @@ void rewriteActiveReturnAddress() {
 		m->memory.writeBytes(callerPc, m->rom.bytes.data() + m->rom.textAddress, 6 * INSTRUCTION_BYTES);
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], callerPc);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 4096);
+	test::runFixedOffer(native.cpu, scalar.cpu, 4096);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& pages = native.cpu.activeThread()->firstFrame->executionImage->decodedPages;
 	const auto& ramPage = *pages.find(callerPc);
@@ -1603,7 +1603,7 @@ void rewriteActiveReturnAddress() {
 	test::waitForFixtureWorkerRequests(native.cpu);
 	for (u32 pass = 0; pass < image.functions[0].wordCount
 		&& (!ramPage.nativeBlocks || !ramPage.nativeBlocks->entry(2) || !ramPage.nativeBlocks->entry(4)); ++pass) {
-		test::runCpuParity(native.cpu, scalar.cpu, 4096);
+		test::runFixedOffer(native.cpu, scalar.cpu, 4096);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
@@ -1616,7 +1616,7 @@ void rewriteActiveReturnAddress() {
 	require(calleeEntry && calleeEntry->terminal.exit == NativeBlockExit::Return,
 		"callee has a generated return while the original RAM continuation is still live");
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100, 1);
 	const u32 returnPc = callerPc + 4 * INSTRUCTION_BYTES;
 	std::vector<u8> replacement(INSTRUCTION_BYTES);
 	writeInstruction(replacement, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
@@ -1624,13 +1624,13 @@ void rewriteActiveReturnAddress() {
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], callerPc + 2 * INSTRUCTION_BYTES);
 		m->cpu.activeThread()->firstFrame->registers.set(6, valueInteger(73));
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
+	test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	for (auto* m : {&native, &scalar}) {
 		require(m->cpu.activeThread()->frameDepth() == 2 && m->cpu.activeThread()->firstFrame->readControl(bmsx::FrameField::Pc) == returnPc,
 			"the original caller is suspended at its generated return address");
 		m->memory.writeMappedWord(returnPc, readLE32(replacement.data()));
 	}
-	require(test::runCpuParity(native.cpu, scalar.cpu, 100) == RunResult::Halted,
+	require(test::runFixedOffer(native.cpu, scalar.cpu, 100) == RunResult::Halted,
 		"RET executes the replacement HALT rather than the retired MOV and backedge");
 	for (auto* m : {&native, &scalar}) {
 		require(m->cpu.activeThread()->frameDepth() == 1 && m->cpu.readFramePc(0) == returnPc + INSTRUCTION_BYTES
@@ -1674,7 +1674,7 @@ void crossPageCalls(bool open, u32 recordOffset) {
 	for (auto* machine : {&native, &scalar}) {
 		machine->memory.writeBytes(record, machine->rom.bytes.data() + machine->rom.functionAddresses[1], BLUA32_FUNCTION_RECORD_SIZE);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 20000);
+	test::runFixedOffer(native.cpu, scalar.cpu, 20000);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	for (int pass = 0; pass < 4; ++pass) {
 		test::waitForFixtureWorkerRequests(native.cpu);
@@ -1688,11 +1688,11 @@ void crossPageCalls(bool open, u32 recordOffset) {
 			}
 		}
 		if (call && ret) break;
-		test::runCpuParity(native.cpu, scalar.cpu, 20000);
+		test::runFixedOffer(native.cpu, scalar.cpu, 20000);
 	}
 	test::waitForFixtureWorkerRequests(native.cpu);
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100, 1);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	bool call = false, ret = false;
 	for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
@@ -1705,7 +1705,7 @@ void crossPageCalls(bool open, u32 recordOffset) {
 	require(call && ret, "both callers and their cross-page callees execute generated blocks");
 #endif
 	for (int grant = 1; grant <= 128; ++grant) {
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		requireParity(native, scalar);
 	}
 	for (auto* machine : {&native, &scalar}) {
@@ -1923,7 +1923,7 @@ void rawClosureCallBinding(bool ramRecord, bool marker) {
 			}
 		}
 		for (const int grant : {0, 1, 2, 3, 5, 32, 1, 100}) {
-			test::runCpuParity(generated.cpu, scalar.cpu, grant);
+			test::runFixedOffer(generated.cpu, scalar.cpu, grant);
 			requireParity(generated, scalar);
 			require(generated.cpu.captureRuntimeState() == scalar.cpu.captureRuntimeState()
 				&& test::sameLanguageRam(generated.cpu, scalar.cpu), "all guest RAM and CPU latches agree at every raw-binding grant boundary");

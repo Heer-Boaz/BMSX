@@ -140,7 +140,7 @@ void writesConvertWithoutChangingSources() {
 			auto& f = *m->cpu.activeThread()->currentFrame;
 			f.registers.set(0, source); f.writeControl(bmsx::FrameField::Pc, m->rom.textAddress);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+		test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
 			+ 2 * BASE_CYCLES[static_cast<u8>(OpCode::MTC0)] + BASE_CYCLES[static_cast<u8>(OpCode::MFC0)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
 		requireParity(native, scalar);
@@ -247,7 +247,7 @@ void privilegeFaultsAndExceptionReturns(OpCode op, bool wide, bool returnIntoRoo
 		frame.registers.set(12, valueTable(m->cpu.createTable().address()));
 		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("returnStatus"), valueInteger(0xa5a5a508u));
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
+	test::runFixedOffer(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
 	requireParity(native, scalar);
 	require(native.cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE && native.cpu.readEpcWord() == native.rom.textAddress + 2u * INSTRUCTION_BYTES,
 		"user mode faults before selecting an unknown CP0 field or converting a source");
@@ -265,7 +265,7 @@ void privilegeFaultsAndExceptionReturns(OpCode op, bool wide, bool returnIntoRoo
 		}
 		if (compiled && returned) break;
 		require(std::chrono::steady_clock::now() < deadline, "the repeated privilege fault and WIDE RFE both execute through generated control exits");
-		test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
+		test::runFixedOffer(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
 		std::this_thread::yield();
 	}
 	requireParity(native, scalar);
@@ -312,7 +312,7 @@ void execReplacesFramesAfterNativeReturn() {
 		native.rom.textAddress & ~MAPPED_PAGE_BYTE_MASK);
 	const u32 entry = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	for (int pass = 0; pass < 4 && (!decoded.nativeBlocks || !decoded.nativeBlocks->entry(entry)); ++pass) {
-		test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 800);
+		test::runFixedOffer(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 800);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
@@ -377,7 +377,7 @@ void nmiReturnsRetainedWordsAndUsesActiveEpc() {
 				"RFE samples active EPC before restoring all retained NMI words, without restoring Status wholesale");
 		}
 		requireParity(native, scalar);
-		test::runCpuParity(native.cpu, scalar.cpu, 1);
+		test::runFixedOffer(native.cpu, scalar.cpu, 1);
 		requireParity(native, scalar);
 	}
 #if defined(BMSX_NATIVE_COMPILER_WORKER)

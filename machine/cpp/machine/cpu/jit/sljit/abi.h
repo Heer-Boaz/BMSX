@@ -51,6 +51,9 @@ struct NativeBlockAbi {
 	static constexpr int coldExitOffset = helperResultOffset + 64;
 	static constexpr int stateOffset = coldExitOffset + sizeof(void*);
 	static constexpr int budgetOffset = stateOffset + sizeof(void*);
+	// Like the budget, the current top belongs to this executing native frame.
+	// The shared gate publishes both values before another owner observes them.
+	static constexpr int topOffset = budgetOffset + sizeof(u32);
 #if (defined(SLJIT_CONFIG_ARM_32) && SLJIT_CONFIG_ARM_32) \
 	|| (defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2) \
 	|| (defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64)
@@ -58,7 +61,7 @@ struct NativeBlockAbi {
 #else
 	static constexpr bool defaultNaN = false;
 #endif
-	static constexpr int floatControlOffset = budgetOffset + sizeof(u32);
+	static constexpr int floatControlOffset = topOffset + sizeof(u32);
 	static constexpr int floatStatusOffset = floatControlOffset + sizeof(u32);
 #if defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64
 	static constexpr int floatEnvironmentBytes = 2 * sizeof(u32);

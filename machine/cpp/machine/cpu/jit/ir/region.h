@@ -128,7 +128,7 @@ private:
 	void planAdmissionReplays();
 	void bindOwnFieldAddresses(NativeIrBlock& block, std::span<const NativeFieldAddressUse> uses, size_t firstRow);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);
-	void planRecordConstructors(std::span<const u16> byAddress);
+	void planRecordConstructors(std::span<const u16> byAddress, std::span<const NativeImageConstant> constants);
 };
 
 NativeOperation translateNativeOperation(const DecodedInstruction& source);

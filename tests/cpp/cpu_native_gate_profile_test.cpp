@@ -90,7 +90,7 @@ struct Machine {
 };
 
 void parity(Machine& generated, Machine& scalar, int grant) {
-	test::runCpuParity(generated.cpu, scalar.cpu, grant);
+	test::runFixedOffer(generated.cpu, scalar.cpu, grant);
 	const auto a = generated.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 	require((a == b && bmsx::test::sameLanguageRam(generated.cpu, scalar.cpu))
 		&& a.causeWord == b.causeWord && a.epcWord == b.epcWord && a.lastPc == b.lastPc

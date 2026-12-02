@@ -319,26 +319,26 @@ void coldLazyWritesAndRestoreAgree() {
 	auto& reference = lazy.runtime.machine.cpu;
 	fast.prepareSystemNativeCode();
 	for (const int grant : {0, 1, 2, 3, 5, 7, 17, 64, 257, 4096}) {
-		test::runCpuParity(fast, reference, grant);
+		test::runFixedOffer(fast, reference, grant);
 		require(encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime)) == encodeRuntimeSaveState(captureRuntimeSaveState(lazy.runtime)) && prepared.reads == lazy.reads,
 			"cold native and ordinary lazy execution retain complete state, exact cycles and MMIO reads");
 	}
 	for (auto* machine : {&prepared, &lazy}) {
 		machine->runtime.machine.memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 0x4000u, 1234u);
 	}
-	test::runCpuParity(fast, reference, 83);
+	test::runFixedOffer(fast, reference, 83);
 	require(encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime)) == encodeRuntimeSaveState(captureRuntimeSaveState(lazy.runtime)), "host RAM writes are consumed identically after preparation");
 	const auto checkpoint = captureRuntimeSaveState(prepared.runtime);
 	// Both passes begin at the normal restore boundary: restoring VRAM also
 	// publishes a replacement for presentation, independently of CPU execution.
 	applyRuntimeSaveState(prepared.runtime, checkpoint);
 	applyRuntimeSaveState(lazy.runtime, checkpoint);
-	for (const int grant : {1, 3, 19, 97}) test::runCpuParity(fast, reference, grant);
+	for (const int grant : {1, 3, 19, 97}) test::runFixedOffer(fast, reference, grant);
 	const auto expected = encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime));
 	applyRuntimeSaveState(prepared.runtime, checkpoint);
 	applyRuntimeSaveState(lazy.runtime, checkpoint);
 	fast.prepareSystemNativeCode();
-	for (const int grant : {1, 3, 19, 97}) test::runCpuParity(fast, reference, grant);
+	for (const int grant : {1, 3, 19, 97}) test::runFixedOffer(fast, reference, grant);
 	const auto replayPrepared = encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime));
 	const auto replayLazy = encodeRuntimeSaveState(captureRuntimeSaveState(lazy.runtime));
 	require(replayPrepared == expected && replayLazy == expected && prepared.reads == lazy.reads,
@@ -437,19 +437,19 @@ void preparationLeavesFetchFaultsAtExecution() {
 	auto& reference = lazy.runtime.machine.cpu;
 	const auto fault = prepared.runtime.machine.memory.readBusFaultSequence();
 	fast.prepareSystemNativeCode();
-	test::runCpuParity(fast, reference, BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
+	test::runFixedOffer(fast, reference, BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
 	require(encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime)) == encodeRuntimeSaveState(captureRuntimeSaveState(lazy.runtime))
 		&& fast.readFramePc(0) == target && fast.readCauseWord() == 0u
 		&& prepared.runtime.machine.memory.readBusFaultSequence() == fault,
 		"a compiled branch completes its own exact grant without fetching or faulting its MMIO successor");
-	test::runCpuParity(fast, reference, 1);
+	test::runFixedOffer(fast, reference, 1);
 	require(encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime)) == encodeRuntimeSaveState(captureRuntimeSaveState(lazy.runtime))
 		&& fast.readCauseWord() == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR && fast.readEpcWord() == target
 		&& prepared.runtime.machine.memory.readBusFaultSequence() == fault + 1u
 		&& prepared.reads == 0 && lazy.reads == 0
 		&& prepared.runtime.machine.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == target,
 		"the following execution grant alone raises the original instruction-bus fault at its exact EPC");
-	test::runCpuParity(fast, reference, BASE_CYCLES[static_cast<u8>(OpCode::HALT)]);
+	test::runFixedOffer(fast, reference, BASE_CYCLES[static_cast<u8>(OpCode::HALT)]);
 	require(encodeRuntimeSaveState(captureRuntimeSaveState(prepared.runtime)) == encodeRuntimeSaveState(captureRuntimeSaveState(lazy.runtime))
 		&& fast.isHaltedUntilIrq(), "the prepared exception root retains its normal handler and HALT lifecycle");
 }
@@ -643,7 +643,7 @@ void verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar() {
 	// The first iteration is sequential fallthrough, not an incoming loop edge.
 	const int iterations = 1 + NATIVE_BLOCK_COMPILATION_THRESHOLD;
 	const int grant = cycles(OpCode::K0) + iterations * (cycles(OpCode::K1) + cycles(OpCode::ADD) + cycles(OpCode::JMP));
-	require(test::runCpuParity(cpu, reference, grant) == RunResult::Yielded
+	require(test::runFixedOffer(cpu, reference, grant) == RunResult::Yielded
 		&& cpu.readFramePc(0) == loop && cpu.readFrameRegister(0, 0) == valueInteger(iterations),
 		"the function head runs once while its loop becomes hot");
 	const auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(root & ~MAPPED_PAGE_BYTE_MASK);
@@ -655,7 +655,7 @@ void verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar() {
 		"one adaptive publication covers the loop, not its cold function head or a same-page sibling");
 	for (auto* run : {&cpu, &reference})
 		run->writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], root);
-	require(test::runCpuParity(cpu, reference, cycles(OpCode::K0)) == RunResult::Yielded
+	require(test::runFixedOffer(cpu, reference, cycles(OpCode::K0)) == RunResult::Yielded
 		&& cpu.readFramePc(0) == loop && cpu.readFrameRegister(0, 0) == valueInteger(0),
 		"the scalar head entering native code retains the exact scalar cycle boundary");
 }
@@ -694,7 +694,7 @@ void wideFunctionUsesDemandedBoundedRegions() {
 		for (u32 visit = 0; visit <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], pc);
 			reference.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], pc);
-			test::runCpuParity(cpu, reference, BASE_CYCLES[static_cast<u8>(op)]);
+			test::runFixedOffer(cpu, reference, BASE_CYCLES[static_cast<u8>(op)]);
 			require(cpu.readFramePc(0) == next, "external edges and WIDE retire at their precise PC and grant");
 		}
 		const auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
@@ -756,9 +756,9 @@ void verifiedStartupReachabilityOutranksDescriptiveHints() {
 		"unrelated hints do not expand the cold source-page budget");
 	require(encodeRuntimeSaveState(captureRuntimeSaveState(machine.runtime)) == before,
 		"prioritizing reachable startup code does not execute it");
-	test::runCpuParity(cpu, reference, BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
+	test::runFixedOffer(cpu, reference, BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
 	require(cpu.readFramePc(0) == tail, "the startup jump reaches the prepared fifth-page entry exactly");
-	test::runCpuParity(cpu, reference, BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]);
+	test::runFixedOffer(cpu, reference, BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]);
 	require(cpu.readFramePc(0) == tail + INSTRUCTION_BYTES && cpu.readFrameRegister(0, 0) == valueInteger(9),
 		"the first instruction reached on the fifth page retains exact grant semantics");
 }
