@@ -236,7 +236,9 @@ export class Thread {
 		this.bindStack();
 	}
 
-	/** Callers close upvalues and consume results before retiring the node. */
+	/** Only live activations own architectural frame controls. Callers close
+	 * upvalues and consume results before retirement; the old bytes then have
+	 * no meaning and need not be updated or cleared. */
 	public leaveFrame(): void {
 		const frame = this.currentFrame!;
 		this.currentFrame = frame.previous;

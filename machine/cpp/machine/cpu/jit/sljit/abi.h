@@ -51,8 +51,21 @@ struct NativeBlockAbi {
 	static constexpr int coldExitOffset = helperResultOffset + 64;
 	static constexpr int stateOffset = coldExitOffset + sizeof(void*);
 	static constexpr int budgetOffset = stateOffset + sizeof(void*);
-	static constexpr int returnPcOffset = budgetOffset + sizeof(u32);
-	static constexpr int stackBytes = returnPcOffset + sizeof(u32);
+#if (defined(SLJIT_CONFIG_ARM_32) && SLJIT_CONFIG_ARM_32) \
+	|| (defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2) \
+	|| (defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64)
+	static constexpr bool defaultNaN = true;
+#else
+	static constexpr bool defaultNaN = false;
+#endif
+	static constexpr int floatControlOffset = budgetOffset + sizeof(u32);
+	static constexpr int floatStatusOffset = floatControlOffset + sizeof(u32);
+#if defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64
+	static constexpr int floatEnvironmentBytes = 2 * sizeof(u32);
+#else
+	static constexpr int floatEnvironmentBytes = defaultNaN ? sizeof(u32) : 0;
+#endif
+	static constexpr int stackBytes = floatControlOffset + floatEnvironmentBytes;
 	static void loadState(sljit_compiler* compiler, sljit_s32 destination) {
 		sljit_emit_op1(compiler, SLJIT_MOV_P, destination, 0, SLJIT_MEM1(SLJIT_SP), stateOffset);
 	}

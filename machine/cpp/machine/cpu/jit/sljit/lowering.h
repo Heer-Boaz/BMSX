@@ -128,6 +128,7 @@ private:
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;
 	std::span<const NativeImageConstant> m_constants;
+	void planLoopEntries();
 	struct Entry {
 		State registers{};
 		sljit_label* guarded = nullptr;

@@ -54,6 +54,9 @@ struct NativeStorePlan {
 	NativeNilValue nilValue = NativeNilValue::Dynamic;
 	// Applies only on an admitted in-capacity integer-key route.
 	NativeArrayLengthEffect arrayLength = NativeArrayLengthEffect::ByValue;
+	// An earlier successful store to this receiver/key already marked both
+	// value lanes in this straight span. Header effects retain their own mark.
+	bool historyValueAdmitted = false;
 };
 
 struct NativeReplay {

@@ -125,22 +125,26 @@ struct DecodedInstruction {
 
 	// Only completed arithmetic contributes a sample. New feedback can guide
 	// a future compilation but does not invalidate a generic implementation.
-	void observeNativeNumericTypes(Value lhs, Value rhs) {
+	// Return loss of an already stable candidate. The CPU may
+	// then withdraw compiled users, including a proof hoisted to a loop entry.
+	bool observeNativeNumericTypes(Value lhs, Value rhs) {
 		const u32 bits = static_cast<u32>(payload.m_word);
 		const u32 confidence = bits >> NUMERIC_CONFIDENCE_SHIFT;
-		if (confidence == NativeNumericTypes::POLYMORPHIC) return;
+		if (confidence == NativeNumericTypes::POLYMORPHIC) return false;
 		const u32 pair = bits & NUMERIC_PAIR_MASK;
 		const u32 sample = static_cast<u32>(valueTag(lhs)) | (static_cast<u32>(valueTag(rhs)) << NUMERIC_RIGHT_TAG_SHIFT);
 		if (pair == sample) {
 			if (confidence < NativeNumericTypes::MAX_CONFIDENCE)
 				payload.m_word = toSignedWord(bits + (1u << NUMERIC_CONFIDENCE_SHIFT));
-			return;
+			return false;
 		}
 		// Contradictory samples age the candidate. A short startup type
 		// change can recover; an alternating pair never becomes stable.
 		const u32 next = confidence > 2u ? pair | ((confidence >> 1u) << NUMERIC_CONFIDENCE_SHIFT)
 			: sample | (1u << NUMERIC_CONFIDENCE_SHIFT);
 		payload.m_word = toSignedWord(next);
+		return confidence >= NativeNumericTypes::STABLE_CONFIDENCE
+			&& (next >> NUMERIC_CONFIDENCE_SHIFT) < NativeNumericTypes::STABLE_CONFIDENCE;
 	}
 
 private:

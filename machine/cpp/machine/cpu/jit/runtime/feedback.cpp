@@ -8,6 +8,30 @@
 
 namespace bmsx {
 
+void CPU::widenCompiledArithmetic(DecodedInstructionPage& page, u32 word) {
+	// An entry check can replay a prefix before the arithmetic whose feedback
+	// supplied the loop proof. Observe the actual completed scalar operation,
+	// even when its own instruction guard was removed by specialization.
+	bool compiled = false;
+	if (page.nativeBlocks) {
+		for (u32 entry = page.nativeBlocks->occupied.next(0, word + 1u); entry <= word;
+			entry = page.nativeBlocks->occupied.next(entry + 1u, word + 1u)) {
+			if (entry + page.nativeBlocks->residentEntry(entry)->sourceWords > word) {
+				compiled = true;
+				break;
+			}
+		}
+	}
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+	const auto sources = m_pendingNativeCompilation.sources();
+	const auto source = std::ranges::find(sources, &page, &NativeCodeSourcePage::page);
+	if (source != sources.end() && m_pendingNativeCompilation.feedbackHeads[source - sources.begin()][word]) compiled = true;
+#endif
+	if (!compiled) return;
+	page.words[word].widenNativeNumericFeedback();
+	retireNativeInstructionUsers(page, word);
+}
+
 void CPU::observeNativeArithmeticReplay(DecodedInstructionPage& page, u32 word,
 	NativeArithmeticFeedback assumption, Value left, Value right) {
 	auto& decoded = page.words[word];

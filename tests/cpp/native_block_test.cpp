@@ -547,9 +547,24 @@ void admissionReplayPublishesOnlyThePaidPrefix() {
 	};
 	stop(0, predecessorCharge + targetPrefix, predecessorCharge, firstPc);
 	stop(1, targetPrefix, 0, 0);
-	stop(1, targetPrefix + 1, 0, 0);
-	stop(2, decoded[4].baseCycles + decoded[1].baseCycles + targetPrefix + 1,
-		decoded[4].baseCycles + decoded[1].baseCycles, backPc);
+	// The predecessor emitted after the target contributes False. Its
+	// conflict prevents an Integer admission assumption at the join; a Float
+	// public input remains valid and the False arm faults at the actual ADD.
+	{
+		auto registers = test::valueBank(std::array{valueNil(), valueNil(), valueFloat(-0.0f), valueInteger(71), valueInteger(72)});
+		NativeBlockRunState run{.remainingCycles = 100, .registerTop = 2};
+		require(blocks[1]->run(registers.view(), run) == &blocks[1]->terminal
+			&& registers.get(4) == valueFloat(-0.0f) && run.registerTop == 5,
+			"all predecessors participate in the join before a public Float input executes");
+		registers.set(4, valueInteger(72));
+		run = {.remainingCycles = 100, .registerTop = 2};
+		const auto* fault = blocks[2]->run(registers.view(), run);
+		require(fault->exit == NativeBlockExit::InvalidOperand && fault->currentPc == targetPc + INSTRUCTION_BYTES
+			&& run.remainingCycles == 100 - predecessorCharge - targetPrefix - decoded[3].baseCycles
+			&& run.registerTop == 4 && registers.get(2) == valueBool(false)
+			&& registers.get(3) == valueInteger(1) && registers.get(4) == valueInteger(72),
+			"a conflicting later predecessor preserves its completed prefix and faults at the typed consumer");
+	}
 
 	ValueSlots registers(5);
 	NativeBlockRunState run{.remainingCycles = predecessorCharge + targetPrefix + 1};
@@ -705,6 +720,66 @@ void diamondBackedgesPreserveFullStateFromEveryEntry() {
 			}
 		}
 	}
+}
+
+void rootLoopRetainsWordsFloatsAndExactColdState() {
+	constexpr u32 header = 0xc000u, faultPc = 0xc100u;
+	std::array<DecodedInstruction, 8> decoded{};
+	std::array<NativeBlockInstruction, decoded.size()> source{};
+	for (size_t row = 0; row < 4; ++row) {
+		auto& instruction = decoded[row];
+		instruction.op = static_cast<u8>(OpCode::ADD);
+		instruction.a = instruction.b = static_cast<u16>(2 * row);
+		instruction.c = static_cast<i16>(2 * row + 1);
+		for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
+			instruction.observeNativeNumericTypes(row == 1 ? valueFloat(1.25f) : valueInteger(3),
+				row == 1 ? valueFloat(0.25f) : valueInteger(1));
+	}
+	decoded[4].op = static_cast<u8>(OpCode::JMPIF); decoded[4].a = 8; decoded[4].setBx(faultPc);
+	decoded[5].op = static_cast<u8>(OpCode::JMP); decoded[5].setBx(header);
+	decoded[6].op = static_cast<u8>(OpCode::K1); decoded[6].a = 11;
+	decoded[7].op = static_cast<u8>(OpCode::ADD); decoded[7].a = 10; decoded[7].b = 0; decoded[7].c = 9;
+	for (size_t row = 0; row < decoded.size(); ++row) {
+		decoded[row].width = decoded[row].baseCycles = 1;
+		source[row] = {&decoded[row], row < 6 ? header + static_cast<u32>(row) * INSTRUCTION_BYTES
+			: faultPc + static_cast<u32>(row - 6) * INSTRUCTION_BYTES};
+	}
+	const std::array sources{NativeBlockSource{std::span(source).first(5)}, NativeBlockSource{std::span(source).subspan(5, 1)},
+		NativeBlockSource{std::span(source).subspan(6)}};
+	const auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()));
+	const std::array initial{valueInteger(0x7ffffff0), valueInteger(3), valueFloat(1.25f), valueFloat(0.25f),
+		valueInteger(-20), valueInteger(7), valueInteger(99), valueInteger(-3), valueFromTag(ValueTag::False, 81),
+		valueBool(false), valueFloatBits(0x7fa12345), valueInteger(17)};
+	for (const int grant : {1, 4, 6, 12, 1200}) {
+		auto expected = initial;
+		for (int iteration = 0; iteration < grant / 6; ++iteration)
+			for (size_t slot = 0; slot < 8; slot += 2) expected[slot] = valueAdd(expected[slot], expected[slot + 1]);
+		auto registers = test::valueBank(initial);
+		NativeBlockRunState run{.remainingCycles = grant, .registerTop = 1};
+		const auto* exit = blocks[0]->run(registers.view(), run);
+		require((exit->exit == NativeBlockExit::ScalarBoundary || exit->exit == NativeBlockExit::Continue)
+			&& exit->nextPc == header && run.remainingCycles == grant % 6 && test::matchesValues(registers.view(), expected)
+			&& run.registerTop == (grant < 6 ? 1 : 7),
+			"root-loop maps preserve six carried Integer lanes, Float lanes, overflow and raw untouched values at grant exits");
+		registers.set(8, valueBool(true));
+		run = {.remainingCycles = 100, .registerTop = 1};
+		exit = blocks[0]->run(registers.view(), run);
+		for (size_t slot = 0; slot < 8; slot += 2) expected[slot] = valueAdd(expected[slot], expected[slot + 1]);
+		expected[8] = valueBool(true); expected[11] = valueInteger(1);
+		require(exit->exit == NativeBlockExit::InvalidOperand && exit->currentPc == faultPc + INSTRUCTION_BYTES
+			&& run.remainingCycles == 93 && run.registerTop == 12 && test::matchesValues(registers.view(), expected),
+			"a later fault publishes the full loop-carried bank and only the completed successor prefix");
+	}
+	auto registers = test::valueBank(initial);
+	registers.set(2, valueInteger(41));
+	auto before = initial;
+	before[2] = valueInteger(41);
+	NativeBlockRunState run{.remainingCycles = 100, .registerTop = 3};
+	const auto* exit = blocks[0]->run(registers.view(), run);
+	require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == header
+		&& !exit->operands.replay.hasCompletedInstruction && run.remainingCycles == 100 && run.registerTop == 3
+		&& test::matchesValues(registers.view(), before),
+		"an independent root entry checks its own Float input before importing the resident loop map");
 }
 
 void linkedBodiesShareOneFrameAndRetireTheirEdges() {
@@ -1598,6 +1673,7 @@ int main() {
 		admissionReplayPublishesOnlyThePaidPrefix();
 		sparseRegionSuccessorsPreserveExactPcIdentity();
 		diamondBackedgesPreserveFullStateFromEveryEntry();
+		rootLoopRetainsWordsFloatsAndExactColdState();
 		linkedBodiesShareOneFrameAndRetireTheirEdges();
 		linkedAtomicStoreDebitsItsWholeChargeBeforeTestingItsSuccessor();
 		linkedSlowExitPublishesTheWholeExecutedChain();

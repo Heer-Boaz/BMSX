@@ -1851,8 +1851,11 @@ RunResult CPU::runLoop(
 			nativeState.replay.reset(); \
 			observeNativeArithmeticReplay(*decodedPage, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES, \
 				assumption, left, right); \
-		} else if (isNativeWarmDispatch(decoded->dispatchOp)) { \
-			decoded->observeNativeNumericTypes(left, right); \
+		} else if (isNativeWarmDispatch(decoded->dispatchOp) \
+			|| (nativeState.replay && decoded->dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock))) { \
+			if (decoded->observeNativeNumericTypes(left, right) && nativeState.replay \
+				&& !nativeState.replay->pending && nativeState.state.frame == frame) \
+				widenCompiledArithmetic(*decodedPage, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES); \
 		} \
 	} \
 } while (0)
@@ -2151,8 +2154,9 @@ dispatch_instruction:
 					// interrupt entry above cancels the retry before any handler runs.
 					// An interior scalar continuation may already have run before
 					// reaching the next native entry. Only bypass its exact PC.
-					const bool replay = nativeState.replay && nativeState.replay->pc == pc;
-					if (!replay || !nativeState.replay->arithmetic) nativeState.replay.reset();
+					const bool replay = nativeState.replay && nativeState.replay->pending && nativeState.replay->pc == pc;
+					if (replay) nativeState.replay->pending = false;
+					else nativeState.replay.reset();
 					if (replay || std::endian::native == std::endian::big || thread.stackRequiresScalar() || !m_heap.nativeGrantAllowed()) {
 						FRAME.compilationEntry = rewritten || nativeBlockEndsBlock(decoded->op, decoded->b);
 						dispatchOp = decoded->op;
@@ -2296,7 +2300,8 @@ dispatch_native_block: {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 				const int nativeStartBudget = nativeState.state.remainingCycles;
 #endif
-				nativeBlock->execute(nativeState);
+				if (const auto* busExit = nativeBlock->execute(nativeState))
+					dispatchNativeExit(&nativeState, busExit);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 				// Helpers publish the authoritative CPU grant before returning or
 				// reporting an error; the native state's copy can then be stale.

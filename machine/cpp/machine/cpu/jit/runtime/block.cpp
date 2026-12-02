@@ -62,8 +62,8 @@ const NativeBlockExitSite* NativeBlock::run(const ValueSpan& registers, NativeBl
 	return reinterpret_cast<NativeBlockGate::Entry>(m_gate->entry)(&state, m_body, &registers);
 }
 
-void NativeBlock::execute(NativeCpuRunState& state) const {
-	reinterpret_cast<NativeBlockGate::Entry>(m_gate->entry)(&state.state, m_body, &state.state.frame->registers);
+const NativeBlockExitSite* NativeBlock::execute(NativeCpuRunState& state) const {
+	return reinterpret_cast<NativeBlockGate::Entry>(m_gate->entry)(&state.state, m_body, &state.state.frame->registers);
 }
 
 void NativeBlockLink::disconnect() {

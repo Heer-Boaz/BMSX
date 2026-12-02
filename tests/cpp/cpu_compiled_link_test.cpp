@@ -1,5 +1,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
+#include "machine/cpu/value_arithmetic.h"
 #include "machine/cpu/jit/compiler.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/common/numeric.h"
@@ -711,6 +712,68 @@ void mergedLocationsDoNotMergeValues() {
 	}
 }
 
+void loopEntryFeedbackStillWidensAtItsScalarConsumer() {
+	for (const bool prefix : {false, true}) {
+		const u32 arithmetic = prefix ? 1u : 0u;
+		const u32 branch = arithmetic + 1u, backedge = arithmetic + 2u, halt = arithmetic + 3u;
+		test::Blua32TestImage image;
+		image.text.resize(MAPPED_PAGE_BYTE_SIZE);
+		if (prefix) writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 7, 0, 0);
+		writeInstruction(image.text, arithmetic, static_cast<u8>(OpCode::ADD), 0, 0, 1);
+		writeInstruction(image.text, branch, static_cast<u8>(OpCode::JMPIF), 2, 0, 1);
+		writeInstruction(image.text, backedge, static_cast<u8>(OpCode::JMP), 0, 63, static_cast<u8>(63u - backedge), 255);
+		writeInstruction(image.text, halt, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		image.functions = {{.firstWord = 0, .wordCount = halt + 1u, .maxStack = 12}};
+		CpuMachine native(image, false), scalar(image, true);
+		const auto restart = [&](Value left, Value right, bool stop) {
+			for (auto* machine : {&native, &scalar}) {
+				machine->cpu.clearHaltUntilIrq();
+				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+					machine->rom.functionAddresses[0], machine->rom.textAddress);
+				auto& frame = *machine->cpu.activeThread()->currentFrame;
+				frame.registers.set(0, left); frame.registers.set(1, right); frame.registers.set(2, valueBool(stop));
+				frame.setTop(3);
+			}
+		};
+		restart(valueInteger(3), valueInteger(1), false);
+		require(native.cpu.runUntilDepth(0, 2048) == RunResult::Yielded, "the real loop trains numeric operands");
+		native.cpu.prepareSystemNativeCode(); // Publish an outstanding worker snapshot before inspecting its owner.
+		auto& lookup = *native.cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup;
+		auto& page = *lookup.find(native.rom.textAddress, 0);
+		const u32 word = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		auto& observed = page.words[word + arithmetic];
+		require(observed.nativeNumericTypes().stable(), "the loop has an observed Integer specialization");
+		if (page.nativeBlocks && page.nativeBlocks->entry(word))
+			page.nativeBlocks->entry(word)->region->retire(NativeRetirement::Capacity);
+		native.cpu.prepareSystemNativeCode();
+		require(page.nativeBlocks && page.nativeBlocks->entry(word), "the trained root loop is published");
+		const auto typed = page.nativeBlocks->entry(word)->region;
+		const auto execute = [&](Value left, Value right) {
+			restart(left, right, true);
+			for (auto* machine : {&native, &scalar})
+				require(machine->cpu.runUntilDepth(0, 1000) == RunResult::Halted
+					&& machine->cpu.readFrameRegister(0, 0) == valueAdd(left, right)
+					&& machine->cpu.getFrameDepth() == 1,
+					"each changed loop input completes with the same live result and caller");
+			requireParity(native, scalar);
+		};
+		for (int attempt = 0; attempt < 16 && !observed.nativeNumericTypes().polymorphic(); ++attempt)
+			execute(valueFloat(0.25f), valueFloat(0.5f));
+		require(observed.nativeNumericTypes().polymorphic(),
+			"a hoisted root guard still widens the actual scalar arithmetic, including after a nonnumeric prefix");
+		native.cpu.prepareSystemNativeCode();
+		require(page.nativeBlocks && page.nativeBlocks->entry(word) && page.nativeBlocks->entry(word)->region != typed,
+			"a changed loop contract withdraws every old source user before republishing");
+		const auto widened = page.nativeBlocks->entry(word)->region;
+		for (int iteration = 0; iteration < 8; ++iteration) {
+			execute(valueInteger(iteration), valueInteger(3));
+			execute(valueFloat(0.25f), valueFloat(0.5f));
+			require(page.nativeBlocks && page.nativeBlocks->entry(word)->region == widened,
+				"the widened loop keeps one body through later Integer and Float inputs");
+		}
+	}
+}
+
 void codeCapacityRetiresOldestCompleteRegion() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
@@ -813,6 +876,7 @@ int main() {
 		adjacentLocalAndPublicEntryFrontiers();
 		mergedLocationsDoNotMergeValues();
 		fullWordBankAcrossFallthrough();
+		loopEntryFeedbackStillWidensAtItsScalarConsumer();
 		codeCapacityRetiresOldestCompleteRegion();
 #endif
 		std::cout << "Compiled block link tests passed\n"; return 0;

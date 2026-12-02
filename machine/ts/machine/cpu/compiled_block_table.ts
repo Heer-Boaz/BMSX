@@ -7,31 +7,48 @@ import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
 type TableOpCode = OpCode.GETT | OpCode.SETT | OpCode.GETI | OpCode.SETI | OpCode.GETFIELD | OpCode.SETFIELD | OpCode.SELF | OpCode.LEN;
 
+/** Successful writes in one straight span own their two history lanes. */
+export class CompiledTableWrites {
+	private readonly writes = new Set<string>();
+	public clear(): void { this.writes.clear(); }
+	public admit(op: TableOpCode, receiver: number, key: number, registers: JavaScriptRegisterCache): boolean {
+		const dynamic = op === OpCode.SETT;
+		// Dynamic RK pool reads have no shared captured definition in native IR.
+		if (dynamic && key < 0) return false;
+		const identity = `${registers.valueIdentity(receiver)}:${op}:${dynamic ? registers.valueIdentity(key) : key}`;
+		if (this.writes.has(identity)) return true;
+		this.writes.add(identity);
+		return false;
+	}
+}
+
 export function compiledTableSupports(op: number): op is TableOpCode {
 	return op === OpCode.GETT || op === OpCode.SETT || op === OpCode.GETI || op === OpCode.SETI
 		|| op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF || op === OpCode.LEN;
 }
 
-function emitStringHit(load: boolean, key: string, slot: string, failure: string): string {
+function emitStringHit(load: boolean, key: string, slot: string, failure: string, admitted: boolean): string {
 	return `const P=${slot};if((P>>>0)>=m.getUint32(A+${TableHeader.Hash},true)) ${failure}
 		const N=(m.getUint32(A+${TableHeader.HashStorage},true)&${RAM_RECORD_WORD_MASK})+(P<<${HASH_NODE_SHIFT}),
 		V=m.getUint8(N+${HASH_NODE_VALUE_TAG});
 		if(m.getUint32(N+${HASH_NODE_KEY_WORD},true)!==${key}||m.getUint8(N+${HASH_NODE_KEY_TAG})!==${ValueTag.String}||V===${ValueTag.Nil}) ${failure}
 		${load ? `VT=V;VW=m.getUint32(N+${HASH_NODE_VALUE_WORD},true);`
-			: `if(VT===${ValueTag.Nil}) ${failure}h.memory.wd(N+${HASH_NODE_VALUE_WORD},VW);h.memory.wb(N+${HASH_NODE_VALUE_TAG},VT);`}`;
+			: `if(VT===${ValueTag.Nil}) ${failure}${admitted
+				? `m.setUint32(N+${HASH_NODE_VALUE_WORD},VW,true);m.setUint8(N+${HASH_NODE_VALUE_TAG},VT);`
+				: `h.memory.wd(N+${HASH_NODE_VALUE_WORD},VW);h.memory.wb(N+${HASH_NODE_VALUE_TAG},VT);`}`}`;
 }
 
-function emitArrayHit(load: boolean, index: string, failure: string): string {
+function emitArrayHit(load: boolean, index: string, failure: string, admitted: boolean): string {
 	return `const I=${index},C=m.getUint32(A+${TableHeader.Array},true);if(I<=0||I>C) ${failure}
 		const D=m.getUint32(A+${TableHeader.ArrayStorage},true)&${RAM_RECORD_WORD_MASK},W=D+(I-1)*4,T=D+C*4+I-1,V=m.getUint8(T);
 		${load ? `if(V===${ValueTag.Nil}&&m.getUint32(A+${TableHeader.Metatable},true)!==0) ${failure}VT=V;VW=m.getUint32(W,true);`
 			: `if(V===${ValueTag.Nil}){const M=m.getUint32(A+${TableHeader.Metatable},true);if(M!==0&&m.getUint8((M&${RAM_RECORD_WORD_MASK})+${TableHeader.NewIndexAbsent})!==1) ${failure}}
-			h.memory.wd(W,VW);h.memory.wb(T,VT);const L=m.getUint32(A+${TableHeader.Length},true);
+			${admitted ? 'm.setUint32(W,VW,true);m.setUint8(T,VT);' : 'h.memory.wd(W,VW);h.memory.wb(T,VT);'}const L=m.getUint32(A+${TableHeader.Length},true);
 			if(VT!==${ValueTag.Nil}?I===L+1:I===L)h.memory.wd(A+${TableHeader.Length},VT!==${ValueTag.Nil}?L+1:L-1);`}`;
 }
 
 export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage, word: number, tableCache: string,
-	r: JavaScriptRegisterCache, exit: number): string {
+	r: JavaScriptRegisterCache, exit: number, writes: CompiledTableWrites): string {
 	const a = page.a[word], b = page.b[word], c = page.c[word];
 	if (op === OpCode.LEN) {
 		const tag = `l${word}`, value = `v${word}`, failure = r.exit(exit);
@@ -45,17 +62,18 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	}
 	const load = op === OpCode.GETT || op === OpCode.GETI || op === OpCode.GETFIELD || op === OpCode.SELF;
 	const base = load ? b : a, key = load ? c : b;
+	const admitted = !load && writes.admit(op, base, key, r);
 	const receiver = op === OpCode.SELF ? r.copy(a + 1, b) : '';
 	const failure = r.exit(exit);
 	const value = load ? 'let VT,VW;' : `const VT=${r.tagOperand(c)},VW=${r.wordOperand(c)};`;
 	let access: string;
-	if (op === OpCode.GETI || op === OpCode.SETI) access = emitArrayHit(load, `${key}`, failure);
+	if (op === OpCode.GETI || op === OpCode.SETI) access = emitArrayHit(load, `${key}`, failure, admitted);
 	else if (op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF)
-		access = emitStringHit(load, `k[${key}]`, `${tableCache}[${word}]`, failure);
+		access = emitStringHit(load, `k[${key}]`, `${tableCache}[${word}]`, failure, admitted);
 	else access = `const KT=${r.tagOperand(key)},KW=${r.wordOperand(key)};
-		if(KT===${ValueTag.Integer}||KT===${ValueTag.Float}){const i=KT===${ValueTag.Integer}?KW|0:fi(KW);if(i===null) ${failure}${emitArrayHit(load, 'i', failure)}}
+		if(KT===${ValueTag.Integer}||KT===${ValueTag.Float}){const i=KT===${ValueTag.Integer}?KW|0:fi(KW);if(i===null) ${failure}${emitArrayHit(load, 'i', failure, admitted)}}
 		else if(KT!==${ValueTag.String}) ${failure}
-		else{${emitStringHit(load, 'KW', `${tableCache}[${word}]`, failure)}}`;
+		else{${emitStringHit(load, 'KW', `${tableCache}[${word}]`, failure, admitted)}}`;
 	const source = `${receiver}if(${r.tagOperand(base)}!==${ValueTag.Table}) ${failure}{const A=${r.wordOperand(base)}&${RAM_RECORD_WORD_MASK};${value}${access}`;
 	return source + (load ? r.writeEncoded(a, 'VT', 'VW') : '') + '}';
 }

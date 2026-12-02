@@ -11,6 +11,53 @@
 #endif
 
 namespace bmsx {
+namespace {
+
+// One native frame owns the guest FP environment, including guest-runtime
+// helpers and linked CALL/RET continuations. Every return to the host restores
+// both control and accumulated status. Raw VMOV/VNEG do not consult DN.
+void emitFloatEnvironment(sljit_compiler* compiler, bool enter) {
+#if (defined(SLJIT_CONFIG_ARM_32) && SLJIT_CONFIG_ARM_32) \
+	|| (defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2) \
+	|| (defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64)
+	constexpr auto scratch = SLJIT_R2;
+	const auto reg = static_cast<sljit_u32>(sljit_get_register_index(SLJIT_GP_REGISTER, scratch));
+	const auto instruction = [&](sljit_u32 bits) { sljit_emit_op_custom(compiler, &bits, sizeof(bits)); };
+#if defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64
+	constexpr sljit_u32 readControl = 0xd53b4400u, writeControl = 0xd51b4400u;
+	constexpr sljit_u32 readStatus = 0xd53b4420u, writeStatus = 0xd51b4420u;
+	if (enter) {
+		instruction(readControl | reg); // MRS Xt, FPCR
+		sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::floatControlOffset, scratch, 0);
+		instruction(readStatus | reg); // MRS Xt, FPSR
+		sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::floatStatusOffset, scratch, 0);
+		sljit_emit_op1(compiler, SLJIT_MOV32, scratch, 0, SLJIT_IMM, 1u << 25u);
+		instruction(writeControl | reg); // DN, nearest-even, gradual underflow, no traps.
+	} else {
+		sljit_emit_op1(compiler, SLJIT_MOV_U32, scratch, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::floatControlOffset);
+		instruction(writeControl | reg);
+		sljit_emit_op1(compiler, SLJIT_MOV_U32, scratch, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::floatStatusOffset);
+		instruction(writeStatus | reg);
+	}
+#else
+	const auto readControl = 0xeef10a10u | (reg << 12u); // VMRS Rt, FPSCR
+	const auto writeControl = 0xeee10a10u | (reg << 12u); // VMSR FPSCR, Rt
+	if (enter) {
+		instruction(readControl);
+		sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::floatControlOffset, scratch, 0);
+		sljit_emit_op1(compiler, SLJIT_MOV32, scratch, 0, SLJIT_IMM, 1u << 25u);
+	} else
+		sljit_emit_op1(compiler, SLJIT_MOV32, scratch, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::floatControlOffset);
+	instruction(writeControl);
+#endif
+#else
+	(void)compiler;
+	(void)enter;
+#endif
+}
+
+} // namespace
+
 void NativeBlockAbi::emitRamAddress(sljit_compiler* compiler, sljit_s32 destination, sljit_s32 offset) {
 	sljit_emit_op2(compiler, SLJIT_ADD, destination, 0, offset, 0, NativeBlockAbi::ram, 0);
 }
@@ -50,6 +97,7 @@ NativeBlockGate::NativeBlockGate() {
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_S2, 0);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_S1, 0);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::stateOffset, SLJIT_S0, 0);
+	emitFloatEnvironment(compiler, true);
 	NativeBlockAbi::loadState(compiler, state);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::ram, 0, SLJIT_MEM1(state),
 		offsetof(NativeBlockRunState, ram));
@@ -63,9 +111,19 @@ NativeBlockGate::NativeBlockGate() {
 		offsetof(NativeBlockRunState, remainingCycles));
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_R0, 0);
 	auto* returned = sljit_emit_label(compiler);
+	emitFloatEnvironment(compiler, false);
 	sljit_emit_return(compiler, SLJIT_MOV_P, SLJIT_R0, 0);
+	auto* completed = sljit_emit_label(compiler);
+	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, 0);
+	sljit_set_label(sljit_emit_jump(compiler, SLJIT_JUMP), returned);
 	auto* dispatched = sljit_emit_label(compiler);
 	sljit_emit_op1(compiler, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, exit));
+	// General bus access can invoke host/device observers. Return the already
+	// charged descriptor to C++ with the host FP environment restored; that
+	// owner executes it once before ordinary CPU redispatch. Inline RAM and
+	// end-silent DeviceLocal writes never pass through this boundary.
+	for (const auto busExit : {NativeBlockExit::ReadMemory, NativeBlockExit::WriteMemory, NativeBlockExit::WriteWords})
+		sljit_set_label(sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(busExit)), returned);
 	auto* call = sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(NativeBlockExit::Call));
 	auto* ret = sljit_emit_cmp(compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, static_cast<int>(NativeBlockExit::Return));
 	auto* cold = sljit_emit_label(compiler);
@@ -132,6 +190,7 @@ NativeBlockGate::NativeBlockGate() {
 	std::unique_ptr<void, decltype(freeCode)> codeOwner(entry, freeCode);
 #endif
 	exit = reinterpret_cast<void*>(sljit_get_label_addr(returned));
+	complete = reinterpret_cast<void*>(sljit_get_label_addr(completed));
 	dispatch = reinterpret_cast<void*>(sljit_get_label_addr(dispatched));
 	publishSegment = reinterpret_cast<void*>(sljit_get_label_addr(publish));
 	leaveSegment = reinterpret_cast<void*>(sljit_get_label_addr(leave));
@@ -143,7 +202,7 @@ NativeBlockGate::NativeBlockGate() {
 	start &= ~sljit_uw{1};
 #endif
 	const std::array boundaries{
-		start, sljit_get_label_abs_addr(returned), sljit_get_label_abs_addr(dispatched),
+		start, sljit_get_label_abs_addr(returned), sljit_get_label_abs_addr(completed), sljit_get_label_abs_addr(dispatched),
 		sljit_get_label_abs_addr(cold), sljit_get_label_abs_addr(declined), sljit_get_label_abs_addr(callEntry),
 		sljit_get_label_abs_addr(retEntry), sljit_get_label_abs_addr(nativeReturn), sljit_get_label_abs_addr(fixedResidentCall),
 		sljit_get_label_abs_addr(publish), sljit_get_label_abs_addr(leave),
@@ -151,7 +210,7 @@ NativeBlockGate::NativeBlockGate() {
 		start + sljit_get_generated_code_size(compiler)
 	};
 	constexpr std::array names{
-		"bmsx_native_gate_entry", "bmsx_native_gate_return_to_cpp", "bmsx_native_gate_dispatch",
+		"bmsx_native_gate_entry", "bmsx_native_gate_return_to_cpp", "bmsx_native_gate_complete", "bmsx_native_gate_dispatch",
 		"bmsx_native_gate_cold_dispatch", "bmsx_native_gate_declined", "bmsx_native_gate_call",
 		"bmsx_native_gate_ret", "bmsx_native_gate_native_return", "bmsx_native_gate_fixed_resident_call",
 		"bmsx_native_gate_publish", "bmsx_native_gate_leave", "bmsx_native_table_length_probe", "bmsx_native_table_iterator_scan"

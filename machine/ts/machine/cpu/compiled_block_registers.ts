@@ -39,6 +39,8 @@ export class CompiledExitWriteBacks {
 export class JavaScriptRegisterCache {
 	private readonly locals = new Map<number, LocalValue>();
 	private readonly published = new Set<number>();
+	private readonly identities = new Map<number, number>();
+	private nextIdentity = 0;
 	public localCount = 0;
 	public readonly residents: Map<number, boolean>;
 
@@ -46,6 +48,15 @@ export class JavaScriptRegisterCache {
 		private readonly outputs: ReadonlySet<number>, private readonly exits: CompiledExitWriteBacks,
 		private readonly constants: Blua32ExecutionImage) {
 		this.residents = new Map(residents);
+	}
+	/** Captured guest bits, independent of the slot/local carrying them. */
+	public valueIdentity(selector: number): number {
+		let identity = this.identities.get(selector);
+		if (identity === undefined) {
+			identity = this.nextIdentity++;
+			this.identities.set(selector, identity);
+		}
+		return identity;
 	}
 	public tagOperand(selector: number): string {
 		if (selector < 0) return `${this.constants.constTags[-selector - 1]}`;
@@ -90,7 +101,11 @@ export class JavaScriptRegisterCache {
 		return `${t}=${tag};${w}=${word};${this.residents.has(register) ? `y${register}=${t};z${register}=${w};` : ''}`;
 	}
 	public copy(register: number, source: number): string {
-		return register === source ? '' : this.writeEncoded(register, this.tagOperand(source), this.wordOperand(source), this.knownTag(source));
+		if (register === source) return '';
+		const identity = this.valueIdentity(source);
+		const code = this.writeEncoded(register, this.tagOperand(source), this.wordOperand(source), this.knownTag(source));
+		this.identities.set(register, identity);
+		return code;
 	}
 	public copyFrom(register: number, bank: string, source: string): string {
 		return this.writeEncoded(register, `${bank}.t(${source})`, `${bank}.p(${source})`);
@@ -98,7 +113,7 @@ export class JavaScriptRegisterCache {
 	public reloadRange(first: number, end: number): string {
 		let source = '';
 		for (const register of this.residents.keys()) if (register >= first && register < end) {
-			this.locals.delete(register);
+			this.discard(register);
 			source += `y${register}=r.t(${register});z${register}=r.p(${register});`;
 			this.published.add(register);
 		}
@@ -119,9 +134,10 @@ export class JavaScriptRegisterCache {
 			source += `y${register}=r.t(${register});z${register}=r.p(${register});`;
 		return source;
 	}
-	public discard(register: number): void { this.locals.delete(register); this.published.delete(register); }
+	public discard(register: number): void { this.locals.delete(register); this.published.delete(register); this.identities.delete(register); }
 	public discardRange(first: number, end: number): void {
 		for (const register of this.locals.keys()) if (register >= first && register < end) this.discard(register);
+		for (const register of this.identities.keys()) if (register >= first && register < end) this.identities.delete(register);
 	}
 	public prepareDynamicOverwrite(first: number, count: string): string {
 		let source = '';
@@ -132,6 +148,7 @@ export class JavaScriptRegisterCache {
 			if (!this.residents.has(register) && !this.published.has(register)) source += `if(${count}<=${register - first}) r.s(${register},${local.tag},${local.word});`;
 			this.discard(register);
 		}
+		for (const register of this.identities.keys()) if (register >= first) this.identities.delete(register);
 		return source;
 	}
 	public writeBack(includeResidents = false): string {

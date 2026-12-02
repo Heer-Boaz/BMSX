@@ -150,6 +150,10 @@ sljit_s32 NativeLowering::readFloatOperand(int selector, ValueTag tag, sljit_s32
 	return scratch;
 }
 void NativeLowering::emitFloatCanonicalization(sljit_s32 reg) {
+	// The shared ARM gate establishes DN before any arithmetic/conversion
+	// and restores the host environment on return. Copies and unary negation
+	// never enter this path: their raw NaN payload/sign remain observable.
+	if constexpr (NativeBlockAbi::defaultNaN) return;
 	auto* ordinary = sljit_emit_fcmp(m_compiler, SLJIT_ORDERED | SLJIT_32, reg, 0, reg, 0);
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, BLUA32_FLOAT_NAN);
 	sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, reg, SLJIT_R0);

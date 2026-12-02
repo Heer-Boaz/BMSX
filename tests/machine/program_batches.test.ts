@@ -194,6 +194,22 @@ assert(output[5]=='d:changed-value' and output[6]=='c:edited')
 world:clear()
 `, 30_000_000);
 
+inputs.test('program admission captures the current helper identity when a Lua module method is rebound', `
+input.states[1]={hold=true}
+input.states[2]={hold=true}
+local source<const> = {bindings={{on={hold='hold'},go={hold={['input.consume']=3}}}}}
+local a<const>, ca<const> = make_owner('a',1,source)
+input.consume=function(player,clock_source,action)
+ input.consumed[player]=true
+ input.consumptions[#input.consumptions+1]=1000+player*100+clock_source*10+action
+end
+local b<const>, cb<const> = make_owner('b',2,source)
+assert(ca.program.evaluate~=cb.program.evaluate)
+system:update()
+assert(#input.consumptions==2 and input.consumptions[1]==113 and input.consumptions[2]==1213)
+world:clear()
+`, 30_000_000);
+
 test('one generated input evaluator handles 64 instances without per-instance evaluator calls or steady allocation', t => {
 	const { cpu } = createCartlibProgramHarness(prelude + `
 input.states[1]={hold=false}

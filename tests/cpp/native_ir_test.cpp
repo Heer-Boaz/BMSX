@@ -829,6 +829,87 @@ void forwardJoinMeetsTagsNotValues() {
 	}
 }
 
+void rootLoopProofsIncludeEveryBackedge() {
+	constexpr u32 header = 0x9000u;
+	std::array decoded{
+		DecodedInstruction{.a = 0, .b = 0, .c = 1, .op = static_cast<u8>(OpCode::ADD)},
+		DecodedInstruction{.a = 2, .b = 2, .c = 3, .op = static_cast<u8>(OpCode::ADD)},
+		DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
+	};
+	std::array<NativeBlockInstruction, decoded.size()> rows;
+	for (size_t i = 0; i < decoded.size(); ++i) {
+		auto& instruction = decoded[i];
+		instruction.width = instruction.baseCycles = 1;
+		rows[i] = {&instruction, header + static_cast<u32>(i) * INSTRUCTION_BYTES};
+	}
+	decoded.back().setBx(header);
+	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample) {
+		decoded[0].observeNativeNumericTypes(valueInteger(3), valueInteger(1));
+		decoded[1].observeNativeNumericTypes(valueFloat(1.5f), valueFloat(0.5f));
+	}
+	const std::array sources{NativeBlockSource{rows}};
+	NativeRegisterUses uses;
+	NativeIrRegion region;
+	region.build(sources, uses);
+	const auto& block = region.blocks().front();
+	require(block.entryTypes.size() == 4 && block.provesEntryTo(0),
+		"a root selfloop has an admitted type contract proved by its own backedge");
+	for (const int slot : {0, 1, 2, 3}) {
+		require(uses.entryReads(0, slot) && block.entryTypes[slot].slot == slot
+			&& block.entryTypes[slot].tag == (slot < 2 ? ValueTag::Integer : ValueTag::Float),
+			"selfloop liveness includes both carried values and invariant operands");
+	}
+	for (size_t row = 0; row < 2; ++row) {
+		const auto& plan = std::get<NativeNumericPlan>(std::get<NativeArithmetic>(block.instructions[row].operation).strategy);
+		require(!plan.guardLeft && !plan.guardRight
+			&& plan.action == (row == 0 ? NativeNumericAction::Word : NativeNumericAction::Float),
+			"the admitted loop has direct arithmetic with no repeated operand guards");
+	}
+}
+
+void loopProofsFlowThroughCopiesAndConflictingPredecessors() {
+	constexpr u32 header = 0xa000u, body = 0xa100u, preheader = 0xa200u, other = 0xa300u;
+	std::array decoded{
+		DecodedInstruction{.a = 2, .b = 0, .c = 1, .op = static_cast<u8>(OpCode::ADD)},
+		DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
+		DecodedInstruction{.a = 0, .b = 2, .op = static_cast<u8>(OpCode::MOV)},
+		DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
+		DecodedInstruction{.a = 0, .op = static_cast<u8>(OpCode::K1)},
+		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::K1)},
+		DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
+		DecodedInstruction{.a = 0, .op = static_cast<u8>(OpCode::KFALSE)},
+		DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
+	};
+	for (auto& instruction : decoded) instruction.width = instruction.baseCycles = 1;
+	decoded[1].setBx(body);
+	for (const size_t index : {3u, 6u, 8u}) decoded[index].setBx(header);
+	const std::array headRows{NativeBlockInstruction{&decoded[0], header}, NativeBlockInstruction{&decoded[1], header + 4}};
+	const std::array bodyRows{NativeBlockInstruction{&decoded[2], body}, NativeBlockInstruction{&decoded[3], body + 4}};
+	const std::array initialRows{NativeBlockInstruction{&decoded[4], preheader}, NativeBlockInstruction{&decoded[5], preheader + 4},
+		NativeBlockInstruction{&decoded[6], preheader + 8}};
+	const std::array otherRows{NativeBlockInstruction{&decoded[7], other}, NativeBlockInstruction{&decoded[8], other + 4}};
+	const std::array sources{NativeBlockSource{headRows}, NativeBlockSource{bodyRows}, NativeBlockSource{initialRows}, NativeBlockSource{otherRows}};
+	for (const bool conflict : {false, true}) {
+		NativeRegisterUses uses;
+		NativeIrRegion region;
+		region.build(std::span(sources).first(conflict ? 4 : 3), uses);
+		const auto blocks = region.blocks();
+		const auto& plan = std::get<NativeNumericPlan>(std::get<NativeArithmetic>(blocks[0].instructions[0].operation).strategy);
+		if (conflict) {
+			require(blocks[0].entryTypes.empty() && plan.action == NativeNumericAction::Kernel,
+				"a later conflicting or unknown predecessor widens the complete cyclic proof before specialization");
+		} else {
+			require(blocks[0].entryTypes.size() == 2 && blocks[1].entryTypes.size() == 2
+				&& blocks[0].provesEntryTo(1) && blocks[1].provesEntryTo(0) && blocks[2].provesEntryTo(0)
+				&& plan.action == NativeNumericAction::Word && !plan.guardLeft && !plan.guardRight,
+				"an out-of-order preheader establishes carried and invariant Integer proofs across a copied backedge");
+			require(blocks[0].entryTypes[0].slot == 0 && blocks[0].entryTypes[1].slot == 1
+				&& blocks[1].entryTypes[0].slot == 1 && blocks[1].entryTypes[1].slot == 2,
+				"only consumed tag dependencies survive the cyclic copy, including the untouched invariant");
+		}
+	}
+}
+
 void nativeTableGuardProvesTheFollowingReceiver() {
 	constexpr u32 pc = 0x6000;
 	std::array decoded{
@@ -1352,6 +1433,8 @@ int main() {
 		admissionReplaysPreserveTheExactFusedPredecessor();
 		onlyConsumedEntryProofsSurviveCopies();
 		forwardJoinMeetsTagsNotValues();
+		rootLoopProofsIncludeEveryBackedge();
+		loopProofsFlowThroughCopiesAndConflictingPredecessors();
 		nativeTableGuardProvesTheFollowingReceiver();
 		tableIndexProofsFollowTheKeyAcrossEntries();
 		dataflowPlansTableAndMemoryInputs();

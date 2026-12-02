@@ -222,6 +222,7 @@ function canObserveRoots(instruction: Instruction, operation: Operation | undefi
 		case OpCode.GETI:
 		case OpCode.GETFIELD:
 		case OpCode.SELF:
+		case OpCode.LEN:
 		case OpCode.SETSYS:
 		case OpCode.SETGL:
 		case OpCode.SETUP:

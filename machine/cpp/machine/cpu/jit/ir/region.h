@@ -139,5 +139,6 @@ enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
 void planNativeFieldReads(std::span<NativeInstruction> instructions, std::span<const NativeBlockInstruction> source,
 	NativeSlotValues& values, std::span<NativeFieldAddressUse> addressUses, NativeCompileSpecializations specializations);
+void planNativeHistoryWrites(std::span<NativeInstruction> instructions, NativeSlotValues& values);
 
 } // namespace bmsx

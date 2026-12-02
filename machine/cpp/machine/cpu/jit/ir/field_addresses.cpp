@@ -180,4 +180,47 @@ void NativeIrRegion::truncateOwnFieldAddresses(NativeIrBlock& block) {
 	}
 }
 
+void planNativeHistoryWrites(std::span<NativeInstruction> instructions, NativeSlotValues& values) {
+	struct Write {
+		NativeValueId receiver;
+		NativeTableKey kind;
+		i16 key;
+		NativeValueId keyValue;
+		bool operator==(const Write&) const = default;
+	};
+	std::array<Write, NATIVE_BLOCK_MAX_INSTRUCTIONS> writes;
+	size_t count = 0;
+	values.beginScope();
+	for (u16 row = 0; row < instructions.size(); ++row) {
+		auto& instruction = instructions[row];
+		const auto inputs = values.advance(instruction, row);
+		// A failed guard leaves this span. A semantic continuation or a new
+		// public entry plans from an empty set; no fact crosses a call, GC,
+		// capture, general RAM access or independently entered block.
+		if (nativeOperationFlow(instruction.operation) != NativeOperationFlow::Linear) {
+			count = 0;
+			continue;
+		}
+		if (const auto* global = std::get_if<NativeGlobalAccess>(&instruction.operation);
+			global && global->access == NativeAccess::Write) {
+			count = 0;
+			continue;
+		}
+		auto* access = std::get_if<NativeTableAccess>(&instruction.operation);
+		if (!access || access->mode != NativeTableMode::Write) continue;
+		if (inputs.inputs[0] == NativeValueId::None
+			|| values.origin(inputs.inputs[0]).producer == NativeValueOrigin::Opaque) continue;
+		// Literal field/index selectors are stable within the span. Dynamic
+		// keys need the same captured guest bits, including through MOV.
+		const bool dynamicKey = access->keyKind == NativeTableKey::Value;
+		if (dynamicKey && (access->key < 0 || inputs.inputs[1] == NativeValueId::None
+			|| values.origin(inputs.inputs[1]).producer == NativeValueOrigin::Opaque)) continue;
+		const Write write{inputs.inputs[0], access->keyKind, dynamicKey ? i16{0} : access->key,
+			dynamicKey ? inputs.inputs[1] : NativeValueId::None};
+		const auto prior = std::span(writes).first(count);
+		access->store.historyValueAdmitted = std::ranges::find(prior, write) != prior.end();
+		if (!access->store.historyValueAdmitted) writes[count++] = write;
+	}
+}
+
 } // namespace bmsx

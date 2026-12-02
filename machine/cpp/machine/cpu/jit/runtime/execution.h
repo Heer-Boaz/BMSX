@@ -37,6 +37,9 @@ struct NativeCpuRunState {
 	struct Replay {
 		u32 pc;
 		std::optional<NativeArithmeticFeedback> arithmetic;
+		// Bypass the entry once; retain its scalar observation scope until
+		// native admission resumes, so a hoisted proof can have a prefix.
+		bool pending = true;
 	};
 	NativeBlockRunState state;
 	CPU* cpu;
@@ -49,8 +52,8 @@ struct NativeCpuRunState {
 	i32 haltedCallDepth = -1;
 	u32 closureDomain = 0;
 	CallFrame* firstPendingFrame = nullptr;
-	// Materialize in the admitted RAM extent. Even a frame that returns
-	// entirely within the native grant leaves the ordinary retired words.
+	// Materialize live activations at a published boundary in their admitted
+	// RAM extent. An activation that has already returned needs no record.
 	void writePendingFrame(CallFrame& frame, u32 pc, i32 top) const noexcept;
 	void publishActivation(u32 pc) noexcept;
 	std::exception_ptr error;

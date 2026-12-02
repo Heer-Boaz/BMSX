@@ -12,6 +12,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/native_float_environment.h"
 
 #include <array>
 #include <cstring>
@@ -484,6 +485,101 @@ void localIoStoresFollowLivePortBindings() {
 	}
 }
 
+void generalBusCallbacksUseTheHostFloatEnvironment() {
+#if defined(__arm__) || defined(__aarch64__)
+	using test::HostFloatEnvironment;
+	using test::readHostFloatEnvironment;
+	using test::writeHostFloatEnvironment;
+	struct ReadFailure {};
+	for (const auto op : {OpCode::LOAD_MEM, OpCode::STORE_MEM, OpCode::STORE_MEM_WORDS}) {
+		auto image = memoryLoop(op, MemoryAccessKind::Word);
+		if (op == OpCode::STORE_MEM_WORDS)
+			writeInstruction(image.text, 2, static_cast<u8>(op), 0, 1, 1);
+		CpuMachine machine(image);
+		auto& cpu = machine.cpu;
+		auto& frame = *cpu.activeThread()->currentFrame;
+		const u32 pc = machine.rom.textAddress;
+		frame.registers.set(0, valueInteger(7));
+		frame.registers.set(1, valueInteger(DYNAMIC_RAM_BASE + 0x1000u));
+		cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1200);
+		const auto word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		test::waitForNativeEntry(cpu, *frame.decodedPage, word);
+		require(frame.decodedPage->nativeBlocks->entry(word) != nullptr,
+			"FP callback coverage starts in an actual native memory body");
+		struct Observer {
+			CPU& cpu;
+			u32 pc;
+			HostFloatEnvironment expected{}, changed{};
+			bool environmentMatches = true, frontierMatches = true, fail = false;
+			unsigned accesses = 0, readinessChecks = 0;
+			u32 written = 0;
+			void observe() {
+				++accesses;
+				environmentMatches &= readHostFloatEnvironment() == expected;
+				frontierMatches &= cpu.readFramePc(0) == pc + 3u * INSTRUCTION_BYTES
+					&& cpu.lastPc == pc + 2u * INSTRUCTION_BYTES
+					&& cpu.instructionBudgetRemaining == 0
+					&& cpu.readFrameRegister(0, 4) == valueInteger(1);
+				writeHostFloatEnvironment(changed);
+				if (fail) throw ReadFailure{};
+			}
+		} observer{cpu, pc};
+		constexpr u32 port = IO_BASE + 0x5000u;
+		machine.memory.mapIoRead(port, &observer, [](void* context, u32, MappedBusSignals) -> u32 {
+			auto& observer = *static_cast<Observer*>(context);
+			observer.observe();
+			return 11u;
+		});
+		machine.memory.mapIoWrite(port, &observer, [](void* context, u32, u32 value, MappedBusSignals) {
+			auto& observer = *static_cast<Observer*>(context);
+			observer.written = value;
+			observer.observe();
+		});
+		machine.memory.mapIoWriteReady(port, [](void* context, u32, MappedBusSignals) {
+			auto& observer = *static_cast<Observer*>(context);
+			++observer.readinessChecks;
+			observer.environmentMatches &= readHostFloatEnvironment() == observer.expected;
+			return true;
+		});
+		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(op)]
+			+ (op == OpCode::STORE_MEM_WORDS ? 1 : 0);
+		for (unsigned rounding = 0; rounding < 4; ++rounding) for (const bool fail : {false, true}) {
+			if (fail && op != OpCode::LOAD_MEM) continue;
+			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], pc);
+			frame.registers.set(0, valueInteger(7));
+			frame.registers.set(1, valueInteger(port));
+			observer.environmentMatches = observer.frontierMatches = true;
+			observer.accesses = observer.readinessChecks = 0;
+			observer.fail = fail;
+			const auto original = readHostFloatEnvironment();
+			HostFloatEnvironment host{(original.control & ~((3u << 22u) | (1u << 25u)))
+				| (rounding << 22u) | (1u << 24u), 0x95u};
+#if defined(__arm__)
+			host.control |= 0x90000095u;
+#endif
+			writeHostFloatEnvironment(host);
+			observer.expected = readHostFloatEnvironment();
+			observer.changed = observer.expected;
+			observer.changed.control ^= 1u << 22u;
+			bool caught = false;
+			RunResult result = RunResult::Halted;
+			try { result = cpu.runUntilDepth(0, grant); }
+			catch (const ReadFailure&) { caught = true; }
+			const auto actual = readHostFloatEnvironment();
+			writeHostFloatEnvironment(original);
+			require(observer.environmentMatches && observer.frontierMatches && observer.accesses == 1,
+				"general bus callbacks observe the restored host FP state and the charged, published prefix exactly once");
+			require(actual == observer.changed && caught == fail && (fail || result == RunResult::Yielded),
+				"a callback's FP changes and exception survive the native boundary without a second guest restore");
+			require(op == OpCode::LOAD_MEM
+				? frame.registers.get(0) == valueInteger(fail ? 7 : 11)
+				: observer.written == 7u && observer.readinessChecks != 0,
+				"deferred reads and writes preserve their value and readiness owners");
+		}
+	}
+#endif
+}
+
 void resumedStoreRetainsDecodedOperation() {
 	for (const bool scalar : {false, true}) {
 		const auto image = memoryLoop(OpCode::STORE_MEM, MemoryAccessKind::Word);
@@ -915,6 +1011,7 @@ int main() {
 		wideTransfersRespectThePublicRamBoundary();
 		generatedBusOrdering();
 		localIoStoresFollowLivePortBindings();
+		generalBusCallbacksUseTheHostFloatEnvironment();
 		resumedStoreRetainsDecodedOperation();
 		externalTakeoverFlushesOnlyTheUnacceptedStore();
 		generatedMemoryMayRetireExecutingSource();

@@ -656,17 +656,12 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 		&& fixed.fixedCall.plan.copied == supplied && fixed.fixedCall.plan.padded == padded
 		&& fixed.fixedCall.entryCells[0] && *fixed.fixedCall.entryCells[0],
 		"the installed call learns its guarded layout and entry cell without eviction or recompilation");
-	const auto& retired = *generated.cpu.activeThread()->currentFrame->next;
-	const auto& scalarRetired = *scalar.cpu.activeThread()->currentFrame->next;
 	restart(2);
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
 		"a warmed closure with its own captures calls and returns within one native grant");
-	for (u32 offset = 0; offset < FRAME_CONTROL_BYTES; offset += sizeof(u32)) {
-		const auto field = static_cast<FrameField>(offset);
-		require(retired.readControl(field) == scalarRetired.readControl(field),
-			"a fully native call leaves the same retired architectural frame words as scalar dispatch");
-	}
+	require(generated.cpu.getFrameDepth() == 1 && generated.cpu.getFrameRegisterCount(0) == 5,
+		"the native return publishes only its live caller and selected result extent");
 	requireParity(generated, scalar);
 	const int callCycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + padded;
 	const int throughGetup = callCycles + BASE_CYCLES[static_cast<u8>(OpCode::GETUP)];
@@ -871,7 +866,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	const auto& coldCalls = generated.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Call)].entries;
 	const u64 before = coldCalls;
 #endif
-	// Returning within one native grant still writes the retired RAM records.
+	// Stale inactive controls do not participate in a native call/return chain.
 	auto& parkedMiddle = *generated.cpu.activeThread()->currentFrame->next;
 	auto& parkedLeaf = *parkedMiddle.next;
 	const u32 inactiveCallSite = generated.rom.textAddress;
@@ -880,10 +875,8 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	restart(DYNAMIC_RAM_BASE);
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 200) == RunResult::Halted
 		&& generated.memory.readU32(DYNAMIC_RAM_BASE) == 73u && scalar.memory.readU32(DYNAMIC_RAM_BASE) == 73u
-		&& generated.cpu.readFrameRegister(0, 0) == valueInteger(73)
-		&& parkedMiddle.readControl(FrameField::CallSite) == generated.rom.textAddress + parentCall * INSTRUCTION_BYTES
-		&& parkedLeaf.readControl(FrameField::CallSite) == generated.rom.textAddress + middle * INSTRUCTION_BYTES,
-		"the complete native chain leaves both retired call records without publishing an extra live frame");
+		&& generated.cpu.readFrameRegister(0, 0) == valueInteger(73),
+		"the complete native chain returns its value without exposing departed frames");
 	requireParity(generated, scalar);
 	restart();
 	for (auto& device : devices) device.ready = false;
@@ -940,10 +933,8 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter) {
 	restart(DYNAMIC_RAM_BASE);
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 200) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 0) == valueInteger(73)
-		&& thread.currentFrame->next->readControl(FrameField::CallSite)
-			== generated.rom.textAddress + parentCall * INSTRUCTION_BYTES
-		&& retiredLeaf.readControl(FrameField::CallSite) == generated.rom.textAddress + middle * INSTRUCTION_BYTES,
-		"the admitted cold RET publishes its still-live parent, writes the retired leaf and places the result once");
+		&& thread.frameDepth() == 1 && thread.currentFrame->readWindow(FrameField::Top) == 1,
+		"the admitted cold RET publishes its still-live parent and places the result once");
 	requireParity(generated, scalar);
 }
 
@@ -977,10 +968,8 @@ void pendingReturnPlacement(int produced, int requested, int first) {
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 	}
 	require(test::runCpuParity(generated.cpu, scalar.cpu, 120) == RunResult::Halted
-		&& generated.cpu.getFrameDepth() == 1
-		&& child->readControl(FrameField::CallSite) == generated.rom.textAddress + 5u * INSTRUCTION_BYTES
-		&& child->readControl(FrameField::Pc) == generated.rom.textAddress + 9u * INSTRUCTION_BYTES,
-		"pending RET retires its RAM record without increasing the live frame depth");
+		&& generated.cpu.getFrameDepth() == 1,
+		"pending RET exposes only its receiving caller, regardless of inactive control bytes");
 	const int available = produced < 0 ? std::max(3 - first, 0) : produced;
 	const int count = requested < 0 ? available : requested;
 	const std::array values{valueInteger(23), valueBool(false), valueBool(true)};

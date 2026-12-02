@@ -37,6 +37,7 @@ public:
 	}
 
 	bool hasForwardEdge() const { return m_hasForwardEdge; }
+	bool hasEdge() const { return m_hasForwardEdge || m_hasBackEdge; }
 
 	void solve(const auto& transfer) {
 		if (!m_hasBackEdge) {

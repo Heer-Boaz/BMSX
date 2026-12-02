@@ -121,7 +121,7 @@ void* CPU::resumeScalarAfterNativeTransfer(NativeCpuRunState& run, const NativeB
 	run.publishActivation(pc);
 	// The transfer is committed. Null instead declines it and runs the
 	// original CALL or RET in the semantic dispatcher.
-	return nativeBlockGate().exit;
+	return nativeBlockGate().complete;
 }
 
 void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite* exit) noexcept {

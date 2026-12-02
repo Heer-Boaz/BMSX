@@ -21,6 +21,7 @@ NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique
 		throw std::bad_alloc();
 	sljit_set_context(m_compiler, 0, NativeBlockAbi::signature, NativeBlockAbi::scratches, NativeBlockAbi::saveds,
 		NativeBlockAbi::stackBytes);
+	planLoopEntries();
 }
 
 void NativeLowering::Workspace::prepare(std::span<const std::unique_ptr<NativeBlock>> blocks) {

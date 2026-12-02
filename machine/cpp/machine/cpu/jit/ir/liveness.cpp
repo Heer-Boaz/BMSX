@@ -14,7 +14,7 @@ void NativeRegisterUses::analyze(std::span<const NativeIrBlock> blocks, NativeBa
 	for (const auto& block : blocks)
 		maxBlockLength = std::max(maxBlockLength, block.instructions.size());
 	if (maxBlockLength > 1) m_nextUses.reserve(maxBlockLength * 8);
-	if (!flow.hasForwardEdge()) {
+	if (!flow.hasEdge()) {
 		m_liveWordCount = 0;
 		m_entryLive.clear();
 		return;

@@ -1,10 +1,12 @@
 #pragma once
 
 #include "machine/cpu/upvalue.h"
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/execution_image.h"
@@ -48,9 +50,40 @@ inline void waitForNativeEntry(CPU& cpu, const DecodedInstructionPage& page, u32
 inline bool sameLanguageRam(CPU& left, CPU& right) {
 	const u32 floor = left.heapAllocator().floorAddress();
 	if (floor != right.heapAllocator().floorAddress()) return false;
-	const size_t offset = floor - RAM_BASE;
-	return std::memcmp(left.memory().ramData() + offset, right.memory().ramData() + offset,
-		left.memory().ramByteCount() - offset) == 0;
+	// Retained control capacity is allocation storage, not departed call
+	// history. Compare all heap bytes except the inactive frame suffixes of
+	// identically described Threads; live frames remain a full byte comparison.
+	struct Ranges {
+		Memory& left;
+		Memory& right;
+		bool sameLayout = true;
+		std::vector<std::pair<size_t, size_t>> inactive;
+	} ranges{left.memory(), right.memory(), true, {}};
+	left.gcHeap().visitObjectRecords(&ranges, [](void* context, u32 address) {
+		auto& ranges = *static_cast<Ranges*>(context);
+		if (ranges.left.readRamRecordByte(address) != THREAD_RECORD_KIND) return;
+		for (const auto field : {ThreadField::FrameBlock, ThreadField::FrameCapacity, ThreadField::FrameDepth})
+			if (ThreadRecord::read(ranges.left, address, field) != ThreadRecord::read(ranges.right, address, field)) {
+				ranges.sameLayout = false;
+				return;
+			}
+		const auto layout = ThreadRecord::storageLayout(ranges.left, address);
+		const u32 depth = ThreadRecord::count(ranges.left, address, ThreadField::FrameDepth);
+		const size_t base = layout.frameAddress(0);
+		if (depth < layout.frameCapacity && layout.frameBytes() <= ranges.left.ramByteCount() - base)
+			ranges.inactive.emplace_back(layout.frameAddress(depth), base + layout.frameBytes());
+	});
+	if (!ranges.sameLayout) return false;
+	std::ranges::sort(ranges.inactive);
+	size_t offset = floor - RAM_BASE;
+	const auto same = [&](size_t end) {
+		return std::memcmp(left.memory().ramData() + offset, right.memory().ramData() + offset, end - offset) == 0;
+	};
+	for (const auto& [first, end] : ranges.inactive) {
+		if (first > offset && !same(first)) return false;
+		offset = std::max(offset, end);
+	}
+	return same(left.memory().ramByteCount());
 }
 
 inline u32 allocatedObjectRecords(CPU& cpu) {

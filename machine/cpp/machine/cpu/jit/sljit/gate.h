@@ -20,6 +20,7 @@ public:
 	NativeBlockGate& operator=(const NativeBlockGate&) = delete;
 	void* entry;
 	void* exit;
+	void* complete;
 	void* dispatch;
 	void* publishSegment;
 	void* leaveSegment;

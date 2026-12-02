@@ -174,6 +174,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			block.provesSuccessorTypes = {proven, false};
 		}
 		finalizeBlockExits(block);
+		planNativeHistoryWrites(block.instructions, m_values);
 		for (const auto& type : block.entryTypes)
 			block.requiredSlots = std::max(block.requiredSlots, u32{type.slot} + 1u);
 		for (const auto& instruction : block.instructions) {

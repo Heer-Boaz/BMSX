@@ -85,8 +85,9 @@ struct Thread {
 	void setTransferResult(CallResultPlacement);
 	Value error() const;
 	void setError(Value value);
-	// Retained nodes are this CPU view bank's translation cache. Physical RAM
-	// depth and windows, not these nodes, determine active roots.
+	// Retained nodes are this CPU view bank's translation cache. Only the
+	// live prefix named by depth owns architectural frame controls and roots;
+	// retired control bytes have no meaning and need not be materialized.
 	CallFrame* firstFrame = nullptr;
 	CallFrame* currentFrame = nullptr;
 	// The bank exposes the selected record's physical bounds to generated

@@ -94,5 +94,25 @@ measurements, remaining limitations and actual publication.
   2→0, 257→0, 256→0 and 256→0. All five O3 kernels allocate zero bytes and keep
   stable stack capacity on interpreter and JS. A weak-reference lifetime case
   was reproduced failing before the reference-observation proof and now passes.
-- Native work and integration validation are in progress. These checkpoints do
-  not claim all six selected optimizations or full validation are complete.
+- Third implementation checkpoint: native Default NaN environment ownership,
+  history write-sequence proofs, whole-CFG loop types, preplanned loop-header
+  registers, living-activation controls and cold arithmetic-feedback widening
+  are implemented together. General bus descriptors return through the FP
+  epilogue before dispatching host/device callbacks once; inline RAM and
+  end-silent DeviceLocal operations retain their native path.
+- Native host owning checks: 20/20 passed. New loop cases cover selfloops,
+  mixed Integer/Float carried state under register pressure, cyclic copies,
+  late faults, independent public entries and feedback widening after a prefix.
+  Existing nested CALL/MMIO block, capture/restore, return and fault fixtures
+  verify the published living chain. Dead frame-control bytes are excluded
+  from raw-memory comparisons; all live controls remain compared.
+- Root integration so far: full TypeScript machine suite 1,775 passed, with
+  29 optional native checks awaiting the updated runner; stack/runtime
+  inspection 29/29 passed; machine/toolchain/ROM-packer/IDE typechecks passed.
+  Independent review also added helper-identity template invalidation and an
+  external __len weak-reference observation regression; their owning gates pass.
+- ARM integration, complete host CTest and worker-enabled verification are in
+  progress. This checkpoint is not the final six-optimization delivery.
+- User-requested follow-up: examine ownership of tick registration and batching
+  outside World/Space only after these six optimizations are completed,
+  committed and pushed. That architectural follow-up has not started.

@@ -112,7 +112,7 @@ void NativeLowering::emitArrayStore(int value, NativeStorePlan plan, NativeBlock
 
 	// Table storage and its descriptor are independent allocations. The
 	// value write cannot change which post-store length effect applies.
-	admitTableValueWrite();
+	if (!plan.historyValueAdmitted) admitTableValueWrite();
 
 	// R3 becomes the expected old hint, R1 the replacement. A valid slot
 	// selected by SETI or a positive Integer key cannot produce UINT32_MAX.
@@ -253,7 +253,7 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 		fault(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0,
 			SLJIT_IMM, static_cast<u8>(ValueTag::Nil)), exit, missState);
 	}
-	if (m_bindings.historyWriteWatches) {
+	if (m_bindings.historyWriteWatches && !plan.historyValueAdmitted) {
 		// Allocations are eight-byte aligned. The word and tag can straddle
 		// a history page even though hash nodes have a 16-byte stride.
 		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R2, 0, SLJIT_R1, 0, NativeBlockAbi::ram, 0);

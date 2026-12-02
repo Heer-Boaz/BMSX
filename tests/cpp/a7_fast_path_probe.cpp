@@ -38,6 +38,13 @@ DecodedInstruction row(OpCode op, u16 a = 0, i16 b = 0, i16 c = 0) {
 
 std::string perfMapPath() { return "/tmp/perf-" + std::to_string(getpid()) + ".map"; }
 
+void dumpRange(std::uintptr_t address, size_t bytes, const std::filesystem::path& directory, const char* name) {
+	std::ofstream binary(directory / (std::string(name) + ".bin"), std::ios::binary);
+	binary.write(reinterpret_cast<const char*>(address), static_cast<std::streamsize>(bytes));
+	require(static_cast<bool>(binary), "generated machine code was saved");
+	std::cout << name << '\t' << std::dec << bytes << " bytes\n";
+}
+
 // Use the existing perf-map diagnostic to locate the generated allocation.
 // No executable pointer or inspection API is added to the production runtime.
 void dump(const NativeBlock& block, const std::filesystem::path& directory, const char* name) {
@@ -48,10 +55,21 @@ void dump(const NativeBlock& block, const std::filesystem::path& directory, cons
 	std::string symbol;
 	while (map >> std::hex >> candidate >> bytes >> symbol) address = candidate;
 	require(address != 0 && bytes == block.region->codeBytes, "perf map identifies the complete generated allocation");
-	std::ofstream binary(directory / (std::string(name) + ".bin"), std::ios::binary);
-	binary.write(reinterpret_cast<const char*>(address), static_cast<std::streamsize>(bytes));
-	require(static_cast<bool>(binary), "generated machine code was saved");
-	std::cout << name << '\t' << std::dec << bytes << " bytes\t" << symbol << '\n';
+	dumpRange(address, bytes, directory, name);
+}
+
+void dumpFloatGate(const std::filesystem::path& directory) {
+	std::ifstream map(perfMapPath());
+	std::uintptr_t address = 0;
+	size_t bytes = 0, found = 0;
+	std::string symbol;
+	while (map >> std::hex >> address >> bytes >> symbol) {
+		if (symbol == "bmsx_native_gate_entry" || symbol == "bmsx_native_gate_return_to_cpp") {
+			dumpRange(address, bytes, directory, symbol == "bmsx_native_gate_entry" ? "native-gate-entry" : "native-gate-return");
+			++found;
+		}
+	}
+	require(found == 2, "the existing perf map exposes both outer FP-environment boundaries");
 }
 
 template<size_t N>
@@ -138,6 +156,71 @@ void fields(Machine& machine, const std::filesystem::path& directory, bool histo
 	dump(*blocks[0], directory, history ? "fields-history-on" : "fields-history-off");
 	watches.disarmHistoryWrites();
 }
+
+size_t repeatedFieldWrites(Machine& machine, const std::filesystem::path& directory, bool independent, bool history) {
+	const auto key = machine.cpu.stringPool().intern("probe-repeated-field");
+	auto table = machine.cpu.createTable(0, 128);
+	const int prediction = table.setStringKey(key, valueInteger(41));
+	std::array decoded{row(OpCode::MOV, 4, independent ? 3 : 0), row(OpCode::SETFIELD, 0, 0, 1),
+		row(OpCode::SETFIELD, 4, 0, 2), row(OpCode::JMP)};
+	for (size_t i : {1u, 2u}) decoded[i].tableCacheSlot() = prediction;
+	const std::array literals{NativeImageConstant{0, valueString(key)}};
+	auto blocks = compile(machine, decoded, 0x6000u, history, {.imageConstants = literals});
+	ValueSlots constants(1), registers(5);
+	constants.set(0, valueString(key));
+	registers.set(0, valueTable(table.address())); registers.set(3, valueTable(table.address()));
+	registers.set(1, valueInteger(42)); registers.set(2, valueFromTag(ValueTag::False, 73));
+	auto& watches = machine.memory.ramWriteWatches();
+	if (history) watches.armHistoryWrites();
+	else watches.disarmHistoryWrites();
+	NativeBlockRunState state{.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = charge(decoded)};
+	require(blocks[0]->run(registers.view(), state) == &blocks[0]->terminal
+		&& state.remainingCycles == 0 && table.getStringKey(key) == valueFromTag(ValueTag::False, 73),
+		"both repeated stores complete with exact values and grant accounting");
+	const char* name = independent
+		? (history ? "independent-fields-history-on" : "independent-fields-history-off")
+		: (history ? "repeated-fields-history-on" : "repeated-fields-history-off");
+	dump(*blocks[0], directory, name);
+	watches.disarmHistoryWrites();
+	return blocks[0]->region->codeBytes;
+}
+
+void carriedLoop(Machine& machine, const std::filesystem::path& directory, bool preheader) {
+	constexpr int iterations = 128;
+	const u32 entryPc = preheader ? 0x7000u : 0x8000u;
+	const u32 loopPc = entryPc + (preheader ? 5 * INSTRUCTION_BYTES : 0);
+	std::array prefix{row(OpCode::K1, 0), row(OpCode::K1, 1),
+		row(OpCode::MOV, 2, 4, static_cast<i16>(ValueMoveKind::FloatFromBits)),
+		row(OpCode::MOV, 3, 5, static_cast<i16>(ValueMoveKind::FloatFromBits)), row(OpCode::JMP)};
+	prefix.back().setBx(loopPc);
+	std::array loop{row(OpCode::ADD, 0, 0, 1), row(OpCode::ADD, 2, 2, 3), row(OpCode::JMP)};
+	loop.back().setBx(loopPc);
+	if (!preheader) for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample) {
+		loop[0].observeNativeNumericTypes(valueInteger(7), valueInteger(3));
+		loop[1].observeNativeNumericTypes(valueFloat(1.25f), valueFloat(0.25f));
+	}
+	std::array<NativeBlockInstruction, 5> prefixSource{};
+	std::array<NativeBlockInstruction, 3> loopSource{};
+	for (size_t i = 0; i != prefix.size(); ++i) prefixSource[i] = {&prefix[i], entryPc + static_cast<u32>(i) * INSTRUCTION_BYTES};
+	for (size_t i = 0; i != loop.size(); ++i) loopSource[i] = {&loop[i], loopPc + static_cast<u32>(i) * INSTRUCTION_BYTES};
+	std::array sources{NativeBlockSource{prefixSource}, NativeBlockSource{loopSource}};
+	auto blocks = NativeCompiler{}.compile(std::span(sources).subspan(preheader ? 0 : 1),
+		NativeCodeBindings(machine.memory, machine.cpu.stringPool()));
+	require(blocks.size() == (preheader ? 2u : 1u), "loop probe has the complete selected CFG");
+	ValueSlots registers(6);
+	registers.set(0, valueInteger(7)); registers.set(1, valueInteger(3));
+	registers.set(2, valueFloat(1.25f)); registers.set(3, valueFloat(0.25f));
+	registers.set(4, valueInteger(0x3fa00000)); registers.set(5, valueInteger(0x3e800000));
+	NativeBlockRunState state{.heap = &machine.cpu.gcHeap(),
+		.remainingCycles = charge(loop) * iterations + (preheader ? charge(prefix) : 0)};
+	const auto* exit = blocks[0]->run(registers.view(), state);
+	require((exit->exit == NativeBlockExit::ScalarBoundary || exit->exit == NativeBlockExit::Continue)
+		&& exit->nextPc == loopPc && state.remainingCycles == 0,
+		"resident loop completes its exact iteration grant and publishes at the header");
+	require(registers.get(0) == valueInteger(preheader ? 1 + iterations : 7 + 3 * iterations)
+		&& registers.get(2) == valueFloat(1.25f + 0.25f * iterations), "loop-carried Integer and Float values survive the backedge");
+	dump(*blocks[0], directory, preheader ? "preheader-loop" : "root-loop");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -150,6 +233,14 @@ int main(int argc, char** argv) {
 		numeric(machine, directory, false); numeric(machine, directory, true);
 		linearChunks(machine, directory);
 		fields(machine, directory, false); fields(machine, directory, true);
+		const auto sharedOff = repeatedFieldWrites(machine, directory, false, false);
+		const auto sharedOn = repeatedFieldWrites(machine, directory, false, true);
+		const auto separateOff = repeatedFieldWrites(machine, directory, true, false);
+		const auto separateOn = repeatedFieldWrites(machine, directory, true, true);
+		require(sharedOn > sharedOff && separateOn - separateOff > sharedOn - sharedOff,
+			"shared history admission removes emitted work while independent definitions retain their own marks");
+		carriedLoop(machine, directory, false); carriedLoop(machine, directory, true);
+		dumpFloatGate(directory);
 		std::filesystem::remove(perfMapPath());
 		return 0;
 	} catch (const std::exception& error) {

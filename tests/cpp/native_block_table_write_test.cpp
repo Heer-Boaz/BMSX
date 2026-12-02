@@ -769,14 +769,16 @@ void fieldHistoryRestoresBothPagesOfAStraddlingNode() {
 	DecodedInstruction store{.payload = DecodedInstruction::Payload::tableSlot(static_cast<i32>(prediction)),
 		.c = 1, .op = static_cast<u8>(OpCode::SETFIELD), .width = 1,
 		.baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]};
-	const std::array source{NativeBlockInstruction{&store, 0x1000u}};
+	// The second write shares its admission, including the independently
+	// located tag page. Both writes still validate their own live hint.
+	const std::array source{NativeBlockInstruction{&store, 0x1000u}, NativeBlockInstruction{&store, 0x1004u}};
 	auto block = test::compileNative(source, memory, cpu.stringPool());
 	ValueSlots constants(1), registers(2);
 	constants.set(0, valueString(key)); registers.set(0, valueTable(table.address())); registers.set(1, after);
 	RamHistory archive;
 	RamHistory::PageMap first, second;
 	archive.capture(memory, nullptr, first);
-	NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap(), .remainingCycles = store.baseCycles};
+	NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap(), .remainingCycles = 2 * store.baseCycles};
 	require(block->run(registers.view(), state)->exit == NativeBlockExit::Continue && table.getStringKey(key) == after,
 		"a watched own-field overwrite completes in the admitted native sequence");
 	for (const u32 offset : {word, tag}) {
@@ -791,6 +793,116 @@ void fieldHistoryRestoresBothPagesOfAStraddlingNode() {
 	archive.restore(memory, first, second);
 	require(table.getStringKey(key) == after, "forward restore retains the complete native write");
 	memory.ramWriteWatches().disarmHistoryWrites();
+}
+
+void repeatedWritesShareHistoryWithoutLeakingProofs() {
+	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
+	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
+	const auto key = cpu.stringPool().intern("one admitted field");
+	auto firstTable = cpu.createTable(0, 256), secondTable = cpu.createTable(0, 256);
+	const auto initial = valueInteger(17), middle = valueInteger(29), final = valueFromTag(ValueTag::False, 73);
+	const auto slot = firstTable.setStringKey(key, initial);
+	require(secondTable.setStringKey(key, initial) == slot, "both independent tables use the same predicted slot number");
+	std::array decoded{
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .c = 1, .op = static_cast<u8>(OpCode::SETFIELD)},
+		DecodedInstruction{.a = 3, .b = 0, .op = static_cast<u8>(OpCode::MOV)},
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 3, .c = 2, .op = static_cast<u8>(OpCode::SETFIELD)},
+	};
+	std::array<NativeBlockInstruction, decoded.size()> source;
+	for (size_t row = 0; row < decoded.size(); ++row) {
+		decoded[row].width = 1;
+		decoded[row].baseCycles = BASE_CYCLES[decoded[row].op];
+		source[row] = {&decoded[row], 0x1000u + static_cast<u32>(row) * INSTRUCTION_BYTES};
+	}
+	const auto bytes = [&](bool shared, bool history) {
+		decoded[1].b = shared ? 0 : 4;
+		const std::array runs{NativeBlockSource{source}};
+		const auto blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(memory, cpu.stringPool(), nullptr, {}, history));
+		return blocks.front()->region->codeBytes;
+	};
+	const auto sharedCost = bytes(true, true) - bytes(true, false);
+	const auto separateCost = bytes(false, true) - bytes(false, false);
+	require(sharedCost > 0 && separateCost > sharedCost,
+		"one repeated receiver/key removes emitted history work while independent receiver definitions retain it");
+	decoded[1].b = 0;
+	auto block = test::compileNative(source, memory, cpu.stringPool());
+	ValueSlots constants(1), registers(5);
+	constants.set(0, valueString(key));
+	registers.set(0, valueTable(firstTable.address())); registers.set(1, middle); registers.set(2, final);
+	registers.set(4, valueTable(secondTable.address()));
+	RamHistory archive;
+	RamHistory::PageMap before, after, prefix, resumed;
+	archive.capture(memory, nullptr, before);
+	NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap(), .remainingCycles = 100};
+	require(block->run(registers.view(), state) == &block->terminal
+		&& firstTable.getStringKey(key) == final && secondTable.getStringKey(key) == initial,
+		"a receiver copy retains the same admitted value lanes without touching another table");
+	archive.capture(memory, &before, after);
+	archive.restore(memory, after, before);
+	require(firstTable.getStringKey(key) == initial, "rewind restores the first version before a coalesced sequence");
+	archive.restore(memory, before, after);
+	require(firstTable.getStringKey(key) == final, "forward replay restores the final coalesced value");
+	archive.restore(memory, after, before);
+
+	block->sideExits[1].tableStore.standalone = -1;
+	state.remainingCycles = 100;
+	const auto* exit = block->run(registers.view(), state);
+	require(exit == &block->sideExits[1] && firstTable.getStringKey(key) == middle,
+		"a later prediction miss publishes the completed write prefix without executing the second write");
+	archive.capture(memory, &before, prefix);
+	auto continuation = test::compileNative(std::span(source).last(1), memory, cpu.stringPool());
+	state.remainingCycles = 100;
+	require(continuation->run(registers.view(), state) == &continuation->terminal
+		&& firstTable.getStringKey(key) == final, "a separately entered continuation admits its own history write");
+	archive.capture(memory, &prefix, resumed);
+	archive.restore(memory, resumed, prefix);
+	require(firstTable.getStringKey(key) == middle, "the continuation remains recoverable after a new capture boundary");
+	archive.restore(memory, prefix, before);
+
+	block->sideExits[1].tableStore.standalone = slot;
+	registers.set(0, valueTable(secondTable.address()));
+	state.remainingCycles = 100;
+	require(block->run(registers.view(), state) == &block->terminal && secondTable.getStringKey(key) == final,
+		"a later invocation re-admits the current receiver rather than retaining an old dirty-page proof");
+	archive.capture(memory, &before, after);
+	archive.restore(memory, after, before);
+	require(secondTable.getStringKey(key) == initial, "a rebound receiver is included in the next history version");
+	memory.ramWriteWatches().disarmHistoryWrites();
+}
+
+void repeatedArrayWritesKeepConditionalHeaderAndNewKeys(CPU& cpu, Memory& memory) {
+	auto table = cpu.createTable(4096, 0);
+	std::array decoded{
+		DecodedInstruction{.b = 1, .c = 1, .op = static_cast<u8>(OpCode::SETI)},
+		DecodedInstruction{.b = 1, .c = 2, .op = static_cast<u8>(OpCode::SETI)},
+		DecodedInstruction{.b = 3, .c = 2, .op = static_cast<u8>(OpCode::SETT)},
+		DecodedInstruction{.a = 3, .op = static_cast<u8>(OpCode::KSMI)},
+		DecodedInstruction{.b = 3, .c = 2, .op = static_cast<u8>(OpCode::SETT)},
+	};
+	decoded[3].setSbx(2049);
+	std::array<NativeBlockInstruction, decoded.size()> source;
+	for (size_t row = 0; row < decoded.size(); ++row) {
+		decoded[row].width = 1; decoded[row].baseCycles = BASE_CYCLES[decoded[row].op];
+		source[row] = {&decoded[row], 0x2000u + static_cast<u32>(row) * INSTRUCTION_BYTES};
+	}
+	auto block = test::compileNative(source, memory, cpu.stringPool());
+	ValueSlots registers(4);
+	registers.set(0, valueTable(table.address())); registers.set(1, valueNil());
+	registers.set(2, valueInteger(41)); registers.set(3, valueInteger(2));
+	const u32 words = table.arrayAddress(), tags = words + table.arrayCapacity() * sizeof(u32);
+	auto& watches = memory.ramWriteWatches();
+	watches.armHistoryWrites();
+	NativeBlockRunState state{.heap = &cpu.gcHeap(), .remainingCycles = 100};
+	require(block->run(registers.view(), state) == &block->terminal && table.lengthHint() == 2
+		&& table.getInteger(1) == valueInteger(41) && table.getInteger(2049) == valueInteger(41),
+		"repeated array stores retain their length effects and changed dynamic-key definitions");
+	for (const u32 address : {table.address() + static_cast<u32>(TableHeader::Length), words, tags,
+		words + 2048u * static_cast<u32>(sizeof(u32)), tags + 2048u}) {
+		const auto group = (address & RAM_RECORD_WORD_MASK) >> MAPPED_PAGE_BYTE_SHIFT;
+		require(watches.historyPageDirty(group, group + 1),
+			"a header first changed by the later write and both new key lanes retain independent history admission");
+	}
+	watches.disarmHistoryWrites();
 }
 
 void boundaryLengthRetainsNativeFrame(CPU& cpu, Memory& memory) {
@@ -937,17 +1049,17 @@ void tableFactsAreValidatedAtIndependentRegionEntries(CPU& cpu, Memory& memory) 
 			const bool completedEdge = entry != entries[1];
 			const int prefix = completedEdge ? BASE_CYCLES[static_cast<u8>(OpCode::MOV)]
 				+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)] : 0;
-			require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == 0x3008u
-				&& exit->operands.replay.hasCompletedInstruction == completedEdge
-				&& state.remainingCycles == 100 - prefix
-				&& registers.get(0) == valueNil() && registers.get(5) == valueNil(),
-				"unproved entries resume at the segment start with only the completed edge charged");
+			require(exit->exit == NativeBlockExit::ReadInteger && exit->currentPc == 0x300cu
+				&& state.remainingCycles == 100 - prefix - BASE_CYCLES[static_cast<u8>(OpCode::K1)]
+					- BASE_CYCLES[static_cast<u8>(OpCode::GETI)]
+				&& registers.get(0) == valueNil() && registers.get(5) == valueInteger(1),
+				"all unknown predecessors retain the receiver check at its actual consumer and preserve the completed prefix");
 		}
 	}
 	ValueSlots registers(7);
 	registers.set(6, valueTable(table.address()));
 	NativeBlockRunState state{.heap = &cpu.gcHeap(), .remainingCycles = 100};
-	require(entries[2]->run(registers.view(), state)->exit == NativeBlockExit::ScalarBoundary && registers.get(0) == valueNil(),
+	require(entries[2]->run(registers.view(), state)->exit == NativeBlockExit::ReadInteger && registers.get(0) == valueNil(),
 		"the first internal predecessor cannot reuse the second predecessor's table fact");
 	state.remainingCycles = 100;
 	const auto* exit = entries[3]->run(registers.view(), state);
@@ -1055,6 +1167,8 @@ int main() {
 
 		firstPrivateArrayWriteMarksAllHistoryPages(cpu, memory);
 		fieldHistoryRestoresBothPagesOfAStraddlingNode();
+		repeatedWritesShareHistoryWithoutLeakingProofs();
+		repeatedArrayWritesKeepConditionalHeaderAndNewKeys(cpu, memory);
 		boundaryLengthRetainsNativeFrame(cpu, memory);
 		guardedTableFactsFollowRegisterDefinitions(cpu, memory);
 		tableFactsAreValidatedAtIndependentRegionEntries(cpu, memory);

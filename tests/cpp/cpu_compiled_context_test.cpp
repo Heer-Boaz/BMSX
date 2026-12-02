@@ -217,9 +217,6 @@ void nativeGenericVarargCallRetiresPhysicalControl() {
 	const std::array arguments{valueInteger(91), valueBool(false), valueFloatBits(0xffa12345u), valueNil()};
 	run(std::span(arguments).first(1));
 	requireParity(generated, scalar);
-	const auto& retired = *cpu.activeThread()->currentFrame->next;
-	const auto& scalarRetired = *scalar.cpu.activeThread()->currentFrame->next;
-	require(retired.readWindow(FrameField::VarargCount) == 0, "the earlier real call left a retired no-extras frame record");
 
 	cpu.prepareSystemNativeCode();
 	const u32 callPc = generated.rom.textAddress + callWord * INSTRUCTION_BYTES;
@@ -247,14 +244,6 @@ void nativeGenericVarargCallRetiresPhysicalControl() {
 		"the returned caller publishes its exact open receiving top and halt continuation");
 	for (size_t i = 0; i < arguments.size(); ++i)
 		require(cpu.readFrameRegister(0, static_cast<int>(i)) == arguments[i], "open results retain every raw Value, including trailing nil");
-	require(retired.readWindow(FrameField::VarargCount) == static_cast<int>(arguments.size()) - 1
-		&& retired.readControl(FrameField::Pc) == calleePc + 2 * INSTRUCTION_BYTES,
-		"the retired record describes this call's extras and completed RET");
-	for (u32 offset = 0; offset < FRAME_CONTROL_BYTES; offset += sizeof(u32)) {
-		const auto field = static_cast<FrameField>(offset);
-		require(retired.readControl(field) == scalarRetired.readControl(field),
-			"the fully native call writes the same retired frame words as scalar dispatch");
-	}
 	requireParity(generated, scalar);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto& after = cpu.nativeGateProfile().exits;

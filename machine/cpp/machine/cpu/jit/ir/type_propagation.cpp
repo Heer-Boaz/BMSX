@@ -12,64 +12,136 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 	const NativeRegisterUses& uses, NativeSlotValues& values, std::vector<NativeSlotType>& imports,
 	std::span<const NativeImageConstant> constants, bool observesArithmetic) {
 	m_assumptions.clear();
-	if (blocks.size() == 1) {
-		specialize(blocks.front(), values, constants, observesArithmetic, blocks.size());
+	m_dependencies.clear();
+	const bool hasEdges = std::ranges::any_of(blocks, [&](const NativeIrBlock& block) {
+		return block.nativeSuccessor && (block.successors[0] < blocks.size() || block.successors[1] < blocks.size());
+	});
+	if (!hasEdges) {
+		for (auto& block : blocks) specialize(block, values, constants, observesArithmetic, blocks.size());
 		return;
 	}
-	// The forward meet proves tags, not identities: two branches can
-	// produce different values with the same tag for one entry slot.
-	m_importRanges.assign(blocks.size(), {});
-	auto& ranges = m_importRanges;
+	m_incoming.resize(blocks.size());
+	m_worklist.clear();
+	for (size_t i = blocks.size(); i-- > 0;) {
+		auto& incoming = m_incoming[i];
+		incoming.types.clear();
+		incoming.queued = true;
+		m_worklist.push_back(i);
+	}
+
+	// Entry types are guarded contracts. Discover their candidates over the
+	// complete CFG before rewriting any instruction. A slot can only acquire
+	// a candidate, then widen once after conflicting offers. The first pass
+	// seeds loops; the second admits only facts proved by every predecessor.
+	// This permits a preheader (or stable numeric feedback in a root loop) to
+	// establish the same proof at every iteration without trusting a cycle.
+	for (const bool validate : {false, true}) {
+		while (!m_worklist.empty()) {
+			const size_t index = m_worklist.back();
+			m_worklist.pop_back();
+			auto& incoming = m_incoming[index];
+			incoming.queued = false;
+			values.beginScope();
+			m_facts.clear();
+			for (const auto& candidate : incoming.types)
+				if (candidate.tag) define(values.slot(candidate.slot), *candidate.tag);
+			auto& block = blocks[index];
+			if (!transferBlock(block, values, constants, observesArithmetic, blocks.size(), false)
+				|| !block.nativeSuccessor) continue;
+			for (size_t edge = 0; edge < block.successors.size(); ++edge) {
+				const size_t target = block.successors[edge];
+				if (target >= blocks.size() || (edge != 0 && target == block.successors[0])) continue;
+				auto& successor = m_incoming[target];
+				bool changed = false;
+				uses.forEachEntryRead(target, [&](int slot) {
+					const auto fact = type(values.current(static_cast<NativeSlot>(slot)));
+					auto candidate = std::ranges::lower_bound(successor.types, slot, {}, &Candidate::slot);
+					if (candidate == successor.types.end() || candidate->slot != slot) {
+						if (validate || !fact) return;
+						successor.types.insert(candidate, Candidate{static_cast<u16>(slot), fact->tag});
+						changed = true;
+					} else if (candidate->tag && ((fact && candidate->tag != fact->tag) || (validate && !fact))) {
+						candidate->tag.reset();
+						changed = true;
+					}
+				});
+				if (changed && !successor.queued) {
+					successor.queued = true;
+					m_worklist.push_back(target);
+				}
+			}
+		}
+		if (!validate) {
+			for (size_t i = blocks.size(); i-- > 0;) {
+				m_incoming[i].queued = true;
+				m_worklist.push_back(i);
+			}
+		}
+	}
+
+	// Stable identities let a consumed entry proof depend on predecessors
+	// emitted later as well as earlier ones. Only proof dependencies, not
+	// value identities, cross a block boundary.
+	for (auto& incoming : m_incoming) {
+		incoming.first = m_assumptions.size();
+		for (const auto& candidate : incoming.types)
+			if (candidate.tag) m_assumptions.push_back({{candidate.slot, *candidate.tag}});
+		incoming.count = m_assumptions.size() - incoming.first;
+	}
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		auto& block = blocks[index];
-		const auto& incoming = ranges[index];
+		const auto& incoming = m_incoming[index];
 		specialize(block, values, constants, observesArithmetic, blocks.size(), incoming.first, incoming.count);
 		if (!block.nativeSuccessor) continue;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const size_t target = block.successors[edge];
-			if (target <= index || target >= blocks.size() || (edge != 0 && target == block.successors[0])) continue;
-			auto& range = ranges[target];
-			const size_t start = m_assumptions.size();
-			if (range.received) {
-				for (size_t previous = range.first; previous < range.first + range.count; ++previous) {
-					const auto candidate = m_assumptions[previous].type;
-					const auto fact = type(values.current(candidate.slot));
-					if (fact && fact->tag == candidate.tag)
-						m_assumptions.push_back({candidate, fact->assumption, static_cast<u32>(previous + 1u)});
+			if (target >= blocks.size()) continue;
+			const auto& successor = m_incoming[target];
+			bool proved = true;
+			for (size_t i = successor.first; i < successor.first + successor.count; ++i) {
+				auto& assumption = m_assumptions[i];
+				const auto fact = type(values.current(assumption.type.slot));
+				if (!fact || fact->tag != assumption.type.tag) {
+					proved = false;
+					continue;
 				}
-			} else {
-				uses.forEachEntryRead(target, [&](int slot) {
-					const auto fact = type(values.current(static_cast<NativeSlot>(slot)));
-					if (fact)
-						m_assumptions.push_back({{static_cast<u16>(slot), fact->tag}, fact->assumption});
-				});
+				if (fact->assumption != 0 && fact->assumption != i + 1u) {
+					m_dependencies.push_back({fact->assumption, assumption.firstDependency});
+					assumption.firstDependency = static_cast<u32>(m_dependencies.size());
+				}
 			}
-			range = {start, m_assumptions.size() - start, true};
-			block.provesSuccessorTypes[edge] = true;
+			block.provesSuccessorTypes[edge] = proved;
 		}
 	}
 
-	// Assumptions always depend on earlier offers. Follow dependencies of
-	// consumed tags once, after specialization; unused meets need no checks.
-	for (size_t index = m_assumptions.size(); index-- > 0;) {
-		const auto& proof = m_assumptions[index];
-		if (!proof.required) continue;
-		if (proof.source != 0) m_assumptions[proof.source - 1u].required = true;
-		if (proof.alternate != 0) m_assumptions[proof.alternate - 1u].required = true;
+	// Follow each used dependency once, including cycles. Unused imported
+	// tags need neither a public admission check nor an edge check.
+	for (size_t i = 0; i < m_assumptions.size(); ++i)
+		if (m_assumptions[i].required) m_worklist.push_back(i);
+	while (!m_worklist.empty()) {
+		const size_t index = m_worklist.back();
+		m_worklist.pop_back();
+		for (u32 link = m_assumptions[index].firstDependency; link != 0;) {
+			const auto dependency = m_dependencies[link - 1u];
+			auto& source = m_assumptions[dependency.source - 1u];
+			if (!source.required) {
+				source.required = true;
+				m_worklist.push_back(dependency.source - 1u);
+			}
+			link = dependency.next;
+		}
 	}
-	size_t required = 0;
-	for (const auto& range : ranges)
-		required += std::ranges::count_if(std::span(m_assumptions).subspan(range.first, range.count), &Assumption::required);
-	imports.reserve(required);
-	for (auto& range : ranges) {
+	imports.reserve(std::ranges::count_if(m_assumptions, &Assumption::required));
+	for (auto& incoming : m_incoming) {
 		const size_t first = imports.size();
-		for (const auto& assumption : std::span(m_assumptions).subspan(range.first, range.count))
+		for (const auto& assumption : std::span(m_assumptions).subspan(incoming.first, incoming.count))
 			if (assumption.required) imports.push_back(assumption.type);
-		range = {first, imports.size() - first, false};
+		incoming.first = first;
+		incoming.count = imports.size() - first;
 	}
 	for (size_t index = 0; index < blocks.size(); ++index) {
-		const auto& range = ranges[index];
-		blocks[index].entryTypes = std::span(imports).subspan(range.first, range.count);
+		const auto& incoming = m_incoming[index];
+		blocks[index].entryTypes = std::span(imports).subspan(incoming.first, incoming.count);
 	}
 }
 
@@ -308,6 +380,11 @@ void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& v
 		const auto& type = m_assumptions[index].type;
 		define(values.slot(type.slot), Fact{type.tag, static_cast<u32>(index + 1u)});
 	}
+	transferBlock(block, values, constants, observesArithmetic, noSuccessor, true);
+}
+
+bool NativeTypePropagation::transferBlock(NativeIrBlock& block, NativeSlotValues& values,
+	std::span<const NativeImageConstant> constants, bool observesArithmetic, size_t noSuccessor, bool commit) {
 	for (u16 row = 0; row < block.instructions.size(); ++row) {
 		auto& instruction = block.instructions[row];
 		const auto rowValues = values.advance(instruction, row);
@@ -322,8 +399,15 @@ void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& v
 			}
 		}
 		Transfer transfer{*this, rowValues, values, observesArithmetic, block.inlineBuiltin, rightConstant};
-		std::visit(transfer, instruction.operation);
+		if (commit) std::visit(transfer, instruction.operation);
+		else {
+			// One row of scratch retains original hints and branches until the
+			// fixed point is stable; no duplicate region or rewritten IR cache.
+			auto operation = instruction.operation;
+			std::visit(transfer, operation);
+		}
 		if (!transfer.invalidOperand) continue;
+		if (!commit) return false;
 		// A proven guest fault pays for the attempted instruction, but no
 		// result or native successor exists. Other public entries stay intact.
 		instruction.operation = NativeInvalidOperand{};
@@ -336,8 +420,9 @@ void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& v
 		block.hasFusedJump = false;
 		block.skippedWidth = block.fusedJumpCycles = 0;
 		block.successors = {noSuccessor, noSuccessor};
-		return;
+		return false;
 	}
+	return true;
 }
 
 } // namespace bmsx

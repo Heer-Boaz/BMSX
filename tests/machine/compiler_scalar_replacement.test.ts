@@ -204,8 +204,9 @@ return calls, ok, same, value
 	}
 });
 
-test('a live private container still owns unobserved referents across collection', () => {
+test('a live private container still owns unobserved referents across collection and length callbacks', () => {
 	const boot = 'collect = __bmsx_collect_garbage; setmeta = __bmsx_setmetatable';
+	for (const lengthCallback of [false, true]) {
 	const source = `require('boot')
 local weak = setmeta({}, {__mode = 'v'})
 local function keep(churn)
@@ -213,11 +214,10 @@ local function keep(churn)
 	weak[1] = held
 	local private = {held = held, count = 1}
 	held = nil
-	churn()
-	local alive = weak[1] ~= nil
+	${lengthCallback ? 'local alive = #churn == 1' : 'churn(); local alive = weak[1] ~= nil'}
 	return alive, #private
 end
-return keep(collect)
+return keep(${lengthCallback ? 'setmeta({}, {__len = function() collect(); return weak[1] ~= nil and 1 or 0 end})' : 'collect'})
 `;
 	for (const opt of [0, 3] as const) {
 		const program = compileLuaChunkToProgram(parseLuaChunk(source, 'scalar-roots.lua'),
@@ -230,5 +230,6 @@ return keep(collect)
 			runGuestToHalt(cpu, 200_000);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueInteger(0)]);
 		}
+	}
 	}
 });

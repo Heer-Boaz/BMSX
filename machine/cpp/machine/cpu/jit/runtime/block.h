@@ -195,7 +195,9 @@ private:
 	friend class CPU;
 	friend class NativeLowering;
 	friend class NativeCompiler;
-	void execute(NativeCpuRunState& state) const;
+	// General bus descriptors return to their C++ owner outside the guest FP
+	// environment; null means that native dispatch completed normally.
+	const NativeBlockExitSite* execute(NativeCpuRunState& state) const;
 	NativeBlock() = default;
 	void* m_body = nullptr;
 	const NativeBlockGate* m_gate = nullptr;

@@ -124,7 +124,7 @@ function evaluation_program_syntax.shape(program, effect_program)
 		program.release_binding_count, program.max_custom_count,
 		effect_program.queued_event_capacity, effect_program.queued_command_capacity,
 		#effect_program.operands,
-		effect_program.environment.trigger ~= nil, effect_program.environment.input_consume ~= nil,
+		effect_program.environment.trigger or false, effect_program.environment.input_consume or false,
 	}
 	for binding_index = 1, #bindings do
 		local binding<const> = bindings[binding_index]

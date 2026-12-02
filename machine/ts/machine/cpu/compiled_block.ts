@@ -10,7 +10,7 @@ import { JavaScriptRegisterCache, type CompiledExitWriteBacks } from './compiled
 import { emitComparison } from './compiled_block_compare';
 import type { CompiledRegion } from './compiled_region';
 import { compiledContextSupports, emitContext } from './compiled_block_context';
-import { compiledTableSupports, emitTableOperation } from './compiled_block_table';
+import { CompiledTableWrites, compiledTableSupports, emitTableOperation } from './compiled_block_table';
 import { COP0_EXEC, COP0_STATUS, cop0FieldImplemented } from '../../spec/blua32/cop0';
 import { compiledControlSupports, emitControl } from './compiled_block_control';
 import type { CallFrame } from './call_state';
@@ -232,6 +232,7 @@ export function emitJavaScriptBlock(
 	const firstExit = exits.length;
 	const source: string[] = [];
 	const registers = new JavaScriptRegisterCache(residents, outputs, writeBacks, image);
+	const tableWrites = new CompiledTableWrites();
 	let cycles = 0;
 	let openVarargs = 0;
 	let admissionCycles = 0;
@@ -261,6 +262,10 @@ export function emitJavaScriptBlock(
 		const load = op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D;
 		const store = op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D;
 		const words = op === OpCode.STORE_MEM_WORDS || op === OpCode.STORE_MEM_WORDS_D;
+		// Captures/helpers and general RAM effects end a write proof. Guard
+		// failures leave the generated span; any continuation starts afresh.
+		if (compiledBlockHasContinuation(op, page.b[word]) || compiledBlockEndsBlock(op, page.b[word])
+			|| op === OpCode.SETGL || op === OpCode.SETSYS || op === OpCode.LEN) tableWrites.clear();
 		const displaced = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D || op === OpCode.STORE_MEM_WORDS_D;
 		if (op === OpCode.SELF) registerTop = Math.max(registerTop, page.a[word] + 2);
 		const control = compiledControlSupports(op);
@@ -297,7 +302,7 @@ export function emitJavaScriptBlock(
 		} else if (compiledContextSupports(op)) {
 			source.push(emitContext(op, page, word, registers, exitIndex));
 		} else if (compiledTableSupports(op)) {
-			source.push(emitTableOperation(op, page, word, tableCache, registers, exitIndex));
+			source.push(emitTableOperation(op, page, word, tableCache, registers, exitIndex, tableWrites));
 		} else if (load || store || words) {
 			if (!words && page.c[word] === MemoryAccessKind.F64LE) source.push('B-=2;');
 			const selector = page.b[word], tag = registers.tagOperand(selector), payload = registers.wordOperand(selector);
