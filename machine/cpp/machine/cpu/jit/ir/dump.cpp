@@ -209,13 +209,10 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		const auto& block = blocks[index];
 		out << "block b" << index << " pc=" << block.firstPc;
-		if (block.publicEntry)
-			out << " admit-cycles=" << block.admissionCycles << " replay=r" << block.entryReplay;
-		else out << " linear-continuation";
+		out << " guarded-entry replay=r" << block.entryReplay;
 		out << " required-slots=" << block.requiredSlots << '\n';
-		if (block.publicEntry)
-			for (auto type : block.entryTypes)
-				out << "  admit R" << type.slot << " tag=" << unsigned(type.tag) << '\n';
+		for (auto type : block.entryTypes)
+			out << "  admit R" << type.slot << " tag=" << unsigned(type.tag) << '\n';
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const auto target = block.successors[edge];
 			if (target == blocks.size() || (edge != 0 && target == block.successors[0]

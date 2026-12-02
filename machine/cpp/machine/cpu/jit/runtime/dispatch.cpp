@@ -442,20 +442,18 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (record) {
 				const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES;
 				const int fields = static_cast<int>(record->count);
-				// The final store may exhaust the grant, but every store must
-				// begin with positive budget. Otherwise use the original PCs.
-				if (cpu.instructionBudgetRemaining > (fields - 1) * fieldCycles
-					&& record->requiredSlots <= static_cast<u32>(frame->stackCapacity())
+				// Allocation and its proved fixed fields finish the admitted
+				// bounded group, including when NEWT exhausted its credit.
+				if (record->requiredSlots <= static_cast<u32>(frame->stackCapacity())
 					&& record->bindKeys(frame->executionImage->constPool)) {
 					std::array<Value, TABLE_RECORD_FIELDS_MAX> values;
-					u32 present = 0;
+					bool allPresent = true;
 					for (int field = 0; field < fields; ++field) {
 						values[field] = readRK(*frame->executionImage, frame->registers, record->operands[field]);
-						present |= static_cast<u32>(!isNil(values[field])) << field;
+						allPresent &= !isNil(values[field]);
 					}
-					if (present)
-						TableRecord(cpu.m_heap, address).fillStringRecord(record->layoutFor(present), std::span(record->keys).first(fields),
-							std::span(values).first(fields));
+					TableRecord(cpu.m_heap, address).fillStringRecord(record->layout, std::span(record->keys).first(fields),
+						std::span(values).first(fields), allPresent);
 					cpu.instructionBudgetRemaining -= fields * fieldCycles;
 					cpu.m_currentInstructionPc = record->lastInstructionPc;
 					cpu.lastPc = record->lastWordPc;

@@ -91,7 +91,7 @@ test('generated JavaScript warms within one slice and preserves every admitted s
 	assert.ok(compiledEntries(js) > 0, 'the JavaScript backend really installed generated functions');
 });
 
-test('a short grant stops before an unadmitted compiled allocation', () => {
+test('a positive short grant completes its bounded allocation group', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.MOV, 1, 0, 0);
@@ -103,16 +103,15 @@ test('a short grant stops before an unadmitted compiled allocation', () => {
 	for (const { cpu, memory } of machines) {
 		memory.writeBytes(DYNAMIC_RAM_BASE, text);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
-		cpu.runUntilDepth(0, 1000);
 	}
+	runCpuParity(machines[0].cpu, machines[1].cpu, 1000);
 	assert.ok(compiledEntries(machines[0].cpu) > 0);
 	for (const grant of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15]) {
 		for (const { cpu } of machines) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 			cpu.rootThread.frameAtDepth(0).registers.clear(4, 0);
 		}
-		const [generated, reference] = machines.map(({ cpu }) => cpu.runUntilDepth(0, grant));
-		assert.equal(generated, reference, `outcome at grant ${grant}`);
+		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
 			`cycle charge at grant ${grant}`);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState(),
@@ -120,7 +119,7 @@ test('a short grant stops before an unadmitted compiled allocation', () => {
 	}
 });
 
-test('a short grant stops before an unadmitted inline RAM store', () => {
+test('a positive short grant completes its bounded inline RAM store group', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE), target = DYNAMIC_RAM_BASE + 0x20000;
 	writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.MOV, 1, 0, 0);
@@ -134,16 +133,15 @@ test('a short grant stops before an unadmitted inline RAM store', () => {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		const registers = cpu.rootThread.frameAtDepth(0).registers;
 		registers.setInteger(4, target); registers.setInteger(5, 0x12345678);
-		cpu.runUntilDepth(0, 1000);
 	}
+	runCpuParity(machines[0].cpu, machines[1].cpu, 1000);
 	assert.ok(compiledEntries(machines[0].cpu) > 0);
 	for (const grant of [1, 2, 4, 6, 7, 8, 9, 10, 12]) {
 		for (const { cpu, memory } of machines) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 			memory.writeU32(target, 0);
 		}
-		const [generated, reference] = machines.map(({ cpu }) => cpu.runUntilDepth(0, grant));
-		assert.equal(generated, reference);
+		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 		assert.equal(machines[0].memory.readU32(target), machines[1].memory.readU32(target), `store at grant ${grant}`);
@@ -193,12 +191,11 @@ test('open VARARG work is charged before admitting a later compiled allocation',
 	}
 	assert.ok(compiledEntries(machines[0].cpu) > 0);
 	const entry = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries[0]!;
-	assert.ok(entry.admissionVarargs > 0, 'the compiled continuation includes the open vararg charge');
+	assert.ok(entry, 'the vararg group has generated code');
 	for (const grant of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15]) {
 		for (const { cpu } of machines) cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 			image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
-		const [generated, reference] = machines.map(({ cpu }) => cpu.runUntilDepth(0, grant));
-		assert.equal(generated, reference);
+		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
 			`open vararg cycle charge at grant ${grant}`);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState(),
@@ -312,7 +309,8 @@ for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, Op
 					assert.equal(js.readFrameRegister(0, 3), valueInteger(97), 'neither the failed write nor its following MOV commits');
 					runCpuParity(js, ref, 32, 1);
 				} else {
-					assert.equal(js.readFrameRegister(0, destination), js.readFrameRegister(0, 3));
+						assert.equal(js.readFrameRegister(0, destination), js.readFrameRegister(0, 3),
+							`completed numeric suffix op=${op}, dst=${destination}, left=${left}, right=${right}, pc=${js.readFramePc(0)}, budget=${js.instructionBudgetRemaining}`);
 					assert.equal(js.readFramePc(0), pc);
 				}
 				for (let register = 0; register < 4; ++register) {

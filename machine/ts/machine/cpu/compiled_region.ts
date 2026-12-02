@@ -61,14 +61,6 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 			blocks[index].sourceWords += blocks[index + 1].sourceWords;
 		}
 	}
-	const admissionCycles = blocks.map(block => block.admissionCycles);
-	const admissionVarargs = blocks.map(block => block.admissionVarargs);
-	for (let index = blocks.length - 1; index >= 0; --index) {
-		if (plans[index].fallthrough) {
-			admissionCycles[index] = blocks[index].terminal.cycles + blocks[index].formatCycles + admissionCycles[index + 1];
-			admissionVarargs[index] = blocks[index].openVarargs + admissionVarargs[index + 1];
-		}
-	}
 	const entries = new Map(plans.map((plan, index) => [plan.pc, index]));
 	const bindings = new Set(blocks.flatMap(block => [...block.registers.residents.keys()]));
 	// Block locals live at function scope so the shared exit epilogue can
@@ -98,9 +90,7 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 			if (target !== undefined) {
 				const top = exit.resetsRegisterTop ? `T=Math.max(F.top,${exit.registerTop});`
 					: exit.registerTop === 0 ? '' : `if(T<${exit.registerTop})T=${exit.registerTop};`;
-				const required = admissionVarargs[target] === 0 ? `${admissionCycles[target]}`
-					: `${admissionCycles[target]}+${admissionVarargs[target]}*F.varargCount`;
-				return `if(B-${exit.cycles}>${required}){B-=${exit.cycles};${top}${block.registers.transferResidents(residents[target])}N=${target};continue R;}${block.registers.leaveResidents(index)}`;
+				return `if(B>${exit.cycles}){B-=${exit.cycles};${top}${block.registers.transferResidents(residents[target])}N=${target};continue R;}${block.registers.leaveResidents(index)}`;
 			}
 		}
 		return block.registers.leaveResidents(index);
@@ -111,11 +101,9 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 			const exit = block.terminal;
 			const top = exit.resetsRegisterTop ? `T=Math.max(F.top,${exit.registerTop});`
 				: exit.registerTop === 0 ? '' : `if(T<${exit.registerTop})T=${exit.registerTop};`;
-			// Settle memory-format charges before the next fixed prefix.
-			const required = admissionVarargs[index + 1] === 0 ? `${admissionCycles[index + 1]}`
-				: `${admissionCycles[index + 1]}+${admissionVarargs[index + 1]}*F.varargCount`;
-			const frontier = block.formatCycles !== 0
-				? `if(B-${exit.cycles}<=${required}){${block.registers.leaveResidents(block.terminalIndex)}}` : '';
+			// A private successor keeps its residents. Only an exhausted group
+			// publishes; source length and variable charges cannot hide a yield.
+			const frontier = `if(B<=${exit.cycles}){${block.registers.leaveResidents(block.terminalIndex)}}`;
 			source.push(`case ${index}:{${block.body}\n${frontier}B-=${exit.cycles};${top}}`);
 		} else source.push(`case ${index}:{${block.body}\n${finishJavaScriptBlock(plans[index].page, block, index => transfer(block, index))}}`);
 	}
@@ -137,8 +125,7 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	for (let entry = 0; entry < blocks.length; ++entry) {
 		const block = blocks[entry];
 		region.entries.push({ region, entry, page: plans[entry].page, firstWord: block.firstWord,
-			terminal: block.terminal, exits: block.exits, admissionCycles: admissionCycles[entry],
-			admissionVarargs: admissionVarargs[entry], sourceWords: block.sourceWords, incoming: null });
+			terminal: block.terminal, exits: block.exits, sourceWords: block.sourceWords, incoming: null });
 	}
 	return region;
 }

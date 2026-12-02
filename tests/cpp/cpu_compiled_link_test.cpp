@@ -419,7 +419,7 @@ void shortGrantsDoNotPromoteSequentialPositions(bool inRam) {
 }
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-void compilerChunkBoundariesKeepOnlyArchitecturalEntries() {
+void boundedGroupsResumeWithoutRetranslation() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	for (u32 word = 0; word < 130; ++word)
@@ -441,23 +441,39 @@ void compilerChunkBoundariesKeepOnlyArchitecturalEntries() {
 	auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(native.cpu, page, 0);
 	require(page.nativeBlocks->occupied[64] && page.nativeBlocks->occupied[128]
-		&& !page.nativeBlocks->entry(64) && !page.nativeBlocks->entry(128)
-		&& !page.nativeCode->cell(64) && !page.nativeCode->cell(128),
-		"bounded compiler chunks retain source ownership without public dispatch cells");
+		&& page.nativeBlocks->entry(64) && page.nativeBlocks->entry(128)
+		&& page.nativeCode->cell(64) && *page.nativeCode->cell(64)
+		&& page.nativeCode->cell(128) && *page.nativeCode->cell(128),
+		"every bounded group has a native resume cell before its first short grant");
 	const auto originalRegion = page.nativeBlocks->entry(0)->region;
 	require(page.nativeBlocks->residentEntry(64)->region == originalRegion
 		&& page.nativeBlocks->residentEntry(128)->region == originalRegion,
-		"one source region owns every private continuation");
+		"one source region owns every bounded continuation");
+	const auto published = native.cpu.readNativeCompilationProfile().regionsPublished;
+	for (auto* machine : {&native, &scalar}) {
+		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+			machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
+		machine->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(0));
+	}
+	for (const int completed : {64, 128}) {
+		require(test::runCpuParity(native.cpu, scalar.cpu, 1) == RunResult::Yielded
+			&& native.cpu.readFramePc(0) == DYNAMIC_RAM_BASE + completed * INSTRUCTION_BYTES
+			&& native.cpu.readFrameRegister(0, 0) == valueInteger(completed)
+			&& native.cpu.instructionBudgetRemaining == 1 - 64 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)],
+			"each positive short grant completes exactly one bounded native group and retains its full debt");
+		requireParity(native, scalar);
+	}
+	require(native.cpu.readNativeCompilationProfile().regionsPublished == published
+		&& page.nativeBlocks->entry(64)->region == originalRegion,
+		"the second grant reuses the existing guarded group entry without translation");
 	for (auto* machine : {&native, &scalar})
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 			machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE + 160u * INSTRUCTION_BYTES);
 	test::runCpuParity(native.cpu, scalar.cpu, 4096);
 	requireParity(native, scalar);
 	test::waitForNativeEntry(native.cpu, page, 64);
-	require(page.nativeBlocks->entry(64)->region != originalRegion
-		&& std::ranges::none_of(page.nativeBlocks->blocks(), [&](const auto& block) {
-			return block->region == originalRegion;
-		}), "a newly demanded architectural entry replaces the conflicting private owner");
+	require(page.nativeBlocks->entry(64)->region == originalRegion,
+		"an independent branch enters the existing group without replacing its source owner");
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 #endif
@@ -467,7 +483,13 @@ void compilerChunkBoundariesKeepOnlyArchitecturalEntries() {
 		machine->memory.writeBytes(DYNAMIC_RAM_BASE + 128u * INSTRUCTION_BYTES,
 			replacement.data(), replacement.size());
 	require(!page.nativeBlocks || !page.nativeBlocks->entry(64),
-		"changing a private source chunk retires its complete public region");
+		"changing a source group retires every resume entry of its region");
+	test::runCpuParity(native.cpu, scalar.cpu, 32768);
+	requireParity(native, scalar);
+	// Restore intentionally rebuilds execution-image views and code caches.
+	// The published group frontier must still resume with the same effects.
+	for (auto* machine : {&native, &scalar})
+		machine->cpu.restoreRuntimeState(machine->cpu.captureRuntimeState());
 	test::runCpuParity(native.cpu, scalar.cpu, 32768);
 	requireParity(native, scalar);
 }
@@ -620,20 +642,21 @@ void adjacentLocalAndPublicEntryFrontiers() {
 	state.remainingCycles = literal.baseCycles;
 	require(blocks[0]->run(regs.view(), state) == &blocks[0]->terminal && regs.get(0) == valueInteger(17)
 		&& regs.get(1) == initial[1], "an exhausted predecessor does not enter the adjacent body");
-	state.remainingCycles = literal.baseCycles + blocks[1]->admissionCycles;
+	state.remainingCycles = literal.baseCycles + 1;
 	const auto* shortEdge = blocks[0]->run(regs.view(), state);
-	require(shortEdge->exit == NativeBlockExit::ScalarBoundary && shortEdge->nextPc == rows[1].pc
-		&& shortEdge->operands.replay.hasCompletedInstruction && shortEdge->currentPc == pc
-		&& state.remainingCycles == blocks[1]->admissionCycles && regs.get(1) == initial[1],
-		"a positive short grant publishes its completed predecessor and replays only the successor");
+	require(shortEdge == &blocks[1]->terminal && shortEdge->nextPc == pc + 3 * INSTRUCTION_BYTES
+		&& state.remainingCycles == 1 - copy.baseCycles - again.baseCycles && regs.get(2) == valueFloatBits(17),
+		"one remaining cycle completes the successor group without a scalar admission replay");
 	state.remainingCycles = 64;
 	require(blocks[0]->run(regs.view(), state) == &blocks[1]->terminal && regs.get(2) == valueFloatBits(17),
 		"a local edge carries the produced value into the adjacent body");
 	regs.set(1, initial[1]); regs.set(2, initial[2]);
-	state.remainingCycles = blocks[1]->admissionCycles;
+	state.remainingCycles = 1;
 	const auto* shortEntry = blocks[1]->run(regs.view(), state);
-	require(shortEntry->exit == NativeBlockExit::ScalarBoundary && shortEntry->nextPc == rows[1].pc
-		&& regs.get(1) == initial[1], "a short external grant is rejected at the public successor PC");
+	require(shortEntry == &blocks[1]->terminal && regs.get(2) == valueFloatBits(17)
+		&& state.remainingCycles == 1 - copy.baseCycles - again.baseCycles,
+		"an external positive grant admits the same bounded successor group");
+	regs.set(1, initial[1]); regs.set(2, initial[2]);
 	regs.set(0, valueBool(false)); state.remainingCycles = 64;
 	const auto* rejected = blocks[1]->run(regs.view(), state);
 	require(rejected->exit == NativeBlockExit::ScalarBoundary && regs.get(2) == initial[2],
@@ -670,11 +693,10 @@ void fullWordBankAcrossFallthrough() {
 		for (int i = 0; i < 16; ++i) slots.set(i, valueNil());
 		NativeBlockRunState state{.remainingCycles = grant};
 		const auto* exit = blocks[0]->run(slots.view(), state);
-		require(grant == 128 ? exit == &blocks[1]->terminal : grant == prefix
-			? exit == &blocks[0]->terminal : exit->exit == NativeBlockExit::ScalarBoundary,
-			"fallthrough admission distinguishes a completed prefix, short grant and completed successor");
+		require(exit == (grant > prefix ? &blocks[1]->terminal : &blocks[0]->terminal),
+			"a positive successor grant completes its bounded group without scalar replay");
 		for (int i = 0; i < 8; ++i)
-			require(slots.get(i) == valueInteger(i - 4) && slots.get(i + 8) == (grant == 128 ? slots.get(i) : valueNil()),
+			require(slots.get(i) == valueInteger(i - 4) && slots.get(i + 8) == (grant > prefix ? slots.get(i) : valueNil()),
 				"both shared words survive local transfer and both cold exits");
 	}
 }
@@ -871,7 +893,7 @@ int main() {
 		grantsAndTargetRetirement(false); grantsAndTargetRetirement(true); entriesIntoWideBodiesRetainIndependentOwners(); crossPageLinksRetireTheirTargetsAndKeepBoundedStack();
 		shortGrantsDoNotPromoteSequentialPositions(false); shortGrantsDoNotPromoteSequentialPositions(true);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		compilerChunkBoundariesKeepOnlyArchitecturalEntries();
+		boundedGroupsResumeWithoutRetranslation();
 		compilationProfilingIsOptInAndSurvivesReset();
 		adjacentLocalAndPublicEntryFrontiers();
 		mergedLocationsDoNotMergeValues();

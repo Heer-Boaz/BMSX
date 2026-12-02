@@ -590,7 +590,7 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 			}
 			const page = frame.executionImage!.decodedPages.get(entry & ~MAPPED_PAGE_BYTE_MASK);
 			const block = page?.compiledBlocks?.entries[(entry & MAPPED_PAGE_BYTE_MASK) >>> 2];
-			assert.ok(block && block.admissionCycles === 0, 'the actual generated WIDE SETT admits the one-cycle grant');
+			assert.ok(block, 'the WIDE SETT has generated code for a positive grant');
 		}
 		tables.setInteger(owner, 1, valueInteger(1));
 		// This weak forwarding path does not itself retain the final receiver.

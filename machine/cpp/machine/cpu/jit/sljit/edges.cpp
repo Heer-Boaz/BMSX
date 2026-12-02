@@ -11,7 +11,7 @@ void NativeLowering::planLoopEntries() {
 	// any body, using the same CFG proofs as public entry admission.
 	for (size_t source = 0; source < m_ir.size(); ++source)
 		for (const size_t target : m_ir[source].successors)
-			if (target <= source && m_ir[target].publicEntry) m_workspace.entries[target].planned = true;
+			if (target <= source) m_workspace.entries[target].planned = true;
 	for (size_t index = 0; index < m_ir.size(); ++index) {
 		auto& entry = m_workspace.entries[index];
 		if (!entry.planned) continue;
@@ -73,9 +73,7 @@ void NativeLowering::beginBlock(size_t index) {
 	// Start without reservations so its first operation reconciles every fixed use.
 	m_cache.reserveScratch(0);
 	m_uses.beginBlock(m_ir[index].instructions);
-	const auto next = m_ir[index].successors[0];
-	planWordConstraints(m_ir[index].instructions, m_constraints,
-		next != m_ir.size() && !m_ir[next].publicEntry ? 0u : nativeEdgeWordUses);
+	planWordConstraints(m_ir[index].instructions, m_constraints, nativeEdgeWordUses);
 	m_terminal = false;
 	auto& entry = m_workspace.entries[index];
 	entry.planned = true;
@@ -83,7 +81,7 @@ void NativeLowering::beginBlock(size_t index) {
 	m_decodedPage = m_bindings.decodedPageFor(ir.firstPc);
 	if (!ir.ownFieldAddresses.empty())
 		assignFieldAddressSpills(ir.ownFieldAddresses);
-	if (entry.fallthrough || !ir.publicEntry) m_cache.setState(entry.registers);
+	if (entry.fallthrough) m_cache.setState(entry.registers);
 	else emitPublicEntry(index);
 	entry.proven = sljit_emit_label(m_compiler);
 }
@@ -116,7 +114,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, ir.requiredCaptures), replay, m_cache.state());
 	}
 	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM,
-		ir.admissionCycles);
+		0);
 	fault(shortGrant, replay, m_cache.state());
 	for (const auto type : ir.entryTypes)
 		fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, m_cache.state());
@@ -174,35 +172,16 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 	if (target != m_blocks.size() && (completed || exit.exit == NativeBlockExit::Continue)) {
 		const auto& source = m_cache.state();
 		const auto& successor = m_ir[target];
-		if (!successor.publicEntry) {
-			auto& entry = m_workspace.entries[target];
-			entry.planned = true;
-			entry.registers = source;
-			entry.fallthrough = true;
-			m_terminal = true;
-			return;
-		}
 		const auto replayId = block.edgeReplay[edge];
 		if (!completed) {
 			emitTop(exit.registerTop);
-			if (successor.admissionCycles != 0) {
-				sljit_emit_op2(m_compiler, SLJIT_SUB32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
-					SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, exit.cycles);
-				fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32,
-					SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, successor.admissionCycles),
-					m_admissionReplays[*replayId], source, Charge::Paid, &exit);
-			} else {
-				sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
-					SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, exit.cycles);
-				fault(sljit_emit_jump(m_compiler, SLJIT_SIG_LESS_EQUAL), exit, source, Charge::Paid);
-			}
+			sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
+				SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, exit.cycles);
+			fault(sljit_emit_jump(m_compiler, SLJIT_SIG_LESS_EQUAL), exit, source, Charge::Paid);
 		}
 		auto& entry = m_workspace.entries[target];
 		if (replayId) {
 			auto& replay = m_admissionReplays[*replayId];
-			if (completed && successor.admissionCycles != 0)
-				fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32,
-					SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, successor.admissionCycles), replay, source);
 			if (!block.provesEntryTo(target))
 				for (const auto type : successor.entryTypes)
 					fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, source);

@@ -613,7 +613,8 @@ export class CPU implements MappedPageInvalidator {
 	private storeTableIndex(frame: CallFrame, base: Value, key: Value, value: Value): boolean {
 		if (valueTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 		const tables = this.gc.tables;
-		if (valueTag(key) === ValueTag.Integer && tables.storeIntegerArrayKey(valuePayload(base), asInteger(key), valueTag(value), valuePayload(value))) return false;
+		const integerKey = valueToInteger(key);
+		if (integerKey !== null && tables.storeIntegerArrayKey(valuePayload(base), integerKey, valueTag(value), valuePayload(value))) return false;
 		const assignment = this.tableLookupResult;
 		tables.resolveAssignment(valuePayload(base), key, assignment);
 		if (this.finishTableAssignment(frame, key, value, assignment)) return true;
@@ -3332,8 +3333,12 @@ export class CPU implements MappedPageInvalidator {
 				case OpCode.HALT: this.haltUntilIrq(); return;
 				case OpCode.GETT: {
 					const base = registers.get(page.b[pageOffset]), key = this.readRKValue(frame, page.c[pageOffset]);
-					if (valueTag(base) === ValueTag.Table && valueTag(key) === ValueTag.Integer
-						&& this.gc.tables.loadIntegerArrayKey(valuePayload(base), asInteger(key), registers, a)) { this.bumpRegisterTop(frame, a); return; }
+					if (valueTag(base) === ValueTag.Table) {
+						const integerKey = valueToInteger(key);
+						if (integerKey !== null && this.gc.tables.loadIntegerArrayKey(valuePayload(base), integerKey, registers, a)) {
+							this.bumpRegisterTop(frame, a); return;
+						}
+					}
 					if (valueTag(key) === ValueTag.String) {
 						const result = this.resolveTableFieldIndexCached(base, page, pageOffset, valuePayload(key));
 						this.finishTableRead(frame, a, base, key, result);

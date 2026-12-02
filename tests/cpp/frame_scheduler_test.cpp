@@ -322,8 +322,8 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 		require(page && !cpu.rootThread()->stackRequiresScalar(), "native NEWT has an eligible source");
 		test::waitForNativeEntry(cpu, *page, slot);
 		const auto& block = page->nativeBlocks->entry(slot);
-		require(block->terminal.exit == NativeBlockExit::AllocateTable && block->admissionCycles == 0,
-			"native NEWT owns the allocation exit with an exact one-cycle grant");
+		require(block->terminal.exit == NativeBlockExit::AllocateTable,
+			"native NEWT owns the allocation exit with a positive grant");
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entry);
 	}
 #endif
@@ -464,8 +464,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 		require(page != nullptr && !cpu.rootThread()->stackRequiresScalar(), "WIDE SETT has an eligible compiled source");
 		const u32 slot = (entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		test::waitForNativeEntry(cpu, *page, slot);
-		require(page->nativeBlocks && page->nativeBlocks->entry(slot)
-			&& page->nativeBlocks->entry(slot)->admissionCycles == 0, "native WIDE SETT admits the exact one-cycle grant");
+		require(page->nativeBlocks && page->nativeBlocks->entry(slot), "native WIDE SETT has a compiled entry for a positive grant");
 	}
 #endif
 	owner.setInteger(1, valueInteger(1));

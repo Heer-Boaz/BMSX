@@ -726,21 +726,17 @@ void admissionReplaysPreserveTheExactFusedPredecessor() {
 	const auto& source = region.blocks()[0];
 	const auto& target = region.blocks()[1];
 	const auto replays = region.admissionReplays();
-	require(target.admissionCycles == prefix.baseCycles && source.successors == std::array<size_t, 2>{1, 1}
-		&& source.edgeReplay[0] && source.edgeReplay[1] && source.edgeReplay[0] != source.edgeReplay[1],
-		"two fused outcomes leading to the same admission preserve different completed instructions");
-	for (const auto id : {target.entryReplay, *source.edgeReplay[0], *source.edgeReplay[1]}) {
-		const auto& replay = replays[id];
-		require(replay.exit == NativeBlockExit::ScalarBoundary && replay.nextPc == successorPc
-			&& replay.cycles == 0 && replay.registerTop == 0 && !replay.operands.replay.arithmetic,
-			"admission never charges the denied target or republishes the predecessor's top floor");
-	}
-	const auto& withJump = replays[*source.edgeReplay[0]];
-	const auto& withoutJump = replays[*source.edgeReplay[1]];
-	require(!replays[target.entryReplay].operands.replay.hasCompletedInstruction
-		&& withJump.operands.replay.hasCompletedInstruction && withJump.currentPc == pc + 4 && withJump.lastPc == pc + 8
-		&& withoutJump.operands.replay.hasCompletedInstruction && withoutJump.currentPc == pc && withoutJump.lastPc == pc,
-		"public, fused-jump and skipped-jump admission each identify the actual completed guest prefix");
+	require(source.successors == std::array<size_t, 2>{1, 1}
+		&& !source.edgeReplay[0] && !source.edgeReplay[1],
+		"a positive successor grant needs no prefix-sized replay descriptor on either fused outcome");
+	const auto& replay = replays[target.entryReplay];
+	require(replay.exit == NativeBlockExit::ScalarBoundary && replay.nextPc == successorPc
+		&& replay.cycles == 0 && replay.registerTop == 0 && !replay.operands.replay.hasCompletedInstruction,
+		"an independent window/type admission still precedes every target effect");
+	const auto& withoutJump = region.sideExits(source)[*source.taken];
+	require(source.terminal.currentPc == pc + 4 && source.terminal.lastPc == pc + 8
+		&& withoutJump.currentPc == pc && withoutJump.lastPc == pc,
+		"fused-jump and skipped-jump grant exits identify their actual completed instructions");
 	std::ostringstream report;
 	dumpNativeIr(report, region);
 	const auto text = report.str();
@@ -1343,7 +1339,7 @@ void knownFaultEndsOnlyTheNativePath() {
 		&& region.sideExits(fault).empty() && fault.successors == std::array<size_t, 2>{blocks.size(), blocks.size()}
 		&& fault.terminal.exit == NativeBlockExit::InvalidOperand && fault.terminal.currentPc == target + 4
 		&& fault.terminal.lastPc == target + 8 && fault.terminal.nextPc == target + 12
-		&& fault.admissionCycles == decoded[2].baseCycles && fault.terminal.cycles == decoded[2].baseCycles + decoded[3].baseCycles
+		&& fault.terminal.cycles == decoded[2].baseCycles + decoded[3].baseCycles
 		&& fault.terminal.registerTop == 2 && fault.sourceWords == 4 && blocks[2].firstPc == independent,
 		"the fault is the only terminal: the dead LEN cannot add an exit, charge or top, and source dependencies stay intact");
 }

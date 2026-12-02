@@ -12,7 +12,7 @@ import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/m
 import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOpcode, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, TABLE_FIELD_MISS_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
@@ -188,8 +188,9 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
 		const r = cpu.rootThread.frameAtDepth(0).registers;
-		r.setTable(0, cpu.createTable(4, 1)); r.setInteger(1, 1); r.setInteger(2, 3); cpu.runUntilDepth(0, 896);
+		r.setTable(0, cpu.createTable(4, 1)); r.setInteger(1, 1); r.setInteger(2, 3);
 	}
+	runCpuParity(js, ref, 896);
 	const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!;
 	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const block = page.compiledBlocks!.entries[entry]!;
@@ -226,6 +227,40 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 	assert.ok(page.compiledBlocks!.entries[entry], 'the loop remains compiled after cold continuations become demanded roots');
 });
 
+test('exact Float array keys retain the Integer price while fractional and out-of-range keys use the hash', () => {
+	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
+	writeInstruction(text, 0, OpCode.SETT, 0, 1, 2);
+	writeInstruction(text, 1, OpCode.GETT, 3, 0, 1);
+	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 4 }] });
+	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const baseCycles = BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.JMP];
+	for (const cpu of [js, ref]) {
+		const registers = cpu.rootThread.frameAtDepth(0).registers;
+		registers.setTable(0, cpu.createTable(2, 8)); registers.setInteger(1, 1); registers.setInteger(2, 73);
+	}
+	runCpuParity(js, ref, 64 * baseCycles);
+	for (const key of [valueInteger(1), valueFloat(1), valueFloat(-0), valueFloat(1.5), valueFloat(2 ** 31), valueFloat(Infinity)]) {
+		for (const value of [valueNil(), valueBool(false), valueInteger(73)]) {
+			for (const cpu of [js, ref]) {
+				const table = cpu.createTable(2, 8), registers = cpu.rootThread.frameAtDepth(0).registers;
+				cpu.gc.tables.setInteger(table, 1, valueInteger(99));
+				registers.setTable(0, table); registers.set(1, key); registers.set(2, value);
+			}
+			const inArray = key === valueInteger(1) || key === valueFloat(1);
+			const charge = baseCycles + (inArray ? 0 : TABLE_FIELD_MISS_CYCLES * (value === valueNil() ? 2 : 1));
+			runCpuParity(js, ref, charge);
+			assert.equal(js.instructionBudgetRemaining, 0, 'key representation cannot change the cost of the same array hit');
+			for (const cpu of [js, ref]) {
+				const table = cpu.rootThread.frameAtDepth(0).registers.getPayload(0);
+				assert.equal(cpu.readFrameRegister(0, 3), value);
+				assert.equal(cpu.gc.tables.get(table, key), value);
+				if (!inArray) assert.equal(cpu.gc.tables.getInteger(table, 1), valueInteger(99), 'non-integral keys cannot alias an array slot');
+			}
+		}
+	}
+});
+
 for (const generic of [false, true]) test(`compiled array reads resolve inherited nil slots but bypass inheritance for own values (generic=${generic})`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, generic ? OpCode.GETT : OpCode.GETI, 3, 0, 1);
@@ -237,8 +272,8 @@ for (const generic of [false, true]) test(`compiled array reads resolve inherite
 		const own = cpu.createTable(2, 0), parent = cpu.createTable(2, 0), meta = cpu.createTable(0, 1);
 		cpu.gc.tables.setInteger(parent, 1, valueInteger(73)); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(parent)); cpu.gc.tables.setMetatableAddress(own, meta);
 		cpu.rootThread.frameAtDepth(0).registers.setTable(0, own); cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 1);
-		cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SELF] + BASE_CYCLES[OpCode.JMP]));
 	}
+	runCpuParity(js, ref, 32 * (BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SELF] + BASE_CYCLES[OpCode.JMP]));
 	for (const value of [valueBool(false), valueInteger(0), valueNil(), valueBool(true), valueInteger(19), valueNil()]) {
 		for (const cpu of [js, ref]) cpu.gc.tables.setInteger(cpu.rootThread.frameAtDepth(0).registers.getPayload(0), 1, value);
 		runCpuParity(js, ref, 6);
@@ -263,8 +298,9 @@ test('compiled array stores retain hints and length searches preserve live regis
 	for (const cpu of [js, ref]) {
 		const table = cpu.createTable(2, 4);
 		for (let i = 1; i <= 5; ++i) cpu.gc.tables.setInteger(table, i, valueInteger(i));
-		cpu.rootThread.frameAtDepth(0).registers.setTable(0, table); cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 2); cpu.runUntilDepth(0, 605);
+		cpu.rootThread.frameAtDepth(0).registers.setTable(0, table); cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 2);
 	}
+	runCpuParity(js, ref, 605);
 	for (const value of [valueNil(), valueBool(false), valueNil(), valueInteger(2)]) {
 		for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.set(2, value);
 		runCpuParity(js, ref, 11);
@@ -288,8 +324,9 @@ test('compiled byte length retains live definitions and destination/source alias
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 5 }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		cpu.rootThread.frameAtDepth(0).registers.setString(1, cpu.stringPool.intern(textToByteString('Aé雪\0😀'))); cpu.runUntilDepth(0, 500);
+		cpu.rootThread.frameAtDepth(0).registers.setString(1, cpu.stringPool.intern(textToByteString('Aé雪\0😀')));
 	}
+	runCpuParity(js, ref, 500);
 	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
 	assert.equal(js.readFrameRegister(0, 2), valueInteger(11)); assert.equal(js.readFrameRegister(0, 3), valueInteger(18));
 	const frame = js.rootThread.frameAtDepth(0), entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
@@ -407,6 +444,7 @@ test('compiled NEWT materializes allocation roots and leaves destination untouch
 		const retained = cpu.createTable(660000);
 		cpu.setGlobalByKey(cpu.stringPool.find('retained')!, valueTable(retained));
 		cpu.collectTrackedHeapBytes();
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 	}
 	runCpuParity(js, ref, BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.NEWT]);
 	const work = js.memory.readRamRecordWord(js.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK);

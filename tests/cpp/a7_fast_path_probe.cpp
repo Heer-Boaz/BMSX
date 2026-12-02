@@ -120,16 +120,16 @@ void linearChunks(Machine& machine, const std::filesystem::path& directory) {
 		source[i] = {&decoded[i], 0x5000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
 	const std::array runs{
 		NativeBlockSource{std::span(source).first(NATIVE_BLOCK_MAX_INSTRUCTIONS)},
-		NativeBlockSource{std::span(source).subspan(NATIVE_BLOCK_MAX_INSTRUCTIONS), nullptr, false},
+		NativeBlockSource{std::span(source).subspan(NATIVE_BLOCK_MAX_INSTRUCTIONS)},
 	};
 	auto blocks = NativeCompiler{}.compile(runs,
 		NativeCodeBindings(machine.memory, machine.cpu.stringPool(), nullptr, {}, false));
-	require(blocks.size() == 2 && !blocks[1]->publicEntry, "the long chain has one public entry and a private compiler chunk");
+	require(blocks.size() == 2, "the long chain has two bounded native resume groups");
 	ValueSlots registers(2);
 	NativeBlockRunState state{.heap = &machine.cpu.gcHeap(), .remainingCycles = charge(decoded)};
 	const auto* exit = blocks[0]->run(registers.view(), state);
 	require(exit == &blocks[1]->terminal && state.remainingCycles == 0 && state.registerTop == 2
-		&& registers.get(0) == valueInteger(additions + 1), "private chunks share one complete charged grant");
+		&& registers.get(0) == valueInteger(additions + 1), "bounded groups retain live registers through a fully funded grant");
 	dump(*blocks[0], directory, "linear-chunks");
 }
 

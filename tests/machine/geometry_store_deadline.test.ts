@@ -43,7 +43,7 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 	const { memory, scheduler, cpu, geometryController: geoController } = runtime.machine;
 	const frame = cpu.activeThread.frameAtDepth(0);
 	// Put STORE at the page tail so its generated entry contains precisely one
-	// instruction: a one-cycle grant does not take a scalar prefix fallback.
+	// instruction so its memory effect is a separate execution group.
 	const entry = DYNAMIC_RAM_BASE + 0x8000 + MAPPED_PAGE_BYTE_SIZE - INSTRUCTION_BYTES;
 	memory.writeBytes(entry, code);
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, frame.functionAddress, entry);
@@ -56,7 +56,6 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 		const block = page?.compiledBlocks?.entries[word];
 		assert.ok(block, 'the STORE loop really has a generated JS entry');
 		assert.equal(block.sourceWords, 1, 'the compiled STORE is independently admitted');
-		assert.equal(block.admissionCycles, 0, 'a one-cycle grant enters the generated STORE');
 	}
 	// Preserve warmed code but isolate this timeline from unrelated periodic
 	// timer callbacks; GEO is subsequently launched through mapped registers.

@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict';
-import { CPU, type RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 
-/** Both routes receive the same grant, including when the final atomic
- * instruction's complete charge crosses that deadline. */
+/** Compare the same completed guest work. Keep the original reference offer:
+ * granting a whole overrun up front could fund additional GC work. Finish any
+ * admitted generated suffix with single-instruction scalar offers instead.
+ * Rebase credit only after independently checking all charges and the outcome. */
 export function runCpuParity(generated: CPU, reference: CPU, grant: number, depth = 0): RunResult {
 	const result = generated.runUntilDepth(depth, grant);
 	const consumed = grant - generated.instructionBudgetRemaining;
-	assert.equal(reference.runUntilDepth(depth, grant), result, 'execution outcome with the same guest-cycle grant');
-	assert.equal(grant - reference.instructionBudgetRemaining, consumed, 'every executed guest cycle is charged');
+	let referenceResult = reference.runUntilDepth(depth, grant);
+	let referenceConsumed = grant - reference.instructionBudgetRemaining;
+	while (referenceConsumed < consumed && referenceResult === RunResult.Yielded) {
+		referenceResult = reference.runUntilDepth(depth, 1);
+		const step = 1 - reference.instructionBudgetRemaining;
+		assert.ok(step > 0, 'scalar completion makes guest progress');
+		referenceConsumed += step;
+	}
+	assert.equal(referenceResult, result, 'execution outcome after the same completed guest work');
+	assert.equal(referenceConsumed, consumed, 'every executed guest cycle is charged');
+	reference.instructionBudgetRemaining = grant - consumed;
 	return result;
 }
 

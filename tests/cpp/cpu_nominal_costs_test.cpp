@@ -110,16 +110,21 @@ void middlePowAdmission() {
 		const auto* page = frame->executionImage->nativeCodeLookup->find(generated.rom.textAddress, 0);
 		const auto entry = (generated.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		require(page && page->nativeBlocks->entry(entry)
-			&& page->nativeBlocks->entry(entry)->admissionCycles == 260,
-			"the prepared native middle-POW prefix keeps its actual260-cycle aggregate, not a truncated byte");
+			&& page->nativeBlocks->entry(entry)->terminal.cycles == 262,
+			"the prepared native middle-POW group keeps its full 262-cycle charge, not a truncated byte");
 #endif
 		test::runCpuParity(generated.cpu, scalar.cpu, grant);
-		const int consumed = grant == 0 ? 0 : grant <= 2 ? 2 : grant <= 130 ? 130 : grant <= 258 ? 258 : grant <= 260 ? 260 : 262;
+		const int consumed = grant == 0 ? 0 :
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			262;
+#else
+			grant <= 2 ? 2 : grant <= 130 ? 130 : grant <= 258 ? 258 : grant <= 260 ? 260 : 262;
+#endif
 		require(generated.cpu.instructionBudgetRemaining == grant - consumed
-			&& isNil(generated.cpu.readFrameRegister(0, 1)) == (grant <= 2)
-			&& isNil(generated.cpu.readFrameRegister(0, 4)) == (grant <= 130)
-			&& isNil(generated.cpu.readFrameRegister(0, 5)) == (grant <= 258),
-			"partial grants never execute the next middle-POW or suffix before its positive instruction boundary");
+			&& isNil(generated.cpu.readFrameRegister(0, 1)) == (consumed <= 2)
+			&& isNil(generated.cpu.readFrameRegister(0, 4)) == (consumed <= 130)
+			&& isNil(generated.cpu.readFrameRegister(0, 5)) == (consumed <= 258),
+			"an admitted native group pays both middle-POWs before publishing its completed suffix");
 	}
 }
 

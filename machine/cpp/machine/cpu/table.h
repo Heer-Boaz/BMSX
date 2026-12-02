@@ -63,11 +63,11 @@ public:
 	u32 lengthHint() const { return readHeader(TableHeader::Length); }
 	i32 hashFree() const { return static_cast<i32>(readHeader(TableHeader::Free)); }
 	static size_t hashCapacity(int hashSize);
-	// Fixed string keys, selected by a presence mask in source order. The
-	// constructor owns the new empty table and its complete field set.
-	static TableConstructorLayout planStringRecord(std::span<const StringId> keys, u32 present) noexcept;
+	// Fixed distinct string keys. The constructor owns the new empty table
+	// and its complete field set; nil values do not occupy hash nodes.
+	static TableConstructorLayout planStringRecord(std::span<const StringId> keys) noexcept;
 	void fillStringRecord(const TableConstructorLayout& layout, std::span<const StringId> keys,
-		std::span<const Value> values) noexcept;
+		std::span<const Value> values, bool allPresent) noexcept;
 
 	Value get(const Value& key) const;
 	void set(const Value& key, const Value& value, CPU* cpu = nullptr);

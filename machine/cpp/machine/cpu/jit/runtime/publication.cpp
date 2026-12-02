@@ -41,7 +41,7 @@ void CPU::synchronizeNativeHistoryWrites() {
 const std::unique_ptr<NativeBlock> NativeBlockPage::EMPTY_ENTRY;
 
 const std::unique_ptr<NativeBlock>& NativeBlockPage::entry(u32 word) const {
-	return occupied[word] && m_blocks[m_indices[word]]->publicEntry ? m_blocks[m_indices[word]] : EMPTY_ENTRY;
+	return occupied[word] ? m_blocks[m_indices[word]] : EMPTY_ENTRY;
 }
 
 NativeBlockPage::~NativeBlockPage() {
@@ -72,11 +72,9 @@ void DecodedInstructionPage::publishNativeEntry(size_t regionPage, u32 word, std
 	auto& head = block->region->m_pageEntries[regionPage];
 	block->m_nextPageEntry = head;
 	head = static_cast<u16>(word + 1u);
-	if (block->publicEntry) {
-		*nativeCode->cell(word) = block->m_body;
-		words[word].dispatchOp = static_cast<u8>(DecodedDispatchOp::NativeBlock);
-		refreshState[word] &= static_cast<u8>(~DECODED_REFRESH_FUSION);
-	}
+	*nativeCode->cell(word) = block->m_body;
+	words[word].dispatchOp = static_cast<u8>(DecodedDispatchOp::NativeBlock);
+	refreshState[word] &= static_cast<u8>(~DECODED_REFRESH_FUSION);
 	nativeBlocks->insert(word, std::move(block));
 }
 
@@ -91,11 +89,9 @@ void NativeCodeRegion::retire(NativeRetirement reason) {
 			auto* block = page->nativeBlocks->residentEntry(entry);
 			member = block->m_nextPageEntry;
 			if (!retiring) retiring = block->region;
-			if (block->publicEntry) {
-				*page->nativeCode->cell(entry) = nullptr;
-				page->words[entry].dispatchOp = nativeWarmDispatch(page->words[entry]);
-				page->nativeVisits[entry] = reason == NativeRetirement::Feedback ? NATIVE_BLOCK_COMPILATION_THRESHOLD : 0u;
-			}
+			*page->nativeCode->cell(entry) = nullptr;
+			page->words[entry].dispatchOp = nativeWarmDispatch(page->words[entry]);
+			page->nativeVisits[entry] = reason == NativeRetirement::Feedback ? NATIVE_BLOCK_COMPILATION_THRESHOLD : 0u;
 			page->nativeBlocks->erase(entry);
 		}
 		if (page->nativeBlocks->blocks().size() == 0u) page->nativeBlocks.reset();
@@ -178,8 +174,8 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 	auto& region = *blocks.front()->region;
 	std::array<DecodedInstructionPage*, NATIVE_VERSION_REGION_MAX_PAGES> pages;
 	std::ranges::transform(sources, pages.begin(), &NativeCodeSourcePage::page);
-	// A newly demanded architectural entry can replace an older private
-	// chunk at the same PC. Retire that owner before taking its sparse slot.
+	// Recompilation can replace an existing group at the same PC. Retire
+	// its complete source owner before taking the sparse dispatch slot.
 	for (const auto& block : blocks) {
 		const u32 pagePc = block->firstPc & ~MAPPED_PAGE_BYTE_MASK;
 		const auto& source = *std::ranges::lower_bound(sources, pagePc, {}, &NativeCodeSourcePage::pc);
@@ -243,10 +239,8 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 					side.continuationCells[bank] = lookup->entrySlot(side.nextPc, bank);
 			}
 		}
-		if (block->publicEntry) {
-			lookup->entrySlot(*page.nativeCode, entry);
-			++publicEntries;
-		}
+		lookup->entrySlot(*page.nativeCode, entry);
+		++publicEntries;
 		page.publishNativeEntry(&source - sources.data(), entry, std::move(block));
 	}
 	if (m_nativeCompilationProfiling) {

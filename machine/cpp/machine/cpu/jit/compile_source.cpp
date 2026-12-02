@@ -202,8 +202,8 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 		auto* feedback = pending ? &pending->feedbackHeads[codePageCount] : nullptr;
 		if (feedback) feedback->reset();
 #endif
-		// Length splits partition compiler storage without turning the next
-		// instruction into an architectural entry. Keep semantic leaders intact.
+		// Length splits bound the compiler workspace and the execution group.
+		// Keep source leaders intact while adding resumable group boundaries.
 		auto runs = leaders;
 		static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS >= NativePageWords::GROUP_BITS);
 		available.forEachCommon(runs, [&](u32 entry) {
@@ -245,7 +245,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 #endif
 				}
 			}
-			sources.push_back({instructions.subspan(start, instructionCount - start), skippedInstruction, leaders[entry]});
+			sources.push_back({instructions.subspan(start, instructionCount - start), skippedInstruction});
 		});
 		if (instructionCount != firstInstruction) {
 			codePages[codePageCount++] = {pagePc, &page, binding.key, immutable};

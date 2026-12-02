@@ -85,12 +85,13 @@ test('helper-success fallthrough does not execute a later store without a grant'
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 			memory.writeU32(DYNAMIC_RAM_BASE, 17);
 		}
-		assert.equal(machines[0].cpu.runUntilDepth(0, grant), machines[1].cpu.runUntilDepth(0, grant));
+		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 		assert.equal(machines[0].memory.readU32(DYNAMIC_RAM_BASE), machines[1].memory.readU32(DYNAMIC_RAM_BASE));
-		if (grant === 7) assert.equal(machines[0].memory.readU32(DYNAMIC_RAM_BASE), 17, 'the store has not been admitted');
-		if (grant === 8) assert.equal(machines[0].memory.readU32(DYNAMIC_RAM_BASE), 1, 'the admitted store finishes even if its cost exceeds the grant');
+		const loadGroup = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.LOAD_MEM];
+		if (grant === loadGroup) assert.equal(machines[0].memory.readU32(DYNAMIC_RAM_BASE), 17, 'the next group waits without positive credit');
+		if (grant === loadGroup + 1) assert.equal(machines[0].memory.readU32(DYNAMIC_RAM_BASE), 1, 'the admitted store group completes and retains its full charge');
 	}
 });
 
@@ -229,8 +230,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 				expected[4] = (expected[0] as number) + (expected[8] as number); top = Math.max(top, 5); segment = 0;
 			}
 			remaining -= 2 * BASE_CYCLES[OpCode.MOV];
-			const next = cache.entries[segment]!;
-			if (remaining <= next.admissionCycles + next.admissionVarargs * frame.varargCount) break;
+			if (remaining <= 0) break;
 		}
 		const run = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 }, block = cache.entries[start]!;
 		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
@@ -244,8 +244,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.set(2, flag); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		assert.equal(machines[0].cpu.runUntilDepth(0, grant), RunResult.Yielded);
-		assert.equal(machines[1].cpu.runUntilDepth(0, grant), RunResult.Yielded);
+		assert.equal(runCpuParity(machines[0].cpu, machines[1].cpu, grant), RunResult.Yielded);
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
 			`internal branch charges the same cycles for grant ${grant}`);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
@@ -300,7 +299,7 @@ test('cross-page chains retain successor page ownership and disconnect rewritten
 		for (const { cpu } of machines) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		assert.equal(machines[0].cpu.runUntilDepth(0, grant), machines[1].cpu.runUntilDepth(0, grant));
+		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
 		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
 			`cross-page linked execution charges the same cycles for grant ${grant}`);
 		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
@@ -509,7 +508,7 @@ test('more than six live-through raw Values remain local across every internal e
 			for (let first = segment * 4; first < segment * 4 + 4; first += 2)
 				[expected[first], expected[first + 1]] = [expected[first + 1], expected[first]];
 			remaining -= 15 * BASE_CYCLES[OpCode.MOV]; segment ^= 1;
-		} while (remaining > page.compiledBlocks!.entries[firstWord + starts[segment]]!.admissionCycles);
+		} while (remaining > 0);
 		const writes = new Uint32Array(8);
 		observeRegisterStores(r, register => { if (register < 8) ++writes[register]; });
 		const state = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 };

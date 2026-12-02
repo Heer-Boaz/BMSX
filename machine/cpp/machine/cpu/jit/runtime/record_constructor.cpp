@@ -21,19 +21,9 @@ bool NativeTableConstructor::bindKeys(ConstValueSpan constants) {
 		if (std::find(current.begin(), current.begin() + field, current[field]) != current.begin() + field)
 			return false;
 	std::copy_n(current.begin(), count, keys.begin());
-	full = TableRecord::planStringRecord(std::span(keys).first(count), (1u << count) - 1u);
-	partialMask = 0;
+	layout = TableRecord::planStringRecord(std::span(keys).first(count));
 	keysBound = true;
 	return true;
-}
-
-const TableConstructorLayout& NativeTableConstructor::layoutFor(u32 present) {
-	if (present == (1u << count) - 1u) return full;
-	if (present != partialMask) {
-		partial = TableRecord::planStringRecord(std::span(keys).first(count), present);
-		partialMask = present;
-	}
-	return partial;
 }
 
 } // namespace bmsx

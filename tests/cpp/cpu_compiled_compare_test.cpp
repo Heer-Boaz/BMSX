@@ -206,7 +206,7 @@ void stringOrderingKeepsResidentValuesAndExactFrontiers() {
 		const auto* page = installed.nativeCodeLookup->find(pc, 0);
 		const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		const auto* block = page->nativeBlocks->entry(word).get();
-		require(block && block->admissionCycles == prefix && block->sourceWords >= 5,
+		require(block && block->sourceWords >= 5,
 			"the generated entry admits the prefix and comparison in one grant");
 #endif
 		for (auto* machine : {&native, &scalar}) {

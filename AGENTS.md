@@ -121,8 +121,9 @@ sound. A violation must be corrected at its owner before integration.
   Allocator metadata, free slots and inactive storage are not language-level
   backend parity requirements. Compare published values, identity/aliasing,
   reachable state and guest-visible effects instead of whole-heap bytes.
-  Public RAM, device effects, numeric bits and observable table iteration stay
-  exact. Rewind and save/load still restore the captured implementation state;
+  Public RAM, device effects and numeric bits stay exact. `next`/ordinary
+  `pairs` do not promise an iteration order; order-sensitive code owns an
+  explicit sequence. Rewind and save/load restore the captured implementation state;
   this does not require two backends to have identical allocation storage.
 
 ### Active design status

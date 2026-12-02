@@ -40,6 +40,60 @@ struct CpuMachine {
 	}
 };
 
+void publishedFixtureOracle() {
+	test::Blua32TestImage image; image.text.resize(INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 4}};
+	CpuMachine native(image), scalar(image, true);
+	auto a = native.cpu.createTable(0, 8), b = scalar.cpu.createTable(0, 8);
+	require(a.address() == b.address(), "the shared oracle fixture starts with identical object identities");
+	native.cpu.activeThread()->currentFrame->registers.set(0, valueTable(a.address()));
+	scalar.cpu.activeThread()->currentFrame->registers.set(0, valueTable(b.address()));
+	std::array<Value, 2> keys{};
+	for (i32 candidate = -1, found = 0; found < 2; --candidate)
+		if ((hashCanonicalTableKey(valueInteger(candidate)) & 7u) == 0u) keys[found++] = valueInteger(candidate);
+	for (auto table : {a, b}) {
+		table.set(keys[0], valueInteger(11)); table.set(keys[1], valueInteger(22));
+	}
+	require(test::sameLanguageRam(native.cpu, scalar.cpu), "matching published roots and table mappings agree");
+	// This real allocation is not reachable from any guest root. Its contents
+	// and allocator metadata must not become a cross-tier byte contract.
+	auto garbage = native.cpu.createTable(16, 8);
+	garbage.setInteger(1, valueInteger(973));
+	require(test::sameLanguageRam(native.cpu, scalar.cpu), "unreachable private allocations are outside language parity");
+	const u32 ram = DYNAMIC_RAM_BASE;
+	require(ram + sizeof(u32) <= native.cpu.heapAllocator().floorAddress(), "the oracle probe uses public RAM");
+	const u32 saved = native.memory.readU32(ram);
+	native.memory.writeU32(ram, saved ^ 1u);
+	require(!test::sameLanguageRam(native.cpu, scalar.cpu), "public RAM differences remain exact");
+	native.memory.writeU32(ram, saved);
+	native.cpu.activeThread()->currentFrame->registers.set(1, valueFloatBits(0x7fc00001u));
+	scalar.cpu.activeThread()->currentFrame->registers.set(1, valueFloatBits(0x7fc00002u));
+	require(!test::sameLanguageRam(native.cpu, scalar.cpu), "live raw Float payloads are not normalized");
+	native.cpu.activeThread()->currentFrame->registers.set(1, valueInteger(static_cast<i32>(a.address())));
+	scalar.cpu.activeThread()->currentFrame->registers.set(1, valueTable(b.address()));
+	require(!test::sameLanguageRam(native.cpu, scalar.cpu), "an Integer is never treated as a heap reference");
+	for (auto* machine : {&native, &scalar}) machine->cpu.activeThread()->currentFrame->registers.set(1, valueNil());
+	a.set(keys[0], valueInteger(12));
+	require(!test::sameLanguageRam(native.cpu, scalar.cpu), "reachable table values are checked");
+	a.set(keys[0], valueInteger(11));
+	// Rebuild the same mappings in opposite insertion orders. Colliding keys
+	// make their public next/pairs order differ without changing either map.
+	a.clear(); b.clear();
+	a.set(keys[0], valueInteger(11)); a.set(keys[1], valueInteger(22));
+	b.set(keys[1], valueInteger(22)); b.set(keys[0], valueInteger(11));
+	require(a.get(keys[0]) == b.get(keys[0]) && a.get(keys[1]) == b.get(keys[1]), "both tables retain identical mappings");
+	require(test::sameLanguageRam(native.cpu, scalar.cpu), "mapping parity does not require the unspecified pairs/next order");
+	b.clear(); b.set(keys[0], valueInteger(11)); b.set(keys[1], valueInteger(22));
+	require(test::sameLanguageRam(native.cpu, scalar.cpu), "reinserting the same mappings preserves parity");
+	a.clear(); b.clear();
+	for (auto table : {a, b}) table.set(valueInteger(-2000000), valueInteger(42));
+	for (i32 i = 1; i <= 64; ++i) a.set(valueInteger(-2000000 - i), valueInteger(i));
+	for (i32 i = 1; i <= 64; ++i) a.set(valueInteger(-2000000 - i), valueNil());
+	require(a.hashSlots() > b.hashSlots(), "real growth and deletion leave different private table capacities");
+	require(test::sameLanguageRam(native.cpu, scalar.cpu), "equivalent table contents may use different private backing layouts");
+}
+
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 void fixedHelperContinuation(OpCode operation) {
 	test::Blua32TestImage image; image.text.resize(INSTRUCTION_BYTES);
@@ -443,6 +497,7 @@ void concatRangeAtMixedLengthBoundary(bool over) {
 
 int main() {
 	try {
+		publishedFixtureOracle();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		fixedHelperContinuation(OpCode::NEWT);
 		fixedHelperContinuation(OpCode::GETI);

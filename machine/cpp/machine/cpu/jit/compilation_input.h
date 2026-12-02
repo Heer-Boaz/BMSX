@@ -69,12 +69,11 @@ struct NativeCompilationOptions {
 	bool immutableSource = false;
 };
 
-// A bounded source run. Length-only splits are compiler working-set
-// boundaries, not independent guest execution entries.
+// A bounded source run. Every run can resume a later execution grant;
+// local generated edges retain proven live registers between runs.
 struct NativeBlockSource {
 	std::span<const NativeBlockInstruction> instructions;
 	const DecodedInstruction* skippedInstruction = nullptr;
-	bool publicEntry = true;
 };
 
 } // namespace bmsx

@@ -2,6 +2,7 @@
 #include "machine/devices/irq/controller.h"
 #include "machine/execution_address_space.h"
 #include "machine/memory/memory.h"
+#include "machine/runtime/history/ram_history.h"
 #include "spec/bmsx/model.h"
 
 #include <array>
@@ -16,6 +17,15 @@ using namespace bmsx;
 
 void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
+}
+
+std::vector<std::pair<Value, Value>> storedEntries(const TableRecord& table) {
+	std::vector<std::pair<Value, Value>> entries;
+	for (size_t slot = 0; slot < table.storedSlotCount(); ++slot) {
+		Value key, value;
+		if (table.loadStoredEntry(slot, key, value)) entries.emplace_back(key, value);
+	}
+	return entries;
 }
 
 void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
@@ -112,14 +122,9 @@ void collisionAndMutationParity(CPU& cpu) {
 			require(strings.getStringKeyCached(key, prediction) == expected, "stale slot predictions cannot change lookup");
 		}
 		require(strings.trackedHeapBytes() == bytes, "lookups allocate no guest storage");
-		// Physical iteration order is serialized state, not an incidental layout.
-		require(strings.storedSlotCount() == generic.storedSlotCount(), "lookup specialization preserves table storage");
-		for (size_t slot = 0; slot < generic.storedSlotCount(); ++slot) {
-			Value ak, av, bk, bv;
-			const bool a = generic.loadStoredEntry(slot, ak, av);
-			const bool b = strings.loadStoredEntry(slot, bk, bv);
-			require(a == b && (!a || (ak == bk && av == bv)), "mutations preserve raw values and physical iteration order");
-		}
+		// Iteration exposes the ordered mappings, not empty backing slots or
+		// allocator metadata. Both execution routes keep that visible order.
+		require(storedEntries(strings) == storedEntries(generic), "mutations preserve raw values and visible iteration order");
 	};
 	compare();
 	for (const auto key : {valueInteger(0), valueBool(false), valueTable(object.address())}) {
@@ -208,12 +213,13 @@ void collisionAndMutationParity(CPU& cpu) {
 		"a metatable-free terminal reports the live own slot and prior value");
 }
 
-void preparedLayoutMatchesAllMasks(CPU& cpu, Memory& memory) {
+void preparedRecordsPreserveMappingsAndIteration(CPU& cpu) {
 	// These opaque ROM addresses hash to five home-0 keys followed by
 	// a home-4 key. In the full record, the latter displaces a chain node.
 	constexpr auto step = BLUA32_STRING_RECORD_ALIGNMENT;
 	constexpr std::array<StringId, 6> keys{CART_ROM_BASE, CART_ROM_BASE + 8 * step, CART_ROM_BASE + 16 * step,
 		CART_ROM_BASE + 24 * step, CART_ROM_BASE + 32 * step, CART_ROM_BASE + 4 * step};
+	const auto layout = TableRecord::planStringRecord(keys);
 	for (u32 mask = 0; mask < (1u << keys.size()); ++mask) {
 		auto scalar = cpu.createTable(0, keys.size());
 		auto prepared = cpu.createTable(0, keys.size());
@@ -222,14 +228,63 @@ void preparedLayoutMatchesAllMasks(CPU& cpu, Memory& memory) {
 			values[i] = (mask & (1u << i)) != 0u ? valueInteger(i) : valueNil();
 			scalar.setStringKey(keys[i], values[i]);
 		}
-		const auto layout = TableRecord::planStringRecord(keys, mask);
-		if (mask) prepared.fillStringRecord(layout, keys, values);
-		require(scalar.hashFree() == prepared.hashFree(), "the prepared placement preserves the free cursor");
-		for (u32 at = 0; at < TableRecord::storageBytes(0, 8); ++at)
-			require(memory.readRamRecordByte(scalar.hashAddress() + at)
-				== memory.readRamRecordByte(prepared.hashAddress() + at),
-				"prepared and scalar constructor layouts agree under collisions and absent values");
+		prepared.fillStringRecord(layout, keys, values, mask == (1u << keys.size()) - 1u);
+		const auto compare = [&] {
+			for (const auto key : keys)
+				require(prepared.getStringKey(key) == scalar.getStringKey(key), "prepared construction retains every live mapping");
+			require(storedEntries(prepared) == storedEntries(scalar), "every nil combination preserves visible iteration order");
+		};
+		compare();
+		const auto before = prepared.trackedHeapBytes();
+		for (u32 field = 0; field < keys.size(); ++field) {
+			for (auto table : {prepared, scalar}) table.setStringKey(keys[field], valueInteger(100 + field));
+			compare();
+		}
+		for (u32 field = 6; field < 8; ++field) {
+			const auto key = CART_ROM_BASE + (40u + field) * step;
+			for (auto table : {prepared, scalar}) table.setStringKey(key, valueInteger(100 + field));
+			compare();
+		}
+		require(prepared.trackedHeapBytes() == before, "nil fields leave all reserved slots available to later assignments");
+		for (auto table : {prepared, scalar}) {
+			table.setStringKey(keys[0], valueNil());
+			table.setStringKey(keys[3], valueBool(false));
+			table.setStringKey(CART_ROM_BASE + 49u * step, valueInteger(149));
+		}
+		compare();
 	}
+}
+
+void preparedRecordsRestoreTheirOwnStorage(CPU& cpu, Memory& memory) {
+	const std::array keys{cpu.stringPool().intern("prepared_rewind_head"), cpu.stringPool().intern("prepared_rewind_nil"),
+		cpu.stringPool().intern("prepared_rewind_reference"), cpu.stringPool().intern("prepared_rewind_zero")};
+	auto child = cpu.createTable();
+	child.setInteger(1, valueInteger(73));
+	auto table = cpu.createTable(0, keys.size());
+	const std::array values{valueBool(false), valueNil(), valueTable(child.address()), valueFloatBits(0x80000000u)};
+	RamHistory archive;
+	RamHistory::PageMap before, filled, changed;
+	archive.capture(memory, nullptr, before);
+	table.fillStringRecord(TableRecord::planStringRecord(keys), keys, values, false);
+	const auto entries = storedEntries(table);
+	std::vector<u8> bytes(TableRecord::hashStorageBytes(table.hashSlots()));
+	for (u32 at = 0; at < bytes.size(); ++at) bytes[at] = memory.readRamRecordByte(table.hashAddress() + at);
+	archive.capture(memory, &before, filled);
+	table.setStringKey(keys[0], valueInteger(91));
+	table.setStringKey(keys[1], valueInteger(92));
+	archive.capture(memory, &filled, changed);
+	archive.restore(memory, changed, filled);
+	require(storedEntries(table) == entries, "rewind restores a constructed table's values and visible order");
+	for (u32 at = 0; at < bytes.size(); ++at)
+		require(memory.readRamRecordByte(table.hashAddress() + at) == bytes[at], "restore retains this snapshot's exact private backing");
+	archive.restore(memory, filled, before);
+	require(storedEntries(table).empty(), "rewind crosses construction back to the original empty table");
+	archive.restore(memory, before, filled);
+	require(storedEntries(table) == entries, "forward restore recovers all constructor writes");
+	memory.ramWriteWatches().disarmHistoryWrites();
+	cpu.gcHeap().collect(valueTable(table.address()));
+	require(asTable(table.getStringKey(keys[2]), cpu.gcHeap()).getInteger(1) == valueInteger(73),
+		"constructed references keep their target reachable after restoration");
 }
 
 void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
@@ -247,7 +302,7 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 		"an empty metatable leaves the write on the receiver");
 	const std::array keys{newIndex};
 	const std::array values{valueBool(false)};
-	meta.fillStringRecord(TableRecord::planStringRecord(keys, 1), keys, values);
+	meta.fillStringRecord(TableRecord::planStringRecord(keys), keys, values, true);
 	require(!target.tryAssignIntegerArrayKey(1, valueInteger(38)) && isNil(target.getInteger(1)),
 		"a live non-nil __newindex declines an empty array slot before mutation");
 	target.resolveStringAssignment(field, assignment);
@@ -435,7 +490,8 @@ int main() {
 		newIndexAbsenceFollowsTheOwnMapping(cpu);
 		alignedStringHomesDisplaceOnlyCollisions(cpu);
 		collisionAndMutationParity(cpu);
-		preparedLayoutMatchesAllMasks(cpu, memory);
+		preparedRecordsPreserveMappingsAndIteration(cpu);
+		preparedRecordsRestoreTheirOwnStorage(cpu, memory);
 		inheritedAndFullWordKeys(cpu, memory);
 		fullHashGrowsAndRetainsMappings(cpu);
 		rebuildFullCollisionChain(cpu);

@@ -9,8 +9,8 @@ namespace bmsx {
 
 using NativeRecordId = u16;
 
-// Immutable fixed-key allocation plan. Each original field still has an
-// independent entry, and shorter grants can execute the original stores.
+// Immutable fixed-key allocation plan. The allocation and fields form one
+// bounded group; each original field keeps an entry for other predecessors.
 struct NativeRecordPlan {
 	std::array<u16, TABLE_RECORD_FIELDS_MAX> keySelectors{};
 	std::array<i16, TABLE_RECORD_FIELDS_MAX> operands{};

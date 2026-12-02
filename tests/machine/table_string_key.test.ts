@@ -57,7 +57,7 @@ test('aligned String identities distribute home slots and preserve displaced col
 	}
 });
 
-test('known string chains preserve mixed-key collisions, cached updates, tombstones and rehash order', () => {
+test('known string chains preserve mixed-key collisions, cached updates, tombstones and visible iteration', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const keys: number[] = [];
@@ -73,6 +73,12 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 	const slots = new ValueSlots(2);
 	let prediction = 0;
 	const cached = { slot: -1, value: valueNil() };
+	const storedEntries = (record: number): [Value, Value][] => {
+		const entries: [Value, Value][] = [];
+		for (let slot = 0; slot < cpu.gc.tables.storedSlotCount(record); slot += 1)
+			if (cpu.gc.tables.loadStoredEntry(record, slot, slots, 0)) entries.push([slots.get(0), slots.get(1)]);
+		return entries;
+	};
 	const compare = () => {
 		const bytes = cpu.gc.tables.getTrackedHeapBytes(strings);
 		for (const key of keys) {
@@ -85,18 +91,9 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 			assert.equal(cached.value, expected);
 		}
 		assert.equal(cpu.gc.tables.getTrackedHeapBytes(strings), bytes, 'lookups reserve no guest storage');
-		// Physical iteration order is serialized state, not an incidental layout.
-		assert.equal(cpu.gc.tables.storedSlotCount(strings), cpu.gc.tables.storedSlotCount(generic));
-		for (let slot = 0; slot < cpu.gc.tables.storedSlotCount(generic); slot += 1) {
-			const a = cpu.gc.tables.loadStoredEntry(generic, slot, slots, 0);
-			const b = cpu.gc.tables.loadStoredEntry(strings, slot, slots, 0);
-			assert.equal(b, a);
-			if (!a) continue;
-			const key = slots.get(0), value = slots.get(1);
-			cpu.gc.tables.loadStoredEntry(generic, slot, slots, 0);
-			assert.equal(slots.get(0), key);
-			assert.equal(slots.get(1), value);
-		}
+		// Iteration exposes the ordered mappings, not empty backing slots or
+		// allocator metadata. Both execution routes keep that visible order.
+		assert.deepEqual(storedEntries(strings), storedEntries(generic));
 	};
 	compare();
 	for (const key of [valueInteger(0), valueBool(false), objectKey]) {

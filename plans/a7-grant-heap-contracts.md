@@ -44,16 +44,18 @@ matching allocator cursors, hash backing bytes, unused capacity or inactive
 frames. A restore still recovers its own captured RAM and runtime state
 exactly; that is a different check from comparing two execution backends.
 
-Table iteration is observable. A constructor must preserve its visible
-sequence, including collisions, absent fields and later mutations. Native
-compilation becoming available must not silently change `next`/`pairs` order.
+The user explicitly rejected preserving physical iteration order. Ordinary
+`next`/`pairs` have the Lua contract: no specified order, including for numeric
+keys. Order-sensitive cart/BIOS/cartlib behavior owns an explicit sequence.
+Snapshots still restore their captured table state and iterator continuation.
+See the [Lua reference](https://www.lua.org/manual/5.4/manual.html#pdf-next).
 
-The selected constructor design keeps a compile-time placement for the full
-fixed-key record. A constructor with nil values writes directly to its actual
-backing storage in scalar insertion order, using the precomputed key homes.
-There is no per-presence-mask layout cache or repeated scratch-table layout
-simulation. The fast full-record case remains direct, and GC/history
-publication stays with the existing write owners.
+One immutable fixed-key recipe reserves the hash homes and prepares collision
+chains. Construction traverses each chain once, skips nil fields, places its
+first present field at the home and links the remaining present fields.
+Absent fields occupy no live nodes. This removes scalar-layout imitation,
+the full/nil route split, per-presence-mask caches and scratch-table simulation.
+GC/history publication stays with the existing write owners.
 
 ## Owners and validation
 
@@ -61,7 +63,7 @@ publication stays with the existing write owners.
 | --- | --- |
 | Native compiler | Positive-credit admission, bounded groups, resident private fallthrough, native/IR/grant tests |
 | JS compiler | Matching admission and source bound, local group charges, JS continuation and grant tests |
-| Table construction | Immutable key recipe, direct nil-aware initialization, mapping/iteration/mutation/restore checks |
+| Table construction | One immutable key recipe, nil-aware initialization, mapping/mutation/restore checks |
 | Test contracts | Align completed work and verify semantic state without asserting whole private heap layout |
 | Integration | Preserve scheduler behavior, fault/IRQ/MMIO order, published state, replay and GC retention |
 
@@ -77,5 +79,20 @@ to two, with one owner for each build directory.
   observable iteration requirement recorded. Implementation is in progress.
 - The host build is configured with native execution and the owning C++
   tests. No Mini wall-clock performance result is claimed.
+- Implementation checkpoint: both generated backends use positive-credit
+  bounded groups; native groups have ordinary guarded resume entries. The
+  separate private/public-entry flags and prefix-sized admission are gone.
+- The C++ test oracle now compares reachable published state and public RAM,
+  allowing private backing differences. Table comparison uses mappings.
+- Initial JS owning validation exposed an existing tariff difference:
+  an exact integral Float key used the native array path but the scalar
+  resolver charged a field miss. Both scalar owners now use the existing
+  integer conversion for that same array key. The focused table/constructor
+  JS selection passes 25 tests under the 8 GiB gate.
+- The first owning C++ selection builds. Full owning validation and the
+  remaining old tiny-grant expectations are still in progress. The original
+  two-route constructor is checkpointed before applying the user's subsequent
+  explicit decision to discard physical iteration order; the one-recipe
+  constructor above is the target of the next checkpoint.
 
 This checkpoint is not a completed implementation or validation report.

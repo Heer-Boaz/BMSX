@@ -80,10 +80,9 @@ private:
 	struct SemanticExit {
 		NativeBlockExitSite* site;
 		Charge charge;
-		NativeBlockExitSite* exhausted;
 		bool operator==(const SemanticExit&) const = default;
 	};
-	void fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge = Charge::Pending, NativeBlockExitSite* exhausted = nullptr);
+	void fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge = Charge::Pending);
 	void emitLeave(NativeBlockExitSite& exit, Charge charge);
 	void emitPublishedLeave(NativeBlockExitSite& exit, Charge charge);
 	void callNumericKernel(const NativeArithmetic&, NativeBlockExitSite& invalid, DecodedInstruction* sampleSource);

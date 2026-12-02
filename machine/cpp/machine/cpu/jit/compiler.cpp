@@ -110,8 +110,6 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		block->region = region;
 		block->m_gate = &gate;
 		block->firstPc = plan.firstPc;
-		block->publicEntry = plan.publicEntry;
-		block->admissionCycles = plan.admissionCycles;
 		block->sourceWords = plan.sourceWords;
 		block->hasFusedJump = plan.hasFusedJump;
 		block->terminal = materializeExit(plan.terminal, bindings);

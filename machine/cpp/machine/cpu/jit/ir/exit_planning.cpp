@@ -212,7 +212,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		NativeResumePoint before{pc, state.cycles, state.registerTop};
 		if (pc != block.firstPc) {
 			before.completed = NativeResumePoint::CompletedInstruction{state.currentPc, state.lastPc};
-			block.admissionCycles = state.cycles;
 		}
 		state.cycles += instruction.baseCycles;
 		state.currentPc = pc;
@@ -307,41 +306,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 	block.terminal.lastPc = state.lastPc;
 }
 
-void NativeIrRegion::planLinearGrants() {
-	// Bounded source runs keep liveness/proof storage small. A length-only
-	// continuation shares its predecessor's admission and cache ownership.
-	size_t head = 0;
-	for (size_t index = 0; index < m_blocks.size(); ++index) {
-		auto& block = m_blocks[index];
-		if (!block.publicEntry) {
-			const bool fixed = !block.inlineBuiltin && std::ranges::none_of(block.instructions, [](const auto& row) {
-				const auto flow = nativeOperationFlow(row.operation);
-				return flow == NativeOperationFlow::Checkpoint || flow == NativeOperationFlow::LeavesNative;
-			});
-			const auto* previous = index == 0 ? nullptr : &m_blocks[index - 1];
-			block.publicEntry = !fixed || !previous || !previous->nativeSuccessor
-				|| previous->successors[0] != index || previous->successors[1] != m_blocks.size()
-				|| nativeOperationFlow(previous->instructions.back().operation) != NativeOperationFlow::Linear
-				|| (!block.entryTypes.empty() && !previous->provesEntryTo(index));
-		}
-		if (block.publicEntry) { head = index; continue; }
-		const auto& prefix = m_blocks[index - 1].terminal;
-		block.admissionCycles += prefix.cycles;
-		m_blocks[head].admissionCycles = block.admissionCycles;
-		for (auto& exit : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount)) {
-			exit.cycles += prefix.cycles;
-			exit.registerTop = std::max(exit.registerTop, prefix.registerTop);
-			if (exit.exit == NativeBlockExit::ScalarBoundary && !exit.operands.replay.hasCompletedInstruction) {
-				exit.operands.replay.hasCompletedInstruction = true;
-				exit.currentPc = prefix.currentPc;
-				exit.lastPc = prefix.lastPc;
-			}
-		}
-		block.terminal.cycles += prefix.cycles;
-		block.terminal.registerTop = std::max(block.terminal.registerTop, prefix.registerTop);
-	}
-}
-
 void NativeIrRegion::planAdmissionReplays() {
 	static_assert(3u * DECODED_PAGE_WORDS <= std::numeric_limits<NativeIrReplayId>::max());
 	m_admissionReplays.reserve(m_blocks.size());
@@ -351,15 +315,14 @@ void NativeIrRegion::planAdmissionReplays() {
 		return id;
 	};
 	for (auto& block : m_blocks) {
-		if (block.publicEntry) block.entryReplay = appendReplay({block.firstPc, 0, 0});
+		block.entryReplay = appendReplay({block.firstPc, 0, 0});
 		const auto exits = sideExits(block);
 		const auto& primary = block.completedCall ? exits[*block.completedCall] : block.terminal;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const auto target = block.successors[edge];
 			if (target == m_blocks.size()) continue;
 			const auto& successor = m_blocks[target];
-			if (!successor.publicEntry) continue;
-			if (successor.admissionCycles == 0 && (successor.entryTypes.empty() || block.provesEntryTo(target)))
+			if (successor.entryTypes.empty() || block.provesEntryTo(target))
 				continue;
 			const auto& completed = edge == 0 ? primary : exits[*block.taken];
 			if (edge == 1 && target == block.successors[0]

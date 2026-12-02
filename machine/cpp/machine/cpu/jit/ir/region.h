@@ -71,7 +71,6 @@ struct NativeIrBlock {
 	NativeIrSideExit beforeFusedJump{};
 	NativeIrSideExit completedCall{};
 	bool nativeSuccessor = true;
-	bool publicEntry = true;
 	bool inlineBuiltin = false;
 	std::span<const NativeSlotType> entryTypes{};
 	std::array<bool, 2> provesSuccessorTypes{};
@@ -79,7 +78,6 @@ struct NativeIrBlock {
 	u32 firstPc = 0, sourcePc = 0;
 	// The fixed window this entry and all its same-frame successors use.
 	u32 requiredSlots = 0;
-	int admissionCycles = 0;
 	u16 sourceWords = 0;
 	u16 firstSideExit = 0;
 	u16 requiredCaptures = 0;
@@ -127,7 +125,6 @@ private:
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block);
-	void planLinearGrants();
 	void planAdmissionReplays();
 	void bindOwnFieldAddresses(NativeIrBlock& block, std::span<const NativeFieldAddressUse> uses, size_t firstRow);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);

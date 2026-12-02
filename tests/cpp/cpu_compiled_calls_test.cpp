@@ -1120,8 +1120,7 @@ void nativeReturnRouting(int produced, int wanted, int base, bool coldTarget, bo
 	const bool grows = count != 0 && base + count > caller->stackCapacity();
 	const int returnBase = BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 	const int markerAdmission = BASE_CYCLES[static_cast<u8>(OpCode::SETGL)];
-	require(alternate->nativeBlocks->entry(markerWord)->admissionCycles == markerAdmission
-		&& alternate->nativeBlocks->entry(markerWord)->terminal.cycles == markerAdmission + BASE_CYCLES[static_cast<u8>(OpCode::JMP)],
+	require(alternate->nativeBlocks->entry(markerWord)->terminal.cycles == markerAdmission + BASE_CYCLES[static_cast<u8>(OpCode::JMP)],
 		"the independent marker admits its SETGL prefix before its terminal JMP");
 	if (grant < 0) grant = count + returnBase;
 	const auto* calleePublished = lookup.find(callee->readControl(bmsx::FrameField::Pc), 0);
@@ -1145,7 +1144,7 @@ void nativeReturnRouting(int produced, int wanted, int base, bool coldTarget, bo
 		if (index < base || index >= base + count)
 			require(caller->registers.get(index) == callerBeforeReturn[index],
 				"return does not overwrite slots outside the selected receiving range");
-	const bool runsMarker = !coldTarget && !grows && grant > returnBase + count + markerAdmission;
+	const bool runsMarker = !coldTarget && !grows && grant > returnBase + count;
 	require(machine.cpu.getGlobalByKey(marker) == (runsMarker ? caller->registers.get(7) : valueNil()),
 		"warm RET branches through the raw native code word without executeReturn or the C++ descriptor dispatcher");
 	const int markerCycles = markerAdmission + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];

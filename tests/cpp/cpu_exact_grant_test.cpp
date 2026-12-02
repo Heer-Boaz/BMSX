@@ -70,7 +70,7 @@ void generatedArithmeticKeepsItsEntry(bool liveFeedbackIsAlreadyStable) {
 	const auto* entry = page.nativeBlocks->entry(entryWord).get();
 	const auto region = entry->region;
 	const auto* successor = page.nativeBlocks->entry(entryWord + 3u).get();
-	require(entry->admissionCycles == prefixCycles && entry->terminal.currentPc == wide
+	require(entry->terminal.currentPc == wide
 		&& entry->sideExits.size() == 1 && entry->sideExits.front().exit == NativeBlockExit::InvalidOperand
 		&& successor && successor->firstPc == wide + 2u * INSTRUCTION_BYTES,
 		"cold WIDE ADD has a generic native entry and no feedback exit");
@@ -174,7 +174,7 @@ void adaptiveArithmeticReplay() {
 	require(!installed() && page.words[entry + 1u].nativeNumericTypes().stable(),
 		"the specialization fixture has scalar feedback before its first native publication");
 	native.cpu.prepareSystemNativeCode();
-	require(installed() && page.nativeBlocks->entry(entry)->admissionCycles == prefixCycles
+	require(installed()
 		&& page.nativeBlocks->entry(entry)->terminal.currentPc == wide && page.words[entry + 1u].nativeNumericTypes().stable(),
 		"successful scalar observations specialize a published region containing WIDE SUB");
 	const auto& exits = page.nativeBlocks->entry(entry)->sideExits;
@@ -499,7 +499,7 @@ void copiedArithmeticReplay() {
 	native.cpu.prepareSystemNativeCode();
 	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	const auto& block = page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(block && block->admissionCycles == copyCycles && block->sideExits.size() == 1,
+	require(block && block->sideExits.size() == 1,
 		"the copied arithmetic is a published proof-specialized native block");
 	const auto& replay = block->sideExits.front();
 	require(replay.exit == NativeBlockExit::ScalarBoundary && replay.currentPc == pc && replay.lastPc == pc
@@ -568,8 +568,7 @@ void exactGrant(bool store) {
 		}
 		const u32 nativeStartCount = test::allocatedObjectRecords(native.cpu);
 		const u32 scalarStartCount = test::allocatedObjectRecords(scalar.cpu);
-		const auto nativeResult = native.cpu.runUntilDepth(0, grant);
-		const auto scalarResult = scalar.cpu.runUntilDepth(0, grant);
+		const auto nativeResult = test::runCpuParity(native.cpu, scalar.cpu, grant);
 		const auto nativePc = native.cpu.readFramePc(0), scalarPc = scalar.cpu.readFramePc(0);
 		const u32 nativeAllocations = test::allocatedObjectRecords(native.cpu) - nativeStartCount;
 		const u32 scalarAllocations = test::allocatedObjectRecords(scalar.cpu) - scalarStartCount;
@@ -581,8 +580,8 @@ void exactGrant(bool store) {
 			store ? "store" : "allocate", grant, native.cpu.instructionBudgetRemaining, scalar.cpu.instructionBudgetRemaining,
 			nativePc, scalarPc, native.cpu.readEpcWord(), scalar.cpu.readEpcWord(), nativeAllocations, scalarAllocations,
 			native.memory.readU32(address), scalar.memory.readU32(address));
-		require(nativeResult == scalarResult, "both CPUs return the same status for the requested grant");
-		require(native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining, "same grant has the same remaining cycles");
+		require(nativeResult == RunResult::Yielded, "both CPUs yield after equal completed work");
+		require(native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining, "the completed work retains the same normalized budget debt");
 		require(nativePc == scalarPc && native.cpu.readEpcWord() == scalar.cpu.readEpcWord(), "IRQ is accepted at the same guest instruction boundary");
 		require(nativeAllocations == scalarAllocations, "no premature allocation before the IRQ");
 		require(native.memory.readU32(address) == scalar.memory.readU32(address), "no premature native RAM store before the IRQ");
@@ -641,10 +640,15 @@ void divisionBudget(bool skip) {
 						"skipped divisions do not write destinations");
 				} else {
 					int remaining = grant, completed = 0;
-					while (remaining > 0) remaining -= charges[completed++];
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+					if (machine == &native) {
+						if (grant > 0) { remaining -= 71; completed = 5; }
+					} else
+#endif
+						while (remaining > 0) remaining -= charges[completed++];
 					require(machine->cpu.instructionBudgetRemaining == remaining, "each admitted division keeps its complete fixed charge and debt");
 					require(frame->readControl(bmsx::FrameField::Pc) == machine->rom.textAddress + boundaries[completed] * INSTRUCTION_BYTES,
-						"division debt prevents the next opcode from executing");
+						"division debt stops at the executor's next bounded admission point");
 					require(frame->registers.get(quotient) == (completed >= 2 ? valueFloat(-7.0f / 3.0f) : valueNil()), "DIV writes only after admission");
 					require(frame->registers.get(floor) == (completed >= 3 ? valueInteger(-3) : valueNil()), "FLOORDIV writes only after admission");
 					require(frame->registers.get(2) == (completed >= 4 ? valueBool(true) : completed >= 1 ? valueInteger(9) : valueNil()),
@@ -669,9 +673,8 @@ void divisionBudget(bool skip) {
 	}
 }
 
-// Each pair starts from the same guest state and receives the identical budget.
-// An instruction admitted with positive budget completes even if its variable
-// cost exhausts that budget: parity concerns the *next* instruction boundary.
+// Every positive native grant completes a bounded group. Compare the scalar
+// result at the same completed work, not at an identical offered tiny grant.
 void exactGrantSweep(bool scalarControl) {
 	constexpr u32 address = DYNAMIC_RAM_BASE + 0x20000u;
 	constexpr u32 bssByteCount = address - DYNAMIC_RAM_BASE + sizeof(u32);
@@ -733,8 +736,7 @@ void exactGrantSweep(bool scalarControl) {
 		}
 		const u32 nativeStartCount = test::allocatedObjectRecords(native.cpu);
 		const u32 scalarStartCount = test::allocatedObjectRecords(scalar.cpu);
-		const auto nativeResult = native.cpu.runUntilDepth(0, grant);
-		const auto scalarResult = scalar.cpu.runUntilDepth(0, grant);
+		const auto nativeResult = test::runCpuParity(native.cpu, scalar.cpu, grant);
 		const auto nativePc = native.cpu.readFramePc(0), scalarPc = scalar.cpu.readFramePc(0);
 		const u32 nativeAllocations = test::allocatedObjectRecords(native.cpu) - nativeStartCount;
 		const u32 scalarAllocations = test::allocatedObjectRecords(scalar.cpu) - scalarStartCount;
@@ -751,7 +753,7 @@ void exactGrantSweep(bool scalarControl) {
 			machine->irq.raise(IRQ_GPU);
 			require(machine->cpu.enterPendingInterrupt(), "IRQ is accepted");
 		}
-		const bool statusEqual = nativeResult == scalarResult;
+		const bool statusEqual = nativeResult == RunResult::Yielded;
 		const bool cyclesEqual = native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining;
 		const bool pcEqual = nativePc == scalarPc;
 		const bool epcEqual = native.cpu.readEpcWord() == scalar.cpu.readEpcWord();
@@ -766,8 +768,8 @@ void exactGrantSweep(bool scalarControl) {
 				nativeAllocations, scalarAllocations, native.memory.readU32(address), scalar.memory.readU32(address));
 		}
 	}
-	std::printf("exact-grant sweep: %u/64 divergent budgets\n", mismatchCount);
-	require(mismatchCount == 0, "native and scalar differ for at least one identical positive grant");
+	std::printf("bounded-grant sweep: %u/64 divergent completed groups\n", mismatchCount);
+	require(mismatchCount == 0, "native groups and scalar execution differ at equal completed work");
 }
 
 void irqAfterNativeMmioBeforeShortSuccessor() {
@@ -801,11 +803,10 @@ void irqAfterNativeMmioBeforeShortSuccessor() {
 			frame->registers.set(5, valueInteger(IRQ_GPU));
 			machine->irq.raise(IRQ_GPU);
 		}
-		const auto a = native.cpu.runUntilDepth(0, grant);
-		const auto b = scalar.cpu.runUntilDepth(0, grant);
+		const auto result = test::runCpuParity(native.cpu, scalar.cpu, grant);
 		const auto left = native.cpu.captureRuntimeState(), right = scalar.cpu.captureRuntimeState();
-		require(a == b && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining,
-			"IRQ mask write preserves the same grant outcome");
+		require(result == RunResult::Yielded && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining,
+			"IRQ mask write preserves the completed group's work and budget debt");
 		require(left.statusWord == right.statusWord && left.causeWord == right.causeWord
 			&& left.epcWord == right.epcWord && left.lastPc == right.lastPc
 			&& (left == right && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)),
@@ -839,13 +840,12 @@ void nmiAfterShortGrant() {
 #endif
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 				machine->rom.functionAddresses[0], machine->rom.textAddress);
-			machine->cpu.runUntilDepth(0, grant);
-			machine->cpu.requestNonMaskableInterrupt();
 		}
-		const auto a = native.cpu.runUntilDepth(0, grant);
-		const auto b = scalar.cpu.runUntilDepth(0, grant);
+		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		for (auto* machine : {&native, &scalar}) machine->cpu.requestNonMaskableInterrupt();
+		const auto result = test::runCpuParity(native.cpu, scalar.cpu, grant);
 		const auto left = native.cpu.captureRuntimeState(), right = scalar.cpu.captureRuntimeState();
-		require(a == b && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
+		require(result == RunResult::Yielded && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
 			&& left.statusWord == right.statusWord && left.causeWord == right.causeWord
 			&& left.epcWord == right.epcWord && left.lastPc == right.lastPc
 			&& (left == right && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)),
@@ -880,10 +880,17 @@ void rewriteAndObserveAfterShortGrant() {
 #endif
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 				machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
-			require(machine->cpu.runUntilDepth(0, 1) == RunResult::Yielded, "first short grant yields");
-			require(machine->cpu.readFramePc(0) == DYNAMIC_RAM_BASE + INSTRUCTION_BYTES,
-				"only the first instruction precedes the checkpoint");
+		}
+		require(test::runCpuParity(native.cpu, scalar.cpu, 1) == RunResult::Yielded,
+			"the first bounded grant publishes a settled frontier");
+		for (auto* machine : {&native, &scalar}) {
+			auto* frame = machine->cpu.activeThread()->frameAtDepth(0);
 			if (restore) machine->cpu.restoreRuntimeState(machine->cpu.captureRuntimeState());
+			// An explicit restart is a published CPU mutation. Rewriting and
+			// adding an observer must see this state regardless of where a
+			// previous optimized group ended.
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
+				machine->rom.functionAddresses[0], DYNAMIC_RAM_BASE);
 			std::array<u8, INSTRUCTION_BYTES> replacement{};
 			writeInstruction(replacement, 0, static_cast<u8>(OpCode::K1), 1, 0, 0);
 			machine->memory.writeBytes(DYNAMIC_RAM_BASE + INSTRUCTION_BYTES, replacement.data(), replacement.size());
@@ -904,9 +911,11 @@ void rewriteAndObserveAfterShortGrant() {
 			};
 			machine->cpu.setInstructionObserver(std::move(observer));
 		}
-		const auto a = native.cpu.runUntilDepth(0, 2), b = scalar.cpu.runUntilDepth(0, 2);
+		const int loopCycles = 2 * BASE_CYCLES[static_cast<u8>(OpCode::K1)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+		const auto result = test::runCpuParity(native.cpu, scalar.cpu, loopCycles);
 		const auto left = native.cpu.captureRuntimeState(), right = scalar.cpu.captureRuntimeState();
-		require(a == b && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
+		require(result == RunResult::Yielded && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
 			&& left.lastPc == right.lastPc && (left == right && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)),
 			"source rewrite and late observation after a short grant preserve the complete guest state");
 		require(seenNative == 1 && seenScalar == 1
@@ -953,11 +962,10 @@ void exactCallVarargSweep() {
 			frame->registers.set(0, valueNil()); frame->registers.set(1, valueNil()); frame->writeControl(bmsx::FrameField::Top, 11);
 			machine->memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_GPU);
 		}
-		const auto nativeResult = native.cpu.runUntilDepth(0, grant);
-		const auto scalarResult = scalar.cpu.runUntilDepth(0, grant);
+		const auto nativeResult = test::runCpuParity(native.cpu, scalar.cpu, grant);
 		const auto* nativeThread = native.cpu.activeThread();
 		const auto* scalarThread = scalar.cpu.activeThread();
-		bool equal = nativeResult == scalarResult && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
+		bool equal = nativeResult == RunResult::Yielded && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
 			&& native.cpu.lastPc == scalar.cpu.lastPc && nativeThread->frameDepth() == scalarThread->frameDepth();
 		if (nativeThread->frameDepth() == scalarThread->frameDepth()) {
 			for (u32 depth = 0; depth < nativeThread->frameDepth(); ++depth) {
@@ -976,8 +984,8 @@ void exactCallVarargSweep() {
 				native.cpu.lastPc, scalar.cpu.lastPc, nativeThread->frameDepth(), scalarThread->frameDepth());
 		}
 	}
-	std::printf("call-vararg sweep: %u/64 divergent budgets\n", mismatchCount);
-	require(mismatchCount == 0, "CALL, RET and open VARARG differ for an identical positive grant");
+	std::printf("call-vararg sweep: %u/64 divergent completed groups\n", mismatchCount);
+	require(mismatchCount == 0, "CALL, RET and open VARARG differ at equal completed work");
 }
 }
 

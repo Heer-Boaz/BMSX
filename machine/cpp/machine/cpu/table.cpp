@@ -501,9 +501,8 @@ void TableRecord::freeRecord() {
 }
 
 namespace {
-// Lua's chained hash insertion is shared by actual writes and by placing the
-// fixed keys of a future fresh table. Both get exactly the same relocation,
-// links and free cursor, including when two keys have the same home.
+// Ordinary insertion, rebuild and nil-valued fixed-key construction share
+// the chained hash mutation algorithm and its visible iteration order.
 template <typename Body, typename TakeFree, typename Move>
 int insertAbsentHashKey(const Body& body, u32 mainSlot, const Value& key, const Value& value,
 	TakeFree takeFree, Move move) noexcept {
@@ -546,21 +545,6 @@ int insertAbsentHashKey(const Body& body, u32 mainSlot, const Value& key, const 
 	return freeIndex;
 }
 
-struct ConstructorScratch {
-	struct Slots {
-		mutable std::array<Value, 2 * TABLE_RECORD_FIELDS_MAX> data{};
-		ValueTag tag(u32 index) const { return valueTag(data[index]); }
-		u32 word(u32 index) const { return valuePayload(data[index]); }
-		Value get(u32 index) const { return data[index]; }
-		void set(u32 index, Value value) const { data[index] = value; }
-	};
-	Slots slots;
-	u32 count;
-	TableConstructorLayout& layout;
-
-	i32 next(u32 index) const { return layout.nodes[index].next; }
-	void setNext(u32 index, i32 next) const { layout.nodes[index].next = static_cast<i8>(next); }
-};
 } // namespace
 
 // The resize owns the destination layout and has already invalidated the
@@ -594,46 +578,79 @@ int TableRecord::insertHashWithoutGrowth(const HashBody& body, u32 home, const V
 	return slot;
 }
 
-TableConstructorLayout TableRecord::planStringRecord(std::span<const StringId> keys, u32 present) noexcept {
+TableConstructorLayout TableRecord::planStringRecord(std::span<const StringId> keys) noexcept {
 	const u32 count = static_cast<u32>(hashCapacity(static_cast<int>(keys.size())));
 	TableConstructorLayout layout;
 	layout.free = static_cast<i8>(count - 1u);
-	const ConstructorScratch scratch{.slots = {}, .count = count, .layout = layout};
+	for (u32 field = 0; field < keys.size(); ++field)
+		layout.homes[field] = static_cast<u8>(hashCanonicalTableKey(valueString(keys[field])) & (count - 1u));
+	u32 available = (1u << count) - 1u;
 	for (u32 field = 0; field < keys.size(); ++field) {
-		if ((present & (1u << field)) == 0u) continue;
-		const Value key = valueString(keys[field]);
-		const u32 home = hashCanonicalTableKey(key) & (count - 1u);
-		insertAbsentHashKey(scratch, home, key, valueInteger(static_cast<i32>(field)), [&] {
-				for (int free = layout.free; free >= 0; --free) {
-					if (scratch.slots.tag(static_cast<u32>(free)) != ValueTag::Nil) continue;
-					layout.free = static_cast<i8>(free - 1);
-					return free;
-				}
-				return -1;
-				}, [] {});
-	}
-	for (u32 slot = 0; slot < count; ++slot) {
-		if (scratch.slots.tag(slot) != ValueTag::Nil)
-			layout.nodes[slot].field = static_cast<i8>(scratch.slots.word(count + slot));
+		const u32 home = layout.homes[field];
+		auto& head = layout.nodes[home];
+		if (head.field < 0) {
+			head.field = static_cast<i8>(field);
+			available &= ~(1u << home);
+		} else {
+			const u32 slot = std::bit_width(available) - 1u;
+			available &= ~(1u << slot);
+			layout.free = static_cast<i8>(slot) - 1;
+			const u32 occupiedHome = layout.homes[static_cast<u32>(head.field)];
+			if (occupiedHome == home) {
+				layout.nodes[slot] = {.field = static_cast<i8>(field), .next = head.next};
+				head.next = static_cast<i8>(slot);
+			} else {
+				layout.nodes[slot] = head;
+				u32 previous = occupiedHome;
+				while (layout.nodes[previous].next != static_cast<i8>(home))
+					previous = static_cast<u32>(layout.nodes[previous].next);
+				layout.nodes[previous].next = static_cast<i8>(slot);
+				head = {.field = static_cast<i8>(field), .next = -1};
+			}
+		}
 	}
 	return layout;
 }
 
 void TableRecord::fillStringRecord(const TableConstructorLayout& layout, std::span<const StringId> keys,
-	std::span<const Value> values) noexcept {
+	std::span<const Value> values, bool allPresent) noexcept {
 	const auto body = hashBody(hashSlots());
-	for (u32 slot = 0; slot < body.count; ++slot) {
-		const auto& node = layout.nodes[slot];
-		if (node.field < 0) continue;
-		const auto field = static_cast<u32>(node.field);
-		const StringId key = keys[field];
-		body.slots.set(slot, valueString(key));
-		body.slots.set(slot + body.count, values[field]);
-		if (key == m_heap->newIndexKey) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
-		if (node.next >= 0) body.setNext(slot, node.next);
+	if (allPresent) {
+		for (u32 slot = 0; slot < body.count; ++slot) {
+			const auto& node = layout.nodes[slot];
+			if (node.field < 0) continue;
+			const auto field = static_cast<u32>(node.field);
+			const StringId key = keys[field];
+			body.slots.set(slot, valueString(key));
+			body.slots.set(slot + body.count, values[field]);
+			if (key == m_heap->newIndexKey) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+			if (node.next >= 0) body.setNext(slot, node.next);
+		}
+		if (layout.free != static_cast<i8>(body.count - 1u)) writeHeader(TableHeader::Free, static_cast<u32>(layout.free));
+		m_heap->writeBarrier(m_address, GC_RECORD_LINK);
+		return;
 	}
-	if (layout.free != static_cast<i8>(body.count - 1u)) writeHeader(TableHeader::Free, static_cast<u32>(layout.free));
-	m_heap->writeBarrier(m_address, GC_RECORD_LINK);
+	// Unique fixed keys fit the already reserved empty backing. Its at most
+	// eight free nodes fit in one local word; no mask-dependent plan, guest
+	// census, temporary Value table or per-field collector barrier is needed.
+	u32 available = (1u << body.count) - 1u;
+	i32 freeCursor = static_cast<i32>(body.count) - 1;
+	bool present = false;
+	for (u32 field = 0; field < keys.size(); ++field) {
+		if (isNil(values[field])) continue;
+		const StringId key = keys[field];
+		const int slot = insertAbsentHashKey(body, layout.homes[field], valueString(key), values[field], [&] {
+			const u32 free = std::bit_width(available) - 1u;
+			available &= ~(1u << free);
+			freeCursor = static_cast<i32>(free) - 1;
+			return static_cast<int>(free);
+		}, [] {});
+		available &= ~(1u << slot);
+		if (key == m_heap->newIndexKey) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+		present = true;
+	}
+	if (freeCursor != static_cast<i32>(body.count) - 1) writeHeader(TableHeader::Free, static_cast<u32>(freeCursor));
+	if (present) m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 }
 
 void TableRecord::removeFromHash(const Value& key, int slot) {

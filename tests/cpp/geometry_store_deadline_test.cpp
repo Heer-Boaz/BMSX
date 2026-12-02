@@ -72,7 +72,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 		test::waitForNativeEntry(cpu, page, entry);
 		require(page.words[entry].dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock)
 			&& page.nativeBlocks && page.nativeBlocks->entry(entry)
-			&& page.nativeBlocks->entry(entry)->admissionCycles == 0 && page.nativeBlocks->entry(entry)->sourceWords == 1,
+			&& page.nativeBlocks->entry(entry)->sourceWords == 1,
 			"one-instruction STORE entry really compiled and admits grant 1");
 	}
 #endif

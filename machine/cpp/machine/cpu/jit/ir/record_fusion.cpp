@@ -9,7 +9,7 @@ namespace bmsx {
 namespace {
 
 // Follow only the sequence represented by the current compilation. The
-// ordinary entries stay available for other predecessors and shorter grants.
+// ordinary entries stay available for other predecessors.
 bool collectRecordFields(std::span<const u16> successors, std::span<const NativeIrBlock> blocks,
 	std::span<const NativeIrExit> exits, const NativeTableAllocation& allocation,
 	u32 pagePc, NativeRecordPlan& record) {
@@ -56,7 +56,8 @@ void NativeIrRegion::planRecordConstructors(std::span<const u16> byAddress) {
 		if (!allocation || allocation->arraySize != 0 || entry.terminal.lastPc - immutablePagePc >= MAPPED_PAGE_BYTE_SIZE)
 			continue;
 		const auto count = static_cast<u32>(allocation->hashSize);
-		if (count < 2 || count > TABLE_RECORD_FIELDS_MAX) continue;
+		if (count < 2 || count > TABLE_RECORD_FIELDS_MAX
+			|| entry.instructions.size() + count > NATIVE_BLOCK_MAX_INSTRUCTIONS) continue;
 
 		NativeRecordPlan record;
 		record.count = count;

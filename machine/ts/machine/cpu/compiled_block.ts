@@ -21,6 +21,8 @@ export const enum CpuExecutionBackend {
 }
 
 export const COMPILED_BLOCK_THRESHOLD = 8;
+/** Fixed source bound for one admitted execution group, independent of host speed. */
+export const COMPILED_BLOCK_MAX_INSTRUCTIONS = 64;
 
 export const enum CompiledBlockExit {
 	Continue,
@@ -115,17 +117,14 @@ export type CompiledBlock = {
 	readonly firstWord: number;
 	readonly terminal: CompiledBlockExitSite;
 	readonly exits: readonly CompiledBlockExitSite[];
-	/** Cost before the last instruction of this entry's linear continuation. */
-	readonly admissionCycles: number;
-	readonly admissionVarargs: number;
 	/** Source dependencies through the linear successors admitted by this entry. */
 	readonly sourceWords: number;
 	incoming: CompiledBlockExitSite | null;
 };
 
-/** External entries admit the whole region before any register can become resident. */
+/** Positive credit admits one bounded group; published exits retain any cycle debt. */
 export function compiledBlockAdmits(block: CompiledBlock, frame: CallFrame, remaining: number): boolean {
-	return remaining > block.admissionCycles + (block.admissionVarargs === 0 ? 0 : block.admissionVarargs * frame.varargCount)
+	return remaining > 0
 		&& block.region.requiredSlots <= frame.registers.capacity()
 		&& (block.region.requiredCaptures === 0 || block.region.requiredCaptures <= frame.captureCount);
 }
@@ -215,10 +214,6 @@ export type EmittedJavaScriptBlock = {
 	readonly takenIndex: number;
 	readonly deferredJumpIndex: number;
 	readonly stringOrderExit: number;
-	readonly admissionCycles: number;
-	readonly admissionVarargs: number;
-	readonly openVarargs: number;
-	readonly formatCycles: number;
 };
 
 /** Emit a segment and its precise side exits; the region owns control flow. */
@@ -234,9 +229,6 @@ export function emitJavaScriptBlock(
 	const registers = new JavaScriptRegisterCache(residents, outputs, writeBacks, image);
 	const tableWrites = new CompiledTableWrites();
 	let cycles = 0;
-	let openVarargs = 0;
-	let admissionCycles = 0;
-	let admissionVarargs = 0;
 	let sourceWords = 0;
 	let registerTop = 0;
 	let resetsRegisterTop = false;
@@ -244,14 +236,11 @@ export function emitJavaScriptBlock(
 	let lastPc = pc;
 	let nextPc = pc;
 	let finalWord = firstWord;
-	let formatCycles = 0;
 	let controlAccess = false;
 	let stringOrderExit = -1;
 	for (let word = firstWord; word < endWord; word += page.widths[word]) {
 		finalWord = word;
 		const op = page.ops[word];
-		admissionCycles = cycles + formatCycles;
-		admissionVarargs = openVarargs;
 		cycles += BASE_CYCLES[op];
 		sourceWords += page.widths[word];
 		currentPc = pc;
@@ -317,12 +306,8 @@ export function emitJavaScriptBlock(
 		} else {
 			source.push(emitters[op]!(page, word, registers, exitIndex));
 		}
-		// The checked exit precedes this instruction's readiness surcharge.
-		if (words) formatCycles += page.c[word];
-		if ((load || store) && page.c[word] === MemoryAccessKind.F64LE) formatCycles += 2;
 		if (op === OpCode.LOADNIL) cycles += page.b[word];
 		if (op === OpCode.VARARG && page.b[word] !== 0) cycles += page.b[word] - 1;
-		if (op === OpCode.VARARG && page.b[word] === 0) ++openVarargs;
 		if (op === OpCode.VARARG && page.b[word] === 0) { registerTop = 0; resetsRegisterTop = true; }
 		else if (op === OpCode.VARARG || op === OpCode.LOADNIL) {
 			const count = page.b[word] - (op === OpCode.VARARG ? 1 : 0);
@@ -380,8 +365,7 @@ export function emitJavaScriptBlock(
 		exits.push({ ...terminal, nextPc: page.bx[finalWord] });
 	}
 	return { firstWord, terminal: exits[terminalIndex], exits: exits.slice(firstExit), sourceWords,
-		body: source.join('\n'), registers, finalWord, terminalIndex, takenIndex, deferredJumpIndex, stringOrderExit,
-		admissionCycles, admissionVarargs, openVarargs, formatCycles };
+		body: source.join('\n'), registers, finalWord, terminalIndex, takenIndex, deferredJumpIndex, stringOrderExit };
 }
 
 export function finishJavaScriptBlock(page: DecodedInstructionPage, block: EmittedJavaScriptBlock,

@@ -178,12 +178,9 @@ public:
 
 	std::shared_ptr<NativeCodeRegion> region;
 	u32 firstPc = 0;
-	// Private chunks retain source/exit ownership without an external entry.
-	bool publicEntry = true;
 	bool hasFusedJump = false;
 	NativeBlockExitSite terminal;
 	std::span<NativeBlockExitSite> sideExits;
-	int admissionCycles = 0;
 	// Dependency extent includes the linear successors admitted by this entry.
 	u16 sourceWords = 0;
 

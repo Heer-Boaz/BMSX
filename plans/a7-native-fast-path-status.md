@@ -15,7 +15,8 @@ consistent published state remain required.
 The [grant and heap contract follow-up](a7-grant-heap-contracts.md) applies
 that tiny-grant decision to the remaining C++ gates and both generated
 backends. It also removes internal heap byte layout from cross-backend
-parity while preserving guest-visible effects and table iteration. The
+parity while preserving guest-visible effects and table mappings. Ordinary
+`pairs`/`next` have no ordering guarantee. The
 scheduler's queued-time and GC clock policies are outside that change:
 host speed must not choose a different emulated console budget.
 
