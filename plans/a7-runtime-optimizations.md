@@ -1,0 +1,70 @@
+# A7 runtime optimizations
+
+## Authorized scope and basis
+
+The user selected six follow-up optimizations after the completed A7 fast-path
+work. This branch is `feature/a7-runtime-optimizations-20261202`, based on
+`bd514f89e3e525e6f086e8bca2b209006684c260`. A fresh remote check confirmed
+`master` at `37fe22e16d45fbcb97f7632d4bb6f7b9ddc5aa1b`. Publication is to the
+feature branch; the user owns the merge to master.
+
+This is implementation work, not permission to change the language or the
+binary32 numerical results. Native square root, a new object representation,
+new source types, AOT artifacts and a new guest time model are outside scope.
+
+## Owners and acceptance
+
+| Work | Implementation owner | Required outcome |
+| --- | --- | --- |
+| Default NaN mode | native_fields | Hardware canonicalization on supported ARM execution, with the host FP environment restored and existing arithmetic/copy/unary/bit-observation semantics preserved. No flush-to-zero change. |
+| Program batches | root | A shared evaluator processes multiple instances of the same program; stable effect order and structural admission remain explicit. No per-frame regrouping or allocation. |
+| History write sequences | native_fields | Repeated proven writes share their history admission; all actually modified pages remain recoverable, including cold exits and page crossings. |
+| Native loops | native_registers | Loop-carried types and physical register locations are planned across backedges, without introducing unnecessary loop spills or repeated type admission. |
+| Living activations | native_registers | Retired internal frame contents cease to be architectural; live debugger state, faults, coroutines, snapshots and standalone tracebacks remain correct at publication points. |
+| Temporary object elimination | tables_interpreters | Escape and scalar-replacement analysis extends across control flow while retaining ordinary Lua identity, aliasing and observable effect semantics. No new source-language contract. |
+
+## Shared design constraints
+
+- Every proof is consumed by its actual execution owner. Do not duplicate
+  runtime checks, data structures or compiler paths to make a local test pass.
+- Preserve event order across batched instances. Repeated programs may share
+  code while their state and bindings remain distinct. Any structural layout is
+  maintained at existing mutation/admission boundaries, not rediscovered every
+  update.
+- History captures and live inspection see published state. Compiler-private
+  temporaries and retired frames need not have identical storage across tiers.
+  The debugger must still expose the live call chain and recoverable values.
+- A collector/helper/call boundary invalidates a write or value proof whenever
+  its effects require it. Snapshot page dirtiness cannot be approximated by
+  marking an unrelated whole heap or maximum-sized buffer.
+- Numeric optimization keeps the current binary32 result contract, including
+  raw Float copies, unary sign changes and explicit bit conversions. Hardware
+  FP control is scoped to the guest execution owner and restored on exit.
+- Keep TS and C++ owners coherent. Runtime implementation choices do not create
+  a separate release-only machine contract or an ABI compatibility mode.
+- Use one current format and update all affected owners and tests together.
+  Manuals are not edited. Progress and evidence belong in `plans/`.
+
+## Validation and publication
+
+Tests run only through the existing npm test routes and the actual 8 GiB gate.
+The sandbox uses the already established private read-only cgroup namespace;
+the memory limit is not raised. Coordinate the shared host/worker/ARM build
+directories so simultaneous Ninja invocations cannot corrupt them.
+
+Each owner validates semantic behavior and the work removed by the change.
+Relevant evidence includes emitted ARM instructions, runtime allocations,
+native/scalar outcomes, event order, live-frame inspection, fault state and
+rewind/forward recovery. QEMU execution is not a physical A7 speed measurement.
+
+Root records coherent Git checkpoints, publishes when authorized access works,
+and verifies the complete remote tree after a fresh fetch. No force updates and
+no changes to master. The final status distinguishes implementation, tests,
+measurements, remaining limitations and actual publication.
+
+## Progress
+
+- Baseline and remote heads verified; implementation branch created.
+- The three independent compiler/runtime owners and cartlib owner are active.
+- Implementation and validation are pending; this planning checkpoint is not a
+  completed delivery.
