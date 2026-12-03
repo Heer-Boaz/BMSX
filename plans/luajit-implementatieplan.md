@@ -16,11 +16,15 @@ De bron die ik nu heb nagelezen maakt ook duidelijk waarom de huidige aanpak vas
 
 De huidige [referentiebron](../third_party/luajit/) en [vergelijkingsharness](../tests/benchmarks/luajit_compare/README.md) zijn het gereedschap voor deze drie opleveringen.
 
-### Aanvulling: omgaan met tijdelijke regressies
+### Aanvulling: Omgaan met tijdelijke regressies
 
 **Beslisregel voor alle drie de stappen:** waar de semantiek overeenkomt, volgen we het concrete mechanisme uit de [gepinde LuaJIT-bron](../third_party/luajit/), ook als een tussenstap trager is dan de vorige commit. We rapporteren de regressie en onderzoeken waardoor die ontstaat; op zichzelf is ze geen reden om het oude algoritme te behouden of terug te zetten. Alleen een concrete BMSX-eis rechtvaardigt een afwijking.
 
 Bij een vertakking betekent dit: neem eerst het werkelijk uitgevoerde pad op. Een snapshot maakt hervatten op het andere pad mogelijk. Wordt die uitgang heet, dan koppelt de JIT daar een zijtrace aan. Extra returns zolang die koppeling ontbreekt, zijn geen reden om de niet-uitgevoerde tak alvast in de oorspronkelijke trace op te nemen. Zie [`lj_snap_restore`](../third_party/luajit/src/lj_snap.c) en [`trace_hotside` en `trace_stop`](../third_party/luajit/src/lj_trace.c).
+
+### Aanvulling: Richting en algoritmen
+
+**Er is geen reden om een eigen richting te verzinnen.** LuaJIT heeft al de beste algoritmen en wij zijn niet slimmer dan de developers van LuaJIT.
 
 ## 1. Eén optimalisatiemodel voor waarden, geheugen, lussen en functies
 
@@ -105,7 +109,7 @@ De concrete referentie is onder meer `lj_tab_dup()`: LuaJIT maakt een nieuwe tab
 
 De allocator en GC horen hierbij omdat een efficiënte constructor alsnog kan worden gedomineerd door allocatieboekhouding of het telkens doorlopen van objecten.
 
-**Acceptatie:** de grotere constructieproef en echte objectnetwerken, met alle runtimehelpers en relevante GC-arbeid meegeteld. De eerdere metingen lieten immers zien dat de gekozen GC-fase de totale factor sterk beïnvloedt.
+**Acceptatie:** de grotere constructieproef en echte objectnetwerken, met alle runtimehelpers en relevante GC-arbeid meegeteld. De eerdere metingen lieten immers zien dat de gekozen GC-fase de totale factor sterk beïnvloedt. Let op dat tijdelijke regressies tijdens de implementatie mogelijk zijn en geen reden zijn om af te wijken van LuaJIT's aanpak.
 
 ## 3. Zorgen dat de hele uitvoering de winst benut
 
@@ -118,7 +122,7 @@ Deze oplevering omvat daarom:
 - **Echte workloads:** wereldopbouw, kamerwissels en gewone gameplay, inclusief helpers, allocatie, GC en noodzakelijke uitgangen.
 - **Semantische integratie:** correcte waarden, fouten, aliasing, gastcyclusboekhouding en hervatting; runtimewijzigingen worden passend in TS en C++ doorgevoerd.
 
-Hier horen de hardwaremetingen op de Mini bij. Tijdens de implementatie blijven de bestaande gerichte QEMU-proeven het belangrijkste middel om extra instructies, geheugenverkeer en aanroepen zichtbaar te maken.
+Tijdens de implementatie blijven de bestaande gerichte QEMU-proeven het belangrijkste middel om extra instructies, geheugenverkeer en aanroepen zichtbaar te maken.
 
 ## Wat Codex hierna concreet moet bouwen
 
