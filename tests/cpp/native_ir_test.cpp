@@ -260,13 +260,10 @@ void distinctFieldValuesSurviveCopiesAndSlotReuse() {
 	warm.build(runs, uses);
 	require(warm.blocks().size() == 1, "two proved field reads can share a native segment");
 	const auto instructions = warm.blocks().front().instructions;
-	NativeSlotValues values;
-	values.beginRegion(instructions);
-	values.beginScope();
-	for (u16 index = 0; index < 4; ++index) values.advance(instructions[index], index);
-	const auto sum = values.advance(instructions[4], 4);
-	require(values.origin(sum.inputs[0]) == NativeValueOrigin{1, 6}
-		&& values.origin(sum.inputs[1]) == NativeValueOrigin{3, 6},
+	const auto& values = warm.blocks().front().values.rows;
+	const auto& sum = values[4];
+	require(sum.inputs[0] == values[1].result && sum.inputs[1] == values[3].result
+		&& sum.inputs[0] != sum.inputs[1],
 		"copying and reusing the same guest slot do not merge two value definitions");
 	require(std::get<NativeTableAccess>(instructions[1].operation).resultTag == ValueTag::Float
 		&& std::get<NativeTableAccess>(instructions[3].operation).resultTag == ValueTag::Integer,
@@ -326,21 +323,38 @@ void rangeWritesAndMethodCopiesDefineValues() {
 		NativeInstruction(NativeMove{5, -1, ValueMoveKind::Copy}),
 		NativeInstruction(NativeArithmetic{4, 5, -1, OpCode::ADD, NativeArithmeticHint{}}),
 	};
-	NativeSlotValues values;
-	values.beginRegion(instructions);
-	values.beginScope();
-	values.advance(instructions[0], 0);
-	const auto method = values.advance(instructions[1], 1);
+	std::array blocks{NativeIrBlock{.instructions = instructions}};
+	NativeRegionValues graph;
+	graph.build(blocks, instructions.size());
+	const auto rows = blocks[0].values.rows;
+	const auto& method = rows[1];
 	require(method.inputs[0] == method.inputs[1], "SELF binds A+1 to the captured receiver");
-	values.advance(instructions[2], 2);
-	const auto open = values.advance(instructions[3], 3);
-	require(open.inputs[0] == method.inputs[0] && open.inputs[1] != method.inputs[1]
-		&& values.origin(open.inputs[1]).producer == NativeValueOrigin::Opaque,
+	const auto& open = rows[3];
+	require(open.inputs[0] == method.inputs[0] && open.inputs[1] != method.inputs[1] && open.inputs[1].open(),
 		"open results end earlier proofs inside their possible write range, not below it");
-	const auto captured = values.advance(instructions[4], 4);
-	const auto live = values.advance(instructions[5], 5);
+	const auto& captured = rows[4];
+	const auto& live = rows[5];
 	require(live.inputs[0] == captured.inputs[0] && live.inputs[1] != captured.inputs[0],
 		"a copied RK value does not alias a later access to the live RAM-backed constant bank");
+}
+
+void loopParametersHaveDistinctPublicInputsAndPrivateArguments() {
+	std::array header{NativeInstruction(NativeMove{3, 0, ValueMoveKind::Copy})};
+	std::array body{NativeInstruction(NativeMove{0, 1, ValueMoveKind::Copy}),
+		NativeInstruction(NativeArithmetic{1, 1, 3, OpCode::ADD, NativeArithmeticHint{}})};
+	std::array blocks{NativeIrBlock{.instructions = header, .successors = {1, 2}},
+		NativeIrBlock{.instructions = body, .successors = {0, 2}}};
+	NativeRegionValues graph;
+	graph.build(blocks, 3);
+	const auto& head = blocks[0].values;
+	const auto& back = blocks[1].values;
+	require(head.rows[0].inputs[0] == head.parameter(0) && head.parameter(0) != back.parameter(0),
+		"each independently admitted entry binds its own incoming frame");
+	require(head.before(header, 1, 3) == head.parameter(0) && back.rows[1].inputs[1] == back.parameter(3)
+		&& back.before(body, 2, 0) == back.parameter(1) && back.before(body, 2, 1) == back.rows[1].result,
+		"private edges pass the copied and updated SSA arguments of the recurrence");
+	require(back.before(body, 2, 72) == back.parameter(72),
+		"an untouched live-through slot passes its input without a per-block slot array");
 }
 
 void nestedFieldsShareOnlyTheCheckedAddress() {
@@ -1242,8 +1256,8 @@ void registerUses() {
 	std::array right{NativeInstruction(NativeLiteral{11, valueInteger(0)})};
 	std::array join{NativeInstruction(NativeArithmetic{8, 10, 12, OpCode::ADD, NativeArithmeticHint{}})};
 	std::array blocks{
-		NativeIrBlock{first, std::nullopt, {1, 2}}, NativeIrBlock{left, std::nullopt, {3, 3}},
-		NativeIrBlock{right, std::nullopt, {3, 4}}, NativeIrBlock{join, std::nullopt, {4, 4}},
+		NativeIrBlock{.instructions = first, .successors = {1, 2}}, NativeIrBlock{.instructions = left, .successors = {3, 3}},
+		NativeIrBlock{.instructions = right, .successors = {3, 4}}, NativeIrBlock{.instructions = join, .successors = {4, 4}},
 	};
 	NativeRegisterUses uses;
 	NativeBackwardFlow flow;
@@ -1460,6 +1474,7 @@ int main() {
 		distinctFieldValuesSurviveCopiesAndSlotReuse();
 		capturedOperandsShareOnlyLocalProofs();
 		rangeWritesAndMethodCopiesDefineValues();
+		loopParametersHaveDistinctPublicInputsAndPrivateArguments();
 		nestedFieldsShareOnlyTheCheckedAddress();
 		fieldAddressRangesSurviveWorkspaceGrowth();
 		fieldAddressesStopAtDefinitionsAndEffects();

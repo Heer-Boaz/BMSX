@@ -4,7 +4,7 @@
 #include <span>
 #include <vector>
 
-#include "common/types.h"
+#include "machine/cpu/jit/ir/slot_timeline.h"
 
 namespace bmsx {
 
@@ -38,16 +38,11 @@ public:
 	NativeOperandDemand nextOperandDemand(size_t nextInstruction, int guest) const;
 
 private:
-	struct UseBoundary {
-		int guest;
-		u64 instructions;
-	};
-
 	std::vector<int> m_entryRegisters;
 	std::vector<u64> m_entryLive;
 	std::vector<u64> m_localLive;
 	size_t m_liveWordCount = 0;
-	std::vector<UseBoundary> m_nextUses;
+	std::vector<NativeSlotBoundary> m_nextUses;
 	std::span<const NativeInstruction> m_instructions;
 };
 

@@ -133,30 +133,13 @@ void NativeRegisterUses::beginBlock(std::span<const NativeInstruction> instructi
 		m_nextUses.push_back({end, position});
 	}
 
-	// Sweep disjoint register intervals in place. Adjacent slots with the same
-	// access history share one boundary, even for a wide LOADNIL or word store.
-	std::sort(m_nextUses.begin(), m_nextUses.end(),
-		[](const UseBoundary& a, const UseBoundary& b) { return a.guest < b.guest; });
-	size_t read = 0, write = 0;
-	u64 active = 0;
-	while (read < m_nextUses.size()) {
-		const int guest = m_nextUses[read].guest;
-		const u64 previous = active;
-		do {
-			active ^= m_nextUses[read++].instructions;
-		} while (read < m_nextUses.size() && m_nextUses[read].guest == guest);
-		if (active != previous)
-			m_nextUses[write++] = {guest, active};
-	}
-	m_nextUses.resize(write);
+	NativeSlotBoundary::seal(m_nextUses, 0);
 }
 
 int NativeRegisterUses::nextUse(size_t nextInstruction, int guest) const {
 	if (nextInstruction >= m_instructions.size())
 		return std::numeric_limits<int>::max();
-	const auto after = std::upper_bound(m_nextUses.begin(), m_nextUses.end(), guest,
-		[](int slot, const UseBoundary& boundary) { return slot < boundary.guest; });
-	const u64 positions = after == m_nextUses.begin() ? 0 : (after - 1)->instructions >> nextInstruction;
+	const u64 positions = NativeSlotBoundary::at(m_nextUses, guest) >> nextInstruction;
 	return positions != 0 ? std::countr_zero(positions) : std::numeric_limits<int>::max();
 }
 

@@ -102,14 +102,11 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	// Each fixed read can contribute one address definition. Keep the
 	// backing buffer stable while the blocks borrow their address ranges.
 	m_ownFieldAddresses.reserve(fixedFieldReads);
-	m_values.beginRegion(m_instructions);
-	std::array<NativeFieldAddressUse, NATIVE_BLOCK_MAX_INSTRUCTIONS> addressUses;
 	size_t first = 0;
 	for (const auto& source : sources) {
 		const size_t count = source.instructions.size();
 		auto operations = std::span(m_instructions).subspan(first, count);
 		first += count;
-		planNativeFieldReads(operations, source.instructions, m_values, addressUses, specializations);
 
 		const size_t firstEntry = m_blocks.size();
 		size_t segment = 0;
@@ -121,7 +118,6 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				last ? source.skippedInstruction : nullptr};
 			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
 			m_blocks.back().sourcePc = source.instructions.front().pc;
-			bindOwnFieldAddresses(m_blocks.back(), std::span(addressUses).subspan(segment, length), segment);
 			segment = index + 1;
 		}
 		u16 coveredWords = 0;
@@ -158,9 +154,11 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		};
 		block.inlineBuiltin &= block.successors[0] != m_blocks.size();
 	}
+	m_values.build(m_blocks, instructionCount);
+	for (auto& block : m_blocks) planFieldReads(block, specializations);
 	m_flow.reset(m_blocks);
 	uses.analyze(m_blocks, m_flow);
-	m_types.specializeRegion(m_blocks, uses, m_values, m_entryTypes, specializations.imageConstants, options.observesArithmetic);
+	m_types.specializeRegion(m_blocks, uses, m_entryTypes, specializations.imageConstants, options.observesArithmetic);
 	for (auto& block : m_blocks) {
 		auto& final = block.instructions.back();
 		if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);
@@ -175,7 +173,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			block.provesSuccessorTypes = {proven, false};
 		}
 		finalizeBlockExits(block);
-		planNativeHistoryWrites(block.instructions, m_values);
+		planNativeHistoryWrites(block);
 		for (const auto& type : block.entryTypes)
 			block.requiredSlots = std::max(block.requiredSlots, u32{type.slot} + 1u);
 		for (const auto& instruction : block.instructions) {

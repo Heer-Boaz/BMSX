@@ -9,7 +9,7 @@
 namespace bmsx {
 
 void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
-	const NativeRegisterUses& uses, NativeSlotValues& values, std::vector<NativeSlotType>& imports,
+	const NativeRegisterUses& uses, std::vector<NativeSlotType>& imports,
 	std::span<const NativeImageConstant> constants, bool observesArithmetic) {
 	m_assumptions.clear();
 	m_dependencies.clear();
@@ -17,7 +17,7 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 		return block.nativeSuccessor && (block.successors[0] < blocks.size() || block.successors[1] < blocks.size());
 	});
 	if (!hasEdges) {
-		for (auto& block : blocks) specialize(block, values, constants, observesArithmetic, blocks.size());
+		for (auto& block : blocks) specialize(block, constants, observesArithmetic, blocks.size());
 		return;
 	}
 	m_incoming.resize(blocks.size());
@@ -41,12 +41,11 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 			m_worklist.pop_back();
 			auto& incoming = m_incoming[index];
 			incoming.queued = false;
-			values.beginScope();
+			auto& block = blocks[index];
 			m_facts.clear();
 			for (const auto& candidate : incoming.types)
-				if (candidate.tag) define(values.slot(candidate.slot), *candidate.tag);
-			auto& block = blocks[index];
-			if (!transferBlock(block, values, constants, observesArithmetic, blocks.size(), false)
+				if (candidate.tag) define(block.values.parameter(candidate.slot), *candidate.tag);
+			if (!transferBlock(block, constants, observesArithmetic, blocks.size(), false)
 				|| !block.nativeSuccessor) continue;
 			for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 				const size_t target = block.successors[edge];
@@ -54,7 +53,7 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 				auto& successor = m_incoming[target];
 				bool changed = false;
 				uses.forEachEntryRead(target, [&](int slot) {
-					const auto fact = type(values.current(static_cast<NativeSlot>(slot)));
+					const auto fact = type(block.values.before(block.instructions, block.instructions.size(), static_cast<NativeSlot>(slot)));
 					auto candidate = std::ranges::lower_bound(successor.types, slot, {}, &Candidate::slot);
 					if (candidate == successor.types.end() || candidate->slot != slot) {
 						if (validate || !fact) return;
@@ -80,8 +79,8 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 	}
 
 	// Stable identities let a consumed entry proof depend on predecessors
-	// emitted later as well as earlier ones. Only proof dependencies, not
-	// value identities, cross a block boundary.
+	// emitted later as well as earlier ones. Read the SSA argument of each
+	// private edge; public inputs still require admission.
 	for (auto& incoming : m_incoming) {
 		incoming.first = m_assumptions.size();
 		for (const auto& candidate : incoming.types)
@@ -91,7 +90,7 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		auto& block = blocks[index];
 		const auto& incoming = m_incoming[index];
-		specialize(block, values, constants, observesArithmetic, blocks.size(), incoming.first, incoming.count);
+		specialize(block, constants, observesArithmetic, blocks.size(), incoming.first, incoming.count);
 		if (!block.nativeSuccessor) continue;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const size_t target = block.successors[edge];
@@ -100,7 +99,7 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 			bool proved = true;
 			for (size_t i = successor.first; i < successor.first + successor.count; ++i) {
 				auto& assumption = m_assumptions[i];
-				const auto fact = type(values.current(assumption.type.slot));
+				const auto fact = type(block.values.before(block.instructions, block.instructions.size(), assumption.type.slot));
 				if (!fact || fact->tag != assumption.type.tag) {
 					proved = false;
 					continue;
@@ -146,14 +145,19 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 }
 
 NativeTypePropagation::Type NativeTypePropagation::type(NativeValueId value) const {
-	const auto index = static_cast<u16>(value);
-	return index < m_facts.size() ? m_facts[index] : std::nullopt;
+	if (value.site == 0) return {};
+	const auto binding = std::ranges::lower_bound(m_facts, value, {}, &Binding::value);
+	return binding != m_facts.end() && binding->value == value ? Type{binding->fact} : Type{};
 }
 
 void NativeTypePropagation::define(NativeValueId value, Fact fact) {
-	const auto index = static_cast<u16>(value);
-	if (index >= m_facts.size()) m_facts.resize(index + 1u);
-	m_facts[index] = fact;
+	if (m_facts.empty() || m_facts.back().value < value) {
+		m_facts.push_back({value, fact});
+		return;
+	}
+	const auto binding = std::ranges::lower_bound(m_facts, value, {}, &Binding::value);
+	if (binding->value == value) binding->fact = fact;
+	else m_facts.insert(binding, {value, fact});
 }
 
 void NativeTypePropagation::require(Type type) {
@@ -164,7 +168,8 @@ void NativeTypePropagation::require(Type type) {
 struct NativeTypePropagation::Transfer {
 	NativeTypePropagation& facts;
 	NativeRowValues values;
-	const NativeSlotValues& slots;
+	const NativeIrBlock& block;
+	size_t row;
 	bool observesArithmetic;
 	bool inlineBuiltin;
 	std::optional<Value> rightConstant;
@@ -373,7 +378,7 @@ struct NativeTypePropagation::Transfer {
 			op.store = wordSource(1);
 		} else if (op.mode == NativeMemoryMode::StoreWords) {
 			for (int slot = op.slot; slot < op.slot + op.wordCount; ++slot) {
-				const auto type = facts.type(slots.current(slot));
+				const auto type = facts.type(block.values.before(block.instructions, row, slot));
 				if (!type || type->assumption != 0 || type->tag != ValueTag::Integer) return;
 			}
 			op.store = NativeWordSource::Integer;
@@ -385,27 +390,26 @@ struct NativeTypePropagation::Transfer {
 	}
 
 	void operator()(const NativeClearSlots&) const {
-		if (values.result != NativeValueId::None) result(ValueTag::Nil);
+		if (values.result.site != 0) result(ValueTag::Nil);
 	}
 
 };
 
-void NativeTypePropagation::specialize(NativeIrBlock& block, NativeSlotValues& values,
+void NativeTypePropagation::specialize(NativeIrBlock& block,
 	std::span<const NativeImageConstant> constants, bool observesArithmetic, size_t noSuccessor, size_t first, size_t count) {
-	values.beginScope();
 	m_facts.clear();
 	for (size_t index = first; index < first + count; ++index) {
 		const auto& type = m_assumptions[index].type;
-		define(values.slot(type.slot), Fact{type.tag, static_cast<u32>(index + 1u)});
+		define(block.values.parameter(type.slot), Fact{type.tag, static_cast<u32>(index + 1u)});
 	}
-	transferBlock(block, values, constants, observesArithmetic, noSuccessor, true);
+	transferBlock(block, constants, observesArithmetic, noSuccessor, true);
 }
 
-bool NativeTypePropagation::transferBlock(NativeIrBlock& block, NativeSlotValues& values,
+bool NativeTypePropagation::transferBlock(NativeIrBlock& block,
 	std::span<const NativeImageConstant> constants, bool observesArithmetic, size_t noSuccessor, bool commit) {
 	for (u16 row = 0; row < block.instructions.size(); ++row) {
 		auto& instruction = block.instructions[row];
-		const auto rowValues = values.advance(instruction, row);
+		const auto& rowValues = block.values.rows[row];
 		std::optional<Value> rightConstant;
 		for (size_t operand = 0; operand < instruction.slots.reads.size(); ++operand) {
 			const int selector = instruction.slots.reads[operand];
@@ -416,7 +420,7 @@ bool NativeTypePropagation::transferBlock(NativeIrBlock& block, NativeSlotValues
 				}
 			}
 		}
-		Transfer transfer{*this, rowValues, values, observesArithmetic, block.inlineBuiltin, rightConstant};
+		Transfer transfer{*this, rowValues, block, row, observesArithmetic, block.inlineBuiltin, rightConstant};
 		if (commit) std::visit(transfer, instruction.operation);
 		else {
 			// One row of scratch retains original hints and branches until the

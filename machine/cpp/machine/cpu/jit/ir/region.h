@@ -61,6 +61,7 @@ struct NativeOwnFieldAddress {
 
 struct NativeIrBlock {
 	std::span<NativeInstruction> instructions;
+	NativeBlockValues values{};
 	NativeIrSideExit taken{};
 	// Primary and alternate successors within this region; size() is external.
 	std::array<size_t, 2> successors{};
@@ -93,12 +94,6 @@ struct NativeIrBlock {
 	}
 };
 
-// Temporary source-row links retained only until the region is partitioned.
-struct NativeFieldAddressUse {
-	u8 definition;
-	std::optional<u8> lastUse{};
-};
-
 class NativeIrRegion {
 public:
 	void build(std::span<const NativeBlockSource> source, NativeRegisterUses& uses, bool cpuOwned = false,
@@ -114,7 +109,7 @@ public:
 
 private:
 	NativeBackwardFlow m_flow;
-	NativeSlotValues m_values;
+	NativeRegionValues m_values;
 	NativeTypePropagation m_types;
 	std::vector<NativeInstruction> m_instructions;
 	std::vector<NativeSlotType> m_entryTypes;
@@ -126,7 +121,7 @@ private:
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block);
 	void planAdmissionReplays();
-	void bindOwnFieldAddresses(NativeIrBlock& block, std::span<const NativeFieldAddressUse> uses, size_t firstRow);
+	void planFieldReads(NativeIrBlock& block, NativeCompileSpecializations specializations);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);
 	void planRecordConstructors(std::span<const u16> byAddress, std::span<const NativeImageConstant> constants);
 };
@@ -134,8 +129,6 @@ private:
 NativeOperation translateNativeOperation(const DecodedInstruction& source);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
-void planNativeFieldReads(std::span<NativeInstruction> instructions, std::span<const NativeBlockInstruction> source,
-	NativeSlotValues& values, std::span<NativeFieldAddressUse> addressUses, NativeCompileSpecializations specializations);
-void planNativeHistoryWrites(std::span<NativeInstruction> instructions, NativeSlotValues& values);
+void planNativeHistoryWrites(NativeIrBlock& block);
 
 } // namespace bmsx

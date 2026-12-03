@@ -1,26 +1,25 @@
 #pragma once
 
-#include <array>
-#include <limits>
-#include <span>
-#include <vector>
-
+#include <compare>
 #include "machine/cpu/jit/ir/operations.h"
+#include "machine/cpu/jit/ir/slot_timeline.h"
 
 namespace bmsx {
 
 struct NativeInstruction;
+struct NativeIrBlock;
 
-// Identity of captured guest value bits within one value-flow scope. This
-// neither names a guest slot nor commits it to a physical host register.
-enum class NativeValueId : u16 { None };
-
-struct NativeValueOrigin {
-	static constexpr u16 Entry = std::numeric_limits<u16>::max();
-	static constexpr u16 Opaque = Entry - 1;
-	u16 producer;
-	NativeValueRef slot;
-	bool operator==(const NativeValueOrigin&) const = default;
+// Region-wide SSA name. Parameters precede statements so a block's incoming
+// facts and new results can normally be appended in definition order. A pool
+// selector names the bits *at the read*, not the contents of a mutable bank.
+struct NativeValueId {
+	static constexpr u16 Definition = 0x4000, Open = 0x8000;
+	u16 site = 0;
+	NativeValueRef lane = 0;
+	auto operator<=>(const NativeValueId&) const = default;
+	bool defined() const { return site >= Definition && site < Open; }
+	bool open() const { return site >= Open; }
+	u16 instruction() const { return site - Definition; }
 };
 
 struct NativeRowValues {
@@ -28,31 +27,24 @@ struct NativeRowValues {
 	NativeValueId result{};
 };
 
-// A sparse value map shared by field planning (one source run) and type
-// specialization (one published block). Resetting a scope gives independent
-// identities to incoming slots, even if a preceding source run copied them.
-class NativeSlotValues {
+// Block parameters are implicit: (block, slot) denotes the public input;
+// on a private edge its argument is predecessor.before(end, slot). This
+// includes backedges, without materializing even one slot per transit block.
+struct NativeBlockValues {
+	std::span<const NativeRowValues> rows{};
+	std::span<const NativeSlotBoundary> writes{};
+	u16 parameterSite = 0, firstRow = 0;
+
+	NativeValueId parameter(NativeSlot slot) const { return {parameterSite, static_cast<NativeValueRef>(slot)}; }
+	NativeValueId before(std::span<const NativeInstruction> instructions, size_t row, NativeSlot slot) const;
+};
+
+class NativeRegionValues {
 public:
-	void beginRegion(std::span<const NativeInstruction> instructions);
-	void beginScope();
-	NativeRowValues advance(const NativeInstruction& instruction, u16 row);
-	NativeValueId slot(NativeSlot slot);
-	NativeValueId current(NativeSlot slot) const;
-	NativeValueOrigin origin(NativeValueId value) const { return m_origins[static_cast<u16>(value) - 1u]; }
-
+	void build(std::span<NativeIrBlock> blocks, size_t instructionCount);
 private:
-	struct Binding {
-		NativeSlot slot;
-		u16 producer = NativeValueOrigin::Entry;
-		NativeValueId value{};
-		u32 generation = 0;
-	};
-	NativeValueId create(u16 producer, NativeValueRef slot);
-	NativeValueId read(Binding& binding);
-
-	std::vector<Binding> m_slots;
-	std::vector<NativeValueOrigin> m_origins;
-	u32 m_generation = 0;
+	std::vector<NativeRowValues> m_rows;
+	std::vector<NativeSlotBoundary> m_writes;
 };
 
 } // namespace bmsx
