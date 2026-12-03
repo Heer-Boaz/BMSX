@@ -42,6 +42,8 @@ void NativeLowering::Workspace::clear() {
 	branches.clear();
 	external.clear();
 	coldExits.clear();
+	snapshotWords.clear();
+	snapshotCalls.clear();
 	coldBranches.clear();
 	for (auto& transfers : coldTransfers) transfers.clear();
 	numericWordMisses.clear();
@@ -284,7 +286,7 @@ void NativeLowering::endBlock() {
 		emitExit(m_blocks[m_current]->terminal);
 	}
 }
-void* NativeLowering::generate(size_t& codeBytes) {
+void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps) {
 	for (size_t i = 0; i < m_ir.size(); i = m_workspace.entries[i].next) {
 		beginBlock(i);
 		for (const auto& instruction : m_ir[i].instructions) lower(instruction);
@@ -302,50 +304,33 @@ void* NativeLowering::generate(size_t& codeBytes) {
 	emitNumericWordMisses();
 	emitLocalIoWrites();
 	emitStoreBarriers();
-	// Share identical cold publications, retaining the baseline CALL/RET
-	// precharge and frame-top protocol on their own emitted paths.
+	// Guard branches select sparse snapshot data, not an emitted copy of
+	// every store in that snapshot. No call or register save on a hit.
 	auto& coldExits = m_workspace.coldExits;
-	const auto shareable = [&](const ColdExit& exit) {
-		return (exit.target.site->activation || (exit.target.site->exit != NativeBlockExit::Call
-			&& exit.target.site->exit != NativeBlockExit::Return))
-			&& !m_cache.samePublication(exit.state, State{});
-	};
-	constexpr size_t publicationLookback = 16;
+	auto& maps = m_workspace.snapshotWords;
 	for (size_t i = 0; i < coldExits.size(); ++i) {
 		auto& exit = coldExits[i];
-		if (!shareable(exit)) continue;
-		for (size_t j = i; j > (i > publicationLookback ? i - publicationLookback : 0);) {
-			auto& candidate = coldExits[--j];
-			if (!shareable(candidate) || candidate.target.charge != exit.target.charge
-				|| bool(candidate.target.site->activation) != bool(exit.target.site->activation)
-				|| !m_cache.samePublication(candidate.state, exit.state)) continue;
-			const size_t owner = candidate.publicationOwner.value_or(j);
-			coldExits[owner].publicationOwner = owner;
-			exit.publicationOwner = owner;
-			break;
-		}
-	}
-	for (size_t i = 0; i < coldExits.size(); ++i) {
-		auto& exit = coldExits[i];
-		exit.label = sljit_emit_label(m_compiler);
-		if (exit.publicationOwner) {
-			// R0 may still contain dirty guest state. Preserve the descriptor
-			// outside the register cache until the shared stores finish.
-			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset,
-				SLJIT_IMM, reinterpret_cast<sljit_sw>(exit.target.site));
-			if (*exit.publicationOwner != i) {
-				sljit_set_label(sljit_emit_jump(m_compiler, SLJIT_JUMP), coldExits[*exit.publicationOwner].publication);
-				continue;
-			}
-			exit.publication = sljit_emit_label(m_compiler);
-			m_cache.emitState(exit.state);
-			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset);
-			const bool pending = exit.target.charge == Charge::Pending;
-			const auto target = exit.target.site->activation ? (pending ? PublishInline : LeaveInline) : (pending ? Publish : Leave);
-			m_workspace.coldTransfers[target].push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
+		if (m_cache.samePublication(exit.state, State{})) continue;
+		if (i && coldExits[i - 1].map && m_cache.samePublication(coldExits[i - 1].state, exit.state)) {
+			exit.map = coldExits[i - 1].map;
 			continue;
 		}
-		m_cache.emitState(exit.state);
+		const size_t first = maps.size();
+		maps.push_back(0);
+		m_cache.appendSnapshot(exit.state, maps);
+		maps[first] = static_cast<u32>(maps.size() - first - 1);
+		exit.map = first;
+	}
+	// Freeze the map array before embedding its addresses. It belongs to
+	// the region, outside executable memory, not to the compiler or the VM.
+	snapshotMaps.assign(maps.begin(), maps.end());
+	for (auto& exit : coldExits) {
+		exit.label = sljit_emit_label(m_compiler);
+		if (exit.map) {
+			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset,
+				SLJIT_IMM, reinterpret_cast<sljit_sw>(snapshotMaps.data() + *exit.map));
+			m_workspace.snapshotCalls.push_back(sljit_emit_jump(m_compiler, SLJIT_FAST_CALL));
+		}
 		emitPublishedLeave(*exit.target.site, exit.target.charge);
 	}
 	const auto& gate = nativeBlockGate();
@@ -361,6 +346,11 @@ void* NativeLowering::generate(size_t& codeBytes) {
 		sljit_set_label(branch.jump, m_workspace.coldExits[branch.target].label);
 	for (const auto& branch : m_workspace.branches)
 		sljit_set_label(branch.jump, m_workspace.entries[branch.target].proven);
+	if (!m_workspace.snapshotCalls.empty()) {
+		auto* restore = sljit_emit_label(m_compiler);
+		for (auto* call : m_workspace.snapshotCalls) sljit_set_label(call, restore);
+		sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM, reinterpret_cast<sljit_sw>(gate.restoreSnapshot));
+	}
 	void* code = sljit_generate_code(m_compiler, 0, nullptr);
 	if (!code)
 		throw std::bad_alloc();

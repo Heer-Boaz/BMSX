@@ -13,18 +13,27 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 	const u32 pagePc = source.pagePc;
 	auto& roots = source.roots;
 	auto& available = source.available;
-	const auto enqueue = [&](u32 pc, bool leader) { source.enqueue(pc, leader, outgoing); };
+	const auto& trace = m_nativeTrace;
+	const bool recorded = !requested && trace.phase == NativeTraceRecording::Ready && trace.image == &image
+		&& trace.slot == source.slot && source.verifiedRom;
+	// Do not bind a different page just to discover that its alternative
+	// was never taken. The recording already owns the bounded working set.
+	const auto enqueue = [&](u32 pc, bool leader) {
+		if (recorded) {
+			const auto seen = std::ranges::find(trace.pages, pc & ~MAPPED_PAGE_BYTE_MASK, &NativeTraceRecording::Page::pc);
+			if (seen == trace.pages.end() || !seen->heads[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]) return;
+		}
+		source.enqueue(pc, leader, outgoing);
+	};
 	for (; source.discoveredCount < source.pendingCount; ++source.discoveredCount) {
 		const u32 cursor = source.pending[source.discoveredCount];
 		const u32 pc = pagePc + cursor * INSTRUCTION_BYTES;
 		// Existing entry points retain their region; an edge to one becomes an
 		// ordinary external link. Interior entries compile a separate suffix.
 		if (page.nativeBlocks && page.nativeBlocks->entry(cursor)) continue;
-		// Hotness triggers a compilation request at its root. Within a
-		// verified body, use executed entries to select the region: two
-		// arms of one hot branch need not independently trigger compilation.
-		// Mapped code lacks that proof; keep its per-word heat requirement.
-		if (!requested && !roots[cursor] && (source.leaders[cursor] || binding.writeWatch.groups)) {
+		// A recorded demand owns just its issued path. Readable BIOS bytes
+		// and visits from other activations do not add arms to that path.
+		if (!recorded && !requested && !roots[cursor] && (source.leaders[cursor] || binding.writeWatch.groups)) {
 			if (page.refreshState[cursor] & DECODED_REFRESH_DECODE) continue;
 			const u32 visits = page.nativeVisits[cursor];
 			if (source.verifiedRom ? visits == 0u : visits + 1u < NATIVE_BLOCK_COMPILATION_THRESHOLD) continue;

@@ -192,6 +192,38 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		};
 		block.inlineBuiltin &= block.successors[0] != m_blocks.size();
 	}
+	// Compare against the ordered instructions, not per-PC branch heat.
+	// A fused comparison owns its issued JMP as well.
+	const auto trace = specializations.trace;
+	for (size_t cursor = 0; cursor < trace.size();) {
+		const auto at = trace[cursor];
+		const size_t index = entryFor(at.frame, at.pc);
+		if (index == m_blocks.size()) { ++cursor; continue; }
+		auto& block = m_blocks[index];
+		size_t count = 0;
+		while (count < block.instructions.size() && cursor < trace.size()
+			&& trace[cursor].frame == at.frame && trace[cursor].pc == block.instructions[count].pc) {
+			++count; ++cursor;
+		}
+		if (count != block.instructions.size()) continue;
+		const auto& last = block.instructions.back();
+		const bool issuedJump = block.hasFusedJump && cursor < trace.size() && trace[cursor].frame == at.frame
+			&& trace[cursor].pc == last.pc + u32{last.width} * INSTRUCTION_BYTES;
+		if (issuedJump) ++cursor;
+		const bool nextKnown = cursor < trace.size() || specializations.link == NativeTraceLink::Loop;
+		const auto next = cursor < trace.size() ? trace[cursor] : trace.front();
+		const auto* branch = std::get_if<NativeTruthBranch>(&last.operation);
+		if (block.skippedWidth || (branch && branch->target != block.terminal.nextPc)) {
+			// rec_comp_fixup: the other successor is a real exit even
+			// if a different instruction encountered its PC on this trace.
+			if (!nextKnown) block.successors.fill(m_blocks.size());
+			else {
+				const bool alternate = block.hasFusedJump ? !issuedJump : next.pc != block.terminal.nextPc;
+				block.traceExit = !alternate;
+				block.successors[!alternate] = m_blocks.size();
+			}
+		}
+	}
 	m_loops.plan(m_blocks);
 	m_values.build(m_blocks, instructionCount, specializations.imageConstants, fixedReads + fixedStores);
 	m_loops.bindFields(m_blocks, specializations.imageConstants, fixedReads);
@@ -205,6 +237,9 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			branch && branch->sourceTruthy) {
 			const bool taken = *branch->sourceTruthy == branch->takeOnTruthy;
 			const auto target = block.successors[taken];
+			// A proven branch is now a single unconditional edge.
+			if (block.traceExit == taken) block.traceExit = 0;
+			else block.traceExit.reset();
 			const bool proven = block.provesEntryTo(target);
 			if (taken) block.terminal.nextPc = branch->target;
 			final.operation = NativeJump{block.terminal.nextPc};

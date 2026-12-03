@@ -17,8 +17,12 @@ const NativeRegisterHost& NativeRegisterCache::host(int slot) const {
 }
 
 int NativeRegisterCache::find(int index, bool tagLane, Bank bank) const {
+	return location(m_state, index, tagLane, bank);
+}
+
+int NativeRegisterCache::location(const State& state, int index, bool tagLane, Bank bank) const {
 	for (int slot = 0; slot < static_cast<int>(m_integers.size() + m_floats.size()); ++slot)
-		if (m_state.registers[slot].slot == index && m_state.registers[slot].tagLane == tagLane && m_state.registers[slot].bank == bank)
+		if (state.registers[slot].slot == index && state.registers[slot].tagLane == tagLane && state.registers[slot].bank == bank)
 			return slot;
 	return -1;
 }
@@ -307,7 +311,7 @@ NativeRegisterCache::RawResult NativeRegisterCache::writeRaw(int index, NativeOp
 bool NativeRegisterCache::takeRetained(u8 home, int guest, std::optional<ValueTag> tag) {
 	const int word = find(home, false, Bank::Retained), type = find(home, true, Bank::Retained);
 	if (word < 0 || (!tag && type < 0) || m_recipes.hasBorrowers(m_state.recovery, Source::retainedBase + home)) return false;
-	preserveBorrowers(guest, guest + 1);
+	preserveBorrowers(guest, guest + 1, true);
 	defineTag(guest, tag);
 	m_state.recovery = m_recipes.bind(m_state.recovery, NativeSlotRecovery::lane(guest, false), {});
 	for (auto& b : m_state.registers) if (b.slot == guest && b.bank == Bank::Guest) b = {};
@@ -326,7 +330,7 @@ bool NativeRegisterCache::takeRetained(u8 home, int guest, std::optional<ValueTa
 }
 
 NativeRegisterCache::Operand NativeRegisterCache::write(int guest, ValueTag tag) {
-	preserveBorrowers(guest, guest + 1);
+	preserveBorrowers(guest, guest + 1, true);
 	defineTag(guest, tag);
 	m_state.recovery = m_recipes.bind(m_state.recovery, NativeSlotRecovery::lane(guest, false), {});
 	int slot = find(guest);
@@ -437,13 +441,6 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 	// Compute all sources in the predecessor's namespace *before* any
 	// moves. A new guest name can consume its SSA owner's register directly.
 	std::array<LaneOperand, capacity> sources{};
-	const auto targetRegister = [&](int slot, Bank bank, bool tag) {
-		for (int i = 0; i < count; ++i) {
-			const auto& b = target.registers[i];
-			if (b.slot == slot && b.bank == bank && b.tagLane == tag) return i;
-		}
-		return -1;
-	};
 	for (int d = 0; d < count; ++d) {
 		const auto& b = target.registers[d];
 		if (b.slot < 0) continue;
@@ -452,7 +449,7 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 	if (m_state.recovery.lanes != target.recovery.lanes)
 		m_recipes.each(m_state.recovery, 0, NativeSlotRecovery::end, [&](u32 key, Source src) {
 			if (m_recipes.get(target.recovery, key).kind) return;
-			const int d = targetRegister(key >> 1, Bank::Guest, key & 1);
+			const int d = location(target, key >> 1, key & 1, Bank::Guest);
 			if (d < 0 || !target.registers[d].dirty) emitRecovery(m_state, key, src);
 		});
 	// A field with no further arithmetic use can still be the only home
@@ -465,7 +462,7 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 		const bool guest = value.bank == Bank::Guest;
 		const bool keepTag = guest || (retainedTags & (1u << value.slot));
 		if (!guest && (!(retained & (1u << value.slot)) || (value.tagLane && !keepTag))) continue;
-		const int destination = targetRegister(value.slot, value.bank, value.tagLane);
+		const int destination = location(target, value.slot, value.tagLane, value.bank);
 		const bool recovered = guest && m_recipes.get(target.recovery, NativeSlotRecovery::lane(value.slot, value.tagLane)).kind;
 		store(source, value, value.dirty && !recovered && (destination < 0 || !target.registers[destination].dirty),
 			keepTag && value.homeTagDirty && (destination < 0 || !target.registers[destination].homeTagDirty));

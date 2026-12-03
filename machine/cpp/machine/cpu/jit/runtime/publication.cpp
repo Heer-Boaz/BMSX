@@ -145,6 +145,7 @@ void CPU::publishNativeCompilation() {
 }
 
 void CPU::serviceNativeDemand() {
+	if (m_nativeTrace.phase == NativeTraceRecording::Ready) { submitNativeRecording(); return; }
 	if (m_nativeDemand.empty() || !m_nativeCompilerWorker->idle()) return;
 	// At most one discovery per polling point. Other regions may already
 	// have covered this root; mutable code must still be a decoded warm head.
@@ -259,6 +260,7 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 }
 
 void CPU::clearNativeContinuationBindings() {
+	m_nativeTrace.phase = NativeTraceRecording::Idle;
 	// Include suspended coroutines, exception activations and pooled nodes;
 	// clearing only the running resumer chain would leave borrowed entry cells.
 	visitThreadViews([](Thread& thread) {

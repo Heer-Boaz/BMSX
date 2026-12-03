@@ -52,6 +52,7 @@
 #include "machine/cpu/jit/runtime/code_cache.h"
 #include "machine/cpu/jit/runtime/compilation_profile.h"
 #include "machine/cpu/jit/source.h"
+#include "machine/cpu/jit/trace_recording.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 #include "machine/cpu/jit/demand_queue.h"
 #endif
@@ -544,7 +545,7 @@ private:
 	void discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSource& source, std::vector<u32>* outgoing,
 		NativeWarmupPages* requested = nullptr);
 	void captureNativeCallees(Blua32ExecutionImage&, NativeSourceWorkspace&, std::span<NativeCodeSourcePage>,
-		size_t& pageCount, size_t publicRows, MappedBusSignals);
+		size_t& pageCount, MappedBusSignals);
 	void prepareNativeSources(Blua32ExecutionImage&, std::span<NativeCompilationSource* const>, u32 rootPc, NativeWarmupPages* = nullptr);
 	void synchronizeNativeHistoryWrites();
 	bool installNativeRegion(Blua32ExecutionImage& image, std::span<const NativeCodeSourcePage>, u32 slot,
@@ -566,6 +567,10 @@ private:
 	NativeCodeCache m_nativeCode;
 	NativeCompiler m_nativeCompiler;
 	NativeSourceWorkspace m_nativeSourceWorkspace;
+	NativeTraceRecording m_nativeTrace;
+	u8 recordNativeInstruction(CallFrame&, DecodedInstructionPage&, u32 pc, u8 dispatch);
+	void finishNativeRecording(NativeTraceLink = NativeTraceLink::Interpreter);
+	void submitNativeRecording();
 	bool m_nativeHistoryWrites = false;
 	bool m_nativeCompilationProfiling = false;
 	NativeCompilationProfile m_nativeCompilationProfile;

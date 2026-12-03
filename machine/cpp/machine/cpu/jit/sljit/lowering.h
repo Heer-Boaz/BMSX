@@ -24,7 +24,7 @@ public:
 		const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir, std::span<NativeBlockExitSite> replays,
 		NativeRegisterUses& uses, std::span<const NativeImageConstant> constants);
 	~NativeLowering();
-	void* generate(size_t& codeBytes);
+	void* generate(size_t& codeBytes, std::vector<u32>& snapshotMaps);
 
 private:
 	void beginBlock(size_t index);
@@ -170,8 +170,7 @@ private:
 		SemanticExit target;
 		State state;
 		sljit_label* label = nullptr;
-		sljit_label* publication = nullptr;
-		std::optional<size_t> publicationOwner{};
+		std::optional<size_t> map{};
 	};
 	struct LocalIoWrite {
 		sljit_jump* io;
@@ -210,6 +209,8 @@ struct NativeLowering::Workspace {
 	std::vector<Branch> branches;
 	std::vector<ExternalBranch> external;
 	std::vector<ColdExit> coldExits;
+	std::vector<u32> snapshotWords;
+	std::vector<sljit_jump*> snapshotCalls;
 	std::vector<Branch> coldBranches;
 	std::array<std::vector<sljit_jump*>, ColdTransferCount> coldTransfers;
 	std::vector<NumericWordMiss> numericWordMisses;

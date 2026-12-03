@@ -612,17 +612,11 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 		const auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(address & ~MAPPED_PAGE_BYTE_MASK);
 		test::waitForNativeEntry(cpu, page, (address & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	};
-	for (int visit = 0; visit <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) call(!bothArms || (visit & 1));
+	for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) call(!bothArms || (visit & 1));
 	wait(pc);
-	if (bothArms) {
-		const auto* first = entryAt(cpu, side);
-		const auto* second = entryAt(cpu, pc + 3u * INSTRUCTION_BYTES);
-		require(first && second && first->region == entryAt(cpu, pc)->region && second->region == first->region,
-			"one hot branch publishes both executed arms even when neither is independently hot");
-		call(false);
-		call(true);
-		return;
-	}
+	// Visit 64 records the true edge. Even when both arms had prior heat,
+	// the false edge belongs to a different dynamic traversal.
+
 	require(entryAt(cpu, pc + 3u * INSTRUCTION_BYTES) && !entryAt(cpu, side),
 		"the first publication includes the hot destination but excludes the untaken side");
 	for (int visit = 1; visit < NATIVE_SIDE_EXIT_THRESHOLD; ++visit) call(false);
@@ -631,6 +625,57 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 	wait(side);
 	require(entryAt(cpu, pc)->region != entryAt(cpu, side)->region,
 		"a newly hot side publishes independently of the original branch");
+}
+
+void recordedCallDoesNotCloneAnAvailableCallee() {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
+	constexpr u32 caller = 8, callee = DECODED_PAGE_WORDS, hot = callee + 2 * DECODED_PAGE_WORDS;
+	image.text.resize((hot + 2) * INSTRUCTION_BYTES);
+	const auto put = [&](u32 word, OpCode op, u32 a = 0, u32 b = 0, u32 c = 0) {
+		writeInstruction(image.text, word, u8(op), a, b, c);
+	};
+	put(0, OpCode::WIDE); put(1, OpCode::CLOSURE); put(2, OpCode::RET, 0, 2);
+	put(caller, OpCode::CALL, 0, 2, 2); put(caller + 1, OpCode::RET, 0, 2);
+	constexpr u32 jump = hot - callee - 1;
+	writeInstruction(image.text, callee, u8(OpCode::JMPIF), 0, (jump >> 6) & 63, jump & 63, jump >> 12);
+	put(callee + 1, OpCode::K0); put(callee + 2, OpCode::RET, 0, 2);
+	for (u32 word = callee + 3; word < hot; ++word) put(word, OpCode::K0);
+	put(hot, OpCode::K1); put(hot + 1, OpCode::RET, 0, 2);
+	image.functions = {{.firstWord=0, .wordCount=3, .maxStack=1},
+		{.firstWord=caller, .wordCount=2, .maxStack=2},
+		{.firstWord=callee, .wordCount=hot + 2 - callee, .numParams=1, .maxStack=1}};
+	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
+	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
+	auto& cpu = machine.runtime.machine.cpu;
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
+	require(cpu.runUntilDepth(1, 100) == RunResult::Halted, "construct the actual guest closure");
+	const auto closure = cpu.readCompletionValues().get(0);
+	const auto call = [&](bool flag) {
+		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[1]);
+		auto& slots = cpu.activeThread()->currentFrame->registers;
+		slots.set(0, closure); slots.set(1, valueBool(flag));
+		require(cpu.runUntilDepth(1, 100) == RunResult::Halted
+			&& cpu.readCompletionValues().get(0) == valueInteger(flag), "both callee arms return through the actual caller");
+	};
+	for (int i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i) call(i & 1);
+	cpu.runUntilDepth(0, 0);
+	const auto& pages = cpu.rootThread()->currentFrame->executionImage->decodedPages;
+	const auto pc = [&](u32 word) { return machine.rom.textAddress + word * INSTRUCTION_BYTES; };
+	const auto page = [&](u32 word) { return pages.find(pc(word) & ~MAPPED_PAGE_BYTE_MASK); };
+	test::waitForNativeEntry(cpu, *page(caller), (pc(caller) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	const auto* root = entryAt(cpu, pc(caller));
+	require(root->terminal.activation && root->terminal.activation->target.prototype == machine.rom.functionAddresses[2],
+		"a short recorded path in a large prototype admits the actual Lua call");
+	const auto owns = [&](u32 word) {
+		for (auto* use = page(word)->nativeUsers; use; use = use->next)
+			if (use->region == root->region.get()) return use->footprint.heads[(pc(word) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
+		return false;
+	};
+	require(owns(callee) && owns(hot) && !owns(callee + 1) && !page(callee + DECODED_PAGE_WORDS),
+		"the caller owns only the taken path, even though both arms executed before recording");
+	call(false); call(true);
 }
 
 void verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar() {
@@ -823,6 +868,7 @@ int main() {
 		verifiedSinglePagePreparationSharesTheColdBatch();
 		adaptiveBranchSelectsExecutedDestinations(false);
 		adaptiveBranchSelectsExecutedDestinations(true);
+		recordedCallDoesNotCloneAnAvailableCallee();
 		verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar();
 		wideFunctionUsesDemandedBoundedRegions();
 		verifiedStartupReachabilityOutranksDescriptiveHints();

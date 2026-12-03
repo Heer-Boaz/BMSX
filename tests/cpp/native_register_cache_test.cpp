@@ -65,6 +65,34 @@ void privateNamesAreNotSnapshotSlots() {
 	}
 }
 
+void overwrittenRegisterChangesItsGuestName() {
+	using Source = NativeRecoverySource;
+	Code code(4, NativeBlockAbi::stackBytes);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	const auto source = cache.writeRaw(1, NativeOperandDemand::Value);
+	cache.emitWord(0, source.word);
+	cache.emitTag(0, source.tag);
+	cache.copyValue(2, 1);
+	cache.copyValue(3, 1);
+	cache.defineValue(1, {Source::Immediate, 9}, {Source::Immediate, u8(ValueTag::Integer)});
+	// Observe the backing of a surviving name after killing the original,
+	// but before the guard publishes either lane.
+	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 4 * sizeof(u32), SLJIT_MEM1(SLJIT_S0), 2 * sizeof(u32));
+	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S1), 4, SLJIT_MEM1(SLJIT_S1), 2);
+	cache.publish();
+	code.result(0);
+	code.finish();
+	for (auto v : {valueFromTag(ValueTag::False, 93), valueFloatBits(0x7fa12345u)}) {
+		ValueSlots slots(5);
+		slots.set(0, v);
+		slots.set(2, valueInteger(17));
+		code.run(slots);
+		require(slots.get(4) == valueInteger(17) && slots.get(1) == valueInteger(9)
+			&& slots.get(2) == v && slots.get(3) == v,
+			"an overwritten SSA owner retains its other names without early VM stores");
+	}
+}
+
 void slotNamesRecoverTheirDefinitions() {
 	using Source = NativeRecoverySource;
 	using Bank = NativeRegisterCache::Bank;
@@ -538,6 +566,7 @@ void loopEdges() {
 int main() {
 	try {
 		privateNamesAreNotSnapshotSlots();
+		overwrittenRegisterChangesItsGuestName();
 		slotNamesRecoverTheirDefinitions();
 		wordsFloatsAndReferences();arithmeticAndBitMoves();futureUseAndPublication();
 		aliasEvictionAndRetagging();preciseGuardSnapshots();

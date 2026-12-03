@@ -100,26 +100,43 @@ NativeCompilationProfile CPU::readNativeCompilationProfile() const {
 
 void CPU::prepareNativeBlock(CallFrame& frame, DecodedInstructionPage& page,
 	u32 pc, MappedBusSignals busSignals) {
+	if (m_nativeTrace.phase == NativeTraceRecording::Recording) return;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	publishNativeCompilation();
+	if (m_nativeTrace.phase == NativeTraceRecording::Ready) submitNativeRecording();
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	if (page.nativeBlocks && page.nativeBlocks->entry(word)) return;
 	if (!m_nativeCompilerWorker) m_nativeCompilerWorker = std::make_unique<NativeCompilerWorker>();
-	if (!m_nativeDemand.empty() || !m_nativeCompilerWorker->idle()) {
-		const auto& job = m_pendingNativeCompilation;
-		const u32 slot = m_memory.cartridgeController().selectedSlot(busSignals);
-		// A changed dependency must be eligible for a fresh capture even
-		// when the original root is still being compiled.
-		if (!(job.pageCount && !job.invalidated
-			&& job.image == frame.executionImage && job.rootPc == pc
-			&& job.slot == slot)) {
-			m_nativeDemand.enqueue({frame.executionImage, &page, frame.readControl(FrameField::Function), pc, slot});
+	const auto& pending = m_pendingNativeCompilation;
+	if (pending.pageCount && !pending.invalidated && pending.image == frame.executionImage && pending.rootPc == pc
+		&& pending.slot == m_memory.cartridgeController().selectedSlot(busSignals)) return;
+#endif
+	auto& image = *frame.executionImage;
+	const auto prototype = frame.readControl(FrameField::Function);
+	const auto& functions = image.romFunctions;
+	if (!functions.mappedCode && !page.mapping.writeWatch.groups) {
+		const auto* version = functions.find(prototype);
+		const auto slot = m_memory.cartridgeController().selectedSlot(busSignals);
+		if (version && version->contains(pc)
+			&& (image.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID || slot == static_cast<u32>(image.executionDomainId))) {
+			auto& trace = m_nativeTrace;
+			if (trace.phase != NativeTraceRecording::Idle) return;
+			trace.image = &image; trace.rootPage = &page; trace.rootPc = pc; trace.prototype = prototype;
+			trace.thread = m_activeThread->address; trace.depth = m_activeThread->frameDepth(); trace.slot = slot;
+			trace.privateWords = trace.frame = 0;
+			trace.steps.clear(); trace.frames.clear(); trace.pages.clear(); trace.nextInFrame.clear();
+			trace.phase = NativeTraceRecording::Recording;
+			return;
 		}
+	}
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+	if (!m_nativeDemand.empty() || !m_nativeCompilerWorker->idle()) {
+		m_nativeDemand.enqueue({&image, &page, prototype, pc, m_memory.cartridgeController().selectedSlot(busSignals)});
 		serviceNativeDemand();
 		return;
 	}
 #endif
-	compileNativeRoot(*frame.executionImage, frame.readControl(FrameField::Function), page, pc, busSignals);
+	compileNativeRoot(image, prototype, page, pc, busSignals);
 }
 
 void CPU::compileNativeRoot(Blua32ExecutionImage& image, u32 functionAddress, DecodedInstructionPage& page,
@@ -248,9 +265,12 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	if (sources.empty()) return;
 	const NativeCompilationOptions options{.observesArithmetic = true, .immutableSource = immutableSource};
 	// Capture on the CPU thread. Save-state restore does not modify job inputs.
-	if (!warmup && first.verifiedRom && immutableSource
-		&& (image.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID || first.slot == static_cast<u32>(image.executionDomainId)))
-		captureNativeCallees(image, workspace, codePages, codePageCount, instructionCount, first.busSignals);
+	if (!coldImage && m_nativeTrace.phase == NativeTraceRecording::Ready && m_nativeTrace.image == &image
+		&& m_nativeTrace.rootPc == rootPc && m_nativeTrace.slot == first.slot) {
+		specializations.trace.swap(m_nativeTrace.steps);
+		specializations.link = m_nativeTrace.link;
+		captureNativeCallees(image, workspace, codePages, codePageCount, first.busSignals);
+	}
 	for (const auto& source : std::span(codePages).first(codePageCount))
 		source.page->fieldProofFeedback.appendSnapshot(source.pc, specializations.rejectedFieldProofs);
 	const size_t privateRows = specializations.inlineFrames.empty() ? 0u : workspace.inlineRows.size();

@@ -75,6 +75,7 @@ struct NativeIrBlock {
 		std::array<std::optional<ValueTag>, NATIVE_REGION_FIELD_HOMES> types{};
 	} fieldParams{};
 	NativeIrSideExit taken{};
+	std::optional<u8> traceExit{}; // Opposite arm of a recorded comparison.
 	// Primary and alternate successors within this region; size() is external.
 	std::array<size_t, 2> successors{};
 	// Admission at an installed entry has no completed predecessor. A

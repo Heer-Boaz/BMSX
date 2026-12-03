@@ -403,6 +403,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/inline_source.cpp
 		machine/cpu/jit/compile_image.cpp
 		machine/cpu/jit/compile_source.cpp
+		machine/cpu/jit/trace_recording.cpp
 		machine/cpu/jit/compiler.cpp
 		machine/cpu/jit/source_discovery.cpp
 
@@ -439,6 +440,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/numeric.cpp
 		machine/cpu/jit/sljit/register_cache.cpp
 		machine/cpu/jit/sljit/slot_recovery.cpp
+		machine/cpu/jit/sljit/snapshot.cpp
 		machine/cpu/jit/sljit/recovery.cpp
 		machine/cpu/jit/sljit/table.cpp
 		machine/cpu/jit/sljit/loop_fields.cpp
@@ -812,6 +814,7 @@ if(BMSX_BUILD_TESTS)
 		../../tests/cpp/native_register_cache_test.cpp
 		machine/cpu/jit/sljit/register_cache.cpp
 		machine/cpu/jit/sljit/slot_recovery.cpp
+		machine/cpu/jit/sljit/snapshot.cpp
 		machine/cpu/jit/sljit/recovery.cpp
 		machine/memory/mapped_page.cpp)
 	target_include_directories(bmsx_native_register_cache_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

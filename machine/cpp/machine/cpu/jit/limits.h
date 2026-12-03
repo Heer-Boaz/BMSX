@@ -23,10 +23,8 @@ inline constexpr u8 NATIVE_LOCAL_VALUE_HOMES = 4;
 inline constexpr u8 NATIVE_REGION_FIELD_HOMES = 4;
 inline constexpr u8 NATIVE_FORWARDED_VALUE_HOMES = NATIVE_LOCAL_VALUE_HOMES + NATIVE_REGION_FIELD_HOMES;
 inline constexpr u8 NATIVE_OWN_FIELD_TEMPORARIES = 2u;
-// Limit code duplication per callsite and per request, independently of
-// the number of functions in the image. No recursive clone of a prototype.
-inline constexpr u16 NATIVE_INLINE_FUNCTION_WORDS = 2 * NATIVE_BLOCK_MAX_INSTRUCTIONS;
-inline constexpr u16 NATIVE_INLINE_REGION_WORDS = 2 * NATIVE_INLINE_FUNCTION_WORDS;
+// Charge inlined instruction heads actually issued, not prototype lengths.
+inline constexpr u16 NATIVE_INLINE_REGION_WORDS = 4 * NATIVE_BLOCK_MAX_INSTRUCTIONS;
 inline constexpr u16 NATIVE_INLINE_DEPTH = 4;
 inline constexpr u32 NATIVE_IMAGE_WARMUP_MAX_PAGES = 32u;
 inline constexpr u32 NATIVE_VERSION_REGION_MAX_PAGES = 4u;

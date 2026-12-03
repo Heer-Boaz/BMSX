@@ -1,5 +1,6 @@
 #include "machine/cpu/jit/sljit/register_cache.h"
 #include "machine/common/numeric.h"
+#include "machine/cpu/jit/sljit/snapshot.h"
 
 #include <algorithm>
 #include <bit>
@@ -13,6 +14,16 @@ NativeRegisterCache::LaneOperand NativeRegisterCache::recoveryOperand(const Stat
 	if (src.kind == Source::Frame) return {SLJIT_MEM1(SLJIT_SP), static_cast<sljit_sw>(src.value)};
 	const auto bank = src.kind == Source::Retained ? Bank::Retained : Bank::Guest;
 	const int slot = static_cast<int>(src.value);
+	// A PHI can consume the resident bits directly, even when their
+	// cold recovery recipe names an import or a different guest slot.
+	if (useClean) {
+		const int reg = location(state, slot, tag, bank);
+		if (reg >= 0) return {host(reg).reg, 0, floating(reg), reg};
+		if (tag) {
+			const int word = location(state, slot, false, bank);
+			if (word >= 0 && state.registers[word].tag) return {SLJIT_IMM, u8(*state.registers[word].tag)};
+		}
+	}
 	if (bank == Bank::Guest) {
 		const auto canonical = m_recipes.get(state.recovery, NativeSlotRecovery::lane(slot, tag));
 		// An edge's type proof may specialize the canonical tag of a carried copy.
@@ -21,7 +32,7 @@ NativeRegisterCache::LaneOperand NativeRegisterCache::recoveryOperand(const Stat
 	for (int i = 0; i < static_cast<int>(m_integers.size() + m_floats.size()); ++i) {
 		const auto& b = state.registers[i];
 		if (b.bank != bank || b.slot != slot) continue;
-		if (b.tagLane == tag && (useClean || b.dirty)) return {host(i).reg, 0, floating(i), i};
+		if (b.tagLane == tag && b.dirty) return {host(i).reg, 0, floating(i), i};
 		if (tag && b.homeTagDirty) return {SLJIT_IMM, u8(*b.tag)};
 	}
 	const sljit_sw offset = tag ? slot : slot * sljit_sw(sizeof(u32));
@@ -46,13 +57,54 @@ void NativeRegisterCache::emitRecovery(const State& state, u32 lane, Source sour
 		tag ? guest : guest * sizeof(u32), from.kind, from.arg);
 }
 
+// Keep backing-to-backing copies before publishing their physical owners,
+// just as on a direct transfer. Clean lanes never enter the map.
+void NativeRegisterCache::appendSnapshot(const State& state, std::vector<u32>& words) const {
+	using Map = NativeSnapshotMap;
+	m_recipes.each(state.recovery, 0, NativeSlotRecovery::end, [&](u32 lane, Source source) {
+		const auto op = recoveryOperand(state, source, lane & 1);
+		if (op.physical >= 0) Map::append(words, lane, Map::FrameWord, op.physical * sizeof(u32));
+		else if (op.kind == SLJIT_IMM) Map::append(words, lane, Map::Immediate, static_cast<u32>(op.arg));
+		else if (op.kind == SLJIT_MEM1(SLJIT_SP)) Map::append(words, lane, lane & 1 ? Map::FrameByte : Map::FrameWord, op.arg);
+		else Map::append(words, lane, Map::Guest, lane & 1 ? op.arg : op.arg / sizeof(u32));
+	});
+	for (size_t i = 0; i < m_integers.size() + m_floats.size(); ++i) {
+		const auto& b = state.registers[i];
+		if (b.slot < 0 || b.bank != Bank::Guest) continue;
+		if (b.dirty) Map::append(words, NativeSlotRecovery::lane(b.slot, b.tagLane), Map::FrameWord, i * sizeof(u32));
+	}
+}
+
 void NativeRegisterCache::preserveBorrowers(int first, int end, bool overwriteRange) {
 	if (first < int(Source::retainedBase)) end = std::min(end, int(Source::retainedBase));
-	m_recipes.borrowers(m_state.recovery, first, end, [&](u32 lane) {
-		const int guest = lane >> 1;
-		if (overwriteRange && guest >= first && guest < end) return;
-		emitRecovery(m_state, lane, m_recipes.get(m_state.recovery, lane));
-		m_state.recovery = m_recipes.bind(m_state.recovery, lane, {});
+	m_recipes.forOwners(m_state.recovery, first, end, [&](u32 owner, NativeSlotRecovery::Root destinations) {
+		std::array<Source, 2> survivor{};
+		m_recipes.eachBorrower(destinations, [&](u32 lane) {
+			const int guest = lane >> 1;
+			const bool tag = lane & 1;
+			if (overwriteRange && guest >= first && guest < end) return;
+			// A killed SSA name is not a killed physical value. Rename its
+			// register to the first surviving name and rebase other copies;
+			// do not spill the loop accumulator merely to overwrite a temp.
+			if (survivor[tag].kind) {
+				m_state.recovery = m_recipes.bind(m_state.recovery, lane, survivor[tag]);
+				return;
+			}
+			const int old = overwriteRange ? find(owner, tag) : -1;
+			if (old >= 0) {
+				const int copy = find(guest, tag);
+				auto& b = m_state.registers[old];
+				// Sharing one lane does not prove that the *other* lane matches.
+				const auto type = m_recipes.get(m_state.recovery, lane | 1);
+				b.tag = type.kind == Source::Immediate ? std::optional(ValueTag(type.value))
+					: copy >= 0 ? m_state.registers[copy].tag : std::nullopt;
+				if (copy >= 0) m_state.registers[copy] = {};
+				b.slot = guest;
+				b.dirty = true;
+				survivor[tag] = {Source::Guest, u32(guest)};
+			} else emitRecovery(m_state, lane, m_recipes.get(m_state.recovery, lane));
+			m_state.recovery = m_recipes.bind(m_state.recovery, lane, {});
+		});
 	});
 }
 
@@ -87,7 +139,7 @@ void NativeRegisterCache::defineValue(int guest, Source word, Source tag) {
 	};
 	const bool keepWord = unchanged(word, false), keepTag = unchanged(tag, true);
 	if (keepWord && keepTag) return;
-	preserveBorrowers(guest, guest + 1);
+	preserveBorrowers(guest, guest + 1, !keepWord && !keepTag);
 	for (auto& b : m_state.registers) {
 		if (b.bank != Bank::Guest || b.slot != guest) continue;
 		if (b.tagLane ? !keepTag : !keepWord) b = {};

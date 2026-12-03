@@ -40,10 +40,8 @@ public:
 	template<class Visit> void forOwners(Map map, u32 first, u32 limit, const Visit& visit) const {
 		walk(map.borrowers, first, limit, [&](const Node& n) { visit(n.key, n.left); });
 	}
-	template<class Visit> void borrowers(Map map, int first, int limit, const Visit& visit) const {
-		forOwners(map, first, limit, [&](u32, Root destinations) {
-			walk(destinations, 0, end, [&](const Node& n) { visit(n.key); });
-		});
+	template<class Visit> void eachBorrower(Root destinations, const Visit& visit) const {
+		walk(destinations, 0, end, [&](const Node& n) { visit(n.key); });
 	}
 	void clear() { m_nodes.clear(); }
 

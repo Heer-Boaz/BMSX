@@ -8,6 +8,10 @@
 
 namespace bmsx {
 
+// Terminal link of an observed path. An explicitly prepared baseline has
+// no trace; a recorded returning function can be entered by the recorder.
+enum class NativeTraceLink : u8 { NotRecorded, Interpreter, Return, Loop };
+
 enum class NativeBlockExit : u8 {
 	Continue,
 	ScalarBoundary,

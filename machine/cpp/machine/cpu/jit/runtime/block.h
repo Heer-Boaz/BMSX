@@ -156,6 +156,8 @@ public:
 	NativeCodeRegion(const NativeCodeRegion&) = delete;
 	NativeCodeRegion& operator=(const NativeCodeRegion&) = delete;
 	size_t codeBytes = 0;
+	NativeTraceLink traceLink = NativeTraceLink::NotRecorded;
+	size_t snapshotBytes() const { return m_snapshotMaps.capacity() * sizeof(u32); }
 	u32 sourceInstructions = 0;
 	// The main RAM the generated code addresses through the pinned RAM base.
 	u8* ram = nullptr;
@@ -168,6 +170,7 @@ private:
 	void withdrawFromCache();
 	void* m_code = nullptr;
 	std::vector<NativeBlockExitSite> m_exitSites;
+	std::vector<u32> m_snapshotMaps;
 	std::vector<NativeTableConstructor> m_constructors;
 	std::vector<NativeInlineActivation> m_inlineFrames;
 	std::vector<std::unique_ptr<NativeBlock>> m_privateBlocks;

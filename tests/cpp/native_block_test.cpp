@@ -1,4 +1,5 @@
 #include "machine/cpu/jit/runtime/block.h"
+#include "machine/cpu/jit/runtime/code_cache.h"
 #include "support/native_region_fixture.h"
 #include "common/compiler.h"
 #include "machine/cpu/cpu.h"
@@ -527,6 +528,126 @@ void guardedEdgesKeepOnlyPostAdmissionOverwritesDead() {
 		require(slots.get(4) == (!prefixOnly && valid ? valueInteger(0xffa12345u) : valueInteger(91))
 			&& slots.get(6) == (prefixOnly || !valid ? (interior ? valueBool(true) : valueInteger(1)) : valueInteger(0)),
 			"a later overwrite beyond a possible fault is not dead on entry");
+	}
+}
+
+void wideSnapshotRestoresOnlyChangedLanes() {
+	constexpr u16 high = 12000;
+	std::array rows{
+		DecodedInstruction{.a = 2, .b = high, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 3, .op = u8(OpCode::KSMI)},
+		DecodedInstruction{.a = 4, .b = 5, .c = i16(ValueMoveKind::FloatBits), .op = u8(OpCode::MOV)},
+	};
+	rows[1].setSbx(-123456789);
+	constexpr u32 pc = 0x3000;
+	std::array<NativeBlockInstruction, rows.size()> instructions;
+	for (size_t i = 0; i < rows.size(); ++i) {
+		rows[i].width = rows[i].baseCycles = 1;
+		instructions[i] = {&rows[i], pc + u32(i) * INSTRUCTION_BYTES};
+	}
+	const auto block = test::compileNative(instructions, memory, cpu.stringPool());
+	const auto& region = block->region;
+	require(region->snapshotBytes() && region->snapshotBytes() < high,
+		"a snapshot of a few changed lanes does not allocate the guest window");
+	NativeCodeCache onlyCode(region->codeBytes);
+	require(!onlyCode.tryInstall(*region, {}, NativeCodeAdmission::Adaptive, nullptr),
+		"an executable that fits without its recovery maps cannot be published");
+	ValueSlots slots(high + 1);
+	for (auto input : {valueFromTag(ValueTag::False, 93), valueFloatBits(0xffa12345u)}) {
+		slots.set(high, input);
+		slots.set(high - 1, valueBool(true));
+		slots.set(4, valueFloatBits(0x80000000u));
+		slots.set(5, valueBool(false));
+		NativeBlockRunState state{.remainingCycles = 10};
+		const auto* exit = block->run(slots.view(), state);
+		require(exit->exit == NativeBlockExit::InvalidOperand && exit->currentPc == instructions.back().pc
+			&& slots.get(2) == input && slots.get(3) == valueInteger(-123456789)
+			&& slots.get(4) == valueFloatBits(0x80000000u) && slots.get(high - 1) == valueBool(true),
+			"a cold guard restores the wide source and literal, not the failed destination or untouched slots");
+	}
+}
+
+void recordedLoopSnapshotsUseTheEnteredIteration() {
+	constexpr u32 pc = 0x3000, outside = 0x4000;
+	std::array rows{
+		DecodedInstruction{.a = 0, .op = u8(OpCode::JMPIF)},
+		DecodedInstruction{.a = 2, .b = 1, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 8, .b = 6, .c = i16(ValueMoveKind::FloatBits), .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 3, .b = 2, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 1, .b = 5, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 6, .b = 7, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 0, .b = 4, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.op = u8(OpCode::JMP)},
+	};
+	rows.front().setBx(outside); rows.back().setBx(pc);
+	std::array<NativeBlockInstruction, rows.size()> instructions;
+	for (size_t i = 0; i < rows.size(); ++i) {
+		rows[i].width = rows[i].baseCycles = 1;
+		instructions[i] = {&rows[i], pc + u32(i) * INSTRUCTION_BYTES};
+	}
+	const std::span source(instructions);
+	const std::array groups{NativeBlockSource{.instructions = source.first(1)},
+		NativeBlockSource{.instructions = source.subspan(1)}};
+	const NativeCodeBindings bindings(memory, cpu.stringPool());
+	const auto cold = NativeCompiler{}.compile(groups, bindings);
+	std::array<NativeTracePoint, rows.size()> lap;
+	for (size_t i = 0; i < rows.size(); ++i) lap[i] = {instructions[i].pc, 0};
+	const auto blocks = NativeCompiler{}.compile(groups, bindings, {}, {.trace = lap, .link = NativeTraceLink::Loop});
+	const auto a = valueFromTag(ValueTag::False, 93), b = valueFloatBits(0xffa12345u);
+	for (const auto* code : {&cold, &blocks})
+	for (bool bodyEntry : {false, true}) for (bool exitLoop : {false, true})
+	for (auto carried : {a, valueFloatBits(0x80000000u)}) for (int grant : {1, 7, 8, 9, 15, 16, 17, 24}) {
+		std::array expected{bodyEntry ? valueBool(true) : a, a, valueInteger(52), valueFromTag(ValueTag::Nil, 23),
+			exitLoop ? valueBool(true) : a, b, b, carried, valueInteger(81), valueInteger(-7)};
+		auto regs = test::valueBank(expected);
+		int credit = grant, top = 1;
+		u32 next = bodyEntry ? pc + 4 : pc;
+		auto kind = NativeBlockExit::Continue;
+		// Independent oracle: each admitted condition costs one, each
+		// complete body seven. A failed bitcast pays just its two-row prefix.
+		while (credit > 0) {
+			if (next == pc) {
+				--credit;
+				if (isTruthy(expected[0])) { next = outside; break; }
+				next = pc + 4;
+			} else {
+				expected[2] = expected[1];
+				if (valueTag(expected[6]) != ValueTag::Float) {
+					credit -= 2; top = std::max(top, 3); next = pc + 12;
+					kind = NativeBlockExit::InvalidOperand; break;
+				}
+				expected[8] = valueInteger(valuePayload(expected[6]));
+				expected[3] = expected[2]; expected[1] = expected[5];
+				expected[6] = expected[7]; expected[0] = expected[4];
+				credit -= 7; top = 9; next = pc;
+			}
+		}
+		NativeBlockRunState state{.remainingCycles = grant, .registerTop = 1};
+		const auto* exit = (*code)[bodyEntry]->run(regs.view(), state);
+		require(exit->exit == kind && exit->nextPc == next && state.remainingCycles == credit
+			&& state.registerTop == top && test::matchesValues(regs.view(), expected),
+			"public input, paid loop edges and a later-iteration guard reconstruct their own raw definitions");
+	}
+
+	// Both the first and later iterations can take the patchable exit.
+	DecodedInstruction marker{.a = 3, .op = u8(OpCode::K1), .width = 1, .baseCycles = 1};
+	const std::array markerSource{NativeBlockInstruction{&marker, outside}};
+	const auto target = test::compileNative(markerSource, memory, cpu.stringPool());
+	require(!blocks.front()->sideExits.front().link.patchAddress,
+		"a recorded guard restores its own snapshot instead of chaining into an independent public entry");
+	auto& branch = cold.front()->sideExits.front();
+	target->linkFrom(branch);
+	for (bool linked : {true, false}) {
+		if (!linked) branch.link.disconnect();
+		for (bool first : {true, false}) {
+			auto regs = test::valueBank(std::array{valueBool(first), a, b, b, valueBool(true), b, b, a, a});
+			NativeBlockRunState state{.remainingCycles = 30};
+			const auto* exit = cold.front()->run(regs.view(), state);
+			require(exit == (linked ? &target->terminal : &branch)
+				&& regs.get(3) == (linked ? valueInteger(1) : first ? b : a)
+				&& state.remainingCycles == 30 - (first ? 1 : 9) - int(linked),
+				"link patching and unlinking apply to the first and later iterations");
+		}
 	}
 }
 
@@ -1763,6 +1884,8 @@ int main() {
 		independentMemoryEntriesReloadTheCurrentRegisterMap();
 		residentValuesCrossInternalComparisonBranches();
 		guardedEdgesKeepOnlyPostAdmissionOverwritesDead();
+		wideSnapshotRestoresOnlyChangedLanes();
+		recordedLoopSnapshotsUseTheEnteredIteration();
 		segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions();
 		admissionReplayPublishesOnlyThePaidPrefix();
 		sparseRegionSuccessorsPreserveExactPcIdentity();

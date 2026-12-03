@@ -95,6 +95,13 @@ void NativeLowering::emitPublishedLeave(NativeBlockExitSite& exit, Charge charge
 
 void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePosition position, sljit_label** sharedExternal, bool transferred) {
 	const auto& block = m_ir[m_current];
+	if (block.traceExit == edge) {
+		// The opposite arm resumes at its own PC with this exact slot
+		// and virtual-frame snapshot, not an ordinary compiled CFG join.
+		fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), exit, m_cache.state());
+		m_terminal = true;
+		return;
+	}
 	const auto target = block.successors[edge];
 	const bool completed = transferred || exit.exit == NativeBlockExit::CompletedCall;
 	if (target != m_blocks.size() && (completed || exit.exit == NativeBlockExit::Continue)) {

@@ -114,6 +114,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	// Generated code embeds exit addresses. Finalize the region's contiguous
 	// storage before binding any block view or passing addresses to SLJIT.
 	const auto sideExits = ir.sideExits(), replays = ir.admissionReplays();
+	region->traceLink = specializations.link;
 	auto& frames = region->m_inlineFrames;
 	frames.reserve(specializations.inlineFrames.size());
 	for (const auto& f : specializations.inlineFrames)
@@ -146,7 +147,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	}
 	lowering.prepare(entries);
 	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations.imageConstants);
-	region->m_code = compiler.generate(region->codeBytes);
+	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
 	const auto firstPrivate = std::ranges::find_if(plans, [](const auto& block) { return block.frame != 0; }) - plans.begin();
 	for (size_t i = firstPrivate; i < entries.size(); ++i) region->m_privateBlocks.push_back(std::move(entries[i]));
 	entries.resize(firstPrivate);

@@ -183,7 +183,7 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 		finalMap << std::hex << region.range.start << ' ' << region.range.bytes << ' ' << region.range.symbol << '\n';
 		if (index) manifest << ',';
 		manifest << "{\"symbol\":\"" << region.range.symbol << "\",\"start\":" << region.range.start
-			<< ",\"bytes\":" << region.range.bytes << ",\"sourceInstructions\":" << region.owner->sourceInstructions
+			<< ",\"bytes\":" << region.range.bytes << ",\"snapshotBytes\":" << region.owner->snapshotBytes() << ",\"sourceInstructions\":" << region.owner->sourceInstructions
 			<< ",\"file\":\"" << filename << "\",\"entries\":[";
 		for (size_t entry = 0; entry < region.entries.size(); ++entry) {
 			const auto& captured = region.entries[entry];

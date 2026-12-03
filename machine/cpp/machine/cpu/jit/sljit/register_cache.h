@@ -94,6 +94,7 @@ public:
 	}
 	void setState(const State& state);
 	void emitState(const State& state) const;
+	void appendSnapshot(const State& state, std::vector<u32>& words) const;
 	bool samePublication(const State& left, const State& right) const;
 	// The edge has already admitted the target's logical proofs. Transfer
 	// only reconciles locations and publishes lanes not retained by the edge.
@@ -103,6 +104,7 @@ private:
 	using Source = NativeRecoverySource;
 	struct LaneOperand { sljit_s32 kind; sljit_sw arg; bool fp = false; int physical = -1; };
 	LaneOperand recoveryOperand(const State& state, Source source, bool tag, bool useClean = false) const;
+	int location(const State& state, int index, bool tagLane, Bank bank) const;
 	void loadOperand(int destination, LaneOperand from, bool tag) const;
 	void emitRecovery(const State& state, u32 lane, Source source) const;
 	void defineTag(int guest, std::optional<ValueTag> tag);

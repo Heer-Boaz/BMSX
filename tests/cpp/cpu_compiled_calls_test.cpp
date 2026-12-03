@@ -689,12 +689,16 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 		restart(1);
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::CALL)]) == RunResult::Yielded,
 			"an exact CALL grant exposes the callee even on the first adaptive request");
+		requireParity(generated, scalar);
+		require(!page->nativeBlocks || !page->nativeBlocks->entry(word), "CALL alone has not recorded a callee instruction");
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "execute the actual callee path");
+		generated.cpu.clearHaltUntilIrq(); scalar.cpu.clearHaltUntilIrq();
+		test::runFixedOffer(generated.cpu, scalar.cpu, 0);
 		test::waitForNativeEntry(generated.cpu, *page, word);
 		const auto& enter = page->nativeBlocks->entry(word)->terminal;
 		require(enter.exit == NativeBlockExit::Continue && enter.activation && enter.activation->target.prototype == prototype,
 			"the adaptive caller enters a private version of the already resident callee");
 		requireParity(generated, scalar);
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "complete the first closure");
 		for (const int selected : {2, 1, 2, 3}) {
 			restart(selected);
 			require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
@@ -937,6 +941,9 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 		restart(DYNAMIC_RAM_BASE);
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::CALL)]) == RunResult::Yielded,
 			"request the outer adaptive region without executing a leaf instruction");
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted, "record the nested calls and their actual leaf");
+		generated.cpu.clearHaltUntilIrq(); scalar.cpu.clearHaltUntilIrq();
+		test::runFixedOffer(generated.cpu, scalar.cpu, 0);
 		test::waitForNativeEntry(generated.cpu, *outer.page, outer.word);
 		const auto& entry = outer.page->nativeBlocks->entry(outer.word)->terminal;
 		require(entry.exit == NativeBlockExit::Continue && entry.activation && entry.activation->target.prototype == outer.prototype,
@@ -948,7 +955,6 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 		while (use && use->region != region) use = use->next;
 		require(use && use->footprint.heads[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
 			"the caller owns the nested leaf even though its separate public entry remains installed");
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted, "finish priming the admitted frames");
 
 		restart();
 		const Value expected = valueInteger(asInteger(increments(generated)) + 1);
