@@ -5,6 +5,8 @@
 #include <vector>
 
 #include "machine/cpu/jit/ir/slot_timeline.h"
+#include "machine/cpu/jit/limits.h"
+#include <array>
 
 namespace bmsx {
 
@@ -35,9 +37,11 @@ public:
 	void beginBlock(std::span<const NativeInstruction> instructions);
 	int nextUse(size_t nextInstruction, int guest) const;
 	int nextRead(size_t nextInstruction, int guest) const;
+	int nextRetainedRead(size_t nextInstruction, u8 home) const;
 	NativeOperandDemand nextOperandDemand(size_t nextInstruction, int guest) const;
 
 private:
+	std::array<u64, NATIVE_FORWARDED_VALUE_HOMES> m_homeReads{}, m_homeDefs{};
 	std::vector<int> m_entryRegisters;
 	std::vector<u64> m_entryLive;
 	std::vector<u64> m_localLive;

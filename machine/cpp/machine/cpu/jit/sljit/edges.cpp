@@ -34,7 +34,7 @@ void NativeLowering::planLoopEntries() {
 			const auto earlier = [](const auto& left, const auto& right) {
 				if (left.nextUse != right.nextUse) return left.nextUse < right.nextUse;
 				if (left.tag.has_value() != right.tag.has_value()) return left.tag.has_value();
-				return left.guest < right.guest;
+				return left.slot < right.slot;
 			};
 			size_t at = 0;
 			while (at < count && !earlier(binding, bank[at])) ++at;
@@ -47,7 +47,7 @@ void NativeLowering::planLoopEntries() {
 			if (static_cast<u32>(guest) >= block.requiredSlots) return;
 			const auto found = std::ranges::lower_bound(block.entryTypes, guest, {}, &NativeSlotType::slot);
 			const auto tag = found != block.entryTypes.end() && found->slot == guest ? std::optional(found->tag) : std::nullopt;
-			NativeRegisterCache::Binding binding{.guest = guest, .tag = tag, .dirty = true,
+			NativeRegisterCache::Binding binding{.slot = guest, .tag = tag, .dirty = true,
 				.immediateTagDirty = tag.has_value(), .nextUse = m_uses.nextRead(0, guest)};
 			if (tag == ValueTag::Float) offer(floats, floatCount, NativeBlockAbi::floatCount, binding);
 			else offer(integers, integerCount, wordCount, binding);
@@ -193,15 +193,15 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 			// Only the entry contract establishes exact tags. Other live
 			// payloads retain their locations without constraining their tags.
 			for (auto& binding : entry.registers) {
-				if (binding.guest < 0) continue;
+				if (binding.slot < 0) continue;
 				// Liveness includes semantic exits and the pre-folded graph.
 				// Neither gives the public entry permission to load a slot.
-				if (static_cast<u32>(binding.guest) >= successor.requiredSlots || !m_uses.entryReads(target, binding.guest)) {
+				if (binding.bank == NativeRegisterCache::Bank::Retained || static_cast<u32>(binding.slot) >= successor.requiredSlots || !m_uses.entryReads(target, binding.slot)) {
 					binding = {};
 					continue;
 				}
-				const auto type = std::ranges::lower_bound(successor.entryTypes, binding.guest, {}, &NativeSlotType::slot);
-				binding.tag = type != successor.entryTypes.end() && type->slot == binding.guest
+				const auto type = std::ranges::lower_bound(successor.entryTypes, binding.slot, {}, &NativeSlotType::slot);
+				binding.tag = type != successor.entryTypes.end() && type->slot == binding.slot
 					? std::optional(type->tag) : std::nullopt;
 				binding.dirty = true; // Another edge can bring a dirty payload.
 				if (binding.tagLane) {

@@ -10,6 +10,7 @@ namespace bmsx {
 class NativeMemoryValues {
 public:
 	explicit NativeMemoryValues(std::span<const NativeImageConstant> constants) : m_constants(constants) {}
+	static void finish(NativeIrBlock& block);
 	// Public entries can be invoked with arbitrary incoming values.
 	void beginBlock() { m_count = 0; m_occupied.fill(0); }
 	void transfer(NativeIrBlock& block, u8 row, NativeRowValues& values);

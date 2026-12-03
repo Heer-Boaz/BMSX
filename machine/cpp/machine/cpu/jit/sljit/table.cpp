@@ -192,12 +192,14 @@ void NativeLowering::emitStringPayload() {
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), static_cast<u32>(HashNodeField::ValueWord));
 }
 
-void NativeLowering::retainFieldValue(u8 home, sljit_s32 word, sljit_s32 tag) {
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedWords + home * sizeof(u32), word, 0);
-	sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedTags + home, tag, 0);
+void NativeLowering::retainFieldValue(NativeRetainedValue value, sljit_s32 word, sljit_s32 tag) {
+	const auto to = m_cache.writeRaw(value.home, value.needsTag ? NativeOperandDemand::Value : NativeOperandDemand::Payload,
+		NativeRegisterCache::Bank::Retained, 1 + m_uses.nextRetainedRead(m_instruction, value.home));
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, to.word, to.wordOffset, word, 0);
+	if (value.needsTag) sljit_emit_op1(m_compiler, SLJIT_MOV_U8, to.tag, to.tagOffset, tag, 0);
 }
 
-void NativeLowering::emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite& exit, std::optional<ValueTag> resultTag, std::optional<u8> retainValue) {
+void NativeLowering::emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite& exit, std::optional<ValueTag> resultTag, std::optional<NativeRetainedValue> retainValue) {
 	auto* c = m_compiler;
 	const sljit_sw saved = NativeBlockAbi::fieldAddressOffset + temporary * NativeBlockAbi::fieldAddressBytes;
 	// Each callsite can change its own prediction independently. Check
@@ -218,7 +220,7 @@ void NativeLowering::emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBl
 
 void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& exit,
 	std::optional<u16> keyIndex, std::optional<ValueTag> resultTag, NativeStorePlan plan,
-	std::optional<u8> temporary, std::optional<u8> retainValue) {
+	std::optional<u8> temporary, std::optional<NativeRetainedValue> retainValue) {
 	auto* c = m_compiler;
 	const auto missState = m_cache.state();
 	if (!load && plan.nilValue == NativeNilValue::Nil) {
@@ -244,7 +246,7 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 	emitStringStore(value, plan, exit, retainValue);
 }
 
-void NativeLowering::emitStringStore(int value, NativeStorePlan plan, NativeBlockExitSite& exit, std::optional<u8> retainValue) {
+void NativeLowering::emitStringStore(int value, NativeStorePlan plan, NativeBlockExitSite& exit, std::optional<NativeRetainedValue> retainValue) {
 	auto* c = m_compiler;
 	const auto& missState = m_cache.state();
 	if (plan.nilValue == NativeNilValue::Dynamic) {

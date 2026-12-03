@@ -98,9 +98,14 @@ void NativeRegisterUses::beginBlock(std::span<const NativeInstruction> instructi
 	static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS <= std::numeric_limits<u64>::digits);
 	m_instructions = instructions;
 	m_nextUses.clear();
+	m_homeReads.fill(0); m_homeDefs.fill(0);
 	for (size_t i = 0; i < instructions.size(); ++i) {
 		const auto& access = instructions[i].slots;
 		const u64 position = u64{1} << i;
+		if (const auto* read = std::get_if<NativeForwardedLoad>(&instructions[i].operation))
+			m_homeReads[read->home] |= position;
+		else if (const auto* seed = std::get_if<NativeTableAccess>(&instructions[i].operation); seed && seed->retainValue)
+			m_homeDefs[seed->retainValue->home] |= position;
 		// Normalize this instruction's reads and writes to disjoint intervals
 		// before the sweep: an aliased input/output must not cancel its bit.
 		std::array<NativeSlotRange, 5> ranges;
@@ -141,6 +146,14 @@ int NativeRegisterUses::nextUse(size_t nextInstruction, int guest) const {
 		return std::numeric_limits<int>::max();
 	const u64 positions = NativeSlotBoundary::at(m_nextUses, guest) >> nextInstruction;
 	return positions != 0 ? std::countr_zero(positions) : std::numeric_limits<int>::max();
+}
+
+int NativeRegisterUses::nextRetainedRead(size_t nextInstruction, u8 home) const {
+	if (nextInstruction < m_instructions.size()) {
+		const int use = std::countr_zero(m_homeReads[home] >> nextInstruction);
+		if (use < std::countr_zero(m_homeDefs[home] >> nextInstruction)) return use;
+	}
+	return std::numeric_limits<int>::max();
 }
 
 int NativeRegisterUses::nextRead(size_t nextInstruction, int guest) const {

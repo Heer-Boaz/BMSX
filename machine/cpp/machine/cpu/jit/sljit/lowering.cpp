@@ -166,15 +166,17 @@ void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const St
 	m_workspace.coldExits.push_back({target, state});
 }
 void NativeLowering::lowerOperation(const NativeForwardedLoad& read, const NativeInstruction&) {
-	const sljit_sw word = NativeBlockAbi::forwardedWords + read.home * sizeof(u32);
+	if (read.lastUse && m_cache.takeRetained(read.home, read.result, read.tag)) return;
+	const auto bank = NativeRegisterCache::Bank::Retained;
 	if (read.tag) {
+		const auto source = m_cache.read(read.home, *read.tag, bank);
 		const auto target = m_cache.write(read.result, *read.tag);
-		if (*read.tag == ValueTag::Float)
-			sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM1(SLJIT_SP), word);
-		else sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_MEM1(SLJIT_SP), word);
+		if (source.reg == target.reg) return;
+		if (*read.tag == ValueTag::Float) sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, source.reg, 0);
+		else sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, source.reg, 0);
 	} else {
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), word);
-		sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedTags + read.home);
+		m_cache.emitWord(read.home, SLJIT_R0, bank);
+		m_cache.emitTag(read.home, SLJIT_R1, bank);
 		emitRawStore(read.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, read.result));
 	}
 }
@@ -253,7 +255,10 @@ void NativeLowering::lower(const NativeInstruction& source) {
 	++m_instruction;
 	if (m_terminal)
 		return;
-	m_cache.beginInstruction([&](int guest) { return m_uses.nextRead(m_instruction - 1, guest); });
+	m_cache.beginInstruction([&](const auto& binding) {
+		return binding.bank == NativeRegisterCache::Bank::Guest ? m_uses.nextRead(m_instruction - 1, binding.slot)
+			: m_uses.nextRetainedRead(m_instruction - 1, static_cast<u8>(binding.slot));
+	});
 
 	m_cache.applyConstraints(m_constraints[m_instruction - 1]);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)

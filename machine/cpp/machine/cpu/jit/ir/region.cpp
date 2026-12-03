@@ -1,5 +1,6 @@
 #include "machine/cpu/jit/ir/region.h"
 #include "machine/cpu/jit/ir/liveness.h"
+#include "machine/cpu/jit/ir/memory_values.h"
 #include "machine/cpu/jit/ir/type_propagation.h"
 #include "machine/cpu/jit/ir/value_flow.h"
 
@@ -189,6 +190,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			block.successors = {target, m_blocks.size()};
 			block.provesSuccessorTypes = {proven, false};
 		}
+		NativeMemoryValues::finish(block);
 		finalizeBlockExits(block);
 		planNativeHistoryWrites(block);
 		for (const auto& type : block.entryTypes)

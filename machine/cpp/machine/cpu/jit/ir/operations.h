@@ -132,10 +132,15 @@ struct NativeMove {
 };
 // Read the exact SSA value retained by an earlier field definition after
 // its last guest-slot name was overwritten. No heap operation or guard.
+struct NativeRetainedValue {
+	u8 home;
+	bool needsTag = false;
+};
 struct NativeForwardedLoad {
 	NativeSlot result;
 	u8 home;
 	std::optional<ValueTag> tag{};
+	bool lastUse = false;
 	constexpr NativeSlotAccess slots() const { return {.writes = {result, 1}}; }
 };
 
@@ -256,7 +261,8 @@ struct NativeTableAccess {
 	std::optional<u16> reusePeerWord{};
 	NativeTableIndexType indexType = NativeTableIndexType::Dynamic;
 	u8 extraHashSlots = 0;
-	std::optional<u8> retainValue{}, loopField{};
+	std::optional<NativeRetainedValue> retainValue{};
+	std::optional<u8> loopField{};
 
 	constexpr bool readsFixedField() const { return mode == NativeTableMode::Read && keyKind == NativeTableKey::Field; }
 

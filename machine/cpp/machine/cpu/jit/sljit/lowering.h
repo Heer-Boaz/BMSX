@@ -67,7 +67,7 @@ private:
 	void emitCaptureCell(u16 capture, sljit_s32 offset, sljit_s32 cell);
 	void emitLoopFieldImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitLoopField(const NativeTableAccess&, const NativeInstruction&);
-	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite&, std::optional<u8> retainValue);
+	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite&, std::optional<NativeRetainedValue> retainValue);
 	void emitLoopImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitTop(int extent);
 	void emitConstant(int guest, Value value);
@@ -108,11 +108,11 @@ private:
 		std::optional<StringId> fixedKey, std::optional<u8> temporary);
 	sljit_jump* emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag);
 	void emitStringPayload();
-	void retainFieldValue(u8 home, sljit_s32 word, sljit_s32 tag);
+	void retainFieldValue(NativeRetainedValue value, sljit_s32 word, sljit_s32 tag);
 	void emitStringSlot(bool load, int value, NativeBlockExitSite&, std::optional<u16> keyIndex,
 		std::optional<ValueTag> resultTag, NativeStorePlan store,
-		std::optional<u8> temporary = {}, std::optional<u8> retainValue = {});
-	void emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite&, std::optional<ValueTag> resultTag, std::optional<u8> retainValue);
+		std::optional<u8> temporary = {}, std::optional<NativeRetainedValue> retainValue = {});
+	void emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite&, std::optional<ValueTag> resultTag, std::optional<NativeRetainedValue> retainValue);
 	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3);
 	void admitTableValueWrite();
 	void emitTableValueWrite(int value);

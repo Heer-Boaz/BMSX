@@ -23,16 +23,47 @@ constexpr int savedFloats=0;
 struct Code {
 	sljit_compiler* compiler=sljit_create_compiler(nullptr);
 	void* executable=nullptr;
-	explicit Code(int savedWords = 4) {
+	explicit Code(int savedWords = 4, int localBytes = NativeRegisterCache::capacity * sizeof(u32)) {
 		if (!compiler) throw std::bad_alloc();
 		require(sljit_emit_enter(compiler,0,SLJIT_ARGS2(32,P,P),4 | SLJIT_ENTER_FLOAT(5),
-			savedWords | SLJIT_ENTER_FLOAT(savedFloats),NativeRegisterCache::capacity*sizeof(u32))==SLJIT_SUCCESS,"native cache test ABI");
+			savedWords | SLJIT_ENTER_FLOAT(savedFloats),localBytes)==SLJIT_SUCCESS,"native cache test ABI");
 	}
 	~Code() { if (executable) sljit_free_code(executable,nullptr); sljit_free_compiler(compiler); }
 	void result(u32 word) { sljit_emit_return(compiler,SLJIT_MOV32,SLJIT_IMM,word); }
 	void finish() { executable=sljit_generate_code(compiler,0,nullptr); require(executable!=nullptr,"generate actual native cache code"); }
 	u32 run(ValueSlots& slots) { return reinterpret_cast<u32 (*)(u32*,u8*)>(executable)(slots.words(),slots.tags()); }
 };
+void privateNamesAreNotSnapshotSlots() {
+	using Bank = NativeRegisterCache::Bank;
+	for (bool pressure : {false, true}) {
+		Code code(4, NativeBlockAbi::stackBytes);
+		NativeRegisterCache cache(code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+		if (pressure) for (int i = 0; i < 3; ++i) {
+			cache.beginInstruction();
+			cache.read(i, ValueTag::Integer);
+		}
+		const auto before = cache.state();
+		const auto to = cache.writeRaw(0, NativeOperandDemand::Value, Bank::Retained, 1);
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, to.word, to.wordOffset, SLJIT_IMM, 79);
+		sljit_emit_op1(code.compiler, SLJIT_MOV_U8, to.tag, to.tagOffset, SLJIT_IMM, u8(ValueTag::True));
+		require(cache.samePublication(before, cache.state()), "private SSA lanes do not enter a guard's VM snapshot");
+		cache.emitState(cache.state());
+		const bool coalesced = cache.takeRetained(0, 3, {});
+		require(coalesced == !pressure, "a last use takes free host lanes but does not displace live guest registers");
+		if (!coalesced) {
+			cache.emitWord(0, SLJIT_R0, Bank::Retained); cache.emitTag(0, SLJIT_R1, Bank::Retained);
+			sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 3 * sizeof(u32), SLJIT_R0, 0);
+			sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S1), 3, SLJIT_R1, 0);
+		}
+		cache.publish(); code.result(0); code.finish();
+		ValueSlots regs(4);
+		for (int i = 0; i < 4; ++i) regs.set(i, valueInteger(100 + i));
+		code.run(regs);
+		require(regs.get(0) == valueInteger(100) && regs.get(3) == valueFromTag(ValueTag::True, 79),
+			"register and private-stack allocations preserve both bits and unrelated VM slots");
+	}
+}
+
 void setFloatWord(sljit_compiler* compiler,sljit_s32 reg,u32 word) {
 	sljit_emit_op1(compiler,SLJIT_MOV32,SLJIT_R0,0,SLJIT_IMM,word);
 	sljit_emit_fcopy(compiler,SLJIT_COPY32_TO_F32,reg,SLJIT_R0);
@@ -94,7 +125,7 @@ void futureUseAndPublication() {
 		cache.beginInstruction();const auto input=cache.read(guest,ValueTag::Integer),output=cache.write(guest,ValueTag::Integer);
 		sljit_emit_op2(code.compiler,SLJIT_ADD32,output.reg,0,input.reg,0,SLJIT_IMM,10);
 	}
-	cache.beginInstruction([](int guest) { return guest == 0 ? 1 : 100; });
+	cache.beginInstruction([](const auto& binding) { return binding.slot == 0 ? 1 : 100; });
 	cache.read(2,ValueTag::Integer);
 	for(int guest=0;guest<2;++guest) {
 		sljit_emit_op1(code.compiler,SLJIT_MOV32,SLJIT_R0,0,SLJIT_MEM1(SLJIT_S0),guest*sizeof(u32));
@@ -150,7 +181,7 @@ void preciseGuardSnapshots() {
 	const auto snapshot=cache.state();
 	auto same=snapshot;
 	++same[0].lastUse;
-	same[1].guest=3;
+	same[1].slot=3;
 	same[1].tag=ValueTag::String;
 	require(cache.samePublication(snapshot,same),"clean bindings and allocation history do not affect the exit");
 	same[0].dirty=false;
@@ -230,7 +261,7 @@ void parallelTransfers() {
 		const auto source=cache.state();auto target=source;
 		for (int slot=0;slot<3;++slot)target[slot]=source[permutation[slot]];
 		if(flip)std::swap(target[3],target[4]);
-		if(missing)target[2].guest=5;
+		if(missing)target[2].slot=5;
 		auto* skipCold=sljit_emit_jump(code.compiler,SLJIT_JUMP);
 		auto* failure=sljit_emit_label(code.compiler);cache.emitState(source);code.result(1);
 		sljit_set_label(skipCold,sljit_emit_label(code.compiler));
@@ -390,9 +421,9 @@ void sharedWordsSurviveTemporaryUse() {
 		require(value.reg == bank[location].reg, "the shared register needed soonest is assigned last");
 		sljit_emit_op1(code.compiler, SLJIT_MOV32, value.reg, 0, SLJIT_IMM, 100 + i);
 	}
-	cache.beginInstruction([](int guest) { return guest == 3 ? 100 : guest == 7 ? 20 : 1; });
+	cache.beginInstruction([](const auto& binding) { return binding.slot == 3 ? 100 : binding.slot == 7 ? 20 : 1; });
 	cache.reserveScratch(1u << 2);
-	require(cache.state()[3].guest == 5 && !cache.binding(3),
+	require(cache.state()[3].slot == 5 && !cache.binding(3),
 		"a fixed conflict preserves the earlier read even with no empty GPR");
 	const auto temporary = cache.acquireScratch();
 	require(temporary == SLJIT_R0 && cache.binding(4) && cache.binding(6),
@@ -409,7 +440,7 @@ void sharedWordsSurviveTemporaryUse() {
 	cache.discardRange(1, 2); // S3 becomes available for the dirty R1 value.
 	cache.beginInstruction();
 	cache.reserveScratch(1u << 1);
-	require(cache.state()[1].guest == 4 && cache.state()[1].dirty,
+	require(cache.state()[1].slot == 4 && cache.state()[1].dirty,
 		"a fixed use renames the still-unpublished value into a free register");
 	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, 0xbeef);
 	cache.publish();
@@ -454,6 +485,7 @@ void loopEdges() {
 
 int main() {
 	try {
+		privateNamesAreNotSnapshotSlots();
 		wordsFloatsAndReferences();arithmeticAndBitMoves();futureUseAndPublication();
 		aliasEvictionAndRetagging();preciseGuardSnapshots();
 		selectiveCallSpills(NativeRegisterCache::FrameSlots::MayChange);

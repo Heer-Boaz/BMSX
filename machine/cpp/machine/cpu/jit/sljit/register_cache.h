@@ -16,17 +16,20 @@ namespace bmsx {
 struct NativeWordConstraints;
 
 // A host register holds a payload or a dynamic tag. A proved tag needs
-// no register; exits materialize each dirty plane at its guest address.
+// no register. Only the Guest bank belongs in exit snapshots. Retained
+// values share the allocator but spill to private frame homes instead.
 class NativeRegisterCache {
 public:
 	static constexpr int capacity = NativeBlockAbi::registerCacheCapacity;
+	enum class Bank : u8 { Guest, Retained };
 	struct Binding {
-		int guest = -1;
+		int slot = -1;
 		std::optional<ValueTag> tag;
 		bool dirty = false, immediateTagDirty = false;
 		bool tagLane = false;
 		u32 lastUse = 0;
 		int nextUse = std::numeric_limits<int>::max();
+		Bank bank = Bank::Guest;
 	};
 	using State = std::array<Binding, capacity>;
 	struct Operand {
@@ -48,19 +51,22 @@ public:
 	// guard emits only the missing proof, not a repeated check of a known tag.
 	sljit_jump* guard(int guest, ValueTag tag, sljit_s32 scratch) const;
 	struct RawResult { sljit_s32 word, tag; sljit_sw wordOffset, tagOffset; };
-	RawResult writeRaw(int guest, NativeOperandDemand demand);
-	std::pair<sljit_s32, sljit_sw> wordOperand(int guest, sljit_s32 floatBitsScratch) const;
-	void emitWord(int guest, sljit_s32 destination) const;
-	void emitTag(int guest, sljit_s32 destination) const;
-	Operand read(int guest, ValueTag tag);
+	RawResult writeRaw(int index, NativeOperandDemand demand, Bank bank = Bank::Guest, int optionalUntil = -1);
+	bool takeRetained(u8 home, int guest, std::optional<ValueTag> tag);
+	std::pair<sljit_s32, sljit_sw> wordOperand(int index, sljit_s32 floatBitsScratch, Bank bank = Bank::Guest) const;
+	void emitWord(int index, sljit_s32 destination, Bank bank = Bank::Guest) const;
+	void emitTag(int index, sljit_s32 destination, Bank bank = Bank::Guest) const;
+	Operand read(int index, ValueTag tag, Bank bank = Bank::Guest);
 	// Acquire after all inputs: with a full bank the destination may reuse an
 	// input register. The old guest value is published before that overwrite.
 	Operand write(int guest, ValueTag tag);
 	template<class NextUse> void beginInstruction(NextUse nextUse) {
 		beginInstruction();
-		const size_t count = m_integers.size() + m_floats.size();
-		for (size_t slot = 0; slot < count; ++slot)
-			if (m_state[slot].guest >= 0) m_state[slot].nextUse = nextUse(m_state[slot].guest);
+		for (auto& binding : m_state) {
+			if (binding.slot < 0) continue;
+			binding.nextUse = nextUse(binding);
+			if (binding.bank == Bank::Retained && binding.nextUse == std::numeric_limits<int>::max()) binding = {};
+		}
 	}
 	void discardRange(int first, int end);
 	void publishRange(int first, int end);
@@ -81,12 +87,12 @@ public:
 	void transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch);
 
 private:
-	int find(int guest, bool tagLane = false) const;
-	int allocate(int guest, std::optional<ValueTag> tag, bool destination);
+	int find(int index, bool tagLane = false, Bank bank = Bank::Guest) const;
+	int allocate(int index, std::optional<ValueTag> tag, bool destination, Bank bank = Bank::Guest, int optionalUntil = -1);
 	Operand operand(int slot);
 	bool floating(int slot) const { return slot >= static_cast<int>(m_integers.size()); }
 	const NativeRegisterHost& host(int slot) const;
-	void load(int slot, int guest) const;
+	void load(int slot, int index, Bank bank = Bank::Guest) const;
 	void store(int slot, const Binding& binding, bool dirty, bool immediateTag) const;
 	void movePayload(int destination, sljit_s32 source, bool sourceFloat) const;
 

@@ -152,7 +152,7 @@ struct OperationPlan {
 		if (op.keyKind == NativeTableKey::Integer) out << " key=" << op.key;
 		if (op.loopField) out << " loop-field=" << unsigned(*op.loopField);
 		else out << " receiver=" << tagChecks[unsigned(op.receiverCheck)];
-		if (op.retainValue) out << " retain=" << unsigned(*op.retainValue);
+		if (op.retainValue) out << " retain=" << unsigned(op.retainValue->home);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
 		if (op.keyKind == NativeTableKey::Value) {
 			constexpr std::array indexTypes{"dynamic", "integer", "string", "table"};
