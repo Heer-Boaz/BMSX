@@ -107,7 +107,7 @@ const char* exitName(NativeBlockExit exit) {
 void writeExit(std::ostream& out, const NativeBlockExitSite& site) {
 	out << "{\"kind\":\"" << exitName(site.exit) << "\",\"currentPc\":" << site.currentPc
 		<< ",\"lastPc\":" << site.lastPc << ",\"nextPc\":" << site.nextPc
-		<< ",\"cycles\":" << site.cycles << ",\"registerTop\":" << site.registerTop << '}';
+		<< ",\"cycles\":" << site.cycles << ",\"registerTop\":" << site.top.extent() << ",\"exactTop\":" << (site.top.exact() ? "true" : "false") << '}';
 }
 
 void writeBinary(const fs::path& path, const PerfRange& range) {
@@ -178,9 +178,11 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 	std::ofstream finalMap(directory / "native-final.map");
 	manifest << "{\"architecture\":\"" << architecture() << "\",\"executionDomain\":" << image.executionDomainId
 		<< ",\"perfMapPublished\":" << (perfMapPublished ? "true" : "false")
+		<< ",\"creditRegister\":" << sljit_get_register_index(SLJIT_GP_REGISTER, NativeBlockAbi::credit)
 		<< ",\"frameOffsets\":{\"coldExit\":" << NativeBlockAbi::coldExitOffset
-		<< ",\"state\":" << NativeBlockAbi::stateOffset << ",\"budget\":" << NativeBlockAbi::budgetOffset
-		<< ",\"top\":" << NativeBlockAbi::topOffset << ",\"floatControl\":" << NativeBlockAbi::floatControlOffset << "}"
+		<< ",\"state\":" << NativeBlockAbi::stateOffset
+		<< ",\"top\":" << NativeBlockAbi::topOffset << ",\"closures\":" << NativeBlockAbi::closureOffset
+		<< ",\"floatControl\":" << NativeBlockAbi::floatControlOffset << "}"
 		<< ",\"mapping\":\"Entry PCs and sourceWords come from live NativeBlock descriptors; bytecode.json maps guest PCs to exact source ranges.\",\"regions\":[";
 	for (size_t index = 0; index < regions.size(); ++index) {
 		const auto& region = regions[index];

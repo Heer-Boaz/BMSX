@@ -105,16 +105,16 @@ struct NativeFixedCallBinding {
 };
 
 // The code region owns the lexical exit map; the shared native frame owns
-// just the two live words of each currently active virtual call.
+// only dynamic operands which cannot be reconstructed from a snapshot.
 struct NativeInlineActivation {
 	const NativeInlineActivation* parent;
 	const NativeBlockExitSite* call;
 	NativeFixedCallPlan target;
 	u16 depth, base;
 };
-struct NativeInlineLiveFrame {
-	int callerTop;
-	u32 closure;
+struct NativeFrameHomes {
+	std::array<int, NATIVE_INLINE_DEPTH + 1> tops;
+	std::array<u32, NATIVE_INLINE_DEPTH> closures;
 };
 
 struct NativeBlockExitSite {
@@ -123,7 +123,7 @@ struct NativeBlockExitSite {
 	mutable NativeCallStrategy callStrategy = NativeCallStrategy::Generic;
 	NativeExitOperands operands{};
 	int cycles = 0;
-	int registerTop = 0;
+	NativeFrameTop top{};
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;
@@ -149,11 +149,8 @@ struct NativeBlockExitSite {
 struct NativeTraceExit {
 	NativeCodeRegion* parent;
 	NativeBlockExitSite* site;
-	u32 currentPc, lastPc, slots;
-	u16 captures;
+	NativeTraceSnapshot snapshot;
 	u8 visits = 0;
-	const u32* map = nullptr;
-	const u32* registerHints = nullptr;
 };
 
 struct NativeSideOrigin {

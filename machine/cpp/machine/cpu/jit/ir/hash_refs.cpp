@@ -11,8 +11,6 @@ bool NativeRecordedHashes::plan(std::span<NativeIrBlock> irBlocks, std::span<con
 	m_sites.clear();
 	m_sites.reserve(observedFields);
 	m_imports.clear();
-	for (const auto& ir : irBlocks) for (auto dest : ir.successors)
-		if (dest < m_blocks.size()) ++m_blocks[dest].incoming;
 
 	// lj_record_call changes the base, not the argument TRefs. Substitute
 	// private block parameters in *both* operands of CSE. Two sibling
@@ -35,7 +33,7 @@ bool NativeRecordedHashes::plan(std::span<NativeIrBlock> irBlocks, std::span<con
 	for (const u16 b : path) {
 		auto& ir = irBlocks[b];
 		auto& block = m_blocks[b];
-		if (previous != none && block.incoming == 1 && ir.entry != NativeIrBlock::ParentSnapshot
+		if (previous != none && ir.incoming == 1 && ir.entry != NativeIrBlock::ParentSnapshot
 			&& std::ranges::find(irBlocks[previous].successors, b) != irBlocks[previous].successors.end())
 			block.pred = previous;
 		previous = b;

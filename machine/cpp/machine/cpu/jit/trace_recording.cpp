@@ -20,7 +20,7 @@ void CPU::startNativeRecording(CallFrame& frame, DecodedInstructionPage& page, u
 		const auto& call = *f->call;
 		const auto parent = static_cast<u16>(f->depth - 1);
 		trace.frames[parent] = {{f->target, call.currentPc, call.nextPc, parent, f->base, f->depth,
-			static_cast<u16>(call.operands.call.requested)}, UINT16_MAX, UINT16_MAX};
+			static_cast<u16>(call.operands.call.requested), call.top}, UINT16_MAX, UINT16_MAX};
 		root = root->previous;
 	}
 	trace.image = frame.executionImage; trace.rootPage = &page; trace.rootPc = pc;

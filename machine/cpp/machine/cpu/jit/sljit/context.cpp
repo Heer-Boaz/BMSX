@@ -89,7 +89,7 @@ void NativeLowering::emitCaptureCell(const NativeInlineActivation* frame, u16 ca
 	auto* c = m_compiler;
 	if (frame) {
 		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(SLJIT_SP),
-			NativeBlockAbi::inlineHomesOffset + (frame->depth - 1u) * sizeof(NativeInlineLiveFrame) + offsetof(NativeInlineLiveFrame, closure));
+			NativeBlockAbi::closureOffset + (frame->depth - 1u) * sizeof(u32));
 	} else {
 		NativeBlockAbi::loadState(c, cell);
 		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(cell), offsetof(NativeBlockRunState, closure));
@@ -220,7 +220,7 @@ void NativeLowering::lowerOperation(const NativeVararg& placement, const NativeI
 		NativeBlockAbi::loadState(m_compiler, SLJIT_R1);
 		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset,
 			SLJIT_MEM1(SLJIT_R1), offsetof(NativeBlockRunState, registerTop));
-		sljit_emit_op2(m_compiler, SLJIT_SUB32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_R0, 0);
+		sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::credit, 0, NativeBlockAbi::credit, 0, SLJIT_R0, 0);
 	}
 }
 

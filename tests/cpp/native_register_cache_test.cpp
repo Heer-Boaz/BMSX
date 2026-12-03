@@ -161,7 +161,7 @@ void sideReplaySharesOnlyCompleteValues() {
 	map[0] = static_cast<u32>(map.size() - 1); hints[0] = static_cast<u32>(hints.size() - 1);
 	NativeSlotRecovery recipes;
 	NativeParentSnapshot replay;
-	replay.replay({.parent=nullptr, .site=nullptr, .currentPc=0, .lastPc=0, .slots=6, .captures=0,
+	replay.replay({.currentPc=0, .lastPc=0, .slots=6, .top={}, .captures=0,
 		.map=map.data(), .registerHints=hints.data()}, recipes);
 	const auto& values = replay.values;
 	const auto value = [&](NativeSlot slot) -> const NativeInheritedValue& {

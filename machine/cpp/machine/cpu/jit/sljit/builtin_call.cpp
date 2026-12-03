@@ -80,8 +80,8 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset,
 			SLJIT_IMM, base + receiving);
 		constexpr int primitiveCycles = BUILTIN_FUNCTION_COSTS[static_cast<size_t>(BuiltinFunctionId::StringByte)].base;
-		sljit_emit_op2(c, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
-			SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, call.cycles + primitiveCycles + receiving);
+		sljit_emit_op2(c, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, NativeBlockAbi::credit, 0,
+			NativeBlockAbi::credit, 0, SLJIT_IMM, call.cycles + primitiveCycles + receiving);
 		fault(sljit_emit_jump(c, SLJIT_SIG_LESS_EQUAL), completed, m_cache.state(), Charge::Paid);
 		joined = sljit_emit_jump(c, SLJIT_JUMP);
 
@@ -97,7 +97,7 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R1), offsetof(NativeBlockRunState, registerTop),
 		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset);
 	sljit_emit_op2(m_compiler, SLJIT_SUB32, SLJIT_MEM1(SLJIT_R1), offsetof(NativeBlockRunState, remainingCycles),
-		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, call.cycles);
+		NativeBlockAbi::credit, 0, SLJIT_IMM, call.cycles);
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(m_bindings.cpu));
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&call));
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R3, 0, id.reg, 0);
@@ -110,7 +110,7 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 	NativeBlockAbi::loadState(m_compiler, SLJIT_R1);
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_MEM1(SLJIT_R1),
 		offsetof(NativeBlockRunState, registerTop));
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_MEM1(SLJIT_R1),
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, NativeBlockAbi::credit, 0, SLJIT_MEM1(SLJIT_R1),
 		offsetof(NativeBlockRunState, remainingCycles));
 	fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM,
 		static_cast<u32>(NativeBuiltinCallOutcome::CompletedStop)), completed, m_cache.state(), Charge::Paid);

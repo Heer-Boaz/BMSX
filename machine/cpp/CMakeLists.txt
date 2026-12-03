@@ -409,6 +409,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 
 		machine/cpu/jit/ir/dump.cpp
 		machine/cpu/jit/ir/exit_planning.cpp
+		machine/cpu/jit/ir/trace_progress.cpp
 		machine/cpu/jit/ir/field_addresses.cpp
 		machine/cpu/jit/ir/hash_refs.cpp
 		machine/cpu/jit/ir/region_fields.cpp

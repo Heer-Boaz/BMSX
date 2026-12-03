@@ -213,7 +213,7 @@ struct OperationPlan {
 
 void writeExit(std::ostream& out, const NativeIrExit& exit) {
 	out << " kind=" << unsigned(exit.exit) << " pc=" << exit.currentPc
-		<< " last-word=" << exit.lastPc << " next=" << exit.nextPc << " charge=" << exit.cycles << " top=" << exit.registerTop;
+		<< " last-word=" << exit.lastPc << " next=" << exit.nextPc << " charge=" << exit.cycles << " top=" << (exit.top.exact() ? "exact:" : "") << exit.top.extent();
 	if (exit.exit == NativeBlockExit::ScalarBoundary && exit.operands.replay.arithmetic) {
 		const auto [left, right] = *exit.operands.replay.arithmetic;
 		out << " assumed=" << unsigned(left) << ',' << unsigned(right);
@@ -231,6 +231,12 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 		if (block.frame) out << " inline-frame=" << block.frame;
 		else out << " guarded-entry replay=r" << block.entryReplay;
 		out << " required-slots=" << block.requiredSlots << '\n';
+		if (block.progress.cycles || block.progress.top.operand || block.groupEdge) {
+			out << "  grant-prefix=" << block.progress.cycles << " top=" << (block.progress.top.exact() ? "exact:" : "floor:")
+				<< block.progress.top.extent();
+			if (block.groupEdge) out << " carry=b" << block.successors[*block.groupEdge];
+			out << '\n';
+		}
 		for (size_t home = 0; home < block.loop.captures.size(); ++home)
 			out << "  loop=" << block.loop.id << " capture " << home << " = closed U" << block.loop.captures[home] << '\n';
 		for (size_t home = 0; home < block.loop.fields.size(); ++home) {

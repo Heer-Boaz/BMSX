@@ -31,8 +31,9 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 
 } // namespace
 
-void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeInlineActivation* leaf,
-	const NativeInlineLiveFrame* homes) noexcept {
+void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBlockExitSite* exit,
+	const NativeFrameHomes* homes) noexcept {
+	const auto* leaf = exit->activation;
 	std::array<const NativeInlineActivation*, NATIVE_INLINE_DEPTH> chain;
 	for (auto* f = leaf; f; f = f->parent) chain[f->depth - 1u] = f;
 	auto& state = run->state;
@@ -41,11 +42,12 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeIn
 		const auto& layout = frame.target;
 		const int base = state.stackBase + frame.call->operands.call.callee + 1;
 		const int formals = layout.copied + layout.padded;
-		state.registerTop = homes[i].callerTop;
-		enterNativeActivation(*run, *frame.call, *state.frame->next, homes[i].closure, base, base + formals,
+		state.registerTop = frame.call->top.resolve(homes->tops[i]);
+		enterNativeActivation(*run, *frame.call, *state.frame->next, homes->closures[i], base, base + formals,
 			layout.capacity, formals, 0);
 	}
 	state.registerCapacity = leaf->target.capacity;
+	state.registerTop = exit->top.resolve(homes->tops[leaf->depth]);
 }
 
 void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, i32 top) const noexcept {

@@ -5,7 +5,7 @@
 
 namespace bmsx {
 
-void NativeParentSnapshot::replay(const NativeTraceExit& parent, NativeSlotRecovery& recipes) {
+void NativeParentSnapshot::replay(const NativeTraceSnapshot& parent, NativeSlotRecovery& recipes) {
 	using Source = NativeRecoverySource;
 	state = {};
 	values.clear();

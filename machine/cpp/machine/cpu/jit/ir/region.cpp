@@ -165,7 +165,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		return entry != directory.end() && key(*entry) == at ? *entry : m_blocks.size();
 	};
 	for (auto& block : m_blocks) {
-		block.entry = specializations.parentExit ? (&block == m_blocks.data() ? NativeIrBlock::ParentSnapshot : NativeIrBlock::Local)
+		block.entry = specializations.parentSnapshot ? (&block == m_blocks.data() ? NativeIrBlock::ParentSnapshot : NativeIrBlock::Local)
 			: block.frame ? NativeIrBlock::Local : NativeIrBlock::Public;
 		auto& final = block.instructions.back();
 		if (auto* entry = std::get_if<NativeInlineEnter>(&final.operation)) {
@@ -203,7 +203,6 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		const size_t index = entryFor(at.frame, at.pc);
 		if (index == m_blocks.size()) { ++cursor; continue; }
 		auto& block = m_blocks[index];
-		if (!specializations.hashSlots.empty()) m_recordedBlocks.push_back(static_cast<u16>(index));
 		size_t count = 0;
 		while (count < block.instructions.size() && cursor < trace.size()
 			&& trace[cursor].frame == at.frame && trace[cursor].pc == block.instructions[count].pc) {
@@ -216,6 +215,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			}
 			++count; ++cursor;
 		}
+		block.recordedRows = static_cast<u8>(count);
+		m_recordedBlocks.push_back(static_cast<u16>(index));
 		if (count != block.instructions.size()) continue;
 		const auto& last = block.instructions.back();
 		const u32 followingPc = last.pc + u32{last.width} * INSTRUCTION_BYTES;
@@ -238,7 +239,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			}
 		}
 	}
-	if (specializations.parentExit) {
+	if (specializations.parentSnapshot) {
 		// A repeated head ends this recording. It is not a new loop root
 		// with a public/register-independent PHI entry.
 		for (size_t i = 0; i < m_blocks.size(); ++i)
@@ -268,11 +269,16 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			block.provesSuccessorTypes = {proven, false};
 			block.fieldParams.edgeTagGuards = {block.fieldParams.edgeTagGuards[taken], 0};
 		}
-		finalizeBlockExits(block);
-		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation))
+		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0);
+		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {
 			block.terminal.frame = enter->child;
-		else if (std::holds_alternative<NativeInlineReturn>(block.instructions.back().operation))
+			block.terminal.top = NativeFrameTop::placed(enter->copied);
+		} else if (const auto* ret = std::get_if<NativeInlineReturn>(&block.instructions.back().operation)) {
 			block.terminal.frame = specializations.inlineFrames[block.frame - 1].parent;
+			const int callerBase = block.terminal.frame ? specializations.inlineFrames[block.terminal.frame - 1].base : 0;
+			block.terminal.top = NativeFrameTop::placed(ret->result - callerBase + ret->requested);
+			block.terminal.cycles += ret->requested;
+		}
 		planNativeHistoryWrites(block);
 		// An independent entry reconstructs an incoming field from its table.
 		// Forwarding removed the original slot read, not this window requirement.
@@ -307,9 +313,11 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			next.entryAlignment = mask;
 	}
 	for (size_t i = 0; i < m_blocks.size(); ++i)
-		for (const auto target : m_blocks[i].successors)
-			if (target < m_blocks.size() && target != i + 1) m_blocks[target].entryAlignment = 0;
-	if (!m_recordedBlocks.empty() && !m_hashes.plan(m_blocks, m_recordedBlocks, instructionCount, specializations.hashSlots.size())) {
+		for (const auto target : m_blocks[i].successors) if (target < m_blocks.size()) {
+			++m_blocks[target].incoming;
+			if (target != i + 1) m_blocks[target].entryAlignment = 0;
+		}
+	if (!specializations.hashSlots.empty() && !m_hashes.plan(m_blocks, m_recordedBlocks, instructionCount, specializations.hashSlots.size())) {
 		m_blocks.clear(); // Decline this recording before lowering/publication.
 		return;
 	}
@@ -335,7 +343,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		}
 		return slots != block.requiredSlots || captures != block.requiredCaptures;
 	});
-	planAdmissionReplays();
+	if (!m_recordedBlocks.empty()) planTraceProgress(specializations);
+	planAdmissionReplays(specializations.parentSnapshot);
 	if (options.immutableSource) {
 		const auto end = std::ranges::partition_point(directory, [&](u16 i) { return !m_blocks[i].frame; });
 		planRecordConstructors(directory.first(end - directory.begin()), specializations.imageConstants);

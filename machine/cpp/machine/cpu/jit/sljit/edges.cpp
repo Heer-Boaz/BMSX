@@ -45,7 +45,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		emitClosureCaptureCount(c, SLJIT_R2, SLJIT_R0, SLJIT_R1);
 		fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, ir.requiredCaptures), replay, m_cache.state());
 	}
-	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM,
+	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM,
 		0);
 	fault(shortGrant, replay, m_cache.state());
 	emitEntryProofs(index);
@@ -70,13 +70,14 @@ void NativeLowering::emitEntryProofs(size_t index) {
 	}
 }
 
-void NativeLowering::emitTop(int extent) {
-	if (extent == 0)
-		return;
-	auto* retained = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
-		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_IMM, extent);
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_IMM, extent);
-	sljit_set_label(retained, sljit_emit_label(m_compiler));
+void NativeLowering::emitTop(NativeFrameTop top, const NativeInlineActivation* frame) {
+	if (!top.operand) return;
+	const auto home = NativeBlockAbi::topOffset + (frame ? frame->depth : 0) * sizeof(int);
+	sljit_jump* retained = nullptr;
+	if (!top.exact()) retained = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
+		SLJIT_MEM1(SLJIT_SP), home, SLJIT_IMM, top.extent());
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), home, SLJIT_IMM, top.extent());
+	if (retained) sljit_set_label(retained, sljit_emit_label(m_compiler));
 }
 void NativeLowering::emitLeave(NativeBlockExitSite& exit, Charge charge) {
 	m_cache.publish();
@@ -85,17 +86,7 @@ void NativeLowering::emitLeave(NativeBlockExitSite& exit, Charge charge) {
 
 void NativeLowering::emitPublishedLeave(NativeBlockExitSite& exit, Charge charge) {
 	ColdTransfer target = exit.activation ? LeaveInline : Leave;
-	if (charge == Charge::Pending) {
-		// Activation transfers can continue inside the grant. Encode their
-		// already known prefix rather than loading it in the shared gate.
-		if (!exit.activation && (exit.exit == NativeBlockExit::Call || exit.exit == NativeBlockExit::Return)) {
-			emitTop(exit.registerTop);
-			sljit_emit_op2(m_compiler, SLJIT_SUB32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
-				SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, exit.cycles);
-		} else if (exit.cycles != 0 || exit.registerTop != 0) {
-			target = exit.activation ? PublishInline : Publish;
-		}
-	}
+	if (charge == Charge::Pending && exit.cycles) target = exit.activation ? PublishInline : Publish;
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
 	m_workspace.coldTransfers[target].push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
 	m_terminal = true;
@@ -106,27 +97,31 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 	if (block.traceExit == edge) {
 		// The cold restore and the patched child see the same register file.
 		// Exhaustion is NOT a hot guard and must never jump to the child.
-		emitTop(exit.registerTop);
-		sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
-			SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, exit.cycles);
+		sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, NativeBlockAbi::credit, 0,
+			NativeBlockAbi::credit, 0, SLJIT_IMM, exit.cycles);
 		auto* link = sljit_emit_jump(m_compiler, SLJIT_SIG_GREATER | SLJIT_REWRITABLE_JUMP);
 		fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), exit, m_cache.state(), Charge::Paid);
 		auto& cold = m_workspace.coldExits[m_workspace.coldBranches.back().target];
 		cold.guard = link;
-		cold.snapshot = exit.link.guard;
 		m_terminal = true;
 		return;
 	}
 	const auto target = block.successors[edge];
+	const bool carried = block.groupEdge == edge;
+	if (transferred && !carried) {
+		// The call guards already established that the receiving group has credit.
+		emitTop(exit.top, exit.activation);
+		sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::credit, 0, NativeBlockAbi::credit, 0, SLJIT_IMM, exit.cycles);
+	}
 	const bool completed = transferred || exit.exit == NativeBlockExit::CompletedCall;
 	if (target != m_blocks.size() && (completed || exit.exit == NativeBlockExit::Continue)) {
 		const auto& source = m_cache.state();
 		const auto& successor = m_ir[target];
 		const auto replayId = block.edgeReplay[edge];
-		if (!completed) {
-			emitTop(exit.registerTop);
-			sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
-				SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, exit.cycles);
+		if (!completed && !carried) {
+			emitTop(exit.top, exit.activation);
+			sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, NativeBlockAbi::credit, 0,
+				NativeBlockAbi::credit, 0, SLJIT_IMM, exit.cycles);
 			fault(sljit_emit_jump(m_compiler, SLJIT_SIG_LESS_EQUAL), exit, source, Charge::Paid);
 		}
 		auto& entry = m_workspace.entries[target];
@@ -165,7 +160,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 			// payloads retain their locations without constraining their tags.
 			// A public admission loads clean lanes. With a single native
 			// predecessor no other path can turn a clean lane into an exit obligation.
-			const bool merge = entry.incoming > 1;
+			const bool merge = successor.incoming > 1;
 			// Only a single private predecessor supplies all slot definitions.
 			// A public dispatch (or a join) can assume only its admitted tags.
 			if ((successor.entry == NativeIrBlock::Public) || merge) {
@@ -236,9 +231,9 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		}
 		*sharedExternal = sljit_emit_label(m_compiler);
 	}
-	emitTop(exit.registerTop);
-	sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
-		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, exit.cycles);
+	emitTop(exit.top, exit.activation);
+	sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, NativeBlockAbi::credit, 0,
+		NativeBlockAbi::credit, 0, SLJIT_IMM, exit.cycles);
 	// Positive grants can take the patched edge without loading the exit
 	// descriptor. An expired grant or withdrawn target enters the same stub.
 	auto* jump = sljit_emit_jump(m_compiler, SLJIT_SIG_GREATER | SLJIT_REWRITABLE_JUMP);

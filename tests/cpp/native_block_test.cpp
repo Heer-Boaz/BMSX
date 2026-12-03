@@ -567,6 +567,69 @@ void wideSnapshotRestoresOnlyChangedLanes() {
 	}
 }
 
+void boundedRecordedSideGrants() {
+	constexpr u32 rootPc = 0x3000, sidePc = 0x4000;
+	const NativeCodeBindings bindings(memory, cpu.stringPool());
+	std::array parentRows{
+		DecodedInstruction{.op = u8(OpCode::JMPIF), .width = 1, .baseCycles = 1},
+		DecodedInstruction{.a = 1, .op = u8(OpCode::K1), .width = 1, .baseCycles = 1}};
+	parentRows[0].setBx(sidePc);
+	const std::array parentCode{NativeBlockInstruction{&parentRows[0], rootPc}, NativeBlockInstruction{&parentRows[1], rootPc + 4}};
+	const std::array parentSource{NativeBlockSource{std::span(parentCode).first(1)}, NativeBlockSource{std::span(parentCode).last(1)}};
+	const std::array parentTrace{NativeTracePoint{rootPc, 0}, NativeTracePoint{rootPc + 4, 0}};
+	const auto parent = NativeCompiler{}.compile(parentSource, bindings, {}, {.trace = parentTrace});
+	auto& guard = parent.front()->sideExits.front();
+
+	constexpr size_t bound = NATIVE_BLOCK_MAX_INSTRUCTIONS;
+	std::array<DecodedInstruction, bound + 1> rows;
+	std::array<NativeBlockInstruction, rows.size()> code;
+	std::array<NativeTracePoint, rows.size()> trace;
+	for (size_t i = 0; i < rows.size(); ++i) {
+		rows[i] = {.a = u16(i + 1), .op = u8(OpCode::K1), .width = 1, .baseCycles = 1};
+		code[i] = {&rows[i], sidePc + u32(i) * INSTRUCTION_BYTES};
+		trace[i] = {code[i].pc, 0};
+	}
+	const std::span body(code);
+	const std::array sources{NativeBlockSource{body.first(bound / 2)}, NativeBlockSource{body.subspan(bound / 2, bound - bound / 2)},
+		NativeBlockSource{body.last(1)}};
+	const auto side = NativeCompiler{}.compile(sources, bindings, {}, {.trace = trace, .parentSnapshot = &guard.link.guard->snapshot});
+	side.front()->linkFrom(guard);
+	for (int grant : {1, 2, int(bound + 1), std::numeric_limits<int>::max()}) {
+		ValueSlots regs(bound + 2);
+		regs.set(0, valueBool(true));
+		NativeBlockRunState state{.remainingCycles = grant, .registerTop = 1};
+		const auto* exit = parent.front()->run(regs.view(), state);
+		const int writes = grant == 1 ? 0 : grant <= int(bound + 1) ? bound : bound + 1;
+		require(state.remainingCycles == grant - 1 - writes && state.registerTop == 1 + writes
+			&& exit->nextPc == sidePc + writes * INSTRUCTION_BYTES, "only a funded group can begin, and it pays its whole recorded path");
+		for (int i = 1; i < int(bound + 2); ++i)
+			require(regs.get(i) == (i <= writes ? valueInteger(1) : valueNil()), "no writes from the following unfunded group");
+	}
+	// A first-row guard can fail immediately on entering the side or after
+	// a WIDE predecessor on the same already admitted path.
+	std::array sums{
+		DecodedInstruction{.a = 3, .b = 1, .c = 2, .op = u8(OpCode::ADD), .width = 2, .baseCycles = 3},
+		DecodedInstruction{.a = 6, .b = 4, .c = 5, .op = u8(OpCode::ADD), .width = 1, .baseCycles = 2}};
+	for (auto& sum : sums) for (unsigned i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
+		sum.observeNativeNumericTypes(valueInteger(1), valueInteger(2));
+	const std::array sumCode{NativeBlockInstruction{&sums[0], sidePc}, NativeBlockInstruction{&sums[1], sidePc + 8}};
+	const std::array sumRuns{NativeBlockSource{std::span(sumCode).first(1)}, NativeBlockSource{std::span(sumCode).last(1)}};
+	const std::array sumTrace{NativeTracePoint{sidePc, 0}, NativeTracePoint{sidePc + 8, 0}};
+	const auto guarded = NativeCompiler{}.compile(sumRuns, bindings, {}, {.trace = sumTrace, .parentSnapshot = &guard.link.guard->snapshot});
+	guarded.front()->linkFrom(guard);
+	for (bool firstMatches : {false, true}) {
+		auto regs = test::valueBank(std::array{valueBool(true), firstMatches ? valueInteger(1) : valueBool(false),
+			valueInteger(2), valueNil(), valueBool(false), valueInteger(2), valueNil()});
+		NativeBlockRunState state{.remainingCycles = 2, .registerTop = 3};
+		const auto* exit = parent.front()->run(regs.view(), state);
+		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->operands.replay.hasCompletedInstruction
+			&& exit->currentPc == (firstMatches ? sidePc : rootPc) && exit->lastPc == (firstMatches ? sidePc + 4 : rootPc)
+			&& exit->nextPc == (firstMatches ? sidePc + 8 : sidePc) && state.remainingCycles == (firstMatches ? -2 : 1)
+			&& state.registerTop == (firstMatches ? 4 : 3) && regs.get(3) == (firstMatches ? valueInteger(3) : valueNil())
+			&& regs.get(6) == valueNil(), "a private guard retries the first unissued sum after the exact completed instruction");
+	}
+}
+
 void recordedLoopSnapshotsUseTheEnteredIteration() {
 	constexpr u32 pc = 0x3000, outside = 0x4000;
 	std::array rows{
@@ -635,7 +698,7 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 	const auto target = test::compileNative(markerSource, memory, cpu.stringPool());
 	auto& guard = blocks.front()->sideExits.front();
 	const std::array sideGroups{NativeBlockSource{markerSource}};
-	const auto side = NativeCompiler{}.compile(sideGroups, bindings, {}, {.parentExit = guard.link.guard});
+	const auto side = NativeCompiler{}.compile(sideGroups, bindings, {}, {.parentSnapshot = &guard.link.guard->snapshot});
 	side.front()->linkFrom(guard);
 	for (bool first : {true, false}) for (int grant : {1, 9, 15, 30}) {
 		auto regs = test::valueBank(std::array{valueBool(first), a, b, b, valueBool(true), b, b, a, a});
@@ -1181,7 +1244,7 @@ void comparisonDatapathsRespectEveryValueKind() {
 			auto block = test::compileNative(source, memory, strings);
 			const auto* exit = block->run(registers.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles});
 			require((exit->exit == NativeBlockExit::SkipInstruction) == (predicate != expected)
-				&& test::matchesValues(registers.view(), pool) && exit->registerTop == 0 && exit->cycles == 1
+				&& test::matchesValues(registers.view(), pool) && exit->top.extent() == 0 && exit->cycles == 1
 				&& exit->nextPc == 0x1008 && exit->currentPc == 0x1000 && exit->lastPc == 0x1004,
 				"native EQ/LT/LE preserve kind rules, RK sources, NaNs, UTF-8 order and non-destination A flags");
 		}
@@ -1257,7 +1320,7 @@ void arithmeticAndWordDatapaths() {
 						&& test::matchesValues(registers.view(), std::array{left, right, valueNil(), valueNil()}),
 						"an invalid operand charges only the attempted operation and commits neither destination");
 				}
-				require(block->terminal.cycles == operation.baseCycles + 1 && block->terminal.registerTop == 4
+				require(block->terminal.cycles == operation.baseCycles + 1 && block->terminal.top.extent() == 4
 					&& block->terminal.currentPc == 0x1008u && block->terminal.lastPc == 0x1008u
 					&& block->terminal.nextPc == 0x100cu, "native block publishes its physical instruction extent");
 			}
@@ -1689,7 +1752,7 @@ void truthinessAndConditionalExits() {
 					"native conditional exits return raw branch or WIDE fallthrough PCs");
 			}
 		}
-		require(block->terminal.registerTop == (op == OpCode::NOT ? 1 : 0),
+		require(block->terminal.top.extent() == (op == OpCode::NOT ? 1 : 0),
 			"conditional branch register reads never extend the open-result top");
 	}
 	DecodedInstruction halt;
@@ -1700,7 +1763,7 @@ void truthinessAndConditionalExits() {
 	const std::array source{NativeBlockInstruction{&halt, 0xfffffff8u}};
 	auto block = test::compileNative(source, memory, cpu.stringPool());
 	require(block->run({}, nativeRunState = {.remainingCycles = block->terminal.cycles})->nextPc == 0u && block->terminal.exit == NativeBlockExit::Halt
-		&& block->terminal.registerTop == 0 && block->terminal.cycles == 1 && block->terminal.lastPc == 0xfffffffcu,
+		&& block->terminal.top.extent() == 0 && block->terminal.cycles == 1 && block->terminal.lastPc == 0xfffffffcu,
 		"a standalone native WIDE HALT has an exact wrapped continuation and explicit exit");
 }
 
@@ -1900,6 +1963,7 @@ int main() {
 		residentValuesCrossInternalComparisonBranches();
 		guardedEdgesKeepOnlyPostAdmissionOverwritesDead();
 		wideSnapshotRestoresOnlyChangedLanes();
+		boundedRecordedSideGrants();
 		recordedLoopSnapshotsUseTheEnteredIteration();
 		segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions();
 		admissionReplayPublishesOnlyThePaidPrefix();

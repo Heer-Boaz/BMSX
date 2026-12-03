@@ -269,7 +269,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 		specializations.hashSlots.swap(m_nativeTrace.hashSlots);
 		specializations.link = m_nativeTrace.link;
 		specializations.stopPc = m_nativeTrace.stopPc;
-		specializations.parentExit = m_nativeTrace.origin.exit;
+		if (side) specializations.parentSnapshot = &m_nativeTrace.origin.exit->snapshot;
 		specializations.inheritedFrames = m_nativeTrace.inheritedFrames;
 		captureNativeTraceRuns(image, workspace, codePages, codePageCount, first.busSignals);
 	}

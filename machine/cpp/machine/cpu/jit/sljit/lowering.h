@@ -22,7 +22,7 @@ public:
 	struct Workspace;
 	NativeLowering(Workspace&, std::span<const std::unique_ptr<NativeBlock>> blocks,
 		const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir, std::span<NativeBlockExitSite> replays,
-		NativeRegisterUses& uses, std::span<const NativeImageConstant> constants, const NativeTraceExit* parentExit, const NativeRegisterCache::State* parentState);
+		NativeRegisterUses& uses, std::span<const NativeImageConstant> constants, const NativeTraceSnapshot* parentSnapshot, const NativeRegisterCache::State* parentState);
 	~NativeLowering();
 	void* generate(size_t& codeBytes, std::vector<u32>& snapshotMaps);
 
@@ -79,7 +79,7 @@ private:
 	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite&, std::optional<NativeRetainedValue> retainValue,
 		NativeHashNode node = {});
 	void emitLoopImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
-	void emitTop(int extent);
+	void emitTop(NativeFrameTop, const NativeInlineActivation*);
 	void emitConstant(int guest, Value value);
 	void emitPoolWord(u32 index, sljit_s32 word);
 	void emitPoolTag(u32 index, sljit_s32 tag);
@@ -145,7 +145,7 @@ private:
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;
 	std::span<const NativeImageConstant> m_constants;
-	const NativeTraceExit* m_parentExit;
+	const NativeTraceSnapshot* m_parentSnapshot;
 	const NativeRegisterCache::State* m_parentState;
 	void planEntries();
 	struct Entry {
@@ -153,7 +153,7 @@ private:
 		sljit_label* guarded = nullptr;
 		sljit_label* proven = nullptr;
 		size_t firstOverwrite = 0, overwriteEnd = 0;
-		u16 rank = std::numeric_limits<u16>::max(), next = 0, incoming = 0;
+		u16 rank = std::numeric_limits<u16>::max(), next = 0;
 		bool planned = false, fallthrough = false;
 	};
 	struct Branch {
@@ -178,7 +178,6 @@ private:
 		sljit_label* label = nullptr;
 		std::optional<size_t> map{}, hints{};
 		sljit_jump* guard = nullptr;
-		NativeTraceExit* snapshot = nullptr;
 	};
 	struct LocalIoWrite {
 		sljit_jump* io;

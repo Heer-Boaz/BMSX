@@ -17,12 +17,12 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	const int base = enter.call.callee;
 	const auto& layout = child.target;
 	const auto& callee = m_ir[m_ir[m_current].successors[0]];
-	const auto home = NativeBlockAbi::inlineHomesOffset + (child.depth - 1u) * sizeof(NativeInlineLiveFrame);
+	const bool carries = m_ir[m_current].groupEdge == 0;
 	fault(guardTag(base, ValueTag::Closure, SLJIT_R0), changedCallee, prefix);
 	NativeBlockAbi::loadState(c, SLJIT_R3);
 	miss(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_MEM1(SLJIT_R3), offsetof(NativeBlockRunState, exitCode),
 		SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().dispatch)));
-	miss(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, slow.cycles));
+	if (!carries) miss(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM, slow.cycles));
 	emitPayload(base, SLJIT_R0);
 	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R1, SLJIT_R0);
@@ -51,31 +51,23 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	miss(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0));
 	miss(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, nativeControl), SLJIT_IMM, 0));
 
-	emitTop(slow.registerTop);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), home + offsetof(NativeInlineLiveFrame, callerTop),
-		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset);
-	sljit_emit_op2(c, SLJIT_OR32, SLJIT_MEM1(SLJIT_SP), home + offsetof(NativeInlineLiveFrame, closure), SLJIT_R0, 0, SLJIT_IMM, RAM_BASE);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_IMM, layout.copied);
-	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
-		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, slow.cycles);
+	// The guarded closure is dynamic; both frame extents are snapshot operands.
+	sljit_emit_op2(c, SLJIT_OR32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::closureOffset + (child.depth - 1u) * sizeof(u32),
+		SLJIT_R0, 0, SLJIT_IMM, RAM_BASE);
 	emitExit(block.terminal, 0, EdgePosition::Tail, nullptr, true);
 }
 
 void NativeLowering::lowerOperation(const NativeInlineReturn& ret, const NativeInstruction& row) {
 	auto* c = m_compiler;
 	auto& slow = *sideExit(row.slow);
-	const int debit = slow.cycles + ret.requested;
-	fault(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
+	const int debit = m_blocks[m_current]->terminal.cycles;
+	if (m_ir[m_current].groupEdge != 0) fault(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0,
 		SLJIT_IMM, debit), slow, m_cache.state());
 	if (ret.requested) {
 		if (ret.produced) {
 			m_cache.copyValue(ret.result, ret.first);
 		} else emitConstant(ret.result, valueNil());
 	}
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_IMM,
-		ret.result - (slow.activation->parent ? slow.activation->parent->base : 0) + ret.requested);
-	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
-		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, debit);
 	emitExit(m_blocks[m_current]->terminal, 0, EdgePosition::Tail, nullptr, true);
 }
 

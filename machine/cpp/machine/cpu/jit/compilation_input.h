@@ -12,7 +12,6 @@
 namespace bmsx {
 
 struct DecodedInstruction;
-struct NativeTraceExit;
 
 struct NativeBlockInstruction {
 	const DecodedInstruction* decoded;
@@ -41,6 +40,7 @@ struct NativeInlineFramePlan {
 	NativeFixedCallPlan target;
 	u32 callPc, nextPc;
 	u16 parent, base, depth, requested;
+	NativeFrameTop callerTop{}; // Inherited suspended frame on a side trace.
 };
 
 // rec_idx_key observes a concrete own hash node. No heap/host pointer or
@@ -70,7 +70,7 @@ struct NativeCompileSpecializations {
 	std::span<const NativeInlineFramePlan> inlineFrames{};
 	std::span<const NativeTracePoint> trace{};
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
-	const NativeTraceExit* parentExit = nullptr;
+	const NativeTraceSnapshot* parentSnapshot = nullptr;
 	u16 inheritedFrames = 0;
 	std::optional<u32> stopPc{};
 	std::span<const NativeRecordedHashSlot> hashSlots{};
@@ -86,7 +86,7 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeTracePoint> trace;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
-	const NativeTraceExit* parentExit = nullptr;
+	const NativeTraceSnapshot* parentSnapshot = nullptr;
 	u16 inheritedFrames = 0;
 	std::optional<u32> stopPc{};
 
@@ -98,10 +98,10 @@ struct NativeCompileSpecializationBuffer {
 		trace.clear();
 		hashSlots.clear();
 		link = NativeTraceLink::NotRecorded;
-		parentExit = nullptr; inheritedFrames = 0; stopPc.reset();
+		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentExit, inheritedFrames, stopPc, hashSlots};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentSnapshot, inheritedFrames, stopPc, hashSlots};
 	}
 };
 

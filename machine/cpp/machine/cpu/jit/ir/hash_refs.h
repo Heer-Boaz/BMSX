@@ -13,7 +13,7 @@ public:
 	bool plan(std::span<NativeIrBlock> ir, std::span<const u16> path, size_t sourceRows, size_t observedFields);
 private:
 	static constexpr u16 none = UINT16_MAX;
-	struct Block { u16 incoming = 0, pred = none, last = none, input = none; };
+	struct Block { u16 pred = none, last = none, input = none; };
 	struct Site { NativeValueId receiver; NativeTableAccess* op; u16 previous, tick, lastUse; };
 	struct Hop { u16 block, slot; };
 	struct Import { NativeHashInput input; u16 next; };

@@ -12,11 +12,11 @@ namespace bmsx {
 
 NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique_ptr<NativeBlock>> blocks,
 	const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir,
-	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, std::span<const NativeImageConstant> constants, const NativeTraceExit* parentExit, const NativeRegisterCache::State* parentState)
+	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, std::span<const NativeImageConstant> constants, const NativeTraceSnapshot* parentSnapshot, const NativeRegisterCache::State* parentState)
 	: m_compiler(sljit_create_compiler(nullptr)), m_cache(workspace.recipes, m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
 													  NativeBlockAbi::wordRegisters, NativeBlockAbi::floatRegisters),
 	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir), m_admissionReplays(replays), m_uses(uses),
-	  m_constants(constants), m_parentExit(parentExit), m_parentState(parentState) {
+	  m_constants(constants), m_parentSnapshot(parentSnapshot), m_parentState(parentState) {
 	if (!m_compiler)
 		throw std::bad_alloc();
 	sljit_set_context(m_compiler, 0, NativeBlockAbi::signature, NativeBlockAbi::scratches, NativeBlockAbi::saveds,
@@ -322,7 +322,7 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 		maps[first] = static_cast<u32>(maps.size() - first - 1);
 		exit.map = first;
 	}
-	for (auto& exit : coldExits) if (exit.snapshot) {
+	for (auto& exit : coldExits) if (exit.guard) {
 		const auto at = maps.size();
 		maps.push_back(0);
 		m_cache.appendRegisterHints(exit.state, maps);
@@ -334,11 +334,13 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 	snapshotMaps.assign(maps.begin(), maps.end());
 	for (auto& exit : coldExits) {
 		exit.label = sljit_emit_label(m_compiler);
-		if (exit.snapshot) {
-			if (exit.map) exit.snapshot->map = snapshotMaps.data() + *exit.map;
-			if (exit.hints) exit.snapshot->registerHints = snapshotMaps.data() + *exit.hints;
+		if (exit.guard) {
+			auto& link = exit.target.site->link;
+			auto& snapshot = link.guard->snapshot;
+			if (exit.map) snapshot.map = snapshotMaps.data() + *exit.map;
+			if (exit.hints) snapshot.registerHints = snapshotMaps.data() + *exit.hints;
 			sljit_set_label(exit.guard, exit.label);
-			m_workspace.external.push_back({exit.guard, exit.label, &exit.snapshot->site->link});
+			m_workspace.external.push_back({exit.guard, exit.label, &link});
 		}
 		if (exit.map) {
 			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset,

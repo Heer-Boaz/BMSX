@@ -8,6 +8,32 @@
 
 namespace bmsx {
 
+// A snapshot describes either an exact Lua top (fixed placement), or the
+// incoming top raised by completed writes. A zero floor leaves even an
+// unusual incoming top untouched. One signed word also serves the shared gate.
+struct NativeFrameTop {
+	i32 operand = 0;
+	static constexpr NativeFrameTop placed(int slots) { return {~slots}; }
+	constexpr bool exact() const { return operand < 0; }
+	constexpr int extent() const { return exact() ? ~operand : operand; }
+	constexpr NativeFrameTop written(int end) const {
+		return end <= extent() ? *this : exact() ? placed(end) : NativeFrameTop{end};
+	}
+	int resolve(const int& incoming) const {
+		return exact() ? extent() : operand && operand > incoming ? operand : incoming;
+	}
+};
+
+// A side compiler borrows only this region-owned, immutable part of its
+// parent guard. The CPU may retire the page entry while the compiler runs.
+struct NativeTraceSnapshot {
+	u32 currentPc, lastPc, slots;
+	NativeFrameTop top;
+	u16 captures;
+	const u32* map = nullptr;
+	const u32* registerHints = nullptr;
+};
+
 // Terminal link of an observed path. An explicitly prepared baseline has
 // no trace; a recorded returning function can be entered by the recorder.
 enum class NativeTraceLink : u8 { NotRecorded, Interpreter, Return, Loop, Root };

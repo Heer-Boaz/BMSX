@@ -25,14 +25,13 @@ namespace {
 NativeBlockExitSite materializeExit(const NativeIrExit& exit, const NativeCodeBindings& bindings, std::span<const NativeInlineActivation> frames) {
 	NativeBlockExitSite site{
 		.exit = exit.exit, .operands = exit.operands,
-		.cycles = exit.cycles, .registerTop = exit.registerTop,
+		.cycles = exit.cycles, .top = exit.top,
 		.nextPc = exit.nextPc, .currentPc = exit.currentPc, .lastPc = exit.lastPc,
 		.link = {},
 	};
 	if (exit.frame) {
 		site.activation = &frames[exit.frame - 1];
 		const u16 base = site.activation->base;
-		site.registerTop = std::max(0, site.registerTop - base);
 		auto local = [base](i16& r) { if (r >= 0) r -= base; };
 		auto& op = site.operands;
 		switch (site.exit) {
@@ -103,8 +102,8 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	if (instructionCount == 0) return {};
 	if (!m_workspace) m_workspace = std::make_unique<Workspace>();
 	auto& [uses, ir, lowering, parent] = *m_workspace;
-	const bool side = specializations.parentExit != nullptr;
-	if (side) parent.replay(*specializations.parentExit, lowering.recipes);
+	const bool side = specializations.parentSnapshot != nullptr;
+	if (side) parent.replay(*specializations.parentSnapshot, lowering.recipes);
 	ir.build(sources, uses, bindings.cpu != nullptr, options, specializations,
 		side ? std::span(parent.values) : std::span<const NativeInheritedValue>{});
 	const auto plans = ir.blocks();
@@ -131,11 +130,12 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	for (const auto& replay : replays) sites.push_back(materializeExit(replay, bindings, frames));
 	// Inherited virtual frames have no CALL row on this trace. Own their
 	// cold continuation metadata so worker emission need not read a live
-	// parent descriptor; the closure and caller top stay in the shared frame.
+	// parent descriptor. Only the closure and unresolved top inputs are live.
 	for (u16 i = 0; i < specializations.inheritedFrames; ++i) {
 		const auto& f = specializations.inlineFrames[i];
 		auto& call = sites.emplace_back();
 		call.exit = NativeBlockExit::Call;
+		call.top = f.callerTop;
 		call.currentPc = f.callPc; call.lastPc = f.nextPc - INSTRUCTION_BYTES; call.nextPc = f.nextPc;
 		call.operands.call = {static_cast<u16>(f.base - (f.parent ? frames[f.parent - 1].base : 0u) - 1u),
 			static_cast<i16>(f.target.copied), static_cast<i16>(f.requested)};
@@ -151,7 +151,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	entries.reserve(plans.size());
 	for (const auto& plan : plans) {
 		auto block = std::unique_ptr<NativeBlock>(new NativeBlock());
-		if (specializations.parentExit ? entries.empty() : !plan.frame) block->region = region;
+		if (specializations.parentSnapshot ? entries.empty() : !plan.frame) block->region = region;
 		block->m_gate = &gate;
 		block->firstPc = plan.firstPc;
 		block->sourceWords = plan.sourceWords;
@@ -161,7 +161,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		if (plan.traceExit) {
 			auto& site = *plan.traceExit ? block->sideExits[*plan.taken] : block->terminal;
 			site.link.guard = &region->m_guards.emplace_back(NativeTraceExit{region.get(), &site,
-				site.currentPc, site.lastPc, plan.requiredSlots, plan.requiredCaptures});
+				{site.currentPc, site.lastPc, plan.requiredSlots, site.top, plan.requiredCaptures}});
 		}
 		if (const auto* allocation = std::get_if<NativeTableAllocation>(&plan.instructions.back().operation);
 			allocation && allocation->record)
@@ -171,9 +171,9 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		entries.push_back(std::move(block));
 	}
 	lowering.prepare(entries);
-	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations.imageConstants, specializations.parentExit, side ? &parent.state : nullptr);
+	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations.imageConstants, specializations.parentSnapshot, side ? &parent.state : nullptr);
 	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
-	const auto firstPrivate = specializations.parentExit ? 1 : std::ranges::find_if(plans, [](const auto& block) { return block.frame != 0; }) - plans.begin();
+	const auto firstPrivate = specializations.parentSnapshot ? 1 : std::ranges::find_if(plans, [](const auto& block) { return block.frame != 0; }) - plans.begin();
 	for (size_t i = firstPrivate; i < entries.size(); ++i) region->m_privateBlocks.push_back(std::move(entries[i]));
 	entries.resize(firstPrivate);
 	return entries;

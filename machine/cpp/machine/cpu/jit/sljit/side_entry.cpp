@@ -13,22 +13,22 @@ void NativeLowering::emitSideEntry() {
 	m_cache.setState(*m_parentState);
 	const auto& first = m_ir.front();
 	auto& replay = m_admissionReplays[first.entryReplay];
-	replay.operands.replay.hasCompletedInstruction = true;
-	replay.currentPc = m_parentExit->currentPc;
-	replay.lastPc = m_parentExit->lastPc;
 	// Each inherited call admitted its own frame capacity. New fixed
 	// accesses in virtual frames were checked against that exact prototype
 	// by translateInlineOperation. The physical caller's window is dynamic.
 	u32 slots = 0;
 	std::array<u16, NATIVE_INLINE_DEPTH + 1> captures{};
 	const auto* leaf = replay.activation;
+	// A variable-work first block needs a physical input. Fixed side runs
+	// inherit the parent's virtual top directly, as lj_snap_replay does.
+	if (!first.progress.top.operand) emitTop(m_parentSnapshot->top, leaf);
 	const u16 depth = leaf ? leaf->depth : 0;
 	for (const auto& ir : m_ir) {
 		if (!ir.frame) slots = std::max(slots, ir.requiredSlots);
 		if (ir.frame <= depth) captures[ir.frame] = std::max(captures[ir.frame], ir.requiredCaptures);
 	}
-	const bool checkSlots = slots > (depth ? 0u : m_parentExit->slots);
-	if (captures[depth] <= m_parentExit->captures) captures[depth] = 0;
+	const bool checkSlots = slots > (depth ? 0u : m_parentSnapshot->slots);
+	if (captures[depth] <= m_parentSnapshot->captures) captures[depth] = 0;
 	unsigned scratch = (first.fieldParams.valuesIn || first.fieldParams.nodesIn || first.loop.id) ? 0xf :
 		(checkSlots || !first.entryTypes.empty() || first.entryAlignment ? 4u : 0u);
 	if (std::ranges::any_of(captures, [](u16 c) { return c != 0; })) scratch |= 7u;
@@ -41,7 +41,7 @@ void NativeLowering::emitSideEntry() {
 	for (u16 frame = 0; frame <= depth; ++frame) if (captures[frame]) {
 		auto* c = m_compiler;
 		if (frame) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_SP),
-			NativeBlockAbi::inlineHomesOffset + (frame - 1) * sizeof(NativeInlineLiveFrame) + offsetof(NativeInlineLiveFrame, closure));
+			NativeBlockAbi::closureOffset + (frame - 1) * sizeof(u32));
 		else {
 			NativeBlockAbi::loadState(c, SLJIT_R2);
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, closure));

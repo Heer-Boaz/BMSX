@@ -28,8 +28,6 @@ CONDITIONS = {
 STACK_NAMES = {
     'coldExit': 'bewaarde verwijzing naar de exitbeschrijving',
     'state': 'verwijzing naar NativeBlockRunState',
-    'budget': 'resterend gastcyclusbudget van dit native frame',
-    'top': 'hoogste gebruikte VM-registergrens van dit native frame',
     'floatControl': 'bewaarde floating-pointomgeving',
 }
 
@@ -99,6 +97,10 @@ def explain(i, targets, stack, helper=None):
         if m == 'blx':
             return f'Roep {dest} aan; zet het retouradres in lr en kies ARM/Thumb via het doeladres.'
         return f'Spring indirect naar {dest}; bit 0 kiest ARM/Thumb, lr blijft ongewijzigd.'
+    if m == 'bl':
+        addr = i.operands[0].imm
+        dest = targets.get(addr, f'0x{addr:08x}')
+        return f'Roep {dest} aan; bewaar het Thumb-retouradres in lr.'
     if m == 'b' or (m.startswith('b') and m[1:] in CONDITIONS):
         addr = i.operands[0].imm
         dest = targets.get(addr, f'0x{addr:08x}')
@@ -109,9 +111,14 @@ def explain(i, targets, stack, helper=None):
                 f'Zet de bovenste 16 bits van {a[0]} op {a[1]}; behoud de onderste 16 bits.')
     if m in ('mov', 'movs'):
         return f'Kopieer {a[1]} naar {a[0]}.' + flag
-    if m.startswith(('ldr', 'str')):
-        load = m.startswith('ldr')
-        width = 8 if m in ('ldrb', 'strb') else 16 if m in ('ldrh', 'ldrsh', 'strh') else 32
+    if m in ('mvn', 'mvns'):
+        return f'Keer alle bits van {a[1]} om en schrijf het resultaat naar {a[0]}.' + flag
+    if m.startswith(('ldr', 'str')) or m in ('vldr', 'vstr'):
+        load = m.startswith(('ldr', 'vldr'))
+        if m in ('vldr', 'vstr'):
+            width = 64 if a[0].startswith('d') else 32
+        else:
+            width = 8 if m in ('ldrb', 'strb') else 16 if m in ('ldrh', 'ldrsh', 'strh') else 32
         text = (f'Lees {width} bits uit {a[1]} naar {a[0]}' if load else
                 f'Schrijf de laagste {width} bits van {a[0]} naar {a[1]}')
         if load and width < 32:
@@ -229,6 +236,10 @@ def annotate_case(directory, symbol_file):
     meta = json.loads((directory / 'native.json').read_text())
     offsets = meta['frameOffsets']
     stack = {offsets[name]: description for name, description in STACK_NAMES.items()}
+    for depth, home in enumerate(range(offsets['top'], offsets['closures'], 4)):
+        stack[home] = f'inkomende registergrens op framediepte {depth}'
+    for depth, home in enumerate(range(offsets['closures'], offsets['coldExit'], 4), 1):
+        stack[home] = f'Lua-closure op framediepte {depth}'
     frontend = json.loads((directory / 'bytecode.json').read_text())
     modules = json.loads((directory / 'elf-modules.json').read_text())['modules']
     syms = symbols(symbol_file, modules[0]['loadBias'])
@@ -302,7 +313,8 @@ def annotate_case(directory, symbol_file):
         for k in ('executions', 'read_events', 'write_events', 'read_bytes', 'write_bytes', 'nonsequential_successors'):
             all_totals[k] += val[k]
     metrics['runtime'] = {k: v - metrics['region'][k] - metrics['gate'][k] for k, v in all_totals.items()}
-    result = {'architecture': 'ARM Thumb-2', 'registers': {'r4': 'VM-woordbank', 'r5': 'VM-typebytes', 'r8': 'RAM-/heapbasis'},
+    result = {'architecture': 'ARM Thumb-2', 'registers': {'r4': 'VM-woordbank', 'r5': 'VM-typebytes', 'r8': 'RAM-/heapbasis',
+              f"r{meta['creditRegister']}": 'resterend gastcyclusbudget'},
               'annotation_scope': 'ISA-semantiek voor iedere instructie; emitterpatronen verrijkt met upvalue-/tabelbetekenis. Bronmapping is op blockniveau.',
               'counts_definition': 'QEMU-instructiebezoeken, inclusief conditioneel overgeslagen instructies. Geheugentellingen zijn werkelijk verrichte gasttransacties.',
               'metrics': dict(metrics), 'total': dict(all_totals), 'blocks': blocks}

@@ -8,7 +8,7 @@ namespace bmsx {
 // Compiler workspace for lj_snap_replay + parent register coalescing.
 // Both analyses see the same definitions. No guest slot window is scanned.
 struct NativeParentSnapshot {
-	void replay(const NativeTraceExit& parent, NativeSlotRecovery& recipes);
+	void replay(const NativeTraceSnapshot& parent, NativeSlotRecovery& recipes);
 	NativeRegisterCache::State state;
 	std::vector<NativeInheritedValue> values;
 private:

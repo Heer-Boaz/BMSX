@@ -180,7 +180,7 @@ void adaptiveArithmeticReplay() {
 	const auto& exits = page.nativeBlocks->entry(entry)->sideExits;
 	require(exits.size() == 1 && exits.front().exit == NativeBlockExit::ScalarBoundary
 		&& exits.front().nextPc == wide && exits.front().currentPc == pc && exits.front().lastPc == pc
-		&& exits.front().cycles == prefixCycles && exits.front().registerTop == 3
+		&& exits.front().cycles == prefixCycles && exits.front().top.extent() == 3
 		&& exits.front().operands.replay.hasCompletedInstruction
 		&& exits.front().operands.replay.arithmetic == NativeArithmeticFeedback{ValueTag::Integer, ValueTag::Integer},
 		"published WIDE arithmetic keeps its exact scalar replay, not a dead semantic fault site");
@@ -220,7 +220,7 @@ void adaptiveArithmeticReplay() {
 	const auto& generic = page.nativeBlocks->entry(entry)->sideExits;
 	require(generic.size() == 1 && generic.front().exit == NativeBlockExit::InvalidOperand
 		&& generic.front().currentPc == wide && generic.front().lastPc == wide + INSTRUCTION_BYTES
-		&& generic.front().nextPc == suffix && generic.front().cycles == complete && generic.front().registerTop == 3,
+		&& generic.front().nextPc == suffix && generic.front().cycles == complete && generic.front().top.extent() == 3,
 		"the widened site retains the exact WIDE fault, but cannot request another type promotion");
 	const auto published = page.nativeBlocks->entry(entry)->region;
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -503,7 +503,7 @@ void copiedArithmeticReplay() {
 		"the copied arithmetic is a published proof-specialized native block");
 	const auto& replay = block->sideExits.front();
 	require(replay.exit == NativeBlockExit::ScalarBoundary && replay.currentPc == pc && replay.lastPc == pc
-		&& replay.nextPc == wide && replay.cycles == copyCycles && replay.registerTop == 2
+		&& replay.nextPc == wide && replay.cycles == copyCycles && replay.top.extent() == 2
 		&& replay.operands.replay.arithmetic == NativeArithmeticFeedback{ValueTag::Integer, ValueTag::Integer},
 		"the copied-input proof failure replays at the WIDE prefix after committing only the MOV");
 #endif

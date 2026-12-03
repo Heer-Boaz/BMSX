@@ -859,6 +859,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 		u32 resume;
 		bool ready = true;
 		unsigned committed = 0;
+		int rootTop = 4;
 		void verifyFrames(u32 leafPcWord) const {
 			const auto& thread = *machine.cpu.activeThread();
 			const u32 text = machine.rom.textAddress;
@@ -879,7 +880,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 				&& body.stackBase() == 1 && body.readWindow(FrameField::Top) == 3
 				&& body.readWindow(FrameField::ReturnBase) == 0 && body.readWindow(FrameField::ReturnCount) == (openOuter ? 0 : 2)
 				&& parent.readControl(FrameField::Pc) == text + (parentCall + 1u) * INSTRUCTION_BYTES
-				&& parent.readWindow(FrameField::Top) == 4,
+				&& parent.readWindow(FrameField::Top) == rootTop,
 				"the two parked callers retain their own continuation, top and result placement");
 		}
 	};
@@ -976,6 +977,35 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 		test::waitForNativePublication(generated.cpu, [&] { return !region->sideTraces().empty(); });
 		require(region->sideTraces().front()->firstPc == generated.rom.textAddress + (leaf + 7) * INSTRUCTION_BYTES,
 			"the patch starts at the MMIO-only arm, after the committed table increment");
+
+		// Independently supply one cycle, then the balance of a fixed total.
+		// The scalar CALL and the recorded bounded group need not stop together.
+		restart();
+		const auto before = asInteger(increments(generated));
+		const auto busWrites = devices[0].committed;
+		int toGuard = 0;
+		for (auto op : {OpCode::CALL, OpCode::CALL, OpCode::GETI, OpCode::K1, OpCode::ADD,
+			OpCode::SETI, OpCode::LOADK, OpCode::EQ}) toGuard += BASE_CYCLES[u8(op)];
+		for (auto& device : devices) {
+			device.rootTop = 13;
+			device.machine.cpu.activeThread()->currentFrame->setTop(device.rootTop);
+		}
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, 1) == RunResult::Yielded, "a tiny grant admits bounded work");
+		auto& thread = *generated.cpu.activeThread();
+		require(generated.cpu.instructionBudgetRemaining == 1 - toGuard && thread.frameDepth() == 3
+			&& thread.frameAtDepth(0)->readWindow(FrameField::Top) == 13 && thread.frameAtDepth(1)->readWindow(FrameField::Top) == 3
+			&& thread.currentFrame->readWindow(FrameField::Top) == 4
+			&& thread.currentFrame->readControl(FrameField::Pc) == generated.rom.textAddress + (leaf + 7) * INSTRUCTION_BYTES
+			&& increments(generated) == valueInteger(before + 1) && devices[0].committed == busWrites,
+			"the exhausted guard restores the dynamic caller and both fixed tops, not the linked MMIO arm");
+		for (auto& device : devices) {
+			auto& cpu = device.machine.cpu;
+			require(cpu.runUntilDepth(0, 256 + cpu.instructionBudgetRemaining, 0u, CpuRunKind::Direct) == RunResult::Halted
+				&& increments(device.machine) == valueInteger(before + 1) && device.committed == busWrites + 1,
+				"resumption completes one table increment and one MMIO write");
+			device.rootTop = 4;
+		}
+		requireParity(generated, scalar);
 
 		restart();
 		const Value expected = valueInteger(asInteger(increments(generated)) + 1);

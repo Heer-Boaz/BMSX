@@ -24,7 +24,7 @@ void NativeLowering::planEntries() {
 			++index;
 		}
 	};
-	if (m_parentExit) {
+	if (m_parentSnapshot) {
 		// Side sources are in recording order, including returns into
 		// virtual callers that have no CALL instruction on this side.
 		for (size_t i = 0; i < m_ir.size(); ++i) {
@@ -42,13 +42,12 @@ void NativeLowering::planEntries() {
 		for (const size_t target : m_ir[source].successors) {
 			if (target == m_ir.size()) continue;
 			auto& entry = m_workspace.entries[target];
-			++entry.incoming;
 			if (entry.rank <= m_workspace.entries[source].rank) entry.planned = true;
 		}
 	for (size_t index = 0; index < m_ir.size(); ++index) {
 		auto& entry = m_workspace.entries[index];
-		if (!entry.incoming) continue;
 		const auto& block = m_ir[index];
+		if (!block.incoming) continue;
 		const auto observer = std::ranges::find_if(block.instructions, [](const auto& row) {
 			return row.slow || row.replay || nativeOperationFlow(row.operation) != NativeOperationFlow::Linear;
 		});

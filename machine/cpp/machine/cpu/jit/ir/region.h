@@ -22,11 +22,16 @@ enum class NativeAttempt : u8 { None, NewTable, Call, AssignField, Concat, Conca
 
 // Compile-time description only. Publication materializes runtime sites and
 // prediction storage after the IR has been optimized.
+struct NativeFrameProgress {
+	int cycles = 0;
+	NativeFrameTop top{};
+};
+
 struct NativeIrExit {
 	NativeBlockExit exit = NativeBlockExit::Continue;
 	NativeExitOperands operands{};
 	int cycles = 0;
-	int registerTop = 0;
+	NativeFrameTop top{};
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;
@@ -85,6 +90,10 @@ struct NativeIrBlock {
 	// linked admission keeps the predecessor that already paid its charge.
 	NativeIrReplayId entryReplay{};
 	std::array<std::optional<NativeIrReplayId>, 2> edgeReplay{};
+	// Only a single, bounded recorded path may borrow the entry grant.
+	// Prefix cost and virtual top describe work that its exits must publish.
+	NativeFrameProgress progress{};
+	std::optional<u8> groupEdge{};
 	NativeIrSideExit beforeFusedJump{};
 	NativeIrSideExit completedCall{};
 	bool nativeSuccessor = true;
@@ -97,7 +106,8 @@ struct NativeIrBlock {
 	// The fixed window this entry and all its same-frame successors use.
 	u32 requiredSlots = 0;
 	u16 sourceWords = 0;
-	u16 firstSideExit = 0;
+	u16 firstSideExit = 0, incoming = 0;
+	u8 recordedRows = 0;
 	u16 requiredCaptures = 0;
 	u8 sideExitCount = 0;
 	u8 entryAlignment = 0;
@@ -139,8 +149,9 @@ private:
 	std::vector<u16> m_recordedBlocks;
 	NativeRecordedHashes m_hashes;
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
-	void finalizeBlockExits(NativeIrBlock& block);
-	void planAdmissionReplays();
+	void finalizeBlockExits(NativeIrBlock& block, int base);
+	void planAdmissionReplays(const NativeTraceSnapshot* parent);
+	void planTraceProgress(NativeCompileSpecializations);
 	void planFields(NativeIrBlock& block, NativeCompileSpecializations specializations);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);
 	void planRecordConstructors(std::span<const u16> byAddress, std::span<const NativeImageConstant> constants);
