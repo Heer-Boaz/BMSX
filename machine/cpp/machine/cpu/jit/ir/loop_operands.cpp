@@ -41,10 +41,17 @@ void NativeRegisterUses::analyzeLoop(std::span<const NativeIrBlock> lap) {
 				const auto name = origin(id);
 				if (const auto* ref = std::get_if<int>(&name)) m_loopLanes[*ref].lastRead = pos;
 			}
-			if (const auto* op = std::get_if<NativeTableAccess>(&row.operation); op && op->fieldNode) {
-				const int node = NATIVE_REGION_FIELD_HOMES + op->fieldNode->home - NATIVE_OWN_FIELD_TEMPORARIES;
-				if (!op->fieldNode->input) define(node, Producer{static_cast<u16>(pos - 1), op->fieldNode->home});
-				else if (std::holds_alternative<int>(m_loopLanes[node].origin)) m_loopLanes[node].lastRead = pos;
+			if (const auto* op = std::get_if<NativeTableAccess>(&row.operation)) {
+				const auto ref = [&](int home, bool use) {
+					const int index = NATIVE_REGION_FIELD_HOMES + home - NATIVE_OWN_FIELD_TEMPORARIES;
+					if (!use) define(index, Producer{static_cast<u16>(pos - 1), static_cast<u16>(home)});
+					else if (std::holds_alternative<int>(m_loopLanes[index].origin)) m_loopLanes[index].lastRead = pos;
+				};
+				if (op->fieldNode) ref(op->fieldNode->home, op->fieldNode->input);
+				if (op->arrayLayout) {
+					ref(op->arrayLayout->size, op->arrayLayout->input);
+					ref(op->arrayLayout->vector, op->arrayLayout->input);
+				}
 			}
 		}
 		// Commit only written ranges. A transit block needs no per-slot work.
@@ -87,8 +94,12 @@ NativeRegisterUses::LoopUse NativeRegisterUses::loopGuest(int guest) const {
 	return loopUse(loopGuests + (std::ranges::lower_bound(m_entryRegisters, guest) - m_entryRegisters.begin()));
 }
 
-NativeRegisterUses::LoopUse NativeRegisterUses::loopField(unsigned field, bool node) const {
-	return loopUse(field + (node ? NATIVE_REGION_FIELD_HOMES : 0));
+NativeRegisterUses::LoopUse NativeRegisterUses::loopField(unsigned field) const {
+	return loopUse(field);
+}
+
+NativeRegisterUses::LoopUse NativeRegisterUses::loopRef(unsigned home) const {
+	return loopUse(NATIVE_REGION_FIELD_HOMES + home - NATIVE_OWN_FIELD_TEMPORARIES);
 }
 
 } // namespace bmsx

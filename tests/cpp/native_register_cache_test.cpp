@@ -436,7 +436,7 @@ void checkedNodesSpillAndRebindAtPointerWidth() {
 	sljit_emit_op1(code.compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(words.data()));
 	for (u8 i = 0; i < 3; ++i) {
 		cache.beginInstruction();
-		cache.defineFieldNode(first + i, SLJIT_R0, i * sizeof(u32));
+		cache.defineTableRef(first + i, SLJIT_R0, i * sizeof(u32));
 	}
 	auto entry = cache.state();
 	auto borrowed = entry;
@@ -458,10 +458,10 @@ void checkedNodesSpillAndRebindAtPointerWidth() {
 	sljit_emit_icall(code.compiler, SLJIT_CALL, SLJIT_ARGS0V(), SLJIT_IMM, SLJIT_FUNC_ADDR(callee.executable));
 	cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::MayChange);
 	cache.beginInstruction();
-	cache.defineFieldNode(first + 1, cache.readFieldNode(first + 2), sizeof(u32));
+	cache.defineTableRef(first + 1, cache.readTableRef(first + 2), sizeof(u32));
 	for (int i = 0; i < 3; ++i) {
 		cache.beginInstruction();
-		const auto node = cache.readFieldNode(first + i);
+		const auto node = cache.readTableRef(first + i);
 		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), (3 + i) * sizeof(u32), SLJIT_MEM1(node), 0);
 	}
 	cache.publish(); code.result(0); code.finish();
@@ -715,11 +715,11 @@ void phiDestinationSharesTheLastInput() {
 		// A checked HLOAD can define two independent PHI results in the
 		// same row: a full host node pointer and a retained payload word.
 		cache.beginInstruction();
-		const std::array field{Result{3, 0, Bank::FieldNode, 1}, Result{3, 0, Bank::Retained, 0}};
+		const std::array field{Result{3, 0, Bank::TableRef, 1}, Result{3, 0, Bank::Retained, 0}};
 		cache.applyConstraints(constraints, field);
-		cache.defineFieldNode(0, SLJIT_S0, 6 * sizeof(u32));
+		cache.defineTableRef(0, SLJIT_S0, 6 * sizeof(u32));
 		const auto word = cache.writeRaw(0, NativeOperandDemand::None, Bank::Retained);
-		const auto node = cache.readFieldNode(0);
+		const auto node = cache.readTableRef(0);
 		require(word.word == SLJIT_S2 && node == SLJIT_S3, "a PHI consumes its actual producer in each bank");
 		sljit_emit_op1(code.compiler, SLJIT_MOV32, word.word, word.wordOffset, SLJIT_MEM1(node), 0);
 		cache.useRetained(8, 0, ValueTag::Integer);

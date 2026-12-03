@@ -33,8 +33,8 @@ void emitHashNodeAddress(sljit_compiler*, sljit_s32 header, sljit_s32 storage);
 std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler*, std::optional<StringId> fixedKey, NativeHashNode node = {},
 	sljit_s32 scratch = SLJIT_R2);
 
-// Inputs: R0 points to the aligned table header; R1 is a logical array slot. Returns the physical RAM offset.
-void emitArraySlotOffset(sljit_compiler*, sljit_s32 destination, bool word);
+// Address of an element in a word or node vector. The destination may be the index, not the base.
+void emitVectorIndex(sljit_compiler*, sljit_s32 dest, sljit_s32 base, sljit_s32 index, int shift);
 
 inline constexpr auto NATIVE_TABLE_LENGTH_RETURN = NativeBlockAbi::helperResultOffset;
 // R0 = table address. Returns its verified array boundary or -1 for semantic lookup.

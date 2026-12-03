@@ -77,6 +77,10 @@ NativeOperationFlow nativeOperationFlow(const NativeOperation& operation) {
 NativeHeapEffect nativeHeapEffect(const NativeOperation& operation) {
 	if (auto* table = std::get_if<NativeTableAccess>(&operation))
 		return table->mode == NativeTableMode::Write ? NativeHeapEffect::ExistingElement : NativeHeapEffect::None;
+	// SETUP leaves before an open-cell write. Its continuing path changes
+	// the contents of a closed capture, not any previously loaded table.
+	if (auto* up = std::get_if<NativeUpvalueAccess>(&operation))
+		return up->access == NativeAccess::Write ? NativeHeapEffect::ClosedCellStore : NativeHeapEffect::None;
 	if (auto* global = std::get_if<NativeGlobalAccess>(&operation))
 		return global->access == NativeAccess::Write ? NativeHeapEffect::Boundary : NativeHeapEffect::None;
 	if (auto* memory = std::get_if<NativeMemoryAccess>(&operation))
@@ -102,7 +106,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	for (const auto& source : sources) instructionCount += source.instructions.size();
 	m_instructions.reserve(instructionCount);
 	m_blocks.reserve(sources.size());
-	size_t fixedReads = 0, fixedStores = 0;
+	size_t fixedReads = 0, fixedStores = 0, indexed = 0;
 	for (size_t i = 0; i < sources.size(); ++i) {
 		const auto& source = sources[i];
 		const u16 child = i + 1 < sources.size() && sources[i + 1].frame > source.frame ? sources[i + 1].frame : 0;
@@ -111,15 +115,18 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				: translateInlineOperation(inst, source.frame, specializations.inlineFrames, &inst == &source.instructions.back() ? child : 0);
 			if (const auto observed = inst.observation.index) {
 				if (auto* field = std::get_if<NativeTableAccess>(&operation)) {
-					field->hash = specializations.hashSlots[observed - 1];
-					field->predictedSlot = static_cast<i32>(field->hash.slot);
+					if (field->keyKind == NativeTableKey::Field) {
+						field->hash = specializations.hashSlots[observed - 1];
+						field->predictedSlot = static_cast<i32>(field->hash.slot);
+					} else field->resultTag = inst.observation.arrayTag();
 				} else if (auto* up = std::get_if<NativeUpvalueAccess>(&operation)) {
 					if (const auto* value = inst.observation.literal(specializations.literals)) operation = NativeLiteral{up->slot, *value};
 					else up->closedCell = specializations.closedCells[observed - 1];
 				}
 			}
-			if (auto* field = std::get_if<NativeTableAccess>(&operation); field && field->keyKind == NativeTableKey::Field) {
-				if (field->readsFixedField()) ++fixedReads;
+			if (auto* field = std::get_if<NativeTableAccess>(&operation)) {
+				if (field->keyKind != NativeTableKey::Field) ++indexed;
+				else if (field->readsFixedField()) ++fixedReads;
 				else if (field->mode == NativeTableMode::Write) {
 					++fixedStores;
 					const auto hints = specializations.fieldGrowth;
@@ -319,6 +326,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			++m_blocks[target].incoming;
 			if (target != i + 1) m_blocks[target].entryAlignment = 0;
 		}
+	if (recorded && indexed && (peeled || indexed > 1)) m_arrays.plan(m_blocks, m_instructions, indexed * (peeled ? 2 : 1));
 	if (!specializations.hashSlots.empty()) m_hashes.plan(m_blocks, specializations.hashSlots.size() * (peeled ? 2 : 1));
 	// Slot admission follows one activation, including the code *after*
 	// a call. SSA and liveness follow execution through the actual callee.

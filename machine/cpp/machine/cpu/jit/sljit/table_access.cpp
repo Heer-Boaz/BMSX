@@ -11,16 +11,18 @@ void emitHashVector(sljit_compiler* c, sljit_s32 header, sljit_s32 storage) {
 	NativeBlockAbi::emitRamAddress(c, storage, storage);
 }
 
+void emitVectorIndex(sljit_compiler* c, sljit_s32 dest, sljit_s32 base, sljit_s32 index, int shift) {
+#if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
+	sljit_emit_op2_shift(c, SLJIT_ADD | SLJIT_SHL_IMM, dest, 0, base, 0, index, 0, shift);
+#else
+	sljit_emit_op2(c, SLJIT_SHL, dest, 0, index, 0, SLJIT_IMM, shift);
+	sljit_emit_op2(c, SLJIT_ADD, dest, 0, base, 0, dest, 0);
+#endif
+}
+
 void emitHashNodeAddress(sljit_compiler* c, sljit_s32 header, sljit_s32 storage) {
 	emitHashVector(c, header, storage);
-#if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
-	// SLJIT emits ADD.W node, storage, slot, LSL #4 on Cortex-A7.
-	sljit_emit_op2_shift(c, SLJIT_ADD | SLJIT_SHL_IMM,
-		SLJIT_R1, 0, storage, 0, SLJIT_R1, 0, HASH_NODE_SHIFT);
-#else
-	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, HASH_NODE_SHIFT);
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, storage, 0);
-#endif
+	emitVectorIndex(c, SLJIT_R1, storage, SLJIT_R1, HASH_NODE_SHIFT);
 }
 
 std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler* c, std::optional<StringId> fixedKey, NativeHashNode node,
@@ -33,18 +35,6 @@ std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler* c, std::optional<S
 	checks[1] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, scratch, 0,
 		SLJIT_IMM, static_cast<u8>(ValueTag::String));
 	return checks;
-}
-
-void emitArraySlotOffset(sljit_compiler* c, sljit_s32 destination, bool word) {
-	if (word) {
-		sljit_emit_op2(c, SLJIT_SHL32, destination, 0, SLJIT_R1, 0, SLJIT_IMM, 2);
-	} else {
-		sljit_emit_op2(c, SLJIT_SHL32, destination, 0, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::Array), SLJIT_IMM, 2);
-		sljit_emit_op2(c, SLJIT_ADD32, destination, 0, destination, 0, SLJIT_R1, 0);
-	}
-	sljit_emit_op2(c, SLJIT_ADD32, destination, 0, destination, 0, SLJIT_MEM1(SLJIT_R0),
-		static_cast<u32>(TableHeader::ArrayStorage));
-	NativeBlockAbi::emitRamMask(c, destination, destination, word ? RAM_RECORD_WORD_MASK : MAIN_RAM_SIZE - 1u);
 }
 
 namespace {

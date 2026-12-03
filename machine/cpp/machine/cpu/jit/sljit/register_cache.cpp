@@ -163,26 +163,27 @@ std::pair<sljit_s32, bool> NativeRegisterCache::hashBase(u16 ref, u16 nextUse) {
 	return {host(at).reg, present};
 }
 
-void NativeRegisterCache::defineFieldNode(u8 home, sljit_s32 base, sljit_sw displacement) {
-	int reg = find(home, false, Bank::FieldNode);
-	const int assigned = resultReg(home, Bank::FieldNode, false, false);
+void NativeRegisterCache::defineTableRef(u8 home, sljit_s32 base, sljit_sw displacement) {
+	int reg = find(home, false, Bank::TableRef);
+	const int assigned = resultReg(home, Bank::TableRef, false, false);
 	if (assigned >= 0 && reg >= 0 && reg != assigned) {
 		m_state.registers[reg] = {};
 		reg = -1;
 	}
-	if (reg < 0) reg = allocate(home, {}, false, Bank::FieldNode, 0, assigned);
+	if (reg < 0) reg = allocate(home, {}, false, Bank::TableRef, 0, assigned);
 	const sljit_s32 dest = reg < 0 ? SLJIT_MEM1(SLJIT_SP) : host(reg).reg;
-	const sljit_sw offset = reg < 0 ? NativeBlockAbi::fieldNodeSpill(home) : 0;
+	const sljit_sw offset = reg < 0 ? NativeBlockAbi::tableRefSpill(home) : 0;
 	if (displacement) sljit_emit_op2(m_compiler, SLJIT_ADD, dest, offset, base, 0, SLJIT_IMM, displacement);
 	else sljit_emit_op1(m_compiler, SLJIT_MOV_P, dest, offset, base, 0);
 	if (reg >= 0) m_state.registers[reg].dirty = true;
 }
 
-sljit_s32 NativeRegisterCache::readFieldNode(u8 home) {
-	int reg = find(home, false, Bank::FieldNode);
+sljit_s32 NativeRegisterCache::readTableRef(u8 home, sljit_s32 scratch) {
+	int reg = find(home, false, Bank::TableRef);
 	if (reg < 0) {
-		reg = allocate(home, {}, false, Bank::FieldNode);
-		sljit_emit_op1(m_compiler, SLJIT_MOV_P, host(reg).reg, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::fieldNodeSpill(home));
+		reg = allocate(home, {}, false, Bank::TableRef, scratch ? 0 : -1);
+		sljit_emit_op1(m_compiler, SLJIT_MOV_P, reg < 0 ? scratch : host(reg).reg, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::tableRefSpill(home));
+		if (reg < 0) return scratch;
 	}
 	m_pinned[reg] = true;
 	m_state.registers[reg].lastUse = ++m_clock;
@@ -197,9 +198,9 @@ void NativeRegisterCache::load(int slot, int index, Bank bank) const {
 }
 
 void NativeRegisterCache::store(int slot, const Binding& binding, bool dirty, bool immediateTag) const {
-	if (binding.bank == Bank::FieldNode) {
+	if (binding.bank == Bank::TableRef) {
 		if (dirty) sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP),
-			NativeBlockAbi::fieldNodeSpill(binding.slot), host(slot).reg, 0);
+			NativeBlockAbi::tableRefSpill(binding.slot), host(slot).reg, 0);
 		return;
 	}
 	const bool guest = binding.bank == Bank::Guest;
@@ -549,8 +550,8 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 		if (b.slot < 0) continue;
 		if (b.hostPointer()) {
 			const auto at = location(m_state, b.slot, false, b.bank);
-			if (b.bank == Bank::FieldNode && at < 0)
-				sources[d] = {SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::fieldNodeSpill(b.slot)};
+			if (b.bank == Bank::TableRef && at < 0)
+				sources[d] = {SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::tableRefSpill(b.slot)};
 			else sources[d] = {host(at).reg, 0, false, at};
 			continue;
 		}
@@ -569,9 +570,9 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 	for (int source = 0; source < count; ++source) {
 		const auto& value = m_state.registers[source];
 		if (value.slot < 0 || value.bank == Bank::HashBase) continue;
-		if (value.bank == Bank::FieldNode) {
+		if (value.bank == Bank::TableRef) {
 			if (nodes & (1u << value.slot)) {
-				const auto d = location(target, value.slot, false, Bank::FieldNode);
+				const auto d = location(target, value.slot, false, Bank::TableRef);
 				store(source, value, value.dirty && (d < 0 || !target.registers[d].dirty), false);
 			}
 			continue;

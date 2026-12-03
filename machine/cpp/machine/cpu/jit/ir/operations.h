@@ -245,7 +245,7 @@ enum class NativeTableMode : u8 { Read, Write, ReadMethod };
 enum class NativeTableKey : u8 { Value, Integer, Field };
 // A Value key remains a selector in the bytecode and in its semantic exit.
 // Its proved representation selects only the reachable lowering arms.
-enum class NativeTableIndexType : u8 { Dynamic, Integer, String, Table };
+enum class NativeTableIndexType : u8 { Dynamic, Integer, String, Table, GuardInteger };
 using NativeOwnFieldAddressId = u8;
 struct NativeTableAccess {
 	NativeValueRef value;
@@ -270,6 +270,9 @@ struct NativeTableAccess {
 	NativeRecordedHashSlot hash{};
 	u16 hashRef = 0, nextHashUse = 0; // Definition and next use on the recorded path.
 	bool hashInput = false;
+	// Two SSA operands: capacity and backing vector, never an element value.
+	struct ArrayLayout { u8 size, vector; bool input; };
+	std::optional<ArrayLayout> arrayLayout{};
 
 	// A retained word supplies the whole load when its tag is known or
 	// retained as well. In that case the VM result is an alias, not a def.

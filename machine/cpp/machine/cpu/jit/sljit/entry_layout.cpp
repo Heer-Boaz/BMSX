@@ -87,13 +87,12 @@ void NativeLowering::planEntries(std::span<const NativeInstruction> instructions
 			const auto tag = fields.types[f];
 			offer({.slot = home, .tag = tag, .dirty = true,
 				.homeTagDirty = tag.has_value() && bool(fields.tagsIn & (1u << f)), .bank = NativeRegisterCache::Bank::Retained},
-				block.peeledLoopHeader ? m_uses.loopField(f, false) : NativeRegisterUses::LoopUse{false, m_uses.nextRetainedRead(0, home)});
+				block.peeledLoopHeader ? m_uses.loopField(f) : NativeRegisterUses::LoopUse{false, m_uses.nextRetainedRead(0, home)});
 		}
-		for (unsigned live = fields.nodesIn; live; live &= live - 1) {
-			const auto f = std::countr_zero(live);
-			const int home = NATIVE_OWN_FIELD_TEMPORARIES + f;
-			offer({.slot = home, .tag = {}, .dirty = true, .bank = NativeRegisterCache::Bank::FieldNode},
-				block.peeledLoopHeader ? m_uses.loopField(f, true) : NativeRegisterUses::LoopUse{false, m_uses.nextNodeRead(0, home)});
+		for (unsigned live = block.tableRefsIn(); live; live &= live - 1) {
+			const int home = std::countr_zero(live);
+			offer({.slot = home, .tag = {}, .dirty = true, .bank = NativeRegisterCache::Bank::TableRef},
+				block.peeledLoopHeader ? m_uses.loopRef(home) : NativeRegisterUses::LoopUse{false, m_uses.nextRefRead(0, home)});
 		}
 		// asm_phi gives each register PHI a right-hand producer and the
 		// same register on the left. A duplicate RHS is produced only
@@ -103,7 +102,7 @@ void NativeLowering::planEntries(std::span<const NativeInstruction> instructions
 			if (!c.use.right) return;
 			using Bank = NativeRegisterCache::Bank;
 			const auto [row, slot] = *c.use.right;
-			auto bank = c.binding.bank == Bank::FieldNode ? Bank::FieldNode : Bank::Guest;
+			auto bank = c.binding.bank == Bank::TableRef ? Bank::TableRef : Bank::Guest;
 			u16 output = slot;
 			// A forwarded HLOAD defines its retained home, not a second VM word.
 			if (bank == Bank::Guest) {
@@ -124,7 +123,7 @@ void NativeLowering::planEntries(std::span<const NativeInstruction> instructions
 		size_t location = integerCount;
 		for (size_t slot = 0; slot < integerCount && location < wordCount; ++slot) {
 			const auto& payload = integers[slot].binding;
-			if (payload.bank == NativeRegisterCache::Bank::FieldNode || payload.tag || (payload.bank == NativeRegisterCache::Bank::Retained
+			if (payload.bank == NativeRegisterCache::Bank::TableRef || payload.tag || (payload.bank == NativeRegisterCache::Bank::Retained
 				&& !(fields.tagsIn & (1u << (payload.slot - NATIVE_LOCAL_VALUE_HOMES))))) continue;
 			auto tag = payload;
 			tag.tagLane = true;

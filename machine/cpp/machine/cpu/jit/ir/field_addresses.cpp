@@ -177,7 +177,8 @@ void planNativeHistoryWrites(NativeIrBlock& block) {
 		const auto& inputs = block.values.rows[row].inputs;
 		// A failed guard leaves this span. A semantic continuation or a new
 		// public entry plans from an empty set; no fact crosses a call, GC,
-		// capture, general RAM access or independently entered block.
+		// general RAM write or independently entered block. A closed-cell
+		// store cannot change a table slot or revoke its history admission.
 		if (nativeHeapEffect(instruction.operation) == NativeHeapEffect::Boundary) {
 			count = 0;
 			continue;

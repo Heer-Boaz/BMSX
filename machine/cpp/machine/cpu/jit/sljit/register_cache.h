@@ -22,7 +22,7 @@ struct NativeWordConstraints;
 class NativeRegisterCache {
 public:
 	static constexpr int capacity = NativeBlockAbi::registerCacheCapacity;
-	enum class Bank : u8 { Guest, Retained, HashBase, FieldNode };
+	enum class Bank : u8 { Guest, Retained, HashBase, TableRef };
 	// The actual result of an SSA instruction, not a preference for every
 	// write to a VM slot or every future occupant of a field home.
 	struct ResultReg {
@@ -38,7 +38,7 @@ public:
 		u32 lastUse = 0;
 		int nextUse = std::numeric_limits<int>::max();
 		Bank bank = Bank::Guest;
-		bool hostPointer() const { return bank == Bank::HashBase || bank == Bank::FieldNode; }
+		bool hostPointer() const { return bank == Bank::HashBase || bank == Bank::TableRef; }
 	};
 	using Registers = std::array<Binding, capacity>;
 	struct State {
@@ -76,10 +76,10 @@ public:
 	bool takeRetained(u8 home, int guest, std::optional<ValueTag> tag);
 	// Hash bases are rematerializable host pointers, never guest or recovery lanes.
 	std::pair<sljit_s32, bool> hashBase(u16 ref, u16 nextUse);
-	// A checked HREFK is a full host pointer. Its spill is private to the
-	// trace; unlike a hash base it need not and cannot be rematerialized.
-	void defineFieldNode(u8 home, sljit_s32 base, sljit_sw displacement);
-	sljit_s32 readFieldNode(u8 home);
+	// An admitted hash node or one of the array layout operands. Spill
+	// at full native width; neither the pointer nor the extent is a VM slot.
+	void defineTableRef(u8 home, sljit_s32 base, sljit_sw displacement);
+	sljit_s32 readTableRef(u8 home, sljit_s32 scratch = 0);
 	std::pair<sljit_s32, sljit_sw> tagOperand(int index, Bank bank = Bank::Guest) const;
 	std::pair<sljit_s32, sljit_sw> wordOperand(int index, sljit_s32 floatBitsScratch, Bank bank = Bank::Guest) const;
 	void emitWord(int index, sljit_s32 destination, Bank bank = Bank::Guest) const;
@@ -100,7 +100,7 @@ public:
 				continue;
 			}
 			if (binding.nextUse == std::numeric_limits<int>::max()
-				&& (binding.bank == Bank::FieldNode || (binding.bank == Bank::Retained
+				&& (binding.bank == Bank::TableRef || (binding.bank == Bank::Retained
 					&& !m_recipes.hasBorrowers(m_state.recovery, NativeRecoverySource::retainedBase + binding.slot)))) binding = {};
 		}
 	}

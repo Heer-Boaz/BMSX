@@ -111,8 +111,9 @@ private:
 	void emitCheckedFloat(sljit_s32 word, sljit_s32 tag, sljit_s32 dest, bool allowInteger, NativeBlockExitSite& invalid, const State& prefix);
 	void emitFloatCanonicalization(sljit_s32 reg);
 	void emitWordOperand(int selector, NativeWordSource source, NativeBlockExitSite& invalid);
-	void emitArrayRead(NativeBlockExitSite&);
-	void emitArrayStore(int value, NativeStorePlan store, NativeBlockExitSite&);
+	sljit_s32 emitArrayReference(const NativeTableAccess&, NativeBlockExitSite&);
+	void emitArrayRead(const NativeTableAccess&, NativeBlockExitSite&);
+	void emitArrayStore(const NativeTableAccess&, NativeBlockExitSite&);
 	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
 	void emitPredictedNode(NativeBlockExitSite&, bool load);
 	sljit_jump* emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag, NativeHashNode node);

@@ -35,6 +35,22 @@ NativeValueId NativeBlockValues::before(std::span<const NativeInstruction> instr
 		static_cast<NativeValueRef>(slot)};
 }
 
+std::optional<NativeValueId> NativeIrBlock::outgoingValue(NativeValueRef lane) const {
+	// Abandoned slots do not become arguments just because their physical storage survives.
+	if (lane < 0 || lane >= nativeFrameSlotLimit(instructions.back().operation)
+		|| (u32(lane) >= deadAfter.first && u32(lane) < deadAfter.end)) return {};
+	return values.before(instructions, instructions.size(), lane);
+}
+
+NativeValueId nativeTraceOrigin(std::span<const NativeIrBlock> blocks, size_t b, size_t entry, NativeValueId id) {
+	while (b > entry && id.site == blocks[b].values.parameterSite) {
+		const auto arg = blocks[--b].outgoingValue(id.lane);
+		if (!arg) break;
+		id = *arg;
+	}
+	return id;
+}
+
 void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants, size_t fieldSites, std::span<const NativeInheritedValue> inherited, bool peeled) {
 	m_rows.clear();
 	m_rows.resize(instructionCount);

@@ -63,7 +63,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	if (ir.fieldParams.nodesIn) m_cache.reserveScratch(0x7); // header, key and tag during public HREFK admission
 	emitEntryProofs(index);
 	m_cache.reserveScratch(0);
-	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2, 0, 0, unsigned(ir.fieldParams.nodesIn) << NATIVE_OWN_FIELD_TEMPORARIES);
+	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2, 0, 0, ir.tableRefsIn());
 }
 
 void NativeLowering::emitEntryProofs(size_t index) {
@@ -206,8 +206,8 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 					if (merge || successor.entry == NativeIrBlock::Public) binding = {};
 					continue;
 				}
-				if (binding.bank == NativeRegisterCache::Bank::FieldNode) {
-					if (!((unsigned(successor.fieldParams.nodesIn) << NATIVE_OWN_FIELD_TEMPORARIES) & (1u << binding.slot)))
+				if (binding.bank == NativeRegisterCache::Bank::TableRef) {
+					if (!(successor.tableRefsIn() & (1u << binding.slot)))
 						binding = {};
 					else binding.dirty |= merge;
 					continue;
@@ -237,7 +237,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 			}
 		}
 		m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2, unsigned(successor.fieldParams.valuesIn) << NATIVE_LOCAL_VALUE_HOMES,
-			unsigned(successor.fieldParams.tagsIn) << NATIVE_LOCAL_VALUE_HOMES, unsigned(successor.fieldParams.nodesIn) << NATIVE_OWN_FIELD_TEMPORARIES);
+			unsigned(successor.fieldParams.tagsIn) << NATIVE_LOCAL_VALUE_HOMES, successor.tableRefsIn());
 		if (position == EdgePosition::Tail && target == m_current + 1) entry.fallthrough = true;
 		else m_workspace.branches.push_back({sljit_emit_jump(m_compiler, SLJIT_JUMP), target});
 		m_terminal = true;

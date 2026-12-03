@@ -432,9 +432,9 @@ void recordedLoopForwardsThePreviousFieldStore() {
 	const auto& next = std::get<NativeForwardedLoad>(blocks[1].instructions[0].operation);
 	const auto f = next.home - NATIVE_LOCAL_VALUE_HOMES;
 	uses.analyzeLoop(blocks.last(1));
-	require(uses.loopField(f, false).right == NativeRegisterUses::Producer{u16(blocks[1].values.firstRow + 1), 2}
-		&& !uses.loopField(f, true).phi && !uses.loopField(f, true).right
-		&& uses.loopField(f, true).distance < uses.loopField(f, false).distance,
+	require(uses.loopField(f).right == NativeRegisterUses::Producer{u16(blocks[1].values.firstRow + 1), 2}
+		&& !uses.loopRef(NATIVE_OWN_FIELD_TEMPORARIES + f).phi && !uses.loopRef(NATIVE_OWN_FIELD_TEMPORARIES + f).right
+		&& uses.loopRef(NATIVE_OWN_FIELD_TEMPORARIES + f).distance < uses.loopField(f).distance,
 		"the payload has a backedge definition; its node is an invariant consumed later by HSTORE");
 	require(first.resultTag == ValueTag::Integer && first.fieldNode && !first.fieldNode->input
 		&& blocks[1].fieldParams.types[f] == ValueTag::Integer, "the first real field lookup establishes the node and payload type");

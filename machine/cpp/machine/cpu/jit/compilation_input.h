@@ -53,9 +53,11 @@ struct NativeFieldLookup {
 };
 
 struct NativeTraceObservation {
-	u16 index = 0; // 1-based in the opcode's observation arena.
+	u16 index = 0; // 1-based in the opcode's arena, or the observed array element tag + 1.
 	static constexpr u16 Literal = 0x8000; // GETUP: a value rather than a closed-cell address.
 	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Literal);
+	void observeArray(ValueTag tag) { index = 1u + u8(tag); }
+	ValueTag arrayTag() const { return ValueTag(index - 1); }
 	const Value* literal(std::span<const Value> arena) const {
 		return index & Literal ? &arena[(index & ~Literal) - 1] : nullptr;
 	}

@@ -26,6 +26,11 @@ inline constexpr u8 NATIVE_LOCAL_VALUE_HOMES = 4;
 inline constexpr u8 NATIVE_REGION_FIELD_HOMES = 4;
 inline constexpr u8 NATIVE_FORWARDED_VALUE_HOMES = NATIVE_LOCAL_VALUE_HOMES + NATIVE_REGION_FIELD_HOMES;
 inline constexpr u8 NATIVE_OWN_FIELD_TEMPORARIES = 2u;
+// Host-word spill locations in the common linked native frame. The first
+// slots are block-local node temporaries; unused regional node slots can
+// also hold array operands. There is no per-table or per-loop cache.
+inline constexpr u8 NATIVE_TABLE_REF_HOMES = NATIVE_OWN_FIELD_TEMPORARIES + 2 * NATIVE_REGION_FIELD_HOMES;
+static_assert(NATIVE_TABLE_REF_HOMES <= 16); // NativeIrBlock's edge masks.
 // Charge inlined instruction heads actually issued, not prototype lengths.
 inline constexpr u16 NATIVE_INLINE_REGION_WORDS = 4 * NATIVE_BLOCK_MAX_INSTRUCTIONS;
 inline constexpr u16 NATIVE_INLINE_DEPTH = 4;

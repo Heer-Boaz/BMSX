@@ -171,9 +171,11 @@ struct OperationPlan {
 		if (op.retainValue) out << " retain=" << unsigned(op.retainValue->home);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
 		if (op.keyKind == NativeTableKey::Value) {
-			constexpr std::array indexTypes{"dynamic", "integer", "string", "table"};
+			constexpr std::array indexTypes{"dynamic", "integer", "string", "table", "guard-integer"};
 			out << " index=" << indexTypes[unsigned(op.indexType)];
 		}
+		if (op.arrayLayout) out << " array-ref=" << unsigned(op.arrayLayout->size) << ',' << unsigned(op.arrayLayout->vector) << (op.arrayLayout->input ? ":use" : ":def");
+		if (op.keyKind != NativeTableKey::Field && op.resultTag) out << " element-tag=" << unsigned(*op.resultTag);
 		if (op.mode == NativeTableMode::Write) {
 			constexpr std::array nilPlans{"dynamic", "nil", "present"};
 			out << " value=" << nilPlans[unsigned(op.store.nilValue)];

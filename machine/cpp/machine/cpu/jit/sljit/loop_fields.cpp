@@ -25,7 +25,7 @@ NativeHashNode NativeLowering::emitFieldImport(const NativeFieldLookup& lookup, 
 		if (auto* page = m_bindings.decodedPageFor(lookup.predictionPc)) {
 			const auto word = (lookup.predictionPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 			sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&page[word].tableCacheSlot()));
-		} else sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, lookup.seed);
+		} else sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_IMM, lookup.seed);
 		fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0,
 			SLJIT_MEM1(header), u32(TableHeader::Hash)), replay, m_cache.state());
 		emitHashNodeAddress(c, header, SLJIT_R2);
@@ -69,7 +69,7 @@ void NativeLowering::emitFieldParameters(const NativeIrBlock::FieldParameters& p
 			homes.word = NativeBlockAbi::forwardedWords + home * sizeof(u32);
 		}
 		const auto node = emitFieldImport(param.lookup, SLJIT_R0, reuse, params.types[f], replay, homes);
-		if (params.nodesIn & (1u << f)) m_cache.defineFieldNode(NATIVE_OWN_FIELD_TEMPORARIES + f, node.base, node.offset);
+		if (params.nodesIn & (1u << f)) m_cache.defineTableRef(NATIVE_OWN_FIELD_TEMPORARIES + f, node.base, node.offset);
 	}
 }
 

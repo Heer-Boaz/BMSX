@@ -88,7 +88,7 @@ struct NativeCheckedExit {
 		}
 		NativeExitOperands operands{.table = {
 			.value = access.value, .receiver = access.receiver, .key = access.key,
-			.resultProof = access.resultTag,
+			.resultProof = access.keyKind == NativeTableKey::Field ? access.resultTag : std::nullopt,
 		}};
 		if (write) operands.table.extraHashSlots = access.extraHashSlots;
 		switch (access.keyKind) {

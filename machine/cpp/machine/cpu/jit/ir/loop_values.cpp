@@ -25,7 +25,7 @@ void NativeLoopValues::plan(std::span<NativeIrBlock> blocks) {
 		if (!block.nativeSuccessor || !std::ranges::all_of(block.instructions,
 			[](const auto& row) {
 				const auto effect = nativeHeapEffect(row.operation);
-				return effect != NativeHeapEffect::Boundary && effect != NativeHeapEffect::Frame;
+				return effect == NativeHeapEffect::None || effect == NativeHeapEffect::ExistingElement;
 			})) m_number[i] = closed;
 	}
 

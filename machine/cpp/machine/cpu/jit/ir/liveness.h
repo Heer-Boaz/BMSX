@@ -48,7 +48,7 @@ public:
 	};
 	Use guestUse(size_t nextInstruction, int guest) const;
 	int nextRetainedRead(size_t nextInstruction, u8 home) const;
-	int nextNodeRead(size_t nextInstruction, u8 home) const;
+	int nextRefRead(size_t nextInstruction, u8 home) const;
 	NativeOperandDemand nextOperandDemand(size_t nextInstruction, int guest) const;
 
 	// Which header definition reaches the backedge, and when its input is
@@ -61,7 +61,8 @@ public:
 	struct LoopUse { bool phi; int distance; std::optional<Producer> right{}; };
 	void analyzeLoop(std::span<const NativeIrBlock> lap);
 	LoopUse loopGuest(int guest) const;
-	LoopUse loopField(unsigned field, bool node) const;
+	LoopUse loopField(unsigned field) const;
+	LoopUse loopRef(unsigned home) const;
 
 private:
 	// A loop argument names a header input, a concrete definition in the
@@ -73,10 +74,10 @@ private:
 	};
 	std::vector<LoopLane> m_loopLanes;
 	u16 m_loopEnd = 0;
-	static constexpr int loopGuests = 2 * NATIVE_REGION_FIELD_HOMES;
+	static constexpr int loopGuests = NATIVE_REGION_FIELD_HOMES + NATIVE_TABLE_REF_HOMES - NATIVE_OWN_FIELD_TEMPORARIES;
 	LoopUse loopUse(int index) const;
-	unsigned m_liveHomes = 0, m_liveNodes = 0;
-	std::array<u64, NATIVE_OWN_FIELD_TEMPORARIES + NATIVE_REGION_FIELD_HOMES> m_nodeReads{}, m_nodeDefs{};
+	unsigned m_liveHomes = 0, m_liveRefs = 0;
+	std::array<u64, NATIVE_TABLE_REF_HOMES> m_refReads{}, m_refDefs{};
 	std::array<u64, NATIVE_FORWARDED_VALUE_HOMES> m_homeReads{}, m_homeDefs{};
 	std::vector<int> m_entryRegisters;
 	std::vector<u64> m_entryLive;

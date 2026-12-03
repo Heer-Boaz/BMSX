@@ -4,6 +4,7 @@
 #include "machine/cpu/jit/ir/backward_flow.h"
 #include "machine/cpu/jit/ir/loop_values.h"
 #include "machine/cpu/jit/ir/hash_refs.h"
+#include "machine/cpu/jit/ir/array_refs.h"
 #include "machine/cpu/jit/ir/operations.h"
 #include "machine/cpu/jit/ir/type_propagation.h"
 #include "machine/cpu/jit/ir/value_flow.h"
@@ -76,6 +77,9 @@ struct NativeIrBlock {
 		std::array<NativeValueId, NATIVE_REGION_FIELD_HOMES> arguments{};
 		std::array<std::optional<ValueTag>, NATIVE_REGION_FIELD_HOMES> types{};
 	} fieldParams{};
+	u16 arrayRefsIn = 0, arrayRefsOut = 0;
+	unsigned tableRefsIn() const { return (unsigned(fieldParams.nodesIn) << NATIVE_OWN_FIELD_TEMPORARIES) | arrayRefsIn; }
+	unsigned tableRefsOut() const { return (unsigned(fieldParams.nodesOut) << NATIVE_OWN_FIELD_TEMPORARIES) | arrayRefsOut; }
 	NativeIrSideExit taken{};
 	std::optional<u8> traceExit{}; // Opposite arm of a recorded comparison.
 	// Primary and alternate successors within this region; size() is external.
@@ -124,6 +128,8 @@ struct NativeIrBlock {
 		return NativeTableAccess::NodeHome{def.home, row != def.definingRow};
 	}
 
+	std::optional<NativeValueId> outgoingValue(NativeValueRef lane) const;
+
 	bool provesEntryTo(size_t target) const {
 		return (provesSuccessorTypes[0] && successors[0] == target)
 			|| (provesSuccessorTypes[1] && successors[1] == target);
@@ -158,6 +164,7 @@ private:
 	std::vector<NativeRecordPlan> m_records;
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
 	NativeRecordedHashes m_hashes;
+	NativeArrayLayouts m_arrays;
 	std::span<const NativeInlineFramePlan> m_inlineFrames;
 	std::vector<NativeInlineFramePlan> m_loopFrames;
 	bool unrollLoop(u16 inheritedFrames);
@@ -177,7 +184,7 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 fram
 int nativeFrameSlotLimit(const NativeOperation&);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
-enum class NativeHeapEffect : u8 { None, ExistingElement, Frame, Boundary };
+enum class NativeHeapEffect : u8 { None, ExistingElement, ClosedCellStore, Frame, Boundary };
 NativeHeapEffect nativeHeapEffect(const NativeOperation& operation);
 void planNativeHistoryWrites(NativeIrBlock& block);
 

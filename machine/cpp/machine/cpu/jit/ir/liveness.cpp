@@ -97,8 +97,8 @@ bool NativeRegisterUses::entryReads(size_t block, int guest) const {
 void NativeRegisterUses::beginBlock(const NativeIrBlock& block, size_t count) {
 	const auto instructions = block.instructions.first(count);
 	m_liveHomes = unsigned(block.fieldParams.valuesOut) << NATIVE_LOCAL_VALUE_HOMES;
-	m_liveNodes = unsigned(block.fieldParams.nodesOut) << NATIVE_OWN_FIELD_TEMPORARIES;
-	m_nodeReads.fill(0); m_nodeDefs.fill(0);
+	m_liveRefs = block.tableRefsOut();
+	m_refReads.fill(0); m_refDefs.fill(0);
 	static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS <= std::numeric_limits<u64>::digits);
 	m_instructions = instructions;
 	m_observers = 0;
@@ -118,7 +118,12 @@ void NativeRegisterUses::beginBlock(const NativeIrBlock& block, size_t count) {
 		else if (const auto* op = std::get_if<NativeTableAccess>(&instructions[i].operation)) {
 			if (op->retainValue) m_homeDefs[op->retainValue->home] |= position;
 			if (const auto node = block.nodeOperand(*op, i))
-				(node->input ? m_nodeReads : m_nodeDefs)[node->home] |= position;
+				(node->input ? m_refReads : m_refDefs)[node->home] |= position;
+			if (const auto ref = op->arrayLayout) {
+				auto& uses = ref->input ? m_refReads : m_refDefs;
+				uses[ref->size] |= position;
+				uses[ref->vector] |= position;
+			}
 		}
 		// Normalize this instruction's reads and writes to disjoint intervals
 		// before the sweep: an aliased input/output must not cancel its bit.
@@ -193,8 +198,8 @@ int NativeRegisterUses::nextRetainedRead(size_t nextInstruction, u8 home) const 
 	return nextPrivateRead(nextInstruction, m_instructions.size(), m_homeReads[home], m_homeDefs[home], m_liveHomes & (1u << home));
 }
 
-int NativeRegisterUses::nextNodeRead(size_t nextInstruction, u8 home) const {
-	return nextPrivateRead(nextInstruction, m_instructions.size(), m_nodeReads[home], m_nodeDefs[home], m_liveNodes & (1u << home));
+int NativeRegisterUses::nextRefRead(size_t nextInstruction, u8 home) const {
+	return nextPrivateRead(nextInstruction, m_instructions.size(), m_refReads[home], m_refDefs[home], m_liveRefs & (1u << home));
 }
 
 NativeRegisterUses::Use NativeRegisterUses::guestUse(size_t first, int guest) const {

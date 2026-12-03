@@ -53,8 +53,8 @@ struct NativeBlockAbi {
 	static constexpr int saveBytes = std::max<int>(registerCacheCapacity * sizeof(u32), callSaveBytes);
 	static constexpr int fieldAddressOffset = (saveBytes + alignof(void*) - 1) & ~(alignof(void*) - 1);
 	static constexpr int fieldAddressBytes = sizeof(void*);
-	static constexpr int fieldNodeSpill(int home) { return fieldAddressOffset + home * fieldAddressBytes; }
-	static constexpr int loopCaptureWords = fieldAddressOffset + (NATIVE_OWN_FIELD_TEMPORARIES + NATIVE_REGION_FIELD_HOMES) * fieldAddressBytes;
+	static constexpr int tableRefSpill(int home) { return fieldAddressOffset + home * fieldAddressBytes; }
+	static constexpr int loopCaptureWords = fieldAddressOffset + NATIVE_TABLE_REF_HOMES * fieldAddressBytes;
 	static constexpr int loopCaptureTags = loopCaptureWords + NATIVE_LOOP_CAPTURE_HOMES * sizeof(u32);
 	static constexpr int forwardedWords = loopCaptureTags + NATIVE_LOOP_CAPTURE_HOMES;
 	static constexpr int forwardedTags = forwardedWords + NATIVE_FORWARDED_VALUE_HOMES * sizeof(u32);

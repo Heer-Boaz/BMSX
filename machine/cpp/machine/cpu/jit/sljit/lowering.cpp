@@ -256,7 +256,7 @@ void NativeLowering::lower(const NativeInstruction& source) {
 	if (m_terminal)
 		return;
 	m_cache.beginInstruction([&](const auto& binding) -> NativeRegisterUses::Use {
-		if (binding.bank == NativeRegisterCache::Bank::FieldNode) return {m_uses.nextNodeRead(m_instruction - 1, binding.slot)};
+		if (binding.bank == NativeRegisterCache::Bank::TableRef) return {m_uses.nextRefRead(m_instruction - 1, binding.slot)};
 		if (binding.bank == NativeRegisterCache::Bank::HashBase) return {std::max(0, binding.nextUse - 1)};
 		if (binding.bank == NativeRegisterCache::Bank::Guest) return m_uses.guestUse(m_instruction - 1, binding.slot);
 		return {m_uses.nextRetainedRead(m_instruction - 1, static_cast<u8>(binding.slot))};

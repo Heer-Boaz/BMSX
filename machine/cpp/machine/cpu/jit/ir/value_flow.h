@@ -60,6 +60,10 @@ struct NativeBlockValues {
 	NativeValueId before(std::span<const NativeInstruction> instructions, size_t row, NativeSlot slot) const;
 };
 
+// Substitute actual arguments through the known, single-predecessor portion
+// of a recorded path. The caller supplies its entry or unsubstituted loop PHI.
+NativeValueId nativeTraceOrigin(std::span<const NativeIrBlock>, size_t block, size_t entry, NativeValueId);
+
 class NativeRegionValues {
 public:
 	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {}, bool peeled = false);

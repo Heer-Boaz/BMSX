@@ -260,6 +260,14 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 				step.observation.index = static_cast<u16>(trace.hashSlots.size());
 			}
 		}
+	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI)) {
+		const Value base = frame.registers.get(row.b);
+		if (valueIsTable(base)) {
+			const Value key = row.op == u8(OpCode::GETI) ? valueInteger(row.c) : readRK(*trace.image, frame.registers, row.c);
+			Value element;
+			if (valueIsInteger(key) && TableRecord(m_heap, valuePayload(base)).getIntegerArrayKey(asInteger(key), element))
+				step.observation.observeArray(valueTag(element));
+		}
 	}
 	trace.recordFunctionSlots(row, step);
 	trace.lastCall = row.op == u8(OpCode::CALL) ? &row : nullptr;
