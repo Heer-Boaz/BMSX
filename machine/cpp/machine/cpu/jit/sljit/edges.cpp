@@ -35,7 +35,11 @@ void NativeLowering::planLoopEntries() {
 		}
 		State integers{}, floats{};
 		size_t integerCount = 0, floatCount = 0;
-		const auto offer = [](State& bank, size_t& count, size_t capacity, NativeRegisterCache::Binding binding) {
+		const auto offer = [&](NativeRegisterCache::Binding binding) {
+			const bool fp = binding.tag == ValueTag::Float;
+			auto& bank = fp ? floats : integers;
+			auto& count = fp ? floatCount : integerCount;
+			const auto capacity = fp ? NativeBlockAbi::floatCount : wordCount;
 			const auto earlier = [](const auto& left, const auto& right) {
 				if (left.nextUse != right.nextUse) return left.nextUse < right.nextUse;
 				if (left.tag.has_value() != right.tag.has_value()) return left.tag.has_value();
@@ -54,17 +58,31 @@ void NativeLowering::planLoopEntries() {
 			const auto tag = found != block.entryTypes.end() && found->slot == guest ? std::optional(found->tag) : std::nullopt;
 			NativeRegisterCache::Binding binding{.slot = guest, .tag = tag, .dirty = true,
 				.immediateTagDirty = tag.has_value(), .nextUse = m_uses.nextRead(0, guest)};
-			if (tag == ValueTag::Float) offer(floats, floatCount, NativeBlockAbi::floatCount, binding);
-			else offer(integers, integerCount, wordCount, binding);
+			offer(binding);
 		});
+		// In particular, a private return can target an earlier emitted
+		// block. Its live field parameters compete for registers just like
+		// VM values; a spill is not part of the block's entry contract.
+		const auto& fields = block.fieldParams;
+		for (unsigned live = fields.valuesIn; live; live &= live - 1) {
+			const auto f = std::countr_zero(live);
+			const int home = NATIVE_LOCAL_VALUE_HOMES + f;
+			const auto tag = fields.types[f];
+			NativeRegisterCache::Binding binding{.slot = home, .tag = tag, .dirty = true,
+				.immediateTagDirty = tag.has_value() && bool(fields.tagsIn & (1u << f)), .nextUse = m_uses.nextRetainedRead(0, home),
+				.bank = NativeRegisterCache::Bank::Retained};
+			offer(binding);
+		}
 		for (size_t slot = 0; slot < integerCount; ++slot) entry.registers[locations[slot]] = integers[slot];
 		for (size_t slot = 0; slot < floatCount; ++slot) entry.registers[words + slot] = floats[slot];
 		// A dynamic value needs a tag lane only when spare word registers can
 		// retain it without displacing another live payload.
 		size_t location = integerCount;
 		for (size_t slot = 0; slot < integerCount && location < wordCount; ++slot) {
-			if (integers[slot].tag) continue;
-			auto tag = integers[slot];
+			const auto& payload = integers[slot];
+			if (payload.tag || (payload.bank == NativeRegisterCache::Bank::Retained
+				&& !(fields.tagsIn & (1u << (payload.slot - NATIVE_LOCAL_VALUE_HOMES))))) continue;
+			auto tag = payload;
 			tag.tagLane = true;
 			entry.registers[locations[location++]] = tag;
 		}

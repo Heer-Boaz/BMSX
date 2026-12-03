@@ -147,8 +147,11 @@ void fieldJoinSelectsTheExecutedStore(CPU& cpu, Memory& memory) {
 	}
 	rows[1].setBx(code[4].pc); rows[3].setBx(code[5].pc);
 	const auto all = std::span(code);
-	const std::array sources{NativeBlockSource{all.first<2>()}, NativeBlockSource{all.subspan<2, 2>()},
-		NativeBlockSource{all.subspan<4, 1>()}, NativeBlockSource{all.last<1>()}};
+	// As with returns from a cloned callee, both incoming edges can target
+	// an already emitted body. Its chosen locations cannot depend on either arm.
+	constexpr unsigned join = 1;
+	const std::array sources{NativeBlockSource{all.first<2>()}, NativeBlockSource{all.last<1>()},
+		NativeBlockSource{all.subspan<2, 2>()}, NativeBlockSource{all.subspan<4, 1>()}};
 	auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, {.imageConstants = keys});
 	const auto prefix = instructionCharge(std::span(rows).first<2>());
 	const auto left = valueFloatBits(0xffa12345), right = valueFromTag(ValueTag::True, 91);
@@ -171,7 +174,7 @@ void fieldJoinSelectsTheExecutedStore(CPU& cpu, Memory& memory) {
 				require(exit->nextPc == code[5].pc && state.remainingCycles == grant - prefix - arm
 					&& table.getStringKey(x) == expected && regs.get(4) == valueNil(), "an exit after the store sees the new heap but not the join");
 			} else {
-				require(exit == &blocks[3]->terminal && state.remainingCycles == grant - prefix - arm - rows[5].baseCycles
+				require(exit == &blocks[join]->terminal && state.remainingCycles == grant - prefix - arm - rows[5].baseCycles
 					&& regs.get(4) == expected && table.getStringKey(x) == expected, "the join carries the exact selected word and tag");
 			}
 		}
@@ -186,19 +189,19 @@ void fieldJoinSelectsTheExecutedStore(CPU& cpu, Memory& memory) {
 
 	regs.set(6, valueTable(other.address()));
 	state.remainingCycles = 1;
-	require(blocks[3]->run(regs.view(), state) == &blocks[3]->terminal && regs.get(4) == external
+	require(blocks[join]->run(regs.view(), state) == &blocks[join]->terminal && regs.get(4) == external
 		&& state.remainingCycles == 1 - rows[5].baseCycles, "independent reentry imports the actual receiver, including its raw tag");
 	ValueSlots shortWindow(5);
 	shortWindow.set(4, original);
 	for (const auto receiver : {valueNil(), valueTable(absent.address())}) {
 		regs.set(6, receiver);
 		state.remainingCycles = 1;
-		const auto* exit = blocks[3]->run(regs.view(), state);
+		const auto* exit = blocks[join]->run(regs.view(), state);
 		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == code[5].pc && !exit->operands.replay.hasCompletedInstruction
 			&& state.remainingCycles == 1 && regs.get(4) == external, "a missing incoming node leaves before any guest effect");
 	}
 	state.remainingCycles = 1;
-	const auto* exit = blocks[3]->run(shortWindow.view(), state);
+	const auto* exit = blocks[join]->run(shortWindow.view(), state);
 	require(exit->exit == NativeBlockExit::ScalarBoundary && state.remainingCycles == 1 && shortWindow.get(4) == original,
 		"an imported receiver above the result belongs to public slot admission");
 
@@ -211,16 +214,16 @@ void fieldJoinSelectsTheExecutedStore(CPU& cpu, Memory& memory) {
 		other.setStringKey(x, actual);
 		state.remainingCycles = 1;
 		regs.set(4, original);
-		const auto* joined = typed[3]->run(regs.view(), state);
+		const auto* joined = typed[join]->run(regs.view(), state);
 		if (valueTag(actual) == ValueTag::Integer) {
-			require(joined == &typed[3]->terminal && regs.get(4) == actual, "a public type guard imports the current word, not the incoming constant");
+			require(joined == &typed[join]->terminal && regs.get(4) == actual, "a public type guard imports the current word, not the incoming constant");
 		} else {
 			require(joined->exit == NativeBlockExit::ScalarBoundary && joined->nextPc == code[5].pc
 				&& state.remainingCycles == 1 && regs.get(4) == original, "a public type miss replays without retagging the field");
 		}
 	}
 	state.remainingCycles = 100;
-	require(typed[0]->run(regs.view(), state) == &typed[3]->terminal && regs.get(4) == bank.get(1) && other.getStringKey(x) == bank.get(1),
+	require(typed[0]->run(regs.view(), state) == &typed[join]->terminal && regs.get(4) == bank.get(1) && other.getStringKey(x) == bank.get(1),
 		"the internal store establishes the new tag even when the previous tag did not satisfy the join");
 }
 
