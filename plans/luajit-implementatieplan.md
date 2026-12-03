@@ -26,6 +26,8 @@ Bij een vertakking betekent dit: neem eerst het werkelijk uitgevoerde pad op. Ee
 
 **Er is geen reden om een eigen richting te verzinnen.** LuaJIT heeft al de beste algoritmen en wij zijn niet slimmer dan de developers van LuaJIT.
 
+**Maak van een implementatiedetail geen BMSX-eis.** Wie van LuaJIT wil afwijken, verwijst eerst naar het geldende ontwerpcontract of een expliciet besluit van de gebruiker en laat met een concreet geval zien welke eis het LuaJIT-mechanisme zou schenden. Gaat het om gastgedrag, benoem dan wat een gastprogramma volgens die afspraak mag waarnemen of sturen. Bestaande code, een test of een meting kan aantonen dát iets anders werkt, niet dat het zo móét werken. Zonder aangetoond conflict volgen we LuaJIT. Is een nieuwe ontwerpbeslissing nodig, leg die dan eerst aan de gebruiker voor.
+
 ## 1. Eén optimalisatiemodel voor waarden, geheugen, lussen en functies
 
 Dit is de **concrete eerstvolgende implementatiestap**.
