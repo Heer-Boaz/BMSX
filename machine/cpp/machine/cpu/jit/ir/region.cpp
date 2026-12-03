@@ -206,11 +206,13 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		size_t count = 0;
 		while (count < block.instructions.size() && cursor < trace.size()
 			&& trace[cursor].frame == at.frame && trace[cursor].pc == block.instructions[count].pc) {
-			const auto hash = trace[cursor].hash;
-			if (hash) {
-				if (auto* field = std::get_if<NativeTableAccess>(&block.instructions[count].operation)) {
-					field->hash = specializations.hashSlots[hash - 1];
+			if (const auto observed = trace[cursor].observation) {
+				auto& op = block.instructions[count].operation;
+				if (auto* field = std::get_if<NativeTableAccess>(&op)) {
+					field->hash = specializations.hashSlots[observed - 1];
 					field->predictedSlot = static_cast<i32>(field->hash.slot);
+				} else if (auto* up = std::get_if<NativeUpvalueAccess>(&op)) {
+					up->closedCell = specializations.closedCells[observed - 1];
 				}
 			}
 			++count; ++cursor;

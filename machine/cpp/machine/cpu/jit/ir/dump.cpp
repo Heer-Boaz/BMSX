@@ -114,7 +114,7 @@ struct OperationPlan {
 	void operator()(const auto&) const {}
 	void operator()(const NativeInlineEnter& op) const {
 		out << " R" << op.call.callee << " -> frame=" << op.child << " nargs=" << op.call.supplied
-			<< " nresults=" << op.call.requested;
+			<< " nresults=" << op.call.requested << (op.closure ? " guard=closure" : " guard=prototype");
 	}
 	void operator()(const NativeInlineReturn& op) const {
 		out << " first=R" << op.first << " produced=" << op.produced << " requested=" << op.requested;
@@ -202,6 +202,7 @@ struct OperationPlan {
 	}
 	void operator()(const NativeUpvalueAccess& op) const {
 		out << (op.access == NativeAccess::Read ? " read" : " write") << " capture=" << op.capture;
+		if (op.closedCell) out << " closed-cell=" << op.closedCell;
 	}
 	void operator()(const NativeCallSite& op) const {
 		out << " supplied=" << op.supplied << " results=" << op.requested;

@@ -149,6 +149,11 @@ u32 CPU::allocateClosure(const FunctionPrototype& prototype, u32 count, bool can
 	const u32 address = m_luaHeap.allocateClosureRecord(count, latched, cells);
 	ClosureRecord::initialize(m_memory, address, prototype, m_heap.white(), count, canonical, latched);
 	m_heap.publishObject(address);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	if (!latched) {
+		if (const auto* v = m_functionRecordLatch.image->romFunctions.find(prototype.functionAddress)) v->countNativeClosure();
+	}
+#endif
 	return address;
 }
 
@@ -403,6 +408,9 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image) {
 			if (!prior || image.romFunctions.mappedCode || !next || prior->upvalueCount != next->upvalueCount) {
 				throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained ROM closure.");
 			}
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			next->countNativeClosure();
+#endif
 		} else if (kind == THREAD_RECORD_KIND && !heap.sweepGarbage(address)) {
 			const u32 depth = ThreadRecord::count(memory, address, ThreadField::FrameDepth);
 			const auto storage = ThreadRecord::storageLayout(memory, address);
@@ -542,9 +550,20 @@ u32 CPU::staticClosureForRecord(const FunctionPrototype& record) {
 	return closure;
 }
 
-void CPU::retireStaticClosure(u32 address) {
-	const u32 prototype = m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-	m_staticClosuresByAddress.retire(prototype, address);
+void CPU::retireClosure(u32 address, ClosureRecord::BindingFlags binding) {
+	const bool canonical = binding.bits & CLOSURE_CANONICAL;
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	auto* image = m_executionImagesByDomain[binding.domain() + 1].get();
+	const bool watched = !binding.latched() && image && !image->nativeClosureConstants.empty();
+	if (!canonical && !watched) return;
+#else
+	if (!canonical) return;
+#endif
+	const u32 function = m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
+	if (canonical) m_staticClosuresByAddress.retire(function, address);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	if (watched) image->nativeClosureConstants.release(function, address);
+#endif
 }
 
 void CPU::clearExecutionEnvironment() {
@@ -1006,21 +1025,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	for (auto& view : m_transferViews) view.select(0u);
 	m_activeThread = &m_rootView;
 	m_memory.clearMappedPageWriteWatches();
-	// This scan is independent of the in-flight collector sweep cursor.
-	m_heap.visitObjectRecords(this, [](void* context, u32 address) {
-		auto& cpu = *static_cast<CPU*>(context);
-		auto& heap = cpu.m_heap;
-		switch (cpu.m_memory.readRamRecordByte(address)) {
-			case static_cast<u8>(ValueTag::Closure): {
-				const u8 binding = cpu.m_memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS);
-				if ((binding & CLOSURE_CANONICAL) != 0u && !heap.sweepGarbage(address)) {
-					const u32 functionAddress = cpu.m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-					cpu.m_staticClosuresByAddress.insert(functionAddress, address);
-				}
-				break;
-			}
-		}
-	});
 	for (auto& image : m_executionImagesByDomain) {
 		image.reset();
 	}
@@ -1032,6 +1036,28 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 			m_executionImagesByDomain[index] = activateExecutionImage(*boot, std::array{state.constantPoolBases[index], state.globalMapBases[index]});
 		}
 	}
+	// Rebuild the weak index and seed the new image's closure profile in
+	// the same inventory pass, independently of the restored sweep cursor.
+	m_heap.visitObjectRecords(this, [](void* context, u32 address) {
+		auto& cpu = *static_cast<CPU*>(context);
+		if (cpu.m_memory.readRamRecordByte(address) != static_cast<u8>(ValueTag::Closure)) return;
+		const ClosureRecord::BindingFlags binding{cpu.m_memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
+		const bool canonical = binding.bits & CLOSURE_CANONICAL;
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		if (!canonical && binding.latched()) return;
+#else
+		if (!canonical) return;
+#endif
+		if (cpu.m_heap.sweepGarbage(address)) return;
+		const u32 function = cpu.m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
+		if (canonical) cpu.m_staticClosuresByAddress.insert(function, address);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		if (!binding.latched()) {
+			const auto& image = cpu.m_executionImagesByDomain[binding.domain() + 1];
+			if (const auto* v = image ? image->romFunctions.find(function) : nullptr) v->countNativeClosure();
+		}
+#endif
+	});
 	m_systemImage = m_executionImagesByDomain[static_cast<size_t>(SYSTEM_EXECUTION_DOMAIN_ID + 1)].get();
 	Blua32ExecutionImage* executionImage = m_executionImagesByDomain[static_cast<size_t>(state.executionCartridgeSlot + 1)].get();
 	latchActiveExecutionImage(state.executionCartridgeSlot, executionImage);

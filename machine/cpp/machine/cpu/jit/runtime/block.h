@@ -111,6 +111,7 @@ struct NativeInlineActivation {
 	const NativeBlockExitSite* call;
 	NativeFixedCallPlan target;
 	u16 depth, base;
+	NativeClosureIdentity closure;
 };
 struct NativeFrameHomes {
 	std::array<int, NATIVE_INLINE_DEPTH + 1> tops;
@@ -127,8 +128,8 @@ struct NativeBlockExitSite {
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;
-	// Only Continue edges can link to another native entry. Table side
-	// exits instead use the same storage for their callsite prediction.
+	// Branches and pre-CALL identity guards may link to native entries.
+	// Table exits instead use the same storage for their callsite prediction.
 	union {
 		mutable NativeBlockLink link{};
 		mutable NativeTableSlotBinding tableRead;

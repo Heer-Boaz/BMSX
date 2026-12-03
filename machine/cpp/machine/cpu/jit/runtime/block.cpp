@@ -49,7 +49,7 @@ NativeCodeRegion::~NativeCodeRegion() {
 NativeBlock::~NativeBlock() {
 	if (terminal.exit == NativeBlockExit::Continue) terminal.link.disconnect();
 	for (auto& exit : sideExits)
-		if (exit.exit == NativeBlockExit::Continue) exit.link.disconnect();
+		if (exit.exit == NativeBlockExit::Continue || exit.exit == NativeBlockExit::ScalarBoundary) exit.link.disconnect();
 	while (m_incoming) m_incoming->disconnect();
 
 }

@@ -1,4 +1,5 @@
 #include "machine/cpu/cpu.h"
+#include "machine/cpu/upvalue.h"
 #include "machine/cpu/jit/source.h"
 #include "machine/cpu/jit/source_policy.h"
 #include "machine/memory/memory.h"
@@ -11,7 +12,8 @@ namespace bmsx {
 void CPU::startNativeRecording(CallFrame& frame, DecodedInstructionPage& page, u32 pc, u32 slot, NativeSideOrigin origin) {
 	auto& trace = m_nativeTrace;
 	auto* root = &frame;
-	trace.hashSlots.clear(); trace.steps.clear(); trace.frames.clear(); trace.pages.clear(); trace.nextInFrame.clear();
+	trace.hashSlots.clear(); trace.closedCells.clear();
+	trace.steps.clear(); trace.frames.clear(); trace.pages.clear(); trace.nextInFrame.clear();
 	trace.origin = std::move(origin);
 	const auto* activation = trace.origin.exit ? trace.origin.exit->site->activation : nullptr;
 	trace.inheritedFrames = activation ? activation->depth : 0;
@@ -20,7 +22,7 @@ void CPU::startNativeRecording(CallFrame& frame, DecodedInstructionPage& page, u
 		const auto& call = *f->call;
 		const auto parent = static_cast<u16>(f->depth - 1);
 		trace.frames[parent] = {{f->target, call.currentPc, call.nextPc, parent, f->base, f->depth,
-			static_cast<u16>(call.operands.call.requested), call.top}, UINT16_MAX, UINT16_MAX};
+			static_cast<u16>(call.operands.call.requested), call.top, f->closure}, UINT16_MAX, UINT16_MAX};
 		root = root->previous;
 	}
 	trace.image = frame.executionImage; trace.rootPage = &page; trace.rootPc = pc;
@@ -124,6 +126,12 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			|| trace.privateWords == NATIVE_INLINE_REGION_WORDS) return stop();
 		trace.frames.push_back({{*plan, callPc, callPc + call.width * INSTRUCTION_BYTES, id, static_cast<u16>(base),
 			static_cast<u16>(depth), static_cast<u16>(requested)}, static_cast<u16>(trace.steps.size()), UINT16_MAX});
+		if (version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES) {
+			const u32 address = frame.closureAddress();
+			if (auto* weak = trace.image->nativeClosureConstants.bind(prototype, address))
+				trace.frames.back().plan.closure = {weak, address, frame.captureCount()};
+			else version->nativeClosuresCreated = NATIVE_POLYMORPHIC_CLOSURES;
+		}
 		id = static_cast<u16>(trace.frames.size());
 	} else {
 		while (id && trace.frames[id - 1].plan.depth > depth) id = trace.frames[id - 1].plan.parent;
@@ -153,6 +161,17 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 	}
 	trace.nextInFrame.push_back(UINT16_MAX);
 	auto& step = trace.steps.emplace_back(NativeTracePoint{pc, id});
+	if (id && row.op == u8(OpCode::GETUP)) {
+		const auto& closure = trace.frames[id - 1].plan.closure;
+		const auto capture = static_cast<u32>(row.b);
+		if (closure.liveOffset && capture < closure.captures) {
+			const u32 cell = frame.captureAddress(capture);
+			if (!Upvalue::isOpen(m_memory, cell)) {
+				trace.closedCells.push_back(cell);
+				step.observation = static_cast<u16>(trace.closedCells.size());
+			}
+		}
+	}
 	const bool store = row.op == u8(OpCode::SETFIELD);
 	if (store || row.op == u8(OpCode::GETFIELD) || row.op == u8(OpCode::SELF)) {
 		const Value base = frame.registers.get(store ? row.a : row.b);
@@ -162,7 +181,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			int slot = row.tableCacheSlot();
 			if (!isNil(table.getStringKeyCached(key, slot))) {
 				trace.hashSlots.push_back({table.hashSlots(), static_cast<u32>(slot)});
-				step.hash = static_cast<u16>(trace.hashSlots.size());
+				step.observation = static_cast<u16>(trace.hashSlots.size());
 			}
 		}
 	}

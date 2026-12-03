@@ -322,7 +322,7 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 		maps[first] = static_cast<u32>(maps.size() - first - 1);
 		exit.map = first;
 	}
-	for (auto& exit : coldExits) if (exit.guard) {
+	for (auto& exit : coldExits) if (exit.guard || (exit.target.site->exit == NativeBlockExit::ScalarBoundary && exit.target.site->link.guard)) {
 		const auto at = maps.size();
 		maps.push_back(0);
 		m_cache.appendRegisterHints(exit.state, maps);
@@ -334,20 +334,31 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 	snapshotMaps.assign(maps.begin(), maps.end());
 	for (auto& exit : coldExits) {
 		exit.label = sljit_emit_label(m_compiler);
+		auto* restore = exit.label;
+		auto charge = exit.target.charge;
+		if (exit.target.site->exit == NativeBlockExit::ScalarBoundary && exit.target.site->link.guard) {
+			// A mismatched callee has not issued CALL. Only its preceding
+			// work is paid; an unfunded miss must not enter a patched side.
+			sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, NativeBlockAbi::credit, 0,
+				NativeBlockAbi::credit, 0, SLJIT_IMM, exit.target.site->cycles);
+			exit.guard = sljit_emit_jump(m_compiler, SLJIT_SIG_GREATER | SLJIT_REWRITABLE_JUMP);
+			restore = sljit_emit_label(m_compiler);
+			charge = Charge::Paid;
+		}
 		if (exit.guard) {
 			auto& link = exit.target.site->link;
 			auto& snapshot = link.guard->snapshot;
 			if (exit.map) snapshot.map = snapshotMaps.data() + *exit.map;
 			if (exit.hints) snapshot.registerHints = snapshotMaps.data() + *exit.hints;
-			sljit_set_label(exit.guard, exit.label);
-			m_workspace.external.push_back({exit.guard, exit.label, &link});
+			sljit_set_label(exit.guard, restore);
+			m_workspace.external.push_back({exit.guard, restore, &link});
 		}
 		if (exit.map) {
 			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset,
 				SLJIT_IMM, reinterpret_cast<sljit_sw>(snapshotMaps.data() + *exit.map));
 			m_workspace.snapshotCalls.push_back(sljit_emit_jump(m_compiler, SLJIT_FAST_CALL));
 		}
-		emitPublishedLeave(*exit.target.site, exit.target.charge);
+		emitPublishedLeave(*exit.target.site, charge);
 	}
 	const auto& gate = nativeBlockGate();
 	const std::array<void*, ColdTransferCount> gateTargets{gate.leaveSegment, gate.publishSegment, gate.leaveInline, gate.publishInline};

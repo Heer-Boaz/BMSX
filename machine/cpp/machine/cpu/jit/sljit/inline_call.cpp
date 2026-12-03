@@ -42,11 +42,19 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	const auto& layout = child.target;
 	const auto& callee = m_ir[m_ir[m_current].successors[0]];
 	const bool carries = m_ir[m_current].groupEdge == 0;
-	fault(guardTag(base, ValueTag::Closure, SLJIT_R0), changedCallee, prefix);
-	NativeBlockAbi::loadState(c, SLJIT_R3);
 	if (!carries) miss(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM, slow.cycles));
+	fault(guardTag(base, ValueTag::Closure, SLJIT_R0), changedCallee, prefix);
 	emitPayload(base, SLJIT_R0);
 	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
+	if (enter.closure) {
+		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_MEM0(),
+			reinterpret_cast<sljit_sw>(enter.closure)), changedCallee, prefix);
+		if (callee.requiredCaptures > child.closure.captures) miss(sljit_emit_jump(c, SLJIT_JUMP));
+		// The guarded identity itself is the snapshot operand, as in rec_call_setup.
+		emitExit(block.terminal, 0, EdgePosition::Tail, nullptr, true);
+		return;
+	}
+	NativeBlockAbi::loadState(c, SLJIT_R3);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R1, SLJIT_R0);
 	emitClosureBinding(c, SLJIT_R1, SLJIT_R2);
 	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3),

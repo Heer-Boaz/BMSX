@@ -43,7 +43,7 @@ void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
 			}
 		};
 		if (block.entry == NativeIrBlock::ParentSnapshot) {
-			replayAfter(*specs.parentSnapshot);
+			if (specs.parentSnapshot->hasCompletedInstruction) replayAfter(*specs.parentSnapshot);
 			if (fixed) block.progress.top = specs.parentSnapshot->top;
 		}
 		bool joined = false;

@@ -63,7 +63,7 @@ struct NativeCheckedExit {
 	}
 
 	NativeExitPlan operator()(const NativeUpvalueAccess& access) const {
-		if (access.loopHome) return {};
+		if (access.loopHome || access.closedCell) return {};
 		return {access.access == NativeAccess::Read ? NativeBlockExit::ReadUpvalue : NativeBlockExit::WriteUpvalue,
 			{.upvalue = {access.slot, access.capture}}};
 	}
@@ -245,9 +245,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base) {
 		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation); cmp && cmp->operation != OpCode::EQ
 				&& std::get<NativeComparisonStrategy>(cmp->strategy) == NativeComparisonStrategy::Kernel) {
 			appendExit(scalarReplay(before), instruction.replay);
-		} else if (std::holds_alternative<NativeInlineEnter>(instruction.operation)) {
-			appendExit(scalarReplay(before), instruction.replay).operands.replay.contradictedCall = true;
-		} else if (std::holds_alternative<NativeReplay>(instruction.operation)) {
+		} else if (std::holds_alternative<NativeInlineEnter>(instruction.operation) || std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		}
 		// The checked exit owns the start charge above. Per-slot and
@@ -323,7 +321,7 @@ void NativeIrRegion::planAdmissionReplays(const NativeTraceSnapshot* parent) {
 		NativeResumePoint entry{block.firstPc, 0, {}};
 		if (block.entry == NativeIrBlock::ParentSnapshot) {
 			entry.top = block.progress.top;
-			entry.completed = NativeResumePoint::CompletedInstruction{parent->currentPc, parent->lastPc};
+			if (parent->hasCompletedInstruction) entry.completed = NativeResumePoint::CompletedInstruction{parent->currentPc, parent->lastPc};
 		}
 		block.entryReplay = appendReplay(entry);
 		m_admissionReplays.back().frame = block.frame;

@@ -32,6 +32,10 @@ void NativeLowering::emitSideEntry() {
 	checked.slots = std::max(checked.slots, slots);
 	const bool checkStack = !checked.covers(first.checkedStack);
 	if (captures[depth] <= m_parentSnapshot->captures) captures[depth] = 0;
+	for (auto* f = leaf; f; f = f->parent) if (f->closure.liveOffset) {
+		if (captures[f->depth] > f->closure.captures) fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), replay, m_cache.state());
+		captures[f->depth] = 0;
+	}
 	unsigned scratch = (first.fieldParams.valuesIn || first.fieldParams.nodesIn || first.loop.id) ? 0xf :
 		(checkSlots || !first.entryTypes.empty() || first.entryAlignment ? 4u : 0u);
 	if (checkStack) scratch |= 5u; // R2: state, R0: stack/depth operand.

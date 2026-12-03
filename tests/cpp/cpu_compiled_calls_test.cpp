@@ -601,7 +601,10 @@ void wideNativeClosureCallResumesAfterItsBody() {
 		&& native.cpu.readFrameRegister(0, 1) == valueInteger(1), "resume executes the continuation after the WIDE body and its HALT");
 }
 
-void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 formals, bool inlineCall = false) {
+enum class CallProfile { Fixed, ExactClosure, PolymorphicPrototype };
+
+void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profile = CallProfile::Fixed, bool restore = false) {
+	const bool inlineCall = profile != CallProfile::Fixed;
 	const int padded = static_cast<int>(formals) - supplied;
 	test::Blua32TestImage image;
 	image.mappedCode = false;
@@ -612,15 +615,22 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	instruction(0, OpCode::KSMI, 0, 0, 11);
 	instruction(1, OpCode::WIDE);
 	instruction(2, OpCode::CLOSURE, 1);
-	instruction(3, OpCode::JMP, 1); // Close R0 before taking the second capture.
-	instruction(4, OpCode::KSMI, 0, 0, 27);
-	instruction(5, OpCode::WIDE);
-	instruction(6, OpCode::CLOSURE, 2);
-	instruction(7, OpCode::JMP, 1);
-	instruction(8, OpCode::WIDE);
-	instruction(9, OpCode::CLOSURE, 3);
+	instruction(3, OpCode::WIDE);
+	instruction(4, OpCode::CLOSURE, 3); // A different function keeps the first cell alive independently.
+	instruction(5, OpCode::JMP, 1);
+	instruction(6, OpCode::KSMI, 0, 0, 27);
+	instruction(7, OpCode::WIDE);
+	instruction(8, OpCode::CLOSURE, 2);
+	instruction(9, OpCode::JMP, 1);
 	instruction(10, OpCode::HALT);
-	instruction(11, OpCode::RET, 0, 1);
+	// Another allocation of the same prototype, callable independently of boot.
+	instruction(11, OpCode::KSMI, 0, 0, 53);
+	instruction(12, OpCode::WIDE);
+	instruction(13, OpCode::CLOSURE, 8);
+	instruction(14, OpCode::JMP, 1);
+	instruction(15, OpCode::MOV, 0, 8);
+	instruction(16, OpCode::HALT);
+	instruction(17, OpCode::RET, 0, 1);
 	if (inlineCall) {
 		instruction(DECODED_PAGE_WORDS, OpCode::KTRUE, 1);
 		instruction(DECODED_PAGE_WORDS + 1, OpCode::GETUP, 0);
@@ -635,27 +645,46 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	instruction(2 * DECODED_PAGE_WORDS, OpCode::KSMI, 0, 0, 39);
 	instruction(2 * DECODED_PAGE_WORDS + 1, OpCode::RET, 0, 2);
 	constexpr auto callWord = 3 * DECODED_PAGE_WORDS;
-	instruction(callWord, OpCode::CALL, 4, supplied + 1, 2);
-	instruction(callWord + 1, OpCode::HALT);
-	instruction(callWord + 2, OpCode::RET, 0, 1);
-	image.functions = {{.firstWord = 0, .wordCount = 12, .maxStack = 16},
+	const bool prefix = profile == CallProfile::ExactClosure;
+	const u32 callBody = callWord + prefix;
+	if (prefix) instruction(callWord, OpCode::K1, 9);
+	instruction(callBody, OpCode::CALL, 4, supplied + 1, 2);
+	instruction(callBody + 1, OpCode::HALT);
+	instruction(callBody + 2, OpCode::RET, 0, 1);
+	image.functions = {{.firstWord = 0, .wordCount = 18, .maxStack = 16},
 		{.firstWord = DECODED_PAGE_WORDS, .wordCount = inlineCall ? 6u : 2u, .numParams = formals, .maxStack = 3,
 			.staticClosure = false, .upvalues = {{true, 0}}},
-		{.firstWord = 2 * DECODED_PAGE_WORDS, .wordCount = 2, .numParams = 2, .maxStack = 3},
-		{.firstWord = callWord, .wordCount = 3, .maxStack = 16}};
+		{.firstWord = 2 * DECODED_PAGE_WORDS, .wordCount = 2, .numParams = 2, .maxStack = 3,
+			.staticClosure = false, .upvalues = {{true, 0}}},
+		{.firstWord = callWord, .wordCount = 3u + prefix, .maxStack = 16}};
 	const auto prototype = test::blua32TestFunctionAddress(RomImageDomain::System, 1);
-	image.closureRelocations = {{2, prototype}, {6, prototype},
-		{9, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
+	image.closureRelocations = {{2, prototype}, {8, prototype},
+		{4, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}, {13, prototype}};
 	CpuMachine generated(image, false), scalar(image, true);
 	generated.cpu.prepareSystemNativeCode();
 	require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "ROM constructs both actual closures");
+	const auto allocateThird = [&] {
+		for (auto* machine : {&generated, &scalar}) {
+			machine->cpu.clearHaltUntilIrq();
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0],
+				machine->rom.textAddress + 11 * INSTRUCTION_BYTES);
+		}
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "allocate and close the third instance");
+	};
+	if (profile == CallProfile::PolymorphicPrototype) allocateThird();
+	if (restore) {
+		for (auto* machine : {&generated, &scalar}) machine->cpu.restoreRuntimeState(machine->cpu.captureRuntimeState());
+		generated.cpu.prepareSystemNativeCode();
+	}
 	const u32 pc = generated.rom.textAddress + callWord * INSTRUCTION_BYTES;
 	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+	const u32 callPc = pc + prefix * INSTRUCTION_BYTES;
+	const int prefixCycles = prefix ? BASE_CYCLES[u8(OpCode::K1)] : 0;
 	const auto* owner = generated.cpu.activeThread()->currentFrame->executionImage;
 	auto* page = owner->nativeCodeLookup->find(pc, 0);
 	require(page && page->nativeBlocks && page->nativeBlocks->entry(word)
 		&& page->nativeBlocks->entry(word)->terminal.callStrategy == NativeCallStrategy::Observe
-		&& page->words[word].nativeCallTarget() == DecodedInstruction::CALL_TARGET_UNSEEN,
+		&& page->words[word + prefix].nativeCallTarget() == DecodedInstruction::CALL_TARGET_UNSEEN,
 		"cold generated CALL has no invented target identity");
 	const auto* original = page->nativeBlocks->entry(word).get();
 	const auto originalRegion = original->region;
@@ -668,6 +697,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 			registers.set(5, valueInteger(90));
 			registers.set(6, valueInteger(91));
 			registers.set(7, valueBool(true));
+			if (prefix) registers.set(9, valueNil());
 		}
 	};
 	restart(1);
@@ -675,7 +705,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(11),
 		"first observation executes the actual ordinary CALL and its return");
 	requireParity(generated, scalar);
-	require(page->words[word].nativeCallTarget() == prototype && page->nativeBlocks
+	require(page->words[word + prefix].nativeCallTarget() == prototype && page->nativeBlocks
 		&& page->nativeBlocks->entry(word).get() == original && original->region == originalRegion,
 		"compiled execution records the installed prototype without replacing its own valid body");
 	const auto& fixed = page->nativeBlocks->entry(word)->terminal;
@@ -687,7 +717,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	if (inlineCall) {
 		fixedRegion->retire(NativeRetirement::Feedback);
 		restart(1);
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::CALL)]) == RunResult::Yielded,
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, prefixCycles + BASE_CYCLES[u8(OpCode::CALL)]) == RunResult::Yielded,
 			"an exact CALL grant exposes the callee even on the first adaptive request");
 		requireParity(generated, scalar);
 		require(!page->nativeBlocks || !page->nativeBlocks->entry(word), "CALL alone has not recorded a callee instruction");
@@ -699,15 +729,71 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 		require(enter.exit == NativeBlockExit::Continue && enter.activation && enter.activation->target.prototype == prototype,
 			"the adaptive caller enters a private version of the already resident callee");
 		requireParity(generated, scalar);
-		for (const int selected : {2, 1, 2, 3}) {
+		const auto& block = *page->nativeBlocks->entry(word);
+		const auto root = block.region;
+		const auto guard = std::ranges::find_if(block.sideExits, [](const auto& site) {
+			return site.exit == NativeBlockExit::ScalarBoundary && site.link.guard;
+		});
+		require(guard != block.sideExits.end() && guard->nextPc == callPc && guard->link.guard->snapshot.hasCompletedInstruction == prefix,
+			"an identity miss describes the issued prefix, without inventing a PC when CALL is first");
+		const auto runClosure = [&](int selected, int expected) {
 			restart(selected);
 			require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
-				&& generated.cpu.readFrameRegister(0, 4) == valueInteger(selected == 1 ? 11 : selected == 2 ? 27 : 39),
-				"the actual closure supplies its captures or dispatches its distinct prototype");
+				&& generated.cpu.readFrameRegister(0, 4) == valueInteger(expected), "each call reads its own current capture");
 			requireParity(generated, scalar);
+		};
+		const auto& exact = enter.activation->closure;
+		if (profile == CallProfile::PolymorphicPrototype) {
+			require(!exact.liveOffset, "three allocations before recording guard the prototype, not the first observed closure");
+			for (int i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) {
+				runClosure(0, 53); runClosure(2, 27); runClosure(1, 11);
+			}
+			require(!guard->link.guard->visits && !guard->link.target, "all three distinct instances satisfy one prototype guard");
+		} else {
+			const auto first = valuePayload(generated.cpu.readFrameRegister(0, 1));
+			require(exact.liveOffset && exact.address == first && *exact.liveOffset == (first & GC_RECORD_MASK),
+				"two allocations still specialize on the recorded closure");
+			for (auto* machine : {&generated, &scalar}) {
+				const u32 closure = valuePayload(machine->cpu.readFrameRegister(0, 1));
+				Upvalue::store(machine->cpu.gcHeap(), ClosureRecord::captureAddress(machine->memory, closure, 0), valueInteger(71));
+			}
+			runClosure(1, 71); // Fold UREFC, not the mutable value.
+			for (int i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) runClosure(2, 27);
+			generated.cpu.clearHaltUntilIrq(); scalar.cpu.clearHaltUntilIrq();
+			test::runFixedOffer(generated.cpu, scalar.cpu, 0);
+			test::waitForNativePublication(generated.cpu, [&] { return guard->link.target; });
+			const auto* child = guard->link.target;
+			require(child->firstPc == callPc && child->terminal.activation
+				&& child->terminal.activation->closure.address == valuePayload(generated.cpu.readFrameRegister(0, 2)),
+				"the hot side starts at the unissued CALL and specializes on the other closure of the same prototype");
+			restart(2);
+			for (auto* machine : {&generated, &scalar}) {
+				auto& cpu = machine->cpu;
+				require(cpu.runUntilDepth(0, prefixCycles) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
+					&& cpu.getFrameDepth() == 1 && cpu.lastPc == pc && cpu.readFramePc(0) == callPc
+					&& cpu.readFrameRegister(0, 9) == valueInteger(1),
+					"an exhausted identity miss publishes the completed prefix, not the linked callee");
+				require(cpu.runUntilDepth(0, 100) == RunResult::Halted && cpu.readFrameRegister(0, 4) == valueInteger(27),
+					"the next grant issues the real call exactly once");
+			}
+			requireParity(generated, scalar);
+			runClosure(2, 27); runClosure(1, 71);
+			for (auto* machine : {&generated, &scalar}) machine->cpu.activeThread()->currentFrame->registers.set(1, valueNil());
+			const auto nativeWork = generated.cpu.collectHeap();
+			require(nativeWork == scalar.cpu.collectHeap() && !generated.cpu.gcHeap().closureRecordAddress(first)
+				&& *exact.liveOffset != (first & GC_RECORD_MASK), "native constants do not retain dead closures or change guest GC work");
+			// Other size-class holes may be consumed first. The live sibling keeps
+			// the original cell (71), so reading it after reuse would be observable.
+			for (int i = 0; i < 16; ++i) {
+				allocateThird();
+				if (valuePayload(generated.cpu.readFrameRegister(0, 0)) == first) break;
+			}
+			require(valuePayload(generated.cpu.readFrameRegister(0, 0)) == first, "the guest allocator reused the collected closure address");
+			runClosure(0, 53); runClosure(2, 27);
 		}
-		require(page->words[word].nativeCallTarget() == DecodedInstruction::CALL_TARGET_DISABLED,
-			"a contradicted inline assumption is not recaptured on the next compilation");
+		runClosure(3, 39);
+		require(page->nativeBlocks->entry(word)->region == root && page->words[word + prefix].nativeCallTarget() == prototype,
+			"a different prototype takes the actual CALL without withdrawing a valid recorded path");
 		return;
 	}
 	restart(2);
@@ -769,7 +855,7 @@ void nativeCallProfileKeepsCapturesAndDropsContradictedTarget(int supplied, u32 
 	restart(3);
 	require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(39), "a new prototype calls the actual semantic target");
-	require(page->words[word].nativeCallTarget() == DecodedInstruction::CALL_TARGET_DISABLED
+	require(page->words[word + prefix].nativeCallTarget() == DecodedInstruction::CALL_TARGET_DISABLED
 		&& page->nativeBlocks->entry(word).get() == original && original->region == fixedRegion
 		&& fixed.callStrategy == NativeCallStrategy::Generic,
 		"a different prototype removes the call guard without retiring or recompiling the region");
@@ -2173,9 +2259,11 @@ int main(int argc, char** argv) {
 		nativeCallRouting(6, 4, false, false, false, false, false, 2);
 		nativeCallRouting(3, 1, false, false, false, false, false, 0);
 		wideNativeClosureCallResumesAfterItsBody();
-		for (int supplied : {1, 2}) nativeCallProfileKeepsCapturesAndDropsContradictedTarget(supplied, 2);
-		nativeCallProfileKeepsCapturesAndDropsContradictedTarget(1, 3);
-		nativeCallProfileKeepsCapturesAndDropsContradictedTarget(2, 2, true);
+		for (int supplied : {1, 2}) nativeCallProfileKeepsCaptures(supplied, 2);
+		nativeCallProfileKeepsCaptures(1, 3);
+		nativeCallProfileKeepsCaptures(2, 2, CallProfile::ExactClosure);
+		nativeCallProfileKeepsCaptures(2, 2, CallProfile::PolymorphicPrototype);
+		nativeCallProfileKeepsCaptures(2, 2, CallProfile::PolymorphicPrototype, true);
 		for (const bool openOuter : {false, true}) nativeCallChainIsRestorableAtBlockedMmio(openOuter);
 		nativeCallChainIsRestorableAtBlockedMmio(false, true);
 		pendingReturnPlacement(-1, -1, 0);

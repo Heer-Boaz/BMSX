@@ -34,13 +34,14 @@ struct NativeFieldGrowth {
 };
 
 // Frame zero is the independent physical entry. Child slots have a fixed
-// displacement in the same contiguous thread stack. Never capture a heap
-// closure here: two live closures may use one ROM prototype with different cells.
+// displacement in the same contiguous thread stack. A prototype-only
+// frame may be entered with any instance; an exact frame guards its identity.
 struct NativeInlineFramePlan {
 	NativeFixedCallPlan target;
 	u32 callPc, nextPc;
 	u16 parent, base, depth, requested;
 	NativeFrameTop callerTop{}; // Inherited suspended frame on a side trace.
+	NativeClosureIdentity closure{};
 };
 
 // rec_idx_key observes a concrete own hash node. No heap/host pointer or
@@ -59,7 +60,7 @@ struct NativeFieldLookup {
 struct NativeTracePoint {
 	u32 pc;
 	u16 frame;
-	u16 hash = 0; // 1-based index into the sparse recording.
+	u16 observation = 0; // 1-based in hashSlots for a field, closedCells for GETUP.
 };
 
 // Frozen image and profile inputs, separate from compilation topology.
@@ -74,6 +75,7 @@ struct NativeCompileSpecializations {
 	u16 inheritedFrames = 0;
 	std::optional<u32> stopPc{};
 	std::span<const NativeRecordedHashSlot> hashSlots{};
+	std::span<const u32> closedCells{}; // UREFC addresses of exact frames, never their values.
 };
 
 // Mutable capture storage stays with the active compiler lane. In the worker
@@ -85,6 +87,7 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeTracePoint> trace;
 	std::vector<NativeRecordedHashSlot> hashSlots;
+	std::vector<u32> closedCells;
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
 	const NativeTraceSnapshot* parentSnapshot = nullptr;
 	u16 inheritedFrames = 0;
@@ -97,11 +100,12 @@ struct NativeCompileSpecializationBuffer {
 		inlineFrames.clear();
 		trace.clear();
 		hashSlots.clear();
+		closedCells.clear();
 		link = NativeTraceLink::NotRecorded;
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentSnapshot, inheritedFrames, stopPc, hashSlots};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, closedCells};
 	}
 };
 

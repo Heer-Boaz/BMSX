@@ -130,35 +130,9 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 	auto& state = run->state;
 	CallFrame* frame = state.frame;
-	if (exit->exit == NativeBlockExit::ScalarBoundary) {
-		if (exit->operands.replay.hasCompletedInstruction) {
-			cpu.m_currentInstructionPc = exit->currentPc;
-			cpu.m_lastExecutionDomainId = frame->executionImage->executionDomainId;
-			cpu.lastPc = exit->lastPc;
-		}
-		cpu.instructionBudgetRemaining = state.remainingCycles;
-		run->publishActivation(exit->nextPc);
-		run->replay = NativeCpuRunState::Replay{exit->nextPc, exit->operands.replay.arithmetic};
-		if (exit->operands.replay.contradictedCall) {
-			// No pending frame refers to the source now. Withdraw users of
-			// this CALL, then execute it once with the actual function.
-			auto& page = *NativeCodeLookup::findInRoot(run->codeRoot, exit->nextPc);
-			const u32 word = (exit->nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-			page.words[word].setNativeCallTarget(DecodedInstruction::CALL_TARGET_DISABLED);
-			cpu.retireNativeInstructionUsers(page, word);
-		}
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		++gateProfile.returns;
-#endif
-		return nullptr;
-	}
 	const auto kind = exit->exit;
 	const bool continuing = kind == NativeBlockExit::Continue;
-	frame->compilationEntry = true;
-	cpu.m_currentInstructionPc = exit->currentPc;
-	cpu.m_lastExecutionDomainId = frame->executionImage->executionDomainId;
-	cpu.lastPc = exit->lastPc;
-	if (continuing && state.remainingCycles > 0 && (exit->nextPc & (INSTRUCTION_BYTES - 1u)) == 0u) {
+	if ((continuing || kind == NativeBlockExit::ScalarBoundary) && state.remainingCycles > 0) {
 		// trace_hotside counts this particular snapshot, even when the
 		// resume PC already has independent code. Never link the parent
 		// register ABI to that public entry.
@@ -172,14 +146,38 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (heat < NATIVE_SIDE_EXIT_THRESHOLD + NATIVE_SIDE_EXIT_TRIES - 1 && ++heat >= NATIVE_SIDE_EXIT_THRESHOLD) {
 				run->hotGuard = {guard->parent->shared_from_this(), guard};
 				run->hotSidePc = exit->nextPc;
-				cpu.instructionBudgetRemaining = state.remainingCycles;
-				run->publishActivation(exit->nextPc);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-				++gateProfile.returns;
-#endif
-				return nullptr;
 			}
 		}
+	}
+	if (exit->exit == NativeBlockExit::ScalarBoundary) {
+		if (exit->operands.replay.hasCompletedInstruction) {
+			cpu.m_currentInstructionPc = exit->currentPc;
+			cpu.m_lastExecutionDomainId = frame->executionImage->executionDomainId;
+			cpu.lastPc = exit->lastPc;
+		}
+		cpu.instructionBudgetRemaining = state.remainingCycles;
+		run->publishActivation(exit->nextPc);
+		run->replay = NativeCpuRunState::Replay{exit->nextPc, exit->operands.replay.arithmetic};
+
+#if defined(BMSX_NATIVE_GATE_PROFILE)
+		++gateProfile.returns;
+#endif
+		return nullptr;
+	}
+	frame->compilationEntry = true;
+	cpu.m_currentInstructionPc = exit->currentPc;
+	cpu.m_lastExecutionDomainId = frame->executionImage->executionDomainId;
+	cpu.lastPc = exit->lastPc;
+	if (continuing && state.remainingCycles > 0 && (exit->nextPc & (INSTRUCTION_BYTES - 1u)) == 0u) {
+		if (run->hotGuard.exit) {
+			cpu.instructionBudgetRemaining = state.remainingCycles;
+			run->publishActivation(exit->nextPc);
+#if defined(BMSX_NATIVE_GATE_PROFILE)
+			++gateProfile.returns;
+#endif
+			return nullptr;
+		}
+		auto* guard = exit->link.guard;
 		// A pure edge cannot rebind the activation or bank. Keep the native
 		// grant and top live unless we actually leave compiled execution.
 		auto* page = NativeCodeLookup::findInRoot(run->codeRoot, exit->nextPc);

@@ -43,6 +43,7 @@ struct NativeTraceSnapshot {
 	u32 currentPc, lastPc, slots;
 	NativeFrameTop top;
 	u16 captures;
+	bool hasCompletedInstruction = true;
 	NativeTraceStack checkedStack{};
 	const u32* map = nullptr;
 	const u32* registerHints = nullptr;
@@ -95,6 +96,13 @@ struct NativeFixedCallPlan {
 	int copied, padded;
 };
 
+// An exact virtual frame needs no dynamic closure home. Only generated
+// code reads the image's weak literal; the worker consumes frozen operands.
+struct NativeClosureIdentity {
+	const u32* liveOffset = nullptr;
+	u32 address = 0, captures = 0;
+};
+
 // The stable operand pair used by an ADD, SUB or MUL specialization.
 struct NativeArithmeticFeedback {
 	ValueTag left, right;
@@ -108,7 +116,6 @@ union NativeExitOperands {
 	struct Replay {
 		bool hasCompletedInstruction;
 		std::optional<NativeArithmeticFeedback> arithmetic{};
-		bool contradictedCall = false;
 	} replay;
 	struct Call { u16 callee; i16 supplied, requested; } call;
 	struct Return { u16 first; i16 produced; } returned;

@@ -123,7 +123,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	auto& frames = region->m_inlineFrames;
 	frames.reserve(specializations.inlineFrames.size());
 	for (const auto& f : specializations.inlineFrames)
-		frames.push_back({f.parent ? &frames[f.parent - 1] : nullptr, nullptr, f.target, f.depth, f.base});
+		frames.push_back({f.parent ? &frames[f.parent - 1] : nullptr, nullptr, f.target, f.depth, f.base, f.closure});
 	auto& sites = region->m_exitSites;
 	sites.reserve(sideExits.size() + replays.size() + specializations.inheritedFrames);
 	for (const auto& exit : sideExits) sites.push_back(materializeExit(exit, bindings, frames));
@@ -143,7 +143,9 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	}
 	region->m_inheritedCalls = std::span(sites).last(specializations.inheritedFrames);
 	const auto published = std::span(sites);
-	region->m_guards.reserve(std::ranges::count_if(plans, [](const auto& ir) { return ir.traceExit.has_value(); }));
+	region->m_guards.reserve(std::ranges::count_if(plans, [](const auto& ir) {
+		return ir.traceExit || std::holds_alternative<NativeInlineEnter>(ir.instructions.back().operation);
+	}));
 	region->m_constructors.reserve(ir.recordPlans().size());
 	for (const auto& record : ir.recordPlans()) region->m_constructors.emplace_back(record);
 	const auto& gate = nativeBlockGate();
@@ -158,19 +160,22 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		block->hasFusedJump = plan.hasFusedJump;
 		block->terminal = materializeExit(plan.terminal, bindings, frames);
 		block->sideExits = published.subspan(plan.firstSideExit, plan.sideExitCount);
-		if (plan.traceExit) {
-			auto& site = *plan.traceExit ? block->sideExits[*plan.taken] : block->terminal;
+		const auto& last = plan.instructions.back();
+		const auto* enter = std::get_if<NativeInlineEnter>(&last.operation);
+		NativeBlockExitSite* guard = nullptr;
+		if (enter) guard = &block->sideExits[*last.replay];
+		else if (plan.traceExit) guard = *plan.traceExit ? &block->sideExits[*plan.taken] : &block->terminal;
+		if (guard) {
 			auto checked = plan.checkedStack;
 			// A guard in the physical caller also inherits its admitted register window.
 			if (!plan.frame) checked.slots = std::max(checked.slots, plan.requiredSlots);
-			site.link.guard = &region->m_guards.emplace_back(NativeTraceExit{region.get(), &site,
-				{site.currentPc, site.lastPc, plan.requiredSlots, site.top, plan.requiredCaptures, checked}});
+			guard->link.guard = &region->m_guards.emplace_back(NativeTraceExit{region.get(), guard,
+				{guard->currentPc, guard->lastPc, plan.requiredSlots, guard->top, plan.requiredCaptures,
+					!enter || guard->operands.replay.hasCompletedInstruction, checked}});
 		}
-		if (const auto* allocation = std::get_if<NativeTableAllocation>(&plan.instructions.back().operation);
-			allocation && allocation->record)
+		if (const auto* allocation = std::get_if<NativeTableAllocation>(&last.operation); allocation && allocation->record)
 			block->terminal.recordConstructor = &region->m_constructors[*allocation->record];
-		if (const auto* enter = std::get_if<NativeInlineEnter>(&plan.instructions.back().operation))
-			frames[enter->child - 1].call = &block->sideExits[*plan.instructions.back().slow];
+		if (enter) frames[enter->child - 1].call = &block->sideExits[*last.slow];
 		entries.push_back(std::move(block));
 	}
 	lowering.prepare(entries);

@@ -87,17 +87,20 @@ void NativeLowering::lowerOperation(const NativePoolRead& read, const NativeInst
 
 void NativeLowering::emitCaptureCell(const NativeInlineActivation* frame, u16 capture, sljit_s32 offset, sljit_s32 cell) {
 	auto* c = m_compiler;
-	if (frame) {
-		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(SLJIT_SP),
-			NativeBlockAbi::closureOffset + (frame->depth - 1u) * sizeof(u32));
+	if (frame && frame->closure.liveOffset) {
+		const u32 word = ClosureRecord::captureWordAddress(frame->closure.address, capture) & RAM_RECORD_WORD_MASK;
+		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(NativeBlockAbi::ram), word);
 	} else {
-		NativeBlockAbi::loadState(c, cell);
-		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(cell), offsetof(NativeBlockRunState, closure));
+		if (frame) sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(SLJIT_SP),
+			NativeBlockAbi::closureOffset + (frame->depth - 1u) * sizeof(u32));
+		else {
+			NativeBlockAbi::loadState(c, cell);
+			sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(cell), offsetof(NativeBlockRunState, closure));
+		}
+		sljit_emit_op2(c, SLJIT_ADD32, cell, 0, cell, 0, SLJIT_IMM, ClosureRecord::captureWordAddress(0u, capture));
+		NativeBlockAbi::emitRamMask(c, cell, cell, RAM_RECORD_WORD_MASK);
+		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, NativeBlockAbi::ramOperand(c, cell, cell), 0);
 	}
-	sljit_emit_op2(c, SLJIT_ADD32, cell, 0, cell, 0, SLJIT_IMM, ClosureRecord::captureWordAddress(0u, capture));
-	NativeBlockAbi::emitRamMask(c, cell, cell, RAM_RECORD_WORD_MASK);
-	NativeBlockAbi::emitRamAddress(c, cell, cell);
-	sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(cell), 0);
 	if constexpr (std::endian::native == std::endian::big)
 		sljit_emit_op1(c, SLJIT_REV32, cell, 0, cell, 0);
 	NativeBlockAbi::emitRamMask(c, offset, cell, UPVALUE_ADDRESS_MASK);
@@ -129,6 +132,17 @@ void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const Nat
 		const auto home = *access.loopHome;
 		m_cache.defineValue(access.slot, {NativeRecoverySource::Frame, u32(NativeBlockAbi::loopCaptureWords + home * sizeof(u32))},
 			{NativeRecoverySource::Frame, u32(NativeBlockAbi::loopCaptureTags + home)});
+		return;
+	}
+	if (access.closedCell) {
+		const u32 cell = access.closedCell & UPVALUE_ADDRESS_MASK;
+		const auto home = reinterpret_cast<sljit_sw>(m_bindings.ram + cell);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_IMM, home);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_VALUE_WORD);
+		if constexpr (std::endian::native == std::endian::big)
+			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_VALUE_TAG);
+		emitRawStore(access.slot, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, access.slot));
 		return;
 	}
 	auto& slow = *sideExit(instruction.slow);

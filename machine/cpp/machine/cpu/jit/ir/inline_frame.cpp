@@ -26,8 +26,9 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 	if (const auto* call = std::get_if<NativeCallSite>(&op)) {
 		for (u16 i = inherited; i < frames.size(); ++i) {
 			if (frames[i].parent == frame && frames[i].callPc == row.pc)
-				return NativeInlineEnter{static_cast<u16>(i + 1), {
-					static_cast<u16>(base + call->callee), call->supplied, call->requested}, static_cast<u16>(frames[i].target.copied)};
+				return NativeInlineEnter{.child = static_cast<u16>(i + 1),
+					.call = {static_cast<u16>(base + call->callee), call->supplied, call->requested},
+					.copied = static_cast<u16>(frames[i].target.copied), .closure = frames[i].closure.liveOffset};
 		}
 	}
 	if (!frame) return op;
