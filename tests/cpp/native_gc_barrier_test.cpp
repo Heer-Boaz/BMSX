@@ -137,7 +137,13 @@ struct Program {
 		decoded.push_back(row(OpCode::MOV, 8, 12, static_cast<i16>(ValueMoveKind::FloatFromBits)));
 		for (i16 value : {1, 2}) {
 			switch (machine.destination) {
-			case Destination::Field: decoded.push_back(row(OpCode::SETFIELD, 0, 0, value)); break;
+			case Destination::Field:
+				if (value == 2) {
+					decoded.push_back(row(OpCode::MOV, 3, 0));
+					decoded.push_back(row(OpCode::K0, 0));
+				}
+				decoded.push_back(row(OpCode::SETFIELD, value == 1 ? 0 : 3, 0, value));
+				break;
 			case Destination::StringIndex: case Destination::IntegerIndex:
 				decoded.push_back(row(OpCode::SETT, 0, 3, value)); break;
 			case Destination::Array: decoded.push_back(row(OpCode::SETI, 0, 1, value)); break;
@@ -145,8 +151,10 @@ struct Program {
 			case Destination::Global: decoded.push_back(row(OpCode::SETGL, value)); break;
 			case Destination::SystemGlobal: decoded.push_back(row(OpCode::SETSYS, value)); break;
 			}
-			if (isField(machine.destination)) decoded.back().tableCacheSlot() = machine.prediction;
+			if (isField(machine.destination)) decoded.back().tableCacheSlot() =
+				machine.destination == Destination::Field && value == 2 ? -1 : machine.prediction;
 		}
+		if (machine.destination == Destination::Field) decoded.push_back(row(OpCode::MOV, 0, 3));
 		decoded.push_back(row(OpCode::ADD, 9, 4, 5));
 		decoded.push_back(row(OpCode::ADD, 9, 9, 6));
 		decoded.push_back(row(OpCode::ADD, 9, 9, 7));

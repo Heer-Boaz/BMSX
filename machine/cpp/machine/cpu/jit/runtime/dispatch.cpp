@@ -340,18 +340,10 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			// An inherited result (or a result from the String library) is
 			// not evidence about the receiver's own slot.
 			const bool resolved = result.status == TableLookupStatus::Resolved;
-			bool contradicts = false;
-			bool reuse = false;
-			DecodedInstructionPage* feedbackPage = nullptr;
-			if (resolved && stringKey && (access.resultProof || access.reusePeerWord)
-				&& result.extraVisits == 0u && result.slot >= 0 && valueIsTable(base)) {
-				contradicts = access.resultProof && valueTag(result.value) != *access.resultProof;
-				if (contradicts || access.reusePeerWord) {
-					feedbackPage = NativeCodeLookup::findInRoot(run->codeRoot, cpu.m_currentInstructionPc);
-					reuse = access.reusePeerWord && feedbackPage->words[*access.reusePeerWord].tableCacheSlot() == result.slot;
-				}
-			}
-			if (resolved && !contradicts && !reuse) {
+			const bool contradicts = resolved && stringKey && access.resultProof
+				&& result.extraVisits == 0u && result.slot >= 0 && valueIsTable(base)
+				&& valueTag(result.value) != *access.resultProof;
+			if (resolved && !contradicts) {
 				frame->registers.setAdmitted(access.value, result.value);
 				state.registerTop = std::max(state.registerTop, access.value + 1);
 				// This cell belongs to the installed image and no operation
@@ -377,11 +369,10 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			run->publishActivation(continuationPc);
 			liveFrontier = false;
 			const bool invoked = cpu.finishTableRead(*frame, access.value, base, key, result);
-			if (contradicts || reuse) {
+			if (contradicts) {
+				auto& page = *NativeCodeLookup::findInRoot(run->codeRoot, cpu.m_currentInstructionPc);
 				const u32 word = (cpu.m_currentInstructionPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-				const bool demote = contradicts && feedbackPage->fieldProofFeedback.contradict(word, *access.resultProof);
-				if (reuse) cpu.recompileNativeSource(*frame, *feedbackPage, word, access.sourcePc);
-				else if (demote) cpu.retireNativeInstructionUsers(*feedbackPage, word);
+				if (page.fieldProofFeedback.contradict(word, *access.resultProof)) cpu.retireNativeInstructionUsers(page, word);
 			}
 			transition = invoked ? NativeBlockTransition::Redispatch : NativeBlockTransition::SameWindow;
 			break;

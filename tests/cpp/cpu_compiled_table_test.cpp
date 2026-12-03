@@ -1163,7 +1163,7 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 	const auto region = installed->region;
 	const auto fieldExit = std::ranges::find(installed->sideExits, NativeBlockExit::ReadField, &NativeBlockExitSite::exit);
 	require(fieldExit != installed->sideExits.end() && fieldExit->currentPc == pc
-		&& !fieldExit->operands.table.resultProof && !fieldExit->operands.table.reusePeerWord
+		&& !fieldExit->operands.table.resultProof
 		&& fieldExit->tableRead.decoded == &page.words[word].tableCacheSlot() && page.words[word].tableCacheSlot() == -1,
 		"the untyped own lookup starts untrained and borrows its one decoded slot");
 	const int fieldCharge = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];

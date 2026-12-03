@@ -46,7 +46,7 @@ struct NativeBlockAbi {
 	static constexpr int scratches = (4 + scratchWords) | SLJIT_ENTER_FLOAT(scratchFloats);
 	static constexpr int saveds = (fixedSaved + savedWords) | SLJIT_ENTER_FLOAT(savedFloats);
 	static constexpr int fieldAddressOffset = registerCacheCapacity * sizeof(u32);
-	static constexpr int fieldAddressBytes = 4 * sizeof(u32);
+	static constexpr int fieldAddressBytes = sizeof(void*);
 	static constexpr int loopCaptureWords = fieldAddressOffset + NATIVE_OWN_FIELD_TEMPORARIES * fieldAddressBytes;
 	static constexpr int loopCaptureTags = loopCaptureWords + NATIVE_LOOP_CAPTURE_HOMES * sizeof(u32);
 	static constexpr int forwardedWords = loopCaptureTags + NATIVE_LOOP_CAPTURE_HOMES;

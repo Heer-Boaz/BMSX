@@ -45,34 +45,11 @@ void NativeLowering::emitLoopField(const NativeTableAccess& access, const Native
 	const auto& field = m_ir[m_current].loop.fields[index];
 	const sljit_sw home = NativeBlockAbi::loopFieldBase + index * NativeBlockAbi::loopFieldStride;
 	auto& exit = *sideExit(row.slow);
-	if (access.mode == NativeTableMode::Write) {
-		if (access.store.nilValue == NativeNilValue::Nil) {
-			fault(sljit_emit_jump(c, SLJIT_JUMP), exit, m_cache.state());
-			return;
-		}
-		if (access.store.barrier != NativeGcBarrier::None) {
-			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureWords + field.receiver * sizeof(u32));
-			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
-			NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
-		}
+	if (field.readOnly) emitLocatedField(access, exit, SLJIT_SP, home, home + sizeof(u32));
+	else {
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), home);
-		emitStringStore(access.value, access.store, exit, access.retainValue);
-		return;
+		emitLocatedField(access, exit, SLJIT_R1, u32(HashNodeField::ValueWord), u32(HashNodeField::ValueTag));
 	}
-
-	const auto tag = access.resultTag;
-	const sljit_s32 base = field.readOnly ? SLJIT_SP : SLJIT_R1;
-	const sljit_sw data = field.readOnly ? home : u32(HashNodeField::ValueWord);
-	if (!field.readOnly) sljit_emit_op1(c, SLJIT_MOV_P, base, 0, SLJIT_MEM1(SLJIT_SP), home);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(base), field.readOnly ? home + sizeof(u32) : u32(HashNodeField::ValueTag));
-	if (tag) fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, u8(*tag)), exit, m_cache.state());
-	if (tag != ValueTag::Float || access.retainValue)
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(base), data);
-	if (access.retainValue) retainFieldValue(*access.retainValue, SLJIT_R2, SLJIT_R0);
-	if (tag == ValueTag::Float) {
-		const auto target = m_cache.write(access.value, *tag);
-		sljit_emit_fop1(c, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM1(base), data);
-	} else emitTableReadResult(access.value, tag, SLJIT_R0);
 }
 
 } // namespace bmsx

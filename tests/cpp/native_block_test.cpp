@@ -1653,7 +1653,7 @@ void twoFieldProofsWithAliasedSlotsResumeAtTheFailedRead() {
 	}
 }
 
-void reusedFieldAddressHonorsEachSite() {
+void reusedFieldAddressDoesNotDependOnASecondPrediction() {
 	const auto key = cpu.stringPool().intern("reused field");
 	const auto alternate = cpu.stringPool().intern("alternate field");
 	auto table = cpu.createTable(0, 2);
@@ -1687,16 +1687,24 @@ void reusedFieldAddressHonorsEachSite() {
 	NativeBlockRunState state{.constants = constants.view(), .remainingCycles = grant};
 	require(block->run(registers.view(), state) == &block->terminal && registers.get(3) == valueInteger(26),
 		"both VM reads consume the checked address and produce their own results");
-	// The consuming callsite still owns its prediction.
+	// A different hint at the consumer is not a different field.
 	block->sideExits[1].tableRead.standalone = alternateSlot;
 	registers.set(2, valueInteger(-3));
 	state.remainingCycles = grant;
-	const auto* mismatch = block->run(registers.view(), state);
-	require(mismatch == &block->sideExits[1] && mismatch->currentPc == source[2].pc
-		&& mismatch->lastPc == source[2].pc + INSTRUCTION_BYTES && state.remainingCycles == grant - mismatch->cycles
-		&& registers.get(1) == valueInteger(13) && registers.get(2) == valueInteger(-3),
-		"a live prediction split takes the consuming instruction's exact WIDE exit");
-
+	require(block->run(registers.view(), state) == &block->terminal && state.remainingCycles == 0
+		&& registers.get(1) == valueInteger(13) && registers.get(2) == valueInteger(13)
+		&& registers.get(3) == valueInteger(26),
+		"the WIDE read consumes its proven own node despite the different prediction");
+	// A fresh entry must still establish the address. It must not read
+	// the former node just because the same receiver once hit it.
+	block->sideExits[0].tableRead.standalone = alternateSlot;
+	registers.set(1, valueInteger(-7)); registers.set(2, valueInteger(-3));
+	state.remainingCycles = grant;
+	const auto* miss = block->run(registers.view(), state);
+	require(miss == &block->sideExits[0] && miss->currentPc == source[0].pc
+		&& state.remainingCycles == grant - miss->cycles
+		&& registers.get(1) == valueInteger(-7) && registers.get(2) == valueInteger(-3),
+		"the fresh admission misses before either result is written");
 }
 
 } // namespace
@@ -1734,7 +1742,7 @@ int main() {
 		truthinessAndConditionalExits();
 		typedCallExitPublishesPrefix();
 		twoFieldProofsWithAliasedSlotsResumeAtTheFailedRead();
-		reusedFieldAddressHonorsEachSite();
+		reusedFieldAddressDoesNotDependOnASecondPrediction();
 		std::cout << "Native block datapath tests passed\n";
 		return 0;
 	} catch (const std::exception& error) {

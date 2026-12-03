@@ -45,11 +45,6 @@ void CPU::observeNativeArithmeticReplay(DecodedInstructionPage& page, u32 word,
 	retireNativeInstructionUsers(page, word);
 }
 
-void CPU::recompileNativeSource(CallFrame& frame, DecodedInstructionPage& page, u32 changedWord, u32 sourcePc) {
-	retireNativeInstructionUsers(page, changedWord);
-	prepareNativeBlock(frame, page, sourcePc, executionBusSignalsForDomain(frame.executionImage->executionDomainId));
-}
-
 bool NativeFieldProofFeedback::contradict(u32 word, ValueTag tag) {
 	const auto sameWord = std::ranges::equal_range(m_sites, word, {}, &Site::word);
 	const auto site = std::ranges::find(sameWord, tag, &Site::tag);

@@ -96,13 +96,14 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	for (const auto& source : sources) instructionCount += source.instructions.size();
 	m_instructions.reserve(instructionCount);
 	m_blocks.reserve(sources.size());
-	size_t fixedFieldReads = 0;
+	size_t fixedReads = 0, fixedStores = 0;
 	for (const auto& source : sources) {
 		for (const auto& inst : source.instructions) {
 			auto operation = translateNativeOperation(*inst.decoded);
 			if (auto* field = std::get_if<NativeTableAccess>(&operation); field && field->keyKind == NativeTableKey::Field) {
-				if (field->readsFixedField()) ++fixedFieldReads;
+				if (field->readsFixedField()) ++fixedReads;
 				else if (field->mode == NativeTableMode::Write) {
+					++fixedStores;
 					const auto hints = specializations.fieldGrowth;
 					const auto hint = std::ranges::lower_bound(hints, inst.pc, {}, &NativeFieldGrowth::pc);
 					if (hint != hints.end() && hint->pc == inst.pc) field->extraHashSlots = hint->extraHashSlots;
@@ -115,9 +116,9 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			m_instructions.emplace_back(std::move(operation));
 		}
 	}
-	// Each fixed read can contribute one address definition. Keep the
+	// Each fixed read or store can define one node address. Keep the
 	// backing buffer stable while the blocks borrow their address ranges.
-	m_ownFieldAddresses.reserve(fixedFieldReads);
+	m_ownFieldAddresses.reserve(fixedReads + fixedStores);
 	size_t first = 0;
 	for (const auto& source : sources) {
 		const size_t count = source.instructions.size();
@@ -133,7 +134,6 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			const NativeBlockSource slice{source.instructions.subspan(segment, length),
 				last ? source.skippedInstruction : nullptr};
 			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
-			m_blocks.back().sourcePc = source.instructions.front().pc;
 			segment = index + 1;
 		}
 		u16 coveredWords = 0;
@@ -172,8 +172,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	}
 	m_loops.plan(m_blocks);
 	m_values.build(m_blocks, instructionCount, specializations.imageConstants);
-	m_loops.bindFields(m_blocks, specializations.imageConstants, fixedFieldReads);
-	for (auto& block : m_blocks) planFieldReads(block, specializations);
+	m_loops.bindFields(m_blocks, specializations.imageConstants, fixedReads);
+	for (auto& block : m_blocks) planFields(block, specializations);
 	m_flow.reset(m_blocks);
 	uses.analyze(m_blocks, m_flow);
 	m_types.specializeRegion(m_blocks, uses, m_entryTypes, specializations.imageConstants, options.observesArithmetic);

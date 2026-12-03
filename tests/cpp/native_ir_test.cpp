@@ -499,18 +499,14 @@ void fieldAddressesStopAtDefinitionsAndEffects() {
 		const auto& last = std::get<NativeTableAccess>(lastBlock.instructions.back().operation);
 		require(first.ownFieldAddress && last.ownFieldAddress, "each fixed-field read has a checked address operand");
 		const auto& definition = firstBlock.ownFieldAddresses[*first.ownFieldAddress];
-		if (boundary == Boundary::Copy || boundary == Boundary::EmptyVararg || boundary == Boundary::Store) {
+		if (boundary == Boundary::Copy || boundary == Boundary::EmptyVararg || boundary == Boundary::Store
+			|| boundary == Boundary::Prediction || boundary == Boundary::UncheckedField) {
 			require(&firstBlock == &lastBlock && first.ownFieldAddress == last.ownFieldAddress
 				&& definition.lastUseRow == 2 && !first.resultTag && !last.resultTag,
 				"repeated untyped loads share the checked address across operations without conflicting effects");
 		} else {
 			require(!definition.lastUseRow,
-				"different receivers, keys, seeds or intervening effects do not retain checked addresses");
-			if (boundary == Boundary::UncheckedField) {
-				const auto& peer = std::get<NativeTableAccess>(region.blocks().front().instructions[1].operation);
-				require(peer.reusePeerWord.has_value(),
-					"an own-slot miss that can reproject a peer still goes to its semantic owner");
-			}
+				"different receivers, keys or intervening effects do not retain checked addresses");
 		}
 	}
 }
@@ -1093,7 +1089,7 @@ void dataflowPlansTableAndMemoryInputs() {
 	std::ostringstream report;
 	dumpNativeIr(report, region);
 	const auto text = report.str();
-	require(text.find("table-write R7 R8 K2 receiver=guard value=present") != std::string::npos
+	require(text.find("checked-own-field R7, K2") != std::string::npos && text.find("store-own-field %addr0 R8 receiver=guard value=present") != std::string::npos
 		&& text.find("address=proved") != std::string::npos && text.find("source-word=dynamic") != std::string::npos
 		&& text.find("terminal kind=") != std::string::npos,
 		"the dump exposes store, address, value and continuation choices directly");

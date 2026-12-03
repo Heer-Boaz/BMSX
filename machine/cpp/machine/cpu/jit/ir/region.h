@@ -57,6 +57,7 @@ struct NativeOwnFieldAddress {
 	u8 definingRow;
 	NativeValueRef receiver;
 	u16 key;
+	u8 home;
 	std::optional<u8> lastUseRow{};
 };
 
@@ -78,7 +79,7 @@ struct NativeIrBlock {
 	std::span<const NativeSlotType> entryTypes{};
 	std::array<bool, 2> provesSuccessorTypes{};
 	NativeIrExit terminal{};
-	u32 firstPc = 0, sourcePc = 0;
+	u32 firstPc = 0;
 	// The fixed window this entry and all its same-frame successors use.
 	u32 requiredSlots = 0;
 	u16 sourceWords = 0;
@@ -124,7 +125,7 @@ private:
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block);
 	void planAdmissionReplays();
-	void planFieldReads(NativeIrBlock& block, NativeCompileSpecializations specializations);
+	void planFields(NativeIrBlock& block, NativeCompileSpecializations specializations);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);
 	void planRecordConstructors(std::span<const u16> byAddress, std::span<const NativeImageConstant> constants);
 };

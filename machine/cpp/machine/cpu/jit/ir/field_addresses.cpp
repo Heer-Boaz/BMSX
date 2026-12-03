@@ -1,6 +1,5 @@
 #include "machine/cpu/jit/ir/region.h"
 #include "machine/cpu/jit/ir/value_flow.h"
-#include "machine/memory/mapped_page.h"
 
 #include <algorithm>
 
@@ -15,70 +14,68 @@ struct HistoryWrite {
 	bool operator==(const HistoryWrite&) const = default;
 };
 
-NativeTableAccess* fixedFieldRead(NativeOperation& operation) {
+NativeTableAccess* fixedField(NativeOperation& operation) {
 	auto* access = std::get_if<NativeTableAccess>(&operation);
-	return access && access->readsFixedField() ? access : nullptr;
+	return access && access->keyKind == NativeTableKey::Field && access->mode != NativeTableMode::ReadMethod ? access : nullptr;
 }
 
 struct FieldAddressUse {
 	u8 definition;
 	std::optional<u8> lastUse{};
+	u8 home = 0;
 };
 
 void selectFieldAddresses(std::span<NativeInstruction> instructions,
-	std::span<const NativeRowValues> rows, std::span<FieldAddressUse> uses) {
-	std::array<u8, NATIVE_BLOCK_MAX_INSTRUCTIONS> candidates;
+	std::span<const NativeRowValues> rows, std::span<FieldAddressUse> uses, std::span<const NativeImageConstant> constants) {
+	struct Candidate {
+		NativeValueId receiver;
+		std::optional<StringId> symbol;
+		i16 key;
+		u8 row;
+	};
+	std::array<Candidate, NATIVE_BLOCK_MAX_INSTRUCTIONS> candidates;
 	std::array<u8, NATIVE_BLOCK_MAX_INSTRUCTIONS> lastUses{};
-	size_t count = 0, addressFloor = 0;
-	const auto pageWord = [&](size_t row) { return static_cast<u16>((instructions[row].pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES); };
+	size_t count = 0;
 	for (size_t index = 0; index < instructions.size(); ++index) {
 		auto& operation = instructions[index].operation;
-		auto* field = fixedFieldRead(operation);
+		const auto* field = fixedField(operation);
 		if (!field) {
 			if (nativeHeapEffect(operation) == NativeHeapEffect::Boundary) count = 0;
 			continue;
 		}
-		if (field->loopField) continue; // already supplied by the loop entry
-		uses[index] = {static_cast<u8>(index)};
-		const bool hasSlot = field->predictedSlot >= 0;
-		if (!hasSlot) addressFloor = index + 1;
+		if (field->loopField) continue;
+		const auto row = static_cast<u8>(index);
+		uses[index] = {row};
 		const auto receiver = rows[index].inputs[0];
 		if (receiver.open()) continue;
-		std::optional<u8> reuse, learn;
-		for (const u8 row : std::span(candidates).first(count)) {
-			auto& prior = std::get<NativeTableAccess>(instructions[row].operation);
-			if (rows[row].inputs[0] != receiver || prior.key != field->key) continue;
-			if (row >= addressFloor && hasSlot && prior.predictedSlot == field->predictedSlot) {
-				reuse = row;
-				break;
-			}
-			if (!hasSlot || prior.predictedSlot < 0) learn = row;
+		const auto constant = nativeImageConstant(constants, field->key);
+		const auto symbol = constant ? std::optional(asStringId(*constant)) : std::nullopt;
+		// A successful lookup proves a non-nil own node. The numerical
+		// guesses that led to it are not part of its identity. For a live
+		// pool selector the consumer still checks the node's actual key.
+		const auto active = std::span(candidates).first(count);
+		const auto prior = std::ranges::find_if(active, [&](const Candidate& candidate) {
+			return candidate.receiver == receiver &&
+				(candidate.key == field->key || (symbol && symbol == candidate.symbol));
+		});
+		if (prior == active.end()) candidates[count++] = {receiver, symbol, field->key, row};
+		else {
+			uses[index].definition = prior->row;
+			lastUses[prior->row] = row;
 		}
-		if (reuse) {
-			uses[index].definition = static_cast<u8>(*reuse);
-			lastUses[*reuse] = static_cast<u8>(index);
-			continue;
-		}
-		if (learn) {
-			// A cold pair keeps independent semantic miss exits. Request
-			// reprojection only when the owning slots establish reuse.
-			auto& peer = std::get<NativeTableAccess>(instructions[*learn].operation);
-			if (!hasSlot) field->reusePeerWord = pageWord(*learn);
-			if (peer.predictedSlot < 0 && !peer.reusePeerWord) peer.reusePeerWord = pageWord(index);
-		}
-		candidates[count++] = static_cast<u8>(index);
 	}
 
 	std::array<int, NATIVE_OWN_FIELD_TEMPORARIES> liveEnds;
 	liveEnds.fill(-1);
 	for (size_t index = 0; index < instructions.size(); ++index) {
-		auto* field = fixedFieldRead(instructions[index].operation);
+		auto* field = fixedField(instructions[index].operation);
 		if (!field || field->loopField) continue;
 		auto& use = uses[index];
 		if (lastUses[index] > index) {
 			const auto available = std::ranges::find_if(liveEnds, [index](int end) { return end < static_cast<int>(index); });
 			if (available != liveEnds.end()) {
-				use.lastUse = static_cast<u8>(lastUses[index]);
+				use.lastUse = lastUses[index];
+				use.home = static_cast<u8>(available - liveEnds.begin());
 				*available = lastUses[index];
 			}
 		}
@@ -89,10 +86,10 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions,
 
 } // namespace
 
-void NativeIrRegion::planFieldReads(NativeIrBlock& block, NativeCompileSpecializations specializations) {
+void NativeIrRegion::planFields(NativeIrBlock& block, NativeCompileSpecializations specializations) {
 	auto instructions = block.instructions;
 	const auto rows = block.values.rows;
-	if (std::ranges::none_of(instructions, [](auto& row) { return fixedFieldRead(row.operation); })) return;
+	if (std::ranges::none_of(instructions, [](auto& row) { return fixedField(row.operation); })) return;
 	struct Selection {
 		bool selected = false;
 		ValueTag tag = ValueTag::Nil;
@@ -103,9 +100,9 @@ void NativeIrRegion::planFieldReads(NativeIrBlock& block, NativeCompileSpecializ
 		if (!value.defined() || value.lane < 0) return;
 		const size_t producer = value.instruction() - block.values.firstRow;
 		if (producer < frontier || producer >= index) return;
-		auto* field = fixedFieldRead(instructions[producer].operation);
+		auto* field = fixedField(instructions[producer].operation);
 		auto& candidate = selections[producer];
-		if (!field || field->predictedSlot < 0 || candidate.selected) return;
+		if (!field || !field->readsFixedField() || field->predictedSlot < 0 || candidate.selected) return;
 		const u32 pc = instructions[producer].pc;
 		const auto rejected = std::ranges::equal_range(specializations.rejectedFieldProofs, pc, {}, &NativeRejectedFieldProof::pc);
 		if (std::ranges::find(rejected, tag, &NativeRejectedFieldProof::tag) == rejected.end())
@@ -115,7 +112,7 @@ void NativeIrRegion::planFieldReads(NativeIrBlock& block, NativeCompileSpecializ
 		auto& operation = instructions[index].operation;
 		// Fixed-key loads can each acquire a checked fast path. Other
 		// checkpoints delimit the native path used by this optimization.
-		if (fixedFieldRead(operation)) {
+		if (fixedField(operation)) {
 			select(index, rows[index].inputs[0], ValueTag::Table);
 			continue;
 		}
@@ -136,16 +133,16 @@ void NativeIrRegion::planFieldReads(NativeIrBlock& block, NativeCompileSpecializ
 		if (selections[producer].selected)
 			std::get<NativeTableAccess>(instructions[producer].operation).resultTag = selections[producer].tag;
 	std::array<FieldAddressUse, NATIVE_BLOCK_MAX_INSTRUCTIONS> uses;
-	selectFieldAddresses(instructions, rows, uses);
+	selectFieldAddresses(instructions, rows, uses, specializations.imageConstants);
 	const size_t firstAddress = m_ownFieldAddresses.size();
 	for (size_t row = 0; row < block.instructions.size(); ++row) {
-		auto* field = fixedFieldRead(block.instructions[row].operation);
+		auto* field = fixedField(block.instructions[row].operation);
 		if (!field || field->loopField) continue;
 		const auto& use = uses[row];
 		const size_t definition = use.definition;
 		if (definition == row) {
 			field->ownFieldAddress = static_cast<NativeOwnFieldAddressId>(m_ownFieldAddresses.size() - firstAddress);
-			m_ownFieldAddresses.push_back({static_cast<u8>(row), field->receiver, static_cast<u16>(field->key), use.lastUse});
+			m_ownFieldAddresses.push_back({static_cast<u8>(row), field->receiver, static_cast<u16>(field->key), use.home, use.lastUse});
 		} else {
 			field->ownFieldAddress = std::get<NativeTableAccess>(block.instructions[definition].operation).ownFieldAddress;
 		}
@@ -164,7 +161,7 @@ void NativeIrRegion::truncateOwnFieldAddresses(NativeIrBlock& block) {
 	for (auto& address : addresses)
 		if (address.lastUseRow && *address.lastUseRow >= rows) address.lastUseRow.reset();
 	for (size_t row = rows; row-- > 0;) {
-		const auto* op = fixedFieldRead(block.instructions[row].operation);
+		const auto* op = fixedField(block.instructions[row].operation);
 		if (!op || !op->ownFieldAddress) continue;
 		auto& address = addresses[*op->ownFieldAddress];
 		if (address.definingRow != row && !address.lastUseRow) address.lastUseRow = static_cast<u8>(row);

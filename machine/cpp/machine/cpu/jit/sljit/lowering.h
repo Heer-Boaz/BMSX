@@ -103,7 +103,6 @@ private:
 	void emitArrayRead(NativeBlockExitSite&);
 	void emitArrayStore(int value, NativeStorePlan store, NativeBlockExitSite&);
 	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
-	void assignFieldAddressSpills(std::span<const NativeOwnFieldAddress>);
 	std::array<sljit_jump*, 3> emitStringValueAddress(NativeBlockExitSite&, bool load,
 		std::optional<StringId> fixedKey, std::optional<u8> temporary);
 	sljit_jump* emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag);
@@ -112,7 +111,8 @@ private:
 	void emitStringSlot(bool load, int value, NativeBlockExitSite&, std::optional<u16> keyIndex,
 		std::optional<ValueTag> resultTag, NativeStorePlan store,
 		std::optional<u8> temporary = {}, std::optional<NativeRetainedValue> retainValue = {});
-	void emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite&, std::optional<ValueTag> resultTag, std::optional<NativeRetainedValue> retainValue);
+	void emitLocatedField(const NativeTableAccess&, NativeBlockExitSite&, sljit_s32 base, sljit_sw data, sljit_sw type);
+	void emitReusedField(u8 home, const NativeTableAccess&, NativeBlockExitSite&);
 	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3);
 	void admitTableValueWrite();
 	void emitTableValueWrite(int value);
@@ -191,7 +191,6 @@ private:
 		int source;
 	};
 	std::array<NativeWordConstraints, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_constraints;
-	std::array<u8, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_fieldAddressSpills;
 	size_t m_current = 0, m_instruction = 0;
 	bool m_terminal = false;
 };

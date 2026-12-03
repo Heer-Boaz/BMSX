@@ -43,7 +43,7 @@ struct OperationName {
 	const char* operator()(const NativeMemoryAccess&) const { return "memory"; }
 	const char* operator()(const NativeTableAccess& op) const {
 		if (op.loopField) return op.mode == NativeTableMode::Write ? "store-loop-field" : "load-loop-field";
-		if (op.ownFieldAddress) return "load-own-field";
+		if (op.ownFieldAddress) return op.mode == NativeTableMode::Write ? "store-own-field" : "load-own-field";
 		switch (op.mode) {
 		case NativeTableMode::Read: return "table-read";
 		case NativeTableMode::Write: return "table-write";
@@ -198,8 +198,6 @@ struct OperationPlan {
 void writeExit(std::ostream& out, const NativeIrExit& exit) {
 	out << " kind=" << unsigned(exit.exit) << " pc=" << exit.currentPc
 		<< " last-word=" << exit.lastPc << " next=" << exit.nextPc << " charge=" << exit.cycles << " top=" << exit.registerTop;
-	if (exit.exit == NativeBlockExit::ReadField && exit.operands.table.reusePeerWord)
-		out << " layout-peer=" << *exit.operands.table.reusePeerWord << " rebuild=" << exit.operands.table.sourcePc;
 	if (exit.exit == NativeBlockExit::ScalarBoundary && exit.operands.replay.arithmetic) {
 		const auto [left, right] = *exit.operands.replay.arithmetic;
 		out << " assumed=" << unsigned(left) << ',' << unsigned(right);
@@ -260,7 +258,10 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 			out << (rejectedField ? "table-semantic" : std::visit(OperationName{}, inst.operation));
 			if (tableAccess && tableAccess->ownFieldAddress && !rejectedField) {
 				out << " %addr" << unsigned(*tableAccess->ownFieldAddress);
-				if (tableAccess->resultTag) out << " tag=" << unsigned(*tableAccess->resultTag);
+				if (tableAccess->mode == NativeTableMode::Write) {
+					out << ' ';
+					writeValue(out, tableAccess->value);
+				} else if (tableAccess->resultTag) out << " tag=" << unsigned(*tableAccess->resultTag);
 				else out << " present";
 			} else {
 				for (const auto operand : inst.slots.reads) {

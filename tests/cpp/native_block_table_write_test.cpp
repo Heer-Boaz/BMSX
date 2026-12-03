@@ -95,7 +95,7 @@ void forwardedValuesRespectHeapAliasesAndExitPrefixes(CPU& cpu, Memory& memory) 
 				DecodedInstruction{.a = 2, .op = u8(OpCode::K0)},
 				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(sameTable ? (sameKey ? nodeX : nodeY) : (sameKey ? bx : by)),
 					.a = 1, .b = 1, .c = 3, .op = u8(OpCode::SETFIELD)},
-				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(sameKey ? nodeX : -1), .a = 4, .b = 0, .c = 2, .op = u8(OpCode::GETFIELD)},
+				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 4, .b = 0, .c = 2, .op = u8(OpCode::GETFIELD)},
 				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 5, .b = 0, .c = 3, .op = u8(OpCode::GETFIELD)},
 			};
 			std::array<NativeBlockInstruction, rows.size()> instructions;
@@ -216,11 +216,14 @@ void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
 					"live typed values survive field scratch, result allocation and cold publication");
 			if (firstRead == OpCode::SELF)
 				require(registers.get(8) == valueTable(table.address()), "SELF retains its receiver under register pressure");
+			// A GETFIELD definition feeds the second read even when the
+			// latter predicts a different slot. SELF only places its receiver.
+			const bool completes = miss < 0 || (miss == 1 && firstRead == OpCode::GETFIELD);
 			require(registers.get(7) == valueInteger(miss == 0 ? -77 : 41)
-				&& registers.get(9) == valueInteger(miss < 0 ? 41 : -77)
-				&& registers.get(10) == valueInteger(miss < 0 ? 313 : -77),
+				&& registers.get(9) == valueInteger(completes ? 41 : -77)
+				&& registers.get(10) == valueInteger(completes ? 313 : -77),
 				"fresh and retained field reads publish only completed destinations and their suffix");
-			if (miss < 0) {
+			if (completes) {
 				require(exit == &block->terminal && state.remainingCycles == 0,
 					"field reads and arithmetic finish within one exact native grant");
 			} else {
@@ -867,7 +870,7 @@ void fieldHistoryRestoresBothPagesOfAStraddlingNode() {
 		.c = 1, .op = static_cast<u8>(OpCode::SETFIELD), .width = 1,
 		.baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]};
 	// The second write shares its admission, including the independently
-	// located tag page. Both writes still validate their own live hint.
+	// located tag page, and the node address established by the first write.
 	const std::array source{NativeBlockInstruction{&store, 0x1000u}, NativeBlockInstruction{&store, 0x1004u}};
 	auto block = test::compileNative(source, memory, cpu.stringPool());
 	ValueSlots constants(1), registers(2);
@@ -941,13 +944,15 @@ void repeatedWritesShareHistoryWithoutLeakingProofs() {
 	require(firstTable.getStringKey(key) == final, "forward replay restores the final coalesced value");
 	archive.restore(memory, after, before);
 
-	block->sideExits[1].tableStore.standalone = -1;
+	block->sideExits[1].tableStore.standalone = -1; // not an invalidation of the checked node
+	registers.set(2, valueNil()); // deletion belongs to the semantic owner
 	state.remainingCycles = 100;
 	const auto* exit = block->run(registers.view(), state);
 	require(exit == &block->sideExits[1] && firstTable.getStringKey(key) == middle,
-		"a later prediction miss publishes the completed write prefix without executing the second write");
+		"a later deletion exits with the completed write prefix and has not mutated the node");
 	archive.capture(memory, &before, prefix);
 	auto continuation = test::compileNative(std::span(source).last(1), memory, cpu.stringPool());
+	registers.set(2, final);
 	state.remainingCycles = 100;
 	require(continuation->run(registers.view(), state) == &continuation->terminal
 		&& firstTable.getStringKey(key) == final, "a separately entered continuation admits its own history write");

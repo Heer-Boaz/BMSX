@@ -79,8 +79,6 @@ void NativeLowering::beginBlock(size_t index) {
 	entry.planned = true;
 	const auto& ir = m_ir[index];
 	m_decodedPage = m_bindings.decodedPageFor(ir.firstPc);
-	if (!ir.ownFieldAddresses.empty())
-		assignFieldAddressSpills(ir.ownFieldAddresses);
 	if (entry.fallthrough) m_cache.setState(entry.registers);
 	else emitPublicEntry(index);
 	entry.proven = sljit_emit_label(m_compiler);

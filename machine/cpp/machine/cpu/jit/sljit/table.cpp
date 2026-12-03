@@ -167,11 +167,6 @@ std::array<sljit_jump*, 3> NativeLowering::emitStringValueAddress(NativeBlockExi
 	checks[0] = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0,
 		SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::Hash));
 	const auto saved = temporary ? NativeBlockAbi::fieldAddressOffset + *temporary * NativeBlockAbi::fieldAddressBytes : 0;
-	if (temporary) {
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), saved + 2 * sizeof(u32), SLJIT_R1, 0);
-		if (!fixedKey)
-			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), saved + 3 * sizeof(u32), SLJIT_MEM1(SLJIT_SP), keyWord);
-	}
 	emitHashNodeAddress(c, SLJIT_R0, SLJIT_R2);
 	const auto keyChecks = checkStringNodeKey(c, fixedKey);
 	checks[1] = keyChecks[0];
@@ -199,23 +194,46 @@ void NativeLowering::retainFieldValue(NativeRetainedValue value, sljit_s32 word,
 	if (value.needsTag) sljit_emit_op1(m_compiler, SLJIT_MOV_U8, to.tag, to.tagOffset, tag, 0);
 }
 
-void NativeLowering::emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite& exit, std::optional<ValueTag> resultTag, std::optional<NativeRetainedValue> retainValue) {
+void NativeLowering::emitReusedField(u8 home, const NativeTableAccess& access, NativeBlockExitSite& exit) {
 	auto* c = m_compiler;
-	const sljit_sw saved = NativeBlockAbi::fieldAddressOffset + temporary * NativeBlockAbi::fieldAddressBytes;
-	// Each callsite can change its own prediction independently. Check
-	// identity before allowing the consumer to use a different site's proof.
-	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32,
-		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(m_decodedPage ? exit.tableRead.decoded : &exit.tableRead.standalone),
-		SLJIT_MEM1(SLJIT_SP), saved + 2 * sizeof(u32)), exit, m_cache.state());
-	if (!nativeImageConstant(m_constants, keyIndex)) {
-		emitPoolWord(keyIndex, SLJIT_R0);
-		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0,
-			SLJIT_MEM1(SLJIT_SP), saved + 3 * sizeof(u32)), exit, m_cache.state());
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP),
+		NativeBlockAbi::fieldAddressOffset + home * NativeBlockAbi::fieldAddressBytes);
+	if (!nativeImageConstant(m_constants, access.key)) {
+		emitPoolWord(access.key, SLJIT_R2);
+		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
+			SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::KeyWord)), exit, m_cache.state());
 	}
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), saved);
-	fault(emitStringValueTag(SLJIT_R0, resultTag), exit, m_cache.state());
-	if (resultTag != ValueTag::Float || retainValue) emitStringPayload();
-	if (retainValue) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R0);
+	emitLocatedField(access, exit, SLJIT_R1, u32(HashNodeField::ValueWord), u32(HashNodeField::ValueTag));
+}
+
+// A read consumes a proven location (RAM node or immutable native lanes).
+// A write always has the live node in R1; the actual receiver owns the barrier.
+void NativeLowering::emitLocatedField(const NativeTableAccess& access, NativeBlockExitSite& exit,
+	sljit_s32 base, sljit_sw data, sljit_sw type) {
+	auto* c = m_compiler;
+	if (access.mode == NativeTableMode::Write) {
+		if (access.store.nilValue == NativeNilValue::Nil) {
+			fault(sljit_emit_jump(c, SLJIT_JUMP), exit, m_cache.state());
+			return;
+		}
+		if (access.store.barrier != NativeGcBarrier::None) {
+			emitPayload(access.receiver, SLJIT_R0);
+			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
+			NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
+		}
+		emitStringStore(access.value, access.store, exit, access.retainValue);
+		return;
+	}
+	const auto tag = access.resultTag;
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(base), type);
+	if (tag) fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, u8(*tag)), exit, m_cache.state());
+	if (tag != ValueTag::Float || access.retainValue)
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(base), data);
+	if (access.retainValue) retainFieldValue(*access.retainValue, SLJIT_R2, SLJIT_R0);
+	if (tag == ValueTag::Float) {
+		const auto target = m_cache.write(access.value, *tag);
+		sljit_emit_fop1(c, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM1(base), data);
+	} else emitTableReadResult(access.value, tag, SLJIT_R0);
 }
 
 void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& exit,
@@ -277,18 +295,6 @@ void NativeLowering::emitStringStore(int value, NativeStorePlan plan, NativeBloc
 	if (retainValue) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R3);
 }
 
-void NativeLowering::assignFieldAddressSpills(std::span<const NativeOwnFieldAddress> addresses) {
-	std::array<int, NATIVE_OWN_FIELD_TEMPORARIES> ends;
-	ends.fill(-1);
-	for (size_t id = 0; id < addresses.size(); ++id) {
-		const auto& address = addresses[id];
-		if (!address.lastUseRow) continue;
-		const auto slot = std::ranges::find_if(ends, [&](int end) { return end < address.definingRow; });
-		m_fieldAddressSpills[id] = static_cast<u8>(slot - ends.begin());
-		*slot = *address.lastUseRow;
-	}
-}
-
 void NativeLowering::lowerOperation(const NativeTableAccess& access, const NativeInstruction& instruction) {
 	if (access.loopField) {
 		emitLoopField(access, instruction);
@@ -299,14 +305,13 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	const bool load = access.mode != NativeTableMode::Write;
 	const auto* address = access.ownFieldAddress
 		? &m_ir[m_current].ownFieldAddresses[*access.ownFieldAddress] : nullptr;
-	const int base = address ? address->receiver : access.receiver;
-	const int key = address ? address->key : access.key;
+	const int base = access.receiver;
+	const int key = access.key;
 	const int value = access.value;
-	const auto spill = address && address->lastUseRow ? std::optional{m_fieldAddressSpills[*access.ownFieldAddress]}
+	const auto spill = address && address->lastUseRow ? std::optional{address->home}
 		: std::nullopt;
 	if (address && address->definingRow + 1u != m_instruction) {
-		emitReusedFieldAddress(*spill, address->key, exit, access.resultTag, access.retainValue);
-		emitTableReadResult(value, access.resultTag, SLJIT_R0);
+		emitReusedField(*spill, access, exit);
 		return;
 	}
 	if (access.mode == NativeTableMode::ReadMethod) {

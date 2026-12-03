@@ -74,7 +74,7 @@ struct NativeCheckedExit {
 		const bool write = access.mode == NativeTableMode::Write;
 		NativeExitOperands operands{.table = {
 			.value = access.value, .receiver = access.receiver, .key = access.key,
-			.resultProof = access.resultTag, .sourcePc = 0u,
+			.resultProof = access.resultTag,
 		}};
 		if (write) operands.table.extraHashSlots = access.extraHashSlots;
 		switch (access.keyKind) {
@@ -229,13 +229,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;
 			exit.operands = operands;
-			if (table) {
-				exit.tableSlotSeed = table->predictedSlot;
-				if (table->reusePeerWord) {
-					exit.operands.table.reusePeerWord = table->reusePeerWord;
-					exit.operands.table.sourcePc = block.sourcePc;
-				}
-			}
+			if (table) exit.tableSlotSeed = table->predictedSlot;
 		}
 		auto* arithmetic = std::get_if<NativeArithmetic>(&instruction.operation);
 		auto* numeric = arithmetic ? &std::get<NativeNumericPlan>(arithmetic->strategy) : nullptr;
