@@ -400,6 +400,7 @@ endif()
 
 if(BMSX_ENABLE_NATIVE_BLOCKS)
 	target_sources(bmsx_core PRIVATE
+		machine/cpu/jit/inline_source.cpp
 		machine/cpu/jit/compile_image.cpp
 		machine/cpu/jit/compile_source.cpp
 		machine/cpu/jit/compiler.cpp
@@ -408,6 +409,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/ir/dump.cpp
 		machine/cpu/jit/ir/exit_planning.cpp
 		machine/cpu/jit/ir/field_addresses.cpp
+		machine/cpu/jit/ir/inline_frame.cpp
 		machine/cpu/jit/ir/liveness.cpp
 		machine/cpu/jit/ir/loop_values.cpp
 		machine/cpu/jit/ir/loop_fields.cpp
@@ -426,6 +428,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/edges.cpp
 		machine/cpu/jit/sljit/gate.cpp
 		machine/cpu/jit/sljit/gc_barrier.cpp
+		machine/cpu/jit/sljit/inline_call.cpp
 		machine/cpu/jit/sljit/fixed_call_gate.cpp
 		machine/cpu/jit/sljit/return_gate.cpp
 		machine/cpu/jit/sljit/length.cpp

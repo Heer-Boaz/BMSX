@@ -19,10 +19,20 @@ struct DecodedInstructionPage;
 
 // CPU-side discovery builds borrowed runs here. A synchronous compile can
 // consume them directly; asynchronous submission snapshots their instructions.
+struct NativeInlineRow {
+	DecodedInstruction decoded;
+	u32 pc;
+};
+struct NativeInlineBody {
+	size_t start, count;
+};
 struct NativeSourceWorkspace {
 	std::vector<NativeBlockInstruction> instructions;
 	std::vector<NativeBlockSource> sources;
 	NativeCompileSpecializationBuffer specializations;
+	std::vector<NativeInlineBody> inlineBodies;
+	std::vector<NativeInlineRow> inlineRows;
+	std::vector<NativeBlockInstruction> inlineInstructions;
 };
 
 // One immutable image owns one physical page namespace.

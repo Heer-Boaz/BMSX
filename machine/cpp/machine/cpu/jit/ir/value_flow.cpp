@@ -60,7 +60,8 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 			const auto& range = instruction.slots.writes;
 			if (range.count && !range.open) {
 				const auto* move = std::get_if<NativeMove>(&instruction.operation);
-				values.result = move && move->conversion == ValueMoveKind::Copy ? values.inputs[0]
+				const auto* ret = std::get_if<NativeInlineReturn>(&instruction.operation);
+				values.result = (move && move->conversion == ValueMoveKind::Copy) || (ret && ret->produced) ? values.inputs[0]
 					: NativeValueId{site, static_cast<NativeValueRef>(range.first)};
 			}
 			memory.transfer(block, static_cast<u8>(row), values);

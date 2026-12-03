@@ -139,6 +139,14 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		cpu.instructionBudgetRemaining = state.remainingCycles;
 		run->publishActivation(exit->nextPc);
 		run->replay = NativeCpuRunState::Replay{exit->nextPc, exit->operands.replay.arithmetic};
+		if (exit->operands.replay.contradictedCall) {
+			// No pending frame refers to the source now. Withdraw users of
+			// this CALL, then execute it once with the actual function.
+			auto& page = *NativeCodeLookup::findInRoot(run->codeRoot, exit->nextPc);
+			const u32 word = (exit->nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+			page.words[word].setNativeCallTarget(DecodedInstruction::CALL_TARGET_DISABLED);
+			cpu.retireNativeInstructionUsers(page, word);
+		}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		++gateProfile.returns;
 #endif

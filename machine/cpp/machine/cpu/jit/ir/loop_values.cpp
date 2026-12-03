@@ -20,6 +20,8 @@ void NativeLoopValues::plan(std::span<NativeIrBlock> blocks) {
 	constexpr u16 closed = std::numeric_limits<u16>::max();
 	for (size_t i = 0; i < blocks.size(); ++i) {
 		const auto& block = blocks[i];
+		// A CALL or RET crosses an activation and ends the component. A loop
+		// wholly inside a private callee imports from that callee's live closure.
 		if (!block.nativeSuccessor || !std::ranges::all_of(block.instructions,
 			[](const auto& row) { return nativeHeapEffect(row.operation) != NativeHeapEffect::Boundary; })) m_number[i] = closed;
 	}

@@ -1,8 +1,8 @@
 #include "machine/cpu/jit/sljit/lowering.h"
 #include "machine/cpu/jit/sljit/gate.h"
+#include "machine/cpu/jit/sljit/closure_layout.h"
 
 #include <algorithm>
-#include "machine/cpu/call_state.h"
 
 namespace bmsx {
 void NativeLowering::planLoopEntries() {
@@ -79,7 +79,7 @@ void NativeLowering::beginBlock(size_t index) {
 	entry.planned = true;
 	const auto& ir = m_ir[index];
 	m_decodedPage = m_bindings.decodedPageFor(ir.firstPc);
-	if (entry.fallthrough) m_cache.setState(entry.registers);
+	if (entry.fallthrough || ir.frame) m_cache.setState(entry.registers);
 	else emitPublicEntry(index);
 	entry.proven = sljit_emit_label(m_compiler);
 }
@@ -101,14 +101,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, closure));
 		NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R2);
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), GC_RECORD_LINK);
-		if constexpr (std::endian::native == std::endian::big)
-			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-		sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, GC_GRAY_INDEX_BITS);
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), CLOSURE_COUNT_HIGH_BYTE);
-		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 0x7fu);
-		sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, CLOSURE_COUNT_LOW_BITS);
-		sljit_emit_op2(c, SLJIT_OR32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_R1, 0);
+		emitClosureCaptureCount(c, SLJIT_R2, SLJIT_R0, SLJIT_R1);
 		fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, ir.requiredCaptures), replay, m_cache.state());
 	}
 	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM,
@@ -142,29 +135,27 @@ void NativeLowering::emitLeave(NativeBlockExitSite& exit, Charge charge) {
 }
 
 void NativeLowering::emitPublishedLeave(NativeBlockExitSite& exit, Charge charge) {
-	const auto& gate = nativeBlockGate();
-	void* target = gate.leaveSegment;
+	ColdTransfer target = exit.activation ? LeaveInline : Leave;
 	if (charge == Charge::Pending) {
 		// Activation transfers can continue inside the grant. Encode their
 		// already known prefix rather than loading it in the shared gate.
-		if (exit.exit == NativeBlockExit::Call || exit.exit == NativeBlockExit::Return) {
+		if (!exit.activation && (exit.exit == NativeBlockExit::Call || exit.exit == NativeBlockExit::Return)) {
 			emitTop(exit.registerTop);
 			sljit_emit_op2(m_compiler, SLJIT_SUB32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
 				SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, exit.cycles);
 		} else if (exit.cycles != 0 || exit.registerTop != 0) {
-			target = gate.publishSegment;
+			target = exit.activation ? PublishInline : Publish;
 		}
 	}
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
-	m_workspace.coldTransfers[target == gate.publishSegment ? Publish : Leave]
-		.push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
+	m_workspace.coldTransfers[target].push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
 	m_terminal = true;
 }
 
-void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePosition position, sljit_label** sharedExternal) {
+void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePosition position, sljit_label** sharedExternal, bool transferred) {
 	const auto& block = m_ir[m_current];
 	const auto target = block.successors[edge];
-	const bool completed = exit.exit == NativeBlockExit::CompletedCall;
+	const bool completed = transferred || exit.exit == NativeBlockExit::CompletedCall;
 	if (target != m_blocks.size() && (completed || exit.exit == NativeBlockExit::Continue)) {
 		const auto& source = m_cache.state();
 		const auto& successor = m_ir[target];
@@ -213,8 +204,8 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		m_terminal = true;
 		return;
 	}
-	if (exit.exit != NativeBlockExit::Continue) {
-		emitLeave(exit, Charge::Pending);
+	if (exit.exit != NativeBlockExit::Continue || exit.activation || transferred) {
+		emitLeave(exit, transferred ? Charge::Paid : Charge::Pending);
 		return;
 	}
 	// Separately published regions have independent maps. Publish only here;

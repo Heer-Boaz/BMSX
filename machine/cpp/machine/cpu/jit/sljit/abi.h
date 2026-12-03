@@ -56,7 +56,8 @@ struct NativeBlockAbi {
 	static constexpr int loopFieldBase = (forwardedTags + NATIVE_FORWARDED_VALUE_HOMES + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
 	static constexpr int loopFieldStride = 8;
 	static constexpr int helperResultOffset = loopFieldBase + NATIVE_LOOP_FIELD_HOMES * loopFieldStride;
-	static constexpr int coldExitOffset = helperResultOffset + 64;
+	static constexpr int inlineHomesOffset = helperResultOffset + 64;
+	static constexpr int coldExitOffset = inlineHomesOffset + NATIVE_INLINE_DEPTH * sizeof(NativeInlineLiveFrame);
 	static constexpr int stateOffset = coldExitOffset + sizeof(void*);
 	static constexpr int budgetOffset = stateOffset + sizeof(void*);
 	// Like the budget, the current top belongs to this executing native frame.

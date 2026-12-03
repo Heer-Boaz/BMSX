@@ -1257,14 +1257,14 @@ void registerUses() {
 	};
 	NativeRegisterUses uses;
 	NativeBackwardFlow flow;
-	flow.reset(blocks);
+	flow.reset(blocks, [](const auto& block) { return block.successors; });
 	uses.analyze(blocks, flow);
 	require(uses.entryReads(0, 10) && !uses.entryReads(1, 10) && uses.entryReads(2, 10)
 		&& uses.entryReads(1, 12) && uses.entryReads(3, 10) && !uses.entryReads(3, 11),
 		"entry liveness follows both edges but excludes values overwritten before they are read");
 
 	blocks[3].successors = {0, 0};
-	flow.reset(blocks);
+	flow.reset(blocks, [](const auto& block) { return block.successors; });
 	uses.analyze(blocks, flow);
 	require(uses.entryReads(0, 12) && uses.entryReads(1, 12) && !uses.entryReads(1, 10),
 		"a cyclic diamond propagates reads but not killed definitions");

@@ -30,6 +30,7 @@ struct NativeIrExit {
 	u32 currentPc = 0;
 	u32 lastPc = 0;
 	i32 tableSlotSeed = -1;
+	u16 frame = 0;
 };
 
 // Rows can have distinct semantic and scalar exits. The remaining
@@ -80,6 +81,7 @@ struct NativeIrBlock {
 	std::array<bool, 2> provesSuccessorTypes{};
 	NativeIrExit terminal{};
 	u32 firstPc = 0;
+	u16 frame = 0;
 	// The fixed window this entry and all its same-frame successors use.
 	u32 requiredSlots = 0;
 	u16 sourceWords = 0;
@@ -131,6 +133,7 @@ private:
 };
 
 NativeOperation translateNativeOperation(const DecodedInstruction& source);
+NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
 enum class NativeHeapEffect : u8 { None, ExistingElement, Boundary };

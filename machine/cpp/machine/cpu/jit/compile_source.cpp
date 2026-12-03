@@ -19,13 +19,13 @@
 namespace bmsx {
 
 namespace {
-void captureImageConstants(std::span<const NativeBlockInstruction> instructions, ConstValueSpan pool,
+void captureImageConstants(std::span<const NativeBlockSource> sources, size_t rowCount, ConstValueSpan pool,
 	std::vector<NativeImageConstant>& constants) {
 	const auto add = [&](u32 index) {
-		if (constants.empty()) constants.reserve(instructions.size());
+		if (constants.empty()) constants.reserve(rowCount);
 		constants.push_back({index, {}});
 	};
-	for (const auto& instruction : instructions) {
+	for (const auto& source : sources) for (const auto& instruction : source.instructions) {
 		const auto& decoded = *instruction.decoded;
 		const u8 rk = OPCODE_RK_OPERANDS[decoded.op];
 		if ((rk & RK_OPERAND_B) && decoded.b < 0) add(-1 - decoded.b);
@@ -198,10 +198,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 				page.words[word].dispatchOp = page.words[word].op;
 		});
 		const auto firstInstruction = instructionCount;
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-		auto* feedback = pending ? &pending->feedbackHeads[codePageCount] : nullptr;
-		if (feedback) feedback->reset();
-#endif
+		NativeSourceFootprint footprint;
 		// Length splits bound the compiler workspace and the execution group.
 		// Keep source leaders intact while adding resumable group boundaries.
 		auto runs = leaders;
@@ -221,9 +218,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 					const u8 extraHashSlots = instructionFieldExtraHashSlots(page.sourceWords[cursor], instruction.width);
 					if (extraHashSlots) specializations.fieldGrowth.push_back({pc, extraHashSlots});
 				}
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-				if (feedback) (*feedback)[cursor] = true;
-#endif
+				footprint.include(cursor, instruction.width);
 				const u32 successor = cursor + instruction.width;
 				if (nativeBlockEndsBlock(instruction.op, instruction.b) || successor >= DECODED_PAGE_WORDS
 					|| !available[successor] || runs[successor]) break;
@@ -237,27 +232,32 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 					&& successor + page.words[successor].width <= DECODED_PAGE_WORDS
 					&& pagePc + (successor + page.words[successor].width - 1u) * INSTRUCTION_BYTES <= source->lastPc) {
 					skippedInstruction = &page.words[successor];
+					footprint.include(successor, skippedInstruction->width);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
-					if (feedback) {
-						(*feedback)[successor] = true;
-						skippedInstruction = m_nativeCompilerWorker->captureInstruction(*skippedInstruction);
-					}
+					if (pending) skippedInstruction = m_nativeCompilerWorker->captureInstruction(*skippedInstruction);
 #endif
 				}
 			}
 			sources.push_back({instructions.subspan(start, instructionCount - start), skippedInstruction});
 		});
 		if (instructionCount != firstInstruction) {
-			codePages[codePageCount++] = {pagePc, &page, binding.key, immutable};
+			codePages[codePageCount++] = {pagePc, &page, binding.key, immutable, footprint};
 			immutableSource &= immutable;
-			page.fieldProofFeedback.appendSnapshot(pagePc, specializations.rejectedFieldProofs);
 		}
 	}
 	if (sources.empty()) return;
 	const NativeCompilationOptions options{.observesArithmetic = true, .immutableSource = immutableSource};
 	// Capture on the CPU thread. Save-state restore does not modify job inputs.
-	captureImageConstants(instructions.first(instructionCount), image.constPool, specializations.imageConstants);
-	std::ranges::sort(specializations.fieldGrowth, {}, &NativeFieldGrowth::pc);
+	if (!warmup && first.verifiedRom && immutableSource
+		&& (image.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID || first.slot == static_cast<u32>(image.executionDomainId)))
+		captureNativeCallees(image, workspace, codePages, codePageCount, instructionCount, first.busSignals);
+	for (const auto& source : std::span(codePages).first(codePageCount))
+		source.page->fieldProofFeedback.appendSnapshot(source.pc, specializations.rejectedFieldProofs);
+	const size_t privateRows = specializations.inlineFrames.empty() ? 0u : workspace.inlineRows.size();
+	captureImageConstants(sources, instructionCount + privateRows, image.constPool, specializations.imageConstants);
+	auto& growth = specializations.fieldGrowth;
+	std::ranges::sort(growth, {}, &NativeFieldGrowth::pc);
+	if (privateRows) growth.erase(std::ranges::unique(growth, {}, &NativeFieldGrowth::pc).begin(), growth.end());
 	const auto bindingsPages = std::span(codePages).first(codePageCount);
 	const NativeCodeBindings bindings(m_memory, m_stringPool, this, bindingsPages, m_nativeHistoryWrites);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)

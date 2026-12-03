@@ -44,9 +44,12 @@ const std::unique_ptr<NativeBlock>& NativeBlockPage::entry(u32 word) const {
 	return occupied[word] ? m_blocks[m_indices[word]] : EMPTY_ENTRY;
 }
 
-NativeBlockPage::~NativeBlockPage() {
-	// Images can disappear without individual source invalidation.
-	for (const auto& block : m_blocks) block->region->withdrawFromCache();
+NativeBlockPage::~NativeBlockPage() = default;
+
+DecodedInstructionPage::~DecodedInstructionPage() {
+	// A private source can disappear before its public caller. The image
+	// keeps dispatch cells alive until all decoded pages have retired.
+	while (nativeUsers) nativeUsers->region->retire(NativeRetirement::SourceChanged);
 }
 
 void NativeBlockPage::insert(u32 word, std::unique_ptr<NativeBlock> block) {
@@ -69,7 +72,7 @@ void NativeBlockPage::erase(u32 word) {
 void DecodedInstructionPage::publishNativeEntry(size_t regionPage, u32 word, std::unique_ptr<NativeBlock> block) {
 	static_assert(DECODED_PAGE_WORDS <= UINT16_MAX);
 	if (!nativeBlocks) nativeBlocks = std::make_unique<NativeBlockPage>();
-	auto& head = block->region->m_pageEntries[regionPage];
+	auto& head = block->region->m_sources[regionPage].firstEntry;
 	block->m_nextPageEntry = head;
 	head = static_cast<u16>(word + 1u);
 	*nativeCode->cell(word) = block->m_body;
@@ -80,10 +83,10 @@ void DecodedInstructionPage::publishNativeEntry(size_t regionPage, u32 word, std
 
 void NativeCodeRegion::retire(NativeRetirement reason) {
 	std::shared_ptr<NativeCodeRegion> retiring;
-	for (u32 index = 0; index < m_pageCount; ++index) {
-		u16 member = std::exchange(m_pageEntries[index], 0u);
+	for (auto& use : m_sources) {
+		u16 member = std::exchange(use.firstEntry, 0u);
 		if (!member) continue;
-		auto* page = m_pages[index];
+		auto* page = use.page;
 		while (member) {
 			const u32 entry = member - 1u;
 			auto* block = page->nativeBlocks->residentEntry(entry);
@@ -99,17 +102,17 @@ void NativeCodeRegion::retire(NativeRetirement reason) {
 	retiring->withdrawFromCache();
 }
 
+bool DecodedInstructionPage::ownsNativeFeedback(u32 word) const {
+	for (auto* use = nativeUsers; use; use = use->next)
+		if (use->footprint.heads[word]) return true;
+	return false;
+}
+
 void DecodedInstructionPage::retireNativeBlocks(u32 firstWord, u32 endWord, NativeRetirement reason) {
-	if (!nativeBlocks) return;
-	const u32 firstEntry = firstWord > 2u * (NATIVE_BLOCK_MAX_INSTRUCTIONS + 1u)
-		? firstWord - 2u * (NATIVE_BLOCK_MAX_INSTRUCTIONS + 1u) : 0u;
-	const u32 endEntry = endWord < DECODED_PAGE_WORDS ? endWord : DECODED_PAGE_WORDS;
-	for (u32 word = nativeBlocks->occupied.next(firstEntry, endEntry); word < endEntry;
-		word = nativeBlocks->occupied.next(word + 1u, endEntry)) {
-		const auto* block = nativeBlocks->residentEntry(word);
-		if (word + block->sourceWords <= firstWord) continue;
-		block->region->retire(reason);
-		if (!nativeBlocks) return;
+	for (auto* use = nativeUsers; use;) {
+		auto* next = use->next;
+		if (use->footprint.intersects(firstWord, endWord)) use->region->retire(reason);
+		use = next;
 	}
 }
 
@@ -122,7 +125,7 @@ void CPU::retireNativeInstructionUsers(DecodedInstructionPage& page, u32 word) {
 	auto& pending = m_pendingNativeCompilation;
 	const auto sources = pending.sources();
 	const auto source = std::ranges::find(sources, &page, &NativeCodeSourcePage::page);
-	if (source != sources.end() && pending.feedbackHeads[source - sources.begin()][word]) pending.invalidated = true;
+	if (source != sources.end() && source->footprint.heads[word]) pending.invalidated = true;
 #endif
 }
 
@@ -172,8 +175,6 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 	// This is the only publication boundary for either compilation policy.
 	// All source retirement and emitted-code ownership transfers run on the CPU.
 	auto& region = *blocks.front()->region;
-	std::array<DecodedInstructionPage*, NATIVE_VERSION_REGION_MAX_PAGES> pages;
-	std::ranges::transform(sources, pages.begin(), &NativeCodeSourcePage::page);
 	// Recompilation can replace an existing group at the same PC. Retire
 	// its complete source owner before taking the sparse dispatch slot.
 	for (const auto& block : blocks) {
@@ -184,7 +185,7 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 		if (page.nativeBlocks && page.nativeBlocks->occupied[word])
 			page.nativeBlocks->residentEntry(word)->region->retire(NativeRetirement::SourceChanged);
 	}
-	if (!m_nativeCode.tryInstall(region, std::span(pages).first(sources.size()), admission,
+	if (!m_nativeCode.tryInstall(region, sources, admission,
 		m_nativeCompilationProfiling ? &m_nativeCompilationProfile : nullptr)) return false;
 	auto& lookup = image.nativeCodeLookup;
 	if (!lookup) lookup = std::make_unique<NativeCodeLookup>();
@@ -199,6 +200,17 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 #if defined(BMSX_NATIVE_PERF_MAP)
 	blocks.front()->region->recordPerfMap(image.executionDomainId, slot, blocks.front()->firstPc);
 #endif
+	// A materialized inline frame returns to an ordinary physical PC.
+	// These image-owned cells outlive both public and private code bodies.
+	const auto bindContinuation = [&](NativeBlockExitSite& exit) {
+		if (exit.exit == NativeBlockExit::Call || nativeBlockExitResumesFrame(exit.exit))
+			for (u32 bank = firstBank; bank < endBank; ++bank)
+				exit.continuationCells[bank] = lookup->entrySlot(exit.nextPc, bank);
+	};
+	for (const auto& block : region.m_privateBlocks) {
+		bindContinuation(block->terminal);
+		for (auto& side : block->sideExits) bindContinuation(side);
+	}
 	size_t publicEntries = 0;
 	for (auto& block : blocks) {
 		const u32 pagePc = block->firstPc & ~MAPPED_PAGE_BYTE_MASK;
@@ -211,10 +223,7 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 			for (u32 bank = firstBank; bank < endBank; ++bank)
 				recipe.continuation[bank] = lookup->entrySlot(recipe.nextPc, bank);
 		}
-		if (exit.exit == NativeBlockExit::Call || nativeBlockExitResumesFrame(exit.exit)) {
-			for (u32 bank = firstBank; bank < endBank; ++bank)
-				exit.continuationCells[bank] = lookup->entrySlot(exit.nextPc, bank);
-		}
+		bindContinuation(exit);
 		if (exit.exit == NativeBlockExit::Call && exit.operands.call.supplied >= 0 && source.immutable
 			&& Blua32RomFunctionDirectory::ownsAddress(image.executionDomainId, exit.currentPc)) {
 			// Only the CPU reads live call feedback. A worker may have emitted
@@ -233,12 +242,7 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 				}
 			}
 		}
-		for (auto& side : block->sideExits) {
-			if (side.exit == NativeBlockExit::Call || nativeBlockExitResumesFrame(side.exit)) {
-				for (u32 bank = firstBank; bank < endBank; ++bank)
-					side.continuationCells[bank] = lookup->entrySlot(side.nextPc, bank);
-			}
-		}
+		for (auto& side : block->sideExits) bindContinuation(side);
 		lookup->entrySlot(*page.nativeCode, entry);
 		++publicEntries;
 		page.publishNativeEntry(&source - sources.data(), entry, std::move(block));

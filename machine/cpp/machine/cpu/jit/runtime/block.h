@@ -33,6 +33,7 @@ class NativeLowering;
 class NativeCompiler;
 class NativeCodeCache;
 struct DecodedInstructionPage;
+struct NativeRegionSource;
 struct DecodedInstruction;
 struct NativeCpuRunState;
 struct NativeBlockExitSite;
@@ -95,16 +96,23 @@ union NativeTableSlotBinding {
 
 enum class NativeCallStrategy : u8 { Generic, Observe, Fixed };
 
-struct NativeFixedCallPlan {
-	u32 prototype, entryPc, capacity;
-	int copied, padded;
-};
-
 struct NativeFixedCallBinding {
 	NativeFixedCallPlan plan;
 	std::array<void* const*, CARTRIDGE_SLOT_COUNT> entryCells;
 };
 
+// The code region owns the lexical exit map; the shared native frame owns
+// just the two live words of each currently active virtual call.
+struct NativeInlineActivation {
+	const NativeInlineActivation* parent;
+	const NativeBlockExitSite* call;
+	NativeFixedCallPlan target;
+	u16 depth, base;
+};
+struct NativeInlineLiveFrame {
+	int callerTop;
+	u32 closure;
+};
 
 struct NativeBlockExitSite {
 	NativeBlockExit exit = NativeBlockExit::Continue;
@@ -126,6 +134,8 @@ struct NativeBlockExitSite {
 		mutable NativeFixedCallBinding fixedCall;
 		DecodedInstruction* observingCall;
 	};
+	// Only a side exit inside an eliminated activation needs this frame map.
+	const NativeInlineActivation* activation = nullptr;
 	// Bound on CPU-side publication for CALL returns and same-frame helpers.
 	// Image-lifetime cells survive retirement of the source or target region.
 	std::array<void* const*, 2> continuationCells{};
@@ -151,6 +161,7 @@ public:
 	u8* ram = nullptr;
 private:
 	friend class NativeCompiler;
+	friend class CPU;
 	friend class NativeCodeCache;
 	friend struct DecodedInstructionPage;
 	friend struct NativeBlockPage;
@@ -158,11 +169,12 @@ private:
 	void* m_code = nullptr;
 	std::vector<NativeBlockExitSite> m_exitSites;
 	std::vector<NativeTableConstructor> m_constructors;
+	std::vector<NativeInlineActivation> m_inlineFrames;
+	std::vector<std::unique_ptr<NativeBlock>> m_privateBlocks;
 	NativeCodeCache* m_cache = nullptr;
-	std::array<DecodedInstructionPage*, NATIVE_VERSION_REGION_MAX_PAGES> m_pages{};
-	// One-based page-local entry chains; zero is the empty chain.
-	std::array<u16, NATIVE_VERSION_REGION_MAX_PAGES> m_pageEntries{};
-	u8 m_pageCount = 0;
+	// Only admitted source pages have descriptors. A page may own source
+	// without owning a public entry into this region.
+	std::vector<NativeRegionSource> m_sources;
 	NativeCodeRegion* m_older = nullptr;
 	NativeCodeRegion* m_newer = nullptr;
 };

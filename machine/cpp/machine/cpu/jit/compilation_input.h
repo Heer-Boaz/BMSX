@@ -33,11 +33,21 @@ struct NativeFieldGrowth {
 	u8 extraHashSlots;
 };
 
+// Frame zero is the independent physical entry. Child slots have a fixed
+// displacement in the same contiguous thread stack. Never capture a heap
+// closure here: two live closures may use one ROM prototype with different cells.
+struct NativeInlineFramePlan {
+	NativeFixedCallPlan target;
+	u32 callPc, nextPc;
+	u16 parent, base, depth, requested;
+};
+
 // Frozen image and profile inputs, separate from compilation topology.
 struct NativeCompileSpecializations {
 	std::span<const NativeRejectedFieldProof> rejectedFieldProofs{}; // sorted by PC
 	std::span<const NativeImageConstant> imageConstants{}; // sorted by index
 	std::span<const NativeFieldGrowth> fieldGrowth{}; // sorted by PC; nonzero prefix operands only
+	std::span<const NativeInlineFramePlan> inlineFrames{};
 };
 
 // Mutable capture storage stays with the active compiler lane. In the worker
@@ -46,14 +56,16 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeRejectedFieldProof> rejectedFieldProofs;
 	std::vector<NativeImageConstant> imageConstants;
 	std::vector<NativeFieldGrowth> fieldGrowth;
+	std::vector<NativeInlineFramePlan> inlineFrames;
 
 	void clear() {
 		rejectedFieldProofs.clear();
 		imageConstants.clear();
 		fieldGrowth.clear();
+		inlineFrames.clear();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames};
 	}
 };
 
@@ -74,6 +86,7 @@ struct NativeCompilationOptions {
 struct NativeBlockSource {
 	std::span<const NativeBlockInstruction> instructions;
 	const DecodedInstruction* skippedInstruction = nullptr;
+	u16 frame = 0;
 };
 
 } // namespace bmsx

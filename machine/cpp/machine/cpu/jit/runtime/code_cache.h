@@ -6,7 +6,7 @@
 namespace bmsx {
 
 class NativeCodeRegion;
-struct DecodedInstructionPage;
+struct NativeCodeSourcePage;
 struct NativeCompilationProfile;
 
 enum class NativeRetirement : u8 { SourceChanged, Feedback, Capacity };
@@ -21,7 +21,7 @@ public:
 	NativeCodeCache& operator=(const NativeCodeCache&) = delete;
 	size_t codeBytes() const { return m_codeBytes; }
 	bool full() const { return m_codeBytes == m_capacity; }
-	bool tryInstall(NativeCodeRegion&, std::span<DecodedInstructionPage* const>, NativeCodeAdmission, NativeCompilationProfile*);
+	bool tryInstall(NativeCodeRegion&, std::span<const NativeCodeSourcePage>, NativeCodeAdmission, NativeCompilationProfile*);
 	void clear();
 private:
 	friend class NativeCodeRegion;

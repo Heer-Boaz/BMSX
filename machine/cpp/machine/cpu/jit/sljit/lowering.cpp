@@ -291,7 +291,7 @@ void* NativeLowering::finish(size_t& codeBytes) {
 	// execute the public admission and its register imports.
 	for (size_t i = 0; i < m_blocks.size(); ++i) {
 		const auto& entry = m_workspace.entries[i];
-		if (entry.guarded) continue;
+		if (entry.guarded || m_ir[i].frame) continue;
 		emitPublicEntry(i);
 		sljit_set_label(sljit_emit_jump(m_compiler, SLJIT_JUMP), entry.proven);
 	}
@@ -303,8 +303,8 @@ void* NativeLowering::finish(size_t& codeBytes) {
 	// precharge and frame-top protocol on their own emitted paths.
 	auto& coldExits = m_workspace.coldExits;
 	const auto shareable = [&](const ColdExit& exit) {
-		return exit.target.site->exit != NativeBlockExit::Call
-			&& exit.target.site->exit != NativeBlockExit::Return
+		return (exit.target.site->activation || (exit.target.site->exit != NativeBlockExit::Call
+			&& exit.target.site->exit != NativeBlockExit::Return))
 			&& !m_cache.samePublication(exit.state, State{});
 	};
 	constexpr size_t publicationLookback = 16;
@@ -314,6 +314,7 @@ void* NativeLowering::finish(size_t& codeBytes) {
 		for (size_t j = i; j > (i > publicationLookback ? i - publicationLookback : 0);) {
 			auto& candidate = coldExits[--j];
 			if (!shareable(candidate) || candidate.target.charge != exit.target.charge
+				|| bool(candidate.target.site->activation) != bool(exit.target.site->activation)
 				|| !m_cache.samePublication(candidate.state, exit.state)) continue;
 			const size_t owner = candidate.publicationOwner.value_or(j);
 			coldExits[owner].publicationOwner = owner;
@@ -336,15 +337,16 @@ void* NativeLowering::finish(size_t& codeBytes) {
 			exit.publication = sljit_emit_label(m_compiler);
 			m_cache.emitState(exit.state);
 			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset);
-			m_workspace.coldTransfers[exit.target.charge == Charge::Pending ? Publish : Leave]
-				.push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
+			const bool pending = exit.target.charge == Charge::Pending;
+			const auto target = exit.target.site->activation ? (pending ? PublishInline : LeaveInline) : (pending ? Publish : Leave);
+			m_workspace.coldTransfers[target].push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
 			continue;
 		}
 		m_cache.emitState(exit.state);
 		emitPublishedLeave(*exit.target.site, exit.target.charge);
 	}
 	const auto& gate = nativeBlockGate();
-	const std::array<void*, ColdTransferCount> gateTargets{gate.leaveSegment, gate.publishSegment};
+	const std::array<void*, ColdTransferCount> gateTargets{gate.leaveSegment, gate.publishSegment, gate.leaveInline, gate.publishInline};
 	for (size_t index = 0; index < m_workspace.coldTransfers.size(); ++index) {
 		const auto& transfers = m_workspace.coldTransfers[index];
 		if (transfers.empty()) continue;
@@ -361,7 +363,7 @@ void* NativeLowering::finish(size_t& codeBytes) {
 		throw std::bad_alloc();
 	codeBytes = sljit_get_generated_code_size(m_compiler);
 	for (size_t index = 0; index < m_blocks.size(); ++index) {
-		m_blocks[index]->m_body = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].guarded));
+		if (!m_ir[index].frame) m_blocks[index]->m_body = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].guarded));
 	}
 	for (const auto& branch : m_workspace.external) {
 		branch.link->patchAddress = sljit_get_jump_addr(branch.jump);

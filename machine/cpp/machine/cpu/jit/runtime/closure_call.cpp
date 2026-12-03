@@ -31,6 +31,23 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 
 } // namespace
 
+void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeInlineActivation* leaf,
+	const NativeInlineLiveFrame* homes) noexcept {
+	std::array<const NativeInlineActivation*, NATIVE_INLINE_DEPTH> chain;
+	for (auto* f = leaf; f; f = f->parent) chain[f->depth - 1u] = f;
+	auto& state = run->state;
+	for (u16 i = 0; i < leaf->depth; ++i) {
+		const auto& frame = *chain[i];
+		const auto& layout = frame.target;
+		const int base = state.stackBase + frame.call->operands.call.callee + 1;
+		const int formals = layout.copied + layout.padded;
+		state.registerTop = homes[i].callerTop;
+		enterNativeActivation(*run, *frame.call, *state.frame->next, homes[i].closure, base, base + formals,
+			layout.capacity, formals, 0);
+	}
+	state.registerCapacity = leaf->target.capacity;
+}
+
 void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, i32 top) const noexcept {
 	const auto& site = *frame.pendingNativeCall;
 	const auto& call = site.operands.call;
@@ -61,7 +78,6 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	parent.nativeContinuationPc = firstCall.nextPc;
 	parent.compilationEntry = true;
 	for (;;) {
-		const auto& site = *callee->pendingNativeCall;
 		const bool current = callee == state.frame;
 		const auto* nextCall = current ? nullptr : callee->next->pendingNativeCall;
 		const auto resume = current ? pc : nextCall->nextPc;

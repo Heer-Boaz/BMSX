@@ -316,6 +316,24 @@ struct NativeCallSite : NativeExitOperands::Call {
 			.readsRange = {u32{callee} + 1u, static_cast<u16>(std::max<int>(supplied, 0)), supplied < 0}};
 	}
 };
+struct NativeInlineEnter {
+	u16 child;
+	NativeExitOperands::Call call;
+	u16 continuation = 0; // Block in the caller, resolved with the region CFG.
+	constexpr NativeSlotAccess slots() const {
+		return {.reads = {static_cast<i16>(call.callee), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND},
+			.readsRange = {u32{call.callee} + 1u, static_cast<u16>(call.supplied)}};
+	}
+};
+struct NativeInlineReturn {
+	NativeSlot result, first;
+	u16 produced, requested;
+	constexpr NativeSlotAccess slots() const {
+		return {.reads = {requested && produced ? static_cast<i16>(first) : NATIVE_NO_OPERAND,
+			NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, .writes = {result, requested}};
+	}
+};
+
 struct NativeVararg : NativeExitOperands::Vararg {
 	constexpr NativeSlotAccess slots() const {
 		return {.writes = {first, static_cast<u16>(std::max<int>(requested, 0)), requested < 0}};
@@ -326,7 +344,7 @@ using NativeOperation = std::variant<
 	NativeReplay, NativeJump, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation,
 	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeForwardedLoad, NativeNot, NativeClearSlots, NativePoolRead,
 	NativeLength, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
-	NativeTableAccess, NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeVararg>;
+	NativeTableAccess, NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeInlineEnter, NativeInlineReturn, NativeVararg>;
 
 struct NativeSlotType {
 	NativeSlot slot;

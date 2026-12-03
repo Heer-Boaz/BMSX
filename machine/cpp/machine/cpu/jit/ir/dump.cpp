@@ -54,6 +54,8 @@ struct OperationName {
 	const char* operator()(const NativeArithmetic&) const { return "arithmetic"; }
 	const char* operator()(const NativeTruthBranch&) const { return "branch"; }
 	const char* operator()(const NativeComparison&) const { return "compare"; }
+	const char* operator()(const NativeInlineEnter&) const { return "inline-enter"; }
+	const char* operator()(const NativeInlineReturn&) const { return "inline-return"; }
 	const char* operator()(const NativeCallSite&) const { return "call"; }
 	const char* operator()(const NativeVararg&) const { return "vararg"; }
 };
@@ -109,6 +111,13 @@ constexpr std::array wordSources{"dynamic", "integer", "float", "invalid"};
 struct OperationPlan {
 	std::ostream& out;
 	void operator()(const auto&) const {}
+	void operator()(const NativeInlineEnter& op) const {
+		out << " R" << op.call.callee << " -> frame=" << op.child << " nargs=" << op.call.supplied
+			<< " nresults=" << op.call.requested;
+	}
+	void operator()(const NativeInlineReturn& op) const {
+		out << " first=R" << op.first << " produced=" << op.produced << " requested=" << op.requested;
+	}
 	void operator()(const NativeArithmetic& op) const { writeNumericPlan(out, op); }
 	void operator()(const NativeJump& op) const { out << " target=" << op.target; }
 	void operator()(const NativeLiteral& op) const {
@@ -212,7 +221,8 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		const auto& block = blocks[index];
 		out << "block b" << index << " pc=" << block.firstPc;
-		out << " guarded-entry replay=r" << block.entryReplay;
+		if (block.frame) out << " inline-frame=" << block.frame;
+		else out << " guarded-entry replay=r" << block.entryReplay;
 		out << " required-slots=" << block.requiredSlots << '\n';
 		for (size_t home = 0; home < block.loop.captures.size(); ++home)
 			out << "  loop=" << block.loop.id << " capture " << home << " = closed U" << block.loop.captures[home] << '\n';

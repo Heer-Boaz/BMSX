@@ -18,6 +18,10 @@ struct NativeExitPlan {
 struct NativeCheckedExit {
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
+	NativeExitPlan operator()(const NativeInlineEnter& op) const { return {NativeBlockExit::Call, {.call = op.call}}; }
+	NativeExitPlan operator()(const NativeInlineReturn& op) const {
+		return {NativeBlockExit::Return, {.returned = {op.first, static_cast<i16>(op.produced)}}};
+	}
 	NativeExitPlan operator()(const NativeMove& move) const {
 		return move.conversion != ValueMoveKind::Copy && move.conversionCheck == NativeTagCheck::Dynamic
 			? NativeExitPlan{NativeBlockExit::InvalidOperand} : NativeExitPlan{};
@@ -151,7 +155,7 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	const auto instructions = source.instructions;
 	const auto* skipped = source.skippedInstruction;
 	auto& block = m_blocks.emplace_back(NativeIrBlock{
-		.instructions = operations, .firstPc = instructions.front().pc});
+		.instructions = operations, .firstPc = instructions.front().pc, .frame = source.frame});
 	bool controlGuarded = false;
 	for (size_t row = 0; row < operations.size(); ++row) {
 		auto& instruction = operations[row];
@@ -240,6 +244,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation); cmp && cmp->operation != OpCode::EQ
 				&& std::get<NativeComparisonStrategy>(cmp->strategy) == NativeComparisonStrategy::Kernel) {
 			appendExit(scalarReplay(before), instruction.replay);
+		} else if (std::holds_alternative<NativeInlineEnter>(instruction.operation)) {
+			appendExit(scalarReplay(before), instruction.replay).operands.replay.contradictedCall = true;
 		} else if (std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		}
@@ -257,7 +263,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		const auto& writes = instruction.slots.writes;
 		// A terminal semantic operation owns its result placement.
 		const bool placesResults = &instruction != &block.instructions.back() || block.terminal.exit == NativeBlockExit::Continue;
-		if (placesResults && writes.count != 0 && !writes.open
+		if (placesResults && !std::holds_alternative<NativeInlineReturn>(instruction.operation) && writes.count != 0 && !writes.open
 			&& !std::holds_alternative<NativeTableIterator>(instruction.operation))
 			state.registerTop = std::max(state.registerTop, writes.end());
 	}
@@ -295,6 +301,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		taken.cycles += iterator->count;
 		taken.nextPc += u32{iterator->skipWidth} * INSTRUCTION_BYTES;
 	}
+	for (auto& site : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount)) site.frame = block.frame;
+	block.terminal.frame = block.frame;
 	block.terminal.cycles = state.cycles;
 	block.terminal.registerTop = state.registerTop;
 	block.terminal.currentPc = state.currentPc;
@@ -311,6 +319,7 @@ void NativeIrRegion::planAdmissionReplays() {
 	};
 	for (auto& block : m_blocks) {
 		block.entryReplay = appendReplay({block.firstPc, 0, 0});
+		m_admissionReplays.back().frame = block.frame;
 		const auto exits = sideExits(block);
 		const auto& primary = block.completedCall ? exits[*block.completedCall] : block.terminal;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
@@ -328,6 +337,7 @@ void NativeIrRegion::planAdmissionReplays() {
 			}
 			block.edgeReplay[edge] = appendReplay({successor.firstPc, 0, 0,
 				NativeResumePoint::CompletedInstruction{completed.currentPc, completed.lastPc}});
+			m_admissionReplays.back().frame = successor.frame;
 		}
 	}
 }

@@ -17,6 +17,8 @@ struct OperationFlow {
 	using Flow = NativeOperationFlow;
 	Flow operator()(const auto&) const { return Flow::Linear; }
 	Flow operator()(const auto& op) const requires requires { op.terminalExit; } { return Flow::Terminal; }
+	Flow operator()(const NativeInlineEnter&) const { return Flow::Terminal; }
+	Flow operator()(const NativeInlineReturn&) const { return Flow::Terminal; }
 	Flow operator()(const NativeJump&) const { return Flow::Terminal; }
 	Flow operator()(const NativeTruthBranch&) const { return Flow::Terminal; }
 	Flow operator()(const NativeComparison&) const { return Flow::Terminal; }
@@ -99,7 +101,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	size_t fixedReads = 0, fixedStores = 0;
 	for (const auto& source : sources) {
 		for (const auto& inst : source.instructions) {
-			auto operation = translateNativeOperation(*inst.decoded);
+			auto operation = specializations.inlineFrames.empty() ? translateNativeOperation(*inst.decoded)
+				: translateInlineOperation(inst, source.frame, specializations.inlineFrames);
 			if (auto* field = std::get_if<NativeTableAccess>(&operation); field && field->keyKind == NativeTableKey::Field) {
 				if (field->readsFixedField()) ++fixedReads;
 				else if (field->mode == NativeTableMode::Write) {
@@ -132,7 +135,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			if (!last && nativeOperationFlow(operations[index].operation) == NativeOperationFlow::Linear) continue;
 			const size_t length = index - segment + 1;
 			const NativeBlockSource slice{source.instructions.subspan(segment, length),
-				last ? source.skippedInstruction : nullptr};
+				last ? source.skippedInstruction : nullptr, source.frame};
 			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
 			segment = index + 1;
 		}
@@ -150,13 +153,29 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	std::array<u16, DECODED_PAGE_WORDS * NATIVE_VERSION_REGION_MAX_PAGES> byAddress;
 	const auto directory = std::span(byAddress).first(m_blocks.size());
 	std::iota(directory.begin(), directory.end(), u16{0});
-	std::ranges::sort(directory, {}, [&](u16 index) { return m_blocks[index].firstPc; });
-	const auto entryForPc = [&](u32 pc) -> size_t {
-		const auto entry = std::ranges::lower_bound(directory, pc, {}, [&](u16 index) { return m_blocks[index].firstPc; });
-		return entry != directory.end() && m_blocks[*entry].firstPc == pc ? *entry : m_blocks.size();
+	const auto key = [&](u16 i) { return std::pair{m_blocks[i].frame, m_blocks[i].firstPc}; };
+	std::ranges::sort(directory, {}, key);
+	const auto entryFor = [&](u16 frame, u32 pc) -> size_t {
+		const auto at = std::pair{frame, pc};
+		const auto entry = std::ranges::lower_bound(directory, at, {}, key);
+		return entry != directory.end() && key(*entry) == at ? *entry : m_blocks.size();
 	};
 	for (auto& block : m_blocks) {
-		const auto& final = block.instructions.back();
+		auto& final = block.instructions.back();
+		if (auto* entry = std::get_if<NativeInlineEnter>(&final.operation)) {
+			const auto& frame = specializations.inlineFrames[entry->child - 1];
+			block.successors = {entryFor(entry->child, frame.target.entryPc), m_blocks.size()};
+			block.terminal.nextPc = frame.target.entryPc;
+			entry->continuation = static_cast<u16>(entryFor(frame.parent, frame.nextPc));
+			continue;
+		}
+		if (std::holds_alternative<NativeInlineReturn>(final.operation)) {
+			const auto& frame = specializations.inlineFrames[block.frame - 1];
+			block.successors = {entryFor(frame.parent, frame.nextPc), m_blocks.size()};
+			block.terminal.nextPc = frame.nextPc;
+			continue;
+		}
+		const auto entryForPc = [&](u32 pc) { return entryFor(block.frame, pc); };
 		size_t alternate = m_blocks.size();
 		if (block.nativeSuccessor) {
 			if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation))
@@ -174,7 +193,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_values.build(m_blocks, instructionCount, specializations.imageConstants);
 	m_loops.bindFields(m_blocks, specializations.imageConstants, fixedReads);
 	for (auto& block : m_blocks) planFields(block, specializations);
-	m_flow.reset(m_blocks);
+	m_flow.reset(m_blocks, [](const auto& b) { return b.successors; });
 	uses.analyze(m_blocks, m_flow);
 	m_types.specializeRegion(m_blocks, uses, m_entryTypes, specializations.imageConstants, options.observesArithmetic);
 	for (auto& block : m_blocks) {
@@ -192,6 +211,10 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		}
 		NativeMemoryValues::finish(block);
 		finalizeBlockExits(block);
+		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation))
+			block.terminal.frame = enter->child;
+		else if (std::holds_alternative<NativeInlineReturn>(block.instructions.back().operation))
+			block.terminal.frame = specializations.inlineFrames[block.frame - 1].parent;
 		planNativeHistoryWrites(block);
 		for (const auto& type : block.entryTypes)
 			block.requiredSlots = std::max(block.requiredSlots, u32{type.slot} + 1u);
@@ -223,13 +246,21 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	for (size_t i = 0; i < m_blocks.size(); ++i)
 		for (const auto target : m_blocks[i].successors)
 			if (target < m_blocks.size() && target != i + 1) m_blocks[target].entryAlignment = 0;
-	// Only local edges inherit a window. Unrelated functions can share an
-	// executable allocation, and semantic continuations bind a fresh window.
+	// Slot admission follows one activation, including the code *after*
+	// a call. SSA and liveness follow execution through the actual callee.
+	const auto windowEdges = [&](const NativeIrBlock& block) -> std::array<size_t, 2> {
+		const auto& last = block.instructions.back().operation;
+		if (const auto* enter = std::get_if<NativeInlineEnter>(&last)) return {enter->continuation, m_blocks.size()};
+		if (std::holds_alternative<NativeInlineReturn>(last)) return {m_blocks.size(), m_blocks.size()};
+		return block.successors;
+	};
+	const bool inlining = !specializations.inlineFrames.empty();
+	if (inlining) m_flow.reset(m_blocks, windowEdges);
 	m_flow.solve([&](size_t index) {
 		auto& block = m_blocks[index];
 		const auto slots = block.requiredSlots;
 		const auto captures = block.requiredCaptures;
-		for (const auto target : block.successors) {
+		for (const auto target : inlining ? windowEdges(block) : block.successors) {
 			if (target == m_blocks.size()) continue;
 			const auto& successor = m_blocks[target];
 			block.requiredSlots = std::max(block.requiredSlots, successor.requiredSlots);
@@ -238,7 +269,10 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		return slots != block.requiredSlots || captures != block.requiredCaptures;
 	});
 	planAdmissionReplays();
-	if (options.immutableSource) planRecordConstructors(directory, specializations.imageConstants);
+	if (options.immutableSource) {
+		const auto end = std::ranges::partition_point(directory, [&](u16 i) { return !m_blocks[i].frame; });
+		planRecordConstructors(directory.first(end - directory.begin()), specializations.imageConstants);
+	}
 }
 
 } // namespace bmsx

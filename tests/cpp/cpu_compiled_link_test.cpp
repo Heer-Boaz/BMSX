@@ -914,6 +914,19 @@ void codeCapacityRetiresOldestCompleteRegion() {
 	DecodedInstructionPage oldest(MappedPageBinding{0, true, nullptr, {}});
 	std::optional<DecodedInstructionPage> incomingStorage(std::in_place, MappedPageBinding{0, true, nullptr, {}});
 	auto& incoming = *incomingStorage;
+	std::optional<DecodedInstructionPage> calleePage(std::in_place, MappedPageBinding{0, true, nullptr, {}});
+	auto& callee = *calleePage;
+	NativeSourceFootprint pair, last, inlineBody, otherBody;
+	pair.include(0, 1);
+	pair.include(1, 1);
+	last.include(DECODED_PAGE_WORDS - 1u, 1);
+	inlineBody.include(DECODED_PAGE_WORDS - 1u, 2);
+	otherBody.include(3u, 1);
+	const std::array firstPages{NativeCodeSourcePage{firstPc, &oldest, 0, false, pair}};
+	const std::array secondPages{NativeCodeSourcePage{firstPc, &oldest, 0, false, last},
+		NativeCodeSourcePage{thirdPc + MAPPED_PAGE_BYTE_SIZE, &callee, 0, true, inlineBody}};
+	const std::array incomingPages{NativeCodeSourcePage{thirdPc, &incoming, 0, false, pair},
+		NativeCodeSourcePage{thirdPc + MAPPED_PAGE_BYTE_SIZE, &callee, 0, true, otherBody}};
 	NativeCodeLookup lookup;
 	oldest.nativeCode = &lookup.install(firstPc, 0, oldest);
 	incoming.nativeCode = &lookup.install(thirdPc, 0, incoming);
@@ -924,9 +937,9 @@ void codeCapacityRetiresOldestCompleteRegion() {
 			page.publishNativeEntry(0, word, std::move(block));
 		}
 	};
-	require(cache.tryInstall(*first[0]->region, std::array{&oldest}, NativeCodeAdmission::Warmup, &profile), "first region fits");
+	require(cache.tryInstall(*first[0]->region, firstPages, NativeCodeAdmission::Warmup, &profile), "first region fits");
 	install(oldest, first);
-	require(cache.tryInstall(*second[0]->region, std::array{&oldest}, NativeCodeAdmission::Adaptive, &profile), "second region fits exactly");
+	require(cache.tryInstall(*second[0]->region, secondPages, NativeCodeAdmission::Adaptive, &profile), "second region fits exactly");
 	install(oldest, second);
 	auto& predecessor = *oldest.nativeBlocks->entry(DECODED_PAGE_WORDS - 1u);
 	oldest.nativeBlocks->entry(0)->linkFrom(predecessor.terminal);
@@ -934,17 +947,17 @@ void codeCapacityRetiresOldestCompleteRegion() {
 	oldest.nativeSourceLeaders.set(0);
 
 	require(cache.full() && cache.codeBytes() == limit, "published bytes hit the exact cap");
-	require(!cache.tryInstall(*third[0]->region, std::array{&incoming}, NativeCodeAdmission::Warmup, &profile)
+	require(!cache.tryInstall(*third[0]->region, incomingPages, NativeCodeAdmission::Warmup, &profile)
 		&& cache.codeBytes() == limit && profile.capacityEvictedRegions == 0
 		&& predecessor.terminal.link.target == oldest.nativeBlocks->entry(0).get(),
 		"warm-up cannot evict or disturb resident code");
 	auto oversized = compileJumps(thirdPc, secondPc, 2, true);
 	NativeCodeCache tooSmall(firstBytes - 1);
-	require(!tooSmall.tryInstall(*oversized[0]->region, std::array{&incoming}, NativeCodeAdmission::Adaptive, &profile)
+	require(!tooSmall.tryInstall(*oversized[0]->region, incomingPages, NativeCodeAdmission::Adaptive, &profile)
 		&& tooSmall.codeBytes() == 0 && profile.capacityEvictedRegions == 0,
 		"an individually oversized immutable result is not exempt from code capacity");
 
-	require(cache.tryInstall(*third[0]->region, std::array{&incoming}, NativeCodeAdmission::Adaptive, &profile),
+	require(cache.tryInstall(*third[0]->region, incomingPages, NativeCodeAdmission::Adaptive, &profile),
 		"adaptive publication can evict the oldest complete region");
 	install(incoming, third);
 	require(cache.full() && cache.codeBytes() == limit
@@ -964,12 +977,18 @@ void codeCapacityRetiresOldestCompleteRegion() {
 
 	oldest.retireNativeBlocks(0, DECODED_PAGE_WORDS - 1u);
 	require(*oldest.nativeCode->cell(DECODED_PAGE_WORDS - 1u) && cache.codeBytes() == limit, "invalidating the sparse gap leaves the final entry resident");
-	oldest.retireNativeBlocks(DECODED_PAGE_WORDS - 1u, DECODED_PAGE_WORDS);
+	require(!callee.nativeBlocks && callee.ownsNativeFeedback(DECODED_PAGE_WORDS - 1u),
+		"a private body owns its feedback without installing a dispatch entry");
+	callee.retireNativeBlocks(4u, DECODED_PAGE_WORDS - 1u);
+	require(cache.codeBytes() == limit, "unrelated words on the shared private source page retain both callers");
+	callee.retireNativeBlocks(DECODED_PAGE_WORDS, DECODED_PAGE_WORDS + 1u); // Body of the crossing WIDE.
+	require(!oldest.nativeBlocks && *incoming.nativeCode->cell(0) && callee.ownsNativeFeedback(3)
+		&& !callee.ownsNativeFeedback(DECODED_PAGE_WORDS - 1u), "only the caller using the changed private instruction retires");
 	require(cache.codeBytes() == firstBytes && profile.capacityEvictedRegions == 1,
 		"explicit source retirement releases bytes without reporting a capacity eviction");
-	incomingStorage.reset(); // Image teardown also releases residency.
-	require(cache.codeBytes() == 0 && borrowed->codeBytes == firstBytes,
-		"page teardown detaches membership before the last borrowed allocation is released");
+	calleePage.reset();
+	require(!incoming.nativeBlocks && !*incoming.nativeCode->cell(0) && cache.codeBytes() == 0
+		&& borrowed->codeBytes == firstBytes, "destroying the last private source withdraws its surviving public caller");
 }
 #endif
 

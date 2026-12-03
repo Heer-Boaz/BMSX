@@ -57,14 +57,16 @@ private:
 	void lowerOperation(const NativeTruthBranch&, const NativeInstruction&);
 	void lowerOperation(const NativeComparison&, const NativeInstruction&);
 	void lowerOperation(const NativeTableIterator&, const NativeInstruction&);
+	void lowerOperation(const NativeInlineEnter&, const NativeInstruction&);
+	void lowerOperation(const NativeInlineReturn&, const NativeInstruction&);
 	void lowerOperation(const NativeCallSite&, const NativeInstruction&);
 	void lowerOperation(const NativeTableAccess&, const NativeInstruction&);
 	void lowerOperation(const NativeVararg&, const NativeInstruction&);
 
 	enum class EdgePosition { Tail, BeforeAlternate };
-	void emitExit(NativeBlockExitSite& exit, size_t edge = 0, EdgePosition position = EdgePosition::Tail, sljit_label** sharedExternal = nullptr);
+	void emitExit(NativeBlockExitSite& exit, size_t edge = 0, EdgePosition position = EdgePosition::Tail, sljit_label** sharedExternal = nullptr, bool transferred = false);
 	void emitPublicEntry(size_t index);
-	void emitCaptureCell(u16 capture, sljit_s32 offset, sljit_s32 cell);
+	void emitCaptureCell(const NativeInlineActivation* activation, u16 capture, sljit_s32 offset, sljit_s32 cell);
 	void emitLoopFieldImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitLoopField(const NativeTableAccess&, const NativeInstruction&);
 	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite&, std::optional<NativeRetainedValue> retainValue);
@@ -82,7 +84,7 @@ private:
 		int selector, ValueTag tag, sljit_s32 wordScratch = SLJIT_R0, sljit_s32 floatScratch = SLJIT_FR0);
 	std::pair<sljit_s32, sljit_sw> readIntegerOperand(int selector, sljit_s32 scratch);
 	enum class Charge : u8 { Pending, Paid };
-	enum ColdTransfer { Leave, Publish, ColdTransferCount };
+	enum ColdTransfer { Leave, Publish, LeaveInline, PublishInline, ColdTransferCount };
 	struct SemanticExit {
 		NativeBlockExitSite* site;
 		Charge charge;

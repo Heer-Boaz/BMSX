@@ -21,13 +21,32 @@ DecodedInstruction* NativeCodeBindings::decodedPageFor(u32 pc) const {
 
 namespace {
 
-NativeBlockExitSite materializeExit(const NativeIrExit& exit, const NativeCodeBindings& bindings) {
+NativeBlockExitSite materializeExit(const NativeIrExit& exit, const NativeCodeBindings& bindings, std::span<const NativeInlineActivation> frames) {
 	NativeBlockExitSite site{
 		.exit = exit.exit, .operands = exit.operands,
 		.cycles = exit.cycles, .registerTop = exit.registerTop,
 		.nextPc = exit.nextPc, .currentPc = exit.currentPc, .lastPc = exit.lastPc,
 		.link = {},
 	};
+	if (exit.frame) {
+		site.activation = &frames[exit.frame - 1];
+		const u16 base = site.activation->base;
+		site.registerTop = std::max(0, site.registerTop - base);
+		auto local = [base](i16& r) { if (r >= 0) r -= base; };
+		auto& op = site.operands;
+		switch (site.exit) {
+		case NativeBlockExit::ReadField: case NativeBlockExit::WriteField:
+		case NativeBlockExit::ReadInteger: case NativeBlockExit::WriteInteger:
+		case NativeBlockExit::ReadIndex: case NativeBlockExit::WriteIndex:
+			local(op.table.value); local(op.table.receiver);
+			if (site.exit == NativeBlockExit::ReadIndex || site.exit == NativeBlockExit::WriteIndex) local(op.table.key);
+			break;
+		case NativeBlockExit::Call: op.call.callee -= base; break;
+		case NativeBlockExit::Return: op.returned.first -= base; break;
+		case NativeBlockExit::ReadUpvalue: op.upvalue.slot -= base; break;
+		default: break;
+		}
+	}
 	const auto tableSlot = [&] {
 		const u32 word = (exit.currentPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		auto* decodedPage = bindings.decodedPageFor(exit.currentPc);
@@ -95,10 +114,14 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	// Generated code embeds exit addresses. Finalize the region's contiguous
 	// storage before binding any block view or passing addresses to SLJIT.
 	const auto sideExits = ir.sideExits(), replays = ir.admissionReplays();
+	auto& frames = region->m_inlineFrames;
+	frames.reserve(specializations.inlineFrames.size());
+	for (const auto& f : specializations.inlineFrames)
+		frames.push_back({f.parent ? &frames[f.parent - 1] : nullptr, nullptr, f.target, f.depth, f.base});
 	auto& sites = region->m_exitSites;
 	sites.reserve(sideExits.size() + replays.size());
-	for (const auto& exit : sideExits) sites.push_back(materializeExit(exit, bindings));
-	for (const auto& replay : replays) sites.push_back(materializeExit(replay, bindings));
+	for (const auto& exit : sideExits) sites.push_back(materializeExit(exit, bindings, frames));
+	for (const auto& replay : replays) sites.push_back(materializeExit(replay, bindings, frames));
 	const auto published = std::span(sites);
 	region->m_constructors.reserve(ir.recordPlans().size());
 	for (const auto& record : ir.recordPlans()) region->m_constructors.emplace_back(record);
@@ -107,16 +130,18 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	entries.reserve(plans.size());
 	for (const auto& plan : plans) {
 		auto block = std::unique_ptr<NativeBlock>(new NativeBlock());
-		block->region = region;
+		if (!plan.frame) block->region = region;
 		block->m_gate = &gate;
 		block->firstPc = plan.firstPc;
 		block->sourceWords = plan.sourceWords;
 		block->hasFusedJump = plan.hasFusedJump;
-		block->terminal = materializeExit(plan.terminal, bindings);
+		block->terminal = materializeExit(plan.terminal, bindings, frames);
 		block->sideExits = published.subspan(plan.firstSideExit, plan.sideExitCount);
 		if (const auto* allocation = std::get_if<NativeTableAllocation>(&plan.instructions.back().operation);
 			allocation && allocation->record)
 			block->terminal.recordConstructor = &region->m_constructors[*allocation->record];
+		if (const auto* enter = std::get_if<NativeInlineEnter>(&plan.instructions.back().operation))
+			frames[enter->child - 1].call = &block->sideExits[*plan.instructions.back().slow];
 		entries.push_back(std::move(block));
 	}
 	lowering.prepare(entries);
@@ -128,6 +153,9 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		compiler.endBlock();
 	}
 	region->m_code = compiler.finish(region->codeBytes);
+	const auto firstPrivate = std::ranges::find_if(plans, [](const auto& block) { return block.frame != 0; }) - plans.begin();
+	for (size_t i = firstPrivate; i < entries.size(); ++i) region->m_privateBlocks.push_back(std::move(entries[i]));
+	entries.resize(firstPrivate);
 	return entries;
 }
 

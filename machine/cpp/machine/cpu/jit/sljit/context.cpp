@@ -85,11 +85,16 @@ void NativeLowering::lowerOperation(const NativePoolRead& read, const NativeInst
 	emitRawStore(read.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, read.result));
 }
 
-void NativeLowering::emitCaptureCell(u16 capture, sljit_s32 offset, sljit_s32 cell) {
+void NativeLowering::emitCaptureCell(const NativeInlineActivation* frame, u16 capture, sljit_s32 offset, sljit_s32 cell) {
 	auto* c = m_compiler;
-	NativeBlockAbi::loadState(c, cell);
-	sljit_emit_op2(c, SLJIT_ADD32, cell, 0, SLJIT_MEM1(cell), offsetof(NativeBlockRunState, closure),
-		SLJIT_IMM, ClosureRecord::captureWordAddress(0u, capture));
+	if (frame) {
+		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(SLJIT_SP),
+			NativeBlockAbi::inlineHomesOffset + (frame->depth - 1u) * sizeof(NativeInlineLiveFrame) + offsetof(NativeInlineLiveFrame, closure));
+	} else {
+		NativeBlockAbi::loadState(c, cell);
+		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(cell), offsetof(NativeBlockRunState, closure));
+	}
+	sljit_emit_op2(c, SLJIT_ADD32, cell, 0, cell, 0, SLJIT_IMM, ClosureRecord::captureWordAddress(0u, capture));
 	NativeBlockAbi::emitRamMask(c, cell, cell, RAM_RECORD_WORD_MASK);
 	NativeBlockAbi::emitRamAddress(c, cell, cell);
 	sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(cell), 0);
@@ -104,7 +109,7 @@ void NativeLowering::emitCaptureCell(u16 capture, sljit_s32 offset, sljit_s32 ce
 void NativeLowering::emitLoopImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay) {
 	auto* c = m_compiler;
 	for (size_t home = 0; home < loop.captures.size(); ++home) {
-		emitCaptureCell(loop.captures[home], SLJIT_R2, SLJIT_R2);
+		emitCaptureCell(replay.activation, loop.captures[home], SLJIT_R2, SLJIT_R2);
 		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_FLAGS);
 		sljit_emit_op2u(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R1, 0, SLJIT_IMM, UPVALUE_OPEN);
 		fault(sljit_emit_jump(c, SLJIT_NOT_ZERO), replay, m_cache.state());
@@ -129,7 +134,7 @@ void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const Nat
 	}
 	auto& slow = *sideExit(instruction.slow);
 	const bool writes = access.access == NativeAccess::Write;
-	emitCaptureCell(access.capture, SLJIT_R3, SLJIT_R2);
+	emitCaptureCell(slow.activation, access.capture, SLJIT_R3, SLJIT_R2);
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_FLAGS);
 	sljit_emit_op2(c, SLJIT_AND, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, UPVALUE_OPEN);
 	auto* open = sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, 0);

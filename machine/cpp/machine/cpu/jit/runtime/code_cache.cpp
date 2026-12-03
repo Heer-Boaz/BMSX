@@ -9,7 +9,7 @@
 
 namespace bmsx {
 
-bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<DecodedInstructionPage* const> pages,
+bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const NativeCodeSourcePage> pages,
 	NativeCodeAdmission admission, NativeCompilationProfile* profile) {
 	if (region.codeBytes > m_capacity) return false;
 	if (region.codeBytes > m_capacity - m_codeBytes) {
@@ -31,9 +31,14 @@ bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<DecodedInst
 		}
 	}
 	region.synchronizeInstructionStream();
+	region.m_sources.reserve(pages.size());
+	for (const auto& source : pages) {
+		auto& head = source.page->nativeUsers;
+		auto& use = region.m_sources.emplace_back(NativeRegionSource{&region, source.page, source.footprint, head, &head});
+		if (head) head->previous = &use.next;
+		head = &use;
+	}
 	region.m_cache = this;
-	std::ranges::copy(pages, region.m_pages.begin());
-	region.m_pageCount = static_cast<u8>(pages.size());
 	region.m_older = m_newest;
 	if (m_newest) m_newest->m_newer = &region;
 	else m_oldest = &region;
@@ -54,7 +59,11 @@ void NativeCodeCache::withdraw(NativeCodeRegion& region) {
 	else m_newest = region.m_older;
 	m_codeBytes -= region.codeBytes;
 	region.m_cache = nullptr;
-	region.m_pageCount = 0;
+	for (auto& use : region.m_sources) {
+		*use.previous = use.next;
+		if (use.next) use.next->previous = use.previous;
+	}
+	region.m_sources.clear();
 	region.m_older = nullptr;
 	region.m_newer = nullptr;
 }
