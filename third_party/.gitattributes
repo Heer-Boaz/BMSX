@@ -1,0 +1,2 @@
+# Keep the LuaJIT snapshot byte-identical to upstream, including its DOS batch files.
+luajit/** -text -whitespace

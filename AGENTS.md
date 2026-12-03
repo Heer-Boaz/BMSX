@@ -31,6 +31,23 @@
 - If a prerequisite is missing, stop and report it; do not build around it.
   Tests follow the target contract: rewrite or remove tests of the old one.
 
+## LuaJIT as an implementation reference
+
+- Before designing or changing tables, allocation, GC, the interpreter or the
+  JIT, read the relevant implementation in `third_party/luajit/`, including its
+  data structures and the helpers it calls. For a field lookup, follow the
+  table layout, trace recording, optimization and lowering: the ARM emitter
+  alone cannot explain why a lookup disappeared from a loop.
+- In the design rationale, cite the files and functions you read. Explain what
+  they prove, where they check it, which state they retain and when they call
+  the runtime. Recollection or a prior summary is not a substitute.
+- Start from that mechanism wherever the semantics match. For each material
+  departure, name the specific BMSX requirement that necessitates it; existing
+  BMSX code or a plan is not a justification.
+- Run a focused comparison with the same relevant Lua input on both engines.
+  Inspect the actual generated code and explain extra work, including helper
+  bodies, call overhead and memory traffic.
+
 ## General design requirements
 
 These requirements apply to every architecture and language decision, including
