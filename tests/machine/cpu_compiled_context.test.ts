@@ -361,7 +361,7 @@ test('a generated capture access admits the currently bound closure', () => {
 	for (const [index, cpu] of [js, ref].entries()) {
 		const frame = frames[index], cells = new Uint32Array(1);
 		const replacement = cpu.luaHeap.allocateClosureRecord(1, false, cells, cells.length);
-		Upvalue.bindOpen(cpu.memory, cells[0], frame.thread.address, frame.stackBase, 0);
+		Upvalue.bindOpen(cpu.memory, cells[0], frame.thread.address, frame.stackBase, 0, false);
 		ClosureRecord.initializeRecord(cpu.memory, replacement, cpu.captureClosureBinding(original[index]), false, cpu.gc.white(), 1);
 		ClosureRecord.setCaptureAddress(cpu.memory, replacement, 0, cells[0]);
 		frame.closureAddress = replacement;
@@ -401,7 +401,7 @@ test('compiled upvalues follow open aliases and closed values without stale nume
 		const bound = frame.closure;
 		const cells = new Uint32Array(2);
 		const replacement = cpu.luaHeap.allocateClosureRecord(2, false, cells, cells.length);
-		Upvalue.bindOpen(cpu.memory, cells[0], frame.thread.address, frame.stackBase, 0);
+		Upvalue.bindOpen(cpu.memory, cells[0], frame.thread.address, frame.stackBase, 0, false);
 		ClosureRecord.initializeRecord(cpu.memory, replacement, cpu.captureClosureBinding(bound), false, cpu.gc.white(), 2);
 		ClosureRecord.setCaptureAddress(cpu.memory, replacement, 0, cells[0]);
 		ClosureRecord.setCaptureAddress(cpu.memory, replacement, 1, cells[1]);

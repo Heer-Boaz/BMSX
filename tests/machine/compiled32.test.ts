@@ -51,7 +51,7 @@ function machine(rom: Uint8Array, backend: CpuExecutionBackend) {
 			if (source === 'closed') {
 				if (Upvalue.isOpen(memory, upvalue)) Upvalue.close(cpu.gc, upvalue);
 			} else {
-				Upvalue.bindOpen(memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0);
+				Upvalue.bindOpen(memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0, false);
 			}
 			Upvalue.store(cpu.gc, upvalue, v.valueTag(value), v.valuePayload(value)); other.stackRegisters.set(8, value);
 			r.set(0, value);r.set(1, v.valueFloatBits(0xffa54321));

@@ -42,7 +42,11 @@ export const BLUA32_FUNCTION_STATIC = 1 << 1;
 
 export const BLUA32_UPVALUE_RECORD_SIZE = 4;
 export const BLUA32_UPVALUE_IN_STACK_MASK = 0x80000000;
-export const BLUA32_UPVALUE_INDEX_MASK = 0x7fffffff;
+export const BLUA32_UPVALUE_IMMUTABLE_MASK = 0x40000000;
+export const BLUA32_UPVALUE_INDEX_MASK = 0x3fffffff;
+
+export type UpvalueLocation = { inStack: boolean; index: number };
+export type UpvalueDesc = UpvalueLocation & { immutable: boolean };
 
 export const BLUA32_CONSTANT_RECORD_SIZE = 12;
 export const BLUA32_CONSTANT_TAG_OFFSET = 0;

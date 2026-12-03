@@ -1,7 +1,8 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
-import { blua32FunctionIndexAtAddress, type Blua32UpvalueRecord } from '../../toolchain/ts/rompack/blua32_image';
+import type { UpvalueLocation } from '../../machine/ts/spec/blua32/image_format';
+import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
 import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc, blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { resolveInlineLocalContextRange } from '../../toolchain/ts/lua/compiler/inline_debug';
@@ -25,7 +26,7 @@ export type RuntimeLuaFrameBinding = {
 	readonly isConst: boolean;
 	readonly definition: SourceRange | null;
 } & (
-	| { readonly kind: 'slot'; readonly location: Blua32UpvalueRecord | null }
+	| { readonly kind: 'slot'; readonly location: UpvalueLocation | null }
 	| { readonly kind: 'address'; readonly address: number }
 	| { readonly kind: 'type' }
 );

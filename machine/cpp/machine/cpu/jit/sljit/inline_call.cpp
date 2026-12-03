@@ -37,30 +37,39 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	auto& slow = *sideExit(row.slow);
 	const auto prefix = m_cache.state();
 	const auto miss = [&](sljit_jump* cmp) { fault(cmp, slow, prefix); };
-	auto& changedCallee = *sideExit(row.replay);
+	auto* changedCallee = sideExit(row.replay);
 	const int base = enter.call.callee;
 	const auto& layout = child.target;
 	const auto& callee = m_ir[m_ir[m_current].successors[0]];
 	const bool carries = m_ir[m_current].groupEdge == 0;
 	if (!carries) miss(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM, slow.cycles));
-	fault(guardTag(base, ValueTag::Closure, SLJIT_R0), changedCallee, prefix);
-	emitPayload(base, SLJIT_R0);
-	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
+	if (!enter.constantCallee) fault(guardTag(base, ValueTag::Closure, SLJIT_R0), *changedCallee, prefix);
 	if (enter.closure) {
-		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM,
-			enter.closure & GC_RECORD_MASK), changedCallee, prefix);
+		if (!enter.constantCallee) {
+			const auto ref = m_workspace.recipes.get(prefix.recovery, NativeSlotRecovery::lane(base, false));
+			if (ref.kind == NativeRecoverySource::Immediate) {
+				if (((ref.value ^ enter.closure) & GC_RECORD_MASK) != 0) fault(sljit_emit_jump(c, SLJIT_JUMP), *changedCallee, prefix);
+			} else {
+				emitPayload(base, SLJIT_R0);
+				NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
+				fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM,
+					enter.closure & GC_RECORD_MASK), *changedCallee, prefix);
+			}
+		}
 		if (callee.requiredCaptures > child.closure.captures) miss(sljit_emit_jump(c, SLJIT_JUMP));
 		// The guarded identity itself is the snapshot operand, as in rec_call_setup.
 		emitExit(block.terminal, 0, EdgePosition::Tail, nullptr, true);
 		return;
 	}
+	emitPayload(base, SLJIT_R0);
+	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
 	NativeBlockAbi::loadState(c, SLJIT_R3);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R1, SLJIT_R0);
 	emitClosureBinding(c, SLJIT_R1, SLJIT_R2);
 	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3),
-		offsetof(NativeCpuRunState, closureDomain)), changedCallee, prefix);
+		offsetof(NativeCpuRunState, closureDomain)), *changedCallee, prefix);
 	emitClosurePrototype(c, SLJIT_R0, SLJIT_R2);
-	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, layout.prototype), changedCallee, prefix);
+	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, layout.prototype), *changedCallee, prefix);
 	if (callee.requiredCaptures) {
 		emitClosureCaptureCount(c, SLJIT_R1, SLJIT_R2, SLJIT_R1);
 		miss(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, callee.requiredCaptures));

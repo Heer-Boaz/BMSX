@@ -13,7 +13,7 @@ struct NativeWordConstraints {
 // Plain edges use R1 for the stack top and R2 for guards and parallel moves.
 // R0 becomes the exit descriptor only after dirty values have been published.
 inline constexpr unsigned nativeEdgeWordUses = (1u << 1) | (1u << 2);
-inline unsigned fixedWordUses(const NativeInlineEnter& op) { return op.closure ? 1u | nativeEdgeWordUses : 0xf; }
+inline unsigned fixedWordUses(const NativeInlineEnter& op) { return op.constantCallee ? nativeEdgeWordUses : op.closure ? 1u | nativeEdgeWordUses : 0xf; }
 inline unsigned fixedWordUses(const NativeInlineReturn&) { return nativeEdgeWordUses; }
 inline unsigned fixedWordUses(const NativeJump&) { return nativeEdgeWordUses; }
 inline unsigned fixedWordUses(const NativeTruthBranch&) { return nativeEdgeWordUses; }

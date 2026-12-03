@@ -182,7 +182,7 @@ test('CLOSURE rejects out-of-window descriptors before allocating or opening any
 			text, functions: [
 				{ firstWord: 0, wordCount: 3, maxStack: 4 },
 				{ firstWord: 3, wordCount: 1, staticClosure: false, upvalueDescs: [
-					{ inStack: true, index: 0 }, { inStack, index: inStack ? 4 : 0 },
+					{ inStack: true, index: 0, immutable: false }, { inStack, index: inStack ? 4 : 0, immutable: false },
 				] },
 			],
 			// The exception route reuses the existing root closure. Its first

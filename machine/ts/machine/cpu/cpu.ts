@@ -92,6 +92,7 @@ import {
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
 	BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK,
+	BLUA32_UPVALUE_IMMUTABLE_MASK,
 	BLUA32_UPVALUE_RECORD_SIZE,
 	Blua32ConstantTag,
 } from '../../spec/blua32/image_format';
@@ -529,7 +530,7 @@ export class CPU implements MappedPageInvalidator {
 		return 0;
 	}
 
-	private linkOpenUpvalue(frame: CallFrame, cell: number, slot: number): void {
+	private linkOpenUpvalue(frame: CallFrame, cell: number, slot: number, immutable: boolean): void {
 		let previous = 0;
 		let next = frame.openUpvalueHead;
 		for (let remaining = UPVALUE_CHAIN_LIMIT; next !== 0 && remaining !== 0; --remaining) {
@@ -538,7 +539,7 @@ export class CPU implements MappedPageInvalidator {
 			previous = current;
 			next = this.memory.readRamRecordWord(current + UPVALUE_NEXT);
 		}
-		Upvalue.bindOpen(this.memory, cell, frame.thread.address, slot, next);
+		Upvalue.bindOpen(this.memory, cell, frame.thread.address, slot, next, immutable);
 		if (previous === 0) frame.openUpvalueHead = cell;
 		else this.memory.writeRamRecordWord(previous + UPVALUE_NEXT, cell);
 	}
@@ -1124,6 +1125,7 @@ export class CPU implements MappedPageInvalidator {
 		const replacements = new Array<Blua32ExecutionImage['romFunctions'] | null>(EXECUTION_DOMAIN_COUNT).fill(null);
 		for (let i = 0; i < executionBoots.length; ++i)
 			replacements[executionBoots[i].executionDomainId + 1] = headers[i].romFunctions;
+		const retainedCaptures: number[] = [];
 		// The guest can retain a closure or activation without any host
 		// frame view. Admit these against the new catalogs before bank writes.
 		this.visitReachableExecutionRecords(address => {
@@ -1141,6 +1143,11 @@ export class CPU implements MappedPageInvalidator {
 			if (lane < 0 || (previous !== undefined && old >= 0
 				&& previous.versions[old + RomFunctionLane.UpvalueCount] !== next.versions[lane + RomFunctionLane.UpvalueCount]))
 				throw new Error('Replacement image does not preserve a retained closure binding.');
+			const count = Closure.captureCount(this.memory, address);
+			for (let i = 0; i < count; ++i) {
+				const cell = Closure.captureAddress(this.memory, address, i);
+				if (this.memory.readRamRecordByte(cell + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(cell);
+			}
 		}, (address, depth) => {
 			for (let i = 0; i < depth; ++i) {
 				const domain = this.readThreadFrameExecutionDomain(address, i);
@@ -1149,6 +1156,12 @@ export class CPU implements MappedPageInvalidator {
 				if (next === null || (next.mappedCode && previous?.mappedCode !== false)) continue;
 				if (next.mappedCode || previous?.mappedCode === true)
 					throw new Error('Replacement image changes the addressing mode of a retained frame.');
+				let head = this.readThreadFrameWord(address, i, FrameField.OpenHead);
+				for (let n = 0; head !== 0 && n < UPVALUE_CHAIN_LIMIT; ++n) {
+					const cell = head & Upvalue.UPVALUE_ADDRESS_MASK;
+					if (this.memory.readRamRecordByte(cell + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(cell);
+					head = this.memory.readRamRecordWord(cell + UPVALUE_NEXT);
+				}
 				const target = address === this.activeThread.address ? relocation?.frames[i] : undefined;
 				const record = this.readThreadFrameWord(address, i, FrameField.Function);
 				const old = previous === undefined ? -1 : romFunctionVersionLane(previous, record);
@@ -1179,6 +1192,8 @@ export class CPU implements MappedPageInvalidator {
 				const { stringBucketAddress, stringBucketCount } = headers[i];
 				this.stringPool.activateRomTable(executionDomainId, stringBucketAddress, stringBucketCount);
 			}
+			// A replacement can introduce a writer to a previously immutable binding.
+			for (const cell of retainedCaptures) Upvalue.forgetImmutable(this.memory, cell);
 			for (let i = 0; i < executionBoots.length; ++i) {
 				const boot = executionBoots[i], domain = boot.executionDomainId, imageIndex = domain + 1;
 				const previous = this.executionImagesByDomain[imageIndex];
@@ -3661,7 +3676,8 @@ export class CPU implements MappedPageInvalidator {
 				continue;
 			}
 			const cell = this.captureAddresses[nextCell++];
-			this.linkOpenUpvalue(frame, cell, (frame.stackBase + (upvalueWords[index] & BLUA32_UPVALUE_INDEX_MASK)) >>> 0);
+			this.linkOpenUpvalue(frame, cell, (frame.stackBase + (upvalueWords[index] & BLUA32_UPVALUE_INDEX_MASK)) >>> 0,
+				(upvalueWords[index] & BLUA32_UPVALUE_IMMUTABLE_MASK) !== 0);
 			Closure.setCaptureAddress(this.memory, closure, index, cell);
 		}
 		this.gc.publishObject(closure);

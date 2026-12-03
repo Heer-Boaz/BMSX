@@ -89,6 +89,7 @@ struct NativeIrBlock {
 	// Admission at an installed entry has no completed predecessor. A
 	// linked admission keeps the predecessor that already paid its charge.
 	NativeIrReplayId entryReplay{};
+	std::optional<NativeIrReplayId> closureReplay{};
 	std::array<std::optional<NativeIrReplayId>, 2> edgeReplay{};
 	// Only a single, bounded recorded path may borrow the entry grant.
 	// Prefix cost and virtual top describe work that its exits must publish.
@@ -152,7 +153,7 @@ private:
 	std::vector<NativeTraceStack> m_frameStacks;
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block, int base);
-	void planAdmissionReplays(const NativeTraceSnapshot* parent);
+	void planAdmissionReplays(NativeCompileSpecializations specs);
 	void planTraceStack(NativeCompileSpecializations);
 	void planTraceProgress(NativeCompileSpecializations);
 	void planFields(NativeIrBlock& block, NativeCompileSpecializations specializations);

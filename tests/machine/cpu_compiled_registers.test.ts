@@ -27,7 +27,7 @@ test('both open and closed upvalue paths define output-only region bindings', ()
 	const cells = new Uint32Array(1);
 	const replacement = cpu.luaHeap.allocateClosureRecord(1, false, cells, cells.length);
 	const upvalue = cells[0];
-	Upvalue.bindOpen(cpu.memory, upvalue, frame.thread.address, frame.stackBase + 8, 0);
+	Upvalue.bindOpen(cpu.memory, upvalue, frame.thread.address, frame.stackBase + 8, 0, false);
 	ClosureRecord.initializeRecord(cpu.memory, replacement, cpu.captureClosureBinding(bound), false, cpu.gc.white(), 1);
 	ClosureRecord.setCaptureAddress(cpu.memory, replacement, 0, upvalue);
 	frame.closureAddress = replacement;
@@ -42,7 +42,7 @@ test('both open and closed upvalue paths define output-only region bindings', ()
 		if (source === 'closed') {
 			if (Upvalue.isOpen(cpu.memory, upvalue)) Upvalue.close(cpu.gc, upvalue);
 		} else {
-			Upvalue.bindOpen(cpu.memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0);
+			Upvalue.bindOpen(cpu.memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0, false);
 		}
 		Upvalue.store(cpu.gc, upvalue, valueTag(value), valuePayload(value));
 		for (const grant of [1, 64]) {

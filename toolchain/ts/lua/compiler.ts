@@ -321,7 +321,8 @@ type CompileTimeNumericValue = StaticNumericValue<CompileTimeLinkValue>;
 
 type LocalBinding = {
 	scope: ScopeFrame;
-	captured: boolean;
+	capture: UpvalueDesc | null;
+	written: boolean;
 	symbolHandle: string;
 	name: string;
 	reg: number;
@@ -2190,7 +2191,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		for (let scope: ScopeFrame | undefined = jump.scope; scope !== undefined && cutoff > targetTop; scope = scope.parent) {
 			if (scope.firstCapture < cutoff) {
 				for (const local of scope.locals) {
-					if (local.captured && local.reg >= targetTop && local.reg < cutoff) {
+					if (local.capture && local.reg >= targetTop && local.reg < cutoff) {
 						firstCapture = Math.min(firstCapture, local.reg);
 					}
 				}
@@ -2228,7 +2229,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const scope = this.scopeStack[this.scopeStack.length - 1];
 		const binding: LocalBinding = {
 			scope,
-			captured: false,
+			capture: null,
+			written: false,
 			symbolHandle,
 			name,
 			reg,
@@ -2346,10 +2348,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const parentLocal = this.parent.localBindings.get(symbolHandle);
 		if (parentLocal) {
-			parentLocal.captured = true;
+			// All direct captures refer to the declaring binding. A later store,
+			// even in a sibling closure, updates the shared descriptor before link.
+			parentLocal.capture ??= { inStack: true, index: parentLocal.reg, immutable: !parentLocal.written };
 			parentLocal.scope.firstCapture = Math.min(parentLocal.scope.firstCapture, parentLocal.reg);
 			const index = this.upvalueDescs.length;
-			this.upvalueDescs.push({ inStack: true, index: parentLocal.reg });
+			this.upvalueDescs.push(parentLocal.capture);
 			this.upvalueBindings.push(this.parent.debugDeclarationIndex(parentLocal));
 			this.upvalueSlotBySymbolHandle.set(symbolHandle, index + 1);
 			return index;
@@ -2357,7 +2361,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const parentUpvalue = this.parent.resolveUpvalue(symbolHandle);
 		if (parentUpvalue || parentUpvalue === 0) {
 			const index = this.upvalueDescs.length;
-			this.upvalueDescs.push({ inStack: false, index: parentUpvalue });
+			this.upvalueDescs.push({ inStack: false, index: parentUpvalue, immutable: false });
 			this.upvalueBindings.push(this.parent.upvalueBindings[parentUpvalue]);
 			this.upvalueSlotBySymbolHandle.set(symbolHandle, index + 1);
 			return index;
@@ -2964,20 +2968,24 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABx(access.system ? OpCode.SETSYS : OpCode.SETGL, valueReg, access.slot);
 	}
 
+	private resolveLexicalStore(reference: LuaBoundReference): Extract<AssignmentTarget, { kind: 'local' | 'upvalue' }> | null {
+		const symbol = getResolvedReferenceSymbolHandle(reference);
+		if (!symbol) return null;
+		const local = this.localBindings.get(symbol);
+		const binding = local ?? this.parent?.resolveVisibleBinding(symbol);
+		if (!binding) return null;
+		if (binding.kind === 'const') throw new Error(`'${binding.name}' is a constant local and cannot be assigned.`);
+		binding.written = true;
+		if (binding.capture) binding.capture.immutable = false;
+		return local ? { kind: 'local', reg: local.reg } : { kind: 'upvalue', upvalue: this.resolveUpvalue(symbol)! };
+	}
+
 	private emitReferenceStore(reference: LuaBoundReference, valueReg: number): void {
 		const name = this.getReferenceName(reference);
-		const symbolHandle = getResolvedReferenceSymbolHandle(reference);
-		const localBinding = symbolHandle ? this.localBindings.get(symbolHandle) : undefined;
-		if (localBinding !== undefined) {
-			if (localBinding.kind === 'const') {
-				throw new Error(`'${name}' is a constant local and cannot be assigned.`);
-			}
-			this.emitABC(OpCode.MOV, localBinding.reg, valueReg, 0);
+		const target = this.resolveLexicalStore(reference);
+		if (target !== null) {
+			this.assignTarget(target, valueReg);
 			return;
-		}
-		const visibleBinding = this.resolveReferenceVisibleBinding(reference);
-		if (visibleBinding !== null && visibleBinding.kind === 'const') {
-			throw new Error(`'${name}' is a constant local and cannot be assigned.`);
 		}
 		if (this.resolveReferenceBssBinding(reference)) {
 			throw new Error(`'${name}' is .bss storage; assign through a typed pointer or field.`);
@@ -2987,11 +2995,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		if (this.resolveReferenceRodataBinding(reference)) {
 			throw new Error(`'${name}' is .rodata storage and cannot be assigned.`);
-		}
-		const upvalue = this.resolveReferenceUpvalue(reference);
-		if (upvalue !== null) {
-			this.emitABC(OpCode.SETUP, valueReg, upvalue, 0);
-			return;
 		}
 		if (reference.kind === 'map') {
 			throw new Error(`'${name}' is a reserved memory map. Use direct indexing syntax like ${name}[addr].`);
@@ -4077,27 +4080,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (targetPreparation.kind === 'identifier') {
 				const identifier = expr as LuaIdentifierExpression;
 				const reference = getResolvedIdentifierReference(this.semantics, identifier);
-				const symbolHandle = getResolvedReferenceSymbolHandle(reference);
 				const name = this.getReferenceName(reference);
-				const localBinding = symbolHandle ? this.localBindings.get(symbolHandle) : undefined;
-				if (localBinding !== undefined) {
-					if (localBinding.kind === 'const') {
-						throw new Error(`'${name}' is a constant local and cannot be assigned.`);
-					}
-					targets.push({ kind: 'local', reg: localBinding.reg });
+				const lexical = this.resolveLexicalStore(reference);
+				if (lexical !== null) {
+					targets.push(lexical);
 					continue;
-				}
-				const visibleBinding = this.resolveReferenceVisibleBinding(reference);
-				if (visibleBinding !== null && visibleBinding.kind === 'const') {
-					throw new Error(`'${name}' is a constant local and cannot be assigned.`);
 				}
 				if (this.resolveReferenceBssBinding(reference)) {
 					throw new Error(`'${name}' is .bss storage; assign through a typed pointer or field.`);
-				}
-				const upvalue = this.resolveReferenceUpvalue(reference);
-				if (upvalue !== null) {
-					targets.push({ kind: 'upvalue', upvalue });
-					continue;
 				}
 				if (reference.kind === 'map') {
 					throw new Error(`'${name}' is a reserved memory map. Use direct indexing syntax like ${name}[addr].`);

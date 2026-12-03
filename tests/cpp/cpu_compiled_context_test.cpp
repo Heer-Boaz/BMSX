@@ -408,7 +408,7 @@ void hotUpvalueAlias() {
 		const auto prototype = m->cpu.readClosureBinding(frame.closureAddress());
 		const u32 closure = heap.budget.allocateClosureRecord(2, false, cells);
 		ClosureRecord::initialize(heap.memory, closure, prototype, heap.white(), 2, false, false);
-		Upvalue::bindOpen(heap.memory, cells[0], frame.thread->address, frame.stackBase(), 0);
+		Upvalue::bindOpen(heap.memory, cells[0], frame.thread->address, frame.stackBase(), 0, false);
 		ClosureRecord::setCaptureAddress(heap.memory, closure, 0, cells[0]);
 		ClosureRecord::setCaptureAddress(heap.memory, closure, 1, cells[1]);
 		frame.writeControl(bmsx::FrameField::Closure, closure); m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1100);
@@ -606,7 +606,7 @@ void rawContextValues(CpuMachine& machine) {
 	std::array<u32, 2> cells{};
 	const u32 boundClosure = heap.budget.allocateClosureRecord(2, false, cells);
 	const u32 open = cells[0], closed = cells[1];
-	Upvalue::bindOpen(machine.memory, open, owner->address, 0, 0);
+	Upvalue::bindOpen(machine.memory, open, owner->address, 0, 0, false);
 	ClosureRecord::initialize(heap.memory, boundClosure, {}, heap.white(), 2, false, false);
 	frame.writeControl(bmsx::FrameField::Closure, boundClosure);
 	ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 0, open);
@@ -640,7 +640,7 @@ void rawContextValues(CpuMachine& machine) {
 		&& aliasExit.nextPc == captures.source[4].pc && alias.registerTop == 3
 		&& captureRegisters.get(0) == valueInteger(1) && captureRegisters.get(1) == valueInteger(1) && captureRegisters.get(2) == valueInteger(9)
 		&& captureRegisters.get(3) == valueNil(), "the self-alias guard publishes the exact prefix before writing a captured register");
-	Upvalue::bindOpen(machine.memory, open, owner->address, 16, 0);
+	Upvalue::bindOpen(machine.memory, open, owner->address, 16, 0, false);
 	ContextBlock outerRead(machine, {{OpCode::GETUP, 1}, {OpCode::K1, 0}, {OpCode::ADD, 3, 0, 1},
 		{OpCode::SETUP, 12, 1}, {OpCode::GETUP, 6, 1}, {OpCode::JMP}});
 	for (const auto value : values) {

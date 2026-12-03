@@ -38,10 +38,19 @@ void NativeLowering::emitSideEntry() {
 	}
 	unsigned scratch = (first.fieldParams.valuesIn || first.fieldParams.nodesIn || first.loop.id) ? 0xf :
 		(checkSlots || !first.entryTypes.empty() || first.entryAlignment ? 4u : 0u);
+	const bool checkClosure = first.closureReplay.has_value();
+	if (checkClosure) scratch |= 4u;
 	if (checkStack) scratch |= 5u; // R2: state, R0: stack/depth operand.
 	if (std::ranges::any_of(captures, [](u16 c) { return c != 0; })) scratch |= 7u;
 	m_cache.reserveScratch(scratch);
-	if (checkSlots || checkStack) NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
+	if (checkSlots || checkStack || checkClosure) NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
+	if (checkClosure)
+		fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R2),
+			offsetof(NativeBlockRunState, closure), SLJIT_IMM, m_rootClosure.address), m_admissionReplays[*first.closureReplay], m_cache.state());
+	if (m_rootClosure.address) {
+		if (captures[0] > m_rootClosure.captures) fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), replay, m_cache.state());
+		captures[0] = 0;
+	}
 	if (checkSlots) {
 		fault(sljit_emit_cmp(m_compiler, SLJIT_LESS, SLJIT_MEM1(SLJIT_R2),
 			offsetof(NativeBlockRunState, registerCapacity), SLJIT_IMM, slots), replay, m_cache.state());

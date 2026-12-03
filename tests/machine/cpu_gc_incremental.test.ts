@@ -270,7 +270,7 @@ test('major marking resumes large closure captures from a RAM snapshot', () => {
 	writeInstruction(text, 4, OpCode.JMP, 1, 0, 0);
 	writeInstruction(text, 5, OpCode.HALT, 0, 0, 0);
 	writeInstruction(text, 6, OpCode.HALT, 0, 0, 0);
-	const capture = { inStack: true, index: 0 }, lastCapture = { inStack: true, index: 1 };
+	const capture = { inStack: true, index: 0, immutable: false }, lastCapture = { inStack: true, index: 1, immutable: false };
 	const upvalueDescs = Array<typeof capture>(captures).fill(capture);
 	upvalueDescs[captures - 1] = lastCapture;
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({
@@ -331,9 +331,9 @@ test('a suspended Thread scan follows the real CLOSURE, closing JMP and RET life
 	writeInstruction(text, 6, OpCode.JMP, 1, 0, 0);
 	writeInstruction(text, 7, OpCode.RET, 3, 2, 0);
 	writeInstruction(text, 8, OpCode.HALT, 0, 0, 0);
-	const capture = { inStack: true, index: 1 };
+	const capture = { inStack: true, index: 1, immutable: false };
 	const upvalueDescs = Array<typeof capture>(captures).fill(capture);
-	upvalueDescs[captures - 1] = { inStack: true, index: 0 };
+	upvalueDescs[captures - 1] = { inStack: true, index: 0, immutable: false };
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text, functions: [
 			{ firstWord: 0, wordCount: 4, maxStack: 8 },

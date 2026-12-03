@@ -12,11 +12,11 @@ namespace bmsx {
 
 NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique_ptr<NativeBlock>> blocks,
 	const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir,
-	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, std::span<const NativeImageConstant> constants, const NativeTraceSnapshot* parentSnapshot, const NativeRegisterCache::State* parentState)
+	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, const NativeCompileSpecializations& specs, const NativeRegisterCache::State* parentState)
 	: m_compiler(sljit_create_compiler(nullptr)), m_cache(workspace.recipes, m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
 													  NativeBlockAbi::wordRegisters, NativeBlockAbi::floatRegisters),
 	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir), m_admissionReplays(replays), m_uses(uses),
-	  m_constants(constants), m_parentSnapshot(parentSnapshot), m_parentState(parentState) {
+	  m_constants(specs.imageConstants), m_rootClosure(specs.rootClosure), m_parentSnapshot(specs.parentSnapshot), m_parentState(parentState) {
 	if (!m_compiler)
 		throw std::bad_alloc();
 	sljit_set_context(m_compiler, 0, NativeBlockAbi::signature, NativeBlockAbi::scratches, NativeBlockAbi::saveds,

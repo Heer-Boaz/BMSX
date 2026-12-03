@@ -245,7 +245,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base) {
 		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation); cmp && cmp->operation != OpCode::EQ
 				&& std::get<NativeComparisonStrategy>(cmp->strategy) == NativeComparisonStrategy::Kernel) {
 			appendExit(scalarReplay(before), instruction.replay);
-		} else if (std::holds_alternative<NativeInlineEnter>(instruction.operation) || std::holds_alternative<NativeReplay>(instruction.operation)) {
+		} else if (const auto* enter = std::get_if<NativeInlineEnter>(&instruction.operation);
+			(enter && !enter->constantCallee) || std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		}
 		// The checked exit owns the start charge above. Per-slot and
@@ -309,8 +310,9 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base) {
 	block.terminal.lastPc = state.lastPc;
 }
 
-void NativeIrRegion::planAdmissionReplays(const NativeTraceSnapshot* parent) {
-	static_assert(3u * DECODED_PAGE_WORDS <= std::numeric_limits<NativeIrReplayId>::max());
+void NativeIrRegion::planAdmissionReplays(NativeCompileSpecializations specs) {
+	const auto* parent = specs.parentSnapshot;
+	static_assert(4u * NATIVE_REGION_MAX_INSTRUCTIONS <= std::numeric_limits<NativeIrReplayId>::max());
 	m_admissionReplays.reserve(m_blocks.size());
 	const auto appendReplay = [&](const NativeResumePoint& point) {
 		const auto id = static_cast<NativeIrReplayId>(m_admissionReplays.size());
@@ -322,6 +324,10 @@ void NativeIrRegion::planAdmissionReplays(const NativeTraceSnapshot* parent) {
 		if (block.entry == NativeIrBlock::ParentSnapshot) {
 			entry.top = block.progress.top;
 			if (parent->hasCompletedInstruction) entry.completed = NativeResumePoint::CompletedInstruction{parent->currentPc, parent->lastPc};
+		}
+		if (specs.rootClosure.address && block.entry != NativeIrBlock::Local && !(parent && parent->rootClosure.address)) {
+			block.closureReplay = appendReplay(entry);
+			m_admissionReplays.back().frame = block.frame;
 		}
 		block.entryReplay = appendReplay(entry);
 		m_admissionReplays.back().frame = block.frame;

@@ -1,3 +1,5 @@
+import type { UpvalueDesc, UpvalueLocation } from '../../../../machine/ts/spec/blua32/image_format';
+export type { UpvalueDesc } from '../../../../machine/ts/spec/blua32/image_format';
 import type { NumberConstant } from '../number';
 import type { OptimizationLevel } from './optimizer';
 import type { LexicalDeclarationKind } from './declaration_kind';
@@ -76,7 +78,7 @@ export type LexicalDeclarationDebug = {
 /** A visible outer declaration may never acquire a physical capture. */
 export type OuterBindingDebug = {
 	declarationIndex: number;
-	location: UpvalueDesc | null;
+	location: UpvalueLocation | null;
 	inlineCallSites: ReadonlyArray<InlineCallSite>;
 };
 
@@ -140,9 +142,4 @@ export type Proto = {
 	maxStack: number;
 	upvalueDescs: UpvalueDesc[];
 	staticClosure: boolean;
-};
-
-export type UpvalueDesc = {
-	inStack: boolean;
-	index: number;
 };

@@ -48,7 +48,8 @@ constexpr uint32_t BLUA32_FUNCTION_STATIC = 1u << 1u;
 
 constexpr uint32_t BLUA32_UPVALUE_RECORD_SIZE = 4u;
 constexpr uint32_t BLUA32_UPVALUE_IN_STACK_MASK = 0x80000000u;
-constexpr uint32_t BLUA32_UPVALUE_INDEX_MASK = 0x7fffffffu;
+constexpr uint32_t BLUA32_UPVALUE_IMMUTABLE_MASK = 0x40000000u;
+constexpr uint32_t BLUA32_UPVALUE_INDEX_MASK = 0x3fffffffu;
 
 constexpr uint32_t BLUA32_CONSTANT_RECORD_SIZE = 12u;
 constexpr uint32_t BLUA32_CONSTANT_TAG_OFFSET = 0u;

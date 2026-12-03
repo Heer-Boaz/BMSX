@@ -58,9 +58,9 @@ return read()`;
 			assert.notEqual(index, -1);
 			assert.deepEqual(metadata.upvalueBindingsByProto[index], [stateIndex]);
 		}
-		assert.deepEqual(program.protos[outerIndex].upvalueDescs, [{ inStack: true, index: 0 }]);
-		assert.deepEqual(program.protos[readIndex].upvalueDescs, [{ inStack: false, index: 0 }]);
-		assert.deepEqual(program.protos[writeIndex].upvalueDescs, [{ inStack: false, index: 0 }]);
+		assert.deepEqual(program.protos[outerIndex].upvalueDescs, [{ inStack: true, index: 0, immutable: false }]);
+		assert.deepEqual(program.protos[readIndex].upvalueDescs, [{ inStack: false, index: 0, immutable: false }]);
+		assert.deepEqual(program.protos[writeIndex].upvalueDescs, [{ inStack: false, index: 0, immutable: false }]);
 		assert.deepEqual(runCompiledLua(source, PATH, level), [valueInteger(42)]);
 	}
 });
@@ -204,4 +204,34 @@ return outer(5)`;
 local first, second, parameter = read()
 return first.answer, second.answer, parameter`, PATH, level), [valueInteger(11), valueInteger(20), valueInteger(5)],
 		'a const binding does not freeze table members');
+});
+
+test('a capture describes writes to its declaration, not writes to a field or another variable with the same name', () => {
+	const source = `local function factory(arg)
+		local read = function() return arg end
+		do local arg = 2; arg = arg + 1 end
+		arg.field = 4
+		return read
+	end
+	local x = 1
+	local y = 2
+	local read = function() return x, y, factory end
+	local later = function() return function(v) x = v end end
+	y = y + 3
+	later()(8)
+	return read()`;
+	const { program, metadata } = compileLuaSource(source, PATH, 3);
+	const direct = new Map<string, boolean[]>();
+	program.protos.forEach((proto, index) => {
+		proto.upvalueDescs.forEach((capture, slot) => {
+			if (!capture.inStack) return;
+			const name = metadata.lexicalDeclarations[metadata.upvalueBindingsByProto[index][slot]].name;
+			direct.set(name, [...(direct.get(name) ?? []), capture.immutable]);
+		});
+	});
+	assert.deepEqual(direct.get('arg'), [true]);
+	assert.deepEqual(direct.get('factory'), [true]);
+	assert.ok(direct.get('x')!.length >= 1 && direct.get('x')!.every(proof => !proof));
+	assert.deepEqual(direct.get('y'), [false]);
+	assert.deepEqual(runCompiledLua(source, PATH, 3).slice(0, 2), [valueInteger(8), valueInteger(5)]);
 });

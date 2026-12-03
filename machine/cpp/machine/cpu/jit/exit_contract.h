@@ -37,6 +37,10 @@ struct NativeTraceStack {
 	}
 };
 
+struct NativeClosureIdentity {
+	u32 address = 0, captures = 0;
+};
+
 // A side compiler borrows only this region-owned, immutable part of its
 // parent guard. The CPU may retire the page entry while the compiler runs.
 struct NativeTraceSnapshot {
@@ -45,6 +49,7 @@ struct NativeTraceSnapshot {
 	u16 captures;
 	bool hasCompletedInstruction = true;
 	NativeTraceStack checkedStack{};
+	NativeClosureIdentity rootClosure{};
 	const u32* map = nullptr;
 	const u32* registerHints = nullptr;
 };
@@ -97,10 +102,6 @@ struct NativeFixedCallPlan {
 };
 
 // A rooted exact closure is a constant operand in guards and frame snapshots.
-struct NativeClosureIdentity {
-	u32 address = 0, captures = 0;
-};
-
 // The stable operand pair used by an ADD, SUB or MUL specialization.
 struct NativeArithmeticFeedback {
 	ValueTag left, right;

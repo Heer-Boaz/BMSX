@@ -34,11 +34,16 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	// before moving registers. Local edges inherit slot admission.
 	auto& replay = m_admissionReplays[ir.entryReplay];
 	NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
+	if (ir.closureReplay)
+		fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R2),
+			offsetof(NativeBlockRunState, closure), SLJIT_IMM, m_rootClosure.address), m_admissionReplays[*ir.closureReplay], m_cache.state());
 	if (ir.requiredSlots != 0)
 		fault(sljit_emit_cmp(m_compiler, SLJIT_LESS, SLJIT_MEM1(SLJIT_R2),
 			offsetof(NativeBlockRunState, registerCapacity), SLJIT_IMM, ir.requiredSlots), replay, m_cache.state());
 	emitTraceStackCheck(ir.checkedStack, {ir.requiredSlots, 0}, replay);
-	if (ir.requiredCaptures != 0) {
+	if (m_rootClosure.address) {
+		if (ir.requiredCaptures > m_rootClosure.captures) fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), replay, m_cache.state());
+	} else if (ir.requiredCaptures != 0) {
 		auto* c = m_compiler;
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, closure));
 		NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);

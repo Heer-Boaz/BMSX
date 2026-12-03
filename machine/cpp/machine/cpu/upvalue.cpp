@@ -29,10 +29,16 @@ bool Upvalue::isOpen(const Memory& memory, u32 address) {
 	return (memory.readRamRecordByte((address & UPVALUE_ADDRESS_MASK) + UPVALUE_FLAGS) & UPVALUE_OPEN) != 0;
 }
 
-void Upvalue::bindOpen(Memory& memory, u32 address, u32 owner, u32 slot, u32 next) {
+void Upvalue::forgetImmutable(Memory& memory, u32 address) {
+	const u32 field = (address & UPVALUE_ADDRESS_MASK) + UPVALUE_FLAGS;
+	const u8 flags = memory.readRamRecordByte(field);
+	if (flags & UPVALUE_IMMUTABLE) memory.writeRamRecordByte(field, flags & ~UPVALUE_IMMUTABLE);
+}
+
+void Upvalue::bindOpen(Memory& memory, u32 address, u32 owner, u32 slot, u32 next, bool immutable) {
 	const u32 offset = address & UPVALUE_ADDRESS_MASK;
 	auto* record = memory.ramData() + offset;
-	record[UPVALUE_FLAGS] = UPVALUE_OPEN;
+	record[UPVALUE_FLAGS] = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0);
 	writeLE32(record + UPVALUE_VALUE_WORD, slot);
 	writeLE32(record + UPVALUE_OWNER, owner);
 	writeLE32(record + UPVALUE_NEXT, next);

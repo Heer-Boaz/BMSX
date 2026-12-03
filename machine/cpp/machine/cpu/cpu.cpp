@@ -346,10 +346,14 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 	}
 	image->romFunctions = Blua32RomFunctionDirectory::read(m_memory, executionDomainId, header);
 	if (update == ExecutionImageUpdate::Replace) {
-		admitImageReplacement(*image);
+		std::vector<u32> retainedCaptures;
+		admitImageReplacement(*image, retainedCaptures);
 		if (executionDomainId == m_programExecutionDomainId && !m_heapAllocator.setFloor(executionBoot.staticEnd)) {
 			throw BMSX_RUNTIME_ERROR("Replacement program static storage overlaps live language-heap pages.");
 		}
+		// The new source did not create these cells. A former reader may now
+		// be paired with an ordinary Lua writer of the same captured local.
+		for (u32 cell : retainedCaptures) Upvalue::forgetImmutable(m_memory, cell);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 		discardNativeCompilation();
 #endif
@@ -385,7 +389,7 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 	return image;
 }
 
-void CPU::admitImageReplacement(const Blua32ExecutionImage& image) {
+void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u32>& retainedCaptures) {
 	const auto* previous = m_executionImagesByDomain[static_cast<size_t>(image.executionDomainId + 1)].get();
 	if (image.romFunctions.mappedCode && (!previous || previous->romFunctions.mappedCode)) return;
 	struct Admission {
@@ -393,11 +397,12 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image) {
 		const GcHeap& heap;
 		const Blua32ExecutionImage* previous;
 		const Blua32ExecutionImage& image;
-	} admission{m_memory, m_heap, previous, image};
+		std::vector<u32>& captures;
+	} admission{m_memory, m_heap, previous, image, retainedCaptures};
 	// A dormant coroutine may not have a host Thread view. Walk the allocated
 	// records before changing banks or rebinding any retained frame view.
 	m_heap.visitObjectRecords(&admission, [](void* context, u32 address) {
-		const auto& [memory, heap, previous, image] = *static_cast<const Admission*>(context);
+		const auto& [memory, heap, previous, image, captures] = *static_cast<const Admission*>(context);
 		const u8 kind = memory.readRamRecordByte(address);
 		if (kind == static_cast<u8>(ValueTag::Closure)) {
 			const ClosureRecord::BindingFlags binding{memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
@@ -407,6 +412,10 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image) {
 			const auto* next = image.romFunctions.find(function);
 			if (!prior || image.romFunctions.mappedCode || !next || prior->upvalueCount != next->upvalueCount) {
 				throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained ROM closure.");
+			}
+			for (u32 i = 0, count = ClosureRecord::captureCount(memory, address); i < count; ++i) {
+				const u32 cell = ClosureRecord::captureAddress(memory, address, i);
+				if (memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE) captures.push_back(cell);
 			}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			next->countNativeClosure();
@@ -418,6 +427,12 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image) {
 				const u32 frame = storage.frameAddress(i);
 				const u32 flags = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Flags));
 				if (frameExecutionBank(flags) != image.executionDomainId) continue;
+				u32 head = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::OpenHead));
+				for (u32 n = 0; head && n < UPVALUE_CHAIN_LIMIT; ++n) {
+					const u32 cell = head & UPVALUE_ADDRESS_MASK;
+					if (memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE) captures.push_back(cell);
+					head = memory.readRamRecordWord(cell + UPVALUE_NEXT);
+				}
 				const u32 function = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Function));
 				const u32 pc = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Pc));
 				if ((previous && previous->romFunctions.mappedCode != image.romFunctions.mappedCode)
@@ -2744,7 +2759,7 @@ u32 CPU::findOpenUpvalue(const CallFrame& frame, int index) const {
 	return 0u;
 }
 
-void CPU::linkOpenUpvalue(CallFrame& frame, u32 cell, u32 slot) {
+void CPU::linkOpenUpvalue(CallFrame& frame, u32 cell, u32 slot, bool immutable) {
 	u32 previous = 0u;
 	u32 next = frame.readControl(FrameField::OpenHead);
 	for (u32 remaining = UPVALUE_CHAIN_LIMIT; next != 0 && remaining != 0; --remaining) {
@@ -2753,7 +2768,7 @@ void CPU::linkOpenUpvalue(CallFrame& frame, u32 cell, u32 slot) {
 		previous = current;
 		next = m_memory.readRamRecordWord(current + UPVALUE_NEXT);
 	}
-	Upvalue::bindOpen(m_memory, cell, frame.thread->address, slot, next);
+	Upvalue::bindOpen(m_memory, cell, frame.thread->address, slot, next, immutable);
 	if (previous != 0u) m_memory.writeRamRecordWord(previous + UPVALUE_NEXT, cell);
 	else frame.writeControl(FrameField::OpenHead, cell);
 }
@@ -2801,7 +2816,8 @@ u32 CPU::createClosure(CallFrame& frame) {
 		if (address == 0u && (m_closureUpvalueWordScratch[index] & BLUA32_UPVALUE_IN_STACK_MASK) != 0u) {
 			address = m_captureAddressScratch[nextCell++];
 			linkOpenUpvalue(frame, address, static_cast<u32>(frame.stackBase())
-				+ (m_closureUpvalueWordScratch[index] & BLUA32_UPVALUE_INDEX_MASK));
+				+ (m_closureUpvalueWordScratch[index] & BLUA32_UPVALUE_INDEX_MASK),
+				(m_closureUpvalueWordScratch[index] & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u);
 		}
 		ClosureRecord::setCaptureAddress(m_memory, closure, index, address);
 	}

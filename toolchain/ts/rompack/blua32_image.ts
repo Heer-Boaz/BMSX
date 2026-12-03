@@ -52,6 +52,8 @@ import {
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
 	BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK,
+	BLUA32_UPVALUE_IMMUTABLE_MASK,
+	type UpvalueDesc,
 	BLUA32_UPVALUE_RECORD_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
 import {
@@ -130,11 +132,6 @@ export type Blua32ImageHeader = {
 	initFunctionAddress: number;
 };
 
-export type Blua32UpvalueRecord = {
-	inStack: boolean;
-	index: number;
-};
-
 export type Blua32FunctionRecord = {
 	address: number;
 	codeAddress: number;
@@ -145,7 +142,7 @@ export type Blua32FunctionRecord = {
 	upvalueTableAddress: number;
 	isVararg: boolean;
 	staticClosure: boolean;
-	upvalues: Blua32UpvalueRecord[];
+	upvalues: UpvalueDesc[];
 };
 
 export type Blua32EncodedConstant = ProgramConstant;
@@ -267,11 +264,12 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 			imageAddress,
 			header.imageByteCount,
 		);
-		const upvalues = new Array<Blua32UpvalueRecord>(upvalueCount);
+		const upvalues = new Array<UpvalueDesc>(upvalueCount);
 		for (let upvalueIndex = 0; upvalueIndex < upvalueCount; upvalueIndex += 1) {
 			const word = view.getUint32(upvalueTableOffset + upvalueIndex * BLUA32_UPVALUE_RECORD_SIZE, true);
 			upvalues[upvalueIndex] = {
 				inStack: (word & BLUA32_UPVALUE_IN_STACK_MASK) !== 0,
+				immutable: (word & BLUA32_UPVALUE_IMMUTABLE_MASK) !== 0,
 				index: word & BLUA32_UPVALUE_INDEX_MASK,
 			};
 		}

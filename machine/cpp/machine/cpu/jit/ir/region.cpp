@@ -212,7 +212,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 					field->hash = specializations.hashSlots[observed - 1];
 					field->predictedSlot = static_cast<i32>(field->hash.slot);
 				} else if (auto* up = std::get_if<NativeUpvalueAccess>(&op)) {
-					up->closedCell = specializations.closedCells[observed - 1];
+					if (const auto* value = trace[cursor].literal(specializations.literals)) op = NativeLiteral{up->slot, *value};
+					else up->closedCell = specializations.closedCells[observed - 1];
 				}
 			}
 			++count; ++cursor;
@@ -270,6 +271,10 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			block.successors = {target, m_blocks.size()};
 			block.provesSuccessorTypes = {proven, false};
 			block.fieldParams.edgeTagGuards = {block.fieldParams.edgeTagGuards[taken], 0};
+		}
+		if (auto* enter = std::get_if<NativeInlineEnter>(&final.operation); enter && enter->closure) {
+			enter->constantCallee = block.values.literal(m_instructions,
+				block.values.rows[block.instructions.size() - 1].inputs[0]) == valueClosure(enter->closure);
 		}
 		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0);
 		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {
@@ -347,7 +352,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	});
 	if (inlining || specializations.parentSnapshot) planTraceStack(specializations);
 	if (!m_recordedBlocks.empty()) planTraceProgress(specializations);
-	planAdmissionReplays(specializations.parentSnapshot);
+	planAdmissionReplays(specializations);
 	if (options.immutableSource) {
 		const auto end = std::ranges::partition_point(directory, [&](u16 i) { return !m_blocks[i].frame; });
 		planRecordConstructors(directory.first(end - directory.begin()), specializations.imageConstants);

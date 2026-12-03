@@ -87,8 +87,9 @@ void NativeLowering::lowerOperation(const NativePoolRead& read, const NativeInst
 
 void NativeLowering::emitCaptureCell(const NativeInlineActivation* frame, u16 capture, sljit_s32 offset, sljit_s32 cell) {
 	auto* c = m_compiler;
-	if (frame && frame->closure.address) {
-		const u32 word = ClosureRecord::captureWordAddress(frame->closure.address, capture) & RAM_RECORD_WORD_MASK;
+	const u32 exact = frame ? frame->closure.address : m_rootClosure.address;
+	if (exact) {
+		const u32 word = ClosureRecord::captureWordAddress(exact, capture) & RAM_RECORD_WORD_MASK;
 		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(NativeBlockAbi::ram), word);
 	} else {
 		if (frame) sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(SLJIT_SP),

@@ -27,7 +27,7 @@ function machine(): CPU {
 	writeInstruction(text, 3, OpCode.RET, 0, 1, 0);
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [
 		{ firstWord: 0, wordCount: 3, maxStack: 8 },
-		{ firstWord: 3, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0 }] },
+		{ firstWord: 3, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] },
 	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] }));
 	runGuestToHalt(cpu, 1000);
 	return cpu;

@@ -8,6 +8,17 @@ namespace bmsx {
 static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < NativeValueId::Definition);
 static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS <= std::numeric_limits<u64>::digits);
 
+std::optional<Value> NativeBlockValues::literal(std::span<const NativeInstruction> regionRows, NativeValueId value) const {
+	if (value.site == parameterSite) {
+		const auto* incoming = parentValue(value.lane);
+		if (incoming && incoming->tag && incoming->literal) return valueFromTag(*incoming->tag, *incoming->literal);
+	} else if (value.defined() && value.lane >= 0) {
+		const auto& producer = regionRows[value.instruction()].operation;
+		if (const auto* k = std::get_if<NativeLiteral>(&producer)) return k->value;
+	}
+	return {};
+}
+
 NativeValueId NativeBlockValues::before(std::span<const NativeInstruction> instructions, size_t row, NativeSlot slot) const {
 	const u64 definitions = NativeSlotBoundary::at(writes, slot);
 	const u64 prefix = row < 64 ? definitions & ((u64{1} << row) - 1) : definitions;

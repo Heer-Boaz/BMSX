@@ -1,3 +1,5 @@
+import * as Closure from '../../machine/ts/machine/cpu/closure';
+import { UPVALUE_FLAGS, UPVALUE_IMMUTABLE } from '../../machine/ts/machine/cpu/upvalue';
 import { logicalThreadBytes } from '../helpers/guest_kernel';
 import { valueBool, valueInteger, asClosure } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
@@ -155,4 +157,25 @@ end)
 `, { optLevel });
 	runGuestToHalt(cpu, 30_000_000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueBool(true)]);
+});
+
+test('the BIOS compiler links the same lexical proof into the shared capture cell', () => {
+	const { cpu } = createCartlibProgramHarness(`
+return assert(load([=[
+	local x = 7
+	local y = 9
+	local read = function() return x, y end
+	local outer = function() return function(v) y = v end end
+	return read, outer()
+]=]))()`);
+	runGuestToHalt(cpu, 30_000_000);
+	const [read, write] = materializeCpuCompletionValues(cpu).map(value => asClosure(value, cpu.gc));
+	const x = Closure.captureAddress(cpu.memory, read, 0);
+	const y = Closure.captureAddress(cpu.memory, read, 1);
+	assert.equal(cpu.memory.readRamRecordByte(x + UPVALUE_FLAGS), UPVALUE_IMMUTABLE);
+	assert.equal(cpu.memory.readRamRecordByte(y + UPVALUE_FLAGS), 0);
+	assert.equal(Closure.captureAddress(cpu.memory, write, 0), y);
+	runCompletionClosure(cpu, write, [valueInteger(11)]);
+	runCompletionClosure(cpu, read, []);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7), valueInteger(11)]);
 });

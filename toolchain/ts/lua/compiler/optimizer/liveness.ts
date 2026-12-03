@@ -1,7 +1,7 @@
 import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
 import { nextSetBit } from '../../../../../machine/ts/common/bitset';
 import { buildBasicBlocks, buildBlockGraph, type Block, type BlockGraph } from '../control_flow';
-import type { UpvalueDesc } from '../program';
+import type { UpvalueLocation } from '../../../../../machine/ts/spec/blua32/image_format';
 import type { Instruction } from './index';
 import { isRegisterOperand } from './instructions';
 
@@ -10,7 +10,7 @@ const RK_C = 2;
 
 type RegisterVisitor<T> = (state: T, register: number) => void;
 
-export type ClosureUpvalueResolver = (protoIndex: number) => ReadonlyArray<UpvalueDesc>;
+export type ClosureUpvalueResolver = (protoIndex: number) => ReadonlyArray<UpvalueLocation>;
 
 function visitRegister<T>(state: T, visitor: RegisterVisitor<T>, register: number): void {
 	if (register >= 0) {

@@ -48,6 +48,7 @@ function linker.link(program)
 			if record.in_stack then
 				word = word | isa.upvalue_in_stack_mask
 			end
+			if record.immutable then word = word | isa.upvalue_immutable_mask end
 			*upvalue_record = word
 			upvalue_record = upvalue_record + isa.upvalue_record_size
 		end

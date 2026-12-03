@@ -143,9 +143,13 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	}
 	region->m_inheritedCalls = std::span(sites).last(specializations.inheritedFrames);
 	const auto published = std::span(sites);
-	region->m_guards.reserve(std::ranges::count_if(plans, [](const auto& ir) {
-		return ir.traceExit || std::holds_alternative<NativeInlineEnter>(ir.instructions.back().operation);
-	}));
+	size_t guardCount = 0;
+	for (const auto& plan : plans) {
+		const auto& last = plan.instructions.back();
+		guardCount += plan.closureReplay.has_value() + (plan.traceExit ||
+			(last.replay && std::holds_alternative<NativeInlineEnter>(last.operation)));
+	}
+	region->m_guards.reserve(guardCount);
 	region->m_constructors.reserve(ir.recordPlans().size());
 	for (const auto& record : ir.recordPlans()) region->m_constructors.emplace_back(record);
 	const auto& gate = nativeBlockGate();
@@ -163,7 +167,16 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		const auto& last = plan.instructions.back();
 		const auto* enter = std::get_if<NativeInlineEnter>(&last.operation);
 		NativeBlockExitSite* guard = nullptr;
-		if (enter) guard = &block->sideExits[*last.replay];
+		if (plan.closureReplay) {
+			auto& miss = sites[sideExits.size() + *plan.closureReplay];
+			NativeTraceSnapshot prior = side ? *specializations.parentSnapshot : NativeTraceSnapshot{};
+			prior.currentPc = miss.currentPc; prior.lastPc = miss.lastPc; prior.top = miss.top;
+			prior.hasCompletedInstruction = miss.operands.replay.hasCompletedInstruction;
+			// The cold stub freezes the actual parent lanes after reserving its scratch.
+			prior.map = nullptr; prior.registerHints = nullptr;
+			miss.link.guard = &region->m_guards.emplace_back(NativeTraceExit{region.get(), &miss, prior});
+		}
+		if (enter && last.replay) guard = &block->sideExits[*last.replay];
 		else if (plan.traceExit) guard = *plan.traceExit ? &block->sideExits[*plan.taken] : &block->terminal;
 		if (guard) {
 			auto checked = plan.checkedStack;
@@ -171,7 +184,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 			if (!plan.frame) checked.slots = std::max(checked.slots, plan.requiredSlots);
 			guard->link.guard = &region->m_guards.emplace_back(NativeTraceExit{region.get(), guard,
 				{guard->currentPc, guard->lastPc, plan.requiredSlots, guard->top, plan.requiredCaptures,
-					!enter || guard->operands.replay.hasCompletedInstruction, checked}});
+					!enter || guard->operands.replay.hasCompletedInstruction, checked, specializations.rootClosure}});
 		}
 		if (const auto* allocation = std::get_if<NativeTableAllocation>(&last.operation); allocation && allocation->record)
 			block->terminal.recordConstructor = &region->m_constructors[*allocation->record];
@@ -179,7 +192,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		entries.push_back(std::move(block));
 	}
 	lowering.prepare(entries);
-	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations.imageConstants, specializations.parentSnapshot, side ? &parent.state : nullptr);
+	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
 	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
 	const auto firstPrivate = specializations.parentSnapshot ? 1 : std::ranges::find_if(plans, [](const auto& block) { return block.frame != 0; }) - plans.begin();
 	for (size_t i = firstPrivate; i < entries.size(); ++i) region->m_privateBlocks.push_back(std::move(entries[i]));

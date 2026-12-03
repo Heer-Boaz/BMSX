@@ -83,7 +83,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(17)], functions: [
 			{ firstWord: 0, wordCount: 6, maxStack: 8 },
 			{ firstWord: 6, wordCount: 2, maxStack: 2, staticClosure: false,
-				upvalueDescs: [{ inStack: true, index: 0 }, { inStack: true, index: 1 }] },
+				upvalueDescs: [{ inStack: true, index: 0, immutable: false }, { inStack: true, index: 1, immutable: false }] },
 		], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }, { wordIndex: 4, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.runUntilDepth(0, 1);
@@ -198,7 +198,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		writeInstruction(text, 12, OpCode.RET, 0, 2, 0);
 		const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(17)], systemGlobalNames: ['pcall', 'error'], functions: [
 			{ firstWord: 0, wordCount: 5, maxStack: 8 }, { firstWord: 5, wordCount: 6, maxStack: 8 },
-			{ firstWord: 11, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0 }] },
+			{ firstWord: 11, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] },
 		], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }, { wordIndex: 6, functionIndex: 2 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.setSystemGlobalByKey(cpu.stringPool.intern('pcall'), valueBuiltinFunction(BuiltinFunctionId.PCall));
@@ -218,7 +218,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		writeInstruction(text, 3, OpCode.RET, 0, 1, 0);
 		const image = linkRawTestSystemBlua32({ text, functions: [
 			{ firstWord: 0, wordCount: 3, maxStack: 160 },
-			{ firstWord: 3, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0 }] },
+			{ firstWord: 3, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] },
 		], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.runUntilDepth(0, 1);
@@ -252,7 +252,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`coroutine close c
 	writeInstruction(text, 16, OpCode.RET, 0, 1, 0);
 	const image = linkRawTestSystemBlua32({ text, systemGlobalNames: ['create', 'resume', 'yield', 'close'], functions: [
 		{ firstWord: 0, wordCount: 11, maxStack: 12 }, { firstWord: 11, wordCount: 5, maxStack: 160 },
-		{ firstWord: 16, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0 }] },
+		{ firstWord: 16, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] },
 	], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }, { wordIndex: 12, functionIndex: 2 }] });
 	const { cpu } = createTestSystemCpu(image, backend);
 	for (const [name, id] of [['create', BuiltinFunctionId.CoroutineCreate], ['resume', BuiltinFunctionId.CoroutineResume],

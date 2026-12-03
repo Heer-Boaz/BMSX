@@ -60,7 +60,16 @@ struct NativeFieldLookup {
 struct NativeTracePoint {
 	u32 pc;
 	u16 frame;
-	u16 observation = 0; // 1-based in hashSlots for a field, closedCells for GETUP.
+	u16 observation = 0; // 1-based in the opcode's observation arena.
+	static constexpr u16 Literal = 0x8000; // GETUP: a value rather than a closed-cell address.
+	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Literal);
+	const Value* literal(std::span<const Value> arena) const {
+		return observation & Literal ? &arena[(observation & ~Literal) - 1] : nullptr;
+	}
+	void observeLiteral(std::vector<Value>& arena, Value value) {
+		arena.push_back(value);
+		observation = Literal | static_cast<u16>(arena.size());
+	}
 };
 
 // Frozen image and profile inputs, separate from compilation topology.
@@ -75,7 +84,9 @@ struct NativeCompileSpecializations {
 	u16 inheritedFrames = 0;
 	std::optional<u32> stopPc{};
 	std::span<const NativeRecordedHashSlot> hashSlots{};
-	std::span<const u32> closedCells{}; // UREFC addresses of exact frames, never their values.
+	std::span<const u32> closedCells{};
+	std::span<const Value> literals{};
+	NativeClosureIdentity rootClosure{}; // Late specialization of the physical frame (rec_upvalue).
 };
 
 // Mutable capture storage stays with the active compiler lane. In the worker
@@ -88,6 +99,8 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeTracePoint> trace;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<u32> closedCells;
+	std::vector<Value> literals;
+	NativeClosureIdentity rootClosure{};
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
 	const NativeTraceSnapshot* parentSnapshot = nullptr;
 	u16 inheritedFrames = 0;
@@ -100,12 +113,12 @@ struct NativeCompileSpecializationBuffer {
 		inlineFrames.clear();
 		trace.clear();
 		hashSlots.clear();
-		closedCells.clear();
+		closedCells.clear(); literals.clear(); rootClosure = {};
 		link = NativeTraceLink::NotRecorded;
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, closedCells};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, closedCells, literals, rootClosure};
 	}
 };
 

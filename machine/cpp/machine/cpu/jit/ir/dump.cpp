@@ -114,7 +114,7 @@ struct OperationPlan {
 	void operator()(const auto&) const {}
 	void operator()(const NativeInlineEnter& op) const {
 		out << " R" << op.call.callee << " -> frame=" << op.child << " nargs=" << op.call.supplied
-			<< " nresults=" << op.call.requested << (op.closure ? " guard=closure" : " guard=prototype");
+			<< " nresults=" << op.call.requested << (op.constantCallee ? " constant-callee" : op.closure ? " guard=closure" : " guard=prototype");
 	}
 	void operator()(const NativeInlineReturn& op) const {
 		out << " first=R" << op.first << " produced=" << op.produced << " requested=" << op.requested;

@@ -37,6 +37,12 @@ void CPU::captureNativeTraceRuns(Blua32ExecutionImage& image, NativeSourceWorksp
 	}
 	if (specs.inlineFrames.size() < trace.frames.size() && trace.constants) {
 		std::unique_ptr<NativeTraceConstants> admitted;
+		if (specs.rootClosure.address) m_nativeTraceRoots.intern(admitted, m_heap, valueClosure(specs.rootClosure.address));
+		for (const auto& step : specs.trace) {
+			if (frames[step.frame] == UINT16_MAX) continue;
+			if (const auto* value = step.literal(specs.literals); value && valueTagHasGcEdge(valueTag(*value)))
+				m_nativeTraceRoots.intern(admitted, m_heap, *value);
+		}
 		for (const auto& f : specs.inlineFrames)
 			if (f.closure.address) m_nativeTraceRoots.intern(admitted, m_heap, valueClosure(f.closure.address));
 		trace.constants = std::move(admitted);

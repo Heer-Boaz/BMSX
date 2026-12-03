@@ -1,4 +1,5 @@
 #include "machine/cpu/upvalue.h"
+#include "machine/cpu/thread_record.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
@@ -599,6 +600,73 @@ void wideNativeClosureCallResumesAfterItsBody() {
 	requireParity(native, scalar);
 	require(native.cpu.lastPc == continuationPc + INSTRUCTION_BYTES && native.cpu.readFramePc(0) == continuationPc + 2 * INSTRUCTION_BYTES
 		&& native.cpu.readFrameRegister(0, 1) == valueInteger(1), "resume executes the continuation after the WIDE body and its HALT");
+}
+
+// Enter two instances of one prototype independently. Their captured parameters
+// have different contents; the second cell is still open in the parked caller.
+void immutableCaptureRootAndSide() {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	image.text.resize(2 * MAPPED_PAGE_BYTE_SIZE);
+	const auto emit = [&](u32 word, OpCode op, int a = 0, int b = 0, int c = 0) {
+		writeInstruction(image.text, word, u8(op), a, b, c);
+	};
+	emit(0, OpCode::KSMI, 0, 0, 11);
+	emit(1, OpCode::WIDE); emit(2, OpCode::CLOSURE, 1);
+	emit(3, OpCode::JMP, 1); // Close the first instance.
+	emit(4, OpCode::KSMI, 0, 0, 27);
+	emit(5, OpCode::WIDE); emit(6, OpCode::CLOSURE, 2);
+	emit(7, OpCode::HALT); emit(8, OpCode::RET, 0, 1);
+	emit(DECODED_PAGE_WORDS, OpCode::GETUP, 0);
+	emit(DECODED_PAGE_WORDS + 1, OpCode::RET, 0, 2);
+	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 4},
+		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 2, .maxStack = 1, .staticClosure = false, .upvalues = {{true, 0, true}}}};
+	const u32 proto = test::blua32TestFunctionAddress(RomImageDomain::System, 1);
+	image.closureRelocations = {{2, proto}, {6, proto}};
+	CpuMachine machine(image, false);
+	auto& cpu = machine.cpu;
+	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "factory creates both instances");
+	cpu.clearHaltUntilIrq();
+	const u32 first = valuePayload(cpu.readFrameRegister(0, 1)), second = valuePayload(cpu.readFrameRegister(0, 2));
+	require(!Upvalue::isOpen(machine.memory, ClosureRecord::captureAddress(machine.memory, first, 0))
+		&& Upvalue::isOpen(machine.memory, ClosureRecord::captureAddress(machine.memory, second, 0)), "independent open and closed cells");
+	const auto finish = [&] {
+		cpu.runUntilDepth(1, 200);
+		require(cpu.getFrameDepth() == 1 && cpu.readCompletionValues().size() == 1, "reader returned a single value");
+		return cpu.readCompletionValues().get(0);
+	};
+	const auto run = [&](u32 closure) { cpu.beginCompletionCall(closure); return finish(); };
+	for (unsigned i = 0; i <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
+		require(run(first) == valueInteger(11), "closed immutable root warms with its capture");
+	const auto pc = cpu.readClosureBinding(first).entry.codeAddress;
+	const auto* catalog = cpu.activeThread()->currentFrame->executionImage;
+	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+	cpu.runUntilDepth(0, 0);
+	test::waitForNativePublication(cpu, [&] {
+		const auto* page = catalog->nativeCodeLookup ? catalog->nativeCodeLookup->find(pc, 0) : nullptr;
+		return page && page->nativeBlocks && page->nativeBlocks->entry(word);
+	});
+	const auto root = catalog->nativeCodeLookup->find(pc, 0)->nativeBlocks->entry(word)->region;
+	for (unsigned i = 0; i <= NATIVE_SIDE_EXIT_THRESHOLD; ++i)
+		require(run(second) == valueInteger(27), "unissued root identity miss reads the second open cell");
+	cpu.runUntilDepth(0, 0);
+	test::waitForNativePublication(cpu, [&] { return !root->sideTraces().empty(); });
+	require(run(first) == valueInteger(11) && run(second) == valueInteger(27), "both specialized entries remain independent");
+
+	// The BIOS editor sees real cells. As in LuaJIT's debug API it does
+	// not turn a lexical constant in an already compiled trace into a load.
+	BuiltinResults out;
+	for (const auto closure : {first, second}) {
+		cpu.beginCompletionCall(closure);
+		const Value args[]{valueThread(cpu.activeThread()->address), valueInteger(1), valueInteger(0), valueInteger(71)};
+		ThreadRecord::invokeDiagnostic(cpu.gcHeap(), BuiltinFunctionId::SetFrameUpvalue, {args, 4}, out);
+		ThreadRecord::invokeDiagnostic(cpu.gcHeap(), BuiltinFunctionId::GetFrameUpvalue, {args, 3}, out);
+		require(out[0] == valueInteger(71), "frame inspection reads the edited cell");
+		out.clear();
+		require(finish() == valueInteger(closure == first ? 11 : 27), "recorded root or side keeps the immutable literal");
+	}
+	root->retire(NativeRetirement::Feedback);
+	require(run(first) == valueInteger(71) && run(second) == valueInteger(71), "fresh execution observes the edited cells");
 }
 
 enum class CallProfile { Fixed, ExactClosure, PolymorphicPrototype, CancelRecording, DiscardSubmission };
@@ -2290,6 +2358,7 @@ int main(int argc, char** argv) {
 		nativeCallRouting(6, 4, false, false, false, false, false, 2);
 		nativeCallRouting(3, 1, false, false, false, false, false, 0);
 		wideNativeClosureCallResumesAfterItsBody();
+		immutableCaptureRootAndSide();
 		for (int supplied : {1, 2}) nativeCallProfileKeepsCaptures(supplied, 2);
 		nativeCallProfileKeepsCaptures(1, 3);
 		nativeCallProfileKeepsCaptures(2, 2, CallProfile::ExactClosure);

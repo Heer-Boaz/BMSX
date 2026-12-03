@@ -282,7 +282,9 @@ local bind_assignment<const> = function(state, statement)
 		if binding == nil and target.upvalue ~= nil then
 			binding = target.upvalue.binding
 		end
-		if binding == nil then
+		if binding ~= nil then
+			binding.written = true
+		else
 			binding = target.external_binding
 		end
 		if binding ~= nil and binding.is_const then

@@ -22,7 +22,7 @@ public:
 	struct Workspace;
 	NativeLowering(Workspace&, std::span<const std::unique_ptr<NativeBlock>> blocks,
 		const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir, std::span<NativeBlockExitSite> replays,
-		NativeRegisterUses& uses, std::span<const NativeImageConstant> constants, const NativeTraceSnapshot* parentSnapshot, const NativeRegisterCache::State* parentState);
+		NativeRegisterUses& uses, const NativeCompileSpecializations& specs, const NativeRegisterCache::State* parentState);
 	~NativeLowering();
 	void* generate(size_t& codeBytes, std::vector<u32>& snapshotMaps);
 
@@ -146,6 +146,7 @@ private:
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;
 	std::span<const NativeImageConstant> m_constants;
+	NativeClosureIdentity m_rootClosure;
 	const NativeTraceSnapshot* m_parentSnapshot;
 	const NativeRegisterCache::State* m_parentState;
 	void planEntries();

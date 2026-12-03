@@ -424,7 +424,7 @@ private:
 	std::unique_ptr<Blua32ExecutionImage> activateExecutionImage(Blua32ExecutionBoot boot,
 		std::optional<std::array<u32, 2>> restoredBases = std::nullopt,
 		ExecutionImageUpdate update = ExecutionImageUpdate::Install);
-	void admitImageReplacement(const Blua32ExecutionImage& image);
+	void admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u32>& retainedCaptures);
 	Blua32ExecutionImage* executionImageForDomain(ExecutionDomainId executionDomainId);
 	static MappedBusSignals executionBusSignalsForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
@@ -479,7 +479,7 @@ private:
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	void executeVararg(CallFrame& frame, int first, int requested);
 	u32 findOpenUpvalue(const CallFrame& frame, int index) const;
-	void linkOpenUpvalue(CallFrame& frame, u32 cell, u32 slot);
+	void linkOpenUpvalue(CallFrame& frame, u32 cell, u32 slot, bool immutable);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);
 	void writeReturnValues(CallFrame& frame, CallResultPlacement, BuiltinArgsView values);
 	void setRegister(CallFrame& frame, int index, Value value);

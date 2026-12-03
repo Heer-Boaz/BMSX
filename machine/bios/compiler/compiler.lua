@@ -1858,6 +1858,7 @@ local build_upvalue_records<const> = function(state)
 		if upvalue.in_stack then
 			records[index] = {
 				in_stack = true,
+				immutable = not upvalue.binding.written,
 				index = binding_register(parent, upvalue.index),
 			}
 		else
@@ -1874,12 +1875,14 @@ local build_upvalue_records<const> = function(state)
 		state.constant_upvalue_by_index[const_index] = record_index
 		records[record_index + 1] = {
 			in_stack = true,
+			immutable = true,
 			index = parent.constant_register_by_index[const_index],
 		}
 	end
 	state.owner_upvalue_index = #records
 	records[state.owner_upvalue_index + 1] = {
 		in_stack = true,
+		immutable = true,
 		index = parent.owner_register,
 	}
 	state.upvalue_records = records
@@ -1938,6 +1941,7 @@ function compiler.compile(chunk, chunk_name, root_const_pool_register, environme
 	root_state.upvalue_records = {
 		{
 			in_stack = true,
+			immutable = true,
 			index = root_const_pool_register,
 		},
 	}

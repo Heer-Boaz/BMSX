@@ -272,7 +272,7 @@ void captures() {
 							// Redirect the live open cell into the injected frame, retaining
 							// actual thread/frame ownership and its matching open-cell chain.
 							parents[i]->writeControl(FrameField::OpenHead, 0);
-							Upvalue::bindOpen(m.cpu.memory(), cell, frame->thread->address, frame->stackBase() + 8, frame->readControl(FrameField::OpenHead));
+							Upvalue::bindOpen(m.cpu.memory(), cell, frame->thread->address, frame->stackBase() + 8, frame->readControl(FrameField::OpenHead), false);
 							frame->writeControl(FrameField::OpenHead, cell);
 						}
 					}

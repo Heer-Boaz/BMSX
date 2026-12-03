@@ -21,6 +21,13 @@ struct NativeTraceRecording {
 	NativeSideOrigin origin;
 	u16 inheritedFrames, frame;
 	const DecodedInstruction* lastCall;
+	bool constantCall;
+	// KFUNC slots of the virtual stack, not all registers of the guest frame.
+	// Needed at recording time: a known function remains exact even at a
+	// polymorphic call site. The worker folds the corresponding SSA equality.
+	std::vector<u16> functionSlots;
+	void recordFunctionSlots(const DecodedInstruction&, const NativeTracePoint&);
+	void setFunctionRange(u32 first, u32 end, bool constant);
 	NativeTraceLink link;
 	std::optional<u32> stopPc;
 	struct Page {
@@ -36,6 +43,8 @@ struct NativeTraceRecording {
 	std::vector<NativeTracePoint> steps;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<u32> closedCells;
+	std::vector<Value> literals;
+	NativeClosureIdentity rootClosure;
 	std::vector<u16> nextInFrame;
 	size_t privateWords;
 };

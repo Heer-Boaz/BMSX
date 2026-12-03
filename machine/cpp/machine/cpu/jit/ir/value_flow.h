@@ -56,6 +56,7 @@ struct NativeBlockValues {
 		const auto* parent = parentValue(lane);
 		return {parameterSite, parent ? static_cast<NativeValueRef>(parent->canonical) : lane};
 	}
+	std::optional<Value> literal(std::span<const NativeInstruction> regionRows, NativeValueId value) const;
 	NativeValueId before(std::span<const NativeInstruction> instructions, size_t row, NativeSlot slot) const;
 };
 

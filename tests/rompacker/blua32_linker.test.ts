@@ -1031,14 +1031,14 @@ test('BLua32 hot revision leaves a sequence point crossing an edit unmapped', ()
 
 test('BLua32 hot revision rejects captured-upvalue layout changes', () => {
 	const initial = makeSystemObject([{ op: OpCode.RET, a: 0, b: 1, c: 0 }]);
-	initial.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 0 }];
+	initial.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
 	const definition: SourceRange = { path: 'entry', start: { line: 1, column: 7 }, end: { line: 1, column: 11 } };
 	initial.metadata.lexicalDeclarations = [{ kind: LexicalDeclarationKind.Local, isConst: false, functionId: 'parent', name: 'state', definition }];
 	initial.metadata.upvalueBindingsByProto = [[0]];
 	const previous = linkSystemBlua32Image(initial.object, initial.metadata, SYSTEM_ROM_BASE + 0x100, LINK_TARGET_RAM_BYTES, []);
 
 	const changed = makeSystemObject([{ op: OpCode.RET, a: 0, b: 1, c: 0 }]);
-	changed.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 1 }];
+	changed.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 1, immutable: false }];
 	changed.metadata.lexicalDeclarations = [{ kind: LexicalDeclarationKind.Local, isConst: false, functionId: 'parent', name: 'replacement', definition }];
 	changed.metadata.upvalueBindingsByProto = [[0]];
 	const linked = linkSystemBlua32Image(
@@ -1169,12 +1169,12 @@ test('BLua32 capture-table reindexing is not a closure identity change', () => {
 	const declarationSources = new Map([['entry', 'local state = 0']]);
 	const local = { kind: LexicalDeclarationKind.Local, isConst: false, functionId: 'parent', name: 'state', definition: range };
 	const initial = makeSystemObject([{ op: OpCode.RET, a: 0, b: 1, c: 0 }]);
-	initial.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 0 }];
+	initial.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
 	initial.metadata.lexicalDeclarations = [local];
 	initial.metadata.upvalueBindingsByProto = [[0]];
 	const previous = linkSystemBlua32Image(initial.object, initial.metadata, SYSTEM_ROM_BASE + 0x100, LINK_TARGET_RAM_BYTES, []);
 	const changed = makeSystemObject([{ op: OpCode.RET, a: 0, b: 1, c: 0 }]);
-	changed.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 0 }];
+	changed.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
 	changed.metadata.lexicalDeclarations = [{ ...local, name: 'unreferenced' }, local];
 	changed.metadata.upvalueBindingsByProto = [[1]];
 	const linked = linkSystemBlua32Image(changed.object, changed.metadata, SYSTEM_ROM_BASE + 0x100, LINK_TARGET_RAM_BYTES, []);
@@ -1270,7 +1270,7 @@ test('BLua32 Hot Resume preserves function-record addresses across reorder, remo
 		makeProto(4, 1),
 	];
 	initial.object.sections.text.protos[1].staticClosure = false;
-	initial.object.sections.text.protos[1].upvalueDescs = [{ inStack: true, index: 0 }];
+	initial.object.sections.text.protos[1].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
 	setFunctionIds(
 		initial.object,
 		initial.metadata,
@@ -1321,7 +1321,7 @@ test('BLua32 Hot Resume preserves function-record addresses across reorder, remo
 	);
 	assert.equal(decodeBx(linked.layout.textBytes, 1), linked.symbols.functionAddresses[2] >> 4);
 	assert.equal(linked.layout.functions[1].staticClosure, false);
-	assert.deepEqual(linked.layout.functions[1].upvalues, [{ inStack: true, index: 0 }]);
+	assert.deepEqual(linked.layout.functions[1].upvalues, [{ inStack: true, index: 0, immutable: false }]);
 	assert.deepEqual(linked.symbols.metadata.upvalueBindingsByFunction[1], [0]);
 	assert.deepEqual(linked.symbols.metadata.lexicalDeclarations, initial.metadata.lexicalDeclarations);
 	const retired = linked.layout.functions[1];
@@ -1365,7 +1365,7 @@ test('BLua32 Hot Resume preserves function-record addresses across reorder, remo
 		makeProto(5, 1),
 	];
 	reinserted.object.sections.text.protos[1].staticClosure = false;
-	reinserted.object.sections.text.protos[1].upvalueDescs = [{ inStack: true, index: 0 }];
+	reinserted.object.sections.text.protos[1].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
 	setFunctionIds(
 		reinserted.object,
 		reinserted.metadata,

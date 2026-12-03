@@ -27,6 +27,7 @@ import {
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 	BLUA32_UPVALUE_IN_STACK_MASK,
+	BLUA32_UPVALUE_IMMUTABLE_MASK,
 	BLUA32_UPVALUE_RECORD_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
 import { encodeFixedValueCount, OpCode } from '../../../machine/ts/spec/blua32/opcode';
@@ -62,6 +63,7 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\tfunction_reserved_word_index = ${BLUA32_FUNCTION_RESERVED_OFFSET >>> 2},`,
 	`\tupvalue_record_size = ${BLUA32_UPVALUE_RECORD_SIZE},`,
 	`\tupvalue_in_stack_mask = 0x${BLUA32_UPVALUE_IN_STACK_MASK.toString(16)},`,
+	`\tupvalue_immutable_mask = 0x${BLUA32_UPVALUE_IMMUTABLE_MASK.toString(16)},`,
 	`\top_wide = ${OpCode.WIDE},`,
 	`\top_mov = ${OpCode.MOV},`,
 	`\tmove_float_bits = ${ValueMoveKind.FloatBits},`,

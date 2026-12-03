@@ -56,7 +56,7 @@ test('Hot Resume preserves a direct-entry record count independently of captured
 	const text = new Uint8Array(4);
 	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1,
-		staticClosure: true, upvalueDescs: [{ inStack: true, index: 0 }] }] });
+		staticClosure: true, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] }] });
 	const { cpu, executionAddressSpace } = createTestSystemCpu(image);
 	const closure = cpu.activeThread.currentFrame!.closure;
 	assert.equal(cpu.captureClosureBinding(closure).recordUpvalueCount, 1);

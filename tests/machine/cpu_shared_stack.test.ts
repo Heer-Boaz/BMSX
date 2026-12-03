@@ -108,8 +108,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const image = linkRawTestSystemBlua32({ text, functions: [
 			{ firstWord: 0, wordCount: 9, maxStack: 6 },
 			{ firstWord: 9, wordCount: 5, numParams: 1, maxStack: 2 },
-			{ firstWord: 14, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 5 }] },
-			{ firstWord: 16, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0 }] },
+			{ firstWord: 14, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 5, immutable: false }] },
+			{ firstWord: 16, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] },
 		], globalNames: ['outer_read', 'inner_read'], closureRelocations: [
 			{ wordIndex: 2, functionIndex: 2 },
 			{ wordIndex: 5, functionIndex: 1 },
@@ -196,7 +196,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const top of [0, 3
 		writeInstruction(text, 7, OpCode.RET, 0, 2, 0);
 		const image = linkRawTestSystemBlua32({ text, functions: [
 			{ firstWord: 0, wordCount: 6, maxStack: 4, isVararg: true },
-			{ firstWord: 6, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 2 }] },
+			{ firstWord: 6, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 2, immutable: false }] },
 		], globalNames: ['read'], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.setExecutionHook((_domain, pc) => pc === image.image.functions[0].codeAddress + 5 * INSTRUCTION_BYTES, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
