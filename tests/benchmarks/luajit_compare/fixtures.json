@@ -1,0 +1,38 @@
+{
+  "warmups": 8,
+  "warmup_overrides": {"record_construction": 16},
+  "measurement_invocations": 1,
+  "numeric_domain": "Small exact integers; no overflow; identical source in both runtimes",
+  "fixtures": {
+    "empty": {
+      "expected_checksum": 0,
+      "source_sha256": "de9e0b0d720cedeb7c2bdd4bdaab430c7304afd355518d2a49000c5a29713ef9",
+      "lines": 3
+    },
+    "scalar_loop": {
+      "expected_checksum": 1059840,
+      "source_sha256": "ba2a71b9601802ff42efdb85d9d8ccf20570e005a42f96df8d37da0f55443371",
+      "lines": 10
+    },
+    "field_loop": {
+      "expected_checksum": 1059840,
+      "source_sha256": "59c7929c852aa039e09680c92cf8265c9c2746e9487411b13d1a4b222c5ec061",
+      "lines": 12
+    },
+    "actor_update_inline": {
+      "expected_checksum": 1008355,
+      "source_sha256": "8febe39ff8aa488b4ac6779987cdb9470a1ecb213225c2cad98f92eb8a68043a",
+      "lines": 48
+    },
+    "actor_update_calls": {
+      "expected_checksum": 1008355,
+      "source_sha256": "48e23f179a55a64ef2222c27af5925280ab142b11cad69bc8ea7ee6cf974c93a",
+      "lines": 59
+    },
+    "record_construction": {
+      "expected_checksum": 94455,
+      "source_sha256": "9aa4dd5ab55cc327b17da554fde83c6c0d382b1bb64ddfeb31440361baefa718",
+      "lines": 35
+    }
+  }
+}

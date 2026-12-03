@@ -1209,6 +1209,12 @@ if(BMSX_BUILD_TESTS)
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/firmware_fsm_runner.cpp
 	)
 	target_link_libraries(bmsx_firmware_fsm_runner PRIVATE bmsx_core)
+	if(BMSX_ENABLE_NATIVE_BLOCKS AND BMSX_NATIVE_PERF_MAP AND NOT BMSX_NATIVE_COMPILER_WORKER)
+		add_executable(bmsx_luajit_compare_runner
+			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/luajit_compare_runner.cpp
+		)
+		target_link_libraries(bmsx_luajit_compare_runner PRIVATE bmsx_core bmsx_sljit)
+	endif()
 
 	add_executable(bmsx_binary_stream_tests
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/binary_stream_test.cpp
