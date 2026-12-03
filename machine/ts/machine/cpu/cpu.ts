@@ -114,7 +114,7 @@ import {
 	MAPPED_PAGE_BYTE_SIZE,
 	mappedPageDomainIndex, mappedPageAddressKey,
 } from '../memory/mapped_page';
-import { BuiltinFunctionId, GarbageCollectionOperation, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
+import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
 	EMPTY_CALL_ARGS,
 	ValueTag,
@@ -164,7 +164,7 @@ import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FRAME_WINDOW_MASK, FRAME_COM
 import { CompiledCodeLookup } from './compiled_code_lookup';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
-import { GC_STEP_WORDS, LuaAllocationMode, LuaHeap } from './lua_heap';
+import { LuaAllocationMode, LuaHeap } from './lua_heap';
 import { HeapAllocator } from './heap_allocator';
 import {
 	CpuExecutionBackend, CompiledBlockExit, COMPILED_BLOCK_THRESHOLD,
@@ -233,7 +233,6 @@ export const enum RunResult {
 	Yielded,
 	ExecutionStopped,
 	ParkedAllocation,
-	CollectionProgress,
 }
 
 export const enum CpuRunKind { Idle, Direct, Scheduled }
@@ -1727,7 +1726,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public beginCompletionCall(closure: number, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): void {
-		if (this.pendingAllocation !== null || this.stringComparison.remaining !== 0 || this.concat.active || this.tableRebuild.record || this.gc.fullEpochs() !== 0) throw new Error('Pending CPU work must retire before replacing code execution.');
+		if (this.pendingAllocation !== null || this.stringComparison.remaining !== 0 || this.concat.active || this.tableRebuild.record) throw new Error('Pending CPU work must retire before replacing code execution.');
 		if (this.unpublishedRomMask !== 0) throw new Error('Installed ROM must be published before CPU execution.');
 		const roots = this.acquireLocalRoots();
 		this.localRoots.push(valueClosure(closure));
@@ -1750,7 +1749,7 @@ export class CPU implements MappedPageInvalidator {
 		executionDomainId: ExecutionDomainId,
 		functionAddress: number,
 	): void {
-		if (this.pendingAllocation !== null || this.stringComparison.remaining !== 0 || this.concat.active || this.tableRebuild.record || this.gc.fullEpochs() !== 0) throw new Error('Pending CPU work must retire before replacing code execution.');
+		if (this.pendingAllocation !== null || this.stringComparison.remaining !== 0 || this.concat.active || this.tableRebuild.record) throw new Error('Pending CPU work must retire before replacing code execution.');
 		this.gc.finishFinalMark();
 		if (!this.readFunctionRecord(this.executionImageForDomain(executionDomainId)!, functionAddress, CPU.executionBusSignalsForDomain(executionDomainId))) {
 			this.hardHalt();
@@ -1874,7 +1873,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public enterPendingInterrupt(): boolean {
-		if (this.pendingMemory.kind !== PendingMemoryKind.None || this.pendingAllocation !== null || this.stringComparison.remaining !== 0 || this.concat.active || this.tableRebuild.record || this.gc.fullEpochs()) return false;
+		if (this.pendingMemory.kind !== PendingMemoryKind.None || this.pendingAllocation !== null || this.stringComparison.remaining !== 0 || this.concat.active || this.tableRebuild.record) return false;
 		if (this.nonMaskableInterruptPending) {
 			this.nonMaskableInterruptPending = false;
 			const hadHaltLatch = this.haltedUntilIrqFrameDepth >= 0;
@@ -2018,23 +2017,8 @@ export class CPU implements MappedPageInvalidator {
 		this.runKind = kind;
 		try {
 			for (;;) {
-				const epochs = this.gc.fullEpochs();
-				if (epochs !== 0) {
-					this.instructionBudgetRemaining = instructionBudget;
-					if (instructionBudget <= 0) return RunResult.Yielded;
-					const words = Math.min(GC_STEP_WORDS, Math.max(1, Math.trunc(instructionBudget / GC_WORK_WORD_CYCLES)));
-					this.chargeCollectionWork(this.gc.stepFullCollection(epochs, words));
-					if (kind === CpuRunKind.Scheduled) return RunResult.CollectionProgress;
-					instructionBudget = this.instructionBudgetRemaining;
-					if (instructionBudget <= 0) return RunResult.Yielded;
-					continue;
-				}
 				const result = this.runUntilDepthEntry(this.activeThread.address === target ? targetDepth : 0, instructionBudget);
-				if (!this.threadSwitchRequested) {
-					if (kind !== CpuRunKind.Direct || result !== RunResult.Yielded || this.instructionBudgetRemaining <= 0 || !this.gc.fullEpochs()) return result;
-					instructionBudget = this.instructionBudgetRemaining;
-					continue;
-				}
+				if (!this.threadSwitchRequested) return result;
 				this.threadSwitchRequested = false;
 				this.yieldRequested = false;
 				instructionBudget = this.instructionBudgetRemaining;
@@ -2418,7 +2402,7 @@ export class CPU implements MappedPageInvalidator {
 		functionAddress: number,
 		pc: number,
 	): void {
-		if (this.pendingAllocation !== null || this.stringComparison.remaining !== 0 || this.concat.active || this.tableRebuild.record || this.gc.fullEpochs() !== 0) throw new Error('Pending CPU work must retire before replacing code execution.');
+		if (this.pendingAllocation !== null || this.stringComparison.remaining !== 0 || this.concat.active || this.tableRebuild.record) throw new Error('Pending CPU work must retire before replacing code execution.');
 		const image = this.executionImageForDomain(executionDomainId)!;
 		if (!admitsFunctionPc(image.romFunctions, functionAddress, pc)
 			|| !this.readFunctionRecord(image, functionAddress, CPU.executionBusSignalsForDomain(executionDomainId)))
@@ -3950,19 +3934,6 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.CoroutineResume:
 			case BuiltinFunctionId.CoroutineYield:
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			case BuiltinFunctionId.CollectGarbage: {
-				const operation = args.length === 0 ? GarbageCollectionOperation.Collect : integerOperand(args.registers.get(args.base));
-				switch (operation) {
-					case GarbageCollectionOperation.Collect: this.gc.requestFullCollection(); break;
-					case GarbageCollectionOperation.Count:
-						out.push(valueInteger(this.luaHeap.usedBytes()));
-						out.push(valueInteger(this.luaHeap.capacity()));
-						break;
-					case GarbageCollectionOperation.Step: out.push(valueBool(this.luaHeap.stepRuntime())); break;
-					default: throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				}
-				break;
-			}
 			case BuiltinFunctionId.Error:
 				this.runBuiltinError(args);
 				break;
@@ -4777,6 +4748,7 @@ export class CPU implements MappedPageInvalidator {
 	public rootBankSlots(bank: GcRootBank): number {
 		if (bank === GcRootBank.SystemGlobals) return this.systemGlobalBank.count;
 		if (bank === GcRootBank.Globals) return this.globalBank.count;
+		if (bank === GcRootBank.TraceConstants) return 0; // No native trace constants on this backend.
 		if (bank === GcRootBank.Completion) return this.completionValueCount;
 		if (bank === GcRootBank.ConcatOperands) return this.concat.active ? this.concat.values.length - this.concat.source : 0;
 		const image = this.executionImagesByDomain[bank - GcRootBank.SystemConstants];
@@ -4784,7 +4756,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public markRootBank(heap: GcHeap, bank: GcRootBank, first: number, end: number): void {
-		if (bank < GcRootBank.SystemConstants) {
+		if (bank <= GcRootBank.Globals) {
 			const names = bank === GcRootBank.SystemGlobals ? this.systemGlobalBank : this.globalBank;
 			const slots = names.slots;
 			for (let slot = first; slot < end; ++slot) {

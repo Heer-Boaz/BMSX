@@ -549,6 +549,7 @@ private:
 		size_t& pageCount, MappedBusSignals);
 	void prepareNativeSources(Blua32ExecutionImage&, std::span<NativeCompilationSource* const>, u32 rootPc, NativeWarmupPages* = nullptr);
 	void synchronizeNativeHistoryWrites();
+	NativeTraceRootBank m_nativeTraceRoots;
 	bool installNativeRegion(Blua32ExecutionImage& image, std::span<const NativeCodeSourcePage>, u32 slot,
 		std::vector<std::unique_ptr<NativeBlock>> blocks, NativeCodeAdmission, const NativeSideOrigin& = {});
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -563,6 +564,7 @@ private:
 		u32 pageCount = 0, slot = 0, rootPc = 0;
 		bool invalidated = false;
 		NativeSideOrigin origin;
+		std::unique_ptr<NativeTraceConstants> constants;
 		std::span<const NativeCodeSourcePage> sources() const { return std::span(pages).first(pageCount); }
 	} m_pendingNativeCompilation;
 #endif
@@ -592,7 +594,7 @@ private:
 	void markRootThreads(GcHeap& heap);
 	size_t rootBankSlots(GcRootBank bank) const;
 	void markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end);
-	void retireClosure(u32 address, ClosureRecord::BindingFlags binding);
+	void retireStaticClosure(u32 address);
 
 	std::array<
 		std::unique_ptr<Blua32ExecutionImage>,

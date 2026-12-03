@@ -384,36 +384,6 @@ void collectorWorkIgnoresInactiveThreadFrames() {
 		"inactive frame storage must not consume marking, atomic or sweep work");
 }
 
-void explicitCollectionAndNoReplay() {
-	for (bool wide : {false, true}) for (bool interpreter : {false, true}) {
-		Machine machine(image(OpCode::CALL, wide), interpreter);
-		auto& cpu = machine.cpu;
-		auto& frame = *cpu.rootThread()->currentFrame;
-		frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::CollectGarbage));
-		frame.setTop(1);
-		const auto doomed = cpu.createTable(16384, 0).address();
-		require(cpu.runUntilDepth(0, 36) == RunResult::Yielded
-			&& cpu.instructionBudgetRemaining == 0 && cpu.gcHeap().fullEpochs() == 1,
-			"issue retires before collection starts");
-		for (int grants = 0; cpu.gcHeap().fullEpochs(); ++grants) {
-			require(grants < 64 && cpu.runUntilDepth(0, 96, 0u, CpuRunKind::Scheduled) == RunResult::CollectionProgress
-				&& isNil(cpu.readFrameRegister(0, 7)), "the collector holds the successor across grants");
-		}
-		require(cpu.gcHeap().tableRecordAddress(doomed) == 0u,
-			"explicit collection reclaims its unreachable record before the next instruction");
-		require(cpu.readFramePc(0) == machine.rom.textAddress + (wide ? 8 : 4)
-			&& isNil(cpu.readFrameRegister(0, 7)), "collection completes but cannot execute its successor");
-		cpu.runUntilDepth(0, 0);
-		require(cpu.instructionBudgetRemaining == 0 && isNil(cpu.readFrameRegister(0, 7)),
-			"zero grant performs no replay or collection");
-		require(cpu.runUntilDepth(0,
-			BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]) == RunResult::Halted,
-			"a funded successor group reaches HALT");
-		require(cpu.instructionBudgetRemaining == 0 && cpu.readFrameRegister(0, 7) == valueInteger(37),
-			"fresh grant charges only the actual successor group, not the completed builtin");
-	}
-}
-
 void refusedCensusRetriesAtIssuePc() {
 	Machine m(image(OpCode::SETT, true));
 	auto& cpu = m.cpu;
@@ -557,57 +527,6 @@ void allocationCollectionAndFailure() {
 		&& cpu.gcHeap().tableRecordAddress(doomed) == 0u, "a capacity-sized request still attempts recovery");
 	cpu.runUntilDepth(0, 1);
 	require(cpu.instructionBudgetRemaining == -1, "the next grant pays only for HALT");
-}
-
-void collectionPrimitivePaysActualWork() {
-	auto source = image(OpCode::CALL);
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::CALL), 0, 2, 2);
-	for (auto operation : {GarbageCollectionOperation::Collect, GarbageCollectionOperation::Step}) {
-		size_t previousWork = 0;
-		for (u32 capacity : {1u, 8192u}) {
-			Machine generated(source), scalar(source, true), inspected(source, true);
-			for (auto* machine : {&generated, &scalar, &inspected}) {
-				auto& cpu = machine->cpu;
-				auto& frame = *cpu.rootThread()->currentFrame;
-				if (capacity > 1) cpu.rootThread()->resizeStack(capacity);
-				frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::CollectGarbage));
-				frame.registers.set(1, valueInteger(static_cast<i32>(operation)));
-				frame.registers.set(5, valueTable(cpu.createTable(capacity, 0).address()));
-				frame.setTop(6);
-				cpu.setGlobalByKey(cpu.stringPool().intern("kept across CALL"), frame.registers.get(5));
-			}
-			const bool step = operation == GarbageCollectionOperation::Step;
-			if (!step) inspected.cpu.runUntilDepth(0, 1); // Full collection starts after CALL places its results.
-			const size_t work = step ? inspected.cpu.stepHeap(valueNil(), valueNil(), valueNil()) : inspected.cpu.collectHeap();
-			require(work > previousWork, "the same guest instruction causes different physical work");
-			previousWork = work;
-			for (auto* machine : {&generated, &scalar}) {
-				auto& cpu = machine->cpu;
-				require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "the primitive is issued once");
-				int cycles = 1 - cpu.instructionBudgetRemaining;
-				const auto trace = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD;
-				int markSlices = 0, remarkSlices = 0;
-				for (int grants = 0; cpu.gcHeap().fullEpochs(); ++grants) {
-					constexpr int grant = 3 * 512;
-					const auto phase = cpu.gcHeap().phase();
-					const auto record = machine->memory.readRamRecordWord(trace);
-					require(grants < 100 && cpu.runUntilDepth(0, grant, 0u, CpuRunKind::Scheduled) == RunResult::CollectionProgress, "full collection advances");
-					const int paid = grant - cpu.instructionBudgetRemaining;
-					if (record && machine->memory.readRamRecordWord(trace) == record && cpu.gcHeap().phase() == phase) {
-						if (phase == GcPhase::Mark) ++markSlices;
-						else if (phase == GcPhase::Atomic) ++remarkSlices;
-						require(paid >= grant && paid <= grant + 3, "mid-array and stack scans stop within one slot of the grant");
-					}
-					cycles += paid;
-				}
-				if (capacity > 1 && !step) require(markSlices > 1 && remarkSlices > 1, "both mark and atomic scans span short grants");
-				require(cycles == 32 + 4 + 1 + 3 * static_cast<int>(work)
-					&& cpu.readFrameRegister(0, 0) == (step ? valueBool(false) : valueNil())
-					&& cpu.collecting() == step,
-					"both execution routes pay CALL, primitive, placement and the measured collector work");
-			}
-		}
-	}
 }
 
 void constantBankUsesGuestRam() {
@@ -1513,7 +1432,7 @@ void automaticAssistDefersScopedRoots() {
 		"a preliminary assist does not keep released host roots alive");
 }
 
-void explicitAtomicCreditIgnoresPhysicalWork() {
+void restoredFinalMarkSpansSteps() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	auto& heap = cpu.gcHeap();
 	auto weak = cpu.createTable(2 * GC_STEP_WORDS, 0), meta = cpu.createTable(0, 1);
@@ -1527,11 +1446,9 @@ void explicitAtomicCreditIgnoresPhysicalWork() {
 	const auto ram = machine.memory.captureSaveState();
 	require(heap.finishFinalMark() > GC_STEP_WORDS, "the synchronous final step spans several physical quanta");
 	machine.memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-	const auto occupied = cpu.luaHeap().usedBytes();
-	cpu.instructionBudgetRemaining = 7;
-	require(!cpu.luaHeap().stepRuntime() && heap.phase() == GcPhase::Sweep
-		&& cpu.luaHeap().collectionTarget() == occupied + GC_ASSIST_BYTES && cpu.instructionBudgetRemaining == 7,
-		"explicit final work earns only fixed logical credit and does not debit the guest");
+	unsigned steps = 0;
+	while (heap.finalMarkPending()) { heap.stepFinalMark(); ++steps; }
+	require(steps > 1 && heap.phase() == GcPhase::Sweep, "restored final marking completes in bounded host steps");
 }
 
 void collectUnattachedThreadRecord() {
@@ -1945,8 +1862,8 @@ int main(int argc, char** argv) {
 		physicalReservationsPaySweepWork(GcPhase::Sweep);
 		physicalReservationsPaySweepWork(GcPhase::Strings);
 		weakTableAdmissionReplansAfterCollection();
-		threadReplacementAdmitsOnlyItsLogicalIncrease(); fullCollectionTrimsWithoutFreeBacking(); valueStackGrowsWithOnlyTheIncrementFree(); failedThreadReplacementLeavesBothOwnedLanes(); explicitCollectionAndNoReplay();
-		scheduledLogicalRefusalParks(); refusedCensusRetriesAtIssuePc(); impossibleNewTableDoesNotPark(); concatRecoveryChargesIssuingInstruction(); allocationCollectionAndFailure(); collectionPrimitivePaysActualWork();
+		threadReplacementAdmitsOnlyItsLogicalIncrease(); fullCollectionTrimsWithoutFreeBacking(); valueStackGrowsWithOnlyTheIncrementFree(); failedThreadReplacementLeavesBothOwnedLanes();
+		scheduledLogicalRefusalParks(); refusedCensusRetriesAtIssuePc(); impossibleNewTableDoesNotPark(); concatRecoveryChargesIssuingInstruction(); allocationCollectionAndFailure();
 		constantBankUsesGuestRam(); allActivatedImagesAndUniqueGlobals(); temporaryRootsAndUnreachablePool();
 		incrementalStateAndBarriers();
 		resumesRootBanksBeforeTracing(); resumesCompletionRootBank(); resumesLargeClosureCaptures(); resumesOpenThreadAfterClosingInstruction();
@@ -1954,7 +1871,7 @@ int main(int argc, char** argv) {
 		weakHashClearingOnlyMarksSurvivingStrings(); weakValuesSkipMarkingStorageWithoutStrongEdges(); incrementalSharedWeakMode();
 		resumesFinalWeakCleanup(); resumesMetatableModeProbe(); resumesWeakTableRemark(); consumesSelfLinkedGrayEdge();
 		secondMarkPassAndCredit(); strongWritesLeaveLargeTablesOutOfFinalRemark(false); strongWritesLeaveLargeTablesOutOfFinalRemark(true);
-		automaticAssistDefersScopedRoots(); explicitAtomicCreditIgnoresPhysicalWork();
+		automaticAssistDefersScopedRoots(); restoredFinalMarkSpansSteps();
 		collectUnattachedThreadRecord(); sweepCoroutineRecord(); sweepUnselectsSuspendedTransferFrames(); stackShrinkAndAdmission(); highRetainedPacing();
 		std::cout << "guest GC work tests passed\n";
 		return 0;

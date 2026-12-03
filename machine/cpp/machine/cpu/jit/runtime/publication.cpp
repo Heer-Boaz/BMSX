@@ -149,8 +149,11 @@ void CPU::publishNativeCompilation() {
 		m_nativeCompilationProfile.backgroundNanoseconds += m_nativeCompilerWorker->compilationNanoseconds();
 		m_nativeCompilationProfile.backgroundCancelled += job.invalidated;
 	}
-	if (!job.invalidated && !blocks.empty())
+	if (!job.invalidated && !blocks.empty()) {
+		blocks.front()->region->m_constants = std::move(job.constants);
 		installNativeRegion(*job.image, job.sources(), job.slot, std::move(blocks), NativeCodeAdmission::Adaptive, job.origin);
+	}
+	job.constants.reset();
 	job.origin = {};
 	job.pageCount = 0u;
 }
@@ -173,6 +176,7 @@ void CPU::discardNativeCompilation() {
 	m_nativeCompilerWorker->wait();
 	// Retire unpublished code and surface compiler errors on the owning thread.
 	m_nativeCompilerWorker->take();
+	m_pendingNativeCompilation.constants.reset();
 	m_pendingNativeCompilation.origin = {};
 	m_pendingNativeCompilation.pageCount = 0u;
 	if (m_nativeCompilationProfiling) {

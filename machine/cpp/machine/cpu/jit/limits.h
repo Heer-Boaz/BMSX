@@ -9,6 +9,8 @@
 namespace bmsx {
 
 inline constexpr u8 NATIVE_BLOCK_COMPILATION_THRESHOLD = 64u;
+// func_newL / rec_call_specialize: specialize on the prototype from its third allocation.
+inline constexpr u8 NATIVE_POLYMORPHIC_CLOSURES = 3;
 inline constexpr u8 NATIVE_SIDE_EXIT_THRESHOLD = 10u;
 inline constexpr u8 NATIVE_SIDE_EXIT_TRIES = 4, NATIVE_MAX_SIDE_TRACES = 100; // LuaJIT tryside, maxside
 // One execution group starts with positive credit and pays its complete

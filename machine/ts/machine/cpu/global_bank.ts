@@ -26,7 +26,7 @@ export class GlobalBank {
 		const tag = valueTag(value), word = valuePayload(value);
 		this.memory.writeRamRecordWord(this.base + 12 * this.capacity + 4 * slot, word);
 		this.memory.writeRamRecordByte(this.base + 16 * this.capacity + slot, tag);
-		if (valueTagHasGcEdge(tag)) this.gc.writeGlobalRoot(tag, word);
+		if (valueTagHasGcEdge(tag)) this.gc.writeRoot(tag, word);
 	}
 	public name(slot: number): StringId { return this.memory.readRamRecordWord(this.base + 4 * slot); }
 	public captureState(): GlobalBankState { return { base: this.base, capacity: this.capacity, count: this.count }; }
@@ -94,7 +94,7 @@ export class GlobalBank {
 		this.writeBucket(bucket, slot);
 		++this.count;
 		this.gc.budget.replaceRecord(oldBase, 0, GLOBAL_NAME_BUDGET_BYTES);
-		this.gc.writeGlobalRoot(ValueTag.String, key);
+		this.gc.writeRoot(ValueTag.String, key);
 		return slot;
 	}
 }

@@ -550,20 +550,9 @@ u32 CPU::staticClosureForRecord(const FunctionPrototype& record) {
 	return closure;
 }
 
-void CPU::retireClosure(u32 address, ClosureRecord::BindingFlags binding) {
-	const bool canonical = binding.bits & CLOSURE_CANONICAL;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	auto* image = m_executionImagesByDomain[binding.domain() + 1].get();
-	const bool watched = !binding.latched() && image && !image->nativeClosureConstants.empty();
-	if (!canonical && !watched) return;
-#else
-	if (!canonical) return;
-#endif
-	const u32 function = m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-	if (canonical) m_staticClosuresByAddress.retire(function, address);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (watched) image->nativeClosureConstants.release(function, address);
-#endif
+void CPU::retireStaticClosure(u32 address) {
+	const u32 prototype = m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
+	m_staticClosuresByAddress.retire(prototype, address);
 }
 
 void CPU::clearExecutionEnvironment() {
@@ -924,7 +913,7 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 }
 
 void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
-	if (allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record || m_heap.fullEpochs()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
+	if (allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
 	auto roots = acquireLocalRoots();
@@ -946,7 +935,7 @@ void CPU::beginCompletionCallInExecutionDomain(
 	ExecutionDomainId executionDomainId,
 	u32 functionAddress
 ) {
-	if (allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record || m_heap.fullEpochs()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
+	if (allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	m_heap.finishFinalMark();
 	if (!readFunctionRecord(*executionImageForDomain(executionDomainId), functionAddress, executionBusSignalsForDomain(executionDomainId))) {
 		hardHalt();
@@ -1249,17 +1238,6 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::CoroutineResume:
 		case BuiltinFunctionId::CoroutineYield:
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		case BuiltinFunctionId::CollectGarbage: {
-			if (!args.empty() && !valueIsNumber(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const i32 operation = args.empty() ? 0 : integerOperand(args[0]);
-			if (operation == static_cast<int>(GarbageCollectionOperation::Collect)) m_heap.requestFullCollection();
-			else if (operation == static_cast<int>(GarbageCollectionOperation::Count)) {
-				out.push_back(valueInteger(m_luaHeap.usedBytes()));
-				out.push_back(valueInteger(m_luaHeap.capacity()));
-			} else if (operation == static_cast<int>(GarbageCollectionOperation::Step)) out.push_back(valueBool(m_luaHeap.stepRuntime()));
-			else throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			break;
-		}
 		case BuiltinFunctionId::Error:
 			runBuiltinError(args);
 			break;
@@ -1686,7 +1664,7 @@ AcceptedInterruptKind CPU::peekPendingInterrupt() const {
 }
 
 bool CPU::enterPendingInterrupt() {
-	if (m_pendingMemory.kind != PendingMemoryKind::None || allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record || m_heap.fullEpochs()) return false;
+	if (m_pendingMemory.kind != PendingMemoryKind::None || allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record) return false;
 	if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
 		m_runSignals &= ~RunNonMaskableInterrupt;
 		const bool hadHaltLatch = m_haltedUntilIrqFrameDepth >= 0;
@@ -2482,22 +2460,8 @@ RunResult CPU::runUntilDepth(int targetDepth, int instructionBudget, u32 target,
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
 	if (target == 0u) target = m_rootView.address;
 	for (;;) {
-		if (const u32 epochs = m_heap.fullEpochs()) {
-			instructionBudgetRemaining = instructionBudget;
-			if (instructionBudget <= 0) return RunResult::Yielded;
-			const auto words = std::clamp(instructionBudget / GC_WORK_WORD_CYCLES, 1, static_cast<int>(GC_STEP_WORDS));
-			chargeCollectionWork(m_heap.stepFullCollection(epochs, words));
-			if (kind == CpuRunKind::Scheduled) return RunResult::CollectionProgress;
-			instructionBudget = instructionBudgetRemaining;
-			if (instructionBudget <= 0) return RunResult::Yielded;
-			continue;
-		}
 		const RunResult result = m_runUntilDepthEntry(*this, m_activeThread->address == target ? targetDepth : 0, instructionBudget);
-		if ((m_runSignals & RunThreadSwitch) == 0u) {
-			if (kind != CpuRunKind::Direct || result != RunResult::Yielded || instructionBudgetRemaining <= 0 || !m_heap.fullEpochs()) return result;
-			instructionBudget = instructionBudgetRemaining;
-			continue;
-		}
+		if ((m_runSignals & RunThreadSwitch) == 0u) return result;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
 #endif
@@ -2723,7 +2687,7 @@ void CPU::writeFrameExecution(
 	u32 functionAddress,
 	u32 pc
 ) {
-	if (allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record || m_heap.fullEpochs()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
+	if (allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	Blua32ExecutionImage& image = *executionImageForDomain(executionDomainId);
 	if (!image.admitsFunctionPc(functionAddress, pc)
 		|| !readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(executionDomainId)))
@@ -3062,6 +3026,13 @@ void CPU::markScopedRoots(GcHeap& heap) {
 size_t CPU::rootBankSlots(GcRootBank bank) const {
 	if (bank == GcRootBank::SystemGlobals) return m_systemGlobalBank.count();
 	if (bank == GcRootBank::Globals) return m_globalBank.count();
+	if (bank == GcRootBank::TraceConstants) {
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		return m_nativeTraceRoots.size();
+#else
+		return 0;
+#endif
+	}
 	if (bank == GcRootBank::Completion) return m_completionValueCount;
 	if (bank == GcRootBank::ConcatOperands) return m_concat.active() ? m_concat.sources.size() - m_concat.source : 0u;
 	const auto& image = m_executionImagesByDomain[static_cast<u32>(bank) - static_cast<u32>(GcRootBank::SystemConstants)];
@@ -3069,7 +3040,7 @@ size_t CPU::rootBankSlots(GcRootBank bank) const {
 }
 
 void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) {
-	if (bank < GcRootBank::SystemConstants) {
+	if (bank <= GcRootBank::Globals) {
 		const auto& names = bank == GcRootBank::SystemGlobals ? m_systemGlobalBank : m_globalBank;
 		const auto slots = names.values();
 		for (size_t slot = first; slot < end; ++slot) {
@@ -3078,6 +3049,12 @@ void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) 
 		}
 		return;
 	}
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	if (bank == GcRootBank::TraceConstants) {
+		m_nativeTraceRoots.mark(heap, first, end);
+		return;
+	}
+#endif
 	if (bank == GcRootBank::Completion) {
 		for (size_t slot = first; slot < end; ++slot) heap.markValue(m_completionValues.get(slot));
 		return;

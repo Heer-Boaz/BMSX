@@ -7,11 +7,9 @@ import { BASE_FIRMWARE_MODULES, COROUTINE_FIRMWARE_MODULES } from './firmware_mo
 /** Actual BIOS pairs/next and collectable keys, shared by both CPU runtimes. */
 export function compileTableIterationTest(body: string, optLevel: 0 | 3) {
 	const source = `require('base')
-require('table_iteration_boot')
 coroutine = require('coroutine')
 ${body}`;
 	const modules = [
-		{ path: 'table_iteration_boot', source: 'collectgarbage = __bmsx_collect_garbage' },
 		...BASE_FIRMWARE_MODULES,
 		{ path: 'table', source: readFileSync('machine/bios/table.lua', 'utf8') },
 		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
@@ -136,14 +134,14 @@ local function drain()
  local count = 0
  for key, value in pairs(values) do
   values[key] = nil
-  collectgarbage()
+  halt_until_irq
   assert(rawget(values, key) == nil and value.index >= 1)
   count = count + 1
  end
  assert(count == 24 and next(values) == nil)
 end
 drain()
-collectgarbage()
+halt_until_irq
 for index = 1, 48 do assert(weak[index] == nil, 'deleted entry retained a collectable key or value') end
 return true`,
 	// Six MiB of unique discarded strings force collection within the four MiB
@@ -190,7 +188,7 @@ local function drain(round)
  local count = 0
  for key, value in pairs(values) do
   values[key] = nil
-  collectgarbage()
+  halt_until_irq
   assert(rawget(values, key) == nil and #value > 0,
    'a live deleted-key continuation lost its string or revived a mapping')
   count = count + 1
@@ -200,7 +198,7 @@ local function drain(round)
 end
 for round = 1, 4 do
  assert(drain(round) == 32, 'recycled string-key slots truncated a later traversal')
- collectgarbage()
+ halt_until_irq
 end
 return true`,
 	delete_reinsert_churn: `

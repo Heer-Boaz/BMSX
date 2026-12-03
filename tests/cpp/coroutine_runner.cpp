@@ -63,6 +63,11 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 	const auto step = [&] {
 		const auto result = cpu.runUntilDepth(0, 17);
 		if (cpu.readLuaFaultReasonWord() != 0 || ++grants >= 10000) throw std::runtime_error("nested history failed to progress");
+		if (cpu.isHaltedUntilIrq()) {
+			cpu.collectHeap();
+			cpu.clearHaltUntilIrq();
+			return RunResult::Yielded;
+		}
 		return result;
 	};
 	std::unordered_set<u32> threads;
@@ -164,6 +169,12 @@ int main(int argc, char** argv) {
 				if (!admitted) throw std::runtime_error("NMI must interrupt the live coroutine");
 			} else {
 				result = cpu.runUntilDepth(0, 1000000);
+				if (mode == "suite") for (int stop = 0; stop < 4; ++stop) {
+					if (!cpu.isHaltedUntilIrq()) throw std::runtime_error("missing coroutine collection checkpoint");
+					cpu.collectHeap();
+					cpu.clearHaltUntilIrq();
+					result = cpu.runUntilDepth(0, 1000000);
+				}
 			}
 			const auto values = runtime.readCompletionValues();
 			const bool suite = mode == "suite";

@@ -22,6 +22,11 @@ export function exerciseNestedHistory(runtime: Runtime): void {
 		const status = cpu.runUntilDepth(0, 17);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		assert.ok(++grants < 10000, 'the nested fixture must finish within its cycle grants');
+		if (cpu.isHaltedUntilIrq()) {
+			cpu.collectTrackedHeapBytes();
+			cpu.clearHaltUntilIrq();
+			return RunResult.Yielded;
+		}
 		return status;
 	};
 	while (result === RunResult.Yielded && threads.size < 3) {

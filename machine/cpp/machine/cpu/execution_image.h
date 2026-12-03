@@ -24,7 +24,6 @@
 #include "machine/cpu/jit/page_words.h"
 #include "machine/cpu/jit/runtime/code_lookup.h"
 #include "machine/cpu/jit/runtime/code_cache.h"
-#include "machine/cpu/jit/runtime/closure_constants.h"
 #include "machine/cpu/jit/runtime/field_feedback.h"
 #endif
 
@@ -233,7 +232,6 @@ struct Blua32ExecutionImage {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// Dispatch storage outlives the decoded descriptors which borrow its cells.
 	std::unique_ptr<NativeCodeLookup> nativeCodeLookup;
-	NativeClosureConstants nativeClosureConstants;
 #endif
 	DecodedPageDirectory decodedPages;
 private:

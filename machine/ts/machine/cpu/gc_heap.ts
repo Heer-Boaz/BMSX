@@ -51,10 +51,11 @@ const GC_PACE_ESTIMATE = GC_PACE_BASIS + 4;
 const GC_PACE_RUNWAY = GC_PACE_ESTIMATE + 4;
 export const GC_PACE_PAID = GC_PACE_RUNWAY + 4;
 const GC_PACE_PAY_AT = GC_PACE_PAID + 4;
-const GC_FULL_EPOCHS = GC_PACE_PAY_AT + 4;
 // Capture lanes use four bytes each and Table entries require a separate tag.
 const TRACE_CURSOR_BITS = GC_GRAY_INDEX_BITS + 1;
 const TRACE_CURSOR_MASK = (1 << TRACE_CURSOR_BITS) - 1;
+const ROOT_CURSOR_BITS = 28;
+const ROOT_CURSOR_MASK = (1 << ROOT_CURSOR_BITS) - 1;
 const TABLE_MODE_PENDING = 4 << TRACE_CURSOR_BITS;
 const enum ThreadTraceStage { Frames, Protected, Values, Clear }
 const enum RemarkStage { None, Threads, Weak, Roots, Trace, ClearWeak }
@@ -64,7 +65,7 @@ export const GC_VISIT_MEMBER = 0x40;
 const VISIT_LINK_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
 const VISIT_LINK_HIGH_MASK = GC_GRAY_INDEX_MASK >>> VISIT_LINK_LOW_BITS;
 export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
-export const enum GcRootBank { None, SystemGlobals, Globals, SystemConstants, Cart0Constants, Cart1Constants, Completion, ConcatOperands, End }
+export const enum GcRootBank { None, SystemGlobals, Globals, TraceConstants, SystemConstants, Cart0Constants, Cart1Constants, Completion, ConcatOperands, End }
 // Two unconnected selector inputs do not clock the collector.
 const GC_PHASE_SELECTOR = [GcPhase.Pause, GcPhase.Mark, GcPhase.MarkAgain, GcPhase.Atomic,
 	GcPhase.Sweep, GcPhase.Strings, GcPhase.Pause, GcPhase.Pause];
@@ -187,9 +188,8 @@ export class GcHeap {
 		const work = this.cpu.stringPool.takeMarkWork();
 		if (work !== 0) this.accountEpochWork(work);
 	}
-	// A GlobalBank has no weak lanes. Admission already classified this
-	// pair as a collector edge; only a marking epoch needs the insertion.
-	public writeGlobalRoot(tag: ValueTag, word: number): void {
+	// The root owner has already classified the pair as a collector edge.
+	public writeRoot(tag: ValueTag, word: number): void {
 		const phase = this.phase();
 		if (phase < GcPhase.Mark || phase > GcPhase.Atomic) return;
 		if (tag === ValueTag.String) {
@@ -597,15 +597,15 @@ export class GcHeap {
 	}
 	private traceRootBanks(limit: number, work: number, stop: GcRootBank): number {
 		const cursor = this.memory.readRamRecordWord(this.controlOffset + GC_ROOT_CURSOR);
-		let next = cursor & TRACE_CURSOR_MASK;
+		let next = cursor & ROOT_CURSOR_MASK;
 		const strings = this.cpu.stringPool;
-		for (let kind = cursor >>> TRACE_CURSOR_BITS; kind < stop; ++kind, next = 0) {
+		for (let kind = cursor >>> ROOT_CURSOR_BITS; kind < stop; ++kind, next = 0) {
 			const end = this.cpu.rootBankSlots(kind);
-			const globals = kind < GcRootBank.SystemConstants;
+			const globals = kind <= GcRootBank.Globals;
 			const words = globals ? 3 : 1, worst = words + (globals ? 2 : 1);
 			while (next < end) {
 				if (work >= limit) {
-					this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, (kind << TRACE_CURSOR_BITS) | next);
+					this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, (kind << ROOT_CURSOR_BITS) | next);
 					return work;
 				}
 				const stop = Math.min(end, next + Math.max(1, ((limit - work) / worst) | 0));
@@ -643,7 +643,7 @@ export class GcHeap {
 			this.setRemarkStage(RemarkStage.Roots);
 			this.cpu.markRootHead(this);
 			// Global banks were scanned once; mutation now retains new edges.
-			this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.SystemConstants << TRACE_CURSOR_BITS);
+			this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.SystemConstants << ROOT_CURSOR_BITS);
 		}
 		return visits;
 	}
@@ -835,7 +835,6 @@ export class GcHeap {
 
 	public assistPhysicalPressureAtTick(): void {
 		if (this.cpu.tableRebuild.record) return;
-		if (this.fullEpochs()) return;
 		const occupied = this.arena.occupiedBytes();
 		const previousOccupied = this.memory.readRamRecordWord(this.controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK);
 		if (occupied !== previousOccupied) this.memory.writeRamRecordWord(this.controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK, occupied);
@@ -927,7 +926,7 @@ export class GcHeap {
 				if (this.diagnostics !== null) ++this.diagnostics.collections;
 				this.setPhase(GcPhase.Mark); this.cpu.stringPool.beginReachabilityEpoch();
 				this.cpu.markRootHead(this);
-				this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.SystemGlobals << TRACE_CURSOR_BITS);
+				this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.SystemGlobals << ROOT_CURSOR_BITS);
 				// Pace the whole cycle by the previous one's work, or one unit per
 				// occupied word before a cycle has completed. Half of the room
 				// stays for growth across the final mark and for reclamation.
@@ -993,18 +992,7 @@ export class GcHeap {
 		return continueCurrent ? LuaAllocationRecovery.Fresh : LuaAllocationRecovery.Exhausted;
 	}
 
-	public fullEpochs(): number { return this.memory.readRamRecordByte(this.controlOffset + GC_FULL_EPOCHS); }
-	public stoppedFinalMarkPending(): boolean { return this.finalMarkPending() && !this.cpu.tableRebuild.record && !this.fullEpochs(); }
-	public requestFullCollection(): void {
-		if (this.diagnostics !== null) ++this.diagnostics.fullCollections;
-		this.memory.writeRamRecordByte(this.controlOffset + GC_FULL_EPOCHS, this.active() ? 2 : 1);
-		this.cpu.requestYield();
-	}
-	public stepFullCollection(epochs: number, words: number): number {
-		const work = this.finalMarkPending() ? this.stepFinalMark(words) : this.step(valueNil(), valueNil(), valueNil(), 0, true, words);
-		if (!this.active()) this.memory.writeRamRecordByte(this.controlOffset + GC_FULL_EPOCHS, epochs - 1);
-		return work;
-	}
+	public stoppedFinalMarkPending(): boolean { return this.finalMarkPending() && !this.cpu.tableRebuild.record; }
 	public collect(t0: Value = valueNil(), t1: Value = valueNil(), t2: Value = valueNil(), growingThread = 0): number {
 		if (this.diagnostics !== null) ++this.diagnostics.fullCollections;
 		let work = 0;

@@ -43,7 +43,7 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 		const int base = state.stackBase + frame.call->operands.call.callee + 1;
 		const int formals = layout.copied + layout.padded;
 		state.registerTop = frame.call->top.resolve(homes->tops[i]);
-		const u32 closure = frame.closure.liveOffset ? frame.closure.address : homes->closures[i];
+		const u32 closure = frame.closure.address ? frame.closure.address : homes->closures[i];
 		enterNativeActivation(*run, *frame.call, *state.frame->next, closure, base, base + formals,
 			layout.capacity, formals, 0);
 	}

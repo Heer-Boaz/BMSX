@@ -40,6 +40,20 @@ export function runGuestToHalt(cpu: CPU, budget: number, depth = 0): void {
 	assert.equal(cpu.readLuaFaultReasonWord(), 0, 'the guest halted without a Lua fault');
 }
 
+/** These fixtures use HALT as an observation point, not a guest GC service.
+ * Continue with the unspent part of the original grant. */
+export function runWithHostCollections(cpu: CPU, budget: number): number {
+	let stops = 0;
+	runGuestToHalt(cpu, budget);
+	while (cpu.isHaltedUntilIrq()) {
+		cpu.collectTrackedHeapBytes();
+		cpu.clearHaltUntilIrq();
+		++stops;
+		runGuestToHalt(cpu, cpu.instructionBudgetRemaining);
+	}
+	return stops;
+}
+
 /** Complete one actual guest call and report its machine-cycle charge. */
 export function runCompletionClosure(cpu: CPU, closure: number, args: Value[], budget = 10_000_000): number {
 	cpu.beginCompletionCall(closure, args);

@@ -47,8 +47,8 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	emitPayload(base, SLJIT_R0);
 	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
 	if (enter.closure) {
-		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_MEM0(),
-			reinterpret_cast<sljit_sw>(enter.closure)), changedCallee, prefix);
+		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM,
+			enter.closure & GC_RECORD_MASK), changedCallee, prefix);
 		if (callee.requiredCaptures > child.closure.captures) miss(sljit_emit_jump(c, SLJIT_JUMP));
 		// The guarded identity itself is the snapshot operand, as in rec_call_setup.
 		emitExit(block.terminal, 0, EdgePosition::Tail, nullptr, true);

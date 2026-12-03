@@ -11,9 +11,9 @@ namespace bmsx {
 
 bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const NativeCodeSourcePage> pages,
 	NativeCodeAdmission admission, NativeCompilationProfile* profile) {
-	const size_t bytes = region.codeBytes + region.snapshotBytes();
+	const size_t bytes = region.codeBytes + region.metadataBytes();
 	if (bytes > m_capacity) return false;
-	if (bytes > m_capacity - m_codeBytes - m_snapshotBytes) {
+	if (bytes > m_capacity - m_codeBytes - m_metadataBytes) {
 		if (admission == NativeCodeAdmission::Warmup) return false;
 		using Clock = std::chrono::steady_clock;
 		const auto start = profile ? Clock::now() : Clock::time_point{};
@@ -24,7 +24,7 @@ bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const Nativ
 			if (victim == region.m_root) break;
 			victim->retire(NativeRetirement::Capacity);
 			if (profile) ++profile->capacityEvictedRegions;
-		} while (bytes > m_capacity - m_codeBytes - m_snapshotBytes);
+		} while (bytes > m_capacity - m_codeBytes - m_metadataBytes);
 		if (profile) {
 			profile->capacityRetiredCodeBytes += before - m_codeBytes;
 			const u64 elapsed = static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -32,7 +32,7 @@ bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const Nativ
 			profile->retirementNanoseconds += elapsed;
 			profile->prepareNanoseconds += elapsed;
 		}
-		if (bytes > m_capacity - m_codeBytes - m_snapshotBytes) return false;
+		if (bytes > m_capacity - m_codeBytes - m_metadataBytes) return false;
 	}
 	region.synchronizeInstructionStream();
 	region.m_sources.reserve(pages.size());
@@ -48,7 +48,7 @@ bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const Nativ
 	else m_oldest = &region;
 	m_newest = &region;
 	m_codeBytes += region.codeBytes;
-	m_snapshotBytes += region.snapshotBytes();
+	m_metadataBytes += region.metadataBytes();
 	return true;
 }
 
@@ -63,7 +63,8 @@ void NativeCodeCache::withdraw(NativeCodeRegion& region) {
 	if (region.m_newer) region.m_newer->m_older = region.m_older;
 	else m_newest = region.m_older;
 	m_codeBytes -= region.codeBytes;
-	m_snapshotBytes -= region.snapshotBytes();
+	m_metadataBytes -= region.metadataBytes();
+	region.m_constants.reset();
 	region.m_cache = nullptr;
 	for (auto& use : region.m_sources) {
 		*use.previous = use.next;

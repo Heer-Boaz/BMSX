@@ -28,7 +28,7 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 			if (frames[i].parent == frame && frames[i].callPc == row.pc)
 				return NativeInlineEnter{.child = static_cast<u16>(i + 1),
 					.call = {static_cast<u16>(base + call->callee), call->supplied, call->requested},
-					.copied = static_cast<u16>(frames[i].target.copied), .closure = frames[i].closure.liveOffset};
+					.copied = static_cast<u16>(frames[i].target.copied), .closure = frames[i].closure.address};
 		}
 	}
 	if (!frame) return op;

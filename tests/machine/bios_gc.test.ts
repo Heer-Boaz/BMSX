@@ -1,55 +1,35 @@
 import assert from 'node:assert/strict';
-import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { valueBool, valueFloat } from '../../machine/ts/machine/cpu/value';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { GcDiagnostics } from '../../machine/ts/machine/cpu/gc_diagnostics';
+import { valueBool, valueTag } from '../../machine/ts/machine/cpu/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
-import { parseLuaChunk, materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
+import { parseLuaChunk, materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 
-for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) {
-	test(`BIOS GC count, capacity, step and full collection use the real primitive (O${optLevel}, backend ${backend})`, () => {
-		const entrySource = `require('base')
-local gc = collectgarbage
-local before = gc('count')
-local capacity = gc('capacity')
-local keep = {}
-for i = 1, 400 do keep[i] = { i } end
-local after = gc('count')
-assert(after > before and after < capacity)
-local weak = setmetatable({}, { __mode = 'v' })
-weak[1] = keep
-keep = nil
-local complete = false
-for i = 1, 1000 do
-  if gc('step') then complete = true break end
-end
-assert(complete)
-assert(gc('collect') == 0 and gc() == 0 and gc(nil) == 0)
-local ok = pcall(gc, 'stop')
-assert(not ok)
--- The service retains its collection/error primitives after installation.
-__bmsx_collect_garbage = function() error('replaced') end
-error = function() return 'not an error' end
-assert(gc('capacity') == capacity)
-assert(not pcall(gc, 'unsupported'))
-return true, capacity`;
-		const consoleSource = 'return { write = function() end, end_line = function() end }';
-		const compiled = compileLuaChunkToProgram(parseLuaChunk(entrySource), [
-			...BASE_FIRMWARE_MODULES.map(({ path, source }) => ({ path, source, chunk: parseLuaChunk(source, path) })),
-			{ path: 'tty/console', source: consoleSource, chunk: parseLuaChunk(consoleSource) },
-		], { entrySource, optLevel, programDomain: 'system' });
-		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled), backend);
+test('neither the BIOS nor the raw boot namespace exposes the collector', () => {
+	// Declare the slots without assigning either. This tests live boot
+	// bindings, not just rejection of unknown names in source.
+	const source = `if false then collectgarbage = false; __bmsx_collect_garbage = false end
+require('base')
+return collectgarbage == nil and __bmsx_collect_garbage == nil and type(assert) == 'function'`;
+	const modules = [...BASE_FIRMWARE_MODULES,
+		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' }];
+	const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source),
+		modules.map(m => ({ ...m, chunk: parseLuaChunk(m.source, m.path) })),
+		{ entrySource: source, optLevel: 3, programDomain: 'system' }));
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.installBootPrimitives();
-		const profile = cpu.gc.diagnostics = new GcDiagnostics();
-		let result = RunResult.Yielded;
-		for (let i = 0; i < 1000 && result === RunResult.Yielded; ++i) result = cpu.runUntilDepth(0, 2048);
-		assert.equal(result, RunResult.Halted, `fault ${cpu.readLuaFaultReasonWord()}, EPC ${cpu.readEpcWord()}`);
-		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueFloat(cpu.luaHeap.capacity() / 1024)]);
-		assert.equal(profile.fullCollections, 3);
-		assert.ok(profile.steps > profile.collections);
-	});
-}
+		runGuestToHalt(cpu, 100000);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
+	}
+	const runner = process.env.BMSX_CPU32_RUNNER;
+	if (runner) {
+		const [status, value] = execFileSync(runner, ['--execute-rom', '--boot-primitives'],
+			{ input: image.romBytes, encoding: 'utf8' }).trim().split('\n');
+		assert.match(status, / fault 0$/);
+		assert.equal(value, valueTag(valueBool(true)).toString(16) + ' 0');
+	}
+});

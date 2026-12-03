@@ -109,7 +109,7 @@ struct Machine {
 		auto& heap = cpu.gcHeap();
 		if (isGlobal(destination)) {
 			(destination == Destination::Global ? global : systemGlobal).set(0, value);
-			heap.markGlobalWrite(value);
+			heap.writeRoot(value);
 		} else if (destination == Destination::Closed) Upvalue::store(heap, cell, value);
 		else if (isField(destination)) TableRecord(heap, table).setStringKey(key, value);
 		else TableRecord(heap, table).setInteger(1, value);

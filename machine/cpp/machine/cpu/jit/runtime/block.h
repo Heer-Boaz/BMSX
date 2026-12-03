@@ -11,6 +11,7 @@
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/jit/exit_contract.h"
 #include "machine/cpu/jit/limits.h"
+#include "machine/cpu/jit/runtime/trace_constants.h"
 #include "machine/cpu/table_lookup.h"
 #include "spec/bmsx/cartridge.h"
 #if defined(BMSX_NATIVE_PERF_MAP)
@@ -176,6 +177,7 @@ public:
 	size_t codeBytes = 0;
 	NativeTraceLink traceLink = NativeTraceLink::NotRecorded;
 	size_t snapshotBytes() const { return m_snapshotMaps.capacity() * sizeof(u32) + m_guards.capacity() * sizeof(NativeTraceExit); }
+	size_t metadataBytes() const { return snapshotBytes() + (m_constants ? m_constants->bytes() : 0); }
 	// Side entries are private to guards, not independent code at their PC.
 	std::span<const std::unique_ptr<NativeBlock>> sideTraces() const { return m_sideTraces; }
 	u32 traceStartPc = 0;
@@ -197,6 +199,7 @@ private:
 	std::vector<std::unique_ptr<NativeBlock>> m_sideTraces; // LuaJIT root's nextside chain, in attachment order.
 	NativeCodeRegion* m_root = this;
 	std::vector<NativeTableConstructor> m_constructors;
+	std::unique_ptr<NativeTraceConstants> m_constants;
 	std::vector<NativeInlineActivation> m_inlineFrames;
 	std::vector<std::unique_ptr<NativeBlock>> m_privateBlocks;
 	NativeCodeCache* m_cache = nullptr;

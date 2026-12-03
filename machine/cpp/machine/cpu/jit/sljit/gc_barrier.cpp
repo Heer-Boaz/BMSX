@@ -15,7 +15,7 @@ void SLJIT_FUNC writeNativeClosedReference(GcHeap* heap, u32 owner, u32 word, u3
 }
 
 void SLJIT_FUNC markNativeGlobalReference(GcHeap* heap, u32 word, u32 tag) {
-	heap->markGlobalWrite(valueFromTag(static_cast<ValueTag>(tag), word));
+	heap->writeRoot(valueFromTag(static_cast<ValueTag>(tag), word));
 }
 
 // The first four words belong to live array-store temporaries. Returning

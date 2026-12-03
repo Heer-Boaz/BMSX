@@ -27,7 +27,7 @@ public:
 	void writeSlot(u32 slot, Value value) {
 		m_memory.writeRamRecordWord(m_state.base + 12u * m_state.capacity + 4u * slot, valuePayload(value));
 		m_memory.writeRamRecordByte(m_state.base + 16u * m_state.capacity + slot, static_cast<u8>(valueTag(value)));
-		if (valueTagHasGcEdge(valueTag(value))) m_heap.markGlobalWrite(value);
+		if (valueTagHasGcEdge(valueTag(value))) m_heap.writeRoot(value);
 	}
 	u32 capacity() const { return m_state.capacity; }
 	u32 count() const { return m_state.count; }

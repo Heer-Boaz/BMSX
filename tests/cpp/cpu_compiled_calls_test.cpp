@@ -601,7 +601,7 @@ void wideNativeClosureCallResumesAfterItsBody() {
 		&& native.cpu.readFrameRegister(0, 1) == valueInteger(1), "resume executes the continuation after the WIDE body and its HALT");
 }
 
-enum class CallProfile { Fixed, ExactClosure, PolymorphicPrototype };
+enum class CallProfile { Fixed, ExactClosure, PolymorphicPrototype, CancelRecording, DiscardSubmission };
 
 void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profile = CallProfile::Fixed, bool restore = false) {
 	const bool inlineCall = profile != CallProfile::Fixed;
@@ -645,7 +645,7 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 	instruction(2 * DECODED_PAGE_WORDS, OpCode::KSMI, 0, 0, 39);
 	instruction(2 * DECODED_PAGE_WORDS + 1, OpCode::RET, 0, 2);
 	constexpr auto callWord = 3 * DECODED_PAGE_WORDS;
-	const bool prefix = profile == CallProfile::ExactClosure;
+	const bool prefix = inlineCall && profile != CallProfile::PolymorphicPrototype;
 	const u32 callBody = callWord + prefix;
 	if (prefix) instruction(callWord, OpCode::K1, 9);
 	instruction(callBody, OpCode::CALL, 4, supplied + 1, 2);
@@ -721,7 +721,30 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 			"an exact CALL grant exposes the callee even on the first adaptive request");
 		requireParity(generated, scalar);
 		require(!page->nativeBlocks || !page->nativeBlocks->entry(word), "CALL alone has not recorded a callee instruction");
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "execute the actual callee path");
+		if (prefix) {
+			const auto callee = generated.cpu.readFrameRegister(0, 1);
+			test::runFixedOffer(generated.cpu, scalar.cpu, 100, 1); // RET has issued; the recorder has not seen HALT.
+			require(generated.cpu.getFrameDepth() == 1 && generated.cpu.readFramePc(0) == callPc + INSTRUCTION_BYTES,
+				"the physical callee has returned before the trace is submitted");
+			auto& registers = generated.cpu.activeThread()->currentFrame->registers;
+			registers.set(1, valueNil());
+			generated.cpu.collectHeap();
+			require(generated.cpu.gcHeap().closureRecordAddress(valuePayload(callee)) == valuePayload(callee),
+				"the active recorder owns its exact constant without a live Lua slot");
+			if (profile != CallProfile::CancelRecording)
+				require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "submit at the caller HALT");
+			if (profile != CallProfile::ExactClosure) {
+				generated.cpu.setInstructionObserver({});
+				generated.cpu.collectHeap();
+				require(!generated.cpu.gcHeap().closureRecordAddress(valuePayload(callee)),
+					"cancelling the recording or discarding its submission releases the constant");
+				return;
+			}
+			generated.cpu.collectHeap(); // No CPU publication poll since submission.
+			require(generated.cpu.gcHeap().closureRecordAddress(valuePayload(callee)) == valuePayload(callee),
+				"the submitted trace still owns the constant before the next grant");
+			registers.set(1, callee);
+		} else require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "execute the actual callee path");
 		generated.cpu.clearHaltUntilIrq(); scalar.cpu.clearHaltUntilIrq();
 		test::runFixedOffer(generated.cpu, scalar.cpu, 0);
 		test::waitForNativeEntry(generated.cpu, *page, word);
@@ -744,14 +767,14 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 		};
 		const auto& exact = enter.activation->closure;
 		if (profile == CallProfile::PolymorphicPrototype) {
-			require(!exact.liveOffset, "three allocations before recording guard the prototype, not the first observed closure");
+			require(!exact.address, "three allocations before recording guard the prototype, not the first observed closure");
 			for (int i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) {
 				runClosure(0, 53); runClosure(2, 27); runClosure(1, 11);
 			}
 			require(!guard->link.guard->visits && !guard->link.target, "all three distinct instances satisfy one prototype guard");
 		} else {
 			const auto first = valuePayload(generated.cpu.readFrameRegister(0, 1));
-			require(exact.liveOffset && exact.address == first && *exact.liveOffset == (first & GC_RECORD_MASK),
+			require(exact.address == first,
 				"two allocations still specialize on the recorded closure");
 			for (auto* machine : {&generated, &scalar}) {
 				const u32 closure = valuePayload(machine->cpu.readFrameRegister(0, 1));
@@ -779,21 +802,29 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 			requireParity(generated, scalar);
 			runClosure(2, 27); runClosure(1, 71);
 			for (auto* machine : {&generated, &scalar}) machine->cpu.activeThread()->currentFrame->registers.set(1, valueNil());
-			const auto nativeWork = generated.cpu.collectHeap();
-			require(nativeWork == scalar.cpu.collectHeap() && !generated.cpu.gcHeap().closureRecordAddress(first)
-				&& *exact.liveOffset != (first & GC_RECORD_MASK), "native constants do not retain dead closures or change guest GC work");
-			// Other size-class holes may be consumed first. The live sibling keeps
-			// the original cell (71), so reading it after reuse would be observable.
-			for (int i = 0; i < 16; ++i) {
-				allocateThird();
-				if (valuePayload(generated.cpu.readFrameRegister(0, 0)) == first) break;
-			}
-			require(valuePayload(generated.cpu.readFrameRegister(0, 0)) == first, "the guest allocator reused the collected closure address");
+			generated.cpu.collectHeap();
+			scalar.cpu.collectHeap();
+			require(generated.cpu.gcHeap().closureRecordAddress(first) == first && !scalar.cpu.gcHeap().closureRecordAddress(first),
+				"only the installed exact trace still owns the first closure");
+			allocateThird();
 			runClosure(0, 53); runClosure(2, 27);
 		}
 		runClosure(3, 39);
 		require(page->nativeBlocks->entry(word)->region == root && page->words[word + prefix].nativeCallTarget() == prototype,
 			"a different prototype takes the actual CALL without withdrawing a valid recorded path");
+		if (profile == CallProfile::ExactClosure) {
+			const auto first = exact.address;
+			const auto second = valuePayload(generated.cpu.readFrameRegister(0, 2));
+			generated.cpu.activeThread()->currentFrame->registers.set(2, valueNil());
+			generated.cpu.collectHeap();
+			require(generated.cpu.gcHeap().closureRecordAddress(second) == second &&
+				Upvalue::load(generated.memory, ClosureRecord::captureAddress(generated.memory, second, 0)) == valueInteger(27),
+				"the private side owns its closure and the collector follows its capture");
+			root->retire(NativeRetirement::Feedback);
+			generated.cpu.collectHeap();
+			require(!generated.cpu.gcHeap().closureRecordAddress(first) && !generated.cpu.gcHeap().closureRecordAddress(second),
+				"retiring the tree releases both constants even while a host observer holds the region");
+		}
 		return;
 	}
 	restart(2);
@@ -2262,6 +2293,8 @@ int main(int argc, char** argv) {
 		for (int supplied : {1, 2}) nativeCallProfileKeepsCaptures(supplied, 2);
 		nativeCallProfileKeepsCaptures(1, 3);
 		nativeCallProfileKeepsCaptures(2, 2, CallProfile::ExactClosure);
+		nativeCallProfileKeepsCaptures(2, 2, CallProfile::CancelRecording);
+		nativeCallProfileKeepsCaptures(2, 2, CallProfile::DiscardSubmission);
 		nativeCallProfileKeepsCaptures(2, 2, CallProfile::PolymorphicPrototype);
 		nativeCallProfileKeepsCaptures(2, 2, CallProfile::PolymorphicPrototype, true);
 		for (const bool openOuter : {false, true}) nativeCallChainIsRestorableAtBlockedMmio(openOuter);

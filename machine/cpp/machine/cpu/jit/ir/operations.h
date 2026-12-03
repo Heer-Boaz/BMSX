@@ -330,7 +330,7 @@ struct NativeInlineEnter {
 	NativeExitOperands::Call call;
 	u16 copied; // Named argument lanes which enter the virtual frame.
 	u16 continuation = 0; // Block in the caller, resolved with the region CFG.
-	const u32* closure = nullptr; // Weak equality operand, or specialize on the prototype.
+	u32 closure = 0; // Exact KGC operand, or specialize on the prototype.
 	constexpr NativeSlotAccess slots() const {
 		return {.reads = {static_cast<i16>(call.callee), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND},
 			.readsRange = {u32{call.callee} + 1u, static_cast<u16>(call.supplied)}};

@@ -9,7 +9,6 @@ const bootSource = `local raise<const> = __bmsx_error
 assert = function(value, message) if not value then raise(message) end end
 pcall = __bmsx_pcall
 xpcall = __bmsx_xpcall
-collectgarbage = __bmsx_collect_garbage
 select = __bmsx_select
 type = __bmsx_type
 setmetatable = __bmsx_setmetatable
@@ -53,7 +52,7 @@ local co = coroutine.create(function() end)
 local keep = {}
 local t = setmetatable({ [co] = {}, a=keep, b=keep, c=keep, d=keep, e=keep, f=keep, g=keep, h=keep }, { __mode = 'v' })
 local before = next(t, co)
-collectgarbage()
+halt_until_irq
 local after = next(t, co)
 assert(before ~= nil and before == after)
 return true`,
@@ -172,7 +171,7 @@ return true`,
 local main, ismain = coroutine.running()
 assert(ismain)
 local a, b, c
-local transfers, collections = 0, 0
+local transfers = 0
 nested_progress = 0
 a = coroutine.create(function(token)
  local held = { owner = 'A', total = 0 }
@@ -186,14 +185,14 @@ a = coroutine.create(function(token)
     assert(self == c and not root and token == round * 100 + 2)
     assert(coroutine.status(main) == 'normal' and coroutine.status(a) == 'normal' and coroutine.status(b) == 'normal')
     held.total = held.total + token
-    collectgarbage(); collections = collections + 1
+    halt_until_irq
     assert(held.owner == 'C' and held.total == round * (round + 1) * 50 + round * 2)
     transfers = transfers + 1
     token = coroutine.yield(token + 1, nil, 'C-yield')
     assert(held.owner == 'C' and held.total == round * (round + 1) * 50 + round * 2)
    end
    assert(token == 402 and held.total == 606)
-   collectgarbage(); collections = collections + 1
+   halt_until_irq
    transfers = transfers + 1
    return token + 1, nil, 'C-return'
   end)
@@ -203,7 +202,7 @@ a = coroutine.create(function(token)
    transfers = transfers + 1
    local ok, value, padding, tag = coroutine.resume(c, token + 1)
    assert(ok and value == round * 100 + 3 and padding == nil and tag == 'C-yield')
-   collectgarbage(); collections = collections + 1
+   halt_until_irq
    assert(held.owner == 'B' and held.total == round * (round + 1) * 50 + round)
    transfers = transfers + 1
    token = coroutine.yield(value + 1, nil, 'B-yield')
@@ -213,7 +212,7 @@ a = coroutine.create(function(token)
   transfers = transfers + 1
   local ok, value, padding, tag = coroutine.resume(c, token + 1)
   assert(ok and value == 403 and padding == nil and tag == 'C-return' and coroutine.status(c) == 'dead')
-  collectgarbage(); collections = collections + 1
+  halt_until_irq
   transfers = transfers + 1
   return value + 1, nil, 'B-return'
  end)
@@ -223,7 +222,7 @@ a = coroutine.create(function(token)
   transfers = transfers + 1
   local ok, value, padding, tag = coroutine.resume(b, token + 1)
   assert(ok and value == round * 100 + 4 and padding == nil and tag == 'B-yield')
-  collectgarbage(); collections = collections + 1
+  halt_until_irq
   assert(held.owner == 'A' and held.total == round * (round + 1) * 50)
   transfers = transfers + 1
   token = coroutine.yield(value + 1, nil, 'A-yield')
@@ -233,7 +232,7 @@ a = coroutine.create(function(token)
  transfers = transfers + 1
  local ok, value, padding, tag = coroutine.resume(b, token + 1)
  assert(ok and value == 404 and padding == nil and tag == 'B-return' and coroutine.status(b) == 'dead')
- collectgarbage(); collections = collections + 1
+ halt_until_irq
  transfers = transfers + 1
  return value + 1, nil, 'A-return'
 end)
@@ -242,14 +241,14 @@ for round = 1, 3 do
  local ok, value, padding, tag = coroutine.resume(a, round * 100)
  assert(ok and value == round * 100 + 5 and padding == nil and tag == 'A-yield')
  assert(coroutine.running() == main and coroutine.status(a) == 'suspended' and coroutine.status(b) == 'suspended' and coroutine.status(c) == 'suspended')
- collectgarbage(); collections = collections + 1
+ halt_until_irq
 end
 transfers = transfers + 1
 local ok, value, padding, tag = coroutine.resume(a, 400)
 assert(ok and value == 405 and padding == nil and tag == 'A-return')
 assert(coroutine.status(a) == 'dead' and coroutine.status(b) == 'dead' and coroutine.status(c) == 'dead')
-collectgarbage(); collections = collections + 1
-assert(transfers == 24 and collections == 16 and coroutine.running() == main)
+halt_until_irq
+assert(transfers == 24 and coroutine.running() == main)
 return true`,
 	protected_and_failed: `
 local failure = {}
@@ -276,12 +275,12 @@ end)
 weak[1] = co
 assert(coroutine.resume(co))
 co = nil
-collectgarbage()
+halt_until_irq
 assert(weak[1] ~= nil and read() == 10)
 assert(coroutine.resume(weak[1]))
 assert(read() == 20)
 read = nil
-collectgarbage()
+halt_until_irq
 weak_threads = weak
 local key = coroutine.create(function() end)
 local keys = {[key]=42}
@@ -297,7 +296,7 @@ local co = coroutine.create(function()
 end)
 assert(coroutine.resume(co))
 assert(coroutine.close(co))
-collectgarbage()
+halt_until_irq
 assert(read() == 19)
 local failure = {}
 local wrapped = coroutine.wrap(function()

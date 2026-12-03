@@ -16,7 +16,8 @@ struct NativeTraceRecording {
 	Blua32ExecutionImage* image;
 	DecodedInstructionPage* rootPage;
 	u32 rootPc, prototype, thread, depth, slot;
-	void cancel() { phase = Idle; origin = {}; }
+	void cancel() { phase = Idle; constants.reset(); origin = {}; }
+	std::unique_ptr<NativeTraceConstants> constants;
 	NativeSideOrigin origin;
 	u16 inheritedFrames, frame;
 	const DecodedInstruction* lastCall;

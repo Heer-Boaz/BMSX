@@ -18,7 +18,7 @@ export const gcStressVectors = {
 	protected_stack_relocation: `
 local function descend(depth, value)
   if depth == 0 then
-    collectgarbage()
+    halt_until_irq
     local replacement = coroutine.yield(value)
     return { replacement }
   end
@@ -32,10 +32,10 @@ for turn = 1, 8 do
   assert(started and yielded == turn)
   local pressure = {}
   for slot = 1, 16 do pressure[slot] = { turn, slot } end
-  collectgarbage()
+  halt_until_irq
   local completed, value = coroutine.resume(worker, pressure[16])
   assert(completed and value[1] == pressure[16])
-  collectgarbage()
+  halt_until_irq
   assert(coroutine.status(worker) == 'dead')
 end
 return true`,
@@ -52,19 +52,12 @@ for round = 1, 12 do
   local captured = deep(32, round)
   local table = {}
   for i = 1, 48 do table['field:' .. i] = captured end
-  local before, capacity = collectgarbage(1)
-  assert(before > 0 and capacity > before)
-  local ok = pcall(collectgarbage, 1.5)
-  assert(not ok)
-  assert(not pcall(collectgarbage, 'count'))
-  local finished = false
-  for i = 1, 256 do if collectgarbage(2) then finished = true break end end
-  assert(finished)
+  halt_until_irq
   local a, f = table['field:48']()
   assert(a == round and f == round + 5)
   local thread = coroutine.create(function()
     local read = deep(24, round)
-    collectgarbage()
+    halt_until_irq
     return coroutine.yield(read, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
   end)
   local function received(...)
@@ -102,7 +95,7 @@ for turn = 1, 2 do
     assert(target.inherited == value and read() == value and pressure[2] == turn)
   end
 end
-collectgarbage()
+halt_until_irq
 for i = 1, 384 do
   assert(retained[i].value.text == 'live:2:' .. i)
   assert(weak[i] == retained[i].value)
@@ -181,7 +174,7 @@ local function install()
 end
 -- Keep the objects in a separate activation even with the O3 inliner.
 assert(pcall(install))
-collectgarbage()
+halt_until_irq
 local function detach()
   local keep = weak[1]
   assert(keep ~= nil and entries[keep].own_key == keep, 'strong value lost its weak key')
@@ -189,10 +182,10 @@ local function detach()
   entries[keep].own_key = nil
 end
 assert(pcall(detach))
-collectgarbage()
+halt_until_irq
 assert(next(entries) == nil and weak[1] == nil, 'weak key retained after its final strong reference')
 weak[3] = 'value-like:' .. 42
-collectgarbage()
+halt_until_irq
 assert(weak[3] == 'value-like:42')
 return true`,
 	closure_lifetime: `
@@ -203,13 +196,14 @@ local worker = coroutine.create(function()
     local first = make()
     local second = make()
     weak[1] = first
-    collectgarbage()
+    weak[2] = make() -- never a call target
+    halt_until_irq
     assert(weak[1] == first and first() == 37 and second() == 37, 'live closure lost')
   end
   return true
 end)
 assert(coroutine.resume(worker))
-collectgarbage()
-assert(weak[1] == nil, 'dead closure still retained')
+halt_until_irq
+assert(weak[2] == nil, 'the weak slot alone retained an uncalled closure')
 return true`,
 } as const;

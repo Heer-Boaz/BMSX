@@ -23,6 +23,7 @@ void CPU::startNativeRecording(CallFrame& frame, DecodedInstructionPage& page, u
 		const auto parent = static_cast<u16>(f->depth - 1);
 		trace.frames[parent] = {{f->target, call.currentPc, call.nextPc, parent, f->base, f->depth,
 			static_cast<u16>(call.operands.call.requested), call.top, f->closure}, UINT16_MAX, UINT16_MAX};
+		if (f->closure.address) m_nativeTraceRoots.intern(trace.constants, m_heap, valueClosure(f->closure.address));
 		root = root->previous;
 	}
 	trace.image = frame.executionImage; trace.rootPage = &page; trace.rootPc = pc;
@@ -128,9 +129,8 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			static_cast<u16>(depth), static_cast<u16>(requested)}, static_cast<u16>(trace.steps.size()), UINT16_MAX});
 		if (version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES) {
 			const u32 address = frame.closureAddress();
-			if (auto* weak = trace.image->nativeClosureConstants.bind(prototype, address))
-				trace.frames.back().plan.closure = {weak, address, frame.captureCount()};
-			else version->nativeClosuresCreated = NATIVE_POLYMORPHIC_CLOSURES;
+			m_nativeTraceRoots.intern(trace.constants, m_heap, valueClosure(address));
+			trace.frames.back().plan.closure = {address, frame.captureCount()};
 		}
 		id = static_cast<u16>(trace.frames.size());
 	} else {
@@ -164,7 +164,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 	if (id && row.op == u8(OpCode::GETUP)) {
 		const auto& closure = trace.frames[id - 1].plan.closure;
 		const auto capture = static_cast<u32>(row.b);
-		if (closure.liveOffset && capture < closure.captures) {
+		if (closure.address && capture < closure.captures) {
 			const u32 cell = frame.captureAddress(capture);
 			if (!Upvalue::isOpen(m_memory, cell)) {
 				trace.closedCells.push_back(cell);

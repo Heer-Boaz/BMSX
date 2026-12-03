@@ -5,7 +5,7 @@ namespace bmsx {
 
 void CPU::captureNativeTraceRuns(Blua32ExecutionImage& image, NativeSourceWorkspace& workspace,
 	std::span<NativeCodeSourcePage> pages, size_t& pageCount, MappedBusSignals signals) {
-	const auto& trace = m_nativeTrace;
+	auto& trace = m_nativeTrace;
 	const bool side = trace.origin.exit != nullptr;
 	if (!side && trace.frames.empty()) return;
 	auto& specs = workspace.specializations;
@@ -34,6 +34,12 @@ void CPU::captureNativeTraceRuns(Blua32ExecutionImage& image, NativeSourceWorksp
 		f.parent = frames[plan.parent];
 		specs.inlineFrames.push_back(f);
 		frames[i + 1] = static_cast<u16>(specs.inlineFrames.size());
+	}
+	if (specs.inlineFrames.size() < trace.frames.size() && trace.constants) {
+		std::unique_ptr<NativeTraceConstants> admitted;
+		for (const auto& f : specs.inlineFrames)
+			if (f.closure.address) m_nativeTraceRoots.intern(admitted, m_heap, valueClosure(f.closure.address));
+		trace.constants = std::move(admitted);
 	}
 	const auto emit = [&](u16 first, const auto& advance) {
 		size_t start = instructions.size();

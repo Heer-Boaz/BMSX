@@ -35,9 +35,8 @@ inline constexpr std::array<BuiltinFunctionCost, BUILTIN_FUNCTION_COUNT> BUILTIN
 	{ 2, 0, 0 },
 	{ 4, 0, 0 },
 	{ 4, 0, 0 },
-	{ 1, 0, 0 },
-	{ 4, 0, 0 },
-	{ 4, 0, 0 },
+	{ 1, 0, 0 }, // SetStringIndex
+	{ 4, 0, 0 }, // CoroutineCreate
 	{ 4, 0, 0 },
 	{ 4, 0, 0 },
 	{ 4, 0, 0 },

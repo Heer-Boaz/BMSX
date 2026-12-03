@@ -96,10 +96,8 @@ struct NativeFixedCallPlan {
 	int copied, padded;
 };
 
-// An exact virtual frame needs no dynamic closure home. Only generated
-// code reads the image's weak literal; the worker consumes frozen operands.
+// A rooted exact closure is a constant operand in guards and frame snapshots.
 struct NativeClosureIdentity {
-	const u32* liveOffset = nullptr;
 	u32 address = 0, captures = 0;
 };
 

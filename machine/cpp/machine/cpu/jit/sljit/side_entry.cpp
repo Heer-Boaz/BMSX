@@ -32,7 +32,7 @@ void NativeLowering::emitSideEntry() {
 	checked.slots = std::max(checked.slots, slots);
 	const bool checkStack = !checked.covers(first.checkedStack);
 	if (captures[depth] <= m_parentSnapshot->captures) captures[depth] = 0;
-	for (auto* f = leaf; f; f = f->parent) if (f->closure.liveOffset) {
+	for (auto* f = leaf; f; f = f->parent) if (f->closure.address) {
 		if (captures[f->depth] > f->closure.captures) fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), replay, m_cache.state());
 		captures[f->depth] = 0;
 	}

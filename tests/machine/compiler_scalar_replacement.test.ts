@@ -4,7 +4,7 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
-import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 
 const kernels = [
@@ -170,7 +170,7 @@ return generations(19), a, b, c, d, first(), second(), first()
 });
 
 test('scalar replacement keeps RHS faults/effects and weakly exposed object identity', () => {
-	const boot = 'protect = __bmsx_pcall; collect = __bmsx_collect_garbage; setmeta = __bmsx_setmetatable';
+	const boot = 'protect = __bmsx_pcall; setmeta = __bmsx_setmetatable';
 	const source = `require('boot')
 local calls = 0
 local function effect() calls = calls + 1; return 5 end
@@ -183,7 +183,7 @@ local weak = setmeta({}, {__mode = 'v'})
 local function exposed(value)
 	local record = {value = value}
 	weak[1] = record
-	collect()
+	halt_until_irq
 	return weak[1] == record, record.value
 end
 local ok = protect(fault, false)
@@ -198,14 +198,14 @@ return calls, ok, same, value
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			cpu.installBootPrimitives();
-			runGuestToHalt(cpu, 200_000);
+			assert.equal(runWithHostCollections(cpu, 200_000), 1);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1), valueBool(false), valueBool(true), valueInteger(37)]);
 		}
 	}
 });
 
 test('a live private container still owns unobserved referents across collection and length callbacks', () => {
-	const boot = 'collect = __bmsx_collect_garbage; setmeta = __bmsx_setmetatable';
+	const boot = 'setmeta = __bmsx_setmetatable';
 	for (const lengthCallback of [false, true]) {
 	const source = `require('boot')
 local weak = setmeta({}, {__mode = 'v'})
@@ -217,7 +217,7 @@ local function keep(churn)
 	${lengthCallback ? 'local alive = #churn == 1' : 'churn(); local alive = weak[1] ~= nil'}
 	return alive, #private
 end
-return keep(${lengthCallback ? 'setmeta({}, {__len = function() collect(); return weak[1] ~= nil and 1 or 0 end})' : 'collect'})
+return keep(${lengthCallback ? 'setmeta({}, {__len = function() halt_until_irq; return weak[1] ~= nil and 1 or 0 end})' : 'function() halt_until_irq end'})
 `;
 	for (const opt of [0, 3] as const) {
 		const program = compileLuaChunkToProgram(parseLuaChunk(source, 'scalar-roots.lua'),
@@ -227,7 +227,7 @@ return keep(${lengthCallback ? 'setmeta({}, {__len = function() collect(); retur
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			cpu.installBootPrimitives();
-			runGuestToHalt(cpu, 200_000);
+			assert.equal(runWithHostCollections(cpu, 200_000), 1);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueInteger(0)]);
 		}
 	}

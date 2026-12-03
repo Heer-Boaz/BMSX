@@ -555,7 +555,7 @@ for i = 1, 120 do
  t[i + 10000] = other
  other.value = t.value
  n = n + other.value
- if i % 23 == 0 then collectgarbage() end
+ if i % 23 == 0 then halt_until_irq end
 end
 return n, t.value, other.value
 `, 0);
@@ -566,8 +566,12 @@ return n, t.value, other.value
 	let expected = 0, field = 2;
 	for (let i = 1; i <= 120; ++i) { if (i % 11 === 0) field = 2; ++field; expected += field; }
 	for (const cpu of [js, ref]) {
-		const run = runFixtureSchedule(cpu, Array.from({ length: 10000 }, (_, i) => [1, 2, 3, 9, 33, 256][i % 6]));
-		assert.equal(run.result, RunResult.Halted);
+		const offers = Array.from({ length: 10000 }, (_, i) => [1, 2, 3, 9, 33, 256][i % 6]);
+		for (let stop = 0; stop <= 5; ++stop) {
+			assert.equal(runFixtureSchedule(cpu, offers).result, RunResult.Halted);
+			assert.equal(cpu.isHaltedUntilIrq(), stop < 5);
+			if (stop < 5) { cpu.collectTrackedHeapBytes(); cpu.clearHaltUntilIrq(); }
+		}
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		assert.equal(cpu.getFrameDepth(), 0);
 		const values: ReturnType<typeof valueInteger>[] = []; cpu.readCompletionValues(values);

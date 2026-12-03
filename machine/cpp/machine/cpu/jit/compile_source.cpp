@@ -287,6 +287,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (pending) {
 		pending->origin = side ? m_nativeTrace.origin : NativeSideOrigin{};
+		if (recorded) pending->constants = std::move(m_nativeTrace.constants);
 		pending->image = &image;
 		pending->rootPc = rootPc;
 		std::ranges::copy(bindingsPages, pending->pages.begin());
@@ -300,6 +301,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	measurement.phase(&NativeCompilationProfile::compilationNanoseconds);
 	auto blocks = m_nativeCompiler.compile(sources, bindings, options, specializations.view());
 	if (blocks.empty()) return;
+	if (recorded) blocks.front()->region->m_constants = std::move(m_nativeTrace.constants);
 	measurement.finish();
 	if (!warmup) {
 		installNativeRegion(image, bindingsPages, first.slot, std::move(blocks), NativeCodeAdmission::Adaptive, side ? m_nativeTrace.origin : NativeSideOrigin{});
