@@ -62,7 +62,7 @@ struct NativeBlockValues {
 
 class NativeRegionValues {
 public:
-	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {});
+	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {}, bool peeled = false);
 private:
 	NativeRegionFields m_fields;
 	std::vector<NativeRowValues> m_rows;

@@ -46,12 +46,14 @@ void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
 			if (fixed) block.progress.top = specs.parentSnapshot->top;
 		}
 		bool joined = false;
-		if (b && block.entry == NativeIrBlock::Local && block.incoming == 1) {
+		if (b && block.entry == NativeIrBlock::Local) {
 			auto& pred = m_blocks[b - 1];
 			for (u8 edge = 0; edge < 2; ++edge) if (pred.successors[edge] == b) {
 				const auto& exit = edge ? sideExits(pred)[*pred.taken] : pred.terminal;
+				// At LOOP both incoming edges completed the same recorded
+				// instruction, but each already paid its own lap.
 				replayAfter(exit);
-				if (fixed && heads && heads + cost <= NATIVE_BLOCK_MAX_INSTRUCTIONS) {
+				if (block.incoming == 1 && fixed && heads && heads + cost <= NATIVE_BLOCK_MAX_INSTRUCTIONS) {
 					block.progress = {exit.cycles, exit.top};
 					pred.groupEdge = edge;
 					joined = true;

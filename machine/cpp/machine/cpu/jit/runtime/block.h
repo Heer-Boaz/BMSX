@@ -177,7 +177,7 @@ public:
 	size_t codeBytes = 0;
 	NativeTraceLink traceLink = NativeTraceLink::NotRecorded;
 	size_t snapshotBytes() const { return m_snapshotMaps.capacity() * sizeof(u32) + m_guards.capacity() * sizeof(NativeTraceExit); }
-	size_t metadataBytes() const { return snapshotBytes() + (m_constants ? m_constants->bytes() : 0); }
+	size_t metadataBytes() const;
 	// Side entries are private to guards, not independent code at their PC.
 	std::span<const std::unique_ptr<NativeBlock>> sideTraces() const { return m_sideTraces; }
 	u32 traceStartPc = 0;

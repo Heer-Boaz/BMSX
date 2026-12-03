@@ -12,7 +12,7 @@ struct NativeCompilationProfile;
 enum class NativeRetirement : u8 { SourceChanged, Feedback, Capacity };
 enum class NativeCodeAdmission { Warmup, Adaptive };
 
-// CPU-thread residency, in publication order. Charge code, immutable exit maps
+// CPU-thread residency, in publication order. Charge code, immutable compilation metadata
 // and trace constants, not in-flight work or host allocator overhead.
 class NativeCodeCache {
 public:

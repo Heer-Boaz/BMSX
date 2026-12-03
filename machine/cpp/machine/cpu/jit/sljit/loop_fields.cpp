@@ -1,5 +1,6 @@
 #include "machine/cpu/jit/sljit/lowering.h"
 #include <bit>
+#include <cassert>
 #include "machine/cpu/jit/sljit/table_access.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/table.h"
@@ -49,14 +50,17 @@ void NativeLowering::emitFieldParameters(const NativeIrBlock::FieldParameters& p
 	for (unsigned mask = params.valuesIn | params.nodesIn; mask; mask &= mask - 1) {
 		const auto f = std::countr_zero(mask);
 		const auto& param = params.fields[f];
-		const bool reuse = header == param.receiver && count && count == param.lookup.hash.count;
-		if (header != param.receiver || (count && !reuse)) {
-			if (header != param.receiver) fault(m_cache.guard(param.receiver, ValueTag::Table, SLJIT_R2), replay, m_cache.state());
-			emitPayload(param.receiver, SLJIT_R0);
+		// A capture PHI is established by its pre-roll, never by public dispatch.
+		assert(!param.receiver.loop);
+		const auto receiver = param.receiver.index;
+		const bool reuse = header == receiver && count && count == param.lookup.hash.count;
+		if (header != receiver || (count && !reuse)) {
+			if (header != receiver) fault(m_cache.guard(receiver, ValueTag::Table, SLJIT_R2), replay, m_cache.state());
+			emitPayload(receiver, SLJIT_R0);
 			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 			NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
 		}
-		header = param.receiver; count = param.lookup.hash.count;
+		header = receiver; count = param.lookup.hash.count;
 		FieldHomes homes;
 		if (params.nodesIn & (1u << f)) homes.node =
 			NativeBlockAbi::fieldAddressOffset + (NATIVE_OWN_FIELD_TEMPORARIES + f) * NativeBlockAbi::fieldAddressBytes;

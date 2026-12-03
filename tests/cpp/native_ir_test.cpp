@@ -338,6 +338,44 @@ void rangeWritesAndMethodCopiesDefineValues() {
 		"a copied RK value does not alias a later access to the live RAM-backed constant bank");
 }
 
+void recordedLoopForwardsThePreviousFieldStore() {
+	constexpr u32 pc = 0x5600;
+	std::array rows{
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 1, .op = u8(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 2, .b = 1, .c = 3, .op = u8(OpCode::ADD)},
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .c = 2, .op = u8(OpCode::SETFIELD)},
+		DecodedInstruction{.op = u8(OpCode::JMP)},
+	};
+	rows.back().setBx(pc);
+	for (unsigned i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
+		rows[1].observeNativeNumericTypes(valueInteger(3), valueInteger(1));
+	std::array<NativeBlockInstruction, rows.size()> instructions;
+	for (u32 r = 0; r < rows.size(); ++r) {
+		rows[r].width = 1; rows[r].baseCycles = BASE_CYCLES[rows[r].op];
+		instructions[r] = {&rows[r], pc + r * INSTRUCTION_BYTES};
+	}
+	const std::array sources{NativeBlockSource{instructions}};
+	const std::array key{NativeImageConstant{0, valueString(42)}};
+	NativeRegisterUses uses;
+	NativeIrRegion region;
+	region.build(sources, uses, false, {}, {.imageConstants = key, .link = NativeTraceLink::Loop});
+	const auto blocks = region.blocks();
+	require(blocks.size() == 2 && blocks[0].successors[0] == 1 && blocks[1].successors[0] == 1
+		&& !blocks[0].fieldParams.valuesIn, "only the steady-state body gets a field argument");
+	const auto& first = std::get<NativeTableAccess>(blocks[0].instructions[0].operation);
+	const auto& next = std::get<NativeForwardedLoad>(blocks[1].instructions[0].operation);
+	const auto f = next.home - NATIVE_LOCAL_VALUE_HOMES;
+	require(first.resultTag == ValueTag::Integer && first.fieldNode && !first.fieldNode->input
+		&& blocks[1].fieldParams.types[f] == ValueTag::Integer, "the first real field lookup establishes the node and payload type");
+	for (const auto& lap : blocks) {
+		const auto& store = std::get<NativeTableAccess>(lap.instructions[2].operation);
+		require(store.mode == NativeTableMode::Write && store.fieldNode && store.fieldNode->input
+			&& store.retainValue && store.retainValue->home == next.home
+			&& lap.fieldParams.arguments[f] == lap.values.rows[1].result,
+			"both edges supply the actual sum to the PHI without eliding the ordered heap store");
+	}
+}
+
 void loopParametersHaveDistinctPublicInputsAndPrivateArguments() {
 	std::array header{NativeInstruction(NativeMove{3, 0, ValueMoveKind::Copy})};
 	std::array body{NativeInstruction(NativeMove{0, 1, ValueMoveKind::Copy}),
@@ -1501,6 +1539,7 @@ int main() {
 		distinctFieldValuesSurviveCopiesAndSlotReuse();
 		capturedOperandsShareOnlyLocalProofs();
 		rangeWritesAndMethodCopiesDefineValues();
+		recordedLoopForwardsThePreviousFieldStore();
 		loopParametersHaveDistinctPublicInputsAndPrivateArguments();
 		nestedFieldsShareOnlyTheCheckedAddress();
 		fieldAddressRangesSurviveWorkspaceGrowth();

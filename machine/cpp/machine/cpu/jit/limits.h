@@ -35,6 +35,8 @@ inline constexpr u32 NATIVE_VERSION_REGION_MAX_PAGES = 4u;
 // snapshots and the proportional IR/emitter workspace before allocation.
 inline constexpr size_t NATIVE_REGION_MAX_INSTRUCTIONS =
 	NATIVE_VERSION_REGION_MAX_PAGES * (MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES);
+// A self-linked trace has one pre-roll and one substituted loop body.
+inline constexpr size_t NATIVE_IR_MAX_INSTRUCTIONS = 2 * NATIVE_REGION_MAX_INSTRUCTIONS;
 inline constexpr u32 NATIVE_IMAGE_WARMUP_MAX_HINTS = 256u;
 inline constexpr size_t NATIVE_CODE_CACHE_MAX_BYTES = 32u * 1024u * 1024u;
 

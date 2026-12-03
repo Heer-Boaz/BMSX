@@ -66,6 +66,34 @@ void privateNamesAreNotSnapshotSlots() {
 	}
 }
 
+void storedValueSharesItsRegisterButNotOtherSlotsTags() {
+	using Source = NativeRecoverySource;
+	for (auto value : {valueInteger(-13), valueFloatBits(0xffa12345)}) {
+		Code code(4, NativeBlockAbi::stackBytes);
+		NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+		cache.read(1, valueTag(value));
+		cache.copyValue(2, 1, valueTag(value));
+		cache.defineValue(3, {Source::Guest, 1}, {Source::Immediate, u8(ValueTag::False)});
+		const auto first = cache.coalesceStore(1, 0, true, SLJIT_R0);
+		require(first.has_value(), "store consumes the resident right-hand-side register");
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 5 * sizeof(u32), *first, 0);
+		cache.useRetained(4, 0, {});
+		cache.beginInstruction();
+		const auto next = cache.write(1, ValueTag::Integer);
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, next.reg, 0, SLJIT_IMM, 79);
+		require(cache.coalesceStore(1, 0, true, SLJIT_R0).has_value(), "next definition replaces the field argument");
+		cache.useRetained(0, 0, {});
+		cache.publish(); code.result(0); code.finish();
+		ValueSlots regs(6);
+		regs.set(1, value); regs.set(5, valueInteger(0));
+		code.run(regs);
+		require(regs.get(0) == valueInteger(79) && regs.get(1) == valueInteger(79)
+			&& regs.get(2) == value && regs.get(3) == valueFromTag(ValueTag::False, valuePayload(value))
+			&& regs.get(4) == value && valuePayload(regs.get(5)) == valuePayload(value),
+			"reusing the field register preserves prior snapshot operands, independent tags and raw float bits");
+	}
+}
+
 void overwrittenRegisterChangesItsGuestName() {
 	using Source = NativeRecoverySource;
 	Code code(4, NativeBlockAbi::stackBytes);
@@ -633,6 +661,7 @@ void loopEdges() {
 int main() {
 	try {
 		privateNamesAreNotSnapshotSlots();
+		storedValueSharesItsRegisterButNotOtherSlotsTags();
 		overwrittenRegisterChangesItsGuestName();
 		slotNamesRecoverTheirDefinitions(); sideReplaySharesOnlyCompleteValues();
 		wordsFloatsAndReferences();arithmeticAndBitMoves();futureUseAndPublication();

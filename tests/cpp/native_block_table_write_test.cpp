@@ -314,6 +314,68 @@ void loopFieldGuardsPrecedeGuestEffects(CPU& cpu, Memory& memory) {
 	}
 }
 
+void recordedFieldRecurrencesRespectAliasesAndPartialLaps(CPU& cpu, Memory& memory) {
+	constexpr u32 pc = 0x3800;
+	auto& heap = cpu.gcHeap();
+	std::array<u32, 1> cells{};
+	const u32 closure = heap.budget.allocateClosureRecord(1, false, cells);
+	ClosureRecord::initialize(memory, closure, {}, heap.white(), 1, false, false);
+	ClosureRecord::setCaptureAddress(memory, closure, 0, cells[0]);
+	const auto x = cpu.stringPool().intern("carriedX"), y = cpu.stringPool().intern("disjointY");
+	ValueSlots constants(2);
+	for (bool sameKey : {false, true}) for (bool sameTable : {false, true}) {
+		auto p = cpu.createTable(0, 4), other = cpu.createTable(0, 4);
+		auto q = sameTable ? p : other;
+		const auto key = sameKey ? x : y;
+		constants.set(0, valueString(x)); constants.set(1, valueString(key));
+		const std::array keys{NativeImageConstant{0, constants.get(0)}, NativeImageConstant{1, constants.get(1)}};
+		const int node = p.setStringKey(x, valueInteger(7));
+		const int second = q.setStringKey(key, valueInteger(40));
+		Upvalue::store(heap, cells[0], valueTable(p.address()));
+		std::array rows{
+			DecodedInstruction{.op = u8(OpCode::GETUP)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .a = 2, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 3, .b = 2, .c = 4, .op = u8(OpCode::ADD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .c = 3, .op = u8(OpCode::SETFIELD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .a = 5, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(second), .a = 1, .b = 1, .c = 6, .op = u8(OpCode::SETFIELD)},
+			DecodedInstruction{.a = 6, .b = 7, .op = u8(OpCode::MOV)},
+			DecodedInstruction{.op = u8(OpCode::JMP)},
+		};
+		rows.back().setBx(pc);
+		for (unsigned i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
+			rows[2].observeNativeNumericTypes(valueInteger(7), valueInteger(1));
+		std::array<NativeBlockInstruction, rows.size()> instructions;
+		for (u32 i = 0; i < rows.size(); ++i) {
+			rows[i].width = 1; rows[i].baseCycles = BASE_CYCLES[rows[i].op];
+			instructions[i] = {&rows[i], pc + i * INSTRUCTION_BYTES};
+		}
+		const std::array source{NativeBlockSource{instructions}};
+		auto code = NativeCompiler{}.compile(source, NativeCodeBindings(memory, cpu.stringPool()), {},
+			{.imageConstants = keys, .link = NativeTraceLink::Loop});
+		const bool alias = sameTable && sameKey;
+		for (bool miss : {false, true}) {
+			q.setStringKey(key, valueInteger(40)); p.setStringKey(x, valueInteger(7));
+			ValueSlots regs(8);
+			regs.set(1, valueTable(q.address())); regs.set(4, valueInteger(1));
+			regs.set(6, valueInteger(40)); regs.set(7, miss ? valueNil() : valueInteger(40));
+			const int lap = instructionCharge(rows);
+			NativeBlockRunState state{.constants = constants.view(), .heap = &heap, .remainingCycles = 3 * lap, .closure = closure};
+			const auto* exit = code.front()->run(regs.view(), state);
+			const int result = alias ? 41 : miss ? 9 : 10;
+			require(regs.get(2) == valueInteger(result - 1) && regs.get(5) == valueInteger(result)
+				&& p.getStringKey(x) == valueInteger(alias && !miss ? 40 : result),
+				"the next iteration reads the latest must- or may-alias store, not the pre-roll value");
+			if (miss) {
+				require(exit->exit == NativeBlockExit::WriteField && exit->currentPc == instructions[5].pc
+					&& regs.get(6) == valueNil() && state.remainingCycles == 2 * lap - instructionCharge(std::span(rows).first(6)),
+					"a nil-store exit on the second lap observes the completed first heap write and pays only its prefix");
+			} else require(exit->nextPc == pc && state.remainingCycles == 0 && q.getStringKey(key) == valueInteger(40),
+				"the paid backedge has completed both stores");
+		}
+	}
+}
+
 void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
 	const auto key = cpu.stringPool().intern("field under register pressure");
 	auto table = cpu.createTable(0, 4);
@@ -1406,6 +1468,7 @@ int main() {
 		fieldJoinSelectsTheExecutedStore(cpu, memory);
 		fieldEdgesInvalidateAliasesAndReboundReceivers(cpu, memory);
 		loopFieldGuardsPrecedeGuestEffects(cpu, memory);
+		recordedFieldRecurrencesRespectAliasesAndPartialLaps(cpu, memory);
 		liveValuesSurviveFieldReadsAndColdExits(cpu, memory);
 		numericFieldArithmeticKeepsNativeFrame(cpu, memory);
 		storesRequireAPredictedOverwrite(cpu, memory);

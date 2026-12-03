@@ -314,7 +314,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base) {
 
 void NativeIrRegion::planAdmissionReplays(NativeCompileSpecializations specs) {
 	const auto* parent = specs.parentSnapshot;
-	static_assert(4u * NATIVE_REGION_MAX_INSTRUCTIONS <= std::numeric_limits<NativeIrReplayId>::max());
+	static_assert(4u * NATIVE_IR_MAX_INSTRUCTIONS <= std::numeric_limits<NativeIrReplayId>::max());
 	m_admissionReplays.reserve(m_blocks.size());
 	const auto appendReplay = [&](const NativeResumePoint& point) {
 		const auto id = static_cast<NativeIrReplayId>(m_admissionReplays.size());

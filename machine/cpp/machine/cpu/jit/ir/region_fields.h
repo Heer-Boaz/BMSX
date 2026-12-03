@@ -13,16 +13,21 @@ struct NativeValueId;
 // An incoming field is named by a live table and its interned key, never
 // by the predicted node number. Only an independently entered body uses
 // the prediction to import the actual value/address from the heap.
+struct NativeFieldReceiver {
+	u16 index, loop = 0; // VM slot, or a closed-capture home in this admitted loop.
+	auto operator<=>(const NativeFieldReceiver&) const = default;
+};
+
 struct NativeRegionField {
-	u16 receiver;
+	NativeFieldReceiver receiver;
 	NativeFieldLookup lookup;
 };
 
 class NativeRegionFields {
 public:
-	void plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites);
+	void plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites, bool peeled);
 private:
-	struct Site { StringId key; u16 block, row, receiver; };
+	struct Site { StringId key; u16 block, row; NativeFieldReceiver receiver; };
 	struct Candidate { size_t first, end, blocks; };
 	struct Block {
 		u16 firstPred = 0;

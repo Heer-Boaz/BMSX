@@ -106,6 +106,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	if (side) parent.replay(*specializations.parentSnapshot, lowering.recipes);
 	ir.build(sources, uses, bindings.cpu != nullptr, options, specializations,
 		side ? std::span(parent.values) : std::span<const NativeInheritedValue>{});
+	specializations.inlineFrames = ir.inlineFrames();
 	const auto plans = ir.blocks();
 	if (plans.empty()) return {};
 #if defined(BMSX_NATIVE_IR_TRACE)
@@ -114,7 +115,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 
 	auto region = std::make_shared<NativeCodeRegion>();
 	region->ram = bindings.ram;
-	region->sourceInstructions = static_cast<u32>(ir.instructionCount());
+	region->sourceInstructions = static_cast<u32>(instructionCount);
 	// Generated code embeds exit addresses. Finalize the region's contiguous
 	// storage before binding any block view or passing addresses to SLJIT.
 	const auto sideExits = ir.sideExits(), replays = ir.admissionReplays();
@@ -196,6 +197,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
 	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
 	const size_t firstPrivate = recorded ? 1 : plans.size();
+	region->m_privateBlocks.reserve(entries.size() - firstPrivate);
 	for (size_t i = firstPrivate; i < entries.size(); ++i) region->m_privateBlocks.push_back(std::move(entries[i]));
 	entries.resize(firstPrivate);
 	return entries;

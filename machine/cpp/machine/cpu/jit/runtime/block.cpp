@@ -40,6 +40,18 @@ void NativeCodeRegion::recordPerfMap(ExecutionDomainId domain, u32 slot, u32 fir
 
 NativeCodeRegion::NativeCodeRegion() = default;
 
+// The immutable compilation result is charged at admission. In particular,
+// a pre-roll's guards, virtual frames and private blocks retain real storage
+// even when most of its loads disappear from the second lap.
+size_t NativeCodeRegion::metadataBytes() const {
+	return snapshotBytes() + (m_constants ? m_constants->bytes() : 0)
+		+ m_exitSites.capacity() * sizeof(NativeBlockExitSite)
+		+ m_inlineFrames.capacity() * sizeof(NativeInlineActivation)
+		+ m_constructors.capacity() * sizeof(NativeTableConstructor)
+		+ m_privateBlocks.capacity() * sizeof(std::unique_ptr<NativeBlock>)
+		+ m_privateBlocks.size() * sizeof(NativeBlock);
+}
+
 NativeCodeRegion::~NativeCodeRegion() {
 	withdrawFromCache();
 	m_privateBlocks.clear(); // Disconnect patch sites before releasing their executable storage.

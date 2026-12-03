@@ -134,9 +134,6 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			m_instructions.emplace_back(std::move(operation));
 		}
 	}
-	// Each fixed read or store can define one node address. Keep the
-	// backing buffer stable while the blocks borrow their address ranges.
-	m_ownFieldAddresses.reserve(fixedReads + fixedStores);
 	size_t first = 0;
 	for (const auto& source : sources) {
 		const size_t count = source.instructions.size();
@@ -227,8 +224,15 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		}
 	}
 	m_loops.plan(m_blocks);
-	m_values.build(m_blocks, instructionCount, specializations.imageConstants, fixedReads + fixedStores, inherited);
-	m_loops.bindFields(m_blocks, specializations.imageConstants, fixedReads);
+	m_inlineFrames = specializations.inlineFrames;
+	const bool peeled = closesLoop && unrollLoop(specializations.inheritedFrames);
+	specializations.inlineFrames = m_inlineFrames;
+	const size_t fieldSites = (fixedReads + fixedStores) * (peeled ? 2 : 1);
+	m_ownFieldAddresses.reserve(fieldSites);
+	m_values.build(m_blocks, m_instructions.size(), specializations.imageConstants, fieldSites, inherited, peeled);
+	// Only the self-linked trace has a real pre-roll to define its field
+	// arguments. Independent CFG entries still import their closed fields.
+	if (!peeled) m_loops.bindFields(m_blocks, specializations.imageConstants, fixedReads);
 	for (auto& block : m_blocks) planFields(block, specializations);
 	m_flow.reset(m_blocks, [](const auto& b) { return b.successors; });
 	uses.analyze(m_blocks, m_flow);
@@ -267,8 +271,10 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		planNativeHistoryWrites(block);
 		// An independent entry reconstructs an incoming field from its table.
 		// Forwarding removed the original slot read, not this window requirement.
-		for (unsigned fields = block.fieldParams.valuesIn | block.fieldParams.nodesIn; fields; fields &= fields - 1)
-			block.requiredSlots = std::max(block.requiredSlots, u32{block.fieldParams.fields[std::countr_zero(fields)].receiver} + 1u);
+		for (unsigned fields = block.fieldParams.valuesIn | block.fieldParams.nodesIn; fields; fields &= fields - 1) {
+			const auto receiver = block.fieldParams.fields[std::countr_zero(fields)].receiver;
+			if (!receiver.loop) block.requiredSlots = std::max(block.requiredSlots, u32{receiver.index} + 1u);
+		}
 		for (const auto& type : block.entryTypes)
 			block.requiredSlots = std::max(block.requiredSlots, u32{type.slot} + 1u);
 		for (const auto& instruction : block.instructions) {
@@ -302,7 +308,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			++m_blocks[target].incoming;
 			if (target != i + 1) m_blocks[target].entryAlignment = 0;
 		}
-	if (!specializations.hashSlots.empty()) m_hashes.plan(m_blocks, specializations.hashSlots.size());
+	if (!specializations.hashSlots.empty()) m_hashes.plan(m_blocks, specializations.hashSlots.size() * (peeled ? 2 : 1));
 	// Slot admission follows one activation, including the code *after*
 	// a call. SSA and liveness follow execution through the actual callee.
 	const auto windowEdges = [&](const NativeIrBlock& block) -> std::array<size_t, 2> {
@@ -328,7 +334,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	if (inlining || specializations.parentSnapshot) planTraceStack(specializations);
 	if (recorded) planTraceProgress(specializations);
 	planAdmissionReplays(specializations);
-	if (options.immutableSource) planRecordConstructors(directory, specializations.imageConstants, recorded);
+	// Table allocation leaves native execution, so it cannot occur on a peeled lap.
+	if (options.immutableSource && !peeled) planRecordConstructors(directory, specializations.imageConstants, recorded);
 }
 
 } // namespace bmsx

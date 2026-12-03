@@ -323,6 +323,32 @@ NativeRegisterCache::RawResult NativeRegisterCache::writeRaw(int index, NativeOp
 	return result;
 }
 
+// HSTORE consumes its value; it does not produce a second copy of it.
+// Give the outgoing field argument its producer's register. Any VM names
+// which still observe that definition now recover from the same interval.
+std::optional<sljit_s32> NativeRegisterCache::coalesceStore(int guest, u8 home, bool needsTag, sljit_s32 floatBitsScratch) {
+	const int reg = find(guest);
+	if (reg < 0 || (needsTag && !m_state.registers[reg].tag)
+		|| m_recipes.get(m_state.recovery, NativeSlotRecovery::lane(guest, false)).kind) return {};
+	preserveBorrowers(Source::retainedBase + home, Source::retainedBase + home + 1);
+	for (auto& b : m_state.registers) if (b.bank == Bank::Retained && b.slot == home) b = {};
+	const Source stored{Source::Retained, home};
+	m_recipes.forOwners(m_state.recovery, guest, guest + 1, [&](u32, NativeSlotRecovery::Root copies) {
+		m_recipes.eachBorrower(copies, [&](u32 lane) {
+			if (!(lane & 1)) m_state.recovery = m_recipes.bind(m_state.recovery, lane, stored);
+		});
+	});
+	m_state.recovery = m_recipes.bind(m_state.recovery, NativeSlotRecovery::lane(guest, false), stored);
+	auto& b = m_state.registers[reg];
+	b.bank = Bank::Retained;
+	b.slot = home;
+	b.dirty = true;
+	b.homeTagDirty = needsTag;
+	if (!floating(reg)) return host(reg).reg;
+	sljit_emit_fcopy(m_compiler, SLJIT_COPY32_FROM_F32, host(reg).reg, floatBitsScratch);
+	return floatBitsScratch;
+}
+
 // Coalesce a last use with its VM destination. A native interval is not a
 // guest slot and its previously dirty lanes were not publication obligations.
 bool NativeRegisterCache::takeRetained(u8 home, int guest, std::optional<ValueTag> tag) {

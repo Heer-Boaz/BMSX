@@ -5,7 +5,7 @@
 namespace bmsx {
 namespace {
 constexpr unsigned width = NATIVE_REGION_FIELD_HOMES;
-static_assert(2 * NATIVE_REGION_MAX_INSTRUCTIONS <= std::numeric_limits<u16>::max());
+static_assert(2 * NATIVE_IR_MAX_INSTRUCTIONS <= std::numeric_limits<u16>::max());
 static_assert(width * 2 == 8); // Low bits are values, high bits are own-node pointers.
 constexpr u8 both(unsigned bits) { return static_cast<u8>(bits | (bits << width)); }
 
@@ -52,7 +52,7 @@ bool NativeRegionFields::sameReceiver(std::span<const NativeIrBlock> blocks, u16
 	return true;
 }
 
-void NativeRegionFields::plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites) {
+void NativeRegionFields::plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites, bool peeled) {
 	m_sites.clear();
 	m_sites.reserve(fieldSites);
 	for (u16 b = 0; b < blocks.size(); ++b) {
@@ -61,13 +61,20 @@ void NativeRegionFields::plan(std::span<NativeIrBlock> blocks, std::span<const N
 			const auto* field = std::get_if<NativeTableAccess>(&ir.instructions[r].operation);
 			if (!field || field->keyKind != NativeTableKey::Field || field->mode == NativeTableMode::ReadMethod || field->receiver < 0) continue;
 			const auto id = ir.values.rows[r].inputs[0];
-			if (id.open() || id.site >= NativeValueId::Capture) continue; // Independently admitted loop imports.
+			if (id.open()) continue;
 			if (const auto k = nativeImageConstant(constants, field->key)) {
+				if (id.site >= NativeValueId::Capture) {
+					// The pre-roll and its copy share the admitted closed cell, not
+					// the temporary VM slot through which each GETUP reads it.
+					if (peeled) m_sites.push_back({asStringId(*k), b, r,
+						{static_cast<u16>(id.lane), static_cast<u16>(id.site - NativeValueId::Capture)}});
+					continue;
+				}
 				// MOV and fixed returns already name their source. Use it if
 				// its physical name still holds that definition.
 				const auto receiver = id.lane >= 0 && id.lane != field->receiver && ir.values.before(ir.instructions, r, id.lane) == id
 					? id.lane : field->receiver;
-				m_sites.push_back({asStringId(*k), b, r, static_cast<u16>(receiver)});
+				m_sites.push_back({asStringId(*k), b, r, {static_cast<u16>(receiver)}});
 			}
 		}
 	}
@@ -121,17 +128,19 @@ size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 		m_pending.clear();
 		size_t end = first;
 		do {
-			const auto slot = m_sites[end++].receiver;
+			const auto receiver = m_sites[end++].receiver;
+			if (receiver.loop) continue;
+			const auto slot = receiver.index;
 			if (m_pending.empty() || m_pending.back() != slot) m_pending.push_back(slot);
 		} while (end < m_sites.size() && m_sites[end].key == key);
 		if (m_pending.size() > 1) for (auto& site : std::span(m_sites).subspan(first, end - first)) {
 			const auto& ir = blocks[site.block];
-			if (ir.entry == NativeIrBlock::Public) continue;
+			if (site.receiver.loop || ir.entry == NativeIrBlock::Public) continue;
 			const auto value = ir.values.rows[site.row].inputs[0];
 			for (const auto slot : m_pending) {
-				if (slot >= site.receiver) break;
+				if (slot >= site.receiver.index) break;
 				if (sameReceiver(blocks, site.block, value, ir.values.before(ir.instructions, site.row, slot))) {
-					site.receiver = slot;
+					site.receiver.index = slot;
 					break;
 				}
 			}
@@ -198,7 +207,8 @@ void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks
 				const auto& param = m_fields[f];
 				if (row.store && !(row.field & bit) && access->keyKind != NativeTableKey::Integer
 					&& (!key || asStringId(*key) == param.lookup.key)) row.killed |= bit;
-				const auto slot = param.receiver;
+				if (param.receiver.loop) continue; // Rebinding a VM slot does not rebind the capture.
+				const auto slot = param.receiver.index;
 				const auto& range = inst.slots.writes;
 				if (nativeFrameDropsSlot(inst.operation, slot) || (slot >= range.first && slot < range.end()
 					&& !sameReceiver(blocks, b, ir.values.before(ir.instructions, r, slot), ir.values.before(ir.instructions, r + 1, slot))))

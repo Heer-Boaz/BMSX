@@ -254,7 +254,7 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 		for (unsigned mask = params.valuesIn | params.nodesIn; mask; mask &= mask - 1) {
 			const auto f = std::countr_zero(mask);
 			const auto& field = params.fields[f];
-			out << "  field R" << field.receiver << "[S" << field.lookup.key << ']';
+			out << "  field " << (field.receiver.loop ? "capture " : "R") << field.receiver.index << "[S" << field.lookup.key << ']';
 			if (params.nodesIn & (1u << f)) out << " node=" << NATIVE_OWN_FIELD_TEMPORARIES + f;
 			if (params.valuesIn & (1u << f)) out << " value=" << NATIVE_LOCAL_VALUE_HOMES + f;
 			if (params.types[f]) out << " tag=" << unsigned(*params.types[f]);

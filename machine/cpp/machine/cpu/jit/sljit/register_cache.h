@@ -64,6 +64,7 @@ public:
 	// other slot names are independent of its backing.
 	void preserveBorrowers(int first, int end, bool overwriteRange = false);
 	void releaseLoopImports();
+	std::optional<sljit_s32> coalesceStore(int guest, u8 home, bool needsTag, sljit_s32 floatBitsScratch);
 	bool takeRetained(u8 home, int guest, std::optional<ValueTag> tag);
 	// Hash bases are rematerializable host pointers, never guest or recovery lanes.
 	std::pair<sljit_s32, bool> hashBase(u16 ref, u16 nextUse);

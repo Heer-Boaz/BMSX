@@ -419,6 +419,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/ir/liveness.cpp
 		machine/cpu/jit/ir/loop_values.cpp
 		machine/cpu/jit/ir/loop_fields.cpp
+		machine/cpu/jit/ir/loop_unroll.cpp
 		machine/cpu/jit/ir/numeric_plan.cpp
 		machine/cpu/jit/ir/record_fusion.cpp
 		machine/cpu/jit/ir/region.cpp

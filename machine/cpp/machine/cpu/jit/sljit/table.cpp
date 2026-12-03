@@ -298,10 +298,13 @@ void NativeLowering::emitStringStore(int value, NativeStorePlan plan, NativeBloc
 		emitRamRecordWriteWatch(SLJIT_R2, 0, SLJIT_R3, SLJIT_R0);
 		sljit_set_label(onePage, sljit_emit_label(c));
 	}
-	emitRawLoad(value, SLJIT_R2, SLJIT_R3);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(node.base), node.offset + u32(HashNodeField::ValueWord), SLJIT_R2, 0);
+	emitTag(value, SLJIT_R3);
+	const auto source = retainValue && value >= 0
+		? m_cache.coalesceStore(value, retainValue->home, retainValue->needsTag, SLJIT_R2) : std::nullopt;
+	if (!source) emitPayload(value, SLJIT_R2);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(node.base), node.offset + u32(HashNodeField::ValueWord), source.value_or(SLJIT_R2), 0);
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(node.base), node.offset + u32(HashNodeField::ValueTag), SLJIT_R3, 0);
-	if (retainValue) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R3);
+	if (retainValue && !source) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R3);
 }
 
 void NativeLowering::lowerOperation(const NativeTableAccess& access, const NativeInstruction& instruction) {

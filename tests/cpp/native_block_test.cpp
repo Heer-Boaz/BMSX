@@ -683,6 +683,32 @@ void completedBranchesDropOnlyTheirDeadNames() {
 		"an unissued iterator cannot discard the semantic owner's inputs using a post-instruction limit");
 }
 
+void loopHeadReplayRemembersThePaidBackedge() {
+	constexpr u32 pc = 0x3000;
+	std::array rows{
+		DecodedInstruction{.a = 2, .b = 0, .c = 1, .op = u8(OpCode::ADD), .width = 1, .baseCycles = 1},
+		DecodedInstruction{.a = 0, .b = 3, .op = u8(OpCode::MOV), .width = 1, .baseCycles = 1},
+		DecodedInstruction{.op = u8(OpCode::JMP), .width = 2, .baseCycles = 1},
+	};
+	rows.back().setBx(pc);
+	for (unsigned i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
+		rows[0].observeNativeNumericTypes(valueInteger(4), valueInteger(1));
+	const std::array instructions{NativeBlockInstruction{&rows[0], pc},
+		NativeBlockInstruction{&rows[1], pc + 4}, NativeBlockInstruction{&rows[2], pc + 8}};
+	const std::array groups{NativeBlockSource{instructions}};
+	const auto code = NativeCompiler{}.compile(groups, NativeCodeBindings(memory, cpu.stringPool()), {}, {.link = NativeTraceLink::Loop});
+	for (bool first : {true, false}) {
+		auto regs = test::valueBank(std::array{first ? valueBool(false) : valueInteger(4), valueInteger(1), valueInteger(99), valueBool(false)});
+		NativeBlockRunState state{.remainingCycles = 30};
+		const auto& exit = *code.front()->run(regs.view(), state);
+		require(exit.exit == NativeBlockExit::ScalarBoundary && exit.nextPc == pc
+			&& exit.operands.replay.hasCompletedInstruction == !first
+			&& (first || (exit.currentPc == pc + 8 && exit.lastPc == pc + 12))
+			&& state.remainingCycles == (first ? 30 : 27) && regs.get(2) == valueInteger(first ? 99 : 5),
+			"a guard before issuing the private loop head resumes after the completed WIDE backedge, not after dispatch");
+	}
+}
+
 void recordedLoopSnapshotsUseTheEnteredIteration() {
 	constexpr u32 pc = 0x3000, outside = 0x4000;
 	std::array rows{
@@ -749,23 +775,35 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 	DecodedInstruction marker{.a = 3, .op = u8(OpCode::K1), .width = 1, .baseCycles = 1};
 	const std::array markerSource{NativeBlockInstruction{&marker, outside}};
 	const auto target = test::compileNative(markerSource, memory, cpu.stringPool());
-	auto& guard = blocks.front()->sideExits.front();
 	const std::array sideGroups{NativeBlockSource{markerSource}};
-	const auto side = NativeCompiler{}.compile(sideGroups, bindings, {}, {.link = NativeTraceLink::Interpreter, .parentSnapshot = &guard.link.guard->snapshot});
-	side.front()->linkFrom(guard);
-	for (bool first : {true, false}) for (int grant : {1, 9, 15, 30}) {
-		auto regs = test::valueBank(std::array{valueBool(first), a, b, b, valueBool(true), b, b, a, a});
-		NativeBlockRunState state{.remainingCycles = grant};
-		const auto* exit = blocks.front()->run(regs.view(), state);
-		const int paid = first ? 1 : grant <= 8 ? 8 : 9;
-		const bool entered = grant > paid;
-		require((entered ? exit == &side.front()->terminal : exit != &side.front()->terminal)
-			&& state.remainingCycles == grant - paid - int(entered)
-			&& regs.get(3) == (entered ? valueInteger(1) : !first ? a : b)
-			&& regs.get(1) == (!first ? b : a),
-			"a positive guard inherits the entered iteration; an exhausted grant restores without running its child");
+	for (bool first : {true, false}) {
+		// The pre-roll and peeled body have distinct snapshots at the
+		// same guest PC. Link the exit that this iteration really takes.
+		auto initial = test::valueBank(std::array{valueBool(first), a, b, b, valueBool(true), b, b, a, a});
+		NativeBlockRunState probe{.remainingCycles = 30};
+		const auto& guard = *blocks.front()->run(initial.view(), probe);
+		const auto side = NativeCompiler{}.compile(sideGroups, bindings, {},
+			{.link = NativeTraceLink::Interpreter, .parentSnapshot = &guard.link.guard->snapshot});
+		side.front()->linkFrom(guard);
+		auto other = test::valueBank(std::array{valueBool(!first), a, b, b, valueBool(true), b, b, a, a});
+		NativeBlockRunState independent{.remainingCycles = 30};
+		const auto* otherExit = blocks.front()->run(other.view(), independent);
+		require(otherExit != &side.front()->terminal && otherExit != &guard && otherExit->nextPc == outside,
+			"linking one lap does not install its child on the other lap's guard");
+		for (int grant : {1, 9, 15, 30}) {
+			auto regs = test::valueBank(std::array{valueBool(first), a, b, b, valueBool(true), b, b, a, a});
+			NativeBlockRunState state{.remainingCycles = grant};
+			const auto* exit = blocks.front()->run(regs.view(), state);
+			const int paid = first ? 1 : grant <= 8 ? 8 : 9;
+			const bool entered = grant > paid;
+			require((entered ? exit == &side.front()->terminal : exit != &side.front()->terminal)
+				&& state.remainingCycles == grant - paid - int(entered)
+				&& regs.get(3) == (entered ? valueInteger(1) : !first ? a : b)
+				&& regs.get(1) == (!first ? b : a),
+				"a positive guard inherits the entered iteration; an exhausted grant restores without running its child");
+		}
+		guard.link.disconnect();
 	}
-	guard.link.disconnect();
 	auto& branch = cold.front()->sideExits.front();
 	target->linkFrom(branch);
 	for (bool linked : {true, false}) {
@@ -2019,6 +2057,7 @@ int main() {
 		boundedRecordedSideGrants();
 		wideSlotLimitsPreserveBothWords();
 		completedBranchesDropOnlyTheirDeadNames();
+		loopHeadReplayRemembersThePaidBackedge();
 		recordedLoopSnapshotsUseTheEnteredIteration();
 		segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions();
 		admissionReplayPublishesOnlyThePaidPrefix();

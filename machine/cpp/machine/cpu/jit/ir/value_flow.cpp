@@ -5,7 +5,7 @@
 #include "machine/cpu/jit/ir/region.h"
 
 namespace bmsx {
-static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < NativeValueId::Definition);
+static_assert(NATIVE_IR_MAX_INSTRUCTIONS < NativeValueId::Definition);
 static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS <= std::numeric_limits<u64>::digits);
 
 std::optional<Value> NativeBlockValues::literal(std::span<const NativeInstruction> regionRows, NativeValueId value) const {
@@ -35,7 +35,7 @@ NativeValueId NativeBlockValues::before(std::span<const NativeInstruction> instr
 		static_cast<NativeValueRef>(slot)};
 }
 
-void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants, size_t fieldSites, std::span<const NativeInheritedValue> inherited) {
+void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants, size_t fieldSites, std::span<const NativeInheritedValue> inherited, bool peeled) {
 	m_rows.clear();
 	m_rows.resize(instructionCount);
 	m_writes.clear();
@@ -92,7 +92,7 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 		first += rows.size();
 	}
 	if (across) {
-		m_fields.plan(blocks, constants, fieldSites);
+		m_fields.plan(blocks, constants, fieldSites, peeled);
 		for (auto& block : blocks) {
 			for (unsigned fields = block.fieldParams.valuesIn; fields; fields &= fields - 1) {
 				const auto f = std::countr_zero(fields);

@@ -134,6 +134,7 @@ public:
 	}
 	std::span<const NativeIrExit> admissionReplays() const { return m_admissionReplays; }
 	std::span<const NativeRecordPlan> recordPlans() const { return m_records; }
+	std::span<const NativeInlineFramePlan> inlineFrames() const { return m_inlineFrames; }
 	size_t instructionCount() const { return m_instructions.size(); }
 
 private:
@@ -149,6 +150,9 @@ private:
 	std::vector<NativeRecordPlan> m_records;
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
 	NativeRecordedHashes m_hashes;
+	std::span<const NativeInlineFramePlan> m_inlineFrames;
+	std::vector<NativeInlineFramePlan> m_loopFrames;
+	bool unrollLoop(u16 inheritedFrames);
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block, int base);
 	void planAdmissionReplays(NativeCompileSpecializations specs);
