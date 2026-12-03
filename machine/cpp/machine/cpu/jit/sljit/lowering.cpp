@@ -165,6 +165,20 @@ void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const St
 	m_workspace.coldBranches.push_back({jump, m_workspace.coldExits.size()});
 	m_workspace.coldExits.push_back({target, state});
 }
+void NativeLowering::lowerOperation(const NativeForwardedLoad& read, const NativeInstruction&) {
+	const sljit_sw word = NativeBlockAbi::forwardedWords + read.home * sizeof(u32);
+	if (read.tag) {
+		const auto target = m_cache.write(read.result, *read.tag);
+		if (*read.tag == ValueTag::Float)
+			sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM1(SLJIT_SP), word);
+		else sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_MEM1(SLJIT_SP), word);
+	} else {
+		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), word);
+		sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedTags + read.home);
+		emitRawStore(read.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, read.result));
+	}
+}
+
 void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeInstruction& row) {
 	const auto mode = instruction.conversion;
 	if (mode == ValueMoveKind::Copy) {

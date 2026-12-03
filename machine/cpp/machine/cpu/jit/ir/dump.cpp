@@ -30,6 +30,7 @@ struct OperationName {
 	const char* operator()(const NativeClosure&) const { return "create-closure"; }
 	const char* operator()(const NativeLiteral&) const { return "literal"; }
 	const char* operator()(const NativeConstantLoad&) const { return "load-constant"; }
+	const char* operator()(const NativeForwardedLoad&) const { return "forward-value"; }
 	const char* operator()(const NativeMove&) const { return "move"; }
 	const char* operator()(const NativeNot&) const { return "not"; }
 	const char* operator()(const NativeClearSlots&) const { return "clear-slots"; }

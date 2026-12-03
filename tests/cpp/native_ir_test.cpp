@@ -499,7 +499,7 @@ void fieldAddressesStopAtDefinitionsAndEffects() {
 		const auto& last = std::get<NativeTableAccess>(lastBlock.instructions.back().operation);
 		require(first.ownFieldAddress && last.ownFieldAddress, "each fixed-field read has a checked address operand");
 		const auto& definition = firstBlock.ownFieldAddresses[*first.ownFieldAddress];
-		if (boundary == Boundary::Copy || boundary == Boundary::EmptyVararg) {
+		if (boundary == Boundary::Copy || boundary == Boundary::EmptyVararg || boundary == Boundary::Store) {
 			require(&firstBlock == &lastBlock && first.ownFieldAddress == last.ownFieldAddress
 				&& definition.lastUseRow == 2 && !first.resultTag && !last.resultTag,
 				"repeated untyped loads share the checked address across operations without conflicting effects");

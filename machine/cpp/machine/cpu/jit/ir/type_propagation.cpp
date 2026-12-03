@@ -290,6 +290,10 @@ struct NativeTypePropagation::Transfer {
 		}
 	}
 
+	void operator()(NativeForwardedLoad& op) const {
+		if (const auto fact = facts.type(values.result); fact && fact->assumption == 0) op.tag = fact->tag;
+	}
+
 	void operator()(NativeMove& op) {
 		if (op.conversion == ValueMoveKind::Copy) {
 			const auto type = input(0);

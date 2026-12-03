@@ -67,6 +67,21 @@ NativeOperationFlow nativeOperationFlow(const NativeOperation& operation) {
 	return std::visit(OperationFlow{}, operation);
 }
 
+// Effects on a successful inline path, not on its semantic miss. In
+// particular SETFIELD cannot insert, rehash, delete or invoke a metamethod
+// and then fall through; those cases leave the region before the mutation.
+NativeHeapEffect nativeHeapEffect(const NativeOperation& operation) {
+	if (auto* table = std::get_if<NativeTableAccess>(&operation))
+		return table->mode == NativeTableMode::Write ? NativeHeapEffect::ExistingElement : NativeHeapEffect::None;
+	if (auto* global = std::get_if<NativeGlobalAccess>(&operation))
+		return global->access == NativeAccess::Write ? NativeHeapEffect::Boundary : NativeHeapEffect::None;
+	if (auto* memory = std::get_if<NativeMemoryAccess>(&operation))
+		return memory->mode == NativeMemoryMode::Load ? NativeHeapEffect::None : NativeHeapEffect::Boundary;
+	if (std::holds_alternative<NativeComparison>(operation) || std::holds_alternative<NativeJump>(operation)
+		|| std::holds_alternative<NativeTruthBranch>(operation)) return NativeHeapEffect::None;
+	return nativeOperationFlow(operation) == NativeOperationFlow::Linear ? NativeHeapEffect::None : NativeHeapEffect::Boundary;
+}
+
 void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeRegisterUses& uses, bool cpuOwned,
 	NativeCompilationOptions options, NativeCompileSpecializations specializations) {
 	m_blocks.clear();
@@ -154,7 +169,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		};
 		block.inlineBuiltin &= block.successors[0] != m_blocks.size();
 	}
-	m_values.build(m_blocks, instructionCount);
+	m_loops.plan(m_blocks);
+	m_values.build(m_blocks, instructionCount, specializations.imageConstants);
 	for (auto& block : m_blocks) planFieldReads(block, specializations);
 	m_flow.reset(m_blocks);
 	uses.analyze(m_blocks, m_flow);

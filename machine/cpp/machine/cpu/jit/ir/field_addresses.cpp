@@ -20,18 +20,6 @@ NativeTableAccess* fixedFieldRead(NativeOperation& operation) {
 	return access && access->readsFixedField() ? access : nullptr;
 }
 
-bool invalidatesFieldAddresses(const NativeOperation& operation) {
-	if (const auto* table = std::get_if<NativeTableAccess>(&operation); table && table->mode == NativeTableMode::Write)
-		return true;
-	if (const auto* global = std::get_if<NativeGlobalAccess>(&operation))
-		return global->access == NativeAccess::Write;
-	return nativeOperationFlow(operation) != NativeOperationFlow::Linear;
-}
-
-// Only the checked, straight-line path can retain an address. Slot identity
-// is the reaching definition, not the guest register or its current host
-// location. Matching seeds are a profitability choice; lowering still
-// admits the physical footprint and checks each consumer's live prediction.
 struct FieldAddressUse {
 	u8 definition;
 	std::optional<u8> lastUse{};
@@ -47,7 +35,7 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions,
 		auto& operation = instructions[index].operation;
 		auto* field = fixedFieldRead(operation);
 		if (!field) {
-			if (invalidatesFieldAddresses(operation)) count = 0;
+			if (nativeHeapEffect(operation) == NativeHeapEffect::Boundary) count = 0;
 			continue;
 		}
 		uses[index] = {static_cast<u8>(index)};
@@ -130,7 +118,7 @@ void NativeIrRegion::planFieldReads(NativeIrBlock& block, NativeCompileSpecializ
 			select(index, rows[index].inputs[0], ValueTag::Table);
 			continue;
 		}
-		if (invalidatesFieldAddresses(operation)) {
+		if (nativeHeapEffect(operation) == NativeHeapEffect::Boundary) {
 			frontier = index + 1;
 			continue;
 		}
@@ -156,9 +144,7 @@ void NativeIrRegion::planFieldReads(NativeIrBlock& block, NativeCompileSpecializ
 		const size_t definition = use.definition;
 		if (definition == row) {
 			field->ownFieldAddress = static_cast<NativeOwnFieldAddressId>(m_ownFieldAddresses.size() - firstAddress);
-			const auto lastUse = use.lastUse ? std::optional<u8>{static_cast<u8>(*use.lastUse)}
-				: std::nullopt;
-			m_ownFieldAddresses.push_back({static_cast<u8>(row), field->receiver, static_cast<u16>(field->key), lastUse});
+			m_ownFieldAddresses.push_back({static_cast<u8>(row), field->receiver, static_cast<u16>(field->key), use.lastUse});
 		} else {
 			field->ownFieldAddress = std::get<NativeTableAccess>(block.instructions[definition].operation).ownFieldAddress;
 		}
@@ -194,12 +180,7 @@ void planNativeHistoryWrites(NativeIrBlock& block) {
 		// A failed guard leaves this span. A semantic continuation or a new
 		// public entry plans from an empty set; no fact crosses a call, GC,
 		// capture, general RAM access or independently entered block.
-		if (nativeOperationFlow(instruction.operation) != NativeOperationFlow::Linear) {
-			count = 0;
-			continue;
-		}
-		if (const auto* global = std::get_if<NativeGlobalAccess>(&instruction.operation);
-			global && global->access == NativeAccess::Write) {
+		if (nativeHeapEffect(instruction.operation) == NativeHeapEffect::Boundary) {
 			count = 0;
 			continue;
 		}

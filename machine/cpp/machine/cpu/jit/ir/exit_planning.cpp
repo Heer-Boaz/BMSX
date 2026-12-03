@@ -59,6 +59,7 @@ struct NativeCheckedExit {
 	}
 
 	NativeExitPlan operator()(const NativeUpvalueAccess& access) const {
+		if (access.loopHome) return {};
 		return {access.access == NativeAccess::Read ? NativeBlockExit::ReadUpvalue : NativeBlockExit::WriteUpvalue,
 			{.upvalue = {access.slot, access.capture}}};
 	}
@@ -322,7 +323,8 @@ void NativeIrRegion::planAdmissionReplays() {
 			const auto target = block.successors[edge];
 			if (target == m_blocks.size()) continue;
 			const auto& successor = m_blocks[target];
-			if (successor.entryTypes.empty() || block.provesEntryTo(target))
+			if ((successor.loop.captures.empty() || successor.loop.id == block.loop.id)
+				&& (successor.entryTypes.empty() || block.provesEntryTo(target)))
 				continue;
 			const auto& completed = edge == 0 ? primary : exits[*block.taken];
 			if (edge == 1 && target == block.successors[0]

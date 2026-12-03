@@ -1,6 +1,7 @@
 #include "machine/cpu/jit/ir/value_flow.h"
 
 #include <bit>
+#include "machine/cpu/jit/ir/memory_values.h"
 #include "machine/cpu/jit/ir/region.h"
 
 namespace bmsx {
@@ -23,7 +24,7 @@ NativeValueId NativeBlockValues::before(std::span<const NativeInstruction> instr
 		static_cast<NativeValueRef>(slot)};
 }
 
-void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount) {
+void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants) {
 	m_rows.clear();
 	m_rows.resize(instructionCount);
 	m_writes.clear();
@@ -45,6 +46,7 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 		auto rows = std::span(m_rows).subspan(first, instructions.size());
 		auto& blockValues = block.values;
 		blockValues = {rows, std::span(m_writes).subspan(start), static_cast<u16>(1 + index), static_cast<u16>(first)};
+		NativeMemoryValues memory(constants);
 		for (size_t row = 0; row < rows.size(); ++row) {
 			const auto& instruction = instructions[row];
 			const u16 site = static_cast<u16>(NativeValueId::Definition + first + row);
@@ -55,10 +57,12 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 					? NativeValueId{site, selector} : blockValues.before(instructions, row, selector);
 			}
 			const auto& range = instruction.slots.writes;
-			if (!range.count || range.open) continue;
-			const auto* move = std::get_if<NativeMove>(&instruction.operation);
-			values.result = move && move->conversion == ValueMoveKind::Copy ? values.inputs[0]
-				: NativeValueId{site, static_cast<NativeValueRef>(range.first)};
+			if (range.count && !range.open) {
+				const auto* move = std::get_if<NativeMove>(&instruction.operation);
+				values.result = move && move->conversion == ValueMoveKind::Copy ? values.inputs[0]
+					: NativeValueId{site, static_cast<NativeValueRef>(range.first)};
+			}
+			memory.transfer(block, static_cast<u8>(row), values);
 		}
 		first += rows.size();
 	}

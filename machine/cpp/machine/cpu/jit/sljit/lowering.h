@@ -43,6 +43,7 @@ private:
 	}
 	void lowerOperation(const NativeLiteral&, const NativeInstruction&);
 	void lowerOperation(const NativeConstantLoad&, const NativeInstruction&);
+	void lowerOperation(const NativeForwardedLoad&, const NativeInstruction&);
 	void lowerOperation(const NativeMove&, const NativeInstruction&);
 	void lowerOperation(const NativeNot&, const NativeInstruction&);
 	void lowerOperation(const NativeClearSlots&, const NativeInstruction&);
@@ -63,6 +64,8 @@ private:
 	enum class EdgePosition { Tail, BeforeAlternate };
 	void emitExit(NativeBlockExitSite& exit, size_t edge = 0, EdgePosition position = EdgePosition::Tail, sljit_label** sharedExternal = nullptr);
 	void emitPublicEntry(size_t index);
+	void emitCaptureCell(u16 capture, sljit_s32 offset, sljit_s32 cell);
+	void emitLoopCaptureImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitTop(int extent);
 	void emitConstant(int guest, Value value);
 	void emitPoolWord(u32 index, sljit_s32 word);
@@ -102,10 +105,11 @@ private:
 		std::optional<StringId> fixedKey, std::optional<u8> temporary);
 	sljit_jump* emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag);
 	void emitStringPayload();
+	void retainFieldValue(u8 home, sljit_s32 word, sljit_s32 tag);
 	void emitStringSlot(bool load, int value, NativeBlockExitSite&, std::optional<u16> keyIndex,
 		std::optional<ValueTag> resultTag, NativeStorePlan store,
-		std::optional<u8> temporary = {});
-	void emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite&, std::optional<ValueTag> resultTag);
+		std::optional<u8> temporary = {}, std::optional<u8> retainValue = {});
+	void emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite&, std::optional<ValueTag> resultTag, std::optional<u8> retainValue);
 	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3);
 	void admitTableValueWrite();
 	void emitTableValueWrite(int value);

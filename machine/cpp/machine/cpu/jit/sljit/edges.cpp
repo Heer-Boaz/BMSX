@@ -116,6 +116,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM,
 		0);
 	fault(shortGrant, replay, m_cache.state());
+	emitLoopCaptureImports(ir.loop, replay);
 	for (const auto type : ir.entryTypes)
 		fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, m_cache.state());
 	if (ir.entryAlignment) {
@@ -179,6 +180,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		auto& entry = m_workspace.entries[target];
 		if (replayId) {
 			auto& replay = m_admissionReplays[*replayId];
+			if (block.loop.id != successor.loop.id) emitLoopCaptureImports(successor.loop, replay);
 			if (!block.provesEntryTo(target))
 				for (const auto type : successor.entryTypes)
 					fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, source);

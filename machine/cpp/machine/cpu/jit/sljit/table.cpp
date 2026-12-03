@@ -207,7 +207,12 @@ void NativeLowering::emitStringPayload() {
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), static_cast<u32>(HashNodeField::ValueWord));
 }
 
-void NativeLowering::emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite& exit, std::optional<ValueTag> resultTag) {
+void NativeLowering::retainFieldValue(u8 home, sljit_s32 word, sljit_s32 tag) {
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedWords + home * sizeof(u32), word, 0);
+	sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedTags + home, tag, 0);
+}
+
+void NativeLowering::emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBlockExitSite& exit, std::optional<ValueTag> resultTag, std::optional<u8> retainValue) {
 	auto* c = m_compiler;
 	const sljit_sw saved = NativeBlockAbi::fieldAddressOffset + temporary * NativeBlockAbi::fieldAddressBytes;
 	// Each callsite can change its own prediction independently. Check
@@ -222,12 +227,13 @@ void NativeLowering::emitReusedFieldAddress(u8 temporary, u16 keyIndex, NativeBl
 	}
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), saved);
 	fault(emitStringValueTag(SLJIT_R0, resultTag), exit, m_cache.state());
-	if (resultTag != ValueTag::Float) emitStringPayload();
+	if (resultTag != ValueTag::Float || retainValue) emitStringPayload();
+	if (retainValue) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R0);
 }
 
 void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& exit,
 	std::optional<u16> keyIndex, std::optional<ValueTag> resultTag, NativeStorePlan plan,
-	std::optional<u8> temporary) {
+	std::optional<u8> temporary, std::optional<u8> retainValue) {
 	auto* c = m_compiler;
 	const auto missState = m_cache.state();
 	if (!load && plan.nilValue == NativeNilValue::Nil) {
@@ -246,7 +252,8 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 	// R0 for their tag, leaving R3 available to a live guest value.
 	fault(emitStringValueTag(load ? (keyIndex ? SLJIT_R0 : SLJIT_R3) : SLJIT_R2, resultTag), exit, missState);
 	if (load) {
-		if (resultTag != ValueTag::Float) emitStringPayload();
+		if (resultTag != ValueTag::Float || retainValue) emitStringPayload();
+		if (retainValue) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R0);
 		return;
 	}
 	if (plan.nilValue == NativeNilValue::Dynamic) {
@@ -274,6 +281,7 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 	emitRawLoad(value, SLJIT_R2, SLJIT_R3);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R1), static_cast<u32>(HashNodeField::ValueWord), SLJIT_R2, 0);
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R1), static_cast<u32>(HashNodeField::ValueTag), SLJIT_R3, 0);
+	if (retainValue) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R3);
 }
 
 void NativeLowering::assignFieldAddressSpills(std::span<const NativeOwnFieldAddress> addresses) {
@@ -300,7 +308,7 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	const auto spill = address && address->lastUseRow ? std::optional{m_fieldAddressSpills[*access.ownFieldAddress]}
 		: std::nullopt;
 	if (address && address->definingRow + 1u != m_instruction) {
-		emitReusedFieldAddress(*spill, address->key, exit, access.resultTag);
+		emitReusedFieldAddress(*spill, address->key, exit, access.resultTag, access.retainValue);
 		emitTableReadResult(value, access.resultTag, SLJIT_R0);
 		return;
 	}
@@ -360,7 +368,7 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 		else emitArrayStore(value, access.store, exit);
 		break;
 	case NativeTableKey::Field:
-		emitStringSlot(load, value, exit, static_cast<u16>(key), access.resultTag, access.store, spill);
+		emitStringSlot(load, value, exit, static_cast<u16>(key), access.resultTag, access.store, spill, access.retainValue);
 		if (load) {
 			emitTableReadResult(value, access.resultTag, SLJIT_R0);
 			return;

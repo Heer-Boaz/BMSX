@@ -85,20 +85,50 @@ void NativeLowering::lowerOperation(const NativePoolRead& read, const NativeInst
 	emitRawStore(read.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, read.result));
 }
 
-void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const NativeInstruction& instruction) {
-	auto& slow = *sideExit(instruction.slow);
+void NativeLowering::emitCaptureCell(u16 capture, sljit_s32 offset, sljit_s32 cell) {
 	auto* c = m_compiler;
-	const bool writes = access.access == NativeAccess::Write;
-	NativeBlockAbi::loadState(c, SLJIT_R2);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, closure),
-		SLJIT_IMM, ClosureRecord::captureWordAddress(0u, access.capture));
-	NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
-	NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R2);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
+	NativeBlockAbi::loadState(c, cell);
+	sljit_emit_op2(c, SLJIT_ADD32, cell, 0, SLJIT_MEM1(cell), offsetof(NativeBlockRunState, closure),
+		SLJIT_IMM, ClosureRecord::captureWordAddress(0u, capture));
+	NativeBlockAbi::emitRamMask(c, cell, cell, RAM_RECORD_WORD_MASK);
+	NativeBlockAbi::emitRamAddress(c, cell, cell);
+	sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(cell), 0);
 	if constexpr (std::endian::native == std::endian::big)
-		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R2, 0, SLJIT_R2, 0);
-	NativeBlockAbi::emitRamMask(c, SLJIT_R3, SLJIT_R2, UPVALUE_ADDRESS_MASK);
-	NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R3);
+		sljit_emit_op1(c, SLJIT_REV32, cell, 0, cell, 0);
+	NativeBlockAbi::emitRamMask(c, offset, cell, UPVALUE_ADDRESS_MASK);
+	NativeBlockAbi::emitRamAddress(c, cell, offset);
+}
+
+// Only edge scratch R1/R2 are clobbered. An open cell could alias a VM
+// slot: fail admission before the group, not after a speculated GETUP.
+void NativeLowering::emitLoopCaptureImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay) {
+	auto* c = m_compiler;
+	for (size_t home = 0; home < loop.captures.size(); ++home) {
+		emitCaptureCell(loop.captures[home], SLJIT_R2, SLJIT_R2);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_FLAGS);
+		sljit_emit_op2u(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R1, 0, SLJIT_IMM, UPVALUE_OPEN);
+		fault(sljit_emit_jump(c, SLJIT_NOT_ZERO), replay, m_cache.state());
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_WORD);
+		if constexpr (std::endian::native == std::endian::big)
+			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R1, 0, SLJIT_R1, 0);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureWords + home * sizeof(u32), SLJIT_R1, 0);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_TAG);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureTags + home, SLJIT_R1, 0);
+	}
+}
+
+void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const NativeInstruction& instruction) {
+	auto* c = m_compiler;
+	if (access.loopHome) {
+		const auto home = *access.loopHome;
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureWords + home * sizeof(u32));
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureTags + home);
+		emitRawStore(access.slot, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, access.slot));
+		return;
+	}
+	auto& slow = *sideExit(instruction.slow);
+	const bool writes = access.access == NativeAccess::Write;
+	emitCaptureCell(access.capture, SLJIT_R3, SLJIT_R2);
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_FLAGS);
 	sljit_emit_op2(c, SLJIT_AND, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, UPVALUE_OPEN);
 	auto* open = sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, 0);

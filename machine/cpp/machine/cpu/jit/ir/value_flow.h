@@ -6,6 +6,7 @@
 
 namespace bmsx {
 
+struct NativeImageConstant;
 struct NativeInstruction;
 struct NativeIrBlock;
 
@@ -13,12 +14,12 @@ struct NativeIrBlock;
 // facts and new results can normally be appended in definition order. A pool
 // selector names the bits *at the read*, not the contents of a mutable bank.
 struct NativeValueId {
-	static constexpr u16 Definition = 0x4000, Open = 0x8000;
+	static constexpr u16 Definition = 0x4000, Open = 0x8000, Capture = 0xc000;
 	u16 site = 0;
 	NativeValueRef lane = 0;
 	auto operator<=>(const NativeValueId&) const = default;
 	bool defined() const { return site >= Definition && site < Open; }
-	bool open() const { return site >= Open; }
+	bool open() const { return site >= Open && site < Capture; }
 	u16 instruction() const { return site - Definition; }
 };
 
@@ -41,7 +42,7 @@ struct NativeBlockValues {
 
 class NativeRegionValues {
 public:
-	void build(std::span<NativeIrBlock> blocks, size_t instructionCount);
+	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {});
 private:
 	std::vector<NativeRowValues> m_rows;
 	std::vector<NativeSlotBoundary> m_writes;

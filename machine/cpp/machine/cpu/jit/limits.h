@@ -13,6 +13,10 @@ inline constexpr u8 NATIVE_SIDE_EXIT_THRESHOLD = 10u;
 // One execution group starts with positive credit and pays its complete
 // fixed charge before the next group. This also bounds the proof workspace.
 inline constexpr u32 NATIVE_BLOCK_MAX_INSTRUCTIONS = 64u;
+// Shared native-frame homes for loop-invariant Value lanes. Edges between
+// distinct loops (and all independent public entries) initialize them anew.
+inline constexpr u8 NATIVE_LOOP_CAPTURE_HOMES = 4;
+inline constexpr u8 NATIVE_FORWARDED_VALUE_HOMES = 4;
 inline constexpr u8 NATIVE_OWN_FIELD_TEMPORARIES = 2u;
 inline constexpr u32 NATIVE_IMAGE_WARMUP_MAX_PAGES = 32u;
 inline constexpr u32 NATIVE_VERSION_REGION_MAX_PAGES = 4u;

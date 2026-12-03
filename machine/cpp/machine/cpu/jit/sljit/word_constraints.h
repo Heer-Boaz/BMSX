@@ -22,6 +22,8 @@ inline unsigned fixedWordUses(const NativeLiteral& op) {
 inline unsigned fixedWordUses(const NativeNot& op) { return op.sourceTruthy ? 0 : 3; }
 inline unsigned fixedWordUses(const NativeConstantLoad&) { return 3; }
 inline unsigned fixedWordUses(const NativePoolRead&) { return 0x7; }
+inline unsigned fixedWordUses(const NativeForwardedLoad& op) { return op.tag ? 0 : 3; }
+inline unsigned fixedWordUses(const NativeUpvalueAccess& op) { return op.loopHome ? 3 : 0xf; }
 inline unsigned fixedWordUses(const NativeMove& op) {
 	if (op.conversion == ValueMoveKind::Copy) return op.copyTag || op.result == op.source ? 0 : 3;
 	return op.conversionCheck == NativeTagCheck::Dynamic ? 1 : 0;

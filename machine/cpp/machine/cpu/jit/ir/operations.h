@@ -130,6 +130,15 @@ struct NativeMove {
 	NativeTagCheck conversionCheck = NativeTagCheck::Dynamic;
 	constexpr NativeSlotAccess slots() const { return {{source, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
+// Read the exact SSA value retained by an earlier field definition after
+// its last guest-slot name was overwritten. No heap operation or guard.
+struct NativeForwardedLoad {
+	NativeSlot result;
+	u8 home;
+	std::optional<ValueTag> tag{};
+	constexpr NativeSlotAccess slots() const { return {.writes = {result, 1}}; }
+};
+
 struct NativeNot {
 	NativeSlot result;
 	NativeValueRef source;
@@ -175,6 +184,7 @@ struct NativeUpvalueAccess {
 	u16 capture;
 	NativeAccess access;
 	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
+	std::optional<u8> loopHome{};
 	constexpr NativeSlotAccess slots() const {
 		return access == NativeAccess::Read ? NativeSlotAccess{.writes = {slot, 1}}
 			: NativeSlotAccess{.reads = {static_cast<i16>(slot), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};
@@ -246,6 +256,7 @@ struct NativeTableAccess {
 	std::optional<u16> reusePeerWord{};
 	NativeTableIndexType indexType = NativeTableIndexType::Dynamic;
 	u8 extraHashSlots = 0;
+	std::optional<u8> retainValue{};
 
 	constexpr bool readsFixedField() const { return mode == NativeTableMode::Read && keyKind == NativeTableKey::Field; }
 
@@ -309,7 +320,7 @@ struct NativeVararg : NativeExitOperands::Vararg {
 
 using NativeOperation = std::variant<
 	NativeReplay, NativeJump, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation,
-	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeNot, NativeClearSlots, NativePoolRead,
+	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeForwardedLoad, NativeNot, NativeClearSlots, NativePoolRead,
 	NativeLength, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
 	NativeTableAccess, NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeVararg>;
 

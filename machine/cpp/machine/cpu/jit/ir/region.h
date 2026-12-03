@@ -2,6 +2,7 @@
 
 #include "machine/cpu/jit/compilation_input.h"
 #include "machine/cpu/jit/ir/backward_flow.h"
+#include "machine/cpu/jit/ir/loop_values.h"
 #include "machine/cpu/jit/ir/operations.h"
 #include "machine/cpu/jit/ir/type_propagation.h"
 #include "machine/cpu/jit/ir/value_flow.h"
@@ -62,6 +63,7 @@ struct NativeOwnFieldAddress {
 struct NativeIrBlock {
 	std::span<NativeInstruction> instructions;
 	NativeBlockValues values{};
+	NativeLoopInputs loop{};
 	NativeIrSideExit taken{};
 	// Primary and alternate successors within this region; size() is external.
 	std::array<size_t, 2> successors{};
@@ -110,6 +112,7 @@ public:
 private:
 	NativeBackwardFlow m_flow;
 	NativeRegionValues m_values;
+	NativeLoopValues m_loops;
 	NativeTypePropagation m_types;
 	std::vector<NativeInstruction> m_instructions;
 	std::vector<NativeSlotType> m_entryTypes;
@@ -129,6 +132,8 @@ private:
 NativeOperation translateNativeOperation(const DecodedInstruction& source);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
+enum class NativeHeapEffect : u8 { None, ExistingElement, Boundary };
+NativeHeapEffect nativeHeapEffect(const NativeOperation& operation);
 void planNativeHistoryWrites(NativeIrBlock& block);
 
 } // namespace bmsx

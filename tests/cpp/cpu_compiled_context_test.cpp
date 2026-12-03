@@ -611,6 +611,26 @@ void rawContextValues(CpuMachine& machine) {
 	frame.writeControl(bmsx::FrameField::Closure, boundClosure);
 	ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 0, open);
 	ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 1, closed);
+	// Same independently callable loop, three fresh grants. An open cell
+	// can observe cached register writes, so it must decline the invariant
+	// before even K1. A closed value is rebound, never reused across grants.
+	ContextBlock captureLoop(machine, {{OpCode::K1, 0}, {OpCode::GETUP, 1}, {OpCode::GETUP, 2},
+		{OpCode::JMP, 0, 0, 0, ContextBlock::Payload::bx(0x1000u)}});
+	captureRegisters.set(0, valueInteger(67));
+	NativeBlockRunState openGrant{.frame = &frame, .remainingCycles = 1};
+	const auto* openExit = captureLoop.blocks[0]->run(captureRegisters, openGrant);
+	require(openExit->exit == NativeBlockExit::ScalarBoundary && openExit->nextPc == 0x1000u && openGrant.remainingCycles == 1
+		&& captureRegisters.get(0) == valueInteger(67), "open loop capture has an exact public-entry replay");
+	for (const Value bits : {valueFloatBits(0xffa12345), valueFromTag(ValueTag::True, 37)}) {
+		ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 0, closed);
+		Upvalue::store(heap, closed, bits);
+		NativeBlockRunState grant{.frame = &frame, .remainingCycles = 1};
+		const auto* exit = captureLoop.blocks[0]->run(captureRegisters, grant);
+		require(exit == &captureLoop.blocks[0]->terminal && grant.remainingCycles == 1 - exit->cycles
+			&& captureRegisters.get(1) == bits && captureRegisters.get(2) == bits,
+			"a closed capture keeps both lanes and rebinds on the next grant");
+	}
+	ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 0, open);
 	ContextBlock captures(machine, {{OpCode::K1, 0}, {OpCode::GETUP, 1}, {OpCode::KSMI, 2, 0, 0, ContextBlock::Payload::sbx(9)},
 		{OpCode::SETUP, 2}, {OpCode::ADD, 3, 0, 1}, {OpCode::GETUP, 4}, {OpCode::SETUP, 12, 1}, {OpCode::GETUP, 6, 1}, {OpCode::JMP}});
 	captureRegisters.clear(0, captureRegisters.size());

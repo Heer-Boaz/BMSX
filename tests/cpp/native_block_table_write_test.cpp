@@ -76,6 +76,50 @@ void retainedFieldAddressesKeepIndependentLifetimes(CPU& cpu, Memory& memory) {
 	check();
 }
 
+void forwardedValuesRespectHeapAliasesAndExitPrefixes(CPU& cpu, Memory& memory) {
+	const auto x = cpu.stringPool().intern("x"), y = cpu.stringPool().intern("y");
+	for (bool sameKey : {false, true}) {
+		auto a = cpu.createTable(0, 4), b = cpu.createTable(0, 4);
+		const auto nodeX = a.setStringKey(x, valueInteger(11));
+		const auto nodeY = a.setStringKey(y, valueInteger(12));
+		const auto bx = b.setStringKey(x, valueInteger(21)), by = b.setStringKey(y, valueInteger(22));
+		ValueSlots bank(4);
+		bank.set(0, valueString(x)); bank.set(1, valueString(sameKey ? x : y)); bank.set(2, valueString(x));
+		bank.set(3, valueString(cpu.stringPool().intern("missing")));
+		std::array<NativeImageConstant, 4> keys;
+		for (u32 i = 0; i < keys.size(); ++i) keys[i] = {i, bank.get(i)};
+		for (bool sameTable : {true, false}) {
+			std::array rows{
+				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(nodeX), .a = 0, .b = 0, .c = 2, .op = u8(OpCode::SETFIELD)},
+				DecodedInstruction{.a = 2, .op = u8(OpCode::K0)},
+				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(sameTable ? (sameKey ? nodeX : nodeY) : (sameKey ? bx : by)),
+					.a = 1, .b = 1, .c = 3, .op = u8(OpCode::SETFIELD)},
+				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(sameKey ? nodeX : -1), .a = 4, .b = 0, .c = 2, .op = u8(OpCode::GETFIELD)},
+				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 5, .b = 0, .c = 3, .op = u8(OpCode::GETFIELD)},
+			};
+			std::array<NativeBlockInstruction, rows.size()> instructions;
+			for (u32 i = 0; i < rows.size(); ++i) {
+				rows[i].baseCycles = BASE_CYCLES[rows[i].op]; rows[i].width = 1;
+				instructions[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES};
+			}
+			const std::array sources{NativeBlockSource{instructions}};
+			auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, {.imageConstants = keys});
+			ValueSlots regs(6);
+			const auto first = valueFloatBits(0xffa12345), second = valueFromTag(ValueTag::True, 91);
+			regs.set(0, valueTable(a.address())); regs.set(1, valueTable(sameTable ? a.address() : b.address()));
+			regs.set(2, first); regs.set(3, second); regs.set(5, valueInteger(-1));
+			NativeBlockRunState state{.constants = bank.view(), .heap = &cpu.gcHeap(), .remainingCycles = 1};
+			const auto* exit = blocks.front()->run(regs.view(), state);
+			require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == instructions.back().pc
+				&& state.remainingCycles == 1 - instructionCharge(rows) && regs.get(5) == valueInteger(-1),
+				"the later missing key publishes the paid prefix without completing its own destination");
+			const Value expected = sameKey && sameTable ? second : first;
+			require(regs.get(2) == valueInteger(0) && regs.get(4) == expected && a.getStringKey(x) == expected,
+				"forward exact stored bits across a disjoint key; do not forward across a possible receiver alias");
+		}
+	}
+}
+
 void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
 	const auto key = cpu.stringPool().intern("field under register pressure");
 	auto table = cpu.createTable(0, 4);
@@ -1159,6 +1203,7 @@ int main() {
 		stringReadsFollowLiveTables(cpu, memory);
 		fieldPredictionsAreCheckedAtEverySize(cpu, memory);
 		retainedFieldAddressesKeepIndependentLifetimes(cpu, memory);
+		forwardedValuesRespectHeapAliasesAndExitPrefixes(cpu, memory);
 		liveValuesSurviveFieldReadsAndColdExits(cpu, memory);
 		numericFieldArithmeticKeepsNativeFrame(cpu, memory);
 		storesRequireAPredictedOverwrite(cpu, memory);
