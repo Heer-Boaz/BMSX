@@ -410,6 +410,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/ir/field_addresses.cpp
 		machine/cpu/jit/ir/liveness.cpp
 		machine/cpu/jit/ir/loop_values.cpp
+		machine/cpu/jit/ir/loop_fields.cpp
 		machine/cpu/jit/ir/numeric_plan.cpp
 		machine/cpu/jit/ir/record_fusion.cpp
 		machine/cpu/jit/ir/region.cpp
@@ -433,6 +434,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/numeric.cpp
 		machine/cpu/jit/sljit/register_cache.cpp
 		machine/cpu/jit/sljit/table.cpp
+		machine/cpu/jit/sljit/loop_fields.cpp
 		machine/cpu/jit/sljit/table_access.cpp
 
 		machine/cpu/jit/runtime/block.cpp

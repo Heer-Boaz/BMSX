@@ -51,7 +51,11 @@ struct NativeBlockAbi {
 	static constexpr int loopCaptureTags = loopCaptureWords + NATIVE_LOOP_CAPTURE_HOMES * sizeof(u32);
 	static constexpr int forwardedWords = loopCaptureTags + NATIVE_LOOP_CAPTURE_HOMES;
 	static constexpr int forwardedTags = forwardedWords + NATIVE_FORWARDED_VALUE_HOMES * sizeof(u32);
-	static constexpr int helperResultOffset = (forwardedTags + NATIVE_FORWARDED_VALUE_HOMES + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
+	// One component owns these locations until it exits. Mutable fields
+	// hold a host node pointer; immutable fields hold their raw Value lanes.
+	static constexpr int loopFieldBase = (forwardedTags + NATIVE_FORWARDED_VALUE_HOMES + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
+	static constexpr int loopFieldStride = 8;
+	static constexpr int helperResultOffset = loopFieldBase + NATIVE_LOOP_FIELD_HOMES * loopFieldStride;
 	static constexpr int coldExitOffset = helperResultOffset + 64;
 	static constexpr int stateOffset = coldExitOffset + sizeof(void*);
 	static constexpr int budgetOffset = stateOffset + sizeof(void*);

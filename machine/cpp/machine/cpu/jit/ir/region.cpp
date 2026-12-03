@@ -171,6 +171,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	}
 	m_loops.plan(m_blocks);
 	m_values.build(m_blocks, instructionCount, specializations.imageConstants);
+	m_loops.bindFields(m_blocks, specializations.imageConstants, fixedFieldReads);
 	for (auto& block : m_blocks) planFieldReads(block, specializations);
 	m_flow.reset(m_blocks);
 	uses.analyze(m_blocks, m_flow);

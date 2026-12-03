@@ -1,5 +1,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
+#include "machine/cpu/upvalue.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
@@ -117,6 +118,58 @@ void forwardedValuesRespectHeapAliasesAndExitPrefixes(CPU& cpu, Memory& memory) 
 			require(regs.get(2) == valueInteger(0) && regs.get(4) == expected && a.getStringKey(x) == expected,
 				"forward exact stored bits across a disjoint key; do not forward across a possible receiver alias");
 		}
+	}
+}
+
+void loopFieldGuardsPrecedeGuestEffects(CPU& cpu, Memory& memory) {
+	constexpr u32 pc = 0x3000u;
+	auto& heap = cpu.gcHeap();
+	std::array<u32, 1> cells{};
+	const u32 closure = heap.budget.allocateClosureRecord(1, false, cells);
+	ClosureRecord::initialize(memory, closure, {}, heap.white(), 1, false, false);
+	ClosureRecord::setCaptureAddress(memory, closure, 0, cells[0]);
+	auto t = cpu.createTable(0, 4);
+	const auto x = cpu.stringPool().intern("loopX"), y = cpu.stringPool().intern("loopY");
+	const auto xSlot = t.setStringKey(x, valueInteger(11)), ySlot = t.setStringKey(y, valueInteger(12));
+	ValueSlots bank(2), regs(5);
+	regs.set(1, valueTable(t.address())); // distinct SSA parameter, same runtime object as capture
+	for (bool alias : {false, true}) {
+		bank.set(0, valueString(x)); bank.set(1, valueString(alias ? x : y));
+		const std::array keys{NativeImageConstant{0, bank.get(0)}, NativeImageConstant{1, bank.get(1)}};
+		std::array rows{
+			DecodedInstruction{.op = u8(OpCode::GETUP)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(xSlot), .a = 2, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(alias ? xSlot : ySlot), .a = 1, .b = 1, .c = 3, .op = u8(OpCode::SETFIELD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(xSlot), .a = 4, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.op = u8(OpCode::JMP)},
+		};
+		rows.back().setBx(pc);
+		std::array<NativeBlockInstruction, rows.size()> instructions;
+		for (u32 i = 0; i < rows.size(); ++i) {
+			rows[i].width = 1; rows[i].baseCycles = BASE_CYCLES[rows[i].op];
+			instructions[i] = {&rows[i], pc + i * INSTRUCTION_BYTES};
+		}
+		const std::array sources{NativeBlockSource{instructions}};
+		auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, {.imageConstants = keys});
+		Upvalue::store(heap, cells[0], valueTable(t.address()));
+		for (Value v : {valueFloatBits(0xffa12345), valueFromTag(ValueTag::True, 39)}) {
+			const auto old = t.getStringKey(x);
+			regs.set(3, v);
+			NativeBlockRunState state{.constants = bank.view(), .heap = &heap, .remainingCycles = 1, .closure = closure};
+			const auto* exit = blocks[0]->run(regs.view(), state);
+			require(exit == &blocks[0]->terminal && state.remainingCycles == 1 - instructionCharge(rows)
+				&& regs.get(2) == old && regs.get(4) == (alias ? v : old) && t.getStringKey(alias ? x : y) == v,
+				"an aliased write changes the loop field's bits without invalidating its node; a disjoint write preserves both");
+		}
+		auto empty = cpu.createTable();
+		Upvalue::store(heap, cells[0], valueTable(empty.address()));
+		regs.set(0, valueInteger(71)); regs.set(3, valueInteger(-1));
+		const auto old = t.getStringKey(alias ? x : y);
+		NativeBlockRunState miss{.constants = bank.view(), .heap = &heap, .remainingCycles = 20, .closure = closure};
+		const auto* exit = blocks[0]->run(regs.view(), miss);
+		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == pc && miss.remainingCycles == 20
+			&& regs.get(0) == valueInteger(71) && t.getStringKey(alias ? x : y) == old,
+			"a new grant checks the new receiver and replays before the first effect when its layout differs");
 	}
 }
 
@@ -1204,6 +1257,7 @@ int main() {
 		fieldPredictionsAreCheckedAtEverySize(cpu, memory);
 		retainedFieldAddressesKeepIndependentLifetimes(cpu, memory);
 		forwardedValuesRespectHeapAliasesAndExitPrefixes(cpu, memory);
+		loopFieldGuardsPrecedeGuestEffects(cpu, memory);
 		liveValuesSurviveFieldReadsAndColdExits(cpu, memory);
 		numericFieldArithmeticKeepsNativeFrame(cpu, memory);
 		storesRequireAPredictedOverwrite(cpu, memory);

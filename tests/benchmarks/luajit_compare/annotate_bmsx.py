@@ -25,12 +25,12 @@ CONDITIONS = {
     'mi': 'negatief (N=1)', 'pl': 'niet-negatief (N=0)',
     'vs': 'overflow met teken (V=1)', 'vc': 'geen overflow met teken (V=0)',
 }
-STACK = {
-    0x90: 'bewaarde verwijzing naar de exitbeschrijving',
-    0x94: 'verwijzing naar NativeBlockRunState',
-    0x98: 'resterend gastcyclusbudget van dit native frame',
-    0x9c: 'hoogste gebruikte VM-registergrens van dit native frame',
-    0xa0: 'bewaarde floating-pointomgeving',
+STACK_NAMES = {
+    'coldExit': 'bewaarde verwijzing naar de exitbeschrijving',
+    'state': 'verwijzing naar NativeBlockRunState',
+    'budget': 'resterend gastcyclusbudget van dit native frame',
+    'top': 'hoogste gebruikte VM-registergrens van dit native frame',
+    'floatControl': 'bewaarde floating-pointomgeving',
 }
 
 
@@ -65,7 +65,7 @@ def symbols(path, bias):
     return sorted(out)
 
 
-def memory_note(i):
+def memory_note(i, stack):
     for o in i.operands:
         if o.type != ARM_OP_MEM:
             continue
@@ -78,15 +78,15 @@ def memory_note(i):
         if base == 'r5' and d >= 0:
             return f'Dit is de afzonderlijke typebyte van VM-register r{d}.'
         if base == 'sp':
-            if d in STACK:
-                return 'Stackslot: ' + STACK[d] + '.'
+            if d in stack:
+                return 'Stackslot: ' + stack[d] + '.'
             return f'Tijdelijk slot op offset {d} in het native stackframe.'
         if base == 'r8':
             return 'r8 is de vastgehouden basis van het RAM-/heapgeheugen van BMSX.'
     return ''
 
 
-def explain(i, targets, helper=None):
+def explain(i, targets, stack, helper=None):
     m = i.mnemonic.removesuffix('.w')
     a = split_ops(i.op_str)
     flag = ' Werk ook de conditievlaggen bij.' if i.update_flags else ''
@@ -116,7 +116,7 @@ def explain(i, targets, helper=None):
                 f'Schrijf de laagste {width} bits van {a[0]} naar {a[1]}')
         if load and width < 32:
             text += '; vul de hoge bits aan met het tekenbit' if m == 'ldrsh' else '; vul de hoge bits met nul'
-        note = memory_note(i)
+        note = memory_note(i, stack)
         return text + '.' + (' ' + note if note else '')
     if m == 'ubfx':
         lo, width = i.operands[2].imm, i.operands[3].imm
@@ -161,12 +161,12 @@ def explain(i, targets, helper=None):
     raise ValueError(f'No explanation for {i.mnemonic} {i.op_str}')
 
 
-def context_overrides(insns):
+def context_overrides(insns, state_offset):
     """Recognize exact emitter sequences, never infer values from counts alone."""
     out = {}
     for n, i in enumerate(insns):
         seq = insns[n:n+17]
-        if len(seq) == 17 and seq[0].op_str == 'r2, [sp, #0x94]' and seq[1].op_str == 'ip, [r2, #0x34]' and seq[2].mnemonic == 'addw' and seq[2].operands[2].imm >= 12 and seq[14].op_str == 'r0, [r2, #4]' and seq[15].op_str == 'r1, [r2, #3]':
+        if len(seq) == 17 and seq[0].op_str == f'r2, [sp, #{state_offset:#x}]' and seq[1].op_str == 'ip, [r2, #0x34]' and seq[2].mnemonic == 'addw' and seq[2].operands[2].imm >= 12 and seq[14].op_str == 'r0, [r2, #4]' and seq[15].op_str == 'r1, [r2, #3]':
             capture = (seq[2].operands[2].imm - 12) // 4
             texts = [
                 'Laad de verwijzing naar de huidige native runstate uit het stackframe.',
@@ -227,6 +227,8 @@ def context_overrides(insns):
 
 def annotate_case(directory, symbol_file):
     meta = json.loads((directory / 'native.json').read_text())
+    offsets = meta['frameOffsets']
+    stack = {offsets[name]: description for name, description in STACK_NAMES.items()}
     frontend = json.loads((directory / 'bytecode.json').read_text())
     modules = json.loads((directory / 'elf-modules.json').read_text())['modules']
     syms = symbols(symbol_file, modules[0]['loadBias'])
@@ -244,7 +246,7 @@ def annotate_case(directory, symbol_file):
             insns = list(cs.disasm(data, reg['start']))
             if sum(i.size for i in insns) != len(data):
                 raise ValueError('Undecoded bytes in ' + str(directory / reg['file']))
-            overrides = context_overrides(insns) if kind == 'region' else {}
+            overrides = context_overrides(insns, offsets['state']) if kind == 'region' else {}
             entries = {e['hostAddress']: e for e in reg.get('entries', [])}
             consts, lines = {}, []
             for i in insns:
@@ -255,7 +257,7 @@ def annotate_case(directory, symbol_file):
                         pos = bisect.bisect_right(starts, address & ~1) - 1
                         if pos >= 0 and (address & ~1) < syms[pos][0] + syms[pos][1]:
                             helper = syms[pos][2]
-                text = explain(i, targets, helper)
+                text = explain(i, targets, stack, helper)
                 context = ''
                 if i.address in overrides:
                     text, context = overrides[i.address]

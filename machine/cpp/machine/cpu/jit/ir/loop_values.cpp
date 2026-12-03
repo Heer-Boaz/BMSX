@@ -2,6 +2,7 @@
 
 namespace bmsx {
 void NativeLoopValues::plan(std::span<NativeIrBlock> blocks) {
+	m_loopMembers.clear();
 	size_t reads = 0;
 	bool backedge = false;
 	for (size_t i = 0; i < blocks.size(); ++i) {
@@ -76,6 +77,7 @@ void NativeLoopValues::plan(std::span<NativeIrBlock> blocks) {
 				const auto imports = std::span(m_imports).subspan(begin);
 				if (!imports.empty()) for (const auto member : members) {
 					auto& ir = blocks[member];
+					m_loopMembers.push_back(member);
 					ir.loop = {static_cast<u16>(block + 1), imports};
 					ir.requiredCaptures = *std::ranges::max_element(imports) + 1u;
 					for (auto& row : ir.instructions) {

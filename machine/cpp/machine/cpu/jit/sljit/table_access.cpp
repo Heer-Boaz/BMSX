@@ -5,6 +5,33 @@
 
 namespace bmsx {
 
+void emitHashNodeAddress(sljit_compiler* c, sljit_s32 header, sljit_s32 storage) {
+	// The storage word is admitted once. Every field of the 16-byte
+	// node is then reached from the same address without another RAM mask.
+	sljit_emit_op1(c, SLJIT_MOV_U32, storage, 0, SLJIT_MEM1(header), static_cast<u32>(TableHeader::HashStorage));
+	NativeBlockAbi::emitRamMask(c, storage, storage, RAM_RECORD_WORD_MASK);
+#if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
+	// SLJIT emits ADD.W node, storage, slot, LSL #4 on Cortex-A7.
+	sljit_emit_op2_shift(c, SLJIT_ADD | SLJIT_SHL_IMM,
+		SLJIT_R1, 0, storage, 0, SLJIT_R1, 0, HASH_NODE_SHIFT);
+#else
+	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, HASH_NODE_SHIFT);
+	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, storage, 0);
+#endif
+	NativeBlockAbi::emitRamAddress(c, SLJIT_R1, SLJIT_R1);
+}
+
+std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler* c, std::optional<StringId> fixedKey) {
+	std::array<sljit_jump*, 2> checks;
+	checks[0] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32,
+		SLJIT_MEM1(SLJIT_R1), static_cast<u32>(HashNodeField::KeyWord),
+		fixedKey ? SLJIT_IMM : SLJIT_MEM1(SLJIT_SP), fixedKey ? static_cast<sljit_sw>(*fixedKey) : NativeTableScratch::keyWord);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), static_cast<u32>(HashNodeField::KeyTag));
+	checks[1] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
+		SLJIT_IMM, static_cast<u8>(ValueTag::String));
+	return checks;
+}
+
 void emitArraySlotOffset(sljit_compiler* c, sljit_s32 destination, bool word) {
 	if (word) {
 		sljit_emit_op2(c, SLJIT_SHL32, destination, 0, SLJIT_R1, 0, SLJIT_IMM, 2);

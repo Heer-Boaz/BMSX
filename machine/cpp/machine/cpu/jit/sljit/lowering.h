@@ -65,7 +65,10 @@ private:
 	void emitExit(NativeBlockExitSite& exit, size_t edge = 0, EdgePosition position = EdgePosition::Tail, sljit_label** sharedExternal = nullptr);
 	void emitPublicEntry(size_t index);
 	void emitCaptureCell(u16 capture, sljit_s32 offset, sljit_s32 cell);
-	void emitLoopCaptureImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
+	void emitLoopFieldImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
+	void emitLoopField(const NativeTableAccess&, const NativeInstruction&);
+	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite&, std::optional<u8> retainValue);
+	void emitLoopImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitTop(int extent);
 	void emitConstant(int guest, Value value);
 	void emitPoolWord(u32 index, sljit_s32 word);

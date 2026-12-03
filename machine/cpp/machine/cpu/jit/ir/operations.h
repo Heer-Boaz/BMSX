@@ -256,7 +256,7 @@ struct NativeTableAccess {
 	std::optional<u16> reusePeerWord{};
 	NativeTableIndexType indexType = NativeTableIndexType::Dynamic;
 	u8 extraHashSlots = 0;
-	std::optional<u8> retainValue{};
+	std::optional<u8> retainValue{}, loopField{};
 
 	constexpr bool readsFixedField() const { return mode == NativeTableMode::Read && keyKind == NativeTableKey::Field; }
 

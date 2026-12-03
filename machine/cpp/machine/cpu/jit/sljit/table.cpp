@@ -172,25 +172,10 @@ std::array<sljit_jump*, 3> NativeLowering::emitStringValueAddress(NativeBlockExi
 		if (!fixedKey)
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), saved + 3 * sizeof(u32), SLJIT_MEM1(SLJIT_SP), keyWord);
 	}
-	// The storage word is admitted once. Every field of the 16-byte
-	// node is then reached from the same address without another RAM mask.
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::HashStorage));
-	NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
-#if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
-	// SLJIT emits ADD.W node, storage, slot, LSL #4 on Cortex-A7.
-	sljit_emit_op2_shift(c, SLJIT_ADD | SLJIT_SHL_IMM,
-		SLJIT_R1, 0, SLJIT_R2, 0, SLJIT_R1, 0, HASH_NODE_SHIFT);
-#else
-	sljit_emit_op2(c, SLJIT_SHL32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, HASH_NODE_SHIFT);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R2, 0);
-#endif
-	NativeBlockAbi::emitRamAddress(c, SLJIT_R1, SLJIT_R1);
-	checks[1] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32,
-		SLJIT_MEM1(SLJIT_R1), static_cast<u32>(HashNodeField::KeyWord),
-		fixedKey ? SLJIT_IMM : SLJIT_MEM1(SLJIT_SP), fixedKey ? static_cast<sljit_sw>(*fixedKey) : keyWord);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), static_cast<u32>(HashNodeField::KeyTag));
-	checks[2] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
-		SLJIT_IMM, static_cast<u8>(ValueTag::String));
+	emitHashNodeAddress(c, SLJIT_R0, SLJIT_R2);
+	const auto keyChecks = checkStringNodeKey(c, fixedKey);
+	checks[1] = keyChecks[0];
+	checks[2] = keyChecks[1];
 	if (temporary)
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), saved, SLJIT_R1, 0);
 	return checks;
@@ -256,6 +241,12 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 		if (retainValue) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R0);
 		return;
 	}
+	emitStringStore(value, plan, exit, retainValue);
+}
+
+void NativeLowering::emitStringStore(int value, NativeStorePlan plan, NativeBlockExitSite& exit, std::optional<u8> retainValue) {
+	auto* c = m_compiler;
+	const auto& missState = m_cache.state();
 	if (plan.nilValue == NativeNilValue::Dynamic) {
 		emitTag(value, SLJIT_R2);
 		fault(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0,
@@ -297,6 +288,10 @@ void NativeLowering::assignFieldAddressSpills(std::span<const NativeOwnFieldAddr
 }
 
 void NativeLowering::lowerOperation(const NativeTableAccess& access, const NativeInstruction& instruction) {
+	if (access.loopField) {
+		emitLoopField(access, instruction);
+		return;
+	}
 	auto* c = m_compiler;
 	auto& exit = *sideExit(instruction.slow);
 	const bool load = access.mode != NativeTableMode::Write;

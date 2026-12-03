@@ -38,6 +38,7 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions,
 			if (nativeHeapEffect(operation) == NativeHeapEffect::Boundary) count = 0;
 			continue;
 		}
+		if (field->loopField) continue; // already supplied by the loop entry
 		uses[index] = {static_cast<u8>(index)};
 		const bool hasSlot = field->predictedSlot >= 0;
 		if (!hasSlot) addressFloor = index + 1;
@@ -72,7 +73,7 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions,
 	liveEnds.fill(-1);
 	for (size_t index = 0; index < instructions.size(); ++index) {
 		auto* field = fixedFieldRead(instructions[index].operation);
-		if (!field) continue;
+		if (!field || field->loopField) continue;
 		auto& use = uses[index];
 		if (lastUses[index] > index) {
 			const auto available = std::ranges::find_if(liveEnds, [index](int end) { return end < static_cast<int>(index); });
@@ -139,7 +140,7 @@ void NativeIrRegion::planFieldReads(NativeIrBlock& block, NativeCompileSpecializ
 	const size_t firstAddress = m_ownFieldAddresses.size();
 	for (size_t row = 0; row < block.instructions.size(); ++row) {
 		auto* field = fixedFieldRead(block.instructions[row].operation);
-		if (!field) continue;
+		if (!field || field->loopField) continue;
 		const auto& use = uses[row];
 		const size_t definition = use.definition;
 		if (definition == row) {
@@ -164,7 +165,7 @@ void NativeIrRegion::truncateOwnFieldAddresses(NativeIrBlock& block) {
 		if (address.lastUseRow && *address.lastUseRow >= rows) address.lastUseRow.reset();
 	for (size_t row = rows; row-- > 0;) {
 		const auto* op = fixedFieldRead(block.instructions[row].operation);
-		if (!op) continue;
+		if (!op || !op->ownFieldAddress) continue;
 		auto& address = addresses[*op->ownFieldAddress];
 		if (address.definingRow != row && !address.lastUseRow) address.lastUseRow = static_cast<u8>(row);
 	}

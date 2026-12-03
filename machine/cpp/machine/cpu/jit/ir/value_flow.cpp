@@ -29,6 +29,7 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 	m_rows.resize(instructionCount);
 	m_writes.clear();
 	m_writes.reserve(2 * instructionCount); // borrowed timelines remain at fixed addresses
+	NativeMemoryValues memory(constants);
 	size_t first = 0;
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		auto& block = blocks[index];
@@ -46,7 +47,7 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 		auto rows = std::span(m_rows).subspan(first, instructions.size());
 		auto& blockValues = block.values;
 		blockValues = {rows, std::span(m_writes).subspan(start), static_cast<u16>(1 + index), static_cast<u16>(first)};
-		NativeMemoryValues memory(constants);
+		memory.beginBlock();
 		for (size_t row = 0; row < rows.size(); ++row) {
 			const auto& instruction = instructions[row];
 			const u16 site = static_cast<u16>(NativeValueId::Definition + first + row);

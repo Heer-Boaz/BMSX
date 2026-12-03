@@ -42,6 +42,7 @@ struct OperationName {
 	const char* operator()(const NativeControlAccess&) const { return "control"; }
 	const char* operator()(const NativeMemoryAccess&) const { return "memory"; }
 	const char* operator()(const NativeTableAccess& op) const {
+		if (op.loopField) return op.mode == NativeTableMode::Write ? "store-loop-field" : "load-loop-field";
 		if (op.ownFieldAddress) return "load-own-field";
 		switch (op.mode) {
 		case NativeTableMode::Read: return "table-read";
@@ -125,6 +126,7 @@ struct OperationPlan {
 		out << (op.access == NativeAccess::Read ? " read" : " write")
 			<< (op.bank == NativeGlobalBank::System ? " system=" : " execution=") << op.index;
 	}
+	void operator()(const NativeForwardedLoad& op) const { out << " home=" << unsigned(op.home); }
 	void operator()(const NativeMove& op) const {
 		if (op.conversion == ValueMoveKind::Copy) {
 			if (op.copyTag) out << " copy-tag=" << unsigned(*op.copyTag);
@@ -148,7 +150,9 @@ struct OperationPlan {
 		if (op.keyKind == NativeTableKey::Field && (!op.ownFieldAddress || op.receiverCheck == NativeTagCheck::Rejected))
 			out << " K" << op.key;
 		if (op.keyKind == NativeTableKey::Integer) out << " key=" << op.key;
-		out << " receiver=" << tagChecks[unsigned(op.receiverCheck)];
+		if (op.loopField) out << " loop-field=" << unsigned(*op.loopField);
+		else out << " receiver=" << tagChecks[unsigned(op.receiverCheck)];
+		if (op.retainValue) out << " retain=" << unsigned(*op.retainValue);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
 		if (op.keyKind == NativeTableKey::Value) {
 			constexpr std::array indexTypes{"dynamic", "integer", "string", "table"};
@@ -212,6 +216,13 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 		out << "block b" << index << " pc=" << block.firstPc;
 		out << " guarded-entry replay=r" << block.entryReplay;
 		out << " required-slots=" << block.requiredSlots << '\n';
+		for (size_t home = 0; home < block.loop.captures.size(); ++home)
+			out << "  loop=" << block.loop.id << " capture " << home << " = closed U" << block.loop.captures[home] << '\n';
+		for (size_t home = 0; home < block.loop.fields.size(); ++home) {
+			const auto& field = block.loop.fields[home];
+			out << "  loop-field " << home << " = capture " << unsigned(field.receiver) << " key=S" << field.key
+				<< (field.readOnly ? " value" : " node") << " hint-pc=" << field.predictionPc << '\n';
+		}
 		for (auto type : block.entryTypes)
 			out << "  admit R" << type.slot << " tag=" << unsigned(type.tag) << '\n';
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {

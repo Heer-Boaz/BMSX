@@ -2,6 +2,7 @@
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/jit/runtime/compilation_profile.h"
 #include "machine/cpu/jit/sljit/gate.h"
+#include "machine/cpu/jit/sljit/abi.h"
 #include "machine/runtime/runtime.h"
 #include "spec/bmsx/model.h"
 
@@ -171,6 +172,9 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 	std::ofstream finalMap(directory / "native-final.map");
 	manifest << "{\"architecture\":\"" << architecture() << "\",\"executionDomain\":" << image.executionDomainId
 		<< ",\"perfMapPublished\":" << (perfMapPublished ? "true" : "false")
+		<< ",\"frameOffsets\":{\"coldExit\":" << NativeBlockAbi::coldExitOffset
+		<< ",\"state\":" << NativeBlockAbi::stateOffset << ",\"budget\":" << NativeBlockAbi::budgetOffset
+		<< ",\"top\":" << NativeBlockAbi::topOffset << ",\"floatControl\":" << NativeBlockAbi::floatControlOffset << "}"
 		<< ",\"mapping\":\"Entry PCs and sourceWords come from live NativeBlock descriptors; bytecode.json maps guest PCs to exact source ranges.\",\"regions\":[";
 	for (size_t index = 0; index < regions.size(); ++index) {
 		const auto& region = regions[index];

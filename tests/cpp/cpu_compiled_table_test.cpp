@@ -1247,8 +1247,11 @@ void coldRepeatedFieldsTrainTheirLiveSites() {
 	require(page.words[word].tableCacheSlot() >= 0 && page.words[word].tableCacheSlot() == page.words[word + 2].tableCacheSlot(),
 		"both executed own reads learned the same owner slot");
 	const auto& optimized = page.nativeBlocks->entry(word);
-	require(optimized.get() == installed && optimized->sideExits.size() == 2,
-		"scalar training updates the live cells without replacing the installed native region");
+	require(optimized.get() == installed, "training the first live lookup keeps the installed native region");
+	// The cold miss above executed both semantic reads. On the first
+	// lookup's admitted native path the WIDE read uses its SSA value, not
+	// its own (independently mutable) prediction cell.
+	page.words[word + 2].tableCacheSlot() = -1;
 	ValueSlots registers(6);
 	registers.set(0, frame.registers.get(0));
 	registers.set(5, valueInteger(73));

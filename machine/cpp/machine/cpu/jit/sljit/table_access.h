@@ -22,6 +22,10 @@ public:
 	static constexpr auto tagOffset = begin + offsetof(Layout, tagOffset);
 };
 
+// R1 holds the in-bounds predicted slot and becomes the host node pointer.
+void emitHashNodeAddress(sljit_compiler*, sljit_s32 header, sljit_s32 storage);
+std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler*, std::optional<StringId> fixedKey);
+
 // Inputs: R0 points to the aligned table header; R1 is a logical array slot. Returns the physical RAM offset.
 void emitArraySlotOffset(sljit_compiler*, sljit_s32 destination, bool word);
 

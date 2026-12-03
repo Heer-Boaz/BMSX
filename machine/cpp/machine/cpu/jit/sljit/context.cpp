@@ -101,7 +101,7 @@ void NativeLowering::emitCaptureCell(u16 capture, sljit_s32 offset, sljit_s32 ce
 
 // Only edge scratch R1/R2 are clobbered. An open cell could alias a VM
 // slot: fail admission before the group, not after a speculated GETUP.
-void NativeLowering::emitLoopCaptureImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay) {
+void NativeLowering::emitLoopImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay) {
 	auto* c = m_compiler;
 	for (size_t home = 0; home < loop.captures.size(); ++home) {
 		emitCaptureCell(loop.captures[home], SLJIT_R2, SLJIT_R2);
@@ -115,6 +115,7 @@ void NativeLowering::emitLoopCaptureImports(const NativeLoopInputs& loop, Native
 		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_TAG);
 		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureTags + home, SLJIT_R1, 0);
 	}
+	emitLoopFieldImports(loop, replay);
 }
 
 void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const NativeInstruction& instruction) {
