@@ -42,6 +42,7 @@ NativeCodeRegion::NativeCodeRegion() = default;
 
 NativeCodeRegion::~NativeCodeRegion() {
 	withdrawFromCache();
+	m_privateBlocks.clear(); // Disconnect patch sites before releasing their executable storage.
 	if (m_code) sljit_free_code(m_code, nullptr);
 }
 

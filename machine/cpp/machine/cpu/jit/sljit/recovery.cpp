@@ -75,6 +75,18 @@ void NativeRegisterCache::appendSnapshot(const State& state, std::vector<u32>& w
 	}
 }
 
+// The interpreter map only needs dirty lanes. A side can also coalesce
+// clean parent registers. Keep the occupied guest locations, not an arena
+// or a register file per guard. Low bits are the architectural slot/plane.
+void NativeRegisterCache::appendRegisterHints(const State& state, std::vector<u32>& words) const {
+	static_assert(capacity <= 32);
+	for (u32 i = 0; i < state.registers.size(); ++i) {
+		const auto& b = state.registers[i];
+		if (b.slot < 0 || b.bank != Bank::Guest) continue;
+		NativeSnapshotMap::appendRegister(words, NativeSlotRecovery::lane(b.slot, b.tagLane), i, b.tag);
+	}
+}
+
 void NativeRegisterCache::preserveBorrowers(int first, int end, bool overwriteRange) {
 	if (first < int(Source::retainedBase)) end = std::min(end, int(Source::retainedBase));
 	m_recipes.forOwners(m_state.recovery, first, end, [&](u32 owner, NativeSlotRecovery::Root destinations) {

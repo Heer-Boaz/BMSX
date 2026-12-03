@@ -60,6 +60,7 @@ struct NativeCpuRunState {
 	std::exception_ptr error;
 	std::optional<Replay> replay{};
 	std::optional<u32> hotSidePc{};
+	NativeSideOrigin hotGuard;
 };
 
 static_assert(std::is_standard_layout_v<NativeCpuRunState>);

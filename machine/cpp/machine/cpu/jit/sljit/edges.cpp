@@ -19,7 +19,8 @@ void NativeLowering::beginBlock(size_t index) {
 	entry.planned = true;
 	const auto& ir = m_ir[index];
 	m_decodedPage = m_bindings.decodedPageFor(ir.firstPc);
-	if (entry.fallthrough || ir.frame) m_cache.setState(entry.state);
+	if (ir.entry == NativeIrBlock::ParentSnapshot) emitSideEntry();
+	else if (entry.fallthrough || ir.entry == NativeIrBlock::Local) m_cache.setState(entry.state);
 	else emitPublicEntry(index);
 	entry.proven = sljit_emit_label(m_compiler);
 }
@@ -47,6 +48,13 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM,
 		0);
 	fault(shortGrant, replay, m_cache.state());
+	emitEntryProofs(index);
+	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2);
+}
+
+void NativeLowering::emitEntryProofs(size_t index) {
+	const auto& ir = m_ir[index];
+	auto& replay = m_admissionReplays[ir.entryReplay];
 	emitLoopImports(ir.loop, replay);
 	emitFieldParameters(ir.fieldParams, replay);
 	for (const auto type : ir.entryTypes)
@@ -59,7 +67,6 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		sljit_emit_op2u(m_compiler, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R2, 0, SLJIT_IMM, ir.entryAlignment);
 		fault(sljit_emit_jump(m_compiler, SLJIT_NOT_ZERO), replay, m_cache.state());
 	}
-	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2);
 }
 
 void NativeLowering::emitTop(int extent) {
@@ -96,9 +103,16 @@ void NativeLowering::emitPublishedLeave(NativeBlockExitSite& exit, Charge charge
 void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePosition position, sljit_label** sharedExternal, bool transferred) {
 	const auto& block = m_ir[m_current];
 	if (block.traceExit == edge) {
-		// The opposite arm resumes at its own PC with this exact slot
-		// and virtual-frame snapshot, not an ordinary compiled CFG join.
-		fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), exit, m_cache.state());
+		// The cold restore and the patched child see the same register file.
+		// Exhaustion is NOT a hot guard and must never jump to the child.
+		emitTop(exit.registerTop);
+		sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
+			SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_IMM, exit.cycles);
+		auto* link = sljit_emit_jump(m_compiler, SLJIT_SIG_GREATER | SLJIT_REWRITABLE_JUMP);
+		fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), exit, m_cache.state(), Charge::Paid);
+		auto& cold = m_workspace.coldExits[m_workspace.coldBranches.back().target];
+		cold.guard = link;
+		cold.snapshot = exit.link.guard;
 		m_terminal = true;
 		return;
 	}
@@ -153,7 +167,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 			const bool merge = entry.incoming > 1;
 			// Only a single private predecessor supplies all slot definitions.
 			// A public dispatch (or a join) can assume only its admitted tags.
-			if (!successor.frame || merge) {
+			if ((successor.entry == NativeIrBlock::Public) || merge) {
 				entry.state.recovery = {};
 				for (const auto [slot, tag] : successor.entryTypes) {
 					const auto key = NativeSlotRecovery::lane(slot, true);
@@ -187,7 +201,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 				}
 				const auto type = std::ranges::lower_bound(successor.entryTypes, binding.slot, {}, &NativeSlotType::slot);
 				if (type != successor.entryTypes.end() && type->slot == binding.slot) binding.tag = type->tag;
-				else if (!successor.frame || merge) binding.tag.reset();
+				else if ((successor.entry == NativeIrBlock::Public) || merge) binding.tag.reset();
 				binding.dirty |= merge;
 				if (binding.tagLane && binding.tag) binding = {}; // Entry proof supplies the tag.
 			}

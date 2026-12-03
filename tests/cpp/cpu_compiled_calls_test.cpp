@@ -834,20 +834,30 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 	emit(leaf + 1, OpCode::K1, 3);
 	emit(leaf + 2, OpCode::ADD, 2, 2, 3);
 	emit(leaf + 3, OpCode::SETI, 1, 1, 2); // Committed before the MMIO exit.
-	emit(leaf + 4, OpCode::MOV, 1, 0);
-	emit(leaf + 5, OpCode::KSMI, 0, 1, 9);
-	emit(leaf + 6, OpCode::STORE_MEM_D, 0, 1, static_cast<u32>(MemoryAccessKind::U32LE));
-	emit(leaf + 7, OpCode::RET, 0, 2);
+	const u32 tail = leaf + (inlineCalls ? 8u : 4u);
+	if (inlineCalls) {
+		image.constants = {static_cast<i32>(DYNAMIC_RAM_BASE)};
+		emit(leaf + 4, OpCode::LOADK, 3);
+		emit(leaf + 5, OpCode::EQ, 1, 0, 3);     // RAM takes the paired JMP.
+		emit(leaf + 6, OpCode::JMP, 0, 0, 1);
+		emit(leaf + 7, OpCode::K1, 3);           // MMIO-only side, two virtual frames deep.
+	}
+	emit(tail, OpCode::MOV, 1, 0);
+	emit(tail + 1, OpCode::KSMI, 0, 1, 9);
+	emit(tail + 2, OpCode::STORE_MEM_D, 0, 1, static_cast<u32>(MemoryAccessKind::U32LE));
+	emit(tail + 3, OpCode::RET, 0, 2);
 	image.functions = {{.firstWord=0, .wordCount=6, .maxStack=16},
 		{.firstWord=middle, .wordCount=2, .numParams=3, .maxStack=3},
-		{.firstWord=leaf, .wordCount=8, .numParams=2, .maxStack=4},
+		{.firstWord=leaf, .wordCount=tail + 4u - leaf, .numParams=2, .maxStack=4},
 		{.firstWord=parentCall, .wordCount=3, .maxStack=16}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
 		{3, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
 	CpuMachine generated(image, false), scalar(image, true);
 	struct Device {
 		CpuMachine& machine;
-		bool openOuter, ready = true;
+		bool openOuter;
+		u32 resume;
+		bool ready = true;
 		unsigned committed = 0;
 		void verifyFrames(u32 leafPcWord) const {
 			const auto& thread = *machine.cpu.activeThread();
@@ -873,7 +883,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 				"the two parked callers retain their own continuation, top and result placement");
 		}
 	};
-	Device devices[]{{generated, openOuter}, {scalar, openOuter}};
+	Device devices[]{{generated, openOuter, tail + 3}, {scalar, openOuter, tail + 3}};
 	for (auto& device : devices) {
 		device.machine.memory.mapIoWrite(IO_GX_GPU_GP0, &device, [](void* context, u32, u32 value, MappedBusSignals) {
 			require(value == 73u, "the observer receives the original request from the callee");
@@ -881,7 +891,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 		});
 		device.machine.memory.mapIoWriteReady(IO_GX_GPU_GP0, [](void* context, u32, MappedBusSignals) {
 			auto& device = *static_cast<Device*>(context);
-			device.verifyFrames(leaf + 7u);
+			device.verifyFrames(device.resume);
 			return device.ready;
 		});
 	}
@@ -956,14 +966,25 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 		require(use && use->footprint.heads[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
 			"the caller owns the nested leaf even though its separate public entry remains installed");
 
+		for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) {
+			restart();
+			require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted,
+				"the cold nested guard commits one write and reaches the MMIO observer");
+		}
+		generated.cpu.clearHaltUntilIrq(); scalar.cpu.clearHaltUntilIrq();
+		test::runFixedOffer(generated.cpu, scalar.cpu, 0);
+		test::waitForNativePublication(generated.cpu, [&] { return !region->sideTraces().empty(); });
+		require(region->sideTraces().front()->firstPc == generated.rom.textAddress + (leaf + 7) * INSTRUCTION_BYTES,
+			"the patch starts at the MMIO-only arm, after the committed table increment");
+
 		restart();
 		const Value expected = valueInteger(asInteger(increments(generated)) + 1);
 		int prefix = 0;
 		for (const auto op : {OpCode::CALL, OpCode::CALL, OpCode::GETI, OpCode::K1, OpCode::ADD,
-			OpCode::SETI, OpCode::MOV, OpCode::KSMI}) prefix += BASE_CYCLES[static_cast<u8>(op)];
+			OpCode::SETI, OpCode::LOADK, OpCode::EQ, OpCode::K1, OpCode::MOV, OpCode::KSMI}) prefix += BASE_CYCLES[static_cast<u8>(op)];
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, prefix) == RunResult::Yielded,
 			"the independently funded prefix ends after the table write and before MMIO");
-		for (const auto& device : devices) device.verifyFrames(leaf + 6u);
+		for (const auto& device : devices) device.verifyFrames(tail + 2u);
 		requireParity(generated, scalar);
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted
 			&& increments(generated) == expected && increments(scalar) == expected,
@@ -1022,7 +1043,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 					&& device.machine.cpu.stalledMemoryWriteAddress() == IO_GX_GPU_GP0,
 					"restoring the snapshot restores the same blocked request");
 				// A rejected write parks the PC on the instruction to retry.
-				device.verifyFrames(leaf + 6u);
+				device.verifyFrames(tail + 2u);
 			}
 		}
 		for (auto& device : devices) {

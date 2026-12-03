@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <optional>
 #include <vector>
 #include "common/primitives.h"
@@ -16,7 +17,7 @@ struct NativeRecoverySource {
 	static constexpr u32 retainedBase = 1u << 16;
 	u32 owner() const { return kind == Retained ? retainedBase + value : value; }
 	bool borrowed() const { return kind == Guest || kind == Retained; }
-	bool operator==(const NativeRecoverySource&) const = default;
+	auto operator<=>(const NativeRecoverySource&) const = default;
 };
 
 // Compiler arena, never allocated by generated code. A snapshot borrows two

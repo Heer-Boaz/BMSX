@@ -599,6 +599,7 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=1}};
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	auto& cpu = machine.runtime.machine.cpu;
+	cpu.setNativeCompilationProfiling(true);
 	const auto call = [&](bool flag) {
 		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
 		cpu.activeThread()->currentFrame->registers.set(0, valueBool(flag));
@@ -622,9 +623,28 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 	for (int visit = 1; visit < NATIVE_SIDE_EXIT_THRESHOLD; ++visit) call(false);
 	require(!entryAt(cpu, side), "an infrequent native exit stays scalar");
 	call(false);
-	wait(side);
-	require(entryAt(cpu, pc)->region != entryAt(cpu, side)->region,
-		"a newly hot side publishes independently of the original branch");
+	cpu.runUntilDepth(0, 0);
+	const auto root = entryAt(cpu, pc)->region;
+	test::waitForNativePublication(cpu, [&] { return !root->sideTraces().empty(); });
+	require(!entryAt(cpu, side) && root->sideTraces().front()->firstPc == side,
+		"a hot guard owns a private side, not a second public entry at the resume PC");
+	call(false); call(true);
+	if (bothArms) {
+		root->retire(NativeRetirement::Feedback);
+		require(!entryAt(cpu, pc) && root->sideTraces().empty(), "retirement withdraws the whole attached trace tree");
+		call(true); wait(pc);
+		const auto replacement = entryAt(cpu, pc)->region;
+		for (u32 visit = 0; visit < NATIVE_SIDE_EXIT_THRESHOLD; ++visit) call(false);
+		// In the worker build the completed recording may still be in the
+		// emission lane. Keeping the C++ owner alive must not keep it resident.
+		replacement->retire(NativeRetirement::Capacity);
+		cpu.runUntilDepth(0, 0);
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+		test::waitForFixtureWorkerRequests(cpu);
+#endif
+		require(!entryAt(cpu, pc) && !entryAt(cpu, side) && replacement->sideTraces().empty(),
+			"neither delivery nor a retained parent allocation can resurrect a withdrawn guard");
+	}
 }
 
 void recordedCallDoesNotCloneAnAvailableCallee() {
@@ -652,6 +672,19 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
 	require(cpu.runUntilDepth(1, 100) == RunResult::Halted, "construct the actual guest closure");
 	const auto closure = cpu.readCompletionValues().get(0);
+	// The cold arm already has an independent entry used from outside
+	// the caller. Guard heat and the inherited child must not use that ABI.
+	for (int i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i) {
+		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[2]);
+		cpu.activeThread()->currentFrame->registers.set(0, valueBool(false));
+		require(cpu.runUntilDepth(1, 100) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(0),
+			"an independent callee executes its own false path");
+	}
+	cpu.runUntilDepth(0, 0);
+	const u32 independentPc = machine.rom.textAddress + (callee + 1) * INSTRUCTION_BYTES;
+	const auto& independentPage = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(independentPc & ~MAPPED_PAGE_BYTE_MASK);
+	test::waitForNativeEntry(cpu, independentPage, (independentPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	const auto* independent = entryAt(cpu, independentPc);
 	const auto call = [&](bool flag) {
 		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[1]);
 		auto& slots = cpu.activeThread()->currentFrame->registers;
@@ -675,7 +708,18 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 	};
 	require(owns(callee) && owns(hot) && !owns(callee + 1) && !page(callee + DECODED_PAGE_WORDS),
 		"the caller owns only the taken path, even though both arms executed before recording");
+	for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) call(false);
+	cpu.runUntilDepth(0, 0);
+	test::waitForNativePublication(cpu, [&] { return !root->region->sideTraces().empty(); });
 	call(false); call(true);
+	const auto& side = *root->region->sideTraces().front();
+	require(entryAt(cpu, independentPc) == independent && side.firstPc == independentPc
+		&& side.terminal.activation == nullptr && side.region->sourceInstructions >= 3,
+		"the alternate callee path returns into its inherited caller without a second public call");
+	const auto off = (pc(callee + 1) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+	cpu.invalidateMappedWords(pc(callee + 1) & ~MAPPED_PAGE_BYTE_MASK, off, off + 1);
+	require(!entryAt(cpu, pc(caller)), "a private side source invalidates the root and all its patched branches");
+	call(false);
 }
 
 void verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar() {

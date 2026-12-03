@@ -89,7 +89,7 @@ NativeHeapEffect nativeHeapEffect(const NativeOperation& operation) {
 }
 
 void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeRegisterUses& uses, bool cpuOwned,
-	NativeCompilationOptions options, NativeCompileSpecializations specializations) {
+	NativeCompilationOptions options, NativeCompileSpecializations specializations, std::span<const NativeInheritedValue> inherited) {
 	m_blocks.clear();
 	m_instructions.clear();
 	m_entryTypes.clear();
@@ -105,7 +105,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	for (const auto& source : sources) {
 		for (const auto& inst : source.instructions) {
 			auto operation = specializations.inlineFrames.empty() ? translateNativeOperation(*inst.decoded)
-				: translateInlineOperation(inst, source.frame, specializations.inlineFrames);
+				: translateInlineOperation(inst, source.frame, specializations.inlineFrames, specializations.inheritedFrames);
 			if (auto* field = std::get_if<NativeTableAccess>(&operation); field && field->keyKind == NativeTableKey::Field) {
 				if (field->readsFixedField()) ++fixedReads;
 				else if (field->mode == NativeTableMode::Write) {
@@ -164,6 +164,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		return entry != directory.end() && key(*entry) == at ? *entry : m_blocks.size();
 	};
 	for (auto& block : m_blocks) {
+		block.entry = specializations.parentExit ? (&block == m_blocks.data() ? NativeIrBlock::ParentSnapshot : NativeIrBlock::Local)
+			: block.frame ? NativeIrBlock::Local : NativeIrBlock::Public;
 		auto& final = block.instructions.back();
 		if (auto* entry = std::get_if<NativeInlineEnter>(&final.operation)) {
 			const auto& frame = specializations.inlineFrames[entry->child - 1];
@@ -207,25 +209,34 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		}
 		if (count != block.instructions.size()) continue;
 		const auto& last = block.instructions.back();
+		const u32 followingPc = last.pc + u32{last.width} * INSTRUCTION_BYTES;
 		const bool issuedJump = block.hasFusedJump && cursor < trace.size() && trace[cursor].frame == at.frame
-			&& trace[cursor].pc == last.pc + u32{last.width} * INSTRUCTION_BYTES;
+			&& trace[cursor].pc == followingPc;
 		if (issuedJump) ++cursor;
-		const bool nextKnown = cursor < trace.size() || specializations.link == NativeTraceLink::Loop;
-		const auto next = cursor < trace.size() ? trace[cursor] : trace.front();
+		const bool nextKnown = cursor < trace.size() || specializations.stopPc.has_value() || specializations.link == NativeTraceLink::Loop;
+		const u32 nextPc = cursor < trace.size() ? trace[cursor].pc : specializations.stopPc.value_or(trace.front().pc);
 		const auto* branch = std::get_if<NativeTruthBranch>(&last.operation);
 		if (block.skippedWidth || (branch && branch->target != block.terminal.nextPc)) {
 			// rec_comp_fixup: the other successor is a real exit even
 			// if a different instruction encountered its PC on this trace.
 			if (!nextKnown) block.successors.fill(m_blocks.size());
 			else {
-				const bool alternate = block.hasFusedJump ? !issuedJump : next.pc != block.terminal.nextPc;
+				// Recording can stop at an independently compiled JMP, before
+				// issuing it. That is fallthrough, not a skipped paired JMP.
+				const bool alternate = block.hasFusedJump ? !issuedJump && nextPc != followingPc : nextPc != block.terminal.nextPc;
 				block.traceExit = !alternate;
 				block.successors[!alternate] = m_blocks.size();
 			}
 		}
 	}
+	if (specializations.parentExit) {
+		// A repeated head ends this recording. It is not a new loop root
+		// with a public/register-independent PHI entry.
+		for (size_t i = 0; i < m_blocks.size(); ++i)
+			for (auto& target : m_blocks[i].successors) if (target <= i) target = m_blocks.size();
+	}
 	m_loops.plan(m_blocks);
-	m_values.build(m_blocks, instructionCount, specializations.imageConstants, fixedReads + fixedStores);
+	m_values.build(m_blocks, instructionCount, specializations.imageConstants, fixedReads + fixedStores, inherited);
 	m_loops.bindFields(m_blocks, specializations.imageConstants, fixedReads);
 	for (auto& block : m_blocks) planFields(block, specializations);
 	m_flow.reset(m_blocks, [](const auto& b) { return b.successors; });

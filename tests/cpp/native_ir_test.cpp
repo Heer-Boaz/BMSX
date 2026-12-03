@@ -1356,6 +1356,16 @@ void knownFaultEndsOnlyTheNativePath() {
 		&& fault.terminal.cycles == decoded[2].baseCycles + decoded[3].baseCycles
 		&& fault.terminal.registerTop == 2 && fault.sourceWords == 4 && blocks[2].firstPc == independent,
 		"the fault is the only terminal: the dead LEN cannot add an exit, charge or top, and source dependencies stay intact");
+
+	// The same public suffix can be recorded with a different input. A
+	// proven fault on this specialization removes its patchable branch too.
+	decoded[4].op = u8(OpCode::JMPIF);
+	decoded[4].setBx(independent + 16);
+	const std::array path{NativeTracePoint{target, 0}, NativeTracePoint{target + 4, 0},
+		NativeTracePoint{target + 12, 0}, NativeTracePoint{independent, 0}};
+	region.build(sources, uses, false, {}, {.trace = path});
+	require(!region.blocks()[1].traceExit && region.blocks()[1].terminal.exit == NativeBlockExit::InvalidOperand,
+		"a truncated trace cannot allocate or patch an exit for its unreachable condition");
 }
 
 void knownFaultEndsTheFieldAddressLifetime() {

@@ -24,7 +24,7 @@ NativeValueId NativeBlockValues::before(std::span<const NativeInstruction> instr
 		static_cast<NativeValueRef>(slot)};
 }
 
-void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants, size_t fieldSites) {
+void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants, size_t fieldSites, std::span<const NativeInheritedValue> inherited) {
 	m_rows.clear();
 	m_rows.resize(instructionCount);
 	m_writes.clear();
@@ -76,6 +76,7 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 		auto& blockValues = block.values;
 		blockValues = {rows, std::span(m_writes).subspan(start), static_cast<u16>(1 + index), static_cast<u16>(first)};
 
+		if (!index) blockValues.inherited = inherited;
 		bind(block, !across);
 		first += rows.size();
 	}

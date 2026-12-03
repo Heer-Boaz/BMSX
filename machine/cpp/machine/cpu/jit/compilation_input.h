@@ -12,6 +12,7 @@
 namespace bmsx {
 
 struct DecodedInstruction;
+struct NativeTraceExit;
 
 struct NativeBlockInstruction {
 	const DecodedInstruction* decoded;
@@ -55,6 +56,9 @@ struct NativeCompileSpecializations {
 	std::span<const NativeInlineFramePlan> inlineFrames{};
 	std::span<const NativeTracePoint> trace{};
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
+	const NativeTraceExit* parentExit = nullptr;
+	u16 inheritedFrames = 0;
+	std::optional<u32> stopPc{};
 };
 
 // Mutable capture storage stays with the active compiler lane. In the worker
@@ -66,6 +70,9 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeTracePoint> trace;
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
+	const NativeTraceExit* parentExit = nullptr;
+	u16 inheritedFrames = 0;
+	std::optional<u32> stopPc{};
 
 	void clear() {
 		rejectedFieldProofs.clear();
@@ -74,9 +81,10 @@ struct NativeCompileSpecializationBuffer {
 		inlineFrames.clear();
 		trace.clear();
 		link = NativeTraceLink::NotRecorded;
+		parentExit = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentExit, inheritedFrames, stopPc};
 	}
 };
 

@@ -3,10 +3,11 @@
 
 namespace bmsx {
 
-void CPU::captureNativeCallees(Blua32ExecutionImage& image, NativeSourceWorkspace& workspace,
+void CPU::captureNativeTraceRuns(Blua32ExecutionImage& image, NativeSourceWorkspace& workspace,
 	std::span<NativeCodeSourcePage> pages, size_t& pageCount, MappedBusSignals signals) {
 	const auto& trace = m_nativeTrace;
-	if (trace.frames.empty()) return;
+	const bool side = trace.origin.exit != nullptr;
+	if (!side && trace.frames.empty()) return;
 	auto& specs = workspace.specializations;
 	auto& rows = workspace.inlineRows;
 	auto& instructions = workspace.inlineInstructions;
@@ -14,15 +15,16 @@ void CPU::captureNativeCallees(Blua32ExecutionImage& image, NativeSourceWorkspac
 	instructions.clear();
 	// One row and, for a skip opcode, its width/paired-jump operand.
 	// Keep pointers stable until the synchronous or worker emission ends.
-	rows.reserve(2 * trace.privateWords);
-	instructions.reserve(trace.privateWords);
+	const size_t count = side ? specs.trace.size() : trace.privateWords;
+	rows.reserve(2 * count);
+	instructions.reserve(count);
 	std::vector<u16> frames(trace.frames.size() + 1, UINT16_MAX);
 	frames[0] = 0;
 	for (size_t i = 0; i < trace.frames.size(); ++i) {
 		const auto& recorded = trace.frames[i];
 		const auto& plan = recorded.plan;
 		if (frames[plan.parent] == UINT16_MAX) continue;
-		if (!plan.parent) {
+		if (!side && !plan.parent) {
 			// A mapped-page window may end before a recorded CALL.
 			const auto publicPages = pages.first(pageCount);
 			const auto caller = std::ranges::find(publicPages, plan.callPc & ~MAPPED_PAGE_BYTE_MASK, &NativeCodeSourcePage::pc);
@@ -31,10 +33,19 @@ void CPU::captureNativeCallees(Blua32ExecutionImage& image, NativeSourceWorkspac
 		auto f = plan;
 		f.parent = frames[plan.parent];
 		specs.inlineFrames.push_back(f);
-		const u16 id = frames[i + 1] = static_cast<u16>(specs.inlineFrames.size());
-		const auto* version = image.romFunctions.find(f.target.prototype);
+		frames[i + 1] = static_cast<u16>(specs.inlineFrames.size());
+	}
+	const auto emit = [&](u16 first, const auto& advance) {
 		size_t start = instructions.size();
-		for (u16 j = recorded.first; j != UINT16_MAX;) {
+		u16 versionFrame = UINT16_MAX;
+		u32 endPc = 0;
+		for (u16 j = first; j != UINT16_MAX;) {
+			const auto frame = specs.trace[j].frame;
+			if (frame != versionFrame) {
+				const u32 prototype = frame ? trace.frames[frame - 1].plan.target.prototype : trace.prototype;
+				endPc = image.romFunctions.find(prototype)->endPc;
+				versionFrame = frame;
+			}
 			const auto pc = specs.trace[j].pc;
 			const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
 			const u32 word = (pc - pagePc) / INSTRUCTION_BYTES;
@@ -54,23 +65,30 @@ void CPU::captureNativeCallees(Blua32ExecutionImage& image, NativeSourceWorkspac
 				const u8 extra = instructionFieldExtraHashSlots(page.sourceWords[word], d.width);
 				if (extra) specs.fieldGrowth.push_back({pc, extra});
 			}
-			j = trace.nextInFrame[j];
+			j = advance(j);
 			const u32 after = word + d.width;
 			const u32 next = pc + d.width * INSTRUCTION_BYTES;
 			const DecodedInstruction* skipped = nullptr;
-			if (nativeBlockCanSkip(d.op) && next < version->endPc && after < DECODED_PAGE_WORDS
+			if (nativeBlockCanSkip(d.op) && next < endPc && after < DECODED_PAGE_WORDS
 				&& (!(page.refreshState[after] & DECODED_REFRESH_DECODE) || decodeBackedInstruction(image, page, after, next, signals))) {
 				skipped = &rows.emplace_back(page.words[after]);
 				source.footprint.include(after, skipped->width);
-				if (j != UINT16_MAX && specs.trace[j].pc == next && d.op != u8(OpCode::ITERN)
-					&& nativeComparisonPairsJump(*skipped)) j = trace.nextInFrame[j];
+				if (j != UINT16_MAX && specs.trace[j].frame == frame && specs.trace[j].pc == next && d.op != u8(OpCode::ITERN)
+					&& nativeComparisonPairsJump(*skipped)) j = advance(j);
 			}
-			if (j != UINT16_MAX && specs.trace[j].pc == next && after < DECODED_PAGE_WORDS
+			if (j != UINT16_MAX && specs.trace[j].frame == frame && specs.trace[j].pc == next && after < DECODED_PAGE_WORDS
 				&& !nativeBlockEndsBlock(d.op, d.b) && instructions.size() - start < NATIVE_BLOCK_MAX_INSTRUCTIONS) continue;
-			workspace.sources.push_back({std::span(instructions).subspan(start), skipped, id});
+			workspace.sources.push_back({std::span(instructions).subspan(start), skipped, frames[frame]});
 			start = instructions.size();
 		}
+	};
+	if (side) {
+		emit(0, [&](u16 i) -> u16 { return i + 1u < count ? i + 1 : UINT16_MAX; });
+	} else {
+		for (size_t i = 0; i < trace.frames.size(); ++i)
+			if (frames[i + 1] != UINT16_MAX) emit(trace.frames[i].first, [&](u16 j) { return trace.nextInFrame[j]; });
 	}
+
 	for (auto& step : specs.trace) step.frame = frames[step.frame];
 	std::ranges::sort(pages.first(pageCount), {}, &NativeCodeSourcePage::pc);
 }

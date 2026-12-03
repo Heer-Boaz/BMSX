@@ -28,7 +28,7 @@ bool NativeRegionFields::sameReceiver(std::span<const NativeIrBlock> blocks, u16
 	if (a.open() || b.open()) return false;
 	if (a == b) return true;
 	const auto& origin = blocks[block];
-	if (!origin.frame || a.site != origin.values.parameterSite || b.site != origin.values.parameterSite) return false;
+	if (origin.entry != NativeIrBlock::Local || a.site != origin.values.parameterSite || b.site != origin.values.parameterSite) return false;
 	m_pairs.clear();
 	m_visited.resize(blocks.size());
 	++m_serial;
@@ -36,7 +36,7 @@ bool NativeRegionFields::sameReceiver(std::span<const NativeIrBlock> blocks, u16
 		if (x.open() || y.open()) return false;
 		if (x == y) return true;
 		const auto& ir = blocks[i];
-		if (!ir.frame || x.site != ir.values.parameterSite || y.site != ir.values.parameterSite) return false;
+		if (ir.entry != NativeIrBlock::Local || x.site != ir.values.parameterSite || y.site != ir.values.parameterSite) return false;
 		const auto [left, right] = std::minmax(x.lane, y.lane);
 		auto& seen = m_visited[i];
 		if (seen.serial == m_serial) return left == seen.left && right == seen.right;
@@ -101,7 +101,7 @@ void NativeRegionFields::buildPredecessors(std::span<const NativeIrBlock> blocks
 	// Private frames enter only via actual call/branch edges, never via
 	// a cloned PC which left native execution earlier in the callee.
 	for (u16 root = 0; root < blocks.size(); ++root) {
-		if (blocks[root].frame || m_blocks[root].reachable) continue;
+		if (blocks[root].entry == NativeIrBlock::Local || m_blocks[root].reachable) continue;
 		m_blocks[root].root = m_blocks[root].reachable = true;
 		m_pending.push_back(root);
 		while (!m_pending.empty()) {
@@ -122,7 +122,7 @@ void NativeRegionFields::buildPredecessors(std::span<const NativeIrBlock> blocks
 size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 	std::erase_if(m_sites, [&](const Site& s) { return !m_blocks[s.block].reachable; });
 	const auto byKey = [](const Site& s) { return std::pair{s.key, s.receiver}; };
-	const bool privateSites = std::ranges::any_of(m_sites, [&](const Site& s) { return blocks[s.block].frame != 0; });
+	const bool privateSites = std::ranges::any_of(m_sites, [&](const Site& s) { return blocks[s.block].entry != NativeIrBlock::Public; });
 	// Pick a live witness for the receiver, not the formal's register number.
 	// Only compare names that actually access this semantic key.
 	for (size_t first = 0; privateSites && first < m_sites.size();) {
@@ -135,7 +135,7 @@ size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 		} while (end < m_sites.size() && m_sites[end].key == key);
 		if (m_pending.size() > 1) for (auto& site : std::span(m_sites).subspan(first, end - first)) {
 			const auto& ir = blocks[site.block];
-			if (!ir.frame) continue; // Two independent public parameters cannot alias by proof.
+			if (ir.entry == NativeIrBlock::Public) continue;
 			const auto value = ir.values.rows[site.row].inputs[0];
 			for (const auto slot : m_pending) {
 				if (slot >= site.receiver) break;

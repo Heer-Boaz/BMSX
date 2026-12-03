@@ -63,6 +63,7 @@ struct NativeOwnFieldAddress {
 };
 
 struct NativeIrBlock {
+	enum Entry { Public, ParentSnapshot, Local } entry = Public;
 	std::span<NativeInstruction> instructions;
 	NativeBlockValues values{};
 	NativeLoopInputs loop{};
@@ -111,7 +112,7 @@ struct NativeIrBlock {
 class NativeIrRegion {
 public:
 	void build(std::span<const NativeBlockSource> source, NativeRegisterUses& uses, bool cpuOwned = false,
-		NativeCompilationOptions options = {}, NativeCompileSpecializations specializations = {});
+		NativeCompilationOptions options = {}, NativeCompileSpecializations specializations = {}, std::span<const NativeInheritedValue> inherited = {});
 	std::span<const NativeIrBlock> blocks() const { return m_blocks; }
 	std::span<const NativeIrExit> sideExits() const { return m_sideExits; }
 	std::span<const NativeIrExit> sideExits(const NativeIrBlock& block) const {
@@ -142,7 +143,7 @@ private:
 };
 
 NativeOperation translateNativeOperation(const DecodedInstruction& source);
-NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>);
+NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>, u16 inherited);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
 enum class NativeHeapEffect : u8 { None, ExistingElement, Frame, Boundary };

@@ -1,4 +1,5 @@
 #include "machine/cpu/jit/sljit/register_cache.h"
+#include "machine/cpu/jit/sljit/parent_snapshot.h"
 #include "machine/cpu/jit/sljit/word_constraints.h"
 #include "machine/cpu/value_slots.h"
 
@@ -141,6 +142,44 @@ void slotNamesRecoverTheirDefinitions() {
 			require(slots.get(4) == valueFloatBits(0x7fa12345u) && slots.get(5) == (fail ? valueNil() : valueFromTag(ValueTag::True, 91)),
 				"field-home reuse cannot change a prior snapshot or a still-observable slot");
 		}
+}
+
+void sideReplaySharesOnlyCompleteValues() {
+	using Source = NativeRecoverySource;
+	Code code(4, NativeBlockAbi::stackBytes);
+	NativeRegisterCache parent(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	constexpr u32 bits = 0x7fa12345;
+	auto reg = parent.write(0, ValueTag::Integer);
+	sljit_emit_op1(code.compiler, SLJIT_MOV32, reg.reg, 0, SLJIT_IMM, bits);
+	parent.copyValue(2, 0);
+	parent.defineValue(3, {Source::Guest, 0}, {Source::Immediate, u8(ValueTag::Float)});
+	parent.copyValue(4, 1);
+	parent.defineValue(5, {Source::Immediate, bits}, {Source::Immediate, u8(ValueTag::Float)});
+	std::vector<u32> map{0}, hints{0};
+	parent.appendSnapshot(parent.state(), map);
+	parent.appendRegisterHints(parent.state(), hints);
+	map[0] = static_cast<u32>(map.size() - 1); hints[0] = static_cast<u32>(hints.size() - 1);
+	NativeSlotRecovery recipes;
+	NativeParentSnapshot replay;
+	replay.replay({.parent=nullptr, .site=nullptr, .currentPc=0, .lastPc=0, .slots=6, .captures=0,
+		.map=map.data(), .registerHints=hints.data()}, recipes);
+	const auto& values = replay.values;
+	const auto value = [&](NativeSlot slot) -> const NativeInheritedValue& {
+		return *std::ranges::find(values, slot, &NativeInheritedValue::slot);
+	};
+	require(value(2).canonical == 0 && value(3).canonical != 0 && value(3).tag == ValueTag::Float
+		&& value(4).canonical == 1 && value(5).literal == bits,
+		"only equal word AND tag names deduplicate; literal bits do not pass through the host FPU");
+	NativeRegisterCache child(recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	child.setState(replay.state);
+	child.defineValue(0, {Source::Immediate, 7}, {Source::Immediate, u8(ValueTag::Integer)});
+	child.publish(); code.result(1); code.finish();
+	ValueSlots slots(6);
+	const auto raw = valueFromTag(ValueTag::False, 67);
+	slots.set(1, raw);
+	require(code.run(slots) && slots.get(0) == valueInteger(7) && slots.get(2) == valueInteger(bits)
+		&& slots.get(3) == valueFloatBits(bits) && slots.get(4) == raw && slots.get(5) == valueFloatBits(bits),
+		"the physical side entry retains the overwritten owner's bits and each borrower's independent tag");
 }
 
 void setFloatWord(sljit_compiler* compiler,sljit_s32 reg,u32 word) {
@@ -567,7 +606,7 @@ int main() {
 	try {
 		privateNamesAreNotSnapshotSlots();
 		overwrittenRegisterChangesItsGuestName();
-		slotNamesRecoverTheirDefinitions();
+		slotNamesRecoverTheirDefinitions(); sideReplaySharesOnlyCompleteValues();
 		wordsFloatsAndReferences();arithmeticAndBitMoves();futureUseAndPublication();
 		aliasEvictionAndRetagging();preciseGuardSnapshots();
 		selectiveCallSpills(NativeRegisterCache::FrameSlots::MayChange);

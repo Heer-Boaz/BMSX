@@ -431,6 +431,11 @@ void NativeTypePropagation::specialize(NativeIrBlock& block,
 
 bool NativeTypePropagation::transferBlock(NativeIrBlock& block,
 	std::span<const NativeImageConstant> constants, bool observesArithmetic, size_t noSuccessor, bool commit) {
+	// IRSLOAD_INHERIT is a fact on every entrance, not a speculative
+	// public parameter. Fold it before selecting operations and guards.
+	for (const auto& value : block.values.inherited)
+		if (value.tag && value.slot == value.canonical && value.slot <= INT16_MAX)
+			define({block.values.parameterSite, static_cast<NativeValueRef>(value.slot)}, *value.tag);
 	for (u16 row = 0; row < block.instructions.size(); ++row) {
 		auto& instruction = block.instructions[row];
 		const auto& rowValues = block.values.rows[row];
@@ -443,6 +448,10 @@ bool NativeTypePropagation::transferBlock(NativeIrBlock& block,
 					if (operand == 1) rightConstant = *constant;
 				}
 			}
+		}
+		if (rowValues.inputs[1].site == block.values.parameterSite) {
+			const auto* p = block.values.parentValue(rowValues.inputs[1].lane);
+			if (p && p->literal && p->tag) rightConstant = valueFromTag(*p->tag, *p->literal);
 		}
 		Transfer transfer{*this, rowValues, block, row, observesArithmetic, block.inlineBuiltin, rightConstant};
 		if (commit) std::visit(transfer, instruction.operation);
@@ -464,6 +473,7 @@ bool NativeTypePropagation::transferBlock(NativeIrBlock& block,
 		block.nativeSuccessor = false;
 		block.inlineBuiltin = false;
 		block.hasFusedJump = false;
+		block.traceExit.reset(); // The folded prefix never reaches the recorded branch.
 		block.skippedWidth = block.fusedJumpCycles = 0;
 		block.successors = {noSuccessor, noSuccessor};
 		return false;

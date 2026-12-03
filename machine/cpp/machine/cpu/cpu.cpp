@@ -580,7 +580,7 @@ Value CPU::getGlobalByKey(StringId key) const {
 void CPU::invalidateDecodedWords(u64 key, u32 firstWord, u32 endWord) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (m_nativeTrace.phase != NativeTraceRecording::Idle && std::ranges::any_of(m_nativeTrace.pages,
-		[key](const auto& page) { return page.decoded->mapping.key == key; })) m_nativeTrace.phase = NativeTraceRecording::Idle;
+		[key](const auto& page) { return page.decoded->mapping.key == key; })) m_nativeTrace.cancel();
 #endif
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (m_nativeCompilerWorker && !m_nativeCompilerWorker->idle()
@@ -688,7 +688,7 @@ void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (m_nativeTrace.phase != NativeTraceRecording::Idle && std::ranges::any_of(m_nativeTrace.pages, [&](const auto& page) {
 		return page.decoded->mapping.key >= invalidationStart && page.decoded->mapping.key < endKey;
-	})) m_nativeTrace.phase = NativeTraceRecording::Idle;
+	})) m_nativeTrace.cancel();
 #endif
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (m_nativeCompilerWorker && !m_nativeCompilerWorker->idle()
@@ -1335,7 +1335,7 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 
 bool CPU::handleThreadError(Value error) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.phase = NativeTraceRecording::Idle;
+	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
 #endif
 	if (handleProtectedCallError(error)) return true;
 	Thread* thread = m_activeThread;
@@ -1759,7 +1759,7 @@ CallFrame* CPU::enterException(
 	u32 epcWord
 ) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.phase = NativeTraceRecording::Idle;
+	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
 #endif
 	m_exceptionDomainWord = static_cast<u32>(m_activeExecutionDomainId);
 	m_cop0Words[COP0_EPC] = epcWord;
@@ -1936,6 +1936,7 @@ RunResult CPU::runLoop(
 					// for the suspended instruction after RFE instead.
 					nativeState.replay.reset();
 					nativeState.hotSidePc.reset();
+					nativeState.hotGuard = {};
 #endif
 					enterPendingInterrupt();
 					continue;
@@ -1971,7 +1972,10 @@ dispatch_bound_page:
 					const bool atTarget = *nativeState.hotSidePc == pc;
 					nativeState.hotSidePc.reset();
 					const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-					if (atTarget && !decodedPage->refreshState[word]
+					if (auto origin = std::exchange(nativeState.hotGuard, {}); origin.exit) {
+						if (atTarget && origin.parent->m_cache && m_nativeTrace.phase == NativeTraceRecording::Idle)
+							startNativeRecording(*frame, *decodedPage, pc, nativeState.cartridgeSlot, std::move(origin));
+					} else if (atTarget && !decodedPage->refreshState[word]
 						&& isNativeWarmDispatch(decodedPage->words[word].dispatchOp))
 						prepareNativeBlock(*frame, *decodedPage, pc, m_executionBusSignals);
 				}
@@ -2469,7 +2473,7 @@ RunResult CPU::runUntilDepth(int targetDepth, int instructionBudget, u32 target,
 			continue;
 		}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.phase = NativeTraceRecording::Idle;
+		if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
 #endif
 		m_runSignals &= ~(RunThreadSwitch | RunYield);
 		instructionBudget = instructionBudgetRemaining;
@@ -2495,7 +2499,7 @@ RunResult CPU::runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBud
 
 RunResult CPU::runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (cpu.m_nativeTrace.phase == NativeTraceRecording::Recording) cpu.m_nativeTrace.phase = NativeTraceRecording::Idle;
+	if (cpu.m_nativeTrace.phase == NativeTraceRecording::Recording) cpu.m_nativeTrace.cancel();
 #endif
 	if (targetDepth == 0) {
 		return cpu.runLoop<true, true>(targetDepth, instructionBudget);
@@ -2505,7 +2509,7 @@ RunResult CPU::runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instruct
 
 void CPU::setInstructionObserver(InstructionObserverBinding binding) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	m_nativeTrace.phase = NativeTraceRecording::Idle;
+	m_nativeTrace.cancel();
 #endif
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	discardNativeCompilation();

@@ -159,6 +159,27 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	cpu.m_lastExecutionDomainId = frame->executionImage->executionDomainId;
 	cpu.lastPc = exit->lastPc;
 	if (continuing && state.remainingCycles > 0 && (exit->nextPc & (INSTRUCTION_BYTES - 1u)) == 0u) {
+		// trace_hotside counts this particular snapshot, even when the
+		// resume PC already has independent code. Never link the parent
+		// register ABI to that public entry.
+		auto* guard = exit->link.guard;
+		if (guard && cpu.m_nativeTrace.phase == NativeTraceRecording::Idle && !exit->link.target
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+			&& cpu.m_pendingNativeCompilation.origin.exit != guard
+#endif
+			&& guard->parent->m_root->sideTraces().size() < NATIVE_MAX_SIDE_TRACES) {
+			auto& heat = guard->visits;
+			if (heat < NATIVE_SIDE_EXIT_THRESHOLD + NATIVE_SIDE_EXIT_TRIES - 1 && ++heat >= NATIVE_SIDE_EXIT_THRESHOLD) {
+				run->hotGuard = {guard->parent->shared_from_this(), guard};
+				run->hotSidePc = exit->nextPc;
+				cpu.instructionBudgetRemaining = state.remainingCycles;
+				run->publishActivation(exit->nextPc);
+#if defined(BMSX_NATIVE_GATE_PROFILE)
+				++gateProfile.returns;
+#endif
+				return nullptr;
+			}
+		}
 		// A pure edge cannot rebind the activation or bank. Keep the native
 		// grant and top live unless we actually leave compiled execution.
 		auto* page = NativeCodeLookup::findInRoot(run->codeRoot, exit->nextPc);
@@ -169,7 +190,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (target) {
 				// Shared system code entering a selectable cartridge bank must
 				// resolve that bank on each traversal instead of patching the edge.
-				if (exit->link.patchAddress != 0 && !exit->link.target
+				if (!guard && exit->link.patchAddress != 0 && !exit->link.target
 					&& (frame->executionImage->executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID
 						|| exit->nextPc < CART_ROM_BASE || exit->currentPc >= CART_ROM_BASE)) target->linkFrom(*exit);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -181,7 +202,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		// Only a taken, positive-budget exit with no native destination
 		// contributes side heat. Linked traversals do not enter this gate.
 		auto& visits = exit->sideExitVisits[run->cartridgeSlot];
-		if (++visits == NATIVE_SIDE_EXIT_THRESHOLD) {
+		if (!guard && ++visits == NATIVE_SIDE_EXIT_THRESHOLD) {
 			visits = 0;
 			run->hotSidePc = exit->nextPc;
 		}

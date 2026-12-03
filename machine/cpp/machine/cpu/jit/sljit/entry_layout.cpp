@@ -24,7 +24,15 @@ void NativeLowering::planEntries() {
 			++index;
 		}
 	};
-	for (size_t i = 0; i < m_ir.size(); ++i)
+	if (m_parentExit) {
+		// Side sources are in recording order, including returns into
+		// virtual callers that have no CALL instruction on this side.
+		for (size_t i = 0; i < m_ir.size(); ++i) {
+			m_workspace.entries[i].rank = rank++;
+			m_workspace.entries[i].next = static_cast<u16>(i + 1);
+		}
+		previous = m_ir.size() - 1;
+	} else for (size_t i = 0; i < m_ir.size(); ++i)
 		if (m_workspace.entries[i].rank == std::numeric_limits<u16>::max()) schedule(schedule, i);
 	m_workspace.entries[previous].next = static_cast<u16>(m_ir.size());
 	// An emission-order predecessor cannot choose the map of a root or

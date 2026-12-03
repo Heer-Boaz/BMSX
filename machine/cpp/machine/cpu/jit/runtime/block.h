@@ -27,6 +27,8 @@ struct Thread;
 class CPU;
 class GcHeap;
 class NativeBlock;
+class NativeCodeRegion;
+struct NativeTraceExit;
 class NativeBlockGate;
 enum class NativeRetirement : u8;
 class NativeLowering;
@@ -45,6 +47,7 @@ struct NativeBlockLink {
 	std::uintptr_t coldEntry = 0;
 	std::intptr_t executableOffset = 0;
 	NativeBlock* target = nullptr;
+	NativeTraceExit* guard = nullptr; // A snapshot edge cannot enter a public slot ABI.
 	NativeBlockLink* previous = nullptr;
 	NativeBlockLink* next = nullptr;
 };
@@ -141,9 +144,26 @@ struct NativeBlockExitSite {
 	std::array<void* const*, 2> continuationCells{};
 };
 
+// Parent identity is (region, guard), never a guest PC. The allocation and
+// map are immutable after emission; the CPU alone owns heat and patching.
+struct NativeTraceExit {
+	NativeCodeRegion* parent;
+	NativeBlockExitSite* site;
+	u32 currentPc, lastPc, slots;
+	u16 captures;
+	u8 visits = 0;
+	const u32* map = nullptr;
+	const u32* registerHints = nullptr;
+};
+
+struct NativeSideOrigin {
+	std::shared_ptr<NativeCodeRegion> parent;
+	const NativeTraceExit* exit = nullptr;
+};
+
 // Entry descriptors share one executable allocation. Source invalidation retires
 // every entry which can reach its internal labels before this storage is freed.
-class NativeCodeRegion {
+class NativeCodeRegion : public std::enable_shared_from_this<NativeCodeRegion> {
 public:
 	NativeCodeRegion();
 	// Synchronize on the receiving thread before entering worker-emitted code.
@@ -157,7 +177,10 @@ public:
 	NativeCodeRegion& operator=(const NativeCodeRegion&) = delete;
 	size_t codeBytes = 0;
 	NativeTraceLink traceLink = NativeTraceLink::NotRecorded;
-	size_t snapshotBytes() const { return m_snapshotMaps.capacity() * sizeof(u32); }
+	size_t snapshotBytes() const { return m_snapshotMaps.capacity() * sizeof(u32) + m_guards.capacity() * sizeof(NativeTraceExit); }
+	// Side entries are private to guards, not independent code at their PC.
+	std::span<const std::unique_ptr<NativeBlock>> sideTraces() const { return m_sideTraces; }
+	u32 traceStartPc = 0;
 	u32 sourceInstructions = 0;
 	// The main RAM the generated code addresses through the pinned RAM base.
 	u8* ram = nullptr;
@@ -170,7 +193,11 @@ private:
 	void withdrawFromCache();
 	void* m_code = nullptr;
 	std::vector<NativeBlockExitSite> m_exitSites;
+	std::span<NativeBlockExitSite> m_inheritedCalls;
 	std::vector<u32> m_snapshotMaps;
+	std::vector<NativeTraceExit> m_guards;
+	std::vector<std::unique_ptr<NativeBlock>> m_sideTraces; // LuaJIT root's nextside chain, in attachment order.
+	NativeCodeRegion* m_root = this;
 	std::vector<NativeTableConstructor> m_constructors;
 	std::vector<NativeInlineActivation> m_inlineFrames;
 	std::vector<std::unique_ptr<NativeBlock>> m_privateBlocks;
@@ -190,6 +217,7 @@ public:
 
 	const NativeBlockExitSite* run(const ValueSpan& registers, NativeBlockRunState& state) const;
 	void linkFrom(const NativeBlockExitSite& source);
+	void* entryAddress() const { return m_body; }
 
 	std::shared_ptr<NativeCodeRegion> region;
 	u32 firstPc = 0;

@@ -22,7 +22,7 @@ public:
 	struct Workspace;
 	NativeLowering(Workspace&, std::span<const std::unique_ptr<NativeBlock>> blocks,
 		const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir, std::span<NativeBlockExitSite> replays,
-		NativeRegisterUses& uses, std::span<const NativeImageConstant> constants);
+		NativeRegisterUses& uses, std::span<const NativeImageConstant> constants, const NativeTraceExit* parentExit, const NativeRegisterCache::State* parentState);
 	~NativeLowering();
 	void* generate(size_t& codeBytes, std::vector<u32>& snapshotMaps);
 
@@ -66,6 +66,8 @@ private:
 	enum class EdgePosition { Tail, BeforeAlternate };
 	void emitExit(NativeBlockExitSite& exit, size_t edge = 0, EdgePosition position = EdgePosition::Tail, sljit_label** sharedExternal = nullptr, bool transferred = false);
 	void emitPublicEntry(size_t index);
+	void emitSideEntry();
+	void emitEntryProofs(size_t index);
 	void emitCaptureCell(const NativeInlineActivation* activation, u16 capture, sljit_s32 offset, sljit_s32 cell);
 	void emitFieldImportNode(sljit_s32 header, StringId key, u32 pc, i32 seed, std::optional<ValueTag> tag, NativeBlockExitSite& replay);
 	void emitFieldParameters(const NativeIrBlock::FieldParameters&, NativeBlockExitSite& replay);
@@ -141,6 +143,8 @@ private:
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;
 	std::span<const NativeImageConstant> m_constants;
+	const NativeTraceExit* m_parentExit;
+	const NativeRegisterCache::State* m_parentState;
 	void planEntries();
 	struct Entry {
 		State state{};
@@ -170,7 +174,9 @@ private:
 		SemanticExit target;
 		State state;
 		sljit_label* label = nullptr;
-		std::optional<size_t> map{};
+		std::optional<size_t> map{}, hints{};
+		sljit_jump* guard = nullptr;
+		NativeTraceExit* snapshot = nullptr;
 	};
 	struct LocalIoWrite {
 		sljit_jump* io;

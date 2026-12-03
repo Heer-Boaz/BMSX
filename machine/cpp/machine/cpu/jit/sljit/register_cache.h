@@ -95,6 +95,7 @@ public:
 	void setState(const State& state);
 	void emitState(const State& state) const;
 	void appendSnapshot(const State& state, std::vector<u32>& words) const;
+	void appendRegisterHints(const State& state, std::vector<u32>& words) const;
 	bool samePublication(const State& left, const State& right) const;
 	// The edge has already admitted the target's logical proofs. Transfer
 	// only reconciles locations and publishes lanes not retained by the edge.

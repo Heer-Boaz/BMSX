@@ -536,6 +536,7 @@ private:
 	static NativeBuiltinCallOutcome runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState* state, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
 	static void* tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
 	void compileNativeRoot(Blua32ExecutionImage&, u32 functionAddress, DecodedInstructionPage&, u32 pc, MappedBusSignals);
+	void startNativeRecording(CallFrame&, DecodedInstructionPage&, u32 pc, u32 slot, NativeSideOrigin = {});
 	void prepareNativeBlock(CallFrame&, DecodedInstructionPage&, u32 pc, MappedBusSignals);
 	bool prepareNativeFunction(Blua32ExecutionImage&, const Blua32RomFunctionVersion&, u32 rootPc,
 		MappedBusSignals, NativeWarmupAdmission* = nullptr);
@@ -544,12 +545,12 @@ private:
 	void retireNativeInstructionUsers(DecodedInstructionPage&, u32 word);
 	void discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSource& source, std::vector<u32>* outgoing,
 		NativeWarmupPages* requested = nullptr);
-	void captureNativeCallees(Blua32ExecutionImage&, NativeSourceWorkspace&, std::span<NativeCodeSourcePage>,
+	void captureNativeTraceRuns(Blua32ExecutionImage&, NativeSourceWorkspace&, std::span<NativeCodeSourcePage>,
 		size_t& pageCount, MappedBusSignals);
 	void prepareNativeSources(Blua32ExecutionImage&, std::span<NativeCompilationSource* const>, u32 rootPc, NativeWarmupPages* = nullptr);
 	void synchronizeNativeHistoryWrites();
 	bool installNativeRegion(Blua32ExecutionImage& image, std::span<const NativeCodeSourcePage>, u32 slot,
-		std::vector<std::unique_ptr<NativeBlock>> blocks, NativeCodeAdmission);
+		std::vector<std::unique_ptr<NativeBlock>> blocks, NativeCodeAdmission, const NativeSideOrigin& = {});
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	void publishNativeCompilation();
 	void serviceNativeDemand();
@@ -561,6 +562,7 @@ private:
 		std::array<NativeCodeSourcePage, NATIVE_VERSION_REGION_MAX_PAGES> pages;
 		u32 pageCount = 0, slot = 0, rootPc = 0;
 		bool invalidated = false;
+		NativeSideOrigin origin;
 		std::span<const NativeCodeSourcePage> sources() const { return std::span(pages).first(pageCount); }
 	} m_pendingNativeCompilation;
 #endif

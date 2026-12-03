@@ -20,6 +20,8 @@ bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const Nativ
 		const size_t before = m_codeBytes;
 		do {
 			auto* victim = m_oldest;
+			// A side cannot evict its own source tree to make room.
+			if (victim == region.m_root) break;
 			victim->retire(NativeRetirement::Capacity);
 			if (profile) ++profile->capacityEvictedRegions;
 		} while (bytes > m_capacity - m_codeBytes - m_snapshotBytes);
@@ -30,6 +32,7 @@ bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const Nativ
 			profile->retirementNanoseconds += elapsed;
 			profile->prepareNanoseconds += elapsed;
 		}
+		if (bytes > m_capacity - m_codeBytes - m_snapshotBytes) return false;
 	}
 	region.synchronizeInstructionStream();
 	region.m_sources.reserve(pages.size());

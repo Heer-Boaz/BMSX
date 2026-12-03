@@ -41,16 +41,20 @@ inline void waitForFixtureWorkerRequests(CPU& cpu) {
 	}
 }
 #endif
-inline void waitForNativeEntry(CPU& cpu, const DecodedInstructionPage& page, u32 word) {
+template<class Ready> void waitForNativePublication(CPU& cpu, Ready ready) {
 	if (cpu.instructionBudgetRemaining > 0) throw std::runtime_error("native publication requires an exhausted warm grant");
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-	while (!page.nativeBlocks || !page.nativeBlocks->entry(word)) {
+	while (!ready()) {
 		if (cpu.runUntilDepth(0, cpu.instructionBudgetRemaining) != RunResult::Yielded)
 			throw std::runtime_error("native publication requires a runnable exhausted CPU");
 		if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("requested native entry was not published");
 		std::this_thread::yield();
 	}
 }
+inline void waitForNativeEntry(CPU& cpu, const DecodedInstructionPage& page, u32 word) {
+	waitForNativePublication(cpu, [&] { return page.nativeBlocks && page.nativeBlocks->entry(word); });
+}
+
 #endif
 
 // These CPU fixtures start with identical object identities. Compare their

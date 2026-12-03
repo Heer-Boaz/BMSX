@@ -12,11 +12,11 @@ namespace bmsx {
 
 NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique_ptr<NativeBlock>> blocks,
 	const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir,
-	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, std::span<const NativeImageConstant> constants)
+	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, std::span<const NativeImageConstant> constants, const NativeTraceExit* parentExit, const NativeRegisterCache::State* parentState)
 	: m_compiler(sljit_create_compiler(nullptr)), m_cache(workspace.recipes, m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
 													  NativeBlockAbi::wordRegisters, NativeBlockAbi::floatRegisters),
 	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir), m_admissionReplays(replays), m_uses(uses),
-	  m_constants(constants) {
+	  m_constants(constants), m_parentExit(parentExit), m_parentState(parentState) {
 	if (!m_compiler)
 		throw std::bad_alloc();
 	sljit_set_context(m_compiler, 0, NativeBlockAbi::signature, NativeBlockAbi::scratches, NativeBlockAbi::saveds,
@@ -296,7 +296,7 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 	// execute the public admission and its register imports.
 	for (size_t i = 0; i < m_blocks.size(); ++i) {
 		const auto& entry = m_workspace.entries[i];
-		if (entry.guarded || m_ir[i].frame) continue;
+		if (entry.guarded || m_ir[i].entry != NativeIrBlock::Public) continue;
 		emitPublicEntry(i);
 		sljit_set_label(sljit_emit_jump(m_compiler, SLJIT_JUMP), entry.proven);
 	}
@@ -321,11 +321,24 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 		maps[first] = static_cast<u32>(maps.size() - first - 1);
 		exit.map = first;
 	}
+	for (auto& exit : coldExits) if (exit.snapshot) {
+		const auto at = maps.size();
+		maps.push_back(0);
+		m_cache.appendRegisterHints(exit.state, maps);
+		if (maps.size() == at + 1) maps.pop_back();
+		else { maps[at] = static_cast<u32>(maps.size() - at - 1); exit.hints = at; }
+	}
 	// Freeze the map array before embedding its addresses. It belongs to
 	// the region, outside executable memory, not to the compiler or the VM.
 	snapshotMaps.assign(maps.begin(), maps.end());
 	for (auto& exit : coldExits) {
 		exit.label = sljit_emit_label(m_compiler);
+		if (exit.snapshot) {
+			if (exit.map) exit.snapshot->map = snapshotMaps.data() + *exit.map;
+			if (exit.hints) exit.snapshot->registerHints = snapshotMaps.data() + *exit.hints;
+			sljit_set_label(exit.guard, exit.label);
+			m_workspace.external.push_back({exit.guard, exit.label, &exit.snapshot->site->link});
+		}
 		if (exit.map) {
 			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset,
 				SLJIT_IMM, reinterpret_cast<sljit_sw>(snapshotMaps.data() + *exit.map));
@@ -356,7 +369,7 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 		throw std::bad_alloc();
 	codeBytes = sljit_get_generated_code_size(m_compiler);
 	for (size_t index = 0; index < m_blocks.size(); ++index) {
-		if (!m_ir[index].frame) m_blocks[index]->m_body = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].guarded));
+		if (m_workspace.entries[index].guarded) m_blocks[index]->m_body = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].guarded));
 	}
 	for (const auto& branch : m_workspace.external) {
 		branch.link->patchAddress = sljit_get_jump_addr(branch.jump);

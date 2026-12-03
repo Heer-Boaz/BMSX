@@ -10,6 +10,7 @@ namespace bmsx {
 
 inline constexpr u8 NATIVE_BLOCK_COMPILATION_THRESHOLD = 64u;
 inline constexpr u8 NATIVE_SIDE_EXIT_THRESHOLD = 10u;
+inline constexpr u8 NATIVE_SIDE_EXIT_TRIES = 4, NATIVE_MAX_SIDE_TRACES = 100; // LuaJIT tryside, maxside
 // One execution group starts with positive credit and pays its complete
 // fixed charge before the next group. This also bounds the proof workspace.
 inline constexpr u32 NATIVE_BLOCK_MAX_INSTRUCTIONS = 64u;

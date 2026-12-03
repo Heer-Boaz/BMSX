@@ -9,6 +9,7 @@
 #include "machine/cpu/jit/ir/region.h"
 #include "machine/cpu/jit/ir/liveness.h"
 #include "machine/cpu/jit/sljit/lowering.h"
+#include "machine/cpu/jit/sljit/parent_snapshot.h"
 #include "machine/cpu/jit/runtime/record_constructor.h"
 
 namespace bmsx {
@@ -78,6 +79,7 @@ struct NativeCompiler::Workspace {
 	NativeRegisterUses uses;
 	NativeIrRegion ir;
 	NativeLowering::Workspace lowering;
+	NativeParentSnapshot parent;
 };
 
 NativeCompiler::NativeCompiler() = default;
@@ -100,8 +102,11 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	}
 	if (instructionCount == 0) return {};
 	if (!m_workspace) m_workspace = std::make_unique<Workspace>();
-	auto& [uses, ir, lowering] = *m_workspace;
-	ir.build(sources, uses, bindings.cpu != nullptr, options, specializations);
+	auto& [uses, ir, lowering, parent] = *m_workspace;
+	const bool side = specializations.parentExit != nullptr;
+	if (side) parent.replay(*specializations.parentExit, lowering.recipes);
+	ir.build(sources, uses, bindings.cpu != nullptr, options, specializations,
+		side ? std::span(parent.values) : std::span<const NativeInheritedValue>{});
 	const auto plans = ir.blocks();
 	if (plans.empty()) return {};
 #if defined(BMSX_NATIVE_IR_TRACE)
@@ -115,15 +120,30 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	// storage before binding any block view or passing addresses to SLJIT.
 	const auto sideExits = ir.sideExits(), replays = ir.admissionReplays();
 	region->traceLink = specializations.link;
+	if (!specializations.trace.empty()) region->traceStartPc = specializations.trace.front().pc;
 	auto& frames = region->m_inlineFrames;
 	frames.reserve(specializations.inlineFrames.size());
 	for (const auto& f : specializations.inlineFrames)
 		frames.push_back({f.parent ? &frames[f.parent - 1] : nullptr, nullptr, f.target, f.depth, f.base});
 	auto& sites = region->m_exitSites;
-	sites.reserve(sideExits.size() + replays.size());
+	sites.reserve(sideExits.size() + replays.size() + specializations.inheritedFrames);
 	for (const auto& exit : sideExits) sites.push_back(materializeExit(exit, bindings, frames));
 	for (const auto& replay : replays) sites.push_back(materializeExit(replay, bindings, frames));
+	// Inherited virtual frames have no CALL row on this trace. Own their
+	// cold continuation metadata so worker emission need not read a live
+	// parent descriptor; the closure and caller top stay in the shared frame.
+	for (u16 i = 0; i < specializations.inheritedFrames; ++i) {
+		const auto& f = specializations.inlineFrames[i];
+		auto& call = sites.emplace_back();
+		call.exit = NativeBlockExit::Call;
+		call.currentPc = f.callPc; call.lastPc = f.nextPc - INSTRUCTION_BYTES; call.nextPc = f.nextPc;
+		call.operands.call = {static_cast<u16>(f.base - (f.parent ? frames[f.parent - 1].base : 0u) - 1u),
+			static_cast<i16>(f.target.copied), static_cast<i16>(f.requested)};
+		frames[i].call = &call;
+	}
+	region->m_inheritedCalls = std::span(sites).last(specializations.inheritedFrames);
 	const auto published = std::span(sites);
+	region->m_guards.reserve(std::ranges::count_if(plans, [](const auto& ir) { return ir.traceExit.has_value(); }));
 	region->m_constructors.reserve(ir.recordPlans().size());
 	for (const auto& record : ir.recordPlans()) region->m_constructors.emplace_back(record);
 	const auto& gate = nativeBlockGate();
@@ -131,13 +151,18 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	entries.reserve(plans.size());
 	for (const auto& plan : plans) {
 		auto block = std::unique_ptr<NativeBlock>(new NativeBlock());
-		if (!plan.frame) block->region = region;
+		if (specializations.parentExit ? entries.empty() : !plan.frame) block->region = region;
 		block->m_gate = &gate;
 		block->firstPc = plan.firstPc;
 		block->sourceWords = plan.sourceWords;
 		block->hasFusedJump = plan.hasFusedJump;
 		block->terminal = materializeExit(plan.terminal, bindings, frames);
 		block->sideExits = published.subspan(plan.firstSideExit, plan.sideExitCount);
+		if (plan.traceExit) {
+			auto& site = *plan.traceExit ? block->sideExits[*plan.taken] : block->terminal;
+			site.link.guard = &region->m_guards.emplace_back(NativeTraceExit{region.get(), &site,
+				site.currentPc, site.lastPc, plan.requiredSlots, plan.requiredCaptures});
+		}
 		if (const auto* allocation = std::get_if<NativeTableAllocation>(&plan.instructions.back().operation);
 			allocation && allocation->record)
 			block->terminal.recordConstructor = &region->m_constructors[*allocation->record];
@@ -146,9 +171,9 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		entries.push_back(std::move(block));
 	}
 	lowering.prepare(entries);
-	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations.imageConstants);
+	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations.imageConstants, specializations.parentExit, side ? &parent.state : nullptr);
 	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
-	const auto firstPrivate = std::ranges::find_if(plans, [](const auto& block) { return block.frame != 0; }) - plans.begin();
+	const auto firstPrivate = specializations.parentExit ? 1 : std::ranges::find_if(plans, [](const auto& block) { return block.frame != 0; }) - plans.begin();
 	for (size_t i = firstPrivate; i < entries.size(); ++i) region->m_privateBlocks.push_back(std::move(entries[i]));
 	entries.resize(firstPrivate);
 	return entries;

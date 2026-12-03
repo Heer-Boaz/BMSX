@@ -2,6 +2,7 @@
 
 #include "machine/cpu/jit/compilation_input.h"
 #include "machine/cpu/jit/page_words.h"
+#include "machine/cpu/jit/runtime/block.h"
 
 namespace bmsx {
 
@@ -15,9 +16,12 @@ struct NativeTraceRecording {
 	Blua32ExecutionImage* image;
 	DecodedInstructionPage* rootPage;
 	u32 rootPc, prototype, thread, depth, slot;
-	u16 frame;
+	void cancel() { phase = Idle; origin = {}; }
+	NativeSideOrigin origin;
+	u16 inheritedFrames, frame;
 	const DecodedInstruction* lastCall;
 	NativeTraceLink link;
+	std::optional<u32> stopPc;
 	struct Page {
 		u32 pc;
 		DecodedInstructionPage* decoded;

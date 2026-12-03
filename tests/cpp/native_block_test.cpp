@@ -633,8 +633,23 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 	DecodedInstruction marker{.a = 3, .op = u8(OpCode::K1), .width = 1, .baseCycles = 1};
 	const std::array markerSource{NativeBlockInstruction{&marker, outside}};
 	const auto target = test::compileNative(markerSource, memory, cpu.stringPool());
-	require(!blocks.front()->sideExits.front().link.patchAddress,
-		"a recorded guard restores its own snapshot instead of chaining into an independent public entry");
+	auto& guard = blocks.front()->sideExits.front();
+	const std::array sideGroups{NativeBlockSource{markerSource}};
+	const auto side = NativeCompiler{}.compile(sideGroups, bindings, {}, {.parentExit = guard.link.guard});
+	side.front()->linkFrom(guard);
+	for (bool first : {true, false}) for (int grant : {1, 9, 15, 30}) {
+		auto regs = test::valueBank(std::array{valueBool(first), a, b, b, valueBool(true), b, b, a, a});
+		NativeBlockRunState state{.remainingCycles = grant};
+		const auto* exit = blocks.front()->run(regs.view(), state);
+		const int paid = first ? 1 : grant == 1 ? 1 : 9;
+		const bool entered = grant > paid;
+		require((entered ? exit == &side.front()->terminal : exit != &side.front()->terminal)
+			&& state.remainingCycles == grant - paid - int(entered)
+			&& regs.get(3) == (entered ? valueInteger(1) : !first && grant > 1 ? a : b)
+			&& regs.get(1) == (!first && grant > 1 ? b : a),
+			"a positive guard inherits the entered iteration; an exhausted grant restores without running its child");
+	}
+	guard.link.disconnect();
 	auto& branch = cold.front()->sideExits.front();
 	target->linkFrom(branch);
 	for (bool linked : {true, false}) {

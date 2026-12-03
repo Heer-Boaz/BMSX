@@ -24,6 +24,14 @@ struct NativeValueId {
 	u16 instruction() const { return site - Definition; }
 };
 
+// Side-entry SSA names proved by the parent snapshot. Sharing only the
+// payload or only the tag is not proof of the same Lua value.
+struct NativeInheritedValue {
+	NativeSlot slot, canonical;
+	std::optional<ValueTag> tag;
+	std::optional<u32> literal;
+};
+
 struct NativeRowValues {
 	std::array<NativeValueId, 3> inputs{};
 	NativeValueId result{};
@@ -38,13 +46,22 @@ struct NativeBlockValues {
 	std::span<const NativeSlotBoundary> writes{};
 	u16 parameterSite = 0, firstRow = 0;
 
-	NativeValueId parameter(NativeValueRef lane) const { return {parameterSite, lane}; }
+	std::span<const NativeInheritedValue> inherited{};
+	const NativeInheritedValue* parentValue(NativeValueRef lane) const {
+		if (inherited.empty() || lane < 0) return nullptr;
+		const auto at = std::ranges::lower_bound(inherited, lane, {}, &NativeInheritedValue::slot);
+		return at != inherited.end() && at->slot == lane ? &*at : nullptr;
+	}
+	NativeValueId parameter(NativeValueRef lane) const {
+		const auto* parent = parentValue(lane);
+		return {parameterSite, parent ? static_cast<NativeValueRef>(parent->canonical) : lane};
+	}
 	NativeValueId before(std::span<const NativeInstruction> instructions, size_t row, NativeSlot slot) const;
 };
 
 class NativeRegionValues {
 public:
-	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0);
+	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {});
 private:
 	NativeRegionFields m_fields;
 	std::vector<NativeRowValues> m_rows;

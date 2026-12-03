@@ -4,26 +4,14 @@
 #include "machine/cpu/jit/sljit/abi.h"
 
 namespace bmsx {
-namespace {
-constexpr unsigned laneBits = 17; // 16-bit guest slot + plane
-constexpr unsigned operandShift = laneBits + 2;
-constexpr u32 extended = ~u32{0} >> operandShift;
-}
-
 void NativeSnapshotMap::append(std::vector<u32>& map, u32 lane, Location location, u32 operand) {
 	map.push_back(lane | (u32(location) << laneBits) | (std::min(operand, extended) << operandShift));
 	if (operand >= extended) map.push_back(operand);
 }
 
 void SLJIT_FUNC NativeSnapshotMap::restore(const u32* map, u32* words, u8* tags, const u8* frame) {
-	const auto count = *map++;
-	const auto* end = map + count;
-	while (map != end) {
-		const u32 entry = *map++;
-		const auto lane = entry & ((1u << laneBits) - 1);
-		u32 bits = entry >> operandShift;
-		if (bits == extended) bits = *map++;
-		switch (Location((entry >> laneBits) & 3)) {
+	each(map, [&](u32 lane, Location location, u32 bits) {
+		switch (location) {
 		case Immediate: break;
 		case Guest: bits = lane & 1 ? tags[bits] : words[bits]; break;
 		case FrameWord: std::memcpy(&bits, frame + bits, sizeof(bits)); break;
@@ -31,7 +19,7 @@ void SLJIT_FUNC NativeSnapshotMap::restore(const u32* map, u32* words, u8* tags,
 		}
 		if (lane & 1) tags[lane >> 1] = static_cast<u8>(bits);
 		else words[lane >> 1] = bits;
-	}
+	});
 }
 
 // Like vm_exit_handler: save the physical register file once, only on an

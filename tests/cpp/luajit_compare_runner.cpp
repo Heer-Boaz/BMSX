@@ -119,6 +119,7 @@ void writeBinary(const fs::path& path, const PerfRange& range) {
 struct CapturedEntry {
 	const NativeBlock* block;
 	std::uintptr_t address;
+	bool side;
 };
 
 struct CapturedRegion {
@@ -140,6 +141,26 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 	const bool perfMapPublished = fs::exists(perfMapPath());
 	const auto ranges = readPerfMap(perfMapPublished);
 	std::vector<CapturedRegion> regions;
+	const auto capture = [&](const NativeBlock& block, bool side) {
+		const auto address = instructionAddress(block.entryAddress());
+		auto region = std::find_if(regions.begin(), regions.end(), [&](const CapturedRegion& item) {
+			return item.owner == block.region.get();
+		});
+		const bool fresh = region == regions.end();
+		if (fresh) {
+			// A PC can name several private sides and a public entry. Only a
+			// live owner's actual address identifies its perf-map allocation.
+			const auto range = std::find_if(ranges.rbegin(), ranges.rend(), [&](const PerfRange& item) {
+				return item.symbol.starts_with("bmsx_native_region_") && item.bytes == block.region->codeBytes
+					&& address >= item.start && address - item.start < item.bytes;
+			});
+			require(range != ranges.rend(), "live native region has no matching perf-map allocation");
+			regions.push_back({block.region.get(), *range, {}});
+			region = std::prev(regions.end());
+		}
+		region->entries.push_back({&block, address, side});
+		return fresh;
+	};
 	for (const auto& pageEntry : image.decodedPages.entries()) {
 		const auto& page = pageEntry->page;
 		if (!page.nativeBlocks) continue;
@@ -147,24 +168,9 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 			const auto& block = page.nativeBlocks->entry(word);
 			if (!block) continue;
 			void* const* cell = page.nativeCode->cell(word);
-			require(cell && *cell, "published native entry has no executable cell");
-			const auto address = instructionAddress(*cell);
-			auto region = std::find_if(regions.begin(), regions.end(), [&](const CapturedRegion& item) {
-				return item.owner == block->region.get();
-			});
-			if (region == regions.end()) {
-				// Appended perf maps can include retired allocations. Match a live
-				// owner's actual entry and allocation size, preferring its last record.
-				const auto range = std::find_if(ranges.rbegin(), ranges.rend(), [&](const PerfRange& item) {
-					return item.symbol.starts_with("bmsx_native_region_")
-						&& item.bytes == block->region->codeBytes && address >= item.start
-						&& address - item.start < item.bytes;
-				});
-				require(range != ranges.rend(), "live native region has no matching perf-map allocation");
-				regions.push_back({block->region.get(), *range, {}});
-				region = std::prev(regions.end());
-			}
-			region->entries.push_back({block.get(), address});
+			require(cell && *cell == block->entryAddress(), "published native entry does not own its executable cell");
+			if (capture(*block, false))
+				for (const auto& child : block->region->sideTraces()) capture(*child, true);
 		}
 	}
 	std::sort(regions.begin(), regions.end(), [](const auto& a, const auto& b) { return a.range.start < b.range.start; });
@@ -190,7 +196,7 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 			const auto& block = *captured.block;
 			if (entry) manifest << ',';
 			manifest << "{\"hostAddress\":" << captured.address << ",\"hostOffset\":" << captured.address - region.range.start
-				<< ",\"firstPc\":" << block.firstPc << ",\"sourceWords\":" << block.sourceWords
+				<< ",\"sideTrace\":" << (captured.side ? "true" : "false") << ",\"firstPc\":" << block.firstPc << ",\"sourceWords\":" << block.sourceWords
 				<< ",\"hasFusedJump\":" << (block.hasFusedJump ? "true" : "false") << ",\"terminal\":";
 			writeExit(manifest, block.terminal);
 			manifest << ",\"sideExits\":[";
