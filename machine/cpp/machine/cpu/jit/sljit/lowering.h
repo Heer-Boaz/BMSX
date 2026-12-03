@@ -70,7 +70,6 @@ private:
 	void emitEntryProofs(size_t index);
 	void emitTraceStackCheck(NativeTraceStack need, NativeTraceStack checked, NativeBlockExitSite& replay);
 	void emitCaptureCell(const NativeInlineActivation* activation, u16 capture, sljit_s32 offset, sljit_s32 cell);
-	void emitHashInputs(std::span<const NativeHashInput>, const NativeRegisterCache::State&, NativeBlockExitSite&);
 	struct FieldHomes { std::optional<sljit_sw> node{}, word{}, tag{}; };
 	void emitFieldImport(const NativeFieldLookup&, sljit_s32 header, bool vectorReady, std::optional<ValueTag> tag,
 		NativeBlockExitSite& replay, FieldHomes);
@@ -155,7 +154,6 @@ private:
 		sljit_label* guarded = nullptr;
 		sljit_label* proven = nullptr;
 		size_t firstOverwrite = 0, overwriteEnd = 0;
-		u16 rank = std::numeric_limits<u16>::max(), next = 0;
 		bool planned = false, fallthrough = false;
 	};
 	struct Branch {

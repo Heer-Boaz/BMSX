@@ -25,12 +25,11 @@ bool fixedTraceRun(const NativeIrBlock& block) {
 // write at each CALL/RET. Unlike LuaJIT we must also name the exact issued
 // tariff. Only a bounded, single-entry sequence can defer that debit.
 void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
-	size_t previous = m_blocks.size(), heads = 0;
-	for (auto b : m_recordedBlocks) {
+	size_t heads = 0;
+	for (size_t b = 0; b < m_blocks.size(); ++b) {
 		auto& block = m_blocks[b];
 		const size_t cost = block.instructions.size() + block.hasFusedJump;
-		const bool full = block.recordedRows == block.instructions.size();
-		const bool fixed = full && fixedTraceRun(block);
+		const bool fixed = fixedTraceRun(block);
 		// If the first operation itself fails its guard, it did not issue.
 		// A private entry knows which instruction (including its WIDE word)
 		// completed before it, even when that instruction used another grant.
@@ -47,8 +46,8 @@ void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
 			if (fixed) block.progress.top = specs.parentSnapshot->top;
 		}
 		bool joined = false;
-		if (previous < m_blocks.size() && block.entry == NativeIrBlock::Local && block.incoming == 1) {
-			auto& pred = m_blocks[previous];
+		if (b && block.entry == NativeIrBlock::Local && block.incoming == 1) {
+			auto& pred = m_blocks[b - 1];
 			for (u8 edge = 0; edge < 2; ++edge) if (pred.successors[edge] == b) {
 				const auto& exit = edge ? sideExits(pred)[*pred.taken] : pred.terminal;
 				replayAfter(exit);
@@ -72,7 +71,6 @@ void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
 			for (auto& exit : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount)) extend(exit);
 		}
 		heads = fixed ? cost + (joined ? heads : 0) : 0;
-		previous = full ? b : m_blocks.size();
 	}
 }
 

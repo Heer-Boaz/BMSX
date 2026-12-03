@@ -288,7 +288,7 @@ void NativeLowering::endBlock() {
 	}
 }
 void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps) {
-	for (size_t i = 0; i < m_ir.size(); i = m_workspace.entries[i].next) {
+	for (size_t i = 0; i < m_ir.size(); ++i) {
 		beginBlock(i);
 		for (const auto& instruction : m_ir[i].instructions) lower(instruction);
 		endBlock();

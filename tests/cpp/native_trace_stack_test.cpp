@@ -89,31 +89,23 @@ void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views
 	const NativeCodeBindings bindings(memory, cpu.stringPool(), &cpu);
 	const std::array prefix{row(root), row(root + 1), row(root + 2), row(root + 3), row(root + 4), row(root + 5)};
 	const std::array prefixSources{NativeBlockSource{std::span(prefix).first(5)}, NativeBlockSource{std::span(prefix).last(1)}};
-	std::array<NativeTracePoint, prefix.size()> path;
-	for (size_t i = 0; i < path.size(); ++i) path[i] = {prefix[i].pc, 0};
-	const auto parent = NativeCompiler{}.compile(prefixSources, bindings, {}, {.trace = path});
+	const auto parent = NativeCompiler{}.compile(prefixSources, bindings, {}, {.link = NativeTraceLink::Interpreter});
 	auto& exits = parent.front()->sideExits;
 	auto guard = std::ranges::find_if(exits, [](const auto& exit) { return exit.link.guard; });
 	require(guard != exits.end() && guard->nextPc == pc(root + 6), "the cold arm starts after the paid table write");
 
 	const std::array body{row(root + 6), row(root + 7), row(child), row(child + 1)};
 	const std::array sideRuns{NativeBlockSource{std::span(body).first(2)}, NativeBlockSource{std::span(body).subspan(2), nullptr, 1}};
-	const std::array suffix{row(root + 8)};
-	const std::array rootRuns{sideRuns[0], NativeBlockSource{suffix}, sideRuns[1]};
-	const std::array trace{NativeTracePoint{body[0].pc, 0}, NativeTracePoint{body[1].pc, 0},
-		NativeTracePoint{body[2].pc, 1}, NativeTracePoint{body[3].pc, 1}};
 	const std::array frames{NativeInlineFramePlan{{rom.functionAddresses[2], pc(child), capacity, 0, 0},
 		pc(root + 7), pc(root + 8), 0, 1, 1, 1}};
-	const auto runs = linked ? std::span<const NativeBlockSource>(sideRuns) : std::span<const NativeBlockSource>(rootRuns);
-	const auto callee = NativeCompiler{}.compile(runs, bindings, {}, {.inlineFrames = frames, .trace = trace,
+	const auto callee = NativeCompiler{}.compile(sideRuns, bindings, {}, {.inlineFrames = frames, .link = NativeTraceLink::Interpreter,
 		.parentSnapshot = linked ? &guard->link.guard->snapshot : nullptr});
 	if (linked) callee.front()->linkFrom(*guard);
 	else {
 		NativeBlockRunState standalone{.constants = frame.executionImage->constPool, .remainingCycles = 100, .registerTop = 3};
 		require(callee.front()->run(frame.registers, standalone)->exit == NativeBlockExit::ScalarBoundary
 			&& standalone.remainingCycles == 100, "a standalone grant without a CPU frame bank cannot begin the inlined call path");
-		require(callee[1]->firstPc == suffix.front().pc && callee[1]->run(frame.registers, standalone)->exit == NativeBlockExit::Halt,
-			"an independently entered suffix does not require the frames of a call it cannot reach");
+		require(callee.size() == 1, "an independently called root publishes only its observed entry");
 	}
 
 	constexpr int grant = 100;

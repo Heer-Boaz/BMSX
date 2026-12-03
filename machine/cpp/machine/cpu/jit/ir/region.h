@@ -72,7 +72,6 @@ struct NativeIrBlock {
 	enum Entry { Public, ParentSnapshot, Local } entry = Public;
 	std::span<NativeInstruction> instructions;
 	NativeBlockValues values{};
-	std::span<const NativeHashInput> hashInputs{};
 	NativeLoopInputs loop{};
 	struct FieldParameters {
 		std::span<const NativeRegionField> fields{};
@@ -109,7 +108,7 @@ struct NativeIrBlock {
 	NativeTraceStack checkedStack{};
 	u16 sourceWords = 0;
 	u16 firstSideExit = 0, incoming = 0;
-	u8 recordedRows = 0;
+	bool issuedJump = false;
 	u16 requiredCaptures = 0;
 	u8 sideExitCount = 0;
 	u8 entryAlignment = 0;
@@ -148,9 +147,7 @@ private:
 	std::vector<NativeIrExit> m_admissionReplays;
 	std::vector<NativeRecordPlan> m_records;
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
-	std::vector<u16> m_recordedBlocks;
 	NativeRecordedHashes m_hashes;
-	std::vector<NativeTraceStack> m_frameStacks;
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block, int base);
 	void planAdmissionReplays(NativeCompileSpecializations specs);

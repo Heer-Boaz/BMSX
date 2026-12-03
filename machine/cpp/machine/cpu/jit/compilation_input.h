@@ -13,11 +13,6 @@ namespace bmsx {
 
 struct DecodedInstruction;
 
-struct NativeBlockInstruction {
-	const DecodedInstruction* decoded;
-	u32 pc;
-};
-
 struct NativeRejectedFieldProof {
 	u32 pc;
 	ValueTag tag;
@@ -57,19 +52,23 @@ struct NativeFieldLookup {
 	NativeRecordedHashSlot hash{};
 };
 
-struct NativeTracePoint {
-	u32 pc;
-	u16 frame;
-	u16 observation = 0; // 1-based in the opcode's observation arena.
+struct NativeTraceObservation {
+	u16 index = 0; // 1-based in the opcode's observation arena.
 	static constexpr u16 Literal = 0x8000; // GETUP: a value rather than a closed-cell address.
 	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Literal);
 	const Value* literal(std::span<const Value> arena) const {
-		return observation & Literal ? &arena[(observation & ~Literal) - 1] : nullptr;
+		return index & Literal ? &arena[(index & ~Literal) - 1] : nullptr;
 	}
 	void observeLiteral(std::vector<Value>& arena, Value value) {
 		arena.push_back(value);
-		observation = Literal | static_cast<u16>(arena.size());
+		index = Literal | static_cast<u16>(arena.size());
 	}
+};
+
+struct NativeBlockInstruction {
+	const DecodedInstruction* decoded;
+	u32 pc;
+	NativeTraceObservation observation{};
 };
 
 // Frozen image and profile inputs, separate from compilation topology.
@@ -78,7 +77,6 @@ struct NativeCompileSpecializations {
 	std::span<const NativeImageConstant> imageConstants{}; // sorted by index
 	std::span<const NativeFieldGrowth> fieldGrowth{}; // sorted by PC; nonzero prefix operands only
 	std::span<const NativeInlineFramePlan> inlineFrames{};
-	std::span<const NativeTracePoint> trace{};
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
 	const NativeTraceSnapshot* parentSnapshot = nullptr;
 	u16 inheritedFrames = 0;
@@ -96,7 +94,6 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeImageConstant> imageConstants;
 	std::vector<NativeFieldGrowth> fieldGrowth;
 	std::vector<NativeInlineFramePlan> inlineFrames;
-	std::vector<NativeTracePoint> trace;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<u32> closedCells;
 	std::vector<Value> literals;
@@ -111,14 +108,13 @@ struct NativeCompileSpecializationBuffer {
 		imageConstants.clear();
 		fieldGrowth.clear();
 		inlineFrames.clear();
-		trace.clear();
 		hashSlots.clear();
 		closedCells.clear(); literals.clear(); rootClosure = {};
 		link = NativeTraceLink::NotRecorded;
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, closedCells, literals, rootClosure};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, closedCells, literals, rootClosure};
 	}
 };
 
@@ -134,12 +130,16 @@ struct NativeCompilationOptions {
 	bool immutableSource = false;
 };
 
-// A bounded source run. Every run can resume a later execution grant;
-// local generated edges retain proven live registers between runs.
+// Comparisons also consume the width of the following word. A recorded
+// path can issue a paired JMP, skip it, or stop at its independent entry.
+enum class NativePairedJump : u8 { Decoded, Issued, ResumeAtJump };
+
+// A bounded source run. Recorded interiors are not dispatch entries.
 struct NativeBlockSource {
 	std::span<const NativeBlockInstruction> instructions;
 	const DecodedInstruction* skippedInstruction = nullptr;
 	u16 frame = 0;
+	NativePairedJump jump = NativePairedJump::Decoded;
 };
 
 } // namespace bmsx

@@ -576,23 +576,20 @@ void boundedRecordedSideGrants() {
 	parentRows[0].setBx(sidePc);
 	const std::array parentCode{NativeBlockInstruction{&parentRows[0], rootPc}, NativeBlockInstruction{&parentRows[1], rootPc + 4}};
 	const std::array parentSource{NativeBlockSource{std::span(parentCode).first(1)}, NativeBlockSource{std::span(parentCode).last(1)}};
-	const std::array parentTrace{NativeTracePoint{rootPc, 0}, NativeTracePoint{rootPc + 4, 0}};
-	const auto parent = NativeCompiler{}.compile(parentSource, bindings, {}, {.trace = parentTrace});
+	const auto parent = NativeCompiler{}.compile(parentSource, bindings, {}, {.link = NativeTraceLink::Interpreter});
 	auto& guard = parent.front()->sideExits.front();
 
 	constexpr size_t bound = NATIVE_BLOCK_MAX_INSTRUCTIONS;
 	std::array<DecodedInstruction, bound + 1> rows;
 	std::array<NativeBlockInstruction, rows.size()> code;
-	std::array<NativeTracePoint, rows.size()> trace;
 	for (size_t i = 0; i < rows.size(); ++i) {
 		rows[i] = {.a = u16(i + 1), .op = u8(OpCode::K1), .width = 1, .baseCycles = 1};
 		code[i] = {&rows[i], sidePc + u32(i) * INSTRUCTION_BYTES};
-		trace[i] = {code[i].pc, 0};
 	}
 	const std::span body(code);
 	const std::array sources{NativeBlockSource{body.first(bound / 2)}, NativeBlockSource{body.subspan(bound / 2, bound - bound / 2)},
 		NativeBlockSource{body.last(1)}};
-	const auto side = NativeCompiler{}.compile(sources, bindings, {}, {.trace = trace, .parentSnapshot = &guard.link.guard->snapshot});
+	const auto side = NativeCompiler{}.compile(sources, bindings, {}, {.link = NativeTraceLink::Interpreter, .parentSnapshot = &guard.link.guard->snapshot});
 	side.front()->linkFrom(guard);
 	for (int grant : {1, 2, int(bound + 1), std::numeric_limits<int>::max()}) {
 		ValueSlots regs(bound + 2);
@@ -614,8 +611,7 @@ void boundedRecordedSideGrants() {
 		sum.observeNativeNumericTypes(valueInteger(1), valueInteger(2));
 	const std::array sumCode{NativeBlockInstruction{&sums[0], sidePc}, NativeBlockInstruction{&sums[1], sidePc + 8}};
 	const std::array sumRuns{NativeBlockSource{std::span(sumCode).first(1)}, NativeBlockSource{std::span(sumCode).last(1)}};
-	const std::array sumTrace{NativeTracePoint{sidePc, 0}, NativeTracePoint{sidePc + 8, 0}};
-	const auto guarded = NativeCompiler{}.compile(sumRuns, bindings, {}, {.trace = sumTrace, .parentSnapshot = &guard.link.guard->snapshot});
+	const auto guarded = NativeCompiler{}.compile(sumRuns, bindings, {}, {.link = NativeTraceLink::Interpreter, .parentSnapshot = &guard.link.guard->snapshot});
 	guarded.front()->linkFrom(guard);
 	for (bool firstMatches : {false, true}) {
 		auto regs = test::valueBank(std::array{valueBool(true), firstMatches ? valueInteger(1) : valueBool(false),
@@ -653,13 +649,13 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 		NativeBlockSource{.instructions = source.subspan(1)}};
 	const NativeCodeBindings bindings(memory, cpu.stringPool());
 	const auto cold = NativeCompiler{}.compile(groups, bindings);
-	std::array<NativeTracePoint, rows.size()> lap;
-	for (size_t i = 0; i < rows.size(); ++i) lap[i] = {instructions[i].pc, 0};
-	const auto blocks = NativeCompiler{}.compile(groups, bindings, {}, {.trace = lap, .link = NativeTraceLink::Loop});
+	const auto blocks = NativeCompiler{}.compile(groups, bindings, {}, {.link = NativeTraceLink::Loop});
+	require(blocks.size() == 1 && cold.size() == 2, "recorded loop has one independent entry");
 	const auto a = valueFromTag(ValueTag::False, 93), b = valueFloatBits(0xffa12345u);
 	for (const auto* code : {&cold, &blocks})
 	for (bool bodyEntry : {false, true}) for (bool exitLoop : {false, true})
 	for (auto carried : {a, valueFloatBits(0x80000000u)}) for (int grant : {1, 7, 8, 9, 15, 16, 17, 24}) {
+		if (bodyEntry && code == &blocks) continue; // Only the unrecorded code has a public suffix.
 		std::array expected{bodyEntry ? valueBool(true) : a, a, valueInteger(52), valueFromTag(ValueTag::Nil, 23),
 			exitLoop ? valueBool(true) : a, b, b, carried, valueInteger(81), valueInteger(-7)};
 		auto regs = test::valueBank(expected);
@@ -673,17 +669,17 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 				--credit;
 				if (isTruthy(expected[0])) { next = outside; break; }
 				next = pc + 4;
-			} else {
-				expected[2] = expected[1];
-				if (valueTag(expected[6]) != ValueTag::Float) {
-					credit -= 2; top = std::max(top, 3); next = pc + 12;
-					kind = NativeBlockExit::InvalidOperand; break;
-				}
-				expected[8] = valueInteger(valuePayload(expected[6]));
-				expected[3] = expected[2]; expected[1] = expected[5];
-				expected[6] = expected[7]; expected[0] = expected[4];
-				credit -= 7; top = 9; next = pc;
+				if (code == &cold) continue; // Independent suffix admission. The trace already admitted this lap.
 			}
+			expected[2] = expected[1];
+			if (valueTag(expected[6]) != ValueTag::Float) {
+				credit -= 2; top = std::max(top, 3); next = pc + 12;
+				kind = NativeBlockExit::InvalidOperand; break;
+			}
+			expected[8] = valueInteger(valuePayload(expected[6]));
+			expected[3] = expected[2]; expected[1] = expected[5];
+			expected[6] = expected[7]; expected[0] = expected[4];
+			credit -= 7; top = 9; next = pc;
 		}
 		NativeBlockRunState state{.remainingCycles = grant, .registerTop = 1};
 		const auto* exit = (*code)[bodyEntry]->run(regs.view(), state);
@@ -698,18 +694,18 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 	const auto target = test::compileNative(markerSource, memory, cpu.stringPool());
 	auto& guard = blocks.front()->sideExits.front();
 	const std::array sideGroups{NativeBlockSource{markerSource}};
-	const auto side = NativeCompiler{}.compile(sideGroups, bindings, {}, {.parentSnapshot = &guard.link.guard->snapshot});
+	const auto side = NativeCompiler{}.compile(sideGroups, bindings, {}, {.link = NativeTraceLink::Interpreter, .parentSnapshot = &guard.link.guard->snapshot});
 	side.front()->linkFrom(guard);
 	for (bool first : {true, false}) for (int grant : {1, 9, 15, 30}) {
 		auto regs = test::valueBank(std::array{valueBool(first), a, b, b, valueBool(true), b, b, a, a});
 		NativeBlockRunState state{.remainingCycles = grant};
 		const auto* exit = blocks.front()->run(regs.view(), state);
-		const int paid = first ? 1 : grant == 1 ? 1 : 9;
+		const int paid = first ? 1 : grant <= 8 ? 8 : 9;
 		const bool entered = grant > paid;
 		require((entered ? exit == &side.front()->terminal : exit != &side.front()->terminal)
 			&& state.remainingCycles == grant - paid - int(entered)
-			&& regs.get(3) == (entered ? valueInteger(1) : !first && grant > 1 ? a : b)
-			&& regs.get(1) == (!first && grant > 1 ? b : a),
+			&& regs.get(3) == (entered ? valueInteger(1) : !first ? a : b)
+			&& regs.get(1) == (!first ? b : a),
 			"a positive guard inherits the entered iteration; an exhausted grant restores without running its child");
 	}
 	guard.link.disconnect();

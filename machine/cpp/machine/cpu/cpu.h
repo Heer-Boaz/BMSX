@@ -536,18 +536,20 @@ private:
 	static NativeBuiltinCallOutcome runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState* state, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
 	static void* tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
 	void compileNativeRoot(Blua32ExecutionImage&, u32 functionAddress, DecodedInstructionPage&, u32 pc, MappedBusSignals);
-	void startNativeRecording(CallFrame&, DecodedInstructionPage&, u32 pc, u32 slot, NativeSideOrigin = {});
+	void startNativeRecording(CallFrame&, u32 pc, u32 slot, NativeSideOrigin = {});
 	void prepareNativeBlock(CallFrame&, DecodedInstructionPage&, u32 pc, MappedBusSignals);
 	bool prepareNativeFunction(Blua32ExecutionImage&, const Blua32RomFunctionVersion&, u32 rootPc,
 		MappedBusSignals, NativeWarmupAdmission* = nullptr);
 	void observeNativeArithmeticReplay(DecodedInstructionPage&, u32 word, NativeArithmeticFeedback assumption, Value left, Value right);
 	void widenCompiledArithmetic(DecodedInstructionPage&, u32 word);
 	void retireNativeInstructionUsers(DecodedInstructionPage&, u32 word);
+	bool canCompileNativeInstruction(const DecodedInstruction& instruction) const;
 	void discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSource& source, std::vector<u32>* outgoing,
 		NativeWarmupPages* requested = nullptr);
-	void captureNativeTraceRuns(Blua32ExecutionImage&, NativeSourceWorkspace&, std::span<NativeCodeSourcePage>,
-		size_t& pageCount, MappedBusSignals);
-	void prepareNativeSources(Blua32ExecutionImage&, std::span<NativeCompilationSource* const>, u32 rootPc, NativeWarmupPages* = nullptr);
+	size_t captureNativeTrace(NativeTraceRecording&, NativeSourceWorkspace&, std::span<NativeCodeSourcePage>);
+	using NativeDiscovery = std::span<NativeCompilationSource* const>;
+	using NativeSourceInput = std::variant<NativeDiscovery, NativeTraceRecording*>;
+	void prepareNativeSources(Blua32ExecutionImage&, NativeSourceInput, u32 rootPc, NativeWarmupPages* = nullptr);
 	void synchronizeNativeHistoryWrites();
 	NativeTraceRootBank m_nativeTraceRoots;
 	bool installNativeRegion(Blua32ExecutionImage& image, std::span<const NativeCodeSourcePage>, u32 slot,

@@ -119,7 +119,8 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	// storage before binding any block view or passing addresses to SLJIT.
 	const auto sideExits = ir.sideExits(), replays = ir.admissionReplays();
 	region->traceLink = specializations.link;
-	if (!specializations.trace.empty()) region->traceStartPc = specializations.trace.front().pc;
+	const bool recorded = specializations.link != NativeTraceLink::NotRecorded;
+	if (recorded) region->traceStartPc = plans.front().firstPc;
 	auto& frames = region->m_inlineFrames;
 	frames.reserve(specializations.inlineFrames.size());
 	for (const auto& f : specializations.inlineFrames)
@@ -157,7 +158,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	entries.reserve(plans.size());
 	for (const auto& plan : plans) {
 		auto block = std::unique_ptr<NativeBlock>(new NativeBlock());
-		if (specializations.parentSnapshot ? entries.empty() : !plan.frame) block->region = region;
+		if (plan.entry != NativeIrBlock::Local) block->region = region;
 		block->m_gate = &gate;
 		block->firstPc = plan.firstPc;
 		block->sourceWords = plan.sourceWords;
@@ -194,7 +195,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	lowering.prepare(entries);
 	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
 	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
-	const auto firstPrivate = specializations.parentSnapshot ? 1 : std::ranges::find_if(plans, [](const auto& block) { return block.frame != 0; }) - plans.begin();
+	const size_t firstPrivate = recorded ? 1 : plans.size();
 	for (size_t i = firstPrivate; i < entries.size(); ++i) region->m_privateBlocks.push_back(std::move(entries[i]));
 	entries.resize(firstPrivate);
 	return entries;

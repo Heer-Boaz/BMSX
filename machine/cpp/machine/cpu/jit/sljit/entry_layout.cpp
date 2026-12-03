@@ -6,35 +6,6 @@
 namespace bmsx {
 
 void NativeLowering::planEntries() {
-	// The sources group blocks by virtual frame. Emit the inlined body at
-	// its callsite: a return to the caller's continuation is not a loop PHI.
-	// Keep descriptor/PC indices stable, including separately callable roots.
-	u16 rank = 0;
-	size_t previous = m_ir.size();
-	const auto schedule = [&](auto&& self, size_t index) -> void {
-		const auto frame = m_ir[index].frame;
-		while (index < m_ir.size() && m_ir[index].frame == frame) {
-			auto& e = m_workspace.entries[index];
-			if (e.rank != std::numeric_limits<u16>::max()) break;
-			e.rank = rank++;
-			if (previous != m_ir.size()) m_workspace.entries[previous].next = static_cast<u16>(index);
-			previous = index;
-			if (std::holds_alternative<NativeInlineEnter>(m_ir[index].instructions.back().operation)
-				&& m_ir[index].successors[0] != m_ir.size()) self(self, m_ir[index].successors[0]);
-			++index;
-		}
-	};
-	if (m_parentSnapshot) {
-		// Side sources are in recording order, including returns into
-		// virtual callers that have no CALL instruction on this side.
-		for (size_t i = 0; i < m_ir.size(); ++i) {
-			m_workspace.entries[i].rank = rank++;
-			m_workspace.entries[i].next = static_cast<u16>(i + 1);
-		}
-		previous = m_ir.size() - 1;
-	} else for (size_t i = 0; i < m_ir.size(); ++i)
-		if (m_workspace.entries[i].rank == std::numeric_limits<u16>::max()) schedule(schedule, i);
-	m_workspace.entries[previous].next = static_cast<u16>(m_ir.size());
 	// An emission-order predecessor cannot choose the map of a root or
 	// already emitted loop header. Reserve its live locations before emitting
 	// any body, using the same CFG proofs as public entry admission.
@@ -42,7 +13,7 @@ void NativeLowering::planEntries() {
 		for (const size_t target : m_ir[source].successors) {
 			if (target == m_ir.size()) continue;
 			auto& entry = m_workspace.entries[target];
-			if (entry.rank <= m_workspace.entries[source].rank) entry.planned = true;
+			if (target <= source) entry.planned = true;
 		}
 	for (size_t index = 0; index < m_ir.size(); ++index) {
 		auto& entry = m_workspace.entries[index];

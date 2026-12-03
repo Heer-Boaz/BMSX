@@ -618,13 +618,18 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 	// Visit 64 records the true edge. Even when both arms had prior heat,
 	// the false edge belongs to a different dynamic traversal.
 
-	require(entryAt(cpu, pc + 3u * INSTRUCTION_BYTES) && !entryAt(cpu, side),
-		"the first publication includes the hot destination but excludes the untaken side");
+	const auto root = entryAt(cpu, pc)->region;
+	const auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
+	const auto word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+	auto* use = page.nativeUsers;
+	while (use && use->region != root.get()) use = use->next;
+	require(!entryAt(cpu, pc + 3u * INSTRUCTION_BYTES) && !entryAt(cpu, side) && use
+		&& use->footprint.heads[word + 3] && !use->footprint.heads[word + 1],
+		"only the head is callable: the true arm is private code and the unrecorded arm is not a source dependency");
 	for (int visit = 1; visit < NATIVE_SIDE_EXIT_THRESHOLD; ++visit) call(false);
 	require(!entryAt(cpu, side), "an infrequent native exit stays scalar");
 	call(false);
 	cpu.runUntilDepth(0, 0);
-	const auto root = entryAt(cpu, pc)->region;
 	test::waitForNativePublication(cpu, [&] { return !root->sideTraces().empty(); });
 	require(!entryAt(cpu, side) && root->sideTraces().front()->firstPc == side,
 		"a hot guard owns a private side, not a second public entry at the resume PC");
@@ -672,16 +677,16 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
 	require(cpu.runUntilDepth(1, 100) == RunResult::Halted, "construct the actual guest closure");
 	const auto closure = cpu.readCompletionValues().get(0);
-	// The cold arm already has an independent entry used from outside
-	// the caller. Guard heat and the inherited child must not use that ABI.
+	// Enter the cold arm itself. Executing it through another root would
+	// make it private to that trace, not independently callable at this PC.
+	const u32 independentPc = machine.rom.textAddress + (callee + 1) * INSTRUCTION_BYTES;
 	for (int i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i) {
 		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[2]);
-		cpu.activeThread()->currentFrame->registers.set(0, valueBool(false));
+		cpu.writeFrameExecution(cpu.getFrameDepth() - 1, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[2], independentPc);
 		require(cpu.runUntilDepth(1, 100) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(0),
 			"an independent callee executes its own false path");
 	}
 	cpu.runUntilDepth(0, 0);
-	const u32 independentPc = machine.rom.textAddress + (callee + 1) * INSTRUCTION_BYTES;
 	const auto& independentPage = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(independentPc & ~MAPPED_PAGE_BYTE_MASK);
 	test::waitForNativeEntry(cpu, independentPage, (independentPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	const auto* independent = entryAt(cpu, independentPc);
@@ -714,7 +719,7 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 	call(false); call(true);
 	const auto& side = *root->region->sideTraces().front();
 	require(entryAt(cpu, independentPc) == independent && side.firstPc == independentPc
-		&& side.terminal.activation == nullptr && side.region->sourceInstructions >= 3,
+		&& !side.terminal.activation && side.terminal.currentPc == pc(callee + 2) && side.terminal.nextPc == pc(caller + 1),
 		"the alternate callee path returns into its inherited caller without a second public call");
 	const auto off = (pc(callee + 1) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	cpu.invalidateMappedWords(pc(callee + 1) & ~MAPPED_PAGE_BYTE_MASK, off, off + 1);

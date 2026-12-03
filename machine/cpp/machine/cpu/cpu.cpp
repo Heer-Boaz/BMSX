@@ -1993,7 +1993,7 @@ dispatch_bound_page:
 					const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 					if (auto origin = std::exchange(nativeState.hotGuard, {}); origin.exit) {
 						if (atTarget && origin.parent->m_cache && m_nativeTrace.phase == NativeTraceRecording::Idle)
-							startNativeRecording(*frame, *decodedPage, pc, nativeState.cartridgeSlot, std::move(origin));
+							startNativeRecording(*frame, pc, nativeState.cartridgeSlot, std::move(origin));
 					} else if (atTarget && !decodedPage->refreshState[word]
 						&& isNativeWarmDispatch(decodedPage->words[word].dispatchOp))
 						prepareNativeBlock(*frame, *decodedPage, pc, m_executionBusSignals);

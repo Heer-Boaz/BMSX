@@ -55,7 +55,6 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		0);
 	fault(shortGrant, replay, m_cache.state());
 	emitEntryProofs(index);
-	if (!ir.hashInputs.empty()) emitHashInputs(ir.hashInputs, entry.state, replay);
 	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2);
 }
 
@@ -185,9 +184,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 				// Liveness includes semantic exits and the pre-folded graph.
 				// Neither gives the public entry permission to load a slot.
 				if (binding.bank == NativeRegisterCache::Bank::HashBase) {
-					if (merge || (successor.entry == NativeIrBlock::Public && std::ranges::find(successor.hashInputs, binding.slot,
-						&NativeHashInput::ref) == successor.hashInputs.end()))
-						binding = {};
+					if (merge || successor.entry == NativeIrBlock::Public) binding = {};
 					continue;
 				}
 				if (binding.bank == NativeRegisterCache::Bank::Retained) {
@@ -216,12 +213,12 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		}
 		m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2, unsigned(successor.fieldParams.valuesIn) << NATIVE_LOCAL_VALUE_HOMES,
 			unsigned(successor.fieldParams.tagsIn) << NATIVE_LOCAL_VALUE_HOMES);
-		if (position == EdgePosition::Tail && target == m_workspace.entries[m_current].next) entry.fallthrough = true;
+		if (position == EdgePosition::Tail && target == m_current + 1) entry.fallthrough = true;
 		else m_workspace.branches.push_back({sljit_emit_jump(m_compiler, SLJIT_JUMP), target});
 		m_terminal = true;
 		return;
 	}
-	if (exit.exit != NativeBlockExit::Continue || exit.activation || transferred) {
+	if (exit.exit != NativeBlockExit::Continue || exit.activation) {
 		emitLeave(exit, transferred ? Charge::Paid : Charge::Pending);
 		return;
 	}
@@ -237,12 +234,16 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		}
 		*sharedExternal = sljit_emit_label(m_compiler);
 	}
-	emitTop(exit.top, exit.activation);
-	sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, NativeBlockAbi::credit, 0,
-		NativeBlockAbi::credit, 0, SLJIT_IMM, exit.cycles);
-	// Positive grants can take the patched edge without loading the exit
-	// descriptor. An expired grant or withdrawn target enters the same stub.
-	auto* jump = sljit_emit_jump(m_compiler, SLJIT_SIG_GREATER | SLJIT_REWRITABLE_JUMP);
+	// asm_tail_link: after the last inlined RET, the physical caller and
+	// its return slots are already in place. Its transfer paid the complete
+	// prefix above and proved positive remaining credit. Link without
+	// publishing the activation to the dispatcher or debiting it twice.
+	if (!transferred) {
+		emitTop(exit.top, exit.activation);
+		sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, NativeBlockAbi::credit, 0,
+			NativeBlockAbi::credit, 0, SLJIT_IMM, exit.cycles);
+	}
+	auto* jump = sljit_emit_jump(m_compiler, (transferred ? SLJIT_JUMP : SLJIT_SIG_GREATER) | SLJIT_REWRITABLE_JUMP);
 	auto* coldEntry = sljit_emit_label(m_compiler);
 	sljit_set_label(jump, coldEntry);
 	m_workspace.external.push_back({jump, coldEntry, &exit.link});

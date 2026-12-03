@@ -26,9 +26,6 @@ public:
 	bool idle() const { return m_state.load(std::memory_order_acquire) == State::Idle; }
 	bool ready() const { return m_state.load(std::memory_order_acquire) == State::Ready; }
 	NativeSourceWorkspace& beginCapture(size_t instructionBound);
-	const DecodedInstruction* captureInstruction(const DecodedInstruction& row) {
-		return &m_decoded.emplace_back(row);
-	}
 	void submit(const NativeCodeBindings& bindings, NativeCompilationOptions options = {}, bool profile = false);
 	void wait();
 	std::vector<std::unique_ptr<NativeBlock>> take();

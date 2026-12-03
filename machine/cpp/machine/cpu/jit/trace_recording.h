@@ -9,12 +9,17 @@ namespace bmsx {
 struct Blua32ExecutionImage;
 struct DecodedInstructionPage;
 
+struct NativeTracePoint {
+	u32 pc;
+	u16 frame;
+	NativeTraceObservation observation{};
+};
+
 // One dynamic traversal, owned by the executing CPU. A frame index denotes
 // this occurrence of a call, not the callee prototype or a sampled branch PC.
 struct NativeTraceRecording {
 	enum Phase : u8 { Idle, Recording, Ready } phase = Idle;
 	Blua32ExecutionImage* image;
-	DecodedInstructionPage* rootPage;
 	u32 rootPc, prototype, thread, depth, slot;
 	void cancel() { phase = Idle; constants.reset(); origin = {}; }
 	std::unique_ptr<NativeTraceConstants> constants;
@@ -38,14 +43,12 @@ struct NativeTraceRecording {
 		std::array<Visit, NATIVE_INLINE_DEPTH> nested;
 	};
 	std::vector<Page> pages; // Only pages actually entered while recording.
-	struct Frame { NativeInlineFramePlan plan; u16 first, last; };
-	std::vector<Frame> frames;
+	std::vector<NativeInlineFramePlan> frames;
 	std::vector<NativeTracePoint> steps;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<u32> closedCells;
 	std::vector<Value> literals;
 	NativeClosureIdentity rootClosure;
-	std::vector<u16> nextInFrame;
 	size_t privateWords;
 };
 

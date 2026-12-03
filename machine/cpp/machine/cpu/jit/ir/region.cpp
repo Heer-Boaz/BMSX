@@ -97,7 +97,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_admissionReplays.clear();
 	m_records.clear();
 	m_ownFieldAddresses.clear();
-	m_recordedBlocks.clear();
+	const bool recorded = specializations.link != NativeTraceLink::NotRecorded;
 	size_t instructionCount = 0;
 	for (const auto& source : sources) instructionCount += source.instructions.size();
 	m_instructions.reserve(instructionCount);
@@ -107,6 +107,15 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		for (const auto& inst : source.instructions) {
 			auto operation = specializations.inlineFrames.empty() ? translateNativeOperation(*inst.decoded)
 				: translateInlineOperation(inst, source.frame, specializations.inlineFrames, specializations.inheritedFrames);
+			if (const auto observed = inst.observation.index) {
+				if (auto* field = std::get_if<NativeTableAccess>(&operation)) {
+					field->hash = specializations.hashSlots[observed - 1];
+					field->predictedSlot = static_cast<i32>(field->hash.slot);
+				} else if (auto* up = std::get_if<NativeUpvalueAccess>(&operation)) {
+					if (const auto* value = inst.observation.literal(specializations.literals)) operation = NativeLiteral{up->slot, *value};
+					else up->closedCell = specializations.closedCells[observed - 1];
+				}
+			}
 			if (auto* field = std::get_if<NativeTableAccess>(&operation); field && field->keyKind == NativeTableKey::Field) {
 				if (field->readsFixedField()) ++fixedReads;
 				else if (field->mode == NativeTableMode::Write) {
@@ -139,7 +148,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			if (!last && nativeOperationFlow(operations[index].operation) == NativeOperationFlow::Linear) continue;
 			const size_t length = index - segment + 1;
 			const NativeBlockSource slice{source.instructions.subspan(segment, length),
-				last ? source.skippedInstruction : nullptr, source.frame};
+				last ? source.skippedInstruction : nullptr, source.frame, last ? source.jump : NativePairedJump::Decoded};
 			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
 			segment = index + 1;
 		}
@@ -152,8 +161,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		}
 	}
 
-	// Emission order can differ from guest address order. Only a published
-	// entry at the exact PC is a local successor.
+	// Index physical PCs in each virtual frame; a recorded root and a side
+	// are already in execution order. Only their head admits external state.
 	std::array<u16, DECODED_PAGE_WORDS * NATIVE_VERSION_REGION_MAX_PAGES> byAddress;
 	const auto directory = std::span(byAddress).first(m_blocks.size());
 	std::iota(directory.begin(), directory.end(), u16{0});
@@ -164,89 +173,52 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		const auto entry = std::ranges::lower_bound(directory, at, {}, key);
 		return entry != directory.end() && key(*entry) == at ? *entry : m_blocks.size();
 	};
-	for (auto& block : m_blocks) {
-		block.entry = specializations.parentSnapshot ? (&block == m_blocks.data() ? NativeIrBlock::ParentSnapshot : NativeIrBlock::Local)
-			: block.frame ? NativeIrBlock::Local : NativeIrBlock::Public;
+	const bool closesLoop = specializations.link == NativeTraceLink::Loop;
+	for (size_t i = 0; i < m_blocks.size(); ++i) {
+		auto& block = m_blocks[i];
+		const size_t next = (i + 1 == m_blocks.size() && closesLoop) ? 0 : i + 1;
+		// Static entries form a CFG. A trace consumes only the next
+		// recorded occurrence, or its own head at the end of a complete lap.
+		const auto successor = [&](u16 frame, u32 pc) {
+			if (!recorded) return entryFor(frame, pc);
+			return next < m_blocks.size() && m_blocks[next].frame == frame && m_blocks[next].firstPc == pc ? next : m_blocks.size();
+		};
+		if (recorded) block.entry = i ? NativeIrBlock::Local
+			: specializations.parentSnapshot ? NativeIrBlock::ParentSnapshot : NativeIrBlock::Public;
 		auto& final = block.instructions.back();
-		if (auto* entry = std::get_if<NativeInlineEnter>(&final.operation)) {
-			const auto& frame = specializations.inlineFrames[entry->child - 1];
-			block.successors = {entryFor(entry->child, frame.target.entryPc), m_blocks.size()};
+		if (auto* enter = std::get_if<NativeInlineEnter>(&final.operation)) {
+			const auto& frame = specializations.inlineFrames[enter->child - 1];
+			block.successors = {successor(enter->child, frame.target.entryPc), m_blocks.size()};
 			block.terminal.nextPc = frame.target.entryPc;
-			entry->continuation = static_cast<u16>(entryFor(frame.parent, frame.nextPc));
+			enter->continuation = static_cast<u16>(entryFor(frame.parent, frame.nextPc));
 			continue;
 		}
 		if (std::holds_alternative<NativeInlineReturn>(final.operation)) {
 			const auto& frame = specializations.inlineFrames[block.frame - 1];
-			block.successors = {entryFor(frame.parent, frame.nextPc), m_blocks.size()};
+			block.successors = {successor(frame.parent, frame.nextPc), m_blocks.size()};
 			block.terminal.nextPc = frame.nextPc;
 			continue;
 		}
-		const auto entryForPc = [&](u32 pc) { return entryFor(block.frame, pc); };
+		const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);
 		size_t alternate = m_blocks.size();
 		if (block.nativeSuccessor) {
-			if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation))
-				alternate = entryForPc(branch->target);
-			else if (block.skippedWidth != 0)
-				alternate = entryForPc(final.pc + (u32{final.width} + block.skippedWidth) * INSTRUCTION_BYTES);
+			if (branch) alternate = successor(block.frame, branch->target);
+			else if (block.skippedWidth) alternate = successor(block.frame, final.pc + (u32{final.width} + block.skippedWidth) * INSTRUCTION_BYTES);
 		}
 		block.successors = {
-			block.nativeSuccessor || block.inlineBuiltin ? entryForPc(block.terminal.nextPc) : m_blocks.size(),
+			block.nativeSuccessor || block.inlineBuiltin ? successor(block.frame, block.terminal.nextPc) : m_blocks.size(),
 			alternate,
 		};
 		block.inlineBuiltin &= block.successors[0] != m_blocks.size();
-	}
-	// Compare against the ordered instructions, not per-PC branch heat.
-	// A fused comparison owns its issued JMP as well.
-	const auto trace = specializations.trace;
-	for (size_t cursor = 0; cursor < trace.size();) {
-		const auto at = trace[cursor];
-		const size_t index = entryFor(at.frame, at.pc);
-		if (index == m_blocks.size()) { ++cursor; continue; }
-		auto& block = m_blocks[index];
-		size_t count = 0;
-		while (count < block.instructions.size() && cursor < trace.size()
-			&& trace[cursor].frame == at.frame && trace[cursor].pc == block.instructions[count].pc) {
-			if (const auto observed = trace[cursor].observation) {
-				auto& op = block.instructions[count].operation;
-				if (auto* field = std::get_if<NativeTableAccess>(&op)) {
-					field->hash = specializations.hashSlots[observed - 1];
-					field->predictedSlot = static_cast<i32>(field->hash.slot);
-				} else if (auto* up = std::get_if<NativeUpvalueAccess>(&op)) {
-					if (const auto* value = trace[cursor].literal(specializations.literals)) op = NativeLiteral{up->slot, *value};
-					else up->closedCell = specializations.closedCells[observed - 1];
-				}
-			}
-			++count; ++cursor;
+		if (recorded && (block.skippedWidth || (branch && branch->target != block.terminal.nextPc))
+			&& (next < m_blocks.size() || specializations.stopPc)) {
+			// rec_comp_fixup: guard the unrecorded arm even for coincident
+			// destinations. An issued fused JMP has its own debit.
+			const u32 nextPc = next < m_blocks.size() ? m_blocks[next].firstPc : *specializations.stopPc;
+			const bool tookAlternate = block.hasFusedJump ? !block.issuedJump : nextPc != block.terminal.nextPc;
+			block.traceExit = !tookAlternate;
+			block.successors[!tookAlternate] = m_blocks.size();
 		}
-		block.recordedRows = static_cast<u8>(count);
-		m_recordedBlocks.push_back(static_cast<u16>(index));
-		if (count != block.instructions.size()) continue;
-		const auto& last = block.instructions.back();
-		const u32 followingPc = last.pc + u32{last.width} * INSTRUCTION_BYTES;
-		const bool issuedJump = block.hasFusedJump && cursor < trace.size() && trace[cursor].frame == at.frame
-			&& trace[cursor].pc == followingPc;
-		if (issuedJump) ++cursor;
-		const bool nextKnown = cursor < trace.size() || specializations.stopPc.has_value() || specializations.link == NativeTraceLink::Loop;
-		const u32 nextPc = cursor < trace.size() ? trace[cursor].pc : specializations.stopPc.value_or(trace.front().pc);
-		const auto* branch = std::get_if<NativeTruthBranch>(&last.operation);
-		if (block.skippedWidth || (branch && branch->target != block.terminal.nextPc)) {
-			// rec_comp_fixup: the other successor is a real exit even
-			// if a different instruction encountered its PC on this trace.
-			if (!nextKnown) block.successors.fill(m_blocks.size());
-			else {
-				// Recording can stop at an independently compiled JMP, before
-				// issuing it. That is fallthrough, not a skipped paired JMP.
-				const bool alternate = block.hasFusedJump ? !issuedJump && nextPc != followingPc : nextPc != block.terminal.nextPc;
-				block.traceExit = !alternate;
-				block.successors[!alternate] = m_blocks.size();
-			}
-		}
-	}
-	if (specializations.parentSnapshot) {
-		// A repeated head ends this recording. It is not a new loop root
-		// with a public/register-independent PHI entry.
-		for (size_t i = 0; i < m_blocks.size(); ++i)
-			for (auto& target : m_blocks[i].successors) if (target <= i) target = m_blocks.size();
 	}
 	m_loops.plan(m_blocks);
 	m_values.build(m_blocks, instructionCount, specializations.imageConstants, fixedReads + fixedStores, inherited);
@@ -324,10 +296,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			++m_blocks[target].incoming;
 			if (target != i + 1) m_blocks[target].entryAlignment = 0;
 		}
-	if (!specializations.hashSlots.empty() && !m_hashes.plan(m_blocks, m_recordedBlocks, instructionCount, specializations.hashSlots.size())) {
-		m_blocks.clear(); // Decline this recording before lowering/publication.
-		return;
-	}
+	if (!specializations.hashSlots.empty()) m_hashes.plan(m_blocks, specializations.hashSlots.size());
 	// Slot admission follows one activation, including the code *after*
 	// a call. SSA and liveness follow execution through the actual callee.
 	const auto windowEdges = [&](const NativeIrBlock& block) -> std::array<size_t, 2> {
@@ -351,7 +320,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		return slots != block.requiredSlots || captures != block.requiredCaptures;
 	});
 	if (inlining || specializations.parentSnapshot) planTraceStack(specializations);
-	if (!m_recordedBlocks.empty()) planTraceProgress(specializations);
+	if (recorded) planTraceProgress(specializations);
 	planAdmissionReplays(specializations);
 	if (options.immutableSource) {
 		const auto end = std::ranges::partition_point(directory, [&](u16 i) { return !m_blocks[i].frame; });

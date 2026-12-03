@@ -8,35 +8,6 @@ namespace bmsx {
 
 // A public VM entry has no predecessor's FLOADs. Check its live operands
 // before any guest effect, filling only GPRs used by the internal entry map.
-void NativeLowering::emitHashInputs(std::span<const NativeHashInput> inputs,
-	const State& entry, NativeBlockExitSite& replay) {
-	auto* c = m_compiler;
-	auto state = m_cache.state();
-	const auto words = std::span(entry.registers).first(NativeBlockAbi::wordRegisters.size());
-	// Unallocated inputs use R2 before any allocated destination is filled.
-	for (bool resident : {false, true}) for (const auto input : inputs) {
-		const auto at = std::ranges::find_if(words, [&](const auto& b) {
-			return b.bank == NativeRegisterCache::Bank::HashBase && b.slot == input.ref;
-		});
-		if (resident != (at != words.end())) continue;
-		const auto reg = resident ? NativeBlockAbi::wordRegisters[at - words.begin()].reg : SLJIT_R2;
-		fault(m_cache.guard(input.receiver, ValueTag::Table, reg), replay, state);
-		emitPayload(input.receiver, reg);
-		NativeBlockAbi::emitRamMask(c, reg, reg, RAM_RECORD_WORD_MASK);
-		NativeBlockAbi::emitRamAddress(c, reg, reg);
-		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(reg), u32(TableHeader::Hash),
-			SLJIT_IMM, input.count), replay, state);
-		if (resident) {
-			emitHashVector(c, reg, reg);
-			state.registers[at - words.begin()] = *at;
-		}
-	}
-	m_cache.setState(state);
-}
-
-// A recorded import keeps the checked node vector in 'header'. R1 alone
-// serves its constant-offset key, tag and payload checks. In particular a
-// loop-entry edge does not borrow a third register from live VM values.
 void NativeLowering::emitFieldImport(const NativeFieldLookup& lookup, sljit_s32 header, bool vectorReady,
 	std::optional<ValueTag> tag, NativeBlockExitSite& replay, FieldHomes homes) {
 	auto* c = m_compiler;

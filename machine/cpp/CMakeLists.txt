@@ -400,7 +400,7 @@ endif()
 
 if(BMSX_ENABLE_NATIVE_BLOCKS)
 	target_sources(bmsx_core PRIVATE
-		machine/cpu/jit/inline_source.cpp
+		machine/cpu/jit/trace_source.cpp
 		machine/cpu/jit/compile_image.cpp
 		machine/cpu/jit/compile_source.cpp
 		machine/cpu/jit/trace_recording.cpp

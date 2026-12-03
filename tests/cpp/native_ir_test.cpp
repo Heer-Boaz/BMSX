@@ -759,6 +759,23 @@ void admissionReplaysPreserveTheExactFusedPredecessor() {
 		&& text.find(" fused-jump-pc=" + std::to_string(pc + INSTRUCTION_BYTES) + " jump-target=" + std::to_string(successorPc)
 			+ " jump-cycles=" + std::to_string(jump.baseCycles) + " before-jump=e" + std::to_string(*source.beforeFusedJump)) != std::string::npos,
 		"the dump names the planned jump fusion, skip and short-grant exit");
+	// The skipped and executed WIDE JMP reach the same PC, but only
+	// the observed edge can carry its debit into the private successor.
+	auto path = sources;
+	for (auto observed : {NativePairedJump::Issued, NativePairedJump::Decoded}) {
+		path[0].jump = observed;
+		region.build(path, uses, false, {}, {.link = NativeTraceLink::Interpreter});
+		const auto& head = region.blocks().front();
+		const bool issued = observed == NativePairedJump::Issued;
+		require(head.traceExit == unsigned(issued) && head.successors[issued] == region.blocks().size()
+			&& head.successors[!issued] == 1, "the recorded predecessor is not inferred from equal destination PCs");
+	}
+	path[0].jump = NativePairedJump::ResumeAtJump;
+	region.build(std::span(path).first(1), uses, false, {}, {.link = NativeTraceLink::Root, .stopPc = pc + 4});
+	const auto& stopped = region.blocks().front();
+	require(!stopped.hasFusedJump && stopped.traceExit == 1 && stopped.terminal.nextPc == pc + 4
+		&& stopped.terminal.cycles == compare.baseCycles && region.sideExits(stopped)[*stopped.taken].nextPc == successorPc,
+		"stopping at a compiled JMP keeps its own charge at the target, but still skips its full width on the other arm");
 	jump.dispatchOp = static_cast<u8>(DecodedDispatchOp::Observe);
 	NativeIrRegion notFused;
 	notFused.build(sources, uses);
@@ -1357,15 +1374,19 @@ void knownFaultEndsOnlyTheNativePath() {
 		&& fault.terminal.top.extent() == 2 && fault.sourceWords == 4 && blocks[2].firstPc == independent,
 		"the fault is the only terminal: the dead LEN cannot add an exit, charge or top, and source dependencies stay intact");
 
-	// The same public suffix can be recorded with a different input. A
-	// proven fault on this specialization removes its patchable branch too.
+	// Recording the fault stops at the faulting instruction. An independent
+	// trace starting at the ADD's block does not inherit KFALSE from outside.
+	const std::array faultPath{NativeBlockSource{from}, NativeBlockSource{std::span(body).first<2>()}};
+	region.build(faultPath, uses, false, {}, {.link = NativeTraceLink::Interpreter});
+	require(region.blocks().size() == 2 && region.blocks()[1].entry == NativeIrBlock::Local
+		&& !region.blocks()[1].traceExit && region.blocks()[1].terminal.exit == NativeBlockExit::InvalidOperand,
+		"a recorded fault ends the private path without an exit for an unissued branch");
 	decoded[4].op = u8(OpCode::JMPIF);
 	decoded[4].setBx(independent + 16);
-	const std::array path{NativeTracePoint{target, 0}, NativeTracePoint{target + 4, 0},
-		NativeTracePoint{target + 12, 0}, NativeTracePoint{independent, 0}};
-	region.build(sources, uses, false, {}, {.trace = path});
-	require(!region.blocks()[1].traceExit && region.blocks()[1].terminal.exit == NativeBlockExit::InvalidOperand,
-		"a truncated trace cannot allocate or patch an exit for its unreachable condition");
+	region.build(std::span(sources).subspan(1), uses, false, {}, {.link = NativeTraceLink::Interpreter});
+	require(region.blocks()[0].firstPc == target && region.blocks()[0].entry == NativeIrBlock::Public
+		&& region.blocks()[0].traceExit == 1 && region.blocks()[1].entry == NativeIrBlock::Local,
+		"a fresh trace can pass the ADD and guard the observed fallthrough without borrowing the earlier tag");
 }
 
 void knownFaultEndsTheFieldAddressLifetime() {

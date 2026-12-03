@@ -35,7 +35,7 @@ void recordedFieldOperands(CPU& cpu, Memory& memory) {
 		names[i] = {i, constants.get(i)};
 	}
 	// The scalar sites have NO valid prediction. This trace observed actual
-	// own slots. R6 is a copy of R0 only on the edge, not at public entry B.
+	// own slots. R6 is a copy of R0 on this trace, but not on an independent recording of B.
 	const auto miss = DecodedInstruction::Payload::tableSlot(-1);
 	std::array rows{
 		DecodedInstruction{.payload = miss, .a = 2, .b = 0, .c = 0, .op = u8(OpCode::GETFIELD)},
@@ -45,51 +45,52 @@ void recordedFieldOperands(CPU& cpu, Memory& memory) {
 		DecodedInstruction{.payload = miss, .a = 4, .b = 0, .c = 3, .op = u8(OpCode::GETFIELD)},
 	};
 	constexpr std::array<u16, 5> observed{1, 2, 0, 3, 4};
-	std::array<NativeTracePoint, rows.size()> trace;
 	std::array<NativeBlockInstruction, rows.size()> code;
 	int charge = 0, prefix = 0;
 	for (u32 i = 0; i < rows.size(); ++i) {
 		rows[i].width = 1; rows[i].baseCycles = BASE_CYCLES[rows[i].op];
-		code[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES};
-		trace[i] = {code[i].pc, 0, observed[i]};
+		code[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES, {observed[i]}};
 		charge += rows[i].baseCycles;
 		if (i < 3) prefix = charge;
 	}
 	const std::array sources{NativeBlockSource{std::span(code).first<3>()}, NativeBlockSource{std::span(code).last<2>()}};
-	const NativeCompileSpecializations specs{.imageConstants = names, .trace = trace, .hashSlots = nodes};
-	const auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, specs);
+	const NativeCompileSpecializations specs{.imageConstants = names, .link = NativeTraceLink::Interpreter, .hashSlots = nodes};
+	const NativeCodeBindings bindings(memory, cpu.stringPool());
+	const auto blocks = NativeCompiler{}.compile(sources, bindings, {}, specs);
+	require(blocks.size() == 1, "only the head is independently callable");
+	const auto atB = NativeCompiler{}.compile(std::span(sources).last<1>(), bindings, {}, specs);
 	const auto stored = valueFloatBits(0x80000000u);
 	NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap()};
 	regs.set(0, valueTable(a.address())); regs.set(1, stored);
 	state.remainingCycles = charge;
-	require(blocks[0]->run(regs.view(), state) == &blocks[1]->terminal && state.remainingCycles == 0
+	require(blocks[0]->run(regs.view(), state)->nextPc == code.back().pc + INSTRUCTION_BYTES && state.remainingCycles == 0
 		&& a.getStringKey(keys[1]) == stored && regs.get(2) == valueInteger(100)
 		&& regs.get(3) == valueInteger(102) && regs.get(4) == valueInteger(103), "fixed slots across the paid edge");
 
 	// Same geometry, different vector: an independent dispatch supplies its
 	// own receiver. The other physical slot need not be its alias.
 	regs.set(6, valueTable(b.address())); state.remainingCycles = charge - prefix;
-	require(blocks[1]->run(regs.view(), state) == &blocks[1]->terminal && state.remainingCycles == 0
+	require(atB.front()->run(regs.view(), state) == &atB.front()->terminal && state.remainingCycles == 0
 		&& regs.get(3) == valueInteger(202) && regs.get(4) == valueInteger(103), "entry must not conflate two receiver parameters");
 
 	// The cold GC barrier returns to the very same native region. It
 	// preserves the full-width vector and the stored object identity.
 	memory.writeRamRecordByte(a.address() + GC_COLOR_OFFSET, 3u);
 	regs.set(1, valueTable(b.address())); state.remainingCycles = charge;
-	require(blocks[0]->run(regs.view(), state) == &blocks[1]->terminal && a.getStringKey(keys[1]) == valueTable(b.address())
+	require(blocks[0]->run(regs.view(), state)->nextPc == code.back().pc + INSTRUCTION_BYTES && a.getStringKey(keys[1]) == valueTable(b.address())
 		&& regs.get(4) == valueInteger(103), "a returning barrier must not truncate an address");
 	regs.set(1, stored);
 
-	// Stop at the source-group boundary, replace the table, and enter B
-	// again. The old vector is not an output of a grant or a VM snapshot.
+	// A positive grant admits the whole recorded group. A separate B
+	// must not reuse its hash proof, even with the same physical registers.
 	state.remainingCycles = 1;
-	require(blocks[0]->run(regs.view(), state) == &blocks[0]->terminal && state.remainingCycles == 1 - prefix, "debit the admitted prefix");
+	require(blocks[0]->run(regs.view(), state)->nextPc == code.back().pc + INSTRUCTION_BYTES && state.remainingCycles == 1 - charge, "debit the admitted group");
 	auto small = cpu.createTable(0, 1);
 	for (Value other : {valueNil(), valueTable(small.address())}) {
 		regs.set(6, other); state.remainingCycles = 19;
-		const auto* exit = blocks[1]->run(regs.view(), state);
-		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == code[3].pc && state.remainingCycles == 19,
-			"public admission rejects a non-table or changed extent before executing B");
+		const auto* exit = atB.front()->run(regs.view(), state);
+		require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == code[3].pc && state.remainingCycles == 19 - rows[3].baseCycles,
+			"an independent B takes the ordinary field miss for a non-table or changed extent");
 	}
 
 	// Equal extent is NOT a shape proof. A nil old value must still take
@@ -112,7 +113,7 @@ void recordedFieldOperands(CPU& cpu, Memory& memory) {
 	}
 	require(u32(wrong.setStringKey(occupant, valueInteger(102))) == nodes[2].slot, "same slot occupied by a different key");
 	regs.set(6, valueTable(wrong.address())); state.remainingCycles = charge;
-	exit = blocks[1]->run(regs.view(), state);
+	exit = atB.front()->run(regs.view(), state);
 	require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == code[3].pc && regs.get(3) == valueBool(false),
 		"the live node must contain the selected key, not just a present value");
 }
@@ -130,16 +131,14 @@ void structuralEffectsEndHashProofs() {
 		NativeRecordedHashSlot{8, 2}, NativeRecordedHashSlot{8, 3}};
 	constexpr std::array<u16, 6> hash{1, 2, 0, 3, 0, 4};
 	std::array<NativeBlockInstruction, rows.size()> code;
-	std::array<NativeTracePoint, rows.size()> trace;
 	for (u32 i = 0; i < rows.size(); ++i) {
 		rows[i].width = 1; rows[i].baseCycles = BASE_CYCLES[rows[i].op];
-		code[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES};
-		trace[i] = {code[i].pc, 0, hash[i]};
+		code[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES, {hash[i]}};
 	}
 	NativeRegisterUses uses;
 	NativeIrRegion ir;
 	const std::array sources{NativeBlockSource{code}};
-	ir.build(sources, uses, false, {}, {.trace = trace, .hashSlots = observed});
+	ir.build(sources, uses, false, {}, {.link = NativeTraceLink::Interpreter, .hashSlots = observed});
 	const auto body = ir.blocks().front().instructions;
 	const auto& x = std::get<NativeTableAccess>(body[0].operation);
 	const auto& z = std::get<NativeTableAccess>(body[1].operation);
@@ -150,32 +149,33 @@ void structuralEffectsEndHashProofs() {
 		"a potential structural effect or a different receiver requires a fresh proof");
 }
 
-void publicImportCostIsAdmitted() {
-	// Many live tables across independently callable groups. Charging only
-	// the source words would leave quadratic entry code outside the budget.
+void privateBlocksInheritTheirHashProofs() {
+	// Every table remains live across the intervening private blocks.
+	// None of those blocks needs an independent set of hash imports.
 	constexpr u16 fields = 40, transit = NATIVE_REGION_MAX_INSTRUCTIONS / fields + 1;
 	constexpr size_t size = 2 * fields + transit;
 	std::vector<DecodedInstruction> rows(size);
 	std::vector<NativeBlockInstruction> code(size);
-	std::vector<NativeTracePoint> trace(size);
 	const std::array observed{NativeRecordedHashSlot{8, 0}, NativeRecordedHashSlot{8, 1}};
 	for (u16 i = 0; i < size; ++i) {
 		const bool first = i < fields, last = i >= fields + transit;
 		rows[i] = {.a = fields, .b = i16(first ? i : last ? i - fields - transit : fields + 1),
 			.c = i16(last), .op = u8(first || last ? OpCode::GETFIELD : OpCode::MOV)};
 		rows[i].width = 1; rows[i].baseCycles = BASE_CYCLES[rows[i].op];
-		code[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES};
-		trace[i] = {code[i].pc, 0, u16(first ? 1 : last ? 2 : 0)};
+		code[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES, {u16(first ? 1 : last ? 2 : 0)}};
 	}
 	std::vector<NativeBlockSource> sources{{std::span(code).first(fields)}};
 	for (u16 i = 0; i < transit; ++i) sources.push_back({std::span(code).subspan(fields + i, 1)});
 	sources.push_back({std::span(code).last(fields)});
 	NativeIrRegion ir;
 	NativeRegisterUses uses;
-	ir.build(sources, uses, false, {}, {.trace = trace, .hashSlots = observed});
-	require(ir.blocks().empty(), "over-budget import maps decline the recording before emission");
-	ir.build(std::span(sources).first(1), uses, false, {}, {.trace = std::span(trace).first(fields), .hashSlots = observed});
-	require(ir.blocks().size() == 1, "the compiler lane can admit the next independent recording");
+	ir.build(sources, uses, false, {}, {.link = NativeTraceLink::Interpreter, .hashSlots = observed});
+	require(ir.blocks().size() == sources.size(), "private transit blocks do not generate a quadratic import map");
+	for (u16 i = 0; i < fields; ++i) {
+		const auto& first = std::get<NativeTableAccess>(ir.blocks().front().instructions[i].operation);
+		const auto& last = std::get<NativeTableAccess>(ir.blocks().back().instructions[i].operation);
+		require(last.hashInput && last.hashRef == first.hashRef, "each transit receiver retains its own guarded hash vector");
+	}
 }
 
 } // namespace
@@ -186,6 +186,6 @@ int main() {
 		IrqController irq(memory); ExecutionAddressSpace space(memory); CPU cpu(memory, irq, space);
 		recordedFieldOperands(cpu, memory);
 		structuralEffectsEndHashProofs();
-		publicImportCostIsAdmitted();
+		privateBlocksInheritTheirHashProofs();
 	} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

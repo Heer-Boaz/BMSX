@@ -189,7 +189,8 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	if (std::holds_alternative<NativeComparison>(final) && skipped) {
 		block.skippedWidth = skipped->width;
 		block.sourceWords += skipped->width;
-		block.hasFusedJump = nativeComparisonPairsJump(*skipped);
+		block.hasFusedJump = source.jump != NativePairedJump::ResumeAtJump && nativeComparisonPairsJump(*skipped);
+		block.issuedJump = source.jump == NativePairedJump::Issued;
 		if (block.hasFusedJump) block.fusedJumpCycles = skipped->baseCycles;
 	} else if (auto* iterator = std::get_if<NativeTableIterator>(&operations.back().operation); iterator && skipped) {
 		block.skippedWidth = iterator->skipWidth = skipped->width;
@@ -320,17 +321,19 @@ void NativeIrRegion::planAdmissionReplays(NativeCompileSpecializations specs) {
 		return id;
 	};
 	for (auto& block : m_blocks) {
-		NativeResumePoint entry{block.firstPc, 0, {}};
-		if (block.entry == NativeIrBlock::ParentSnapshot) {
-			entry.top = block.progress.top;
-			if (parent->hasCompletedInstruction) entry.completed = NativeResumePoint::CompletedInstruction{parent->currentPc, parent->lastPc};
-		}
-		if (specs.rootClosure.address && block.entry != NativeIrBlock::Local && !(parent && parent->rootClosure.address)) {
-			block.closureReplay = appendReplay(entry);
+		if (block.entry != NativeIrBlock::Local) {
+			NativeResumePoint entry{block.firstPc, 0, {}};
+			if (block.entry == NativeIrBlock::ParentSnapshot) {
+				entry.top = block.progress.top;
+				if (parent->hasCompletedInstruction) entry.completed = NativeResumePoint::CompletedInstruction{parent->currentPc, parent->lastPc};
+			}
+			if (specs.rootClosure.address && !(parent && parent->rootClosure.address)) {
+				block.closureReplay = appendReplay(entry);
+				m_admissionReplays.back().frame = block.frame;
+			}
+			block.entryReplay = appendReplay(entry);
 			m_admissionReplays.back().frame = block.frame;
 		}
-		block.entryReplay = appendReplay(entry);
-		m_admissionReplays.back().frame = block.frame;
 		const auto exits = sideExits(block);
 		const auto& primary = block.completedCall ? exits[*block.completedCall] : block.terminal;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {

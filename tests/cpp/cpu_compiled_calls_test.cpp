@@ -669,6 +669,69 @@ void immutableCaptureRootAndSide() {
 	require(run(first) == valueInteger(71) && run(second) == valueInteger(71), "fresh execution observes the edited cells");
 }
 
+void recordedReturnLinksItsPhysicalCaller() {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	image.text.resize(2 * MAPPED_PAGE_BYTE_SIZE);
+	constexpr u32 root = 16, continuation = root + 1, child = DECODED_PAGE_WORDS;
+	const auto emit = [&](u32 word, OpCode op, u8 a = 0, u8 b = 0, u8 c = 0) {
+		writeInstruction(image.text, word, u8(op), a, b, c);
+	};
+	emit(0, OpCode::WIDE); emit(1, OpCode::CLOSURE, 7); emit(2, OpCode::HALT); emit(3, OpCode::RET, 0, 1);
+	emit(root, OpCode::CALL, 0, 2, 2); emit(continuation, OpCode::K1, 3); emit(root + 2, OpCode::HALT);
+	emit(root + 3, OpCode::RET, 0, 1);
+	emit(child, OpCode::JMPIF, 0, 0, 1); emit(child + 1, OpCode::RET, 0, 1); emit(child + 2, OpCode::RET, 0, 2);
+	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8},
+		{.firstWord = root, .wordCount = 4, .maxStack = 8},
+		{.firstWord = child, .wordCount = 3, .numParams = 1, .maxStack = 1}};
+	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
+	CpuMachine machine(image, false);
+	auto& cpu = machine.cpu;
+	require(cpu.runUntilDepth(0, 100) == RunResult::Halted, "boot binds the Lua callee");
+	auto& frame = *cpu.activeThread()->currentFrame;
+	const auto pc = [&](u32 word) { return machine.rom.textAddress + word * INSTRUCTION_BYTES; };
+	const auto run = [&](u32 entry, bool branch, int grant = 100) {
+		cpu.clearHaltUntilIrq();
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[1], pc(entry));
+		frame.registers.set(0, frame.registers.get(7)); frame.registers.set(1, valueBool(branch)); frame.registers.set(3, valueNil());
+		frame.setTop(2);
+		return cpu.runUntilDepth(0, grant);
+	};
+	const auto poll = [&] { cpu.clearHaltUntilIrq(); cpu.runUntilDepth(0, 0); };
+	const auto warm = [&](u32 entry) {
+		for (u32 i = 0; i <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
+			require(run(entry, false) == RunResult::Halted, "warm the selected path to its HALT");
+		poll();
+		auto* page = frame.executionImage->decodedPages.find(pc(entry) & ~MAPPED_PAGE_BYTE_MASK);
+		const u32 word = (pc(entry) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		test::waitForNativeEntry(cpu, *page, word);
+		return page->nativeBlocks->entry(word).get();
+	};
+	const auto* target = warm(continuation);
+	const auto* head = warm(root);
+	require(head->region->traceLink == NativeTraceLink::Root && head->terminal.activation && head->region != target->region,
+		"the recorded call returns into a previously compiled independent continuation");
+	for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i)
+		require(run(root, true) == RunResult::Halted && frame.registers.get(0) == valueBool(true), "warm the other callee RET");
+	poll();
+	test::waitForNativePublication(cpu, [&] { return !head->region->sideTraces().empty(); });
+	const auto& side = *head->region->sideTraces().front();
+	const auto& tail = side.terminal;
+	require(side.firstPc == pc(child + 2) && !tail.activation && tail.nextPc == target->firstPc && tail.link.patchAddress,
+		"the side's inline RET links at the physical caller, not at a callee frame");
+	require(run(root, true) == RunResult::Halted && tail.link.target == target && frame.registers.get(3) == valueInteger(1),
+		"a funded RET reaches and links the caller marker");
+	const int debit = BASE_CYCLES[u8(OpCode::CALL)] + BASE_CYCLES[u8(OpCode::JMPIF)] + BASE_CYCLES[u8(OpCode::RET)] + 1;
+	require(run(root, true, debit) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 1
+		&& cpu.readFramePc(0) == pc(continuation) && frame.readWindow(FrameField::Top) == 1
+		&& frame.registers.get(0) == valueBool(true) && frame.registers.get(3) == valueNil(),
+		"an exhausted linked RET places and pays for one result without entering the caller marker");
+	const auto targetRegion = target->region;
+	targetRegion->retire(NativeRetirement::Capacity);
+	require(!tail.link.target && run(root, true) == RunResult::Halted && frame.registers.get(0) == valueBool(true)
+		&& frame.registers.get(3) == valueInteger(1), "withdrawal unlinks the tail without losing the returned value or continuation");
+}
+
 enum class CallProfile { Fixed, ExactClosure, PolymorphicPrototype, CancelRecording, DiscardSubmission };
 
 void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profile = CallProfile::Fixed, bool restore = false) {
@@ -1149,8 +1212,10 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 		const auto* region = outer.page->nativeBlocks->entry(outer.word)->region.get();
 		auto* use = leafSource.nativeUsers;
 		while (use && use->region != region) use = use->next;
-		require(use && use->footprint.heads[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES],
-			"the caller owns the nested leaf even though its separate public entry remains installed");
+		const auto first = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		require(use && use->footprint.heads[first] && use->footprint.heads[first + 3] && !use->footprint.heads[first + 7]
+			&& leafSource.nativeBlocks->entry(first)->region.get() != region,
+			"the root owns the recorded leaf and its table write, not the MMIO arm or the leaf's independent entry");
 
 		for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) {
 			restart();
@@ -2359,6 +2424,7 @@ int main(int argc, char** argv) {
 		nativeCallRouting(3, 1, false, false, false, false, false, 0);
 		wideNativeClosureCallResumesAfterItsBody();
 		immutableCaptureRootAndSide();
+		recordedReturnLinksItsPhysicalCaller();
 		for (int supplied : {1, 2}) nativeCallProfileKeepsCaptures(supplied, 2);
 		nativeCallProfileKeepsCaptures(1, 3);
 		nativeCallProfileKeepsCaptures(2, 2, CallProfile::ExactClosure);
