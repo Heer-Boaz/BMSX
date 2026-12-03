@@ -175,6 +175,7 @@ struct CallFrame {
 	// Host translation admission for the next PC; not architectural state.
 	bool compilationEntry = true;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	bool nativeCallEntry = false; // An activation event, not a branch to word zero.
 	// The native grant owns this activation until return or publication
 	// before an observer. Its call site stays live until publication.
 	const NativeBlockExitSite* pendingNativeCall = nullptr;

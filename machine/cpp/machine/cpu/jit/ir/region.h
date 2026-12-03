@@ -155,11 +155,11 @@ private:
 	void planTraceProgress(NativeCompileSpecializations);
 	void planFields(NativeIrBlock& block, NativeCompileSpecializations specializations);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);
-	void planRecordConstructors(std::span<const u16> byAddress, std::span<const NativeImageConstant> constants);
+	void planRecordConstructors(std::span<const u16> order, std::span<const NativeImageConstant> constants, bool recorded);
 };
 
 NativeOperation translateNativeOperation(const DecodedInstruction& source);
-NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>, u16 inherited);
+NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>, u16 child);
 bool nativeFrameDropsSlot(const NativeOperation&, int slot);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);

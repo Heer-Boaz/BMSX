@@ -229,6 +229,7 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	}
 	enterNativeActivation(*run, *exit, *callee, closure, placement.stackBase, placement.varargBase,
 		placement.capacity, placement.top(), cycles);
+	callee->nativeCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, function->codeAddress);
 }
 
@@ -280,6 +281,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	const int top = plan.copied + plan.padded;
 	thread.stack.clearAdmitted(stackBase + plan.copied, plan.padded);
 	enterNativeActivation(*run, *exit, *callee, closure, stackBase, stackBase + top, plan.capacity, top, plan.padded);
+	callee->nativeCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, plan.entryPc);
 }
 

@@ -17,19 +17,18 @@ bool nativeFrameDropsSlot(const NativeOperation& op, int slot) {
 // Name those same slots in region SSA. Constant RK selectors, capture indices
 // and field keys are not slots. Operations needing a physical activation
 // resume at their own PC, not at the CALL which may precede heap effects.
-NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 frame, std::span<const NativeInlineFramePlan> frames, u16 inherited) {
+NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 frame, std::span<const NativeInlineFramePlan> frames, u16 child) {
 	const auto& d = *row.decoded;
 	const u16 base = frame ? frames[frame - 1].base : 0;
 	if (frame && (!nativeSourceCanEmit(d) || d.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)
 		|| d.requiredSlots > frames[frame - 1].target.capacity)) return NativeReplay{};
 	auto op = translateNativeOperation(d);
-	if (const auto* call = std::get_if<NativeCallSite>(&op)) {
-		for (u16 i = inherited; i < frames.size(); ++i) {
-			if (frames[i].parent == frame && frames[i].callPc == row.pc)
-				return NativeInlineEnter{.child = static_cast<u16>(i + 1),
-					.call = {static_cast<u16>(base + call->callee), call->supplied, call->requested},
-					.copied = static_cast<u16>(frames[i].target.copied), .closure = frames[i].closure.address};
-		}
+	if (child) {
+		const auto& callee = frames[child - 1];
+		const auto& call = std::get<NativeCallSite>(op);
+		return NativeInlineEnter{.child = child,
+			.call = {static_cast<u16>(base + call.callee), call.supplied, call.requested},
+			.copied = static_cast<u16>(callee.target.copied), .closure = callee.closure.address};
 	}
 	if (!frame) return op;
 	const auto& activation = frames[frame - 1];

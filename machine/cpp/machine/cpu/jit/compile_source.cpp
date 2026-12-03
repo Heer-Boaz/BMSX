@@ -98,6 +98,28 @@ NativeCompilationProfile CPU::readNativeCompilationProfile() const {
 	return profile;
 }
 
+void CPU::hotNativeRoot(CallFrame& frame, NativeTraceAnchor anchor) {
+	auto& image = *frame.executionImage;
+	const auto slot = m_memory.cartridgeController().selectedSlot(m_executionBusSignals);
+	const auto* version = image.romFunctions.find(frame.readControl(FrameField::Function));
+	if (!version || !version->contains(anchor.pc)
+		|| (image.executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID && slot != static_cast<u32>(image.executionDomainId))) return;
+	const u32 head = anchor.loop() ? anchor.site->bx() : anchor.pc;
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+	publishNativeCompilation();
+	if (m_nativeTrace.phase == NativeTraceRecording::Ready) submitNativeRecording();
+	const auto& job = m_pendingNativeCompilation;
+	if (job.pageCount && !job.invalidated && job.image == &image && job.rootPc == head && job.slot == slot) return;
+	if (!m_nativeCompilerWorker) m_nativeCompilerWorker = std::make_unique<NativeCompilerWorker>();
+#endif
+	if (m_nativeTrace.phase != NativeTraceRecording::Idle) return;
+	if (image.nativeCodeLookup) {
+		const auto cell = NativeCodeLookup::findEntryCellInRoot(image.nativeCodeLookup->root(slot), head);
+		if (cell && *cell) return;
+	}
+	startNativeRecording(frame, head, slot, {}, anchor);
+}
+
 void CPU::prepareNativeBlock(CallFrame& frame, DecodedInstructionPage& page,
 	u32 pc, MappedBusSignals busSignals) {
 	if (m_nativeTrace.phase == NativeTraceRecording::Recording) return;
@@ -113,18 +135,6 @@ void CPU::prepareNativeBlock(CallFrame& frame, DecodedInstructionPage& page,
 #endif
 	auto& image = *frame.executionImage;
 	const auto prototype = frame.readControl(FrameField::Function);
-	const auto& functions = image.romFunctions;
-	if (!functions.mappedCode && !page.mapping.writeWatch.groups) {
-		const auto* version = functions.find(prototype);
-		const auto slot = m_memory.cartridgeController().selectedSlot(busSignals);
-		if (version && version->contains(pc)
-			&& (image.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID || slot == static_cast<u32>(image.executionDomainId))) {
-			auto& trace = m_nativeTrace;
-			if (trace.phase != NativeTraceRecording::Idle) return;
-			startNativeRecording(frame, pc, slot);
-			return;
-		}
-	}
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (!m_nativeDemand.empty() || !m_nativeCompilerWorker->idle()) {
 		m_nativeDemand.enqueue({&image, &page, prototype, pc, m_memory.cartridgeController().selectedSlot(busSignals)});
@@ -254,7 +264,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, NativeSourceInput in
 	}
 	const NativeCompilationOptions options{.observesArithmetic = true, .immutableSource = immutableSource};
 	if (recording) codePageCount = captureNativeTrace(*recording, workspace, codePages);
-	if (sources.empty()) return;
+	if (!codePageCount) return;
 	for (const auto& source : std::span(codePages).first(codePageCount))
 		source.page->fieldProofFeedback.appendSnapshot(source.pc, specializations.rejectedFieldProofs);
 	captureImageConstants(sources, instructions.size(), image.constPool, specializations.imageConstants);

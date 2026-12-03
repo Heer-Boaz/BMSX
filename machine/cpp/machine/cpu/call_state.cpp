@@ -21,6 +21,9 @@ void CallFrame::addControlFlags(u32 flags) {
 }
 
 void CallFrame::initializeControl(const FrameEntryControl& entry) {
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	nativeCallEntry = true;
+#endif
 	registers = thread->stack.subspan(entry.stackBase, entry.capacity);
 	if (controlOffset <= MAIN_RAM_SIZE - FRAME_CONTROL_BYTES) {
 		entry.writeWords([this](FrameField field, u32 word) {

@@ -575,7 +575,7 @@ void verifiedSinglePagePreparationSharesTheColdBatch() {
 	require(first && second && first->region == second->region,
 		"same-page verified functions compile in one cold batch, even on a partially backed page");
 	auto& warmed = adaptive.runtime.machine.cpu;
-	for (u32 visit = 0; visit <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) {
+	for (u32 visit = 0; visit <= NativeTraceHotCounts::Initial; ++visit) {
 		warmed.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0]);
 		require(warmed.runUntilDepth(1, 32) == RunResult::Halted && warmed.readCompletionValues().get(0) == valueInteger(0),
 			"adaptive preparation preserves the completed function's result as its body becomes warm");
@@ -613,9 +613,9 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 		const auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(address & ~MAPPED_PAGE_BYTE_MASK);
 		test::waitForNativeEntry(cpu, page, (address & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	};
-	for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) call(!bothArms || (visit & 1));
+	for (int visit = 0; visit <= NativeTraceHotCounts::Initial; ++visit) call(!bothArms || (visit & 1));
 	wait(pc);
-	// Visit 64 records the true edge. Even when both arms had prior heat,
+	// The hot invocation records the true edge. Even when both arms had prior heat,
 	// the false edge belongs to a different dynamic traversal.
 
 	const auto root = entryAt(cpu, pc)->region;
@@ -637,7 +637,8 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 	if (bothArms) {
 		root->retire(NativeRetirement::Feedback);
 		require(!entryAt(cpu, pc) && root->sideTraces().empty(), "retirement withdraws the whole attached trace tree");
-		call(true); wait(pc);
+		for (u32 visit = 0; visit <= NativeTraceHotCounts::Initial + 1u; ++visit) call(true);
+		wait(pc);
 		const auto replacement = entryAt(cpu, pc)->region;
 		for (u32 visit = 0; visit < NATIVE_SIDE_EXIT_THRESHOLD; ++visit) call(false);
 		// In the worker build the completed recording may still be in the
@@ -677,12 +678,11 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
 	require(cpu.runUntilDepth(1, 100) == RunResult::Halted, "construct the actual guest closure");
 	const auto closure = cpu.readCompletionValues().get(0);
-	// Enter the cold arm itself. Executing it through another root would
-	// make it private to that trace, not independently callable at this PC.
-	const u32 independentPc = machine.rom.textAddress + (callee + 1) * INSTRUCTION_BYTES;
-	for (int i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i) {
+	// An independently hot function remains callable; its false arm is private.
+	const u32 independentPc = machine.rom.textAddress + callee * INSTRUCTION_BYTES;
+	for (int i = 0; i <= NativeTraceHotCounts::Initial; ++i) {
 		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[2]);
-		cpu.writeFrameExecution(cpu.getFrameDepth() - 1, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[2], independentPc);
+		cpu.activeThread()->currentFrame->registers.set(0, valueBool(false));
 		require(cpu.runUntilDepth(1, 100) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(0),
 			"an independent callee executes its own false path");
 	}
@@ -697,7 +697,7 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 		require(cpu.runUntilDepth(1, 100) == RunResult::Halted
 			&& cpu.readCompletionValues().get(0) == valueInteger(flag), "both callee arms return through the actual caller");
 	};
-	for (int i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i) call(i & 1);
+	for (int i = 0; i <= NativeTraceHotCounts::Initial; ++i) call(i & 1);
 	cpu.runUntilDepth(0, 0);
 	const auto& pages = cpu.rootThread()->currentFrame->executionImage->decodedPages;
 	const auto pc = [&](u32 word) { return machine.rom.textAddress + word * INSTRUCTION_BYTES; };
@@ -718,7 +718,7 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 	test::waitForNativePublication(cpu, [&] { return !root->region->sideTraces().empty(); });
 	call(false); call(true);
 	const auto& side = *root->region->sideTraces().front();
-	require(entryAt(cpu, independentPc) == independent && side.firstPc == independentPc
+	require(entryAt(cpu, independentPc) == independent && side.firstPc == pc(callee + 1)
 		&& !side.terminal.activation && side.terminal.currentPc == pc(callee + 2) && side.terminal.nextPc == pc(caller + 1),
 		"the alternate callee path returns into its inherited caller without a second public call");
 	const auto off = (pc(callee + 1) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -751,7 +751,7 @@ void verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar() {
 	const u32 loop = root + INSTRUCTION_BYTES;
 	const auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
 	// The first iteration is sequential fallthrough, not an incoming loop edge.
-	const int iterations = 1 + NATIVE_BLOCK_COMPILATION_THRESHOLD;
+	const int iterations = 1 + NativeTraceHotCounts::HotLoop;
 	const int grant = cycles(OpCode::K0) + iterations * (cycles(OpCode::K1) + cycles(OpCode::ADD) + cycles(OpCode::JMP));
 	require(test::runFixedOffer(cpu, reference, grant) == RunResult::Yielded
 		&& cpu.readFramePc(0) == loop && cpu.readFrameRegister(0, 0) == valueInteger(iterations),
@@ -768,6 +768,109 @@ void verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar() {
 	require(test::runFixedOffer(cpu, reference, cycles(OpCode::K0)) == RunResult::Yielded
 		&& cpu.readFramePc(0) == loop && cpu.readFrameRegister(0, 0) == valueInteger(0),
 		"the scalar head entering native code retains the exact scalar cycle boundary");
+}
+
+void coincidentFunctionAndLoopEvents() {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
+	image.text.resize(2 * INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, u8(OpCode::JMPIF), 0, 63, 63, 255);
+	writeInstruction(image.text, 1, u8(OpCode::RET), 0, 2, 0);
+	image.functions = {{.firstWord=0, .wordCount=2, .numParams=1, .maxStack=1}};
+	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
+	auto& cpu = machine.runtime.machine.cpu;
+	const u32 pc = machine.rom.textAddress;
+	const auto enter = [&](bool spin) {
+		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
+		cpu.activeThread()->currentFrame->registers.set(0, valueBool(spin));
+	};
+	for (u32 i = 0; i <= NativeTraceHotCounts::Initial; ++i) {
+		enter(false);
+		require(cpu.runUntilDepth(1, 100) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueBool(false),
+			"a function with an untaken self-loop returns normally");
+	}
+	cpu.runUntilDepth(0, 0);
+	auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
+	test::waitForNativeEntry(cpu, page, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	require(entryAt(cpu, pc)->region->traceLink == NativeTraceLink::Return, "failed loop recordings do not penalize the call header at the same address");
+	enter(true);
+	require(cpu.runUntilDepth(1, 7) == RunResult::Yielded && cpu.readFramePc(1) == pc, "the taken guard spins in the same activation");
+	cpu.activeThread()->currentFrame->registers.set(0, valueBool(false));
+	require(cpu.runUntilDepth(1, 100) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueBool(false),
+		"the conditional latch can leave on resumption");
+}
+
+void hotLoopsRequireACompleteLap(bool shortInner, u32 extra = 0) {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
+	image.text.resize(43 * INSTRUCTION_BYTES);
+	const auto put = [&](u32 word, OpCode op, u8 a = 0, u8 b = 0, u8 c = 0) {
+		writeInstruction(image.text, word, u8(op), a, b, c);
+	};
+	put(0, OpCode::K0, 2);
+	put(1, OpCode::LT, 0, 2, 0); put(2, OpCode::JMP, 0, 0, 4 + extra);
+	put(3, OpCode::MOV, 4, 1); put(4, OpCode::CALL, 4, 1, 2);
+	put(5, OpCode::ADD, 2, 2, 4);
+	for (u32 i = 0; i < extra; ++i) put(6 + i, OpCode::SETI, 3, 1 + i, 2);
+	writeInstruction(image.text, 6 + extra, u8(OpCode::JMP), 0, 63, 58 - extra, 255);
+	put(7 + extra, OpCode::RET, 2, 2);
+	put(32, OpCode::K1); put(33, OpCode::RET, 0, 2);
+	put(40, OpCode::WIDE); put(41, OpCode::CLOSURE); put(42, OpCode::RET, 0, 2);
+	image.functions = {{.firstWord=0, .wordCount=8 + extra, .numParams=2, .maxStack=5},
+		{.firstWord=32, .wordCount=2, .maxStack=1}, {.firstWord=40, .wordCount=3, .maxStack=1}};
+	image.closureRelocations = {{41, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
+	auto& cpu = machine.runtime.machine.cpu;
+	cpu.setNativeCompilationProfiling(true);
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[2]);
+	require(cpu.runUntilDepth(1, 100) == RunResult::Halted, "obtain the actual loop callee");
+	const auto one = cpu.readCompletionValues().get(0);
+	const Value table = extra ? valueTable(cpu.createTable(extra, 0).address()) : valueNil();
+	cpu.rootThread()->currentFrame->registers.set(3, table);
+	cpu.rootThread()->currentFrame->setTop(4);
+	const auto call = [&](int n) {
+		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
+		auto& regs = cpu.activeThread()->currentFrame->registers;
+		regs.set(0, valueInteger(n)); regs.set(1, one); regs.set(3, table);
+		require(cpu.runUntilDepth(1, 100000) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(n),
+			"each loop iteration calls the Lua function, places its result and adds it exactly once");
+		if (extra && n) require(asTable(table, cpu.gcHeap()).get(valueInteger(extra)) == valueInteger(n),
+			"the separately observable stores in a long inner loop are not discarded");
+	};
+	const u32 root = machine.rom.textAddress, loop = root + INSTRUCTION_BYTES;
+	const u32 hotLoop = NativeTraceHotCounts::HotLoop;
+	if (shortInner) {
+		call(hotLoop);
+		call(72 / u8(NativeTraceEvent::Loop) + 1); // First retry, again on the final iteration.
+		require(!cpu.readNativeCompilationProfile().prepareRequests,
+			"a root leaving its bytecode range submits neither an exit prefix nor the enclosing function");
+		for (u32 i = 2; i < NativeTraceHotCounts::Initial; ++i) call(0);
+		call(3); // Repeated LLEAVE admits unrolling, subject to actual IR growth.
+		if (extra) {
+			cpu.runUntilDepth(0, 0);
+			require(!entryAt(cpu, root) && !cpu.readNativeCompilationProfile().regionsPublished
+				&& !cpu.readNativeCompilationProfile().backgroundCompleted,
+				"an oversized unrolled root is discarded before emission");
+			call(140); // The inner loop can still close as its own root.
+		}
+	} else {
+		for (u32 i = 0; i < NativeTraceHotCounts::Initial; ++i) call(0);
+		call(3); // The hot call encounters an untraced inner loop.
+		require(!cpu.readNativeCompilationProfile().prepareRequests, "an outer root yields to an untraced inner loop");
+		call(hotLoop + 5);
+	}
+	cpu.runUntilDepth(0, 0);
+	const bool unrolled = shortInner && !extra;
+	const u32 pc = unrolled ? root : loop;
+	auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
+	test::waitForNativeEntry(cpu, page, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	const auto& region = *entryAt(cpu, pc)->region;
+	require(region.traceLink == (unrolled ? NativeTraceLink::Return : NativeTraceLink::Loop)
+		&& !entryAt(cpu, unrolled ? loop : root), "only the completed root is public");
+	if (unrolled) require(region.sourceInstructions > 3 * 6, "the returning trace includes the unrolled callees");
+	call(3); call(1); call(6);
 }
 
 void wideFunctionUsesDemandedBoundedRegions() {
@@ -800,34 +903,22 @@ void wideFunctionUsesDemandedBoundedRegions() {
 	MappedPageBinding binding;
 	machine.runtime.machine.memory.bindMappedPage(boundary, MAPPED_BUS_INSTRUCTION_FETCH, binding);
 	require(binding.cacheable && !binding.readBytes, "the code tail does not physically back the whole final page");
-	const auto warm = [&](u32 pc, OpCode op, u32 next) {
-		for (u32 visit = 0; visit <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], pc);
-			reference.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], pc);
-			test::runFixedOffer(cpu, reference, BASE_CYCLES[static_cast<u8>(op)]);
-			require(cpu.readFramePc(0) == next, "external edges and WIDE retire at their precise PC and grant");
-		}
-		const auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
-		test::waitForNativeEntry(cpu, page, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	};
-	warm(root, OpCode::JMP, wide);
-	const auto* start = entryAt(cpu, root);
-	require(start && !entryAt(cpu, wide) && !entryAt(cpu, boundary),
-		"the first demand window cannot absorb a WIDE prefix with its body outside the window");
+	// Only the backward branch is a loop event. The repeated WIDE prefix
+	// and tail are private occurrences, not additional entry points.
+	const int lap = 2 * BASE_CYCLES[u8(OpCode::JMP)] + BASE_CYCLES[u8(OpCode::KSMI)];
+	const int laps = NativeTraceHotCounts::HotLoop + 2;
+	require(test::runFixedOffer(cpu, reference, lap * laps) == RunResult::Yielded && cpu.readFramePc(0) == root
+		&& cpu.readFrameRegister(0, 0) == valueInteger(77), "whole laps execute the cross-page WIDE once apiece");
 	const auto& decoded = cpu.rootThread()->currentFrame->executionImage->decodedPages;
+	const auto& page = *decoded.find(root & ~MAPPED_PAGE_BYTE_MASK);
+	test::waitForNativeEntry(cpu, page, (root & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	const auto* start = entryAt(cpu, root);
+	require(start->region->traceLink == NativeTraceLink::Loop && !entryAt(cpu, wide) && !entryAt(cpu, boundary) && !entryAt(cpu, tail),
+		"one public loop head covers the complete lap, including the partially backed WIDE and its latch");
 	require(!decoded.find((root & ~MAPPED_PAGE_BYTE_MASK) + MAPPED_PAGE_BYTE_SIZE),
 		"a page wholly bypassed by the root jump acquires no decoded workspace");
-
-	warm(wide, OpCode::KSMI, tail);
-	require(entryAt(cpu, root) == start, "a new demand window leaves the original region resident");
-	const auto* prefixEntry = entryAt(cpu, wide);
-	const auto* continuation = entryAt(cpu, tail);
-	require(prefixEntry && prefixEntry->sourceWords >= 2u && !entryAt(cpu, boundary)
-		&& !continuation && prefixEntry->region != start->region,
-		"demand at the prefix owns both words without compiling the unexecuted tail");
-	require(cpu.readFrameRegister(0, 0) == valueInteger(77), "the complete WIDE operand reached the result register");
-	warm(tail, OpCode::JMP, root);
-	require(entryAt(cpu, tail)->region != prefixEntry->region, "the tail publishes independently once hot");
+	cpu.invalidateMappedWords(boundary, 0, 1);
+	require(!entryAt(cpu, root), "the cross-page WIDE body retires the loop that consumed it");
 }
 
 void verifiedStartupReachabilityOutranksDescriptiveHints() {
@@ -919,6 +1010,10 @@ int main() {
 		adaptiveBranchSelectsExecutedDestinations(true);
 		recordedCallDoesNotCloneAnAvailableCallee();
 		verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar();
+		coincidentFunctionAndLoopEvents();
+		hotLoopsRequireACompleteLap(false);
+		hotLoopsRequireACompleteLap(true);
+		hotLoopsRequireACompleteLap(true, 24);
 		wideFunctionUsesDemandedBoundedRegions();
 		verifiedStartupReachabilityOutranksDescriptiveHints();
 		descriptiveHintsAreBudgetedBeforeDiscovery();

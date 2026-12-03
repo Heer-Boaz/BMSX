@@ -264,6 +264,7 @@ void Thread::bindFrameViews() {
 		currentFrame->decodedPage = nullptr;
 		currentFrame->compilationEntry = true;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		currentFrame->nativeCallEntry = false;
 		currentFrame->nativeContinuationCells = {};
 #endif
 	}

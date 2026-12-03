@@ -21,7 +21,7 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 
 	auto& instructions = workspace.instructions;
 	const auto signals = mappedBusSignalsForCartridgeSlot(trace.slot);
-	size_t pageCount = 0, start = 0;
+	size_t pageCount = 0, start = 0, unroll = 0, loopRef = 0;
 	u16 versionFrame = UINT16_MAX;
 	u32 endPc = 0;
 	for (size_t j = 0; j < trace.steps.size();) {
@@ -66,6 +66,17 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 					jump = NativePairedJump::ResumeAtJump;
 				}
 			}
+		}
+		// rec_loop_interp limits growth between two unrolled backedges of
+		// a root to 24 emitted IR instructions. Not a bytecode/PC distance:
+		// an issued paired JMP above adds no instruction to this IR.
+		if (!trace.origin.exit && unroll < trace.unrollCount && j == trace.unrollEnds[unroll]) {
+			if (unroll && instructions.size() - loopRef > 24) {
+				abortNativeRecording(NativeTraceHotCounts::Limit);
+				return 0;
+			}
+			++unroll;
+			loopRef = instructions.size();
 		}
 		if (j < trace.steps.size() && trace.steps[j].frame == frame && trace.steps[j].pc == next
 			&& after < DECODED_PAGE_WORDS && !nativeBlockEndsBlock(d.op, d.b)

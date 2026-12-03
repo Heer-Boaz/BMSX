@@ -468,30 +468,21 @@ void nativeWarmAdmitsAllocatingBodies() {
 	// CONCAT additionally charges the two bytes in its "11" result.
 	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::CONCAT)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + 2;
-	require(cpu.runUntilDepth(0, (NATIVE_BLOCK_COMPILATION_THRESHOLD - 1) * loopCycles) == RunResult::Yielded, "a mixed loop warms without compiling yet");
+	const int hot = NativeTraceHotCounts::HotLoop;
+	require(cpu.runUntilDepth(0, hot * loopCycles) == RunResult::Yielded, "a mixed loop reaches its hot backedge");
 	const auto& page = *cpu.activeThread()->frameAtDepth(0)->decodedPage;
-	const u32 word = (machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u;
-	require(!page.nativeBlocks && page.nativeVisits[word] == NATIVE_BLOCK_COMPILATION_THRESHOLD - 1,
-		"hotness counting never allocates an executable-entry page before code exists");
-	require(page.nativeVisits[word + 1u] == 0, "fallthrough within the warm block does not heat a compilation root");
-	require(cpu.readNativeCompilationProfile().prepareRequests == 0,
-		"no native compilation is requested below the admission threshold");
-	require(cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded,
-		"the threshold visit executes the same complete loop");
-	require(page.nativeVisits[word] == NATIVE_BLOCK_COMPILATION_THRESHOLD
-		&& cpu.readNativeCompilationProfile().prepareRequests == 1,
-		"the threshold visit requests compilation at the actual warm entry");
-#if !defined(BMSX_NATIVE_COMPILER_WORKER)
-	require(page.nativeBlocks && page.nativeBlocks->entry(word),
-		"synchronous compilation publishes the warm entry on the threshold visit");
-#endif
+	const u32 word = (machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+	require(!page.nativeBlocks && !cpu.readNativeCompilationProfile().prepareRequests,
+		"the hot event alone neither submits a prefix nor allocates executable-entry storage");
+	require(cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded && cpu.readNativeCompilationProfile().prepareRequests == 1,
+		"the completed lap, including the allocating operation, submits one loop");
 	test::waitForNativeEntry(cpu, page, word);
-	require(cpu.runUntilDepth(0, 279) == RunResult::Yielded, "a mixed loop remains runnable");
-	test::waitForNativeEntry(cpu, page, word + 2u);
-	require(page.words[word].dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock)
-		&& page.nativeBlocks->entry(word)->terminal.exit == NativeBlockExit::Concat
-		&& page.nativeBlocks->entry(word + 2u),
-		"an allocating terminal admits its register prefix and the successor jump compiles independently");
+	const auto& head = *page.nativeBlocks->entry(word);
+	require(head.region->traceLink == NativeTraceLink::Loop && head.terminal.exit == NativeBlockExit::Concat
+		&& !page.nativeBlocks->entry(word + 2), "the allocating terminal belongs to the loop, not an independent suffix");
+	require(cpu.runUntilDepth(0, 10 * loopCycles) == RunResult::Yielded && cpu.readFramePc(0) == machine.rom.textAddress
+		&& cpu.stringPool().toString(asStringId(cpu.readFrameRegister(0, 1))) == "11",
+		"native and runtime allocation work keep the result and the exact loop charge");
 }
 
 void nativeCodeRetiresOnWritesAndObservation() {

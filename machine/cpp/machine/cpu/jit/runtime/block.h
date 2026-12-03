@@ -232,6 +232,7 @@ private:
 	friend struct DecodedInstructionPage;
 	friend class NativeCodeRegion;
 	u16 m_nextPageEntry = 0;
+	u8 m_scalarDispatch = 0;
 	friend struct NativeBlockLink;
 	friend class CPU;
 	friend class NativeLowering;

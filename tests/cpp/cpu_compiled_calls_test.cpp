@@ -636,7 +636,7 @@ void immutableCaptureRootAndSide() {
 		return cpu.readCompletionValues().get(0);
 	};
 	const auto run = [&](u32 closure) { cpu.beginCompletionCall(closure); return finish(); };
-	for (unsigned i = 0; i <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
+	for (unsigned i = 0; i <= NativeTraceHotCounts::Initial; ++i)
 		require(run(first) == valueInteger(11), "closed immutable root warms with its capture");
 	const auto pc = cpu.readClosureBinding(first).entry.codeAddress;
 	const auto* catalog = cpu.activeThread()->currentFrame->executionImage;
@@ -678,11 +678,12 @@ void recordedReturnLinksItsPhysicalCaller() {
 		writeInstruction(image.text, word, u8(op), a, b, c);
 	};
 	emit(0, OpCode::WIDE); emit(1, OpCode::CLOSURE, 7); emit(2, OpCode::HALT); emit(3, OpCode::RET, 0, 1);
-	emit(root, OpCode::CALL, 0, 2, 2); emit(continuation, OpCode::K1, 3); emit(root + 2, OpCode::HALT);
-	emit(root + 3, OpCode::RET, 0, 1);
+	emit(root, OpCode::CALL, 0, 2, 2); emit(continuation, OpCode::K1, 3);
+	writeInstruction(image.text, root + 2, u8(OpCode::JMPIF), 4, 63, 62, 255); // back to continuation
+	emit(root + 3, OpCode::HALT); emit(root + 4, OpCode::RET, 0, 1);
 	emit(child, OpCode::JMPIF, 0, 0, 1); emit(child + 1, OpCode::RET, 0, 1); emit(child + 2, OpCode::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8},
-		{.firstWord = root, .wordCount = 4, .maxStack = 8},
+		{.firstWord = root, .wordCount = 5, .maxStack = 8},
 		{.firstWord = child, .wordCount = 3, .numParams = 1, .maxStack = 1}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
 	CpuMachine machine(image, false);
@@ -698,19 +699,22 @@ void recordedReturnLinksItsPhysicalCaller() {
 		return cpu.runUntilDepth(0, grant);
 	};
 	const auto poll = [&] { cpu.clearHaltUntilIrq(); cpu.runUntilDepth(0, 0); };
-	const auto warm = [&](u32 entry) {
-		for (u32 i = 0; i <= NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
-			require(run(entry, false) == RunResult::Halted, "warm the selected path to its HALT");
+	const auto published = [&](u32 entry) {
 		poll();
 		auto* page = frame.executionImage->decodedPages.find(pc(entry) & ~MAPPED_PAGE_BYTE_MASK);
 		const u32 word = (pc(entry) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		test::waitForNativeEntry(cpu, *page, word);
 		return page->nativeBlocks->entry(word).get();
 	};
-	const auto* target = warm(continuation);
-	const auto* head = warm(root);
-	require(head->region->traceLink == NativeTraceLink::Root && head->terminal.activation && head->region != target->region,
-		"the recorded call returns into a previously compiled independent continuation");
+	for (u32 i = 0; i <= NativeTraceHotCounts::Initial; ++i)
+		require(run(root, false) == RunResult::Halted, "warm the returning call");
+	const auto* head = published(root);
+	frame.registers.set(4, valueBool(true));
+	require(run(continuation, false, 4096) == RunResult::Yielded, "the caller continuation becomes an independent loop");
+	const auto* target = published(continuation);
+	frame.registers.set(4, valueBool(false));
+	require(target->region->traceLink == NativeTraceLink::Loop && head->terminal.activation && head->region != target->region,
+		"the call owns an inline activation; the continuation has its own public loop head");
 	for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i)
 		require(run(root, true) == RunResult::Halted && frame.registers.get(0) == valueBool(true), "warm the other callee RET");
 	poll();
@@ -762,17 +766,8 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 	instruction(15, OpCode::MOV, 0, 8);
 	instruction(16, OpCode::HALT);
 	instruction(17, OpCode::RET, 0, 1);
-	if (inlineCall) {
-		instruction(DECODED_PAGE_WORDS, OpCode::KTRUE, 1);
-		instruction(DECODED_PAGE_WORDS + 1, OpCode::GETUP, 0);
-		instruction(DECODED_PAGE_WORDS + 2, OpCode::JMPIFNOT, 1, 0, 2);
-		instruction(DECODED_PAGE_WORDS + 3, OpCode::KFALSE, 1);
-		writeInstruction(image.text, DECODED_PAGE_WORDS + 4, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
-		instruction(DECODED_PAGE_WORDS + 5, OpCode::RET, 0, 2);
-	} else {
-		instruction(DECODED_PAGE_WORDS, OpCode::GETUP, 0);
-		instruction(DECODED_PAGE_WORDS + 1, OpCode::RET, 0, 2);
-	}
+	instruction(DECODED_PAGE_WORDS, OpCode::GETUP, 0);
+	instruction(DECODED_PAGE_WORDS + 1, OpCode::RET, 0, 2);
 	instruction(2 * DECODED_PAGE_WORDS, OpCode::KSMI, 0, 0, 39);
 	instruction(2 * DECODED_PAGE_WORDS + 1, OpCode::RET, 0, 2);
 	constexpr auto callWord = 3 * DECODED_PAGE_WORDS;
@@ -783,7 +778,7 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 	instruction(callBody + 1, OpCode::HALT);
 	instruction(callBody + 2, OpCode::RET, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 18, .maxStack = 16},
-		{.firstWord = DECODED_PAGE_WORDS, .wordCount = inlineCall ? 6u : 2u, .numParams = formals, .maxStack = 3,
+		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 2, .numParams = formals, .maxStack = 3,
 			.staticClosure = false, .upvalues = {{true, 0}}},
 		{.firstWord = 2 * DECODED_PAGE_WORDS, .wordCount = 2, .numParams = 2, .maxStack = 3,
 			.staticClosure = false, .upvalues = {{true, 0}}},
@@ -847,6 +842,10 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 		"the installed call learns its guarded layout and entry cell without eviction or recompilation");
 	if (inlineCall) {
 		fixedRegion->retire(NativeRetirement::Feedback);
+		for (u32 i = 0; i < NativeTraceHotCounts::Initial; ++i) {
+			restart(1);
+			require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted, "warm the verified caller");
+		}
 		restart(1);
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, prefixCycles + BASE_CYCLES[u8(OpCode::CALL)]) == RunResult::Yielded,
 			"an exact CALL grant exposes the callee even on the first adaptive request");
@@ -1197,6 +1196,10 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 	if (inlineCalls) {
 		auto& outer = calls[0];
 		outer.region->retire(NativeRetirement::Feedback);
+		for (u32 i = 0; i < NativeTraceHotCounts::Initial; ++i) {
+			restart(DYNAMIC_RAM_BASE);
+			require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted, "warm the outer call on RAM");
+		}
 		restart(DYNAMIC_RAM_BASE);
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::CALL)]) == RunResult::Yielded,
 			"request the outer adaptive region without executing a leaf instruction");

@@ -298,13 +298,15 @@ void hotRootsPublishWithoutAnotherGuestVisit() {
 	}
 	CpuMachine machine(source, false);
 	auto& cpu = machine.cpu;
-	for (u32 i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i) {
-		for (u32 word = 0; word < 2; ++word) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[word],
-				machine.rom.textAddress + word * INSTRUCTION_BYTES);
-			require(cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::JMP)]) == RunResult::Yielded,
-				"each visit executes exactly one guest jump");
-		}
+	const int lap = BASE_CYCLES[u8(OpCode::JMP)];
+	const u32 hot = NativeTraceHotCounts::HotLoop;
+	for (u32 word = 0; word < 2; ++word) {
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[word],
+			machine.rom.textAddress + word * INSTRUCTION_BYTES);
+		// Exhaust the grant at the triggering latch. Only the next real lap
+		// closes the recording; a host redirect is never a recorded edge.
+		require(cpu.runUntilDepth(0, hot * lap) == RunResult::Yielded && cpu.runUntilDepth(0, lap) == RunResult::Yielded,
+			"the loop hot event and its complete recorded lap can span two grants");
 	}
 	const auto& page = *cpu.activeThread()->currentFrame->decodedPage;
 	const u32 first = (machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
@@ -414,55 +416,47 @@ void pendingGenericWorkSurvivesFirstCallObservation() {
 	for (const bool matching : {false, true}) {
 		test::Blua32TestImage image;
 		image.mappedCode = false;
-		image.text.resize(18u * INSTRUCTION_BYTES);
-		image.functions = {{.firstWord = 0u, .wordCount = 10u, .maxStack = 3},
-			{.firstWord = 12u, .wordCount = 2u, .numParams = 1u}, {.firstWord = 16u, .wordCount = 2u}};
-		image.closureRelocations = {{1u, test::blua32TestFunctionAddress(RomImageDomain::System, 1u)},
-			{3u, test::blua32TestFunctionAddress(RomImageDomain::System, 2u)}};
-		const auto put = [&](u32 word, OpCode op, u8 a = 0u, u8 b = 0u, u8 c = 0u, u8 ext = 0u) {
-			writeInstruction(image.text, word, static_cast<u8>(op), a, b, c, ext);
+		image.text.resize(24u * INSTRUCTION_BYTES);
+		image.functions = {{.firstWord = 0, .wordCount = 18, .maxStack = 9},
+			{.firstWord = 19, .wordCount = 2, .numParams = 1}, {.firstWord = 22, .wordCount = 2}};
+		image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
+			{3, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
+		const auto put = [&](u32 word, OpCode op, u8 a = 0, u8 b = 0, u8 c = 0) {
+			writeInstruction(image.text, word, u8(op), a, b, c);
 		};
-		put(0, OpCode::WIDE);
-		put(1, OpCode::CLOSURE, 1);
-		put(2, OpCode::WIDE);
-		put(3, OpCode::CLOSURE, 2);
-		// R0 starts nil. Enter the loop by a real branch so the root,
-		// rather than its backedge, reaches the threshold first.
+		put(0, OpCode::WIDE); put(1, OpCode::CLOSURE, 1);
+		put(2, OpCode::WIDE); put(3, OpCode::CLOSURE, 2);
 		put(4, OpCode::JMP);
-		put(5, OpCode::JMPIF, 0, 0, 1);
-		put(6, OpCode::JMP, 0, 63, 62, 255);
-		put(7, OpCode::WIDE);
-		put(8, OpCode::CALL, 1, matching ? 2 : 0, 2);
-		put(9, OpCode::RET, 1, 2);
-		put(12, OpCode::CALL, 0, 1, 2);
-		put(13, OpCode::RET, 0, 2);
-		put(16, OpCode::KSMI, 0, 0, 29);
-		put(17, OpCode::RET, 0, 2);
+		put(5, OpCode::MOV, 4, 0); put(6, OpCode::MOV, 5, 2);
+		put(7, OpCode::WIDE); put(8, OpCode::CALL, 4, matching ? 2 : 0, 2);
+		put(9, OpCode::JMPIF, 3, 0, 4); // return after the real Lua CALL
+		put(10, OpCode::ADD, 6, 6, 7); put(11, OpCode::EQ, 1, 6, 8);
+		put(12, OpCode::JMP, 0, 0, 2);
+		writeInstruction(image.text, 13, u8(OpCode::JMP), 0, 63, 55, 255);
+		put(14, OpCode::RET, 4, 2);
+		put(15, OpCode::MOV, 0, 1); put(16, OpCode::KTRUE, 3);
+		writeInstruction(image.text, 17, u8(OpCode::JMP), 0, 63, 51, 255);
+		put(19, OpCode::CALL, 0, 1, 2); put(20, OpCode::RET, 0, 2);
+		put(22, OpCode::KSMI, 0, 0, 29); put(23, OpCode::RET, 0, 2);
 
 		CpuMachine machine(image, false);
 		auto& cpu = machine.cpu;
-		const u32 text = machine.rom.textAddress, root = text + 5u * INSTRUCTION_BYTES;
-		for (int step = 0; cpu.readFramePc(0) != root && step < 4; ++step) cpu.runUntilDepth(0, 1);
-		require(cpu.readFramePc(0) == root, "real closure setup reaches the verified loop root");
-		auto& page = *cpu.rootThread()->currentFrame->decodedPage;
+		const u32 text = machine.rom.textAddress;
+		auto* imageOwner = cpu.rootThread()->currentFrame->executionImage;
+		auto& regs = cpu.rootThread()->currentFrame->registers;
+		regs.set(0, valueBuiltinFunction(BuiltinFunctionId::Type));
+		regs.set(6, valueInteger(0)); regs.set(7, valueInteger(1));
+		regs.set(8, valueInteger(NativeTraceHotCounts::HotLoop + 2));
+		// A complete builtin lap submits the loop. Before any publication
+		// poll, the same WIDE CALL executes a Lua closure for the first time.
+		require(cpu.runUntilDepth(0, 100000) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(29),
+			"submission and first Lua call feedback occur in one real guest grant");
+		auto& page = *imageOwner->decodedPages.find(text & ~MAPPED_PAGE_BYTE_MASK);
 		const u32 first = (text & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(first + 17u < DECODED_PAGE_WORDS, "the source and the sibling function share one physical page");
-		for (u32 visit = 1; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++visit) {
-			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded && cpu.readFramePc(0) == root + INSTRUCTION_BYTES,
-				"the untaken branch does not execute either unresolved CALL");
-			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded && cpu.readFramePc(0) == root,
-				"the loop re-enters the same native demand root");
-		}
-		require(cpu.readNativeCompilationProfile().prepareRequests == 0, "the next root visit will submit the worker job");
-		cpu.rootThread()->currentFrame->registers.set(0, valueBool(true));
-		require(cpu.runUntilDepth(0, 1024) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(29),
-			"submission and later feedback happen in the same real CPU grant");
+		require(first + 23u < DECODED_PAGE_WORDS, "the loop and sibling CALL share a physical page");
 		const auto queued = cpu.readNativeCompilationProfile();
 		require(queued.prepareRequests == 1u && queued.backgroundCompleted == 0u && queued.regionsPublished == 0u,
-			"no poll can publish the result before feedback has already happened");
-		require(page.words[first + 12u].nativeCallTarget() == machine.rom.functionAddresses[2]
-			&& page.words[first + 7u].nativeCallTarget() == (matching ? machine.rom.functionAddresses[1] : DecodedInstruction::CALL_TARGET_UNSEEN),
-			"the sibling CALL teaches a prototype in both lanes; only the fixed WIDE CALL also teaches a captured instruction");
+			"no poll publishes the captured loop before the first Lua CALL");
 		const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 		while (cpu.readNativeCompilationProfile().backgroundCompleted == 0u) {
 			require(std::chrono::steady_clock::now() < deadline, "the worker returns the original captured batch");
@@ -473,7 +467,7 @@ void pendingGenericWorkSurvivesFirstCallObservation() {
 		require(completed.backgroundCancelled == 0u && completed.regionsPublished == 1u
 			&& page.nativeBlocks->entry(first + 5u),
 			"first learning at either the captured WIDE call or the sibling call does not invalidate a generic pending body");
-		require(page.words[first + 12u].nativeCallTarget() == machine.rom.functionAddresses[2]
+		require(page.words[first + 19u].nativeCallTarget() == machine.rom.functionAddresses[2]
 			&& page.words[first + 7u].nativeCallTarget() == (matching ? machine.rom.functionAddresses[1] : DecodedInstruction::CALL_TARGET_UNSEEN),
 			"publication preserves the prototype observations newer than its source snapshot");
 	}

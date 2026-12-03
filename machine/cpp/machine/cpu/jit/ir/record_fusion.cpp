@@ -13,15 +13,18 @@ namespace {
 // ordinary entries stay available for other predecessors.
 bool collectRecordFields(std::span<const u16> successors, std::span<const NativeIrBlock> blocks,
 	std::span<const NativeIrExit> exits, const NativeTableAllocation& allocation,
-	std::span<const NativeImageConstant> constants, u32 pagePc, NativeRecordPlan& record) {
+	std::span<const NativeImageConstant> constants, u32 pagePc, NativeRecordPlan& record, bool recorded) {
 	auto entry = successors.begin();
 	const NativeIrBlock* block = nullptr;
 	size_t row = 0;
 	for (u32 field = 0; field < record.count; ++field) {
 		if (!block || row == block->instructions.size()) {
 			// An independent entry at a WIDE body isn't on this fallthrough.
-			while (entry != successors.end() && blocks[*entry].instructions.front().pc < record.nextPc) ++entry;
-			if (entry == successors.end()) return false;
+			// A trace already names the exact next occurrence, including in
+			// unrolled loops. Never borrow stores from another iteration.
+			if (!recorded)
+				while (entry != successors.end() && blocks[*entry].firstPc < record.nextPc) ++entry;
+			if (entry == successors.end() || blocks[*entry].frame) return false;
 			block = &blocks[*entry++];
 			row = 0;
 		}
@@ -53,9 +56,10 @@ bool collectRecordFields(std::span<const u16> successors, std::span<const Native
 
 } // namespace
 
-void NativeIrRegion::planRecordConstructors(std::span<const u16> byAddress, std::span<const NativeImageConstant> constants) {
-	for (size_t index = 0; index < byAddress.size(); ++index) {
-		auto& entry = m_blocks[byAddress[index]];
+void NativeIrRegion::planRecordConstructors(std::span<const u16> order, std::span<const NativeImageConstant> constants, bool recorded) {
+	for (size_t index = 0; index < order.size(); ++index) {
+		auto& entry = m_blocks[order[index]];
+		if (entry.frame) continue;
 		auto* allocation = std::get_if<NativeTableAllocation>(&entry.instructions.back().operation);
 		const u32 immutablePagePc = entry.firstPc & ~MAPPED_PAGE_BYTE_MASK;
 		if (!allocation || allocation->arraySize != 0 || entry.terminal.lastPc - immutablePagePc >= MAPPED_PAGE_BYTE_SIZE)
@@ -68,7 +72,7 @@ void NativeIrRegion::planRecordConstructors(std::span<const u16> byAddress, std:
 		record.count = count;
 		record.requiredSlots = static_cast<u32>(allocation->result) + 1u;
 		record.nextPc = entry.terminal.nextPc;
-		if (!collectRecordFields(byAddress.subspan(index + 1), m_blocks, m_sideExits, *allocation, constants, immutablePagePc, record))
+		if (!collectRecordFields(order.subspan(index + 1), m_blocks, m_sideExits, *allocation, constants, immutablePagePc, record, recorded))
 			continue;
 		record.layout = TableRecord::planStringRecord(std::span(record.keys).first(count));
 		entry.sourceWords = std::max(entry.sourceWords, static_cast<u16>((record.nextPc - entry.firstPc) / INSTRUCTION_BYTES));

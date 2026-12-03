@@ -1,7 +1,7 @@
 #pragma once
 
 #include "machine/cpu/jit/compilation_input.h"
-#include "machine/cpu/jit/page_words.h"
+#include "machine/cpu/jit/trace_hotcount.h"
 #include "machine/cpu/jit/runtime/block.h"
 
 namespace bmsx {
@@ -24,6 +24,11 @@ struct NativeTraceRecording {
 	void cancel() { phase = Idle; constants.reset(); origin = {}; }
 	std::unique_ptr<NativeTraceConstants> constants;
 	NativeSideOrigin origin;
+	NativeTraceAnchor anchor; // Empty for a guard-owned side trace.
+	// LuaJIT loopunroll: all inner loops share this budget. Record end
+	// positions to check their actual IR growth when paired jumps are folded.
+	std::array<u16, 15> unrollEnds;
+	u8 unrollCount;
 	u16 inheritedFrames, frame;
 	const DecodedInstruction* lastCall;
 	bool constantCall;
@@ -38,9 +43,6 @@ struct NativeTraceRecording {
 	struct Page {
 		u32 pc;
 		DecodedInstructionPage* decoded;
-		NativePageWords heads;
-		struct Visit { u16 frame; NativePageWords heads; };
-		std::array<Visit, NATIVE_INLINE_DEPTH> nested;
 	};
 	std::vector<Page> pages; // Only pages actually entered while recording.
 	std::vector<NativeInlineFramePlan> frames;

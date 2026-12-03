@@ -103,10 +103,12 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_instructions.reserve(instructionCount);
 	m_blocks.reserve(sources.size());
 	size_t fixedReads = 0, fixedStores = 0;
-	for (const auto& source : sources) {
+	for (size_t i = 0; i < sources.size(); ++i) {
+		const auto& source = sources[i];
+		const u16 child = i + 1 < sources.size() && sources[i + 1].frame > source.frame ? sources[i + 1].frame : 0;
 		for (const auto& inst : source.instructions) {
 			auto operation = specializations.inlineFrames.empty() ? translateNativeOperation(*inst.decoded)
-				: translateInlineOperation(inst, source.frame, specializations.inlineFrames, specializations.inheritedFrames);
+				: translateInlineOperation(inst, source.frame, specializations.inlineFrames, &inst == &source.instructions.back() ? child : 0);
 			if (const auto observed = inst.observation.index) {
 				if (auto* field = std::get_if<NativeTableAccess>(&operation)) {
 					field->hash = specializations.hashSlots[observed - 1];
@@ -167,12 +169,13 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	const auto directory = std::span(byAddress).first(m_blocks.size());
 	std::iota(directory.begin(), directory.end(), u16{0});
 	const auto key = [&](u16 i) { return std::pair{m_blocks[i].frame, m_blocks[i].firstPc}; };
-	std::ranges::sort(directory, {}, key);
+	if (!recorded) std::ranges::sort(directory, {}, key);
 	const auto entryFor = [&](u16 frame, u32 pc) -> size_t {
 		const auto at = std::pair{frame, pc};
 		const auto entry = std::ranges::lower_bound(directory, at, {}, key);
 		return entry != directory.end() && key(*entry) == at ? *entry : m_blocks.size();
 	};
+	std::array<NativeInlineEnter*, NATIVE_INLINE_DEPTH> calls{};
 	const bool closesLoop = specializations.link == NativeTraceLink::Loop;
 	for (size_t i = 0; i < m_blocks.size(); ++i) {
 		auto& block = m_blocks[i];
@@ -190,13 +193,15 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			const auto& frame = specializations.inlineFrames[enter->child - 1];
 			block.successors = {successor(enter->child, frame.target.entryPc), m_blocks.size()};
 			block.terminal.nextPc = frame.target.entryPc;
-			enter->continuation = static_cast<u16>(entryFor(frame.parent, frame.nextPc));
+			enter->continuation = static_cast<u16>(m_blocks.size());
+			calls[frame.depth - 1] = enter;
 			continue;
 		}
 		if (std::holds_alternative<NativeInlineReturn>(final.operation)) {
 			const auto& frame = specializations.inlineFrames[block.frame - 1];
 			block.successors = {successor(frame.parent, frame.nextPc), m_blocks.size()};
 			block.terminal.nextPc = frame.nextPc;
+			if (auto* enter = std::exchange(calls[frame.depth - 1], nullptr)) enter->continuation = static_cast<u16>(block.successors[0]);
 			continue;
 		}
 		const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);
@@ -322,10 +327,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	if (inlining || specializations.parentSnapshot) planTraceStack(specializations);
 	if (recorded) planTraceProgress(specializations);
 	planAdmissionReplays(specializations);
-	if (options.immutableSource) {
-		const auto end = std::ranges::partition_point(directory, [&](u16 i) { return !m_blocks[i].frame; });
-		planRecordConstructors(directory.first(end - directory.begin()), specializations.imageConstants);
-	}
+	if (options.immutableSource) planRecordConstructors(directory, specializations.imageConstants, recorded);
 }
 
 } // namespace bmsx

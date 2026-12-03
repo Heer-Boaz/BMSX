@@ -5,6 +5,7 @@
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #include "machine/cpu/jit/source.h"
 #include "machine/cpu/jit/source_policy.h"
+#include "machine/cpu/jit/trace_hotcount.h"
 #endif
 #include "machine/memory/memory.h"
 #include "spec/blua32/memory_access_kind.h"
@@ -209,8 +210,15 @@ void CPU::decodeInstructionWords(
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (instructionCacheable && nativeBlockSupports(decoded.op)
 		&& (decoded.op != static_cast<u8>(OpCode::JMP) || decoded.a == 0)) {
-		decoded.dispatchOp = nativeWarmDispatch(decoded);
-		page.nativeVisits[pageOffset] = 0;
+		const auto* v = !image.romFunctions.mappedCode && !page.mapping.writeWatch.groups ? image.romFunctions.atPc(pc) : nullptr;
+		if (!v) {
+			decoded.dispatchOp = nativeWarmDispatch(decoded);
+			page.nativeVisits[pageOffset] = 0;
+		} else if (nativeLoopBranch(decoded, pc)) {
+			decoded.dispatchOp = u8(v->entry.codeAddress == pc ? DecodedDispatchOp::NativeHotCallLoop : DecodedDispatchOp::NativeHotLoop);
+		} else if (v->entry.codeAddress == pc) {
+			decoded.dispatchOp = u8(DecodedDispatchOp::NativeHotCall);
+		}
 	}
 #endif
 }
@@ -263,8 +271,8 @@ void CPU::refreshDecodedFusion(CallFrame& frame, DecodedInstructionPage& page, u
 	page.refreshState[pageOffset] = 0;
 	if (head.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)) return;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (isNativeWarmDispatch(head.dispatchOp)
-		|| head.dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock)) return;
+	if (nativeTraceDispatch(head.dispatchOp) || head.dispatchOp == u8(DecodedDispatchOp::NativeNoTrace) || isNativeWarmDispatch(head.dispatchOp)
+		|| head.dispatchOp == u8(DecodedDispatchOp::NativeBlock)) return;
 #endif
 	head.dispatchOp = head.op;
 	auto& image = *frame.executionImage;

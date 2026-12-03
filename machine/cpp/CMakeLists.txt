@@ -403,6 +403,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/trace_source.cpp
 		machine/cpu/jit/compile_image.cpp
 		machine/cpu/jit/compile_source.cpp
+		machine/cpu/jit/trace_hotcount.cpp
 		machine/cpu/jit/trace_recording.cpp
 		machine/cpu/jit/compiler.cpp
 		machine/cpu/jit/source_discovery.cpp

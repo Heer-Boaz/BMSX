@@ -76,6 +76,7 @@ void DecodedInstructionPage::publishNativeEntry(size_t regionPage, u32 word, std
 	block->m_nextPageEntry = head;
 	head = static_cast<u16>(word + 1u);
 	*nativeCode->cell(word) = block->entryAddress();
+	block->m_scalarDispatch = words[word].dispatchOp;
 	words[word].dispatchOp = static_cast<u8>(DecodedDispatchOp::NativeBlock);
 	refreshState[word] &= static_cast<u8>(~DECODED_REFRESH_FUSION);
 	nativeBlocks->insert(word, std::move(block));
@@ -102,7 +103,7 @@ void NativeCodeRegion::retire(NativeRetirement reason) {
 			auto* block = page->nativeBlocks->residentEntry(entry);
 			member = block->m_nextPageEntry;
 			*page->nativeCode->cell(entry) = nullptr;
-			page->words[entry].dispatchOp = nativeWarmDispatch(page->words[entry]);
+			page->words[entry].dispatchOp = block->m_scalarDispatch;
 			page->nativeVisits[entry] = reason == NativeRetirement::Feedback ? NATIVE_BLOCK_COMPILATION_THRESHOLD : 0u;
 			page->nativeBlocks->erase(entry);
 		}
@@ -294,6 +295,7 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 
 void CPU::clearNativeContinuationBindings() {
 	m_nativeTrace.cancel();
+	m_nativeHotCounts = {};
 	// Include suspended coroutines, exception activations and pooled nodes;
 	// clearing only the running resumer chain would leave borrowed entry cells.
 	visitThreadViews([](Thread& thread) {

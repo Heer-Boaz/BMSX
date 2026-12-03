@@ -536,7 +536,9 @@ private:
 	static NativeBuiltinCallOutcome runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState* state, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
 	static void* tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
 	void compileNativeRoot(Blua32ExecutionImage&, u32 functionAddress, DecodedInstructionPage&, u32 pc, MappedBusSignals);
-	void startNativeRecording(CallFrame&, u32 pc, u32 slot, NativeSideOrigin = {});
+	void startNativeRecording(CallFrame&, u32 pc, u32 slot, NativeSideOrigin, NativeTraceAnchor);
+	void hotNativeRoot(CallFrame&, NativeTraceAnchor);
+	void abortNativeRecording(NativeTraceHotCounts::Abort);
 	void prepareNativeBlock(CallFrame&, DecodedInstructionPage&, u32 pc, MappedBusSignals);
 	bool prepareNativeFunction(Blua32ExecutionImage&, const Blua32RomFunctionVersion&, u32 rootPc,
 		MappedBusSignals, NativeWarmupAdmission* = nullptr);
@@ -574,6 +576,7 @@ private:
 	NativeCompiler m_nativeCompiler;
 	NativeSourceWorkspace m_nativeSourceWorkspace;
 	NativeTraceRecording m_nativeTrace;
+	NativeTraceHotCounts m_nativeHotCounts;
 	u8 recordNativeInstruction(CallFrame&, DecodedInstructionPage&, u32 pc, u8 dispatch);
 	void finishNativeRecording(NativeTraceLink = NativeTraceLink::Interpreter);
 	void submitNativeRecording();

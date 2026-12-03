@@ -1885,8 +1885,7 @@ RunResult CPU::runLoop(
 			nativeState.replay.reset(); \
 			observeNativeArithmeticReplay(*decodedPage, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES, \
 				assumption, left, right); \
-		} else if (isNativeWarmDispatch(decoded->dispatchOp) \
-			|| (nativeState.replay && decoded->dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock))) { \
+		} else if (decoded->dispatchOp != u8(DecodedDispatchOp::NativeBlock) || nativeState.replay) { \
 			if (decoded->observeNativeNumericTypes(left, right) && nativeState.replay \
 				&& !nativeState.replay->pending && nativeState.state.frame == frame) \
 				widenCompiledArithmetic(*decodedPage, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES); \
@@ -1993,7 +1992,7 @@ dispatch_bound_page:
 					const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 					if (auto origin = std::exchange(nativeState.hotGuard, {}); origin.exit) {
 						if (atTarget && origin.parent->m_cache && m_nativeTrace.phase == NativeTraceRecording::Idle)
-							startNativeRecording(*frame, pc, nativeState.cartridgeSlot, std::move(origin));
+							startNativeRecording(*frame, pc, nativeState.cartridgeSlot, std::move(origin), {});
 					} else if (atTarget && !decodedPage->refreshState[word]
 						&& isNativeWarmDispatch(decodedPage->words[word].dispatchOp))
 						prepareNativeBlock(*frame, *decodedPage, pc, m_executionBusSignals);
@@ -2142,25 +2141,39 @@ dispatch_instruction:
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 				// Warmth selects an execution tier for the admitted instruction.
 				// It is not a guest opcode: dispatch the selected operation once.
-				if (isNativeWarmDispatch(dispatchOp)) {
-					const bool entry = FRAME.compilationEntry;
-					FRAME.compilationEntry = rewritten || dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeWarmBoundary);
+				if (m_nativeTrace.phase == NativeTraceRecording::Recording) {
+					dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, dispatchOp);
+				} else if (nativeTraceDispatch(dispatchOp)) {
+					if (dispatchOp != u8(DecodedDispatchOp::NativeHotLoop) && FRAME.nativeCallEntry) {
+						FRAME.nativeCallEntry = false;
+						if (m_nativeHotCounts.tick(pc, NativeTraceEvent::Call))
+							hotNativeRoot(FRAME, {decoded, pc, NativeTraceEvent::Call});
+					}
+					if (m_nativeTrace.phase == NativeTraceRecording::Recording) {
+						dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, decoded->dispatchOp);
+					} else {
+						// A co-located function entry and backward branch are two
+						// events. The triggering latch is not part of the new lap.
+						if (dispatchOp != u8(DecodedDispatchOp::NativeHotCall) && m_nativeHotCounts.tick(nextPc, NativeTraceEvent::Loop))
+							hotNativeRoot(FRAME, {decoded, pc, NativeTraceEvent::Loop});
+						dispatchOp = decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock) ? decoded->dispatchOp : decoded->op;
+					}
+				} else if (dispatchOp == u8(DecodedDispatchOp::NativeNoTrace)) {
+					FRAME.nativeCallEntry = false;
 					dispatchOp = decoded->op;
-					// Mapped source discovery needs per-word heat, including ROM
-					// entered at a previously sequential PC.
-					if (entry || image->romFunctions.mappedCode || decodedPage->mapping.writeWatch.groups) {
-						auto& visits = decodedPage->nativeVisits[pageOffset];
-						if (visits < NATIVE_BLOCK_COMPILATION_THRESHOLD) ++visits;
-						if (entry && visits == NATIVE_BLOCK_COMPILATION_THRESHOLD
-							&& !(nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic)) {
-							prepareNativeBlock(FRAME, *decodedPage, pc, m_executionBusSignals);
-							if (decoded->dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock))
-								dispatchOp = decoded->dispatchOp;
-						}
+				} else if (isNativeWarmDispatch(dispatchOp)) {
+					// Writable or unverified mapped code retains physical-word admission.
+					const bool entry = FRAME.compilationEntry;
+					FRAME.compilationEntry = rewritten || dispatchOp == u8(DecodedDispatchOp::NativeWarmBoundary);
+					dispatchOp = decoded->op;
+					auto& visits = decodedPage->nativeVisits[pageOffset];
+					if (visits < NATIVE_BLOCK_COMPILATION_THRESHOLD) ++visits;
+					if (entry && visits == NATIVE_BLOCK_COMPILATION_THRESHOLD
+						&& !(nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic)) {
+						prepareNativeBlock(FRAME, *decodedPage, pc, m_executionBusSignals);
+						if (decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock)) dispatchOp = decoded->dispatchOp;
 					}
 				}
-				if (m_nativeTrace.phase == NativeTraceRecording::Recording)
-					dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, dispatchOp);
 #endif
 				// All selectors here are issued by decode or native publication.
 				// Keep one handler per selector; only the branch mechanism differs.
@@ -2335,6 +2348,7 @@ dispatch_instruction:
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 dispatch_native_block: {
+				frame->nativeCallEntry = false;
 				PUBLISH_SCALAR_FRONTIER();
 				nativeState.enterFrame(*frame, instructionBudgetRemaining + nativeFirstDispatchCycles);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
@@ -2709,7 +2723,7 @@ void CPU::writeFrameExecution(
 		throw BMSX_RUNTIME_ERROR("Frame execution must enter an instruction of its published function.");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// An editor/host redirection is not an edge taken by the guest.
-	if (m_nativeTrace.phase == NativeTraceRecording::Recording) finishNativeRecording();
+	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
 #endif
 	const Blua32FunctionRecordLatch& functionRecord = m_functionRecordLatch;
 	const auto prototype = decodePrototype(functionRecord);
@@ -2737,6 +2751,7 @@ void CPU::writeFrameExecution(
 	frame.decodedPage = nullptr;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	frame.nativeContinuationCells = {};
+	frame.nativeCallEntry = pc == prototype.entry.codeAddress;
 #endif
 	frame.compilationEntry = true;
 	frame.writeControl(FrameField::Pc, pc);
