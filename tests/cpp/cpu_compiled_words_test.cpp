@@ -498,6 +498,9 @@ void typedSuccessorRechecksLoopEntry() {
 }
 #endif
 
+// The last visit must run the published body, not race the worker after HALT.
+constexpr int ramWarmupVisits = NATIVE_BLOCK_COMPILATION_THRESHOLD + 8;
+
 void terminalSpanStartsWithOneCycle(int count, bool displaced) {
 	auto image = wordLoop(count, displaced);
 	image.functions[0].firstWord = 3; image.functions[0].wordCount = 3;
@@ -506,11 +509,15 @@ void terminalSpanStartsWithOneCycle(int count, bool displaced) {
 	CpuMachine native(image, false, bssBytes), scalar(image, true, bssBytes);
 	const u32 start = native.rom.textAddress + 3u * INSTRUCTION_BYTES, target = DYNAMIC_RAM_BASE + 0x4000u;
 	const int charge = 3 + count;
-	for (int attempt = 0; attempt < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++attempt) for (auto* m : {&native, &scalar}) {
+	for (int attempt = 0; attempt <= ramWarmupVisits; ++attempt) for (auto* m : {&native, &scalar}) {
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(target - (displaced ? 1020u : 0u))); frame.registers.set(7, valueInteger(99));
 		for (int i = 0; i < count; ++i) frame.registers.set(8 + i, valueInteger(0x20000000u | i));
-		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], start);
 		m->cpu.clearHaltUntilIrq();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		if (m == &native && attempt == ramWarmupVisits)
+			test::waitForNativeEntry(m->cpu, *frame.decodedPage, (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+#endif
+		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], start);
 		const auto completed = test::runFixtureSchedule(m->cpu, {1, charge});
 		require(completed.result == RunResult::Halted && completed.consumed == charge + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]
 			&& frame.readControl(FrameField::Pc) == start + 3u * INSTRUCTION_BYTES && frame.registers.get(7) == valueInteger(99),
@@ -519,8 +526,6 @@ void terminalSpanStartsWithOneCycle(int count, bool displaced) {
 	requireParity(native, scalar);
 	require(std::equal(native.memory.ramData(), native.memory.ramData() + native.memory.ramBusEnd() - RAM_BASE, scalar.memory.ramData()), "all public RAM agrees after the completed store");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
-		(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(block && block->sourceWords == 3 && block->terminal.cycles == charge + BASE_CYCLES[static_cast<u8>(OpCode::HALT)],
 		"the counted WIDE store and HALT have a native body even when transfer cost exceeds the first offer");
@@ -559,10 +564,14 @@ void characterizeRamCharges() {
 			auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
 			frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE));
 			for (int i = 0; i < count; ++i) frame.registers.set(8 + i, valueInteger(0xcafe0000u + i));
-			for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
+			for (int visit = 0; visit <= ramWarmupVisits; ++visit) {
 				for (int i = 0; i < std::max(count, 1); ++i) m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4u * i, 0xa5a5a5a5u);
-				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], pc);
 				m->cpu.clearHaltUntilIrq();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+				if (m == &native && visit == ramWarmupVisits)
+					test::waitForNativeEntry(m->cpu, *frame.decodedPage, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+#endif
+				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], pc);
 				const auto completed = test::runFixtureSchedule(m->cpu, {1, charge - 1});
 				require(completed.result == RunResult::Halted && completed.consumed == charge, "the RAM probe reaches its explicit HALT and pays the operation plus HALT once");
 				for (int i = 0; i < count; ++i) require(m->memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4u * i) == 0xcafe0000u + static_cast<u32>(i), "counted RAM characterization writes every word on every visit");
@@ -571,8 +580,6 @@ void characterizeRamCharges() {
 		}
 		require(native.cpu.isHaltedUntilIrq() && scalar.cpu.isHaltedUntilIrq(), "both counted probes finish at HALT");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
-			(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		const auto& entry = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(static_cast<bool>(entry), "counted RAM characterization produces a native entry");
 #endif
@@ -597,7 +604,7 @@ void characterizeRamCharges() {
 		for (auto* m : {&native, &scalar}) {
 			auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
 			frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE));
-			for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
+			for (int visit = 0; visit <= ramWarmupVisits; ++visit) {
 				if (op == OpCode::LOAD_MEM) {
 					frame.registers.set(1, valueInteger(-123));
 					if (kind == MemoryAccessKind::F64LE) m->memory.writeMappedF64LE(DYNAMIC_RAM_BASE, 17);
@@ -608,8 +615,12 @@ void characterizeRamCharges() {
 					m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0xa5a5a5a5);
 					m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4, 0xa5a5a5a5);
 				}
-				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 				m->cpu.clearHaltUntilIrq();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+				if (m == &native && visit == ramWarmupVisits)
+					test::waitForNativeEntry(m->cpu, *frame.decodedPage, (m->rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+#endif
+				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 				const auto completed = test::runFixtureSchedule(m->cpu, {1, charge - 1});
 				require(completed.result == RunResult::Halted && completed.consumed == charge, "the RAM probe reaches its explicit HALT and pays the operation plus HALT once");
 				if (op == OpCode::LOAD_MEM) require(frame.registers.get(1) == (kind == MemoryAccessKind::F32LE || kind == MemoryAccessKind::F64LE ? valueFloat(17.f) : valueInteger(17)), "scalar RAM load replaces the sentinel register");
@@ -625,8 +636,6 @@ void characterizeRamCharges() {
 		}
 		require(native.cpu.isHaltedUntilIrq() && scalar.cpu.isHaltedUntilIrq(), "both scalar probes finish at HALT");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
-			(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		const auto& entry = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(static_cast<bool>(entry), "scalar RAM characterization produces a native entry");
 #endif
