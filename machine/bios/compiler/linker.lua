@@ -63,7 +63,7 @@ function linker.link(program)
 		function_record[isa.function_flags_word_index] = 0
 		function_record[isa.function_upvalue_table_address_word_index] = proto_upvalue_address
 		function_record[isa.function_upvalue_count_word_index] = #upvalue_records
-		function_record[isa.function_reserved_word_index] = 0
+		function_record[isa.function_slot_limit_count_word_index] = 0
 		bytecode.write_instruction_words(instruction_words, code_address)
 		code_address = code_address + proto_code_byte_count
 	end

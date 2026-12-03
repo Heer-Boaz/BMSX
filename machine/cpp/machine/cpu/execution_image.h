@@ -38,6 +38,13 @@ struct Blua32RomFunctionVersion {
 	FunctionEntry entry;
 	u32 endPc, upvalueTableAddress, upvalueCount;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	// Borrow immutable prototype data; no decoded liveness map per image.
+	Span<const u8> slotLimits{};
+	// Open locals retained across replacement/restore may predate this
+	// prototype's child descriptors (snap_usedef, in addition to snap_useuv).
+	mutable u32 retainedOpenSlots = 0;
+	void retainOpenSlots(const Memory&, u32 physicalFrame, u32 head) const;
+	std::optional<u32> liveSlotsAfter(u32 pc) const;
 	// Counts instances of this mounted prototype, not CALL-site visits.
 	mutable u8 nativeClosuresCreated = 0;
 	void countNativeClosure() const {

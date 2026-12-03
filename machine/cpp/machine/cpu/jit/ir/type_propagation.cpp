@@ -473,6 +473,7 @@ bool NativeTypePropagation::transferBlock(NativeIrBlock& block,
 		block.nativeSuccessor = false;
 		block.inlineBuiltin = false;
 		block.hasFusedJump = false;
+		block.deadAfter = {};
 		block.traceExit.reset(); // The folded prefix never reaches the recorded branch.
 		block.skippedWidth = block.fusedJumpCycles = 0;
 		block.successors = {noSuccessor, noSuccessor};

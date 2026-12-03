@@ -201,6 +201,7 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	block.terminal = {.exit = kind, .operands = operands,
 		.nextPc = jump ? jump->target : block.hasFusedJump ? skipped->bx() : last.pc + u32{last.width} * INSTRUCTION_BYTES};
 	block.nativeSuccessor = reachesEnd && kind == NativeBlockExit::Continue;
+	if (block.nativeSuccessor) block.deadAfter = source.deadAfter;
 }
 
 void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base) {

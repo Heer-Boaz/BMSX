@@ -442,8 +442,9 @@ export function computeInstructionLivenessAt(
 	resolveClosureUpvalues: ClosureUpvalueResolver,
 	position: 'in' | 'out',
 	visit?: (instructionIndex: number, live: Uint8Array) => void,
+	visitOut?: (instructionIndex: number, liveOut: Uint8Array) => void,
 ): Uint8Array[] {
-	if (instructionIndices.length === 0 && visit === undefined) {
+	if (instructionIndices.length === 0 && visit === undefined && visitOut === undefined) {
 		return [];
 	}
 	const blocks = buildBasicBlocks(instructions);
@@ -460,9 +461,10 @@ export function computeInstructionLivenessAt(
 	let candidateIndex = instructionIndices.length - 1;
 	for (let blockIndex = blocks.length - 1; blockIndex >= 0; blockIndex -= 1) {
 		const block = blocks[blockIndex];
-		const live = blockLiveOut[blockIndex].slice();
+		const live = blockLiveOut[blockIndex];
 		for (let index = block.end - 1; index >= block.start; index -= 1) {
 			const capture = candidateIndex >= 0 && instructionIndices[candidateIndex] === index;
+			visitOut?.(index, live);
 			if (captureBeforeTransfer) visit?.(index, live);
 			if (capture && captureBeforeTransfer) {
 				result[candidateIndex] = live.slice();

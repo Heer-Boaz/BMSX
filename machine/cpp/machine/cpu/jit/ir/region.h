@@ -103,6 +103,7 @@ struct NativeIrBlock {
 	NativeIrExit terminal{};
 	u32 firstPc = 0;
 	u16 frame = 0;
+	NativeDeadSlots deadAfter{};
 	// The fixed window this entry and all its same-frame successors use.
 	u32 requiredSlots = 0;
 	NativeTraceStack checkedStack{};

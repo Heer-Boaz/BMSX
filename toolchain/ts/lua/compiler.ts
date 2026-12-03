@@ -60,6 +60,7 @@ import type {
 	LocatedOuterBindingDebug,
 	Program,
 	ProgramConstant,
+	SlotLimit,
 	ProgramFunctionSymbol,
 	ProgramInitParticipant,
 	ProgramMetadata,
@@ -144,7 +145,7 @@ import {
 import { IO_IRQ_FLAGS } from '../../../machine/ts/spec/bmsx/io';
 import { COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS } from '../../../machine/ts/spec/blua32/cop0';
 import {
-	buildProgramDebugPoints,
+	buildProgramSlotMaps,
 	buildProgramStatementPoints,
 } from './compiler/execution_points';
 import {
@@ -1045,6 +1046,7 @@ class ProgramBuilder {
 				isVararg: proto.isVararg,
 				maxStack: proto.maxStack,
 				upvalueDescs: proto.upvalueDescs,
+				slotLimits: proto.slotLimits,
 				staticClosure: proto.staticClosure,
 			};
 			fullCode.set(chunk, targetOffsetBytes);
@@ -1269,6 +1271,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly staticInitializerRequests?: Map<string, Set<string>>;
 	private readonly code: Instruction[] = [];
 	private readonly ranges: Array<SourceRange | null> = [];
+	public slotLimits: ReadonlyArray<SlotLimit>;
 	private finalizedCode: Uint8Array | null = null;
 	private finalizedRanges: Array<SourceRange | null> | null = null;
 	private finalizedInlineCallSites: Array<ReadonlyArray<InlineCallSite>> | null = null;
@@ -2115,7 +2118,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			instructions,
 			instrStartIndex,
 		);
-		const debugPoints = buildProgramDebugPoints(
+		const slotMaps = buildProgramSlotMaps(
 			this.code,
 			ranges,
 			instrStartIndex,
@@ -2126,9 +2129,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			outerBindings,
 			allocation,
 		);
-		this.finalizedResumePoints = debugPoints.resumePoints;
-		this.finalizedLocalSlots = debugPoints.localSlots;
-		this.finalizedOuterBindings = debugPoints.outerBindings;
+		this.slotLimits = slotMaps.slotLimits;
+		this.finalizedResumePoints = slotMaps.resumePoints;
+		this.finalizedLocalSlots = slotMaps.localSlots;
+		this.finalizedOuterBindings = slotMaps.outerBindings;
 	}
 
 	public getUpvalueDescs(): UpvalueDesc[] {
@@ -6129,6 +6133,7 @@ function compileFunctionExpression(
 			isVararg: expression.hasVararg,
 			maxStack: builder.getMaxStack(),
 			upvalueDescs: builder.getUpvalueDescs(),
+			slotLimits: builder.slotLimits,
 			staticClosure: false,
 	}, code, ranges, builder.getInlineCallSites(), constRelocs, builder.getStatementPoints(), builder.getResumePoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), protoId, functionDisplayName, instructionSet, semantics, semantics.locations.range(expression.span));
 	return protoIndex;
@@ -6155,6 +6160,7 @@ function compileSectionInitProto(
 		numParams: 0,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
+		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		staticClosure: true,
 	}, code, ranges, builder.getInlineCallSites(), constRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
@@ -6189,6 +6195,7 @@ function compileStartupProto(
 		numParams: 0,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
+		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		staticClosure: true,
 	}, code, ranges, builder.getInlineCallSites(), constRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
@@ -6218,6 +6225,7 @@ function compileInitProto(
 		numParams: 0,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
+		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		staticClosure: true,
 	}, code, ranges, builder.getInlineCallSites(), constRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
@@ -6246,6 +6254,7 @@ function compileInterruptProto(
 		numParams: 0,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
+		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		staticClosure: true,
 	}, code, ranges, builder.getInlineCallSites(), constRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
@@ -6274,6 +6283,7 @@ function compileExceptionProto(
 		numParams: 1,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
+		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		staticClosure: true,
 	}, code, ranges, builder.getInlineCallSites(), constRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
@@ -6488,6 +6498,7 @@ export function compileLuaChunkToProgram(
 			isVararg: false,
 			maxStack: entryBuilder.getMaxStack(),
 			upvalueDescs: entryBuilder.getUpvalueDescs(),
+			slotLimits: entryBuilder.slotLimits,
 			staticClosure: false,
 		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryConstRelocs, entryBuilder.getStatementPoints(), entryBuilder.getResumePoints(), entryLocalSlots, entryBuilder.getOuterBindingDebug(), entryBuilder.getUpvalueBindings(), entryProtoId, 'entry', entryInstructionSet, frontend.getFile(chunk.locations.path));
 	} catch (error) {
@@ -6525,6 +6536,7 @@ export function compileLuaChunkToProgram(
 				isVararg: false,
 				maxStack: builder.getMaxStack(),
 				upvalueDescs: builder.getUpvalueDescs(),
+				slotLimits: builder.slotLimits,
 				staticClosure: false,
 			}, code, ranges, builder.getInlineCallSites(), constRelocs, builder.getStatementPoints(), builder.getResumePoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), moduleProtoId, 'module', instructionSet, frontend.getFile(module.path));
 			programBuilder.recordModuleProto(module.path, protoIndex);

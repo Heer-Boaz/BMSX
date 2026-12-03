@@ -233,6 +233,7 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 		if (block.entry == NativeIrBlock::Public) out << " guarded-entry replay=r" << block.entryReplay;
 		if (block.entry == NativeIrBlock::ParentSnapshot) out << " parent-entry replay=r" << block.entryReplay;
 		out << " required-slots=" << block.requiredSlots;
+		if (block.deadAfter.first < block.deadAfter.end) out << " dead-after=R[" << block.deadAfter.first << ',' << block.deadAfter.end << ')';
 		if (block.checkedStack.depth)
 			out << " checked-stack=" << block.checkedStack.slots << " checked-depth=" << block.checkedStack.depth;
 		out << '\n';

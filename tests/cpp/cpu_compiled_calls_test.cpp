@@ -669,6 +669,60 @@ void immutableCaptureRootAndSide() {
 	require(run(first) == valueInteger(71) && run(second) == valueInteger(71), "fresh execution observes the edited cells");
 }
 
+void retainedOpenSlotOutlivesItsSource() {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	image.text.resize(13 * INSTRUCTION_BYTES);
+	const auto emit = [&](u32 word, OpCode op, u8 a = 0, u8 b = 0, u8 c = 0) {
+		writeInstruction(image.text, word, u8(op), a, b, c);
+	};
+	emit(0, OpCode::WIDE); emit(1, OpCode::CLOSURE, 0);
+	emit(2, OpCode::KTRUE, 1); emit(3, OpCode::K0, 2); emit(4, OpCode::K1, 4);
+	emit(5, OpCode::HALT);
+	emit(6, OpCode::ADD, 2, 2, 4); emit(7, OpCode::MOV, 5, 2);
+	writeInstruction(image.text, 8, u8(OpCode::JMPIF), 1, 63, 61, 255); // back to word 6
+	emit(9, OpCode::HALT); emit(10, OpCode::RET, 0, 1);
+	emit(11, OpCode::GETUP, 0); emit(12, OpCode::RET, 0, 2);
+	image.functions = {{.firstWord = 0, .wordCount = 11, .maxStack = 6},
+		{.firstWord = 11, .wordCount = 2, .staticClosure = false, .upvalues = {{true, 5}}}};
+	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	CpuMachine machine(image, false);
+	auto& cpu = machine.cpu;
+	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the old closure holds R5 open");
+	const auto cell = ClosureRecord::captureAddress(machine.memory, valuePayload(cpu.readFrameRegister(0, 0)), 0);
+	// Newly created closures would capture R1. The published branch proof
+	// for that source need not name R5. The existing closure still can.
+	image.functions[1].upvalues[0].index = 1;
+	auto next = test::encodeBlua32TestRom(RomImageDomain::System, image, test::RAM_CODE_FIXTURE_BYTES);
+	const u32 directory = next.functionAddresses[0];
+	const u32 data = (u32(next.bytes.size()) + 3u) & ~3u;
+	next.bytes.resize(data + sizeof(u32));
+	writeLE32(next.bytes.data() + directory + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, data);
+	writeLE32(next.bytes.data() + directory + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, 1);
+	writeLE32(next.bytes.data() + data, (8u << 16) | 5u);
+	machine.memory.installSystemRom(next.bytes);
+	cpu.replaceExecutionImage(machine.addresses.resolveSystemDomain());
+	cpu.clearHaltUntilIrq();
+	const auto state = cpu.captureRuntimeState();
+	const auto ram = machine.memory.captureSaveState();
+	for (const bool restore : {false, true}) {
+		if (restore) { machine.memory.restoreSaveState(ram); cpu.restoreRuntimeState(state); }
+		const u32 loop = next.textAddress + 6 * INSTRUCTION_BYTES;
+		const auto& versions = cpu.activeThread()->currentFrame->executionImage->romFunctions;
+		require(versions.find(directory)->liveSlotsAfter(loop + 2 * INSTRUCTION_BYTES) == 6,
+			"the live closure's old R5 augments the replacement source's five-slot proof");
+		require(cpu.runUntilDepth(0, 100000) == RunResult::Yielded, "the retained writer warms a backedge");
+		auto* page = cpu.activeThread()->currentFrame->executionImage->decodedPages.find(loop & ~MAPPED_PAGE_BYTE_MASK);
+		test::waitForNativeEntry(cpu, *page, (loop & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+		const auto before = Upvalue::load(machine.memory, cell);
+		require(cpu.runUntilDepth(0, 4096) == RunResult::Yielded, "the native loop runs on a fresh grant");
+		cpu.activeThread()->currentFrame->registers.set(1, valueBool(false));
+		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && Upvalue::load(machine.memory, cell) != before
+			&& Upvalue::load(machine.memory, cell) == cpu.readFrameRegister(0, 2),
+			"the native exit publishes the actual open cell after replacement and same-media restore");
+	}
+}
+
 void recordedReturnLinksItsPhysicalCaller() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
@@ -2427,6 +2481,7 @@ int main(int argc, char** argv) {
 		nativeCallRouting(3, 1, false, false, false, false, false, 0);
 		wideNativeClosureCallResumesAfterItsBody();
 		immutableCaptureRootAndSide();
+		retainedOpenSlotOutlivesItsSource();
 		recordedReturnLinksItsPhysicalCaller();
 		for (int supplied : {1, 2}) nativeCallProfileKeepsCaptures(supplied, 2);
 		nativeCallProfileKeepsCaptures(1, 3);

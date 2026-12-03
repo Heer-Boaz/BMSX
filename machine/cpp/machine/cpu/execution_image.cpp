@@ -2,6 +2,10 @@
 
 #include "common/endian.h"
 #include "machine/memory/memory.h"
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+#include "machine/cpu/call_state.h"
+#include "machine/cpu/upvalue.h"
+#endif
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
@@ -82,6 +86,19 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 		result.versions.push_back({entry, start + size,
 			readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET),
 			readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET)});
+		const auto limits = readLE32(record + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET);
+		if (!result.mappedCode && limits) {
+			auto& version = result.versions.back();
+			const u64 address = u64(version.upvalueTableAddress) + u64(version.upvalueCount) * BLUA32_UPVALUE_RECORD_SIZE;
+			const u64 bytes = u64(limits) * blua32SlotLimitRecordBytes(size, entry.maxStack);
+			Span<const u8> view;
+			if (address < romBase || address + bytes > u64(romBase) + romSize
+				|| !memory.bindRomByteView(address, bytes, slot, view))
+				throw BMSX_RUNTIME_ERROR("BLua32 slot limits are not backed by the function image.");
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			version.slotLimits = view;
+#endif
+		}
 	}
 	if (result.mappedCode) return result;
 
@@ -145,6 +162,31 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 	}
 	return result;
 }
+
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+void Blua32RomFunctionVersion::retainOpenSlots(const Memory& memory, u32 frame, u32 head) const {
+	// linkOpenUpvalue keeps the highest absolute stack slot at the head.
+	const u32 base = memory.readRamRecordWord(frame + u32(FrameField::StackBase)) & FRAME_WINDOW_MASK;
+	const u32 slot = memory.readRamRecordWord((head & UPVALUE_ADDRESS_MASK) + UPVALUE_VALUE_WORD);
+	retainedOpenSlots = std::max(retainedOpenSlots, slot - base + 1);
+}
+
+std::optional<u32> Blua32RomFunctionVersion::liveSlotsAfter(u32 pc) const {
+	const u32 word = (pc - entry.codeAddress) / INSTRUCTION_BYTES;
+	const auto stride = blua32SlotLimitRecordBytes(endPc - entry.codeAddress, entry.maxStack);
+	size_t lo = 0, hi = slotLimits.size() / stride;
+	while (lo < hi) {
+		const size_t mid = lo + (hi - lo) / 2;
+		const auto* row = slotLimits.data() + mid * stride;
+		const auto key = readLE32(row);
+		const auto offset = stride == 4 ? key >> 16 : key;
+		if (offset == word) return std::max(retainedOpenSlots, stride == 4 ? key & 0xffffu : readLE32(row + sizeof(u32)));
+		if (offset < word) lo = mid + 1;
+		else hi = mid;
+	}
+	return std::nullopt;
+}
+#endif
 
 const Blua32RomFunctionVersion* Blua32RomFunctionDirectory::find(u32 record) const {
 	const u32 offset = record - tableAddress;

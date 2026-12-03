@@ -134,12 +134,17 @@ struct NativeCompilationOptions {
 // path can issue a paired JMP, skip it, or stop at its independent entry.
 enum class NativePairedJump : u8 { Decoded, Issued, ResumeAtJump };
 
+// Absolute VM slots dead on every continuation of a completed branch or inline return.
+// Other (including suspended) frames are outside this interval.
+struct NativeDeadSlots { u32 first = 0, end = 0; };
+
 // A bounded source run. Recorded interiors are not dispatch entries.
 struct NativeBlockSource {
 	std::span<const NativeBlockInstruction> instructions;
 	const DecodedInstruction* skippedInstruction = nullptr;
 	u16 frame = 0;
 	NativePairedJump jump = NativePairedJump::Decoded;
+	NativeDeadSlots deadAfter{};
 };
 
 } // namespace bmsx

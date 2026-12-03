@@ -221,6 +221,19 @@ function decodeBx(code: Uint8Array, wordIndex: number): number {
 		| (word & 0x3f);
 }
 
+test('a large frame keeps the full live-slot count in its ROM branch record', () => {
+	const { object, metadata } = makeSystemObject([
+		{ op: OpCode.JMPIF, a: 0, b: 0, c: 0 }, { op: OpCode.RET, a: 0, b: 0, c: 0 },
+	]);
+	const proto = object.sections.text.protos[0];
+	proto.maxStack = 0x10001;
+	proto.slotLimits = [{ wordOffset: 0, liveSlots: 0x10001 }];
+	const { layout } = linkSystemBlua32Image(object, metadata, SYSTEM_ROM_BASE + 0x100, LINK_TARGET_RAM_BYTES, []);
+	const view = new DataView(layout.bytes.buffer, layout.bytes.byteOffset, layout.bytes.byteLength);
+	const offset = layout.functions[0].upvalueTableAddress - layout.address;
+	assert.deepEqual([view.getUint32(offset, true), view.getUint32(offset + 4, true)], [0, 0x10001]);
+});
+
 test('BLua32 linker emits one self-describing physical image', () => {
 	const { object, metadata } = makeSystemObject([
 		{ op: OpCode.RET, a: 0, b: 1, c: 0 },

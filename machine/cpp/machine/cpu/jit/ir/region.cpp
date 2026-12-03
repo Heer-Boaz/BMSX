@@ -150,7 +150,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			if (!last && nativeOperationFlow(operations[index].operation) == NativeOperationFlow::Linear) continue;
 			const size_t length = index - segment + 1;
 			const NativeBlockSource slice{source.instructions.subspan(segment, length),
-				last ? source.skippedInstruction : nullptr, source.frame, last ? source.jump : NativePairedJump::Decoded};
+				last ? source.skippedInstruction : nullptr, source.frame, last ? source.jump : NativePairedJump::Decoded,
+				last ? source.deadAfter : NativeDeadSlots{}};
 			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
 			segment = index + 1;
 		}

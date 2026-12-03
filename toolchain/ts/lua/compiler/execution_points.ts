@@ -1,5 +1,8 @@
+import { isJump, isSkipInstruction } from './control_flow';
+import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../source_range';
 import type {
+	SlotLimit,
 	OuterBindingDebug,
 	InlineCallSite,
 	LocalSlotDebug,
@@ -17,6 +20,7 @@ import {
 	collectInstructionDefs,
 	collectInstructionUses,
 	computeInstructionLivenessAt,
+	visitInstructionOpenUpvalueRegisters,
 	type ClosureUpvalueResolver,
 } from './optimizer/liveness';
 
@@ -77,7 +81,7 @@ export function buildProgramStatementPoints(
 	return points;
 }
 
-export function buildProgramDebugPoints(
+export function buildProgramSlotMaps(
 	instructions: Instruction[],
 	sourceRanges: ReadonlyArray<SourceRange | null>,
 	instructionWordOffsets: number[],
@@ -87,7 +91,7 @@ export function buildProgramDebugPoints(
 	resolveClosureUpvalues: ClosureUpvalueResolver,
 	outerBindings: ReadonlyArray<OuterBindingDebug>,
 	allocation?: FrameSlotAllocation,
-): { resumePoints: ProgramResumePoint[]; localSlots: LocatedLocalSlotDebug[]; outerBindings: LocatedOuterBindingDebug[] } {
+): { slotLimits: SlotLimit[]; resumePoints: ProgramResumePoint[]; localSlots: LocatedLocalSlotDebug[]; outerBindings: LocatedOuterBindingDebug[] } {
 	// Liveness before slot assignment supplies the intervals. When a slot has several
 	// lexical owners, intersect it with each owner's source/inline scope.
 	const rangesByRegister = new Map<number, ProgramWordRange[]>();
@@ -124,8 +128,18 @@ export function buildProgramDebugPoints(
 	}
 	const emittedRanges = new Set<SourceRange>();
 	const candidateIndices: number[] = [];
+	// snap_useuv: a child can observe its captured stack cell without a
+	// register operand in this function. Captured slots are pinned by allocation.
+	let capturedSlots = 0, hasControl = false;
+	const useCapture = (_: null, slot: number): void => { capturedSlots = Math.max(capturedSlots, slot + 1); };
 	for (let index = 0; index < instructions.length; index += 1) {
-		const range = instructions[index].resumeRange;
+		const instruction = instructions[index];
+		hasControl ||= isJump(instruction) || isSkipInstruction(instruction) || instruction.op === OpCode.CALL;
+		if (instruction.op === OpCode.CLOSURE) {
+			if (instruction.closureAddressRegister) capturedSlots = maxStack;
+			else visitInstructionOpenUpvalueRegisters(instruction, maxStack - 1, resolveClosureUpvalues, null, useCapture);
+		}
+		const range = instruction.resumeRange;
 		if (range === undefined) {
 			continue;
 		}
@@ -141,6 +155,8 @@ export function buildProgramDebugPoints(
 		else ranges.push({ start, end });
 	};
 	const maxRegister = maxStack - 1;
+	const slotLimits: SlotLimit[] = [];
+	const physicalSlots = allocation?.maxStack ?? maxStack;
 	const liveByCandidate = computeInstructionLivenessAt(
 		instructions,
 		maxRegister,
@@ -167,7 +183,24 @@ export function buildProgramDebugPoints(
 				}
 			}
 		},
+		!hasControl ? undefined : (index, live) => {
+			const op = instructions[index];
+			const call = op.op === OpCode.CALL && op.b !== 0 && op.c !== 0;
+			if (!call && (capturedSlots >= physicalSlots || (!isJump(op) && !isSkipInstruction(op)))) return;
+			// rec_comp_fixup / BC_JMP: this is a limit on the snapshot, not
+			// a change to the frame's physical top. Use the union of BOTH arms.
+			let limit = Math.max(capturedSlots, live.lastIndexOf(1) + 1);
+			if (allocation) {
+				// Physical allocation can only move a register down.
+				const highest = limit;
+				limit = capturedSlots;
+				for (let r = highest - 1; r >= limit; --r)
+					if (live[r]) limit = Math.max(limit, allocation.slots[r] + 1);
+			}
+			if (limit < physicalSlots || call) slotLimits.push({ wordOffset: instructionWordOffsets[index], liveSlots: limit });
+		},
 	);
+	slotLimits.reverse();
 	const named = new Uint8Array(maxStack);
 	const points: ProgramResumePoint[] = [];
 	for (let candidateIndex = 0; candidateIndex < candidateIndices.length; candidateIndex += 1) {
@@ -210,6 +243,7 @@ export function buildProgramDebugPoints(
 	const functionRange = [{ start: 0, end: wordCount }];
 	const noLocation: readonly ProgramWordRange[] = [];
 	return {
+		slotLimits,
 		resumePoints: points,
 		localSlots: localSlots.map(slot => ({
 			...slot,

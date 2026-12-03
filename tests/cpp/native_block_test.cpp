@@ -2,6 +2,7 @@
 #include "machine/cpu/jit/runtime/code_cache.h"
 #include "support/native_region_fixture.h"
 #include "common/compiler.h"
+#include "common/endian.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/cpu/decoded_instruction.h"
@@ -624,6 +625,62 @@ void boundedRecordedSideGrants() {
 			&& state.registerTop == (firstMatches ? 4 : 3) && regs.get(3) == (firstMatches ? valueInteger(3) : valueNil())
 			&& regs.get(6) == valueNil(), "a private guard retries the first unissued sum after the exact completed instruction");
 	}
+}
+
+void wideSlotLimitsPreserveBothWords() {
+	// Sparse limits in a long function use full words, including when
+	// the offset would alias an earlier branch in the compact format.
+	constexpr u32 start = 0x2000, late = 0x10002;
+	std::array<u8, 16> rows32;
+	writeLE32(rows32.data(), 2); writeLE32(rows32.data() + 4, 17);
+	writeLE32(rows32.data() + 8, late); writeLE32(rows32.data() + 12, 0x10001);
+	const Blua32RomFunctionVersion version{{start, 0, 0x10002, 0}, start + (late + 1) * INSTRUCTION_BYTES, 0, 0, rows32};
+	require(version.liveSlotsAfter(start + late * INSTRUCTION_BYTES) == 0x10001
+		&& version.liveSlotsAfter(start + 2 * INSTRUCTION_BYTES) == 17 && !version.liveSlotsAfter(start),
+		"wide prototype records distinguish unrelated branch PCs and preserve the full slot count");
+}
+
+void completedBranchesDropOnlyTheirDeadNames() {
+	constexpr u32 pc = 0x3000, outside = 0x4000;
+	// R0 and R1 borrow R5's result. The branch still reads R4, then
+	// neither arm needs R4..R6. The root must carry both surviving names.
+	std::array rows{
+		DecodedInstruction{.a = 5, .b = 0, .c = 2, .op = u8(OpCode::ADD)},
+		DecodedInstruction{.a = 0, .b = 5, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 1, .b = 5, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 4, .b = 3, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 4, .op = u8(OpCode::JMPIF)},
+		DecodedInstruction{.op = u8(OpCode::JMP)},
+	};
+	rows[4].setBx(outside); rows[5].setBx(pc);
+	std::array<NativeBlockInstruction, rows.size()> instructions;
+	for (size_t i = 0; i < rows.size(); ++i) {
+		rows[i].width = rows[i].baseCycles = 1;
+		instructions[i] = {&rows[i], pc + u32(i) * INSTRUCTION_BYTES};
+	}
+	const std::span source(instructions);
+	const std::array groups{NativeBlockSource{.instructions = source.first(5), .deadAfter = {4, 7}},
+		NativeBlockSource{.instructions = source.last(1), .deadAfter = {4, 7}}};
+	const auto blocks = NativeCompiler{}.compile(groups, NativeCodeBindings(memory, cpu.stringPool()), {}, {.link = NativeTraceLink::Loop});
+	for (bool take : {true, false}) for (int grant : {1, 5, 6, 9, 18}) {
+		auto regs = test::valueBank(std::array{valueInteger(10), valueNil(), valueInteger(2), valueBool(take), valueNil(), valueNil(), valueNil()});
+		NativeBlockRunState state{.constants = {}, .remainingCycles = grant};
+		const auto* exit = blocks.front()->run(regs.view(), state);
+		const int laps = take ? 1 : (grant + 5) / 6;
+		require(exit->nextPc == (take ? outside : pc) && state.remainingCycles == grant - (take ? 5 : 6 * laps)
+			&& regs.get(0) == valueInteger(10 + 2 * laps) && regs.get(1) == regs.get(0),
+			"both aliases outlive their dead owner at a guard, a paid backedge and an exhausted grant");
+	}
+	// Without a decoded skip the iterator is NOT completed: the runtime
+	// still consumes the original control triple, including the MOV to R5.
+	rows[4] = {.a = 4, .b = 0, .c = 1, .op = u8(OpCode::ITERN), .width = 1, .baseCycles = 1};
+	const std::array slowGroup{NativeBlockSource{.instructions = source.first(5), .deadAfter = {4, 7}}};
+	const auto slow = NativeCompiler{}.compile(slowGroup, NativeCodeBindings(memory, cpu.stringPool()));
+	auto regs = test::valueBank(std::array{valueInteger(10), valueNil(), valueInteger(2), valueInteger(91), valueNil(), valueNil(), valueNil()});
+	NativeBlockRunState state{.constants = {}, .remainingCycles = 100};
+	require(slow.front()->run(regs.view(), state)->exit == NativeBlockExit::IterateTable
+		&& regs.get(4) == valueInteger(91) && regs.get(5) == valueInteger(12),
+		"an unissued iterator cannot discard the semantic owner's inputs using a post-instruction limit");
 }
 
 void recordedLoopSnapshotsUseTheEnteredIteration() {
@@ -1960,6 +2017,8 @@ int main() {
 		guardedEdgesKeepOnlyPostAdmissionOverwritesDead();
 		wideSnapshotRestoresOnlyChangedLanes();
 		boundedRecordedSideGrants();
+		wideSlotLimitsPreserveBothWords();
+		completedBranchesDropOnlyTheirDeadNames();
 		recordedLoopSnapshotsUseTheEnteredIteration();
 		segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions();
 		admissionReplayPublishesOnlyThePaidPrefix();

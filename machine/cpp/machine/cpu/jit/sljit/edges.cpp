@@ -99,6 +99,15 @@ void NativeLowering::emitPublishedLeave(NativeBlockExitSite& exit, Charge charge
 
 void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePosition position, sljit_label** sharedExternal, bool transferred) {
 	const auto& block = m_ir[m_current];
+	// rec_comp_fixup / BC_JMP / lj_record_ret shrink maxslot only after the operation.
+	// Its operands still belong to any replay in the body. Neither the hot
+	// PHI shuffle nor the opposite-arm/grant snapshot needs the dead tail.
+	if (block.deadAfter.first < block.deadAfter.end) m_cache.discardRange(block.deadAfter.first, block.deadAfter.end);
+	if (edge == 0 && block.beforeFusedJump && block.groupEdge != 0) {
+		auto& deferred = *sideExit(block.beforeFusedJump);
+		fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM,
+			deferred.cycles), deferred, m_cache.state());
+	}
 	if (block.traceExit == edge) {
 		// The cold restore and the patched child see the same register file.
 		// Exhaustion is NOT a hot guard and must never jump to the child.

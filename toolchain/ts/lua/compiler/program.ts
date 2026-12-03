@@ -134,6 +134,9 @@ export function programModuleExportKey(path: string, exportPathKey: string): str
 	return `${path}\0${exportPathKey}`;
 }
 
+/** After a branch or a completed call, no continuation reads the old tail at or above liveSlots. */
+export type SlotLimit = { wordOffset: number; liveSlots: number };
+
 export type Proto = {
 	entryPC: number;
 	codeLen: number;
@@ -141,5 +144,7 @@ export type Proto = {
 	isVararg: boolean;
 	maxStack: number;
 	upvalueDescs: UpvalueDesc[];
+	/** Sparse proofs after completed control transfers, relative to this prototype. */
+	slotLimits?: ReadonlyArray<SlotLimit>;
 	staticClosure: boolean;
 };

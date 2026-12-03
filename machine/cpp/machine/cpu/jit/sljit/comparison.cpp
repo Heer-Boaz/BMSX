@@ -11,12 +11,6 @@ void NativeLowering::lowerOperation(const NativeComparison& comparison, const Na
 	const auto op = comparison.operation;
 	std::array<sljit_label*, 2> external{};
 	const auto outcome = [&](bool skip, EdgePosition position) {
-		if (!skip && ir.beforeFusedJump && ir.groupEdge != 0) {
-			auto& deferred = *sideExit(ir.beforeFusedJump);
-			fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM,
-					  deferred.cycles),
-				deferred, m_cache.state());
-		}
 		emitExit(skip ? taken : terminal, skip, position, &external[skip]);
 	};
 	const auto icmp = SLJIT_32 | (op == OpCode::EQ ? SLJIT_EQUAL : op == OpCode::LT ? SLJIT_SIG_LESS : SLJIT_SIG_LESS_EQUAL);

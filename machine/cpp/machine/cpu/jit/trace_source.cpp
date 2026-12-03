@@ -23,14 +23,14 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 	const auto signals = mappedBusSignalsForCartridgeSlot(trace.slot);
 	size_t pageCount = 0, start = 0, unroll = 0, loopRef = 0;
 	u16 versionFrame = UINT16_MAX;
-	u32 endPc = 0;
+	const Blua32RomFunctionVersion* version = nullptr;
 	for (size_t j = 0; j < trace.steps.size();) {
 		const auto& step = trace.steps[j++];
 		const auto pc = step.pc;
 		const auto frame = step.frame;
 		if (frame != versionFrame) {
 			const auto prototype = frame ? specs.inlineFrames[frame - 1].target.prototype : trace.prototype;
-			endPc = trace.image->romFunctions.find(prototype)->endPc;
+			version = trace.image->romFunctions.find(prototype);
 			versionFrame = frame;
 		}
 		const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
@@ -54,7 +54,7 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 		const u32 next = pc + d.width * INSTRUCTION_BYTES;
 		const DecodedInstruction* skipped = nullptr;
 		auto jump = NativePairedJump::Decoded;
-		if (nativeBlockCanSkip(d.op) && next < endPc && after < DECODED_PAGE_WORDS
+		if (nativeBlockCanSkip(d.op) && next < version->endPc && after < DECODED_PAGE_WORDS
 			&& (!(page.refreshState[after] & DECODED_REFRESH_DECODE) || decodeBackedInstruction(*trace.image, page, after, next, signals))) {
 			skipped = workspace.captureInstruction(page.words[after]);
 			source.footprint.include(after, skipped->width);
@@ -81,7 +81,35 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 		if (j < trace.steps.size() && trace.steps[j].frame == frame && trace.steps[j].pc == next
 			&& after < DECODED_PAGE_WORDS && !nativeBlockEndsBlock(d.op, d.b)
 			&& instructions.size() - start < NATIVE_BLOCK_MAX_INSTRUCTIONS) continue;
-		workspace.sources.push_back({std::span(instructions).subspan(start), skipped, frame, jump});
+		NativeDeadSlots dead;
+		const auto* resume = version;
+		u16 resumeFrame = frame;
+		u32 boundary = pc;
+		if (frame && d.op == u8(OpCode::RET)) {
+			// lj_record_ret: a successful return ends the callee window. The
+			// surviving slots are those of the caller AFTER the original CALL.
+			const auto& callee = specs.inlineFrames[frame - 1];
+			resumeFrame = callee.parent;
+			resume = trace.image->romFunctions.find(resumeFrame ? specs.inlineFrames[resumeFrame - 1].target.prototype : trace.prototype);
+			boundary = callee.callPc;
+		}
+		if (resumeFrame != frame || nativeBlockCanSkip(d.op) || d.op == u8(OpCode::JMP)
+			|| d.op == u8(OpCode::JMPIF) || d.op == u8(OpCode::JMPIFNOT)) {
+			if (const auto live = resume->liveSlotsAfter(boundary)) {
+				const u32 base = resumeFrame ? specs.inlineFrames[resumeFrame - 1].base : 0;
+				const u32 current = frame ? specs.inlineFrames[frame - 1].base : 0;
+				dead = {base + *live, std::max(base + resume->entry.maxStack, current + version->entry.maxStack)};
+				// Windows share a stack. The original source kept its open
+				// locals below CALL; a retained frame can predate that source.
+				for (u16 f = resumeFrame; f;) {
+					f = specs.inlineFrames[f - 1].parent;
+					const auto* parent = trace.image->romFunctions.find(f ? specs.inlineFrames[f - 1].target.prototype : trace.prototype);
+					if (parent->retainedOpenSlots)
+						dead.first = std::max(dead.first, (f ? specs.inlineFrames[f - 1].base : 0u) + parent->retainedOpenSlots);
+				}
+			}
+		}
+		workspace.sources.push_back({std::span(instructions).subspan(start), skipped, frame, jump, dead});
 		start = instructions.size();
 	}
 	std::ranges::sort(pages.first(pageCount), {}, &NativeCodeSourcePage::pc);

@@ -427,7 +427,8 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 				const u32 frame = storage.frameAddress(i);
 				const u32 flags = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Flags));
 				if (frameExecutionBank(flags) != image.executionDomainId) continue;
-				u32 head = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::OpenHead));
+				const u32 open = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::OpenHead));
+				u32 head = open;
 				for (u32 n = 0; head && n < UPVALUE_CHAIN_LIMIT; ++n) {
 					const u32 cell = head & UPVALUE_ADDRESS_MASK;
 					if (memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE) captures.push_back(cell);
@@ -445,6 +446,9 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 						|| prior->entry.flags != next->entry.flags || prior->upvalueCount != next->upvalueCount) {
 						throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained frame layout.");
 					}
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+					if (open) next->retainOpenSlots(memory, frame, open);
+#endif
 				}
 			}
 		}
@@ -1044,7 +1048,24 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	// the same inventory pass, independently of the restored sweep cursor.
 	m_heap.visitObjectRecords(this, [](void* context, u32 address) {
 		auto& cpu = *static_cast<CPU*>(context);
-		if (cpu.m_memory.readRamRecordByte(address) != static_cast<u8>(ValueTag::Closure)) return;
+		const auto kind = cpu.m_memory.readRamRecordByte(address);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		if (kind == THREAD_RECORD_KIND && !cpu.m_heap.sweepGarbage(address)) {
+			const auto storage = ThreadRecord::storageLayout(cpu.m_memory, address);
+			const u32 depth = ThreadRecord::count(cpu.m_memory, address, ThreadField::FrameDepth);
+			for (u32 i = 0; i < depth; ++i) {
+				const u32 frame = storage.frameAddress(i);
+				const u32 head = cpu.m_memory.readRamRecordWord(frame + u32(FrameField::OpenHead));
+				if (!head) continue;
+				const auto domain = frameExecutionBank(cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Flags)));
+				const auto& image = cpu.m_executionImagesByDomain[domain + 1];
+				const u32 function = cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Function));
+				if (const auto* v = image ? image->romFunctions.find(function) : nullptr) v->retainOpenSlots(cpu.m_memory, frame, head);
+			}
+			return;
+		}
+#endif
+		if (kind != static_cast<u8>(ValueTag::Closure)) return;
 		const ClosureRecord::BindingFlags binding{cpu.m_memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
 		const bool canonical = binding.bits & CLOSURE_CANONICAL;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
