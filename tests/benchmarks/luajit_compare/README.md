@@ -9,8 +9,8 @@ No fixture is replaced by handwritten BLUA32 or host assembly.
 The production BMSX baseline is
 `eb92ab91381755018014b4c23ef4f0895861f0ec`. The comparison adds test tooling;
 it does not change production compiler or runtime behavior. The LuaJIT
-reference is official upstream commit
-`b82d612fe6d4d9901e63cb9fb9d7ddd201b03180` on `v2.1`.
+reference is the [vendored upstream tree](../../../third_party/luajit/);
+its [pin](../../../third_party/luajit.upstream) matches the captured comparison.
 
 ## Fixture contract
 
@@ -60,7 +60,7 @@ Build only the comparison executable and its dependencies. Run commands from
 the repository root with the ARM cross-compilers available in `PATH`:
 
 ```sh
-bash tests/benchmarks/luajit_compare/run_bounded.sh cmake \
+npm run test:exec -- cmake \
   -S machine/cpp -B build-jit-compare-arm -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_SYSTEM_NAME=Linux \
@@ -78,7 +78,7 @@ bash tests/benchmarks/luajit_compare/run_bounded.sh cmake \
   -DBMSX_ENABLE_GLES2=OFF \
   -DBMSX_ENABLE_ZLIB=OFF
 
-bash tests/benchmarks/luajit_compare/run_bounded.sh cmake \
+npm run test:exec -- cmake \
   --build build-jit-compare-arm \
   --target bmsx_luajit_compare_runner --parallel 2
 ```
@@ -94,24 +94,24 @@ and eviction. It does not install an instruction observer, execution hook,
 stop target, save-state restore or per-opcode diagnostic path. It does not call
 the native compiler directly or precompile the fixture artificially.
 
-The [bounded wrapper](run_bounded.sh) invokes the existing `npm run test:exec`
-gate. The kernel must already provide, or that gate must install, a memory
-limit of at most 8 GiB. The wrapper does not raise that limit. Its private
-`/tmp` mount keeps PID-named perf maps separate when independent execution
-namespaces use the same visible process ID. Use at most two build workers.
+Use the repository's `npm run test:exec` gate (at most 8 GiB) and at most
+two build workers. The original capture's [run_bounded.sh](run_bounded.sh)
+invokes the same gate with a private `/tmp` for environments where separate
+PID namespaces would otherwise write the same perf-map filename.
 
 See [the LuaJIT build notes](luajit/BUILD.md) for the corresponding ARM32
 reference build, the 32-bit host generators, and the counting-plugin build.
 
 ## Compile a source fixture
 
-Set an absolute output directory and choose a fixture:
+Install the checkout's Node dependencies (`npm ci`), set an absolute output
+directory and choose a fixture:
 
 ```sh
 export BMSX_COMPARE_OUTPUT="$(pwd)/build-jit-compare-arm/evidence"
 fixture=field_loop
 
-bash tests/benchmarks/luajit_compare/run_bounded.sh node --import tsx \
+npm run test:exec -- node --import tsx \
   tests/benchmarks/luajit_compare/bmsx_compile.ts \
   "tests/benchmarks/luajit_compare/fixtures/$fixture.lua" \
   "$BMSX_COMPARE_OUTPUT/$fixture/bmsx" 3
@@ -139,9 +139,9 @@ Configure these paths for the installed tools:
 
 ```sh
 export BMSX_QEMU_ARM=/absolute/path/to/qemu-arm-plugin
-export BMSX_ARM_SYSROOT=/absolute/path/to/arm-linux-gnueabihf
+export ARM_RUNTIME_SYSROOT=/absolute/path/to/arm-linux-gnueabihf
 export LUAJIT_COMPARE_TOOLS="$(pwd)/tests/benchmarks/luajit_compare/luajit"
-export BMSX_COUNT_PLUGIN="$LUAJIT_COMPARE_TOOLS/count_plugin.so"
+export LUAJIT_COMPARE_PLUGIN="$LUAJIT_COMPARE_TOOLS/count_plugin.so"
 ```
 
 Use eight warm-up calls for the first five fixtures and sixteen for
@@ -151,9 +151,9 @@ Use eight warm-up calls for the first five fixtures and sixteen for
 warmups=8
 if [ "$fixture" = record_construction ]; then warmups=16; fi
 
-bash tests/benchmarks/luajit_compare/run_bounded.sh "$BMSX_QEMU_ARM" \
-  -cpu cortex-a7 -L "$BMSX_ARM_SYSROOT" \
-  -plugin "$BMSX_COUNT_PLUGIN,out=$BMSX_COMPARE_OUTPUT/$fixture/bmsx/counts.tsv" \
+npm run test:exec -- "$BMSX_QEMU_ARM" \
+  -cpu cortex-a7 -L "$ARM_RUNTIME_SYSROOT" \
+  -plugin "$LUAJIT_COMPARE_PLUGIN,out=$BMSX_COMPARE_OUTPUT/$fixture/bmsx/counts.tsv" \
   "$(pwd)/build-jit-compare-arm/bmsx_luajit_compare_runner" \
   "$BMSX_COMPARE_OUTPUT/$fixture/bmsx/fixture.rom" \
   "$BMSX_COMPARE_OUTPUT/$fixture/bmsx" \
@@ -179,20 +179,13 @@ that root. The host calls the same closure through `beginCompletionCall` and
 
 ## Capture the same LuaJIT invocation
 
-Set `LUAJIT_SOURCE` to the pinned LuaJIT checkout, then use the same source,
-QEMU, plugin, CPU selection, sysroot and per-fixture warm-up count:
+After [building the local reference](luajit/BUILD.md), use the same fixture,
+QEMU, plugin and ARMhf sysroot. The runner selects the binary and JIT modules
+from `third_party/luajit/src` by default; no external LuaJIT checkout is needed.
 
 ```sh
-mkdir -p "$BMSX_COMPARE_OUTPUT/$fixture/luajit"
-
-bash tests/benchmarks/luajit_compare/run_bounded.sh env \
-  "LUA_PATH=$LUAJIT_SOURCE/src/?.lua;;" \
-  "$BMSX_QEMU_ARM" -cpu cortex-a7 -L "$BMSX_ARM_SYSROOT" \
-  -plugin "$BMSX_COUNT_PLUGIN,out=$BMSX_COMPARE_OUTPUT/$fixture/luajit/counts.tsv" \
-  "$LUAJIT_SOURCE/src/luajit" \
-  "$LUAJIT_COMPARE_TOOLS/run_fixture.lua" \
-  "$(pwd)/tests/benchmarks/luajit_compare/fixtures/$fixture.lua" \
-  "$BMSX_COMPARE_OUTPUT/$fixture/luajit/capture" "$warmups"
+npm run test:exec -- "$LUAJIT_COMPARE_TOOLS/run_suite.sh" \
+  "$BMSX_COMPARE_OUTPUT/luajit-raw" "$BMSX_QEMU_ARM" 1 "$fixture"
 ```
 
 The LuaJIT observation harness remains interpreted, while fixture functions

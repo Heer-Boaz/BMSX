@@ -1,48 +1,41 @@
 # Pinned LuaJIT ARM32 reference
 
-Official upstream: https://github.com/LuaJIT/LuaJIT
+The [source](../../../../third_party/luajit/) and its
+[upstream pin](../../../../third_party/luajit.upstream) are in an ordinary BMSX
+clone. Build from the repository root with `arm-linux-gnueabihf-gcc`, an ARMhf
+libc development sysroot and ARM user-mode QEMU. Set `BMSX_QEMU_ARM` to the
+absolute QEMU executable and export `ARM_RUNTIME_SYSROOT` for both engines.
+Counting runs need QEMU with plugins and Capstone; a trace-only run does not.
 
-Branch inspected: `v2.1`.
-
-Pinned source commit: `b82d612fe6d4d9901e63cb9fb9d7ddd201b03180` (2026-11-28).
-
-The upstream cross-compilation instructions in `doc/install.html` require host
-build tools and target code to use the same pointer size. On an amd64 host, use
-a 32-bit x86 host compiler. Linking the build tools statically avoids requiring
-the i386 runtime loader at `/lib/ld-linux.so.2`.
-
-Required Debian packages are `gcc-arm-linux-gnueabihf`, its matching ARMhf libc
-development sysroot, `gcc-i686-linux-gnu`, its matching i386 libc development
-sysroot, and `qemu-user`. The native counting plugin additionally needs GLib
-development headers. QEMU must have both plugins and Capstone enabled.
-
-Build the pinned source through the repository's bounded execution gate. Set
-`BMSX_REPO`, `LUAJIT_SOURCE`, `BMSX_TOOLCHAIN`, and `ARM_RUNTIME_SYSROOT` to the
-appropriate absolute paths; source the provided toolchain environment first.
+Upstream builds in place. Its generated files (including `src/jit/vmdef.lua`)
+are ignored. Pass the pinned commit time to upstream's version generator:
+the tracked `.relver` is a Git archive placeholder, not a BMSX timestamp.
 
 ```sh
-"$BMSX_REPO/tests/benchmarks/luajit_compare/run_bounded.sh" \
-  make -C "$LUAJIT_SOURCE" -j2 HOST_CC=i686-linux-gnu-gcc HOST_LDFLAGS=-static \
-  CROSS=arm-linux-gnueabihf- \
+. ./third_party/luajit.upstream
+qemu="\"$BMSX_QEMU_ARM\" -cpu cortex-a7 -L \"$ARM_RUNTIME_SYSROOT\""
+npm run test:exec -- make -C third_party/luajit -j2 \
+  "GIT_RELVER=echo $relver > luajit_relver.txt" \
+  HOST_CC=arm-linux-gnueabihf-gcc CROSS=arm-linux-gnueabihf- \
   TARGET_CFLAGS='-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard' \
-  "MINILUA_X=$BMSX_TOOLCHAIN/root/usr/bin/qemu-i386 host/minilua" \
-  "BUILDVM_X=$BMSX_TOOLCHAIN/root/usr/bin/qemu-i386 host/buildvm"
+  "MINILUA_X=$qemu host/minilua" "BUILDVM_X=$qemu host/buildvm"
 ```
 
-This environment's host kernel cannot directly execute i386 ELF. Both 32-bit
-host generators therefore run under QEMU i386 using the supported `MINILUA_X`
-and `BUILDVM_X` Makefile overrides. No LuaJIT source modifications are needed.
+This runs the two 32-bit generators under the same ARM QEMU used for the
+fixtures. The original capture used `HOST_CC=i686-linux-gnu-gcc`,
+`HOST_LDFLAGS=-static` and `qemu-i386` for the generators instead. Both
+recipes respect upstream's [pointer-size requirement](../../../../third_party/luajit/doc/install.html).
+Run `make -C third_party/luajit clean` before switching target or toolchain.
 
-Build the host plugin (this is an amd64 shared library, not ARM code):
+Build the counting plugin for the **host**, with its GLib development headers:
 
 ```sh
-comparison_tools="$BMSX_REPO/tests/benchmarks/luajit_compare/luajit"
-"$BMSX_REPO/tests/benchmarks/luajit_compare/run_bounded.sh" \
+comparison_tools="$PWD/tests/benchmarks/luajit_compare/luajit"
+npm run test:exec -- \
   gcc -O2 -std=c11 -Wall -Wextra -Werror -fPIC -shared -fvisibility=hidden \
-  -I"$BMSX_TOOLCHAIN/root/usr/include/glib-2.0" \
-  -I"$BMSX_TOOLCHAIN/root/usr/lib/x86_64-linux-gnu/glib-2.0/include" \
+  $(pkg-config --cflags glib-2.0) \
   -o "$comparison_tools/count_plugin.so" "$comparison_tools/count_plugin.c" \
-  -l:libglib-2.0.so.0
+  $(pkg-config --libs glib-2.0)
 ```
 
 All actual fixture executions must run through the parent repository's
@@ -52,29 +45,17 @@ Run the unchanged fixture suite (default warmups are eight, or sixteen only
 for `record_construction`):
 
 ```sh
-"$BMSX_REPO/tests/benchmarks/luajit_compare/run_bounded.sh" \
-  bash "$comparison_tools/run_suite.sh" "$LUAJIT_RESULTS" \
-  "$BMSX_TOOLCHAIN/bin/qemu-arm-plugin" 1
+npm run test:exec -- "$comparison_tools/run_suite.sh" "$LUAJIT_RESULTS" "$BMSX_QEMU_ARM" 1
 ```
 
-`LUAJIT_RESULTS` is an absolute output directory. Set
-`LUAJIT_COMPARE_WARMUPS` to deliberately override the count for a separately
-labeled experiment. `LUAJIT_COMPARE_FIXTURES`, `LUAJIT_BINARY`, and
-`LUAJIT_COMPARE_PLUGIN` can override their normal paths. The source fixture
-always returns a no-argument function and is identical for both engines.
-
-The single-fixture underlying command is:
-
-```sh
-"$BMSX_REPO/tests/benchmarks/luajit_compare/run_bounded.sh" \
-  env "LUA_PATH=$LUAJIT_SOURCE/src/?.lua;;" \
-  "$BMSX_TOOLCHAIN/bin/qemu-arm-plugin" -cpu cortex-a7 \
-  -L "$ARM_RUNTIME_SYSROOT" \
-  -plugin "$comparison_tools/count_plugin.so,out=$LUAJIT_RESULTS/field_loop.counts.tsv" \
-  "$LUAJIT_SOURCE/src/luajit" "$comparison_tools/run_fixture.lua" \
-  "$BMSX_REPO/tests/benchmarks/luajit_compare/fixtures/field_loop.lua" \
-  "$LUAJIT_RESULTS/field_loop" 8
-```
+`LUAJIT_RESULTS` is an absolute output directory. Append fixture names for a
+subset, or pass `0` instead of `1` for trace exports without dynamic counts.
+The default needs neither `LUAJIT_SOURCE` nor `LUAJIT_BINARY`. To select a
+separate build of the **same pin**, point `LUAJIT_SOURCE` at that built tree;
+its executable and JIT modules are used together. An explicit `LUAJIT_BINARY`
+must match those modules. `LUAJIT_COMPARE_FIXTURES`, `LUAJIT_COMPARE_PLUGIN`
+and `LUAJIT_COMPARE_WARMUPS` select alternative fixtures, plugin or warm-ups
+for a separately labeled experiment.
 
 LuaJIT generates **A32 ARM mode** code. It does not generate Thumb-2 code.
 Every exported trace word is four bytes. This ISA difference must be disclosed
@@ -104,9 +85,9 @@ the measured invocation. If those events occur, their observer overhead is
 included in the reported instruction count, together with actual compilation.
 
 `count_plugin.c` uses the official unmodified QEMU v10.0.13 `qemu-plugin.h`.
-It requires an ARM32 user-mode QEMU build with plugins enabled. The packaged
-Debian static `qemu-arm` has no plugin support, so the parent toolchain builds
-a matching plugin-enabled QEMU from source. Capstone is required for nonempty
+It requires an ARM32 user-mode QEMU build with plugins enabled. The original
+capture built that executable from source rather than using the Debian static
+binary without plugin support. Capstone is required for nonempty
 ARM/Thumb mnemonic strings. The shipped header's SHA-256 is
 `ceca12f3ba448340b38223617b1c66d7b92e0e0d78687d1e108c42287542836e`.
 
@@ -154,7 +135,7 @@ patch a conditional `BL` to a conditional `B`.
 python3 "$comparison_tools/summarize_luajit.py" "$LUAJIT_RESULTS" \
   > "$LUAJIT_RESULTS/summary.json"
 python3 "$comparison_tools/annotate_luajit.py" "$LUAJIT_RESULTS" \
-  "$BMSX_REPO/tests/benchmarks/luajit_compare/fixtures" "$COMPARISON_OUTPUT"
+  "$comparison_tools/../fixtures" "$COMPARISON_OUTPUT"
 ```
 
 `COMPARISON_OUTPUT` receives `<case>/luajit/` with raw trace binaries,

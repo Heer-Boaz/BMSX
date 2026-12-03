@@ -111,3 +111,21 @@ This comparison does not prescribe unguarded deletion of correctness checks.
   at BMSX block boundaries; unproven individual source roles are not invented.
 - Dedicated target build and fixture executions used the unchanged 8 GiB memory
   gate. No full test suite, per-commit builds or production patches were needed.
+
+## Check from a plain BMSX clone
+
+The harness was imported from `65ba6e7b6a58b1540d1bac2726471abcb077f24a`
+on the BMSX base above. The default reference is now a tracked directory:
+all 232 files and the Git tree ID match [the upstream pin](../third_party/luajit.upstream).
+No submodule initialization, external LuaJIT checkout, `LUAJIT_SOURCE` or
+`LUAJIT_BINARY` was used for this check.
+
+Under `npm run test:exec`, GCC/G++ 15.2.0 built both ARMhf runners. QEMU
+10.0.13 with Capstone 5.0.7 passed the counter calibration above. All six
+pairs used the original source hashes, returned their expected checksums and
+had one valid marker interval each, without measured compilation or eviction.
+In `field_loop`, the exported **and executed** LuaJIT loop matched all 72 bytes
+of the original capture (18 A32 instructions, 511 visits each). Whole-call
+totals were not identical: this run counted 11,267 / 241,673 visits for the
+same field fixture. It validates the reference and the capture path; it does
+not replace the historical measurements above or measure physical A7 speed.

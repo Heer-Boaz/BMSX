@@ -46,7 +46,8 @@
   BMSX code or a plan is not a justification.
 - Run a focused comparison with the same relevant Lua input on both engines.
   Inspect the actual generated code and explain extra work, including helper
-  bodies, call overhead and memory traffic.
+  bodies, call overhead and memory traffic. For ARM32 captures, use the
+  [comparison harness](tests/benchmarks/luajit_compare/README.md).
 
 ## General design requirements
 
