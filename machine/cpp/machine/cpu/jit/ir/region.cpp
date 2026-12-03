@@ -237,7 +237,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_flow.reset(m_blocks, [](const auto& b) { return b.successors; });
 	uses.analyze(m_blocks, m_flow);
 	m_types.specializeRegion(m_blocks, uses, m_entryTypes, specializations.imageConstants, options.observesArithmetic);
-	for (auto& block : m_blocks) {
+	for (size_t i = 0; i < m_blocks.size(); ++i) {
+		auto& block = m_blocks[i];
 		auto& final = block.instructions.back();
 		if (const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);
 			branch && branch->sourceTruthy) {
@@ -257,6 +258,16 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		if (auto* enter = std::get_if<NativeInlineEnter>(&final.operation); enter && enter->closure) {
 			enter->constantCallee = block.values.literal(m_instructions,
 				block.values.rows[block.instructions.size() - 1].inputs[0]) == valueClosure(enter->closure);
+		}
+		if (block.entry == NativeIrBlock::ParentSnapshot) block.entryTop = specializations.parentSnapshot->top;
+		else if (block.entry == NativeIrBlock::Local) {
+			// A trace follows one recorded arm. At LOOP the pre-roll already
+			// applied the same writes/placements as a successful backedge.
+			const auto& pred = m_blocks[i - 1];
+			for (size_t edge = 0; edge < pred.successors.size(); ++edge) if (pred.successors[edge] == i) {
+				block.entryTop = completedEdge(pred, edge).top;
+				break;
+			}
 		}
 		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0, specializations.imageConstants);
 		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {

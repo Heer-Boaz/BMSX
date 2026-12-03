@@ -80,7 +80,7 @@ private:
 	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite*, std::optional<NativeRetainedValue> retainValue,
 		NativeHashNode node = {});
 	void emitLoopImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
-	void emitTop(NativeFrameTop, const NativeInlineActivation*);
+	void emitLinkedTop(NativeFrameTop);
 	void emitConstant(int guest, Value value);
 	void emitPoolWord(u32 index, sljit_s32 word);
 	void emitPoolTag(u32 index, sljit_s32 tag);

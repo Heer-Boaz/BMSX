@@ -181,7 +181,7 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 		<< ",\"creditRegister\":" << sljit_get_register_index(SLJIT_GP_REGISTER, NativeBlockAbi::credit)
 		<< ",\"frameOffsets\":{\"coldExit\":" << NativeBlockAbi::coldExitOffset
 		<< ",\"state\":" << NativeBlockAbi::stateOffset
-		<< ",\"top\":" << NativeBlockAbi::topOffset << ",\"closures\":" << NativeBlockAbi::closureOffset
+		<< ",\"closures\":" << NativeBlockAbi::closureOffset
 		<< ",\"floatControl\":" << NativeBlockAbi::floatControlOffset << "}"
 		<< ",\"mapping\":\"Entry PCs and sourceWords come from live NativeBlock descriptors; bytecode.json maps guest PCs to exact source ranges.\",\"regions\":[";
 	for (size_t index = 0; index < regions.size(); ++index) {

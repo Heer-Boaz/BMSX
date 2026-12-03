@@ -179,7 +179,8 @@ void rawDeclines() {
 		auto* frame = machine.cpu.rootThread()->currentFrame;
 		NativeBlockRunState state{.constants=frame->executionImage->constPool, .frame=frame, .remainingCycles=64, .registerTop=static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top))};
 		const auto* exit = preparedCaller(machine)->run(frame->registers, state);
-		require(exit->exit == NativeBlockExit::Call && state.remainingCycles == 64 - 4 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] - BASE_CYCLES[static_cast<u8>(OpCode::CALL)],
+		require(exit->exit == NativeBlockExit::Call && state.registerTop == 8
+			&& state.remainingCycles == 64 - 4 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] - BASE_CYCLES[static_cast<u8>(OpCode::CALL)],
 			"padding, unsupported primitive, bad arguments and a real Closure preserve the ordinary unexecuted CALL boundary");
 		require(frame->registers.get(0) == frame->registers.get(12) && frame->registers.get(1) == frame->registers.get(13)
 			&& frame->registers.get(2) == frame->registers.get(14) && frame->registers.get(8) == valueInteger(-8),
@@ -188,10 +189,10 @@ void rawDeclines() {
 }
 
 void completedDebtDoesNotRunTheSuccessor() {
-	for (const int results : {0,1,2}) {
+	for (const int results : {0,1,2}) for (Value index : {valueInteger(3), valueFloat(3)}) {
 		const auto rom=image(results,3);Machine machine(rom,false);machine.seed(BuiltinFunctionId::StringByte);
 		auto* frame=machine.cpu.rootThread()->currentFrame;
-		frame->registers.set(14, valueInteger(3));
+		frame->registers.set(14, index);
 		const int prefix=4*BASE_CYCLES[static_cast<u8>(OpCode::MOV)]+BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
 		NativeBlockRunState state{.constants=frame->executionImage->constPool,.frame=frame, .remainingCycles=prefix,.registerTop=static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top))};
 		const auto* caller=preparedCaller(machine);const auto* exit=caller->run(frame->registers, state);const int receiving=results==1?0:1;

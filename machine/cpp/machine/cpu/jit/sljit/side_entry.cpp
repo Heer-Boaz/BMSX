@@ -19,9 +19,6 @@ void NativeLowering::emitSideEntry() {
 	u32 slots = 0;
 	std::array<u16, NATIVE_INLINE_DEPTH + 1> captures{};
 	const auto* leaf = replay.activation;
-	// A variable-work first block needs a physical input. Fixed side runs
-	// inherit the parent's virtual top directly, as lj_snap_replay does.
-	if (!first.progress.top.operand) emitTop(m_parentSnapshot->top, leaf);
 	const u16 depth = leaf ? leaf->depth : 0;
 	for (const auto& ir : m_ir) {
 		if (!ir.frame) slots = std::max(slots, ir.requiredSlots);

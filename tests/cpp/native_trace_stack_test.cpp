@@ -52,7 +52,7 @@ test::Blua32TestRom program() {
 
 enum class Views { Retained, Unbound, ExceptionSlot };
 
-void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views, int haltDepth) {
+void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views, int haltDepth, int incoming = 3) {
 	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
 	ExecutionAddressSpace addresses(memory);
@@ -77,7 +77,7 @@ void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views
 	frame.registers.set(0, frame.registers.get(7));
 	frame.registers.set(1, valueBool(true));
 	frame.registers.set(2, valueTable(table.address()));
-	frame.setTop(3);
+	frame.setTop(incoming);
 	const auto pc = [&](u32 word) { return rom.textAddress + word * INSTRUCTION_BYTES; };
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[1], pc(linked ? root : root + 6));
 
@@ -102,7 +102,7 @@ void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views
 		.parentSnapshot = linked ? &guard->link.guard->snapshot : nullptr});
 	if (linked) callee.front()->linkFrom(*guard);
 	else {
-		NativeBlockRunState standalone{.constants = frame.executionImage->constPool, .remainingCycles = 100, .registerTop = 3};
+		NativeBlockRunState standalone{.constants = frame.executionImage->constPool, .remainingCycles = 100, .registerTop = incoming};
 		require(callee.front()->run(frame.registers, standalone)->exit == NativeBlockExit::ScalarBoundary
 			&& standalone.remainingCycles == 100, "a standalone grant without a CPU frame bank cannot begin the inlined call path");
 		require(callee.size() == 1, "an independently called root publishes only its observed entry");
@@ -124,9 +124,11 @@ void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views
 		"admission consumes no credit, repeats no prior heap effect and never charges an unissued call");
 	require(thread.frameDepth() == (fits ? 2 : 1) && thread.currentFrame->readControl(FrameField::Pc) == run.replay->pc,
 		"only an issued activation is materialized at its first unissued PC");
-	if (fits) require(frame.readControl(FrameField::Pc) == pc(root + 8) && thread.currentFrame->readWindow(FrameField::Top) == 1
-		&& thread.currentFrame->registers.get(0) == valueInteger(1), "the admitted frame retains its virtual value and top");
-	else require(thread.stackCapacity == slots && frame.registers.get(0) == frame.registers.get(7) && frame.registers.get(5) == valueNil(),
+	if (fits) require(frame.readControl(FrameField::Pc) == pc(root + 8) && frame.readWindow(FrameField::Top) == std::max(incoming, 6)
+		&& thread.currentFrame->readWindow(FrameField::Top) == 1 && thread.currentFrame->registers.get(0) == valueInteger(1),
+		"an inlined exit restores the suspended caller's extent independently of the callee's first result");
+	else require(thread.stackCapacity == slots && frame.readWindow(FrameField::Top) == (linked ? std::max(incoming, 5) : incoming)
+		&& frame.registers.get(0) == frame.registers.get(7) && frame.registers.get(5) == valueNil(),
 		"a refused entry neither grows the backing nor executes a caller or callee store");
 	cpu.clearHaltUntilIrq();
 	require(cpu.runUntilDepth(0, 200) == RunResult::Halted && cpu.getFrameDepth() == 1
@@ -144,6 +146,7 @@ int main() {
 			execute(rom, linked, stackEnd, Views::Unbound, -1);
 			execute(rom, linked, stackEnd, Views::ExceptionSlot, -1);
 			for (int halt : {-1, 1, 2, 3}) execute(rom, linked, stackEnd, Views::Retained, halt);
+			execute(rom, linked, stackEnd, Views::Retained, -1, 8);
 		}
 	} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 	return 0;

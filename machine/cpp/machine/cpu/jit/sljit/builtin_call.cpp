@@ -77,8 +77,13 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Integer));
 			emitRawStore(base, SLJIT_R0, SLJIT_R1);
 		}
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset,
-			SLJIT_IMM, base + receiving);
+		if (site.requested < 0) {
+			// The generic arm can produce a variable number of results. Both
+			// arms supply that same dynamic input to the completion snapshot.
+			NativeBlockAbi::loadState(c, SLJIT_R2);
+			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, registerTop),
+				SLJIT_IMM, base + receiving);
+		}
 		constexpr int primitiveCycles = BUILTIN_FUNCTION_COSTS[static_cast<size_t>(BuiltinFunctionId::StringByte)].base;
 		sljit_emit_op2(c, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, NativeBlockAbi::credit, 0,
 			NativeBlockAbi::credit, 0, SLJIT_IMM, call.cycles + primitiveCycles + receiving);
@@ -94,8 +99,6 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 
 	m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::MayChange);
 	NativeBlockAbi::loadState(m_compiler, SLJIT_R1);
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R1), offsetof(NativeBlockRunState, registerTop),
-		SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset);
 	sljit_emit_op2(m_compiler, SLJIT_SUB32, SLJIT_MEM1(SLJIT_R1), offsetof(NativeBlockRunState, remainingCycles),
 		NativeBlockAbi::credit, 0, SLJIT_IMM, call.cycles);
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(m_bindings.cpu));
@@ -108,8 +111,6 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 
 	if (site.requested != 0) m_cache.discardRange(base, base + 1);
 	NativeBlockAbi::loadState(m_compiler, SLJIT_R1);
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_MEM1(SLJIT_R1),
-		offsetof(NativeBlockRunState, registerTop));
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, NativeBlockAbi::credit, 0, SLJIT_MEM1(SLJIT_R1),
 		offsetof(NativeBlockRunState, remainingCycles));
 	fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM,

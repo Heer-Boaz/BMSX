@@ -540,7 +540,8 @@ struct ContextBlock {
 	std::vector<DecodedInstruction> decoded;
 	std::vector<NativeBlockInstruction> source;
 	std::vector<std::unique_ptr<NativeBlock>> blocks;
-	ContextBlock(CpuMachine& machine, std::initializer_list<Instruction> code, u32 pc = 0x1000u) {
+	ContextBlock(CpuMachine& machine, std::initializer_list<Instruction> code, u32 pc = 0x1000u,
+		NativeCompileSpecializations specs = {}) {
 		decoded.resize(code.size()); source.resize(code.size());
 		size_t i = 0;
 		for (const auto& instruction : code) {
@@ -550,7 +551,7 @@ struct ContextBlock {
 		}
 		const std::array runs{NativeBlockSource{source}};
 		auto& strings = machine.cpu.stringPool();
-		blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory, strings));
+		blocks = NativeCompiler{}.compile(runs, NativeCodeBindings(machine.memory, strings), {}, specs);
 	}
 };
 
@@ -776,6 +777,45 @@ void remarkClosedCaptureForwardsTheCommittedValue() {
 		"the closed capture keeps its white referent live through the current trace, not a later cell rescan");
 }
 
+void varargOnRecordedSide(CpuMachine& machine, CallFrame& frame) {
+	constexpr u32 pc = 0x3000, sidePc = 0x4000;
+	ContextBlock root(machine, {{OpCode::K1, 7}, {OpCode::JMPIF, 0, 0, 0, ContextBlock::Payload::bx(sidePc)},
+		{OpCode::HALT}}, pc, {.link = NativeTraceLink::Interpreter});
+	auto& guard = root.blocks.front()->sideExits.front();
+	const int prefix = root.decoded[0].baseCycles + root.decoded[1].baseCycles;
+	frame.registers.set(0, valueBool(true));
+	frame.writeControl(FrameField::VarargBase, 0);
+	for (int i = 0; i < 4; ++i) frame.thread->stack.set(i, valueInteger(60 + i));
+	for (i16 wanted : {0, 3}) { // All available, or exactly two.
+		ContextBlock side(machine, {{OpCode::VARARG, 2, wanted}, {OpCode::K1, 4}, {OpCode::HALT}}, sidePc,
+			{.link = NativeTraceLink::Interpreter, .parentSnapshot = &guard.link.guard->snapshot});
+		side.blocks.front()->linkFrom(guard);
+		for (int incoming : {1, 12}) for (int provided : {0, 4}) for (int capacity : {3, 16}) {
+			const int receiving = wanted ? 2 : provided;
+			const bool fits = !receiving || 2 + receiving <= capacity;
+			const int debit = prefix + side.decoded[0].baseCycles + (fits ? receiving : 0);
+			for (int grant : {prefix, prefix + 1, 100}) {
+				frame.writeControl(FrameField::VarargCount, provided);
+				frame.writeControl(FrameField::StackCapacity, capacity);
+				frame.registers.set(2, valueInteger(-1));
+				NativeBlockRunState state{.constants = {}, .frame = &frame, .remainingCycles = grant, .registerTop = incoming};
+				const auto& exit = *root.blocks.front()->run(frame.registers, state);
+				const bool entered = grant > prefix, placed = entered && fits, finished = placed && grant > debit;
+				int top = std::max(incoming, 8);
+				if (placed && !wanted) top = 2 + receiving;
+				if (finished) top = std::max(top, 5);
+				require(state.registerTop == top && state.remainingCycles == grant - (entered ? debit : prefix)
+					- (finished ? side.decoded[1].baseCycles + side.decoded[2].baseCycles : 0),
+					"the side inherits the parent's extent on a miss; only successful open placement starts a new top");
+				require(exit.nextPc == (finished ? sidePc + 12 : entered ? sidePc + 4 : sidePc)
+					&& (!entered || exit.exit == (!fits ? NativeBlockExit::Vararg : finished ? NativeBlockExit::Halt : NativeBlockExit::Continue))
+					&& frame.registers.get(2) == (!placed || !receiving ? valueInteger(-1) : provided ? valueInteger(60) : valueNil()),
+					"the placement, optional successor and exact argument bits correspond to the published frontier");
+			}
+		}
+	}
+}
+
 void varargAliasesAndSideExits(CpuMachine& machine) {
 	constexpr u32 stackBase = DYNAMIC_RAM_BASE - RAM_BASE + 0x800;
 	ValueSpan stack(machine.memory, stackBase, stackBase + 48 * sizeof(u32), 48);
@@ -786,6 +826,7 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 	frame.registers = thread.stack.subspan(16, 32);
 	frame.bindControl(machine.memory, DYNAMIC_RAM_BASE - RAM_BASE + 0x700);
 	frame.writeControl(bmsx::FrameField::StackBase, 16);
+	varargOnRecordedSide(machine, frame);
 	const std::array values{valueNil(), valueFromTag(ValueTag::False, 37), valueFromTag(ValueTag::True, 37),
 		valueFloat(-0.f), valueFloatBits(0xffa12345), valueInteger(0),
 		valueTable(machine.cpu.createTable().address()), valueThread(machine.cpu.activeThread()->address)};

@@ -227,16 +227,10 @@ void NativeLowering::lowerOperation(const NativeVararg& placement, const NativeI
 	m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::MayChange);
 	fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0), growth, m_cache.state());
 	m_cache.discardRange(first, end);
-	// The IR already accounts for fixed placement. Only an open transfer
-	// introduces a dynamic charge into the running native grant.
-	if (open) {
-		// A successful open placement owns an exact top reset. A declined
-		// placement leaves the native local and its prefix frontier intact.
-		NativeBlockAbi::loadState(m_compiler, SLJIT_R1);
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset,
-			SLJIT_MEM1(SLJIT_R1), offsetof(NativeBlockRunState, registerTop));
+	// Only an open transfer supplies a new dynamic top and charge. The
+	// helper wrote the extent directly to the run state on success.
+	if (open)
 		sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::credit, 0, NativeBlockAbi::credit, 0, SLJIT_R0, 0);
-	}
 }
 
 void NativeLowering::lowerOperation(const NativeClearSlots& clear, const NativeInstruction&) {

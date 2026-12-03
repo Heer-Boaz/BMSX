@@ -22,11 +22,6 @@ enum class NativeAttempt : u8 { None, NewTable, Call, AssignField, Concat, Conca
 
 // Compile-time description only. Publication materializes runtime sites and
 // prediction storage after the IR has been optimized.
-struct NativeFrameProgress {
-	int cycles = 0;
-	NativeFrameTop top{};
-};
-
 struct NativeIrExit {
 	NativeBlockExit exit = NativeBlockExit::Continue;
 	NativeExitOperands operands{};
@@ -91,9 +86,10 @@ struct NativeIrBlock {
 	std::optional<NativeIrReplayId> closureReplay{};
 	std::array<std::optional<NativeIrReplayId>, 2> edgeReplay{};
 	// Only a single, bounded recorded path may borrow the entry grant.
-	// Prefix cost and virtual top describe work that its exits must publish.
-	NativeFrameProgress progress{};
+	int grantPrefix = 0;
 	std::optional<u8> groupEdge{};
+	// The frame extent belongs to the recorded path, not to the current grant.
+	NativeFrameTop entryTop{};
 	NativeIrSideExit beforeFusedJump{};
 	NativeIrSideExit completedCall{};
 	bool nativeSuccessor = true;
@@ -167,6 +163,7 @@ private:
 	bool unrollLoop(u16 inheritedFrames);
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants);
+	const NativeIrExit& completedEdge(const NativeIrBlock& block, size_t edge) const;
 	void planAdmissionReplays(NativeCompileSpecializations specs);
 	void planTraceStack(NativeCompileSpecializations);
 	void planTraceProgress(NativeCompileSpecializations);

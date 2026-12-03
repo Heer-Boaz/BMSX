@@ -224,7 +224,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 	};
 	// Timing is independent of the selected fast path. Materialize an exit
 	// only for a path the specialized operation can take.
-	NativeIrExit state;
+	NativeIrExit state{.top = block.entryTop};
 	for (size_t row = 0; row < block.instructions.size(); ++row) {
 		auto& instruction = block.instructions[row];
 		const u32 pc = instruction.pc;
@@ -283,11 +283,12 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 
 	const auto& final = block.instructions.back().operation;
 	if (block.inlineBuiltin) {
-		if (std::get<NativeCallSite>(final).calleeCheck != NativeTagCheck::Rejected) {
+		const auto& call = std::get<NativeCallSite>(final);
+		if (call.calleeCheck != NativeTagCheck::Rejected) {
 			auto& completed = appendExit(state, block.completedCall);
 			completed.exit = NativeBlockExit::CompletedCall;
 			completed.cycles = 0;
-			completed.top = {};
+			completed.top = call.requested < 0 ? NativeFrameTop{} : NativeFrameTop::placed(call.callee - base + call.requested);
 		} else {
 			block.successors[0] = m_blocks.size();
 		}
@@ -323,6 +324,11 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 	block.terminal.lastPc = state.lastPc;
 }
 
+const NativeIrExit& NativeIrRegion::completedEdge(const NativeIrBlock& block, size_t edge) const {
+	if (edge) return sideExits(block)[*block.taken];
+	return block.completedCall ? sideExits(block)[*block.completedCall] : block.terminal;
+}
+
 void NativeIrRegion::planAdmissionReplays(NativeCompileSpecializations specs) {
 	const auto* parent = specs.parentSnapshot;
 	static_assert(4u * NATIVE_IR_MAX_INSTRUCTIONS <= std::numeric_limits<NativeIrReplayId>::max());
@@ -334,11 +340,9 @@ void NativeIrRegion::planAdmissionReplays(NativeCompileSpecializations specs) {
 	};
 	for (auto& block : m_blocks) {
 		if (block.entry != NativeIrBlock::Local) {
-			NativeResumePoint entry{block.firstPc, 0, {}};
-			if (block.entry == NativeIrBlock::ParentSnapshot) {
-				entry.top = block.progress.top;
-				if (parent->hasCompletedInstruction) entry.completed = NativeResumePoint::CompletedInstruction{parent->currentPc, parent->lastPc};
-			}
+			NativeResumePoint entry{block.firstPc, 0, block.entryTop};
+			if (block.entry == NativeIrBlock::ParentSnapshot && parent->hasCompletedInstruction)
+				entry.completed = NativeResumePoint::CompletedInstruction{parent->currentPc, parent->lastPc};
 			if (specs.rootClosure.address && !(parent && parent->rootClosure.address)) {
 				block.closureReplay = appendReplay(entry);
 				m_admissionReplays.back().frame = block.frame;
@@ -346,8 +350,7 @@ void NativeIrRegion::planAdmissionReplays(NativeCompileSpecializations specs) {
 			block.entryReplay = appendReplay(entry);
 			m_admissionReplays.back().frame = block.frame;
 		}
-		const auto exits = sideExits(block);
-		const auto& primary = block.completedCall ? exits[*block.completedCall] : block.terminal;
+		const auto& primary = completedEdge(block, 0);
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const auto target = block.successors[edge];
 			if (target == m_blocks.size()) continue;
@@ -356,14 +359,15 @@ void NativeIrRegion::planAdmissionReplays(NativeCompileSpecializations specs) {
 				&& (successor.entryTypes.empty() || block.provesEntryTo(target))
 				&& !block.fieldParams.edgeTagGuards[edge])
 				continue;
-			const auto& completed = edge == 0 ? primary : exits[*block.taken];
-			if (edge == 1 && target == block.successors[0]
+			const auto& completed = completedEdge(block, edge);
+			const auto charge = block.groupEdge == edge ? successor.grantPrefix : 0;
+			if (edge == 1 && block.edgeReplay[0] && target == block.successors[0]
+				&& !block.groupEdge && completed.top.operand == primary.top.operand
 				&& completed.currentPc == primary.currentPc && completed.lastPc == primary.lastPc) {
 				block.edgeReplay[edge] = block.edgeReplay[0];
 				continue;
 			}
-			const auto prefix = block.groupEdge == edge ? successor.progress : NativeFrameProgress{};
-			block.edgeReplay[edge] = appendReplay({successor.firstPc, prefix.cycles, prefix.top,
+			block.edgeReplay[edge] = appendReplay({successor.firstPc, charge, completed.top,
 				NativeResumePoint::CompletedInstruction{completed.currentPc, completed.lastPc}});
 			m_admissionReplays.back().frame = successor.frame;
 		}

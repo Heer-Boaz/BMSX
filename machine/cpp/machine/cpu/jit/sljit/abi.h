@@ -63,10 +63,8 @@ struct NativeBlockAbi {
 	static constexpr int loopFieldBase = (forwardedTags + NATIVE_FORWARDED_VALUE_HOMES + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
 	static constexpr int loopFieldStride = 8;
 	static constexpr int helperResultOffset = loopFieldBase + NATIVE_LOOP_FIELD_HOMES * loopFieldStride;
-	static constexpr int framesOffset = helperResultOffset + 64;
-	static constexpr int topOffset = framesOffset + offsetof(NativeFrameHomes, tops);
-	static constexpr int closureOffset = framesOffset + offsetof(NativeFrameHomes, closures);
-	static constexpr int coldExitOffset = (framesOffset + sizeof(NativeFrameHomes) + alignof(void*) - 1) & ~(alignof(void*) - 1);
+	static constexpr int closureOffset = helperResultOffset + 64;
+	static constexpr int coldExitOffset = (closureOffset + NATIVE_INLINE_DEPTH * sizeof(u32) + alignof(void*) - 1) & ~(alignof(void*) - 1);
 	static constexpr int stateOffset = coldExitOffset + sizeof(void*);
 #if (defined(SLJIT_CONFIG_ARM_32) && SLJIT_CONFIG_ARM_32) \
 	|| (defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2) \

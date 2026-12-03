@@ -736,13 +736,13 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 	require(blocks.size() == 1 && cold.size() == 2, "recorded loop has one independent entry");
 	const auto a = valueFromTag(ValueTag::False, 93), b = valueFloatBits(0xffa12345u);
 	for (const auto* code : {&cold, &blocks})
-	for (bool bodyEntry : {false, true}) for (bool exitLoop : {false, true})
+	for (int incoming : {1, 10}) for (bool bodyEntry : {false, true}) for (bool exitLoop : {false, true})
 	for (auto carried : {a, valueFloatBits(0x80000000u)}) for (int grant : {1, 7, 8, 9, 15, 16, 17, 24}) {
 		if (bodyEntry && code == &blocks) continue; // Only the unrecorded code has a public suffix.
 		std::array expected{bodyEntry ? valueBool(true) : a, a, valueInteger(52), valueFromTag(ValueTag::Nil, 23),
 			exitLoop ? valueBool(true) : a, b, b, carried, valueInteger(81), valueInteger(-7)};
 		auto regs = test::valueBank(expected);
-		int credit = grant, top = 1;
+		int credit = grant, top = incoming;
 		u32 next = bodyEntry ? pc + 4 : pc;
 		auto kind = NativeBlockExit::Continue;
 		// Independent oracle: each admitted condition costs one, each
@@ -762,9 +762,9 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 			expected[8] = valueInteger(valuePayload(expected[6]));
 			expected[3] = expected[2]; expected[1] = expected[5];
 			expected[6] = expected[7]; expected[0] = expected[4];
-			credit -= 7; top = 9; next = pc;
+			credit -= 7; top = std::max(top, 9); next = pc;
 		}
-		NativeBlockRunState state{.remainingCycles = grant, .registerTop = 1};
+		NativeBlockRunState state{.remainingCycles = grant, .registerTop = incoming};
 		const auto* exit = (*code)[bodyEntry]->run(regs.view(), state);
 		require(exit->exit == kind && exit->nextPc == next && state.remainingCycles == credit
 			&& state.registerTop == top && test::matchesValues(regs.view(), expected),
@@ -782,6 +782,8 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 		auto initial = test::valueBank(std::array{valueBool(first), a, b, b, valueBool(true), b, b, a, a});
 		NativeBlockRunState probe{.remainingCycles = 30};
 		const auto& guard = *blocks.front()->run(initial.view(), probe);
+		require(guard.link.guard->snapshot.top.operand == (first ? 0 : 9),
+			"the loop head guard inherits the last completed lap's slot extent without fixing the incoming top");
 		const auto side = NativeCompiler{}.compile(sideGroups, bindings, {},
 			{.link = NativeTraceLink::Interpreter, .parentSnapshot = &guard.link.guard->snapshot});
 		side.front()->linkFrom(guard);
@@ -798,6 +800,7 @@ void recordedLoopSnapshotsUseTheEnteredIteration() {
 			const bool entered = grant > paid;
 			require((entered ? exit == &side.front()->terminal : exit != &side.front()->terminal)
 				&& state.remainingCycles == grant - paid - int(entered)
+				&& state.registerTop == (first ? (entered ? 4 : 0) : 9)
 				&& regs.get(3) == (entered ? valueInteger(1) : !first ? a : b)
 				&& regs.get(1) == (!first ? b : a),
 				"a positive guard inherits the entered iteration; an exhausted grant restores without running its child");

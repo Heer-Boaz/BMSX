@@ -21,9 +21,8 @@ bool fixedTraceRun(const NativeIrBlock& block) {
 
 } // namespace
 
-// Like the recorder's maxslot, top is an operand of each exit, not a VM
-// write at each CALL/RET. Unlike LuaJIT we must also name the exact issued
-// tariff. Only a bounded, single-entry sequence can defer that debit.
+// Only a bounded, single-entry sequence can defer the issued guest tariff.
+// Starting a new grant group does not reset the virtual frame extent.
 void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
 	size_t heads = 0;
 	for (size_t b = 0; b < m_blocks.size(); ++b) {
@@ -43,34 +42,27 @@ void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
 		};
 		if (block.entry == NativeIrBlock::ParentSnapshot) {
 			if (specs.parentSnapshot->hasCompletedInstruction) replayAfter(*specs.parentSnapshot);
-			if (fixed) block.progress.top = specs.parentSnapshot->top;
 		}
 		bool joined = false;
 		if (b && block.entry == NativeIrBlock::Local) {
 			auto& pred = m_blocks[b - 1];
 			for (u8 edge = 0; edge < 2; ++edge) if (pred.successors[edge] == b) {
-				const auto& exit = edge ? sideExits(pred)[*pred.taken] : pred.terminal;
+				const auto& exit = completedEdge(pred, edge);
 				// At LOOP both incoming edges completed the same recorded
 				// instruction, but each already paid its own lap.
 				replayAfter(exit);
 				if (block.incoming == 1 && fixed && heads && heads + cost <= NATIVE_BLOCK_MAX_INSTRUCTIONS) {
-					block.progress = {exit.cycles, exit.top};
+					block.grantPrefix = exit.cycles;
 					pred.groupEdge = edge;
 					joined = true;
 				}
 				break;
 			}
 		}
-		// Form one immutable prefix description for each way out. CALL and
-		// RET select the receiving frame's exact top rather than raising it.
-		const auto prefix = block.progress;
-		if (prefix.cycles || prefix.top.operand) {
-			const auto extend = [&](NativeIrExit& exit) {
-				exit.cycles += prefix.cycles;
-				if (!exit.top.exact()) exit.top = prefix.top.written(exit.top.extent());
-			};
-			extend(block.terminal);
-			for (auto& exit : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount)) extend(exit);
+		if (block.grantPrefix) {
+			block.terminal.cycles += block.grantPrefix;
+			for (auto& exit : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount))
+				exit.cycles += block.grantPrefix;
 		}
 		heads = fixed ? cost + (joined ? heads : 0) : 0;
 	}

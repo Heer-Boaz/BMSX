@@ -237,9 +237,9 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 		if (block.checkedStack.depth)
 			out << " checked-stack=" << block.checkedStack.slots << " checked-depth=" << block.checkedStack.depth;
 		out << '\n';
-		if (block.progress.cycles || block.progress.top.operand || block.groupEdge) {
-			out << "  grant-prefix=" << block.progress.cycles << " top=" << (block.progress.top.exact() ? "exact:" : "floor:")
-				<< block.progress.top.extent();
+		if (block.grantPrefix || block.entryTop.operand || block.groupEdge) {
+			out << "  grant-prefix=" << block.grantPrefix << " entry-top=" << (block.entryTop.exact() ? "exact:" : "floor:")
+				<< block.entryTop.extent();
 			if (block.groupEdge) out << " carry=b" << block.successors[*block.groupEdge];
 			out << '\n';
 		}

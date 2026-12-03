@@ -20,7 +20,7 @@ struct NativeFrameTop {
 	constexpr NativeFrameTop written(int end) const {
 		return end <= extent() ? *this : exact() ? placed(end) : NativeFrameTop{end};
 	}
-	int resolve(const int& incoming) const {
+	constexpr int resolve(int incoming) const {
 		return exact() ? extent() : operand && operand > incoming ? operand : incoming;
 	}
 };

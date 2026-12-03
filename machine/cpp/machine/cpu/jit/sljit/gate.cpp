@@ -111,8 +111,6 @@ NativeBlockGate::NativeBlockGate() {
 		SLJIT_MEM1(SLJIT_R1), ValueSpan::sizeOffset());
 	sljit_emit_op1(compiler, SLJIT_MOV32, NativeBlockAbi::credit, 0, SLJIT_MEM1(state),
 		offsetof(NativeBlockRunState, remainingCycles));
-	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_MEM1(state),
-		offsetof(NativeBlockRunState, registerTop));
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_R0, 0);
 	auto* returned = sljit_emit_label(compiler);
 	emitFloatEnvironment(compiler, false);
@@ -178,16 +176,14 @@ NativeBlockGate::NativeBlockGate() {
 	sljit_emit_op2(compiler, SLJIT_XOR32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, -1);
 	auto* placed = sljit_emit_jump(compiler, SLJIT_JUMP);
 	sljit_set_label(floor, sljit_emit_label(compiler));
-	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset);
 	auto* unchanged = sljit_emit_cmp(compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
-	auto* raised = sljit_emit_cmp(compiler, SLJIT_SIG_GREATER | SLJIT_32, SLJIT_R1, 0, SLJIT_R2, 0);
-	sljit_set_label(unchanged, sljit_emit_label(compiler));
-	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_R2, 0);
-	auto* resolved = sljit_emit_label(compiler);
-	sljit_set_label(placed, resolved);
-	sljit_set_label(raised, resolved);
+	auto* retained = sljit_emit_cmp(compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R1, 0,
+		SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop));
+	sljit_set_label(placed, sljit_emit_label(compiler));
 	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R1, 0);
 	auto* deliver = sljit_emit_label(compiler);
+	sljit_set_label(unchanged, deliver);
+	sljit_set_label(retained, deliver);
 	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, remainingCycles), NativeBlockAbi::credit, 0);
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_MEM1(state), offsetof(NativeBlockRunState, exitCode));
 
@@ -200,7 +196,7 @@ NativeBlockGate::NativeBlockGate() {
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, site, 0);
 	NativeBlockAbi::loadState(compiler, state);
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R0, 0, state, 0);
-	sljit_get_local_base(compiler, SLJIT_R2, 0, NativeBlockAbi::framesOffset);
+	sljit_get_local_base(compiler, SLJIT_R2, 0, NativeBlockAbi::closureOffset);
 	sljit_emit_icall(compiler, SLJIT_CALL, SLJIT_ARGS3V(P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(&NativeCpuRunState::materializeInline));
 	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frame));
 	constexpr auto window = offsetof(CallFrame, registers);

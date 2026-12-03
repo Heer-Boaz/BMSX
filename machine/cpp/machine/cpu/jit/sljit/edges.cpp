@@ -83,13 +83,14 @@ void NativeLowering::emitEntryProofs(size_t index) {
 	}
 }
 
-void NativeLowering::emitTop(NativeFrameTop top, const NativeInlineActivation* frame) {
+void NativeLowering::emitLinkedTop(NativeFrameTop top) {
 	if (!top.operand) return;
-	const auto home = NativeBlockAbi::topOffset + (frame ? frame->depth : 0) * sizeof(int);
+	NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
+	constexpr auto home = offsetof(NativeBlockRunState, registerTop);
 	sljit_jump* retained = nullptr;
 	if (!top.exact()) retained = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
-		SLJIT_MEM1(SLJIT_SP), home, SLJIT_IMM, top.extent());
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), home, SLJIT_IMM, top.extent());
+		SLJIT_MEM1(SLJIT_R2), home, SLJIT_IMM, top.extent());
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), home, SLJIT_IMM, top.extent());
 	if (retained) sljit_set_label(retained, sljit_emit_label(m_compiler));
 }
 void NativeLowering::emitLeave(NativeBlockExitSite& exit, Charge charge) {
@@ -132,7 +133,6 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 	const bool carried = block.groupEdge == edge;
 	if (transferred && !carried) {
 		// The call guards already established that the receiving group has credit.
-		emitTop(exit.top, exit.activation);
 		sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::credit, 0, NativeBlockAbi::credit, 0, SLJIT_IMM, exit.cycles);
 	}
 	const bool completed = transferred || exit.exit == NativeBlockExit::CompletedCall;
@@ -141,7 +141,6 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		const auto& successor = m_ir[target];
 		const auto replayId = block.edgeReplay[edge];
 		if (!completed && !carried) {
-			emitTop(exit.top, exit.activation);
 			sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, NativeBlockAbi::credit, 0,
 				NativeBlockAbi::credit, 0, SLJIT_IMM, exit.cycles);
 			fault(sljit_emit_jump(m_compiler, SLJIT_SIG_LESS_EQUAL), exit, source, Charge::Paid);
@@ -169,6 +168,9 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		// All guards (including grant exhaustion and imports) above have
 		// their full snapshots. Only the admitted successor may now kill
 		// definitions which it overwrites before its first observation.
+		// An independent entry consumes a physical incoming extent; private
+		// successors (including the peeled header) inherit the snapshot.
+		if (successor.entry == NativeIrBlock::Public) emitLinkedTop(exit.top);
 		for (size_t k = entry.firstOverwrite; k < entry.overwriteEnd; ++k) {
 			const auto [first, end] = m_workspace.entryOverwrites[k];
 			m_cache.discardRange(first, end);
@@ -261,8 +263,8 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 	// its return slots are already in place. Its transfer paid the complete
 	// prefix above and proved positive remaining credit. Link without
 	// publishing the activation to the dispatcher or debiting it twice.
+	emitLinkedTop(exit.top);
 	if (!transferred) {
-		emitTop(exit.top, exit.activation);
 		sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_SIG_GREATER, NativeBlockAbi::credit, 0,
 			NativeBlockAbi::credit, 0, SLJIT_IMM, exit.cycles);
 	}

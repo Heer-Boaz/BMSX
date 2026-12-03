@@ -114,10 +114,6 @@ struct NativeInlineActivation {
 	u16 depth, base;
 	NativeClosureIdentity closure;
 };
-struct NativeFrameHomes {
-	std::array<int, NATIVE_INLINE_DEPTH + 1> tops;
-	std::array<u32, NATIVE_INLINE_DEPTH> closures;
-};
 
 struct NativeBlockExitSite {
 	NativeBlockExit exit = NativeBlockExit::Continue;

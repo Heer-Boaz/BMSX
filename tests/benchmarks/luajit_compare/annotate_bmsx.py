@@ -236,8 +236,6 @@ def annotate_case(directory, symbol_file):
     meta = json.loads((directory / 'native.json').read_text())
     offsets = meta['frameOffsets']
     stack = {offsets[name]: description for name, description in STACK_NAMES.items()}
-    for depth, home in enumerate(range(offsets['top'], offsets['closures'], 4)):
-        stack[home] = f'inkomende registergrens op framediepte {depth}'
     for depth, home in enumerate(range(offsets['closures'], offsets['coldExit'], 4), 1):
         stack[home] = f'Lua-closure op framediepte {depth}'
     frontend = json.loads((directory / 'bytecode.json').read_text())
