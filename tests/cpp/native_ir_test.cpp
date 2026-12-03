@@ -338,15 +338,49 @@ void rangeWritesAndMethodCopiesDefineValues() {
 		"a copied RK value does not alias a later access to the live RAM-backed constant bank");
 }
 
+void guestDefinitionsEndAtUsesAndRealSnapshots() {
+	std::array rows{
+		NativeInstruction(NativeArithmetic{8, 9, 10, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeLiteral{9, valueInteger(1)}),
+		NativeInstruction(NativeArithmetic{11, 8, 10, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeJump{}),
+	};
+	NativeIrBlock block{.instructions = rows, .deadAfter = {8, 12}};
+	NativeRegisterUses uses;
+	using Use = NativeRegisterUses::Use;
+	uses.beginBlock(block, rows.size());
+	require(uses.guestUse(0, 8).lifetime == Use::Dead && uses.guestUse(0, 9).lifetime == Use::LastInput
+		&& uses.guestUse(0, 10).lifetime == Use::Live && uses.guestUse(2, 10).lifetime == Use::LastInput,
+		"a definite rewrite or a dropped edge slot kills the old value only after its final operand use");
+	rows[1].replay = 0;
+	uses.beginBlock(block, rows.size());
+	require(uses.guestUse(0, 9).lifetime == Use::Live && uses.guestUse(1, 9).lifetime == Use::Live
+		&& uses.guestUse(1, 11).lifetime == Use::Live && uses.guestUse(2, 11).lifetime == Use::Dead,
+		"a replay sees the old definition before this instruction's write and before a later write");
+	require(uses.guestUse(rows.size(), 7).lifetime == Use::Live && uses.guestUse(rows.size(), 8).lifetime == Use::Dead,
+		"a plain jump reconstructs live frame slots but not the discarded tail");
+	rows[1].replay.reset();
+	rows[1] = NativeInstruction(NativeVararg{{9, -1}});
+	uses.beginBlock(block, rows.size());
+	require(uses.guestUse(0, 9).lifetime == Use::Live, "an open result range is not a definite overwrite");
+}
+
 void loopInputsFollowCopiesAcrossBlocks() {
 	std::array head{
+		NativeInstruction(NativeArithmetic{20, 1, 1, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeMove{24, 22, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{22, 23, ValueMoveKind::Copy}),
 		NativeInstruction(NativeMove{12, 8, ValueMoveKind::Copy}),
 		NativeInstruction(NativeMove{13, 9, ValueMoveKind::Copy}),
 	};
 	std::array tail{
 		NativeInstruction(NativeArithmetic{1, 1, 13, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeMove{14, 1, ValueMoveKind::Copy}),
 		NativeInstruction(NativeArithmetic{1, 1, 12, OpCode::ADD, NativeArithmeticHint{}}),
 		NativeInstruction(NativeMove{8, 12, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{16, 20, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{17, 20, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{23, 24, ValueMoveKind::Copy}),
 	};
 	std::array blocks{NativeIrBlock{.instructions = head, .successors = {1, 2}},
 		NativeIrBlock{.instructions = tail, .successors = {0, 2}}};
@@ -357,6 +391,13 @@ void loopInputsFollowCopiesAcrossBlocks() {
 	NativeRegisterUses uses;
 	uses.analyze(blocks, flow);
 	uses.analyzeLoop(blocks);
+	using Def = NativeRegisterUses::Producer;
+	require(uses.loopGuest(14).right == Def{head.size(), 1} && uses.loopGuest(1).right == Def{head.size() + 2, 1},
+		"two writes to the same physical slot name distinct PHI producers");
+	require(uses.loopGuest(16).right == Def{0, 20} && uses.loopGuest(17).right == uses.loopGuest(16).right,
+		"two copies through a block parameter have only one machine result to allocate");
+	require(uses.loopGuest(22).phi && uses.loopGuest(23).phi && !uses.loopGuest(22).right && !uses.loopGuest(23).right,
+		"swapped header inputs need a parallel edge transfer, not assignment to nonexistent producers");
 	require(uses.loopGuest(1).phi && !uses.loopGuest(8).phi && !uses.loopGuest(9).phi,
 		"arithmetic defines a recurrence, but copying an invariant back into its original slot does not");
 	require(uses.loopGuest(8).distance < uses.loopGuest(9).distance,
@@ -391,18 +432,40 @@ void recordedLoopForwardsThePreviousFieldStore() {
 	const auto& next = std::get<NativeForwardedLoad>(blocks[1].instructions[0].operation);
 	const auto f = next.home - NATIVE_LOCAL_VALUE_HOMES;
 	uses.analyzeLoop(blocks.last(1));
-	require(uses.loopField(f, false).phi && !uses.loopField(f, true).phi
+	require(uses.loopField(f, false).right == NativeRegisterUses::Producer{u16(blocks[1].values.firstRow + 1), 2}
+		&& !uses.loopField(f, true).phi && !uses.loopField(f, true).right
 		&& uses.loopField(f, true).distance < uses.loopField(f, false).distance,
 		"the payload has a backedge definition; its node is an invariant consumed later by HSTORE");
 	require(first.resultTag == ValueTag::Integer && first.fieldNode && !first.fieldNode->input
 		&& blocks[1].fieldParams.types[f] == ValueTag::Integer, "the first real field lookup establishes the node and payload type");
 	for (const auto& lap : blocks) {
 		const auto& store = std::get<NativeTableAccess>(lap.instructions[2].operation);
-		require(store.mode == NativeTableMode::Write && store.fieldNode && store.fieldNode->input
+		require(!lap.instructions[2].slow && store.mode == NativeTableMode::Write && store.fieldNode && store.fieldNode->input
 			&& store.retainValue && store.retainValue->home == next.home
 			&& lap.fieldParams.arguments[f] == lap.values.rows[1].result,
 			"both edges supply the actual sum to the PHI without eliding the ordered heap store");
 	}
+	// Change only the stored operand: deleting a field or supplying a
+	// run-time value can still leave from the exact same checked address.
+	rows[2].c = 4;
+	for (const bool nil : {false, true}) {
+		const std::array keys{key[0], NativeImageConstant{1, valueNil()}};
+		if (nil) rows[2].c = -2;
+		region.build(sources, uses, false, {}, {.imageConstants = keys, .link = NativeTraceLink::Loop});
+		const auto& lap = region.blocks().front();
+		const auto& store = lap.instructions[2];
+		require(lap.nodeOperand(std::get<NativeTableAccess>(store.operation), 2)->input
+			&& store.slow && region.sideExits(lap)[*store.slow].exit == NativeBlockExit::WriteField
+			&& std::get<NativeTableAccess>(store.operation).store.nilValue == (nil ? NativeNilValue::Nil : NativeNilValue::Dynamic),
+			"a write that may remove a field keeps its real semantic exit");
+	}
+	rows[2].c = 2;
+	region.build(sources, uses);
+	const auto& liveKey = region.blocks().front();
+	const auto& write = liveKey.instructions[2];
+	require(write.slow && liveKey.nodeOperand(std::get<NativeTableAccess>(write.operation), 2)->input
+		&& region.sideExits(liveKey)[*write.slow].exit == NativeBlockExit::WriteField,
+		"a live RAM key still needs its own key guard even for a proved non-nil replacement");
 }
 
 void loopParametersHaveDistinctPublicInputsAndPrivateArguments() {
@@ -1375,7 +1438,7 @@ void registerUses() {
 	constexpr int never = std::numeric_limits<int>::max();
 	require(uses.nextUse(1, 10) == 1 && uses.nextUse(2, 10) == 0 && uses.nextUse(3, 10) == 1,
 		"next use counts both reads and overwrites");
-	require(uses.nextRead(2, 10) == 0 && uses.nextRead(3, 10) == never && uses.nextRead(5, 17) == 0,
+	require(uses.guestUse(2, 10).distance == 0 && uses.guestUse(3, 10).distance == never && uses.guestUse(5, 17).distance == 0,
 		"an overwrite kills ordinary uses of the previous definition; a range read consumes it");
 	require(uses.nextUse(3, 11) == 1 && uses.nextUse(3, 12) == never,
 		"LOADNIL overwrites exactly its supplied range");
@@ -1570,6 +1633,7 @@ int main() {
 		distinctFieldValuesSurviveCopiesAndSlotReuse();
 		capturedOperandsShareOnlyLocalProofs();
 		rangeWritesAndMethodCopiesDefineValues();
+		guestDefinitionsEndAtUsesAndRealSnapshots();
 		loopInputsFollowCopiesAcrossBlocks();
 		recordedLoopForwardsThePreviousFieldStore();
 		loopParametersHaveDistinctPublicInputsAndPrivateArguments();

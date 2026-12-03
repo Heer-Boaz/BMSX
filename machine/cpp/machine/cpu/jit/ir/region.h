@@ -139,6 +139,7 @@ public:
 	void build(std::span<const NativeBlockSource> source, NativeRegisterUses& uses, bool cpuOwned = false,
 		NativeCompilationOptions options = {}, NativeCompileSpecializations specializations = {}, std::span<const NativeInheritedValue> inherited = {});
 	std::span<const NativeIrBlock> blocks() const { return m_blocks; }
+	std::span<const NativeInstruction> instructions() const { return m_instructions; }
 	std::span<const NativeIrExit> sideExits() const { return m_sideExits; }
 	std::span<const NativeIrExit> sideExits(const NativeIrBlock& block) const {
 		return std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount);
@@ -165,7 +166,7 @@ private:
 	std::vector<NativeInlineFramePlan> m_loopFrames;
 	bool unrollLoop(u16 inheritedFrames);
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
-	void finalizeBlockExits(NativeIrBlock& block, int base);
+	void finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants);
 	void planAdmissionReplays(NativeCompileSpecializations specs);
 	void planTraceStack(NativeCompileSpecializations);
 	void planTraceProgress(NativeCompileSpecializations);

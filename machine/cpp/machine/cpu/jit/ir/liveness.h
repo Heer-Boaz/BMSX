@@ -1,7 +1,9 @@
 #pragma once
 
 #include <bit>
+#include <optional>
 #include <span>
+#include <variant>
 #include <vector>
 
 #include "machine/cpu/jit/ir/slot_timeline.h"
@@ -40,7 +42,11 @@ public:
 	void entryOverwrites(size_t prefix, std::vector<Interval>& ranges) const;
 	void beginBlock(const NativeIrBlock& block, size_t count);
 	int nextUse(size_t nextInstruction, int guest) const;
-	int nextRead(size_t nextInstruction, int guest) const;
+	struct Use {
+		int distance;
+		enum { Live, Dead, LastInput } lifetime = Live;
+	};
+	Use guestUse(size_t nextInstruction, int guest) const;
 	int nextRetainedRead(size_t nextInstruction, u8 home) const;
 	int nextNodeRead(size_t nextInstruction, u8 home) const;
 	NativeOperandDemand nextOperandDemand(size_t nextInstruction, int guest) const;
@@ -48,14 +54,21 @@ public:
 	// Which header definition reaches the backedge, and when its input is
 	// consumed in reverse assembly order. Only concretely referenced slots
 	// and the fixed set of field operands occupy compiler workspace.
-	struct LoopUse { bool phi; int distance; };
+	struct Producer {
+		u16 row, slot;
+		bool operator==(const Producer&) const = default;
+	};
+	struct LoopUse { bool phi; int distance; std::optional<Producer> right{}; };
 	void analyzeLoop(std::span<const NativeIrBlock> lap);
 	LoopUse loopGuest(int guest) const;
 	LoopUse loopField(unsigned field, bool node) const;
 
 private:
+	// A loop argument names a header input, a concrete definition in the
+	// lap, or neither (e.g. a rematerialized capture or a dead frame slot).
+	using LoopName = std::variant<std::monostate, int, Producer>;
 	struct LoopLane {
-		int origin, incoming;
+		LoopName origin, incoming;
 		u16 site, lastRead;
 	};
 	std::vector<LoopLane> m_loopLanes;
@@ -69,6 +82,8 @@ private:
 	std::vector<u64> m_entryLive;
 	std::vector<u64> m_localLive;
 	size_t m_liveWordCount = 0;
+	u64 m_observers = 0;
+	Interval m_deadAfter{};
 	std::vector<NativeSlotBoundary> m_nextUses;
 	std::span<const NativeInstruction> m_instructions;
 };

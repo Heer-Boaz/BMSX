@@ -139,7 +139,7 @@ void slotNamesRecoverTheirDefinitions() {
 	cache.useRetained(4, 0, {});
 	// Only the snapshot now uses this field. Its register or its spill
 	// must survive until the guard, even without an ordinary operand use.
-	cache.beginInstruction([](const auto&) { return std::numeric_limits<int>::max(); });
+	cache.beginInstruction([](const auto&) { return NativeRegisterUses::Use{std::numeric_limits<int>::max()}; });
 	// Observe the raw backing before the guard through two independent lanes.
 	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 8 * sizeof(u32), SLJIT_MEM1(SLJIT_S0), 2 * sizeof(u32));
 	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S1), 8, SLJIT_MEM1(SLJIT_S1), 2);
@@ -271,7 +271,7 @@ void futureUseAndPublication() {
 		cache.beginInstruction();const auto input=cache.read(guest,ValueTag::Integer),output=cache.write(guest,ValueTag::Integer);
 		sljit_emit_op2(code.compiler,SLJIT_ADD32,output.reg,0,input.reg,0,SLJIT_IMM,10);
 	}
-	cache.beginInstruction([](const auto& binding) { return binding.slot == 0 ? 1 : 100; });
+	cache.beginInstruction([](const auto& binding) { return NativeRegisterUses::Use{binding.slot == 0 ? 1 : 100}; });
 	cache.read(2,ValueTag::Integer);
 	for(int guest=0;guest<2;++guest) {
 		sljit_emit_op1(code.compiler,SLJIT_MOV32,SLJIT_R0,0,SLJIT_MEM1(SLJIT_S0),guest*sizeof(u32));
@@ -645,7 +645,7 @@ void sharedWordsSurviveTemporaryUse() {
 		require(value.reg == bank[location].reg, "the shared register needed soonest is assigned last");
 		sljit_emit_op1(code.compiler, SLJIT_MOV32, value.reg, 0, SLJIT_IMM, 100 + i);
 	}
-	cache.beginInstruction([](const auto& binding) { return binding.slot == 3 ? 100 : binding.slot == 7 ? 20 : 1; });
+	cache.beginInstruction([](const auto& binding) { return NativeRegisterUses::Use{binding.slot == 3 ? 100 : binding.slot == 7 ? 20 : 1}; });
 	cache.reserveScratch(1u << 2);
 	require(cache.state().registers[3].slot == 5 && cache.binding(3),
 		"a fixed conflict preserves the earlier read even with no empty GPR");
@@ -675,6 +675,72 @@ void sharedWordsSurviveTemporaryUse() {
 	for (int i = 1; i < 8; ++i)
 		require(slots.get(i) == valueInteger(100 + i), "the final exit reconstructs every shared and saved value");
 #endif
+}
+
+void phiDestinationSharesTheLastInput() {
+	using Bank = NativeRegisterCache::Bank;
+	using Use = NativeRegisterUses::Use;
+	using Result = NativeRegisterCache::ResultReg;
+	constexpr NativeRegisterHost bank[]{{SLJIT_S2, true}, {SLJIT_S3, true},
+		{SLJIT_R0, false}, {SLJIT_R1, false}, {SLJIT_R2, false}, {SLJIT_R3, false}};
+	const NativeWordConstraints constraints{1u << 2, {}};
+	for (const bool alias : {false, true}) {
+		Code code(4, NativeBlockAbi::stackBytes);
+		NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, bank, floats);
+		const auto old = cache.write(0, ValueTag::Integer);
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, old.reg, 0, SLJIT_IMM, 71);
+		if (alias) cache.copyValue(5, 0, ValueTag::Integer);
+		// This guard precedes the last use. Its cold path still owns the
+		// incoming register file; nothing has to be spilled on the hot path.
+		const auto prefix = cache.state();
+		auto* guard = cache.guard(3, ValueTag::Integer, SLJIT_R2);
+		cache.beginInstruction([](const auto&) { return Use{0, Use::LastInput}; });
+		const std::array phi{Result{1, 7, Bank::Guest, u8(old.slot)}};
+		cache.applyConstraints(constraints, phi);
+		const auto input = cache.read(0, ValueTag::Integer);
+		const auto result = cache.write(7, ValueTag::Integer);
+		require(result.reg == input.reg && (alias || !cache.binding(0)),
+			"a PHI is produced over its last consumed input, without a snapshot-only copy of a dead value");
+		sljit_emit_op2(code.compiler, SLJIT_ADD32, result.reg, 0, input.reg, 0, SLJIT_IMM, 2);
+		cache.defineValue(0, {NativeRecoverySource::Immediate, 9}, {NativeRecoverySource::Immediate, u8(ValueTag::Integer)});
+
+		cache.beginInstruction();
+		const std::array conflicts{Result{2, 1, Bank::Guest, 4}, Result{2, 2, Bank::Guest, 0}};
+		cache.applyConstraints(constraints, conflicts);
+		const auto other = cache.write(1, ValueTag::Integer), fp = cache.write(2, ValueTag::Float);
+		require(other.reg != SLJIT_R2 && fp.slot >= int(std::size(bank)), "fixed scratch registers and register classes take precedence");
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, other.reg, 0, SLJIT_IMM, 13);
+		setFloatWord(code.compiler, fp.reg, 0xffa12345u);
+
+		// A checked HLOAD can define two independent PHI results in the
+		// same row: a full host node pointer and a retained payload word.
+		cache.beginInstruction();
+		const std::array field{Result{3, 0, Bank::FieldNode, 1}, Result{3, 0, Bank::Retained, 0}};
+		cache.applyConstraints(constraints, field);
+		cache.defineFieldNode(0, SLJIT_S0, 6 * sizeof(u32));
+		const auto word = cache.writeRaw(0, NativeOperandDemand::None, Bank::Retained);
+		const auto node = cache.readFieldNode(0);
+		require(word.word == SLJIT_S2 && node == SLJIT_S3, "a PHI consumes its actual producer in each bank");
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, word.word, word.wordOffset, SLJIT_MEM1(node), 0);
+		cache.useRetained(8, 0, ValueTag::Integer);
+		cache.publish(); code.result(0);
+		sljit_set_label(guard, sljit_emit_label(code.compiler));
+		cache.emitState(prefix); code.result(1);
+		code.finish();
+
+		for (const bool miss : {false, true}) {
+			ValueSlots slots(9);
+			slots.set(6, valueInteger(42));
+			slots.set(3, miss ? valueNil() : valueInteger(0));
+			slots.set(7, valueInteger(23));
+			require(code.run(slots) == unsigned(miss) && slots.get(0) == valueInteger(miss ? 71 : 9)
+				&& slots.get(7) == valueInteger(miss ? 23 : 73) && (!alias || slots.get(5) == valueInteger(71)),
+				"guards recover the prefix; a surviving copied name still gets the old definition");
+			if (!miss) require(slots.get(1) == valueInteger(13) && slots.get(2) == valueFloatBits(0xffa12345u)
+				&& slots.get(8) == valueInteger(42),
+				"PHIs transfer exact word, Float and pointer representations");
+		}
+	}
 }
 
 void loopEdges() {
@@ -718,7 +784,7 @@ int main() {
 		selectiveCallSpills(NativeRegisterCache::FrameSlots::MayChange);
 		selectiveCallSpills(NativeRegisterCache::FrameSlots::Unchanged);hashVectorsAreNativePointers();
 		checkedNodesSpillAndRebindAtPointerWidth();
-		parallelTransfers();untypedTransfersPublishTagsButKeepPayloads();dynamicValueAcrossEdge();payloadUseWithPublishedTag();tagUseWithRecoverableWord();sharedWordsSurviveTemporaryUse();loopEdges();
+		parallelTransfers();untypedTransfersPublishTagsButKeepPayloads();dynamicValueAcrossEdge();payloadUseWithPublishedTag();tagUseWithRecoverableWord();sharedWordsSurviveTemporaryUse();phiDestinationSharesTheLastInput();loopEdges();
 		std::cout<<"Native word/F32 cache, precise exits, selective spills and typed loop transfers passed\n";
 		return 0;
 	} catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}

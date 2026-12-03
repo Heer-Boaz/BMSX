@@ -101,11 +101,18 @@ void NativeRegisterUses::beginBlock(const NativeIrBlock& block, size_t count) {
 	m_nodeReads.fill(0); m_nodeDefs.fill(0);
 	static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS <= std::numeric_limits<u64>::digits);
 	m_instructions = instructions;
+	m_observers = 0;
+	m_deadAfter = count == block.instructions.size() ? Interval{block.deadAfter.first, block.deadAfter.end} : Interval{};
 	m_nextUses.clear();
 	m_homeReads.fill(0); m_homeDefs.fill(0);
 	for (size_t i = 0; i < instructions.size(); ++i) {
-		const auto& access = instructions[i].slots;
+		const auto& row = instructions[i];
+		const auto& access = row.slots;
 		const u64 position = u64{1} << i;
+		// JMP observes only the edge state, after the compiler's dead tail
+		// has been dropped. A guard/VM transition can see the earlier state.
+		if (row.slow || row.replay || (nativeOperationFlow(row.operation) != NativeOperationFlow::Linear
+			&& !std::holds_alternative<NativeJump>(row.operation))) m_observers |= position;
 		if (const auto* read = std::get_if<NativeForwardedLoad>(&instructions[i].operation))
 			m_homeReads[read->home] |= position;
 		else if (const auto* op = std::get_if<NativeTableAccess>(&instructions[i].operation)) {
@@ -190,17 +197,26 @@ int NativeRegisterUses::nextNodeRead(size_t nextInstruction, u8 home) const {
 	return nextPrivateRead(nextInstruction, m_instructions.size(), m_nodeReads[home], m_nodeDefs[home], m_liveNodes & (1u << home));
 }
 
-int NativeRegisterUses::nextRead(size_t nextInstruction, int guest) const {
+NativeRegisterUses::Use NativeRegisterUses::guestUse(size_t first, int guest) const {
 	constexpr int never = std::numeric_limits<int>::max();
-	const int distance = nextUse(nextInstruction, guest);
-	if (distance == never) return never;
-	const auto& access = m_instructions[nextInstruction + distance].slots;
-	if (std::ranges::find(access.reads, guest) != access.reads.end()
-		|| (guest >= static_cast<int>(access.readsRange.first) && guest < access.readsRange.end()))
-		return distance;
-	// A pure definition ends the old value's ordinary register uses. It
-	// does not cancel the obligation to reconstruct it on an earlier exit.
-	return never;
+	const auto reads = [&](size_t row) {
+		const auto& access = m_instructions[row].slots;
+		return std::ranges::find(access.reads, guest) != access.reads.end()
+			|| (guest >= static_cast<int>(access.readsRange.first) && guest < access.readsRange.end());
+	};
+	const auto dies = [&](size_t start, int distance) {
+		const auto observers = start < m_instructions.size() ? m_observers >> start : 0;
+		if (observers && std::countr_zero(observers) <= distance) return false;
+		if (distance == never) return m_deadAfter.first <= guest && guest < m_deadAfter.end;
+		return !m_instructions[start + distance].slots.writes.open && !reads(start + distance);
+	};
+	const int distance = nextUse(first, guest);
+	if (distance != never && reads(first + distance)) {
+		if (distance == 0 && !(m_observers & (u64{1} << first)) && dies(first + 1, nextUse(first + 1, guest)))
+			return {0, Use::LastInput};
+		return {distance};
+	}
+	return {never, dies(first, distance) ? Use::Dead : Use::Live};
 }
 
 NativeOperandDemand NativeRegisterUses::nextOperandDemand(size_t nextInstruction, int guest) const {

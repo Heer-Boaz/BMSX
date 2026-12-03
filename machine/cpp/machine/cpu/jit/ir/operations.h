@@ -271,6 +271,11 @@ struct NativeTableAccess {
 	u16 hashRef = 0, nextHashUse = 0; // Definition and next use on the recorded path.
 	bool hashInput = false;
 
+	// A retained word supplies the whole load when its tag is known or
+	// retained as well. In that case the VM result is an alias, not a def.
+	constexpr bool definesRetainedResult() const {
+		return mode != NativeTableMode::Write && retainValue && (resultTag || retainValue->needsTag);
+	}
 	constexpr bool readsFixedField() const { return mode == NativeTableMode::Read && keyKind == NativeTableKey::Field; }
 
 	constexpr NativeSlotAccess slots() const {

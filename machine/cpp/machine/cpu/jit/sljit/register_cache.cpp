@@ -29,6 +29,7 @@ int NativeRegisterCache::location(const State& state, int index, bool tagLane, B
 
 void NativeRegisterCache::beginInstruction() {
 	m_pinned.fill(false);
+	m_lastInputCount = 0;
 }
 
 void NativeRegisterCache::reserveScratch(unsigned fixed) {
@@ -67,8 +68,9 @@ void NativeRegisterCache::reserveScratch(unsigned fixed) {
 	m_scratchMask = fixed;
 }
 
-void NativeRegisterCache::applyConstraints(const NativeWordConstraints& constraints) {
+void NativeRegisterCache::applyConstraints(const NativeWordConstraints& constraints, std::span<const ResultReg> results) {
 	m_constraints = &constraints;
+	m_results = results;
 	reserveScratch(constraints.fixed);
 }
 
@@ -163,7 +165,12 @@ std::pair<sljit_s32, bool> NativeRegisterCache::hashBase(u16 ref, u16 nextUse) {
 
 void NativeRegisterCache::defineFieldNode(u8 home, sljit_s32 base, sljit_sw displacement) {
 	int reg = find(home, false, Bank::FieldNode);
-	if (reg < 0) reg = allocate(home, {}, false, Bank::FieldNode, 0);
+	const int assigned = resultReg(home, Bank::FieldNode, false, false);
+	if (assigned >= 0 && reg >= 0 && reg != assigned) {
+		m_state.registers[reg] = {};
+		reg = -1;
+	}
+	if (reg < 0) reg = allocate(home, {}, false, Bank::FieldNode, 0, assigned);
 	const sljit_s32 dest = reg < 0 ? SLJIT_MEM1(SLJIT_SP) : host(reg).reg;
 	const sljit_sw offset = reg < 0 ? NativeBlockAbi::fieldNodeSpill(home) : 0;
 	if (displacement) sljit_emit_op2(m_compiler, SLJIT_ADD, dest, offset, base, 0, SLJIT_IMM, displacement);
@@ -231,14 +238,24 @@ void NativeRegisterCache::evict(int slot) {
 	store(slot, old, old.dirty, old.homeTagDirty);
 }
 
-int NativeRegisterCache::allocate(int index, std::optional<ValueTag> tag, bool destination, Bank bank, int optionalUntil) {
+// asm_phi already allocated the RHS. Its instruction can use that register
+// directly, including as a three-operand destination over a still-pinned
+// input. A fixed ABI operand or a different register class cannot be used.
+int NativeRegisterCache::resultReg(int index, Bank bank, bool fp, bool aliasesInput) const {
+	for (const auto& result : m_results)
+		if (result.bank == bank && result.slot == index && floating(result.reg) == fp &&
+			!m_reserved[result.reg] && (aliasesInput || !m_pinned[result.reg])) return result.reg;
+	return -1;
+}
+
+int NativeRegisterCache::allocate(int index, std::optional<ValueTag> tag, bool destination, Bank bank, int optionalUntil, int assigned) {
 	const int first = tag == ValueTag::Float ? static_cast<int>(m_integers.size()) : 0;
 	const int end = tag == ValueTag::Float ? static_cast<int>(m_integers.size() + m_floats.size())
 										   : static_cast<int>(m_integers.size());
 	const int shared = static_cast<int>(m_integers.size()) - 4;
-	int selected = -1;
+	int selected = assigned;
 	int longest = -1;
-	for (int slot = first; slot < end; ++slot) {
+	for (int slot = first; assigned < 0 && slot < end; ++slot) {
 		if (m_pinned[slot] || m_reserved[slot])
 			continue;
 		if (m_state.registers[slot].slot < 0) {
@@ -276,7 +293,12 @@ int NativeRegisterCache::allocate(int index, std::optional<ValueTag> tag, bool d
 	}
 	if (selected < 0 && optionalUntil >= 0) return -1;
 	assert(selected >= 0);
-	if (m_state.registers[selected].slot >= 0) evict(selected);
+	const auto& old = m_state.registers[selected];
+	if (old.slot >= 0) {
+		const auto last = std::span(m_lastInputs).first(m_lastInputCount);
+		if (!destination || old.bank != Bank::Guest || std::ranges::find(last, old.slot) == last.end()
+			|| m_recipes.hasBorrowers(m_state.recovery, old.slot)) evict(selected);
+	}
 	m_state.registers[selected] = Binding{.slot = index, .tag = tag, .bank = bank};
 	return selected;
 }
@@ -325,11 +347,12 @@ NativeRegisterCache::RawResult NativeRegisterCache::writeRaw(int index, NativeOp
 	const bool frame = bank == Bank::Guest;
 	RawResult result{SLJIT_MEM1(frame ? m_words : SLJIT_SP), SLJIT_MEM1(frame ? m_tags : SLJIT_SP),
 		index * sljit_sw(sizeof(u32)) + (frame ? 0 : NativeBlockAbi::forwardedWords), index + (frame ? 0 : NativeBlockAbi::forwardedTags)};
-	if (demand == NativeOperandDemand::None) return result;
+	const int assigned = resultReg(index, bank, false, false);
+	if (demand == NativeOperandDemand::None && assigned < 0) return result;
 	// Allocated outputs are defined after the inputs have been consumed.
 	beginInstruction();
-	if (demand != NativeOperandDemand::Tag) {
-		const int payload = allocate(index, std::nullopt, false, bank, optionalUntil);
+	if (assigned >= 0 || demand != NativeOperandDemand::Tag) {
+		const int payload = allocate(index, std::nullopt, false, bank, optionalUntil, assigned);
 		if (payload >= 0) {
 			m_pinned[payload] = true;
 			m_state.registers[payload].dirty = true;
@@ -337,7 +360,7 @@ NativeRegisterCache::RawResult NativeRegisterCache::writeRaw(int index, NativeOp
 			result.wordOffset = 0;
 		}
 	}
-	if (demand == NativeOperandDemand::Payload) return result;
+	if (demand == NativeOperandDemand::Payload || demand == NativeOperandDemand::None) return result;
 	const int type = allocate(index, std::nullopt, false, bank, optionalUntil);
 	if (type >= 0) {
 		m_state.registers[type].tagLane = m_state.registers[type].dirty = true;
@@ -403,12 +426,13 @@ NativeRegisterCache::Operand NativeRegisterCache::write(int guest, ValueTag tag)
 	int slot = find(guest);
 	const int dynamic = find(guest, true);
 	if (dynamic >= 0) m_state.registers[dynamic] = {};
-	if (slot >= 0 && floating(slot) != (tag == ValueTag::Float)) {
+	const int assigned = resultReg(guest, Bank::Guest, tag == ValueTag::Float, true);
+	if (slot >= 0 && (floating(slot) != (tag == ValueTag::Float) || (assigned >= 0 && assigned != slot))) {
 		m_state.registers[slot] = {};
 		slot = -1;
 	}
 	if (slot < 0)
-		slot = allocate(guest, tag, true);
+		slot = allocate(guest, tag, true, Bank::Guest, -1, assigned);
 	m_state.registers[slot].tag = tag;
 	m_state.registers[slot].dirty = true;
 	return operand(slot);
@@ -476,6 +500,7 @@ bool NativeRegisterCache::samePublication(const State& left, const State& right)
 // free-until distances. A branch arm within an instruction still does.
 void NativeRegisterCache::enterBlock(const State& entry) {
 	m_constraints = nullptr;
+	m_results = {};
 	reserveScratch(0);
 	setState(entry);
 }

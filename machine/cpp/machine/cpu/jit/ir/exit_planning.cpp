@@ -16,6 +16,10 @@ struct NativeExitPlan {
 // Checked operations leave the completed prefix plus the instruction's base
 // charge to the runtime. Describe the operands here, not in the SLJIT code.
 struct NativeCheckedExit {
+	const NativeIrBlock& block;
+	size_t row;
+	std::span<const NativeImageConstant> constants;
+
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
 	NativeExitPlan operator()(const NativeInlineEnter& op) const { return {NativeBlockExit::Call, {.call = op.call}}; }
@@ -76,6 +80,12 @@ struct NativeCheckedExit {
 
 	NativeExitPlan operator()(const NativeTableAccess& access) const {
 		const bool write = access.mode == NativeTableMode::Write;
+		// Once the exact node is admitted, only a new key-selector check,
+		// a result-tag guard, or deleting a field can leave the trace.
+		if (access.keyKind == NativeTableKey::Field && (write ? access.store.nilValue == NativeNilValue::Present : !access.resultTag)) {
+			const auto ref = block.nodeOperand(access, row);
+			if (access.loopField || (ref && ref->input && nativeImageConstant(constants, access.key))) return {};
+		}
 		NativeExitOperands operands{.table = {
 			.value = access.value, .receiver = access.receiver, .key = access.key,
 			.resultProof = access.resultTag,
@@ -204,7 +214,7 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	if (block.nativeSuccessor) block.deadAfter = source.deadAfter;
 }
 
-void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base) {
+void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants) {
 	if (block.terminal.exit == NativeBlockExit::InvalidOperand) truncateOwnFieldAddresses(block);
 	block.firstSideExit = static_cast<u16>(m_sideExits.size());
 	const auto appendExit = [&](const NativeIrExit& exit, NativeIrSideExit& id) -> NativeIrExit& {
@@ -215,7 +225,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base) {
 	// Timing is independent of the selected fast path. Materialize an exit
 	// only for a path the specialized operation can take.
 	NativeIrExit state;
-	for (auto& instruction : block.instructions) {
+	for (size_t row = 0; row < block.instructions.size(); ++row) {
+		auto& instruction = block.instructions[row];
 		const u32 pc = instruction.pc;
 		NativeResumePoint before{pc, state.cycles, state.top};
 		if (pc != block.firstPc) {
@@ -231,7 +242,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base) {
 		const auto* table = std::get_if<NativeTableAccess>(&instruction.operation);
 		if (table && table->mode == NativeTableMode::ReadMethod)
 			state.top = state.top.written(instruction.slots.writes.end() - base);
-		const auto [slow, operands] = std::visit(NativeCheckedExit{}, instruction.operation);
+		const auto [slow, operands] = std::visit(NativeCheckedExit{block, row, constants}, instruction.operation);
 		if (slow != NativeBlockExit::Continue) {
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;

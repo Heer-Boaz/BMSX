@@ -23,6 +23,13 @@ class NativeRegisterCache {
 public:
 	static constexpr int capacity = NativeBlockAbi::registerCacheCapacity;
 	enum class Bank : u8 { Guest, Retained, HashBase, FieldNode };
+	// The actual result of an SSA instruction, not a preference for every
+	// write to a VM slot or every future occupant of a field home.
+	struct ResultReg {
+		u16 row, slot;
+		Bank bank;
+		u8 reg;
+	};
 	struct Binding {
 		int slot = -1;
 		std::optional<ValueTag> tag;
@@ -51,7 +58,7 @@ public:
 	// The shared bank is the trailing R0..R3 in the region ABI. A fixed use
 	// displaces only its binding; an unconstrained temp prefers a free register.
 	void reserveScratch(unsigned fixed);
-	void applyConstraints(const NativeWordConstraints& constraints);
+	void applyConstraints(const NativeWordConstraints& constraints, std::span<const ResultReg> results = {});
 	sljit_s32 acquireScratch();
 	// A read's tag must have been proved by the entry/admission or instruction.
 	// guard emits only the missing proof, not a repeated check of a known tag.
@@ -79,13 +86,19 @@ public:
 	void emitTag(int index, sljit_s32 destination, Bank bank = Bank::Guest) const;
 	Operand read(int index, ValueTag tag, Bank bank = Bank::Guest);
 	// Acquire after all inputs: with a full bank the destination may reuse an
-	// input register. The old guest value is published before that overwrite.
+	// input register. Preserve its bits only if a remaining use or snapshot needs them.
 	Operand write(int guest, ValueTag tag);
 	template<class NextUse> void beginInstruction(NextUse nextUse) {
 		beginInstruction();
 		for (auto& binding : m_state.registers) {
 			if (binding.slot < 0) continue;
-			binding.nextUse = nextUse(binding);
+			const auto use = nextUse(binding);
+			binding.nextUse = use.distance;
+			if (use.lifetime == NativeRegisterUses::Use::LastInput) m_lastInputs[m_lastInputCount++] = binding.slot;
+			if (use.lifetime == NativeRegisterUses::Use::Dead && !m_recipes.hasBorrowers(m_state.recovery, binding.slot)) {
+				binding = {};
+				continue;
+			}
 			if (binding.nextUse == std::numeric_limits<int>::max()
 				&& (binding.bank == Bank::FieldNode || (binding.bank == Bank::Retained
 					&& !m_recipes.hasBorrowers(m_state.recovery, NativeRecoverySource::retainedBase + binding.slot)))) binding = {};
@@ -122,7 +135,8 @@ private:
 	void defineTag(int guest, std::optional<ValueTag> tag);
 	void eraseRecipes(int first, int end);
 	int find(int index, bool tagLane = false, Bank bank = Bank::Guest) const;
-	int allocate(int index, std::optional<ValueTag> tag, bool destination, Bank bank = Bank::Guest, int optionalUntil = -1);
+	int resultReg(int index, Bank bank, bool fp, bool aliasesInput) const;
+	int allocate(int index, std::optional<ValueTag> tag, bool destination, Bank bank = Bank::Guest, int optionalUntil = -1, int assigned = -1);
 	Operand operand(int slot);
 	bool floating(int slot) const { return slot >= static_cast<int>(m_integers.size()); }
 	const NativeRegisterHost& host(int slot) const;
@@ -137,8 +151,13 @@ private:
 	std::span<const NativeRegisterHost> m_integers, m_floats;
 	State m_state{};
 	std::array<bool, capacity> m_pinned{}, m_reserved{};
+	// Guest definitions whose final operand use is in this instruction;
+	// the assignment ends after reading them unless a surviving slot borrows them.
+	std::array<int, capacity> m_lastInputs;
+	size_t m_lastInputCount = 0;
 	unsigned m_scratchMask = 0;
 	const NativeWordConstraints* m_constraints = nullptr;
+	std::span<const ResultReg> m_results{};
 	u32 m_clock = 0;
 };
 

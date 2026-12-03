@@ -194,7 +194,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		entries.push_back(std::move(block));
 	}
 	lowering.prepare(entries);
-	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
+	NativeLowering compiler(lowering, entries, bindings, ir, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
 	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
 	const size_t firstPrivate = recorded ? 1 : plans.size();
 	region->m_privateBlocks.reserve(entries.size() - firstPrivate);

@@ -5,7 +5,7 @@
 
 namespace bmsx {
 
-void NativeLowering::planEntries() {
+void NativeLowering::planEntries(std::span<const NativeInstruction> instructions) {
 	// An emission-order predecessor cannot choose the map of a root or
 	// already emitted loop header. Reserve its live locations before emitting
 	// any body, using the same CFG proofs as public entry admission.
@@ -43,7 +43,7 @@ void NativeLowering::planEntries() {
 		// asm_phi reserves the true recurrences first; the reverse assembly
 		// walk then requests invariant operands at their actual uses.
 		if (block.peeledLoopHeader) m_uses.analyzeLoop(m_ir.subspan(index));
-		struct Candidate { NativeRegisterCache::Binding binding; bool phi; };
+		struct Candidate { NativeRegisterCache::Binding binding; NativeRegisterUses::LoopUse use; };
 		std::array<Candidate, NativeRegisterCache::capacity> integers{}, floats{};
 		size_t integerCount = 0, floatCount = 0;
 		const auto offer = [&](NativeRegisterCache::Binding binding, NativeRegisterUses::LoopUse use) {
@@ -52,7 +52,7 @@ void NativeLowering::planEntries() {
 			auto& count = fp ? floatCount : integerCount;
 			const auto capacity = fp ? NativeBlockAbi::floatCount : wordCount;
 			const auto earlier = [](const Candidate& a, const Candidate& b) {
-				if (a.phi != b.phi) return a.phi;
+				if (a.use.phi != b.use.phi) return a.use.phi;
 				const auto& left = a.binding;
 				const auto& right = b.binding;
 				if (left.nextUse != right.nextUse) return left.nextUse < right.nextUse;
@@ -60,7 +60,7 @@ void NativeLowering::planEntries() {
 				return left.slot < right.slot;
 			};
 			binding.nextUse = use.distance;
-			const Candidate candidate{binding, use.phi};
+			const Candidate candidate{binding, use};
 			size_t at = 0;
 			while (at < count && !earlier(candidate, bank[at])) ++at;
 			if (at == capacity) return;
@@ -76,7 +76,7 @@ void NativeLowering::planEntries() {
 			const auto found = std::ranges::lower_bound(block.entryTypes, guest, {}, &NativeSlotType::slot);
 			const auto tag = found != block.entryTypes.end() && found->slot == guest ? std::optional(found->tag) : std::nullopt;
 			offer({.slot = guest, .tag = tag, .dirty = true}, block.peeledLoopHeader ? m_uses.loopGuest(guest)
-				: NativeRegisterUses::LoopUse{false, m_uses.nextRead(0, guest)});
+				: NativeRegisterUses::LoopUse{false, m_uses.guestUse(0, guest).distance});
 		});
 		// Live field parameters compete with VM values at a loop header;
 		// a spill is not part of its entry contract.
@@ -95,8 +95,30 @@ void NativeLowering::planEntries() {
 			offer({.slot = home, .tag = {}, .dirty = true, .bank = NativeRegisterCache::Bank::FieldNode},
 				block.peeledLoopHeader ? m_uses.loopField(f, true) : NativeRegisterUses::LoopUse{false, m_uses.nextNodeRead(0, home)});
 		}
-		for (size_t slot = 0; slot < integerCount; ++slot) entry.state.registers[locations[slot]] = integers[slot].binding;
-		for (size_t slot = 0; slot < floatCount; ++slot) entry.state.registers[words + slot] = floats[slot].binding;
+		// asm_phi gives each register PHI a right-hand producer and the
+		// same register on the left. A duplicate RHS is produced only
+		// once; the parallel edge transfer supplies its other name(s).
+		const auto assign = [&](size_t reg, const Candidate& c) {
+			entry.state.registers[reg] = c.binding;
+			if (!c.use.right) return;
+			using Bank = NativeRegisterCache::Bank;
+			const auto [row, slot] = *c.use.right;
+			auto bank = c.binding.bank == Bank::FieldNode ? Bank::FieldNode : Bank::Guest;
+			u16 output = slot;
+			// A forwarded HLOAD defines its retained home, not a second VM word.
+			if (bank == Bank::Guest) {
+				const auto* field = std::get_if<NativeTableAccess>(&instructions[row].operation);
+				if (field && field->value == slot && field->definesRetainedResult()) {
+					bank = Bank::Retained;
+					output = field->retainValue->home;
+				}
+			}
+			const auto prior = std::span(m_phis).first(m_phiCount);
+			if (std::ranges::none_of(prior, [&](const auto& p) { return p.row == row && p.bank == bank && p.slot == output; }))
+				m_phis[m_phiCount++] = {row, output, bank, static_cast<u8>(reg)};
+		};
+		for (size_t slot = 0; slot < integerCount; ++slot) assign(locations[slot], integers[slot]);
+		for (size_t slot = 0; slot < floatCount; ++slot) assign(words + slot, floats[slot]);
 		// A dynamic value needs a tag lane only when spare word registers can
 		// retain it without displacing another live payload.
 		size_t location = integerCount;
@@ -109,6 +131,7 @@ void NativeLowering::planEntries() {
 			entry.state.registers[locations[location++]] = tag;
 		}
 	}
+	std::ranges::sort(std::span(m_phis).first(m_phiCount), {}, &NativeRegisterCache::ResultReg::row);
 }
 
 } // namespace bmsx

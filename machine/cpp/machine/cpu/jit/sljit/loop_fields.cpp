@@ -104,7 +104,7 @@ void NativeLowering::emitLoopField(const NativeTableAccess& access, const Native
 	const auto index = *access.loopField;
 	const auto& field = m_ir[m_current].loop.fields[index];
 	const sljit_sw home = NativeBlockAbi::loopFieldBase + index * NativeBlockAbi::loopFieldStride;
-	auto& exit = *sideExit(row.slow);
+	auto* exit = sideExit(row.slow);
 	if (field.readOnly) emitLocatedField(access, exit, SLJIT_SP, home, home + sizeof(u32));
 	else {
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), home);

@@ -21,7 +21,7 @@ class NativeLowering {
 public:
 	struct Workspace;
 	NativeLowering(Workspace&, std::span<const std::unique_ptr<NativeBlock>> blocks,
-		const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir, std::span<NativeBlockExitSite> replays,
+		const NativeCodeBindings& bindings, const NativeIrRegion& ir, std::span<NativeBlockExitSite> replays,
 		NativeRegisterUses& uses, const NativeCompileSpecializations& specs, const NativeRegisterCache::State* parentState);
 	~NativeLowering();
 	void* generate(size_t& codeBytes, std::vector<u32>& snapshotMaps);
@@ -77,7 +77,7 @@ private:
 	void emitFieldParameters(const NativeIrBlock::FieldParameters&, NativeBlockExitSite& replay);
 	void emitLoopFieldImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitLoopField(const NativeTableAccess&, const NativeInstruction&);
-	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite&, std::optional<NativeRetainedValue> retainValue,
+	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite*, std::optional<NativeRetainedValue> retainValue,
 		NativeHashNode node = {});
 	void emitLoopImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitTop(NativeFrameTop, const NativeInlineActivation*);
@@ -120,8 +120,8 @@ private:
 	void emitStringSlot(bool load, int value, NativeBlockExitSite&, std::optional<u16> keyIndex,
 		std::optional<ValueTag> resultTag, NativeStorePlan store,
 		std::optional<u8> temporary = {}, std::optional<NativeRetainedValue> retainValue = {}, std::optional<NativeHashNode> recorded = {});
-	void emitLocatedField(const NativeTableAccess&, NativeBlockExitSite&, sljit_s32 base, sljit_sw data, sljit_sw type);
-	void emitReusedField(u8 home, const NativeTableAccess&, NativeBlockExitSite&);
+	void emitLocatedField(const NativeTableAccess&, NativeBlockExitSite*, sljit_s32 base, sljit_sw data, sljit_sw type);
+	void emitReusedField(u8 home, const NativeTableAccess&, NativeBlockExitSite*);
 	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3, NativeHashNode node = {});
 	void admitTableValueWrite();
 	void emitTableValueWrite(int value);
@@ -149,7 +149,7 @@ private:
 	NativeClosureIdentity m_rootClosure;
 	const NativeTraceSnapshot* m_parentSnapshot;
 	const NativeRegisterCache::State* m_parentState;
-	void planEntries();
+	void planEntries(std::span<const NativeInstruction> instructions);
 	struct Entry {
 		State state{};
 		sljit_label* guarded = nullptr;
@@ -204,6 +204,8 @@ private:
 		int source;
 	};
 	std::array<NativeWordConstraints, NATIVE_BLOCK_MAX_INSTRUCTIONS> m_constraints;
+	std::array<NativeRegisterCache::ResultReg, NativeRegisterCache::capacity> m_phis;
+	size_t m_phiCount = 0, m_nextPhi = 0;
 	size_t m_current = 0, m_instruction = 0;
 	bool m_terminal = false;
 };

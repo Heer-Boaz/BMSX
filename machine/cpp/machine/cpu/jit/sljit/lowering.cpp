@@ -11,17 +11,17 @@
 namespace bmsx {
 
 NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique_ptr<NativeBlock>> blocks,
-	const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir,
+	const NativeCodeBindings& bindings, const NativeIrRegion& ir,
 	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, const NativeCompileSpecializations& specs, const NativeRegisterCache::State* parentState)
 	: m_compiler(sljit_create_compiler(nullptr)), m_cache(workspace.recipes, m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
 													  NativeBlockAbi::wordRegisters, NativeBlockAbi::floatRegisters),
-	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir), m_admissionReplays(replays), m_uses(uses),
+	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir.blocks()), m_admissionReplays(replays), m_uses(uses),
 	  m_constants(specs.imageConstants), m_rootClosure(specs.rootClosure), m_parentSnapshot(specs.parentSnapshot), m_parentState(parentState) {
 	if (!m_compiler)
 		throw std::bad_alloc();
 	sljit_set_context(m_compiler, 0, NativeBlockAbi::signature, NativeBlockAbi::scratches, NativeBlockAbi::saveds,
 		NativeBlockAbi::stackBytes);
-	planEntries();
+	planEntries(ir.instructions());
 }
 
 void NativeLowering::Workspace::prepare(std::span<const std::unique_ptr<NativeBlock>> blocks) {
@@ -255,14 +255,19 @@ void NativeLowering::lower(const NativeInstruction& source) {
 	++m_instruction;
 	if (m_terminal)
 		return;
-	m_cache.beginInstruction([&](const auto& binding) {
-		if (binding.bank == NativeRegisterCache::Bank::FieldNode) return m_uses.nextNodeRead(m_instruction - 1, binding.slot);
-		if (binding.bank == NativeRegisterCache::Bank::HashBase) return std::max(0, binding.nextUse - 1);
-		return binding.bank == NativeRegisterCache::Bank::Guest ? m_uses.nextRead(m_instruction - 1, binding.slot)
-			: m_uses.nextRetainedRead(m_instruction - 1, static_cast<u8>(binding.slot));
+	m_cache.beginInstruction([&](const auto& binding) -> NativeRegisterUses::Use {
+		if (binding.bank == NativeRegisterCache::Bank::FieldNode) return {m_uses.nextNodeRead(m_instruction - 1, binding.slot)};
+		if (binding.bank == NativeRegisterCache::Bank::HashBase) return {std::max(0, binding.nextUse - 1)};
+		if (binding.bank == NativeRegisterCache::Bank::Guest) return m_uses.guestUse(m_instruction - 1, binding.slot);
+		return {m_uses.nextRetainedRead(m_instruction - 1, static_cast<u8>(binding.slot))};
 	});
 
-	m_cache.applyConstraints(m_constraints[m_instruction - 1]);
+	const auto row = m_ir[m_current].values.firstRow + m_instruction - 1;
+	auto phis = std::span(m_phis).first(m_phiCount);
+	while (m_nextPhi < phis.size() && phis[m_nextPhi].row < row) ++m_nextPhi;
+	const auto first = m_nextPhi;
+	while (m_nextPhi < phis.size() && phis[m_nextPhi].row == row) ++m_nextPhi;
+	m_cache.applyConstraints(m_constraints[m_instruction - 1], phis.subspan(first, m_nextPhi - first));
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	// The translator selects the events; here only emit the actual counter.
 	constexpr std::array<sljit_sw, 6> counters{

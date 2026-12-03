@@ -229,15 +229,6 @@ void nativeFieldExitsPublishCyclesAndFaultPc() {
 	}
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 		(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-	bool read = false, write = false;
-	for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
-		auto& page = decodedEntry->page;
-		if (!page.nativeBlocks) continue;
-		for (const auto& block : page.nativeBlocks->blocks()) if (block) {
-			for (const auto& exit : block->sideExits) { read |= exit.exit == NativeBlockExit::ReadField; write |= exit.exit == NativeBlockExit::WriteField; }
-		}
-	}
-	require(read && write, "the table loop really uses native field read and write entries");
 	auto& nativeFrame = *native.cpu.activeThread()->frameAtDepth(0);
 	const auto& loop = nativeFrame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
 	require(loop && loop->sourceWords == 6 && loop->terminal.currentPc == native.rom.textAddress + 5u * INSTRUCTION_BYTES,
@@ -251,6 +242,8 @@ void nativeFieldExitsPublishCyclesAndFaultPc() {
 			+ BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]})->nextPc == native.rom.textAddress,
 		"ordinary read and write hits reach the final native branch without a host side exit");
+	require(asTable(nativeFrame.registers.get(0), native.cpu.gcHeap()).getStringKey(native.cpu.stringPool().intern("field")) == valueInteger(1),
+		"the native lap commits the updated value to the admitted field");
 	// The direct datapath probe executes one loop; keep both reference machines aligned.
 	scalar.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, scalar.rom.functionAddresses[0], scalar.rom.textAddress);
 	scalar.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]

@@ -12,7 +12,7 @@ namespace {
 // Follow only the sequence represented by the current compilation. The
 // ordinary entries stay available for other predecessors.
 bool collectRecordFields(std::span<const u16> successors, std::span<const NativeIrBlock> blocks,
-	std::span<const NativeIrExit> exits, const NativeTableAllocation& allocation,
+	const NativeTableAllocation& allocation,
 	std::span<const NativeImageConstant> constants, u32 pagePc, NativeRecordPlan& record, bool recorded) {
 	auto entry = successors.begin();
 	const NativeIrBlock* block = nullptr;
@@ -34,8 +34,9 @@ bool collectRecordFields(std::span<const u16> successors, std::span<const Native
 			|| store->keyKind != NativeTableKey::Field || store->receiver != allocation.result
 			|| store->value == allocation.result) return false;
 		// A decoded WIDE head at the page tail does not make its body immutable.
-		const auto& checked = exits[block->firstSideExit + *inst.slow];
-		if (checked.lastPc - pagePc >= MAPPED_PAGE_BYTE_SIZE) return false;
+		const auto nextPc = inst.pc + u32{inst.width} * INSTRUCTION_BYTES;
+		const auto lastPc = nextPc - INSTRUCTION_BYTES;
+		if (lastPc - pagePc >= MAPPED_PAGE_BYTE_SIZE) return false;
 		const auto constant = nativeImageConstant(constants, static_cast<u32>(store->key));
 		if (!constant || !valueIsString(*constant)) return false;
 		const auto key = asStringId(*constant);
@@ -48,8 +49,8 @@ bool collectRecordFields(std::span<const u16> successors, std::span<const Native
 		if (store->value >= 0)
 			record.requiredSlots = std::max(record.requiredSlots, static_cast<u32>(store->value) + 1u);
 		record.lastInstructionPc = inst.pc;
-		record.lastWordPc = checked.lastPc;
-		record.nextPc = checked.nextPc;
+		record.lastWordPc = lastPc;
+		record.nextPc = nextPc;
 	}
 	return true;
 }
@@ -72,7 +73,7 @@ void NativeIrRegion::planRecordConstructors(std::span<const u16> order, std::spa
 		record.count = count;
 		record.requiredSlots = static_cast<u32>(allocation->result) + 1u;
 		record.nextPc = entry.terminal.nextPc;
-		if (!collectRecordFields(order.subspan(index + 1), m_blocks, m_sideExits, *allocation, constants, immutablePagePc, record, recorded))
+		if (!collectRecordFields(order.subspan(index + 1), m_blocks, *allocation, constants, immutablePagePc, record, recorded))
 			continue;
 		record.layout = TableRecord::planStringRecord(std::span(record.keys).first(count));
 		entry.sourceWords = std::max(entry.sourceWords, static_cast<u16>((record.nextPc - entry.firstPc) / INSTRUCTION_BYTES));

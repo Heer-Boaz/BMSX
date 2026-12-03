@@ -258,7 +258,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			enter->constantCallee = block.values.literal(m_instructions,
 				block.values.rows[block.instructions.size() - 1].inputs[0]) == valueClosure(enter->closure);
 		}
-		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0);
+		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0, specializations.imageConstants);
 		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {
 			block.terminal.frame = enter->child;
 			block.terminal.top = NativeFrameTop::placed(enter->copied);

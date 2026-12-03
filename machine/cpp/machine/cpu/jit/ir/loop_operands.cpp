@@ -18,15 +18,18 @@ void NativeRegisterUses::analyzeLoop(std::span<const NativeIrBlock> lap) {
 			const auto& l = m_loopLanes[index];
 			return l.site == site ? l.incoming : l.origin;
 		};
-		const auto origin = [&](NativeValueId id) {
-			if (id.site != site) return -1; // Produced within the lap, not a header input.
+		const auto origin = [&](NativeValueId id) -> LoopName {
+			if (id.site != site) {
+				if (id.defined() && id.lane >= 0) return Producer{id.instruction(), static_cast<u16>(id.lane)};
+				return {};
+			}
 			if (id.lane < 0) return input(-1 - id.lane);
 			const auto at = std::ranges::lower_bound(m_entryRegisters, id.lane);
 			// An SSA copy may name a slot eliminated from all machine uses.
-			if (at == m_entryRegisters.end() || *at != id.lane) return -1;
+			if (at == m_entryRegisters.end() || *at != id.lane) return {};
 			return input(loopGuests + (at - m_entryRegisters.begin()));
 		};
-		const auto define = [&](int index, int rhs) {
+		const auto define = [&](int index, LoopName rhs) {
 			auto& l = m_loopLanes[index];
 			if (l.site != site) { l.incoming = l.origin; l.site = site; }
 			l.origin = rhs;
@@ -35,13 +38,13 @@ void NativeRegisterUses::analyzeLoop(std::span<const NativeIrBlock> lap) {
 			const auto& row = b.instructions[r];
 			const u16 pos = b.values.firstRow + r + 1;
 			for (const auto id : b.values.rows[r].inputs) {
-				const int ref = origin(id);
-				if (ref >= 0) m_loopLanes[ref].lastRead = pos;
+				const auto name = origin(id);
+				if (const auto* ref = std::get_if<int>(&name)) m_loopLanes[*ref].lastRead = pos;
 			}
 			if (const auto* op = std::get_if<NativeTableAccess>(&row.operation); op && op->fieldNode) {
 				const int node = NATIVE_REGION_FIELD_HOMES + op->fieldNode->home - NATIVE_OWN_FIELD_TEMPORARIES;
-				if (!op->fieldNode->input) define(node, -1);
-				else if (m_loopLanes[node].origin >= 0) m_loopLanes[node].lastRead = pos;
+				if (!op->fieldNode->input) define(node, Producer{static_cast<u16>(pos - 1), op->fieldNode->home});
+				else if (std::holds_alternative<int>(m_loopLanes[node].origin)) m_loopLanes[node].lastRead = pos;
 			}
 		}
 		// Commit only written ranges. A transit block needs no per-slot work.
@@ -64,7 +67,7 @@ void NativeRegisterUses::analyzeLoop(std::span<const NativeIrBlock> lap) {
 			if (first >= end) return;
 			for (auto at = std::ranges::lower_bound(m_entryRegisters, first);
 				at != m_entryRegisters.end() && *at < end; ++at)
-				m_loopLanes[loopGuests + (at - m_entryRegisters.begin())].origin = -1;
+				m_loopLanes[loopGuests + (at - m_entryRegisters.begin())].origin = {};
 		};
 		const int limit = nativeFrameSlotLimit(b.instructions.back().operation);
 		drop(b.deadAfter.first, std::min(int(b.deadAfter.end), limit));
@@ -74,7 +77,10 @@ void NativeRegisterUses::analyzeLoop(std::span<const NativeIrBlock> lap) {
 
 NativeRegisterUses::LoopUse NativeRegisterUses::loopUse(int index) const {
 	const auto& l = m_loopLanes[index];
-	return {l.origin != index, l.lastRead ? m_loopEnd - l.lastRead : std::numeric_limits<int>::max()};
+	const auto* input = std::get_if<int>(&l.origin);
+	const auto* rhs = std::get_if<Producer>(&l.origin);
+	return {!input || *input != index, l.lastRead ? m_loopEnd - l.lastRead : std::numeric_limits<int>::max(),
+		rhs ? std::optional{*rhs} : std::nullopt};
 }
 
 NativeRegisterUses::LoopUse NativeRegisterUses::loopGuest(int guest) const {

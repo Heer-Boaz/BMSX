@@ -8,6 +8,7 @@
 #include "spec/blua32/opcode.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace bmsx {
 
@@ -175,31 +176,32 @@ sljit_jump* NativeLowering::emitStringValueTag(sljit_s32 tag, std::optional<Valu
 }
 
 void NativeLowering::retainFieldValue(NativeRetainedValue value, sljit_s32 word, sljit_s32 tag) {
+	const int next = m_uses.nextRetainedRead(m_instruction, value.home);
 	const auto to = m_cache.writeRaw(value.home, value.needsTag ? NativeOperandDemand::Value : NativeOperandDemand::Payload,
-		NativeRegisterCache::Bank::Retained, 1 + m_uses.nextRetainedRead(m_instruction, value.home));
+		NativeRegisterCache::Bank::Retained, next == std::numeric_limits<int>::max() ? next : next + 1);
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, to.word, to.wordOffset, word, 0);
 	if (value.needsTag) sljit_emit_op1(m_compiler, SLJIT_MOV_U8, to.tag, to.tagOffset, tag, 0);
 }
 
-void NativeLowering::emitReusedField(u8 home, const NativeTableAccess& access, NativeBlockExitSite& exit) {
+void NativeLowering::emitReusedField(u8 home, const NativeTableAccess& access, NativeBlockExitSite* exit) {
 	auto* c = m_compiler;
 	const auto base = m_cache.readFieldNode(home);
 	if (!nativeImageConstant(m_constants, access.key)) {
 		emitPoolWord(access.key, SLJIT_R2);
 		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
-			SLJIT_MEM1(base), u32(HashNodeField::KeyWord)), exit, m_cache.state());
+			SLJIT_MEM1(base), u32(HashNodeField::KeyWord)), *exit, m_cache.state());
 	}
 	emitLocatedField(access, exit, base, u32(HashNodeField::ValueWord), u32(HashNodeField::ValueTag));
 }
 
 // A read consumes a proven location (RAM node or immutable native lanes).
 // Writes use the admitted node directly; the actual receiver owns the barrier.
-void NativeLowering::emitLocatedField(const NativeTableAccess& access, NativeBlockExitSite& exit,
+void NativeLowering::emitLocatedField(const NativeTableAccess& access, NativeBlockExitSite* exit,
 	sljit_s32 base, sljit_sw data, sljit_sw type) {
 	auto* c = m_compiler;
 	if (access.mode == NativeTableMode::Write) {
 		if (access.store.nilValue == NativeNilValue::Nil) {
-			fault(sljit_emit_jump(c, SLJIT_JUMP), exit, m_cache.state());
+			fault(sljit_emit_jump(c, SLJIT_JUMP), *exit, m_cache.state());
 			return;
 		}
 		if (access.store.barrier != NativeGcBarrier::None) {
@@ -212,7 +214,7 @@ void NativeLowering::emitLocatedField(const NativeTableAccess& access, NativeBlo
 	}
 	const auto tag = access.resultTag;
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(base), type);
-	if (tag) fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, u8(*tag)), exit, m_cache.state());
+	if (tag) fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, u8(*tag)), *exit, m_cache.state());
 	if (base == SLJIT_SP && !access.retainValue) {
 		m_cache.defineValue(access.value, {NativeRecoverySource::Frame, static_cast<u32>(data)}, tag
 			? NativeRecoverySource{NativeRecoverySource::Immediate, u8(*tag)}
@@ -223,7 +225,7 @@ void NativeLowering::emitLocatedField(const NativeTableAccess& access, NativeBlo
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(base), data);
 	if (access.retainValue) {
 		retainFieldValue(*access.retainValue, SLJIT_R2, SLJIT_R0);
-		if (tag || access.retainValue->needsTag) {
+		if (access.definesRetainedResult()) {
 			m_cache.useRetained(access.value, access.retainValue->home, tag);
 			return;
 		}
@@ -262,16 +264,16 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 		if (retainValue) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R0);
 		return;
 	}
-	emitStringStore(value, plan, exit, retainValue, node);
+	emitStringStore(value, plan, &exit, retainValue, node);
 }
 
-void NativeLowering::emitStringStore(int value, NativeStorePlan plan, NativeBlockExitSite& exit, std::optional<NativeRetainedValue> retainValue, NativeHashNode node) {
+void NativeLowering::emitStringStore(int value, NativeStorePlan plan, NativeBlockExitSite* exit, std::optional<NativeRetainedValue> retainValue, NativeHashNode node) {
 	auto* c = m_compiler;
 	const auto& missState = m_cache.state();
 	if (plan.nilValue == NativeNilValue::Dynamic) {
 		emitTag(value, SLJIT_R2);
 		fault(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0,
-			SLJIT_IMM, static_cast<u8>(ValueTag::Nil)), exit, missState);
+			SLJIT_IMM, static_cast<u8>(ValueTag::Nil)), *exit, missState);
 	}
 	// The cold barrier ABI preserves R0 (owner) and R1 (address base).
 	if (plan.barrier != NativeGcBarrier::None && node.base != SLJIT_R1) {
@@ -312,16 +314,16 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 		return;
 	}
 	auto* c = m_compiler;
-	auto& exit = *sideExit(instruction.slow);
 	const bool load = access.mode != NativeTableMode::Write;
 	const auto ref = m_ir[m_current].nodeOperand(access, m_instruction - 1);
 	const int base = access.receiver;
 	const int key = access.key;
 	const int value = access.value;
 	if (ref && ref->input) {
-		emitReusedField(ref->home, access, exit);
+		emitReusedField(ref->home, access, sideExit(instruction.slow));
 		return;
 	}
+	auto& exit = *sideExit(instruction.slow);
 	const bool recorded = access.hash.count != 0;
 	const bool guardReceiver = !access.hashInput && access.receiverCheck == NativeTagCheck::Dynamic;
 	const bool method = access.mode == NativeTableMode::ReadMethod;
@@ -391,7 +393,7 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	case NativeTableKey::Field:
 		emitStringSlot(load, value, exit, static_cast<u16>(key), access.resultTag, access.store, ref ? std::optional{ref->home} : std::nullopt, access.retainValue, node);
 		if (load) {
-			if (access.retainValue && (access.resultTag || access.retainValue->needsTag))
+			if (access.definesRetainedResult())
 				m_cache.useRetained(value, access.retainValue->home, access.resultTag);
 			else emitTableReadResult(value, access.resultTag, SLJIT_R0, node.value_or(NativeHashNode{}));
 			return;
