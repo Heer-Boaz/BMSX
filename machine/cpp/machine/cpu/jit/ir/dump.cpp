@@ -160,6 +160,8 @@ struct OperationPlan {
 		out << (op.skipOnMatch ? " skip-on-match" : " skip-on-miss");
 	}
 	void operator()(const NativeTableAccess& op) const {
+		if (op.hash.count) out << " hash-count=" << op.hash.count << " kslot=" << op.hash.slot;
+		if (op.hashRef) out << " base=" << op.hashRef << (op.hashInput ? ":reuse" : ":guard");
 		if (op.keyKind == NativeTableKey::Field && (!op.ownFieldAddress || op.receiverCheck == NativeTagCheck::Rejected))
 			out << " K" << op.key;
 		if (op.keyKind == NativeTableKey::Integer) out << " key=" << op.key;
@@ -233,14 +235,14 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 			out << "  loop=" << block.loop.id << " capture " << home << " = closed U" << block.loop.captures[home] << '\n';
 		for (size_t home = 0; home < block.loop.fields.size(); ++home) {
 			const auto& field = block.loop.fields[home];
-			out << "  loop-field " << home << " = capture " << unsigned(field.receiver) << " key=S" << field.key
-				<< (field.readOnly ? " value" : " node") << " hint-pc=" << field.predictionPc << '\n';
+			out << "  loop-field " << home << " = capture " << unsigned(field.receiver) << " key=S" << field.lookup.key
+				<< (field.readOnly ? " value" : " node") << " hint-pc=" << field.lookup.predictionPc << '\n';
 		}
 		const auto& params = block.fieldParams;
 		for (unsigned mask = params.valuesIn | params.nodesIn; mask; mask &= mask - 1) {
 			const auto f = std::countr_zero(mask);
 			const auto& field = params.fields[f];
-			out << "  field R" << field.receiver << "[S" << field.key << ']';
+			out << "  field R" << field.receiver << "[S" << field.lookup.key << ']';
 			if (params.nodesIn & (1u << f)) out << " node=" << NATIVE_OWN_FIELD_TEMPORARIES + f;
 			if (params.valuesIn & (1u << f)) out << " value=" << NATIVE_LOCAL_VALUE_HOMES + f;
 			if (params.types[f]) out << " tag=" << unsigned(*params.types[f]);

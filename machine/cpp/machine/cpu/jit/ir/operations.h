@@ -6,7 +6,7 @@
 #include <optional>
 #include <variant>
 
-#include "machine/cpu/jit/exit_contract.h"
+#include "machine/cpu/jit/compilation_input.h"
 #include "machine/cpu/jit/ir/numeric_plan.h"
 #include "machine/cpu/jit/record_recipe.h"
 #include "spec/blua32/instruction_format.h"
@@ -266,6 +266,9 @@ struct NativeTableAccess {
 	std::optional<u8> fieldValueInput{};
 	struct NodeHome { u8 home; bool input; };
 	std::optional<NodeHome> fieldNode{};
+	NativeRecordedHashSlot hash{};
+	u16 hashRef = 0, nextHashUse = 0; // Definition and next use on the recorded path.
+	bool hashInput = false;
 
 	constexpr bool readsFixedField() const { return mode == NativeTableMode::Read && keyKind == NativeTableKey::Field; }
 

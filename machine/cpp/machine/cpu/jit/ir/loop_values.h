@@ -9,9 +9,7 @@ namespace bmsx {
 struct NativeIrBlock;
 
 struct NativeLoopField {
-	StringId key;
-	u32 predictionPc;
-	i32 seed;
+	NativeFieldLookup lookup;
 	u8 receiver;
 	bool readOnly = true;
 };

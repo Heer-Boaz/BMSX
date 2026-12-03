@@ -11,7 +11,7 @@ namespace bmsx {
 void CPU::startNativeRecording(CallFrame& frame, DecodedInstructionPage& page, u32 pc, u32 slot, NativeSideOrigin origin) {
 	auto& trace = m_nativeTrace;
 	auto* root = &frame;
-	trace.steps.clear(); trace.frames.clear(); trace.pages.clear(); trace.nextInFrame.clear();
+	trace.hashSlots.clear(); trace.steps.clear(); trace.frames.clear(); trace.pages.clear(); trace.nextInFrame.clear();
 	trace.origin = std::move(origin);
 	const auto* activation = trace.origin.exit ? trace.origin.exit->site->activation : nullptr;
 	trace.inheritedFrames = activation ? activation->depth : 0;
@@ -152,7 +152,20 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		pos->heads.set(word);
 	}
 	trace.nextInFrame.push_back(UINT16_MAX);
-	trace.steps.push_back({pc, id});
+	auto& step = trace.steps.emplace_back(NativeTracePoint{pc, id});
+	const bool store = row.op == u8(OpCode::SETFIELD);
+	if (store || row.op == u8(OpCode::GETFIELD) || row.op == u8(OpCode::SELF)) {
+		const Value base = frame.registers.get(store ? row.a : row.b);
+		if (valueIsTable(base)) {
+			const auto key = asStringId(trace.image->constPool.get(store ? row.b : row.c));
+			const TableRecord table(m_heap, valuePayload(base));
+			int slot = row.tableCacheSlot();
+			if (!isNil(table.getStringKeyCached(key, slot))) {
+				trace.hashSlots.push_back({table.hashSlots(), static_cast<u32>(slot)});
+				step.hash = static_cast<u16>(trace.hashSlots.size());
+			}
+		}
+	}
 	trace.lastCall = row.op == u8(OpCode::CALL) ? &row : nullptr;
 	if (!id && row.op == u8(OpCode::RET)) finishNativeRecording(NativeTraceLink::Return);
 	else if (!trace.origin.exit && !id && row.op == u8(OpCode::JMP) && row.bx() == trace.rootPc) finishNativeRecording(NativeTraceLink::Loop);

@@ -33,6 +33,7 @@ struct NativeTraceRecording {
 	struct Frame { NativeInlineFramePlan plan; u16 first, last; };
 	std::vector<Frame> frames;
 	std::vector<NativeTracePoint> steps;
+	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<u16> nextInFrame;
 	size_t privateWords;
 };

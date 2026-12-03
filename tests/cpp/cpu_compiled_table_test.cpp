@@ -2232,12 +2232,14 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		asTable(lane.readFrameRegister(0, warmSlot), lane.gcHeap()).setMetatableAddress(meta.address());
 	}
 	start(warmSlot, raw);
-	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix + missCycles) == RunResult::Yielded
-		&& cpu.getFrameDepth() == 1 && cpu.readFramePc(0) == pc + 6 * INSTRUCTION_BYTES
+	// The recorded own-slot hit need not touch the scalar prediction or
+	// split the native group at SETFIELD. Fund one complete iteration.
+	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix + cycles(OpCode::JMP)) == RunResult::Yielded
+		&& cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 1 && cpu.readFramePc(0) == pc
 		&& cpu.readFrameRegister(0, 9) == raw && cpu.readFrameRegister(0, 11) == valueInteger(39)
-		&& warm.getStringKey(field) == raw && warm.getInteger(1) == valueInteger(61) && prediction == originalSlot,
-		"a stale slot recovers the live false field despite callable __newindex and continues natively");
-	require(page.nativeBlocks->entry(word).get() == installed, "store feedback keeps the original body");
+		&& warm.getStringKey(field) == raw && warm.getInteger(1) == valueInteger(61),
+		"a live false own field is overwritten despite callable __newindex and a different scalar prediction");
+	require(page.nativeBlocks->entry(word).get() == installed, "the validated layout keeps the original body");
 	requireParity(native, scalar);
 
 	const auto warmStorage = warm.hashAddress();

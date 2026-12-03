@@ -266,6 +266,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, std::span<NativeComp
 	// Capture on the CPU thread. Save-state restore does not modify job inputs.
 	if (recorded) {
 		specializations.trace.swap(m_nativeTrace.steps);
+		specializations.hashSlots.swap(m_nativeTrace.hashSlots);
 		specializations.link = m_nativeTrace.link;
 		specializations.stopPc = m_nativeTrace.stopPc;
 		specializations.parentExit = m_nativeTrace.origin.exit;

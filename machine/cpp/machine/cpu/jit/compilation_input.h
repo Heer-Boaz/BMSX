@@ -43,9 +43,23 @@ struct NativeInlineFramePlan {
 	u16 parent, base, depth, requested;
 };
 
+// rec_idx_key observes a concrete own hash node. No heap/host pointer or
+// decoded prediction is part of the compilation input.
+struct NativeRecordedHashSlot {
+	u32 count = 0, slot = 0;
+};
+
+struct NativeFieldLookup {
+	StringId key;
+	u32 predictionPc;
+	i32 seed;
+	NativeRecordedHashSlot hash{};
+};
+
 struct NativeTracePoint {
 	u32 pc;
 	u16 frame;
+	u16 hash = 0; // 1-based index into the sparse recording.
 };
 
 // Frozen image and profile inputs, separate from compilation topology.
@@ -59,6 +73,7 @@ struct NativeCompileSpecializations {
 	const NativeTraceExit* parentExit = nullptr;
 	u16 inheritedFrames = 0;
 	std::optional<u32> stopPc{};
+	std::span<const NativeRecordedHashSlot> hashSlots{};
 };
 
 // Mutable capture storage stays with the active compiler lane. In the worker
@@ -69,6 +84,7 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeFieldGrowth> fieldGrowth;
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeTracePoint> trace;
+	std::vector<NativeRecordedHashSlot> hashSlots;
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
 	const NativeTraceExit* parentExit = nullptr;
 	u16 inheritedFrames = 0;
@@ -80,11 +96,12 @@ struct NativeCompileSpecializationBuffer {
 		fieldGrowth.clear();
 		inlineFrames.clear();
 		trace.clear();
+		hashSlots.clear();
 		link = NativeTraceLink::NotRecorded;
 		parentExit = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentExit, inheritedFrames, stopPc};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, trace, link, parentExit, inheritedFrames, stopPc, hashSlots};
 	}
 };
 

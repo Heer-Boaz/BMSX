@@ -6,7 +6,7 @@
 #include <optional>
 #include <vector>
 #include "machine/cpu/jit/runtime/block.h"
-#include "machine/cpu/jit/sljit/abi.h"
+#include "machine/cpu/jit/sljit/table_access.h"
 #include "machine/cpu/jit/sljit/register_cache.h"
 #include "machine/cpu/jit/compiler.h"
 #include "machine/cpu/jit/ir/region.h"
@@ -69,11 +69,15 @@ private:
 	void emitSideEntry();
 	void emitEntryProofs(size_t index);
 	void emitCaptureCell(const NativeInlineActivation* activation, u16 capture, sljit_s32 offset, sljit_s32 cell);
-	void emitFieldImportNode(sljit_s32 header, StringId key, u32 pc, i32 seed, std::optional<ValueTag> tag, NativeBlockExitSite& replay);
+	void emitHashInputs(std::span<const NativeHashInput>, const NativeRegisterCache::State&, NativeBlockExitSite&);
+	struct FieldHomes { std::optional<sljit_sw> node{}, word{}, tag{}; };
+	void emitFieldImport(const NativeFieldLookup&, sljit_s32 header, bool vectorReady, std::optional<ValueTag> tag,
+		NativeBlockExitSite& replay, FieldHomes);
 	void emitFieldParameters(const NativeIrBlock::FieldParameters&, NativeBlockExitSite& replay);
 	void emitLoopFieldImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitLoopField(const NativeTableAccess&, const NativeInstruction&);
-	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite&, std::optional<NativeRetainedValue> retainValue);
+	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite&, std::optional<NativeRetainedValue> retainValue,
+		NativeHashNode node = {});
 	void emitLoopImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitTop(int extent);
 	void emitConstant(int guest, Value value);
@@ -109,17 +113,15 @@ private:
 	void emitArrayRead(NativeBlockExitSite&);
 	void emitArrayStore(int value, NativeStorePlan store, NativeBlockExitSite&);
 	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
-	std::array<sljit_jump*, 3> emitStringValueAddress(NativeBlockExitSite&, bool load,
-		std::optional<StringId> fixedKey, std::optional<u8> temporary);
-	sljit_jump* emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag);
-	void emitStringPayload();
+	void emitPredictedNode(NativeBlockExitSite&, bool load);
+	sljit_jump* emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag, NativeHashNode node);
 	void retainFieldValue(NativeRetainedValue value, sljit_s32 word, sljit_s32 tag);
 	void emitStringSlot(bool load, int value, NativeBlockExitSite&, std::optional<u16> keyIndex,
 		std::optional<ValueTag> resultTag, NativeStorePlan store,
-		std::optional<u8> temporary = {}, std::optional<NativeRetainedValue> retainValue = {});
+		std::optional<u8> temporary = {}, std::optional<NativeRetainedValue> retainValue = {}, std::optional<NativeHashNode> recorded = {});
 	void emitLocatedField(const NativeTableAccess&, NativeBlockExitSite&, sljit_s32 base, sljit_sw data, sljit_sw type);
 	void emitReusedField(u8 home, const NativeTableAccess&, NativeBlockExitSite&);
-	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3);
+	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3, NativeHashNode node = {});
 	void admitTableValueWrite();
 	void emitTableValueWrite(int value);
 	enum class StoreBarrierRecord : u8 { Table, TableField, ClosedUpvalue, Global };

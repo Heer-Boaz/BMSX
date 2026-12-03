@@ -47,7 +47,11 @@ struct NativeBlockAbi {
 	static constexpr int registerCacheCapacity = wordCount + 4 + floatCount;
 	static constexpr int scratches = (4 + scratchWords) | SLJIT_ENTER_FLOAT(scratchFloats);
 	static constexpr int saveds = (fixedSaved + savedWords) | SLJIT_ENTER_FLOAT(savedFloats);
-	static constexpr int fieldAddressOffset = (registerCacheCapacity * sizeof(u32) + alignof(void*) - 1) & ~(alignof(void*) - 1);
+	// Cold exit snapshots save word lanes. Returning helpers reuse that
+	// same space for caller-clobbered GPRs (including native pointers).
+	static constexpr int callSaveBytes = (scratchWords + 4) * sizeof(void*) + (floatCount - savedFloats) * sizeof(u32);
+	static constexpr int saveBytes = std::max<int>(registerCacheCapacity * sizeof(u32), callSaveBytes);
+	static constexpr int fieldAddressOffset = (saveBytes + alignof(void*) - 1) & ~(alignof(void*) - 1);
 	static constexpr int fieldAddressBytes = sizeof(void*);
 	static constexpr int loopCaptureWords = fieldAddressOffset + (NATIVE_OWN_FIELD_TEMPORARIES + NATIVE_REGION_FIELD_HOMES) * fieldAddressBytes;
 	static constexpr int loopCaptureTags = loopCaptureWords + NATIVE_LOOP_CAPTURE_HOMES * sizeof(u32);

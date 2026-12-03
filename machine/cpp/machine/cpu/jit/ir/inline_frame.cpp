@@ -3,6 +3,16 @@
 
 namespace bmsx {
 
+// Private frames reuse physical argument slots. Other slots in the new
+// window do not name caller SSA values, even when their bits still exist.
+bool nativeFrameDropsSlot(const NativeOperation& op, int slot) {
+	if (const auto* enter = std::get_if<NativeInlineEnter>(&op))
+		return slot > enter->call.callee + enter->copied;
+	if (const auto* ret = std::get_if<NativeInlineReturn>(&op))
+		return slot >= ret->result + ret->requested;
+	return false;
+}
+
 // BLua's fixed argument window aliases the caller's slots after the callee.
 // Name those same slots in region SSA. Constant RK selectors, capture indices
 // and field keys are not slots. Operations needing a physical activation

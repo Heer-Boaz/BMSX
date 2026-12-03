@@ -15,9 +15,7 @@ struct NativeValueId;
 // the prediction to import the actual value/address from the heap.
 struct NativeRegionField {
 	u16 receiver;
-	StringId key;
-	u32 predictionPc;
-	i32 seed;
+	NativeFieldLookup lookup;
 };
 
 class NativeRegionFields {

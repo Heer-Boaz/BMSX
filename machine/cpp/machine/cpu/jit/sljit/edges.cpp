@@ -49,6 +49,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		0);
 	fault(shortGrant, replay, m_cache.state());
 	emitEntryProofs(index);
+	if (!ir.hashInputs.empty()) emitHashInputs(ir.hashInputs, entry.state, replay);
 	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2);
 }
 
@@ -182,6 +183,12 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 				if (binding.slot < 0) continue;
 				// Liveness includes semantic exits and the pre-folded graph.
 				// Neither gives the public entry permission to load a slot.
+				if (binding.bank == NativeRegisterCache::Bank::HashBase) {
+					if (merge || (successor.entry == NativeIrBlock::Public && std::ranges::find(successor.hashInputs, binding.slot,
+						&NativeHashInput::ref) == successor.hashInputs.end()))
+						binding = {};
+					continue;
+				}
 				if (binding.bank == NativeRegisterCache::Bank::Retained) {
 					if (!((unsigned(successor.fieldParams.valuesIn) << NATIVE_LOCAL_VALUE_HOMES) & (1u << binding.slot))) {
 						binding = {}; continue;

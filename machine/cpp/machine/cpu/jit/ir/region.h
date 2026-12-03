@@ -3,6 +3,7 @@
 #include "machine/cpu/jit/compilation_input.h"
 #include "machine/cpu/jit/ir/backward_flow.h"
 #include "machine/cpu/jit/ir/loop_values.h"
+#include "machine/cpu/jit/ir/hash_refs.h"
 #include "machine/cpu/jit/ir/operations.h"
 #include "machine/cpu/jit/ir/type_propagation.h"
 #include "machine/cpu/jit/ir/value_flow.h"
@@ -66,6 +67,7 @@ struct NativeIrBlock {
 	enum Entry { Public, ParentSnapshot, Local } entry = Public;
 	std::span<NativeInstruction> instructions;
 	NativeBlockValues values{};
+	std::span<const NativeHashInput> hashInputs{};
 	NativeLoopInputs loop{};
 	struct FieldParameters {
 		std::span<const NativeRegionField> fields{};
@@ -134,6 +136,8 @@ private:
 	std::vector<NativeIrExit> m_admissionReplays;
 	std::vector<NativeRecordPlan> m_records;
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
+	std::vector<u16> m_recordedBlocks;
+	NativeRecordedHashes m_hashes;
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block);
 	void planAdmissionReplays();
@@ -144,6 +148,7 @@ private:
 
 NativeOperation translateNativeOperation(const DecodedInstruction& source);
 NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>, u16 inherited);
+bool nativeFrameDropsSlot(const NativeOperation&, int slot);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
 enum class NativeHeapEffect : u8 { None, ExistingElement, Frame, Boundary };

@@ -56,7 +56,9 @@ void NativeRegisterCache::reserveScratch(unsigned fixed) {
 			}
 			if (to >= 0) {
 				if (m_state.registers[to].slot >= 0) evict(to);
-				movePayload(to, host(slot).reg, false);
+				if (value.bank == Bank::HashBase)
+					sljit_emit_op1(m_compiler, SLJIT_MOV_P, host(to).reg, 0, host(slot).reg, 0);
+				else movePayload(to, host(slot).reg, false);
 				m_state.registers[to] = value;
 			} else evict(slot);
 			value = {};
@@ -144,6 +146,21 @@ void NativeRegisterCache::movePayload(int destination, sljit_s32 source, bool so
 	} else {
 		sljit_emit_op1(m_compiler, SLJIT_MOV32, reg, 0, source, 0);
 	}
+}
+
+std::pair<sljit_s32, bool> NativeRegisterCache::hashBase(u16 ref, u16 nextUse) {
+	int at = find(ref, false, Bank::HashBase);
+	const bool present = at >= 0;
+	if (!present) {
+		if (!nextUse) return {SLJIT_R1, false};
+		at = allocate(ref, {}, false, Bank::HashBase);
+	}
+	auto& binding = m_state.registers[at];
+	if (nextUse) {
+		binding.nextUse = nextUse;
+		binding.lastUse = ++m_clock;
+	} else binding = {};
+	return {host(at).reg, present};
 }
 
 void NativeRegisterCache::load(int slot, int index, Bank bank) const {
@@ -413,8 +430,10 @@ void NativeRegisterCache::setState(const State& state) {
 
 void NativeRegisterCache::spillCall(bool reload, sljit_sw stackOffset, FrameSlots slots) const {
 	for (int slot = 0; slot < static_cast<int>(m_integers.size() + m_floats.size()); ++slot) {
-		if (m_state.registers[slot].slot < 0 || host(slot).calleeSaved)
-			continue;
+		if (host(slot).calleeSaved) continue;
+		const auto offset = stackOffset;
+		stackOffset += floating(slot) ? sizeof(u32) : sizeof(void*);
+		if (m_state.registers[slot].slot < 0) continue;
 		const auto& value = m_state.registers[slot];
 		if (value.bank == Bank::Guest && slots == FrameSlots::Unchanged && !value.dirty
 			&& !m_recipes.get(m_state.recovery, NativeSlotRecovery::lane(value.slot, value.tagLane)).kind) {
@@ -426,12 +445,12 @@ void NativeRegisterCache::spillCall(bool reload, sljit_sw stackOffset, FrameSlot
 			}
 			continue;
 		}
-		const auto offset = stackOffset + slot * sizeof(u32);
 		if (floating(slot))
 			sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, reload ? host(slot).reg : SLJIT_MEM1(SLJIT_SP),
 				reload ? 0 : offset, reload ? SLJIT_MEM1(SLJIT_SP) : host(slot).reg, reload ? offset : 0);
 		else
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, reload ? host(slot).reg : SLJIT_MEM1(SLJIT_SP), reload ? 0 : offset,
+			sljit_emit_op1(m_compiler, value.bank == Bank::HashBase ? SLJIT_MOV_P : SLJIT_MOV32,
+				reload ? host(slot).reg : SLJIT_MEM1(SLJIT_SP), reload ? 0 : offset,
 				reload ? SLJIT_MEM1(SLJIT_SP) : host(slot).reg, reload ? offset : 0);
 	}
 }
@@ -444,6 +463,11 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 	for (int d = 0; d < count; ++d) {
 		const auto& b = target.registers[d];
 		if (b.slot < 0) continue;
+		if (b.bank == Bank::HashBase) {
+			const auto at = location(m_state, b.slot, false, Bank::HashBase);
+			sources[d] = {host(at).reg, 0, false, at};
+			continue;
+		}
 		sources[d] = recoveryOperand(m_state, {b.bank == Bank::Guest ? Source::Guest : Source::Retained, u32(b.slot)}, b.tagLane, true);
 	}
 	if (m_state.recovery.lanes != target.recovery.lanes)
@@ -458,7 +482,7 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 		[&](u32 owner, NativeSlotRecovery::Root) { retained |= 1u << (owner - Source::retainedBase); retainedTags |= 1u << (owner - Source::retainedBase); });
 	for (int source = 0; source < count; ++source) {
 		const auto& value = m_state.registers[source];
-		if (value.slot < 0) continue;
+		if (value.slot < 0 || value.bank == Bank::HashBase) continue;
 		const bool guest = value.bank == Bank::Guest;
 		const bool keepTag = guest || (retainedTags & (1u << value.slot));
 		if (!guest && (!(retained & (1u << value.slot)) || (value.tagLane && !keepTag))) continue;
@@ -491,7 +515,7 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 			if (savedFloat)
 				sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, floatScratch, 0, host(saved).reg, 0);
 			else
-				sljit_emit_op1(m_compiler, SLJIT_MOV32, integerScratch, 0, host(saved).reg, 0);
+				sljit_emit_op1(m_compiler, SLJIT_MOV_P, integerScratch, 0, host(saved).reg, 0);
 			for (int index = 0; index < remaining; ++index)
 				if (moves[index].source == saved)
 					moves[index].source = -2;
@@ -499,6 +523,9 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 		}
 		const auto move = moves[ready];
 		if (move.source == -1) loadOperand(move.destination, sources[move.destination], target.registers[move.destination].tagLane);
+		else if (target.registers[move.destination].bank == Bank::HashBase)
+			sljit_emit_op1(m_compiler, SLJIT_MOV_P, host(move.destination).reg, 0,
+				move.source == -2 ? integerScratch : host(move.source).reg, 0);
 		else if (move.source == -2)
 			movePayload(move.destination, savedFloat ? floatScratch : integerScratch, savedFloat);
 		else

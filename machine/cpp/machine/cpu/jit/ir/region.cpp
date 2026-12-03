@@ -97,6 +97,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_admissionReplays.clear();
 	m_records.clear();
 	m_ownFieldAddresses.clear();
+	m_recordedBlocks.clear();
 	size_t instructionCount = 0;
 	for (const auto& source : sources) instructionCount += source.instructions.size();
 	m_instructions.reserve(instructionCount);
@@ -202,9 +203,17 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		const size_t index = entryFor(at.frame, at.pc);
 		if (index == m_blocks.size()) { ++cursor; continue; }
 		auto& block = m_blocks[index];
+		if (!specializations.hashSlots.empty()) m_recordedBlocks.push_back(static_cast<u16>(index));
 		size_t count = 0;
 		while (count < block.instructions.size() && cursor < trace.size()
 			&& trace[cursor].frame == at.frame && trace[cursor].pc == block.instructions[count].pc) {
+			const auto hash = trace[cursor].hash;
+			if (hash) {
+				if (auto* field = std::get_if<NativeTableAccess>(&block.instructions[count].operation)) {
+					field->hash = specializations.hashSlots[hash - 1];
+					field->predictedSlot = static_cast<i32>(field->hash.slot);
+				}
+			}
 			++count; ++cursor;
 		}
 		if (count != block.instructions.size()) continue;
@@ -300,6 +309,10 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	for (size_t i = 0; i < m_blocks.size(); ++i)
 		for (const auto target : m_blocks[i].successors)
 			if (target < m_blocks.size() && target != i + 1) m_blocks[target].entryAlignment = 0;
+	if (!m_recordedBlocks.empty() && !m_hashes.plan(m_blocks, m_recordedBlocks, instructionCount, specializations.hashSlots.size())) {
+		m_blocks.clear(); // Decline this recording before lowering/publication.
+		return;
+	}
 	// Slot admission follows one activation, including the code *after*
 	// a call. SSA and liveness follow execution through the actual callee.
 	const auto windowEdges = [&](const NativeIrBlock& block) -> std::array<size_t, 2> {

@@ -352,7 +352,7 @@ void selectiveCallSpills(NativeRegisterCache::FrameSlots frameSlots) {
 	for (int guest=0;guest<5;++guest) {cache.beginInstruction();cache.read(guest,guest<3?ValueTag::Integer:ValueTag::Float);}
 	cache.beginInstruction();
 	setFloatWord(code.compiler, cache.write(4, ValueTag::Float).reg, 0x7fa12345);
-	constexpr auto spillOffset = 2 * sizeof(u32);
+	constexpr auto spillOffset = 0; // R3: first caller-clobbered GPR in this ABI.
 	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), spillOffset, SLJIT_IMM, 37);
 	cache.spillCall(false,0,frameSlots);
 	sljit_emit_icall(code.compiler,SLJIT_CALL,SLJIT_ARGS0V(),SLJIT_IMM,SLJIT_FUNC_ADDR(callee.executable));
@@ -368,6 +368,34 @@ void selectiveCallSpills(NativeRegisterCache::FrameSlots frameSlots) {
 	require(slots.get(3)==valueFloatBits(0xffa12345)&&slots.get(4)==valueFloatBits(0x7fa12345),"callee-saved and volatile F32 lanes retain every payload bit");
 	require(slots.get(5)==valueInteger(frameSlots==NativeRegisterCache::FrameSlots::Unchanged ? 37 : 0x1234569),"an unchanged frame supplies the clean payload without a stack spill");
 	require(slots.get(6)==valueBool(true),"helper spill area is not guest storage");
+}
+
+void hashVectorsAreNativePointers() {
+	Clobber callee;
+	Code code(4, NativeBlockAbi::stackBytes);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	const std::array<u32, 3> backing{91, 62, 33};
+	for (u16 i = 0; i < backing.size(); ++i) {
+		const auto [reg, resident] = cache.hashBase(i + 1, 3);
+		require(!resident, "distinct FLOAD definitions");
+		sljit_emit_op1(code.compiler, SLJIT_MOV_P, reg, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&backing[i]));
+	}
+	auto entry = cache.state();
+	require(cache.samePublication(entry, {}), "native hash vectors do not belong in guest snapshots");
+	std::rotate(entry.registers.begin(), entry.registers.begin() + 1, entry.registers.begin() + backing.size());
+	cache.transferTo(entry, SLJIT_R2, SLJIT_FR2);
+	cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
+	sljit_emit_icall(code.compiler, SLJIT_CALL, SLJIT_ARGS0V(), SLJIT_IMM, SLJIT_FUNC_ADDR(callee.executable));
+	cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
+	for (u16 i = 0; i < backing.size(); ++i) {
+		const auto [reg, resident] = cache.hashBase(i + 1, 0);
+		require(resident, "the admitted edge retains the vector");
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), i * sizeof(u32), SLJIT_MEM1(reg), 0);
+	}
+	code.result(0); code.finish();
+	ValueSlots slots(backing.size());
+	code.run(slots);
+	require(std::equal(backing.begin(), backing.end(), slots.words()), "edge moves and a returning helper preserve complete addresses");
 }
 
 void parallelTransfers() {
@@ -610,7 +638,8 @@ int main() {
 		wordsFloatsAndReferences();arithmeticAndBitMoves();futureUseAndPublication();
 		aliasEvictionAndRetagging();preciseGuardSnapshots();
 		selectiveCallSpills(NativeRegisterCache::FrameSlots::MayChange);
-		selectiveCallSpills(NativeRegisterCache::FrameSlots::Unchanged);parallelTransfers();untypedTransfersPublishTagsButKeepPayloads();dynamicValueAcrossEdge();payloadUseWithPublishedTag();tagUseWithRecoverableWord();sharedWordsSurviveTemporaryUse();loopEdges();
+		selectiveCallSpills(NativeRegisterCache::FrameSlots::Unchanged);hashVectorsAreNativePointers();
+		parallelTransfers();untypedTransfersPublishTagsButKeepPayloads();dynamicValueAcrossEdge();payloadUseWithPublishedTag();tagUseWithRecoverableWord();sharedWordsSurviveTemporaryUse();loopEdges();
 		std::cout<<"Native word/F32 cache, precise exits, selective spills and typed loop transfers passed\n";
 		return 0;
 	} catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}

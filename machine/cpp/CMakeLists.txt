@@ -410,6 +410,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/ir/dump.cpp
 		machine/cpu/jit/ir/exit_planning.cpp
 		machine/cpu/jit/ir/field_addresses.cpp
+		machine/cpu/jit/ir/hash_refs.cpp
 		machine/cpu/jit/ir/region_fields.cpp
 		machine/cpu/jit/ir/inline_frame.cpp
 		machine/cpu/jit/ir/liveness.cpp
@@ -1441,6 +1442,9 @@ if(BMSX_BUILD_TESTS)
 		add_executable(bmsx_native_float_environment_tests ../../tests/cpp/native_float_environment_test.cpp)
 		target_link_libraries(bmsx_native_float_environment_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_float_environment_tests COMMAND bmsx_native_float_environment_tests)
+		add_executable(bmsx_native_recorded_hash_tests ../../tests/cpp/native_recorded_hash_test.cpp)
+		target_link_libraries(bmsx_native_recorded_hash_tests PRIVATE bmsx_core)
+		add_test(NAME bmsx_native_recorded_hash_tests COMMAND bmsx_native_recorded_hash_tests)
 		add_executable(bmsx_native_block_table_write_tests ../../tests/cpp/native_block_table_write_test.cpp)
 		target_link_libraries(bmsx_native_block_table_write_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_block_table_write_tests COMMAND bmsx_native_block_table_write_tests)

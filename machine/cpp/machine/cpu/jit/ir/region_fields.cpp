@@ -9,15 +9,6 @@ static_assert(2 * NATIVE_REGION_MAX_INSTRUCTIONS <= std::numeric_limits<u16>::ma
 static_assert(width * 2 == 8); // Low bits are values, high bits are own-node pointers.
 constexpr u8 both(unsigned bits) { return static_cast<u8>(bits | (bits << width)); }
 
-// Private frames reuse physical argument slots. Other slots in the new
-// window do not name caller SSA values, even when their bits still exist.
-bool outsideActivation(const NativeOperation& op, int slot) {
-	if (const auto* enter = std::get_if<NativeInlineEnter>(&op))
-		return slot > enter->call.callee + enter->copied;
-	if (const auto* ret = std::get_if<NativeInlineReturn>(&op))
-		return slot >= ret->result + ret->requested;
-	return false;
-}
 }
 
 // Prove that two parameters denote the same table on every incoming edge.
@@ -52,7 +43,7 @@ bool NativeRegionFields::sameReceiver(std::span<const NativeIrBlock> blocks, u16
 			const auto pred = static_cast<u16>((edge - 1) / 2);
 			const auto& ir = blocks[pred];
 			const auto& op = ir.instructions.back().operation;
-			if (outsideActivation(op, left) || outsideActivation(op, right) || nativeHeapEffect(op) == NativeHeapEffect::Boundary)
+			if (nativeFrameDropsSlot(op, left) || nativeFrameDropsSlot(op, right) || nativeHeapEffect(op) == NativeHeapEffect::Boundary)
 				return false;
 			const auto before = [&](i16 slot) { return ir.values.before(ir.instructions, ir.instructions.size(), slot); };
 			if (!compare(pred, before(left), before(right))) return false;
@@ -171,13 +162,15 @@ size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 		const auto& c = m_candidates[f];
 		const auto& site = m_sites[c.first];
 		auto& param = m_fields[f];
-		param = {site.receiver, site.key, 0, -1};
+		param = {site.receiver, {site.key, 0, -1}};
 		for (const auto& s : std::span(m_sites).subspan(c.first, c.end - c.first)) {
 			const auto& ir = blocks[s.block];
 			const auto& inst = ir.instructions[s.row];
 			const auto& op = std::get<NativeTableAccess>(inst.operation);
 			m_rows[ir.values.firstRow + s.row].field = 1u << f;
-			if (param.seed < 0) { param.seed = op.predictedSlot; param.predictionPc = inst.pc; }
+			auto& lookup = param.lookup;
+			if (lookup.seed < 0 || (!lookup.hash.count && op.hash.count))
+				lookup = {site.key, inst.pc, op.predictedSlot, op.hash};
 		}
 	}
 	return count;
@@ -204,10 +197,10 @@ void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks
 				const auto bit = 1u << f;
 				const auto& param = m_fields[f];
 				if (row.store && !(row.field & bit) && access->keyKind != NativeTableKey::Integer
-					&& (!key || asStringId(*key) == param.key)) row.killed |= bit;
+					&& (!key || asStringId(*key) == param.lookup.key)) row.killed |= bit;
 				const auto slot = param.receiver;
 				const auto& range = inst.slots.writes;
-				if (outsideActivation(inst.operation, slot) || (slot >= range.first && slot < range.end()
+				if (nativeFrameDropsSlot(inst.operation, slot) || (slot >= range.first && slot < range.end()
 					&& !sameReceiver(blocks, b, ir.values.before(ir.instructions, r, slot), ir.values.before(ir.instructions, r + 1, slot))))
 					row.rebound |= both(bit);
 			}

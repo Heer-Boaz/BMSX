@@ -27,8 +27,8 @@ void NativeLoopValues::bindFields(std::span<NativeIrBlock> blocks, std::span<con
 				if (!key) continue;
 				const auto symbol = asStringId(*key);
 				const auto selected = std::span(m_fields).subspan(base);
-				if (std::ranges::none_of(selected, [&](const auto& f) { return f.receiver == receiver.lane && f.key == symbol; }))
-					m_fields.push_back({symbol, row.pc, field->predictedSlot, static_cast<u8>(receiver.lane)});
+				if (std::ranges::none_of(selected, [&](const auto& f) { return f.receiver == receiver.lane && f.lookup.key == symbol; }))
+					m_fields.push_back({{symbol, row.pc, field->predictedSlot, field->hash}, static_cast<u8>(receiver.lane)});
 			}
 		}
 
@@ -44,10 +44,13 @@ void NativeLoopValues::bindFields(std::span<NativeIrBlock> blocks, std::span<con
 				const auto receiver = block.values.rows[i].inputs[0];
 				for (size_t f = 0; f < fields.size(); ++f) {
 					auto& field = fields[f];
-					if (key && asStringId(*key) != field.key) continue; // different semantic locations on *any* table
+					if (key && asStringId(*key) != field.lookup.key) continue; // different semantic locations on *any* table
 					if (table->mode == NativeTableMode::Write) field.readOnly = false; // receivers might alias
 					if (key && receiver.site == NativeValueId::Capture + loop.id && receiver.lane == field.receiver
-						&& table->mode != NativeTableMode::ReadMethod) table->loopField = static_cast<u8>(f);
+						&& table->mode != NativeTableMode::ReadMethod) {
+						table->loopField = static_cast<u8>(f);
+						if (!field.lookup.hash.count) field.lookup.hash = table->hash;
+					}
 				}
 			}
 		}
