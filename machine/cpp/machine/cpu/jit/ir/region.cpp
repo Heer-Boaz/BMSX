@@ -343,6 +343,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		}
 		return slots != block.requiredSlots || captures != block.requiredCaptures;
 	});
+	if (inlining || specializations.parentSnapshot) planTraceStack(specializations);
 	if (!m_recordedBlocks.empty()) planTraceProgress(specializations);
 	planAdmissionReplays(specializations.parentSnapshot);
 	if (options.immutableSource) {

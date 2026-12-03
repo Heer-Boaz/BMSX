@@ -68,6 +68,7 @@ private:
 	void emitPublicEntry(size_t index);
 	void emitSideEntry();
 	void emitEntryProofs(size_t index);
+	void emitTraceStackCheck(NativeTraceStack need, NativeTraceStack checked, NativeBlockExitSite& replay);
 	void emitCaptureCell(const NativeInlineActivation* activation, u16 capture, sljit_s32 offset, sljit_s32 cell);
 	void emitHashInputs(std::span<const NativeHashInput>, const NativeRegisterCache::State&, NativeBlockExitSite&);
 	struct FieldHomes { std::optional<sljit_sw> node{}, word{}, tag{}; };

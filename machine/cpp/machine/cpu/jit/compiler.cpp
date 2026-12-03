@@ -160,8 +160,11 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		block->sideExits = published.subspan(plan.firstSideExit, plan.sideExitCount);
 		if (plan.traceExit) {
 			auto& site = *plan.traceExit ? block->sideExits[*plan.taken] : block->terminal;
+			auto checked = plan.checkedStack;
+			// A guard in the physical caller also inherits its admitted register window.
+			if (!plan.frame) checked.slots = std::max(checked.slots, plan.requiredSlots);
 			site.link.guard = &region->m_guards.emplace_back(NativeTraceExit{region.get(), &site,
-				{site.currentPc, site.lastPc, plan.requiredSlots, site.top, plan.requiredCaptures}});
+				{site.currentPc, site.lastPc, plan.requiredSlots, site.top, plan.requiredCaptures, checked}});
 		}
 		if (const auto* allocation = std::get_if<NativeTableAllocation>(&plan.instructions.back().operation);
 			allocation && allocation->record)

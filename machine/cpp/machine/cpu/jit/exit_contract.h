@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <optional>
 
 #include "common/primitives.h"
@@ -24,12 +25,25 @@ struct NativeFrameTop {
 	}
 };
 
+// Physical extents relative to the root frame base/depth. Neither is the
+// Lua register top: a call can use the whole prototype window on a side exit.
+struct NativeTraceStack {
+	u32 slots = 0;
+	u16 depth = 0;
+	bool covers(NativeTraceStack need) const { return slots >= need.slots && depth >= need.depth; }
+	void include(NativeTraceStack other) {
+		slots = std::max(slots, other.slots);
+		depth = std::max(depth, other.depth);
+	}
+};
+
 // A side compiler borrows only this region-owned, immutable part of its
 // parent guard. The CPU may retire the page entry while the compiler runs.
 struct NativeTraceSnapshot {
 	u32 currentPc, lastPc, slots;
 	NativeFrameTop top;
 	u16 captures;
+	NativeTraceStack checkedStack{};
 	const u32* map = nullptr;
 	const u32* registerHints = nullptr;
 };

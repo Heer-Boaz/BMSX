@@ -37,6 +37,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	if (ir.requiredSlots != 0)
 		fault(sljit_emit_cmp(m_compiler, SLJIT_LESS, SLJIT_MEM1(SLJIT_R2),
 			offsetof(NativeBlockRunState, registerCapacity), SLJIT_IMM, ir.requiredSlots), replay, m_cache.state());
+	emitTraceStackCheck(ir.checkedStack, {ir.requiredSlots, 0}, replay);
 	if (ir.requiredCaptures != 0) {
 		auto* c = m_compiler;
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, closure));

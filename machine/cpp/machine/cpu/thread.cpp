@@ -24,6 +24,7 @@ void Thread::select(u32 selected) {
 	boundProtectedOffset = 0;
 	boundFrameCapacity = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	m_retainedFrameDepth = 0;
 	recordedWriteEpoch = 0;
 #endif
 }
@@ -150,6 +151,9 @@ void Thread::rebindRegisters() {
 }
 
 void Thread::bindFrameControls() {
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	m_retainedFrameDepth = 0;
+#endif
 	u32 index = 0;
 	for (auto* frame = firstFrame; frame; frame = frame->next, ++index)
 		bindFrameControl(*frame, frameControlAddress(index), index);
@@ -163,6 +167,12 @@ void Thread::bindFrameControl(CallFrame& frame, u32 address, u32 index) {
 	frame.bindControl(heap.memory, address);
 	if (index >= boundFrameCapacity || FRAME_CONTROL_BYTES > MAIN_RAM_SIZE - frame.controlOffset)
 		frame.nativeControl = nullptr;
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	// bindFrameControls and acquireFrame attach in stack order. A control
+	// spanning the RAM seam cannot be published with linear word stores.
+	if (frame.nativeControl && index == m_retainedFrameDepth && index + 1u < boundFrameCapacity)
+		++m_retainedFrameDepth;
+#endif
 }
 
 void Thread::resizeStack(size_t capacity, Value root) {

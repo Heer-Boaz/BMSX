@@ -229,8 +229,12 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 		const auto& block = blocks[index];
 		out << "block b" << index << " pc=" << block.firstPc;
 		if (block.frame) out << " inline-frame=" << block.frame;
-		else out << " guarded-entry replay=r" << block.entryReplay;
-		out << " required-slots=" << block.requiredSlots << '\n';
+		if (block.entry == NativeIrBlock::Public) out << " guarded-entry replay=r" << block.entryReplay;
+		if (block.entry == NativeIrBlock::ParentSnapshot) out << " parent-entry replay=r" << block.entryReplay;
+		out << " required-slots=" << block.requiredSlots;
+		if (block.checkedStack.depth)
+			out << " checked-stack=" << block.checkedStack.slots << " checked-depth=" << block.checkedStack.depth;
+		out << '\n';
 		if (block.progress.cycles || block.progress.top.operand || block.groupEdge) {
 			out << "  grant-prefix=" << block.progress.cycles << " top=" << (block.progress.top.exact() ? "exact:" : "floor:")
 				<< block.progress.top.extent();

@@ -28,16 +28,21 @@ void NativeLowering::emitSideEntry() {
 		if (ir.frame <= depth) captures[ir.frame] = std::max(captures[ir.frame], ir.requiredCaptures);
 	}
 	const bool checkSlots = slots > (depth ? 0u : m_parentSnapshot->slots);
+	auto checked = m_parentSnapshot->checkedStack;
+	checked.slots = std::max(checked.slots, slots);
+	const bool checkStack = !checked.covers(first.checkedStack);
 	if (captures[depth] <= m_parentSnapshot->captures) captures[depth] = 0;
 	unsigned scratch = (first.fieldParams.valuesIn || first.fieldParams.nodesIn || first.loop.id) ? 0xf :
 		(checkSlots || !first.entryTypes.empty() || first.entryAlignment ? 4u : 0u);
+	if (checkStack) scratch |= 5u; // R2: state, R0: stack/depth operand.
 	if (std::ranges::any_of(captures, [](u16 c) { return c != 0; })) scratch |= 7u;
 	m_cache.reserveScratch(scratch);
+	if (checkSlots || checkStack) NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
 	if (checkSlots) {
-		NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
 		fault(sljit_emit_cmp(m_compiler, SLJIT_LESS, SLJIT_MEM1(SLJIT_R2),
 			offsetof(NativeBlockRunState, registerCapacity), SLJIT_IMM, slots), replay, m_cache.state());
 	}
+	emitTraceStackCheck(first.checkedStack, checked, replay);
 	for (u16 frame = 0; frame <= depth; ++frame) if (captures[frame]) {
 		auto* c = m_compiler;
 		if (frame) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_SP),

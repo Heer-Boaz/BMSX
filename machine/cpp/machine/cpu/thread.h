@@ -34,10 +34,11 @@ struct Thread {
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
 	bool stackRequiresScalar() const;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// A regular activation leaves the final control slot for exception entry.
-	u32 retainedFrameLimit() const { return boundFrameCapacity; }
+	// Inclusive depth with attached, linear control views, excluding the
+	// exception reservation. No linked-list walk or table scan on a call.
+	u32 retainedFrameDepth() const { return m_retainedFrameDepth; }
 	CallFrame* retainedFrameForEntry(const CallFrame& caller, u32 nextDepth) const {
-		return nextDepth < retainedFrameLimit() ? caller.next : nullptr;
+		return nextDepth <= retainedFrameDepth() ? caller.next : nullptr;
 	}
 	void publishAdmittedFrame(CallFrame& frame, u32 depth, i32 top) {
 		currentFrame = &frame;
@@ -121,6 +122,7 @@ private:
 	u32 boundProtectedOffset = 0;
 	u32 boundFrameCapacity = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	u32 m_retainedFrameDepth = 0;
 	u32 recordedWriteEpoch = 0;
 #endif
 	GcHeap& heap;

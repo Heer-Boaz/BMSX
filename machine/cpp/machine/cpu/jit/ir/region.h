@@ -105,6 +105,7 @@ struct NativeIrBlock {
 	u16 frame = 0;
 	// The fixed window this entry and all its same-frame successors use.
 	u32 requiredSlots = 0;
+	NativeTraceStack checkedStack{};
 	u16 sourceWords = 0;
 	u16 firstSideExit = 0, incoming = 0;
 	u8 recordedRows = 0;
@@ -148,9 +149,11 @@ private:
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
 	std::vector<u16> m_recordedBlocks;
 	NativeRecordedHashes m_hashes;
+	std::vector<NativeTraceStack> m_frameStacks;
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block, int base);
 	void planAdmissionReplays(const NativeTraceSnapshot* parent);
+	void planTraceStack(NativeCompileSpecializations);
 	void planTraceProgress(NativeCompileSpecializations);
 	void planFields(NativeIrBlock& block, NativeCompileSpecializations specializations);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);

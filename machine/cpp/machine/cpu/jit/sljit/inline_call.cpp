@@ -1,10 +1,34 @@
 #include "machine/cpu/jit/sljit/lowering.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/runtime/execution.h"
-#include "machine/cpu/call_state.h"
 #include "machine/cpu/jit/sljit/closure_layout.h"
 
 namespace bmsx {
+
+// R2 holds the run state. A side inherits the checked extent from the
+// parent guard, not its live Lua top. No guest allocation or CALL is issued
+// on a miss: resume the entry snapshot and let the actual CALL reserve.
+void NativeLowering::emitTraceStackCheck(NativeTraceStack need, NativeTraceStack checked, NativeBlockExitSite& replay) {
+	if (checked.covers(need)) return;
+	auto* c = m_compiler;
+	constexpr auto state = SLJIT_MEM1(SLJIT_R2);
+	const auto miss = [&](sljit_jump* cmp) { fault(cmp, replay, m_cache.state()); };
+	// Standalone block execution has no CPU activation bank past the ABI prefix.
+	if (!checked.depth) miss(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, state, offsetof(NativeBlockRunState, exitCode),
+		SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().dispatch)));
+	if (need.slots > checked.slots) {
+		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, state, offsetof(NativeBlockRunState, stackBase), SLJIT_IMM, need.slots);
+		miss(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, nativeStackCapacity)));
+	}
+	if (need.depth > checked.depth) {
+		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, state, offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, need.depth);
+		miss(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, retainedFrameDepth)));
+		// Only a latch in [root, root+depth] can be crossed. A latch below
+		// this root (e.g. in an IRQ handler), or -1, is outside that interval.
+		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R0, 0, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, haltedCallDepth));
+		miss(sljit_emit_cmp(c, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, need.depth));
+	}
+}
 
 void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const NativeInstruction& row) {
 	auto* c = m_compiler;
@@ -20,8 +44,6 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	const bool carries = m_ir[m_current].groupEdge == 0;
 	fault(guardTag(base, ValueTag::Closure, SLJIT_R0), changedCallee, prefix);
 	NativeBlockAbi::loadState(c, SLJIT_R3);
-	miss(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_MEM1(SLJIT_R3), offsetof(NativeBlockRunState, exitCode),
-		SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().dispatch)));
 	if (!carries) miss(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM, slow.cycles));
 	emitPayload(base, SLJIT_R0);
 	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
@@ -35,21 +57,6 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 		emitClosureCaptureCount(c, SLJIT_R1, SLJIT_R2, SLJIT_R1);
 		miss(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, callee.requiredCaptures));
 	}
-
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(NativeBlockRunState, stackBase),
-		SLJIT_IMM, std::max(child.base + layout.capacity, callee.requiredSlots));
-	miss(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(NativeCpuRunState, nativeStackCapacity)));
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, child.depth);
-	miss(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(NativeCpuRunState, nativeFrameLimit)));
-	miss(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(NativeCpuRunState, haltedCallDepth)));
-	if (!child.parent) {
-		miss(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R3), offsetof(NativeBlockRunState, frameDepth),
-			SLJIT_MEM1(SLJIT_R3), offsetof(NativeCpuRunState, haltedCallDepth)));
-	}
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), offsetof(NativeBlockRunState, frame));
-	for (u16 i = 0; i < child.depth; ++i) sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, next));
-	miss(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0));
-	miss(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, nativeControl), SLJIT_IMM, 0));
 
 	// The guarded closure is dynamic; both frame extents are snapshot operands.
 	sljit_emit_op2(c, SLJIT_OR32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::closureOffset + (child.depth - 1u) * sizeof(u32),

@@ -410,6 +410,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/ir/dump.cpp
 		machine/cpu/jit/ir/exit_planning.cpp
 		machine/cpu/jit/ir/trace_progress.cpp
+		machine/cpu/jit/ir/stack_extent.cpp
 		machine/cpu/jit/ir/field_addresses.cpp
 		machine/cpu/jit/ir/hash_refs.cpp
 		machine/cpu/jit/ir/region_fields.cpp
@@ -1446,6 +1447,9 @@ if(BMSX_BUILD_TESTS)
 		add_executable(bmsx_native_recorded_hash_tests ../../tests/cpp/native_recorded_hash_test.cpp)
 		target_link_libraries(bmsx_native_recorded_hash_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_recorded_hash_tests COMMAND bmsx_native_recorded_hash_tests)
+		add_executable(bmsx_native_trace_stack_tests ../../tests/cpp/native_trace_stack_test.cpp ${BMSX_TEST_ROM_OBJECTS})
+		target_link_libraries(bmsx_native_trace_stack_tests PRIVATE bmsx_core bmsx_blua32_tooling bmsx_sljit)
+		add_test(NAME bmsx_native_trace_stack_tests COMMAND bmsx_native_trace_stack_tests)
 		add_executable(bmsx_native_block_table_write_tests ../../tests/cpp/native_block_table_write_test.cpp)
 		target_link_libraries(bmsx_native_block_table_write_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_block_table_write_tests COMMAND bmsx_native_block_table_write_tests)

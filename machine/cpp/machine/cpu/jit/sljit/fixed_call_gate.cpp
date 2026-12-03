@@ -68,14 +68,9 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticCall);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), callTarget, SLJIT_R2, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(state), frame);
-	sljit_emit_op1(c, SLJIT_MOV_P, saved, 0, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, next));
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, saved, 0, SLJIT_IMM, 0), semanticCall);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(saved), offsetof(CallFrame, nativeControl),
-		SLJIT_IMM, 0), semanticCall);
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_MEM1(state), depth, SLJIT_IMM, 1);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R3, 0,
-		SLJIT_MEM1(state), offsetof(NativeCpuRunState, nativeFrameLimit)), semanticCall);
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R3, 0,
+		SLJIT_MEM1(state), offsetof(NativeCpuRunState, retainedFrameDepth)), semanticCall);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R3, 0,
 		SLJIT_MEM1(state), offsetof(NativeCpuRunState, haltedCallDepth)), semanticCall);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), callDepth, SLJIT_R3, 0);
@@ -90,13 +85,14 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 
 	// Commit the exact pending activation. Neither RAM frame control nor
 	// the physical thread frontier is published on this continued route.
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(state), frame);
+	sljit_emit_op1(c, SLJIT_MOV_P, saved, 0, SLJIT_MEM1(SLJIT_R3), offsetof(CallFrame, next));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeCall), SLJIT_R0, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), window + ValueSpan::sizeOffset(), SLJIT_R2, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(state), frame);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), offsetof(CallFrame, executionImage),
-		SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, executionImage));
+		SLJIT_MEM1(SLJIT_R3), offsetof(CallFrame, executionImage));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), window + ValueSpan::ramOffset(),
-		SLJIT_MEM1(SLJIT_R2), window + ValueSpan::ramOffset());
+		SLJIT_MEM1(SLJIT_R3), window + ValueSpan::ramOffset());
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(saved), window + ValueSpan::mirroredOffset(), SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(saved), window + ValueSpan::tagsOffset(), tags, 0, SLJIT_R1, 0);
 	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 2);
