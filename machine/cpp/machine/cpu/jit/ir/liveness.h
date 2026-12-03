@@ -38,14 +38,32 @@ public:
 	// Old values overwritten before any operand read, guard or observer in
 	// the admitted body. Called after beginBlock, on the specialized IR.
 	void entryOverwrites(size_t prefix, std::vector<Interval>& ranges) const;
-	void beginBlock(std::span<const NativeInstruction> instructions, unsigned fieldResults = 0);
+	void beginBlock(const NativeIrBlock& block, size_t count);
 	int nextUse(size_t nextInstruction, int guest) const;
 	int nextRead(size_t nextInstruction, int guest) const;
 	int nextRetainedRead(size_t nextInstruction, u8 home) const;
+	int nextNodeRead(size_t nextInstruction, u8 home) const;
 	NativeOperandDemand nextOperandDemand(size_t nextInstruction, int guest) const;
 
+	// Which header definition reaches the backedge, and when its input is
+	// consumed in reverse assembly order. Only concretely referenced slots
+	// and the fixed set of field operands occupy compiler workspace.
+	struct LoopUse { bool phi; int distance; };
+	void analyzeLoop(std::span<const NativeIrBlock> lap);
+	LoopUse loopGuest(int guest) const;
+	LoopUse loopField(unsigned field, bool node) const;
+
 private:
-	unsigned m_liveHomes = 0;
+	struct LoopLane {
+		int origin, incoming;
+		u16 site, lastRead;
+	};
+	std::vector<LoopLane> m_loopLanes;
+	u16 m_loopEnd = 0;
+	static constexpr int loopGuests = 2 * NATIVE_REGION_FIELD_HOMES;
+	LoopUse loopUse(int index) const;
+	unsigned m_liveHomes = 0, m_liveNodes = 0;
+	std::array<u64, NATIVE_OWN_FIELD_TEMPORARIES + NATIVE_REGION_FIELD_HOMES> m_nodeReads{}, m_nodeDefs{};
 	std::array<u64, NATIVE_FORWARDED_VALUE_HOMES> m_homeReads{}, m_homeDefs{};
 	std::vector<int> m_entryRegisters;
 	std::vector<u64> m_entryLive;

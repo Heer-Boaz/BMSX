@@ -22,7 +22,7 @@ struct NativeWordConstraints;
 class NativeRegisterCache {
 public:
 	static constexpr int capacity = NativeBlockAbi::registerCacheCapacity;
-	enum class Bank : u8 { Guest, Retained, HashBase };
+	enum class Bank : u8 { Guest, Retained, HashBase, FieldNode };
 	struct Binding {
 		int slot = -1;
 		std::optional<ValueTag> tag;
@@ -31,6 +31,7 @@ public:
 		u32 lastUse = 0;
 		int nextUse = std::numeric_limits<int>::max();
 		Bank bank = Bank::Guest;
+		bool hostPointer() const { return bank == Bank::HashBase || bank == Bank::FieldNode; }
 	};
 	using Registers = std::array<Binding, capacity>;
 	struct State {
@@ -68,6 +69,11 @@ public:
 	bool takeRetained(u8 home, int guest, std::optional<ValueTag> tag);
 	// Hash bases are rematerializable host pointers, never guest or recovery lanes.
 	std::pair<sljit_s32, bool> hashBase(u16 ref, u16 nextUse);
+	// A checked HREFK is a full host pointer. Its spill is private to the
+	// trace; unlike a hash base it need not and cannot be rematerialized.
+	void defineFieldNode(u8 home, sljit_s32 base, sljit_sw displacement);
+	sljit_s32 readFieldNode(u8 home);
+	std::pair<sljit_s32, sljit_sw> tagOperand(int index, Bank bank = Bank::Guest) const;
 	std::pair<sljit_s32, sljit_sw> wordOperand(int index, sljit_s32 floatBitsScratch, Bank bank = Bank::Guest) const;
 	void emitWord(int index, sljit_s32 destination, Bank bank = Bank::Guest) const;
 	void emitTag(int index, sljit_s32 destination, Bank bank = Bank::Guest) const;
@@ -80,8 +86,9 @@ public:
 		for (auto& binding : m_state.registers) {
 			if (binding.slot < 0) continue;
 			binding.nextUse = nextUse(binding);
-			if (binding.bank == Bank::Retained && binding.nextUse == std::numeric_limits<int>::max()
-				&& !m_recipes.hasBorrowers(m_state.recovery, NativeRecoverySource::retainedBase + binding.slot)) binding = {};
+			if (binding.nextUse == std::numeric_limits<int>::max()
+				&& (binding.bank == Bank::FieldNode || (binding.bank == Bank::Retained
+					&& !m_recipes.hasBorrowers(m_state.recovery, NativeRecoverySource::retainedBase + binding.slot)))) binding = {};
 		}
 	}
 	void discardRange(int first, int end);
@@ -95,6 +102,7 @@ public:
 		const int slot = find(guest);
 		return slot < 0 ? nullptr : &m_state.registers[slot];
 	}
+	void enterBlock(const State& entry);
 	void setState(const State& state);
 	void emitState(const State& state) const;
 	void appendSnapshot(const State& state, std::vector<u32>& words) const;
@@ -102,7 +110,7 @@ public:
 	bool samePublication(const State& left, const State& right) const;
 	// The edge has already admitted the target's logical proofs. Transfer
 	// only reconciles locations and publishes lanes not retained by the edge.
-	void transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch, unsigned retained = 0, unsigned retainedTags = 0);
+	void transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch, unsigned retained = 0, unsigned retainedTags = 0, unsigned nodes = 0);
 
 private:
 	using Source = NativeRecoverySource;

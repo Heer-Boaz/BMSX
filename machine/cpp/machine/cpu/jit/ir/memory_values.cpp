@@ -163,9 +163,13 @@ void NativeMemoryValues::finishRegion(std::span<NativeIrBlock> blocks, NativeBac
 	for (auto& block : blocks) {
 		u8 tags = 0;
 		if (!block.fieldParams.fields.empty()) {
-			u8 live = 0;
-			for (auto s : block.successors) if (s < blocks.size()) live |= blocks[s].fieldParams.valuesIn;
-			block.fieldParams.valuesOut = live;
+			u8 values = 0, nodes = 0;
+			for (auto s : block.successors) if (s < blocks.size()) {
+				values |= blocks[s].fieldParams.valuesIn;
+				nodes |= blocks[s].fieldParams.nodesIn;
+			}
+			block.fieldParams.valuesOut = values;
+			block.fieldParams.nodesOut = nodes;
 			tags = successorTags(block);
 		}
 		finishIntervals(block, tags);

@@ -426,6 +426,53 @@ void hashVectorsAreNativePointers() {
 	require(std::equal(backing.begin(), backing.end(), slots.words()), "edge moves and a returning helper preserve complete addresses");
 }
 
+void checkedNodesSpillAndRebindAtPointerWidth() {
+	Clobber callee;
+	Code code(4, NativeBlockAbi::stackBytes);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	const std::array<u32, 4> words{101, 202, 303, 404};
+	constexpr int first = NATIVE_OWN_FIELD_TEMPORARIES;
+	constexpr unsigned live = 7u << first;
+	sljit_emit_op1(code.compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(words.data()));
+	for (u8 i = 0; i < 3; ++i) {
+		cache.beginInstruction();
+		cache.defineFieldNode(first + i, SLJIT_R0, i * sizeof(u32));
+	}
+	auto entry = cache.state();
+	auto borrowed = entry;
+	borrowed.recovery = code.recipes.bind({}, NativeSlotRecovery::lane(0, false), {NativeRecoverySource::Retained, first});
+	auto spill = borrowed;
+	spill.registers = {};
+	require(cache.samePublication(borrowed, spill), "a snapshot borrowing a retained value does not observe a same-numbered node");
+	cache.transferTo({}, SLJIT_R2, SLJIT_FR2, 0, 0, live); // edge needs the pointers, but has no free GPR
+	cache.transferTo(entry, SLJIT_R2, SLJIT_FR2, 0, 0, live);
+	std::rotate(entry.registers.begin(), entry.registers.begin() + 1, entry.registers.begin() + 3);
+	cache.transferTo(entry, SLJIT_R2, SLJIT_FR2, 0, 0, live); // pointer shuffle cycle
+	for (int i = 0; i < 3; ++i) {
+		cache.beginInstruction();
+		const auto v = cache.write(i, ValueTag::Integer); // displace nodes under actual pressure
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, v.reg, 0, SLJIT_IMM, 60 + i);
+	}
+	cache.transferTo(entry, SLJIT_R2, SLJIT_FR2, 0, 0, live); // reload private spills
+	cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::MayChange);
+	sljit_emit_icall(code.compiler, SLJIT_CALL, SLJIT_ARGS0V(), SLJIT_IMM, SLJIT_FUNC_ADDR(callee.executable));
+	cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::MayChange);
+	cache.beginInstruction();
+	cache.defineFieldNode(first + 1, cache.readFieldNode(first + 2), sizeof(u32));
+	for (int i = 0; i < 3; ++i) {
+		cache.beginInstruction();
+		const auto node = cache.readFieldNode(first + i);
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), (3 + i) * sizeof(u32), SLJIT_MEM1(node), 0);
+	}
+	cache.publish(); code.result(0); code.finish();
+	ValueSlots regs(6);
+	code.run(regs);
+	for (int i = 0; i < 3; ++i) {
+		require(regs.get(i) == valueInteger(60 + i), "node spills do not publish over guest values");
+		require(regs.words()[3 + i] == words[i == 1 ? 3 : i], "uses see the full current node, including a redefined home");
+	}
+}
+
 void parallelTransfers() {
 	std::array<int,3> permutation{0,1,2};
 	do { for (bool flip:{false,true}) for (bool missing:{false,true}) {
@@ -584,10 +631,12 @@ void sharedWordsSurviveTemporaryUse() {
 		{SLJIT_R0,false},{SLJIT_R1,false},{SLJIT_R2,false},{SLJIT_R3,false}};
 	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, bank, floats);
 	// The following checked bit conversion needs R0; R1 remains available.
-	const std::array rows{NativeInstruction(NativeLiteral{4, valueInteger(104)}),
+	std::array rows{NativeInstruction(NativeLiteral{4, valueInteger(104)}),
 		NativeInstruction(NativeMove{8, 0, ValueMoveKind::FloatBits}), NativeInstruction(NativeHalt{})};
 	std::array<NativeWordConstraints, 3> constraints;
-	planWordConstraints(rows, constraints);
+	NativeIrBlock block;
+	block.instructions = rows;
+	planWordConstraints(block, constraints, nativeEdgeWordUses, {}, false);
 	cache.applyConstraints(constraints[0]);
 	for (int i = 0; i < 8; ++i) {
 		cache.beginInstruction();
@@ -668,6 +717,7 @@ int main() {
 		aliasEvictionAndRetagging();preciseGuardSnapshots();
 		selectiveCallSpills(NativeRegisterCache::FrameSlots::MayChange);
 		selectiveCallSpills(NativeRegisterCache::FrameSlots::Unchanged);hashVectorsAreNativePointers();
+		checkedNodesSpillAndRebindAtPointerWidth();
 		parallelTransfers();untypedTransfersPublishTagsButKeepPayloads();dynamicValueAcrossEdge();payloadUseWithPublishedTag();tagUseWithRecoverableWord();sharedWordsSurviveTemporaryUse();loopEdges();
 		std::cout<<"Native word/F32 cache, precise exits, selective spills and typed loop transfers passed\n";
 		return 0;

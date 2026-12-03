@@ -94,8 +94,11 @@ bool NativeRegisterUses::entryReads(size_t block, int guest) const {
 	return (m_entryLive[block * m_liveWordCount + reg / 64u] & (u64{1} << (reg % 64u))) != 0;
 }
 
-void NativeRegisterUses::beginBlock(std::span<const NativeInstruction> instructions, unsigned fieldResults) {
-	m_liveHomes = fieldResults << NATIVE_LOCAL_VALUE_HOMES;
+void NativeRegisterUses::beginBlock(const NativeIrBlock& block, size_t count) {
+	const auto instructions = block.instructions.first(count);
+	m_liveHomes = unsigned(block.fieldParams.valuesOut) << NATIVE_LOCAL_VALUE_HOMES;
+	m_liveNodes = unsigned(block.fieldParams.nodesOut) << NATIVE_OWN_FIELD_TEMPORARIES;
+	m_nodeReads.fill(0); m_nodeDefs.fill(0);
 	static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS <= std::numeric_limits<u64>::digits);
 	m_instructions = instructions;
 	m_nextUses.clear();
@@ -105,8 +108,11 @@ void NativeRegisterUses::beginBlock(std::span<const NativeInstruction> instructi
 		const u64 position = u64{1} << i;
 		if (const auto* read = std::get_if<NativeForwardedLoad>(&instructions[i].operation))
 			m_homeReads[read->home] |= position;
-		else if (const auto* seed = std::get_if<NativeTableAccess>(&instructions[i].operation); seed && seed->retainValue)
-			m_homeDefs[seed->retainValue->home] |= position;
+		else if (const auto* op = std::get_if<NativeTableAccess>(&instructions[i].operation)) {
+			if (op->retainValue) m_homeDefs[op->retainValue->home] |= position;
+			if (const auto node = block.nodeOperand(*op, i))
+				(node->input ? m_nodeReads : m_nodeDefs)[node->home] |= position;
+		}
 		// Normalize this instruction's reads and writes to disjoint intervals
 		// before the sweep: an aliased input/output must not cancel its bit.
 		std::array<NativeSlotRange, 5> ranges;
@@ -166,14 +172,22 @@ int NativeRegisterUses::nextUse(size_t nextInstruction, int guest) const {
 	return positions != 0 ? std::countr_zero(positions) : std::numeric_limits<int>::max();
 }
 
-int NativeRegisterUses::nextRetainedRead(size_t nextInstruction, u8 home) const {
-	if (nextInstruction < m_instructions.size()) {
-		const int use = std::countr_zero(m_homeReads[home] >> nextInstruction);
-		const auto defs = m_homeDefs[home] >> nextInstruction;
+static int nextPrivateRead(size_t nextInstruction, size_t end, u64 reads, u64 definitions, bool liveOut) {
+	if (nextInstruction < end) {
+		const int use = std::countr_zero(reads >> nextInstruction);
+		const auto defs = definitions >> nextInstruction;
 		if (use < std::countr_zero(defs)) return use;
 		if (defs) return std::numeric_limits<int>::max();
 	}
-	return (m_liveHomes & (1u << home)) ? static_cast<int>(m_instructions.size() - nextInstruction) : std::numeric_limits<int>::max();
+	return liveOut ? static_cast<int>(end - nextInstruction) : std::numeric_limits<int>::max();
+}
+
+int NativeRegisterUses::nextRetainedRead(size_t nextInstruction, u8 home) const {
+	return nextPrivateRead(nextInstruction, m_instructions.size(), m_homeReads[home], m_homeDefs[home], m_liveHomes & (1u << home));
+}
+
+int NativeRegisterUses::nextNodeRead(size_t nextInstruction, u8 home) const {
+	return nextPrivateRead(nextInstruction, m_instructions.size(), m_nodeReads[home], m_nodeDefs[home], m_liveNodes & (1u << home));
 }
 
 int NativeRegisterUses::nextRead(size_t nextInstruction, int guest) const {

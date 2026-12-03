@@ -183,18 +183,17 @@ void NativeLowering::retainFieldValue(NativeRetainedValue value, sljit_s32 word,
 
 void NativeLowering::emitReusedField(u8 home, const NativeTableAccess& access, NativeBlockExitSite& exit) {
 	auto* c = m_compiler;
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP),
-		NativeBlockAbi::fieldAddressOffset + home * NativeBlockAbi::fieldAddressBytes);
+	const auto base = m_cache.readFieldNode(home);
 	if (!nativeImageConstant(m_constants, access.key)) {
 		emitPoolWord(access.key, SLJIT_R2);
 		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
-			SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::KeyWord)), exit, m_cache.state());
+			SLJIT_MEM1(base), u32(HashNodeField::KeyWord)), exit, m_cache.state());
 	}
-	emitLocatedField(access, exit, SLJIT_R1, u32(HashNodeField::ValueWord), u32(HashNodeField::ValueTag));
+	emitLocatedField(access, exit, base, u32(HashNodeField::ValueWord), u32(HashNodeField::ValueTag));
 }
 
 // A read consumes a proven location (RAM node or immutable native lanes).
-// A write always has the live node in R1; the actual receiver owns the barrier.
+// Writes use the admitted node directly; the actual receiver owns the barrier.
 void NativeLowering::emitLocatedField(const NativeTableAccess& access, NativeBlockExitSite& exit,
 	sljit_s32 base, sljit_sw data, sljit_sw type) {
 	auto* c = m_compiler;
@@ -208,7 +207,7 @@ void NativeLowering::emitLocatedField(const NativeTableAccess& access, NativeBlo
 			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 			NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
 		}
-		emitStringStore(access.value, access.store, exit, access.retainValue);
+		emitStringStore(access.value, access.store, exit, access.retainValue, NativeHashNode{base, 0});
 		return;
 	}
 	const auto tag = access.resultTag;
@@ -253,14 +252,10 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 	if (!recorded) emitPredictedNode(exit, load);
 	const auto node = recorded.value_or(NativeHashNode{});
 	for (auto* check : checkStringNodeKey(c, fixedKey, node)) fault(check, exit, missState);
-	if (temporary) {
-		const auto home = NativeBlockAbi::fieldAddressOffset + *temporary * NativeBlockAbi::fieldAddressBytes;
-		if (node.offset) sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(SLJIT_SP), home, node.base, 0, SLJIT_IMM, node.offset);
-		else sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), home, node.base, 0);
-	}
 	// The admitted node replaces the header. Fixed-field reads can reuse
 	// R0 for their tag, leaving R3 available to a live guest value.
 	fault(emitStringValueTag(load ? (keyIndex ? SLJIT_R0 : SLJIT_R3) : SLJIT_R2, resultTag, node), exit, missState);
+	if (temporary) m_cache.defineFieldNode(*temporary, node.base, node.offset);
 	if (load) {
 		if (resultTag != ValueTag::Float || retainValue)
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(node.base), node.offset + u32(HashNodeField::ValueWord));
@@ -298,12 +293,16 @@ void NativeLowering::emitStringStore(int value, NativeStorePlan plan, NativeBloc
 		emitRamRecordWriteWatch(SLJIT_R2, 0, SLJIT_R3, SLJIT_R0);
 		sljit_set_label(onePage, sljit_emit_label(c));
 	}
-	emitTag(value, SLJIT_R3);
+	// A proved scalar tag is an immediate, not a permanently reserved GPR.
+	// Keep a dynamic retained tag stable until both its consumers are emitted.
+	const bool saveTag = value < 0 || (retainValue && retainValue->needsTag);
+	if (saveTag) emitTag(value, SLJIT_R3);
+	const auto [tag, tagArg] = saveTag ? std::pair<sljit_s32, sljit_sw>{SLJIT_R3, 0} : m_cache.tagOperand(value);
 	const auto source = retainValue && value >= 0
 		? m_cache.coalesceStore(value, retainValue->home, retainValue->needsTag, SLJIT_R2) : std::nullopt;
 	if (!source) emitPayload(value, SLJIT_R2);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(node.base), node.offset + u32(HashNodeField::ValueWord), source.value_or(SLJIT_R2), 0);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(node.base), node.offset + u32(HashNodeField::ValueTag), SLJIT_R3, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(node.base), node.offset + u32(HashNodeField::ValueTag), tag, tagArg);
 	if (retainValue && !source) retainFieldValue(*retainValue, SLJIT_R2, SLJIT_R3);
 }
 
@@ -315,15 +314,12 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	auto* c = m_compiler;
 	auto& exit = *sideExit(instruction.slow);
 	const bool load = access.mode != NativeTableMode::Write;
-	const auto* address = access.ownFieldAddress
-		? &m_ir[m_current].ownFieldAddresses[*access.ownFieldAddress] : nullptr;
+	const auto ref = m_ir[m_current].nodeOperand(access, m_instruction - 1);
 	const int base = access.receiver;
 	const int key = access.key;
 	const int value = access.value;
-	const auto spill = access.fieldNode ? std::optional{access.fieldNode->home}
-		: address && address->lastUseRow ? std::optional{address->home} : std::nullopt;
-	if ((access.fieldNode && access.fieldNode->input) || (address && address->definingRow + 1u != m_instruction)) {
-		emitReusedField(*spill, access, exit);
+	if (ref && ref->input) {
+		emitReusedField(ref->home, access, exit);
 		return;
 	}
 	const bool recorded = access.hash.count != 0;
@@ -393,7 +389,7 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 		else emitArrayStore(value, access.store, exit);
 		break;
 	case NativeTableKey::Field:
-		emitStringSlot(load, value, exit, static_cast<u16>(key), access.resultTag, access.store, spill, access.retainValue, node);
+		emitStringSlot(load, value, exit, static_cast<u16>(key), access.resultTag, access.store, ref ? std::optional{ref->home} : std::nullopt, access.retainValue, node);
 		if (load) {
 			if (access.retainValue && (access.resultTag || access.retainValue->needsTag))
 				m_cache.useRetained(value, access.retainValue->home, access.resultTag);

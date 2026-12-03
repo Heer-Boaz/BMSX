@@ -338,6 +338,31 @@ void rangeWritesAndMethodCopiesDefineValues() {
 		"a copied RK value does not alias a later access to the live RAM-backed constant bank");
 }
 
+void loopInputsFollowCopiesAcrossBlocks() {
+	std::array head{
+		NativeInstruction(NativeMove{12, 8, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{13, 9, ValueMoveKind::Copy}),
+	};
+	std::array tail{
+		NativeInstruction(NativeArithmetic{1, 1, 13, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeArithmetic{1, 1, 12, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeMove{8, 12, ValueMoveKind::Copy}),
+	};
+	std::array blocks{NativeIrBlock{.instructions = head, .successors = {1, 2}},
+		NativeIrBlock{.instructions = tail, .successors = {0, 2}}};
+	NativeRegionValues values;
+	values.build(blocks, head.size() + tail.size());
+	NativeBackwardFlow flow;
+	flow.reset(blocks, [](const auto& b) { return b.successors; });
+	NativeRegisterUses uses;
+	uses.analyze(blocks, flow);
+	uses.analyzeLoop(blocks);
+	require(uses.loopGuest(1).phi && !uses.loopGuest(8).phi && !uses.loopGuest(9).phi,
+		"arithmetic defines a recurrence, but copying an invariant back into its original slot does not");
+	require(uses.loopGuest(8).distance < uses.loopGuest(9).distance,
+		"allocation sees the actual uses of the invariant inputs through private block parameters");
+}
+
 void recordedLoopForwardsThePreviousFieldStore() {
 	constexpr u32 pc = 0x5600;
 	std::array rows{
@@ -365,6 +390,10 @@ void recordedLoopForwardsThePreviousFieldStore() {
 	const auto& first = std::get<NativeTableAccess>(blocks[0].instructions[0].operation);
 	const auto& next = std::get<NativeForwardedLoad>(blocks[1].instructions[0].operation);
 	const auto f = next.home - NATIVE_LOCAL_VALUE_HOMES;
+	uses.analyzeLoop(blocks.last(1));
+	require(uses.loopField(f, false).phi && !uses.loopField(f, true).phi
+		&& uses.loopField(f, true).distance < uses.loopField(f, false).distance,
+		"the payload has a backedge definition; its node is an invariant consumed later by HSTORE");
 	require(first.resultTag == ValueTag::Integer && first.fieldNode && !first.fieldNode->input
 		&& blocks[1].fieldParams.types[f] == ValueTag::Integer, "the first real field lookup establishes the node and payload type");
 	for (const auto& lap : blocks) {
@@ -1341,7 +1370,8 @@ void registerUses() {
 	instructions[5] = NativeInstruction(NativeMemoryAccess{15, 16, 12u, MemoryAccessKind::Word, NativeMemoryMode::StoreWords, 3});
 	instructions[6] = NativeInstruction(NativeClosure{{65537u, 1, CLOSURE_ADDRESS_REGISTER_FLAG}});
 	instructions[63] = NativeInstruction(NativeLiteral{10, valueInteger(0)});
-	uses.beginBlock(instructions);
+	blocks[0].instructions = instructions;
+	uses.beginBlock(blocks[0], instructions.size());
 	constexpr int never = std::numeric_limits<int>::max();
 	require(uses.nextUse(1, 10) == 1 && uses.nextUse(2, 10) == 0 && uses.nextUse(3, 10) == 1,
 		"next use counts both reads and overwrites");
@@ -1357,14 +1387,15 @@ void registerUses() {
 	require(uses.nextUse(62, 10) == 1 && uses.nextUse(63, 10) == 0 && uses.nextUse(64, 10) == never,
 		"next use includes the final instruction in a full block");
 
-	const std::array consumers{
+	std::array consumers{
 		NativeInstruction(NativeComparison{10, 11, OpCode::EQ, true, NativeTaggedEquality{ValueTag::Nil, true}}),
 		NativeInstruction(NativeNot{11, 11}),
 		NativeInstruction(NativeMove{11, 12, ValueMoveKind::Copy}),
 		NativeInstruction(NativeComparison{10, 11, OpCode::LT, true, NativeComparisonStrategy::LeftInteger}),
 		NativeInstruction(NativeMove{12, 11, ValueMoveKind::Copy, ValueTag::Float}),
 	};
-	uses.beginBlock(consumers);
+	blocks[0].instructions = consumers;
+	uses.beginBlock(blocks[0], consumers.size());
 	require(uses.nextOperandDemand(0, 11) == NativeOperandDemand::Tag
 		&& uses.nextOperandDemand(0, 10) == NativeOperandDemand::None,
 		"equality against a proven nil consumes only the other operand's tag");
@@ -1539,6 +1570,7 @@ int main() {
 		distinctFieldValuesSurviveCopiesAndSlotReuse();
 		capturedOperandsShareOnlyLocalProofs();
 		rangeWritesAndMethodCopiesDefineValues();
+		loopInputsFollowCopiesAcrossBlocks();
 		recordedLoopForwardsThePreviousFieldStore();
 		loopParametersHaveDistinctPublicInputsAndPrivateArguments();
 		nestedFieldsShareOnlyTheCheckedAddress();

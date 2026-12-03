@@ -256,6 +256,7 @@ void NativeLowering::lower(const NativeInstruction& source) {
 	if (m_terminal)
 		return;
 	m_cache.beginInstruction([&](const auto& binding) {
+		if (binding.bank == NativeRegisterCache::Bank::FieldNode) return m_uses.nextNodeRead(m_instruction - 1, binding.slot);
 		if (binding.bank == NativeRegisterCache::Bank::HashBase) return std::max(0, binding.nextUse - 1);
 		return binding.bank == NativeRegisterCache::Bank::Guest ? m_uses.nextRead(m_instruction - 1, binding.slot)
 			: m_uses.nextRetainedRead(m_instruction - 1, static_cast<u8>(binding.slot));
@@ -283,7 +284,7 @@ void NativeLowering::lower(const NativeInstruction& source) {
 
 void NativeLowering::endBlock() {
 	if (!m_terminal) {
-		m_cache.reserveScratch(nativeEdgeWordUses);
+		m_cache.reserveScratch(edgeWordUses(m_ir[m_current]));
 		emitExit(m_blocks[m_current]->terminal);
 	}
 }

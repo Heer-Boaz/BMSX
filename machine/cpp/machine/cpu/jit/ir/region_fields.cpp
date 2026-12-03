@@ -43,7 +43,7 @@ bool NativeRegionFields::sameReceiver(std::span<const NativeIrBlock> blocks, u16
 			const auto pred = static_cast<u16>((edge - 1) / 2);
 			const auto& ir = blocks[pred];
 			const auto& op = ir.instructions.back().operation;
-			if (nativeFrameDropsSlot(op, left) || nativeFrameDropsSlot(op, right) || nativeHeapEffect(op) == NativeHeapEffect::Boundary)
+			if (std::max(left, right) >= nativeFrameSlotLimit(op) || nativeHeapEffect(op) == NativeHeapEffect::Boundary)
 				return false;
 			const auto before = [&](i16 slot) { return ir.values.before(ir.instructions, ir.instructions.size(), slot); };
 			if (!compare(pred, before(left), before(right))) return false;
@@ -210,7 +210,7 @@ void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks
 				if (param.receiver.loop) continue; // Rebinding a VM slot does not rebind the capture.
 				const auto slot = param.receiver.index;
 				const auto& range = inst.slots.writes;
-				if (nativeFrameDropsSlot(inst.operation, slot) || (slot >= range.first && slot < range.end()
+				if (slot >= nativeFrameSlotLimit(inst.operation) || (slot >= range.first && slot < range.end()
 					&& !sameReceiver(blocks, b, ir.values.before(ir.instructions, r, slot), ir.values.before(ir.instructions, r + 1, slot))))
 					row.rebound |= both(bit);
 			}

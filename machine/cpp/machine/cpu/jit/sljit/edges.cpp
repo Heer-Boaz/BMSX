@@ -6,21 +6,27 @@
 #include <algorithm>
 
 namespace bmsx {
+unsigned NativeLowering::edgeWordUses(const NativeIrBlock& block) const {
+	for (size_t edge = 0; edge < block.successors.size(); ++edge) if (block.edgeReplay[edge]) {
+		const auto& next = m_ir[block.successors[edge]].loop;
+		if (block.loop.id != next.id && (!next.captures.empty() || !next.fields.empty()))
+			return nativeEdgeWordUses | (1u << 1);
+	}
+	return nativeEdgeWordUses;
+}
+
 void NativeLowering::beginBlock(size_t index) {
 	m_current = index;
 	m_instruction = 0;
-	// The imported layout is independent of the last physically emitted arm.
-	// Start without reservations so its first operation reconciles every fixed use.
-	m_cache.reserveScratch(0);
-	m_uses.beginBlock(m_ir[index].instructions, m_ir[index].fieldParams.valuesOut);
-	planWordConstraints(m_ir[index].instructions, m_constraints, nativeEdgeWordUses);
+	m_uses.beginBlock(m_ir[index], m_ir[index].instructions.size());
+	planWordConstraints(m_ir[index], m_constraints, edgeWordUses(m_ir[index]), m_constants, m_bindings.historyWriteWatches);
 	m_terminal = false;
 	auto& entry = m_workspace.entries[index];
 	entry.planned = true;
 	const auto& ir = m_ir[index];
 	m_decodedPage = m_bindings.decodedPageFor(ir.firstPc);
 	if (ir.entry == NativeIrBlock::ParentSnapshot) emitSideEntry();
-	else if (entry.fallthrough || ir.entry == NativeIrBlock::Local) m_cache.setState(entry.state);
+	else if (entry.fallthrough || ir.entry == NativeIrBlock::Local) m_cache.enterBlock(entry.state);
 	else emitPublicEntry(index);
 	entry.proven = sljit_emit_label(m_compiler);
 }
@@ -28,7 +34,7 @@ void NativeLowering::beginBlock(size_t index) {
 void NativeLowering::emitPublicEntry(size_t index) {
 	auto& entry = m_workspace.entries[index];
 	const auto& ir = m_ir[index];
-	m_cache.setState({});
+	m_cache.enterBlock({});
 	entry.guarded = sljit_emit_label(m_compiler);
 	// Public entries admit their reachable slot window and their own types
 	// before moving registers. Local edges inherit slot admission.
@@ -54,8 +60,10 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM,
 		0);
 	fault(shortGrant, replay, m_cache.state());
+	if (ir.fieldParams.nodesIn) m_cache.reserveScratch(0x7); // header, key and tag during public HREFK admission
 	emitEntryProofs(index);
-	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2);
+	m_cache.reserveScratch(0);
+	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2, 0, 0, unsigned(ir.fieldParams.nodesIn) << NATIVE_OWN_FIELD_TEMPORARIES);
 }
 
 void NativeLowering::emitEntryProofs(size_t index) {
@@ -196,6 +204,12 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 					if (merge || successor.entry == NativeIrBlock::Public) binding = {};
 					continue;
 				}
+				if (binding.bank == NativeRegisterCache::Bank::FieldNode) {
+					if (!((unsigned(successor.fieldParams.nodesIn) << NATIVE_OWN_FIELD_TEMPORARIES) & (1u << binding.slot)))
+						binding = {};
+					else binding.dirty |= merge;
+					continue;
+				}
 				if (binding.bank == NativeRegisterCache::Bank::Retained) {
 					if (!((unsigned(successor.fieldParams.valuesIn) << NATIVE_LOCAL_VALUE_HOMES) & (1u << binding.slot))) {
 						binding = {}; continue;
@@ -221,7 +235,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 			}
 		}
 		m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2, unsigned(successor.fieldParams.valuesIn) << NATIVE_LOCAL_VALUE_HOMES,
-			unsigned(successor.fieldParams.tagsIn) << NATIVE_LOCAL_VALUE_HOMES);
+			unsigned(successor.fieldParams.tagsIn) << NATIVE_LOCAL_VALUE_HOMES, unsigned(successor.fieldParams.nodesIn) << NATIVE_OWN_FIELD_TEMPORARIES);
 		if (position == EdgePosition::Tail && target == m_current + 1) entry.fallthrough = true;
 		else m_workspace.branches.push_back({sljit_emit_jump(m_compiler, SLJIT_JUMP), target});
 		m_terminal = true;

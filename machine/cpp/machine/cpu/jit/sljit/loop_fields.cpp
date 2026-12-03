@@ -7,9 +7,9 @@
 
 namespace bmsx {
 
-// A public VM entry has no predecessor's FLOADs. Check its live operands
-// before any guest effect, filling only GPRs used by the internal entry map.
-void NativeLowering::emitFieldImport(const NativeFieldLookup& lookup, sljit_s32 header, bool vectorReady,
+// A public entry has no predecessor's FLOADs. Check the real node and
+// value before any guest effect. Its HREFK can then enter the register map.
+NativeHashNode NativeLowering::emitFieldImport(const NativeFieldLookup& lookup, sljit_s32 header, bool vectorReady,
 	std::optional<ValueTag> tag, NativeBlockExitSite& replay, FieldHomes homes) {
 	auto* c = m_compiler;
 	const auto hash = lookup.hash;
@@ -39,6 +39,7 @@ void NativeLowering::emitFieldImport(const NativeFieldLookup& lookup, sljit_s32 
 	}
 	if (homes.tag) sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), *homes.tag, scratch, 0);
 	if (homes.word) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), *homes.word, SLJIT_MEM1(base), ofs + u32(HashNodeField::ValueWord));
+	return node;
 }
 
 // Independent dispatch has no incoming SSA arguments. Internal branches
@@ -62,14 +63,13 @@ void NativeLowering::emitFieldParameters(const NativeIrBlock::FieldParameters& p
 		}
 		header = receiver; count = param.lookup.hash.count;
 		FieldHomes homes;
-		if (params.nodesIn & (1u << f)) homes.node =
-			NativeBlockAbi::fieldAddressOffset + (NATIVE_OWN_FIELD_TEMPORARIES + f) * NativeBlockAbi::fieldAddressBytes;
 		if (params.valuesIn & (1u << f)) {
 			const auto home = NATIVE_LOCAL_VALUE_HOMES + f;
 			if (params.tagsIn & (1u << f)) homes.tag = NativeBlockAbi::forwardedTags + home;
 			homes.word = NativeBlockAbi::forwardedWords + home * sizeof(u32);
 		}
-		emitFieldImport(param.lookup, SLJIT_R0, reuse, params.types[f], replay, homes);
+		const auto node = emitFieldImport(param.lookup, SLJIT_R0, reuse, params.types[f], replay, homes);
+		if (params.nodesIn & (1u << f)) m_cache.defineFieldNode(NATIVE_OWN_FIELD_TEMPORARIES + f, node.base, node.offset);
 	}
 }
 

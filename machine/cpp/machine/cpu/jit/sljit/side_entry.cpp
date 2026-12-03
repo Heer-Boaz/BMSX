@@ -10,7 +10,7 @@ namespace bmsx {
 void NativeLowering::emitSideEntry() {
 	auto& entry = m_workspace.entries[0];
 	entry.guarded = sljit_emit_label(m_compiler);
-	m_cache.setState(*m_parentState);
+	m_cache.enterBlock(*m_parentState);
 	const auto& first = m_ir.front();
 	auto& replay = m_admissionReplays[first.entryReplay];
 	// Each inherited call admitted its own frame capacity. New fixed

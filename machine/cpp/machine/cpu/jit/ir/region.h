@@ -75,7 +75,7 @@ struct NativeIrBlock {
 	NativeLoopInputs loop{};
 	struct FieldParameters {
 		std::span<const NativeRegionField> fields{};
-		u8 valuesIn = 0, nodesIn = 0, valuesOut = 0;
+		u8 valuesIn = 0, nodesIn = 0, valuesOut = 0, nodesOut = 0;
 		u8 tagsIn = 0, definedValues = 0;
 		std::array<u8, 2> edgeTagGuards{};
 		std::array<NativeValueId, NATIVE_REGION_FIELD_HOMES> arguments{};
@@ -97,6 +97,7 @@ struct NativeIrBlock {
 	NativeIrSideExit beforeFusedJump{};
 	NativeIrSideExit completedCall{};
 	bool nativeSuccessor = true;
+	bool peeledLoopHeader = false;
 	bool inlineBuiltin = false;
 	std::span<const NativeSlotType> entryTypes{};
 	std::array<bool, 2> provesSuccessorTypes{};
@@ -116,6 +117,16 @@ struct NativeIrBlock {
 	bool hasFusedJump = false;
 	u8 skippedWidth = 0, fusedJumpCycles = 0;
 	std::span<const NativeOwnFieldAddress> ownFieldAddresses{};
+
+	// A local checked reference and a region parameter are the same machine
+	// operand. Only the proof of its extent differs.
+	std::optional<NativeTableAccess::NodeHome> nodeOperand(const NativeTableAccess& op, size_t row) const {
+		if (op.fieldNode) return op.fieldNode;
+		if (!op.ownFieldAddress) return {};
+		const auto& def = ownFieldAddresses[*op.ownFieldAddress];
+		if (!def.lastUseRow) return {};
+		return NativeTableAccess::NodeHome{def.home, row != def.definingRow};
+	}
 
 	bool provesEntryTo(size_t target) const {
 		return (provesSuccessorTypes[0] && successors[0] == target)
@@ -165,7 +176,7 @@ private:
 
 NativeOperation translateNativeOperation(const DecodedInstruction& source);
 NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>, u16 child);
-bool nativeFrameDropsSlot(const NativeOperation&, int slot);
+int nativeFrameSlotLimit(const NativeOperation&);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
 enum class NativeHeapEffect : u8 { None, ExistingElement, Frame, Boundary };

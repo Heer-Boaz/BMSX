@@ -20,7 +20,7 @@ void NativeRecordedHashes::plan(std::span<NativeIrBlock> irBlocks, size_t observ
 	const auto canonical = [&](u16 b, NativeValueId id) {
 		while (irBlocks[b].entry == NativeIrBlock::Local && id.site == irBlocks[b].values.parameterSite && id.lane >= 0) {
 			const auto pred = m_blocks[b].pred;
-			if (pred == none || nativeFrameDropsSlot(irBlocks[pred].instructions.back().operation, id.lane)) break;
+			if (pred == none || id.lane >= nativeFrameSlotLimit(irBlocks[pred].instructions.back().operation)) break;
 			id = argument(pred, id.lane);
 			b = pred;
 		}
@@ -41,8 +41,8 @@ void NativeRecordedHashes::plan(std::span<NativeIrBlock> irBlocks, size_t observ
 				continue;
 			}
 			auto* field = std::get_if<NativeTableAccess>(&op);
-			if (!field || !field->hash.count || field->loopField || (field->fieldNode && field->fieldNode->input)
-				|| (field->ownFieldAddress && ir.ownFieldAddresses[*field->ownFieldAddress].definingRow != r)) continue;
+			if (!field || !field->hash.count || field->loopField) continue;
+			if (const auto node = ir.nodeOperand(*field, r); node && node->input) continue;
 			auto receiver = ir.values.rows[r].inputs[0];
 			const u16 self = static_cast<u16>(m_sites.size());
 			field->hashRef = self + 1;

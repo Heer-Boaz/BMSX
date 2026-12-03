@@ -1,0 +1,88 @@
+#include "machine/cpu/jit/ir/liveness.h"
+#include "machine/cpu/jit/ir/region.h"
+
+namespace bmsx {
+
+// IR_PHI distinguishes LHS == RHS (invariant) from an actual recurrence.
+// Substitute the recorded lap's sparse block parameters once, in source
+// order. Reads of a copied name mark its *original* input. The assembler
+// can then allocate PHIs first and the other inputs in reverse use order.
+void NativeRegisterUses::analyzeLoop(std::span<const NativeIrBlock> lap) {
+	m_loopEnd = lap.back().values.firstRow + lap.back().instructions.size();
+	m_loopLanes.resize(loopGuests + m_entryRegisters.size());
+	for (int i = 0; i < static_cast<int>(m_loopLanes.size()); ++i)
+		m_loopLanes[i] = {i, i, 0, 0};
+	for (const auto& b : lap) {
+		const auto site = b.values.parameterSite;
+		const auto input = [&](int index) {
+			const auto& l = m_loopLanes[index];
+			return l.site == site ? l.incoming : l.origin;
+		};
+		const auto origin = [&](NativeValueId id) {
+			if (id.site != site) return -1; // Produced within the lap, not a header input.
+			if (id.lane < 0) return input(-1 - id.lane);
+			const auto at = std::ranges::lower_bound(m_entryRegisters, id.lane);
+			// An SSA copy may name a slot eliminated from all machine uses.
+			if (at == m_entryRegisters.end() || *at != id.lane) return -1;
+			return input(loopGuests + (at - m_entryRegisters.begin()));
+		};
+		const auto define = [&](int index, int rhs) {
+			auto& l = m_loopLanes[index];
+			if (l.site != site) { l.incoming = l.origin; l.site = site; }
+			l.origin = rhs;
+		};
+		for (size_t r = 0; r < b.instructions.size(); ++r) {
+			const auto& row = b.instructions[r];
+			const u16 pos = b.values.firstRow + r + 1;
+			for (const auto id : b.values.rows[r].inputs) {
+				const int ref = origin(id);
+				if (ref >= 0) m_loopLanes[ref].lastRead = pos;
+			}
+			if (const auto* op = std::get_if<NativeTableAccess>(&row.operation); op && op->fieldNode) {
+				const int node = NATIVE_REGION_FIELD_HOMES + op->fieldNode->home - NATIVE_OWN_FIELD_TEMPORARIES;
+				if (!op->fieldNode->input) define(node, -1);
+				else if (m_loopLanes[node].origin >= 0) m_loopLanes[node].lastRead = pos;
+			}
+		}
+		// Commit only written ranges. A transit block needs no per-slot work.
+		const auto writes = b.values.writes;
+		for (size_t n = 1; n < writes.size(); ++n) {
+			if (!writes[n - 1].rows) continue;
+			for (auto at = std::ranges::lower_bound(m_entryRegisters, writes[n - 1].slot);
+				at != m_entryRegisters.end() && *at < writes[n].slot; ++at) {
+				define(loopGuests + (at - m_entryRegisters.begin()),
+					origin(b.values.before(b.instructions, b.instructions.size(), *at)));
+			}
+		}
+		for (unsigned live = b.fieldParams.valuesOut; live; live &= live - 1) {
+			const auto f = std::countr_zero(live);
+			define(f, origin(b.fieldParams.arguments[f]));
+		}
+		// Dead physical temporaries and the old frame tail are not input
+		// names of the successor. Live copies retain their own origin.
+		const auto drop = [&](int first, int end) {
+			if (first >= end) return;
+			for (auto at = std::ranges::lower_bound(m_entryRegisters, first);
+				at != m_entryRegisters.end() && *at < end; ++at)
+				m_loopLanes[loopGuests + (at - m_entryRegisters.begin())].origin = -1;
+		};
+		const int limit = nativeFrameSlotLimit(b.instructions.back().operation);
+		drop(b.deadAfter.first, std::min(int(b.deadAfter.end), limit));
+		drop(limit, std::numeric_limits<int>::max());
+	}
+}
+
+NativeRegisterUses::LoopUse NativeRegisterUses::loopUse(int index) const {
+	const auto& l = m_loopLanes[index];
+	return {l.origin != index, l.lastRead ? m_loopEnd - l.lastRead : std::numeric_limits<int>::max()};
+}
+
+NativeRegisterUses::LoopUse NativeRegisterUses::loopGuest(int guest) const {
+	return loopUse(loopGuests + (std::ranges::lower_bound(m_entryRegisters, guest) - m_entryRegisters.begin()));
+}
+
+NativeRegisterUses::LoopUse NativeRegisterUses::loopField(unsigned field, bool node) const {
+	return loopUse(field + (node ? NATIVE_REGION_FIELD_HOMES : 0));
+}
+
+} // namespace bmsx

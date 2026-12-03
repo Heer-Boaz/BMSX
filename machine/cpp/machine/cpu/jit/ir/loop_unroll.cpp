@@ -42,6 +42,7 @@ bool NativeIrRegion::unrollLoop(u16 inheritedFrames) {
 		prefix.instructions = std::span(m_instructions).subspan(first, length);
 		auto& body = m_blocks.emplace_back(prefix);
 		body.entry = NativeIrBlock::Local;
+		body.peeledLoopHeader = i == 0;
 		body.frame = copiedFrame(prefix.frame);
 		body.instructions = std::span(m_instructions).subspan(rows + first, length);
 		body.values.firstRow = static_cast<u16>(rows + first);

@@ -27,6 +27,7 @@ public:
 	void* generate(size_t& codeBytes, std::vector<u32>& snapshotMaps);
 
 private:
+	unsigned edgeWordUses(const NativeIrBlock& block) const;
 	void beginBlock(size_t index);
 	void lower(const NativeInstruction& instruction);
 	void endBlock();
@@ -71,7 +72,7 @@ private:
 	void emitTraceStackCheck(NativeTraceStack need, NativeTraceStack checked, NativeBlockExitSite& replay);
 	void emitCaptureCell(const NativeInlineActivation* activation, u16 capture, sljit_s32 offset, sljit_s32 cell);
 	struct FieldHomes { std::optional<sljit_sw> node{}, word{}, tag{}; };
-	void emitFieldImport(const NativeFieldLookup&, sljit_s32 header, bool vectorReady, std::optional<ValueTag> tag,
+	NativeHashNode emitFieldImport(const NativeFieldLookup&, sljit_s32 header, bool vectorReady, std::optional<ValueTag> tag,
 		NativeBlockExitSite& replay, FieldHomes);
 	void emitFieldParameters(const NativeIrBlock::FieldParameters&, NativeBlockExitSite& replay);
 	void emitLoopFieldImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);

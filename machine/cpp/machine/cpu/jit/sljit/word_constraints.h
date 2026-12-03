@@ -10,64 +10,84 @@ struct NativeWordConstraints {
 
 // Fixed operands and clobbers of the inline sequences, in SLJIT R0..R3
 // order. Calls and unmigrated sequences keep their full ABI scratch set.
-// Plain edges use R1 for the stack top and R2 for guards and parallel moves.
+// Edge guards and the parallel shuffle use R2. Only a new loop import needs R1.
 // R0 becomes the exit descriptor only after dirty values have been published.
-inline constexpr unsigned nativeEdgeWordUses = (1u << 1) | (1u << 2);
-inline unsigned fixedWordUses(const NativeInlineEnter& op) { return op.constantCallee ? nativeEdgeWordUses : op.closure ? 1u | nativeEdgeWordUses : 0xf; }
-inline unsigned fixedWordUses(const NativeInlineReturn&) { return nativeEdgeWordUses; }
-inline unsigned fixedWordUses(const NativeJump&) { return nativeEdgeWordUses; }
-inline unsigned fixedWordUses(const NativeTruthBranch&) { return nativeEdgeWordUses; }
-inline unsigned fixedWordUses(const auto&) { return 0xf; }
-inline unsigned fixedWordUses(const NativeLiteral&) { return 0; }
-inline unsigned fixedWordUses(const NativeNot& op) { return op.sourceTruthy ? 0 : 3; }
-inline unsigned fixedWordUses(const NativeConstantLoad&) { return 3; }
-inline unsigned fixedWordUses(const NativePoolRead&) { return 0x7; }
-inline unsigned fixedWordUses(const NativeForwardedLoad&) { return 0; }
-inline unsigned fixedWordUses(const NativeUpvalueAccess& op) { return op.loopHome ? 0 : op.closedCell ? 3 : 0xf; }
-inline unsigned fixedWordUses(const NativeMove& op) {
-	if (op.conversion == ValueMoveKind::Copy) return op.source >= 0 ? 0 : op.copyTag ? 1 : 3;
-	return op.conversionCheck == NativeTagCheck::Dynamic ? 1 : 0;
-}
-// Helper argument/result registers are distinct from the call clobbers
-// handled by spillCall. The unused argument registers remain allocatable.
-inline unsigned fixedWordUses(const NativeComparison& op) {
-	const auto* strategy = std::get_if<NativeComparisonStrategy>(&op.strategy);
-	if (strategy && (*strategy == NativeComparisonStrategy::Word || *strategy == NativeComparisonStrategy::Float))
-		return nativeEdgeWordUses | unsigned(op.left < 0);
-	return 0x7;
-}
-inline unsigned fixedWordUses(const NativeVararg& op) { return op.requested == 0 ? 0 : 0x7; }
-inline unsigned fixedWordUses(const NativeClearSlots& op) { return op.count <= 1 ? 0 : 0x7; }
-inline unsigned fixedWordUses(const NativeGlobalAccess& op) {
-	return op.access == NativeAccess::Read ? 0 : 0xf;
-}
-inline unsigned fixedWordUses(const NativeTableAccess& op) {
-	return op.keyKind == NativeTableKey::Field && op.mode != NativeTableMode::Write ? 0x7 : 0xf;
-}
-inline unsigned fixedWordUses(const NativeArithmetic& op) {
-	const auto& plan = std::get<NativeNumericPlan>(op.strategy);
-	if (plan.action == NativeNumericAction::IntegerDivMod) return 0x7;
-	if (plan.action == NativeNumericAction::Kernel) return plan.sampleOperands ? 0x7 : 0x3;
-	if (plan.action == NativeNumericAction::DynamicWord) return 0x3;
-	if (plan.action == NativeNumericAction::Power) return plan.left && plan.right ? 1 : 3;
-	if (plan.action == NativeNumericAction::Float) return 1;
-	if (plan.action == NativeNumericAction::DynamicNumber) {
-		if (plan.result == ValueTag::Float) return 0x3;
-		return 0x3 | (!plan.left ? 4u : 0u) | (op.left != op.right && !plan.right ? 8u : 0u);
+inline constexpr unsigned nativeEdgeWordUses = 1u << 2;
+struct NativeWordOperands {
+	const NativeIrBlock& block;
+	size_t row;
+	std::span<const NativeImageConstant> constants;
+	bool watches;
+	bool poolLoad(int selector) const { return selector < 0 && !nativeImageConstant(constants, -1 - selector); }
+
+	unsigned operator()(const NativeInlineEnter& op) const { return op.constantCallee ? 0x6 : op.closure ? 0x7 : 0xf; }
+	unsigned operator()(const NativeInlineReturn&) const { return 0x6; }
+	unsigned operator()(const NativeJump&) const { return nativeEdgeWordUses; }
+	unsigned operator()(const NativeTruthBranch&) const { return 0x6; }
+	unsigned operator()(const auto&) const { return 0xf; }
+	unsigned operator()(const NativeLiteral&) const { return 0; }
+	unsigned operator()(const NativeNot& op) const { return op.sourceTruthy ? 0 : 3; }
+	unsigned operator()(const NativeConstantLoad&) const { return 3; }
+	unsigned operator()(const NativePoolRead&) const { return 0x7; }
+	unsigned operator()(const NativeForwardedLoad&) const { return 0; }
+	unsigned operator()(const NativeUpvalueAccess& op) const { return op.loopHome ? 0 : op.closedCell ? 3 : 0xf; }
+	unsigned operator()(const NativeMove& op) const {
+		if (op.conversion == ValueMoveKind::Copy) return op.source >= 0 ? 0 : op.copyTag ? 1 : 3;
+		return op.conversionCheck == NativeTagCheck::Dynamic ? 1 : 0;
 	}
-	if (plan.action != NativeNumericAction::Word) return 0xf;
-	if (op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV) return unsigned(plan.guardLeft || plan.guardRight || op.left < 0);
-	return unsigned(plan.guardLeft || plan.guardRight || op.left < 0)
-		| ((!op.unary() && op.right < 0) ? 2u : 0u);
-}
+	// Helper argument/result registers are distinct from the call clobbers
+	// handled by spillCall. The unused argument registers remain allocatable.
+	unsigned operator()(const NativeComparison& op) const {
+		const auto* strategy = std::get_if<NativeComparisonStrategy>(&op.strategy);
+		if (strategy && *strategy == NativeComparisonStrategy::Word)
+			return nativeEdgeWordUses | unsigned(poolLoad(op.left)) | (unsigned(poolLoad(op.right)) << 1);
+		if (strategy && *strategy == NativeComparisonStrategy::Float)
+			return nativeEdgeWordUses | unsigned(op.left < 0) | (unsigned(op.right < 0) << 1);
+		return 0x7;
+	}
+	unsigned operator()(const NativeVararg& op) const { return op.requested == 0 ? 0 : 0x7; }
+	unsigned operator()(const NativeClearSlots& op) const { return op.count <= 1 ? 0 : 0x7; }
+	unsigned operator()(const NativeGlobalAccess& op) const {
+		return op.access == NativeAccess::Read ? 0 : 0xf;
+	}
+	unsigned operator()(const NativeTableAccess& op) const {
+		if (op.mode == NativeTableMode::Write && op.store.barrier == NativeGcBarrier::None
+			&& (!watches || op.store.historyValueAdmitted)) {
+			const auto ref = block.nodeOperand(op, row);
+			if (ref && ref->input)
+				return 4u | ((op.value < 0 || (op.retainValue && op.retainValue->needsTag)) ? 8u : 0u);
+		}
+		return op.keyKind == NativeTableKey::Field && op.mode != NativeTableMode::Write ? 0x7 : 0xf;
+	}
+	unsigned operator()(const NativeArithmetic& op) const {
+		const auto& plan = std::get<NativeNumericPlan>(op.strategy);
+		if (plan.action == NativeNumericAction::IntegerDivMod) return 0x7;
+		if (plan.action == NativeNumericAction::Kernel) return plan.sampleOperands ? 0x7 : 0x3;
+		if (plan.action == NativeNumericAction::DynamicWord) return 0x3;
+		if (plan.action == NativeNumericAction::Power) return plan.left && plan.right ? 1 : 3;
+		if (plan.action == NativeNumericAction::Float) return 1;
+		if (plan.action == NativeNumericAction::DynamicNumber) {
+			if (plan.result == ValueTag::Float) return 0x3;
+			return 0x3 | (!plan.left ? 4u : 0u) | (op.left != op.right && !plan.right ? 8u : 0u);
+		}
+		if (plan.action != NativeNumericAction::Word) return 0xf;
+		if (op.operation == OpCode::MOD || op.operation == OpCode::FLOORDIV) return unsigned(plan.guardLeft || plan.guardRight || poolLoad(op.left));
+		return unsigned(plan.guardLeft || plan.guardRight || poolLoad(op.left))
+			| ((!op.unary() && poolLoad(op.right)) ? 2u : 0u);
+	}
+};
 
 // Include the outgoing transfer only when it has an independent admission.
-inline void planWordConstraints(std::span<const NativeInstruction> rows, std::span<NativeWordConstraints> result,
-	unsigned edgeUses = nativeEdgeWordUses) {
+inline void planWordConstraints(const NativeIrBlock& block, std::span<NativeWordConstraints> result, unsigned edgeUses,
+	std::span<const NativeImageConstant> constants, bool watches) {
+	const auto rows = block.instructions;
 	std::array<u8, 4> distance{};
 	for (unsigned r = 0; r < distance.size(); ++r) distance[r] = !(edgeUses & (1u << r));
 	for (size_t i = rows.size(); i-- > 0;) {
-		unsigned fixed = std::visit([](const auto& op) { return fixedWordUses(op); }, rows[i].operation);
+		unsigned fixed = std::visit(NativeWordOperands{block, i, constants, watches}, rows[i].operation);
+		// A terminator may lower both arms itself. Preserve its import
+		// scratch for either outcome before taking the branch snapshot.
+		if (i + 1 == rows.size()) fixed |= edgeUses & ~nativeEdgeWordUses;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 		if (static_cast<size_t>(rows[i].attempt) != 0) fixed |= 1; // Counter increment uses R0.
 #endif
