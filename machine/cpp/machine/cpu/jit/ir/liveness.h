@@ -34,6 +34,10 @@ public:
 		}
 	}
 
+	struct Interval { int first, end; };
+	// Old values overwritten before any operand read, guard or observer in
+	// the admitted body. Called after beginBlock, on the specialized IR.
+	void entryOverwrites(size_t prefix, std::vector<Interval>& ranges) const;
 	void beginBlock(std::span<const NativeInstruction> instructions, unsigned fieldResults = 0);
 	int nextUse(size_t nextInstruction, int guest) const;
 	int nextRead(size_t nextInstruction, int guest) const;

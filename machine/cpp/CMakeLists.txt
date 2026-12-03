@@ -426,6 +426,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/comparison.cpp
 		machine/cpu/jit/sljit/context.cpp
 		machine/cpu/jit/sljit/control.cpp
+		machine/cpu/jit/sljit/entry_layout.cpp
 		machine/cpu/jit/sljit/edges.cpp
 		machine/cpu/jit/sljit/gate.cpp
 		machine/cpu/jit/sljit/gc_barrier.cpp
@@ -437,6 +438,8 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/memory.cpp
 		machine/cpu/jit/sljit/numeric.cpp
 		machine/cpu/jit/sljit/register_cache.cpp
+		machine/cpu/jit/sljit/slot_recovery.cpp
+		machine/cpu/jit/sljit/recovery.cpp
 		machine/cpu/jit/sljit/table.cpp
 		machine/cpu/jit/sljit/loop_fields.cpp
 		machine/cpu/jit/sljit/table_access.cpp
@@ -808,6 +811,8 @@ if(BMSX_BUILD_TESTS)
 	add_executable(bmsx_native_register_cache_tests
 		../../tests/cpp/native_register_cache_test.cpp
 		machine/cpu/jit/sljit/register_cache.cpp
+		machine/cpu/jit/sljit/slot_recovery.cpp
+		machine/cpu/jit/sljit/recovery.cpp
 		machine/memory/mapped_page.cpp)
 	target_include_directories(bmsx_native_register_cache_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 	target_link_libraries(bmsx_native_register_cache_tests PRIVATE bmsx_sljit)

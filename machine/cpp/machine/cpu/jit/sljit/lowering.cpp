@@ -13,7 +13,7 @@ namespace bmsx {
 NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique_ptr<NativeBlock>> blocks,
 	const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir,
 	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, std::span<const NativeImageConstant> constants)
-	: m_compiler(sljit_create_compiler(nullptr)), m_cache(m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
+	: m_compiler(sljit_create_compiler(nullptr)), m_cache(workspace.recipes, m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
 													  NativeBlockAbi::wordRegisters, NativeBlockAbi::floatRegisters),
 	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir), m_admissionReplays(replays), m_uses(uses),
 	  m_constants(constants) {
@@ -21,7 +21,7 @@ NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique
 		throw std::bad_alloc();
 	sljit_set_context(m_compiler, 0, NativeBlockAbi::signature, NativeBlockAbi::scratches, NativeBlockAbi::saveds,
 		NativeBlockAbi::stackBytes);
-	planLoopEntries();
+	planEntries();
 }
 
 void NativeLowering::Workspace::prepare(std::span<const std::unique_ptr<NativeBlock>> blocks) {
@@ -36,7 +36,9 @@ void NativeLowering::Workspace::prepare(std::span<const std::unique_ptr<NativeBl
 }
 
 void NativeLowering::Workspace::clear() {
+	recipes.clear();
 	entries.clear();
+	entryOverwrites.clear();
 	branches.clear();
 	external.clear();
 	coldExits.clear();
@@ -113,6 +115,10 @@ sljit_jump* NativeLowering::guardTag(int selector, ValueTag tag, sljit_s32 scrat
 }
 
 void NativeLowering::lowerOperation(const NativeConstantLoad& load, const NativeInstruction&) {
+	if (const auto constant = nativeImageConstant(m_constants, load.index)) {
+		emitConstant(load.result, *constant);
+		return;
+	}
 	emitPoolWord(load.index, SLJIT_R0);
 	emitPoolTag(load.index, SLJIT_R1);
 	emitRawStore(load.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, load.result));
@@ -143,12 +149,8 @@ void NativeLowering::emitRawStore(int guest, sljit_s32 word, sljit_s32 tag, Nati
 	sljit_emit_op1(m_compiler, SLJIT_MOV_U8, dest.tag, dest.tagOffset, tag, 0);
 }
 void NativeLowering::emitConstant(int guest, Value value) {
-	const auto target = m_cache.write(guest, valueTag(value));
-	if (target.tag == ValueTag::Float) {
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, valuePayload(value));
-		sljit_emit_fcopy(m_compiler, SLJIT_COPY32_TO_F32, target.reg, SLJIT_R0);
-	} else
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_IMM, valuePayload(value));
+	m_cache.defineValue(guest, {NativeRecoverySource::Immediate, valuePayload(value)},
+		{NativeRecoverySource::Immediate, u8(valueTag(value))});
 }
 void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge) {
 	// Several guards of one guest operation can publish the same state.
@@ -167,33 +169,20 @@ void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const St
 }
 void NativeLowering::lowerOperation(const NativeForwardedLoad& read, const NativeInstruction&) {
 	if (read.lastUse && m_cache.takeRetained(read.home, read.result, read.tag)) return;
-	const auto bank = NativeRegisterCache::Bank::Retained;
-	if (read.tag) {
-		// A resident final use was coalesced above. Load a spilled final
-		// use straight into its destination, not into a second binding.
-		if (read.lastUse) {
-			const auto target = m_cache.write(read.result, *read.tag);
-			const sljit_sw offset = NativeBlockAbi::forwardedWords + read.home * sizeof(u32);
-			if (*read.tag == ValueTag::Float) sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM1(SLJIT_SP), offset);
-			else sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_MEM1(SLJIT_SP), offset);
-			return;
-		}
-		const auto source = m_cache.read(read.home, *read.tag, bank);
-		const auto target = m_cache.write(read.result, *read.tag);
-		if (source.reg == target.reg) return;
-		if (*read.tag == ValueTag::Float) sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, source.reg, 0);
-		else sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, source.reg, 0);
-	} else {
-		m_cache.emitWord(read.home, SLJIT_R0, bank);
-		m_cache.emitTag(read.home, SLJIT_R1, bank);
-		emitRawStore(read.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, read.result));
-	}
+	m_cache.useRetained(read.result, read.home, read.tag);
 }
 
 void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeInstruction& row) {
 	const auto mode = instruction.conversion;
 	if (mode == ValueMoveKind::Copy) {
-		if (instruction.result == instruction.source) return;
+		if (instruction.source >= 0) {
+			m_cache.copyValue(instruction.result, instruction.source, instruction.copyTag);
+			return;
+		}
+		if (const auto constant = nativeImageConstant(m_constants, -instruction.source - 1)) {
+			emitConstant(instruction.result, *constant);
+			return;
+		}
 		if (!instruction.copyTag) {
 			emitRawLoad(instruction.source, SLJIT_R0, SLJIT_R1);
 			emitRawStore(instruction.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, instruction.result));
@@ -295,7 +284,12 @@ void NativeLowering::endBlock() {
 		emitExit(m_blocks[m_current]->terminal);
 	}
 }
-void* NativeLowering::finish(size_t& codeBytes) {
+void* NativeLowering::generate(size_t& codeBytes) {
+	for (size_t i = 0; i < m_ir.size(); i = m_workspace.entries[i].next) {
+		beginBlock(i);
+		for (const auto& instruction : m_ir[i].instructions) lower(instruction);
+		endBlock();
+	}
 	// Adjacent native bodies share a fallthrough. Only external callers
 	// execute the public admission and its register imports.
 	for (size_t i = 0; i < m_blocks.size(); ++i) {

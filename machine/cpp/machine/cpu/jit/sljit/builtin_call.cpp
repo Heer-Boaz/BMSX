@@ -27,6 +27,7 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 	sljit_set_label(rawGet, sljit_emit_label(m_compiler));
 	auto& completed = *sideExit(ir.completedCall);
 	auto* c = m_compiler;
+	if (site.requested != 0) m_cache.preserveBorrowers(base, base + 1);
 	const auto entry = m_cache.state();
 	auto* joined = static_cast<sljit_jump*>(nullptr);
 	if (site.supplied == 2) {

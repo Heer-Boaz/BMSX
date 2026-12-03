@@ -142,6 +142,23 @@ void NativeRegisterUses::beginBlock(std::span<const NativeInstruction> instructi
 	NativeSlotBoundary::seal(m_nextUses, 0);
 }
 
+void NativeRegisterUses::entryOverwrites(size_t prefix, std::vector<Interval>& ranges) const {
+	for (size_t i = 1; i < m_nextUses.size(); ++i) {
+		const auto& event = m_nextUses[i - 1];
+		const size_t row = std::countr_zero(event.rows);
+		if (row >= prefix) continue;
+		const auto& a = m_instructions[row].slots;
+		const int first = std::max(event.slot, static_cast<int>(a.writes.first));
+		const int end = std::min(m_nextUses[i].slot, a.writes.end());
+		if (first >= end) continue;
+		// In this prefix only CLEAR can have more than one destination, and
+		// it reads no slots. A read/modify/write still needs its old value.
+		if (std::ranges::any_of(a.reads, [&](int r) { return r >= first && r < end; })
+			|| (static_cast<int>(a.readsRange.first) < end && a.readsRange.end() > first && (a.readsRange.count || a.readsRange.open))) continue;
+		ranges.push_back({first, end});
+	}
+}
+
 int NativeRegisterUses::nextUse(size_t nextInstruction, int guest) const {
 	if (nextInstruction >= m_instructions.size())
 		return std::numeric_limits<int>::max();

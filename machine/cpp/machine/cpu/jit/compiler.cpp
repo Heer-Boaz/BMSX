@@ -146,13 +146,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	}
 	lowering.prepare(entries);
 	NativeLowering compiler(lowering, entries, bindings, plans, published.subspan(sideExits.size()), uses, specializations.imageConstants);
-	for (size_t index = 0; index < plans.size(); ++index) {
-		compiler.beginBlock(index);
-		for (const auto& instruction : plans[index].instructions)
-			compiler.lower(instruction);
-		compiler.endBlock();
-	}
-	region->m_code = compiler.finish(region->codeBytes);
+	region->m_code = compiler.generate(region->codeBytes);
 	const auto firstPrivate = std::ranges::find_if(plans, [](const auto& block) { return block.frame != 0; }) - plans.begin();
 	for (size_t i = firstPrivate; i < entries.size(); ++i) region->m_privateBlocks.push_back(std::move(entries[i]));
 	entries.resize(firstPrivate);

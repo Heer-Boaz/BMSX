@@ -13,20 +13,18 @@ struct NativeWordConstraints {
 // Plain edges use R1 for the stack top and R2 for guards and parallel moves.
 // R0 becomes the exit descriptor only after dirty values have been published.
 inline constexpr unsigned nativeEdgeWordUses = (1u << 1) | (1u << 2);
-inline unsigned fixedWordUses(const NativeInlineReturn&) { return 3 | nativeEdgeWordUses; }
+inline unsigned fixedWordUses(const NativeInlineReturn&) { return nativeEdgeWordUses; }
 inline unsigned fixedWordUses(const NativeJump&) { return nativeEdgeWordUses; }
 inline unsigned fixedWordUses(const NativeTruthBranch&) { return nativeEdgeWordUses; }
 inline unsigned fixedWordUses(const auto&) { return 0xf; }
-inline unsigned fixedWordUses(const NativeLiteral& op) {
-	return valueTag(op.value) == ValueTag::Float ? 1 : 0;
-}
+inline unsigned fixedWordUses(const NativeLiteral&) { return 0; }
 inline unsigned fixedWordUses(const NativeNot& op) { return op.sourceTruthy ? 0 : 3; }
 inline unsigned fixedWordUses(const NativeConstantLoad&) { return 3; }
 inline unsigned fixedWordUses(const NativePoolRead&) { return 0x7; }
-inline unsigned fixedWordUses(const NativeForwardedLoad& op) { return op.tag ? 0 : 3; }
-inline unsigned fixedWordUses(const NativeUpvalueAccess& op) { return op.loopHome ? 3 : 0xf; }
+inline unsigned fixedWordUses(const NativeForwardedLoad&) { return 0; }
+inline unsigned fixedWordUses(const NativeUpvalueAccess& op) { return op.loopHome ? 0 : 0xf; }
 inline unsigned fixedWordUses(const NativeMove& op) {
-	if (op.conversion == ValueMoveKind::Copy) return op.copyTag || op.result == op.source ? 0 : 3;
+	if (op.conversion == ValueMoveKind::Copy) return op.source >= 0 ? 0 : op.copyTag ? 1 : 3;
 	return op.conversionCheck == NativeTagCheck::Dynamic ? 1 : 0;
 }
 // Helper argument/result registers are distinct from the call clobbers

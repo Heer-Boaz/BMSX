@@ -69,8 +69,7 @@ void NativeLowering::lowerOperation(const NativeInlineReturn& ret, const NativeI
 		SLJIT_IMM, debit), slow, m_cache.state());
 	if (ret.requested) {
 		if (ret.produced) {
-			emitRawLoad(ret.first, SLJIT_R0, SLJIT_R1);
-			emitRawStore(ret.result, SLJIT_R0, SLJIT_R1);
+			m_cache.copyValue(ret.result, ret.first);
 		} else emitConstant(ret.result, valueNil());
 	}
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::topOffset, SLJIT_IMM,

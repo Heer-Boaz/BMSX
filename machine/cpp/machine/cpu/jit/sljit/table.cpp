@@ -227,9 +227,21 @@ void NativeLowering::emitLocatedField(const NativeTableAccess& access, NativeBlo
 	const auto tag = access.resultTag;
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(base), type);
 	if (tag) fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, u8(*tag)), exit, m_cache.state());
+	if (base == SLJIT_SP && !access.retainValue) {
+		m_cache.defineValue(access.value, {NativeRecoverySource::Frame, static_cast<u32>(data)}, tag
+			? NativeRecoverySource{NativeRecoverySource::Immediate, u8(*tag)}
+			: NativeRecoverySource{NativeRecoverySource::Frame, static_cast<u32>(type)});
+		return;
+	}
 	if (tag != ValueTag::Float || access.retainValue)
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(base), data);
-	if (access.retainValue) retainFieldValue(*access.retainValue, SLJIT_R2, SLJIT_R0);
+	if (access.retainValue) {
+		retainFieldValue(*access.retainValue, SLJIT_R2, SLJIT_R0);
+		if (tag || access.retainValue->needsTag) {
+			m_cache.useRetained(access.value, access.retainValue->home, tag);
+			return;
+		}
+	}
 	if (tag == ValueTag::Float) {
 		const auto target = m_cache.write(access.value, *tag);
 		sljit_emit_fop1(c, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM1(base), data);
@@ -372,7 +384,9 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	case NativeTableKey::Field:
 		emitStringSlot(load, value, exit, static_cast<u16>(key), access.resultTag, access.store, spill, access.retainValue);
 		if (load) {
-			emitTableReadResult(value, access.resultTag, SLJIT_R0);
+			if (access.retainValue && (access.resultTag || access.retainValue->needsTag))
+				m_cache.useRetained(value, access.retainValue->home, access.resultTag);
+			else emitTableReadResult(value, access.resultTag, SLJIT_R0);
 			return;
 		}
 		break;

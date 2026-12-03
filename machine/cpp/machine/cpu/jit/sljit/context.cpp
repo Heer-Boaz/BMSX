@@ -127,9 +127,8 @@ void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const Nat
 	auto* c = m_compiler;
 	if (access.loopHome) {
 		const auto home = *access.loopHome;
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureWords + home * sizeof(u32));
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureTags + home);
-		emitRawStore(access.slot, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, access.slot));
+		m_cache.defineValue(access.slot, {NativeRecoverySource::Frame, u32(NativeBlockAbi::loopCaptureWords + home * sizeof(u32))},
+			{NativeRecoverySource::Frame, u32(NativeBlockAbi::loopCaptureTags + home)});
 		return;
 	}
 	auto& slow = *sideExit(instruction.slow);
@@ -202,6 +201,7 @@ void NativeLowering::lowerOperation(const NativeVararg& placement, const NativeI
 	const int end = open ? std::numeric_limits<int>::max() : first + requested;
 	// On a miss these values still belong to the executed prefix. On a
 	// successful open copy the runtime may write none or only some of them.
+	m_cache.preserveBorrowers(first, end);
 	if (open) m_cache.publishRange(first, end);
 	m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::MayChange);
 	NativeBlockAbi::loadState(m_compiler, SLJIT_R0);
@@ -228,12 +228,11 @@ void NativeLowering::lowerOperation(const NativeClearSlots& clear, const NativeI
 	const auto [first, count] = clear;
 	if (count == 0)
 		return;
-	m_cache.discardRange(first, first + count);
 	if (count == 1) {
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::words), first * sizeof(u32), SLJIT_IMM, 0);
-		sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::tags), first, SLJIT_IMM, 0);
+		emitConstant(first, valueNil());
 		return;
 	}
+	m_cache.discardRange(first, first + count);
 	sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R0, 0, NativeBlockAbi::words, 0, SLJIT_IMM, first * sizeof(u32));
 	sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R1, 0, NativeBlockAbi::tags, 0, SLJIT_IMM, first);
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_IMM, count);

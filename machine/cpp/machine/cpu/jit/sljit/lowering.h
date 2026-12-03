@@ -24,12 +24,12 @@ public:
 		const NativeCodeBindings& bindings, std::span<const NativeIrBlock> ir, std::span<NativeBlockExitSite> replays,
 		NativeRegisterUses& uses, std::span<const NativeImageConstant> constants);
 	~NativeLowering();
+	void* generate(size_t& codeBytes);
+
+private:
 	void beginBlock(size_t index);
 	void lower(const NativeInstruction& instruction);
 	void endBlock();
-	void* finish(size_t& codeBytes);
-
-private:
 	using State = NativeRegisterCache::State;
 	NativeBlockExitSite* sideExit(NativeIrSideExit id) {
 		return id ? &m_blocks[m_current]->sideExits[*id] : nullptr;
@@ -141,12 +141,13 @@ private:
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;
 	std::span<const NativeImageConstant> m_constants;
-	void planLoopEntries();
+	void planEntries();
 	struct Entry {
-		State registers{};
+		State state{};
 		sljit_label* guarded = nullptr;
 		sljit_label* proven = nullptr;
-		u16 incoming = 0;
+		size_t firstOverwrite = 0, overwriteEnd = 0;
+		u16 rank = std::numeric_limits<u16>::max(), next = 0, incoming = 0;
 		bool planned = false, fallthrough = false;
 	};
 	struct Branch {
@@ -203,7 +204,9 @@ private:
 // Compiler-owned relocation and slow-path scratch. Labels and borrowed
 // exit descriptors belong to one emission only; only their capacities persist.
 struct NativeLowering::Workspace {
+	NativeSlotRecovery recipes;
 	std::vector<Entry> entries;
+	std::vector<NativeRegisterUses::Interval> entryOverwrites;
 	std::vector<Branch> branches;
 	std::vector<ExternalBranch> external;
 	std::vector<ColdExit> coldExits;

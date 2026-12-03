@@ -10,6 +10,7 @@
 #include "machine/cpu/value.h"
 #include "machine/cpu/jit/ir/liveness.h"
 #include "machine/cpu/jit/sljit/abi.h"
+#include "machine/cpu/jit/sljit/slot_recovery.h"
 
 namespace bmsx {
 
@@ -25,20 +26,24 @@ public:
 	struct Binding {
 		int slot = -1;
 		std::optional<ValueTag> tag;
-		bool dirty = false, immediateTagDirty = false;
+		bool dirty = false, homeTagDirty = false; // Immediate tag spill to a Retained home only.
 		bool tagLane = false;
 		u32 lastUse = 0;
 		int nextUse = std::numeric_limits<int>::max();
 		Bank bank = Bank::Guest;
 	};
-	using State = std::array<Binding, capacity>;
+	using Registers = std::array<Binding, capacity>;
+	struct State {
+		Registers registers{};
+		NativeSlotRecovery::Map recovery;
+	};
 	struct Operand {
 		sljit_s32 reg;
 		ValueTag tag;
 		int slot;
 	};
 
-	NativeRegisterCache(sljit_compiler* compiler, sljit_s32 words, sljit_s32 tags,
+	NativeRegisterCache(NativeSlotRecovery& recipes, sljit_compiler* compiler, sljit_s32 words, sljit_s32 tags,
 		std::span<const NativeRegisterHost> integers, std::span<const NativeRegisterHost> floats);
 
 	void beginInstruction();
@@ -52,6 +57,13 @@ public:
 	sljit_jump* guard(int guest, ValueTag tag, sljit_s32 scratch) const;
 	struct RawResult { sljit_s32 word, tag; sljit_sw wordOffset, tagOffset; };
 	RawResult writeRaw(int index, NativeOperandDemand demand, Bank bank = Bank::Guest, int optionalUntil = -1);
+	void defineValue(int guest, NativeRecoverySource word, NativeRecoverySource tag);
+	void useRetained(int guest, u8 home, std::optional<ValueTag> tag);
+	void copyValue(int guest, int source, std::optional<ValueTag> tag = {});
+	// An observing helper may overwrite only after the old SSA definition's
+	// other slot names are independent of its backing.
+	void preserveBorrowers(int first, int end, bool overwriteRange = false);
+	void releaseLoopImports();
 	bool takeRetained(u8 home, int guest, std::optional<ValueTag> tag);
 	std::pair<sljit_s32, sljit_sw> wordOperand(int index, sljit_s32 floatBitsScratch, Bank bank = Bank::Guest) const;
 	void emitWord(int index, sljit_s32 destination, Bank bank = Bank::Guest) const;
@@ -62,10 +74,11 @@ public:
 	Operand write(int guest, ValueTag tag);
 	template<class NextUse> void beginInstruction(NextUse nextUse) {
 		beginInstruction();
-		for (auto& binding : m_state) {
+		for (auto& binding : m_state.registers) {
 			if (binding.slot < 0) continue;
 			binding.nextUse = nextUse(binding);
-			if (binding.bank == Bank::Retained && binding.nextUse == std::numeric_limits<int>::max()) binding = {};
+			if (binding.bank == Bank::Retained && binding.nextUse == std::numeric_limits<int>::max()
+				&& !m_recipes.hasBorrowers(m_state.recovery, NativeRecoverySource::retainedBase + binding.slot)) binding = {};
 		}
 	}
 	void discardRange(int first, int end);
@@ -77,7 +90,7 @@ public:
 	const State& state() const { return m_state; }
 	const Binding* binding(int guest) const {
 		const int slot = find(guest);
-		return slot < 0 ? nullptr : &m_state[slot];
+		return slot < 0 ? nullptr : &m_state.registers[slot];
 	}
 	void setState(const State& state);
 	void emitState(const State& state) const;
@@ -87,15 +100,24 @@ public:
 	void transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch, unsigned retained = 0, unsigned retainedTags = 0);
 
 private:
+	using Source = NativeRecoverySource;
+	struct LaneOperand { sljit_s32 kind; sljit_sw arg; bool fp = false; int physical = -1; };
+	LaneOperand recoveryOperand(const State& state, Source source, bool tag, bool useClean = false) const;
+	void loadOperand(int destination, LaneOperand from, bool tag) const;
+	void emitRecovery(const State& state, u32 lane, Source source) const;
+	void defineTag(int guest, std::optional<ValueTag> tag);
+	void eraseRecipes(int first, int end);
 	int find(int index, bool tagLane = false, Bank bank = Bank::Guest) const;
 	int allocate(int index, std::optional<ValueTag> tag, bool destination, Bank bank = Bank::Guest, int optionalUntil = -1);
 	Operand operand(int slot);
 	bool floating(int slot) const { return slot >= static_cast<int>(m_integers.size()); }
 	const NativeRegisterHost& host(int slot) const;
 	void load(int slot, int index, Bank bank = Bank::Guest) const;
+	void evict(int slot);
 	void store(int slot, const Binding& binding, bool dirty, bool immediateTag) const;
 	void movePayload(int destination, sljit_s32 source, bool sourceFloat) const;
 
+	NativeSlotRecovery& m_recipes;
 	sljit_compiler* m_compiler;
 	sljit_s32 m_words, m_tags;
 	std::span<const NativeRegisterHost> m_integers, m_floats;

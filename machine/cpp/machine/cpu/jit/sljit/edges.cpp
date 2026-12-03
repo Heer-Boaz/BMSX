@@ -6,89 +6,6 @@
 #include <algorithm>
 
 namespace bmsx {
-void NativeLowering::planLoopEntries() {
-	// An emission-order predecessor cannot choose the map of a root or
-	// already emitted loop header. Reserve its live locations before emitting
-	// any body, using the same CFG proofs as public entry admission.
-	for (size_t source = 0; source < m_ir.size(); ++source)
-		for (const size_t target : m_ir[source].successors) {
-			if (target == m_ir.size()) continue;
-			auto& entry = m_workspace.entries[target];
-			++entry.incoming;
-			if (target <= source) entry.planned = true;
-		}
-	for (size_t index = 0; index < m_ir.size(); ++index) {
-		auto& entry = m_workspace.entries[index];
-		if (!entry.planned) continue;
-		const auto& block = m_ir[index];
-		m_uses.beginBlock(block.instructions, block.fieldParams.valuesOut);
-		planWordConstraints(block.instructions, m_constraints);
-		constexpr size_t words = NativeBlockAbi::wordRegisters.size();
-		std::array<size_t, words> locations{};
-		size_t wordCount = 0;
-		for (size_t slot = 0; slot < words; ++slot) {
-			if (slot >= NativeBlockAbi::wordCount) {
-				const size_t scratch = slot - NativeBlockAbi::wordCount;
-				if ((nativeEdgeWordUses & (1u << scratch)) || m_constraints[0].freeUntil[scratch] == 0) continue;
-			}
-			locations[wordCount++] = slot;
-		}
-		State integers{}, floats{};
-		size_t integerCount = 0, floatCount = 0;
-		const auto offer = [&](NativeRegisterCache::Binding binding) {
-			const bool fp = binding.tag == ValueTag::Float;
-			auto& bank = fp ? floats : integers;
-			auto& count = fp ? floatCount : integerCount;
-			const auto capacity = fp ? NativeBlockAbi::floatCount : wordCount;
-			const auto earlier = [](const auto& left, const auto& right) {
-				if (left.nextUse != right.nextUse) return left.nextUse < right.nextUse;
-				if (left.tag.has_value() != right.tag.has_value()) return left.tag.has_value();
-				return left.slot < right.slot;
-			};
-			size_t at = 0;
-			while (at < count && !earlier(binding, bank[at])) ++at;
-			if (at == capacity) return;
-			if (count < capacity) ++count;
-			for (size_t move = count - 1; move > at; --move) bank[move] = bank[move - 1];
-			bank[at] = binding;
-		};
-		m_uses.forEachEntryRead(index, [&](int guest) {
-			if (static_cast<u32>(guest) >= block.requiredSlots) return;
-			const auto found = std::ranges::lower_bound(block.entryTypes, guest, {}, &NativeSlotType::slot);
-			const auto tag = found != block.entryTypes.end() && found->slot == guest ? std::optional(found->tag) : std::nullopt;
-			NativeRegisterCache::Binding binding{.slot = guest, .tag = tag, .dirty = true,
-				.immediateTagDirty = tag.has_value(), .nextUse = m_uses.nextRead(0, guest)};
-			offer(binding);
-		});
-		// In particular, a private return can target an earlier emitted
-		// block. Its live field parameters compete for registers just like
-		// VM values; a spill is not part of the block's entry contract.
-		const auto& fields = block.fieldParams;
-		for (unsigned live = fields.valuesIn; live; live &= live - 1) {
-			const auto f = std::countr_zero(live);
-			const int home = NATIVE_LOCAL_VALUE_HOMES + f;
-			const auto tag = fields.types[f];
-			NativeRegisterCache::Binding binding{.slot = home, .tag = tag, .dirty = true,
-				.immediateTagDirty = tag.has_value() && bool(fields.tagsIn & (1u << f)), .nextUse = m_uses.nextRetainedRead(0, home),
-				.bank = NativeRegisterCache::Bank::Retained};
-			offer(binding);
-		}
-		for (size_t slot = 0; slot < integerCount; ++slot) entry.registers[locations[slot]] = integers[slot];
-		for (size_t slot = 0; slot < floatCount; ++slot) entry.registers[words + slot] = floats[slot];
-		// A dynamic value needs a tag lane only when spare word registers can
-		// retain it without displacing another live payload.
-		size_t location = integerCount;
-		for (size_t slot = 0; slot < integerCount && location < wordCount; ++slot) {
-			const auto& payload = integers[slot];
-			if (payload.tag || (payload.bank == NativeRegisterCache::Bank::Retained
-				&& !(fields.tagsIn & (1u << (payload.slot - NATIVE_LOCAL_VALUE_HOMES))))) continue;
-			auto tag = payload;
-			tag.tagLane = true;
-			entry.registers[locations[location++]] = tag;
-		}
-	}
-}
-
 void NativeLowering::beginBlock(size_t index) {
 	m_current = index;
 	m_instruction = 0;
@@ -102,7 +19,7 @@ void NativeLowering::beginBlock(size_t index) {
 	entry.planned = true;
 	const auto& ir = m_ir[index];
 	m_decodedPage = m_bindings.decodedPageFor(ir.firstPc);
-	if (entry.fallthrough || ir.frame) m_cache.setState(entry.registers);
+	if (entry.fallthrough || ir.frame) m_cache.setState(entry.state);
 	else emitPublicEntry(index);
 	entry.proven = sljit_emit_label(m_compiler);
 }
@@ -142,7 +59,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		sljit_emit_op2u(m_compiler, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R2, 0, SLJIT_IMM, ir.entryAlignment);
 		fault(sljit_emit_jump(m_compiler, SLJIT_NOT_ZERO), replay, m_cache.state());
 	}
-	m_cache.transferTo(entry.registers, SLJIT_R2, SLJIT_FR2);
+	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2);
 }
 
 void NativeLowering::emitTop(int extent) {
@@ -193,7 +110,12 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		auto& entry = m_workspace.entries[target];
 		if (replayId) {
 			auto& replay = m_admissionReplays[*replayId];
-			if (block.loop.id != successor.loop.id) emitLoopImports(successor.loop, replay);
+			if (block.loop.id != successor.loop.id) {
+				// Those frame offsets will acquire new definitions even if a
+				// later import guard fails. Release their borrowers first.
+				m_cache.releaseLoopImports();
+				emitLoopImports(successor.loop, replay);
+			}
 			if (!block.provesEntryTo(target)) {
 				for (const auto type : successor.entryTypes)
 					fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, source);
@@ -205,17 +127,37 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 					SLJIT_IMM, static_cast<u8>(*successor.fieldParams.types[f])), replay, source);
 			}
 		}
+		// All guards (including grant exhaustion and imports) above have
+		// their full snapshots. Only the admitted successor may now kill
+		// definitions which it overwrites before its first observation.
+		for (size_t k = entry.firstOverwrite; k < entry.overwriteEnd; ++k) {
+			const auto [first, end] = m_workspace.entryOverwrites[k];
+			m_cache.discardRange(first, end);
+		}
 		// The first incoming edge fixes the live locations, not their values.
 		// All later predecessors (and the public entry) parallel-move into them.
 		if (!entry.planned) {
 			entry.planned = true;
-			entry.registers = source;
+			entry.state = source;
 			// Only the entry contract establishes exact tags. Other live
 			// payloads retain their locations without constraining their tags.
 			// A public admission loads clean lanes. With a single native
 			// predecessor no other path can turn a clean lane into an exit obligation.
 			const bool merge = entry.incoming > 1;
-			for (auto& binding : entry.registers) {
+			// Only a single private predecessor supplies all slot definitions.
+			// A public dispatch (or a join) can assume only its admitted tags.
+			if (!successor.frame || merge) {
+				entry.state.recovery = {};
+				for (const auto [slot, tag] : successor.entryTypes) {
+					const auto key = NativeSlotRecovery::lane(slot, true);
+					if (merge || m_workspace.recipes.get(source.recovery, key).kind
+						|| std::ranges::any_of(source.registers, [&](const auto& b) {
+							return b.bank == NativeRegisterCache::Bank::Guest && b.slot == slot && b.tagLane && b.dirty;
+						}))
+						entry.state.recovery = m_workspace.recipes.bind(entry.state.recovery, key, {NativeRecoverySource::Immediate, u8(tag)});
+				}
+			}
+			for (auto& binding : entry.state.registers) {
 				if (binding.slot < 0) continue;
 				// Liveness includes semantic exits and the pre-folded graph.
 				// Neither gives the public entry permission to load a slot.
@@ -228,25 +170,24 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 					binding.tag = successor.fieldParams.types[f];
 					if (binding.tagLane && (binding.tag || !needsTag)) { binding = {}; continue; }
 					binding.dirty |= merge;
-					binding.immediateTagDirty = (merge || binding.immediateTagDirty) && needsTag && !binding.tagLane && binding.tag.has_value();
+					binding.homeTagDirty = (merge || binding.homeTagDirty) && needsTag && !binding.tagLane && binding.tag.has_value();
 					continue;
 				}
-				if (static_cast<u32>(binding.slot) >= successor.requiredSlots || !m_uses.entryReads(target, binding.slot)) {
+				if (static_cast<u32>(binding.slot) >= successor.requiredSlots
+					|| (!binding.dirty && !m_uses.entryReads(target, binding.slot))) {
 					binding = {};
 					continue;
 				}
 				const auto type = std::ranges::lower_bound(successor.entryTypes, binding.slot, {}, &NativeSlotType::slot);
-				binding.tag = type != successor.entryTypes.end() && type->slot == binding.slot
-					? std::optional(type->tag) : std::nullopt;
+				if (type != successor.entryTypes.end() && type->slot == binding.slot) binding.tag = type->tag;
+				else if (!successor.frame || merge) binding.tag.reset();
 				binding.dirty |= merge;
-				if (binding.tagLane) {
-					if (binding.tag) binding = {}; // Entry proof supplies the tag.
-				} else binding.immediateTagDirty = (merge || binding.immediateTagDirty) && binding.tag.has_value();
+				if (binding.tagLane && binding.tag) binding = {}; // Entry proof supplies the tag.
 			}
 		}
-		m_cache.transferTo(entry.registers, SLJIT_R2, SLJIT_FR2, unsigned(successor.fieldParams.valuesIn) << NATIVE_LOCAL_VALUE_HOMES,
+		m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2, unsigned(successor.fieldParams.valuesIn) << NATIVE_LOCAL_VALUE_HOMES,
 			unsigned(successor.fieldParams.tagsIn) << NATIVE_LOCAL_VALUE_HOMES);
-		if (position == EdgePosition::Tail && target == m_current + 1) entry.fallthrough = true;
+		if (position == EdgePosition::Tail && target == m_workspace.entries[m_current].next) entry.fallthrough = true;
 		else m_workspace.branches.push_back({sljit_emit_jump(m_compiler, SLJIT_JUMP), target});
 		m_terminal = true;
 		return;

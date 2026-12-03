@@ -490,6 +490,46 @@ void residentValuesCrossInternalComparisonBranches() {
 	}
 }
 
+void guardedEdgesKeepOnlyPostAdmissionOverwritesDead() {
+	std::array rows{
+		DecodedInstruction{.a = 2, .b = 0, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 3, .b = 2, .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 6, .op = u8(OpCode::K1)},
+		DecodedInstruction{.op = u8(OpCode::JMP)},
+		DecodedInstruction{.a = 0, .op = u8(OpCode::K0)},
+		DecodedInstruction{.a = 2, .op = u8(OpCode::K0)},
+		DecodedInstruction{.a = 4, .b = 1, .c = i16(ValueMoveKind::FloatBits), .op = u8(OpCode::MOV)},
+		DecodedInstruction{.a = 6, .op = u8(OpCode::K0)},
+		DecodedInstruction{.op = u8(OpCode::JMP)},
+	};
+	std::array<NativeBlockInstruction, rows.size()> instructions;
+	for (size_t i = 0; i < rows.size(); ++i) {
+		rows[i].width = rows[i].baseCycles = 1;
+		instructions[i] = {&rows[i], 0x1000u + u32(i) * INSTRUCTION_BYTES};
+	}
+	rows[3].setBx(instructions[4].pc);
+	rows.back().setBx(0x2000u);
+	const std::span source(instructions);
+	const std::array groups{NativeBlockSource{source.first(4)}, NativeBlockSource{source.subspan(4)}};
+	const auto blocks = NativeCompiler{}.compile(groups, NativeCodeBindings(memory, cpu.stringPool()));
+	const auto prior = valueFromTag(ValueTag::False, 72), other = valueFloatBits(0xffa12345u);
+	for (bool interior : {false, true}) for (bool valid : {false, true}) for (const int grant : {1, 4, 5, 19}) {
+		auto slots = test::valueBank(std::array{prior, valid ? other : prior, valueInteger(2), other,
+			valueInteger(91), valueNil(), valueBool(true)});
+		NativeBlockRunState state{.constants = {}, .remainingCycles = grant};
+		auto* exit = blocks[interior]->run(slots.view(), state);
+		const bool prefixOnly = !interior && grant <= 4;
+		const int charge = (interior ? 0 : 4) + (prefixOnly ? 0 : valid ? 5 : 3);
+		require(state.remainingCycles == grant - charge && exit->nextPc == (prefixOnly ? instructions[4].pc : valid ? 0x2000u : instructions[7].pc),
+			"the paid edge or the conversion fault publishes its own PC and charge");
+		require(slots.get(0) == (prefixOnly ? prior : valueInteger(0)) && slots.get(2) == (prefixOnly ? prior : valueInteger(0))
+			&& slots.get(3) == (interior ? other : prior), "an entry overwrite does not drop another slot's borrowed definition");
+		require(slots.get(4) == (!prefixOnly && valid ? valueInteger(0xffa12345u) : valueInteger(91))
+			&& slots.get(6) == (prefixOnly || !valid ? (interior ? valueBool(true) : valueInteger(1)) : valueInteger(0)),
+			"a later overwrite beyond a possible fault is not dead on entry");
+	}
+}
+
 void segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions() {
 	std::array<DecodedInstruction, 12> decoded{};
 	std::array<NativeBlockInstruction, 12> instructions{};
@@ -1722,6 +1762,7 @@ int main() {
 		entryAdmitsOnlyReachableSlots();
 		independentMemoryEntriesReloadTheCurrentRegisterMap();
 		residentValuesCrossInternalComparisonBranches();
+		guardedEdgesKeepOnlyPostAdmissionOverwritesDead();
 		segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions();
 		admissionReplayPublishesOnlyThePaidPrefix();
 		sparseRegionSuccessorsPreserveExactPcIdentity();
