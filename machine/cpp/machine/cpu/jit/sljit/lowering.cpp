@@ -169,6 +169,15 @@ void NativeLowering::lowerOperation(const NativeForwardedLoad& read, const Nativ
 	if (read.lastUse && m_cache.takeRetained(read.home, read.result, read.tag)) return;
 	const auto bank = NativeRegisterCache::Bank::Retained;
 	if (read.tag) {
+		// A resident final use was coalesced above. Load a spilled final
+		// use straight into its destination, not into a second binding.
+		if (read.lastUse) {
+			const auto target = m_cache.write(read.result, *read.tag);
+			const sljit_sw offset = NativeBlockAbi::forwardedWords + read.home * sizeof(u32);
+			if (*read.tag == ValueTag::Float) sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM1(SLJIT_SP), offset);
+			else sljit_emit_op1(m_compiler, SLJIT_MOV32, target.reg, 0, SLJIT_MEM1(SLJIT_SP), offset);
+			return;
+		}
 		const auto source = m_cache.read(read.home, *read.tag, bank);
 		const auto target = m_cache.write(read.result, *read.tag);
 		if (source.reg == target.reg) return;

@@ -261,6 +261,11 @@ struct NativeTableAccess {
 	u8 extraHashSlots = 0;
 	std::optional<NativeRetainedValue> retainValue{};
 	std::optional<u8> loopField{};
+	// Region memory operands. A value input becomes an ordinary SSA read;
+	// a node input still performs the actual store/load at this source PC.
+	std::optional<u8> fieldValueInput{};
+	struct NodeHome { u8 home; bool input; };
+	std::optional<NodeHome> fieldNode{};
 
 	constexpr bool readsFixedField() const { return mode == NativeTableMode::Read && keyKind == NativeTableKey::Field; }
 
@@ -319,6 +324,7 @@ struct NativeCallSite : NativeExitOperands::Call {
 struct NativeInlineEnter {
 	u16 child;
 	NativeExitOperands::Call call;
+	u16 copied; // Named argument lanes which enter the virtual frame.
 	u16 continuation = 0; // Block in the caller, resolved with the region CFG.
 	constexpr NativeSlotAccess slots() const {
 		return {.reads = {static_cast<i16>(call.callee), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND},

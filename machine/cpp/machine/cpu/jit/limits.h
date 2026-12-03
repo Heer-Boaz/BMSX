@@ -17,7 +17,11 @@ inline constexpr u32 NATIVE_BLOCK_MAX_INSTRUCTIONS = 64u;
 // distinct loops (and all independent public entries) initialize them anew.
 inline constexpr u8 NATIVE_LOOP_CAPTURE_HOMES = 4;
 inline constexpr u8 NATIVE_LOOP_FIELD_HOMES = 4;
-inline constexpr u8 NATIVE_FORWARDED_VALUE_HOMES = 4;
+// Local intervals and live-through field parameters share the value allocator.
+// The latter have independent spill slots for the duration of a native edge.
+inline constexpr u8 NATIVE_LOCAL_VALUE_HOMES = 4;
+inline constexpr u8 NATIVE_REGION_FIELD_HOMES = 4;
+inline constexpr u8 NATIVE_FORWARDED_VALUE_HOMES = NATIVE_LOCAL_VALUE_HOMES + NATIVE_REGION_FIELD_HOMES;
 inline constexpr u8 NATIVE_OWN_FIELD_TEMPORARIES = 2u;
 // Limit code duplication per callsite and per request, independently of
 // the number of functions in the image. No recursive clone of a prototype.

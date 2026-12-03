@@ -1,6 +1,7 @@
 #pragma once
 
 #include <compare>
+#include "machine/cpu/jit/ir/region_fields.h"
 #include "machine/cpu/jit/ir/operations.h"
 #include "machine/cpu/jit/ir/slot_timeline.h"
 
@@ -31,19 +32,21 @@ struct NativeRowValues {
 // Block parameters are implicit: (block, slot) denotes the public input;
 // on a private edge its argument is predecessor.before(end, slot). This
 // includes backedges, without materializing even one slot per transit block.
+// At a parameter site negative lanes denote incoming fields, not pool selectors.
 struct NativeBlockValues {
 	std::span<const NativeRowValues> rows{};
 	std::span<const NativeSlotBoundary> writes{};
 	u16 parameterSite = 0, firstRow = 0;
 
-	NativeValueId parameter(NativeSlot slot) const { return {parameterSite, static_cast<NativeValueRef>(slot)}; }
+	NativeValueId parameter(NativeValueRef lane) const { return {parameterSite, lane}; }
 	NativeValueId before(std::span<const NativeInstruction> instructions, size_t row, NativeSlot slot) const;
 };
 
 class NativeRegionValues {
 public:
-	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {});
+	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0);
 private:
+	NativeRegionFields m_fields;
 	std::vector<NativeRowValues> m_rows;
 	std::vector<NativeSlotBoundary> m_writes;
 };

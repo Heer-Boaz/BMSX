@@ -43,7 +43,7 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions,
 			if (nativeHeapEffect(operation) == NativeHeapEffect::Boundary) count = 0;
 			continue;
 		}
-		if (field->loopField) continue;
+		if (field->loopField || field->fieldNode) continue;
 		const auto row = static_cast<u8>(index);
 		uses[index] = {row};
 		const auto receiver = rows[index].inputs[0];
@@ -69,7 +69,7 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions,
 	liveEnds.fill(-1);
 	for (size_t index = 0; index < instructions.size(); ++index) {
 		auto* field = fixedField(instructions[index].operation);
-		if (!field || field->loopField) continue;
+		if (!field || field->loopField || field->fieldNode) continue;
 		auto& use = uses[index];
 		if (lastUses[index] > index) {
 			const auto available = std::ranges::find_if(liveEnds, [index](int end) { return end < static_cast<int>(index); });
@@ -137,7 +137,7 @@ void NativeIrRegion::planFields(NativeIrBlock& block, NativeCompileSpecializatio
 	const size_t firstAddress = m_ownFieldAddresses.size();
 	for (size_t row = 0; row < block.instructions.size(); ++row) {
 		auto* field = fixedField(block.instructions[row].operation);
-		if (!field || field->loopField) continue;
+		if (!field || field->loopField || field->fieldNode) continue;
 		const auto& use = uses[row];
 		const size_t definition = use.definition;
 		if (definition == row) {

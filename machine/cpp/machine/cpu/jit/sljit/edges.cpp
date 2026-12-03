@@ -1,4 +1,5 @@
 #include "machine/cpu/jit/sljit/lowering.h"
+#include <bit>
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/closure_layout.h"
 
@@ -10,13 +11,17 @@ void NativeLowering::planLoopEntries() {
 	// already emitted loop header. Reserve its live locations before emitting
 	// any body, using the same CFG proofs as public entry admission.
 	for (size_t source = 0; source < m_ir.size(); ++source)
-		for (const size_t target : m_ir[source].successors)
-			if (target <= source) m_workspace.entries[target].planned = true;
+		for (const size_t target : m_ir[source].successors) {
+			if (target == m_ir.size()) continue;
+			auto& entry = m_workspace.entries[target];
+			++entry.incoming;
+			if (target <= source) entry.planned = true;
+		}
 	for (size_t index = 0; index < m_ir.size(); ++index) {
 		auto& entry = m_workspace.entries[index];
 		if (!entry.planned) continue;
 		const auto& block = m_ir[index];
-		m_uses.beginBlock(block.instructions);
+		m_uses.beginBlock(block.instructions, block.fieldParams.valuesOut);
 		planWordConstraints(block.instructions, m_constraints);
 		constexpr size_t words = NativeBlockAbi::wordRegisters.size();
 		std::array<size_t, words> locations{};
@@ -72,7 +77,7 @@ void NativeLowering::beginBlock(size_t index) {
 	// The imported layout is independent of the last physically emitted arm.
 	// Start without reservations so its first operation reconciles every fixed use.
 	m_cache.reserveScratch(0);
-	m_uses.beginBlock(m_ir[index].instructions);
+	m_uses.beginBlock(m_ir[index].instructions, m_ir[index].fieldParams.valuesOut);
 	planWordConstraints(m_ir[index].instructions, m_constraints, nativeEdgeWordUses);
 	m_terminal = false;
 	auto& entry = m_workspace.entries[index];
@@ -108,6 +113,7 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		0);
 	fault(shortGrant, replay, m_cache.state());
 	emitLoopImports(ir.loop, replay);
+	emitFieldParameters(ir.fieldParams, replay);
 	for (const auto type : ir.entryTypes)
 		fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, m_cache.state());
 	if (ir.entryAlignment) {
@@ -170,9 +176,16 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 		if (replayId) {
 			auto& replay = m_admissionReplays[*replayId];
 			if (block.loop.id != successor.loop.id) emitLoopImports(successor.loop, replay);
-			if (!block.provesEntryTo(target))
+			if (!block.provesEntryTo(target)) {
 				for (const auto type : successor.entryTypes)
 					fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, source);
+			}
+			for (unsigned mask = block.fieldParams.edgeTagGuards[edge]; mask; mask &= mask - 1) {
+				const auto f = std::countr_zero(mask);
+				m_cache.emitTag(NATIVE_LOCAL_VALUE_HOMES + f, SLJIT_R2, NativeRegisterCache::Bank::Retained);
+				fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
+					SLJIT_IMM, static_cast<u8>(*successor.fieldParams.types[f])), replay, source);
+			}
 		}
 		// The first incoming edge fixes the live locations, not their values.
 		// All later predecessors (and the public entry) parallel-move into them.
@@ -181,24 +194,40 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 			entry.registers = source;
 			// Only the entry contract establishes exact tags. Other live
 			// payloads retain their locations without constraining their tags.
+			// A public admission loads clean lanes. With a single native
+			// predecessor no other path can turn a clean lane into an exit obligation.
+			const bool merge = entry.incoming > 1;
 			for (auto& binding : entry.registers) {
 				if (binding.slot < 0) continue;
 				// Liveness includes semantic exits and the pre-folded graph.
 				// Neither gives the public entry permission to load a slot.
-				if (binding.bank == NativeRegisterCache::Bank::Retained || static_cast<u32>(binding.slot) >= successor.requiredSlots || !m_uses.entryReads(target, binding.slot)) {
+				if (binding.bank == NativeRegisterCache::Bank::Retained) {
+					if (!((unsigned(successor.fieldParams.valuesIn) << NATIVE_LOCAL_VALUE_HOMES) & (1u << binding.slot))) {
+						binding = {}; continue;
+					}
+					const auto f = binding.slot - NATIVE_LOCAL_VALUE_HOMES;
+					const bool needsTag = successor.fieldParams.tagsIn & (1u << f);
+					binding.tag = successor.fieldParams.types[f];
+					if (binding.tagLane && (binding.tag || !needsTag)) { binding = {}; continue; }
+					binding.dirty |= merge;
+					binding.immediateTagDirty = (merge || binding.immediateTagDirty) && needsTag && !binding.tagLane && binding.tag.has_value();
+					continue;
+				}
+				if (static_cast<u32>(binding.slot) >= successor.requiredSlots || !m_uses.entryReads(target, binding.slot)) {
 					binding = {};
 					continue;
 				}
 				const auto type = std::ranges::lower_bound(successor.entryTypes, binding.slot, {}, &NativeSlotType::slot);
 				binding.tag = type != successor.entryTypes.end() && type->slot == binding.slot
 					? std::optional(type->tag) : std::nullopt;
-				binding.dirty = true; // Another edge can bring a dirty payload.
+				binding.dirty |= merge;
 				if (binding.tagLane) {
 					if (binding.tag) binding = {}; // Entry proof supplies the tag.
-				} else binding.immediateTagDirty = binding.tag.has_value();
+				} else binding.immediateTagDirty = (merge || binding.immediateTagDirty) && binding.tag.has_value();
 			}
 		}
-		m_cache.transferTo(entry.registers, SLJIT_R2, SLJIT_FR2);
+		m_cache.transferTo(entry.registers, SLJIT_R2, SLJIT_FR2, unsigned(successor.fieldParams.valuesIn) << NATIVE_LOCAL_VALUE_HOMES,
+			unsigned(successor.fieldParams.tagsIn) << NATIVE_LOCAL_VALUE_HOMES);
 		if (position == EdgePosition::Tail && target == m_current + 1) entry.fallthrough = true;
 		else m_workspace.branches.push_back({sljit_emit_jump(m_compiler, SLJIT_JUMP), target});
 		m_terminal = true;

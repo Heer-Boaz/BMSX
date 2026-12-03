@@ -66,6 +66,14 @@ struct NativeIrBlock {
 	std::span<NativeInstruction> instructions;
 	NativeBlockValues values{};
 	NativeLoopInputs loop{};
+	struct FieldParameters {
+		std::span<const NativeRegionField> fields{};
+		u8 valuesIn = 0, nodesIn = 0, valuesOut = 0;
+		u8 tagsIn = 0, definedValues = 0;
+		std::array<u8, 2> edgeTagGuards{};
+		std::array<NativeValueId, NATIVE_REGION_FIELD_HOMES> arguments{};
+		std::array<std::optional<ValueTag>, NATIVE_REGION_FIELD_HOMES> types{};
+	} fieldParams{};
 	NativeIrSideExit taken{};
 	// Primary and alternate successors within this region; size() is external.
 	std::array<size_t, 2> successors{};
@@ -136,7 +144,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& source);
 NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
-enum class NativeHeapEffect : u8 { None, ExistingElement, Boundary };
+enum class NativeHeapEffect : u8 { None, ExistingElement, Frame, Boundary };
 NativeHeapEffect nativeHeapEffect(const NativeOperation& operation);
 void planNativeHistoryWrites(NativeIrBlock& block);
 

@@ -1,4 +1,5 @@
 #include "machine/cpu/jit/ir/dump.h"
+#include <bit>
 
 #include <array>
 #include <ostream>
@@ -135,7 +136,10 @@ struct OperationPlan {
 		out << (op.access == NativeAccess::Read ? " read" : " write")
 			<< (op.bank == NativeGlobalBank::System ? " system=" : " execution=") << op.index;
 	}
-	void operator()(const NativeForwardedLoad& op) const { out << " home=" << unsigned(op.home); }
+	void operator()(const NativeForwardedLoad& op) const {
+		out << " home=" << unsigned(op.home);
+		if (op.tag) out << " tag=" << unsigned(*op.tag);
+	}
 	void operator()(const NativeMove& op) const {
 		if (op.conversion == ValueMoveKind::Copy) {
 			if (op.copyTag) out << " copy-tag=" << unsigned(*op.copyTag);
@@ -161,6 +165,7 @@ struct OperationPlan {
 		if (op.keyKind == NativeTableKey::Integer) out << " key=" << op.key;
 		if (op.loopField) out << " loop-field=" << unsigned(*op.loopField);
 		else out << " receiver=" << tagChecks[unsigned(op.receiverCheck)];
+		if (op.fieldNode) out << (op.fieldNode->input ? " use-node=" : " define-node=") << unsigned(op.fieldNode->home);
 		if (op.retainValue) out << " retain=" << unsigned(op.retainValue->home);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
 		if (op.keyKind == NativeTableKey::Value) {
@@ -230,6 +235,16 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 			const auto& field = block.loop.fields[home];
 			out << "  loop-field " << home << " = capture " << unsigned(field.receiver) << " key=S" << field.key
 				<< (field.readOnly ? " value" : " node") << " hint-pc=" << field.predictionPc << '\n';
+		}
+		const auto& params = block.fieldParams;
+		for (unsigned mask = params.valuesIn | params.nodesIn; mask; mask &= mask - 1) {
+			const auto f = std::countr_zero(mask);
+			const auto& field = params.fields[f];
+			out << "  field R" << field.receiver << "[S" << field.key << ']';
+			if (params.nodesIn & (1u << f)) out << " node=" << NATIVE_OWN_FIELD_TEMPORARIES + f;
+			if (params.valuesIn & (1u << f)) out << " value=" << NATIVE_LOCAL_VALUE_HOMES + f;
+			if (params.types[f]) out << " tag=" << unsigned(*params.types[f]);
+			out << '\n';
 		}
 		for (auto type : block.entryTypes)
 			out << "  admit R" << type.slot << " tag=" << unsigned(type.tag) << '\n';

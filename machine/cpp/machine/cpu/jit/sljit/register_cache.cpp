@@ -263,13 +263,15 @@ NativeRegisterCache::RawResult NativeRegisterCache::writeRaw(int index, NativeOp
 bool NativeRegisterCache::takeRetained(u8 home, int guest, std::optional<ValueTag> tag) {
 	const int word = find(home, false, Bank::Retained), type = find(home, true, Bank::Retained);
 	if (word < 0 || (!tag && type < 0)) return false;
+	const auto* old = binding(guest);
+	const bool tagChanged = tag && (!old || old->tag != tag || old->immediateTagDirty || find(guest, true) >= 0);
 	discardRange(guest, guest + 1);
 	auto& payload = m_state[word];
 	payload.bank = Bank::Guest;
 	payload.slot = guest;
 	payload.dirty = true;
 	payload.tag = tag;
-	payload.immediateTagDirty = tag.has_value();
+	payload.immediateTagDirty = tagChanged;
 	if (type >= 0) {
 		auto& t = m_state[type];
 		if (tag) t = {};
@@ -370,23 +372,25 @@ void NativeRegisterCache::spillCall(bool reload, sljit_sw stackOffset, FrameSlot
 	}
 }
 
-void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch) {
+void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch, unsigned retained, unsigned retainedTags) {
 	const int count = static_cast<int>(m_integers.size() + m_floats.size());
 	std::array<int, capacity> sources;
 	sources.fill(-1);
 	for (int destination = 0; destination < count; ++destination)
 		if (target[destination].slot >= 0)
-			sources[destination] = find(target[destination].slot, target[destination].tagLane);
+			sources[destination] = find(target[destination].slot, target[destination].tagLane, target[destination].bank);
 
 	for (int source = 0; source < count; ++source) {
 		const auto& value = m_state[source];
-		if (value.slot < 0 || value.bank == Bank::Retained)
-			continue;
+		if (value.slot < 0) continue;
+		const bool guest = value.bank == Bank::Guest;
+		const bool keepTag = guest || (retainedTags & (1u << value.slot));
+		if (!guest && (!(retained & (1u << value.slot)) || (value.tagLane && !keepTag))) continue;
 		int destination = 0;
 		while (destination < count && sources[destination] != source)
 			++destination;
 		store(source, value, value.dirty && (destination == count || !target[destination].dirty),
-			value.immediateTagDirty && (destination == count || !target[destination].immediateTagDirty));
+			keepTag && value.immediateTagDirty && (destination == count || !target[destination].immediateTagDirty));
 	}
 	struct Move {
 		int source, destination;
@@ -421,9 +425,11 @@ void NativeRegisterCache::transferTo(const State& target, sljit_s32 integerScrat
 		const auto move = moves[ready];
 		if (move.source == -1) {
 			if (target[move.destination].tagLane)
-				sljit_emit_op1(m_compiler, SLJIT_MOV_U8, host(move.destination).reg, 0, SLJIT_MEM1(m_tags), target[move.destination].slot);
+				sljit_emit_op1(m_compiler, SLJIT_MOV_U8, host(move.destination).reg, 0,
+					SLJIT_MEM1(target[move.destination].bank == Bank::Guest ? m_tags : SLJIT_SP),
+					target[move.destination].slot + (target[move.destination].bank == Bank::Guest ? 0 : NativeBlockAbi::forwardedTags));
 			else
-				load(move.destination, target[move.destination].slot);
+				load(move.destination, target[move.destination].slot, target[move.destination].bank);
 		} else if (move.source == -2)
 			movePayload(move.destination, savedFloat ? floatScratch : integerScratch, savedFloat);
 		else

@@ -30,9 +30,11 @@ struct NativeBlockAbi {
 	// encode these masks as immediates; a bitfield extract replaces the
 	// movw/movt/and sequence.
 	static void emitRamMask(sljit_compiler*, sljit_s32 destination, sljit_s32 source, u32 mask);
-	static constexpr int savedWords = std::min(4, SLJIT_NUMBER_OF_SAVED_REGISTERS - fixedSaved);
+	// The gate pins three bases. All other ABI-preserved GPRs are available
+	// to SSA payloads across an edge or a returning helper call.
+	static constexpr int savedWords = SLJIT_NUMBER_OF_SAVED_REGISTERS - fixedSaved;
 	static constexpr int scratchWords =
-		std::min(4 - savedWords, SLJIT_NUMBER_OF_REGISTERS - SLJIT_NUMBER_OF_SAVED_REGISTERS - 4);
+		std::min(std::max(0, 4 - savedWords), SLJIT_NUMBER_OF_REGISTERS - SLJIT_NUMBER_OF_SAVED_REGISTERS - 4);
 	static constexpr int wordCount = savedWords + scratchWords;
 	static_assert(fixedSaved + savedWords >= 5, "the shared frame must declare its pinned S4 RAM base");
 #if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
@@ -45,9 +47,9 @@ struct NativeBlockAbi {
 	static constexpr int registerCacheCapacity = wordCount + 4 + floatCount;
 	static constexpr int scratches = (4 + scratchWords) | SLJIT_ENTER_FLOAT(scratchFloats);
 	static constexpr int saveds = (fixedSaved + savedWords) | SLJIT_ENTER_FLOAT(savedFloats);
-	static constexpr int fieldAddressOffset = registerCacheCapacity * sizeof(u32);
+	static constexpr int fieldAddressOffset = (registerCacheCapacity * sizeof(u32) + alignof(void*) - 1) & ~(alignof(void*) - 1);
 	static constexpr int fieldAddressBytes = sizeof(void*);
-	static constexpr int loopCaptureWords = fieldAddressOffset + NATIVE_OWN_FIELD_TEMPORARIES * fieldAddressBytes;
+	static constexpr int loopCaptureWords = fieldAddressOffset + (NATIVE_OWN_FIELD_TEMPORARIES + NATIVE_REGION_FIELD_HOMES) * fieldAddressBytes;
 	static constexpr int loopCaptureTags = loopCaptureWords + NATIVE_LOOP_CAPTURE_HOMES * sizeof(u32);
 	static constexpr int forwardedWords = loopCaptureTags + NATIVE_LOOP_CAPTURE_HOMES;
 	static constexpr int forwardedTags = forwardedWords + NATIVE_FORWARDED_VALUE_HOMES * sizeof(u32);

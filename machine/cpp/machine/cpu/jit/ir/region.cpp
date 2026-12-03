@@ -1,4 +1,5 @@
 #include "machine/cpu/jit/ir/region.h"
+#include <bit>
 #include "machine/cpu/jit/ir/liveness.h"
 #include "machine/cpu/jit/ir/memory_values.h"
 #include "machine/cpu/jit/ir/type_propagation.h"
@@ -80,6 +81,8 @@ NativeHeapEffect nativeHeapEffect(const NativeOperation& operation) {
 		return global->access == NativeAccess::Write ? NativeHeapEffect::Boundary : NativeHeapEffect::None;
 	if (auto* memory = std::get_if<NativeMemoryAccess>(&operation))
 		return memory->mode == NativeMemoryMode::Load ? NativeHeapEffect::None : NativeHeapEffect::Boundary;
+	if (std::holds_alternative<NativeInlineEnter>(operation) || std::holds_alternative<NativeInlineReturn>(operation))
+		return NativeHeapEffect::Frame;
 	if (std::holds_alternative<NativeComparison>(operation) || std::holds_alternative<NativeJump>(operation)
 		|| std::holds_alternative<NativeTruthBranch>(operation)) return NativeHeapEffect::None;
 	return nativeOperationFlow(operation) == NativeOperationFlow::Linear ? NativeHeapEffect::None : NativeHeapEffect::Boundary;
@@ -190,7 +193,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		block.inlineBuiltin &= block.successors[0] != m_blocks.size();
 	}
 	m_loops.plan(m_blocks);
-	m_values.build(m_blocks, instructionCount, specializations.imageConstants);
+	m_values.build(m_blocks, instructionCount, specializations.imageConstants, fixedReads + fixedStores);
 	m_loops.bindFields(m_blocks, specializations.imageConstants, fixedReads);
 	for (auto& block : m_blocks) planFields(block, specializations);
 	m_flow.reset(m_blocks, [](const auto& b) { return b.successors; });
@@ -208,14 +211,18 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			final.slots = {};
 			block.successors = {target, m_blocks.size()};
 			block.provesSuccessorTypes = {proven, false};
+			block.fieldParams.edgeTagGuards = {block.fieldParams.edgeTagGuards[taken], 0};
 		}
-		NativeMemoryValues::finish(block);
 		finalizeBlockExits(block);
 		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation))
 			block.terminal.frame = enter->child;
 		else if (std::holds_alternative<NativeInlineReturn>(block.instructions.back().operation))
 			block.terminal.frame = specializations.inlineFrames[block.frame - 1].parent;
 		planNativeHistoryWrites(block);
+		// An independent entry reconstructs an incoming field from its table.
+		// Forwarding removed the original slot read, not this window requirement.
+		for (unsigned fields = block.fieldParams.valuesIn | block.fieldParams.nodesIn; fields; fields &= fields - 1)
+			block.requiredSlots = std::max(block.requiredSlots, u32{block.fieldParams.fields[std::countr_zero(fields)].receiver} + 1u);
 		for (const auto& type : block.entryTypes)
 			block.requiredSlots = std::max(block.requiredSlots, u32{type.slot} + 1u);
 		for (const auto& instruction : block.instructions) {
@@ -227,6 +234,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		if (block.completedCall)
 			block.requiredSlots = std::max(block.requiredSlots, block.instructions.back().slots.fixedExtent());
 	}
+	NativeMemoryValues::finishRegion(m_blocks, m_flow);
 	// Reuse a successful load's alignment only for the same, unmodified
 	// address value and equivalent byte-displacement residue. An independent
 	// entry retains its own effective-address check.

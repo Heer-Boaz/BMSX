@@ -45,6 +45,11 @@ void appendInlineBlocks(NativeSourceWorkspace& workspace) {
 				&& !leaders[(slice[j + 1].pc - first) / INSTRUCTION_BYTES]
 				&& (row.pc & ~MAPPED_PAGE_BYTE_MASK) == (slice[j + 1].pc & ~MAPPED_PAGE_BYTE_MASK)) continue;
 			workspace.sources.push_back({slice.subspan(start, j + 1 - start), skip ? slice[j + 1].decoded : nullptr, static_cast<u16>(i + 1)});
+			// A fused JMP is already represented by the comparison's charged
+			// edge and pre-JMP exit. In a private frame it is not also an
+			// independently entered predecessor unless a real edge targets it.
+			if (skip && d.op != static_cast<u8>(OpCode::ITERN) && nativeComparisonPairsJump(*slice[j + 1].decoded)
+				&& !leaders[(slice[j + 1].pc - first) / INSTRUCTION_BYTES]) ++j;
 			start = j + 1;
 		}
 	}

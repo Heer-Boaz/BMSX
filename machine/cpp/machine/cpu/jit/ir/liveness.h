@@ -34,13 +34,14 @@ public:
 		}
 	}
 
-	void beginBlock(std::span<const NativeInstruction> instructions);
+	void beginBlock(std::span<const NativeInstruction> instructions, unsigned fieldResults = 0);
 	int nextUse(size_t nextInstruction, int guest) const;
 	int nextRead(size_t nextInstruction, int guest) const;
 	int nextRetainedRead(size_t nextInstruction, u8 home) const;
 	NativeOperandDemand nextOperandDemand(size_t nextInstruction, int guest) const;
 
 private:
+	unsigned m_liveHomes = 0;
 	std::array<u64, NATIVE_FORWARDED_VALUE_HOMES> m_homeReads{}, m_homeDefs{};
 	std::vector<int> m_entryRegisters;
 	std::vector<u64> m_entryLive;

@@ -308,9 +308,9 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	const int base = access.receiver;
 	const int key = access.key;
 	const int value = access.value;
-	const auto spill = address && address->lastUseRow ? std::optional{address->home}
-		: std::nullopt;
-	if (address && address->definingRow + 1u != m_instruction) {
+	const auto spill = access.fieldNode ? std::optional{access.fieldNode->home}
+		: address && address->lastUseRow ? std::optional{address->home} : std::nullopt;
+	if ((access.fieldNode && access.fieldNode->input) || (address && address->definingRow + 1u != m_instruction)) {
 		emitReusedField(*spill, access, exit);
 		return;
 	}

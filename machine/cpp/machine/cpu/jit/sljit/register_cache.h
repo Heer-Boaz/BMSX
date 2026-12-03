@@ -84,7 +84,7 @@ public:
 	bool samePublication(const State& left, const State& right) const;
 	// The edge has already admitted the target's logical proofs. Transfer
 	// only reconciles locations and publishes lanes not retained by the edge.
-	void transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch);
+	void transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch, unsigned retained = 0, unsigned retainedTags = 0);
 
 private:
 	int find(int index, bool tagLane = false, Bank bank = Bank::Guest) const;

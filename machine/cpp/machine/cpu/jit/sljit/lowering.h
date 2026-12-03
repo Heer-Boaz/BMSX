@@ -67,6 +67,8 @@ private:
 	void emitExit(NativeBlockExitSite& exit, size_t edge = 0, EdgePosition position = EdgePosition::Tail, sljit_label** sharedExternal = nullptr, bool transferred = false);
 	void emitPublicEntry(size_t index);
 	void emitCaptureCell(const NativeInlineActivation* activation, u16 capture, sljit_s32 offset, sljit_s32 cell);
+	void emitFieldImportNode(sljit_s32 header, StringId key, u32 pc, i32 seed, std::optional<ValueTag> tag, NativeBlockExitSite& replay);
+	void emitFieldParameters(const NativeIrBlock::FieldParameters&, NativeBlockExitSite& replay);
 	void emitLoopFieldImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay);
 	void emitLoopField(const NativeTableAccess&, const NativeInstruction&);
 	void emitStringStore(int value, NativeStorePlan, NativeBlockExitSite&, std::optional<NativeRetainedValue> retainValue);
@@ -144,6 +146,7 @@ private:
 		State registers{};
 		sljit_label* guarded = nullptr;
 		sljit_label* proven = nullptr;
+		u16 incoming = 0;
 		bool planned = false, fallthrough = false;
 	};
 	struct Branch {

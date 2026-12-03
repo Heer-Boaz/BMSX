@@ -25,14 +25,15 @@ private:
 		ValueTag tag = ValueTag::Nil;
 		u32 assumption = 0;
 	};
+	struct Parameter { NativeValueRef lane; ValueTag tag; };
 	struct Assumption {
-		NativeSlotType type;
+		Parameter type;
 		u32 firstDependency = 0;
 		bool required = false;
 	};
 	struct Dependency { u32 source, next; };
 	struct Candidate {
-		u16 slot;
+		NativeValueRef lane;
 		// A missing tag records a conflicting offer, which never narrows again.
 		std::optional<ValueTag> tag;
 	};

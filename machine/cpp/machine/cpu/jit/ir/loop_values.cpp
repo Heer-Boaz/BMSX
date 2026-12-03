@@ -23,7 +23,10 @@ void NativeLoopValues::plan(std::span<NativeIrBlock> blocks) {
 		// A CALL or RET crosses an activation and ends the component. A loop
 		// wholly inside a private callee imports from that callee's live closure.
 		if (!block.nativeSuccessor || !std::ranges::all_of(block.instructions,
-			[](const auto& row) { return nativeHeapEffect(row.operation) != NativeHeapEffect::Boundary; })) m_number[i] = closed;
+			[](const auto& row) {
+				const auto effect = nativeHeapEffect(row.operation);
+				return effect != NativeHeapEffect::Boundary && effect != NativeHeapEffect::Frame;
+			})) m_number[i] = closed;
 	}
 
 	// Nonrecursive Tarjan: only members of the same cyclic component can

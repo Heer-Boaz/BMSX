@@ -327,7 +327,8 @@ void NativeIrRegion::planAdmissionReplays() {
 			if (target == m_blocks.size()) continue;
 			const auto& successor = m_blocks[target];
 			if ((successor.loop.captures.empty() || successor.loop.id == block.loop.id)
-				&& (successor.entryTypes.empty() || block.provesEntryTo(target)))
+				&& (successor.entryTypes.empty() || block.provesEntryTo(target))
+				&& !block.fieldParams.edgeTagGuards[edge])
 				continue;
 			const auto& completed = edge == 0 ? primary : exits[*block.taken];
 			if (edge == 1 && target == block.successors[0]

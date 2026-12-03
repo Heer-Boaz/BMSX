@@ -1,9 +1,56 @@
 #include "machine/cpu/jit/sljit/lowering.h"
+#include <bit>
 #include "machine/cpu/jit/sljit/table_access.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/table.h"
 
 namespace bmsx {
+
+void NativeLowering::emitFieldImportNode(sljit_s32 header, StringId key, u32 pc, i32 seed,
+	std::optional<ValueTag> tag, NativeBlockExitSite& replay) {
+	auto* c = m_compiler;
+	// A site predicts a slot, never a proof. Read the CPU-owned hint at
+	// execution, then check the concrete receiver and interned key here.
+	if (auto* page = m_bindings.decodedPageFor(pc)) {
+		const auto word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&page[word].tableCacheSlot()));
+	} else sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, seed);
+	fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0,
+		SLJIT_MEM1(header), u32(TableHeader::Hash)), replay, m_cache.state());
+	emitHashNodeAddress(c, header, SLJIT_R2);
+	for (auto* check : checkStringNodeKey(c, key)) fault(check, replay, m_cache.state());
+	fault(emitStringValueTag(SLJIT_R2, tag), replay, m_cache.state());
+}
+
+// Only an independent dispatch lacks incoming SSA arguments. Reconstruct
+// them from the *current* receiver before executing any guest operation.
+// Internal branches never execute these hash/key checks.
+void NativeLowering::emitFieldParameters(const NativeIrBlock::FieldParameters& params, NativeBlockExitSite& replay) {
+	auto* c = m_compiler;
+	int header = -1;
+	for (unsigned mask = params.valuesIn | params.nodesIn; mask; mask &= mask - 1) {
+		const auto f = std::countr_zero(mask);
+		const auto& param = params.fields[f];
+		if (header != param.receiver) {
+			header = param.receiver;
+			fault(m_cache.guard(header, ValueTag::Table, SLJIT_R2), replay, m_cache.state());
+			emitPayload(header, SLJIT_R0);
+			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
+			NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
+		}
+		emitFieldImportNode(SLJIT_R0, param.key, param.predictionPc, param.seed, params.types[f], replay);
+		if (params.nodesIn & (1u << f))
+			sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP),
+				NativeBlockAbi::fieldAddressOffset + (NATIVE_OWN_FIELD_TEMPORARIES + f) * NativeBlockAbi::fieldAddressBytes, SLJIT_R1, 0);
+		if (params.valuesIn & (1u << f)) {
+			const auto home = NATIVE_LOCAL_VALUE_HOMES + f;
+			if (params.tagsIn & (1u << f))
+				sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedTags + home, SLJIT_R2, 0);
+			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedWords + home * sizeof(u32),
+				SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::ValueWord));
+		}
+	}
+}
 
 void NativeLowering::emitLoopFieldImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay) {
 	auto* c = m_compiler;
@@ -20,17 +67,7 @@ void NativeLowering::emitLoopFieldImports(const NativeLoopInputs& loop, NativeBl
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureWords + receiver * sizeof(u32));
 		NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R2);
-		// A site predicts a slot, never a proof. Read the CPU-owned hint at
-		// execution, then check the concrete receiver and interned key here.
-		if (auto* page = m_bindings.decodedPageFor(field.predictionPc)) {
-			const auto word = (field.predictionPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-			sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&page[word].tableCacheSlot()));
-		} else sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, field.seed);
-		fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0,
-			SLJIT_MEM1(SLJIT_R2), u32(TableHeader::Hash)), replay, m_cache.state());
-		emitHashNodeAddress(c, SLJIT_R2, SLJIT_R2);
-		for (auto* check : checkStringNodeKey(c, field.key)) fault(check, replay, m_cache.state());
-		fault(emitStringValueTag(SLJIT_R2, {}), replay, m_cache.state());
+		emitFieldImportNode(SLJIT_R2, field.key, field.predictionPc, field.seed, {}, replay);
 		if (field.readOnly) {
 			sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), home + sizeof(u32), SLJIT_R2, 0);
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::ValueWord));

@@ -24,12 +24,40 @@ NativeValueId NativeBlockValues::before(std::span<const NativeInstruction> instr
 		static_cast<NativeValueRef>(slot)};
 }
 
-void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants) {
+void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants, size_t fieldSites) {
 	m_rows.clear();
 	m_rows.resize(instructionCount);
 	m_writes.clear();
 	m_writes.reserve(2 * instructionCount); // borrowed timelines remain at fixed addresses
+	const bool across = blocks.size() > 1 && fieldSites > 1 && !constants.empty();
 	NativeMemoryValues memory(constants);
+	const auto bind = [&](NativeIrBlock& block, bool optimize) {
+		const auto& blockValues = block.values;
+		const auto instructions = block.instructions;
+		auto rows = std::span(m_rows).subspan(blockValues.firstRow, instructions.size());
+		memory.beginBlock();
+		for (size_t row = 0; row < rows.size(); ++row) {
+			const auto& instruction = instructions[row];
+			const u16 site = static_cast<u16>(NativeValueId::Definition + blockValues.firstRow + row);
+			auto& values = rows[row];
+			values = {};
+			for (size_t op = 0; op < values.inputs.size(); ++op) {
+				const auto selector = instruction.slots.reads[op];
+				if (selector != NATIVE_NO_OPERAND) values.inputs[op] = selector < 0
+					? NativeValueId{site, selector} : blockValues.before(instructions, row, selector);
+			}
+			const auto& range = instruction.slots.writes;
+			if (range.count && !range.open) {
+				const auto* move = std::get_if<NativeMove>(&instruction.operation);
+				const auto* ret = std::get_if<NativeInlineReturn>(&instruction.operation);
+				values.result = (move && move->conversion == ValueMoveKind::Copy) || (ret && ret->produced) ? values.inputs[0]
+					: NativeValueId{site, static_cast<NativeValueRef>(range.first)};
+			}
+			if (optimize) memory.transfer(block, static_cast<u8>(row), values);
+			else if (const auto* up = std::get_if<NativeUpvalueAccess>(&instruction.operation); up && up->loopHome)
+				values.result = {static_cast<u16>(NativeValueId::Capture + block.loop.id), static_cast<i16>(*up->loopHome)};
+		}
+	};
 	size_t first = 0;
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		auto& block = blocks[index];
@@ -47,26 +75,22 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 		auto rows = std::span(m_rows).subspan(first, instructions.size());
 		auto& blockValues = block.values;
 		blockValues = {rows, std::span(m_writes).subspan(start), static_cast<u16>(1 + index), static_cast<u16>(first)};
-		memory.beginBlock();
-		for (size_t row = 0; row < rows.size(); ++row) {
-			const auto& instruction = instructions[row];
-			const u16 site = static_cast<u16>(NativeValueId::Definition + first + row);
-			auto& values = rows[row];
-			for (size_t op = 0; op < values.inputs.size(); ++op) {
-				const auto selector = instruction.slots.reads[op];
-				if (selector != NATIVE_NO_OPERAND) values.inputs[op] = selector < 0
-					? NativeValueId{site, selector} : blockValues.before(instructions, row, selector);
-			}
-			const auto& range = instruction.slots.writes;
-			if (range.count && !range.open) {
-				const auto* move = std::get_if<NativeMove>(&instruction.operation);
-				const auto* ret = std::get_if<NativeInlineReturn>(&instruction.operation);
-				values.result = (move && move->conversion == ValueMoveKind::Copy) || (ret && ret->produced) ? values.inputs[0]
-					: NativeValueId{site, static_cast<NativeValueRef>(range.first)};
-			}
-			memory.transfer(block, static_cast<u8>(row), values);
-		}
+
+		bind(block, !across);
 		first += rows.size();
+	}
+	if (across) {
+		m_fields.plan(blocks, constants, fieldSites);
+		for (auto& block : blocks) {
+			for (unsigned fields = block.fieldParams.valuesIn; fields; fields &= fields - 1) {
+				const auto f = std::countr_zero(fields);
+				block.fieldParams.arguments[f] = block.values.parameter(-1 - f);
+			}
+			// A transit block passes these names through without rebinding rows.
+			if (std::ranges::any_of(block.instructions, [](const auto& row) {
+				return std::holds_alternative<NativeTableAccess>(row.operation) || std::holds_alternative<NativeUpvalueAccess>(row.operation);
+			})) bind(block, true);
+		}
 	}
 }
 

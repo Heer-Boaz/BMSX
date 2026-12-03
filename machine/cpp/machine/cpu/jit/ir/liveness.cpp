@@ -94,7 +94,8 @@ bool NativeRegisterUses::entryReads(size_t block, int guest) const {
 	return (m_entryLive[block * m_liveWordCount + reg / 64u] & (u64{1} << (reg % 64u))) != 0;
 }
 
-void NativeRegisterUses::beginBlock(std::span<const NativeInstruction> instructions) {
+void NativeRegisterUses::beginBlock(std::span<const NativeInstruction> instructions, unsigned fieldResults) {
+	m_liveHomes = fieldResults << NATIVE_LOCAL_VALUE_HOMES;
 	static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS <= std::numeric_limits<u64>::digits);
 	m_instructions = instructions;
 	m_nextUses.clear();
@@ -151,9 +152,11 @@ int NativeRegisterUses::nextUse(size_t nextInstruction, int guest) const {
 int NativeRegisterUses::nextRetainedRead(size_t nextInstruction, u8 home) const {
 	if (nextInstruction < m_instructions.size()) {
 		const int use = std::countr_zero(m_homeReads[home] >> nextInstruction);
-		if (use < std::countr_zero(m_homeDefs[home] >> nextInstruction)) return use;
+		const auto defs = m_homeDefs[home] >> nextInstruction;
+		if (use < std::countr_zero(defs)) return use;
+		if (defs) return std::numeric_limits<int>::max();
 	}
-	return std::numeric_limits<int>::max();
+	return (m_liveHomes & (1u << home)) ? static_cast<int>(m_instructions.size() - nextInstruction) : std::numeric_limits<int>::max();
 }
 
 int NativeRegisterUses::nextRead(size_t nextInstruction, int guest) const {
