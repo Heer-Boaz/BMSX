@@ -123,7 +123,9 @@ void NativeLowering::emitArrayRead(const NativeTableAccess& access, NativeBlockE
 			SLJIT_MEM1(SLJIT_R0), u32(TableHeader::Metatable), SLJIT_IMM, 0), exit, m_cache.state());
 		if (own) sljit_set_label(own, sljit_emit_label(c));
 	}
-	if (access.resultTag) {
+	if (access.resultTag && *access.resultTag <= ValueTag::True) {
+		emitConstant(access.value, valueFromTag(*access.resultTag));
+	} else if (access.resultTag) {
 		const auto target = m_cache.write(access.value, *access.resultTag);
 		if (*access.resultTag == ValueTag::Float)
 			sljit_emit_fop1(c, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM2(words, SLJIT_R1), 2);

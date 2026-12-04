@@ -47,7 +47,7 @@ void privateNamesAreNotSnapshotSlots() {
 		const auto before = cache.state();
 		const auto to = cache.writeRaw(0, NativeOperandDemand::Value, Bank::Retained, 1);
 		sljit_emit_op1(code.compiler, SLJIT_MOV32, to.word, to.wordOffset, SLJIT_IMM, 79);
-		sljit_emit_op1(code.compiler, SLJIT_MOV_U8, to.tag, to.tagOffset, SLJIT_IMM, u8(ValueTag::True));
+		sljit_emit_op1(code.compiler, SLJIT_MOV_U8, to.tag, to.tagOffset, SLJIT_IMM, u8(ValueTag::Float));
 		require(cache.samePublication(before, cache.state()), "private SSA lanes do not enter a guard's VM snapshot");
 		cache.emitState(cache.state());
 		const bool coalesced = cache.takeRetained(0, 3, {});
@@ -61,7 +61,7 @@ void privateNamesAreNotSnapshotSlots() {
 		ValueSlots regs(4);
 		for (int i = 0; i < 4; ++i) regs.set(i, valueInteger(100 + i));
 		code.run(regs);
-		require(regs.get(0) == valueInteger(100) && regs.get(3) == valueFromTag(ValueTag::True, 79),
+		require(regs.get(0) == valueInteger(100) && regs.get(3) == valueFloatBits(79),
 			"register and private-stack allocations preserve both bits and unrelated VM slots");
 	}
 }
@@ -73,7 +73,7 @@ void storedValueSharesItsRegisterButNotOtherSlotsTags() {
 		NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
 		cache.read(1, valueTag(value));
 		cache.copyValue(2, 1, valueTag(value));
-		cache.defineValue(3, {Source::Guest, 1}, {Source::Immediate, u8(ValueTag::False)});
+		cache.defineValue(3, {Source::Guest, 1}, {Source::Immediate, u8(valueIsFloat(value) ? ValueTag::Integer : ValueTag::Float)});
 		const auto first = cache.coalesceStore(1, 0, true, SLJIT_R0);
 		require(first.has_value(), "store consumes the resident right-hand-side register");
 		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 5 * sizeof(u32), *first, 0);
@@ -88,7 +88,7 @@ void storedValueSharesItsRegisterButNotOtherSlotsTags() {
 		regs.set(1, value); regs.set(5, valueInteger(0));
 		code.run(regs);
 		require(regs.get(0) == valueInteger(79) && regs.get(1) == valueInteger(79)
-			&& regs.get(2) == value && regs.get(3) == valueFromTag(ValueTag::False, valuePayload(value))
+			&& regs.get(2) == value && regs.get(3) == valueFromTag(valueIsFloat(value) ? ValueTag::Integer : ValueTag::Float, valuePayload(value))
 			&& regs.get(4) == value && valuePayload(regs.get(5)) == valuePayload(value),
 			"reusing the field register preserves prior snapshot operands, independent tags and raw float bits");
 	}
@@ -111,7 +111,7 @@ void overwrittenRegisterChangesItsGuestName() {
 	cache.publish();
 	code.result(0);
 	code.finish();
-	for (auto v : {valueFromTag(ValueTag::False, 93), valueFloatBits(0x7fa12345u)}) {
+	for (auto v : {valueInteger(93), valueFloatBits(0x7fa12345u)}) {
 		ValueSlots slots(5);
 		slots.set(0, v);
 		slots.set(2, valueInteger(17));
@@ -150,7 +150,7 @@ void slotNamesRecoverTheirDefinitions() {
 	// older guest alias nor the cold prefix may see the new type or word.
 	const auto next = cache.writeRaw(0, NativeOperandDemand::None, Bank::Retained);
 	sljit_emit_op1(code.compiler, SLJIT_MOV32, next.word, next.wordOffset, SLJIT_IMM, 91);
-	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, next.tag, next.tagOffset, SLJIT_IMM, u8(ValueTag::True));
+	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, next.tag, next.tagOffset, SLJIT_IMM, u8(ValueTag::Integer));
 	cache.useRetained(5, 0, {});
 	cache.publish();
 	code.result(0);
@@ -159,15 +159,15 @@ void slotNamesRecoverTheirDefinitions() {
 	code.result(1);
 	code.finish();
 
-	for (Value v : {valueFromTag(ValueTag::False, 93), valueFloatBits(0x7fa20001u), valueInteger(-11)})
+	for (Value v : {valueInteger(93), valueFloatBits(0x7fa20001u), valueInteger(-11)})
 		for (bool fail : {false, true}) {
 			ValueSlots slots(9);
-			const auto prior = valueFromTag(ValueTag::Nil, 72);
+			const auto prior = valueInteger(72);
 			slots.set(0, v); slots.set(2, prior); slots.set(7, fail ? valueBool(true) : valueInteger(0));
 			require(code.run(slots) == fail && slots.get(8) == prior, "snapshot-only copies do not write either VM lane on the shared prefix");
 			require(slots.get(1) == (fail ? v : valueFloatBits(0x80000000u)) && slots.get(2) == v && slots.get(3) == v,
 				"an overwritten canonical register and a chain of MOVs preserve distinct raw guest definitions");
-			require(slots.get(4) == valueFloatBits(0x7fa12345u) && slots.get(5) == (fail ? valueNil() : valueFromTag(ValueTag::True, 91)),
+			require(slots.get(4) == valueFloatBits(0x7fa12345u) && slots.get(5) == (fail ? valueNil() : valueInteger(91)),
 				"field-home reuse cannot change a prior snapshot or a still-observable slot");
 		}
 }
@@ -203,7 +203,7 @@ void sideReplaySharesOnlyCompleteValues() {
 	child.defineValue(0, {Source::Immediate, 7}, {Source::Immediate, u8(ValueTag::Integer)});
 	child.publish(); code.result(1); code.finish();
 	ValueSlots slots(6);
-	const auto raw = valueFromTag(ValueTag::False, 67);
+	const auto raw = valueInteger(67);
 	slots.set(1, raw);
 	require(code.run(slots) && slots.get(0) == valueInteger(7) && slots.get(2) == valueInteger(bits)
 		&& slots.get(3) == valueFloatBits(bits) && slots.get(4) == raw && slots.get(5) == valueFloatBits(bits),

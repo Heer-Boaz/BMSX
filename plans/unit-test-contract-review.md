@@ -16,6 +16,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | Weak table modes | Probe observable key/value reachability and real rewind, not the spelling of a whitelist. Exercise long modes and non-strings. Do not treat LuaJIT weak-key cycles as a 5.5 oracle; the outstanding ephemeron case is in the cost log. |
 | Captures and constants at rewind | Resize a real defining stack, close its capture, write its cell through the upvalue owner and restore. Run the same ROM after perturbing a live register; never splice a different tag or constant into a private checkpoint. |
 | Table borders, numeric keys, empty strings, freed objects | Assert a legal border (including the BLua32 max integer), presence, lookup after growth, signed-zero key aliasing, reclaimed space and re-interned contents. Delete fixture-forged backing/key words, exact bucket/hint/reuse-address requirements and the demand to collect the empty string. |
+| Guarded native array reads; register-cache and snapshot transfers | A table lookup returns nil/false/true by tag; it need not preserve an arbitrary word. Use Integer and raw Float bits when proving independent value lanes or rewind. A nil read with a metatable must still take the method-capable exit; a stored false must not. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
 not a public cache/bucket value. `src/lj_str.c:lj_str_new` returns the global
@@ -40,6 +41,25 @@ mirroring. LuaJIT keeps actual TValue storage; BMSX retains words and tags in
 two planes for its BLua32 value model. A shared guest check descended 80 calls,
 returned an escaping mutable capture and a tuple containing nil; PUC 5.5.1,
 LuaJIT, both TS backends and the C++ native-enabled runtime completed it.
+
+For this array path LuaJIT `lj_record.c:rec_idx_key` bounds an AREF against
+the live array size; `lj_record_idx` records a typed load and checks for
+metamethods on nil. `lj_opt_fold.c` forwards matching loads, and
+`lj_asm_arm.h:asm_ahuvload,asm_ahustore` keep an observed primitive tag
+but require no separate payload register. `lj_snap.c:snap_restoreval` uses
+`setpriV` for primitive values. In BMSX SLJIT, after the tag and any nil
+metatable guard, the immediate result recipe now replaces the payload load.
+On the x86-64 generated GETI/nil body the byte tag load and metatable compare
+are followed directly by publication of the result; publication still writes
+a word in this standalone exit. This is not a promise of zeroed padding or
+higher FPS. The same guest array probe including a live metatable change
+completed on PUC, LuaJIT, both TS modes and the native-enabled C++ CPU.
+
+Do not globally drop the payload of every register whose tag happens to be nil:
+`CPU::stepTableIterator` and the native ITERN gate currently use that word as
+a private iteration cursor. LuaJIT `rec_itern` / `snap_restore` distinguish
+`TREF_KEYINDEX` from nil. Revisit the owner of the iterator control value,
+not raw numeric lanes or the public RAM bus.
 
 **Open:** ordinary operator semantics, weak keys, nil iterator cursors versus
 unused primitive payload bits, logical versus physical

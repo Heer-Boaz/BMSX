@@ -73,24 +73,29 @@ void liveElements(CPU& cpu, const NativeCodeBindings& bindings) {
 	}
 }
 
-void nilIsNotAnOwnMetamethodResult(CPU& cpu, const NativeCodeBindings& bindings) {
+void primitiveArrayResults(CPU& cpu, const NativeCodeBindings& bindings) {
 	std::array rows{DecodedInstruction{.a = 1, .b = 0, .c = 1, .op = u8(OpCode::GETI)}};
-	std::vector<NativeRecordedArray> arrays;
-	auto code = codeFor(rows);
-	code[0].observation.observeArray(arrays, 1, ValueTag::Nil);
-	const std::array sources{NativeBlockSource{code}};
-	const auto blocks = NativeCompiler{}.compile(sources, bindings, {}, {.link = NativeTraceLink::Interpreter, .arrays = arrays});
-	auto table = cpu.createTable(1, 0), meta = cpu.createTable(0, 0);
-	const Value rawNil = valueFromTag(ValueTag::Nil, 73);
-	table.setIntegerArrayKey(1, rawNil);
-	ValueSlots regs(2); regs.set(0, valueTable(table.address()));
-	NativeBlockRunState state{.constants = {}, .heap = &cpu.gcHeap(), .remainingCycles = 1};
-	require(blocks[0]->run(regs.view(), state)->nextPc == pc + INSTRUCTION_BYTES && regs.get(1) == rawNil,
-		"an in-bounds unshadowed nil keeps its raw payload");
-	table.setMetatableAddress(meta.address());
-	state.remainingCycles = 1; regs.set(1, valueInteger(11));
-	require(blocks[0]->run(regs.view(), state)->exit == NativeBlockExit::ReadInteger && regs.get(1) == valueInteger(11),
-		"a nil tag does not prove that the lookup is independent of the metatable");
+	for (const auto tag : {ValueTag::Nil, ValueTag::False, ValueTag::True}) {
+		std::vector<NativeRecordedArray> arrays;
+		auto code = codeFor(rows);
+		code[0].observation.observeArray(arrays, 1, tag);
+		const std::array sources{NativeBlockSource{code}};
+		const auto blocks = NativeCompiler{}.compile(sources, bindings, {}, {.link = NativeTraceLink::Interpreter, .arrays = arrays});
+		auto table = cpu.createTable(1, 0), meta = cpu.createTable(0, 0);
+		table.setIntegerArrayKey(1, valueFromTag(tag, 73));
+		ValueSlots regs(2); regs.set(0, valueTable(table.address())); regs.set(1, valueInteger(11));
+		NativeBlockRunState state{.constants = {}, .heap = &cpu.gcHeap(), .remainingCycles = 1};
+		require(blocks[0]->run(regs.view(), state)->nextPc == pc + INSTRUCTION_BYTES && valueTag(regs.get(1)) == tag,
+			"an unshadowed element yields its nil or boolean value");
+		table.setMetatableAddress(meta.address());
+		state.remainingCycles = 1; regs.set(1, valueInteger(11));
+		const auto* exit = blocks[0]->run(regs.view(), state);
+		if (tag == ValueTag::Nil)
+			require(exit->exit == NativeBlockExit::ReadInteger && regs.get(1) == valueInteger(11),
+				"a nil tag does not prove that the lookup is independent of the metatable");
+		else require(exit->nextPc == pc + INSTRUCTION_BYTES && valueTag(regs.get(1)) == tag,
+			"a present boolean bypasses the index metamethod");
+	}
 }
 
 void receiverPhi(CPU& cpu, const NativeCodeBindings& bindings) {
@@ -202,7 +207,7 @@ int main() {
 		IrqController irq(memory); ExecutionAddressSpace space(memory); CPU cpu(memory, irq, space);
 		const NativeCodeBindings bindings(memory, cpu.stringPool());
 		liveElements(cpu, bindings);
-		nilIsNotAnOwnMetamethodResult(cpu, bindings);
+		primitiveArrayResults(cpu, bindings);
 		receiverPhi(cpu, bindings);
 		overlappingLayouts(cpu, bindings);
 		closedCellVersions();
