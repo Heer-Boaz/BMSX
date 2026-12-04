@@ -2489,9 +2489,6 @@ export class CPU implements MappedPageInvalidator {
 		const firstResult = isAddShl ? valueAdd(left, right) : valueInteger(op === DecodedDispatchOp.FusedShlBxor
 			? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right)));
 		this.setRegisterValueFast(frame, registers, a, firstResult);
-		if (this.instructionBudgetRemaining <= 0) {
-			return;
-		}
 		const pc = frame.pc;
 		const secondPageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >>> 2;
 		const secondPage = secondPageOffset > pageOffset ? page : this.decodedPageForFrame(frame, pc);

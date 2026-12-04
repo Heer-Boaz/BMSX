@@ -17,6 +17,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | Captures and constants at rewind | Resize a real defining stack, close its capture, write its cell through the upvalue owner and restore. Run the same ROM after perturbing a live register; never splice a different tag or constant into a private checkpoint. |
 | Table borders, numeric keys, empty strings, freed objects | Assert a legal border (including the BLua32 max integer), presence, lookup after growth, signed-zero key aliasing, reclaimed space and re-interned contents. Delete fixture-forged backing/key words, exact bucket/hint/reuse-address requirements and the demand to collect the empty string. |
 | Guarded native array reads; register-cache and snapshot transfers | A table lookup returns nil/false/true by tag; it need not preserve an arbitrary word. Use Integer and raw Float bits when proving independent value lanes or rewind. A nil read with a metatable must still take the method-capable exit; a stored false must not. |
+| Resident scalar ADD/SHL and SHIFT/XOR pairs | One positive grant admits the bounded pair and pays for both opcodes. An unfunded following group does not start. Do not prescribe a yield inside that pair, assert decoder enum labels, or impose the same grouping on every backend. Real ROM tests keep source stepping, sparse observers, invalidation and second-instruction faults. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
 not a public cache/bucket value. `src/lj_str.c:lj_str_new` returns the global
@@ -63,7 +64,7 @@ not raw numeric lanes or the public RAM bus.
 
 **Open:** ordinary operator semantics, weak keys, nil iterator cursors versus
 unused primitive payload bits, logical versus physical
-heap quotas and fused interpreter admission. The opcode set and the hardware
+heap quotas. The opcode set and the hardware
 model are in scope; see the [temporary cost log](lua55-complexity-review.md)
 for the numeric-for reproducer and competing lowerings.
 

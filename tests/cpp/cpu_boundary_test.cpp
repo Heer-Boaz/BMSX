@@ -1952,12 +1952,13 @@ void residentFusionGrantBoundaries() {
 		}
 		page.words[0].dispatchOp = decodedDispatchOp(page.words[0].op, page.words[1].op);
 		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "resident pair yields at its grant");
-		const int issued = (grant + 1) / 2;
-		const int result = issued == 3 ? 1 : issued == 2 ? (head == OpCode::ADD ? 64 : 0)
-			: head == OpCode::ADD ? 4 : head == OpCode::SHL ? 8 : 0;
-		require(frame.registers.get(0) == valueInteger(result) && cpu.instructionBudgetRemaining == grant - 2 * issued
-			&& frame.readControl(FrameField::Pc) == pc + issued * INSTRUCTION_BYTES,
-			"head, fused tail and following instruction retain distinct guest grant frontiers");
+		const int pairCost = BASE_CYCLES[u8(head)] + BASE_CYCLES[u8(tail)];
+		const bool issuedNext = grant > pairCost;
+		const int charged = pairCost + (issuedNext ? BASE_CYCLES[u8(OpCode::K1)] : 0);
+		const int result = issuedNext ? 1 : head == OpCode::ADD ? 64 : 0;
+		require(frame.registers.get(0) == valueInteger(result) && cpu.instructionBudgetRemaining == grant - charged
+			&& frame.readControl(FrameField::Pc) == pc + (issuedNext ? 3 : 2) * INSTRUCTION_BYTES,
+			"a funded resident pair retires both operations, but not an unfunded successor");
 	}
 }
 

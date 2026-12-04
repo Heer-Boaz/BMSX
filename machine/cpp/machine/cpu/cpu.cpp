@@ -2274,10 +2274,6 @@ dispatch_instruction:
 						a,
 						valueInteger(shifted)
 					);
-					if (instructionBudgetRemaining <= 0) {
-						PUBLISH_SCALAR_FRONTIER();
-						DISPATCH_CONTINUE();
-					}
 					const u32 successorPc = nextPc;
 					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
 						? *decodedPage : decodedPageForFrame(FRAME, successorPc);
@@ -2325,10 +2321,6 @@ dispatch_instruction:
 						a,
 						valueAdd(addLeftValue, addRightValue)
 					);
-					if (instructionBudgetRemaining <= 0) {
-						PUBLISH_SCALAR_FRONTIER();
-						DISPATCH_CONTINUE();
-					}
 					const u32 successorPc = nextPc;
 					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
 						? *decodedPage : decodedPageForFrame(FRAME, successorPc);

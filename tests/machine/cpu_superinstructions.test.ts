@@ -6,10 +6,6 @@ import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import {
-	DecodedDispatchOp,
-	decodedDispatchOp,
-} from '../../machine/ts/machine/cpu/execution_image';
-import {
 	INSTRUCTION_BYTES,
 	writeInstruction,
 } from '../../machine/ts/spec/blua32/instruction_format';
@@ -49,44 +45,25 @@ function makePairImage(loop = false): TestBlua32Image {
 	});
 }
 
-test('decoded dispatch recognizes only the selected straight-line numeric pairs', () => {
-	assert.equal(decodedDispatchOp(OpCode.SHL, OpCode.BXOR), DecodedDispatchOp.FusedShlBxor);
-	assert.equal(decodedDispatchOp(OpCode.ADD, OpCode.SHL), DecodedDispatchOp.FusedAddShl);
-	assert.equal(decodedDispatchOp(OpCode.SHR, OpCode.BXOR), DecodedDispatchOp.FusedShrBxor);
-	assert.equal(decodedDispatchOp(OpCode.SHL, OpCode.ADD), OpCode.SHL);
-	assert.equal(decodedDispatchOp(OpCode.BXOR, OpCode.SHL), OpCode.BXOR);
-});
-
-test('normal decoded dispatch preserves the guest budget boundary inside a fused pair', () => {
+test('a funded interpreter pair charges both instructions and stops before the next group without credit', () => {
 	const image = makePairImage();
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const entryPc = image.image.functions[0].codeAddress;
-	const fusedCpu = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	const setup = 2 * BASE_CYCLES[OpCode.K1];
+	assert.equal(cpu.runUntilDepth(0, setup), RunResult.Yielded);
+	assert.equal(cpu.readFramePc(0), entryPc + 2 * INSTRUCTION_BYTES);
 
-	assert.equal(fusedCpu.runUntilDepth(0, 2 * BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.SHL] + BASE_CYCLES[OpCode.BXOR]), RunResult.Yielded);
-	assert.equal(fusedCpu.readFramePc(0), entryPc + 4 * INSTRUCTION_BYTES);
-	assert.equal(fusedCpu.lastPc, entryPc + 3 * INSTRUCTION_BYTES);
-	assert.equal(fusedCpu.readFrameRegister(0, 3), valueInteger(3));
-	assert.equal(
-		fusedCpu.rootThread.frameAtDepth(0).decodedPage!.dispatchOps[((entryPc + 2 * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) >>> 2],
-		DecodedDispatchOp.FusedShlBxor,
-	);
-
-	assert.equal(cpu.runUntilDepth(0, 2 * BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.SHL]), RunResult.Yielded);
-	assert.equal(cpu.readFramePc(0), entryPc + 3 * INSTRUCTION_BYTES);
-	assert.equal(cpu.lastPc, entryPc + 2 * INSTRUCTION_BYTES);
-	assert.equal(cpu.readFrameRegister(0, 2), valueInteger(2));
+	assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.SHL] - BASE_CYCLES[OpCode.BXOR]);
+	assert.equal(cpu.readFramePc(0), entryPc + 4 * INSTRUCTION_BYTES);
+	assert.equal(cpu.lastPc, entryPc + 3 * INSTRUCTION_BYTES);
+	assert.equal(cpu.readFrameRegister(0, 3), valueInteger(3));
 
 	runGuestToHalt(cpu, 100);
-	assert.equal(cpu.readFrameRegister(0, 3), valueInteger(3));
 	assert.equal(cpu.readFrameRegister(0, 4), valueInteger(4));
 	assert.equal(cpu.readFrameRegister(0, 5), valueInteger(8));
 	assert.equal(cpu.readFrameRegister(0, 6), valueInteger(4));
 	assert.equal(cpu.readFrameRegister(0, 7), valueInteger(5));
-	const page = cpu.rootThread.frameAtDepth(0).decodedPage!;
-	for (const [word, op] of [[2, DecodedDispatchOp.FusedShlBxor], [4, DecodedDispatchOp.FusedAddShl], [6, DecodedDispatchOp.FusedShrBxor]]) {
-		assert.equal(page.dispatchOps[((entryPc + word * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) >>> 2], op);
-	}
 });
 
 test('warmed fused dispatch does not repeat mapped-page binding or instruction reads', () => {
