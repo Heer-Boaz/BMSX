@@ -88,31 +88,17 @@ DISPATCH_LABEL(KSMI) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(GETSYS) {
-	const int a = decoded->a;
-	const uint32_t bx = decoded->bx();
-	SET_REGISTER_FAST(a, m_systemGlobalBank.readSlot(bx));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(SETSYS) {
-	const int a = decoded->a;
-	const uint32_t bx = decoded->bx();
-	m_systemGlobalBank.writeSlot(bx, REG(a));
-	DISPATCH_NEXT();
-}
-
 DISPATCH_LABEL(GETGL) {
 	const int a = decoded->a;
 	const uint32_t bx = decoded->bx();
-	SET_REGISTER_FAST(a, m_globalBank.readSlot(bx));
+	SET_REGISTER_FAST(a, (decoded->b ? m_systemGlobalBank : m_globalBank).readSlot(bx));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SETGL) {
 	const int a = decoded->a;
 	const uint32_t bx = decoded->bx();
-	m_globalBank.writeSlot(bx, REG(a));
+	(decoded->b ? m_systemGlobalBank : m_globalBank).writeSlot(bx, REG(a));
 	DISPATCH_NEXT();
 }
 
@@ -493,6 +479,16 @@ DISPATCH_LABEL(JMP) {
 	if (decoded->a != 0) FRAME.thread->closeUpvalues(FRAME.stackBase() + decoded->a - 1u);
 	const uint32_t bx = decoded->bx();
 	SET_NEXT_PC(bx);
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(FORPREP) {
+	if (!prepareNumericFor(FRAME.registers, decoded->a, m_stringPool)) { SET_NEXT_PC(decoded->bx()); }
+	DISPATCH_NEXT();
+}
+DISPATCH_LABEL(FORLOOP) {
+	const auto next = nextNumericFor(FRAME.registers, decoded->a);
+	if (!isNil(next)) { FRAME.registers.set(decoded->a, next); SET_NEXT_PC(decoded->bx()); }
 	DISPATCH_NEXT();
 }
 

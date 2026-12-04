@@ -55,6 +55,7 @@ private:
 	void lowerOperation(const NativeControlAccess&, const NativeInstruction&);
 	void lowerOperation(const NativeLength&, const NativeInstruction&);
 	void lowerOperation(const NativeMemoryAccess&, const NativeInstruction&);
+	void lowerOperation(const NativeForLoop&, const NativeInstruction&);
 	void lowerOperation(const NativeTruthBranch&, const NativeInstruction&);
 	void lowerOperation(const NativeComparison&, const NativeInstruction&);
 	void lowerOperation(const NativeTableIterator&, const NativeInstruction&);

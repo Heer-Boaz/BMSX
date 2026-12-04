@@ -58,8 +58,8 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	3u, // STORE_MEM_WORDS
 	2u, // RFE
 	2u, // LOADKR
-	3u, // GETSYS
-	4u, // SETSYS
+	4u, // FORPREP
+	2u, // FORLOOP
 	3u, // GETGL
 	4u, // SETGL
 	8u, // GETI
@@ -125,8 +125,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	0u, // LOADKR
-	1u, // GETSYS
-	1u, // SETSYS
+	1u, // FORPREP
+	1u, // FORLOOP
 	1u, // GETGL
 	1u, // SETGL
 	0u, // GETI
@@ -192,8 +192,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	0u, // LOADKR
-	0u, // GETSYS
-	0u, // SETSYS
+	0u, // FORPREP
+	0u, // FORLOOP
 	0u, // GETGL
 	0u, // SETGL
 	0u, // GETI
@@ -259,8 +259,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	1u, // STORE_MEM_WORDS
 	0u, // RFE
 	0u, // LOADKR
-	0u, // GETSYS
-	0u, // SETSYS
+	0u, // FORPREP
+	0u, // FORLOOP
 	0u, // GETGL
 	0u, // SETGL
 	0u, // GETI
@@ -326,8 +326,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	2u, // STORE_MEM_WORDS
 	0u, // RFE
 	2u, // LOADKR
-	0u, // GETSYS
-	1u, // SETSYS
+	0u, // FORPREP
+	0u, // FORLOOP
 	0u, // GETGL
 	1u, // SETGL
 	2u, // GETI
@@ -393,8 +393,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	1u, // LOADKR
-	1u, // GETSYS
-	0u, // SETSYS
+	0u, // FORPREP
+	0u, // FORLOOP
 	1u, // GETGL
 	0u, // SETGL
 	1u, // GETI

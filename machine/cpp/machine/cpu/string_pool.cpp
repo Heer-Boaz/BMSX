@@ -72,16 +72,16 @@ std::string_view StringPool::readBytes(StringId id, size_t start, size_t length)
 }
 
 void StringPool::appendBytes(std::string& target, StringId id) const {
-	target.append(readBytes(id, 0, byteLength(id)));
+	target.append(bytes(id));
 }
 
 std::string StringPool::toString(StringId id) const {
-	return std::string(readBytes(id, 0, byteLength(id)));
+	return std::string(bytes(id));
 }
 
 int StringPool::compare(StringId left, StringId right) const {
 	if (left == right) return 0;
-	return readBytes(left, 0, byteLength(left)).compare(readBytes(right, 0, byteLength(right)));
+	return bytes(left).compare(bytes(right));
 }
 
 void StringPool::clearRomTables() {

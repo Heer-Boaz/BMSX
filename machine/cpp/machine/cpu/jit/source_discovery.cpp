@@ -7,8 +7,8 @@
 namespace bmsx {
 
 bool CPU::canCompileNativeInstruction(const DecodedInstruction& instruction) const {
-	if (instruction.op >= u8(OpCode::GETSYS) && instruction.op <= u8(OpCode::SETGL)) {
-		const auto& bank = instruction.op <= u8(OpCode::SETSYS) ? m_systemGlobalBank : m_globalBank;
+	if (instruction.op >= u8(OpCode::GETGL) && instruction.op <= u8(OpCode::SETGL)) {
+		const auto& bank = instruction.b ? m_systemGlobalBank : m_globalBank;
 		return instruction.bx() < bank.capacity(); // The general mirror port is scalar.
 	}
 	return nativeSourceCanEmit(instruction);
@@ -66,7 +66,7 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 				}
 			}
 			source.enqueue(successorPc, true, outgoing);
-		} else if (op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT) {
+		} else if (op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT || op == OpCode::FORPREP || op == OpCode::FORLOOP) {
 			source.enqueue(instruction.bx(), true, outgoing);
 			if (op != OpCode::JMP) source.enqueue(successorPc, true, outgoing);
 		} else if (!nativeBlockEndsBlock(instruction.op, instruction.b)) source.enqueue(successorPc, false, outgoing);

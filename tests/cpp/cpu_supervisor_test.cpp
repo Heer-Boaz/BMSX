@@ -1613,7 +1613,7 @@ auto makeProtectedCallImage() -> bmsx::test::Blua32TestImage {
 	};
 	image.systemGlobalNames = {"pcall", "xpcall", "error"};
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::GETSYS), 0, 0, 0);
+	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::GETGL), 0, 0, 0, 0x80);
 	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 1, 0, 1);
 	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(1), 4);
@@ -1621,33 +1621,33 @@ auto makeProtectedCallImage() -> bmsx::test::Blua32TestImage {
 	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
 	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 1);
 	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 3, 0);
-	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::GETSYS), 0, 0, 1);
+	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::GETGL), 0, 0, 1, 0x80);
 	bmsx::writeInstruction(code, 9, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 	bmsx::writeInstruction(code, 10, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 1, 0, 3);
 	bmsx::writeInstruction(code, 11, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 	bmsx::writeInstruction(code, 12, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 2, 0, 4);
 	bmsx::writeInstruction(code, 13, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(2), 3);
 	bmsx::writeInstruction(code, 14, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 3, 0);
-	bmsx::writeInstruction(code, 15, static_cast<bmsx::u8>(bmsx::OpCode::GETSYS), 0, 0, 2);
+	bmsx::writeInstruction(code, 15, static_cast<bmsx::u8>(bmsx::OpCode::GETGL), 0, 0, 2, 0x80);
 	bmsx::writeInstruction(code, 16, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 2);
 	bmsx::writeInstruction(code, 17, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(1), 0);
 	bmsx::writeInstruction(code, 18, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
 	bmsx::writeInstruction(code, 19, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 0);
 	bmsx::writeInstruction(code, 20, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 3, 0);
-	bmsx::writeInstruction(code, 21, static_cast<bmsx::u8>(bmsx::OpCode::GETSYS), 0, 0, 0);
-	bmsx::writeInstruction(code, 22, static_cast<bmsx::u8>(bmsx::OpCode::GETSYS), 1, 0, 0);
+	bmsx::writeInstruction(code, 21, static_cast<bmsx::u8>(bmsx::OpCode::GETGL), 0, 0, 0, 0x80);
+	bmsx::writeInstruction(code, 22, static_cast<bmsx::u8>(bmsx::OpCode::GETGL), 1, 0, 0, 0x80);
 	bmsx::writeInstruction(code, 23, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 	bmsx::writeInstruction(code, 24, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 2, 0, 1);
 	bmsx::writeInstruction(code, 25, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(2), 5);
 	bmsx::writeInstruction(code, 26, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 5, 0);
-	bmsx::writeInstruction(code, 27, static_cast<bmsx::u8>(bmsx::OpCode::GETSYS), 0, 0, 0);
-	bmsx::writeInstruction(code, 28, static_cast<bmsx::u8>(bmsx::OpCode::GETSYS), 1, 0, 1);
+	bmsx::writeInstruction(code, 27, static_cast<bmsx::u8>(bmsx::OpCode::GETGL), 0, 0, 0, 0x80);
+	bmsx::writeInstruction(code, 28, static_cast<bmsx::u8>(bmsx::OpCode::GETGL), 1, 0, 1, 0x80);
 	bmsx::writeInstruction(code, 29, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 	bmsx::writeInstruction(code, 30, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 2, 0, 1);
 	bmsx::writeInstruction(code, 31, static_cast<bmsx::u8>(bmsx::OpCode::LOADNIL), 3, 0, 0);
 	bmsx::writeInstruction(code, 32, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(3), 3);
 	bmsx::writeInstruction(code, 33, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 3, 0);
-	bmsx::writeInstruction(code, 34, static_cast<bmsx::u8>(bmsx::OpCode::GETSYS), 0, 0, 1);
+	bmsx::writeInstruction(code, 34, static_cast<bmsx::u8>(bmsx::OpCode::GETGL), 0, 0, 1, 0x80);
 	bmsx::writeInstruction(code, 35, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 	bmsx::writeInstruction(code, 36, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 1, 0, 3);
 	bmsx::writeInstruction(code, 37, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
@@ -1689,7 +1689,7 @@ void testProtectedCallMicrocodePreemptsSavesAndHandlesLuaErrors() {
 		machine.cpu.setSystemGlobalByKey(key, machine.cpu.createBuiltinFunction(builtinIds[index]));
 	}
 
-	require(machine.cpu.runUntilDepth(0, bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::GETSYS)]
+	require(machine.cpu.runUntilDepth(0, bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::GETGL)]
 		+ bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE)] + 1) == bmsx::RunResult::Yielded, "pcall body should remain preemptible");
 	bmsx::CpuRuntimeState state = machine.cpu.captureRuntimeState();
 	require(machine.cpu.rootThread()->protectedDepth() == 1u && machine.cpu.rootThread()->frameAtDepth(1)->readControl(bmsx::FrameField::Protected) == 0, "save state should retain the active protected call");

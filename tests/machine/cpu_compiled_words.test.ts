@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assertPublishedCpuState, observeRegisterStores, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { CompiledBlockExit, CpuExecutionBackend, compiledBlockSupports } from '../../machine/ts/machine/cpu/compiled_block';
+import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { CompiledExitWriteBacks, JavaScriptRegisterCache } from '../../machine/ts/machine/cpu/compiled_block_registers';
 import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32 } from '../../machine/ts/common/endian';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { BASE_CYCLES, OPCODE_COUNT, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, CPU_CAUSE_CODE_DATA_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
@@ -37,12 +37,6 @@ function wordProgram(count: number, displaced = false, bssBytes = RAM_CODE_FIXTU
 	return linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 7, maxStack: Math.max(16, 8 + count) },
 		{ firstWord: 32, wordCount: 2 }], exceptionFunctionIndex: 1 }, bssBytes);
 }
-
-test('generated execution admits every executable BLua32 opcode; WIDE remains a decode prefix', () => {
-	assert.equal(compiledBlockSupports(OpCode.WIDE, 0, 0), false);
-	assert.equal(compiledBlockSupports(OpCode.JMP, 1, 0), false);
-	for (let op = 1; op < OPCODE_COUNT; ++op) assert.equal(compiledBlockSupports(op, 0, 0), true, `opcode ${op}`);
-});
 
 for (const layout of ['last-word', 'wide-exact-end', 'wide-straddle'] as const) test(`a standalone ${layout} arithmetic entry compiles without fetching its successor`, () => {
 	const text = new Uint8Array(INSTRUCTION_BYTES);

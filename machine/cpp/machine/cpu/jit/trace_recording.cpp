@@ -1,5 +1,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/upvalue.h"
+#include "machine/cpu/numeric_for.h"
 #include "machine/cpu/jit/source.h"
 #include "machine/cpu/jit/ir/region.h"
 #include "machine/cpu/jit/sljit/snapshot.h"
@@ -46,7 +47,7 @@ void NativeTraceRecording::recordFunctionSlots(const DecodedInstruction& row, co
 void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOrigin origin, NativeTraceAnchor anchor) {
 	auto& trace = m_nativeTrace;
 	auto* root = &frame;
-	trace.hashSlots.clear(); trace.arrays.clear(); trace.integerTests.clear(); trace.closedCells.clear(); trace.literals.clear();
+	trace.hashSlots.clear(); trace.arrays.clear(); trace.numericFors.clear(); trace.closedCells.clear(); trace.literals.clear();
 	trace.steps.clear(); trace.frames.clear(); trace.pages.clear();
 	trace.origin = std::move(origin);
 	trace.anchor = anchor;
@@ -271,18 +272,18 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 					step.observation.observeArray(trace.arrays, size, valueTag(element));
 			}
 		}
-	} else if (trace.anchor.loop() && !id && (row.op == u8(OpCode::LT) || row.op == u8(OpCode::LE))) {
-		const Value left = readRK(*trace.image, frame.registers, row.b), right = readRK(*trace.image, frame.registers, row.c);
-		if (valueIsInteger(left) && valueIsInteger(right)) {
-			trace.integerTests.push_back({{asInteger(left), asInteger(right)}});
-			step.observation.index = static_cast<u16>(trace.integerTests.size());
-		}
+	} else if (row.op == u8(OpCode::FORLOOP)) {
+		const bool integer = frame.registers.tag(row.a) == ValueTag::Integer;
+		trace.numericFors.push_back({integer ? ValueTag::Integer : ValueTag::Float,
+			integer ? asInteger(frame.registers.get(row.a + 1)) : 0,
+			integer ? asInteger(frame.registers.get(row.a + 2)) > 0 : asFloat(frame.registers.get(row.a + 2)) > 0});
+		step.observation.index = static_cast<u16>(trace.numericFors.size());
 	}
 	trace.recordFunctionSlots(row, step);
 	trace.lastCall = row.op == u8(OpCode::CALL) ? &row : nullptr;
 	if (nativeLoopBranch(row, pc)) {
-		const bool entered = row.op == u8(OpCode::JMP)
-			|| isTruthy(frame.registers.get(row.a)) == (row.op == u8(OpCode::JMPIF));
+		const bool entered = row.op == u8(OpCode::FORLOOP) ? !isNil(nextNumericFor(frame.registers, row.a))
+			: row.op == u8(OpCode::JMP) || isTruthy(frame.registers.get(row.a)) == (row.op == u8(OpCode::JMPIF));
 		if (!id && trace.anchor.loop() && trace.anchor.site == &row) {
 			if (entered) finishNativeRecording(NativeTraceLink::Loop);
 			else abortNativeRecording(NativeTraceHotCounts::Leave);

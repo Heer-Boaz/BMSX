@@ -104,15 +104,15 @@ void replacementAdmitsRetainedCoroutinesAndClosures() {
 	const auto put = [&](u32 word, OpCode op, u8 a, u8 b, u8 c, u8 ext = 0) {
 		writeInstruction(image.text, word, static_cast<u8>(op), a, b, c, ext);
 	};
-	put(0, OpCode::GETSYS, 0, 0, 0);
+	put(0, OpCode::GETGL, 0, 0, 0, 0x80);
 	put(1, OpCode::WIDE, 0, 0, 0);
 	put(2, OpCode::CLOSURE, 1, 0, 0);
 	put(3, OpCode::CALL, 0, 2, 2);
-	put(4, OpCode::GETSYS, 4, 0, 1);
+	put(4, OpCode::GETGL, 4, 0, 1, 0x80);
 	put(5, OpCode::MOV, 5, 0, 0);
 	put(6, OpCode::CALL, 4, 2, 2);
 	put(7, OpCode::JMP, 0, 63, 63, 255);
-	put(8, OpCode::GETSYS, 0, 0, 2);
+	put(8, OpCode::GETGL, 0, 0, 2, 0x80);
 	put(9, OpCode::CALL, 0, 1, 1);
 	put(10, OpCode::K0, 0, 0, 0);
 	put(11, OpCode::RET, 0, 2, 0);

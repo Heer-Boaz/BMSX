@@ -289,7 +289,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 
 	test(`only the protected target owns completion, including after snapshot restore (${backend})`, () => {
 		const text = new Uint8Array(11 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.GETSYS, 0, 0, 0);
+		writeInstruction(text, 0, OpCode.GETGL, 0, 0, 0, 0x80);
 		writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
 		writeInstruction(text, 2, OpCode.CLOSURE, 1, 0, 0);
 		writeInstruction(text, 3, OpCode.CALL, 0, 2, 3);

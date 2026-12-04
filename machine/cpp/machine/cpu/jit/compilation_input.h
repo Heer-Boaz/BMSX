@@ -55,7 +55,7 @@ struct NativeFieldLookup {
 // Samples choose whether rec_idx_abc would record the stronger guard. They
 // are not proofs and no sampled capacity or mutable limit enters native code.
 struct NativeRecordedArray { u32 capacity; ValueTag element; };
-struct NativeIntegerTest { i32 operands[2]; };
+struct NativeRecordedFor { ValueTag tag; i32 limit; bool ascending; };
 
 struct NativeTraceObservation {
 	u16 index = 0; // 1-based in the opcode's arena.
@@ -92,7 +92,7 @@ struct NativeCompileSpecializations {
 	std::optional<u32> stopPc{};
 	std::span<const NativeRecordedHashSlot> hashSlots{};
 	std::span<const NativeRecordedArray> arrays{};
-	std::span<const NativeIntegerTest> integerTests{};
+	std::span<const NativeRecordedFor> numericFors{};
 	std::span<const u32> closedCells{};
 	std::span<const Value> literals{};
 	NativeClosureIdentity rootClosure{}; // Late specialization of the physical frame (rec_upvalue).
@@ -107,7 +107,7 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<NativeRecordedArray> arrays;
-	std::vector<NativeIntegerTest> integerTests;
+	std::vector<NativeRecordedFor> numericFors;
 	std::vector<u32> closedCells;
 	std::vector<Value> literals;
 	NativeClosureIdentity rootClosure{};
@@ -121,13 +121,13 @@ struct NativeCompileSpecializationBuffer {
 		imageConstants.clear();
 		fieldGrowth.clear();
 		inlineFrames.clear();
-		hashSlots.clear(); arrays.clear(); integerTests.clear();
+		hashSlots.clear(); arrays.clear(); numericFors.clear();
 		closedCells.clear(); literals.clear(); rootClosure = {};
 		link = NativeTraceLink::NotRecorded;
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, integerTests, closedCells, literals, rootClosure};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, rootClosure};
 	}
 };
 

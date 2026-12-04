@@ -53,6 +53,7 @@ struct OperationName {
 		BMSX_UNREACHABLE();
 	}
 	const char* operator()(const NativeArithmetic&) const { return "arithmetic"; }
+	const char* operator()(const NativeForLoop&) const { return "forloop"; }
 	const char* operator()(const NativeTruthBranch&) const { return "branch"; }
 	const char* operator()(const NativeComparison&) const { return "compare"; }
 	const char* operator()(const NativeInlineEnter&) const { return "inline-enter"; }

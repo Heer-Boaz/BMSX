@@ -187,7 +187,7 @@ local scan_number<const> = function(state, line, column)
 		scan_decimal_number(state, line, column)
 	end
 	local text<const> = sub(state.source, start, state.index - 1)
-	return numeric_parse.literal(text)
+	return numeric_parse.number(text)
 end
 
 local escaped_code_by_code<const> = {

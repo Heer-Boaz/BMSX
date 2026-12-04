@@ -78,7 +78,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.K1:
 			case OpCode.KSMI:
 			case OpCode.LOADK:
-			case OpCode.GETSYS:
+
 			case OpCode.GETGL:
 			case OpCode.NEWT:
 			case OpCode.CLOSURE:
@@ -93,7 +93,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				updateMax(instruction.a);
 				updateMax(lastRegisterInRange(instruction.a, instruction.b));
 				break;
-			case OpCode.SETSYS:
+
 			case OpCode.SETGL:
 			case OpCode.SETUP:
 			case OpCode.MTC0:
@@ -175,6 +175,10 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				updateMax(instruction.a);
 				updateMax(instruction.b);
 				updateMax(lastRegisterInRange(instruction.b, instruction.c));
+				break;
+			case OpCode.FORPREP:
+			case OpCode.FORLOOP:
+				updateMax(instruction.a + 2);
 				break;
 			case OpCode.ITERN:
 				updateMax(instruction.a + 2);

@@ -735,7 +735,7 @@ test('a table write parked by the grant that enters Atomic keeps its weak receiv
 
 test('parked WIDE SETT resumes the fresh epoch and faults once through pcall', () => {
 	const code = new Uint8Array(8 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.GETSYS, 0, 0, 0);
+	writeInstruction(code, 0, OpCode.GETGL, 0, 0, 0, 0x80);
 	writeInstruction(code, 1, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(code, 2, OpCode.CLOSURE, 1, 0, 0);
 	writeInstruction(code, 3, OpCode.CALL, 0, 2, 3);

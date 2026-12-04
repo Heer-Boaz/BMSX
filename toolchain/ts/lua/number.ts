@@ -1,6 +1,7 @@
 import { f32BitsToNumber, numberToF32Bits } from '../../../machine/ts/common/float32';
 import { formatFloat, formatInteger } from '../../../machine/ts/common/number_format';
-import { parseDecimalFloat32Bits, parseHexFloat32Bits } from '../../../machine/ts/common/parse_float32';
+import { scanNumeral } from '../../../machine/ts/machine/cpu/numeral';
+import { valueIsInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import {
 	luaFloatResultBits, luaFloatToInteger, luaIntegerFloorDivide, luaIntegerModulo,
 	luaFloatFloorDivideBits, luaFloatModuloBits, luaShiftLeft, luaShiftRight
@@ -24,22 +25,8 @@ export function numberConstantInteger(value: NumberConstant): number | null { re
 
 /** The lexer admits the spelling. Float conversion rounds to binary32, including infinity. */
 export function parseNumberConstant(text: string): NumberConstant {
-	const hex = text.charAt(1) === 'x' || text.charAt(1) === 'X';
-	const floating = hex ? /[.pP]/.test(text) : /[.eE]/.test(text);
-	if (!floating) {
-		let value = 0;
-		if (hex) {
-			for (let i = 2; i < text.length; ++i) value = (value * 16 + parseInt(text.charAt(i), 16)) >>> 0;
-			return integerConstant(value);
-		}
-		for (let i = 0; i < text.length; ++i) {
-			value = value * 10 + text.charCodeAt(i) - 48;
-			if (value > 2147483647) break;
-		}
-		if (value <= 2147483647) return integerConstant(value);
-	}
-	const word = hex ? parseHexFloat32Bits(text) : parseDecimalFloat32Bits(text);
-	return { kind: 'float', word };
+	const value = scanNumeral(text);
+	return { kind: valueIsInteger(value) ? 'integer' : 'float', word: valuePayload(value) };
 }
 export function evaluateNumberUnary(operator: LuaUnaryOperator, value: NumberConstant): NumberConstant | undefined {
 	if (operator === LuaUnaryOperator.Negate) return value.kind === 'integer' ? integerConstant(-value.word) : { kind: 'float', word: (value.word ^ 0x80000000) >>> 0 };

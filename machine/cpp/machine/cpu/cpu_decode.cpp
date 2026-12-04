@@ -21,6 +21,7 @@ u16 fixedRegisterExtent(const DecodedInstruction& row) {
 		case OpCode::MFC0: case OpCode::MTC0:
 		case OpCode::CLOSURE: case OpCode::CALL:
 			return 0;
+		case OpCode::FORPREP: case OpCode::FORLOOP: return row.a + 3;
 		case OpCode::ITERN:
 			return static_cast<u16>(std::max(row.a + 3, row.b + row.c));
 		case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
@@ -131,12 +132,17 @@ void CPU::decodeInstructionWords(
 			case OpCode::ITERN:
 				invalidImageOperand = rawC == 0u;
 				break;
-			case OpCode::GETSYS: case OpCode::SETSYS:
-				invalidImageOperand = decodedBx >= image.systemNameCount;
+			case OpCode::GETGL: case OpCode::SETGL: {
+				const bool system = (decodedBx & SYSTEM_GLOBAL_BX) != 0;
+				const u32 index = decodedBx & ~SYSTEM_GLOBAL_BX;
+				decoded.b = system;
+				invalidImageOperand = index >= (system ? image.systemNameCount : image.globalNameCount);
+				if (!invalidImageOperand) {
+					const u32 base = image.globalMapBase + (system ? 4u * image.globalNameCount : 0u);
+					decoded.setBx(m_memory.readRamRecordWord(base + 4u * index));
+				}
 				break;
-			case OpCode::GETGL: case OpCode::SETGL:
-				invalidImageOperand = decodedBx >= image.globalNameCount;
-				break;
+			}
 			case OpCode::LOADK:
 				invalidImageOperand = decodedBx >= constantCount;
 				decoded.setBx(decodedBx);
@@ -165,6 +171,7 @@ void CPU::decodeInstructionWords(
 			case OpCode::JMP:
 			case OpCode::JMPIF:
 			case OpCode::JMPIFNOT:
+			case OpCode::FORPREP: case OpCode::FORLOOP:
 				decoded.setBx(instructionBranchTarget(pc, width, decodedBx));
 				break;
 			default:
@@ -187,12 +194,6 @@ void CPU::decodeInstructionWords(
 		page.bodyWords[pageOffset] = bodyWord;
 	}
 	DecodedInstruction& decoded = destination;
-	if (decoded.op >= static_cast<u8>(OpCode::GETSYS) && decoded.op <= static_cast<u8>(OpCode::SETGL)) {
-		const bool system = op <= static_cast<u8>(OpCode::SETSYS);
-		const u32 index = instructionBx(bodyWord, wideB, true);
-		const u32 base = image.globalMapBase + (system ? 4u * image.globalNameCount : 0u);
-		decoded.setBx(m_memory.readRamRecordWord(base + 4u * index));
-	}
 	decoded.dispatchOp = decoded.op;
 	page.refreshState[pageOffset] = instructionCacheable ? 0u : DECODED_REFRESH_DECODE;
 	if (instructionCacheable && page.mapping.writeWatch.groups) {

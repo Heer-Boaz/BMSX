@@ -53,8 +53,8 @@ export const enum OpCode {
 	STORE_MEM_WORDS,
 	RFE,
 	LOADKR,
-	GETSYS,
-	SETSYS,
+	FORPREP,
+	FORLOOP,
 	GETGL,
 	SETGL,
 	GETI,
@@ -81,7 +81,7 @@ export const BASE_CYCLES = new Uint8Array([
 	2, 2, 2, 2, 2, 2, 3, 2,
 	2, 3, 2, 2, 2, 2, 2, 2,
 	2, 2, 2, 8, 3, 4, 3, 32,
-	16, 3, 3, 3, 2, 2, 3, 4,
+	16, 3, 3, 3, 2, 2, 4, 2,
 	3, 4, 8, 8, 16, 16, 17, 2,
 ]);
 
@@ -131,7 +131,7 @@ export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	6, 6, 6, 6, 6, 6, 0, 2,
 	2, 2, 2, 6, 6, 6, 0, 1,
 	0, 1, 1, 0, 0, 1, 0, 1,
-	0, 2, 3, 2, 0, 2, 0, 1,
+	0, 2, 3, 2, 0, 2, 0, 0,
 	0, 1, 2, 5, 2, 5, 2, 0,
 ]);
 export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
@@ -141,6 +141,6 @@ export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
 	1, 1, 1, 1, 1, 1, 1, 1,
 	1, 1, 1, 0, 0, 0, 1, 0,
 	0, 0, 0, 1, 1, 0, 0, 0,
-	0, 1, 0, 0, 0, 1, 1, 0,
+	0, 1, 0, 0, 0, 1, 0, 0,
 	1, 0, 1, 0, 1, 0, 1, 0,
 ]);

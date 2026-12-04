@@ -140,7 +140,7 @@ struct Images {
 		writeInstruction(bios.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::STORE_MEM), 0, 1, static_cast<u8>(MemoryAccessKind::Word));
 		writeInstruction(bios.text, DECODED_PAGE_WORDS + 2, static_cast<u8>(OpCode::LOADK), 0, 0, 1);
 		writeInstruction(bios.text, DECODED_PAGE_WORDS + 3, static_cast<u8>(OpCode::SETGL), 0, 0, 0);
-		writeInstruction(bios.text, DECODED_PAGE_WORDS + 4, static_cast<u8>(OpCode::SETSYS), 0, 0, 0);
+		writeInstruction(bios.text, DECODED_PAGE_WORDS + 4, static_cast<u8>(OpCode::SETGL), 0, 0, 0, 0x80);
 		writeInstruction(bios.text, DECODED_PAGE_WORDS + 5, static_cast<u8>(OpCode::RET), 0, 2, 0);
 		writeInstruction(bios.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::RFE), 0, 0, 0);
 		bios.constants = {static_cast<i32>(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET),
@@ -165,13 +165,13 @@ struct Images {
 			writeInstruction(cart.text, 5, static_cast<u8>(OpCode::LOADK), 6, 0, 0);
 			writeInstruction(cart.text, 6, static_cast<u8>(OpCode::ADD), 0, 4, 6);
 			writeInstruction(cart.text, 7, static_cast<u8>(OpCode::SETGL), 0, 0, 0);
-			writeInstruction(cart.text, 8, static_cast<u8>(OpCode::GETSYS), 1, 0, 0);
+			writeInstruction(cart.text, 8, static_cast<u8>(OpCode::GETGL), 1, 0, 0, 0x80);
 			writeInstruction(cart.text, 9, static_cast<u8>(OpCode::ADD), 2, 0, 1);
 			writeInstruction(cart.text, 10, static_cast<u8>(OpCode::SETGL), 2, 0, 1);
 			writeInstruction(cart.text, 11, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 			writeInstruction(cart.text, 12, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
 			writeInstruction(cart.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::K1), 3, 0, 0);
-			writeInstruction(cart.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::SETSYS), 3, 0, 1);
+			writeInstruction(cart.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::SETGL), 3, 0, 1, 0x80);
 			writeInstruction(cart.text, DECODED_PAGE_WORDS + 2, static_cast<u8>(OpCode::LOADK), 0, 0, 2);
 			writeInstruction(cart.text, DECODED_PAGE_WORDS + 3, static_cast<u8>(OpCode::LOADK), 1, 0, 3);
 			writeInstruction(cart.text, DECODED_PAGE_WORDS + 4, static_cast<u8>(OpCode::STORE_MEM), 1, 0, static_cast<u8>(MemoryAccessKind::Word));

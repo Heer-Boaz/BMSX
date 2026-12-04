@@ -9,8 +9,8 @@ export const staticLaneForbiddenOpcodeReason = (op: OpCode): string | null => {
 		// by immutable typed .rodata; it performs no table or string allocation.
 		case OpCode.LOADKR:
 			return null;
-		case OpCode.GETSYS:
-		case OpCode.SETSYS:
+
+
 		case OpCode.GETGL:
 		case OpCode.SETGL:
 			return 'runtime global slot';

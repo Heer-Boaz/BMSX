@@ -1452,7 +1452,7 @@ void collectUnattachedThreadRecord() {
 void sweepCoroutineRecord() {
 	test::Blua32TestImage program;
 	program.text.resize(6 * INSTRUCTION_BYTES);
-	writeInstruction(program.text, 0, static_cast<u8>(OpCode::GETSYS), 0, 0, 0);
+	writeInstruction(program.text, 0, static_cast<u8>(OpCode::GETGL), 0, 0, 0, 0x80);
 	writeInstruction(program.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(program.text, 2, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
 	writeInstruction(program.text, 3, static_cast<u8>(OpCode::CALL), 0, 2, 2);
@@ -1490,11 +1490,11 @@ void sweepUnselectsSuspendedTransferFrames() {
 	constexpr u32 depth = 8u, rootWords = 9u, bodyWords = 4u;
 	test::Blua32TestImage program;
 	program.text.resize((rootWords + bodyWords * depth) * INSTRUCTION_BYTES);
-	const auto emit = [&](u32 word, OpCode op, u32 a = 0u, u32 b = 0u, u32 c = 0u) {
-		writeInstruction(program.text, word, static_cast<u8>(op), a, b, c);
+	const auto emit = [&](u32 word, OpCode op, u32 a = 0u, u32 b = 0u, u32 c = 0u, u8 ext = 0) {
+		writeInstruction(program.text, word, static_cast<u8>(op), a, b, c, ext);
 	};
-	emit(0, OpCode::GETSYS); emit(1, OpCode::WIDE); emit(2, OpCode::CLOSURE, 1);
-	emit(3, OpCode::CALL, 0, 2, 2); emit(4, OpCode::GETSYS, 2, 0, 1); emit(5, OpCode::MOV, 3);
+	emit(0, OpCode::GETGL, 0, 0, 0, 0x80); emit(1, OpCode::WIDE); emit(2, OpCode::CLOSURE, 1);
+	emit(3, OpCode::CALL, 0, 2, 2); emit(4, OpCode::GETGL, 2, 0, 1, 0x80); emit(5, OpCode::MOV, 3);
 	emit(6, OpCode::CALL, 2, 2, 3); emit(7, OpCode::HALT); emit(8, OpCode::RET, 0, 1);
 	program.functions.push_back({.firstWord=0, .wordCount=rootWords, .maxStack=8});
 	program.closureRelocations.push_back({2, test::blua32TestFunctionAddress(RomImageDomain::System, 1)});
@@ -1507,7 +1507,7 @@ void sweepUnselectsSuspendedTransferFrames() {
 			emit(start + 2, OpCode::CALL, 0, 1, 1);
 			program.closureRelocations.push_back({start + 1, test::blua32TestFunctionAddress(RomImageDomain::System, i + 2u)});
 		} else {
-			emit(start, OpCode::GETSYS, 0, 0, 2); emit(start + 1, OpCode::KSMI, 1, 0, 37);
+			emit(start, OpCode::GETGL, 0, 0, 2, 0x80); emit(start + 1, OpCode::KSMI, 1, 0, 37);
 			emit(start + 2, OpCode::CALL, 0, 2, 1);
 		}
 		emit(start + 3, OpCode::RET, 0, 1);

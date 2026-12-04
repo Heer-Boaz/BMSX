@@ -111,7 +111,7 @@ function verifyRomControlFlow(directory: Blua32RomFunctionDirectory, code: Uint8
 			const body = wide ? readLE32(code, offset + INSTRUCTION_BYTES) : head;
 			const op = instructionOpcode(body);
 			const next = pc + width * INSTRUCTION_BYTES;
-			if (op === OpCode.JMP || op === OpCode.JMPIF || op === OpCode.JMPIFNOT) {
+			if (op === OpCode.JMP || op === OpCode.JMPIF || op === OpCode.JMPIFNOT || op === OpCode.FORPREP || op === OpCode.FORLOOP) {
 				const target = instructionBranchTarget(pc, width, instructionBx(body, wide ? instructionLowB(head) : 0));
 				if (target < first || target >= end || !isRomInstructionHead(directory, target))
 					throw new Error('BLua32 branch target is not an instruction in its function.');
@@ -297,6 +297,7 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 		// uses a Bx selector wider than the ordinary register fields.
 		case OpCode.CALL: case OpCode.CLOSURE:
 			return 0;
+		case OpCode.FORPREP: case OpCode.FORLOOP: return a + 3;
 		case OpCode.ITERN:
 			return Math.max(a + 3, b + c);
 		case OpCode.STORE_MEM: case OpCode.STORE_MEM_D:

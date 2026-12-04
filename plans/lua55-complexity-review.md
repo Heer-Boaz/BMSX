@@ -638,6 +638,64 @@ literal GETUPs. No claim that all leaf calls improve. The guest case drops
 all but the grandchild, collects from the host, then calls it and gets
 `41, "needle", 3.25`.
 
+## Numeric for: syntax at compile time, numeric conversion only at entry
+
+Both the ROM compiler and BIOS `load` emit `FORPREP A,exit` and
+`FORLOOP A,body` from the numeric-for syntax, not from an optimization
+of an ADD/JMP pattern. `A..A+2` hold index, limit and step. Lua 5.5's
+read-only control variable can be the index itself: a captured iteration
+is closed **before** its slot advances. The old bytecode pattern recognizers
+in the optimizer and the native array-range planner are gone. The generic
+for's first binding is also read-only; its other bindings are not.
+
+- **Reference.** LuaJIT `lj_parse.c:parse_for_num` emits FORI/FORL;
+  `lj_meta.c:lj_meta_for` uses `lj_strscan.h:lj_strscan_numberobj` for coercion,
+  not in each FORL. `vm_arm.dasc:BC_IFORL` adds and checks overflow;
+  `lj_record.c:rec_for_iter,rec_for_loop,rec_for_check` reads known slots
+  and guards type/direction. The 5.5 semantics come from PUC
+  `lvm.c:forprep,forlimit,floatforloop`, not from LuaJIT's acceptance of a
+  zero step. 32-bit PUC runs the same integer-endpoint, fractional-bound,
+  conversion, zero-step and capture cases as BMSX.
+- **Cost of 5.5.** Setup distinguishes integer start/step from float mode,
+  converts or clips the limit, and rejects zero. Neither executor calls
+  global `tonumber`. Only actual string operands reach the shared numeral
+  scanner; source literals are read during compilation. BLua32 must round
+  decimal and hexadecimal strings to **binary32**, not via an already
+  rounded binary64. Native conversion reads the original ROM/RAM bytes
+  with `from_chars(float)`; TS scans the lexer string or the guest byte
+  range in place. Like `lj_strscan.c:strscan_dec`, it bounds significant
+  digits and retains a sticky tail; even a very long string does not require
+  a second guest-sized token. Integer strings take the word path without
+  building a significand. This replaces the separate firmware decimal
+  parser. There is no per-byte tariff, resumable scan or saved loop object.
+- **Generated execution.** FORPREP runs once in the interpreter. The JS
+  compiler emits the normalized integer/float latch; the native recorder
+  specializes it to the observed type and direction. An invariant step
+  checked on the first lap needs no direction test on the steady lap.
+  Integer overflow ends the loop; a generic wrapping BLua32 ADD still wraps.
+  Cortex-A7 Thumb-2 cross-disassembly of the C++ integer latch shows
+  ADDS/BVS rather than a two-word addition and signed 64-bit comparison.
+  Native array range checks use the induction slots plus an SSA proof,
+  not sampled physical layout or an assumed step on reentry.
+- **Encoding.** Opcode 54/55 are now the loop pair, at fixed base prices
+  4/2. GETGL/SETGL use bit 19 of Bx for the BIOS bank; the linker relocates
+  the ordinal in its own namespace, and the decoder resolves it before
+  execution. No new name lookup, merged banks or compatibility decoder.
+  K0/K1, NOT/BNOT and POW are unchanged.
+- **Measured scope.** Fixed no-argument `luajit_compare` fixtures, O3,
+  x86-64 Release, 8 warmups, checksum 1059840 on both engines. Against
+  the preceding ISA, BMSX guest cycles were 10268 → 8224 (`scalar_loop`)
+  and 86078 → 84034 (`field_loop`); emitted native region bytes were
+  646 → 622 and 1173 → 1176 respectively. The field trace grew slightly.
+  These are guest charges and code sizes, **not** host time or Mini FPS.
+  The pinned LuaJIT traces were 150 and 332 bytes. Its scalar latch uses
+  immediate 1 and 512 (`find_kinit,fori_arg`); BMSX still uses carried
+  operands and an overflow branch there, and has grant/exit publication
+  and register shuffles. The compiler knowing this is a numeric loop is
+  not proof that every dynamic step or limit is a literal. Propagating
+  actual constant initializers into native traces remains an optimization
+  opportunity, not a Lua-visible guarantee.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -646,41 +704,6 @@ all but the grandchild, collects from the host, then calls it and gets
   capacity promise from the choice of when to collect; do not silently
   change capacity or give a cart a way to depend on this pacing.
 
-- **Numeric for (ISA decision).** Same bounded source: count iterations in
-  `for i=first,limit,step do n=n+1; if n==4 then break end end`.
-  PUC 5.5.1 rejects step zero; LuaJIT accepts it. For
-  `(2147483647,2147483647,1)` both execute once. BMSX O3 TS interpreter,
-  TS generated and C++ native-enabled runtime accept zero and execute four
-  iterations on the integer boundary (the safety break, not a promised cap).
-  All return three for `(5,1,-2)`. Upstream 5.5.1 rebuilt with its own
-  `LUA_32BITS` configuration confirms the result is not a 64-bit artifact:
-  both `(math.maxinteger,math.maxinteger,1)` and
-  `(math.mininteger,math.mininteger,-1)` execute exactly once, and zero faults.
-  In the emitted **guest bytecode**, BMSX surrounds the body with three
-  static LT sites, conditional/ordinary jumps and an ADD/JMP back edge;
-  PUC emits FORPREP/FORLOOP and LuaJIT FORI/FORL. These are bytecode
-  observations, not counts of ARM instructions, cycles or wall time.
-  See `compiler.ts:compileForNumeric` and the separate firmware emitter in
-  `machine/bios/compiler/compiler.lua`. PUC `lvm.c:forprep,forlimit` checks
-  step/type once, retains an unsigned remaining count for integer loops, and
-  does not add past the final iteration. LuaJIT `lj_bc.h`, `vm_arm.dasc`
-  and `lj_record.c:rec_for_loop` retain index/stop/step, record direction
-  and guard overflow; LuaJIT is not the oracle for the 5.5 zero-step error.
-  The current instruction word spends all 64 primary opcode values. Review
-  the encoding/replaceable specialized operations rather than adding a second
-  ISA version. One concrete candidate: `K0` and `K1` generate the same
-  native `NativeLiteral` IR as `KSMI 0/1` in `jit/ir/translate.cpp`.
-  Measure the impact of replacing them (including WIDE encodings and firmware)
-  rather than treating those slots as untouchable. No loop opcode has been
-  installed. Another source-level difference: 5.5 forbids assignment to
-  the control variable (the first one for generic for); the other generic
-  variables remain assignable. BMSX still accepts an assignment to the
-  numeric control. The lexical-lifetime test now observes captures of the
-  actual per-iteration values, not the result of that invalid assignment.
-  Compare a coordinated loop instruction pair against compiler lowering;
-  include ROM/BIOS compiler, both executors, generated code, fault attribution,
-  captures, stepping, and guest tariffs. Do not patch general ADD or LT to
-  implement a loop-specific rule.
 - **Library join and generated concat.** BIOS `table.concat` still calls
   `concat_range`: recursive joins create and intern intermediate strings.
   LuaJIT `lib_table.c:table_concat -> lj_buf.c:lj_buf_puttab` uses one

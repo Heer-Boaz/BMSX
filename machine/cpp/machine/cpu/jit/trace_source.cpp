@@ -11,7 +11,7 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 	auto& specs = workspace.specializations;
 	specs.hashSlots.swap(trace.hashSlots);
 	specs.arrays.swap(trace.arrays);
-	specs.integerTests.swap(trace.integerTests);
+	specs.numericFors.swap(trace.numericFors);
 	specs.closedCells.swap(trace.closedCells);
 	specs.literals.swap(trace.literals);
 	specs.inlineFrames.swap(trace.frames);
@@ -96,7 +96,7 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 			boundary = callee.callPc;
 		}
 		if (resumeFrame != frame || nativeBlockCanSkip(d.op) || d.op == u8(OpCode::JMP)
-			|| d.op == u8(OpCode::JMPIF) || d.op == u8(OpCode::JMPIFNOT)) {
+			|| d.op == u8(OpCode::JMPIF) || d.op == u8(OpCode::JMPIFNOT) || d.op == u8(OpCode::FORPREP) || d.op == u8(OpCode::FORLOOP)) {
 			if (const auto live = resume->liveSlotsAfter(boundary)) {
 				const u32 base = resumeFrame ? specs.inlineFrames[resumeFrame - 1].base : 0;
 				const u32 current = frame ? specs.inlineFrames[frame - 1].base : 0;

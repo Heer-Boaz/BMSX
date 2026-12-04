@@ -77,6 +77,10 @@ export function allocateFrameSlots(
 			case OpCode.SELF:
 				fixed.fill(1, a, a + 2);
 				break;
+			case OpCode.FORPREP:
+			case OpCode.FORLOOP:
+				fixed.fill(1, a, a + 3);
+				break;
 			case OpCode.ITERN:
 				fixed.fill(1, a, a + 3);
 				fixed.fill(1, b, b + c);

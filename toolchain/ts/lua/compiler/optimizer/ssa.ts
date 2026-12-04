@@ -1,6 +1,4 @@
 import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { evaluateNumberBinary, numberConstantValue } from '../../number';
-import { LuaBinaryOperator } from '../../syntax/ast';
 // start repeated-sequence-acceptable -- SSA optimizer keeps instruction rewrites inline for compile-time throughput and readable opcode cases.
 // start normalized-body-acceptable -- SSA value rewrites intentionally mirror non-SSA rewrites without sharing mutable pass internals.
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
@@ -8,10 +6,7 @@ import type { SourceRange } from '../../source_range';
 import { MAX_EXT_CONST } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, type Block } from '../control_flow';
 import type { Instruction, InstructionSet, OptimizationContext } from './index';
-import {
-	cloneDuplicatedInstruction,
-	computeMaxRegister,
-} from './instructions';
+import { computeMaxRegister } from './instructions';
 import { collectInstructionDefs, collectInstructionUses, computeBlockLiveOut } from './liveness';
 import { eliminateDeadStores } from './dead_stores';
 import {
@@ -499,7 +494,8 @@ const runSccp = (
 		const def = valueDef[valueId];
 		// The iterator's multi-slot results and cursor are opaque, including
 		// the old values on its nonwriting edge. Never leave them at bottom.
-		if (def.kind === 'instr' && (def.index < 0 || instructions[def.index].op === OpCode.ITERN)) {
+		if (def.kind === 'instr' && (def.index < 0 || instructions[def.index].op === OpCode.ITERN
+			|| instructions[def.index].op === OpCode.FORPREP || instructions[def.index].op === OpCode.FORLOOP)) {
 			valueKind[valueId] = SCCP_OVERDEFINED;
 		}
 	}
@@ -609,6 +605,11 @@ const runSccp = (
 					break;
 				case OpCode.JMP:
 					markReachable(jumpBlock);
+					break;
+				case OpCode.FORPREP:
+				case OpCode.FORLOOP:
+					markReachable(jumpBlock);
+					markReachable(nextBlock);
 					break;
 				case OpCode.ITERN:
 					markReachable(nextBlock);
@@ -755,7 +756,7 @@ function collectUsesForSsa(instruction: Instruction, state: SsaUseState): void {
 			break;
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
-		case OpCode.SETSYS:
+
 		case OpCode.SETGL:
 		case OpCode.SETUP:
 		case OpCode.MTC0:
@@ -1215,6 +1216,8 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 		switch (instruction.op) {
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
+			case OpCode.FORPREP:
+			case OpCode.FORLOOP:
 				if (hasNext) {
 					pinnedTargets.add(nextIndex);
 				}
@@ -1492,250 +1495,6 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 	}
 
 	return { instructions: nextInstructions, ranges: nextRanges };
-};
-
-const unrollNumericForLoops = (set: InstructionSet, context: OptimizationContext): InstructionSet => {
-	let current = set;
-	let changed = true;
-	const maxUnroll = 8;
-
-	while (changed) {
-		changed = false;
-		const { instructions, ranges } = current;
-		const count = instructions.length;
-		const maxRegister = computeMaxRegister(instructions);
-		for (let index = 0; index < count; index += 1) {
-			const backJump = instructions[index];
-			if (backJump.op !== OpCode.JMP || backJump.a !== 0 || backJump.target === null || backJump.target >= index) {
-				continue;
-			}
-			const loopStart = backJump.target;
-			const incIndex = index - 1;
-			if (incIndex <= loopStart + 6) {
-				continue;
-			}
-			const lt0 = instructions[loopStart];
-			const jumpToNeg = instructions[loopStart + 1];
-			const ltPos = instructions[loopStart + 2];
-			const jumpOutPos = instructions[loopStart + 3];
-			const jumpToBody = instructions[loopStart + 4];
-			const ltNeg = instructions[loopStart + 5];
-			const jumpOutNeg = instructions[loopStart + 6];
-			if (lt0.op !== OpCode.LT || lt0.a !== 0) {
-				continue;
-			}
-			if (jumpToNeg.op !== OpCode.JMP || jumpToNeg.a !== 0 || jumpToBody.op !== OpCode.JMP || jumpToBody.a !== 0
-				|| jumpOutPos.op !== OpCode.JMP || jumpOutPos.a !== 0 || jumpOutNeg.op !== OpCode.JMP || jumpOutNeg.a !== 0) {
-				continue;
-			}
-			if (ltPos.op !== OpCode.LT || ltNeg.op !== OpCode.LT || ltPos.a !== 1 || ltNeg.a !== 1) {
-				continue;
-			}
-			if (jumpToNeg.target !== loopStart + 5) {
-				continue;
-			}
-			const bodyStart = jumpToBody.target;
-			if (bodyStart !== loopStart + 7) {
-				continue;
-			}
-			if (jumpOutPos.target === null || jumpOutNeg.target === null || jumpOutPos.target !== jumpOutNeg.target) {
-				continue;
-			}
-			const loopEnd = jumpOutPos.target;
-			if (loopEnd !== index + 1) {
-				continue;
-			}
-			const stepReg = lt0.c;
-			if ((lt0.rkMask & RK_B) === 0 || lt0.b >= 0) {
-				continue;
-			}
-			const zeroIndex = -1 - lt0.b;
-			const zeroValue = constPoolValueForOptimization(context, zeroIndex);
-			if (zeroValue?.kind !== ConstValueKind.Number || numberConstantValue(zeroValue.value) !== 0) {
-				continue;
-			}
-			if (ltPos.b < 0 || ltPos.c < 0 || ltNeg.b < 0 || ltNeg.c < 0) {
-				continue;
-			}
-			const limitReg = ltPos.b;
-			const indexReg = ltPos.c;
-			if (ltNeg.b !== indexReg || ltNeg.c !== limitReg) {
-				continue;
-			}
-			if (context.closureWrittenRegisters.has(indexReg)
-				|| context.closureWrittenRegisters.has(limitReg)
-				|| context.closureWrittenRegisters.has(stepReg)
-			) {
-				continue;
-			}
-			const incInstr = instructions[incIndex];
-			if (incInstr.op !== OpCode.ADD || incInstr.a !== indexReg || incInstr.b !== indexReg || incInstr.c !== stepReg) {
-				continue;
-			}
-			if (backJump.target !== loopStart) {
-				continue;
-			}
-			const bodyEnd = incIndex - 1;
-			if (bodyEnd < bodyStart) {
-				continue;
-			}
-			let hasControlFlow = false;
-			for (let i = bodyStart; i <= bodyEnd; i += 1) {
-				if (isControlFlowInstruction(instructions[i])) {
-					hasControlFlow = true;
-					break;
-				}
-			}
-			if (hasControlFlow) {
-				continue;
-			}
-			let mutatesLoopRegs = false;
-			for (let i = bodyStart; i <= bodyEnd; i += 1) {
-				const defs = collectInstructionDefs(instructions[i], maxRegister);
-				for (let d = 0; d < defs.length; d += 1) {
-					const reg = defs[d];
-					if (reg === indexReg || reg === limitReg || reg === stepReg) {
-						mutatesLoopRegs = true;
-						break;
-					}
-				}
-				if (mutatesLoopRegs) {
-					break;
-				}
-			}
-			if (mutatesLoopRegs) {
-				continue;
-			}
-
-			const findConstBefore = (reg: number): ConstValue | null => {
-				for (let i = loopStart - 1; i >= 0 && i >= loopStart - 16; i -= 1) {
-					const instr = instructions[i];
-					if (isControlFlowInstruction(instr)) {
-						return null;
-					}
-					const defs = collectInstructionDefs(instr, maxRegister);
-					for (let d = 0; d < defs.length; d += 1) {
-						if (defs[d] !== reg) {
-							continue;
-						}
-						if (instr.op === OpCode.LOADK) {
-							return loadKConstValueForOptimization(instr, context);
-						}
-						return getImmediateConstValue(instr, context);
-					}
-				}
-				return null;
-			};
-
-			const startConst = findConstBefore(indexReg);
-			const limitConst = findConstBefore(limitReg);
-			const stepConst = findConstBefore(stepReg);
-			if (
-				startConst?.kind !== ConstValueKind.Number
-				|| limitConst?.kind !== ConstValueKind.Number
-				|| stepConst?.kind !== ConstValueKind.Number
-			) {
-				continue;
-			}
-			const start = startConst.value;
-			const limit = numberConstantValue(limitConst.value);
-			const step = numberConstantValue(stepConst.value);
-			if (step === 0) {
-				continue;
-			}
-			let iterations = 0;
-			let loopValue = start;
-			if (step > 0) {
-				while (iterations <= maxUnroll && numberConstantValue(loopValue) <= limit) {
-					iterations += 1;
-					loopValue = evaluateNumberBinary(LuaBinaryOperator.Add, loopValue, stepConst.value)!;
-				}
-			} else {
-				while (iterations <= maxUnroll && numberConstantValue(loopValue) >= limit) {
-					iterations += 1;
-					loopValue = evaluateNumberBinary(LuaBinaryOperator.Add, loopValue, stepConst.value)!;
-				}
-			}
-			if (iterations === 0 || iterations > maxUnroll) {
-				continue;
-			}
-
-			for (let i = 0; i < count; i += 1) {
-				if (i >= loopStart && i < loopEnd) {
-					continue;
-				}
-				const instr = instructions[i];
-				if (!isJump(instr)) {
-					continue;
-				}
-				const target = getJumpTarget(instr);
-				if (target >= loopStart && target < loopEnd) {
-					hasControlFlow = true;
-					break;
-				}
-			}
-			if (hasControlFlow) {
-				continue;
-			}
-
-			const nextInstructions: Instruction[] = [];
-			const nextRanges: Array<SourceRange | null> = [];
-			const indexMap = new Array<number>(count).fill(-1);
-			for (let i = 0; i < loopStart; i += 1) {
-				indexMap[i] = nextInstructions.length;
-				nextInstructions.push(instructions[i]);
-				nextRanges.push(ranges[i]);
-			}
-
-			const bodyInstructions = instructions.slice(bodyStart, bodyEnd + 1);
-			const bodyRanges = ranges.slice(bodyStart, bodyEnd + 1);
-			const incRange = ranges[incIndex];
-			for (let iter = 0; iter < iterations; iter += 1) {
-				const statementRanges = new Map<SourceRange, SourceRange>();
-				for (let i = 0; i < bodyInstructions.length; i += 1) {
-					nextInstructions.push(cloneDuplicatedInstruction(bodyInstructions[i], statementRanges));
-					nextRanges.push(bodyRanges[i]);
-				}
-				nextInstructions.push(cloneDuplicatedInstruction(incInstr, statementRanges));
-				nextRanges.push(incRange);
-			}
-
-			for (let i = loopEnd; i < count; i += 1) {
-				indexMap[i] = nextInstructions.length;
-				nextInstructions.push(instructions[i]);
-				nextRanges.push(ranges[i]);
-			}
-
-			for (let i = 0; i < nextInstructions.length; i += 1) {
-				const instr = nextInstructions[i];
-				if (!isJump(instr)) {
-					continue;
-				}
-				const target = getJumpTarget(instr);
-				if (target === count) {
-					instr.target = nextInstructions.length;
-					continue;
-				}
-				const mapped = indexMap[target];
-				if (mapped < 0) {
-					throw new Error(`[ProgramOptimizer] Jump target ${target} was removed.`);
-				}
-				instr.target = mapped;
-			}
-
-			current = { instructions: nextInstructions, ranges: nextRanges };
-			changed = true;
-			break;
-		}
-	}
-
-	return current;
-};
-
-const applyLoopOptimizations = (set: InstructionSet, context: OptimizationContext): InstructionSet => {
-	let current = unrollNumericForLoops(set, context);
-	current = applyLoopInvariantCodeMotion(current, context);
-	return current;
 };
 
 const buildRegisterSsa = (instructions: Instruction[], context: OptimizationContext) => {
@@ -2161,7 +1920,7 @@ export const applyGlobalOptimizations = (
 	let current: InstructionSet = { instructions, ranges };
 	const enableLoopOptimizations = true;
 	if (enableLoopOptimizations) {
-		current = applyLoopOptimizations(current, context);
+		current = applyLoopInvariantCodeMotion(current, context);
 	}
 	current = eliminateDeadStores(current, context);
 	return current;

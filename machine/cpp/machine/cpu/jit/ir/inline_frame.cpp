@@ -42,6 +42,7 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 		else if constexpr (std::is_same_v<T, NativeMove> || std::is_same_v<T, NativeNot>) { o.result += base; ref(o.source); }
 		else if constexpr (std::is_same_v<T, NativeArithmetic>) { o.result += base; ref(o.left); ref(o.right); }
 		else if constexpr (std::is_same_v<T, NativeComparison>) { ref(o.left); ref(o.right); }
+		else if constexpr (std::is_same_v<T, NativeForLoop>) o.base += base;
 		else if constexpr (std::is_same_v<T, NativeTruthBranch>) ref(o.condition);
 		else if constexpr (std::is_same_v<T, NativeTableAccess>) {
 			ref(o.value); ref(o.receiver); if (o.keyKind == NativeTableKey::Value) ref(o.key);

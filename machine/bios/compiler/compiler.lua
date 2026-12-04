@@ -273,9 +273,6 @@ prepare_statement_operands = function(state, statement)
 		local step_expression<const> = statement.step_expression
 		if step_expression ~= nil then
 			prepare_value_operands(state, step_expression)
-			if not is_number_literal(step_expression) then
-				statement.zero_constant_index = add_constant(state, 0)
-			end
 		end
 		prepare_block_operands(state, statement.block)
 		return
@@ -1505,96 +1502,8 @@ local emit_numeric_for_statement<const> = function(
 		end
 	end
 
-	local positive_step
-	if step_expression == nil then
-		positive_step = true
-	elseif is_number_literal(step_expression) then
-		positive_step = step_expression.constant_value > 0
-	end
-	local loop_start<const> = #instruction_words + 1
-	local exit_jumps<const> = {}
-	if positive_step ~= nil then
-		local exit_left_register = index_register
-		local exit_right_register = limit_register
-		if positive_step then
-			exit_left_register = limit_register
-			exit_right_register = index_register
-		end
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_lt,
-			1,
-			exit_left_register,
-			exit_right_register
-		)
-		exit_jumps[1] = bytecode.emit_signed_abx(
-			instruction_words,
-			isa.op_jmp,
-			0,
-			0
-		)
-	else
-		local zero_register<const> = constant_register(
-			state,
-			statement.zero_constant_index
-		)
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_lt,
-			0,
-			zero_register,
-			step_register
-		)
-		local negative_check_jump<const> = bytecode.emit_signed_abx(
-			instruction_words,
-			isa.op_jmp,
-			0,
-			0
-		)
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_lt,
-			1,
-			limit_register,
-			index_register
-		)
-		exit_jumps[1] = bytecode.emit_signed_abx(
-			instruction_words,
-			isa.op_jmp,
-			0,
-			0
-		)
-		local body_jump<const> = bytecode.emit_signed_abx(
-			instruction_words,
-			isa.op_jmp,
-			0,
-			0
-		)
-		bytecode.patch_branch(
-			instruction_words,
-			negative_check_jump,
-			#instruction_words - negative_check_jump
-		)
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_lt,
-			1,
-			index_register,
-			limit_register
-		)
-		exit_jumps[2] = bytecode.emit_signed_abx(
-			instruction_words,
-			isa.op_jmp,
-			0,
-			0
-		)
-		bytecode.patch_branch(
-			instruction_words,
-			body_jump,
-			#instruction_words - body_jump
-		)
-	end
-
+	local prepare<const> = bytecode.emit_signed_abx(instruction_words, isa.op_forprep, index_register, 0)
+	local body<const> = #instruction_words + 1
 	local break_jumps<const> = {}
 	local loop_stack<const> = state.loop_stack
 	loop_stack[#loop_stack + 1] = break_jumps
@@ -1602,25 +1511,9 @@ local emit_numeric_for_statement<const> = function(
 	loop_stack[#loop_stack] = nil
 	-- A captured index still contains this iteration's value, not the next one.
 	if close ~= 0 then bytecode.emit_signed_abx(instruction_words, isa.op_jmp, close, 0) end
-	bytecode.emit_abc(
-		instruction_words,
-		isa.op_add,
-		index_register,
-		index_register,
-		step_register
-	)
-	local back_jump<const> = bytecode.emit_signed_abx(
-		instruction_words,
-		isa.op_jmp,
-		0,
-		0
-	)
-	bytecode.patch_branch(
-		instruction_words,
-		back_jump,
-		loop_start - back_jump - 1
-	)
-	patch_jumps(instruction_words, exit_jumps)
+	local back<const> = bytecode.emit_signed_abx(instruction_words, isa.op_forloop, index_register, 0)
+	bytecode.patch_branch(instruction_words, back, body - back - 1)
+	bytecode.patch_branch(instruction_words, prepare, #instruction_words - prepare)
 	patch_jumps(instruction_words, break_jumps)
 end
 
@@ -1667,7 +1560,6 @@ end
 emit_block = function(state, instruction_words, block, break_level)
 	local slot<const> = block.first_capture_slot
 	local close<const> = slot and (1 + state.local_register_base + slot)
-	if close and close > isa.max_wide_operand then error('captured local exceeds JMP close range') end
 	local statements<const> = block.statements
 	for index = 1, #statements do
 		emit_statement(state, instruction_words, statements[index], break_level or close)

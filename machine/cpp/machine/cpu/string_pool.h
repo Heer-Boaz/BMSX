@@ -28,6 +28,7 @@ public:
 	// Intern the admitted byte range while rooting its source during allocation.
 	StringId internSlice(StringId id, size_t offset, size_t count);
 	std::optional<StringId> find(std::string_view value) const;
+	std::string_view bytes(StringId id) const { return readBytes(id, 0, byteLength(id)); }
 	int byteLength(StringId id) const;
 	u32 byteAt(StringId id, size_t index) const;
 	void appendBytes(std::string& target, StringId id) const;

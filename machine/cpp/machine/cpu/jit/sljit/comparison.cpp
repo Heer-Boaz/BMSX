@@ -4,6 +4,42 @@
 #include "spec/blua32/instruction_format.h"
 
 namespace bmsx {
+void NativeLowering::lowerOperation(const NativeForLoop& loop, const NativeInstruction& instruction) {
+	auto* c = m_compiler;
+	const int a = loop.base;
+	if (!loop.proved) fault(guardTag(a, loop.tag, SLJIT_R2), *sideExit(instruction.replay), m_cache.state());
+	const bool integer = loop.tag == ValueTag::Integer, up = loop.recorded.ascending;
+	if (!loop.directionProved) {
+		const auto [step, arg] = m_cache.wordOperand(a + 2, SLJIT_R1);
+		fault(sljit_emit_cmp(c, (up ? SLJIT_SIG_LESS_EQUAL : SLJIT_SIG_GREATER) | SLJIT_32, step, arg, SLJIT_IMM, 0),
+			*sideExit(instruction.replay), m_cache.state());
+	}
+	sljit_jump *overflow = nullptr, *end;
+	if (integer) {
+		const auto [index, indexArg] = m_cache.wordOperand(a, SLJIT_R0);
+		const auto [step, stepArg] = m_cache.wordOperand(a + 2, SLJIT_R1);
+		sljit_emit_op2(c, SLJIT_ADD32 | SLJIT_SET_OVERFLOW, SLJIT_R0, 0, index, indexArg, step, stepArg);
+		overflow = sljit_emit_jump(c, SLJIT_OVERFLOW);
+		const auto [stop, stopArg] = m_cache.wordOperand(a + 1, SLJIT_R2);
+		end = sljit_emit_cmp(c, (up ? SLJIT_SIG_GREATER : SLJIT_SIG_LESS) | SLJIT_32, SLJIT_R0, 0, stop, stopArg);
+	} else {
+		const auto index = m_cache.read(a, ValueTag::Float), step = m_cache.read(a + 2, ValueTag::Float);
+		sljit_emit_fop2(c, SLJIT_ADD_F32, SLJIT_FR0, 0, index.reg, 0, step.reg, 0);
+		const auto stop = m_cache.read(a + 1, ValueTag::Float);
+		end = sljit_emit_fcmp(c, (up ? SLJIT_UNORDERED_OR_GREATER : SLJIT_UNORDERED_OR_LESS) | SLJIT_32, SLJIT_FR0, 0, stop.reg, 0);
+	}
+	const auto prefix = m_cache.state();
+	auto dst = m_cache.write(a, loop.tag);
+	if (integer) sljit_emit_op1(c, SLJIT_MOV32, dst.reg, 0, SLJIT_R0, 0);
+	else sljit_emit_fop1(c, SLJIT_MOV_F32, dst.reg, 0, SLJIT_FR0, 0);
+	emitExit(*sideExit(m_ir[m_current].taken), 1, EdgePosition::BeforeAlternate);
+	auto* done = sljit_emit_label(c);
+	if (overflow) sljit_set_label(overflow, done);
+	sljit_set_label(end, done);
+	m_cache.setState(prefix);
+	emitExit(m_blocks[m_current]->terminal, 0);
+}
+
 void NativeLowering::lowerOperation(const NativeComparison& comparison, const NativeInstruction& instruction) {
 	const auto& ir = m_ir[m_current];
 	auto& taken = *sideExit(ir.taken);

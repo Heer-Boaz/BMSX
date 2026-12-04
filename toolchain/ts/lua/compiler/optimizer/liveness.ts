@@ -62,7 +62,7 @@ export function visitInstructionUses<T>(
 		case OpCode.BNOT:
 			visitRegister(state, visitor, instruction.b);
 			break;
-		case OpCode.SETSYS:
+
 		case OpCode.SETGL:
 		case OpCode.SETUP:
 		case OpCode.JMPIF:
@@ -135,6 +135,8 @@ export function visitInstructionUses<T>(
 		case OpCode.CONCATN:
 			visitRegisterRange(state, visitor, instruction.b, instruction.c);
 			break;
+		case OpCode.FORLOOP:
+		case OpCode.FORPREP:
 		case OpCode.ITERN:
 			visitRegisterRange(state, visitor, instruction.a, 3);
 			break;
@@ -187,9 +189,10 @@ export function visitInstructionDefs<T>(
 		case OpCode.K0:
 		case OpCode.K1:
 		case OpCode.KSMI:
+		case OpCode.FORLOOP:
 		case OpCode.LOADK:
 		case OpCode.LOADKR:
-		case OpCode.GETSYS:
+
 		case OpCode.GETGL:
 		case OpCode.GETI:
 		case OpCode.GETFIELD:
@@ -226,6 +229,9 @@ export function visitInstructionDefs<T>(
 		case OpCode.ITERN:
 			visitRegister(state, visitor, instruction.a + 2);
 			visitRegisterRange(state, visitor, instruction.b, instruction.c);
+			break;
+		case OpCode.FORPREP:
+			visitRegisterRange(state, visitor, instruction.a, 3);
 			break;
 		case OpCode.LOADNIL:
 			visitRegisterRange(state, visitor, instruction.a, instruction.b);

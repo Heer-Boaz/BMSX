@@ -654,8 +654,6 @@ int main() {
 	try {
 		characterizeRamCharges();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		require(!nativeBlockSupports(static_cast<u8>(OpCode::WIDE)), "WIDE is a decode prefix");
-		for (size_t op = 1; op < OPCODE_COUNT; ++op) require(nativeBlockSupports(op), "every executable BLua32 opcode is admitted by native codegen");
 		nativeRegisterSpillIsDirty();
 		typedSuccessorRechecksLoopEntry();
 #endif

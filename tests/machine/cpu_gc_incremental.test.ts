@@ -419,9 +419,9 @@ test('closing and returning a large capture set during collection preserves its 
 test('sweeping a suspended coroutine withdraws its borrowed view and rebinds only the needed prefix', () => {
 	const depth = 8, rootWords = 9, bodyWords = 4;
 	const text = new Uint8Array((rootWords + bodyWords * depth) * 4);
-	const emit = (word: number, op: OpCode, a = 0, b = 0, c = 0) => writeInstruction(text, word, op, a, b, c);
-	emit(0, OpCode.GETSYS); emit(1, OpCode.WIDE); emit(2, OpCode.CLOSURE, 1);
-	emit(3, OpCode.CALL, 0, 2, 2); emit(4, OpCode.GETSYS, 2, 0, 1); emit(5, OpCode.MOV, 3);
+	const emit = (word: number, op: OpCode, a = 0, b = 0, c = 0, ext = 0) => writeInstruction(text, word, op, a, b, c, ext);
+	emit(0, OpCode.GETGL, 0, 0, 0, 0x80); emit(1, OpCode.WIDE); emit(2, OpCode.CLOSURE, 1);
+	emit(3, OpCode.CALL, 0, 2, 2); emit(4, OpCode.GETGL, 2, 0, 1, 0x80); emit(5, OpCode.MOV, 3);
 	emit(6, OpCode.CALL, 2, 2, 3); emit(7, OpCode.HALT); emit(8, OpCode.RET, 0, 1);
 	const functions = [{ firstWord: 0, wordCount: rootWords, maxStack: 8 }];
 	const closureRelocations = [{ wordIndex: 2, functionIndex: 1 }];
@@ -434,7 +434,7 @@ test('sweeping a suspended coroutine withdraws its borrowed view and rebinds onl
 			emit(start + 2, OpCode.CALL, 0, 1, 1);
 			closureRelocations.push({ wordIndex: start + 1, functionIndex: i + 2 });
 		} else {
-			emit(start, OpCode.GETSYS, 0, 0, 2); emit(start + 1, OpCode.KSMI, 1, 0, 37);
+			emit(start, OpCode.GETGL, 0, 0, 2, 0x80); emit(start + 1, OpCode.KSMI, 1, 0, 37);
 			emit(start + 2, OpCode.CALL, 0, 2, 1);
 		}
 		emit(start + 3, OpCode.RET, 0, 1);
@@ -1153,7 +1153,7 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 
 test('a collected coroutine releases its object and stack allocations', () => {
 	const text = new Uint8Array(6 * 4);
-	writeInstruction(text, 0, OpCode.GETSYS, 0, 0, 0);
+	writeInstruction(text, 0, OpCode.GETGL, 0, 0, 0, 0x80);
 	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 2, OpCode.CLOSURE, 1, 0, 0);
 	writeInstruction(text, 3, OpCode.CALL, 0, 2, 2);

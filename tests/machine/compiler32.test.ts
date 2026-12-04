@@ -7,7 +7,6 @@ import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import { integerConstant, parseNumberConstant } from '../../toolchain/ts/lua/number';
-import { parseDecimalFloat32Bits, parseHexFloat32Bits } from '../../machine/ts/common/parse_float32';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -46,15 +45,15 @@ test('scalar source entry follows word negation and retains Float negative zero'
 });
 
 test('decimal and hexadecimal literals round directly to binary32, including midpoint tails', () => {
-	assert.equal(parseDecimalFloat32Bits('1.00000005960464477539062500000001'), 0x3f800001);
-	assert.equal(parseDecimalFloat32Bits('1.00000005960464477539062499999999'), 0x3f800000);
-	assert.equal(parseDecimalFloat32Bits('1.000000178813934326171875'), 0x3f800002);
-	assert.equal(parseHexFloat32Bits('0x1.000001000000000000001p0'), 0x3f800001);
-	assert.equal(parseHexFloat32Bits('0x1.000001p0'), 0x3f800000);
-	assert.equal(parseHexFloat32Bits('0x1p-150'), 0);
-	assert.equal(parseHexFloat32Bits('0x1'+'0'.repeat(500)+'p-2000'),0x3f800000);
-	assert.equal(parseHexFloat32Bits('0x1.000000000000001p-150'), 1);
-	assert.equal(parseHexFloat32Bits('0x1.ffffffp127'), 0x7f800000);
+	assert.equal(parseNumberConstant('1.00000005960464477539062500000001').word, 0x3f800001);
+	assert.equal(parseNumberConstant('1.00000005960464477539062499999999').word, 0x3f800000);
+	assert.equal(parseNumberConstant('1.000000178813934326171875').word, 0x3f800002);
+	assert.equal(parseNumberConstant('0x1.000001000000000000001p0').word, 0x3f800001);
+	assert.equal(parseNumberConstant('0x1.000001p0').word, 0x3f800000);
+	assert.equal(parseNumberConstant('0x1p-150').word, 0);
+	assert.equal(parseNumberConstant('0x1'+'0'.repeat(500)+'p-2000').word,0x3f800000);
+	assert.equal(parseNumberConstant('0x1.000000000000001p-150').word, 1);
+	assert.equal(parseNumberConstant('0x1.ffffffp127').word, 0x7f800000);
 	// An independent exact-decimal producer places each input immediately below,
 	// at and above a known adjacent-float midpoint, over all exponent classes.
 	for (let exponent = 0; exponent < 255; ++exponent) for (const mantissa of [0, 1, 0x3fffff, 0x7ffffe, 0x7fffff]) {
@@ -66,7 +65,7 @@ test('decimal and hexadecimal literals round directly to binary32, including mid
 			const digits = (middle + delta).toString().padStart(places + 1, '0');
 			const text = digits.slice(0, -places) + '.' + digits.slice(-places);
 			const expected = delta < 0n ? lower : delta > 0n ? lower + 1 : (lower & 1) === 0 ? lower : lower + 1;
-			assert.equal(parseDecimalFloat32Bits(text), expected, text);
+			assert.equal(parseNumberConstant(text).word, expected, text);
 		}
 	}
 });
@@ -130,12 +129,19 @@ for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Inter
 		assert.deepEqual(results, [v.valueInteger(11), v.valueFloat(3), v.valueFloat(2 / 3), v.valueInteger(87), v.valueInteger(3)]);
 	});
 
-for (const opt of [3] as const) test(`O${opt}: loop unrolling follows wrapping Integer and binary32 additions`, () => {
-	for (const range of ['0x7ffffffe,0x7fffffff,1', '16777216.0,16777218.0,1.0']) {
-		const image = linkTestSystemBlua32(compile(`ticks=0;for i=${range} do ticks=ticks+1 end;return ticks`, opt));
-		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
-		assert.equal(cpu.runUntilDepth(0, 20000), RunResult.Yielded);
-		assert.ok(v.asInteger(cpu.getGlobalByKey(cpu.stringPool.find('ticks')!)) > 3);
+test('the first for variable is read-only, including assignments in a nested function', () => {
+	for (const source of ['for i=1,3 do i=0 end', 'for i=1,3 do local function f() i=0 end end',
+		'for k,v in pairs({}) do k=0 end']) assert.throws(() => compile(source, 0));
+});
+
+test('numeric for chooses its subtype at entry; only the integer loop stops on overflow', () => {
+	const source = `local a,b=0,0
+		for i=0x7ffffffe,0x7fffffff do a=a+1; if a==4 then break end end
+		for i=16777216.0,16777218.0,1.0 do b=b+1; if b==4 then break end end
+		local function first(start,stop,step) for i=start,stop,step do return i end end
+		return a,b,first(1,'3',1),first('1',3,1),first(1,3,1.0)`;
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		assert.deepEqual(execute(source, 3, backend).results, [v.valueInteger(2), v.valueInteger(4), v.valueInteger(1), v.valueFloat(1), v.valueFloat(1)]);
 	}
 });
 

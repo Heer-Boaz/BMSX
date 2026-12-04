@@ -14,6 +14,9 @@ export const EXT_BX_BITS = 8;
 export const BASE_OPERAND_A_BITS = MAX_OPERAND_BITS + EXT_A_BITS;
 export const BASE_OPERAND_BC_BITS = MAX_OPERAND_BITS + EXT_B_BITS;
 export const BASE_BX_BITS = MAX_BX_BITS + EXT_BX_BITS;
+// Bit 19 selects the BIOS namespace without a WIDE prefix. Either bank's
+// 17 bytes per slot in 4 MiB RAM bound its ordinal below this bit.
+export const SYSTEM_GLOBAL_BX = 1 << (BASE_BX_BITS - 1);
 
 export const MAX_LOW_OPERAND = (1 << MAX_OPERAND_BITS) - 1;
 export const MAX_LOW_BX = (1 << MAX_BX_BITS) - 1;

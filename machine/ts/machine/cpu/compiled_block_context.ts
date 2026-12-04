@@ -9,11 +9,11 @@ import { emitGcEdgeWrite } from './compiled_block_gc';
 import type { DecodedInstructionPage } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
-type ContextOpCode = OpCode.GETGL | OpCode.SETGL | OpCode.GETSYS | OpCode.SETSYS | OpCode.GETUP | OpCode.SETUP
+type ContextOpCode = OpCode.GETGL | OpCode.SETGL | OpCode.GETUP | OpCode.SETUP
 	| OpCode.VARARG | OpCode.LOADNIL | OpCode.LOADKR;
 
 export function compiledContextSupports(op: number): op is ContextOpCode {
-	return op === OpCode.GETGL || op === OpCode.SETGL || op === OpCode.GETSYS || op === OpCode.SETSYS
+	return op === OpCode.GETGL || op === OpCode.SETGL
 		|| op === OpCode.GETUP || op === OpCode.SETUP || op === OpCode.VARARG || op === OpCode.LOADNIL || op === OpCode.LOADKR;
 }
 
@@ -28,11 +28,9 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 			return `{const i=${registers.tagOperand(b)}===${ValueTag.Integer}?${registers.wordOperand(b)}:(${registers.tagOperand(b)}===${ValueTag.Float}?fw(${registers.wordOperand(b)}):null);if(i===null||i>=kt.length) ${failure} ${registers.writeEncoded(a, 'kt[i]', 'k[i]')}}`;
 		}
 		case OpCode.GETGL:
-		case OpCode.GETSYS:
-			return registers.copyFrom(a, op === OpCode.GETGL ? 'gl' : 'sy', `${page.bx[word]}`);
-		case OpCode.SETGL:
-		case OpCode.SETSYS: {
-			const bank = op === OpCode.SETGL ? 'gl' : 'sy', slot = page.bx[word];
+			return registers.copyFrom(a, b ? 'sy' : 'gl', `${page.bx[word]}`);
+		case OpCode.SETGL: {
+			const bank = b ? 'sy' : 'gl', slot = page.bx[word];
 			const barrier = emitGcEdgeWrite('t', registers.knownTag(a), 'h.writeRoot(t,v);');
 			return `{if(${bank}.writeWatched(${slot})) ${registers.exit(exit)}
 				const t=${registers.tagOperand(a)},v=${registers.wordOperand(a)};

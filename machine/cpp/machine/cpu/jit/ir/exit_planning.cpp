@@ -255,6 +255,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			auto& plan = *numeric;
 			if (plan.guardLeft || plan.guardRight)
 				appendExit(scalarReplay(before, std::exchange(plan.feedbackAssumption, {})), instruction.replay);
+		} else if (const auto* loop = std::get_if<NativeForLoop>(&instruction.operation); loop && (!loop->proved || !loop->directionProved)) {
+			appendExit(scalarReplay(before), instruction.replay);
 		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation)) {
 			const auto* strategy = std::get_if<NativeComparisonStrategy>(&cmp->strategy);
 			if (strategy && (*strategy == NativeComparisonStrategy::Kernel || (cmp->operation != OpCode::EQ
@@ -304,6 +306,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			state.currentPc = state.nextPc;
 			state.lastPc = taken.nextPc - INSTRUCTION_BYTES;
 		}
+	} else if (const auto* loop = std::get_if<NativeForLoop>(&final)) {
+		appendExit(state, block.taken).nextPc = loop->target;
 	} else if (const auto* branch = std::get_if<NativeTruthBranch>(&final)) {
 		appendExit(state, block.taken).nextPc = branch->target;
 	} else if (const auto* iterator = std::get_if<NativeTableIterator>(&final); iterator && iterator->ownsSkip()) {

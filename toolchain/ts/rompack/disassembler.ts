@@ -1,5 +1,5 @@
 import { extractSourceRangeText } from './source_text';
-import { CLOSURE_ADDRESS_REGISTER_FLAG, EXT_A_BITS, EXT_B_BITS, EXT_BX_BITS, EXT_C_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_OPERAND_BITS, instructionFieldExtraHashSlots, readInstructionWord, signExtend } from '../../../machine/ts/spec/blua32/instruction_format';
+import { SYSTEM_GLOBAL_BX, CLOSURE_ADDRESS_REGISTER_FLAG, EXT_A_BITS, EXT_B_BITS, EXT_BX_BITS, EXT_C_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_OPERAND_BITS, instructionFieldExtraHashSlots, readInstructionWord, signExtend } from '../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode, OPCODE_USES_BX, OPCODE_USES_DISP, decodeValueCount } from '../../../machine/ts/spec/blua32/opcode';
 import { OPCODE_NAMES } from '../lua/opcode_metadata';
 import { formatInteger } from '../../../machine/ts/common/number_format';
@@ -304,9 +304,9 @@ const sourceRkOperand = (
 
 const formatSourceGlobalSlotOperand = (
 	source: Blua32DisassemblySource,
-	slot: number,
-	system: boolean,
+	operand: number,
 ): string => {
+	const system = operand & SYSTEM_GLOBAL_BX, slot = operand & ~SYSTEM_GLOBAL_BX;
 	const prefix = system ? 'sys' : 'gl';
 	const names = system ? source.image.systemGlobalNames : source.image.globalNames;
 	return `${prefix}${slot} (${names[slot]})`;
@@ -360,14 +360,10 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'const_index', b)];
 		case OpCode.LOADNIL:
 			return [registerOperand('a', 'base', a), plainOperand('b', 'count', b.toString())];
-		case OpCode.GETSYS:
-			return [registerOperand('a', 'dst', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, true))];
-		case OpCode.SETSYS:
-			return [registerOperand('a', 'src', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, true))];
 		case OpCode.GETGL:
-			return [registerOperand('a', 'dst', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, false))];
+			return [registerOperand('a', 'dst', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx))];
 		case OpCode.SETGL:
-			return [registerOperand('a', 'src', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx, false))];
+			return [registerOperand('a', 'src', a), plainOperand('bx', 'slot', formatSourceGlobalSlotOperand(source, bx))];
 		case OpCode.GETI:
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'table', b), plainOperand('c', 'index', c.toString())];
 		case OpCode.SETI:
@@ -422,6 +418,8 @@ const buildInstructionOperands = (
 			const jump = plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options));
 			return a === 0 ? [jump] : [registerOperand('a', 'close from', a - 1), jump];
 		}
+		case OpCode.FORPREP:
+		case OpCode.FORLOOP:
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
 			return [registerOperand('a', 'cond', a), plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
@@ -557,14 +555,10 @@ const formatInstruction = (
 			return `LOADKR r${a}, r${b}`;
 		case OpCode.LOADNIL:
 			return `LOADNIL r${a}, ${b}`;
-		case OpCode.GETSYS:
-			return `GETSYS r${a}, ${formatSourceGlobalSlotOperand(source, bx, true)}`;
-		case OpCode.SETSYS:
-			return `SETSYS r${a}, ${formatSourceGlobalSlotOperand(source, bx, true)}`;
 		case OpCode.GETGL:
-			return `GETGL r${a}, ${formatSourceGlobalSlotOperand(source, bx, false)}`;
+			return `GETGL r${a}, ${formatSourceGlobalSlotOperand(source, bx)}`;
 		case OpCode.SETGL:
-			return `SETGL r${a}, ${formatSourceGlobalSlotOperand(source, bx, false)}`;
+			return `SETGL r${a}, ${formatSourceGlobalSlotOperand(source, bx)}`;
 		case OpCode.GETI:
 			return `GETI r${a}, r${b}, ${c}`;
 		case OpCode.SETI:
@@ -626,6 +620,8 @@ const formatInstruction = (
 			return `LE ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.JMP:
 			return `JMP ${a === 0 ? '' : `close r${a - 1}, `}${formatJump(pc, sbx, pcWidth, options)}`;
+		case OpCode.FORPREP: return `FORPREP r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
+		case OpCode.FORLOOP: return `FORLOOP r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
 		case OpCode.JMPIF:
 			return `JMPIF r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
 		case OpCode.JMPIFNOT:

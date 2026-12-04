@@ -5,7 +5,7 @@ import { inlineCallSiteChainsEqual } from '../lua/compiler/inline_debug';
 import { LexicalDeclarationKind, StaticDeclarationKind } from '../lua/compiler/declaration_kind';
 import type { SourceRange } from '../lua/source_range';
 import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
-import {
+import { SYSTEM_GLOBAL_BX,
 	BASE_BX_BITS,
 	CLOSURE_ADDRESS_REGISTER_WIDE_C,
 	INSTRUCTION_BYTES,
@@ -588,7 +588,7 @@ function rewriteImageRelocation(
 				((word >>> 18) & 0x3f) as OpCode,
 				reloc.kind === 'gl'
 					? globalSlotByObjectSlot[reloc.objectSlot]
-					: systemGlobalSlotByObjectSlot[reloc.objectSlot],
+					: SYSTEM_GLOBAL_BX | systemGlobalSlotByObjectSlot[reloc.objectSlot],
 			);
 			break;
 		}

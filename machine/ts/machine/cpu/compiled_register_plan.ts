@@ -22,6 +22,7 @@ function generatedRegisterReads(op: OpCode, b: number): number {
 
 function fixedRegisterWrites(op: OpCode, b: number): number {
 	switch (op) {
+		case OpCode.FORLOOP: return 1;
 		case OpCode.LOADNIL: return b;
 		case OpCode.VARARG: return b === 0 ? 0 : b - 1;
 		case OpCode.SELF: return 2;
@@ -38,6 +39,7 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
 	for (const { page, firstWord, endWord } of plans) for (let word = firstWord; word < endWord; word += page.widths[word]) {
 		const op = page.ops[word], a = page.a[word], b = page.b[word], c = page.c[word];
 		const flags = generatedRegisterReads(op, b);
+		if (op === OpCode.FORLOOP) { candidates.add(a); candidates.add(a + 1); candidates.add(a + 2); }
 		if (flags & REGISTER_OPERAND_A) candidates.add(a);
 		if ((flags & REGISTER_OPERAND_B) && b >= 0) candidates.add(b);
 		if ((flags & REGISTER_OPERAND_C) && c >= 0) candidates.add(c);
@@ -65,6 +67,7 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
 			finalWord = word;
 			const op = page.ops[word], a = page.a[word], b = page.b[word], c = page.c[word];
 			const flags = generatedRegisterReads(op, b);
+			if (op === OpCode.FORLOOP) { read(a); read(a + 1); read(a + 2); }
 			if (flags & REGISTER_OPERAND_A) read(a);
 			if (flags & REGISTER_OPERAND_B) read(b);
 			if (flags & REGISTER_OPERAND_C) read(c);
@@ -89,7 +92,7 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
 				if (page.b[finalWord] !== COP0_EXEC && page.b[finalWord] !== COP0_STATUS) addSuccessor(nextPc);
 				break;
 			case OpCode.JMP: addSuccessor(page.bx[finalWord]); break;
-			case OpCode.JMPIF: case OpCode.JMPIFNOT:
+			case OpCode.FORLOOP: case OpCode.JMPIF: case OpCode.JMPIFNOT:
 				addSuccessor(page.bx[finalWord]); addSuccessor(nextPc); break;
 			case OpCode.EQ: case OpCode.LT: case OpCode.LE:
 				if (plan.skippedInstructionWidth !== 0) {

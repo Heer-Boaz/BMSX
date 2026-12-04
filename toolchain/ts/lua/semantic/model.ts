@@ -994,7 +994,7 @@ class SemanticBuilder {
 					{ unit: forNumeric.block.span.unit, offset: forNumeric.block.endExclusive },
 					'loop',
 				);
-				const variable = this.declareLocal(forNumeric.variable, 'local', true);
+				const variable = this.declareLocal(forNumeric.variable, 'constant', true);
 				this.unknownValueDeclarations.add(variable.id);
 				this.setDeclarationValue(variable, unknownValueSource(), statement, 0);
 				this.visitBlock(forNumeric.block);
@@ -1015,7 +1015,7 @@ class SemanticBuilder {
 					'loop',
 				);
 				for (let index = 0; index < forGeneric.variables.length; index += 1) {
-					const variable = this.declareLocal(forGeneric.variables[index], 'local', true);
+					const variable = this.declareLocal(forGeneric.variables[index], index === 0 ? 'constant' : 'local', true);
 					if (index === 0) {
 						this.unknownValueDeclarations.add(variable.id);
 					}

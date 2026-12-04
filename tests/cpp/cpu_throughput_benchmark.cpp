@@ -161,9 +161,9 @@ test::Blua32TestImage program(Workload workload) {
 		writeInstruction(text, 0, static_cast<u8>(OpCode::GETGL), 0, 0, 0);
 		writeInstruction(text, 1, static_cast<u8>(OpCode::ADD), 0, 0, 1);
 		writeInstruction(text, 2, static_cast<u8>(OpCode::SETGL), 0, 0, 0);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::GETSYS), 2, 0, 0);
+		writeInstruction(text, 3, static_cast<u8>(OpCode::GETGL), 2, 0, 0, 0x80);
 		writeInstruction(text, 4, static_cast<u8>(OpCode::ADD), 2, 2, 3);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::SETSYS), 2, 0, 0);
+		writeInstruction(text, 5, static_cast<u8>(OpCode::SETGL), 2, 0, 0, 0x80);
 		writeInstruction(text, 6, static_cast<u8>(OpCode::LOADKR), 4, 5, 0);
 		writeInstruction(text, 7, static_cast<u8>(OpCode::LOADNIL), 6, 2, 0);
 		writeInstruction(text, 8, static_cast<u8>(OpCode::JMP), 0, 63, 55, 255);

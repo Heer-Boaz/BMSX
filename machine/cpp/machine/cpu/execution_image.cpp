@@ -138,7 +138,7 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 			const u32 body = wide ? read(pc + INSTRUCTION_BYTES) : source;
 			const auto op = static_cast<OpCode>(instructionOpcode(body));
 			const u32 next = pc + width * INSTRUCTION_BYTES;
-			if (op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT) {
+			if (op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT || op == OpCode::FORPREP || op == OpCode::FORLOOP) {
 				const u32 target = instructionBranchTarget(pc, width, instructionBx(body, wide ? instructionLowB(source) : 0u, true));
 				if (!version.contains(target) || !result.instructionHead(target))
 					throw BMSX_RUNTIME_ERROR("BLua32 branch target is not an instruction in its function.");

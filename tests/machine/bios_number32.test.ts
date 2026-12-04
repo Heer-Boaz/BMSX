@@ -7,11 +7,10 @@ import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { parseHexFloat32Bits } from '../../machine/ts/common/parse_float32';
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import * as v from '../../machine/ts/machine/cpu/value';
 
-const paths = ['base', 'number/decimal', 'number/parse', 'table', 'string/base',
+const paths = ['base', 'number/parse', 'table', 'string/base',
 	'compiler/api', 'compiler/arena', 'compiler/bytecode', 'compiler/compiler', 'compiler/lexer',
 	'compiler/linker', 'compiler/load', 'compiler/parser', 'compiler/semantic', 'compiler/syntax', 'compiler/syntax_factory', 'compiler/token'];
 const modules = paths.map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
@@ -36,7 +35,7 @@ const expected = [v.valueInteger(2147483647),v.valueInteger(-2147483648),v.value
 	v.valueFloatBits(0x80000000),v.valueFloatBits(0x3f800001),v.valueFloatBits(0x3f800000),v.valueFloatBits(0x3f800002),
 	v.valueFloatBits(0x3f800001),v.valueFloatBits(0x3f800000),v.valueFloat(0),v.valueFloatBits(1),v.valueFloatBits(0x7f800000)];
 for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) {
-	test(`BIOS Number32 O${opt} ${backend}: real tonumber and literal parser round once and preserve spelling`, () => {
+	test(`BIOS Number32 O${opt} ${backend}: real tonumber round once and preserve spelling`, () => {
 		assert.deepEqual(run(source,opt,backend).results,expected);
 	});
 }
@@ -108,21 +107,21 @@ for (const [name,source] of [['load',loadSource],['syntax',syntaxSource]]) for (
 	});
 
 for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS literal ${backend}: hexadecimal exponents and long significands cancel without a wide accumulator`, () => {
-	const { cpu,results } = run("require('base');return require('number/parse').literal",3,backend);
+	const { cpu,results } = run("require('base');return tonumber",3,backend);
 	const closure = v.asClosure(results[0],cpu.gc);
-	const texts = ['0x1'+'0'.repeat(200)+'p-800','0x0.'+'0'.repeat(300)+'1p1204','0x1p-149','0x1.fffffep127'];
+	const texts: [string, number][] = [['0x1'+'0'.repeat(200)+'p-800', 0x3f800000], ['0x0.'+'0'.repeat(300)+'1p1204', 0x3f800000], ['0x1p-149', 1], ['0x1.fffffep127', 0x7f7fffff]];
 	let word = 0x12345678;
 	for (let i=0;i<64;++i) {
 		word = (Math.imul(word,1664525)+1013904223)>>>0;
 		const bits = word % 0x7f800000, exponent = bits >>> 23;
 		const mantissa = exponent === 0 ? bits & 0x7fffff : (bits & 0x7fffff)|0x800000;
-		texts.push(`0x${mantissa.toString(16)}p${exponent === 0 ? -149 : exponent-150}`);
+		texts.push([`0x${mantissa.toString(16)}p${exponent === 0 ? -149 : exponent-150}`, bits]);
 	}
-	for (const text of texts) {
+	for (const [text, bits] of texts) {
 		cpu.beginCompletionCall(closure,[v.valueString(cpu.stringPool.intern(text))]);
 		assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
 		const actual: v.Value[] = [];cpu.readCompletionValues(actual);
-		assert.deepEqual(actual,[v.valueFloatBits(parseHexFloat32Bits(text))],text);
+		assert.deepEqual(actual,[v.valueFloatBits(bits)],text);
 	}
 });
 

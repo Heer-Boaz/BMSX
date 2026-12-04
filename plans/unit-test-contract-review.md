@@ -231,3 +231,28 @@ With the FSM recorder detached, the 10,000-transition workload used
 added 2,320,000 guest cycles. Both original ceilings (20,320,024 and
 2,620,000) held with no hash-chain allowance. These are guest charges,
 not host timings.
+
+
+### Numeric loops and banked global operands
+
+- Replaced the wraparound numeric-loop oracle with the 5.5 result: integer
+  loops stop at overflow; float steps can round back to the same value.
+  `lua_numeric_for.lua` checks the same source through ROM and BIOS load,
+  including wrong types, evaluation order, both directions and captures.
+- Removed the TS/C++ assertions that every opcode had to be admitted by
+  each JIT. Whether setup runs natively is not Lua semantics. Independent
+  result tests and actual generated-loop captures cover the intended behavior.
+- Allocator/layout assumptions are not part of this ISA change. Bank
+  relocation, distinct effects at the same ordinal, GC barriers and fault
+  attribution are still tested. While enabling the usually-skipped packed
+  directory test, found the two CPUs did not even receive equivalent
+  media. Both now receive the same cartridge with a real, empty TOC.
+  The BIOS float runner's separate init-participant probe read the old
+  image offset 0x5c, not the current init-vector field at 0x58. It now
+  uses the format owner's offsets; no image layout was changed for it.
+- **Separate open finding**, not fixed by numeric loops: with
+  `local function f() return 7,9 end; local t={f()}; return #t,t[1],t[2]`,
+  32-bit PUC 5.5 and pinned LuaJIT return `2,7,9`. The current ROM compiler
+  emits a single result for that final list field; TS scalar/generated and
+  C++ execute it as `1,7,nil`. The owner to review is
+  `FunctionBuilder.compileTableConstructor`, not the scalar return tariff.

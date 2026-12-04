@@ -5,10 +5,10 @@
 
 namespace bmsx {
 
-// BLua32 has no FORL/FUNCF marker words. Decode selects the backward branch
+// FORLOOP and ordinary backward branches can start a loop trace. Decode selects the branch
 // or the first instruction of a verified prototype; heat uses the post-fetch PC.
 inline constexpr bool nativeLoopBranch(const DecodedInstruction& row, u32 pc) {
-	return (row.op == u8(OpCode::JMP) || row.op == u8(OpCode::JMPIF) || row.op == u8(OpCode::JMPIFNOT))
+	return (row.op == u8(OpCode::JMP) || row.op == u8(OpCode::JMPIF) || row.op == u8(OpCode::JMPIFNOT) || row.op == u8(OpCode::FORLOOP))
 		&& row.bx() <= pc;
 }
 

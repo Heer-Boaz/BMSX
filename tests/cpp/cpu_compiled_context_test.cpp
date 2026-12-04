@@ -317,9 +317,10 @@ void hotConstantTrap() {
 
 void hotGlobalBanks() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	const std::array ops{OpCode::GETGL, OpCode::SETSYS, OpCode::GETSYS, OpCode::SETGL, OpCode::K1, OpCode::SETGL, OpCode::SETSYS, OpCode::JMP};
+	const std::array ops{OpCode::GETGL, OpCode::SETGL, OpCode::GETGL, OpCode::SETGL, OpCode::K1, OpCode::SETGL, OpCode::SETGL, OpCode::JMP};
 	const std::array<std::array<u32, 3>, 8> args{{{0, 0, 0}, {0, 0, 1}, {1, 0, 0}, {1, 0, 1}, {2, 0, 0}, {2, 0, 2}, {12, 0, 2}, {0, 63, 56}}};
-	for (u32 i = 0; i < ops.size(); ++i) writeInstruction(image.text, i, static_cast<u8>(ops[i]), args[i][0], args[i][1], args[i][2], i == 7 ? 255 : 0);
+	const u8 ext[] = {0, 0x80, 0x80, 0, 0, 0, 0x80, 255};
+	for (u32 i = 0; i < ops.size(); ++i) writeInstruction(image.text, i, static_cast<u8>(ops[i]), args[i][0], args[i][1], args[i][2], ext[i]);
 	image.functions = {{.firstWord = 0, .wordCount = 8, .maxStack = 16}};
 	image.globalNames = {"shared", "copied", "numeric"}; image.systemGlobalNames = image.globalNames;
 	CpuMachine native(image), scalar(image, true);
@@ -399,10 +400,10 @@ void hotUpvalueAlias() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 void markingGlobalWritesForwardTheirWhiteChildren() {
 	test::Blua32TestImage image;
-	const std::array ops{OpCode::SETGL, OpCode::SETSYS, OpCode::LOADNIL, OpCode::K1, OpCode::JMP};
+	const std::array ops{OpCode::SETGL, OpCode::SETGL, OpCode::LOADNIL, OpCode::K1, OpCode::JMP};
 	image.text.resize(ops.size() * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(ops[0]), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(ops[1]), 1, 0, 0);
+	writeInstruction(image.text, 1, static_cast<u8>(ops[1]), 1, 0, 0, 0x80);
 	writeInstruction(image.text, 2, static_cast<u8>(ops[2]), 0, 2, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(ops[3]), 2, 0, 0);
 	writeInstruction(image.text, 4, static_cast<u8>(ops[4]), 0, 63, 59, 255);
@@ -476,7 +477,7 @@ void rawContextValues(CpuMachine& machine) {
 		valueString(cpu.stringPool().intern("context")), valueTable(cpu.createTable().address()), valueClosure(cpu.activeThread()->frameAtDepth(0)->closureAddress()),
 		valueThread(cpu.activeThread()->address)};
 	ContextBlock globals(machine, {{OpCode::SETGL, 12, 0, 0, ContextBlock::Payload::bx(1)}, {OpCode::GETGL, 0, 0, 0, ContextBlock::Payload::bx(1)},
-		{OpCode::SETSYS, 0, 0, 0, ContextBlock::Payload::bx(1)}, {OpCode::GETSYS, 1, 0, 0, ContextBlock::Payload::bx(1)}, {OpCode::K1, 2},
+		{OpCode::SETGL, 0, 1, 0, ContextBlock::Payload::bx(1)}, {OpCode::GETGL, 1, 1, 0, ContextBlock::Payload::bx(1)}, {OpCode::K1, 2},
 		{OpCode::SETGL, 2}, {OpCode::LOADNIL, 15, 0}, {OpCode::JMP}});
 	ValueSlots registers(16);
 	ValueSpan ordinary(machine.memory, 0x1000u, 0x1008u, 2), system(machine.memory, 0x1040u, 0x1048u, 2);

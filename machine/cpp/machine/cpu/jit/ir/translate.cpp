@@ -17,6 +17,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 		}
 		return NativeReplay{};
 
+	case OpCode::FORLOOP: return NativeForLoop{instruction.bx(), a};
 	case OpCode::NOT: return NativeNot{a, b};
 	case OpCode::LOADNIL: return NativeClearSlots{a, static_cast<u16>(b)};
 	case OpCode::LOADK: return NativeConstantLoad{a, instruction.bx()};
@@ -31,10 +32,8 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::LEN: return NativeLength{a, static_cast<u16>(b)};
 	case OpCode::GETUP: return NativeUpvalueAccess{a, static_cast<u16>(b), NativeAccess::Read};
 	case OpCode::SETUP: return NativeUpvalueAccess{a, static_cast<u16>(b), NativeAccess::Write};
-	case OpCode::GETGL: return NativeGlobalAccess{a, instruction.bx(), NativeGlobalBank::Execution, NativeAccess::Read};
-	case OpCode::SETGL: return NativeGlobalAccess{a, instruction.bx(), NativeGlobalBank::Execution, NativeAccess::Write};
-	case OpCode::GETSYS: return NativeGlobalAccess{a, instruction.bx(), NativeGlobalBank::System, NativeAccess::Read};
-	case OpCode::SETSYS: return NativeGlobalAccess{a, instruction.bx(), NativeGlobalBank::System, NativeAccess::Write};
+	case OpCode::GETGL: return NativeGlobalAccess{a, instruction.bx(), b ? NativeGlobalBank::System : NativeGlobalBank::Execution, NativeAccess::Read};
+	case OpCode::SETGL: return NativeGlobalAccess{a, instruction.bx(), b ? NativeGlobalBank::System : NativeGlobalBank::Execution, NativeAccess::Write};
 	case OpCode::MFC0: case OpCode::MTC0: {
 		const bool implemented = cop0FieldImplemented(b);
 		const auto mode = op == OpCode::MFC0

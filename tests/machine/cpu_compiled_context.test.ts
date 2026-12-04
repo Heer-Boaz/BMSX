@@ -23,17 +23,17 @@ import { compileLuaSource, materializeCpuCompletionValues, runCompletionClosure,
 test('compiled globals use the live banks across growth, keep namespaces distinct and preserve raw value kinds', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.GETGL, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.SETSYS, 0, 0, 1);
-	writeInstruction(text, 2, OpCode.GETSYS, 1, 0, 0);
+	writeInstruction(text, 1, OpCode.SETGL, 0, 0, 1, 0x80);
+	writeInstruction(text, 2, OpCode.GETGL, 1, 0, 0, 0x80);
 	writeInstruction(text, 3, OpCode.SETGL, 1, 0, 1);
 	writeInstruction(text, 4, OpCode.K1, 2, 0, 0);
 	writeInstruction(text, 5, OpCode.SETGL, 2, 0, 2);
-	writeInstruction(text, 6, OpCode.SETSYS, 12, 0, 2);
+	writeInstruction(text, 6, OpCode.SETGL, 12, 0, 2, 0x80);
 	writeInstruction(text, 7, OpCode.JMP, 0, 63, 56, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 8, maxStack: 16 }],
 		globalNames: ['shared', 'copied', 'numeric'], systemGlobalNames: ['shared', 'copied', 'numeric'] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-	const loopCycles = BASE_CYCLES[OpCode.GETGL] + 2 * BASE_CYCLES[OpCode.SETSYS] + BASE_CYCLES[OpCode.GETSYS] + 2 * BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
+	const loopCycles = 2 * BASE_CYCLES[OpCode.GETGL] + 4 * BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
 	runFixedOffer(js, ref, 50 * loopCycles);
 	const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!;
 	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
@@ -70,17 +70,17 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 });
 
 for (const [phaseName, phase] of [['Mark', GcPhase.Mark], ['MarkAgain', GcPhase.MarkAgain]] as const)
-test(`warm SETGL and SETSYS retain generated execution in ${phaseName} and preserve descendants`, () => {
+test(`writes to both global banks retain generated execution in ${phaseName} and preserve descendants`, () => {
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.SETGL, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.SETSYS, 1, 0, 0);
+	writeInstruction(text, 1, OpCode.SETGL, 1, 0, 0, 0x80);
 	writeInstruction(text, 2, OpCode.LOADNIL, 0, 2, 0);
 	writeInstruction(text, 3, OpCode.K1, 2, 0, 0);
 	writeInstruction(text, 4, OpCode.JMP, 0, 63, 59, 255);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 8 }],
 		globalNames: ['cart-slot'], systemGlobalNames: ['system-slot'] });
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), gc = cpu.gc;
-	const loopCycles = BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.SETSYS] + BASE_CYCLES[OpCode.LOADNIL] + 2
+	const loopCycles = 2 * BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.LOADNIL] + 2
 		+ BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
 	cpu.runUntilDepth(0, 50 * loopCycles);
 	const frame = cpu.rootThread.frameAtDepth(0), page = frame.decodedPage!;
@@ -198,8 +198,8 @@ test('fixed selectors must name an entry of the expected kind in their own image
 		[OpCode.LOADK, 0, 1, 0, 0, 0],
 		[OpCode.GETGL, 0, 1, 0, 0, 0],
 		[OpCode.SETGL, 0, 1, 0, 0, 0],
-		[OpCode.GETSYS, 0, 1, 0, 0, 0],
-		[OpCode.SETSYS, 0, 1, 0, 0, 0],
+		[OpCode.GETGL, 0, 1, 0x80, 0, 0],
+		[OpCode.SETGL, 0, 1, 0x80, 0, 0],
 		[OpCode.DIV, 62, 0, 7 << 3, 63, 0],
 		[OpCode.POW, 0, 62, 7, 0, 63],
 		[OpCode.GETFIELD, 0, 1, 0, 0, 0],

@@ -107,7 +107,6 @@ bios_gpu.reset_320x240()
 const SYSTEM_MODULE_FILES = [
 	['math', 'machine/bios/math.lua'],
 	['math/sin', 'machine/bios/math/sin.lua'],
-	['number/decimal', 'machine/bios/number/decimal.lua'],
 	['number/parse', 'machine/bios/number/parse.lua'],
 	['math/random', 'machine/bios/math/random.lua'],
 	['math/trig', 'machine/bios/math/trig.lua'],

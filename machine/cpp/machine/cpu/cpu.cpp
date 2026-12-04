@@ -6,6 +6,7 @@
 #include "machine/cpu/upvalue.h"
 #include "machine/cpu/value_arithmetic.h"
 #include "machine/cpu/lua_random.h"
+#include "machine/cpu/numeric_for.h"
 #include "machine/cpu/value_comparison.h"
 #include "common/number_format.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -1210,6 +1211,9 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (valueIsString(name)) out.push_back(name);
 			break;
 		}
+		case BuiltinFunctionId::ParseNumber:
+			out.push_back(valueIsString(args[0]) ? scanNumeral(m_stringPool.bytes(asStringId(args[0]))) : valueNil());
+			break;
 		case BuiltinFunctionId::RawEqual:
 			if (args.size() < 2) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(valueBool(valuesEqual(args[0], args[1])));

@@ -229,7 +229,7 @@ void inactiveFrameMetadata() {
 void protectedNestedFrames() {
 	test::Blua32TestImage image;
 	image.text.resize(11 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETSYS), 0, 0, 0);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETGL), 0, 0, 0, 0x80);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 0, 2, 3);

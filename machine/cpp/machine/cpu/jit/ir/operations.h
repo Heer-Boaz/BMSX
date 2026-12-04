@@ -320,6 +320,16 @@ struct NativeArithmetic {
 	constexpr NativeSlotAccess slots() const { return {{left, unary() ? NATIVE_NO_OPERAND : right, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
 
+struct NativeForLoop {
+	u32 target;
+	NativeSlot base;
+	NativeRecordedFor recorded{};
+	ValueTag tag = ValueTag::Integer;
+	bool proved = false, directionProved = false;
+	constexpr NativeSlotAccess slots() const {
+		return {{i16(base), i16(base + 1), i16(base + 2)}, {base, 1}};
+	}
+};
 struct NativeTruthBranch {
 	u32 target;
 	NativeValueRef condition;
@@ -337,7 +347,6 @@ struct NativeComparison {
 	OpCode operation;
 	bool skipOnMatch;
 	std::variant<NativeComparisonStrategy, NativeTaggedEquality> strategy{NativeComparisonStrategy::Kernel};
-	u16 observation = 0;
 	constexpr NativeSlotAccess slots() const { return {.reads = {left, right, NATIVE_NO_OPERAND}}; }
 };
 
@@ -381,7 +390,7 @@ using NativeOperation = std::variant<
 	NativeReplay, NativeJump, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation,
 	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeForwardedLoad, NativeNot, NativeClearSlots, NativePoolRead,
 	NativeLength, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
-	NativeTableAccess, NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeInlineEnter, NativeInlineReturn, NativeVararg>;
+	NativeTableAccess, NativeArithmetic, NativeForLoop, NativeTruthBranch, NativeComparison, NativeCallSite, NativeInlineEnter, NativeInlineReturn, NativeVararg>;
 
 struct NativeSlotType {
 	NativeSlot slot;

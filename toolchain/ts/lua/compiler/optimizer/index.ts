@@ -233,6 +233,8 @@ const removeUnreachable = (set: InstructionSet): InstructionSet => {
 				pushWorklistCandidate(worklist, getJumpTarget(instruction), count);
 				break;
 			}
+			case OpCode.FORPREP:
+			case OpCode.FORLOOP:
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT: {
 				pushWorklistCandidate(worklist, getJumpTarget(instruction), count);
@@ -500,7 +502,7 @@ const computeBlockConstantIn = (
 					constants.delete(instruction.a);
 					break;
 				}
-				case OpCode.GETSYS:
+
 				case OpCode.LOADKR:
 				case OpCode.GETGL:
 				case OpCode.GETT:
@@ -679,7 +681,7 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 					constants.delete(instruction.a + 2);
 					clearRegisterRange(constants, instruction.b, instruction.c);
 					break;
-				case OpCode.GETSYS:
+
 			case OpCode.GETGL:
 			case OpCode.LOADKR:
 			case OpCode.GETT:
@@ -937,7 +939,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
 						break;
 					}
-				case OpCode.SETSYS:
+
 				case OpCode.SETGL:
 				case OpCode.SETUP:
 				case OpCode.MTC0:
@@ -1046,7 +1048,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					killRegister(constants, copies, instruction.a);
 					break;
 				}
-				case OpCode.GETSYS:
+
 				case OpCode.LOADKR:
 				case OpCode.GETGL:
 				case OpCode.GETT:
@@ -1415,7 +1417,7 @@ const applyClosureTransferForInlining = (
 		case OpCode.K1:
 		case OpCode.KSMI:
 		case OpCode.LOADKR:
-		case OpCode.GETSYS:
+
 		case OpCode.GETGL:
 		case OpCode.GETI:
 		case OpCode.GETFIELD:
@@ -1720,7 +1722,7 @@ const buildInlineExpansion = (
 			case OpCode.K1:
 			case OpCode.KSMI:
 			case OpCode.LOADK:
-			case OpCode.GETSYS:
+
 			case OpCode.GETGL:
 			case OpCode.GETI:
 			case OpCode.GETFIELD:
@@ -1787,9 +1789,11 @@ const buildInlineExpansion = (
 				break;
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
+			case OpCode.FORPREP:
+			case OpCode.FORLOOP:
 				mapped.a = mapRegister(mapped.a);
 				break;
-			case OpCode.SETSYS:
+
 			case OpCode.SETGL:
 			case OpCode.MTC0:
 				mapped.a = mapRegister(mapped.a);

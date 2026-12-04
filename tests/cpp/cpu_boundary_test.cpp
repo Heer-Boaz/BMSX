@@ -905,7 +905,7 @@ void invalidImageOperandsTrapAtExecution() {
 	};
 	const OperandCase cases[]{
 		{OpCode::GETGL, 0, 1, 0, false}, {OpCode::SETGL, 0, 1, 0, false},
-		{OpCode::GETSYS, 0, 1, 0, false}, {OpCode::SETSYS, 0, 1, 0, true},
+		{OpCode::GETGL, 0, 1, 0x80, false}, {OpCode::SETGL, 0, 1, 0x80, true},
 		{OpCode::LOADK, 0, 2, 0, true},
 		{OpCode::SUB, 61, 1, 56, false}, // RK B = -3
 		{OpCode::SUB, 1, 61, 7, false}, // RK C = -3

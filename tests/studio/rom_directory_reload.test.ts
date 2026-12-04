@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -30,7 +32,7 @@ function directory(bytes: Uint8Array, offset: number, entries: RomAsset[]): Uint
 const modules = [
 	{ path: 'bootstrap', source: "require('base')\ntable = require('table')\nstring = require('string/base')" },
 	{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
-	...['base', 'number/parse', 'number/decimal', 'table', 'string/base', 'string/float/decode'].map(path => ({
+	...['base', 'number/parse', 'table', 'string/base', 'string/float/decode'].map(path => ({
 		path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
 	})),
 	...['cartlib/memory', 'cartlib/bin', 'cartlib/rom_dir'].map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') })),
@@ -112,7 +114,7 @@ end`;
 });
 
 const nativeRunner = process.env.BMSX_CPU32_RUNNER;
-for (const optLevel of [3] as const) test(`packed system directory O${optLevel}: native resource lookup matches TS words and cycles`, { skip: !nativeRunner }, () => {
+for (const optLevel of [3] as const) test(`packed system directory O${optLevel}: native resource lookup matches TS words and cycles`, { skip: !nativeRunner }, t => {
 	const source = readFileSync('tests/fixtures/compiler32/asset-lookup.lua', 'utf8');
 	const program = compileLuaChunkToProgram(parseLuaChunk(source, 'asset-lookup.lua'), modules,
 		{ entrySource: source, programDomain: 'system', optLevel });
@@ -120,7 +122,14 @@ for (const optLevel of [3] as const) test(`packed system directory O${optLevel}:
 	const entries: RomAsset[] = ['', 'a'.repeat(500), ...Array.from({ length: 96 }, (_, i) => `asset-${i}-texture`)]
 		.map((resid, i) => ({ type: 'image', resid, start: 0x200 + i * 4, end: 0x204 + i * 4 }));
 	const romBytes = directory(linked.romBytes, alignRomAssetOffset(linked.romBytes.length), entries);
-	const { cpu } = createTestBlua32PairCpu({ systemRomBytes: romBytes, cartRomBytes: createTestRuntimeRomPayload() });
+	// rom_dir initializes both physical media, even for a system-only lookup.
+	const empty = createTestRuntimeRomPayload();
+	const cartRomBytes = directory(empty, alignRomAssetOffset(empty.length), []);
+	const dir = mkdtempSync(join(tmpdir(), 'bmsx-directory-'));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const cart = join(dir, 'empty.rom');
+	writeFileSync(cart, cartRomBytes);
+	const { cpu } = createTestBlua32PairCpu({ systemRomBytes: romBytes, cartRomBytes });
 	cpu.installBootPrimitives();
 	const budget = 10_000_000;
 	assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
@@ -128,5 +137,5 @@ for (const optLevel of [3] as const) test(`packed system directory O${optLevel}:
 	const results = materializeCpuCompletionValues(cpu);
 	assert.deepEqual(results, [valueInteger(98), valueInteger(entries.reduce((sum, entry) => sum + entry.start!, 0)), valueInteger(392)]);
 	const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`, ...results.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n') + '\n';
-	assert.equal(execFileSync(nativeRunner!, ['--execute-rom', '--boot-primitives', String(budget)], { input: romBytes, encoding: 'utf8' }), expected);
+	assert.equal(execFileSync(nativeRunner!, ['--execute-rom', '--boot-primitives', String(budget), '--cart', cart], { input: romBytes, encoding: 'utf8' }), expected);
 });

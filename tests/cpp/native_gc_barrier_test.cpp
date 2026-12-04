@@ -137,7 +137,7 @@ struct Program {
 			case Destination::Array: decoded.push_back(row(OpCode::SETI, 0, 1, value)); break;
 			case Destination::Closed: decoded.push_back(row(OpCode::SETUP, value)); break;
 			case Destination::Global: decoded.push_back(row(OpCode::SETGL, value)); break;
-			case Destination::SystemGlobal: decoded.push_back(row(OpCode::SETSYS, value)); break;
+			case Destination::SystemGlobal: decoded.push_back(row(OpCode::SETGL, value, 1)); break;
 			}
 			if (isField(machine.destination)) decoded.back().tableCacheSlot() =
 				machine.destination == Destination::Field && value == 2 ? -1 : machine.prediction;

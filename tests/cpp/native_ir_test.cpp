@@ -961,7 +961,7 @@ void gcBarrierPlansFollowProvedValueTypes() {
 			std::array decoded{
 				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::LOADK)},
 				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::SETGL)},
-				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::SETSYS)},
+				DecodedInstruction{.a = 1, .b = 1, .op = static_cast<u8>(OpCode::SETGL)},
 				DecodedInstruction{.c = 1, .op = static_cast<u8>(OpCode::SETFIELD)},
 				DecodedInstruction{.b = 1, .c = 1, .op = static_cast<u8>(OpCode::SETI)},
 				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::SETUP)},

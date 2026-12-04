@@ -34,6 +34,7 @@ import {
 	instructionOpcode,
 	readInstructionWord,
 	writeInstruction,
+	SYSTEM_GLOBAL_BX,
 } from '../../machine/ts/spec/blua32/instruction_format';
 import {
 	CART_ROM_BASE,
@@ -587,9 +588,9 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 		{ op: OpCode.WIDE, a: 0, b: 0, c: 0 },
 		{ op: OpCode.SETGL, a: 1, b: 0, c: 1 },
 		{ op: OpCode.WIDE, a: 0, b: 0, c: 0 },
-		{ op: OpCode.GETSYS, a: 2, b: 0, c: 0 },
+		{ op: OpCode.GETGL, a: 2, b: 0, c: 0, ext: 0x80 },
 		{ op: OpCode.WIDE, a: 0, b: 0, c: 0 },
-		{ op: OpCode.SETSYS, a: 3, b: 0, c: 1 },
+		{ op: OpCode.SETGL, a: 3, b: 0, c: 1, ext: 0x80 },
 		{ op: OpCode.RET, a: 0, b: 1, c: 0 },
 	], [], [
 		{ wordIndex: 1, kind: 'gl', objectSlot: 0 },
@@ -624,9 +625,9 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 	assert.equal(decodeBx(linkedRevision.layout.textBytes, 1), 2);
 	assert.equal(decodeBx(linkedRevision.layout.textBytes, 3), 1);
 	assert.equal((readInstructionWord(linkedRevision.layout.textBytes, 3) >>> 18) & 0x3f, OpCode.SETGL);
-	assert.equal(decodeBx(linkedRevision.layout.textBytes, 5), 1);
-	assert.equal(decodeBx(linkedRevision.layout.textBytes, 7), 0);
-	assert.equal((readInstructionWord(linkedRevision.layout.textBytes, 7) >>> 18) & 0x3f, OpCode.SETSYS);
+	assert.equal(decodeBx(linkedRevision.layout.textBytes, 5), SYSTEM_GLOBAL_BX | 1);
+	assert.equal(decodeBx(linkedRevision.layout.textBytes, 7), SYSTEM_GLOBAL_BX);
+	assert.equal((readInstructionWord(linkedRevision.layout.textBytes, 7) >>> 18) & 0x3f, OpCode.SETGL);
 });
 
 test('system and cartridge storage relocations resolve against physical ROM and RAM sections', () => {

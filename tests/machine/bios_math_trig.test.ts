@@ -11,7 +11,7 @@ import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { TRIG32_INPUT_WORDS, TRIG32_ROM_SOURCE } from '../helpers/trig32';
 import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure } from '../helpers/cpu_test_harness';
 
-const modules = ['number/decimal', 'number/parse', 'math', 'math/random', 'math/trig', 'math/trig/reduce'].map(path => {
+const modules = ['number/parse', 'math', 'math/random', 'math/trig', 'math/trig/reduce'].map(path => {
 	const source = readFileSync(`machine/bios/${path}.lua`, 'utf8');
 	return { path, source, chunk: parseLuaChunk(source, `${path}.lua`) };
 });

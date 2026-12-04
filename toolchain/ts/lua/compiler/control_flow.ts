@@ -10,7 +10,7 @@ export type Block = {
 export const isJump = (instruction: Instruction): boolean =>
 	instruction.op === OpCode.JMP
 	|| instruction.op === OpCode.JMPIF
-	|| instruction.op === OpCode.JMPIFNOT;
+	|| instruction.op === OpCode.JMPIFNOT || instruction.op === OpCode.FORPREP || instruction.op === OpCode.FORLOOP;
 
 export const isSkipInstruction = (instruction: Instruction): boolean =>
 	instruction.op === OpCode.EQ
@@ -100,6 +100,8 @@ export const buildBasicBlocks = (instructions: Instruction[]): Block[] => {
 					leaders.add(next);
 				}
 				break;
+			case OpCode.FORPREP:
+			case OpCode.FORLOOP:
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
 				addJumpLeader(instruction);
@@ -194,6 +196,8 @@ export const buildBlockGraph = (instructions: Instruction[], blocks: Block[]): B
 			case OpCode.JMP:
 				addIndexSuccessor(blockIndex, getJumpTarget(instruction));
 				break;
+			case OpCode.FORPREP:
+			case OpCode.FORLOOP:
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
 				addIndexSuccessor(blockIndex, getJumpTarget(instruction));

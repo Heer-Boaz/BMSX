@@ -1,5 +1,5 @@
 import { orderLuaModuleBodies } from './compiler/module_graph';
-import { ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
+import { SYSTEM_GLOBAL_BX, ValueMoveKind } from '../../../machine/ts/spec/blua32/instruction_format';
 // start repeated-sequence-acceptable -- Program codegen keeps opcode/slot emission direct; helper extraction would add dispatch in compile hot paths.
 // start normalized-body-acceptable -- Resolver/emitter specializations share shapes but preserve distinct compiler ownership.
 import type { FileSemanticData } from './semantic/model';
@@ -163,7 +163,7 @@ type ProgramCompilerConstReloc =
 	};
 
 type InitParticipantBinding = ProgramInitParticipant & {
-	objectSlot: number;
+	operand: number;
 };
 
 type CompiledProgramBase = {
@@ -421,7 +421,7 @@ type StructAddress = {
 type AssignmentTarget =
 	| { kind: 'local'; reg: number }
 	| { kind: 'upvalue'; upvalue: number }
-	| { kind: 'global'; slot: number; system: boolean }
+	| { kind: 'global'; operand: number }
 	| { kind: 'table'; tableReg: number; keyConst?: number; keyReg?: number }
 	| { kind: 'cop0'; register: number }
 	| { kind: 'memory'; accessKind: MemoryAccessKind; addrConst?: number; addrReg?: number; addrOffsetBytes?: number };
@@ -439,9 +439,7 @@ const isConstBxOp = (op: OpCode): boolean =>
 	op === OpCode.LOADK;
 
 const isGlobalSlotOp = (op: OpCode): boolean =>
-	op === OpCode.GETSYS
-	|| op === OpCode.SETSYS
-	|| op === OpCode.GETGL
+	op === OpCode.GETGL
 	|| op === OpCode.SETGL;
 
 const isSignedBxOp = (op: OpCode): boolean => op === OpCode.KSMI;
@@ -623,22 +621,13 @@ class ProgramBuilder {
 		return this.relocatedConstIndices;
 	}
 
-	public resolveGlobalAccess(name: string): { system: boolean; slot: number } {
-		if (SYSTEM_ROM_VECTOR_HANDLER_NAME_SET.has(name)) {
-			return this.programDomain === 'system'
-				? { system: true, slot: this.resolveSystemGlobalSlot(name) }
-				: { system: false, slot: this.resolveGlobalSlot(name) };
-		}
-		if (this.systemGlobalNameSet.has(name)) {
-			return { system: true, slot: this.resolveSystemGlobalSlot(name) };
-		}
-		return { system: false, slot: this.resolveGlobalSlot(name) };
+	public resolveGlobalOperand(name: string): number {
+		const system = SYSTEM_ROM_VECTOR_HANDLER_NAME_SET.has(name) ? this.programDomain === 'system' : this.systemGlobalNameSet.has(name);
+		return system ? SYSTEM_GLOBAL_BX | this.resolveSystemGlobalSlot(name) : this.resolveGlobalSlot(name);
 	}
 
-	public resolveModuleStorageAccess(slotName: string): { system: boolean; slot: number } {
-		return this.programDomain === 'system'
-			? { system: true, slot: this.resolveSystemGlobalSlot(slotName) }
-			: { system: false, slot: this.resolveGlobalSlot(slotName) };
+	public resolveModuleStorageOperand(slotName: string): number {
+		return this.programDomain === 'system' ? SYSTEM_GLOBAL_BX | this.resolveSystemGlobalSlot(slotName) : this.resolveGlobalSlot(slotName);
 	}
 
 	public recordBss(symbolHandle: string, moduleId: string, name: string, type: StructResolvedType): BssBinding {
@@ -909,7 +898,7 @@ class ProgramBuilder {
 
 	public recordModuleExportSlot(path: string, exportPathKey: string, slotName: string): void {
 		this.recordModuleExport(path, exportPathKey, slotName);
-		this.resolveModuleStorageAccess(slotName);
+		this.resolveModuleStorageOperand(slotName);
 	}
 
 	public hasModuleExportPathContract(path: string, exportPathKey: string): boolean {
@@ -935,9 +924,7 @@ class ProgramBuilder {
 			functionId,
 			slotName,
 			system,
-			objectSlot: system
-				? this.resolveSystemGlobalSlot(slotName)
-				: this.resolveGlobalSlot(slotName),
+			operand: this.resolveModuleStorageOperand(slotName),
 		};
 		let moduleParticipants = this.initParticipantsByModule.get(moduleId);
 		if (moduleParticipants === undefined) {
@@ -1632,9 +1619,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.emitABC(OpCode.KNIL, callReg, 0, 0);
 				for (let index = 0; index < SYSTEM_ROM_BOOT_PRIMITIVE_NAMES.length; index += 1) {
 					this.emitABx(
-						OpCode.SETSYS,
+						OpCode.SETGL,
 						callReg,
-						this.program.resolveSystemGlobalSlot(SYSTEM_ROM_BOOT_PRIMITIVE_NAMES[index]),
+						SYSTEM_GLOBAL_BX | this.program.resolveSystemGlobalSlot(SYSTEM_ROM_BOOT_PRIMITIVE_NAMES[index]),
 					);
 				}
 			}
@@ -1657,9 +1644,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			for (let index = 0; index < participants.length; index += 1) {
 				const participant = participants[index];
 				this.emitABx(
-					participant.system ? OpCode.GETSYS : OpCode.GETGL,
+					OpCode.GETGL,
 					callReg,
-					participant.objectSlot,
+					participant.operand,
 				);
 				this.emitABC(OpCode.CALL, callReg, encodeFixedValueCount(0), encodeFixedValueCount(0));
 			}
@@ -1671,8 +1658,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	/** Startup and reload share the guest-owned, dependency-ordered module loader. */
 	private emitStaticModuleInitializers(callReg: number): void {
 		for (const path of this.program.staticModulePaths) {
-			const access = this.program.resolveModuleStorageAccess(buildModuleInitializedSlotName(path));
-			this.emitABx(access.system ? OpCode.GETSYS : OpCode.GETGL, callReg, access.slot);
+			const operand = this.program.resolveModuleStorageOperand(buildModuleInitializedSlotName(path));
+			this.emitABx(OpCode.GETGL, callReg, operand);
 			const skip = this.emitJumpPlaceholder(OpCode.JMPIF, callReg);
 			const functionIndex = this.program.moduleProtoIndex(path);
 			if (functionIndex === undefined) {
@@ -1683,7 +1670,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABC(OpCode.CALL, callReg, encodeFixedValueCount(0), encodeFixedValueCount(0));
 			// Publish only after a successful return, independently of the export.
 			this.emitABC(OpCode.KTRUE, callReg, 0, 0);
-			this.emitABx(access.system ? OpCode.SETSYS : OpCode.SETGL, callReg, access.slot);
+			this.emitABx(OpCode.SETGL, callReg, operand);
 			this.patchJump(skip, this.code.length);
 		}
 	}
@@ -1699,8 +1686,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABC(OpCode.EQ, 1, flagsReg, zeroReg);
 			const jumpOut = this.emitJumpPlaceholder();
 			const callBase = this.allocTempBlock(2);
-			const access = this.program.resolveGlobalAccess('irq');
-			this.emitABx(access.system ? OpCode.GETSYS : OpCode.GETGL, callBase, access.slot);
+			this.emitABx(OpCode.GETGL, callBase, this.program.resolveGlobalOperand('irq'));
 			this.emitABC(OpCode.MOV, callBase + 1, flagsReg, 0);
 			this.emitABC(OpCode.CALL, callBase, encodeFixedValueCount(1), encodeFixedValueCount(0));
 			this.patchJump(jumpOut, this.code.length);
@@ -1715,8 +1701,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.withRange(range, () => {
 			this.reserveTempRange(0, 1);
 			const callBase = this.allocTempBlock(2);
-			const access = this.program.resolveGlobalAccess('exception');
-			this.emitABx(access.system ? OpCode.GETSYS : OpCode.GETGL, callBase, access.slot);
+			this.emitABx(OpCode.GETGL, callBase, this.program.resolveGlobalOperand('exception'));
 			this.emitABC(OpCode.MOV, callBase + 1, 0, 0);
 			this.emitABC(OpCode.CALL, callBase, encodeFixedValueCount(1), encodeFixedValueCount(0));
 			this.emitABC(OpCode.RFE, 0, 0, 0);
@@ -2102,10 +2087,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					} else {
 						constRelocs.push({ wordIndex: instrWordIndex[index], kind: 'bx', constIndex: instr.b });
 					}
-				} else if (instr.op === OpCode.GETSYS || instr.op === OpCode.SETSYS) {
-					constRelocs.push({ wordIndex: instrWordIndex[index], kind: 'sys', objectSlot: instr.b });
 				} else if (isGlobalSlotOp(instr.op)) {
-					constRelocs.push({ wordIndex: instrWordIndex[index], kind: 'gl', objectSlot: instr.b });
+					constRelocs.push({ wordIndex: instrWordIndex[index], kind: instr.b & SYSTEM_GLOBAL_BX ? 'sys' : 'gl',
+						objectSlot: instr.b & ~SYSTEM_GLOBAL_BX });
 				}
 				continue;
 			}
@@ -2984,8 +2968,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (reference.kind === 'unresolved') {
 			throw new Error(`'${name}' is not defined.`);
 		}
-		const access = this.program.resolveGlobalAccess(name);
-		this.emitABx(access.system ? OpCode.GETSYS : OpCode.GETGL, target, access.slot);
+		this.emitABx(OpCode.GETGL, target, this.program.resolveGlobalOperand(name));
 	}
 
 	private emitModuleFunctionTargetLoad(symbol: ModuleFunctionTarget, target: number): void {
@@ -2995,13 +2978,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private emitModuleSlotRelocLoad(slotName: string, target: number): void {
-		const access = this.program.resolveModuleStorageAccess(slotName);
-		this.emitABx(access.system ? OpCode.GETSYS : OpCode.GETGL, target, access.slot);
+		this.emitABx(OpCode.GETGL, target, this.program.resolveModuleStorageOperand(slotName));
 	}
 
 	private emitModuleExportStore(slotName: string, valueReg: number): void {
-		const access = this.program.resolveModuleStorageAccess(slotName);
-		this.emitABx(access.system ? OpCode.SETSYS : OpCode.SETGL, valueReg, access.slot);
+		this.emitABx(OpCode.SETGL, valueReg, this.program.resolveModuleStorageOperand(slotName));
 	}
 
 	private resolveLexicalStore(reference: LuaBoundReference): Extract<AssignmentTarget, { kind: 'local' | 'upvalue' }> | null {
@@ -3041,8 +3022,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (reference.kind === 'unresolved') {
 			throw new Error(`'${name}' is not defined.`);
 		}
-		const access = this.program.resolveGlobalAccess(name);
-		this.emitABx(access.system ? OpCode.SETSYS : OpCode.SETGL, valueReg, access.slot);
+		this.emitABx(OpCode.SETGL, valueReg, this.program.resolveGlobalOperand(name));
 	}
 
 	private allocTemp(): number {
@@ -4132,8 +4112,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				if (reference.kind === 'unresolved') {
 					throw new Error(`'${name}' is not defined.`);
 				}
-				const access = this.program.resolveGlobalAccess(name);
-				targets.push({ kind: 'global', slot: access.slot, system: access.system });
+				targets.push({ kind: 'global', operand: this.program.resolveGlobalOperand(name) });
 				continue;
 			}
 			if (targetPreparation.kind === 'member') {
@@ -4223,7 +4202,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.emitABC(OpCode.SETUP, valueReg, target.upvalue, 0);
 				return;
 			case 'global':
-				this.emitABx(target.system ? OpCode.SETSYS : OpCode.SETGL, valueReg, target.slot);
+				this.emitABx(OpCode.SETGL, valueReg, target.operand);
 				return;
 			case 'table': {
 				if (target.keyConst !== undefined) {
@@ -4262,9 +4241,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.emitABC(OpCode.SETUP, temp, target.upvalue, 0);
 				return;
 			case 'global': {
-				this.emitABx(target.system ? OpCode.GETSYS : OpCode.GETGL, temp, target.slot);
+				this.emitABx(OpCode.GETGL, temp, target.operand);
 				this.emitABC(op, temp, temp, valueReg, RK_B | RK_C);
-				this.emitABx(target.system ? OpCode.SETSYS : OpCode.SETGL, temp, target.slot);
+				this.emitABx(OpCode.SETGL, temp, target.operand);
 				return;
 			}
 			case 'table': {
@@ -4511,52 +4490,28 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const bodyRange = this.semantics.locations.range(statement.block.span);
 		this.pushScope(bodyRange);
 		const loopDecl = getResolvedDeclaration(this.semantics, statement.variable);
-		const separateControl = this.program.captureLayout !== undefined
-			|| this.registerLifetimes.separateNumericControls.has(loopDecl.id);
 		const definition = this.semantics.locations.range(statement.variable.span);
-		const indexReg = separateControl ? this.allocLocal() : this.declareLocalFromDecl(loopDecl, definition);
-		this.compileExpressionInto(statement.start, indexReg, 1);
-		const limitReg = this.allocLocal();
-		this.compileExpressionInto(statement.limit, limitReg, 1);
-		const stepReg = this.allocLocal();
-		if (statement.step) {
-			this.compileExpressionInto(statement.step, stepReg, 1);
-		} else {
-			this.emitLoadConst(stepReg, integerConstant(1));
-		}
-		const loopStart = this.code.length;
-		const zeroConst = this.program.constIndex(integerConstant(0));
-		const zeroOperand = this.encodeConstOperand(zeroConst);
-		this.emitABC(OpCode.LT, 0, zeroOperand, stepReg, RK_B | RK_C);
-		const jumpToNegativeCheck = this.emitJumpPlaceholder();
-		this.emitABC(OpCode.LT, 1, limitReg, indexReg, RK_B | RK_C);
-		const jumpOutPositive = this.emitJumpPlaceholder();
-		const jumpToBody = this.emitJumpPlaceholder();
-		this.patchJump(jumpToNegativeCheck, this.code.length);
-		this.emitABC(OpCode.LT, 1, indexReg, limitReg, RK_B | RK_C);
-		const jumpOutNegative = this.emitJumpPlaceholder();
-		this.patchJump(jumpToBody, this.code.length);
+		const base = this.declareLocalFromDecl(loopDecl, definition);
+		const limit = this.allocLocal(), step = this.allocLocal();
+		this.compileExpressionInto(statement.start, base, 1);
+		this.compileExpressionInto(statement.limit, limit, 1);
+		if (statement.step) this.compileExpressionInto(statement.step, step, 1);
+		else this.emitLoadConst(step, integerConstant(1));
+		const prepare = this.emitJumpPlaceholder(OpCode.FORPREP, base);
+		const body = this.code.length;
 		const ctx: LoopContext = { breakJumps: [], exitTop };
 		this.loopStack.push(ctx);
-		this.pushScope(bodyRange);
-		if (separateControl) {
-			const visible = this.declareLocalFromDecl(loopDecl, definition);
-			this.emitABC(OpCode.MOV, visible, indexReg, 0);
-		}
 		for (const cursor = statement.block.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
 			this.compileStatement(cursor.statement);
 			this.resetTemps();
 		}
 		this.popScope();
 		this.loopStack.pop();
-		this.emitABC(OpCode.ADD, indexReg, indexReg, stepReg, RK_B | RK_C);
-		this.emitAsBx(OpCode.JMP, 0, loopStart - (this.code.length + 1));
-		this.patchJump(jumpOutPositive, this.code.length);
-		this.patchJump(jumpOutNegative, this.code.length);
+		this.emitAsBx(OpCode.FORLOOP, base, body - (this.code.length + 1));
+		this.patchJump(prepare, this.code.length);
 		for (let i = 0; i < ctx.breakJumps.length; i += 1) {
 			this.patchScopedJump(ctx.breakJumps[i], this.code.length, ctx.exitTop);
 		}
-		this.popScope(false);
 	}
 
 	private compileForGeneric(statement: LuaForGenericStatement): void {
@@ -4682,7 +4637,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABx(OpCode.CLOSURE, reg, protoIndex);
 		if (statement.attribute === 'init') {
 			const participant = this.program.recordInitParticipant(this.moduleId, protoId);
-			this.emitABx(participant.system ? OpCode.SETSYS : OpCode.SETGL, reg, participant.objectSlot);
+			this.emitABx(OpCode.SETGL, reg, participant.operand);
 		}
 	}
 

@@ -171,7 +171,7 @@ private:
 	NativeRecordedHashes m_hashes;
 	NativeArrayLayouts m_arrays;
 	std::vector<NativeArrayRange> m_ranges;
-	void planLoopBounds(const NativeCompileSpecializations& specs, size_t indexed, NativeRegisterUses& uses);
+	void planNumericLoop(const NativeCompileSpecializations& specs, size_t indexed, NativeRegisterUses& uses);
 	std::span<const NativeInlineFramePlan> m_inlineFrames;
 	std::vector<NativeInlineFramePlan> m_loopFrames;
 	bool unrollLoop(u16 inheritedFrames);

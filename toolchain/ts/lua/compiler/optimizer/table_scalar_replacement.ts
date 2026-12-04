@@ -216,14 +216,14 @@ function canObserveRoots(instruction: Instruction, operation: Operation | undefi
 	switch (instruction.op) {
 		case OpCode.CALL:
 		case OpCode.ITERN:
-		case OpCode.GETSYS:
+
 		case OpCode.GETGL:
 		case OpCode.GETT:
 		case OpCode.GETI:
 		case OpCode.GETFIELD:
 		case OpCode.SELF:
 		case OpCode.LEN:
-		case OpCode.SETSYS:
+
 		case OpCode.SETGL:
 		case OpCode.SETUP:
 		case OpCode.SETT:

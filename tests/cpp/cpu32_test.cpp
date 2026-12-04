@@ -11,6 +11,7 @@
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include "support/number32_cpu_fixture.h"
+#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
@@ -753,10 +754,19 @@ void tableHeap() {
 }
 } // namespace
 int main(int argc, char** argv) {
-	if ((argc == 2 || ((argc == 3 || argc == 4 || (argc == 5 && std::string_view(argv[4]) == "--collect-at-halt")) && std::string(argv[2]) == "--boot-primitives")) &&
-		std::string(argv[1]) == "--execute-rom") {
+	if (argc >= 2 && std::string_view(argv[1]) == "--execute-rom") {
+		const bool boot = argc >= 3 && std::string_view(argv[2]) == "--boot-primitives";
+		const bool collectAtHalt = argc == 5 && std::string_view(argv[4]) == "--collect-at-halt";
+		const bool withCart = argc == 6 && std::string_view(argv[4]) == "--cart";
+		if (argc != 2 && !(boot && (argc <= 4 || collectAtHalt || withCart))) return 2;
 		const std::vector<u8> bytes(std::istreambuf_iterator<char>(std::cin), {});
-		Memory memory(MemoryInit{bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		std::vector<u8> cart;
+		if (withCart) {
+			std::ifstream file(argv[5], std::ios::binary);
+			if (!file) return 2;
+			cart.assign(std::istreambuf_iterator<char>(file), {});
+		}
+		Memory memory(MemoryInit{bytes, withCart ? test::cartridgeSlots(cart) : test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory);
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);
@@ -764,10 +774,9 @@ int main(int argc, char** argv) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		cpu.prepareSystemNativeCode();
 #endif
-		if (argc >= 3)
-			cpu.installBootPrimitives();
+		if (boot) cpu.installBootPrimitives();
 		cpu.runUntilDepth(0, argc >= 4 ? std::stoi(argv[3]) : 100000);
-		while (argc == 5 && cpu.isHaltedUntilIrq()) {
+		while (collectAtHalt && cpu.isHaltedUntilIrq()) {
 			cpu.collectHeap();
 			cpu.clearHaltUntilIrq();
 			cpu.runUntilDepth(0, cpu.instructionBudgetRemaining);

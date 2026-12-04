@@ -11,7 +11,8 @@ import { CART_ROM_BASE, CART_ROM_SIZE, HEAP_PAGE_SIZE, MAIN_RAM_SIZE, RAM_BASE }
 import type { Memory, MemoryByteView } from '../memory/memory';
 import { HEAP_STRING_METADATA_OFFSET, type HeapAllocator } from './heap_allocator';
 import type { LuaHeap } from './lua_heap';
-import { valueNil, valueString } from './value';
+import { scanNumeral } from './numeral';
+import { type Value, valueNil, valueString } from './value';
 
 export type StringId = number;
 export const STRING_GC_EPOCH_MASK = 1;
@@ -85,6 +86,10 @@ export class StringPool {
 
 	public bytes(id: StringId, length = this.byteLength(id)): string {
 		return byteStringFromBytes(this.storage(id), storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE, length);
+	}
+	public number(id: StringId): Value {
+		const start = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE;
+		return scanNumeral(this.storage(id), start, start + this.byteLength(id));
 	}
 	public toString(id: StringId): string { return byteStringToText(this.bytes(id)); }
 

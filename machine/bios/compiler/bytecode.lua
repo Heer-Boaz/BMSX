@@ -76,6 +76,7 @@ function bytecode.emit_abc(instruction_words, op, a, b, c)
 end
 
 function bytecode.emit_signed_abx(instruction_words, op, a, sbx)
+	if a > isa.max_wide_operand then error('branch register out of range') end
 	local has_wide<const> = a >> isa.max_operand_bits ~= 0
 		or sbx < -base_sbx_sign_bit
 		or sbx >= base_sbx_sign_bit

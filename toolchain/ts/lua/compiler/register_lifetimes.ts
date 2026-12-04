@@ -1,4 +1,4 @@
-import type { FileSemanticData, SemanticScope, SymbolID } from '../semantic/model';
+import type { FileSemanticData, SemanticScope } from '../semantic/model';
 import type { ScopeID } from '../semantic/scope_facts';
 import { findInnermostScopeAtOffset } from '../semantic/scope_query';
 import { LuaSyntaxKind, type LuaFunctionExpression } from '../syntax/ast';
@@ -9,7 +9,6 @@ export class FileRegisterLifetimes {
 	private readonly root: ScopeID;
 	private readonly functionScopes = new Map<LuaFunctionExpression, ScopeID>();
 	private readonly rawWindows = new Set<ScopeID>();
-	public readonly separateNumericControls = new Set<SymbolID>();
 
 	public constructor(file: FileSemanticData) {
 		this.root = file.scopes[0].id;
@@ -27,12 +26,9 @@ export class FileRegisterLifetimes {
 		const locations = file.chunk.locations;
 		const ownerAt = (span: LuaSyntaxSpan): ScopeID =>
 			owner(findInnermostScopeAtOffset(file, locations.offset(span.unit, span.start))!);
-		const numeric = new Map<SymbolID, ScopeID>();
 		for (const fn of file.functionValueFlows) this.functionScopes.set(fn.expression, fn.id);
 		walkLuaAst(file.chunk, node => {
-			if (node.kind === LuaSyntaxKind.ForNumericStatement) {
-				numeric.set(file.declarationIdsBySyntax.get(node.variable)!, ownerAt(node.span));
-			} else if (node.kind === LuaSyntaxKind.CallExpression
+			if (node.kind === LuaSyntaxKind.CallExpression
 				&& node.callee.kind === LuaSyntaxKind.MemberExpression
 				&& node.callee.member.name === 'closure'
 				&& node.callee.base.kind === LuaSyntaxKind.IdentifierExpression
@@ -41,15 +37,6 @@ export class FileRegisterLifetimes {
 				this.rawWindows.add(ownerAt(node.span));
 			}
 		});
-		if (numeric.size === 0) return;
-		for (const ref of file.refs) {
-			const binding = ref.binding?.root;
-			if (binding?.kind !== 'declaration') continue;
-			const scope = numeric.get(binding.declId);
-			if (scope !== undefined && (ref.isWrite || ownerAt(ref.span) !== scope)) {
-				this.separateNumericControls.add(binding.declId);
-			}
-		}
 	}
 
 	public hasRawWindow(expression?: LuaFunctionExpression): boolean {

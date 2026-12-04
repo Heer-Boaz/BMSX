@@ -354,7 +354,7 @@ local bind_numeric_for_statement<const> = function(state, statement)
 		bind_value(state, step_expression)
 	end
 	local scope<const> = begin_scope(state)
-	bind_local_identifier(state, statement.variable, false)
+	bind_local_identifier(state, statement.variable, true)
 	statement.limit_local_slot = reserve_local_slot(state)
 	statement.step_local_slot = reserve_local_slot(state)
 	state.loop_depth = state.loop_depth + 1

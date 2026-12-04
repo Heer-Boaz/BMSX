@@ -271,14 +271,10 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 			return "LOADKR r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b);
 		case OpCode::LOADNIL:
 			return "LOADNIL r" + std::to_string(decoded.a) + ", " + std::to_string(decoded.b);
-		case OpCode::GETSYS:
-			return "GETSYS r" + std::to_string(decoded.a) + ", " + formatGlobalSlotOperand(image, decoded.bx, true);
-		case OpCode::SETSYS:
-			return "SETSYS r" + std::to_string(decoded.a) + ", " + formatGlobalSlotOperand(image, decoded.bx, true);
 		case OpCode::GETGL:
-			return "GETGL r" + std::to_string(decoded.a) + ", " + formatGlobalSlotOperand(image, decoded.bx, false);
+			return "GETGL r" + std::to_string(decoded.a) + ", " + formatGlobalSlotOperand(image, decoded.bx & ~SYSTEM_GLOBAL_BX, (decoded.bx & SYSTEM_GLOBAL_BX) != 0);
 		case OpCode::SETGL:
-			return "SETGL r" + std::to_string(decoded.a) + ", " + formatGlobalSlotOperand(image, decoded.bx, false);
+			return "SETGL r" + std::to_string(decoded.a) + ", " + formatGlobalSlotOperand(image, decoded.bx & ~SYSTEM_GLOBAL_BX, (decoded.bx & SYSTEM_GLOBAL_BX) != 0);
 		case OpCode::GETI:
 			return "GETI r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c);
 		case OpCode::SETI:
@@ -325,6 +321,9 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 		case OpCode::JMP:
 			return "JMP " + (decoded.a == 0 ? std::string{} : "close r" + std::to_string(decoded.a - 1) + ", ")
 				+ formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
+		case OpCode::FORPREP:
+		case OpCode::FORLOOP:
+			return std::string(decoded.op == OpCode::FORPREP ? "FORPREP r" : "FORLOOP r") + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
 		case OpCode::JMPIF:
 			return "JMPIF r" + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
 		case OpCode::JMPIFNOT:
@@ -396,14 +395,10 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("dst", decoded.a), registerOperand("const_index", decoded.b)};
 		case OpCode::LOADNIL:
 			return {registerOperand("base", decoded.a), plainOperand("count", std::to_string(decoded.b))};
-		case OpCode::GETSYS:
-			return {registerOperand("dst", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx, true))};
-		case OpCode::SETSYS:
-			return {registerOperand("src", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx, true))};
 		case OpCode::GETGL:
-			return {registerOperand("dst", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx, false))};
+			return {registerOperand("dst", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx & ~SYSTEM_GLOBAL_BX, (decoded.bx & SYSTEM_GLOBAL_BX) != 0))};
 		case OpCode::SETGL:
-			return {registerOperand("src", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx, false))};
+			return {registerOperand("src", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx & ~SYSTEM_GLOBAL_BX, (decoded.bx & SYSTEM_GLOBAL_BX) != 0))};
 		case OpCode::GETI:
 			return {registerOperand("dst", decoded.a), registerOperand("table", decoded.b), plainOperand("index", std::to_string(decoded.c))};
 		case OpCode::SETI:
@@ -455,6 +450,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("close from", decoded.a - 1), std::move(jump)};
 		}
 		case OpCode::JMPIF:
+		case OpCode::FORPREP:
+		case OpCode::FORLOOP:
 		case OpCode::JMPIFNOT:
 			return {registerOperand("cond", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.sbx, pcWidth))};
 		case OpCode::CLOSURE:

@@ -20,15 +20,15 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 			[OpCode.GETT, 14, 0, 2, 16], [OpCode.GETI, 15, 0, 1, 8], [OpCode.GETFIELD, 16, 0, 0, 16],
 			[OpCode.SETT, 0, 2, 3, 16], [OpCode.SETI, 0, 1, 3, 8], [OpCode.SETFIELD, 0, 0, 3, 16],
 			[OpCode.SELF, 17, 0, 0, 17], [OpCode.NEWT, 19, 0, 0, 24],
-			[OpCode.GETSYS, 20, 0, 0, 3], [OpCode.SETSYS, 3, 0, 0, 4],
+			[OpCode.GETGL, 20, 0, 0, 3, 0x80], [OpCode.SETGL, 3, 0, 0, 4, 0x80],
 			[OpCode.GETGL, 21, 0, 0, 3], [OpCode.SETGL, 3, 0, 0, 4],
 		] as const;
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE), starts: number[] = [];
 		let word = 0;
-		for (const [op, a, b, c] of instructions) {
+		for (const [op, a, b, c, , ext] of instructions) {
 			starts.push(word);
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-			writeInstruction(text, word++, op, a, b, c);
+			writeInstruction(text, word++, op, a, b, c, ext);
 		}
 		starts.push(word);
 		writeInstruction(text, word, OpCode.JMP, 0, 63, (-(word + 1)) & 63, 255);
@@ -91,8 +91,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 }
 
 const changed = [OpCode.GETT, OpCode.GETI, OpCode.GETFIELD, OpCode.SETT, OpCode.SETI, OpCode.SETFIELD, OpCode.SELF,
-	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.CLOSURE, OpCode.GETUP, OpCode.SETUP, OpCode.GETSYS, OpCode.GETGL,
-	OpCode.SETSYS, OpCode.SETGL, OpCode.LEN, OpCode.MOD, OpCode.POW];
+	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.CLOSURE, OpCode.GETUP, OpCode.SETUP, OpCode.GETGL,
+	OpCode.SETGL, OpCode.LEN, OpCode.MOD, OpCode.POW];
 for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [false, true]) for (const op of changed) {
 	test(`skipping work-class opcode ${op} charges neither body nor WIDE (${backend}, WIDE=${wide})`, () => {
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);

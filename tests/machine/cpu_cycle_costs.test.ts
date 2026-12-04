@@ -19,7 +19,7 @@ test('all nominal opcode prices include instruction issue, while WIDE remains fr
 		2, 2, 2, 2, 2, 2, 3, 2,
 		2, 3, 2, 2, 2, 2, 2, 2,
 		2, 2, 2, 8, 3, 4, 3, 32,
-		16, 3, 3, 3, 2, 2, 3, 4,
+		16, 3, 3, 3, 2, 2, 4, 2,
 		3, 4, 8, 8, 16, 16, 17, 2,
 	];
 	assert.deepEqual([...BASE_CYCLES], expected);

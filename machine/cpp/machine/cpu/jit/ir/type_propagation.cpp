@@ -347,6 +347,13 @@ struct NativeTypePropagation::Transfer {
 			result(*op.sourceTruthy ? ValueTag::False : ValueTag::True);
 	}
 
+	void operator()(NativeForLoop& op) const {
+		const auto type = input(0);
+		if (type && (type->tag == ValueTag::Integer || type->tag == ValueTag::Float)) {
+			facts.require(type); op.tag = type->tag; op.proved = true;
+		}
+		result(op.tag);
+	}
 	void operator()(NativeTruthBranch& op) const { op.sourceTruthy = truth(); }
 
 	NativeGcBarrier barrier(size_t operand) const {

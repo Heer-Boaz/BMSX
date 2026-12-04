@@ -30,8 +30,6 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::LOADNIL:
 		case OpCode::GETGL:
 		case OpCode::SETGL:
-		case OpCode::GETSYS:
-		case OpCode::SETSYS:
 		case OpCode::GETUP:
 		case OpCode::SETUP:
 		case OpCode::VARARG:
@@ -58,6 +56,7 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::SHR:
 		case OpCode::BNOT:
 		case OpCode::JMP:
+		case OpCode::FORLOOP:
 		case OpCode::JMPIF:
 		case OpCode::JMPIFNOT:
 		case OpCode::EQ:
@@ -105,7 +104,7 @@ inline constexpr bool nativeBlockCanSkip(u8 op) {
 inline constexpr auto NATIVE_BLOCK_BOUNDARY_OPS = [] {
 	// Decoded dispatch opcodes are bytes, including the internal pseudo-ops.
 	std::array<bool, 256> boundaries{};
-	for (const auto op : {OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::HALT,
+	for (const auto op : {OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::FORLOOP, OpCode::HALT,
 		OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::CLOSURE, OpCode::CONCAT, OpCode::CONCATN,
 		OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE, OpCode::ITERN}) {
 		boundaries[static_cast<u8>(op)] = true;

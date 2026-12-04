@@ -1,5 +1,6 @@
+import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import { formatFloatLiteral } from '../../common/number_format';
-import { ValueMoveKind } from '../../spec/blua32/instruction_format';
+import { SYSTEM_GLOBAL_BX, ValueMoveKind } from '../../spec/blua32/instruction_format';
 import { GcHeap, GcPhase, GcRootBank } from './gc_heap';
 import { ConcatBuffer } from './concat_buffer';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
@@ -1444,6 +1445,7 @@ export class CPU implements MappedPageInvalidator {
 					case OpCode.JMP:
 					case OpCode.JMPIF:
 					case OpCode.JMPIFNOT:
+					case OpCode.FORPREP: case OpCode.FORLOOP:
 						page.bx[pageOffset] = instructionBranchTarget(pc, width, bx);
 						break;
 					case OpCode.CLOSURE:
@@ -1483,9 +1485,9 @@ export class CPU implements MappedPageInvalidator {
 			}
 			page.requiredSlots[pageOffset] = fixedRegisterExtent(op, page.a[pageOffset], page.b[pageOffset], page.c[pageOffset]);
 		}
-		if (op >= OpCode.GETSYS && op <= OpCode.SETGL) {
-			const system = op <= OpCode.SETSYS;
-			const index = instructionBx(bodyWord, wideB);
+		if (op >= OpCode.GETGL && op <= OpCode.SETGL) {
+			const ref = instructionBx(bodyWord, wideB), system = ref & SYSTEM_GLOBAL_BX, index = ref & ~SYSTEM_GLOBAL_BX;
+			page.b[pageOffset] = system ? 1 : 0;
 			if (index >= (system ? image.systemNameCount : image.globalNameCount)) {
 				page.ops[pageOffset] = DecodedDispatchOp.InvalidImageOperand;
 			} else {
@@ -2829,8 +2831,8 @@ export class CPU implements MappedPageInvalidator {
 			if ((sourcePage.refreshState[sourceWord] & DECODED_REFRESH_DECODE) !== 0
 				|| sourcePage.dispatchOps[sourceWord] === DecodedDispatchOp.Observe
 				|| !compiledBlockSupports(op, sourcePage.a[sourceWord], sourcePage.c[sourceWord])) continue;
-			if (op >= OpCode.GETSYS && op <= OpCode.SETGL) {
-				const bank = op <= OpCode.SETSYS ? this.systemGlobalBank : this.globalBank;
+			if (op >= OpCode.GETGL && op <= OpCode.SETGL) {
+				const bank = sourcePage.b[sourceWord] ? this.systemGlobalBank : this.globalBank;
 				if (sourcePage.bx[sourceWord] >= bank.slots.capacity()) continue;
 			}
 			if (!(graph.flags[cursor] & SourceWord.Root) && watchesWrites && sourcePage.compiledBlocks!.visits[sourceWord] + 1 < COMPILED_BLOCK_THRESHOLD) continue;
@@ -2855,7 +2857,7 @@ export class CPU implements MappedPageInvalidator {
 					}
 				}
 				graph.enqueue(successorPc, true);
-			} else if (op === OpCode.JMP || op === OpCode.JMPIF || op === OpCode.JMPIFNOT) {
+			} else if (op === OpCode.JMP || op === OpCode.JMPIF || op === OpCode.JMPIFNOT || op === OpCode.FORPREP || op === OpCode.FORLOOP) {
 				graph.enqueue(sourcePage.bx[sourceWord], true);
 				if (op !== OpCode.JMP) graph.enqueue(successorPc, true);
 			} else if (!compiledBlockEndsBlock(op, sourcePage.b[sourceWord])) {
@@ -3142,20 +3144,11 @@ export class CPU implements MappedPageInvalidator {
 					if (b !== 0) this.bumpRegisterTop(frame, a + b - 1);
 					return;
 				}
-				case OpCode.GETSYS:
-					registers.set(a, this.systemGlobalBank.readSlot(page.bx[pageOffset]));
-					this.bumpRegisterTop(frame, a);
-					return;
-				case OpCode.SETSYS:
-					this.systemGlobalBank.writeSlot(page.bx[pageOffset], registers.get(a));
-					return;
 				case OpCode.GETGL:
-					registers.set(a, this.globalBank.readSlot(page.bx[pageOffset]));
-					this.bumpRegisterTop(frame, a);
-					return;
+					registers.set(a, (page.b[pageOffset] ? this.systemGlobalBank : this.globalBank).readSlot(page.bx[pageOffset]));
+					this.bumpRegisterTop(frame, a); return;
 				case OpCode.SETGL:
-					this.globalBank.writeSlot(page.bx[pageOffset], registers.get(a));
-					return;
+					(page.b[pageOffset] ? this.systemGlobalBank : this.globalBank).writeSlot(page.bx[pageOffset], registers.get(a)); return;
 				case OpCode.GETI: {
 					const base = registers.get(page.b[pageOffset]), index = page.c[pageOffset];
 					if (valueTag(base) !== ValueTag.Table || !this.gc.tables.loadIntegerArrayKey(valuePayload(base), index, registers, a))
@@ -3380,6 +3373,12 @@ export class CPU implements MappedPageInvalidator {
 					frame.pc = page.bx[pageOffset];
 					return;
 				}
+				case OpCode.FORPREP:
+					if (!prepareNumericFor(registers, a, this.stringPool)) frame.pc = page.bx[pageOffset];
+					return;
+				case OpCode.FORLOOP:
+					if (advanceNumericFor(registers, a)) frame.pc = page.bx[pageOffset];
+					return;
 				case OpCode.JMPIF: {
 					if (registers.isTruthy(a)) {
 						frame.pc = page.bx[pageOffset];
@@ -3725,6 +3724,11 @@ export class CPU implements MappedPageInvalidator {
 				const text = (named ? '0x' : valueTypeNameForLuaTag(tag) + ': 0x') + valuePayload(v).toString(16);
 				out.push(valueString(this.stringPool.intern(text)));
 				if (named) out.push(name);
+				break;
+			}
+			case BuiltinFunctionId.ParseNumber: {
+				const v = args.length ? args.registers.get(args.base) : valueNil();
+				out.push(valueTag(v) === ValueTag.String ? this.stringPool.number(valuePayload(v)) : valueNil());
 				break;
 			}
 			case BuiltinFunctionId.RawEqual:

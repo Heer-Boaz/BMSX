@@ -3,6 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
+import { BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET } from '../../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
 import { linkTestSystemBlua32 } from '../../helpers/blua32';
 import { buildPublicBiosFixture, PUBLIC_BIOS_PROBE_SOURCE } from '../../helpers/bios_linkage';
@@ -12,7 +14,7 @@ import { runSystemCaseRom } from '../../helpers/system_case_rom';
 
 const nativeRunner = nativeConformanceRunner('bmsx_frame_evaluation_runner', { parallel: '2' });
 
-const modules = ['base', 'number/parse', 'number/decimal', 'table', 'string/base', 'string/pack', 'string/float/encode', 'string/float/decode'].map(path => {
+const modules = ['base', 'number/parse', 'table', 'string/base', 'string/pack', 'string/float/encode', 'string/float/decode'].map(path => {
 	const source = readFileSync(`machine/bios/${path}.lua`, 'utf8');
 	return { path, source, chunk: parseLuaChunk(source, `${path}.lua`) };
 });
@@ -94,7 +96,7 @@ local function prepare<init>()
  *runs = *runs + 1
  return 99
 end
-local initialize<const> = blua32.closure(mem32le[mem32le[0x20] + 0x5c])
+local initialize<const> = blua32.closure(mem32le[mem32le[${BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET}] + ${BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET}])
 local cold<const> = *carried == 7 and *runs == 0
 local first_result<const> = initialize()
 local first<const> = first_result == nil and *carried == 11 and *runs == 1
