@@ -1175,8 +1175,8 @@ void resumesFinalWeakCleanup() {
 	frame.setTop(2);
 	const auto mode = cpu.stringPool().intern("__mode");
 	auto weakMeta = cpu.createTable(0, 1), strongMeta = cpu.createTable(0, 1);
-	weakMeta.setStringKey(mode, valueString(cpu.stringPool().intern("v")));
-	strongMeta.setStringKey(mode, valueString(cpu.stringPool().intern("very")));
+	weakMeta.setStringKey(mode, valueString(cpu.stringPool().intern("very")));
+	strongMeta.setStringKey(mode, valueString(cpu.stringPool().intern("strong")));
 	weak.setMetatableAddress(weakMeta.address());
 	strong.setMetatableAddress(strongMeta.address());
 	auto onlyStrong = cpu.createTable(), first = cpu.createTable(), last = cpu.createTable();
@@ -1202,7 +1202,7 @@ void resumesFinalWeakCleanup() {
 		for (int step = 0; heap.active() && step < 40; ++step) advance();
 		require(!heap.active() && heap.tableRecordAddress(first.address()) == 0u && heap.tableRecordAddress(last.address()) == 0u
 			&& heap.tableRecordAddress(onlyStrong.address()) == onlyStrong.address(),
-			"the two weak values die; a String merely containing v selects strong entries");
+			"the two weak values die; a mode without k or v retains its values");
 		return memory.captureSaveState().ram;
 	};
 	const auto expected = finish();

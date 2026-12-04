@@ -13,6 +13,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | GC stress differential runner | Force collection/rewind and check the agreed guest results. Reject missing pressure or unfinished runs, not differences in the number of internal allocation attempts. |
 | GEO with one cycle of credit | Test a genuine bounded instruction with a known debit and check the resulting device debt/deadline. No requirement for native code to stop in the middle of a larger group. |
 | Frame top, bases and extents | These are private slot indices/counts, not flag carriers. Normal calls, varargs, result placement and own restore exercise them. Remove fabricated closures and out-of-backing vararg windows from the frame-chain tests. Keep real Flags, including result-top extension, and the public bus contract. |
+| Weak table modes | Probe observable key/value reachability and real rewind, not the spelling of a whitelist. Exercise long modes and non-strings. Do not treat LuaJIT weak-key cycles as a 5.5 oracle; the outstanding ephemeron case is in the cost log. |
 
 For frames, LuaJIT `src/lj_state.c:resizestack` relocates base/top and open
 captures to valid backing. `src/lj_frame.h` separately encodes frame link/type

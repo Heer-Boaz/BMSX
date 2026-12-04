@@ -624,8 +624,8 @@ test('final mark rewinds a partly cleared weak Table without retiring unvisited 
 	frame.registers.setTable(0, weak); frame.registers.setTable(1, strong); frame.top = 2;
 	const weakMeta = cpu.createTable(0, 1), strongMeta = cpu.createTable(0, 1);
 	const mode = cpu.stringPool.intern('__mode');
-	gc.tables.setStringKey(weakMeta, mode, valueString(cpu.stringPool.intern('v')));
-	gc.tables.setStringKey(strongMeta, mode, valueString(cpu.stringPool.intern('very')));
+	gc.tables.setStringKey(weakMeta, mode, valueString(cpu.stringPool.intern('very')));
+	gc.tables.setStringKey(strongMeta, mode, valueString(cpu.stringPool.intern('strong')));
 	gc.tables.setMetatableAddress(weak, weakMeta);
 	gc.tables.setMetatableAddress(strong, strongMeta);
 	const onlyStrong = cpu.createTable(), first = cpu.createTable(), last = cpu.createTable();
@@ -652,7 +652,7 @@ test('final mark rewinds a partly cleared weak Table without retiring unvisited 
 		assert.equal(gc.phase(), GcPhase.Pause);
 		assert.equal(gc.tableRecordAddress(first), 0);
 		assert.equal(gc.tableRecordAddress(last), 0);
-		assert.equal(gc.tableRecordAddress(onlyStrong), onlyStrong, 'a String merely containing v selects strong entries');
+		assert.equal(gc.tableRecordAddress(onlyStrong), onlyStrong, 'a mode without k or v retains its values');
 		return memory.captureSaveState();
 	};
 	const expected = finish();

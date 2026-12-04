@@ -316,44 +316,54 @@ size_t GcHeap::allocationBytes(u32 threadAddress) const {
 		+ arena.allocationBytes(layout.block) + arena.allocationBytes(layout.frameBlock)
 		+ (layout.protectedBlock != 0u ? arena.allocationBytes(layout.protectedBlock) : 0u);
 }
-u8 GcHeap::weakModeBits(Value modeValue) {
-	if (!valueIsString(modeValue)) {
-		return 0;
-	}
-	const StringId mode = asStringId(modeValue);
-	const int length = m_stringPool.byteLength(mode);
-	if (length != 1 && length != 2) return 0u;
-	const u32 first = m_stringPool.byteAt(mode, 0u);
-	if (length == 1) return first == 'k' ? kTableWeakKeys : first == 'v' ? kTableWeakValues : 0u;
-	const u32 second = m_stringPool.byteAt(mode, 1u);
-	return (first == 'k' && second == 'v') || (first == 'v' && second == 'k') ? kTableWeakKeys | kTableWeakValues : 0u;
-}
-
 std::pair<int, size_t> GcHeap::probeTableMode(const TableRecord& table, size_t limit) {
 	const u32 address = tableRecordAddress(table.metatableAddress());
 	const u32 current = memory.readRamRecordWord(m_controlOffset + GC_MODE_META);
+	u32 offset = 0, mode = 0;
+	StringId text = 0;
+	size_t work = 0;
 	if (address != 0u) {
-		const TableRecord meta(*this, address);
-		auto probe = address == current
-			? TableStringProbe{static_cast<i32>(memory.readRamRecordWord(m_controlOffset + GC_MODE_NODE)),
-				memory.readRamRecordWord(m_controlOffset + GC_MODE_REMAINING)}
-			: meta.beginStringProbe(m_modeKey);
-		const size_t work = meta.advanceStringProbe(m_modeKey, probe, limit);
-		if (probe.node >= 0 && probe.remaining != 0u) {
-			memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, address, static_cast<u32>(probe.node));
-			memory.writeRamRecordWord(m_controlOffset + GC_MODE_REMAINING, probe.remaining);
-			return {-1, work};
+		const i32 node = address == current ? static_cast<i32>(memory.readRamRecordWord(m_controlOffset + GC_MODE_NODE)) : 0;
+		if (node < 0) {
+			offset = ~static_cast<u32>(node) & ~3u;
+			mode = ~static_cast<u32>(node) & 3u;
+			text = memory.readRamRecordWord(m_controlOffset + GC_MODE_REMAINING);
+		} else {
+			const TableRecord meta(*this, address);
+			auto probe = address == current
+				? TableStringProbe{node, memory.readRamRecordWord(m_controlOffset + GC_MODE_REMAINING)}
+				: meta.beginStringProbe(m_modeKey);
+			work = meta.advanceStringProbe(m_modeKey, probe, limit);
+			if (probe.node >= 0 && probe.remaining != 0u) {
+				memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, address, static_cast<u32>(probe.node));
+				memory.writeRamRecordWord(m_controlOffset + GC_MODE_REMAINING, probe.remaining);
+				return {-1, work};
+			}
+			if (valueIsString(probe.value)) text = asStringId(probe.value);
 		}
-		if (current == 0u) return {weakModeBits(probe.value), work};
-		memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, 0u, 0u);
-		memory.writeRamRecordWord(m_controlOffset + GC_MODE_REMAINING, 0u);
-		return {weakModeBits(probe.value), work};
 	}
-	if (current != 0u) {
-		memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, 0u, 0u);
-		memory.writeRamRecordWord(m_controlOffset + GC_MODE_REMAINING, 0u);
+	if (text != 0u) {
+		const u32 length = static_cast<u32>(m_stringPool.byteLength(text));
+		while (offset < length) {
+			if (work == limit) {
+				// One work word covers four bytes. At a yield the low two offset
+				// bits are free for k/v; a negative node selects this continuation.
+				memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, address, ~(offset | mode));
+				memory.writeRamRecordWord(m_controlOffset + GC_MODE_REMAINING, text);
+				return {-1, work};
+			}
+			++work;
+			const u32 end = std::min(length, offset + 4u);
+			do {
+				const u32 c = m_stringPool.byteAt(text, offset++);
+				if (c == 'k') mode |= kTableWeakKeys;
+				if (c == 'v') mode |= kTableWeakValues;
+				if (c == 0u || mode == (kTableWeakKeys | kTableWeakValues)) { offset = length; break; }
+			} while (offset < end);
+		}
 	}
-	return {0, 0u};
+	if (current != 0u) memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, 0u);
+	return {static_cast<int>(mode), work};
 }
 
 bool GcHeap::valueIsAlive(Value value) const {

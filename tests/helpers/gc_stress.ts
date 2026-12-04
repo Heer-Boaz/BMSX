@@ -162,31 +162,41 @@ for i = 1, 24 do
   assert(coroutine.status(thread) == 'dead')
 end
 return true`,
-	weak_key_values: `
-local entries = setmetatable({}, { __mode = 'k' })
-local both = setmetatable({}, { __mode = 'kv' })
-local weak = setmetatable({}, { __mode = 'v' })
+	weak_keys_and_values: `
+local key = {}
+local entries = setmetatable({}, { __mode = 'keys' })
+local both = setmetatable({}, { __mode = 'very weak' })
+local weak = setmetatable({}, { __mode = 'very' })
 local function install()
-  local keep, drop = {}, {}
-  entries[keep] = { own_key = keep }
+  local drop = {}
+  entries[key] = { own_key = key }
+  entries[drop] = 17
   both[drop] = { own_key = drop }
-  weak[1], weak[2] = keep, drop
+  both[key] = {}
+  weak[1], weak[2] = key, drop
 end
--- Keep the objects in a separate activation even with the O3 inliner.
 assert(pcall(install))
 halt_until_irq
-local function detach()
-  local keep = weak[1]
-  assert(keep ~= nil and entries[keep].own_key == keep, 'strong value lost its weak key')
-  assert(weak[2] == nil and next(both) == nil, 'a doubly weak entry retained its key')
-  entries[keep].own_key = nil
-end
-assert(pcall(detach))
-halt_until_irq
-assert(next(entries) == nil and weak[1] == nil, 'weak key retained after its final strong reference')
+assert(weak[1] == key and entries[key].own_key == key)
+assert(weak[2] == nil and next(both) == nil)
+assert(next(entries) == key and next(entries, key) == nil)
 weak[3] = 'value-like:' .. 42
 halt_until_irq
 assert(weak[3] == 'value-like:42')
+return true`,
+	long_and_nonstring_modes: `
+local padding = 'x'
+for i = 1, 13 do padding = padding .. padding end
+local function one(mode)
+  return setmetatable({[1] = {}}, { __mode = mode })
+end
+local weak, strong, nonstring = one(padding .. 'v'), one(padding), one(true)
+local key = {}
+local both = setmetatable({}, {__mode = 'k' .. padding .. 'v'})
+assert(pcall(function() both[key] = {} end))
+halt_until_irq
+assert(weak[1] == nil and both[key] == nil)
+assert(strong[1] ~= nil and nonstring[1] ~= nil)
 return true`,
 	closure_lifetime: `
 local weak = setmetatable({}, { __mode = 'v' })

@@ -336,38 +336,53 @@ export class GcHeap {
 	public allocationBytes(address: number): number {
 		return this.threads.allocationBytes(address);
 	}
-	private weakModeBits(mode: Value): number {
-		if (valueTag(mode) !== ValueTag.String) return 0;
-		const id = valuePayload(mode), pool = this.cpu.stringPool;
-		const length = pool.byteLength(id);
-		if (length !== 1 && length !== 2) return 0;
-		const first = pool.byteAt(id, 0);
-		if (length === 1) return first === 107 ? 1 : first === 118 ? 2 : 0;
-		const second = pool.byteAt(id, 1);
-		return (first === 107 && second === 118) || (first === 118 && second === 107) ? 3 : 0;
-	}
 	private probeTableMode(table: number, limit: number): number {
 		const address = this.tableRecordAddress(this.tables.metatableAddress(table));
 		const current = this.memory.readRamRecordWord(this.controlOffset + GC_MODE_META);
 		const probe = this.modeProbe;
+		let offset = 0, mode = 0, text: StringId = 0;
+		probe.work = 0;
 		if (address !== 0) {
-			if (address === current) {
-				probe.node = this.memory.readRamRecordWord(this.controlOffset + GC_MODE_NODE) | 0;
-				probe.remaining = this.memory.readRamRecordWord(this.controlOffset + GC_MODE_REMAINING);
-				probe.value = valueNil();
-			} else this.tables.beginStringProbe(address, this.modeKey, probe);
-			probe.work = this.tables.advanceStringProbe(address, this.modeKey, probe, limit);
-			if (probe.node >= 0 && probe.remaining !== 0) {
-				this.memory.writeRamRecordPair(this.controlOffset + GC_MODE_META, address, probe.node);
-				this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_REMAINING, probe.remaining);
-				return -1;
+			const node = address === current ? this.memory.readRamRecordWord(this.controlOffset + GC_MODE_NODE) | 0 : 0;
+			if (node < 0) {
+				offset = ~node & ~3;
+				mode = ~node & 3;
+				text = this.memory.readRamRecordWord(this.controlOffset + GC_MODE_REMAINING);
+			} else {
+				if (address === current) {
+					probe.node = node;
+					probe.remaining = this.memory.readRamRecordWord(this.controlOffset + GC_MODE_REMAINING);
+				} else this.tables.beginStringProbe(address, this.modeKey, probe);
+				probe.work = this.tables.advanceStringProbe(address, this.modeKey, probe, limit);
+				if (probe.node >= 0 && probe.remaining !== 0) {
+					this.memory.writeRamRecordPair(this.controlOffset + GC_MODE_META, address, probe.node);
+					this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_REMAINING, probe.remaining);
+					return -1;
+				}
+				if (valueTag(probe.value) === ValueTag.String) text = valuePayload(probe.value);
 			}
-		} else probe.work = 0;
-		if (current !== 0) {
-			this.memory.writeRamRecordPair(this.controlOffset + GC_MODE_META, 0, 0);
-			this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_REMAINING, 0);
 		}
-		return address === 0 ? 0 : this.weakModeBits(probe.value);
+		if (text !== 0) {
+			const pool = this.cpu.stringPool, length = pool.byteLength(text);
+			while (offset < length) {
+				if (probe.work === limit) {
+					// At a work-word boundary the low two offset bits hold k/v.
+					this.memory.writeRamRecordPair(this.controlOffset + GC_MODE_META, address, ~(offset | mode));
+					this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_REMAINING, text);
+					return -1;
+				}
+				++probe.work;
+				const end = Math.min(length, offset + 4);
+				do {
+					const c = pool.byteAt(text, offset++);
+					if (c === 107) mode |= 1; // k
+					if (c === 118) mode |= 2; // v
+					if (c === 0 || mode === 3) { offset = length; break; }
+				} while (offset < end);
+			}
+		}
+		if (current !== 0) this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, 0);
+		return mode;
 	}
 	private trace(atomic: boolean, limit: number): number {
 		const index = this.indexWord(GC_TRACE_HEAD), offset = index << GC_RECORD_SHIFT, address = RAM_BASE + offset;

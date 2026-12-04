@@ -146,7 +146,6 @@ private:
 	}
 	bool markClosure(u32 address, u32 queue = GC_TRACE_HEAD);
 	void creditBarrierMarks();
-	u8 weakModeBits(Value value);
 	std::pair<int, size_t> probeTableMode(const TableRecord&, size_t limit);
 	bool markTable(u32 address, u32 queue = GC_TRACE_HEAD);
 	size_t traceTable(u32 address, size_t limit, bool resumingMode = false);

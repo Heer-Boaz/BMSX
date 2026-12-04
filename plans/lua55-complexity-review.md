@@ -35,6 +35,23 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   `table.insert/remove` validate the public position before any shift or erase.
   `print` returning no results removes a BIOS result; no executor change.
 
+- **Parsing weak-table modes (GC only).** LuaJIT `src/lj_gc.c:gc_traverse_tab`
+  scans the mode bytes for k/v. PUC 5.5.1 `lgc.c:getmode` searches for both
+  letters up to the first NUL. The old exact one-/two-byte check retained
+  objects under `"very"`. TS/C++ `GcHeap::probeTableMode` now scan only the
+  String found in the raw metatable lookup, stopping at NUL, both letters, or
+  the end. No record per table/string, copying, interning or interpreter/JIT
+  branch. Unlike the two reference collectors, a BMSX grant must not admit an
+  unbounded scan: at most four bytes per charged work word, even on ROM.
+  On suspension the existing metatable probe retains the immutable string ID,
+  aligned offset and two mode bits instead of a hash node and remaining nodes;
+  no additional checkpoint field. The cursor belongs to the single outstanding
+  GC trace, before string sweeping. The cost to reconsider is repeated scanning
+  of long shared modes during marking/clearing, not an instruction on every
+  table access. A cache on **all** strings would tax unrelated strings.
+  Cross-runtime probes cover 8192 neutral bytes, letters at opposite ends,
+  non-string modes and ordinary weak keys/values; no timing claim.
+
 ## Open — no implementation cost incurred yet
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
@@ -54,7 +71,9 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   does not add past the final iteration. LuaJIT `lj_bc.h`, `vm_arm.dasc`
   and `lj_record.c:rec_for_loop` retain index/stop/step, record direction
   and guard overflow; LuaJIT is not the oracle for the 5.5 zero-step error.
-  Compare a coordinated loop instruction pair against compiler lowering;
+  The current instruction word spends all 64 primary opcode values. Review
+  the encoding/replaceable specialized operations rather than adding a second
+  ISA version. Compare a coordinated loop instruction pair against compiler lowering;
   include ROM/BIOS compiler, both executors, generated code, fault attribution,
   captures, stepping, and guest tariffs. Do not patch general ADD or LT to
   implement a loop-specific rule.
@@ -66,3 +85,10 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   strong value traversal. Before changing the collector measure and account
   for convergence and incremental suspension, independently of parsing mode
   strings. Do not charge a full repeated scan to a single bounded GC step.
+
+  Minimal decision case (force a full collection from the host at the marked
+  point on BMSX): `local t=setmetatable({}, {__mode='k'}); local function f()
+  local k={}; t[k]={k} end; f(); collectgarbage('collect'); return next(t)==nil`.
+  Lua 5.5: true; the previous stress assertion demanded that the value should
+  keep its own otherwise-dead key. The regular stress suite now uses a real
+  external root; that is **not** evidence that ephemeron cycles already work.
