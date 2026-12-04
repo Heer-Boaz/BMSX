@@ -41,6 +41,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | Internal GC and guest clocks | Same fixed guest tariff with and without allocation pressure, including protected OOM. Check actual device deadlines, roots, results and own replay. Do not prescribe per-word guest charges, the number of cells scanned, the lifetime of an unreferenced open cell, or cross-backend equality of private barrier bytes. |
 | Escaped variables and coroutine lifetime | Two closures still share and update their variable after the defining coroutine and an unrelated local disappear from weak values. Retain the same-cycle mutation case: a write through a live open capture during marking must survive. Do not compare raw cell addresses, open-chain links, queue cursors, or an exact number of marking calls across executors. The large-scope test uses guest stops and each core's own checkpoint. |
 | Closing a lexical scope, firmware `load` and live code replacement | Discard the implicit-close-on-bare-RET and private frame-flag oracles. Run the same closures through both compilers, observe distinct iteration variables, nested break, an early return reached by goto, and a RAM grandchild's literals after GC. A native exit and a source edit must preserve the value of a real outstanding capture, including after a borrower returns or its reader disappears and is restored. Check what that reader returns, not cell flags, slot-limit counts or addresses. |
+| Detached Studio FSM recorder | Delete the hash-chain guest-cost calculation (the lookup now returns no cost), the private cache-slot oracle and the requirement that recording must be slower. After another 10,000 real transitions, a detached recorder still has its last published sequence; keep the two existing guest-work ceilings, with no layout-dependent allowance. |
 | Captured arguments | Normal Lua source which captures both the original variable and a callee's parameter must keep the variables independent. Separately test a real raw fixed-call window which borrows the caller's captured slot: the borrower's return must not close it. Do not require two private cell identities for a fabricated second binding to one physical slot. |
 | Function metadata and MMIO | Real ROM functions and RAM-loaded closures work. Binding a function must not read a device register, even if it supplies plausible words. A changed RAM prototype affects a new binding, not a closure already bound. Keep genuine observer IRQs and writes to executable RAM separate from function creation. |
 | Runtime replay from the first cart tick with an active APU voice | Compare the anchor's tick and machine effects, and every subsequent observation including exact guest cycles elapsed from that independently selected event. Keep absolute clocks in each backend's save/restore/seek comparisons. No matched-budget runs, tolerance or event alignment after the anchor. |
@@ -224,3 +225,9 @@ last reader disappeared from the source and the slot was reused. The
 corrected probe covers both a number and a table. Selected Studio,
 source-correspondence and compiler/liveness tests passed; the rest of
 Studio has not been certified.
+
+With the FSM recorder detached, the 10,000-transition workload used
+17,990,024 guest cycles and left its published sequence unchanged. Recording
+added 2,320,000 guest cycles. Both original ceilings (20,320,024 and
+2,620,000) held with no hash-chain allowance. These are guest charges,
+not host timings.
