@@ -370,7 +370,7 @@ void callableNewIndexDiscardsAllResults() {
 			auto* frame = m->cpu.activeThread()->currentFrame;
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(1, key);
 			frame->registers.set(2, valueInteger(73)); frame->registers.set(8, valueInteger(57));
-			frame->writeControl(FrameField::Top, 0x4900000bu);
+			frame->writeControl(FrameField::Top, 11u);
 		}
 		parity(generated, scalar, 1);
 		const auto* child = generated.cpu.activeThread()->currentFrame;
@@ -382,7 +382,7 @@ void callableNewIndexDiscardsAllResults() {
 		const auto* caller = generated.cpu.activeThread()->currentFrame;
 		const auto table = asTable(caller->registers.get(0), generated.cpu.gcHeap());
 		require(generated.cpu.getFrameDepth() == 1 && generated.cpu.instructionBudgetRemaining == 0
-			&& caller->readControl(FrameField::Top) == 0x4900000bu && caller->registers.get(1) == key
+			&& caller->readControl(FrameField::Top) == 11u && caller->registers.get(1) == key
 			&& caller->registers.get(8) == valueInteger(57) && table.getStringKey(generated.cpu.stringPool().intern("field")) == valueInteger(73),
 			"assignment returns no registers or receiving charge, while the handler's own mutation commits");
 	}

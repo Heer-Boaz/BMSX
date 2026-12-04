@@ -1570,9 +1570,9 @@ void nativeReturnRouting(int produced, int wanted, int base, bool coldTarget, bo
 	const std::array<Value, 6> payloads{valueNil(), valueBool(false), valueFloatBits(0x80000000),
 		valueString(machine.cpu.stringPool().intern("native-return-payload")), caller->registers.get(4), valueFloatBits(0xffa12345)};
 	for (int index = 0; index < produced; ++index) callee->registers.set(1 + index, payloads[index]);
-	callee->writeControl(FrameField::Top, 0xab000000u | static_cast<u32>(1 + produced));
-	callee->writeControl(FrameField::ReturnBase, 0xc0000000u | static_cast<u32>(base));
-	callee->writeControl(FrameField::ReturnCount, 0xd0000000u | static_cast<u32>(wanted == 0 ? 0 : wanted + 1));
+	callee->writeControl(FrameField::Top, static_cast<u32>(1 + produced));
+	callee->writeControl(FrameField::ReturnBase, static_cast<u32>(base));
+	callee->writeControl(FrameField::ReturnCount, static_cast<u32>(wanted == 0 ? 0 : wanted + 1));
 	if (exceptionFrame) callee->addControlFlags(FRAME_EXCEPTION | FRAME_NMI);
 	caller->registers.set(6, valueInteger(-7));
 	caller->registers.set(7, valueInteger(99));

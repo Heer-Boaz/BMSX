@@ -41,7 +41,7 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	sljit_set_label(fixed, supplied);
 	sljit_set_label(nonnegative, supplied);
 	if constexpr (physical) {
-		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), static_cast<int>(FrameField::ReturnCount), SLJIT_IMM, FRAME_WINDOW_MASK);
+		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), static_cast<int>(FrameField::ReturnCount));
 		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 1);
 	} else
 		sljit_emit_op1(c, SLJIT_MOV32_S16, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), requested);
@@ -50,7 +50,7 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	sljit_set_label(selected, sljit_emit_label(c));
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_R2, 0), semanticReturn);
 	if constexpr (physical)
-		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), static_cast<int>(FrameField::ReturnBase), SLJIT_IMM, FRAME_WINDOW_MASK);
+		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), static_cast<int>(FrameField::ReturnBase));
 	else
 		sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), callee);
 	auto* discard = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0);
@@ -198,7 +198,7 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::Flags), SLJIT_IMM, FRAME_EXTEND_RESULT_TOP);
 	auto* exactTop = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeControl));
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::Top), SLJIT_IMM, FRAME_WINDOW_MASK);
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::Top));
 	auto* grows = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R3, 0, SLJIT_R0, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R3, 0, SLJIT_R0, 0);
 	auto* publish = sljit_emit_label(c);
@@ -208,8 +208,8 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), SLJIT_OFFSETOF(Thread, currentFrame), target, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), SLJIT_OFFSETOF(Thread, nativeRecord));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeControl));
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::StackBase), SLJIT_IMM, FRAME_WINDOW_MASK);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::StackCapacity), SLJIT_IMM, FRAME_WINDOW_MASK);
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::StackBase));
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::StackCapacity));
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::StackTop), SLJIT_R0, 0, SLJIT_R2, 0);
 	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::FrameDepth), SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
 	sljit_set_label(retire, sljit_emit_label(c));
@@ -237,8 +237,8 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeControl));
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, closure),
 		SLJIT_MEM1(SLJIT_R1), static_cast<int>(FrameField::Closure));
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackBase),
-		SLJIT_MEM1(SLJIT_R1), static_cast<int>(FrameField::StackBase), SLJIT_IMM, FRAME_WINDOW_MASK);
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackBase),
+		SLJIT_MEM1(SLJIT_R1), static_cast<int>(FrameField::StackBase));
 	sljit_set_label(rebind, sljit_emit_label(c));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), returnContinuation);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, target, 0, SLJIT_IMM, window);

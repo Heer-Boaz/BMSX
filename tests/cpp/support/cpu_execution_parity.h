@@ -219,10 +219,10 @@ private:
 			if (!reference(ValueTag::Closure, a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure)))
 				|| !cell(a.readRamRecordWord(af + static_cast<u32>(FrameField::OpenHead)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::OpenHead)))) return false;
 			for (const auto& [baseField, countField] : {std::pair{FrameField::StackBase, FrameField::Top}, std::pair{FrameField::VarargBase, FrameField::VarargCount}}) {
-				const u32 count = a.readRamRecordWord(af + static_cast<u32>(countField)) & FRAME_WINDOW_MASK;
-				if (count != (b.readRamRecordWord(bf + static_cast<u32>(countField)) & FRAME_WINDOW_MASK)) return false;
-				const u32 abase = a.readRamRecordWord(af + static_cast<u32>(baseField)) & FRAME_WINDOW_MASK;
-				const u32 bbase = b.readRamRecordWord(bf + static_cast<u32>(baseField)) & FRAME_WINDOW_MASK;
+				const u32 count = a.readRamRecordWord(af + static_cast<u32>(countField));
+				if (count != b.readRamRecordWord(bf + static_cast<u32>(countField))) return false;
+				const u32 abase = a.readRamRecordWord(af + static_cast<u32>(baseField));
+				const u32 bbase = b.readRamRecordWord(bf + static_cast<u32>(baseField));
 				if (!slots(x.slots(a).subspan(abase, count), y.slots(b).subspan(bbase, count), count)) return false;
 			}
 		}

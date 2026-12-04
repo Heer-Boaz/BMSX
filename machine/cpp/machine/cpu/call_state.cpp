@@ -43,7 +43,7 @@ void CallFrame::initializeControl(const FrameEntryControl& entry) {
 
 void CallFrame::growRegisterWindow(i32 capacity) {
 	const u32 address = (controlOffset + static_cast<u32>(FrameField::StackCapacity)) & RAM_RECORD_WORD_MASK;
-	writeLE32(controlMemory->ramData() + address, (readControl(FrameField::StackCapacity) & ~FRAME_WINDOW_MASK) | static_cast<u32>(capacity));
+	writeLE32(controlMemory->ramData() + address, static_cast<u32>(capacity));
 	const int base = stackBase();
 	registers = thread->stack.subspan(base, capacity);
 	if (this == thread->currentFrame) thread->setStackTop(base + capacity);

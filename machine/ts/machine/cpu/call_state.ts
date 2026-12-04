@@ -19,7 +19,6 @@ export const enum ProtectedCallKind {
 export const enum FrameField { Function = 0, CallSite = 4, OpenHead = 8, Protected = 12, Flags = 16, Pc = 20, VarargBase = 24, VarargCount = 28, ReturnBase = 32, ReturnCount = 36, Top = 40, Closure = 44, StackBase = 48, StackCapacity = 52 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
 export const FRAME_CONTROL_BYTES = 56;
-export const FRAME_WINDOW_MASK = (MAIN_RAM_SIZE >>> 2) - 1;
 export const CALL_RESULT_EXTEND_TOP = 0x80000000;
 export const SINGLE_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(1);
 export const DISCARD_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(0);
@@ -48,8 +47,8 @@ export class CallFrame {
 	public decodedPage: DecodedInstructionPage | null = null;
 	/** Host translation admission for the next PC, not checkpoint state. */
 	public compilationEntry = true;
-	public get stackBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.StackBase) & FRAME_WINDOW_MASK; }
-	public get stackCapacity(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.StackCapacity) & FRAME_WINDOW_MASK; }
+	public get stackBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.StackBase); }
+	public get stackCapacity(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.StackCapacity); }
 	public controlOffset = 0;
 
 	public readonly controlMemory: Memory;
@@ -94,7 +93,7 @@ export class CallFrame {
 	}
 	public growRegisterWindow(capacity: number): void {
 		const memory = this.controlMemory, address = (this.controlOffset + FrameField.StackCapacity) & RAM_RECORD_WORD_MASK;
-		writeLE32(memory.ramData(), address, (memory.readRamRecordWord(address) & ~FRAME_WINDOW_MASK) | capacity);
+		writeLE32(memory.ramData(), address, capacity);
 		const base = this.stackBase;
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
 		if (this === this.thread.currentFrame) this.thread.stackTop = base + capacity;
@@ -107,21 +106,20 @@ export class CallFrame {
 	public captureAddress(index: number): number {
 		return this.controlMemory.readRamRecordWord(this.closureAddress + CLOSURE_CAPTURE_WORDS + index * 4);
 	}
-	public get varargBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.VarargBase) & FRAME_WINDOW_MASK; }
-	public get varargCount(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.VarargCount) & FRAME_WINDOW_MASK; }
-	public get returnBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.ReturnBase) & FRAME_WINDOW_MASK; }
+	public get varargBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.VarargBase); }
+	public get varargCount(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.VarargCount); }
+	public get returnBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.ReturnBase); }
 	public get returnCount(): number {
-		const count = this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.ReturnCount) & FRAME_WINDOW_MASK;
+		const count = this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.ReturnCount);
 		const flags = this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags);
 		return (flags & FRAME_EXTEND_RESULT_TOP) !== 0 ? count | CALL_RESULT_EXTEND_TOP : count;
 	}
 	public setCallResultTop(end: number, word: number): void {
 		if ((word & CALL_RESULT_EXTEND_TOP) === 0 || end > this.top) this.top = end;
 	}
-	public get top(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Top) & FRAME_WINDOW_MASK; }
+	public get top(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Top); }
 	public set top(word: number) {
-		const address = this.controlOffset + FrameField.Top;
-		this.controlMemory.writeRamRecordWord(address, (this.controlMemory.readRamRecordWord(address) & ~FRAME_WINDOW_MASK) | word);
+		this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Top, word);
 	}
 	public get pc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Pc); }
 	public set pc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Pc, word); }

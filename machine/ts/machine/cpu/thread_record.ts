@@ -1,6 +1,6 @@
 import type { Memory } from '../memory/memory';
 import type { HeapAllocator } from './heap_allocator';
-import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_WINDOW_MASK, PROTECTED_CALL_BYTES, FrameField, frameExecutionBank } from './call_state';
+import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, PROTECTED_CALL_BYTES, FrameField, frameExecutionBank } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../common/endian';
 import { ValueSlots } from './value_slots';
@@ -83,9 +83,9 @@ export class ThreadRecords {
 		if (length < (writing ? 4 : 3)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const operand = integerOperand(registers.get(base + 2)) >>> 0;
 		if (id === BuiltinFunctionId.GetFrameRegister || id === BuiltinFunctionId.SetFrameRegister) {
-			const capacity = memory.readRamRecordWord(frame + FrameField.StackCapacity) & FRAME_WINDOW_MASK;
+			const capacity = memory.readRamRecordWord(frame + FrameField.StackCapacity);
 			if (operand >= capacity) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const slot = (memory.readRamRecordWord(frame + FrameField.StackBase) & FRAME_WINDOW_MASK) + operand;
+			const slot = memory.readRamRecordWord(frame + FrameField.StackBase) + operand;
 			this.values.bindRam(memory, layout.offset, layout.capacity);
 			if (writing) this.values.set(slot, registers.get(base + 3));
 			else out.push(this.values.get(slot));
@@ -124,7 +124,7 @@ export class ThreadRecords {
 		target.continuations = memory.readRamRecordWord(address + ThreadField.ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK;
 		target.depth = memory.readRamRecordWord(address + ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK;
 		target.protectedDepth = memory.readRamRecordWord(address + ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK;
-		target.top = memory.readRamRecordWord(address + ThreadField.StackTop) & FRAME_WINDOW_MASK;
+		target.top = memory.readRamRecordWord(address + ThreadField.StackTop);
 		target.frameBlock = memory.readRamRecordWord(address + ThreadField.FrameBlock);
 		target.frameOffset = target.frameBlock & RAM_RECORD_WORD_MASK;
 		target.protectedBlock = memory.readRamRecordWord(address + ThreadField.ProtectedBlock);
@@ -214,8 +214,8 @@ export class ThreadRecords {
 			let used = layout.top;
 			for (let index = 0; index < layout.depth && used * 3 < layout.capacity; ++index) {
 				const frame = this.frameAddress(layout, index);
-				used = Math.max(used, (this.memory.readRamRecordWord(frame + FrameField.StackBase) & FRAME_WINDOW_MASK)
-					+ (this.memory.readRamRecordWord(frame + FrameField.StackCapacity) & FRAME_WINDOW_MASK));
+				used = Math.max(used, this.memory.readRamRecordWord(frame + FrameField.StackBase)
+					+ this.memory.readRamRecordWord(frame + FrameField.StackCapacity));
 			}
 			if (used * 3 < layout.capacity) {
 				const next = layout.capacity >>> 1, bytes = next * THREAD_STACK_SLOT_BYTES;

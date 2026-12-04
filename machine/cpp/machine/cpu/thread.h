@@ -24,7 +24,7 @@ struct Thread {
 	void detachFrameViews();
 	void bindFrameViews();
 	size_t frameDepth() const { return read(ThreadField::FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
-	i32 stackTop() const { return static_cast<i32>(read(ThreadField::StackTop) & FRAME_WINDOW_MASK); }
+	i32 stackTop() const { return static_cast<i32>(read(ThreadField::StackTop)); }
 	void setStackTop(i32 top) { write(ThreadField::StackTop, static_cast<u32>(top)); }
 	CallFrame* frameAtDepth(size_t depth) const;
 	void resizeStack(size_t capacity, Value root = valueNil());

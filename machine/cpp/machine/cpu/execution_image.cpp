@@ -166,7 +166,7 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 void Blua32RomFunctionVersion::retainOpenSlots(const Memory& memory, u32 frame, u32 head) const {
 	// linkOpenUpvalue keeps the highest absolute stack slot at the head.
-	const u32 base = memory.readRamRecordWord(frame + u32(FrameField::StackBase)) & FRAME_WINDOW_MASK;
+	const u32 base = memory.readRamRecordWord(frame + u32(FrameField::StackBase));
 	const u32 slot = memory.readRamRecordWord((head & UPVALUE_ADDRESS_MASK) + UPVALUE_VALUE_WORD);
 	retainedOpenSlots = std::max(retainedOpenSlots, slot - base + 1);
 }

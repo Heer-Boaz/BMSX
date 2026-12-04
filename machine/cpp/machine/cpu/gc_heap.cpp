@@ -467,9 +467,9 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 		u32 liveTop = captureTop;
 		if (depth != 0u) {
 			const u32 frame = layout.frameAddress(depth - 1u);
-			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase)) & FRAME_WINDOW_MASK;
-			const u32 top = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Top)) & FRAME_WINDOW_MASK;
-			const u32 capacity = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity)) & FRAME_WINDOW_MASK;
+			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase));
+			const u32 top = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Top));
+			const u32 capacity = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity));
 			// Unadmitted CONCATN sources still reside in this frame. The final
 			// pass must not clear its live operand window above the published top.
 			const auto& job = m_cpu.m_concat;

@@ -40,9 +40,9 @@ void invokeDiagnostic(GcHeap& heap, BuiltinFunctionId id, BuiltinArgsView args, 
 		case BuiltinFunctionId::GetFrameRegister:
 		case BuiltinFunctionId::SetFrameRegister: {
 			const u32 reg = static_cast<u32>(integerOperand(args[2]));
-			if (reg >= (field(FrameField::StackCapacity) & FRAME_WINDOW_MASK))
+			if (reg >= field(FrameField::StackCapacity))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const u32 slot = (field(FrameField::StackBase) & FRAME_WINDOW_MASK) + reg;
+			const u32 slot = field(FrameField::StackBase) + reg;
 			auto registers = layout.slots(memory);
 			if (id == BuiltinFunctionId::GetFrameRegister) out.push_back(registers.get(slot));
 			else {
@@ -158,13 +158,13 @@ static u32 shrinkControls(GcHeap& heap, u32 address, ThreadField capacityField, 
 u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout) {
 	auto& memory = heap.memory;
 	const u32 depth = count(memory, address, ThreadField::FrameDepth);
-	u32 used = read(memory, address, ThreadField::StackTop) & FRAME_WINDOW_MASK;
+	u32 used = read(memory, address, ThreadField::StackTop);
 	u32 retained = 0;
 	if (layout.valueCapacity > 16) {
 		for (u32 index = 0; index < depth && static_cast<u64>(used) * 3 < layout.valueCapacity; ++index) {
 			const u32 frame = layout.frameAddress(index);
-			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase)) & FRAME_WINDOW_MASK;
-			const u32 capacity = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity)) & FRAME_WINDOW_MASK;
+			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase));
+			const u32 capacity = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity));
 			used = std::max(used, base + capacity);
 		}
 		if (static_cast<u64>(used) * 3 < layout.valueCapacity) {

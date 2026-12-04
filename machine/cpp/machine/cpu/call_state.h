@@ -32,8 +32,6 @@ constexpr u32 PROTECTED_CALL_HANDLER_BUILTIN = 1u << 9;
 
 enum class FrameField : u32 { Function = 0, CallSite = 4, OpenHead = 8, Protected = 12, Flags = 16, Pc = 20, VarargBase = 24, VarargCount = 28, ReturnBase = 32, ReturnCount = 36, Top = 40, Closure = 44, StackBase = 48, StackCapacity = 52 };
 constexpr u32 FRAME_CONTROL_BYTES = 56;
-// The stack datapath uses a RAM-word slot index, not a host signed integer.
-constexpr u32 FRAME_WINDOW_MASK = (MAIN_RAM_SIZE / sizeof(u32)) - 1;
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
 constexpr u32 FRAME_NMI = 4u;
@@ -117,18 +115,18 @@ struct CallFrame {
 		return controlMemory->readRamRecordWord(controlOffset + static_cast<u32>(field));
 	}
 	i32 readWindow(FrameField field) const {
-		return static_cast<i32>(readControl(field) & FRAME_WINDOW_MASK);
+		return static_cast<i32>(readControl(field));
 	}
 	void writeControl(FrameField field, u32 word) {
 		controlMemory->writeRamRecordWord(controlOffset + static_cast<u32>(field), word);
 	}
 	void setTop(i32 top) {
-		writeControl(FrameField::Top, (readControl(FrameField::Top) & ~FRAME_WINDOW_MASK) | static_cast<u32>(top));
+		writeControl(FrameField::Top, static_cast<u32>(top));
 	}
 	void extendTop(i32 extent) {
 		const u32 top = readControl(FrameField::Top);
-		if (extent > static_cast<i32>(top & FRAME_WINDOW_MASK))
-			writeControl(FrameField::Top, (top & ~FRAME_WINDOW_MASK) | static_cast<u32>(extent));
+		if (extent > static_cast<i32>(top))
+			writeControl(FrameField::Top, static_cast<u32>(extent));
 	}
 	void placeResultTop(CallResultPlacement result, int count) {
 		if (result.extendsTop()) extendTop(result.base + count);
@@ -155,14 +153,13 @@ struct CallFrame {
 		return readLE32(nativeControl + static_cast<u32>(field));
 	}
 	i32 readAdmittedWindow(FrameField field) const {
-		return static_cast<i32>(readAdmittedControl(field) & FRAME_WINDOW_MASK);
+		return static_cast<i32>(readAdmittedControl(field));
 	}
 	void writeAdmittedControl(FrameField field, u32 word) {
 		writeLE32(nativeControl + static_cast<u32>(field), word);
 	}
 	void setAdmittedTop(i32 top) {
-		writeAdmittedControl(FrameField::Top,
-			(readAdmittedControl(FrameField::Top) & ~FRAME_WINDOW_MASK) | static_cast<u32>(top));
+		writeAdmittedControl(FrameField::Top, static_cast<u32>(top));
 	}
 #endif
 	i32 stackBase() const { return readWindow(FrameField::StackBase); }

@@ -11,7 +11,7 @@ import {
 } from './table';
 import type { StringId } from './string_pool';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
-import { FRAME_CONTROL_BYTES, FRAME_WINDOW_MASK, FrameField, PROTECTED_CALL_BYTES, PROTECTED_CALL_HANDLER_BUILTIN, PROTECTED_CALL_KIND_MASK, ProtectedCallKind, ProtectedField } from './call_state';
+import { FRAME_CONTROL_BYTES, FrameField, PROTECTED_CALL_BYTES, PROTECTED_CALL_HANDLER_BUILTIN, PROTECTED_CALL_KIND_MASK, ProtectedCallKind, ProtectedField } from './call_state';
 import { ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
 import type { ValueSlots } from './value_slots';
 import { GC_STEP_WORDS, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
@@ -454,9 +454,9 @@ export class GcHeap {
 			let liveTop = captureTop;
 			if (layout.depth !== 0) {
 				const current = this.threads.frameAddress(layout, layout.depth - 1);
-				const base = memory.readRamRecordWord(current + FrameField.StackBase) & FRAME_WINDOW_MASK;
-				const top = memory.readRamRecordWord(current + FrameField.Top) & FRAME_WINDOW_MASK;
-				const capacity = memory.readRamRecordWord(current + FrameField.StackCapacity) & FRAME_WINDOW_MASK;
+				const base = memory.readRamRecordWord(current + FrameField.StackBase);
+				const top = memory.readRamRecordWord(current + FrameField.Top);
+				const capacity = memory.readRamRecordWord(current + FrameField.StackCapacity);
 				// Unadmitted CONCATN sources still reside in this frame during final marking.
 				const pending = atomic ? this.cpu.pendingOperandTop(address) : 0;
 				liveTop = Math.max(liveTop, base + Math.min(Math.max(top, pending), capacity));

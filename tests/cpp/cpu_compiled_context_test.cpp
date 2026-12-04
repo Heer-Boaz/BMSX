@@ -61,41 +61,6 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	}
 }
 
-void physicalVarargWindow() {
-	test::Blua32TestImage image; image.text.resize(3 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::KSMI), 0, 0, 7);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::VARARG), 1, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
-	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8, .isVararg = true}};
-	for (const bool mirrored : {false, true}) {
-		CpuMachine native(image), scalar(image, true);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		native.cpu.prepareSystemNativeCode();
-#endif
-		for (auto* machine : {&native, &scalar}) {
-			auto* thread = machine->cpu.activeThread();
-			auto& frame = *thread->currentFrame;
-			const u32 control = RAM_BASE + frame.controlOffset;
-			const u32 source = mirrored ? ((MAIN_RAM_SIZE - thread->stackOffset() + 0x1000u) / 4u) : 0u;
-			// Forensic frame setup uses the private record port, not the system bus.
-			machine->memory.writeRamRecordWord(control + static_cast<u32>(FrameField::VarargBase), 0xb0000000u | source);
-			machine->memory.writeRamRecordWord(control + static_cast<u32>(FrameField::VarargCount), 0xa0000001u);
-			machine->memory.writeRamRecordWord(control + static_cast<u32>(FrameField::Top), 0xc0000000u);
-			if (mirrored) {
-				machine->memory.writeRamRecordWord(thread->stackOffset() + source * 4u, 73);
-				machine->memory.writeRamRecordByte(thread->stack.tagAddress() + source, static_cast<u8>(ValueTag::Integer));
-			}
-		}
-		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::VARARG)] + 2;
-		test::runFixedOffer(native.cpu, scalar.cpu, grant);
-		requireParity(native, scalar);
-		const auto& frame = *native.cpu.activeThread()->currentFrame;
-		require(frame.registers.get(1) == valueInteger(mirrored ? 73 : 7)
-			&& frame.readControl(FrameField::Top) == 0xc0000002u,
-			"VARARG copies the current physical source, including a register alias or folded address, without replacing top high bits");
-	}
-}
-
 void hotVarargFrames(int fixed) {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
@@ -896,7 +861,7 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 
 int main() {
 	try {
-		physicalVarargWindow(); hotVarargFrames(0); hotVarargFrames(5); hotEmptyVararg(); freshVarargActivationGrowsBeforeWarmContinuation();
+		hotVarargFrames(0); hotVarargFrames(5); hotEmptyVararg(); freshVarargActivationGrowsBeforeWarmContinuation();
 		nativeGenericVarargCallRetiresPhysicalControl();
 		hotConstantTrap(); hotUpvalueAlias(); hotGlobalBanks();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

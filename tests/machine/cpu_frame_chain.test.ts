@@ -1,5 +1,4 @@
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { GC_GRAY_INDEX_BITS, GC_RECORD_LINK } from '../../machine/ts/machine/cpu/gc_object';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -8,14 +7,11 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FrameField, ProtectedCallKind, ProtectedField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
-import { CLOSURE_CAPTURE_WORDS } from '../../machine/ts/machine/cpu/closure';
-import { UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from '../../machine/ts/machine/cpu/upvalue';
 import { THREAD_STACK_SLOT_BYTES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 
@@ -275,80 +271,16 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(cpu.readExceptionDomainWord(), 1);
 	});
 
-	test(`GETUP and checkpoint restore read the active closure address from RAM (${backend})`, () => {
-		const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.GETUP, 0, 0, 0);
-		writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
-		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 1 }] });
-		const { cpu, memory } = createTestSystemCpu(image, backend);
-		const frame = cpu.rootThread.currentFrame!;
-		const start = frame.pc, domain = frame.executionImage.executionDomainId;
-		const address = frame.controlOffset + FrameField.Closure;
-		const first = DYNAMIC_RAM_BASE + 0x1000, second = first + 32;
-		for (const [record, word] of [[first, 73], [second, 17]]) {
-			const cell = record + 16;
-			memory.writeRamRecordByte(record + 3, 1);
-			memory.writeRamRecordWord(record + GC_RECORD_LINK, (1 << GC_GRAY_INDEX_BITS) | 0x2345);
-			memory.writeRamRecordWord(record + CLOSURE_CAPTURE_WORDS, cell | 0x80000000);
-			memory.writeRamRecordWord(cell + UPVALUE_VALUE_WORD, word);
-			memory.writeRamRecordByte(cell + UPVALUE_VALUE_TAG, ValueTag.Integer);
-		}
-		memory.writeRamRecordWord(address, first | 0x80000000);
-		cpu.runUntilDepth(0, 1200);
-		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(73));
-		const saved = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-		memory.writeRamRecordWord(address, second);
-		frame.pc = start;
-		cpu.runUntilDepth(0, 40);
-		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(17));
-		assert.equal(cpu.getFrameUpvalueCount(0), 8193, 'the wide capture count does not include the gray link');
-		assert.equal(frame.executionImage.executionDomainId, domain);
-
-		memory.restoreSaveState(ram);
-		cpu.restoreRuntimeState(saved);
-		cpu.rootThread.currentFrame!.pc = start;
-		cpu.runUntilDepth(0, 40);
-		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(73));
-		assert.equal(memory.readRamRecordWord(address), (first | 0x80000000) >>> 0);
-	});
-
-	test(`VARARG reads the physical source after a frame-word write (${backend})`, () => {
-		const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.KSMI, 0, 0, 7);
-		writeInstruction(text, 1, OpCode.VARARG, 1, 0, 0);
-		writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
-		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 8, isVararg: true }] });
-		for (const mirrored of [false, true]) {
-			const { cpu, memory } = createTestSystemCpu(image, backend);
-			const thread = cpu.rootThread, frame = thread.currentFrame!;
-			const entryPc = frame.pc;
-			cpu.runUntilDepth(0, 1200);
-			const stack = thread.stackOffset();
-			const source = mirrored ? (MAIN_RAM_SIZE - stack + 0x1000) >>> 2 : 0;
-			cpu.writeFrameExecution(0, frame.executionImage.executionDomainId, frame.functionAddress, entryPc);
-			memory.writeRamRecordWord(frame.controlOffset + FrameField.VarargBase, 0xb0000000 | source);
-			memory.writeRamRecordWord(frame.controlOffset + FrameField.VarargCount, 0xa0000001);
-			memory.writeRamRecordWord(frame.controlOffset + FrameField.Top, 0xc0000000);
-			if (mirrored) {
-				memory.writeRamRecordWord(stack + source * 4, 73);
-				memory.writeRamRecordByte(stack + thread.stackRegisters.capacity() * 4 + source, ValueTag.Integer);
-			}
-			cpu.runUntilDepth(0, 10);
-			assert.equal(frame.registers.get(1), valueInteger(mirrored ? 73 : 7));
-			assert.equal(memory.readRamRecordWord(frame.controlOffset + FrameField.Top), 0xc0000002);
-		}
-	});
-
 	test(`open RET uses the physical value frontier (${backend})`, () => {
 		const text = new Uint8Array(INSTRUCTION_BYTES);
 		writeInstruction(text, 0, OpCode.RET, 0, 0, 0);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1, maxStack: 3 }] });
-		const { cpu, memory } = createTestSystemCpu(image, backend);
+		const { cpu } = createTestSystemCpu(image, backend);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, 7);
 		frame.registers.setInteger(1, 14);
 		frame.registers.setInteger(2, 21);
-		memory.writeRamRecordWord(frame.controlOffset + FrameField.Top, 0x80000002);
+		frame.top = 2;
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 		const values: Value[] = [];
 		cpu.readCompletionValues(values);
