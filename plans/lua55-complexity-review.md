@@ -129,6 +129,41 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   for two small integers. Keep the 32-bit calendar range and exact subtraction
   before float conversion. No executor or JIT change for those library calls.
 
+- **Presentation is independent of concatenation.** PUC 5.5.1
+  `lauxlib.c:luaL_tolstring`, `lbaselib.c:luaB_print` and
+  `lstrlib.c:str_format,checkformat,addliteral,addquoted` distinguish
+  presentation (including a raw `__tostring` lookup) from a literal or an
+  operator. LuaJIT `lib_base.c:tostring` and `lj_strfmt.c:lj_strfmt_obj`
+  also avoid running CAT to format arbitrary objects. BMSX retains two fixed
+  keys per CPU, `__tostring` and `__name`, and adds two boot primitives
+  (presentation and scalar literal). No new opcode, frame, continuation,
+  per-string cache or save-state field. Existing strings are returned by
+  identity. Primitive formatting and identity spelling have bounded sizes;
+  a long user-defined type name is joined by ordinary, metered guest code.
+  An actual method is called only if present; the first result must be a
+  string or a number. The default reference spelling is implementation-specific.
+  `print` and `%s` use the same local operation even after reassignment of
+  global `tostring`. `%q` rejects references without invoking their methods;
+  finite binary32 literals encode the significand and exponent exactly,
+  including the sign of zero. Quoting copies ordinary byte runs rather than
+  repeatedly copying the whole accumulated prefix. Decimal formatting handles
+  ties to even; the width/precision parser consumes at most two digits each,
+  not a C printf star argument or unbounded guest integer. A formatting result
+  still incurs normal string allocation and collection costs. The 229 decimal
+  vectors agree with PUC built with LUA_32BITS. This is not a claim that all
+  format conversions are implemented (`%a`, `%A` and `%p` remain open).
+  The public fixture also uncovered two LENs redeclaring a JavaScript local
+  in one compiled region. Unknown operands keep the type/exit test scoped
+  to the operation; a known String now emits only a byte-length read and
+  integer result, and a known Table only the metatable guard and length.
+  No new guard, type inference pass or interpreter operation.
+  Reading the emitted source literal exposed separate firmware/toolchain lexer
+  bugs. Both accept physical escaped newlines as one line feed (PUC
+  `llex.c:read_string,inclinenumber`; LuaJIT `lj_lex.c:lex_string`). Both now
+  keep the correctly rounded Float infinity for an overflowing decimal/hex
+  numeral, instead of rejecting an already-valid conversion. Malformed tokens
+  still fail. These are lexer costs only, not extra JIT guards.
+
 ## Open — no implementation cost incurred yet
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
@@ -161,16 +196,16 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   include ROM/BIOS compiler, both executors, generated code, fault attribution,
   captures, stepping, and guest tariffs. Do not patch general ADD or LT to
   implement a loop-specific rule.
-- **Ordinary concat and public formatting.** The missing method call/error path is
-  not solved by the table-library change. Compare multi-operand right
-  association, yielded method calls, snapshot roots, and optimization invalidation
-  against ordinary dispatch, separately from primitive fast paths. This also
-  affects `tostring`, `print` and `string.format("%s", value)`. With global
-  `tostring` rebound to return `"changed"`, PUC 5.5.1 and this LuaJIT format
-  12 as `"12"`; the BMSX formatter fixture still expects `"changed"`.
-  PUC `lstrlib.c:str_format` uses `luaL_tolstring`, not a global lookup.
-  Do not simply change that string in the fixture while the production
-  formatter and the BIOS `tostring` still use the wrong operation.
+- **Ordinary concat.** Unlike `tostring`, `print`, `table.concat` and
+  `%s`, the guest operator still incorrectly converts arbitrary values. Its
+  owner is binary CONCAT **and** variadic CONCATN (including code-generator
+  exits), not public presentation. LuaJIT `lj_meta.c:lj_meta_cat` folds
+  primitive runs and dispatches a method on the rightmost outstanding pair.
+  PUC `lvm.c:luaV_concat,luaV_finishOp` resumes using the saved operand
+  window. Compare nested and yielded methods, right association, correct
+  roots/fault location and repeated allocations before changing this machine
+  continuation. Per-frame bookkeeping on every unrelated call or processing
+  dynamic chains as repeated whole-prefix copies would both be real costs.
 - **Weak keys.** In Lua 5.5 they are ephemerons, not LuaJIT's unconditional
   strong value traversal. Before changing the collector measure and account
   for convergence and incremental suspension, independently of parsing mode

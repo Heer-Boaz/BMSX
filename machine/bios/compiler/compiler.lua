@@ -9,8 +9,8 @@ local compiler<const> = {}
 local op_getup<const> = isa.op_getup
 -- Boot-only registers are cleared after firmware initialization. Retain the
 -- primitives, not the mutable public getglobal/setglobal bindings.
-local vm_getglobal<const> = __bmsx_getglobal
-local vm_setglobal<const> = __bmsx_setglobal
+local getglobal<const> = __bmsx_getglobal
+local setglobal<const> = __bmsx_setglobal
 
 local opcode_by_binary_operator<const> = {
 	[syntax.binary_add] = isa.op_add,
@@ -94,7 +94,7 @@ prepare_path_operands = function(state, expression, writing)
 		elseif expression.global_key ~= nil then
 			expression.constant_index = add_constant(state, expression.global_key)
 			expression.accessor_constant_index = add_constant(
-				state, writing and vm_setglobal or vm_getglobal
+				state, writing and setglobal or getglobal
 			)
 		elseif expression.external_binding ~= nil then
 			expression.constant_index = add_constant(state, expression.external_binding)

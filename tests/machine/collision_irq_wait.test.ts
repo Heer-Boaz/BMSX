@@ -100,6 +100,7 @@ bss marker: word[2]
 bss instances: word[80]
 bss contacts: word[9]
 bss summary: word[4]
+marker[0] = 1
 irq.register(source.geo_done, function() *done = 1 end)
 for i = 0, 15 do
  instances[i * 5] = inert_shape
@@ -115,7 +116,6 @@ mem[${IO_GEO_COUNT}] = 16
 mem[${IO_GEO_PARAM0}] = ${GEO_OVERLAP2D_MODE_FULL_PASS | GEO_OVERLAP2D_BROADPHASE_LOCAL_BOUNDS_AABB}
 mem[${IO_GEO_PARAM1}] = 0
 mem[${IO_GEO_STRIDE0}] = 20
-marker[0] = 1
 mem[${IO_GEO_CMD}] = ${IO_CMD_GEO_OVERLAP2D_PASS}
 while *done == 0 do halt_until_irq end
 marker[0] = 2
@@ -130,6 +130,8 @@ for (const mode of [CpuExecutionBackend.Interpreter]) test(`predicate-to-HALT ra
 	});
 	runtime.boot();
 	const memory = runtime.machine.memory, cpu = runtime.machine.cpu;
+	// Switch to single-cycle observation before configuring GEO: a boot grant
+	// crossing the command store could already have retired the wait HALT.
 	for (let step = 0; step < 100000 && memory.readU32(marker) === 0; ++step) runtime.frameScheduler.runCyclesToNextLogicalTick(16);
 	assert.equal(memory.readU32(marker), 1);
 	let reachedHalt = false;

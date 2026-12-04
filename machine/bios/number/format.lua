@@ -87,7 +87,17 @@ end
 local rounded_prefix<const> = function(digits, keep)
 	if keep >= #digits then return digits end
 	if keep < 0 then return '0' end
-	if byte(digits, keep + 1) < 53 then
+	local next_digit<const> = byte(digits, keep + 1)
+	local round_up = next_digit > 53
+	if next_digit == 53 then
+		round_up = keep > 0 and byte(digits, keep) & 1 ~= 0
+		if not round_up then
+			for i = keep + 2, #digits do
+				if byte(digits, i) ~= 48 then round_up = true; break end
+			end
+		end
+	end
+	if not round_up then
 		return keep == 0 and '0' or sub(digits, 1, keep)
 	end
 	local index = keep
@@ -127,14 +137,12 @@ return function(value, specifier, precision, alternate)
 	local bits<const> = blua32.float_bits(value)
 	local magnitude<const> = bits & 0x7fffffff
 	local negative<const> = bits < 0
-	local uppercase<const> = specifier == 70 or specifier == 69 or specifier == 71
-	if magnitude > 0x7f800000 then return uppercase and 'NAN' or 'nan', false end
-	if magnitude == 0x7f800000 then return uppercase and 'INF' or 'inf', negative end
+	local uppercase<const> = specifier == 69 or specifier == 71
+	if magnitude > 0x7f800000 then return uppercase and 'NAN' or 'nan', negative, true end
+	if magnitude == 0x7f800000 then return uppercase and 'INF' or 'inf', negative, true end
 	if precision == nil then precision = 6 end
 	local digits, point = decimal(magnitude)
-	if specifier == 102 or specifier == 70 then
-		local whole_digits<const> = point > 0 and point or 1
-		if precision > 0x7fffffff - whole_digits - 1 then error('string.format result too long.') end
+	if specifier == 102 then
 		local keep<const> = point + precision
 		if keep < #digits then
 			digits = rounded_prefix(digits, keep)
@@ -147,7 +155,6 @@ return function(value, specifier, precision, alternate)
 	if general then
 		if significant == 0 then significant = 1 end
 	else
-		if precision > 0x7fffffff - 6 then error('string.format result too long.') end
 		significant = precision + 1
 	end
 	local rounded<const> = rounded_prefix(digits, significant)
@@ -168,9 +175,7 @@ return function(value, specifier, precision, alternate)
 	if general and exponent >= -4 and exponent < requested_significant then
 		local places = significant - point
 		if places < 0 then places = 0 end
-		if places > 0x7fffffff - (point > 0 and point or 1) - 1 then error('string.format result too long.') end
 		return fixed(digits, point, places, alternate), negative
 	end
-	if significant > 0x7fffffff - 5 then error('string.format result too long.') end
 	return scientific(digits, exponent, significant - 1, alternate, uppercase), negative
 end

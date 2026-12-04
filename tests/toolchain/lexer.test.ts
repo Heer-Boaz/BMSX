@@ -19,6 +19,13 @@ function requireStringLiteral(token: LuaToken): string {
 	return token.literal;
 }
 
+test('a quoted physical newline decodes to one line feed', () => {
+	for (const eol of ['\n', '\r', '\n\r', '\r\n']) {
+		assert.equal(requireStringLiteral(lex('"a\\' + eol + 'b"')[0]), 'a\nb');
+		assert.throws(() => lex('"a' + eol + 'b"'), LuaSyntaxError);
+	}
+});
+
 test('lexes punctuation and operators', () => {
 	const tokens = lex('()+-*/%#^ =<>~=::.,.. ...');
 	const types = tokens.map((token) => token.type);

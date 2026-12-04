@@ -306,11 +306,7 @@ export class LuaLexer {
 			this.scanDecimalExponent();
 		}
 		const lexeme = this.currentLexeme();
-		const parsed = parseNumberConstant(lexeme);
-		if (parsed === null) {
-			throw new LuaLexicalError('[LuaLexer] Numeric literal is not finite.');
-		}
-		this.pushToken(LuaTokenType.Number, parsed, lexeme);
+		this.pushToken(LuaTokenType.Number, parseNumberConstant(lexeme), lexeme);
 	}
 
 	private scanString(delimiter: string): void {
@@ -326,7 +322,7 @@ export class LuaLexer {
 				}
 				value += this.translateEscape();
 				start = this.currentIndex;
-			} else if (char === '\n') {
+			} else if (char === '\n' || char === '\r') {
 				throw new LuaLexicalError('[LuaLexer] Unterminated string literal.');
 			}
 		}
@@ -336,6 +332,10 @@ export class LuaLexer {
 	private translateEscape(): string {
 		const code = this.advance();
 		switch (code) {
+			case '\r':
+			case '\n':
+				this.match(code === '\n' ? '\r' : '\n');
+				return '\n';
 			case 'a':
 				return '\u0007';
 			case 'b':
@@ -428,11 +428,7 @@ export class LuaLexer {
 			this.consumeDigits();
 		}
 		const lexeme = this.currentLexeme();
-		const parsed = parseNumberConstant(lexeme);
-		if (parsed === null) {
-			throw new LuaLexicalError('[LuaLexer] Numeric literal is not finite.');
-		}
-		this.pushToken(LuaTokenType.Number, parsed, lexeme);
+		this.pushToken(LuaTokenType.Number, parseNumberConstant(lexeme), lexeme);
 	}
 
 	private skipWhitespaceSequence(): void {

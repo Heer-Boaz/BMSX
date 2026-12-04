@@ -32,9 +32,8 @@ test('numeric spelling, not integrality, selects the Integer/Float constant repr
 		const expected = text.startsWith('0x') ? Number(BigInt(text) & 0xffffffffn) : Number(text);
 		assert.deepEqual(parseNumberConstant(text), integerConstant(expected));
 	}
-	for (const [text, word] of [['2.0', 0x40000000], ['2e0', 0x40000000], ['0x2p0', 0x40000000], ['2147483648', 0x4f000000], ['.5', 0x3f000000], ['1e-10000', 0]] as const)
+	for (const [text, word] of [['2.0', 0x40000000], ['2e0', 0x40000000], ['0x2p0', 0x40000000], ['2147483648', 0x4f000000], ['.5', 0x3f000000], ['1e-10000', 0], ['1e39', 0x7f800000], ['0x1p128', 0x7f800000]] as const)
 		assert.deepEqual(parseNumberConstant(text), { kind: 'float', word });
-	for (const text of ['1e39', '0x1p128']) assert.equal(parseNumberConstant(text), null);
 });
 
 test('scalar source entry follows word negation and retains Float negative zero', () => {

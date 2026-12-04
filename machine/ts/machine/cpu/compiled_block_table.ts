@@ -53,14 +53,16 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	r: JavaScriptRegisterCache, exit: number, writes: CompiledTableWrites): string {
 	const a = page.a[word], b = page.b[word], c = page.c[word];
 	if (op === OpCode.LEN) {
-		const tag = `l${word}`, value = `v${word}`, failure = r.exit(exit);
-		return `const ${tag}=${r.tagOperand(b)},A=${r.wordOperand(b)};
-			let ${value};if(${tag}===${ValueTag.Table}){
-			if(tb.metatableAddress(A)!==0) ${failure}
-			${value}=tb.length(A);}
-			else if(${tag}===${ValueTag.String}){${value}=q.byteLength(A);}
+		const tag = r.knownTag(b), operand = r.wordOperand(b);
+		if (tag === ValueTag.String) return r.writeInteger(a, `q.byteLength(${operand})`);
+		const failure = r.exit(exit);
+		if (tag === ValueTag.Table)
+			return `{const A=${operand};if(tb.metatableAddress(A)!==0) ${failure}${r.writeInteger(a, 'tb.length(A)')}}`;
+		return `{const l=${r.tagOperand(b)},A=${operand};let n;
+			if(l===${ValueTag.Table}){if(tb.metatableAddress(A)!==0) ${failure}n=tb.length(A);}
+			else if(l===${ValueTag.String})n=q.byteLength(A);
 			else ${failure}
-			${r.writeInteger(a, value)}`;
+			${r.writeInteger(a, 'n')}}`;
 	}
 	const load = op === OpCode.GETT || op === OpCode.GETI || op === OpCode.GETFIELD || op === OpCode.SELF;
 	const base = load ? b : a, key = load ? c : b;

@@ -28,7 +28,7 @@ return {
 				assert(tonumber('0x10') == 16 and tonumber('-101', 2) == -5 and tonumber('z', 36) == 35)
 				assert(tonumber('12x') == nil and tonumber('') == nil and tonumber(true) == nil)
 				assert(not pcall(tonumber, '10', 2.5) and not pcall(tonumber, '10', 37) and not pcall(tonumber, 12, 10))
-				assert(tostring(false) == 'false' and tostring(12.5) == '12.5' and tostring({}) == 'table')
+				assert(tostring(false) == 'false' and tostring(12.5) == '12.5' and tostring(setmetatable({}, {__tostring=function() return 'ship' end})) == 'ship')
 				assert(type(nil) == 'nil' and type(function() end) == 'function')
 				local object<const>, metatable<const> = {}, { __index = { missing = 4 } }
 				assert(rawequal(setmetatable(object, metatable), object) and getmetatable(object) == metatable)
@@ -136,13 +136,20 @@ return {
 
 				assert(string.format('%-6s:%+04d', 'hp', 7) == 'hp    :+007')
 				assert(string.format('%#08x|%u|%.0d', 42, -1, 0) == '0x00002a|4294967295|')
-				assert(string.format('%*.*f', 8, 2, 1.25) == '    1.25')
+				assert(string.format('%8.2f', 1.25) == '    1.25' and not pcall(string.format, '%*.*f', 8, 2, 1.25))
 				assert(string.format('%.3f|%g|%e', -2.5, 1234.0, 12.5) == '-2.500|1234|1.250000e+01')
-				assert(string.format('%q', 'a\nb"c') == '"a\\nb\\"c"')
+				local quoted = string.format('%q', 'a\nb"c')
+				assert(assert(load('return ' .. quoted))() == 'a\nb"c')
+				local literal<const> = function(value) return assert(load('return ' .. string.format('%q', value)))() end
+				assert(literal('a\0' .. '19') == 'a\0' .. '19')
+				assert(literal(math.huge) == math.huge and literal(-math.huge) == -math.huge)
+				assert(1 / literal(-0.0) == -math.huge and literal(0.1) == 0.1)
+				local nan<const> = literal(0.0 / 0.0)
+				assert(nan ~= nan)
 				assert(not pcall(string.format, '%') and not pcall(string.format, '%d', {}))
 				local nul<const>, letter<const> = string.format('%c', 0), string.format('%c', 65)
 				assert(#nul == 1 and string.byte(nul, 1) == 0 and string.byte(nul, 2) == nil)
-				assert(letter == 'A' and string.format('%c', 65.75) == 'A' and string.format('%3c', 65) == '  A')
+				assert(letter == 'A' and not pcall(string.format, '%c', 65.75) and string.format('%3c', 65) == '  A')
 				assert(#string.char(0) == 1 and #string.char((math.modf(0))) == 1)
 				assert(select('#', (math.modf(0))) == 1 and select('#', math.modf(0)) == 2)
 

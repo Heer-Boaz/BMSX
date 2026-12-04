@@ -88,6 +88,21 @@ inline uint32_t digits(uint32_t magnitude, int decimalExponent) {
 	return quotient;
 }
 } // namespace number_format_detail
+// A readable Lua literal must round-trip the binary32, not just its display
+// digits. The integer significand and binary exponent are both exact.
+inline std::string formatFloatLiteral(uint32_t bits) {
+	const uint32_t exp = (bits >> 23) & 255u, fraction = bits & 0x7fffffu;
+	const bool negative = bits >> 31;
+	if (exp == 255) return fraction ? "(0/0)" : negative ? "-1e9999" : "1e9999";
+	char text[24], *p = text;
+	if (negative) *p++ = '-';
+	*p++ = '0'; *p++ = 'x';
+	p = std::to_chars(p, text + sizeof(text), exp ? fraction | 0x800000u : fraction, 16).ptr;
+	*p++ = 'p';
+	p = std::to_chars(p, text + sizeof(text), exp ? static_cast<int>(exp) - 150 : -149).ptr;
+	return {text, p};
+}
+
 inline std::string formatInteger(int32_t value) {
 	char text[12]; const auto result = std::to_chars(text, text + sizeof(text), value);
 	return {text, result.ptr};

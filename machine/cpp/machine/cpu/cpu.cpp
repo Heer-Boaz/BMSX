@@ -7,6 +7,7 @@
 #include "machine/cpu/value_arithmetic.h"
 #include "machine/cpu/lua_random.h"
 #include "machine/cpu/value_comparison.h"
+#include "common/number_format.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 #include "machine/cpu/jit/worker.h"
 #endif
@@ -27,6 +28,7 @@
 #include "machine/memory/memory.h"
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -1213,6 +1215,49 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::StringChar:
 			runBuiltinStringChar(args, out);
 			break;
+		case BuiltinFunctionId::ScalarLiteral: {
+			const auto v = args[0];
+			if (valueTag(v) >= ValueTag::String) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const std::string text = valueIsFloat(v) ? formatFloatLiteral(valuePayload(v))
+				: valueIsInteger(v) && valuePayload(v) == 0x80000000u ? "0x80000000" : valueToString(v, m_stringPool);
+			instructionBudgetRemaining -= static_cast<int>(text.size());
+			out.push_back(valueString(m_stringPool.intern(text)));
+			break;
+		}
+		case BuiltinFunctionId::Presentation: {
+			if (args.size() == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const auto v = args[0];
+			if (valueIsString(v)) { out.push_back(v); break; }
+			if (valueTag(v) < ValueTag::String) {
+				const auto text = valueToString(v, m_stringPool);
+				instructionBudgetRemaining -= static_cast<int>(text.size());
+				out.push_back(valueString(m_stringPool.intern(text)));
+				break;
+			}
+			Value name = valueNil();
+			if (valueIsTable(v)) {
+				const auto meta = TableRecord(m_heap, valuePayload(v)).metatableAddress();
+				if (meta) {
+					const TableRecord mt(m_heap, meta);
+					const Value method = mt.getStringKey(m_heap.toStringKey);
+					if (!isNil(method)) { out.push_back(valueNil()); out.push_back(method); break; }
+					name = mt.getStringKey(m_heap.nameKey);
+				}
+			}
+			// A user-supplied __name is unbounded. Firmware joins it with the
+			// bounded identity suffix using resumable string concatenation.
+			char text[32]; char* cursor = text;
+			if (!valueIsString(name)) {
+				cursor = std::ranges::copy(std::string_view(valueTypeNameForLua(v)), cursor).out;
+				*cursor++ = ':'; *cursor++ = ' ';
+			}
+			*cursor++ = '0'; *cursor++ = 'x';
+			const auto end = std::to_chars(cursor, text + sizeof(text), valuePayload(v), 16).ptr;
+			instructionBudgetRemaining -= static_cast<int>(end - text);
+			out.push_back(valueString(m_stringPool.intern(std::string_view(text, end - text))));
+			if (valueIsString(name)) out.push_back(name);
+			break;
+		}
 		case BuiltinFunctionId::RawEqual:
 			if (args.size() < 2) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(valueBool(valuesEqual(args[0], args[1])));
@@ -3105,6 +3150,7 @@ void CPU::markRootHead(GcHeap& heap) {
 	heap.markString(heap.newIndexKey);
 	heap.markString(heap.lengthKey);
 	heap.markString(heap.equalKey); heap.markString(heap.lessKey); heap.markString(heap.lessEqualKey);
+	heap.markString(heap.toStringKey); heap.markString(heap.nameKey);
 	heap.markValue(m_errorInErrorHandlingValue);
 	for (const Value value : m_luaFaultErrorValues) heap.markValue(value);
 	heap.markValue(m_stringIndexTable);

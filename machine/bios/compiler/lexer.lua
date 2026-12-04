@@ -1,5 +1,4 @@
 local numeric_parse<const> = require('number/parse')
-local huge<const> = 1.0 / 0.0
 local byte<const> = __bmsx_string_byte
 local char<const> = __bmsx_string_char
 local concat<const> = require('table').concat
@@ -188,11 +187,7 @@ local scan_number<const> = function(state, line, column)
 		scan_decimal_number(state, line, column)
 	end
 	local text<const> = sub(state.source, start, state.index - 1)
-	local value<const> = numeric_parse.literal(text)
-	if value == huge then
-		fail(state, 'numeric literal is not finite', line, column)
-	end
-	return value
+	return numeric_parse.literal(text)
 end
 
 local escaped_code_by_code<const> = {
@@ -261,6 +256,15 @@ local scan_string<const> = function(state, quote, line, column)
 					fail(state, 'decimal escape too large', line, column)
 				end
 				parts[#parts + 1] = char(escaped)
+			elseif escape == ascii_line_feed or escape == ascii_carriage_return then
+				local next_code<const> = state.current_code
+				if next_code ~= escape and (next_code == ascii_line_feed or next_code == ascii_carriage_return) then
+					advance(state)
+				end
+				-- The four physical newline spellings denote one line feed.
+				if escape == ascii_carriage_return and next_code ~= ascii_line_feed then state.line = state.line + 1 end
+				state.column = 1
+				parts[#parts + 1] = '\n'
 			elseif escape == ascii_lower_x then
 				parts[#parts + 1] = char(scan_hex_escape(state, line, column))
 			elseif escape == ascii_lower_z then

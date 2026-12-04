@@ -25,6 +25,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | Comparison operators, method identity, rewind | Drop the cross-products that called both BMSX implementations (or the same low-level helper) their own oracle, including fabricated object IDs. An unchanged guest fixture runs in PUC 5.5, scalar TS, generated JS and native-enabled C++; mutate a metatable of a warmed operand, fault on mixed ordering, suspend in a method, retain the first result and prior effects across own rewind. Keep precise WIDE/skip fetch faults, numeric bits and priced long string work. |
 | Boot GC accounting, constant banks and library faults | Observe resources before the operation rather than hardcoding the number and spelling of permanent boot strings or the cost of scanning them. C++ joins TS in perturbing a real register and restoring an authentic checkpoint, not changing private constant lanes under immutable ROM. No change to machine memory quotas or GC tariffs. A time argument error is not an exact diagnostic sentence; an explicit hex float passed to tonumber is a number, not a parse failure. |
 | Math RNG and integer arguments | Drop LCG state/first-value/multiply-high/no-draw-on-error oracles. Compare exact **public** seeded results with PUC Lua 5.5.1 (32-bit), including non-power-of-two rejection, seed arity, lossless string coercion, own replay and argument errors. No seed address or collector layout assertion. |
+| Value presentation and format | Replace the oracle that requires calling a mutable global and formatting a table as the literal `"table"`. Check methods and errors, real default identities, result arity, integral arguments, exact binary32 ties, byte strings and source literal round trips. Lua widths/precisions are not C `*`/unbounded fields. Test the actual firmware's formatter against PUC outputs, not helper text or a count of internal calls. |
 | Immutable string records | Remove fabricated records crossing the physical RAM end, fake lengths and byte edits inside existing interned strings. Use two genuine colliding byte strings, real over-limit concatenation from repeated live operands, and mutation of actual registers around own rewind. Keep direct ROM/socket addresses and public mapped-string admission tests. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
@@ -88,7 +89,7 @@ are instruction observations, not ARM timings. The same guest concat/slice/byte
 loop passed on PUC 5.5.1 (`LUA_32BITS`), vendored LuaJIT, TS (two modes), and
 the C++ native-enabled runner.
 
-**Open:** ordinary concat and public formatting, weak keys, nil iterator cursors versus
+**Open:** ordinary concat and remaining format conversions, weak keys, nil iterator cursors versus
 unused primitive payload bits, logical versus physical
 heap quotas. The opcode set and the hardware
 model are in scope; see the [temporary cost log](lua55-complexity-review.md)
@@ -105,9 +106,17 @@ and compiler/machine assertions not named above are not signed off. Running
 the whole machine suite verifies integration, not the validity of all its
 oracles.
 
-Checks on this change set: 1,830 machine tests (none skipped), 65 selected
+Earlier integration check (before the comparison/presentation changes): 1,830 machine tests (none skipped), 65 selected
 native CTests, 62 host tests and 35 browser/packaging tests passed. The
 allocator differential and all nine GC stress cases passed. The shared Lua
 library fixture also completed on 32-bit PUC Lua 5.5.1, the two TS execution
 modes, and the native-enabled C++ runner. These checks do not measure speed
 or certify the rest of the repository.
+
+Comparison and presentation integration (4 December): 1,827 machine tests
+with all four native fixture runners, 65 native CTests and the actual
+headless emptycart BIOS builtins test. All 229 binary32 decimal cases also
+ran against an independent LUA_32BITS PUC 5.5.1. The GEO race test now switches
+to single-cycle observation before guest hardware setup, not immediately
+before its command store: a coarse boot offer could retire HALT itself before
+the test began observing it. No change to device behavior or timing.

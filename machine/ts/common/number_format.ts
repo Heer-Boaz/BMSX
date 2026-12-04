@@ -72,6 +72,14 @@ function digits(magnitude: number, decimalExponent: number): number {
 	if (half > 0 || (half === 0 && (quotient & 1) !== 0)) ++quotient;
 	return quotient;
 }
+/** Exact, readable Lua literal for a binary32 payload, not its display spelling. */
+export function formatFloatLiteral(bits: number): string {
+	const exp = bits >>> 23 & 255, fraction = bits & 0x7fffff;
+	if (exp === 255) return fraction ? '(0/0)' : bits >>> 31 ? '-1e9999' : '1e9999';
+	const significand = exp ? fraction | 0x800000 : fraction;
+	return (bits >>> 31 ? '-0x' : '0x') + significand.toString(16) + 'p' + (exp ? exp - 150 : -149);
+}
+
 export function formatInteger(value: number): string { return value.toString(); }
 export function formatFloat(value: number): string {
 	const bits = numberToF32Bits(value), magnitude = bits & 0x7fffffff;

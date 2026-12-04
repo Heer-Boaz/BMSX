@@ -1,3 +1,4 @@
+import { formatFloatLiteral } from '../../common/number_format';
 import { ValueMoveKind } from '../../spec/blua32/instruction_format';
 import { GcHeap, GcPhase, GcRootBank, GC_WORK_WORD_CYCLES } from './gc_heap';
 import { ConcatAssembly, type ConcatAssemblyState } from './concat_assembly';
@@ -292,6 +293,8 @@ export class CPU implements MappedPageInvalidator {
 	private equalKey!: StringId;
 	private lessKey!: StringId;
 	private lessEqualKey!: StringId;
+	private toStringKey!: StringId;
+	private nameKey!: StringId;
 	private modeKey!: StringId;
 	private haltedUntilIrqFrameDepth = -1;
 	private haltedUntilIrqThread = 0;
@@ -416,6 +419,8 @@ export class CPU implements MappedPageInvalidator {
 		this.equalKey = this.stringPool.intern('__eq');
 		this.lessKey = this.stringPool.intern('__lt');
 		this.lessEqualKey = this.stringPool.intern('__le');
+		this.toStringKey = this.stringPool.intern('__tostring');
+		this.nameKey = this.stringPool.intern('__name');
 		this.modeKey = this.stringPool.intern('__mode');
 		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, newIndexKey);
 		this.systemGlobalBank = new GlobalBank(memory, this.gc);
@@ -3891,6 +3896,38 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.StringChar:
 				this.runBuiltinStringChar(args, out);
 				break;
+			case BuiltinFunctionId.ScalarLiteral: {
+				const v = args.length ? args.registers.get(args.base) : valueNil(), tag = valueTag(v);
+				if (tag >= ValueTag.String) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const text = tag === ValueTag.Float ? formatFloatLiteral(valuePayload(v))
+					: tag === ValueTag.Integer && valuePayload(v) === 0x80000000 ? '0x80000000' : valueToByteString(v, this.stringPool);
+				this.charge(text.length); out.push(valueString(this.stringPool.intern(text)));
+				break;
+			}
+			case BuiltinFunctionId.Presentation: {
+				if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const v = args.registers.get(args.base), tag = valueTag(v);
+				if (tag === ValueTag.String) { out.push(v); break; }
+				if (tag < ValueTag.String) {
+					const text = valueToByteString(v, this.stringPool);
+					this.charge(text.length); out.push(valueString(this.stringPool.intern(text)));
+					break;
+				}
+				let name = valueNil();
+				if (tag === ValueTag.Table) {
+					const tables = this.gc.tables, meta = tables.metatableAddress(valuePayload(v));
+					if (meta) {
+						const method = tables.getStringKey(meta, this.toStringKey);
+						if (!isNil(method)) { out.push(valueNil()); out.push(method); break; }
+						name = tables.getStringKey(meta, this.nameKey);
+					}
+				}
+				const named = valueTag(name) === ValueTag.String;
+				const text = (named ? '0x' : valueTypeNameForLuaTag(tag) + ': 0x') + valuePayload(v).toString(16);
+				this.charge(text.length); out.push(valueString(this.stringPool.intern(text)));
+				if (named) out.push(name);
+				break;
+			}
 			case BuiltinFunctionId.RawEqual:
 				if (args.length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				out.push(valueBool(valuesEqual(args.registers.get(args.base), args.registers.get(args.base + 1))));
@@ -4797,6 +4834,7 @@ export class CPU implements MappedPageInvalidator {
 		heap.markValue(this.gc.tables.newIndexKey);
 		heap.markString(this.lengthKey);
 		heap.markString(this.equalKey); heap.markString(this.lessKey); heap.markString(this.lessEqualKey);
+		heap.markString(this.toStringKey); heap.markString(this.nameKey);
 		heap.markString(this.errorInErrorHandlingStringId);
 		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i)
 			if (i !== LUA_FAULT_REASON_EXPLICIT_ERROR) heap.markString(this.luaFaultErrorStringIds[i]);

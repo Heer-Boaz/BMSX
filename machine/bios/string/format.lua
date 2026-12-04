@@ -1,13 +1,16 @@
+local stringify<const> = require('base').tostring
 local string<const> = require('string/base')
 local table<const> = require('table')
-local math<const> = require('math')
+local parse<const> = require('number/parse')
+local string_argument<const> = __bmsx_checkstring
+local as_string<const> = __bmsx_asstring
+local select_arg<const> = __bmsx_select
+local scalar_literal<const> = __bmsx_scalar_literal
 local byte<const> = string.byte
 local char<const> = string.char
 local sub<const> = string.sub
 local rep<const> = string.rep
 local concat<const> = table.concat
-local modf<const> = math.modf
-local tointeger<const> = math.tointeger
 local float_digits<const> = require('number/format')
 
 local ascii_percent<const> = 37
@@ -16,29 +19,13 @@ local ascii_nine<const> = 57
 local ascii_upper_a<const> = 65
 local ascii_lower_a<const> = 97
 
-local integer_argument<const> = function(value)
-	local integer<const> = tointeger((modf(value)))
-	if integer == nil then error('string.format integer out of range.') end
-	return integer
-end
-
-local read_integer<const> = function(format, index)
-	local value = 0
-	local found = false
-	while index <= #format do
-		local code<const> = byte(format, index)
-		if code < ascii_zero or code > ascii_nine then
-			break
-		end
-		found = true
-		local digit<const> = code - ascii_zero
-		if value > 214748364 or (value == 214748364 and digit > 7) then
-			error('string.format field out of range.')
-		end
-		value = value * 10 + digit
-		index = index + 1
-	end
-	return value, index, found
+-- Width and precision in Lua formats have at most two decimal digits.
+local field<const> = function(format, index)
+	local first<const> = byte(format, index)
+	if first == nil or first < ascii_zero or first > ascii_nine then return nil, index end
+	local second<const> = byte(format, index + 1)
+	if second == nil or second < ascii_zero or second > ascii_nine then return first - ascii_zero, index + 1 end
+	return (first - ascii_zero) * 10 + second - ascii_zero, index + 2
 end
 
 local pad_left<const> = function(value, width, code)
@@ -116,31 +103,36 @@ local unsigned_to_base<const> = function(value, base, uppercase)
 end
 
 local quoted<const> = function(value)
-	local raw<const> = tostring(value)
-	local out = '"'
-	for index = 1, #raw do
-		local code<const> = byte(raw, index)
-		if code == 10 then
-			out = out .. '\\n'
-		elseif code == 13 then
-			out = out .. '\\r'
-		elseif code == 9 then
-			out = out .. '\\t'
-		elseif code == 92 then
-			out = out .. '\\\\'
-		elseif code == 34 then
-			out = out .. '\\"'
-		elseif code < 32 or code == 127 then
-			out = out .. '\\' .. pad_left('' .. code, 3, ascii_zero)
-		else
-			out = out .. char(code)
+	local raw<const> = as_string(value)
+	if raw == nil then return scalar_literal(value) end
+	local parts<const> = { '"' }
+	local first = 1
+	for i = 1, #raw do
+		local code<const> = byte(raw, i)
+		if code < 32 or code == 127 or code == 92 or code == 34 then
+			if first < i then parts[#parts + 1] = sub(raw, first, i - 1) end
+			if code == 10 or code == 92 or code == 34 then
+				parts[#parts + 1] = '\\' .. char(code)
+			else
+				local digit<const> = byte(raw, i + 1)
+				local escape = '' .. code
+				if digit ~= nil and digit >= ascii_zero and digit <= ascii_nine then
+					escape = pad_left(escape, 3, ascii_zero)
+				end
+				parts[#parts + 1] = '\\' .. escape
+			end
+			first = i + 1
 		end
 	end
-	return out .. '"'
+	if first <= #raw then parts[#parts + 1] = sub(raw, first) end
+	parts[#parts + 1] = '"'
+	return concat(parts)
 end
 
-local format<const> = function(format, ...)
-	local argument_index = 1
+local format<const> = function(template, ...)
+	local format<const> = string_argument(template)
+	local arg_count<const> = select_arg('#', ...)
+	local argument_index = 0
 	local length<const> = #format
 	local output<const> = {}
 	local index = 1
@@ -183,78 +175,43 @@ local format<const> = function(format, ...)
 				end
 
 				local width
-				if cursor <= length and byte(format, cursor) == 42 then
-					local width_value<const> = select(argument_index, ...)
-					argument_index = argument_index + 1
-					local width_arg<const> = integer_argument(width_value)
-					if width_arg == 0x80000000 then error('string.format field out of range.') end
-					if width_arg < 0 then
-						left_align = true
-						width = -width_arg
-					else
-						width = width_arg
-					end
-					cursor = cursor + 1
-				else
-					local parsed_width<const>, next_cursor<const>, found_width<const> = read_integer(format, cursor)
-					if found_width then
-						width = parsed_width
-						cursor = next_cursor
-					end
-				end
-
-				local precision
-				if cursor <= length and byte(format, cursor) == 46 then
-					cursor = cursor + 1
-					if cursor > length then
-						error('string.format incomplete format specifier.')
-					end
-					if byte(format, cursor) == 42 then
-						local precision_value<const> = select(argument_index, ...)
-						argument_index = argument_index + 1
-						local precision_arg<const> = integer_argument(precision_value)
-						if precision_arg >= 0 then
-							precision = precision_arg
-						end
-						cursor = cursor + 1
-					else
-						local parsed_precision<const>, next_cursor<const>, found_precision<const> = read_integer(format, cursor)
-						precision = found_precision and parsed_precision or 0
-						cursor = next_cursor
-					end
-				end
-
-				while cursor <= length do
-					local modifier<const> = byte(format, cursor)
-					if modifier ~= 108 and modifier ~= 76 and modifier ~= 104 then
-						break
-					end
-					cursor = cursor + 1
+				width, cursor = field(format, cursor)
+				local precision = nil
+				if byte(format, cursor) == 46 then
+					precision, cursor = field(format, cursor + 1)
+					if precision == nil then precision = 0 end
 				end
 				if cursor > length then
 					error('string.format incomplete format specifier.')
 				end
 
 				local specifier<const> = byte(format, cursor)
+				argument_index = argument_index + 1
+				if argument_index > arg_count then error('string.format: missing value') end
+				local value<const> = select_arg(argument_index, ...)
 				local formatted
 				if specifier == 115 then
-					local value<const> = select(argument_index, ...)
-					argument_index = argument_index + 1
-					formatted = tostring(value)
+					formatted = stringify(value)
+					if plus or space or zero_pad or alternate then error('invalid string format') end
+					if cursor ~= index + 1 then
+						for i = 1, #formatted do
+							if byte(formatted, i) == 0 then error('string contains zeros') end
+						end
+					end
 					if precision ~= nil then
 						formatted = sub(formatted, 1, precision)
 					end
 					output[#output + 1] = apply_padding(formatted, '', '', width, left_align, false)
 				elseif specifier == 99 then
-					local value<const> = select(argument_index, ...)
-					argument_index = argument_index + 1
-					formatted = char((modf(value)))
+					if plus or space or zero_pad or alternate or precision ~= nil then error('invalid character format') end
+					formatted = char(parse.checkinteger(value) & 255)
 					output[#output + 1] = apply_padding(formatted, '', '', width, left_align, false)
 				elseif specifier == 100 or specifier == 105 or specifier == 117 or specifier == 111 or specifier == 120 or specifier == 88 then
-					local raw<const> = select(argument_index, ...)
-					argument_index = argument_index + 1
 					local unsigned<const> = specifier == 117 or specifier == 111 or specifier == 120 or specifier == 88
-					local integer<const> = integer_argument(raw)
+					if (unsigned and (plus or space)) or (alternate and (not unsigned or specifier == 117)) then
+						error('invalid integer format')
+					end
+					local integer<const> = parse.checkinteger(value)
 					local negative<const> = not unsigned and integer < 0
 					local sign = ''
 					if specifier == 100 or specifier == 105 then
@@ -289,16 +246,15 @@ local format<const> = function(format, ...)
 						end
 					end
 					output[#output + 1] = apply_padding(digits, sign, prefix, width, left_align, zero_pad and precision == nil)
-				elseif specifier == 102 or specifier == 70 or specifier == 101 or specifier == 69 or specifier == 103 or specifier == 71 then
-					local number<const> = select(argument_index, ...)
-					argument_index = argument_index + 1
-					local text<const>, negative<const> = float_digits(number, specifier, precision, alternate)
-					output[#output + 1] = apply_padding(text, sign_prefix(negative, plus, space), '', width, left_align, zero_pad)
+				elseif specifier == 102 or specifier == 101 or specifier == 69 or specifier == 103 or specifier == 71 then
+					local text_arg<const> = as_string(value)
+					local number = value
+					if text_arg ~= nil then number = parse.number(text_arg) end
+					local text<const>, negative<const>, nonfinite<const> = float_digits(number, specifier, precision, alternate)
+					output[#output + 1] = apply_padding(text, sign_prefix(negative, plus, space), '', width, left_align, zero_pad and not nonfinite)
 				elseif specifier == 113 then
-					local value<const> = select(argument_index, ...)
-					argument_index = argument_index + 1
-					formatted = quoted(value)
-					output[#output + 1] = apply_padding(formatted, '', '', width, left_align, false)
+					if cursor ~= index + 1 then error('%q cannot have modifiers') end
+					output[#output + 1] = quoted(value)
 				else
 					error('string.format unsupported format specifier \'%' .. char(specifier) .. '\'.')
 				end

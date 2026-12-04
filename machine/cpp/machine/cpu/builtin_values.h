@@ -61,6 +61,8 @@ inline constexpr std::array<BuiltinFunctionCost, BUILTIN_FUNCTION_COUNT> BUILTIN
 	{ 16 * 4, 0, 0 }, // RandomSeed: sixteen rounds
 	{ 1, 0, 0 }, // AsString
 	{ 1, 0, 0 }, // RawEqual
+	{ 1, 0, 0 }, // Presentation
+	{ 1, 0, 0 }, // ScalarLiteral
 }};
 
 // Builtins consume compact register windows or temporary complete-value

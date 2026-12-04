@@ -87,12 +87,12 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS decimal ${ba
 	}
 });
 
-for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS load ${backend}: rejects malformed and non-finite source numerals`, () => {
+for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS load ${backend}: overflowing source numerals are Float infinities; malformed numerals are rejected`, () => {
 	const { results } = run(`require('base');local api<const> = require('compiler/api')
 local a = api.load('return 1e39');local b = api.load('return 0x1p128')
 local c = api.load('return 0x.p1');local d = api.load('return 1e+')
-return a==nil,b==nil,c==nil,d==nil`,3,backend);
-	assert.deepEqual(results,Array(4).fill(v.valueBool(true)));
+return a(),b(),c==nil,d==nil`,3,backend);
+	assert.deepEqual(results,[v.valueFloatBits(0x7f800000),v.valueFloatBits(0x7f800000),v.valueBool(true),v.valueBool(true)]);
 });
 
 const syntaxSource = readFileSync('tests/fixtures/compiler32/syntax.lua','utf8');

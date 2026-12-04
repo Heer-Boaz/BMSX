@@ -1,48 +1,47 @@
-local vm_next<const> = __bmsx_next
-local vm_type<const> = __bmsx_type
-local vm_setmetatable<const> = __bmsx_setmetatable
-local vm_getmetatable<const> = __bmsx_getmetatable
-local vm_rawget<const> = __bmsx_rawget
-local vm_rawset<const> = __bmsx_rawset
-local vm_select<const> = __bmsx_select
-local vm_error<const> = __bmsx_error
-local vm_pcall<const> = __bmsx_pcall
-local vm_xpcall<const> = __bmsx_xpcall
+local select_args<const> = __bmsx_select
+local raise<const> = __bmsx_error
 local console<const> = require('tty/console')
 
 local numeric_parse<const> = require('number/parse')
 
-next = vm_next
-type = vm_type
-setmetatable = vm_setmetatable
-getmetatable = vm_getmetatable
-rawget = vm_rawget
-rawset = vm_rawset
+next = __bmsx_next
+type = __bmsx_type
+setmetatable = __bmsx_setmetatable
+getmetatable = __bmsx_getmetatable
+rawget = __bmsx_rawget
+rawset = __bmsx_rawset
 getglobal = __bmsx_getglobal
 setglobal = __bmsx_setglobal
-select = vm_select
-error = vm_error
-pcall = vm_pcall
-xpcall = vm_xpcall
+select = select_args
+error = raise
+pcall = __bmsx_pcall
+xpcall = __bmsx_xpcall
 
 
 assert = function(condition, ...)
 	if condition then
 		return condition, ...
 	end
-	if vm_select('#', ...) > 0 then
-		vm_error((vm_select(1, ...)))
+	if select_args('#', ...) > 0 then
+		raise((select_args(1, ...)))
 	end
-	vm_error('assertion failed!')
+	raise('assertion failed!')
 end
 
 
 rawequal = __bmsx_rawequal
 
 
-tostring = function(value)
-	return '' .. value
+local presentation<const> = __bmsx_presentation
+local check_string<const> = __bmsx_checkstring
+local stringify<const> = function(...)
+	local text<const>, detail<const> = presentation(...)
+	if text == nil then return check_string((detail((...)))) end
+	if detail ~= nil then return detail .. ': ' .. text end
+	return text
 end
+
+tostring = stringify
 
 
 tonumber = function(value, base)
@@ -71,12 +70,12 @@ end
 
 
 print = function(...)
-	local count<const> = select('#', ...)
+	local count<const> = select_args('#', ...)
 	for value_index = 1, count do
 		if value_index > 1 then
 			console.write('\t')
 		end
-		local text<const> = tostring(select(value_index, ...))
+		local text<const> = stringify((select_args(value_index, ...)))
 		console.write(text)
 	end
 	console.end_line()
@@ -102,3 +101,5 @@ end
 pairs = function(target)
 	return next, target, nil
 end
+
+return { tostring = stringify }

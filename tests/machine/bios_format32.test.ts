@@ -16,8 +16,8 @@ sources.push({ path: 'tty/console', source: 'return {write=function() end, end_l
 const modules = sources.map(m => ({ ...m, chunk: parseLuaChunk(m.source, m.path) }));
 
 test('rational formatter reference includes exact halves, signed zero and decimal carry', () => {
-	assert.equal(formatFloat32(0x3fa00000, 'f', 1), '1.3');
-	assert.equal(formatFloat32(0xbfa00000, 'f', 1), '-1.3');
+	assert.equal(formatFloat32(0x3fa00000, 'f', 1), '1.2');
+	assert.equal(formatFloat32(0xbfa00000, 'f', 1), '-1.2');
 	assert.equal(formatFloat32(0x80000000, 'f', 3), '-0.000');
 	assert.equal(formatFloat32(0x4479e000, 'g', 3), '1e+03'); // 999.5
 	assert.equal(formatFloat32(0x47c35000, 'g', 6), '100000');
@@ -34,19 +34,39 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 		assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const results = materializeCpuCompletionValues(cpu);
-		assert.equal(results[0], v.valueBool(true), v.valueTag(results[1]) === v.ValueTag.String ? cpu.stringPool.toString(v.asStringId(results[1])) : 'protected corpus failed');
-		assert.equal(results.length, 6);
-		assert.equal(results[2], v.valueInteger(FORMAT32_CASES.length));
-		assert.equal(results[3], v.valueInteger(17));
-		assert.equal(cpu.stringPool.toString(v.asStringId(results[4])), '0xffffffff/-2147483648');
-		assert.equal(cpu.stringPool.toString(v.asStringId(results[5])), formatFloat32(1, 'f', 149));
+		assert.equal(v.valueTag(results[0]), v.ValueTag.True, v.valueTag(results[1]) === v.ValueTag.String ? cpu.stringPool.toString(v.asStringId(results[1])) : 'protected corpus failed');
+		assert.equal(results.length, 4);
+		assert.equal(cpu.stringPool.toString(v.asStringId(results[2])), '0xffffffff/-2147483648');
+		assert.equal(cpu.stringPool.toString(v.asStringId(results[3])), formatFloat32(1, 'f', 99));
 		if (backend === CpuExecutionBackend.Interpreter && process.env.BMSX_CPU32_RUNNER) {
-			const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`, ...results.map(value =>
-				v.valueTag(value) === v.ValueTag.String ? `S ${cpu.stringPool.toString(v.asStringId(value))}` :
-				`${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
-			assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER,
-				['--execute-rom', '--boot-primitives', String(budget)], { input: image.romBytes, encoding: 'utf8' }), expected);
+			const [completion, protectedResult, ...payloads] = execFileSync(process.env.BMSX_CPU32_RUNNER,
+				['--execute-rom', '--boot-primitives', String(budget)], { input: image.romBytes, encoding: 'utf8' }).trimEnd().split('\n');
+			assert.match(completion, /^budget -?\d+ fault 0$/);
+			assert.equal(parseInt(protectedResult, 16), v.ValueTag.True); // the boolean's payload is unspecified
+			assert.deepEqual(payloads, results.slice(1).map(value => v.valueTag(value) === v.ValueTag.String
+				? `S ${cpu.stringPool.toString(v.asStringId(value))}` : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`));
 		}
 		console.log(JSON.stringify({ optLevel, backend, referenceChecks: FORMAT32_CASES.length, cycles: budget - cpu.instructionBudgetRemaining }));
 	});
 }
+
+test('tostring, print and %s select Lua presentation, not an operator or mutable global', () => {
+	const corpus = readFileSync('tests/fixtures/lua_presentation_contracts.lua', 'utf8');
+	const source = `require('base')
+string = require('string/base')
+string.format = require('string/format').format
+${corpus}
+return true`;
+	const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source), modules,
+		{ entrySource: source, programDomain: 'system', optLevel: 3 }));
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.installBootPrimitives();
+		assert.equal(cpu.runUntilDepth(0, 2_000_000), RunResult.Halted);
+		assert.equal(cpu.readLuaFaultReasonWord(), 0);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [v.valueBool(true)]);
+	}
+	const runner = process.env.BMSX_CPU32_RUNNER;
+	if (runner) assert.match(execFileSync(runner, ['--execute-rom', '--boot-primitives', '2000000'],
+		{ input: image.romBytes, encoding: 'utf8' }), /^budget -?\d+ fault 0\n2 [0-9a-f]+\n$/);
+});

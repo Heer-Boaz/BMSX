@@ -22,8 +22,8 @@ export function numberConstantValue(value: NumberConstant): number { return valu
 export function numberConstantText(value: NumberConstant): string { return value.kind === 'integer' ? formatInteger(value.word | 0) : formatFloat(f32BitsToNumber(value.word)); }
 export function numberConstantInteger(value: NumberConstant): number | null { return value.kind === 'integer' ? value.word | 0 : luaFloatToInteger(value.word); }
 
-/** Lexing owns syntax admission. Null is the specified non-finite literal error. */
-export function parseNumberConstant(text: string): NumberConstant | null {
+/** The lexer admits the spelling. Float conversion rounds to binary32, including infinity. */
+export function parseNumberConstant(text: string): NumberConstant {
 	const hex = text.charAt(1) === 'x' || text.charAt(1) === 'X';
 	const floating = hex ? /[.pP]/.test(text) : /[.eE]/.test(text);
 	if (!floating) {
@@ -39,7 +39,7 @@ export function parseNumberConstant(text: string): NumberConstant | null {
 		if (value <= 2147483647) return integerConstant(value);
 	}
 	const word = hex ? parseHexFloat32Bits(text) : parseDecimalFloat32Bits(text);
-	return (word & 0x7fffffff) >= 0x7f800000 ? null : { kind: 'float', word };
+	return { kind: 'float', word };
 }
 export function evaluateNumberUnary(operator: LuaUnaryOperator, value: NumberConstant): NumberConstant | undefined {
 	if (operator === LuaUnaryOperator.Negate) return value.kind === 'integer' ? integerConstant(-value.word) : { kind: 'float', word: (value.word ^ 0x80000000) >>> 0 };
