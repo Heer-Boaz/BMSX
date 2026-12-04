@@ -4,7 +4,7 @@ import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_i
 import { ValueSlots } from './value_slots';
 
 import { writeLE32 } from '../../common/endian';
-import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
+import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
@@ -70,29 +70,27 @@ export class CallFrame {
 	public initializeControl(fn: number, pc: number, callSite: number, completion: boolean, domain: ExecutionDomainId,
 		varargBase: number, varargCount: number, returnBase: number, returnCount: number, top: number, closureAddress: number, base: number, capacity: number): void {
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
-		writeLE32(ram, (offset + FrameField.Function) & RAM_RECORD_WORD_MASK, fn);
-		writeLE32(ram, (offset + FrameField.CallSite) & RAM_RECORD_WORD_MASK, callSite);
-		writeLE32(ram, (offset + FrameField.OpenHead) & RAM_RECORD_WORD_MASK, 0);
-		writeLE32(ram, (offset + FrameField.Protected) & RAM_RECORD_WORD_MASK, -1);
+		writeLE32(ram, offset + FrameField.Function, fn);
+		writeLE32(ram, offset + FrameField.CallSite, callSite);
+		writeLE32(ram, offset + FrameField.OpenHead, 0);
+		writeLE32(ram, offset + FrameField.Protected, -1);
 		const bank = frameBankWord(domain);
 		const placement = (returnCount & CALL_RESULT_EXTEND_TOP) !== 0 ? FRAME_EXTEND_RESULT_TOP : 0;
-		writeLE32(ram, (offset + FrameField.Flags) & RAM_RECORD_WORD_MASK, bank | placement | (completion ? FRAME_COMPLETION : 0));
-		writeLE32(ram, (offset + FrameField.Pc) & RAM_RECORD_WORD_MASK, pc);
-		writeLE32(ram, (offset + FrameField.VarargBase) & RAM_RECORD_WORD_MASK, varargBase);
-		writeLE32(ram, (offset + FrameField.VarargCount) & RAM_RECORD_WORD_MASK, varargCount);
-		writeLE32(ram, (offset + FrameField.ReturnBase) & RAM_RECORD_WORD_MASK, returnBase);
-		writeLE32(ram, (offset + FrameField.ReturnCount) & RAM_RECORD_WORD_MASK, returnCount & ~CALL_RESULT_EXTEND_TOP);
-		writeLE32(ram, (offset + FrameField.Top) & RAM_RECORD_WORD_MASK, top);
-		writeLE32(ram, (offset + FrameField.Closure) & RAM_RECORD_WORD_MASK, closureAddress);
-		writeLE32(ram, (offset + FrameField.StackBase) & RAM_RECORD_WORD_MASK, base);
-		writeLE32(ram, (offset + FrameField.StackCapacity) & RAM_RECORD_WORD_MASK, capacity);
+		writeLE32(ram, offset + FrameField.Flags, bank | placement | (completion ? FRAME_COMPLETION : 0));
+		writeLE32(ram, offset + FrameField.Pc, pc);
+		writeLE32(ram, offset + FrameField.VarargBase, varargBase);
+		writeLE32(ram, offset + FrameField.VarargCount, varargCount);
+		writeLE32(ram, offset + FrameField.ReturnBase, returnBase);
+		writeLE32(ram, offset + FrameField.ReturnCount, returnCount & ~CALL_RESULT_EXTEND_TOP);
+		writeLE32(ram, offset + FrameField.Top, top);
+		writeLE32(ram, offset + FrameField.Closure, closureAddress);
+		writeLE32(ram, offset + FrameField.StackBase, base);
+		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
-		const first = Math.min(FRAME_CONTROL_BYTES, MAIN_RAM_SIZE - offset);
-		memory.invalidateRamWrite(offset, first);
-		if (first !== FRAME_CONTROL_BYTES) memory.invalidateRamWrite(0, FRAME_CONTROL_BYTES - first);
+		memory.invalidateRamWrite(offset, FRAME_CONTROL_BYTES);
 	}
 	public growRegisterWindow(capacity: number): void {
-		const memory = this.controlMemory, address = (this.controlOffset + FrameField.StackCapacity) & RAM_RECORD_WORD_MASK;
+		const memory = this.controlMemory, address = this.controlOffset + FrameField.StackCapacity;
 		writeLE32(memory.ramData(), address, capacity);
 		const base = this.stackBase;
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);

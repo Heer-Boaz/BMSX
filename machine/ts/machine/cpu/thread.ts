@@ -4,7 +4,7 @@ import { CallFrame, FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, PROTECTED_CALL_KI
 import type { GcHeap } from './gc_heap';
 import { ValueTag, valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
 import { writeLE32 } from '../../common/endian';
-import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
+import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueSlots } from './value_slots';
 
 /** Reusable CPU execution bank bound to one raw Thread record; never a guest identity. */
@@ -99,26 +99,17 @@ export class Thread {
 			const block = this.heap.budget.reserveThreadControls(this.address, ThreadField.ProtectedBlock, capacity, reserved, handler);
 			this.boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
 		}
-		const address = this.protectedAddress(index) & RAM_RECORD_WORD_MASK;
+		const address = this.protectedAddress(index);
 		const memory = this.heap.memory, ram = memory.ramData();
 		const handlerFlag = valueTag(handler) === ValueTag.BuiltinFunction ? PROTECTED_CALL_HANDLER_BUILTIN : 0;
-		writeLE32(ram, (address + ProtectedField.Flags) & RAM_RECORD_WORD_MASK, kind | (parent ? PROTECTED_CALL_PARENT : 0) | handlerFlag);
-		writeLE32(ram, (address + ProtectedField.Caller) & RAM_RECORD_WORD_MASK, this.frameDepth - 1);
-		writeLE32(ram, (address + ProtectedField.Base) & RAM_RECORD_WORD_MASK, base);
-		writeLE32(ram, (address + ProtectedField.Wanted) & RAM_RECORD_WORD_MASK, wanted);
-		writeLE32(ram, (address + ProtectedField.Handler) & RAM_RECORD_WORD_MASK, valuePayload(handler));
-		const first = Math.min(PROTECTED_CALL_BYTES, MAIN_RAM_SIZE - address);
-		memory.invalidateRamWrite(address, first);
-		if (first !== PROTECTED_CALL_BYTES) memory.invalidateRamWrite(0, PROTECTED_CALL_BYTES - first);
+		writeLE32(ram, address + ProtectedField.Flags, kind | (parent ? PROTECTED_CALL_PARENT : 0) | handlerFlag);
+		writeLE32(ram, address + ProtectedField.Caller, this.frameDepth - 1);
+		writeLE32(ram, address + ProtectedField.Base, base);
+		writeLE32(ram, address + ProtectedField.Wanted, wanted);
+		writeLE32(ram, address + ProtectedField.Handler, valuePayload(handler));
+		memory.invalidateRamWrite(address, PROTECTED_CALL_BYTES);
 		this.protectedDepth = index + 1;
 		return index;
-	}
-
-	public stackRequiresScalar(): boolean {
-		// The language heap is outside the instruction bus; only the
-		// physical register window matters to the compiled path.
-		return this.stackRegisters.ramMirrored() || this.stackTop > this.stackRegisters.capacity()
-			|| this.frameDepth > this.boundFrameCapacity;
 	}
 
 	public bindStack(): void {
@@ -128,10 +119,7 @@ export class Thread {
 		this.boundFrameOffset = this.read(ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK;
 		this.boundProtectedOffset = this.read(ThreadField.ProtectedBlock) & RAM_RECORD_WORD_MASK;
 		this.bindFrameControls(this.boundFrameOffset);
-		let extent = 0;
-		for (let frame = this.currentFrame; frame !== null; frame = frame.previous)
-			extent = Math.max(extent, frame.stackBase + frame.stackCapacity);
-		this.stackRegisters.bindRam(this.heap.memory, block, capacity, false, extent > capacity);
+		this.stackRegisters.bindRam(this.heap.memory, block, capacity);
 		this.rebindFrames();
 	}
 

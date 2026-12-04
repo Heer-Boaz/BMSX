@@ -2,8 +2,6 @@
 #include "machine/cpu/gc_heap.h"
 #include "machine/cpu/thread.h"
 
-#include <algorithm>
-
 namespace bmsx {
 
 void CallFrame::bindControl(Memory& memory, u32 offset) {
@@ -25,24 +23,14 @@ void CallFrame::initializeControl(const FrameEntryControl& entry) {
 	nativeCallEntry = true;
 #endif
 	registers = thread->stack.subspan(entry.stackBase, entry.capacity);
-	if (controlOffset <= MAIN_RAM_SIZE - FRAME_CONTROL_BYTES) {
-		entry.writeWords([this](FrameField field, u32 word) {
-			writeLE32(nativeControl + static_cast<u32>(field), word);
-		});
-		controlMemory->invalidateRamWrite(controlOffset, FRAME_CONTROL_BYTES);
-	} else {
-		auto* ram = controlMemory->ramData();
-		entry.writeWords([&](FrameField field, u32 word) {
-			writeLE32(ram + ((controlOffset + static_cast<u32>(field)) & RAM_RECORD_WORD_MASK), word);
-		});
-		const u32 first = MAIN_RAM_SIZE - controlOffset;
-		controlMemory->invalidateRamWrite(controlOffset, first);
-		controlMemory->invalidateRamWrite(0, FRAME_CONTROL_BYTES - first);
-	}
+	entry.writeWords([this](FrameField field, u32 word) {
+		writeLE32(nativeControl + static_cast<u32>(field), word);
+	});
+	controlMemory->invalidateRamWrite(controlOffset, FRAME_CONTROL_BYTES);
 }
 
 void CallFrame::growRegisterWindow(i32 capacity) {
-	const u32 address = (controlOffset + static_cast<u32>(FrameField::StackCapacity)) & RAM_RECORD_WORD_MASK;
+	const u32 address = controlOffset + static_cast<u32>(FrameField::StackCapacity);
 	writeLE32(controlMemory->ramData() + address, static_cast<u32>(capacity));
 	const int base = stackBase();
 	registers = thread->stack.subspan(base, capacity);

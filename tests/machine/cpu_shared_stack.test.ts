@@ -1,7 +1,7 @@
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
-import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { DYNAMIC_RAM_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { MAPPED_BUS_INSTRUCTION_FETCH } from '../../machine/ts/machine/memory/bus_signals';
 import { integerConstant } from '../../toolchain/ts/lua/number';
@@ -31,17 +31,16 @@ test('copies between distinct windows of the same RAM in physical overlap order'
 	assert.equal(memory.ramWords[(offset >>> 2) + 1], 9);
 });
 
-test('overlapping return values move before nil padding, including at the physical RAM mirror', () => {
+test('overlapping return values move before nil padding', () => {
 	const { memory } = createTestSystemCpu(compileCoroutineTest('return true', 0));
 	const storage = new ValueSlots(0), window = new ValueSlots(0);
-	for (const offset of [DYNAMIC_RAM_BASE - RAM_BASE, MAIN_RAM_SIZE - 8]) {
-		storage.bindRam(memory, offset, 6);
-		for (let i = 0; i < 6; ++i) storage.setInteger(i, i + 1);
-		window.rebind(storage, 1, 4);
-		window.copyRangeFrom(storage, 0, 0, 2, 2);
-		assert.deepEqual(Array.from({ length: 6 }, (_, i) => storage.get(i)),
-			[valueInteger(1), valueInteger(1), valueInteger(2), valueNil(), valueNil(), valueInteger(6)]);
-	}
+	const offset = DYNAMIC_RAM_BASE - RAM_BASE;
+	storage.bindRam(memory, offset, 6);
+	for (let i = 0; i < 6; ++i) storage.setInteger(i, i + 1);
+	window.rebind(storage, 1, 4);
+	window.copyRangeFrom(storage, 0, 0, 2, 2);
+	assert.deepEqual(Array.from({ length: 6 }, (_, i) => storage.get(i)),
+		[valueInteger(1), valueInteger(1), valueInteger(2), valueNil(), valueNil(), valueInteger(6)]);
 });
 
 for (const backend of [CpuExecutionBackend.Interpreter]) {
@@ -248,18 +247,4 @@ test(`an active stack stays private to the physical record port (${backend})`, (
 	const checkpoint = cpu.captureRuntimeState(), ram = memory.captureSaveState();
 	regs.setInteger(1, 7); memory.restoreSaveState(ram); cpu.restoreRuntimeState(checkpoint);
 	assert.equal(cpu.readFrameRegister(0, 1), valueInteger(73), 'restore rebinds the active private Value plane');
-});
-
-test('physical Value windows wrap payloads and tags independently without a bus alias', () => {
-	const { memory } = createTestSystemCpu(compileCoroutineTest('return true', 0));
-	const regs = new ValueSlots(0); regs.bindRam(memory, MAIN_RAM_SIZE - 4, 8);
-	assert.equal(regs.ramMirrored(), true);
-	regs.setInteger(0, 123); regs.setFloatBits(1, 0xffc00042);
-	assert.equal(memory.readRamRecordWord(MAIN_RAM_SIZE - 4), 123);
-	assert.equal(memory.readRamRecordWord(0), 0xffc00042);
-	assert.equal(memory.readRamRecordByte(28), ValueTag.Integer);
-	assert.equal(memory.readRamRecordByte(29), ValueTag.Float);
-	regs.copyWithin(1, 0, 2);
-	assert.equal(regs.getInteger(1), 123);
-	assert.equal(regs.getPayload(2), 0xffc00042, 'wrapped overlap copies retain memmove order and raw NaN bits');
 });

@@ -487,7 +487,7 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 				? job.nextRegister + job.registersLeft : 0u;
 			liveTop = std::max(liveTop, base + std::min(std::max(top, pending), capacity));
 		}
-		auto slots = layout.slots(memory, liveTop > layout.valueCapacity);
+		auto slots = layout.slots(memory);
 		while (next < liveTop && work < limit) {
 			// One five-byte slot costs at most two storage words and one String mark.
 			const u32 stop = next + static_cast<u32>(std::min<size_t>(liveTop - next, std::max(size_t{1}, (limit - work) / 3u)));

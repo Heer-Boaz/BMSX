@@ -27,11 +27,22 @@ captures to valid backing. `src/lj_frame.h` separately encodes frame link/type
 information: stack extents are not containers for arbitrary payload bits. BMSX
 keeps slot indices in guest-private records for GC, debugger and save state;
 the TS VM, C++ VM and native return emitter now consume those numbers directly.
-This does not establish that every caller of the separate mirrored slot-span
-path already has valid backing.
+The runtime producer reserves the two full planes at once: `ArgumentPlacement::forEntry`
+bounds the activation; `Thread::reserveFrame` / `CPU::ensureRegisterCapacity`
+grow it before binding or extending a receiving window. Zero copied results
+never dereference the source; overlapping arguments/results still move before
+padding. Global and constant banks also allocate complete planes. Rewind
+reattaches these backing blocks, not arbitrary synthetic spans. Accordingly,
+remove the private wrap paths in TS `ValueSlots`, C++ `BasicValueSpan`, frame
+initialization and native dispatch. Keep dirty-page tracking, endian handling,
+exception slot reservation, source-instruction validation and public bus
+mirroring. LuaJIT keeps actual TValue storage; BMSX retains words and tags in
+two planes for its BLua32 value model. A shared guest check descended 80 calls,
+returned an escaping mutable capture and a tuple containing nil; PUC 5.5.1,
+LuaJIT, both TS backends and the C++ native-enabled runtime completed it.
 
 **Open:** ordinary operator semantics, weak keys, nil iterator cursors versus
-unused primitive payload bits, mirrored private spans, logical versus physical
+unused primitive payload bits, logical versus physical
 heap quotas and fused interpreter admission. The opcode set and the hardware
 model are in scope; see the [temporary cost log](lua55-complexity-review.md)
 for the numeric-for reproducer and competing lowerings.

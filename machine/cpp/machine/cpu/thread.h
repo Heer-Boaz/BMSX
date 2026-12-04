@@ -32,7 +32,6 @@ struct Thread {
 	void bindStack();
 	u32 stackOffset() const;
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
-	bool stackRequiresScalar() const;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// Inclusive depth with attached, linear control views, excluding the
 	// exception reservation. No linked-list walk or table scan on a call.

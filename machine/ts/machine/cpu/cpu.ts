@@ -2997,7 +2997,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const thread = this.activeThread;
 		let block = cache.entries[word];
-		if (block === null || thread.stackRequiresScalar() || !this.gc.nativeGrantAllowed()) {
+		if (block === null || !this.gc.nativeGrantAllowed()) {
 			frame.compilationEntry = rewritten || compiledBlockEndsBlock(page.ops[word], page.b[word]);
 			return this.executeInstruction(frame, page, word, page.ops[word], targetDepth);
 		}
@@ -3131,7 +3131,7 @@ export class CPU implements MappedPageInvalidator {
 			// Warm continuations, including cross-page calls and builtins, keep the
 			// same generated execution loop. No recursive block or opcode dispatch.
 			remaining = this.instructionBudgetRemaining;
-			if (thread.frameDepth <= targetDepth || remaining <= 0 || thread.stackRequiresScalar() || !this.gc.nativeGrantAllowed()
+			if (thread.frameDepth <= targetDepth || remaining <= 0 || !this.gc.nativeGrantAllowed()
 				|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === thread.frameDepth)) return;
 			frame = thread.currentFrame!;
 			const pc = frame.pc;
@@ -3197,10 +3197,6 @@ export class CPU implements MappedPageInvalidator {
 				case DecodedDispatchOp.FusedShlBxor:
 				case DecodedDispatchOp.FusedShrBxor:
 				case DecodedDispatchOp.FusedAddShl:
-					if (frame.thread.stackRequiresScalar()) {
-						this.executeInstruction(frame, page, pageOffset, page.ops[pageOffset], targetDepth);
-						return;
-					}
 					this.executeFusedNumericPair(frame, page, pageOffset, op);
 					return;
 				case OpCode.WIDE:
@@ -4710,7 +4706,7 @@ export class CPU implements MappedPageInvalidator {
 						if ((flags & PROTECTED_CALL_KIND_MASK) !== ProtectedCallKind.PCall && (flags & PROTECTED_CALL_HANDLER_BUILTIN) === 0)
 							objects.push(this.memory.readRamRecordWord(continuation + ProtectedField.Handler));
 					}
-					this.inspectionThreadValues.bindRam(this.memory, layout.offset, layout.capacity, false, true);
+					this.inspectionThreadValues.bindRam(this.memory, layout.offset, layout.capacity);
 					addSlots(this.inspectionThreadValues, layout.top);
 					for (let index = layout.depth - 1; index >= 0; --index) {
 						add(valueClosure(this.readThreadFrameWord(address, index, FrameField.Closure)));

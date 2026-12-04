@@ -93,7 +93,6 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 		SLJIT_MEM1(SLJIT_R3), offsetof(CallFrame, executionImage));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), window + ValueSpan::ramOffset(),
 		SLJIT_MEM1(SLJIT_R3), window + ValueSpan::ramOffset());
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(saved), window + ValueSpan::mirroredOffset(), SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(saved), window + ValueSpan::tagsOffset(), tags, 0, SLJIT_R1, 0);
 	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 2);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(saved), window + ValueSpan::wordsOffset(), words, 0, SLJIT_R1, 0);

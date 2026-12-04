@@ -142,11 +142,6 @@ export class ThreadRecords {
 	}
 	public clearStackRange(layout: ThreadLayout, first: number, end: number): void {
 		const count = end - first;
-		if (layout.capacity > (MAIN_RAM_SIZE - layout.offset) / THREAD_STACK_SLOT_BYTES) {
-			this.values.bindRam(this.memory, layout.offset, layout.capacity, false, true);
-			this.values.clear(count, first);
-			return;
-		}
 		const word = layout.offset + first * 4, tag = layout.offset + layout.capacity * 4 + first;
 		this.memory.ramWords.fill(0, word >>> 2, (word + count * 4) >>> 2);
 		this.memory.ramData().fill(0, tag, tag + count);

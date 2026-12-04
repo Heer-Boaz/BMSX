@@ -5,8 +5,6 @@ import { luaFloatResultBits } from '../../spec/blua32/numeric';
 import { ValueTag, valueTag, valuePayload, valueFromTag, type Value } from './value';
 import { ValueStorage } from './value_storage';
 import type { Memory } from '../memory/memory';
-import { MAIN_RAM_SIZE } from '../../spec/bmsx/memory_map';
-import { f32BitsToNumber } from '../../common/float32';
 
 export type ValueWriteTarget = {
 	setEncoded(index: number, tag: ValueTag, word: number): void;
@@ -24,7 +22,6 @@ export class ValueSlots implements ValueWriteTarget {
 	private wordBase = 0;
 	private tagBase = 0;
 	private ram: Memory | null = null;
-	private mirrored = false;
 	private size: number;
 	constructor(size: number) {
 		this.storage = new ValueStorage(size);
@@ -37,14 +34,12 @@ export class ValueSlots implements ValueWriteTarget {
 		const watches = this.ram!.ramWriteWatches();
 		return watches.anyWatched((this.wordBase + index) * 4, 4) || watches.anyWatched(this.tagBase + index, 1);
 	}
-	public ramMirrored(): boolean { return this.mirrored; }
-	public bindRam(memory: Memory, offset: number, size: number, relocate = false, requirePort = false): void {
+	public bindRam(memory: Memory, offset: number, size: number, relocate = false): void {
 		const wordBase = offset >>> 2;
-		const tagBase = (offset + size * 4) & (MAIN_RAM_SIZE - 1);
-		const mirrored = requirePort || size > (MAIN_RAM_SIZE - offset) / 5;
-		if (!relocate && this.ram === memory && this.wordBase === wordBase && this.size === size && this.mirrored === mirrored) return;
+		const tagBase = offset + size * 4;
+		if (!relocate && this.ram === memory && this.wordBase === wordBase && this.size === size) return;
 		const words = memory.ramWords, tags = memory.ramData();
-		if (relocate && !mirrored) {
+		if (relocate) {
 			const kept = Math.min(this.size, size);
 			for (let i = 0; i < kept; ++i) { words[wordBase + i] = this.getPayload(i); tags[tagBase + i] = this.getTag(i); }
 			words.fill(0, wordBase + kept, wordBase + size);
@@ -53,7 +48,7 @@ export class ValueSlots implements ValueWriteTarget {
 		}
 		this.words = words; this.tags = tags; this.floats = memory.ramFloats;
 		this.storage = null; this.ram = memory; this.size = size;
-		this.wordBase = wordBase; this.tagBase = tagBase; this.mirrored = mirrored;
+		this.wordBase = wordBase; this.tagBase = tagBase;
 	}
 	private reportWrite(first: number, count: number): void {
 		if (this.ram === null) return;
@@ -61,25 +56,17 @@ export class ValueSlots implements ValueWriteTarget {
 	}
 	public rebind(source: ValueSlots, base: number, size: number): void {
 		this.storage = null; this.ram = source.ram;
-		this.mirrored = source.mirrored || (source.ram !== null && base + size > source.size);
 		this.words = source.words; this.floats = source.floats; this.tags = source.tags;
 		this.wordBase = source.wordBase + base; this.tagBase = source.tagBase + base; this.size = size;
 	}
 	public unbind(): void {
-		this.storage = null; this.ram = null; this.mirrored = false;
+		this.storage = null; this.ram = null;
 		this.words = empty.words; this.floats = empty.floats; this.tags = empty.tags;
 		this.wordBase = 0; this.tagBase = 0; this.size = 0;
 	}
 	public clear(count: number, offset = 0): void {
 		if (count === 0) return;
 		const word = this.wordBase + offset, tag = this.tagBase + offset;
-		if (this.mirrored || (this.ram !== null && offset + count > this.size)) {
-			const ram = this.ram!;
-			const words = Math.min(count, MAIN_RAM_SIZE >>> 2), tags = Math.min(count, MAIN_RAM_SIZE);
-			for (let i = 0; i < words; ++i) ram.writeRamRecordWord((word + i) * 4, 0);
-			for (let i = 0; i < tags; ++i) ram.writeRamRecordByte(tag + i, 0);
-			return;
-		}
 		this.words.fill(0, word, word + count); this.tags.fill(ValueTag.Nil, tag, tag + count);
 		this.reportWrite(offset, count);
 	}
@@ -96,16 +83,11 @@ export class ValueSlots implements ValueWriteTarget {
 		for (let i = 0; i < count; ++i) target[i] = this.get(i);
 	}
 	public copySlot(destination: number, source: number): void {
-		if (this.mirrored) { this.setEncoded(destination, this.getTag(source), this.getPayload(source)); return; }
 		this.words[this.wordBase + destination] = this.words[this.wordBase + source];
 		this.tags[this.tagBase + destination] = this.tags[this.tagBase + source];
 		this.reportWrite(destination, 1);
 	}
 	public copySlotFrom(source: ValueSlots, destination: number, first: number): void {
-		if (this.mirrored || source.mirrored) {
-			this.setEncoded(destination, source.getTag(first), source.getPayload(first));
-			return;
-		}
 		this.words[this.wordBase + destination] = source.words[source.wordBase + first];
 		this.tags[this.tagBase + destination] = source.tags[source.tagBase + first];
 		this.reportWrite(destination, 1);
@@ -115,22 +97,6 @@ export class ValueSlots implements ValueWriteTarget {
 		const extent = count + padded;
 		const dstWord = this.wordBase + destination, srcWord = source.wordBase + first;
 		const dstTag = this.tagBase + destination, srcTag = source.tagBase + first;
-		const dstPort = this.mirrored || (destination + extent > this.size && this.ram !== null);
-		const srcPort = source.mirrored || (first + count > source.size && source.ram !== null);
-		if (dstPort || srcPort) {
-			const delta = ((dstWord - srcWord) * 4) & (MAIN_RAM_SIZE - 4);
-			const backward = this.ram === source.ram && delta > 0 && (delta >>> 2) < count;
-			for (let i = backward ? count - 1 : 0, end = backward ? -1 : count, step = backward ? -1 : 1; i !== end; i += step) {
-				const word = srcPort ? source.ram!.readRamRecordWord((srcWord + i) * 4) : source.words[srcWord + i];
-				const tag = srcPort ? source.ram!.readRamRecordByte(srcTag + i) : source.tags[srcTag + i];
-				if (dstPort) {
-					this.ram!.writeRamRecordWord((dstWord + i) * 4, word);
-					this.ram!.writeRamRecordByte(dstTag + i, tag);
-				} else this.setEncoded(destination + i, tag, word);
-			}
-			this.clear(padded, destination + count);
-			return;
-		}
 		// Distinct logical windows can overlap in physical RAM.
 		if (this.words === source.words) {
 			this.words.copyWithin(dstWord, srcWord, srcWord + count);
@@ -150,15 +116,13 @@ export class ValueSlots implements ValueWriteTarget {
 		this.copyRangeFrom(this, destination, source, count);
 	}
 	public getTag(index: number): ValueTag {
-		const tag = this.tagBase + index;
-		return this.mirrored ? this.ram!.readRamRecordByte(tag) : this.tags[tag];
+		return this.tags[this.tagBase + index];
 	}
 	public getPayload(index: number): number {
-		const word = this.wordBase + index;
-		return this.mirrored ? this.ram!.readRamRecordWord(word * 4) : this.words[word];
+		return this.words[this.wordBase + index];
 	}
 	public getInteger(index: number): number { return this.getPayload(index) | 0; }
-	public getFloat(index: number): number { return this.mirrored ? f32BitsToNumber(this.getPayload(index)) : this.floats[this.wordBase + index]; }
+	public getFloat(index: number): number { return this.floats[this.wordBase + index]; }
 	public getStringId(index: number): StringId { return this.getPayload(index); }
 	public getBuiltinFunctionId(index: number): BuiltinFunctionId { return this.getPayload(index); }
 	public getClosure(index: number, heap: GcHeap): number { return heap.closureRecordAddress(this.getPayload(index))!; }
@@ -168,12 +132,6 @@ export class ValueSlots implements ValueWriteTarget {
 	public set(index: number, value: Value): void { this.setEncoded(index, valueTag(value), valuePayload(value)); }
 	public setEncoded(index: number, tag: ValueTag, word: number): void {
 		const wordIndex = this.wordBase + index, tagIndex = this.tagBase + index;
-		if (this.mirrored) {
-			const ram = this.ram!;
-			ram.writeRamRecordWord(wordIndex * 4, word);
-			ram.writeRamRecordByte(tagIndex, tag);
-			return;
-		}
 		this.words[wordIndex] = word; this.tags[tagIndex] = tag;
 		this.reportWrite(index, 1);
 	}

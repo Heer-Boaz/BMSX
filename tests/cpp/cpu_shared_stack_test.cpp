@@ -227,19 +227,6 @@ void privatePhysicalStack() {
 	require(cpu.readFrameRegister(0, 1) == valueInteger(73), "restore rebinds the active private Value plane");
 }
 
-void wrappedPhysicalValues() {
-	std::array<u8, 1> empty{};
-	Memory memory(MemoryInit{{empty.data(), 0u}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
-	ValueSpan regs(memory, MAIN_RAM_SIZE - 4u, 28u, 8u);
-	require(regs.mirrored(), "a wrapped Value window uses the physical port");
-	regs.set(0, valueInteger(123)); regs.set(1, valueFloatBits(0xffc00042u));
-	require(memory.readRamRecordWord(MAIN_RAM_SIZE - 4u) == 123u && memory.readRamRecordWord(0u) == 0xffc00042u,
-		"payload accesses wrap at physical RAM independently from tags");
-	require(memory.readRamRecordByte(28u) == static_cast<u8>(ValueTag::Integer) && memory.readRamRecordByte(29u) == static_cast<u8>(ValueTag::Float),
-		"the tag plane retains its separate wrapped address");
-	regs.copyFrom(regs, 1, 0, 2);
-	require(regs.get(1) == valueInteger(123) && regs.get(2) == valueFloatBits(0xffc00042u), "wrapped overlap copies retain memmove order and raw NaN bits");
-}
 
 }
 
@@ -248,7 +235,7 @@ int main() {
 		slidingFixedCall(true);
 		slidingFixedCall(false);
 		formalReservationRoots(true); formalReservationRoots(false);
-		privatePhysicalStack(); wrappedPhysicalValues();
+		privatePhysicalStack();
 		capturedSlotSurvivesOpenTop(0); capturedSlotSurvivesOpenTop(31);
 		for (bool interpreted : {true, false}) for (bool open : {false, true}) slidingVarargCall(interpreted, open);
 		std::cout << "shared stack tests passed\n";

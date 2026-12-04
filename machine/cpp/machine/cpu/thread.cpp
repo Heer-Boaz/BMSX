@@ -104,28 +104,19 @@ u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPla
 		const u32 block = heap.budget.reserveThreadControls(address, ThreadField::ProtectedBlock, capacity, reserved, handler);
 		boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
 	}
-	const u32 addr = protectedAddress(index) & RAM_RECORD_WORD_MASK;
+	const u32 addr = protectedAddress(index);
 	auto& memory = heap.memory;
 	auto* ram = memory.ramData();
-	writeLE32(ram + ((addr + static_cast<u32>(ProtectedField::Flags)) & RAM_RECORD_WORD_MASK),
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Flags),
 		static_cast<u32>(kind) | (parent ? PROTECTED_CALL_PARENT : 0u)
 		| (valueIsBuiltinFunction(handler) ? PROTECTED_CALL_HANDLER_BUILTIN : 0u));
-	writeLE32(ram + ((addr + static_cast<u32>(ProtectedField::Caller)) & RAM_RECORD_WORD_MASK), static_cast<u32>(frameDepth() - 1));
-	writeLE32(ram + ((addr + static_cast<u32>(ProtectedField::Base)) & RAM_RECORD_WORD_MASK), static_cast<u32>(result.base));
-	writeLE32(ram + ((addr + static_cast<u32>(ProtectedField::Wanted)) & RAM_RECORD_WORD_MASK), result.word);
-	writeLE32(ram + ((addr + static_cast<u32>(ProtectedField::Handler)) & RAM_RECORD_WORD_MASK), valuePayload(handler));
-	const u32 first = std::min(PROTECTED_CALL_BYTES, MAIN_RAM_SIZE - addr);
-	memory.invalidateRamWrite(addr, first);
-	if (first != PROTECTED_CALL_BYTES) memory.invalidateRamWrite(0, PROTECTED_CALL_BYTES - first);
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), static_cast<u32>(frameDepth() - 1));
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Base), static_cast<u32>(result.base));
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Wanted), result.word);
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Handler), valuePayload(handler));
+	memory.invalidateRamWrite(addr, PROTECTED_CALL_BYTES);
 	setProtectedDepth(index + 1);
 	return index;
-}
-
-bool Thread::stackRequiresScalar() const {
-	// The heap owns all thread storage; the instruction bus cannot watch it.
-	// A native grant only needs to admit the physical Value/control layout.
-	return stack.mirrored() || static_cast<size_t>(stackTop()) > stack.size() || frameDepth() > boundFrameCapacity
-		|| stackByteLength() > MAIN_RAM_SIZE - stackOffset();
 }
 
 void Thread::bindStack() {
@@ -138,10 +129,7 @@ void Thread::bindStack() {
 	boundFrameOffset = layout.frameAddress(0);
 	boundProtectedOffset = layout.protectedAddress(0);
 	bindFrameControls();
-	size_t extent = 0;
-	for (auto* frame = currentFrame; frame; frame = frame->previous)
-		extent = std::max(extent, static_cast<size_t>(frame->stackBase() + frame->stackCapacity()));
-	stack = layout.slots(heap.memory, extent > stackCapacity);
+	stack = layout.slots(heap.memory);
 	rebindRegisters();
 }
 
@@ -165,12 +153,11 @@ void Thread::bindFrameControls() {
 
 void Thread::bindFrameControl(CallFrame& frame, u32 address, u32 index) {
 	frame.bindControl(heap.memory, address);
-	if (index >= boundFrameCapacity || FRAME_CONTROL_BYTES > MAIN_RAM_SIZE - frame.controlOffset)
+	if (index >= boundFrameCapacity)
 		frame.nativeControl = nullptr;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// bindFrameControls and acquireFrame attach in stack order. A control
-	// spanning the RAM seam cannot be published with linear word stores.
-	if (frame.nativeControl && index == m_retainedFrameDepth && index + 1u < boundFrameCapacity)
+	// Spare views are bound in stack order; keep the exception slot free.
+	if (index == m_retainedFrameDepth && index + 1u < boundFrameCapacity)
 		++m_retainedFrameDepth;
 #endif
 }

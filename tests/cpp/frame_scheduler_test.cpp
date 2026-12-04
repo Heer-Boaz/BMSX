@@ -319,7 +319,7 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 		const auto& frame = *cpu.rootThread()->currentFrame;
 		const auto* page = frame.decodedPage;
 		const u32 slot = (entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(page && !cpu.rootThread()->stackRequiresScalar(), "native NEWT has an eligible source");
+		require(page != nullptr, "native NEWT has an eligible source");
 		test::waitForNativeEntry(cpu, *page, slot);
 		const auto& block = page->nativeBlocks->entry(slot);
 		require(block->terminal.exit == NativeBlockExit::AllocateTable,
@@ -461,7 +461,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 		test::waitForFixtureWorkerRequests(cpu);
 #endif
 		const auto* page = frame.executionImage->nativeCodeLookup->find(entry, 0);
-		require(page != nullptr && !cpu.rootThread()->stackRequiresScalar(), "WIDE SETT has an eligible compiled source");
+		require(page != nullptr, "WIDE SETT has an eligible compiled source");
 		const u32 slot = (entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		test::waitForNativeEntry(cpu, *page, slot);
 		require(page->nativeBlocks && page->nativeBlocks->entry(slot), "native WIDE SETT has a compiled entry for a positive grant");

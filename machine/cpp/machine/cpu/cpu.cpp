@@ -2242,7 +2242,7 @@ dispatch_instruction:
 					const bool replay = nativeState.replay && nativeState.replay->pending && nativeState.replay->pc == pc;
 					if (replay) nativeState.replay->pending = false;
 					else nativeState.replay.reset();
-					if (replay || std::endian::native == std::endian::big || thread.stackRequiresScalar() || !m_heap.nativeGrantAllowed()) {
+					if (replay || std::endian::native == std::endian::big || !m_heap.nativeGrantAllowed()) {
 						FRAME.compilationEntry = rewritten || nativeBlockEndsBlock(decoded->op, decoded->b);
 						dispatchOp = decoded->op;
 						goto dispatch_instruction;
@@ -2262,10 +2262,6 @@ dispatch_instruction:
 					goto dispatch_observe;
 				DISPATCH_INTERNAL(FusedShlBxor)
 				DISPATCH_INTERNAL(FusedShrBxor) {
-					if (thread.stackRequiresScalar()) {
-						dispatchOp = decoded->op;
-						goto dispatch_instruction;
-					}
 					const int a = decoded->a;
 					const int rkB = decoded->b;
 					const int rkC = decoded->c;
@@ -2320,10 +2316,6 @@ dispatch_instruction:
 					DISPATCH_NEXT();
 				}
 				DISPATCH_INTERNAL(FusedAddShl) {
-					if (thread.stackRequiresScalar()) {
-						dispatchOp = decoded->op;
-						goto dispatch_instruction;
-					}
 					const int a = decoded->a;
 					const int rkB = decoded->b;
 					const int rkC = decoded->c;
@@ -2431,7 +2423,7 @@ dispatch_rebind_frame:
 					decodedPage = &decodedPageForFrame(FRAME, pc);
 					if (decodedPage->nativeBlocks && m_nativeTrace.phase != NativeTraceRecording::Recording) {
 						nativeBlock = decodedPage->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
-						if (nativeBlock && std::endian::native == std::endian::little && !thread.stackRequiresScalar() && m_heap.nativeGrantAllowed()) {
+						if (nativeBlock && std::endian::native == std::endian::little && m_heap.nativeGrantAllowed()) {
 							nativeFirstDispatchCycles = 0;
 							goto dispatch_native_block;
 						}
