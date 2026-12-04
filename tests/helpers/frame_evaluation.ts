@@ -53,7 +53,44 @@ fixture_inject_completion = ${name === 'completion_injection'}
 ${body}`])), optLevel);
 }
 
+const captureExits = readFileSync('tests/fixtures/lua_capture_exits.lua', 'utf8');
+
 export const frameEvaluationCases = {
+	capture_exits: `
+local function rom()
+${captureExits}
+end
+local ram = assert(load([=[
+${captureExits}
+]=]))
+for _, run in ipairs({rom, ram}) do
+ local first, second, before, after = run()
+ assert(first == 110 and second == 220 and before == 3 and after == 23)
+end
+-- Only the innermost RAM function survives; both its code and constants must survive.
+local leaf = assert(load([=[
+return function(value)
+ return function()
+  return function() return value, 'needle', 3.25 end
+ end
+end
+]=]))()(41)()
+halt_until_irq
+local v, text, fraction = leaf()
+assert(v == 41 and text == 'needle' and fraction == 3.25)
+-- The early RETURN can be reached after the first closure, via goto.
+local function factory(x)
+ local read
+ ::again::
+ if read then return read, nil, x end
+ read = function() return x end
+ x = x + 1
+ goto again
+end
+local a, middle, av = factory(10)
+local b, _, bv = factory(20)
+assert(middle == nil and a() == 11 and b() == 21 and av == 11 and bv == 21)
+return true`,
 	diagnostic_primitive_windows: `
 local format<const> = require('bmsx/blua32')
 local make<const> = function(seed)

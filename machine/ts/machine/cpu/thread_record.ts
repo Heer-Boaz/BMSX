@@ -131,6 +131,10 @@ export class ThreadRecords {
 		target.protectedBlock = memory.readRamRecordWord(address + ThreadField.ProtectedBlock);
 		target.protectedOffset = target.protectedBlock & RAM_RECORD_WORD_MASK;
 	}
+	public openSlotTop(address: number): number {
+		const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
+		return head ? this.memory.readRamRecordWord(head + Upvalue.UPVALUE_VALUE_WORD) + 1 : 0;
+	}
 	public frameAddress(layout: ThreadLayout, index: number): number {
 		return layout.frameOffset + index * FRAME_CONTROL_BYTES;
 	}
@@ -213,7 +217,7 @@ export class ThreadRecords {
 				used = Math.max(used, this.memory.readRamRecordWord(frame + FrameField.StackBase)
 					+ this.memory.readRamRecordWord(frame + FrameField.StackCapacity));
 			}
-			if (used * 3 < layout.capacity) {
+			if (used * 3 < layout.capacity && this.openSlotTop(address) <= (layout.capacity >>> 1)) {
 				const next = layout.capacity >>> 1, bytes = next * THREAD_STACK_SLOT_BYTES;
 				this.resizeStackBacking(address, next);
 				retained = bytes;

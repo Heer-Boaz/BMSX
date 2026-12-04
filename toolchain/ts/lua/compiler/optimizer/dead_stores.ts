@@ -75,6 +75,7 @@ export const eliminateDeadStores = (
 		graph,
 		maxRegister,
 		resolveClosureUpvalues,
+		context.retainedCaptureSlots,
 	);
 	// A CLOSURE makes every in-stack capture live at this instruction and leaves
 	// later writes externally observable until a closing jump or frame return.

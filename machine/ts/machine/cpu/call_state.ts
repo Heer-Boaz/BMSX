@@ -39,7 +39,6 @@ const FRAME_BANK_CART = 1 << 3;
 const FRAME_BANK_SECOND = 1 << 4;
 const FRAME_BANK_MASK = FRAME_BANK_CART | FRAME_BANK_SECOND;
 const FRAME_EXTEND_RESULT_TOP = 1 << 5;
-export const FRAME_CAPTURED_LOCAL = 1 << 6;
 
 export function frameExecutionBank(flags: number): ExecutionDomainId {
 	return (flags & FRAME_BANK_CART) === 0 ? SYSTEM_EXECUTION_DOMAIN_ID : ((flags & FRAME_BANK_SECOND) >>> 4) as ExecutionDomainId;

@@ -541,20 +541,12 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   cursor words. Closing a cell no longer clears its unused owner/next words.
   There is no new barrier on ordinary register or open-upvalue writes.
 
-  **Remaining difference at return.** [LuaJIT `fs_fixup_ret`](../third_party/luajit/src/lj_parse.c)
-  emits or patches in `UCLO` where a function may have captured locals;
-  [`snap_usedef`](../third_party/luajit/src/lj_snap.c) treats the open slots
-  as live. BMSX's bare `RET` still closes implicitly. A fixed callee can
-  borrow a physical argument slot already captured by its caller; returning
-  that borrower must not close the caller's variable. Test: the callee reads
-  and updates the slot (result 22); after return the caller writes 41 and the
-  saved closure must see 41. The first successful local binding sets a bit
-  in existing frame flags. No local captures means no scan at return. This
-  records what actually happened, including for RAM-loaded descriptors and
-  frames kept across Hot Resume. The bit is not a Lua requirement. Review
-  whether both compilers should emit explicit close sites (the current JMP
-  already has a close operand), including faults/unwind and relocating live
-  frames. A bare return need not be a permanent hardware contract.
+  **Previous checkpoint: implicit return (superseded below).** The first
+  successful local binding set a bit in the defining frame. This let a
+  noncapturing fixed callee return without closing an argument slot borrowed
+  from its caller. The test read 22 through the borrower, then 41 after the
+  caller changed its still-open variable. That result matters; the frame bit
+  and an implicit close at ordinary RET do not.
 
   Same 16,384-iteration comparison as above: **268,648,448** on all five
   engines, still **3,686,424** BMSX guest cycles, same three native regions
@@ -564,6 +556,87 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   creation still calls the runtime and pays for the actual list search and
   insertion; no new native upvalue access guards. No host speed, FPS, or
   ARM32 result is inferred.
+
+### Closing at the lexical exit, not at every return
+
+- [Pinned LuaJIT `lj_parse.c`](../third_party/luajit/src/lj_parse.c):
+  `fscope_uvmark` marks the defining block; `fscope_end` and `gola_close`
+  close the exiting prefix, including jumps out of nested scopes.
+  `parse_return` and `fs_fixup_ret` place UCLO before returns, including
+  earlier returns reachable by a backwards jump. In [`vm_arm.dasc`](../third_party/luajit/src/vm_arm.dasc)
+  BC_UCLO checks the thread head before calling [`lj_func_closeuv`](../third_party/luajit/src/lj_func.c);
+  ordinary BC_RET does not. [PUC 5.5 `luaK_finish`](https://www.lua.org/source/5.5/lcode.c.html#luaK_finish)
+  instead marks the return instruction when a close is needed. It is the
+  observable lifetime that Lua specifies, not either opcode choice.
+- BLua32 already has a closing jump: `JMP A` closes slots from `A-1` when
+  `A != 0`. Both source compilers now use it. The ROM compiler selects
+  returns after optimization from emitted child descriptors, including
+  indirect RAM closures; it patches old return sites without moving branch
+  targets. The BIOS binder marks each captured scope (including a numeric
+  loop variable), and the emitter puts the close on the outgoing branch
+  whenever possible. Return expressions are evaluated before closing.
+  `CLOSURE` no longer reads/sets a per-frame capture bit. The TS and C++
+  interpreters, native runtime and shared return gate have no capture test
+  on bare RET. Exceptional unwind still closes once at the discarded stack
+  boundary, as in [`unwindstack`](../third_party/luajit/src/lj_err.c);
+  RFE, reset and explicit coroutine close also release real captures.
+- A real BIOS `load` bug: two counted-loop closures returned **320, 320**
+  instead of **110, 220**; both still read the final counter and body local.
+  [The same Lua source](../tests/fixtures/lua_capture_exits.lua) also tests
+  nested break scope and a subsequent write to a still-open outer variable:
+  ROM, RAM-compiled code, pinned LuaJIT and 32-bit PUC 5.5.1 give
+  **110, 220, 3, 23**. No private addresses or grant endpoint in the oracle.
+- **Why any extra Hot Resume work?** LuaJIT's [`snap_usedef` and `snap_useuv`](../third_party/luajit/src/lj_snap.c)
+  preserve actual open slots and slots used by child prototypes. LuaJIT
+  does not replace the source under an existing activation. In Studio,
+  deleting the last reader, returning, reusing the stack and restoring the
+  reader produced **100 instead of 41**. Only when compiling a revision,
+  mapped former captures count as externally observable in their defining
+  scope: keep their stores and physical slots and emit the close even with
+  no new CLOSURE. No guest-side flag or versioned ABI. During native image
+  installation/restore, one descending pass over the stack and open cells
+  retains a live prefix in every window it intersects. A borrower does not
+  consume its caller's cell. The three-word cursor allocates nothing; for
+  intersecting windows it may keep some extra slots below the upper bound.
+  The native regression loses a **real last write** if each open cell is
+  assigned exclusively to the innermost frame. Ordinary debugger writes
+  still do not flush immutable specializations. On actual stack shrink the
+  collector respects the same highest open slot it already marks: raw
+  instructions can return without issuing a close, but live storage must not
+  point outside its backing. No private bus interface is implied.
+- **Cost, not a speed claim.** The same 16,384-factory source returns
+  **268,648,448** on the two TS modes, native x86-64, pinned LuaJIT and
+  32-bit PUC 5.5.1. BMSX guest debit **3,686,424 → 3,719,192**: exactly
+  16,384 additional two-cycle JMPs. At O3 the three native regions total
+  **1,905 → 1,953 bytes**. The reader (480) and writer (1,291) do not grow;
+  the factory grows **134 → 182**. The closing jump exits to the interpreter:
+  the emitted factory tail now publishes its register top and dispatch/credit
+  exit rather than going directly to the return terminal. The shared x86-64
+  return gate stays **957 bytes**; the flags test now selects completion
+  only (`0x01` instead of `0x41`). [LuaJIT's recorder](../third_party/luajit/src/lj_record.c)
+  also stops at FNEW/UCLO, not at an invented mid-operation checkpoint.
+  No wall-time, ARM32, or game-FPS result from this comparison.
+
+**Why constants in firmware-created closures?** In LuaJIT `GCproto.k`
+owns constants, [`gc_traverse_proto`](../third_party/luajit/src/lj_gc.c)
+marks them, and KSTR/KNUM read them directly. Literals are not lexical
+upvalues. BMSX ROM instructions address their execution image's constant
+bank. BIOS `load` instead owns executable RAM via an arena whose weak keys
+are the per-chunk constant tables; retaining that table keeps the chunk's
+code alive. A child now inherits the **same** pool cell instead of opening
+a new one for the pool and for each transitive literal. Each function reads
+only its own constants; the compiler no longer propagates and sorts descendant
+constant sets. No new CPU instruction, root registry or compatibility path.
+
+For the four successive calls in
+`return function(v) return function() return function() return v,'needle',3.25 end end end`,
+comparing the two firmware emitters **both with explicit closes**, closure
+descriptor entries **15 → 6**, executable bytes **132 → 92**, and TS
+interpreter/generated-JS guest cycles **177 → 149**. The last call alone
+costs **29 → 42**: a pool GETUP and two GETI reads replace two direct
+literal GETUPs. No claim that all leaf calls improve. The guest case drops
+all but the grandchild, collects from the host, then calls it and gets
+`41, "needle", 3.25`.
 
 ## Open decisions and remaining implementation costs
 
@@ -599,7 +672,12 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   native `NativeLiteral` IR as `KSMI 0/1` in `jit/ir/translate.cpp`.
   Measure the impact of replacing them (including WIDE encodings and firmware)
   rather than treating those slots as untouchable. No loop opcode has been
-  installed. Compare a coordinated loop instruction pair against compiler lowering;
+  installed. Another source-level difference: 5.5 forbids assignment to
+  the control variable (the first one for generic for); the other generic
+  variables remain assignable. BMSX still accepts an assignment to the
+  numeric control. The lexical-lifetime test now observes captures of the
+  actual per-iteration values, not the result of that invalid assignment.
+  Compare a coordinated loop instruction pair against compiler lowering;
   include ROM/BIOS compiler, both executors, generated code, fault attribution,
   captures, stepping, and guest tariffs. Do not patch general ADD or LT to
   implement a loop-specific rule.

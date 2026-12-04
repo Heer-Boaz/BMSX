@@ -2,6 +2,7 @@
 
 #include "machine/cpu/call_state.h"
 #include "machine/cpu/gc_object.h"
+#include "machine/cpu/upvalue.h"
 
 namespace bmsx {
 
@@ -52,6 +53,10 @@ inline u32 read(const Memory& memory, u32 address, ThreadField field) {
 }
 inline u32 count(const Memory& memory, u32 address, ThreadField field) {
 	return read(memory, address, field) & THREAD_CONTROL_COUNT_MASK;
+}
+inline u32 openSlotTop(const Memory& memory, u32 address) {
+	const u32 head = read(memory, address, ThreadField::OpenHead);
+	return head ? memory.readRamRecordWord(head + UPVALUE_VALUE_WORD) + 1u : 0u;
 }
 inline ThreadStorageLayout storageLayout(const Memory& memory, u32 address) {
 	return {

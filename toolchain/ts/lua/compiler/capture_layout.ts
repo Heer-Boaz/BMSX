@@ -15,14 +15,27 @@ export type LuaCaptureBaseline = {
 export class LuaCaptureLayout {
 	private readonly functions = new Map<string, readonly number[]>();
 	private readonly functionIdsByDefinition = new Map<string, Map<string, string>>();
-	private readonly definitions = new Map<number, SourceRange>();
+	private readonly definitions = new Map<number, SourceRange | undefined>();
+	private readonly capturedLocals = new Map<string, Set<string>>();
 
 	constructor(
 		public readonly baseline: LuaCaptureBaseline,
 		public readonly sources: LuaSourceCorrespondence,
 	) {
 		for (let index = 0; index < baseline.functionIds.length; index += 1) {
-			this.functions.set(baseline.functionIds[index], baseline.upvalueBindingsByFunction[index]);
+			const slots = baseline.upvalueBindingsByFunction[index];
+			this.functions.set(baseline.functionIds[index], slots);
+			for (const slot of slots) {
+				if (this.definitions.has(slot)) continue;
+				const local = baseline.lexicalDeclarations[slot];
+				const range = local.definition === null ? undefined : local.kind === LexicalDeclarationKind.Receiver
+					? sources.functionRange(local.definition) : sources.declaration(local.definition);
+				this.definitions.set(slot, range);
+				if (range === undefined) continue;
+				let locals = this.capturedLocals.get(local.functionId);
+				if (!locals) this.capturedLocals.set(local.functionId, locals = new Set());
+				locals.add(sourceRangeKey(range));
+			}
 			const definition = baseline.functionDefinitions[index];
 			if (definition !== null) {
 				let functions = this.functionIdsByDefinition.get(definition.path);
@@ -44,21 +57,18 @@ export class LuaCaptureLayout {
 
 	public slots(id: string): readonly number[] | undefined { return this.functions.get(id); }
 
+	/** A removed reader can still have an open cell in this activation. */
+	public capturesLocal(id: string, range: SourceRange): boolean {
+		return this.capturedLocals.get(id)?.has(sourceRangeKey(range)) === true;
+	}
+
 	public definition(index: number): SourceRange {
-		let definition = this.definitions.get(index);
-		if (definition === undefined) {
-			const local = this.baseline.lexicalDeclarations[index];
-			if (local.definition === null) {
-				throw new Error(`Hot resume cannot retain capture '${local.name}': its defining declaration was removed.`);
-			}
-			definition = local.kind === LexicalDeclarationKind.Receiver
-				? this.sources.functionRange(local.definition)
-				: this.sources.declaration(local.definition);
-			if (definition === undefined) {
-				throw new Error(`Hot resume cannot map captured declaration '${local.name}' in '${local.functionId}'.`);
-			}
-			this.definitions.set(index, definition);
+		const definition = this.definitions.get(index);
+		if (definition !== undefined) return definition;
+		const local = this.baseline.lexicalDeclarations[index];
+		if (local.definition === null) {
+			throw new Error(`Hot resume cannot retain capture '${local.name}': its defining declaration was removed.`);
 		}
-		return definition;
+		throw new Error(`Hot resume cannot map captured declaration '${local.name}' in '${local.functionId}'.`);
 	}
 }

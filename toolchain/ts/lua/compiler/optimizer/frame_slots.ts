@@ -40,10 +40,12 @@ export function allocateFrameSlots(
 	maxStack: number,
 	numParams: number,
 	resolveClosure: ClosureUpvalueResolver,
+	retainedCaptureSlots?: ReadonlySet<number>,
 ): FrameSlotAllocation | undefined {
 	if (maxStack - numParams < 2) return undefined;
 	const pinned = new Uint8Array(maxStack);
 	pinned.fill(1, 0, numParams);
+	if (retainedCaptureSlots) for (const slot of retainedCaptureSlots) pinned[slot] = 1;
 	// ABI operands cannot move, but a dead ABI slot can hold an ordinary
 	// value. An open window or a captured cell cannot lend out its slot.
 	const fixed = new Uint8Array(maxStack);

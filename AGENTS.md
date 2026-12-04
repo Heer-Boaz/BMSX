@@ -146,6 +146,9 @@ sound. A violation must be corrected at its owner before integration.
   metered operation. Only a refused allocation can park a resolved table write.
   CALL, RET, VARARG and ITERN pay their fixed issue tariffs. Moving or
   nil-padding arguments/results and closing live captures have no slot tariff.
+  Bare RET only transfers results. Both compilers emit the existing closing
+  JMP on lexical exits that can leave locals captured; unwind closes the
+  discarded stack range. Do not attach this work to every call or return.
   CLOSURE pays its fixed issue tariff, not a fee per capture descriptor.
   Function records and their capture descriptors come from contiguous mapped
   ROM or ordinary RAM (including BIOS-loaded code), never from device reads.

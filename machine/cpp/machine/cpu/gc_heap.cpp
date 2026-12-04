@@ -454,8 +454,7 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 		if (next >= depth) { stage = ThreadTraceStage::Values; next = 0u; }
 	}
 	if (stage == ThreadTraceStage::Values) {
-		const u32 head = ThreadRecord::read(memory, address, ThreadField::OpenHead);
-		u32 liveTop = head ? memory.readRamRecordWord(head + UPVALUE_VALUE_WORD) + 1u : 0u;
+		u32 liveTop = ThreadRecord::openSlotTop(memory, address);
 		if (depth != 0u) {
 			const u32 frame = layout.frameAddress(depth - 1u);
 			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase));

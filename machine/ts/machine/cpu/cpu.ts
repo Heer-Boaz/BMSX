@@ -128,7 +128,6 @@ import { TableRecords, TableHeader, HASH_NODE_SHIFT, HASH_NODE_KEY_WORD, HASH_NO
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS, sameFunctionPrototype, type FunctionPrototype } from './closure';
 import { StaticClosureIndex } from './static_closure_index';
-import { UPVALUE_NEXT, UPVALUE_VALUE_WORD } from './upvalue';
 import * as Upvalue from './upvalue';
 import { ValueSlots } from './value_slots';
 import { GlobalBank, type GlobalBankState } from './global_bank';
@@ -159,7 +158,7 @@ import {
 	type Blua32FunctionRecordLatch,
 	type DecodedInstructionPage,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FRAME_CAPTURED_LOCAL, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_HANDLER_BUILTIN, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_EXTEND_TOP, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame } from './call_state';
+import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_HANDLER_BUILTIN, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_EXTEND_TOP, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame } from './call_state';
 import { CompiledCodeLookup } from './compiled_code_lookup';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
@@ -753,11 +752,8 @@ export class CPU implements MappedPageInvalidator {
 		this.abortStalledMemoryWrite();
 		for (;;) {
 			this.activeThread.protectedDepth = 0;
-			while (this.activeThread.frameDepth > 0) {
-				const frame = this.activeThread.currentFrame!;
-				this.closeUpvalues(frame);
-				frame.thread.leaveFrame();
-			}
+			this.activeThread.closeUpvalues(0);
+			while (this.activeThread.currentFrame !== null) this.activeThread.leaveFrame();
 			this.activeThread.stackRegisters.clear(this.activeThread.stackRegisters.capacity());
 			this.activeThread.stackTop = 0;
 			const thread = this.activeThread;
@@ -1128,23 +1124,16 @@ export class CPU implements MappedPageInvalidator {
 				if (this.memory.readRamRecordByte(cell + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(cell);
 			}
 		}, (address, depth) => {
-			let cell = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
+			let replaced = false;
 			for (let i = depth; i-- > 0;) {
-				const first = cell, base = this.readThreadFrameWord(address, i, FrameField.StackBase);
 				const flags = this.readThreadFrameWord(address, i, FrameField.Flags);
-				if (flags & FRAME_CAPTURED_LOCAL) {
-					while (cell && this.memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD) >= base)
-						cell = this.memory.readRamRecordWord(cell + UPVALUE_NEXT);
-				}
 				const domain = frameExecutionBank(flags);
 				const next = replacements[domain + 1];
 				const previous = this.executionImagesByDomain[domain + 1]?.romFunctions;
 				if (next === null || (next.mappedCode && previous?.mappedCode !== false)) continue;
 				if (next.mappedCode || previous?.mappedCode === true)
 					throw new Error('Replacement image changes the addressing mode of a retained frame.');
-				for (let up = first; up !== cell; up = this.memory.readRamRecordWord(up + UPVALUE_NEXT)) {
-					if (this.memory.readRamRecordByte(up + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(up);
-				}
+				replaced = true;
 				const target = address === this.activeThread.address ? relocation?.frames[i] : undefined;
 				const record = this.readThreadFrameWord(address, i, FrameField.Function);
 				const old = previous === undefined ? -1 : romFunctionVersionLane(previous, record);
@@ -1159,6 +1148,11 @@ export class CPU implements MappedPageInvalidator {
 							throw new Error('Replacement image does not preserve a retained frame layout.');
 					}
 				}
+			}
+			// A fixed frame can lend the new code an already-captured slot.
+			if (replaced) for (let cell = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
+				cell; cell = this.memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
+				if (this.memory.readRamRecordByte(cell + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(cell);
 			}
 		});
 		const roots = this.acquireLocalRoots();
@@ -1892,7 +1886,7 @@ export class CPU implements MappedPageInvalidator {
 		const returnFromNmi = frame.isNonMaskableExceptionFrame;
 		const returnPc = this.cop0Words[COP0_EPC];
 		const caller = frame.previous;
-		this.closeUpvalues(frame);
+		frame.thread.closeUpvalues(frame.stackBase);
 		frame.thread.leaveFrame();
 		this.resumeFrameBank();
 		this.cop0Words[COP0_STATUS] = ((this.cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
@@ -2193,14 +2187,15 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private unwindToDepth(targetDepth: number): void {
-		const unwinding = this.activeThread.frameDepth > targetDepth;
-		if (unwinding) this.abortStalledMemoryWrite();
-		while (this.activeThread.frameDepth > targetDepth) {
-			const frame = this.activeThread.currentFrame!;
-			this.closeUpvalues(frame);
-			frame.thread.leaveFrame();
+		const count = this.activeThread.frameDepth - targetDepth;
+		if (count > 0) {
+			this.abortStalledMemoryWrite();
+			// Retiring a frame view does not move or clear its stack slots.
+			for (let n = count - 1; n; --n) this.activeThread.leaveFrame();
+			this.activeThread.closeUpvalues(this.activeThread.currentFrame!.stackBase);
+			this.activeThread.leaveFrame();
+			this.resumeFrameBank();
 		}
-		if (unwinding) this.resumeFrameBank();
 		let depth = this.activeThread.protectedDepth;
 		while (depth > 0 && this.activeThread.protectedWord(depth - 1, ProtectedField.Caller) >= this.activeThread.frameDepth) --depth;
 		this.activeThread.protectedDepth = depth;
@@ -2579,7 +2574,6 @@ export class CPU implements MappedPageInvalidator {
 			const copied = this.returnSourceCount(frame, total);
 			if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		}
-		this.closeUpvalues(frame);
 		const frameIndex = this.activeThread.frameDepth - 1;
 		if (frame.protectedContinuationIndex >= 0) {
 			this.finishProtectedCall(frame.protectedContinuationIndex, registers, a, total);
@@ -3382,7 +3376,7 @@ export class CPU implements MappedPageInvalidator {
 				}
 
 				case OpCode.JMP: {
-					if (a !== 0) this.closeUpvalues(frame, a - 1);
+					if (a !== 0) frame.thread.closeUpvalues(frame.stackBase + a - 1);
 					frame.pc = page.bx[pageOffset];
 					return;
 				}
@@ -3518,42 +3512,17 @@ export class CPU implements MappedPageInvalidator {
 		if (count !== 0) {
 			const parent = frame.closureAddress, inherited = Closure.captureCount(this.memory, parent);
 			const capacity = frame.registers.capacity(), base = frame.stackBase, thread = frame.thread.address;
-			const flagLane = frame.controlOffset + FrameField.Flags;
-			let flags = this.memory.readRamRecordWord(flagLane);
 			for (let i = 0; i < count; ++i) {
 				const word = readLE32(descriptors, byteOffset + i * BLUA32_UPVALUE_RECORD_SIZE);
 				const index = word & BLUA32_UPVALUE_INDEX_MASK, local = (word & BLUA32_UPVALUE_IN_STACK_MASK) !== 0;
 				if (index >= (local ? capacity : inherited)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				let cell: number;
-				if (local) {
-					cell = Upvalue.capture(this.gc, thread, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) !== 0, closure);
-					if (!(flags & FRAME_CAPTURED_LOCAL)) {
-						flags |= FRAME_CAPTURED_LOCAL;
-						this.memory.writeRamRecordWord(flagLane, flags);
-					}
-				} else cell = Closure.captureAddress(this.memory, parent, index);
+				const cell = local
+					? Upvalue.capture(this.gc, thread, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) !== 0, closure)
+					: Closure.captureAddress(this.memory, parent, index);
 				Closure.setCaptureAddress(this.memory, closure, i, cell);
 			}
 		}
 		return closure;
-	}
-
-	private closeUpvalues(frame: CallFrame, firstRegister = 0): void {
-		if (!(this.memory.readRamRecordWord(frame.controlOffset + FrameField.Flags) & FRAME_CAPTURED_LOCAL)) return;
-		const firstSlot = frame.stackBase + firstRegister;
-		const link = frame.thread.address + ThreadField.OpenHead, head = this.memory.readRamRecordWord(link);
-		let cell = head;
-		while (cell !== 0) {
-			const slot = this.memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
-			if (slot < firstSlot) break;
-			const next = this.memory.readRamRecordWord(cell + UPVALUE_NEXT);
-			Upvalue.close(this.gc, cell, frame.thread.stackRegisters.get(slot));
-			cell = next;
-		}
-		if (head !== cell) {
-			this.memory.writeRamRecordWord(link, cell);
-			if (cell) this.memory.writeRamRecordWord(cell - Upvalue.UPVALUE_PREV_LINK_BEFORE, link);
-		}
 	}
 
 	private copyUpvalueToRegister(frame: CallFrame, registers: ValueSlots, registerIndex: number, address: number): void {
@@ -3984,10 +3953,8 @@ export class CPU implements MappedPageInvalidator {
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		}
 		const thread = this.bindThread(address);
-		while (thread.currentFrame !== null) {
-			this.closeUpvalues(thread.currentFrame);
-			thread.leaveFrame();
-		}
+		thread.closeUpvalues(0);
+		while (thread.currentFrame !== null) thread.leaveFrame();
 		thread.protectedDepth = 0;
 		thread.stackRegisters.clear(thread.stackRegisters.capacity());
 		thread.stackTop = 0;

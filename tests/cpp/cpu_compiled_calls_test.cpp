@@ -280,19 +280,20 @@ void protectedNestedFrames() {
 }
 
 void closureBindingAndClosingCycles() {
-	test::Blua32TestImage image; image.text.resize(9 * INSTRUCTION_BYTES);
+	test::Blua32TestImage image; image.text.resize(10 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, u8(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 1, u8(OpCode::CLOSURE), 2, 0, 0);
 	writeInstruction(image.text, 2, u8(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 3, u8(OpCode::CLOSURE), 3, 0, 0);
-	writeInstruction(image.text, 4, u8(OpCode::RET), 2, 3, 0);
-	writeInstruction(image.text, 5, u8(OpCode::GETUP), 0, 2, 0);
-	writeInstruction(image.text, 6, u8(OpCode::SETUP), 0, 0, 0);
-	writeInstruction(image.text, 7, u8(OpCode::GETUP), 0, 1, 0);
-	writeInstruction(image.text, 8, u8(OpCode::RET), 0, 2, 0);
+	writeInstruction(image.text, 4, u8(OpCode::JMP), 1, 0, 0);
+	writeInstruction(image.text, 5, u8(OpCode::RET), 2, 3, 0);
+	writeInstruction(image.text, 6, u8(OpCode::GETUP), 0, 2, 0);
+	writeInstruction(image.text, 7, u8(OpCode::SETUP), 0, 0, 0);
+	writeInstruction(image.text, 8, u8(OpCode::GETUP), 0, 1, 0);
+	writeInstruction(image.text, 9, u8(OpCode::RET), 0, 2, 0);
 	image.globalNames = {"sibling"};
-	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=4},
-		{.firstWord=5, .wordCount=4, .maxStack=1, .staticClosure=false, .upvalues={{true,0}, {true,0}, {true,1}}}};
+	image.functions = {{.firstWord=0, .wordCount=6, .maxStack=4},
+		{.firstWord=6, .wordCount=4, .maxStack=1, .staticClosure=false, .upvalues={{true,0}, {true,0}, {true,1}}}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
 		{3, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	for (bool scalar : {true,false}) for (bool pressure : {false,true}) {
@@ -311,9 +312,9 @@ void closureBindingAndClosingCycles() {
 			while (arena.allocate(cellBytes, false)) {}
 			arena.free(fn); arena.free(oneCell);
 		}
-		const int price = 2 * BASE_CYCLES[u8(OpCode::CLOSURE)] + BASE_CYCLES[u8(OpCode::RET)];
+		const int price = 2 * BASE_CYCLES[u8(OpCode::CLOSURE)] + BASE_CYCLES[u8(OpCode::JMP)] + BASE_CYCLES[u8(OpCode::RET)];
 		require(cpu.runUntilDepth(0, price) == RunResult::Halted && cpu.instructionBudgetRemaining == 0,
-			"creating and sharing captures has the fixed CLOSURE price");
+			"CLOSURE, the closing jump and RET have only their opcode issue prices");
 		if (pressure) require(cpu.gcHeap().tableRecordAddress(garbage) == 0, "the capture survived real memory pressure");
 		const auto pair = cpu.readCompletionValues();
 		require(pair.size() == 2, "factory returns two siblings");
@@ -577,10 +578,10 @@ void immutableCaptureRootAndSide() {
 	emit(3, OpCode::JMP, 1); // Close the first instance.
 	emit(4, OpCode::KSMI, 0, 0, 27);
 	emit(5, OpCode::WIDE); emit(6, OpCode::CLOSURE, 2);
-	emit(7, OpCode::HALT); emit(8, OpCode::RET, 0, 1);
+	emit(7, OpCode::HALT); emit(8, OpCode::JMP, 1); emit(9, OpCode::RET, 0, 1);
 	emit(DECODED_PAGE_WORDS, OpCode::GETUP, 0);
 	emit(DECODED_PAGE_WORDS + 1, OpCode::RET, 0, 2);
-	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 4},
+	image.functions = {{.firstWord = 0, .wordCount = 10, .maxStack = 4},
 		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 2, .maxStack = 1, .staticClosure = false, .upvalues = {{true, 0, true}}}};
 	const u32 proto = test::blua32TestFunctionAddress(RomImageDomain::System, 1);
 	image.closureRelocations = {{2, proto}, {6, proto}};
@@ -633,24 +634,28 @@ void immutableCaptureRootAndSide() {
 void retainedOpenSlotOutlivesItsSource() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
-	image.text.resize(13 * INSTRUCTION_BYTES);
+	image.text.resize(19 * INSTRUCTION_BYTES);
 	const auto emit = [&](u32 word, OpCode op, u8 a = 0, u8 b = 0, u8 c = 0) {
 		writeInstruction(image.text, word, u8(op), a, b, c);
 	};
 	emit(0, OpCode::WIDE); emit(1, OpCode::CLOSURE, 0);
-	emit(2, OpCode::KTRUE, 1); emit(3, OpCode::K0, 2); emit(4, OpCode::K1, 4);
-	emit(5, OpCode::HALT);
-	emit(6, OpCode::ADD, 2, 2, 4); emit(7, OpCode::MOV, 5, 2);
-	writeInstruction(image.text, 8, u8(OpCode::JMPIF), 1, 63, 61, 255); // back to word 6
-	emit(9, OpCode::HALT); emit(10, OpCode::RET, 0, 1);
-	emit(11, OpCode::GETUP, 0); emit(12, OpCode::RET, 0, 2);
-	image.functions = {{.firstWord = 0, .wordCount = 11, .maxStack = 6},
-		{.firstWord = 11, .wordCount = 2, .staticClosure = false, .upvalues = {{true, 5}}}};
-	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	emit(2, OpCode::KTRUE, 1); emit(3, OpCode::K0, 2);
+	emit(4, OpCode::WIDE); emit(5, OpCode::CLOSURE, 4); emit(6, OpCode::CALL, 4, 1, 1);
+	emit(7, OpCode::K1, 4);
+	emit(8, OpCode::ADD, 2, 2, 4); emit(9, OpCode::MOV, 5, 2);
+	writeInstruction(image.text, 10, u8(OpCode::JMPIF), 1, 63, 61, 255); // back to word 8
+	emit(11, OpCode::HALT); emit(12, OpCode::JMP, 1); emit(13, OpCode::RET, 0, 1);
+	emit(14, OpCode::K0, 5); emit(15, OpCode::GETUP, 0); emit(16, OpCode::RET, 0, 2);
+	emit(17, OpCode::HALT); emit(18, OpCode::RET, 0, 1);
+	image.functions = {{.firstWord = 0, .wordCount = 14, .maxStack = 6},
+		{.firstWord = 14, .wordCount = 3, .maxStack = 6, .staticClosure = false, .upvalues = {{true, 5}}},
+		{.firstWord = 17, .wordCount = 2, .maxStack = 1}};
+	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
+		{5, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
 	CpuMachine machine(image, false);
 	auto& cpu = machine.cpu;
-	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the old closure holds R5 open");
-	const auto cell = ClosureRecord::captureAddress(machine.memory, valuePayload(cpu.readFrameRegister(0, 0)), 0);
+	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.getFrameDepth() == 2, "stopped in a callee borrowing the old reader's R5");
+	const u32 reader = asClosure(cpu.readFrameRegister(0, 0), cpu.gcHeap());
 	// Newly created closures would capture R1. The published branch proof
 	// for that source need not name R5. The existing closure still can.
 	image.functions[1].upvalues[0].index = 1;
@@ -660,7 +665,7 @@ void retainedOpenSlotOutlivesItsSource() {
 	next.bytes.resize(data + sizeof(u32));
 	writeLE32(next.bytes.data() + directory + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, data);
 	writeLE32(next.bytes.data() + directory + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, 1);
-	writeLE32(next.bytes.data() + data, (8u << 16) | 5u);
+	writeLE32(next.bytes.data() + data, (10u << 16) | 5u);
 	machine.memory.installSystemRom(next.bytes);
 	cpu.replaceExecutionImage(machine.addresses.resolveSystemDomain());
 	cpu.clearHaltUntilIrq();
@@ -668,19 +673,22 @@ void retainedOpenSlotOutlivesItsSource() {
 	const auto ram = machine.memory.captureSaveState();
 	for (const bool restore : {false, true}) {
 		if (restore) { machine.memory.restoreSaveState(ram); cpu.restoreRuntimeState(state); }
-		const u32 loop = next.textAddress + 6 * INSTRUCTION_BYTES;
-		const auto& versions = cpu.activeThread()->currentFrame->executionImage->romFunctions;
-		require(versions.find(directory)->liveSlotsAfter(loop + 2 * INSTRUCTION_BYTES) == 6,
-			"the live closure's old R5 augments the replacement source's five-slot proof");
+		const u32 loop = next.textAddress + 8 * INSTRUCTION_BYTES;
 		require(cpu.runUntilDepth(0, 100000) == RunResult::Yielded, "the retained writer warms a backedge");
 		auto* page = cpu.activeThread()->currentFrame->executionImage->decodedPages.find(loop & ~MAPPED_PAGE_BYTE_MASK);
 		test::waitForNativeEntry(cpu, *page, (loop & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-		const auto before = Upvalue::load(machine.memory, cell);
+		const auto before = cpu.readClosureUpvalue(reader, 0);
 		require(cpu.runUntilDepth(0, 4096) == RunResult::Yielded, "the native loop runs on a fresh grant");
 		cpu.activeThread()->currentFrame->registers.set(1, valueBool(false));
-		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && Upvalue::load(machine.memory, cell) != before
-			&& Upvalue::load(machine.memory, cell) == cpu.readFrameRegister(0, 2),
+		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && cpu.readClosureUpvalue(reader, 0) != before
+			&& cpu.readClosureUpvalue(reader, 0) == cpu.readFrameRegister(0, 2),
 			"the native exit publishes the actual open cell after replacement and same-media restore");
+		const auto saved = cpu.readFrameRegister(0, 2);
+		cpu.clearHaltUntilIrq();
+		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the replacement scope returns");
+		cpu.beginCompletionCall(reader);
+		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.readCompletionValues().get(0) == saved,
+			"the retained reader sees the last update after its defining stack is reused");
 	}
 }
 

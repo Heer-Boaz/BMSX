@@ -1292,6 +1292,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly upvalueDescs: UpvalueDesc[] = [];
 	private readonly upvalueBindings: number[] = [];
 	private readonly retainedUpvalueCount: number;
+	private retainedCaptureSlots?: Set<number>;
 	private readonly upvalueSlotBySymbolHandle = new Map<string, number>();
 	private readonly outerDeclarations = new Map<string, number>();
 	private readonly loopStack: LoopContext[] = [];
@@ -1827,6 +1828,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				getProtoLocalSlots: (protoIndex: number) => this.program.protoLocalSlots[protoIndex],
 				getProtoOuterBindings: (protoIndex: number) => this.program.protoOuterBindings[protoIndex],
 				closureWrittenRegisters: this.closureWrittenRegisters,
+				retainedCaptureSlots: this.retainedCaptureSlots,
 			});
 			if (optimized.instructions !== this.code) {
 				this.code.length = 0;
@@ -1850,24 +1852,42 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				(protoIndex: number) => this.program.protos[protoIndex].upvalueDescs,
 				this.retainedUpvalueCount,
 			);
-			let reservation = Math.max(this.nextArgumentIndex, computeMaxRegister(this.code) + 1);
-			for (const instruction of this.code) {
-				if (instruction.op !== OpCode.CLOSURE) continue;
-				if (instruction.closureAddressRegister) {
-					// An indirect descriptor may name any register in the window.
-					reservation = Math.max(reservation, this.maxStack);
-					continue;
-				}
-				for (const capture of this.program.protos[instruction.b].upvalueDescs) {
-					if (capture.inStack) reservation = Math.max(reservation, capture.index + 1);
+		}
+		// Lower real (including indirect RAM) captures, not syntactic child functions.
+		// An early return can be reached after a later CLOSURE via a backwards goto.
+		let closesLocals = this.retainedCaptureSlots !== undefined;
+		let reservation = this.program.optLevel > 0 ? Math.max(this.nextArgumentIndex, computeMaxRegister(this.code) + 1) : this.maxStack;
+		if (this.retainedCaptureSlots) for (const slot of this.retainedCaptureSlots) reservation = Math.max(reservation, slot + 1);
+		for (const instruction of this.code) {
+			if (instruction.op !== OpCode.CLOSURE) continue;
+			if (instruction.closureAddressRegister) {
+				closesLocals = true;
+				reservation = Math.max(reservation, this.maxStack);
+				continue;
+			}
+			for (const capture of this.program.protos[instruction.b].upvalueDescs) {
+				if (capture.inStack) {
+					closesLocals = true;
+					reservation = Math.max(reservation, capture.index + 1);
 				}
 			}
-			this.maxStack = reservation;
+		}
+		this.maxStack = reservation;
+		if (closesLocals) {
+			// As in LuaJIT fs_fixup_ret: keep branch targets and conditional skips
+			// at the original site, close there, then execute the original RET.
+			for (let i = this.code.length - 1; i >= 0; --i) {
+				const ret = this.code[i];
+				if (ret.op !== OpCode.RET) continue;
+				this.code[i] = { ...ret, op: OpCode.JMP, format: 'AsBx', a: 1, b: 0, c: 0, target: this.code.length };
+				this.code.push(ret);
+				this.ranges.push(this.ranges[i]);
+			}
 		}
 		const virtualMaxStack = this.maxStack;
 		const resolveClosure = (protoIndex: number) => this.program.protos[protoIndex].upvalueDescs;
 		const allocation = this.program.optLevel === 3 && this.reuseScopedRegisters
-			? allocateFrameSlots(this.code, virtualMaxStack, this.nextArgumentIndex, resolveClosure)
+			? allocateFrameSlots(this.code, virtualMaxStack, this.nextArgumentIndex, resolveClosure, this.retainedCaptureSlots)
 			: undefined;
 		if (allocation !== undefined) {
 			this.maxStack = allocation.maxStack;
@@ -2170,10 +2190,21 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private popScope(close = true): ScopeFrame {
 		const scope = this.scopeStack.pop()!;
-		if (close && scope.firstCapture !== Infinity) this.emitAsBx(OpCode.JMP, scope.firstCapture + 1, 0);
-		for (let i = scope.locals.length - 1; i >= 0; i -= 1) {
-			this.localBindings.delete(scope.locals[i].symbolHandle);
+		for (let i = scope.locals.length - 1; i >= 0; --i) {
+			const local = scope.locals[i];
+			if (this.program.captureLayout?.capturesLocal(this.protoId, this.localDebugSlots[local.debugSlotIndex].definition)) {
+				// An editor revision can enter after a now-deleted CLOSURE.
+				// Its existing cell still aliases the slot until this scope exits.
+				(this.retainedCaptureSlots ??= new Set()).add(local.reg);
+				if (!local.capture) {
+					local.capture = { inStack: true, index: local.reg, immutable: !local.written };
+					scope.firstCapture = Math.min(scope.firstCapture, local.reg);
+					this.closureWrittenRegisters.add(local.reg);
+				}
+			}
+			this.localBindings.delete(local.symbolHandle);
 		}
+		if (close && scope.firstCapture !== Infinity) this.emitAsBx(OpCode.JMP, scope.firstCapture + 1, 0);
 		if (this.reuseScopedRegisters) this.localCount = scope.localTop;
 		this.resetTemps();
 		return scope;

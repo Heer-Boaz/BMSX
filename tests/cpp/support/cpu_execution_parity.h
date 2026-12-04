@@ -192,7 +192,8 @@ private:
 			for (const auto field : {FrameField::Function, FrameField::CallSite, FrameField::Protected,
 				FrameField::Pc, FrameField::ReturnBase, FrameField::ReturnCount})
 				if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
-			if ((a.readRamRecordWord(af + u32(FrameField::Flags)) ^ b.readRamRecordWord(bf + u32(FrameField::Flags))) & ~FRAME_CAPTURED_LOCAL) return false;
+			constexpr u32 status = FRAME_COMPLETION | FRAME_EXCEPTION | FRAME_NMI | FRAME_BANK_MASK | FRAME_EXTEND_RESULT_TOP;
+			if ((a.readRamRecordWord(af + u32(FrameField::Flags)) ^ b.readRamRecordWord(bf + u32(FrameField::Flags))) & status) return false;
 			if (!reference(ValueTag::Closure, a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure)))) return false;
 			for (const auto& [baseField, countField] : {std::pair{FrameField::StackBase, FrameField::Top}, std::pair{FrameField::VarargBase, FrameField::VarargCount}}) {
 				const u32 count = a.readRamRecordWord(af + static_cast<u32>(countField));

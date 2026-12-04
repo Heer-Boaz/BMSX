@@ -358,15 +358,15 @@ void hotGlobalBanks() {
 
 void hotUpvalueAlias() {
 	// R1 of the caller is both a captured local and the callee's first argument.
-	test::Blua32TestImage image; image.mappedCode = false; image.text.resize(13 * INSTRUCTION_BYTES);
-	const std::array ops{OpCode::WIDE, OpCode::CLOSURE, OpCode::SETGL, OpCode::K1, OpCode::CALL, OpCode::KSMI, OpCode::RET,
+	test::Blua32TestImage image; image.mappedCode = false; image.text.resize(14 * INSTRUCTION_BYTES);
+	const std::array ops{OpCode::WIDE, OpCode::CLOSURE, OpCode::SETGL, OpCode::K1, OpCode::CALL, OpCode::KSMI, OpCode::JMP, OpCode::RET,
 		OpCode::KSMI, OpCode::GETUP, OpCode::KSMI, OpCode::SETUP, OpCode::ADD, OpCode::RET};
-	const std::array<std::array<u32, 3>, 13> args{{{}, {}, {}, {1,0,0}, {0,2,2}, {1,0,41}, {0,2,0},
+	const std::array<std::array<u32, 3>, 14> args{{{}, {}, {}, {1,0,0}, {0,2,2}, {1,0,41}, {1,0,0}, {0,2,0},
 		{0,0,9}, {1,0,0}, {2,0,13}, {2,0,0}, {0,0,1}, {0,2,0}}};
 	for (u32 i = 0; i < ops.size(); ++i) writeInstruction(image.text, i, u8(ops[i]), args[i][0], args[i][1], args[i][2]);
 	image.globalNames = {"borrowed"};
-	image.functions = {{.firstWord=0,.wordCount=7,.maxStack=2},
-		{.firstWord=7,.wordCount=6,.numParams=1,.maxStack=3,.staticClosure=false,.upvalues={{true,1}}}};
+	image.functions = {{.firstWord=0,.wordCount=8,.maxStack=2},
+		{.firstWord=8,.wordCount=6,.numParams=1,.maxStack=3,.staticClosure=false,.upvalues={{true,1}}}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	for (bool scalar : {true,false}) {
 		CpuMachine m(image, scalar);
@@ -387,7 +387,7 @@ void hotUpvalueAlias() {
 		}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (!scalar) {
-			const u32 pc = m.rom.textAddress + 7 * INSTRUCTION_BYTES;
+			const u32 pc = m.rom.textAddress + 8 * INSTRUCTION_BYTES;
 			const auto* page = owner->nativeCodeLookup->find(pc, 0u);
 			require(page && page->nativeBlocks && page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 				"the callee with the overlapping argument has a native entry");
@@ -532,14 +532,15 @@ void rawContextValues(CpuMachine& machine) {
 
 void remarkClosedCaptureForwardsTheCommittedValue() {
 	test::Blua32TestImage image;
-	image.text.resize(6u * INSTRUCTION_BYTES);
+	image.text.resize(7u * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETUP), 0, 0, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETUP), 1, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 1, 2, 0);
-	image.functions = {{.firstWord=3, .wordCount=3, .maxStack=2},
+	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 1, 0, 0);
+	writeInstruction(image.text, 6, static_cast<u8>(OpCode::RET), 1, 2, 0);
+	image.functions = {{.firstWord=3, .wordCount=4, .maxStack=2},
 		{.firstWord=0, .wordCount=3, .maxStack=2, .staticClosure=false, .upvalues={{true,0}}}};
 	image.closureRelocations = {{4, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	CpuMachine machine(image);

@@ -2,10 +2,6 @@
 
 #include "common/endian.h"
 #include "machine/memory/memory.h"
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-#include "machine/cpu/call_state.h"
-#include "machine/cpu/upvalue.h"
-#endif
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
@@ -164,13 +160,6 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 }
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-void Blua32RomFunctionVersion::retainOpenSlots(const Memory& memory, u32 frame, u32 head) const {
-	// The open-capture chain keeps the highest absolute stack slot at the head.
-	const u32 base = memory.readRamRecordWord(frame + u32(FrameField::StackBase));
-	const u32 slot = memory.readRamRecordWord(head + UPVALUE_VALUE_WORD);
-	retainedOpenSlots = std::max(retainedOpenSlots, slot - base + 1);
-}
-
 std::optional<u32> Blua32RomFunctionVersion::liveSlotsAfter(u32 pc) const {
 	const u32 word = (pc - entry.codeAddress) / INSTRUCTION_BYTES;
 	const auto stride = blua32SlotLimitRecordBytes(endPc - entry.codeAddress, entry.maxStack);

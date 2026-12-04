@@ -20,6 +20,9 @@ struct Thread {
 		currentFrame = frame;
 		publishDepth(static_cast<u32>(frameDepth()) + 1u);
 	}
+	void closeUpvalues(u32 firstSlot) {
+		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(head, firstSlot);
+	}
 	void leaveFrame();
 	void detachFrameViews();
 	void bindFrameViews();
@@ -113,6 +116,7 @@ private:
 	void bindFrameControl(CallFrame& frame, u32 address, u32 index);
 	void bindFrameControls();
 	void rebindRegisters();
+	void closeOpenPrefix(u32 head, u32 firstSlot);
 	void publishDepth(u32 depth);
 	u32 protectedAddress(u32 index) const;
 	u32 read(ThreadField field) const { return readLE32(nativeRecord + static_cast<u32>(field)); }

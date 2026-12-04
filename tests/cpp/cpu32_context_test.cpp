@@ -233,11 +233,14 @@ test::Blua32TestImage capturedChunk(bool onlyStore = false, bool suspendFactory 
 	image.functions[0].staticClosure = false;
 	image.functions[0].upvalues = {{true, 8}};
 	const u32 first = image.text.size() / INSTRUCTION_BYTES;
-	image.text.resize((first + 3) * INSTRUCTION_BYTES);
+	image.text.resize((first + 4 + suspendFactory) * INSTRUCTION_BYTES);
 	writeInstruction(image.text, first, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, first + 1, static_cast<u8>(OpCode::CLOSURE), 9, 0, 0);
-	writeInstruction(image.text, first + 2, static_cast<u8>(suspendFactory ? OpCode::HALT : OpCode::RET), 9, 2, 0);
-	image.functions.push_back({.firstWord = first, .wordCount = 3, .maxStack = 16});
+	u32 tail = first + 2;
+	if (suspendFactory) writeInstruction(image.text, tail++, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeInstruction(image.text, tail++, static_cast<u8>(OpCode::JMP), 1, 0, 0);
+	writeInstruction(image.text, tail++, static_cast<u8>(OpCode::RET), 9, 2, 0);
+	image.functions.push_back({.firstWord = first, .wordCount = tail - first, .maxStack = 16});
 	image.startupFunctionIndex = 2;
 	image.irqFunctionIndex = 1;
 	image.closureRelocations = {{first + 1, test::blua32TestFunctionAddress(RomImageDomain::System, 0)}};
@@ -255,7 +258,7 @@ u32 beginCaptured(Number32Machine& machine, bool suspended = false) {
 }
 void captures() {
 	for (bool open : {false,true})
-		for (Value value : {valueInteger(INT32_MIN), valueFloatBits(0xffa12345), valueFromTag(ValueTag::True, 37)})
+		for (Value value : {valueInteger(INT32_MIN), valueFloatBits(0xffa12345), valueBool(true)})
 			for (int grant = 1; grant <= 40; ++grant) {
 				const auto image = capturedChunk(false, open);
 				Number32Machine native(image), scalar(image, false);

@@ -239,7 +239,6 @@ local function case()
 	until v == 103
 	for i = 1, 2 do
 		out[i + 5] = function() return i end
-		i = i + 10
 	end
 	local function iterator(_, i)
 		if i < 2 then return i + 1 end
@@ -291,7 +290,7 @@ for runs = 1, 40 do
 end
 return a,b,c,d,e,f,g,h,i,j,k,l,m,n,direct()
 `;
-	const expected = [21, 100, 101, 102, 103, 11, 12, 1, 2, 70, 1, 2, 50, 11, 7, 9, 8].map(valueInteger);
+	const expected = [21, 100, 101, 102, 103, 1, 2, 1, 2, 70, 1, 2, 50, 11, 7, 9, 8].map(valueInteger);
 	const budget = 100_000;
 	const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 	for (const opt of [0, 3] as const) {

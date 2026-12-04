@@ -1,5 +1,3 @@
-import { UPVALUE_FLAGS, UPVALUE_IMMUTABLE } from '../../machine/ts/machine/cpu/upvalue';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { blua32RomStrings } from '../../toolchain/ts/rompack/blua32_rom_strings';
 import { applyHotResumeObservations, buildHotResumeRelocation } from '../../ide/runtime/hot_resume_relocation';
 import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
@@ -148,6 +146,48 @@ test('live capture prefixes survive removal, permutation, complete disuse and re
 		previous = fresh;
 	}
 	assert.deepEqual(names(compile(before.replace('return first, second', 'return second')), '/decl:read'), ['second']);
+});
+
+for (const [result, update] of [['value', 'value + 1'], ['value.answer', '{answer = value + 1}']]) test(
+	`a paused factory closes the retained ${result} after deleting its reader`, () => {
+	const before = `function factory(value, ...)
+ function saved() return ${result} end
+ halt_until_irq
+ resumed = true
+ value = ${update}
+ return 7
+end
+return factory`;
+	const initial = compile(before);
+	const { cpu, memory, executionAddressSpace } = createTestSystemCpu(linkTestSystemBlua32(initial.compiled));
+	runGuestToHalt(cpu, 100000);
+	const factory = asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('factory')), cpu.gc);
+	cpu.beginCompletionCall(factory, [valueInteger(40)]);
+	runGuestToHalt(cpu, 100000);
+	assert.ok(cpu.isHaltedUntilIrq());
+	const changed = compile(before.replace(` function saved() return ${result} end\n`, ''), initial);
+	const replace = (old: typeof initial, fresh: typeof initial) => {
+		const revisions = [{ previousImage: old.linked.layout, nextImage: fresh.linked.layout, revision: prove(old, fresh) }, null, null] as const;
+		const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
+		memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
+		cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()], relocation);
+		applyHotResumeObservations(cpu, relocation);
+	};
+	replace(initial, changed);
+	cpu.clearHaltUntilIrq();
+	runGuestToHalt(cpu, 100000);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
+	cpu.beginCompletionCall(factory, [valueInteger(99)]);
+	runGuestToHalt(cpu, 100000);
+	cpu.clearHaltUntilIrq();
+	runGuestToHalt(cpu, 100000);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
+	const reader = cpu.getGlobalByKey(cpu.stringPool.intern('saved'));
+	const restored = compile(before, changed);
+	replace(changed, restored);
+	cpu.beginCompletionCall(asClosure(reader, cpu.gc));
+	runGuestToHalt(cpu, 100000);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(41)]);
 });
 
 test('closed live cells and new closures both read correct values after creation registers shift', () => {
@@ -325,7 +365,6 @@ test('unused retained capture initializers survive O3 for newly created closures
 	runGuestToHalt(cpu, 100000);
 	const closure = materializeCpuCompletionValues(cpu)[0];
 	cpu.setGlobalByKey(cpu.stringPool.intern('__test_closure'), closure);
-	assert.equal(ClosureRecord.captureCount(cpu.memory, asClosure(closure, cpu.gc)), 2);
 	cpu.beginCompletionCall(asClosure(closure, cpu.gc));
 	runGuestToHalt(cpu, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(22)]);
@@ -536,18 +575,17 @@ return 0`;
 	runGuestToHalt(cpu, 100000);
 	const read = asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('read')), cpu.gc);
 	const change = asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('change')), cpu.gc);
-	const cell = ClosureRecord.captureAddress(memory, read, 0);
-	assert.ok(memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE);
+	const depth = cpu.getFrameDepth();
+	cpu.beginCompletionCall(read);
+	assert.equal(cpu.runUntilDepth(depth, 100000), RunResult.Halted);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(3)]);
 	const fresh = compile(before.replace('change() return x', 'change() x = x + 4; return x'), initial);
 	const revision = prove(initial, fresh);
-	const depth = cpu.getFrameDepth();
 	const relocation = buildHotResumeRelocation(cpu,
 		[{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null, null], depth);
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()], relocation);
 	applyHotResumeObservations(cpu, relocation);
-	assert.equal(ClosureRecord.captureAddress(memory, change, 0), cell);
-	assert.equal(memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE, 0);
 	for (const fn of [change, read]) {
 		cpu.beginCompletionCall(fn);
 		assert.equal(cpu.runUntilDepth(depth, 100000), RunResult.Halted);

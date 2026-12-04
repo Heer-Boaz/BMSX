@@ -264,6 +264,23 @@ void Thread::publishDepth(u32 depth) {
 	heap.memory.invalidateRamWrite(offset, sizeof(u32));
 }
 
+void Thread::closeOpenPrefix(u32 head, u32 firstSlot) {
+	auto& memory = heap.memory;
+	u32 cell = head;
+	do {
+		const u32 slot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
+		if (slot < firstSlot) break;
+		const u32 next = memory.readRamRecordWord(cell + UPVALUE_NEXT);
+		Upvalue::close(heap, cell, stack.get(slot));
+		cell = next;
+	} while (cell);
+	if (head != cell) {
+		const u32 link = address + u32(ThreadField::OpenHead);
+		memory.writeRamRecordWord(link, cell);
+		if (cell) memory.writeRamRecordWord(cell - UPVALUE_PREV_LINK_BEFORE, link);
+	}
+}
+
 void Thread::leaveFrame() {
 	auto* frame = currentFrame;
 	currentFrame = frame->previous;

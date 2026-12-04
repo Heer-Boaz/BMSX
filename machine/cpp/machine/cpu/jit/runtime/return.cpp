@@ -22,7 +22,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 		if (!caller || caller->executionImage != leaving.executionImage
 			|| (caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank
 			|| static_cast<i32>(leaving.readAdmittedControl(FrameField::Protected)) >= 0
-			|| (flags & (FRAME_COMPLETION | FRAME_CAPTURED_LOCAL)) != 0)
+			|| (flags & FRAME_COMPLETION) != 0)
 			return nullptr;
 	}
 

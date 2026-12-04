@@ -40,6 +40,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | CLOSURE and upvalues | Require a write through one binding to be visible through another for the same local, even after return. Exercise native/JS access to a real open slot overlapping a call argument, closed-cell GC barriers and distinct locals across GC rewind. Do not fabricate private upvalue chains, price descriptors, compare allocator occupancy on a descriptor fault, or use thousands of bindings to the same slot as proof that the collector traversed thousands of open cells. Keep the faulting WIDE PC and unchanged guest destination. |
 | Internal GC and guest clocks | Same fixed guest tariff with and without allocation pressure, including protected OOM. Check actual device deadlines, roots, results and own replay. Do not prescribe per-word guest charges, the number of cells scanned, the lifetime of an unreferenced open cell, or cross-backend equality of private barrier bytes. |
 | Escaped variables and coroutine lifetime | Two closures still share and update their variable after the defining coroutine and an unrelated local disappear from weak values. Retain the same-cycle mutation case: a write through a live open capture during marking must survive. Do not compare raw cell addresses, open-chain links, queue cursors, or an exact number of marking calls across executors. The large-scope test uses guest stops and each core's own checkpoint. |
+| Closing a lexical scope, firmware `load` and live code replacement | Discard the implicit-close-on-bare-RET and private frame-flag oracles. Run the same closures through both compilers, observe distinct iteration variables, nested break, an early return reached by goto, and a RAM grandchild's literals after GC. A native exit and a source edit must preserve the value of a real outstanding capture, including after a borrower returns or its reader disappears and is restored. Check what that reader returns, not cell flags, slot-limit counts or addresses. |
 | Captured arguments | Normal Lua source which captures both the original variable and a callee's parameter must keep the variables independent. Separately test a real raw fixed-call window which borrows the caller's captured slot: the borrower's return must not close it. Do not require two private cell identities for a fabricated second binding to one physical slot. |
 | Function metadata and MMIO | Real ROM functions and RAM-loaded closures work. Binding a function must not read a device register, even if it supplies plausible words. A changed RAM prototype affects a new binding, not a closure already bound. Keep genuine observer IRQs and writes to executable RAM separate from function creation. |
 | Runtime replay from the first cart tick with an active APU voice | Compare the anchor's tick and machine effects, and every subsequent observation including exact guest cycles elapsed from that independently selected event. Keep absolute clocks in each backend's save/restore/seek comparisons. No matched-budget runs, tolerance or event alignment after the anchor. |
@@ -210,3 +211,16 @@ and native tests and conformance runners were run again. A negative control
 suppressing only the final reread of the captured variable made the Lua
 mutation probe return false. No timing of weak clearing in an ordinary cart
 and no private capture-cell layout are inferred from these tests.
+
+After making scope exits, not bare RET, responsible for closing captured
+locals: 1,775 machine tests (none skipped), 76 selected native CTests,
+25 frame-evaluation cases at O0/O3, ten GC-stress cases with own rewind,
+compiled coroutines and cross-core/host/libretro replay passed. The same
+loop/break source returned 110, 220, 3, 23 in ROM, through BIOS `load`,
+in vendored LuaJIT and in 32-bit PUC 5.5.1. The native borrower regression
+failed on the captured value, not on how many slots a trace retained.
+A separate Studio Hot Resume probe returned 100 instead of 41 when the
+last reader disappeared from the source and the slot was reused. The
+corrected probe covers both a number and a table. Selected Studio,
+source-correspondence and compiler/liveness tests passed; the rest of
+Studio has not been certified.

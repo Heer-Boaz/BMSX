@@ -4,7 +4,7 @@ import type { Memory } from '../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
 import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_COLOR_MASK, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from './gc_object';
 import * as Closure from './closure';
-import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND, UPVALUE_VALUE_WORD } from './upvalue';
+import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from './upvalue';
 import * as Upvalue from './upvalue';
 import {
 	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_SHIFT, HASH_NODE_VALUE_WORD, TableRecords, type TableStringProbe,
@@ -440,8 +440,7 @@ export class GcHeap {
 			if (next >= layout.protectedDepth) { stage = ThreadTraceStage.Values; next = 0; }
 		}
 		if (stage === ThreadTraceStage.Values) {
-			const head = memory.readRamRecordWord(address + ThreadField.OpenHead);
-			let liveTop = head ? memory.readRamRecordWord(head + UPVALUE_VALUE_WORD) + 1 : 0;
+			let liveTop = this.threads.openSlotTop(address);
 			if (layout.depth !== 0) {
 				const current = this.threads.frameAddress(layout, layout.depth - 1);
 				const base = memory.readRamRecordWord(current + FrameField.StackBase);

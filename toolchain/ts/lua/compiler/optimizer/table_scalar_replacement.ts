@@ -327,6 +327,7 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 	const { instructions, ranges } = set;
 	if (!instructions.some(instruction => instruction.op === OpCode.NEWT)) return set;
 	const maxRegister = computeMaxRegister(instructions), captured = new Uint8Array(maxRegister + 1);
+	if (context.retainedCaptureSlots) for (const slot of context.retainedCaptureSlots) captured[slot] = 1;
 	for (const instruction of instructions) {
 		if (instruction.closureAddressRegister) return set;
 		visitInstructionOpenUpvalueRegisters(instruction, maxRegister, context.getClosureUpvalues, captured, markCapture);

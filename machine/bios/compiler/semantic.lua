@@ -53,11 +53,14 @@ end
 
 local end_scope<const> = function(state, scope)
 	local bindings<const> = scope.bindings
+	local first_capture
 	for index = #bindings, 1, -1 do
 		local binding<const> = bindings[index]
 		state.local_binding_by_key[binding.key] = binding.previous
+		if binding.captured then first_capture = binding.slot end
 	end
 	state.scope = scope.previous
+	return first_capture
 end
 
 local reserve_local_slot<const> = function(state)
@@ -135,6 +138,8 @@ resolve_upvalue = function(state, key)
 	local binding<const> = parent.local_binding_by_key[key]
 		or parent.parameter_binding_by_key[key]
 	if binding ~= nil then
+		binding.captured = true
+		parent.captures_locals = true
 		return add_upvalue(state, binding, true, binding)
 	end
 	local parent_upvalue<const> = resolve_upvalue(parent, key)
@@ -355,7 +360,8 @@ local bind_numeric_for_statement<const> = function(state, statement)
 	state.loop_depth = state.loop_depth + 1
 	bind_block(state, statement.block)
 	state.loop_depth = state.loop_depth - 1
-	end_scope(state, scope)
+	local index_capture<const> = end_scope(state, scope)
+	if index_capture ~= nil then statement.block.first_capture_slot = index_capture end
 end
 
 bind_statement = function(state, statement)
@@ -393,7 +399,7 @@ bind_block = function(state, block)
 		end
 		bind_statement(state, statement)
 	end
-	end_scope(state, scope)
+	block.first_capture_slot = end_scope(state, scope)
 end
 
 bind_function = function(parent, function_expression)

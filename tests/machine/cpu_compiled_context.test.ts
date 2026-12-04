@@ -382,23 +382,24 @@ test('two descriptors for one local share assignments after the defining frame r
 });
 
 test('a compiled callee sees writes to a captured slot overlapping its argument window', () => {
-	const text = new Uint8Array(13 * INSTRUCTION_BYTES);
+	const text = new Uint8Array(14 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 0); // capture R1, the actual argument at CALL R0
 	writeInstruction(text, 2, OpCode.SETGL, 0, 0, 0);
 	writeInstruction(text, 3, OpCode.K1, 1, 0, 0);
 	writeInstruction(text, 4, OpCode.CALL, 0, 2, 2);
 	writeInstruction(text, 5, OpCode.KSMI, 1, 0, 41);
-	writeInstruction(text, 6, OpCode.RET, 0, 2, 0);
-	writeInstruction(text, 7, OpCode.KSMI, 0, 0, 9);
-	writeInstruction(text, 8, OpCode.GETUP, 1, 0, 0);
-	writeInstruction(text, 9, OpCode.KSMI, 2, 0, 13);
-	writeInstruction(text, 10, OpCode.SETUP, 2, 0, 0);
-	writeInstruction(text, 11, OpCode.ADD, 0, 0, 1);
-	writeInstruction(text, 12, OpCode.RET, 0, 2, 0);
+	writeInstruction(text, 6, OpCode.JMP, 1, 0, 0);
+	writeInstruction(text, 7, OpCode.RET, 0, 2, 0);
+	writeInstruction(text, 8, OpCode.KSMI, 0, 0, 9);
+	writeInstruction(text, 9, OpCode.GETUP, 1, 0, 0);
+	writeInstruction(text, 10, OpCode.KSMI, 2, 0, 13);
+	writeInstruction(text, 11, OpCode.SETUP, 2, 0, 0);
+	writeInstruction(text, 12, OpCode.ADD, 0, 0, 1);
+	writeInstruction(text, 13, OpCode.RET, 0, 2, 0);
 	const image = linkRawTestSystemBlua32({ text, globalNames: ['borrowed'], functions: [
-		{ firstWord: 0, wordCount: 7, maxStack: 2 },
-		{ firstWord: 7, wordCount: 6, numParams: 1, maxStack: 3, upvalueDescs: [{ inStack: true, index: 1, immutable: false }] },
+		{ firstWord: 0, wordCount: 8, maxStack: 2 },
+		{ firstWord: 8, wordCount: 6, numParams: 1, maxStack: 3, upvalueDescs: [{ inStack: true, index: 1, immutable: false }] },
 	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu(image, backend);

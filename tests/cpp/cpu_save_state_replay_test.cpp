@@ -38,23 +38,26 @@ struct SnapshotMachine {
 	}
 };
 
-bmsx::test::Blua32TestImage allocationImage() {
+bmsx::test::Blua32TestImage allocationImage(bool capture = false) {
 	bmsx::test::Blua32TestImage image;
-	image.text.resize(8u * bmsx::INSTRUCTION_BYTES);
+	image.text.resize((8u + capture) * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
 	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::NEWT), 0, 0, 0);
 	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 1, 0, 0);
 	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 2, 0, 0);
-	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 4, 0);
-	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::u32 end = 5u;
+	if (capture) bmsx::writeInstruction(code, end++, static_cast<bmsx::u8>(bmsx::OpCode::JMP), 1, 0, 0);
+	bmsx::writeInstruction(code, end++, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 4, 0);
+	bmsx::writeInstruction(code, end, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::writeInstruction(code, end + 1, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
 	image.functions = {
-		{.firstWord = 0u, .wordCount = 6u, .maxStack = 3u},
-		{.firstWord = 6u, .wordCount = 1u},
-		{.firstWord = 7u, .wordCount = 1u, .staticClosure = false},
+		{.firstWord = 0u, .wordCount = end, .maxStack = 3u},
+		{.firstWord = end, .wordCount = 1u, .numParams = 1u, .staticClosure = !capture},
+		{.firstWord = end + 1, .wordCount = 1u, .staticClosure = false},
 	};
+	if (capture) image.functions[1].upvalues = {{true, 0u}};
 	image.closureRelocations = {
 		{2u, bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u)},
 		{4u, bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 2u)},
@@ -174,26 +177,8 @@ void preserveCallerPrefixAcrossOpenResultCall() {
 	}
 }
 
-void capturesUsePhysicalRecords() {
-	auto image = allocationImage();
-	image.functions[1].staticClosure = false;
-	image.functions[1].upvalues = {{true, 0u}};
-	SnapshotMachine machine(image);
-	auto& cpu = machine.runtime.machine.cpu;
-	cpu.runUntilDepth(0, 1000);
-	const auto closure = bmsx::asClosure(cpu.readCompletionValues().get(1), cpu.gcHeap());
-	const auto address = bmsx::ClosureRecord::captureAddress(cpu.memory(), closure, 0);
-	require(address != closure && cpu.gcHeap().cellRecordAddress(address) == address
-		&& !bmsx::Upvalue::isOpen(cpu.memory(), address)
-		&& bmsx::Upvalue::load(cpu.memory(), address) == cpu.readCompletionValues().get(0),
-		"closure points to a distinct closed record retaining its table");
-}
-
 void inspectOpenAndClosedClosure() {
-	auto image = allocationImage();
-	image.functions[1].staticClosure = false;
-	image.functions[1].upvalues = {{true, 0u}};
-	SnapshotMachine machine(image);
+	SnapshotMachine machine(allocationImage(true));
 	auto& cpu = machine.runtime.machine.cpu;
 	auto stopPc = machine.rom.textAddress + 5u * bmsx::INSTRUCTION_BYTES;
 	cpu.setExecutionHook({
@@ -206,24 +191,21 @@ void inspectOpenAndClosedClosure() {
 	const auto open = cpu.captureRuntimeState();
 	const auto openRam = cpu.memory().captureSaveState();
 	auto closure = bmsx::asClosure(cpu.readFrameRegister(0, 1), cpu.gcHeap());
-	const auto capture = bmsx::ClosureRecord::captureAddress(cpu.memory(), closure, 0);
-	require(bmsx::Upvalue::isOpen(cpu.memory(), capture), "fixture capture is open");
+
 	const auto table = cpu.readFrameRegister(0, 0);
 	require(cpu.readClosureUpvalue(closure, 0) == table, "read the live defining register without calling the closure");
-	const auto afterRead = cpu.captureRuntimeState();
-	require(afterRead == open && cpu.memory().captureSaveState().ram == openRam.ram, "inspection does not change the open cell or heap");
 	cpu.setExecutionHook({});
 	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted, "defining frame returns normally");
 	closure = bmsx::asClosure(cpu.readCompletionValues().get(1), cpu.gcHeap());
-	require(bmsx::ClosureRecord::captureAddress(cpu.memory(), closure, 0) == capture && !bmsx::Upvalue::isOpen(cpu.memory(), capture),
-		"closing the capture preserves its address");
-	require(cpu.readClosureUpvalue(closure, 0) == table, "closed cell keeps the same value");
+	const std::array args{bmsx::valueInteger(99)};
+	cpu.beginCompletionCall(closure, {args.data(), args.size()});
+	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted && cpu.readClosureUpvalue(closure, 0) == table,
+		"reusing the defining slot does not change the returned closure");
 	cpu.memory().restoreSaveState(openRam);
 	cpu.restoreRuntimeState(open);
 	closure = bmsx::asClosure(cpu.readFrameRegister(0, 1), cpu.gcHeap());
-	require(bmsx::ClosureRecord::captureAddress(cpu.memory(), closure, 0) == capture && bmsx::Upvalue::isOpen(cpu.memory(), capture),
-		"restoring the same capture address restores its open state");
-	require(cpu.readClosureUpvalue(closure, 0) == cpu.readFrameRegister(0, 0), "restored read follows the restored frame");
+	cpu.activeThread()->currentFrame->registers.set(0, bmsx::valueInteger(73));
+	require(cpu.readClosureUpvalue(closure, 0) == bmsx::valueInteger(73), "restoring before scope exit restores the live binding");
 }
 
 void replayWeakCollectionSchedule() {
@@ -550,7 +532,6 @@ int main() {
 		snapshotsRequireACompletedCpuGrant();
 		replayAllocationIdentities();
 		preserveCallerPrefixAcrossOpenResultCall();
-		capturesUsePhysicalRecords();
 		inspectOpenAndClosedClosure();
 		replayWeakCollectionSchedule();
 		restoreUnrootedCanonicalClosure();

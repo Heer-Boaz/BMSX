@@ -36,9 +36,31 @@ namespace bmsx {
 
 // start repeated-sequence-acceptable -- CPU interpreter hot paths keep duplicated opcode/register statements inline.
 
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 namespace {
+// Both the frames and the thread's open list are visited from high to low.
+// A fixed callee may borrow a slot still captured in its caller. Do not
+// assign that cell exclusively to the first frame that sees it.
+struct OpenCaptureWindows {
+	u32 next, lowest = UINT32_MAX, highestTop = 0;
 
+	u32 prefix(const Memory& memory, u32 frame) {
+		const u32 base = memory.readRamRecordWord(frame + u32(FrameField::StackBase));
+		const u32 end = base + memory.readRamRecordWord(frame + u32(FrameField::StackCapacity));
+		u32 top = lowest < end ? std::min(end, highestTop) : base;
+		while (next) {
+			const u32 slot = memory.readRamRecordWord(next + UPVALUE_VALUE_WORD);
+			if (slot < base) break;
+			highestTop = std::max(highestTop, slot + 1);
+			if (slot < end && top == base) top = slot + 1;
+			lowest = slot;
+			next = memory.readRamRecordWord(next + UPVALUE_NEXT);
+		}
+		return top - base;
+	}
+};
 } // namespace
+#endif
 
 BuiltinResultsScratchScope::BuiltinResultsScratchScope(CPU& cpu, BuiltinResults& out) noexcept
 	: m_cpu(&cpu)
@@ -403,20 +425,16 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 		} else if (kind == THREAD_RECORD_KIND && !heap.sweepGarbage(address)) {
 			const u32 depth = ThreadRecord::count(memory, address, ThreadField::FrameDepth);
 			const auto storage = ThreadRecord::storageLayout(memory, address);
-			u32 cell = ThreadRecord::read(memory, address, ThreadField::OpenHead);
+			const u32 head = ThreadRecord::read(memory, address, ThreadField::OpenHead);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			OpenCaptureWindows open{head};
+#endif
+			bool replaced = false;
 			for (u32 i = depth; i-- > 0u;) {
 				const u32 frame = storage.frameAddress(i);
-				const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase));
-				const u32 first = cell;
 				const u32 flags = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Flags));
-				if (flags & FRAME_CAPTURED_LOCAL) {
-					while (cell && memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD) >= base)
-						cell = memory.readRamRecordWord(cell + UPVALUE_NEXT);
-				}
 				if (frameExecutionBank(flags) != image.executionDomainId) continue;
-				for (u32 up = first; up != cell; up = memory.readRamRecordWord(up + UPVALUE_NEXT)) {
-					if (memory.readRamRecordByte(up + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE) captures.push_back(up);
-				}
+				replaced = true;
 				const u32 function = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Function));
 				const u32 pc = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Pc));
 				if ((previous && previous->romFunctions.mappedCode != image.romFunctions.mappedCode)
@@ -430,9 +448,14 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 						throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained frame layout.");
 					}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					if (first != cell) next->retainOpenSlots(memory, frame, first);
+					if (head) next->retainedOpenSlots = std::max(next->retainedOpenSlots, open.prefix(memory, frame));
 #endif
 				}
+			}
+			// A replacement can introduce a writer to a borrowed slot, not
+			// just to slots whose original frame belongs to the new image.
+			if (replaced) for (u32 cell = head; cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
+				if (memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE) captures.push_back(cell);
 			}
 		}
 	});
@@ -991,21 +1014,20 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 		const auto kind = cpu.m_memory.readRamRecordByte(address);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (kind == THREAD_RECORD_KIND && !cpu.m_heap.sweepGarbage(address)) {
+			const u32 head = ThreadRecord::read(cpu.m_memory, address, ThreadField::OpenHead);
+			if (!head) return;
+			OpenCaptureWindows open{head};
 			const auto storage = ThreadRecord::storageLayout(cpu.m_memory, address);
 			const u32 depth = ThreadRecord::count(cpu.m_memory, address, ThreadField::FrameDepth);
-			u32 cell = ThreadRecord::read(cpu.m_memory, address, ThreadField::OpenHead);
-			for (u32 i = depth; cell && i-- > 0u;) {
+			for (u32 i = depth; i-- > 0u;) {
 				const u32 frame = storage.frameAddress(i);
-				const auto flags = cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Flags));
-				if (!(flags & FRAME_CAPTURED_LOCAL)) continue;
-				const u32 base = cpu.m_memory.readRamRecordWord(frame + u32(FrameField::StackBase)), head = cell;
-				while (cell && cpu.m_memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD) >= base)
-					cell = cpu.m_memory.readRamRecordWord(cell + UPVALUE_NEXT);
-				if (head == cell) continue;
-				const auto domain = frameExecutionBank(flags);
+				const u32 prefix = open.prefix(cpu.m_memory, frame);
+				if (!prefix) continue;
+				const auto domain = frameExecutionBank(cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Flags)));
 				const auto& image = cpu.m_executionImagesByDomain[domain + 1];
 				const u32 function = cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Function));
-				if (const auto* v = image ? image->romFunctions.find(function) : nullptr) v->retainOpenSlots(cpu.m_memory, frame, head);
+				if (const auto* v = image ? image->romFunctions.find(function) : nullptr)
+					v->retainedOpenSlots = std::max(v->retainedOpenSlots, prefix);
 			}
 			return;
 		}
@@ -1418,10 +1440,8 @@ bool CPU::handleThreadError(Value error) {
 void CPU::closeThread(Thread& thread) {
 	const ThreadStatus status = thread.status();
 	if (status == ThreadStatus::Running || status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	while (thread.currentFrame) {
-		closeUpvalues(*thread.currentFrame);
-		thread.leaveFrame();
-	}
+	thread.closeUpvalues(0u);
+	while (thread.currentFrame) thread.leaveFrame();
 	thread.setProtectedDepth(0);
 	thread.stack.clear(0, thread.stackCapacity);
 	thread.setStackTop(0);
@@ -1789,7 +1809,7 @@ void CPU::returnFromException(CallFrame& frame) {
 	}
 	const bool returnFromNmi = frame.hasControlFlag(FRAME_NMI);
 	const u32 returnPc = m_cop0Words[COP0_EPC];
-	closeUpvalues(frame);
+	frame.thread->closeUpvalues(frame.stackBase());
 	m_activeThread->leaveFrame();
 	resumeFrameBank();
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
@@ -2558,14 +2578,15 @@ void CPU::setExecutionHook(ExecutionHookBinding binding) {
 }
 
 void CPU::unwindToDepth(int targetDepth) {
-	const bool unwinding = static_cast<int>(m_activeThread->frameDepth()) > targetDepth;
-	if (unwinding) abortStalledMemoryWrite();
-	while (static_cast<int>(m_activeThread->frameDepth()) > targetDepth) {
-		auto* finished = m_activeThread->currentFrame;
-		closeUpvalues(*finished);
+	const int count = static_cast<int>(m_activeThread->frameDepth()) - targetDepth;
+	if (count > 0) {
+		abortStalledMemoryWrite();
+		// Retiring a frame view does not move or clear its stack slots.
+		for (int n = count - 1; n; --n) m_activeThread->leaveFrame();
+		m_activeThread->closeUpvalues(m_activeThread->currentFrame->stackBase());
 		m_activeThread->leaveFrame();
+		resumeFrameBank();
 	}
-	if (unwinding) resumeFrameBank();
 	u32 depth = m_activeThread->protectedDepth();
 	while (depth > 0 && m_activeThread->protectedWord(depth - 1, ProtectedField::Caller) >= m_activeThread->frameDepth()) --depth;
 	m_activeThread->setProtectedDepth(depth);
@@ -2767,42 +2788,17 @@ u32 CPU::createClosure(CallFrame& frame) {
 	const u32 closure = allocateClosure(decodePrototype(record), count, false);
 	const u32 parent = frame.closureAddress(), base = frame.stackBase(), thread = frame.thread->address;
 	const u32 inherited = ClosureRecord::captureCount(m_memory, parent);
-	u32 flags = frame.readControl(FrameField::Flags);
 	for (u32 i = 0; i < count; ++i) {
 		const u32 word = readLE32(view.data() + i * BLUA32_UPVALUE_RECORD_SIZE);
 		const u32 index = word & BLUA32_UPVALUE_INDEX_MASK;
 		const bool local = (word & BLUA32_UPVALUE_IN_STACK_MASK) != 0u;
 		if (index >= (local ? frame.registers.size() : inherited)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		u32 cell;
-		if (local) {
-			cell = Upvalue::capture(m_heap, thread, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u, closure);
-			if (!(flags & FRAME_CAPTURED_LOCAL)) {
-				flags |= FRAME_CAPTURED_LOCAL;
-				frame.writeControl(FrameField::Flags, flags);
-			}
-		} else cell = ClosureRecord::captureAddress(m_memory, parent, index);
+		const u32 cell = local
+			? Upvalue::capture(m_heap, thread, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u, closure)
+			: ClosureRecord::captureAddress(m_memory, parent, index);
 		ClosureRecord::setCaptureAddress(m_memory, closure, i, cell);
 	}
 	return closure;
-}
-
-void CPU::closeUpvalues(CallFrame& frame, u32 firstRegister) {
-	if (!frame.hasControlFlag(FRAME_CAPTURED_LOCAL)) return;
-	const u32 firstSlot = frame.stackBase() + firstRegister;
-	const u32 link = frame.thread->address + u32(ThreadField::OpenHead);
-	const u32 head = m_memory.readRamRecordWord(link);
-	u32 cell = head;
-	while (cell != 0u) {
-		const u32 slot = m_memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
-		if (slot < firstSlot) break;
-		const u32 next = m_memory.readRamRecordWord(cell + UPVALUE_NEXT);
-		Upvalue::close(m_heap, cell, frame.thread->stack.get(slot));
-		cell = next;
-	}
-	if (head != cell) {
-		m_memory.writeRamRecordWord(link, cell);
-		if (cell) m_memory.writeRamRecordWord(cell - UPVALUE_PREV_LINK_BEFORE, link);
-	}
 }
 
 CPU::ClosureActivation CPU::resolveClosureActivation(u32 closure) {
@@ -2936,11 +2932,8 @@ void CPU::clearCallStack() {
 	abortStalledMemoryWrite();
 	for (;;) {
 		m_activeThread->setProtectedDepth(0);
-		while (m_activeThread->frameDepth() != 0) {
-			CallFrame* frame = m_activeThread->currentFrame;
-			closeUpvalues(*frame);
-			m_activeThread->leaveFrame();
-		}
+		m_activeThread->closeUpvalues(0u);
+		while (m_activeThread->currentFrame) m_activeThread->leaveFrame();
 		m_activeThread->stack.clear(0, m_activeThread->stackCapacity);
 		m_activeThread->setStackTop(0);
 		Thread* thread = m_activeThread;

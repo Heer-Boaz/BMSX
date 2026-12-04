@@ -83,6 +83,7 @@ export type OptimizationContext = {
 	getProtoOuterBindings: (protoIndex: number) => ReadonlyArray<OuterBindingDebug>;
 	relocatedConstIndices: ReadonlySet<number>;
 	closureWrittenRegisters: ReadonlySet<number>;
+	retainedCaptureSlots?: ReadonlySet<number>;
 };
 
 export type InstructionSet = {
@@ -1490,6 +1491,7 @@ const computeClosureInForInlining = (
 		graph,
 		maxRegister,
 		context.getClosureUpvalues,
+		context.retainedCaptureSlots,
 	);
 	const callLiveOut = new Map<number, Uint8Array>();
 	for (let index = 0; index < callIndices.length; index += 1) {

@@ -6,6 +6,7 @@ import { ValueTag, valueFromTag, valueNil, valuePayload, valueTag, type Value } 
 import { writeLE32 } from '../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueSlots } from './value_slots';
+import * as Upvalue from './upvalue';
 
 /** Reusable CPU execution bank bound to one raw Thread record; never a guest identity. */
 export class Thread {
@@ -224,8 +225,29 @@ export class Thread {
 		this.bindStack();
 	}
 
-	/** Only live activations own architectural frame controls. Callers close
-	 * upvalues and consume results before retirement; the old bytes then have
+	public closeUpvalues(firstSlot: number): void {
+		const head = this.read(ThreadField.OpenHead);
+		if (head) this.closeOpenPrefix(head, firstSlot);
+	}
+	private closeOpenPrefix(head: number, firstSlot: number): void {
+		const memory = this.heap.memory;
+		let cell = head;
+		do {
+			const slot = memory.readRamRecordWord(cell + Upvalue.UPVALUE_VALUE_WORD);
+			if (slot < firstSlot) break;
+			const next = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT);
+			Upvalue.close(this.heap, cell, this.stackRegisters.get(slot));
+			cell = next;
+		} while (cell);
+		if (head !== cell) {
+			const link = this.address + ThreadField.OpenHead;
+			memory.writeRamRecordWord(link, cell);
+			if (cell) memory.writeRamRecordWord(cell - Upvalue.UPVALUE_PREV_LINK_BEFORE, link);
+		}
+	}
+
+	/** Only live activations own architectural frame controls. Scope exits close
+	 * upvalues; RET consumes its results before retirement; the old bytes then have
 	 * no meaning and need not be updated or cleared. */
 	public leaveFrame(): void {
 		const frame = this.currentFrame!;

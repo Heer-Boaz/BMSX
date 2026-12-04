@@ -38,7 +38,7 @@ local opcode_by_unary_operator<const> = {
 }
 
 local constant_register<const> = function(state, const_index)
-	return state.constant_register_by_index[const_index]
+	return state.constant_base + state.constant_slots[const_index]
 end
 
 local immediate_table_index<const> = function(expression, value)
@@ -59,6 +59,17 @@ local is_number_literal<const> = function(expression)
 		)
 end
 
+-- Only code in this function needs a register for this literal.
+local use_constant<const> = function(state, index)
+	local slots<const> = state.constant_slots
+	if slots[index] == nil then
+		local indices<const> = state.constant_indices
+		local slot<const> = #indices
+		slots[index] = slot
+		indices[slot + 1] = index
+	end
+end
+
 local add_constant<const> = function(state, value)
 	local indices = state.program.constant_index_by_value
 	local key = value
@@ -73,7 +84,7 @@ local add_constant<const> = function(state, value)
 		const_pool[index] = value
 		indices[key] = index
 	end
-	state.direct_constant_by_index[index] = true
+	use_constant(state, index)
 	return index
 end
 
@@ -343,10 +354,8 @@ local prepare_codegen<const> = function(program, function_expression)
 		function_expression = function_expression,
 		parameter_count = #function_expression.parameters,
 		local_count = function_expression.local_count,
-		direct_constant_by_index = {},
-		required_constant_by_index = {},
-		constant_register_by_index = {},
-		constant_upvalue_by_index = {},
+		constant_indices = {},
+		constant_slots = {},
 		immutable_upvalue_register_by_index = {},
 	}
 	prepare_block_operands(state, state.function_expression.body)
@@ -1160,12 +1169,19 @@ local emit_local_statement<const> = function(state, instruction_words, statement
 	end
 end
 
+local emit_return<const> = function(state, words, base, results)
+	if state.function_expression.semantic_state.captures_locals then
+		bytecode.emit_signed_abx(words, isa.op_jmp, 1, 0)
+	end
+	bytecode.emit_abc(words, isa.op_ret, base, results, 0)
+end
+
 local emit_return_statement<const> = function(state, instruction_words, statement)
 	local return_target<const> = reserve_register(state)
 	local expressions<const> = statement.expressions
 	local expression_count<const> = #expressions
 	if expression_count == 0 then
-		bytecode.emit_abc(instruction_words, isa.op_ret, return_target, isa.fixed_value_count_bias, 0)
+		emit_return(state, instruction_words, return_target, isa.fixed_value_count_bias)
 		return
 	end
 	for index = 2, expression_count do
@@ -1179,7 +1195,7 @@ local emit_return_statement<const> = function(state, instruction_words, statemen
 			-- The final call owns the last temporary and sets the physical top.
 			-- RET forwards the prefix and tuple without moving or packing it.
 			emit_call_expression(state, instruction_words, expression, target_register, true, 0)
-			bytecode.emit_abc(instruction_words, isa.op_ret, return_target, 0, 0)
+			emit_return(state, instruction_words, return_target, 0)
 			return
 		end
 		local value_register<const> = emit_value(
@@ -1199,13 +1215,7 @@ local emit_return_statement<const> = function(state, instruction_words, statemen
 			)
 		end
 	end
-	bytecode.emit_abc(
-		instruction_words,
-		isa.op_ret,
-		return_target,
-		expression_count + isa.fixed_value_count_bias,
-		0
-	)
+	emit_return(state, instruction_words, return_target, expression_count + isa.fixed_value_count_bias)
 end
 
 local emit_statement
@@ -1374,33 +1384,23 @@ emit_condition_jumps = function(
 	state.free_register = temporary_base
 end
 
-local emit_if_statement<const> = function(state, instruction_words, statement)
+local emit_if_statement<const> = function(state, instruction_words, statement, break_level)
 	local end_jumps<const> = {}
 	local clauses<const> = statement.clauses
 	for index = 1, #clauses do
 		local clause<const> = clauses[index]
+		local next_clause_jumps
 		if clause.condition ~= nil then
-			local next_clause_jumps<const> = {}
-			emit_condition_jumps(
-				state,
-				instruction_words,
-				clause.condition,
-				false,
-				next_clause_jumps
-			)
-			emit_block(state, instruction_words, clause.block)
-			if index < #clauses then
-				end_jumps[#end_jumps + 1] = bytecode.emit_signed_abx(
-					instruction_words,
-					isa.op_jmp,
-					0,
-					0
-				)
-			end
-			patch_jumps(instruction_words, next_clause_jumps)
-		else
-			emit_block(state, instruction_words, clause.block)
+			next_clause_jumps = {}
+			emit_condition_jumps(state, instruction_words, clause.condition, false, next_clause_jumps)
 		end
+		local close<const> = emit_block(state, instruction_words, clause.block, break_level)
+		if index < #clauses then
+			end_jumps[#end_jumps + 1] = bytecode.emit_signed_abx(instruction_words, isa.op_jmp, close, 0)
+		elseif close ~= 0 then
+			bytecode.emit_signed_abx(instruction_words, isa.op_jmp, close, 0)
+		end
+		if next_clause_jumps then patch_jumps(instruction_words, next_clause_jumps) end
 	end
 	patch_jumps(instruction_words, end_jumps)
 end
@@ -1418,12 +1418,12 @@ local emit_while_statement<const> = function(state, instruction_words, statement
 	local break_jumps<const> = {}
 	local loop_stack<const> = state.loop_stack
 	loop_stack[#loop_stack + 1] = break_jumps
-	emit_block(state, instruction_words, statement.block)
+	local close<const> = emit_block(state, instruction_words, statement.block)
 	loop_stack[#loop_stack] = nil
 	local back_jump<const> = bytecode.emit_signed_abx(
 		instruction_words,
 		isa.op_jmp,
-		0,
+		close,
 		0
 	)
 	bytecode.patch_branch(
@@ -1598,8 +1598,10 @@ local emit_numeric_for_statement<const> = function(
 	local break_jumps<const> = {}
 	local loop_stack<const> = state.loop_stack
 	loop_stack[#loop_stack + 1] = break_jumps
-	emit_block(state, instruction_words, statement.block)
+	local close<const> = emit_block(state, instruction_words, statement.block)
 	loop_stack[#loop_stack] = nil
+	-- A captured index still contains this iteration's value, not the next one.
+	if close ~= 0 then bytecode.emit_signed_abx(instruction_words, isa.op_jmp, close, 0) end
 	bytecode.emit_abc(
 		instruction_words,
 		isa.op_add,
@@ -1622,18 +1624,18 @@ local emit_numeric_for_statement<const> = function(
 	patch_jumps(instruction_words, break_jumps)
 end
 
-local emit_break_statement<const> = function(state, instruction_words)
+local emit_break_statement<const> = function(state, instruction_words, break_level)
 	local loop_stack<const> = state.loop_stack
 	local break_jumps<const> = loop_stack[#loop_stack]
 	break_jumps[#break_jumps + 1] = bytecode.emit_signed_abx(
 		instruction_words,
 		isa.op_jmp,
-		0,
+		break_level or 0,
 		0
 	)
 end
 
-emit_statement = function(state, instruction_words, statement)
+emit_statement = function(state, instruction_words, statement, break_level)
 	local kind<const> = statement.kind
 	if kind == syntax.assignment_statement then
 		emit_assignment(state, instruction_words, statement)
@@ -1650,24 +1652,28 @@ emit_statement = function(state, instruction_words, statement)
 	elseif kind == syntax.local_statement then
 		emit_local_statement(state, instruction_words, statement)
 	elseif kind == syntax.if_statement then
-		emit_if_statement(state, instruction_words, statement)
+		emit_if_statement(state, instruction_words, statement, break_level)
 	elseif kind == syntax.while_statement then
 		emit_while_statement(state, instruction_words, statement)
 	elseif kind == syntax.numeric_for_statement then
 		emit_numeric_for_statement(state, instruction_words, statement)
 	elseif kind == syntax.break_statement then
-		emit_break_statement(state, instruction_words)
+		emit_break_statement(state, instruction_words, break_level)
 	else
 		emit_return_statement(state, instruction_words, statement)
 	end
 end
 
-emit_block = function(state, instruction_words, block)
+emit_block = function(state, instruction_words, block, break_level)
+	local slot<const> = block.first_capture_slot
+	local close<const> = slot and (1 + state.local_register_base + slot)
+	if close and close > isa.max_wide_operand then error('captured local exceeds JMP close range') end
 	local statements<const> = block.statements
 	for index = 1, #statements do
-		emit_statement(state, instruction_words, statements[index])
+		emit_statement(state, instruction_words, statements[index], break_level or close)
 		state.free_register = state.temporary_register_base
 	end
+	return close or 0
 end
 
 local compile_function<const> = function(state)
@@ -1687,18 +1693,12 @@ local compile_function<const> = function(state)
 		end
 	end
 	state.local_register_base = fixed_register_count
-	fixed_register_count = fixed_register_count + state.local_count
+	state.constant_base = fixed_register_count + state.local_count
 	local constant_indices<const> = state.constant_indices
-	for index = 1, #constant_indices do
-		local const_index<const> = constant_indices[index]
-		state.constant_register_by_index[const_index] = fixed_register_count
-		fixed_register_count = fixed_register_count + 1
+	if state.constant_base + #constant_indices > isa.max_wide_operand then
+		materialize_block_immediates(state, state.function_expression.body)
 	end
-	if state.is_root or #semantic_state.children > 0 then
-		state.owner_register = fixed_register_count
-		fixed_register_count = fixed_register_count + 1
-	end
-	local first_temporary_register<const> = fixed_register_count
+	local first_temporary_register<const> = state.constant_base + #constant_indices
 	state.temporary_register_base = first_temporary_register
 	state.free_register = first_temporary_register
 	state.max_stack = first_temporary_register
@@ -1719,43 +1719,13 @@ local compile_function<const> = function(state)
 			)
 		end
 	end
-	if state.is_root then
-		bytecode.emit_abc(
-			instruction_words,
-			op_getup,
-			state.owner_register,
-			state.owner_upvalue_index,
-			0
-		)
+	if #constant_indices > 0 then
+		-- Each closure retains the same code/pool owner. Its last constant
+		-- register holds the pool until the final GETI overwrites it.
+		local pool<const> = state.constant_base + #constant_indices - 1
+		bytecode.emit_abc(instruction_words, op_getup, pool, state.owner_upvalue_index, 0)
 		for index = 1, #constant_indices do
-			local const_index<const> = constant_indices[index]
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_geti,
-				state.constant_register_by_index[const_index],
-				state.owner_register,
-				const_index
-			)
-		end
-	else
-		for index = 1, #constant_indices do
-			local const_index<const> = constant_indices[index]
-			bytecode.emit_abc(
-				instruction_words,
-				op_getup,
-				state.constant_register_by_index[const_index],
-				state.constant_upvalue_by_index[const_index],
-				0
-			)
-		end
-		if state.owner_register ~= nil then
-			bytecode.emit_abc(
-				instruction_words,
-				op_getup,
-				state.owner_register,
-				state.owner_upvalue_index,
-				0
-			)
+			bytecode.emit_abc(instruction_words, isa.op_geti, state.constant_base + index - 1, pool, constant_indices[index])
 		end
 	end
 	local statements<const> = state.function_expression.body.statements
@@ -1763,7 +1733,7 @@ local compile_function<const> = function(state)
 	if #statements == 0
 		or statements[#statements].kind ~= syntax.return_statement then
 		local return_register<const> = reserve_register(state)
-		bytecode.emit_abc(instruction_words, isa.op_ret, return_register, isa.fixed_value_count_bias, 0)
+		emit_return(state, instruction_words, return_register, isa.fixed_value_count_bias)
 	end
 
 	return {
@@ -1790,79 +1760,6 @@ local binding_register<const> = function(state, binding)
 	return state.local_register_base + binding.slot
 end
 
-local sort_numbers<const> = function(values)
-	for index = 2, #values do
-		local value<const> = values[index]
-		local insertion_index = index
-		while insertion_index > 1 and values[insertion_index - 1] > value do
-			values[insertion_index] = values[insertion_index - 1]
-			insertion_index = insertion_index - 1
-		end
-		values[insertion_index] = value
-	end
-end
-
-local collect_required_constants<const> = function(state)
-	local indices<const> = {}
-	local required<const> = state.required_constant_by_index
-	for const_index in pairs(required) do
-		indices[#indices + 1] = const_index
-	end
-	sort_numbers(indices)
-	state.constant_indices = indices
-end
-
-local fixed_register_count<const> = function(state)
-	local count = state.parameter_count + state.local_count
-	local upvalues<const> = state.function_expression.semantic_state.upvalues
-	for index = 1, #upvalues do
-		local upvalue<const> = upvalues[index]
-		if upvalue.binding.is_const
-		and (upvalue.direct_use_count > 1 or upvalue.used_in_loop) then
-			count = count + 1
-		end
-	end
-	for _ in pairs(state.required_constant_by_index) do
-		count = count + 1
-	end
-	if state.parent == nil
-		or #state.function_expression.semantic_state.children > 0 then
-		count = count + 1
-	end
-	return count
-end
-
-local prepare_required_constants<const> = function(states)
-	for index = 1, #states do
-		local state<const> = states[index]
-		local required<const> = {}
-		for const_index in pairs(state.direct_constant_by_index) do
-			required[const_index] = true
-		end
-		state.required_constant_by_index = required
-	end
-	for index = #states, 1, -1 do
-		local state<const> = states[index]
-		if fixed_register_count(state) > isa.max_wide_operand then
-			materialize_block_immediates(
-				state,
-				state.function_expression.body
-			)
-			for const_index in pairs(state.direct_constant_by_index) do
-				state.required_constant_by_index[const_index] = true
-			end
-		end
-		collect_required_constants(state)
-		local parent<const> = state.parent
-		if parent ~= nil then
-			local parent_required<const> = parent.required_constant_by_index
-			for const_index in pairs(state.required_constant_by_index) do
-				parent_required[const_index] = true
-			end
-		end
-	end
-end
-
 local build_upvalue_records<const> = function(state)
 	local records<const> = {}
 	local semantic_state<const> = state.function_expression.semantic_state
@@ -1883,23 +1780,8 @@ local build_upvalue_records<const> = function(state)
 			}
 		end
 	end
-	local constant_indices<const> = state.constant_indices
-	for index = 1, #constant_indices do
-		local const_index<const> = constant_indices[index]
-		local record_index<const> = #records
-		state.constant_upvalue_by_index[const_index] = record_index
-		records[record_index + 1] = {
-			in_stack = true,
-			immutable = true,
-			index = parent.constant_register_by_index[const_index],
-		}
-	end
 	state.owner_upvalue_index = #records
-	records[state.owner_upvalue_index + 1] = {
-		in_stack = true,
-		immutable = true,
-		index = parent.owner_register,
-	}
+	records[#records + 1] = { in_stack = false, index = parent.owner_upvalue_index }
 	state.upvalue_records = records
 end
 
@@ -1944,14 +1826,10 @@ function compiler.compile(chunk, chunk_name, root_const_pool_register, environme
 		local state<const> = states[index]
 		local parent<const> = state_by_semantic[state.function_expression.semantic_state.parent]
 		state.parent = parent
-		parent.direct_constant_by_index[
-			state.function_expression.function_address_constant_index
-		] = true
+		use_constant(parent, state.function_expression.function_address_constant_index)
 	end
-	prepare_required_constants(states)
 	local max_stack<const> = isa.max_ext_register_a + 1
 	local root_state<const> = states[1]
-	root_state.is_root = true
 	root_state.owner_upvalue_index = 0
 	root_state.upvalue_records = {
 		{
@@ -1971,6 +1849,9 @@ function compiler.compile(chunk, chunk_name, root_const_pool_register, environme
 			error('[load:' .. chunk_name .. '] function or expression needs too many registers')
 		end
 		protos[index] = proto
+	end
+	if #const_pool > isa.max_ext_register_bc then
+		error('[load:' .. chunk_name .. '] constant pool exceeds instruction index range')
 	end
 	program.protos = protos
 	program.root_proto_index = 1

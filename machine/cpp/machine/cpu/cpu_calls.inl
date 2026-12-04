@@ -44,9 +44,8 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 
 inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const int count = produced < 0 ? std::max(frame.readWindow(FrameField::Top) - a, 0) : produced;
-	const auto admitAndClose = [&](int copied) {
+	const auto admitResults = [&](int copied) {
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		closeUpvalues(frame);
 	};
 	const u32 continuation = frame.readControl(FrameField::Protected);
 	if (static_cast<i32>(continuation) >= 0) {
@@ -56,14 +55,14 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 			? std::min(count, 1)
 			: (flags & PROTECTED_CALL_PARENT) != 0u && result.extendsTop() ? 0
 			: std::clamp(result.selected(count + 1) - 1, 0, count);
-		admitAndClose(copied);
+		admitResults(copied);
 		finishProtectedCall(continuation, {&frame, nullptr, a, count});
 		m_activeThread->leaveFrame();
 		resumeFrameBank(); finishConcatReturns();
 		return false;
 	}
 	if (frame.hasControlFlag(FRAME_COMPLETION)) {
-		admitAndClose(count);
+		admitResults(count);
 		m_completionValues.reserveCapacity(count);
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
 		m_completionValueCount = count;
@@ -77,7 +76,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		Thread* thread = m_activeThread;
 		const CallResultPlacement result{0, ThreadRecord::read(m_memory, resumer, ThreadField::ReturnCount)};
 		const int copied = std::clamp(result.selected(count + 1) - 1, 0, count);
-		admitAndClose(copied);
+		admitResults(copied);
 		thread->setStatus(ThreadStatus::Dead);
 		returnToResumer({&frame, nullptr, a, copied}, true);
 		thread->setStackTop(0);
@@ -86,7 +85,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	}
 	bool concat = false;
 	if (root) {
-		admitAndClose(count);
+		admitResults(count);
 		m_completionValues.reserveCapacity(count);
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
 		m_completionValueCount = count;
@@ -95,7 +94,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		const auto result = CallResultPlacement::frame(frame.readWindow(FrameField::ReturnBase),
 			frame.readWindow(FrameField::ReturnCount), frame.readControl(FrameField::Flags));
 		concat = result.isConcat();
-		admitAndClose(std::min(count, result.selected(count)));
+		admitResults(std::min(count, result.selected(count)));
 		writeReturnValuesFromRegisters(caller, result, frame, a, count);
 	}
 	m_activeThread->leaveFrame();

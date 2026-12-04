@@ -168,7 +168,7 @@ u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout) {
 			const u32 capacity = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity));
 			used = std::max(used, base + capacity);
 		}
-		if (static_cast<u64>(used) * 3 < layout.valueCapacity) {
+		if (static_cast<u64>(used) * 3 < layout.valueCapacity && openSlotTop(memory, address) <= layout.valueCapacity / 2) {
 			const u32 next = layout.valueCapacity / 2, bytes = next * THREAD_STACK_SLOT_BYTES;
 			resizeStackBacking(heap, address, next);
 			retained = bytes;

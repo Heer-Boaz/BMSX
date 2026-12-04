@@ -442,7 +442,6 @@ private:
 	bool concatOperands(CallFrame& frame, int dest, int base, int end, Value left, Value right);
 	bool executeConcat(CallFrame& frame, int destination, int left, int right);
 	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
-	void closeUpvalues(CallFrame& frame, u32 firstRegister = 0);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	void executeVararg(CallFrame& frame, int first, int requested);

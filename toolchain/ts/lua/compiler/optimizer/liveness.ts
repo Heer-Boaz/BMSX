@@ -380,6 +380,7 @@ export function computeBlockOpenUpvaluesIn(
 	{ predecessors, successors }: BlockGraph,
 	maxRegister: number,
 	resolveClosureUpvalues: ClosureUpvalueResolver,
+	retainedCaptureSlots?: ReadonlySet<number>,
 ): Uint8Array[] {
 	if (blocks.length === 0) {
 		return [];
@@ -431,7 +432,12 @@ export function computeBlockOpenUpvaluesIn(
 			if (!queued[successor]) { queued[successor] = 1; pending.push(successor); }
 		}
 	}
-	return openIn.map(bits => expandRegisterBits(bits, registerCount));
+	return openIn.map(bits => {
+		const open = expandRegisterBits(bits, registerCount);
+		// Replacement can enter at any admitted continuation, not just at function entry.
+		if (retainedCaptureSlots) for (const slot of retainedCaptureSlots) open[slot] = 1;
+		return open;
+	});
 }
 
 /** The optional visitor borrows each live set in descending instruction order. */
