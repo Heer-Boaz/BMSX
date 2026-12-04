@@ -61,19 +61,13 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 				SLJIT_R2, 0, SLJIT_IMM, CART_ROM_BASE - RAM_BASE);
 			emitPayload(base + 2, SLJIT_R0);
 			sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
-			sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R1, 0, SLJIT_IMM, BLUA32_STRING_LENGTH_OFFSET);
-			NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
-			NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R2);
-			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
+			NativeBlockAbi::emitRamAddress(c, SLJIT_R1, SLJIT_R2);
+			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), BLUA32_STRING_LENGTH_OFFSET);
 			if constexpr (std::endian::native == std::endian::big)
 				sljit_emit_op1(c, SLJIT_REV32, SLJIT_R2, 0, SLJIT_R2, 0);
-			NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, MAIN_RAM_SIZE - 1u);
 			general[7] = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_R2, 0);
-			sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, BLUA32_STRING_RECORD_HEADER_SIZE);
-			sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_R0, 0);
-			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, MAIN_RAM_SIZE - 1u);
-			NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
-			sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R0), 0);
+			sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R0, 0);
+			sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), BLUA32_STRING_RECORD_HEADER_SIZE);
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Integer));
 			emitRawStore(base, SLJIT_R0, SLJIT_R1);
 		}

@@ -1,5 +1,4 @@
 import { textToByteString } from '../../machine/ts/common/byte_string';
-import { hashText } from '../../machine/ts/common/hash';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -11,16 +10,11 @@ import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
-import { HEAP_STRING_METADATA_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
 import { valueBool, valueFloat, valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import {
-	BLUA32_STRING_HASH_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_NEXT_OFFSET,
-	BLUA32_STRING_RECORD_HEADER_SIZE, BLUA32_STRING_RECORD_KIND,
-} from '../../machine/ts/spec/blua32/image_format';
 import { CART_MMIO_BASE, CART_RAM_BASE, CART_ROM_BASE, CART_ROM_SIZE, IO_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { IO_CART_SELECT, IO_IRQ_FLAGS } from '../../machine/ts/spec/bmsx/io';
@@ -298,11 +292,11 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.runUntilDepth(0, BASE_CYCLES[op] + 7);
 		const anchor = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-		assert.equal(anchor.stringComparison.offset, 7);
-		assert.equal(anchor.stringComparison.remaining, 506);
+		assert.equal(cpu.instructionBudgetRemaining, 0);
 		for (const step of [1, 129]) {
 			memory.restoreSaveState(ram); cpu.restoreRuntimeState(anchor);
-			memory.writeRamRecordByte(a + BLUA32_STRING_RECORD_HEADER_SIZE, 122);
+			const live = cpu.activeThread.currentFrame!;
+			live.registers.setString(1, b); live.registers.setString(2, a);
 			cpu.requestNonMaskableInterrupt(); assert.equal(cpu.enterPendingInterrupt(), false);
 			for (let remaining = 506; remaining;) {
 				const grant = Math.min(remaining, step);
@@ -314,24 +308,22 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 	});
 }
 
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) test(`concat restores sampled bytes, operand identity and hash (${backend})`, () => {
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) test(`concat restores its operands, result and charge (${backend})`, () => {
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.CONCATN, 1, 1, 3); writeInstruction(code, 1, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 }] });
 	const { cpu, memory } = createTestSystemCpu(image, backend); const frame = cpu.rootThread.currentFrame!, pool = cpu.stringPool;
 	const source = 'g'.repeat(127) + '\xff\x00' + 'g'.repeat(384);
 	const a = pool.intern(source), tail = pool.intern('tail');
-	const existing = pool.intern(source.slice(0, 200) + '!' + source.slice(201) + '-12345tail');
+	const existing = pool.intern(source + '-12345tail');
 	frame.registers.setString(1, a); frame.registers.setInteger(2, -12345); frame.registers.setString(3, tail);
 	frame.registers.setString(4, existing); frame.top = 5;
 	cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CONCATN] + 3 + 129);
 	const anchor = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-	assert.equal(anchor.concat.bytes.length, 129); assert.equal(anchor.concat.hash, hashText(source.slice(0, 129)));
+	assert.equal(cpu.instructionBudgetRemaining, 0); assert.equal(frame.registers.getStringId(1), a);
 	for (const grant of [1, 173]) {
 		memory.restoreSaveState(ram); cpu.restoreRuntimeState(anchor);
 		const live = cpu.activeThread.currentFrame!;
-		memory.writeRamRecordByte(a + BLUA32_STRING_RECORD_HEADER_SIZE + 5, 122);
-		memory.writeRamRecordByte(a + BLUA32_STRING_RECORD_HEADER_SIZE + 200, 33);
 		live.registers.setBoolean(3, true); cpu.requestNonMaskableInterrupt(); assert.equal(cpu.enterPendingInterrupt(), false);
 		for (let left = source.length + 10 - 129; left;) {
 			const n = Math.min(grant, left); cpu.runUntilDepth(0, n); left -= n;
@@ -371,12 +363,12 @@ test('a wide CONCATN samples each register on its own cycle across GC and restor
 	cpu.runUntilDepth(0, expected.length); assert.equal(pool.bytes(live.registers.getStringId(1)), expected);
 	assert.equal(cpu.instructionBudgetRemaining, 0);
 	memory.restoreSaveState(savedRam); cpu.restoreRuntimeState(state);
-	const huge = pool.intern('huge'); memory.writeRamRecordWord(huge + BLUA32_STRING_LENGTH_OFFSET, MAIN_RAM_SIZE - 1);
-	cpu.activeThread.currentFrame!.registers.setString(4, huge);
-	cpu.runUntilDepth(0, 4);
+	const part = pool.intern('h'.repeat(MAIN_RAM_SIZE / 32));
+	for (let i = 3; i <= count; ++i) cpu.activeThread.currentFrame!.registers.setString(i, part);
+	cpu.runUntilDepth(0, count - 2);
 	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
 	assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress); assert.equal(cpu.captureRuntimeState().concat, null);
-	assert.equal(cpu.instructionBudgetRemaining, 4 - (count - 2) - MAIN_RAM_SIZE);
+	assert.equal(cpu.instructionBudgetRemaining, -MAIN_RAM_SIZE);
 });
 
 test('incremental collection budgets CONCATN roots while the input frontier advances', () => {
@@ -424,39 +416,16 @@ const portCode = new Uint8Array(INSTRUCTION_BYTES);
 writeInstruction(portCode, 0, OpCode.HALT, 0, 0, 0);
 const portImage = linkRawTestSystemBlua32({ text: portCode, functions: [{ firstWord: 0, wordCount: 1, maxStack: 4 }] });
 
-test('RAM String reads and intern probes wrap at the physical seam', () => {
-	const { cpu } = createTestSystemCpu(portImage, CpuExecutionBackend.Interpreter);
-	const memory = cpu.memory, pool = cpu.stringPool;
-	const bytes = 'wrapRAM!\x00\xf7xyz';
-	const straight = pool.intern(bytes), after = pool.intern('wrapRAM!\x00\xf8xyz');
-	const mirror = RAM_BASE + 2 * MAIN_RAM_SIZE - 24;
-	memory.writeRamRecordWord(mirror, BLUA32_STRING_RECORD_KIND);
-	memory.writeRamRecordWord(mirror + BLUA32_STRING_LENGTH_OFFSET, 0xffc0000d);
-	memory.writeRamRecordWord(mirror + BLUA32_STRING_HASH_OFFSET, hashText(bytes));
-	for (let i = 0; i < bytes.length; ++i) memory.writeRamRecordByte(mirror + BLUA32_STRING_RECORD_HEADER_SIZE + i, bytes.charCodeAt(i));
-	assert.equal(pool.byteLength(mirror), 13);
-	assert.equal(pool.bytes(mirror), bytes);
-	assert.equal(pool.byteAt(mirror, 8), 0);
-	assert.equal(pool.byteAt(mirror, 9), 0xf7);
-	assert.equal(pool.compareBytes(mirror, after, 6, 3), 0);
-	assert.equal(pool.compareBytes(mirror, after, 10, 3), 0);
-	assert.equal(pool.compareBytes(mirror, straight, 0, 13), 0);
-	assert.ok(pool.compareBytes(mirror, after, 6, 4) < 0);
-	for (const start of [6, 9]) {
-		const slice = pool.internSlice(mirror, start, 4), expected = bytes.slice(start, start + 4);
-		assert.equal(pool.bytes(slice), expected);
-		assert.equal(pool.find(expected), slice, 'ordinary interning and slicing hash the same bytes');
-		assert.equal(pool.internSlice(mirror, start, 4), slice, 'slice lookup compares the same physical span');
-	}
-	const metadata = cpu.heapAllocator.managementOffset() + HEAP_STRING_METADATA_OFFSET;
-	const count = memory.readRamRecordWord(metadata + 4);
-	const bucket = memory.readRamRecordWord(metadata) + 4 * (hashText(bytes) & (count - 1));
-	memory.writeRamRecordWord(mirror + BLUA32_STRING_NEXT_OFFSET, memory.readRamRecordWord(bucket));
-	memory.writeRamRecordWord(bucket, mirror);
-	assert.equal(pool.find(bytes), mirror);
-	const second = mirror - 4;
-	for (let i = 0; i < 18; ++i) memory.writeRamRecordByte(second + BLUA32_STRING_RECORD_HEADER_SIZE + i, 0x80);
-	memory.writeRamRecordByte(mirror + BLUA32_STRING_RECORD_HEADER_SIZE + 13, 0xff);
-	assert.equal(pool.compareBytes(mirror, second, 1, 12), 0);
-	assert.ok(pool.compareBytes(mirror, second, 1, 13) > 0);
+test('equal-length strings with different bytes remain distinct through interning and slices', () => {
+	const { cpu } = createTestSystemCpu(portImage, CpuExecutionBackend.Interpreter), pool = cpu.stringPool;
+	// These two prefixes collide under the current hash. The guarantee is the
+	// byte-string result, not the hash or bucket an implementation uses.
+	const suffix = '\x00\xf7' + 'x'.repeat(257);
+	const a = pool.intern('0cuvz5l' + suffix), b = pool.intern('1g7k0l5' + suffix);
+	assert.notEqual(a, b);
+	assert.equal(pool.byteAt(a, 7), 0); assert.equal(pool.byteAt(b, 8), 0xf7);
+	assert.equal(pool.internSlice(a, 7, suffix.length), pool.internSlice(b, 7, suffix.length));
+	assert.equal(pool.bytes(pool.internSlice(a, 6, 3)), 'l\x00\xf7');
+	assert.ok(pool.compareBytes(a, b, 0, 7) < 0);
+	assert.equal(pool.compareBytes(a, b, 7, suffix.length), 0);
 });

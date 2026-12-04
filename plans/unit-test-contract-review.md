@@ -20,6 +20,9 @@ an implementation test, but its result must not become cross-backend semantics.
 | Resident scalar ADD/SHL and SHIFT/XOR pairs | One positive grant admits the bounded pair and pays for both opcodes. An unfunded following group does not start. Do not prescribe a yield inside that pair, assert decoder enum labels, or impose the same grouping on every backend. Real ROM tests keep source stepping, sparse observers, invalidation and second-instruction faults. |
 | Toolchain probes of live BIOS / keyboard source | Delete the assertion that the first four data bytes and a private symbol must name the RNG. Rewind between guest draws and compare the four returned values after replay. Drop the test that counts keyboard manifest entries and edits exact C++ argument spellings; keep the independent parity-tool fixture and the real shared keyboard input/effect runner. |
 | Browser D-pad and touch keyboard | Player and Studio use the same rendered page template. Delete nine checks of literal SVG markup, exact stroke widths, change order, animation duration and copied CSS formulae. Test touchable key height and unclipped legends on real viewports, all 16 guest direction masks, hit bounds, an unchanged idle DOM, and actual painted digital/analog contours in Chromium at DPR 1/2/3. Keep the separate product packager tests. |
+| Value vectors and published state | Drop cross-backend equality of hash outputs, forced collisions, raw primitive padding and table length hints. Numeric tags and bits (including NaN and signed zero), reference identity, live extents and public RAM still compare exactly. Both formatters have an independent rational decimal oracle. Physical slot-plane, own-rewind and iterator continuation tests remain separate. |
+| Host keyboard and controller | Test keyboard feedback against pixels of the actual hittable key, sampled HID values, source cancellation and eventual release; on native render each page over a known scene and check ink and transparency per reachable key. Drop exact palette, draw count/order and generation increments as requirements in these probes. Other bitmap layout/conformance probes still need review. |
+| Immutable string records | Remove fabricated records crossing the physical RAM end, fake lengths and byte edits inside existing interned strings. Use two genuine colliding byte strings, real over-limit concatenation from repeated live operands, and mutation of actual registers around own rewind. Keep direct ROM/socket addresses and public mapped-string admission tests. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
 not a public cache/bucket value. `src/lj_str.c:lj_str_new` returns the global
@@ -64,6 +67,24 @@ a private iteration cursor. LuaJIT `rec_itern` / `snap_restore` distinguish
 `TREF_KEYINDEX` from nil. Revisit the owner of the iterator control value,
 not raw numeric lanes or the public RAM bus.
 
+For strings, LuaJIT `lj_obj.h:strdata`, `lj_str.c:lj_str_alloc,lj_str_new`
+own one header and contiguous bytes; a hash and length match still requires
+comparing the actual bytes. `lj_record.c` uses `lj_str_cmp` for string ordering.
+The BMSX allocator returns `RAM_BASE + offset` to an admitted complete record;
+ROM records have separate socket-specific immutable backing. Neither legitimate
+owner supplies a string split across the RAM seam. Byte access, hash, equality,
+slice, copy and compare now use one contiguous range. Native binary concat
+matches its two views directly; on a miss the existing allocation roots retain
+both operands until their bytes are copied into the final record. An actual
+forced collection verifies both borrows and reclamation of unrelated storage.
+In an x86-64 native builtin capture the in-range `string.byte` path loads length
+at +8, checks the index and reads one byte at +16+index, with no RAM mirror masks.
+LuaJIT's trace for the guest loop holds that immutable byte load outside the loop;
+BMSX's observed leaf still has the call guards and result publication. These
+are instruction observations, not ARM timings. The same guest concat/slice/byte
+loop passed on PUC 5.5.1 (`LUA_32BITS`), vendored LuaJIT, TS (two modes), and
+the C++ native-enabled runner.
+
 **Open:** ordinary operator semantics, weak keys, nil iterator cursors versus
 unused primitive payload bits, logical versus physical
 heap quotas. The opcode set and the hardware
@@ -72,5 +93,11 @@ for the numeric-for reproducer and competing lowerings.
 
 **Coverage:** the Lua/CPU tests named by a decision above were examined for
 that decision; adjacent assertions are not automatically approved. Do not count
-filename searches as test-by-test review. Studio, platform, hosts, cart tests,
-ROM packer and the remaining compiler/machine tests still need that review.
+filename searches as test-by-test review. A reproducible inventory (`git ls-files tests`, suffix
+`\.test\.([cm]?[jt]s|lua)|_test\.(c|cpp|py)` at end of name) gives
+1,126 files at `8baf3ad5c` and 1,125 after dropping the RNG source-layout
+test. It excludes some fixtures/runners and is **not** a count of reviewed
+tests. The 617 Studio files, remaining host/platform/carts/ROM packer areas
+and compiler/machine assertions not named above are not signed off. Running
+the whole machine suite verifies integration, not the validity of all its
+oracles.

@@ -35,12 +35,11 @@ export function hashText(text: string): number {
 	return hash >>> 0;
 }
 
-// FNV-1a over a complete byte range, optionally split at a storage seam.
-export function hashBytes(bytes: Uint8Array, offset: number, count: number, wrapped = 0, hash = FNV1A32_OFFSET_BASIS): number {
-	const end = offset + count - wrapped;
+// FNV-1a over a contiguous byte range, optionally continuing an existing hash.
+export function hashBytes(bytes: Uint8Array, offset: number, count: number, hash = FNV1A32_OFFSET_BASIS): number {
+	const end = offset + count;
 	for (; offset < end; ++offset) {
 		hash = Math.imul(hash ^ bytes[offset], 16777619);
 	}
-	for (let index = 0; index < wrapped; ++index) hash = Math.imul(hash ^ bytes[index], 16777619);
 	return hash >>> 0;
 }

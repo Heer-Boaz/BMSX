@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -55,22 +54,16 @@ public:
 	bool sweeping() const;
 
 private:
-	struct ByteSpan {
-		std::string_view first;
-		std::string_view wrapped;
-		size_t size() const { return first.size() + wrapped.size(); }
-		// Compare and advance over a prefix of this two-extent payload.
-		bool consumeEqual(std::string_view prefix);
-	};
+	// One immutable byte range, or the two operands of a concat. Matching a
+	// pair need not allocate an intermediate string.
 	struct InternKey {
-		std::string_view head;
-		std::span<const std::string_view> tail;
-		size_t length;
-		bool matches(ByteSpan candidate) const;
+		std::string_view head, tail{};
+		size_t size() const { return head.size() + tail.size(); }
+		bool matches(std::string_view candidate) const;
 	};
 	Span<const u8> romStorage(u32 address) const;
 	u32 readWord(u32 base, u32 displacement = 0) const;
-	ByteSpan readBytes(StringId id, size_t offset, size_t count) const;
+	std::string_view readBytes(StringId id, size_t offset, size_t count) const;
 	u32 metadata(u32 field) const;
 	void writeMetadata(u32 field, u32 word);
 	Span<const u8> bindRomStringHeader(u32 address, u32 cartridgeSlot) const;
@@ -79,7 +72,7 @@ private:
 	u32 lookupRam(u32 hash, const InternKey& bytes) const;
 	u32 lookupRom(u32 directory, u32 hash, const InternKey& bytes) const;
 	u32 lookup(u32 hash, const InternKey& bytes) const;
-	StringId insert(const ByteSpan& bytes, u32 hash, StringId source);
+	StringId insert(const InternKey& bytes, u32 hash, StringId firstRoot = 0, StringId secondRoot = 0);
 	size_t rehashStep(u32 oldCount, u32 nextBase, size_t allowance);
 	size_t shrinkStep(u32 oldCount, size_t allowance);
 	bool mark(StringId id);

@@ -1,4 +1,3 @@
-#include "common/hash_fnv.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/devices/irq/controller.h"
@@ -73,7 +72,7 @@ void logicalStringWork(bool scalar, OpCode op) {
 #endif
 }
 
-void grantedStringOrder(bool scalar, bool inclusive) {
+void grantedStringOrder(bool scalar, bool inclusive, bool earlyMismatch) {
 	test::Blua32TestImage image;
 	const auto op = inclusive ? OpCode::LE : OpCode::LT;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
@@ -93,17 +92,17 @@ void grantedStringOrder(bool scalar, bool inclusive) {
 	}
 #endif
 	auto& frame = machine.restart();
-	const auto a = cpu.stringPool().intern(std::string(513, 'x'));
+	const auto a = cpu.stringPool().intern(std::string(1, earlyMismatch ? 'z' : 'x') + std::string(512, 'x'));
 	const auto b = cpu.stringPool().intern(std::string(512, 'x') + 'y');
-	frame.registers.set(1, valueString(a)); frame.registers.set(2, valueString(inclusive ? a : b)); frame.setTop(3);
+	frame.registers.set(1, valueString(a)); frame.registers.set(2, valueString(inclusive && !earlyMismatch ? a : b)); frame.setTop(3);
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(op)] + 7);
 	const auto anchor = cpu.captureRuntimeState();
 	const auto ram = machine.memory.captureSaveState();
-	require(anchor.stringComparison.offset == 7 && anchor.stringComparison.remaining == 506
-		&& cpu.instructionBudgetRemaining == 0, "issue only scans the available byte cycles");
+	require(cpu.instructionBudgetRemaining == 0, "issue charges the available byte cycles");
 	for (int step : {1, 129}) {
 		machine.memory.restoreSaveState(ram); cpu.restoreRuntimeState(anchor);
-		machine.memory.writeRamRecordByte(a + BLUA32_STRING_RECORD_HEADER_SIZE, 'z');
+		auto& live = *cpu.activeThread()->currentFrame;
+		live.registers.set(1, valueString(b)); live.registers.set(2, valueString(a));
 		cpu.requestNonMaskableInterrupt();
 		require(!cpu.enterPendingInterrupt(), "NMI cannot split a comparison");
 		for (int remaining = 506; remaining;) {
@@ -113,20 +112,9 @@ void grantedStringOrder(bool scalar, bool inclusive) {
 			if (remaining) require(cpu.activeThread()->currentFrame->readControl(FrameField::Pc) == machine.rom.textAddress + 4,
 				"no skip until the final byte cycle");
 		}
-		require(cpu.activeThread()->currentFrame->readControl(FrameField::Pc) == machine.rom.textAddress + 8,
-			"restore resumes at the saved byte, and retires exactly one skip");
+		require(cpu.activeThread()->currentFrame->readControl(FrameField::Pc) == machine.rom.textAddress + (earlyMismatch ? 4 : 8),
+			"the charged comparison retires once using its admitted operands");
 	}
-	// A mismatch in the first grant fixes the result, not the duration.
-	machine.memory.restoreSaveState(ram); cpu.restoreRuntimeState(anchor);
-	machine.memory.writeRamRecordByte(a + BLUA32_STRING_RECORD_HEADER_SIZE + 7, 'z');
-	cpu.runUntilDepth(0, 1);
-	const auto mismatch = cpu.captureRuntimeState();
-	require(mismatch.stringComparison.remaining == 505 && mismatch.stringComparison.order == (inclusive ? 0 : 1),
-		"the compare pipeline latches unsigned ordering independently of remaining time");
-	machine.memory.writeRamRecordByte(a + BLUA32_STRING_RECORD_HEADER_SIZE + 7, 'a');
-	cpu.restoreRuntimeState(mismatch); cpu.runUntilDepth(0, 505);
-	require(cpu.activeThread()->currentFrame->readControl(FrameField::Pc) == machine.rom.textAddress + (inclusive ? 8 : 4),
-		"a saved first difference survives a change to consumed bytes and controls retirement");
 }
 
 void grantedConcatRegisters() {
@@ -166,12 +154,11 @@ void grantedConcatRegisters() {
 	cpu.runUntilDepth(0, expected.size());
 	require(pool.toString(asStringId(live.registers.get(1))) == expected && !cpu.instructionBudgetRemaining, "sample registers only on their cycle");
 	m.memory.restoreSaveState(savedRam); cpu.restoreRuntimeState(state);
-	const auto huge = pool.intern("huge");
-	m.memory.writeRamRecordWord(huge + BLUA32_STRING_LENGTH_OFFSET, MAIN_RAM_SIZE - 1u);
-	cpu.activeThread()->currentFrame->registers.set(4, valueString(huge));
-	cpu.runUntilDepth(0, 4);
+	const auto part = pool.intern(std::string(MAIN_RAM_SIZE / 32u, 'h'));
+	for (int i = 3; i <= count; ++i) cpu.activeThread()->currentFrame->registers.set(i, valueString(part));
+	cpu.runUntilDepth(0, count - 2);
 	require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY && cpu.readEpcWord() == m.rom.textAddress
-		&& !cpu.captureRuntimeState().concat.active() && cpu.instructionBudgetRemaining == 4 - (count - 2) - static_cast<int>(MAIN_RAM_SIZE),
+		&& !cpu.captureRuntimeState().concat.active() && cpu.instructionBudgetRemaining == -static_cast<int>(MAIN_RAM_SIZE),
 		"a resumed overlength range faults at issue PC with saturated byte and outstanding range charges");
 }
 
@@ -237,17 +224,14 @@ void grantedConcat(bool scalar) {
 	std::string source(513, 'g'); source[128] = '\0'; source[127] = static_cast<char>(0xff);
 	const auto left = pool.intern(source), right = pool.intern("tail");
 	frame.registers.set(1, valueString(left)); frame.registers.set(2, valueInteger(-12345)); frame.registers.set(3, valueString(right));
-	std::string sampled = source; sampled[200] = '!';
-	const auto existing = pool.intern(sampled + "-12345tail"); frame.registers.set(4, valueString(existing)); frame.setTop(5);
+	const auto existing = pool.intern(source + "-12345tail"); frame.registers.set(4, valueString(existing)); frame.setTop(5);
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CONCATN)] + 3 + 129);
 	const auto saved = cpu.captureRuntimeState(); const auto ram = m.memory.captureSaveState();
-	require(saved.concat.bytes == source.substr(0, 129) && saved.concat.hash == fnv1a32(saved.concat.bytes),
-		"checkpoint contains exactly the sampled prefix and its FNV state");
+	require(cpu.instructionBudgetRemaining == 0 && frame.registers.get(1) == valueString(left),
+		"an incomplete concat has not replaced its destination");
 	for (int grant : {1, 173}) {
 		m.memory.restoreSaveState(ram); cpu.restoreRuntimeState(saved);
 		auto& live = *cpu.activeThread()->currentFrame;
-		m.memory.writeRamRecordByte(left + BLUA32_STRING_RECORD_HEADER_SIZE + 5, 'z');
-		m.memory.writeRamRecordByte(left + BLUA32_STRING_RECORD_HEADER_SIZE + 200, '!');
 		live.registers.set(3, valueBool(true));
 		cpu.requestNonMaskableInterrupt(); require(!cpu.enterPendingInterrupt(), "NMI waits for concat retirement");
 		for (int leftBytes = 513 + 6 + 4 - 129; leftBytes;) {
@@ -257,56 +241,6 @@ void grantedConcat(bool scalar) {
 				"concat preserves the destination until its final cycle and interns the sampled bytes");
 		}
 		require(!cpu.captureRuntimeState().concat.length, "retired assembly leaves no checkpoint payload");
-	}
-}
-
-// String records and their index use the physical RAM port, even when
-// software writes untrusted words to the language heap via the main bus.
-void ramStringPorts() {
-	test::Blua32TestImage image;
-	image.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 4}};
-	{
-		CpuMachine machine(image, true);
-		auto& pool = machine.cpu.stringPool();
-		auto& memory = machine.memory;
-		const std::string bytes("wrapRAM!\0\xf7xyz", 13);
-		const u32 straight = pool.intern(bytes);
-		const u32 after = pool.intern(std::string("wrapRAM!\0\xf8xyz", 13));
-		const u32 mirror = RAM_BASE + 2u * MAIN_RAM_SIZE - 24u;
-		memory.writeRamRecordWord(mirror, BLUA32_STRING_RECORD_KIND);
-		memory.writeRamRecordWord(mirror + BLUA32_STRING_LENGTH_OFFSET, 0xffc0000du);
-		memory.writeRamRecordWord(mirror + BLUA32_STRING_HASH_OFFSET, fnv1a32(bytes));
-		for (u32 i = 0; i < bytes.size(); ++i) memory.writeRamRecordByte(mirror + BLUA32_STRING_RECORD_HEADER_SIZE + i, static_cast<u8>(bytes[i]));
-		require(pool.byteLength(mirror) == 13 && pool.toString(mirror) == bytes, "String length and data use the mirrored RAM port");
-		require(pool.byteAt(mirror, 8) == 0 && pool.byteAt(mirror, 9) == 0xf7, "byte reads cross the physical seam");
-		require(pool.compareBytes(mirror, after, 6, 3) == 0 && pool.compareBytes(mirror, after, 10, 3) == 0, "comparison only visits the supplied byte interval");
-		require(pool.compareBytes(mirror, straight, 0, 13) == 0 && pool.compareBytes(mirror, after, 6, 4) < 0, "String comparison visits mirrored bytes in order");
-		const auto slice = pool.internSlice(mirror, 6, 6);
-		require(pool.toString(slice) == bytes.substr(6, 6) && pool.intern(bytes.substr(6, 6)) == slice,
-			"a byte slice crossing the physical seam interns the same result as ordinary bytes");
-		const auto doubled = pool.internConcat(mirror, bytes.size(), mirror, bytes.size());
-		require(pool.toString(doubled) == bytes + bytes && pool.intern(bytes + bytes) == doubled,
-			"a concatenation miss assembles both wrapped operands in order");
-		const auto prefix = pool.intern(bytes.substr(0, 5)), suffix = pool.intern(bytes.substr(5));
-		const u32 metadata = machine.cpu.heapAllocator().managementOffset() + HEAP_STRING_METADATA_OFFSET;
-		const u32 count = memory.readRamRecordWord(metadata + 4u);
-		const u32 bucket = memory.readRamRecordWord(metadata) + 4u * (fnv1a32(bytes) & (count - 1u));
-		memory.writeRamRecordWord(mirror + BLUA32_STRING_NEXT_OFFSET, memory.readRamRecordWord(bucket));
-		memory.writeRamRecordWord(bucket, mirror);
-		require(pool.find(bytes) == mirror, "intern probing compares the wrapped bytes");
-		require(pool.internConcat(prefix, 5, suffix, bytes.size() - 5) == mirror,
-			"an intern hit crosses the candidate seam at a different offset than the operand boundary");
-		memory.writeRamRecordByte(mirror + BLUA32_STRING_RECORD_HEADER_SIZE + 12u, '!');
-		require(pool.internConcat(prefix, 5, suffix, bytes.size() - 5) == straight,
-			"a matching stored hash cannot hide a mismatch in the wrapped suffix");
-		// The two payloads wrap after bytes 8 and 12 respectively.
-		const u32 second = mirror - 4;
-		for (u32 i = 0; i < 18; ++i) memory.writeRamRecordByte(second + BLUA32_STRING_RECORD_HEADER_SIZE + i, 0x80);
-		memory.writeRamRecordByte(mirror + BLUA32_STRING_RECORD_HEADER_SIZE + 13, 0xff);
-		require(pool.compareBytes(mirror, second, 1, 12) == 0 && pool.compareBytes(mirror, second, 1, 13) > 0,
-			"both independent RAM seams precede the unsigned mismatch");
 	}
 }
 
@@ -551,12 +485,11 @@ int main() {
 	try {
 		grantedConcatRegisters();
 		incrementalConcatRoots();
-		ramStringPorts();
 		mappedStringCopiesStorage();
 		for (const bool scalar : {true, false}) {
 			for (const auto op : {OpCode::CONCAT, OpCode::CONCATN, OpCode::LT, OpCode::LE, OpCode::EQ}) logicalStringWork(scalar, op);
 			grantedConcat(scalar);
-			grantedStringOrder(scalar, false); grantedStringOrder(scalar, true);
+			for (bool inclusive : {false, true}) for (bool early : {false, true}) grantedStringOrder(scalar, inclusive, early);
 			selectAndChar(scalar);
 			openSelectPlacesAliasedResults(scalar);
 		}

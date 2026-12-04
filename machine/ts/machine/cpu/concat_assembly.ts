@@ -44,7 +44,7 @@ export class ConcatAssembly {
 			this.cursor += n; this.offset += n; amount -= n;
 			if (this.offset === size) { ++this.source; this.offset = 0; }
 		}
-		this.hash = hashBytes(this.bytes, start, this.cursor - start, 0, this.hash);
+		this.hash = hashBytes(this.bytes, start, this.cursor - start, this.hash);
 	}
 
 	capture(): ConcatAssemblyState | null {
