@@ -182,12 +182,12 @@ export function compiledBlockEndsBlock(op: number, field: number): boolean {
 const continuationOps = new Uint8Array(256);
 // Inline RAM/ROM access continues in the current group. Its existing aperture,
 // alignment and write-watch guards publish through the bus exit when needed.
-for (const op of [OpCode.SETUP, OpCode.VARARG, OpCode.NEWT, OpCode.CONCAT, OpCode.CONCATN,
+for (const op of [OpCode.SETUP, OpCode.NEWT, OpCode.CONCAT, OpCode.CONCATN,
 	OpCode.CLOSURE, OpCode.CALL]) continuationOps[op] = 1;
 
 /** Returning semantic operations have a statically known continuation PC. */
 export function compiledBlockHasContinuation(op: number, field: number): boolean {
-	return continuationOps[op] !== 0 || (op === OpCode.MTC0 && field === COP0_STATUS);
+	return continuationOps[op] !== 0 || (op === OpCode.VARARG && field === 0) || (op === OpCode.MTC0 && field === COP0_STATUS);
 }
 
 export function compiledBlockComparison(op: number): boolean {
@@ -259,7 +259,8 @@ export function emitJavaScriptBlock(
 		const displaced = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D || op === OpCode.STORE_MEM_WORDS_D;
 		if (op === OpCode.SELF) registerTop = Math.max(registerTop, page.a[word] + 2);
 		const control = compiledControlSupports(op);
-		const sideExit = control && controlAccess && cop0FieldImplemented(page.b[word]) ? undefined : sideExitKinds[op];
+		const sideExit = (control && controlAccess && cop0FieldImplemented(page.b[word])) || (op === OpCode.VARARG && page.b[word] !== 0)
+			? undefined : sideExitKinds[op];
 		if (sideExit === CompiledBlockExit.DeferredComparison) comparisonExit = exitIndex;
 		if (sideExit !== undefined) {
 			exits.push({ exit: sideExit, resumesFrame: compiledBlockExitResumesFrame(sideExit),
@@ -308,7 +309,6 @@ export function emitJavaScriptBlock(
 			source.push(emitters[op]!(page, word, registers, exitIndex));
 		}
 		if (op === OpCode.LOADNIL) cycles += page.b[word];
-		if (op === OpCode.VARARG && page.b[word] !== 0) cycles += page.b[word] - 1;
 		if (op === OpCode.VARARG && page.b[word] === 0) { registerTop = 0; resetsRegisterTop = true; }
 		else if (op === OpCode.VARARG || op === OpCode.LOADNIL) {
 			const count = page.b[word] - (op === OpCode.VARARG ? 1 : 0);

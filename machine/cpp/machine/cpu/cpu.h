@@ -388,7 +388,7 @@ private:
 	CallFrame& protectedCaller(u32 continuationIndex);
 	void finishProtectedContinuation(u32 continuationIndex, int resultCount);
 	bool handleProtectedCallError(Value errorValue);
-	void unwindToDepth(int targetDepth, bool chargeCaptures);
+	void unwindToDepth(int targetDepth);
 	void decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddress, ValueSpan constants);
 	void releaseImageData(Blua32ExecutionImage& image);
 	void registerGlobalNames(ExecutionDomainId domain, u32 tableAddress, u32 nameCount, GlobalBank& bank, u32 destination);
@@ -444,7 +444,7 @@ private:
 	bool concatOperands(CallFrame& frame, int dest, int base, int end, Value left, Value right);
 	bool executeConcat(CallFrame& frame, int destination, int left, int right);
 	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
-	int closeUpvalues(CallFrame& frame, u32 firstSlot = 0);
+	void closeUpvalues(CallFrame& frame, u32 firstSlot = 0);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	void executeVararg(CallFrame& frame, int first, int requested);

@@ -41,9 +41,6 @@ struct ArgumentPlacement {
 	}
 
 	constexpr int top() const { return formals.count(); }
-	constexpr int cycles(bool sharedStack) const {
-		return sharedStack ? (relocatesFormals ? top() : formals.padded) : top() + varargCount;
-	}
 	constexpr size_t stackEnd() const { return static_cast<size_t>(stackBase) + capacity; }
 
 private:

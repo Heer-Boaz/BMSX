@@ -610,9 +610,9 @@ for (const ramRecord of [false, true]) {
 			cpu.runUntilDepth(1, 100);
 		}
 		const entry = pair.cartImage.functions[0].codeAddress + 2 * INSTRUCTION_BYTES;
-		const calleeCycles = BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.RET] + 1;
+		const calleeCycles = BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.RET];
 		const relayCycles = BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL]
-			+ BASE_CYCLES[OpCode.RET] + 1;
+			+ BASE_CYCLES[OpCode.RET];
 		const loopCycles = BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL] + calleeCycles
 			+ (ramRecord ? relayCycles : 0) + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 		for (const { cpu } of machines) {

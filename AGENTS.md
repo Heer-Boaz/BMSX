@@ -144,6 +144,9 @@ sound. A violation must be corrected at its owner before integration.
   do not meter bytes, operands, or field misses or suspend inside a primitive
   for credit. Table rehash is part of the issuing store, not a separately
   metered operation. Only a refused allocation can park a resolved table write.
+  CALL, RET, VARARG and ITERN pay their fixed issue tariffs. Moving or
+  nil-padding arguments/results and closing live captures have no slot tariff.
+  An invoked builtin still pays its own tariff.
   Real guest calls, GC and device waits have their own boundaries.
   Host throughput or wall-clock measurements must not change guest tariffs or
   select a different guest execution budget. Account for native storage;

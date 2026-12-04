@@ -237,12 +237,11 @@ void warmClosureAndSnapshot() {
 	generated.closure(); scalar.closure();
 	const int loopCycles = BASE_CYCLES[static_cast<size_t>(OpCode::MOV)] + BASE_CYCLES[static_cast<size_t>(OpCode::CALL)]
 		+ BASE_CYCLES[static_cast<size_t>(OpCode::K1)] + BASE_CYCLES[static_cast<size_t>(OpCode::RET)]
-		+ BASE_CYCLES[static_cast<size_t>(OpCode::SETGL)] + BASE_CYCLES[static_cast<size_t>(OpCode::JMP)]
-		+ 1; // RET B2 places its one real result into CALL C2.
+		+ BASE_CYCLES[static_cast<size_t>(OpCode::SETGL)] + BASE_CYCLES[static_cast<size_t>(OpCode::JMP)];
 	for (auto* machine : {&generated, &scalar}) require(machine->cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded, "one funded closure iteration returns to its loop");
 	requireProfileAccounting(generated, scalar);
 	require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.readFramePc(0) == rom.textAddress,
-		"the first full loop grant includes exactly one return-value placement");
+		"the precomputed loop grant completes exactly one call and return");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto before = generated.cpu.nativeGateProfile();
 #endif

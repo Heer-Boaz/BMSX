@@ -121,8 +121,8 @@ for (const wide of [false, true]) {
 			f.registers.set(base + 3, last);
 			f.top = base + 4;
 			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
-			assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - 1,
-				'CALL, tier two, inclusive byte count and one placed result');
+			assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2,
+				'CALL and the StringSlice primitive');
 			assert.equal(f.pc, pc + (callWord + 1) * INSTRUCTION_BYTES);
 			assert.equal(f.top, base + 1);
 			assert.equal(cpu.stringPool.bytes(f.registers.getStringId(base)), expected);
@@ -190,11 +190,11 @@ test('mapped byte String copies RAM at a fixed price, and never reads an inadmis
 	}
 
 	const frame = call(cpu, source, bytes.length), id = frame.registers.getStringId(0);
-	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - 1);
+	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2);
 	assert.equal(cpu.stringPool.bytes(id), bytes);
 	assert.equal(id, cpu.stringPool.intern(bytes));
 	assert.equal(call(cpu, source, bytes.length).registers.getStringId(0), id, 'repeat direct interning returns the same string');
-	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - 1);
+	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2);
 	memory.writeMappedU8(source + 255, 42);
 	assert.equal(cpu.stringPool.bytes(id), bytes, 'result does not retain a live mapping');
 

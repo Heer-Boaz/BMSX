@@ -279,37 +279,6 @@ void protectedNestedFrames() {
 	}
 }
 
-void valueRangePlacementCycles() {
-	for (const bool scalar : {true, false}) for (const auto op : {OpCode::LOADNIL, OpCode::VARARG})
-	for (const int operand : {0, 1, 3, 129}) {
-		test::Blua32TestImage image;
-		image.text.resize(5 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-		writeInstruction(image.text, 3, static_cast<u8>(op), 2, operand, 0, (operand >> 6) << 3);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), 0, 1, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8},
-			{.firstWord = 3, .wordCount = 2, .maxStack = 160, .isVararg = true}};
-		image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-		CpuMachine machine(image, scalar);
-		machine.cpu.runUntilDepth(0, 1);
-		auto closure = asClosure(machine.cpu.readFrameRegister(0, 0), machine.cpu.gcHeap());
-		const std::array args{valueInteger(17), valueInteger(29), valueInteger(31)};
-		const int placed = op == OpCode::LOADNIL ? operand : operand == 0 ? 3 : operand - 1;
-		for (int call = 0; call < 20; ++call) {
-			machine.cpu.beginCompletionCall(closure, BuiltinArgsView(args.data(), args.size()));
-			const int base = machine.cpu.activeThread()->currentFrame->stackBase();
-			require(machine.cpu.runUntilDepth(1, 1000) == RunResult::Halted
-				&& machine.cpu.instructionBudgetRemaining == 1000 - BASE_CYCLES[static_cast<u8>(op)] - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - placed,
-				"cold and warm LOADNIL/VARARG charge each written slot, not reserved capacity");
-			for (int index = 0; index < placed; ++index)
-				require(machine.cpu.activeThread()->stack.get(base + 2 + index) == (op == OpCode::VARARG && index < 3 ? args[index] : valueNil()),
-					"charged ranges contain copied arguments or explicit nil padding");
-		}
-	}
-}
-
 void closureBindingAndClosingCycles() {
 	test::Blua32TestImage image;
 	image.text.resize(8 * INSTRUCTION_BYTES);
@@ -335,31 +304,10 @@ void closureBindingAndClosingCycles() {
 		auto second = asClosure(machine.cpu.readFrameRegister(0, 3), machine.cpu.gcHeap());
 		require(ClosureRecord::captureAddress(machine.cpu.memory(), first, 0) == ClosureRecord::captureAddress(machine.cpu.memory(), second, 0) && ClosureRecord::captureAddress(machine.cpu.memory(), first, 1) == ClosureRecord::captureAddress(machine.cpu.memory(), second, 1),
 			"successive closures share both captured cells");
-		require(machine.cpu.runUntilDepth(0, 1) == RunResult::Halted && machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - 2 - 2,
-			"RET charges two distinct open cells, not four descriptors, and two received values");
+		require(machine.cpu.runUntilDepth(0, 1) == RunResult::Halted && machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::RET)],
+			"RET closes the shared captures and delivers both closures at its base price");
 		require(!Upvalue::isOpen(machine.cpu.memory(), ClosureRecord::captureAddress(machine.cpu.memory(), first, 0))
-			&& !Upvalue::isOpen(machine.cpu.memory(), ClosureRecord::captureAddress(machine.cpu.memory(), first, 1)), "both charged captures are closed");
-	}
-}
-
-void protectedBuiltinPlacementCycles() {
-	for (const bool scalar : {true, false}) for (const int wanted : {0, 1, 5}) {
-		test::Blua32TestImage image;
-		image.text.resize(5 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETSYS), 0, 0, 0);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETSYS), 1, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETSYS), 2, 0, 1);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 0, 3, wanted);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-		image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8}};
-		image.systemGlobalNames = {"pcall", "isyieldable"};
-		CpuMachine machine(image, scalar);
-		machine.cpu.setSystemGlobalByKey(machine.cpu.stringPool().intern("pcall"), machine.cpu.createBuiltinFunction(BuiltinFunctionId::PCall));
-		machine.cpu.setSystemGlobalByKey(machine.cpu.stringPool().intern("isyieldable"), machine.cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineIsYieldable));
-		machine.cpu.runUntilDepth(0, 3 * BASE_CYCLES[static_cast<u8>(OpCode::GETSYS)]);
-		require(machine.cpu.runUntilDepth(0, 1) == RunResult::Yielded
-			&& machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 4 - 4 - 4 - 2 - (wanted == 0 ? 3 : wanted - 1),
-			"nested builtin protection pays each completed receiving range exactly once");
+			&& !Upvalue::isOpen(machine.cpu.memory(), ClosureRecord::captureAddress(machine.cpu.memory(), first, 1)), "both captures are closed");
 	}
 }
 
@@ -376,8 +324,8 @@ void haltedReceivingFrame() {
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 4},
 		{.firstWord = 4, .wordCount = 2, .numParams = 1}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-	const int call = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 1; // One missing formal.
-	const int ret = BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1; // One result.
+	const int call = BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
+	const int ret = BASE_CYCLES[static_cast<u8>(OpCode::RET)]; // One result.
 	for (bool scalar : {true, false}) for (bool returning : {false, true}) {
 		CpuMachine machine(image, scalar);
 		auto& cpu = machine.cpu;
@@ -401,7 +349,7 @@ void haltedReceivingFrame() {
 		}
 		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && cpu.isHaltedUntilIrq()
 			&& cpu.instructionBudgetRemaining == 100 - (returning ? ret : call),
-			"frame transition completes and charges placement before the matching HALT, without entering the receiver");
+			"frame transition completes before the matching HALT, without entering the receiver");
 		const int depth = returning ? 0 : 1;
 		require(cpu.getFrameDepth() == depth + 1
 			&& cpu.readFramePc(depth) == machine.rom.textAddress + (returning ? 3 : 4) * INSTRUCTION_BYTES
@@ -483,16 +431,15 @@ void nativeCallRouting(int params, int args, bool vararg, bool open, bool coldTa
 	if (coldTarget) calleePage->words[word].dispatchOp = static_cast<u8>(OpCode::RET);
 	machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress + 2 * INSTRUCTION_BYTES);
 	const int callerTop = static_cast<bmsx::i32>(caller->readControl(bmsx::FrameField::Top));
-	const int placed = vararg ? params : std::max(params - args, 0);
 	const int callPrefix = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
-	if (grant < 0) grant = callPrefix + placed + 1;
+	if (grant < 0) grant = callPrefix + 1;
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto& fallbackCalls = machine.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Call)].entries;
 	const auto before = fallbackCalls;
 #endif
 	require(machine.cpu.runUntilDepth(0, grant) == RunResult::Yielded, "CALL placements and its first callee instruction retain grant accounting");
-	if (grant <= callPrefix + placed) {
-		require(machine.cpu.instructionBudgetRemaining == grant - callPrefix - placed
+	if (grant <= callPrefix) {
+		require(machine.cpu.instructionBudgetRemaining == grant - callPrefix
 			&& machine.cpu.getGlobalByKey(marker) == valueBool(false)
 			&& thread->currentFrame == spare && spare->readControl(bmsx::FrameField::Pc) == calleePc,
 			"an exhausting CALL completes placement once without entering its raw callee body");
@@ -587,9 +534,9 @@ void wideNativeClosureCallResumesAfterItsBody() {
 	require(caller.nativeContinuationCells[0] == fallthrough && caller.nativeContinuationPc == continuationPc,
 		"the direct native CALL gate, not the scalar helper, binds the caller's live continuation");
 
-	const int returnGrant = BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+	const int returnGrant = BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 	require(test::runFixedOffer(native.cpu, scalar.cpu, returnGrant) == RunResult::Yielded,
-		"the callee's RET and one result placement exhaust the next grant");
+		"the callee's RET exhausts the next grant");
 	requireParity(native, scalar);
 	require(native.cpu.getFrameDepth() == 1 && native.cpu.readFramePc(0) == continuationPc
 		&& native.cpu.readFrameRegister(0, callBase) == valueInteger(27)
@@ -779,7 +726,7 @@ void recordedReturnLinksItsPhysicalCaller() {
 		"the side's inline RET links at the physical caller, not at a callee frame");
 	require(run(root, true) == RunResult::Halted && tail.link.target == target && frame.registers.get(3) == valueInteger(1),
 		"a funded RET reaches and links the caller marker");
-	const int debit = BASE_CYCLES[u8(OpCode::CALL)] + BASE_CYCLES[u8(OpCode::JMPIF)] + BASE_CYCLES[u8(OpCode::RET)] + 1;
+	const int debit = BASE_CYCLES[u8(OpCode::CALL)] + BASE_CYCLES[u8(OpCode::JMPIF)] + BASE_CYCLES[u8(OpCode::RET)];
 	require(run(root, true, debit) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 1
 		&& cpu.readFramePc(0) == pc(continuation) && frame.readWindow(FrameField::Top) == 1
 		&& frame.registers.get(0) == valueBool(true) && frame.registers.get(3) == valueNil(),
@@ -1018,9 +965,9 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 	require(generated.cpu.getFrameDepth() == 1 && generated.cpu.getFrameRegisterCount(0) == 5,
 		"the native return publishes only its live caller and selected result extent");
 	requireParity(generated, scalar);
-	const int callCycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + padded;
+	const int callCycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
 	const int throughGetup = callCycles + BASE_CYCLES[static_cast<u8>(OpCode::GETUP)];
-	const int calleeCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETUP)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+	const int calleeCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETUP)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 	restart(2);
 	require(test::runFixedOffer(generated.cpu, scalar.cpu, callCycles) == RunResult::Yielded,
 		"exact CALL funding publishes admission before either backend enters the callee");
@@ -1033,7 +980,7 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 	requireParity(generated, scalar);
 	require(test::runFixedOffer(generated.cpu, scalar.cpu, calleeCycles) == RunResult::Yielded
 		&& generated.cpu.instructionBudgetRemaining == 0 && scalar.cpu.instructionBudgetRemaining == 0,
-		"the complete capture-read and return pays every base and result-placement charge once");
+		"the complete capture-read and return pays each opcode once");
 	require(generated.cpu.getFrameDepth() == 1 && generated.cpu.readFramePc(0) == pc + INSTRUCTION_BYTES
 		&& generated.cpu.readFrameRegister(0, 4) == valueInteger(27),
 		"the actual closure's capture returns without executing the caller continuation");
@@ -1419,7 +1366,7 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 	requireParity(generated, scalar);
 }
 
-void pendingReturnPlacement(int produced, int requested, int first) {
+void callReturnPlacement(int produced, int requested, int first) {
 	// CALL's result starts one slot below the arguments. Three actual
 	// parameters make the open RET and the overlapping forward copy observable.
 	test::Blua32TestImage image;
@@ -1442,24 +1389,28 @@ void pendingReturnPlacement(int produced, int requested, int first) {
 	CpuMachine generated(image, false), scalar(image, true);
 	generated.cpu.prepareSystemNativeCode();
 	require(test::runFixedOffer(generated.cpu, scalar.cpu, 120) == RunResult::Halted, "warm the actual CALL");
-	auto* child = generated.cpu.activeThread()->currentFrame->next;
-	child->writeControl(FrameField::CallSite, 0x12345678u);
-	for (auto* m : {&generated, &scalar}) {
-		m->cpu.clearHaltUntilIrq();
-		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
-	}
-	require(test::runFixedOffer(generated.cpu, scalar.cpu, 120) == RunResult::Halted
-		&& generated.cpu.getFrameDepth() == 1,
-		"pending RET exposes only its receiving caller, regardless of inactive control bytes");
+	const int call = BASE_CYCLES[u8(OpCode::CLOSURE)] + BASE_CYCLES[u8(OpCode::KSMI)] + BASE_CYCLES[u8(OpCode::KFALSE)]
+		+ BASE_CYCLES[u8(OpCode::KTRUE)] + BASE_CYCLES[u8(OpCode::CALL)];
+	const int finish = BASE_CYCLES[u8(OpCode::RET)] + BASE_CYCLES[u8(OpCode::HALT)];
 	const int available = produced < 0 ? std::max(3 - first, 0) : produced;
 	const int count = requested < 0 ? available : requested;
 	const std::array values{valueInteger(23), valueBool(false), valueBool(true)};
-	require(generated.cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 1 + count,
-		"pending RET assigns precisely the selected result extent");
-	for (int i = 0; i < count; ++i)
-		require(generated.cpu.readFrameRegister(0, 1 + i) == (i < available ? values[first + i] : valueNil()),
-			"pending RET preserves overlapping payload/tag pairs and pads only the requested suffix");
-	requireParity(generated, scalar);
+	for (const bool publishCallee : {false, true}) {
+		for (auto* m : {&generated, &scalar}) {
+			auto& cpu = m->cpu;
+			cpu.clearHaltUntilIrq();
+			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+			if (publishCallee) require(cpu.runUntilDepth(0, call) == RunResult::Yielded && cpu.getFrameDepth() == 2,
+				"an exhausted CALL publishes its callee before RET");
+			require(cpu.runUntilDepth(0, publishCallee ? finish : call + finish) == RunResult::Halted
+				&& cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 1, "CALL and RET retire at their fixed prices");
+			require(cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 1 + count, "caller selects the result extent");
+			for (int i = 0; i < count; ++i)
+				require(cpu.readFrameRegister(0, 1 + i) == (i < available ? values[first + i] : valueNil()),
+					"overlapping returns preserve value order and pad only the requested suffix");
+		}
+		requireParity(generated, scalar);
+	}
 }
 
 void nativeReturnPublishesCallerTopAtMappedObserver() {
@@ -1501,8 +1452,7 @@ void nativeReturnPublishesCallerTopAtMappedObserver() {
 		require(cpu.getFrameDepth() == 2 && cpu.getFrameRegisterCount(0) == 8
 			&& cpu.readFramePc(1) == machine.rom.textAddress + MAPPED_PAGE_BYTE_SIZE, "the real call suspends a wider logical caller range");
 
-		constexpr int placed = 1;
-		const int resultCycles = BASE_CYCLES[static_cast<u8>(OpCode::RET)] + placed;
+		const int resultCycles = BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 		const int readCycles = BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM_D)];
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		const auto& exits = cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Return)].entries;
@@ -1523,143 +1473,6 @@ void nativeReturnPublishesCallerTopAtMappedObserver() {
 	}
 }
 
-void nativeReturnRouting(int produced, int wanted, int base, bool coldTarget, bool exceptionFrame, int grant = -1, bool extendTop = false) {
-	// The protected target repeatedly calls an ordinary child. A separate live
-	// translation writes a marker without changing top or any frame register.
-	constexpr int callerCapacity = 16;
-	test::Blua32TestImage image;
-	image.text.resize(3 * MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETSYS), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 0, 2, 3);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, 16, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 17, static_cast<u8>(OpCode::CLOSURE), 4, 0, 0);
-	writeInstruction(image.text, 18, static_cast<u8>(OpCode::MOV), 8, 4, 0);
-	writeInstruction(image.text, 19, static_cast<u8>(OpCode::CALL), 8, 1, 0);
-	writeInstruction(image.text, 20, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(image.text, 21, static_cast<u8>(OpCode::RET), 0, 0, 0);
-	writeInstruction(image.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::RET), 1, 0, 0);
-	writeInstruction(image.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::SETGL), 7, 0, 0);
-	writeInstruction(image.text, 2 * DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
-	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8},
-		{.firstWord = 16, .wordCount = 6, .maxStack = callerCapacity},
-		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 1, .maxStack = 8},
-		{.firstWord = 20, .wordCount = 2, .maxStack = callerCapacity},
-		{.firstWord = 2 * DECODED_PAGE_WORDS, .wordCount = 2, .maxStack = callerCapacity}};
-	image.systemGlobalNames = {"pcall"}; image.globalNames = {"nativeReturnMarker"};
-	image.closureRelocations = {{2, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
-		{17, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
-	CpuMachine machine(image, false);
-	// Publish all three real translations without running unrelated guest
-	// loops to make the compiler worker discover the test entry points.
-	machine.cpu.prepareSystemNativeCode();
-	machine.cpu.setSystemGlobalByKey(machine.cpu.stringPool().intern("pcall"), machine.cpu.createBuiltinFunction(BuiltinFunctionId::PCall));
-	const u32 markerPc = machine.rom.textAddress + 2 * MAPPED_PAGE_BYTE_SIZE;
-	for (u32 step = 0; step < image.functions[0].wordCount + image.functions[1].wordCount && machine.cpu.getFrameDepth() != 3; ++step)
-		machine.cpu.runUntilDepth(0, 1);
-	require(machine.cpu.getFrameDepth() == 3, "the two real CALLs reach the suspended return fixture within their instruction prefix");
-	machine.cpu.prepareSystemNativeCode(); // The observed CALLs can withdraw their caller region.
-	auto* thread = machine.cpu.activeThread();
-	auto* callee = thread->currentFrame;
-	auto* caller = callee->previous;
-	auto closure = callee->closureAddress();
-	require(thread->protectedDepth() == 1 && caller->readControl(FrameField::Protected) == 0
-		&& callee->readControl(FrameField::Protected) == static_cast<u32>(-1), "native return admission concerns the target activation, not its protected subtree");
-	const std::array<Value, 6> payloads{valueNil(), valueBool(false), valueFloatBits(0x80000000),
-		valueString(machine.cpu.stringPool().intern("native-return-payload")), caller->registers.get(4), valueFloatBits(0xffa12345)};
-	for (int index = 0; index < produced; ++index) callee->registers.set(1 + index, payloads[index]);
-	callee->writeControl(FrameField::Top, static_cast<u32>(1 + produced));
-	callee->writeControl(FrameField::ReturnBase, static_cast<u32>(base));
-	callee->writeControl(FrameField::ReturnCount, static_cast<u32>(wanted == 0 ? 0 : wanted + 1));
-	if (exceptionFrame) callee->addControlFlags(FRAME_EXCEPTION | FRAME_NMI);
-	caller->registers.set(6, valueInteger(-7));
-	caller->registers.set(7, valueInteger(99));
-	std::array<Value, callerCapacity> callerBeforeReturn;
-	for (size_t index = 0; index < callerBeforeReturn.size(); ++index)
-		callerBeforeReturn[index] = caller->registers.get(index);
-	const auto marker = machine.cpu.stringPool().intern("nativeReturnMarker");
-	machine.cpu.setGlobalByKey(marker, valueNil());
-	const auto& lookup = *caller->executionImage->nativeCodeLookup;
-	auto* continuation = lookup.find(caller->readControl(bmsx::FrameField::Pc), 0);
-	auto* alternate = lookup.find(markerPc, 0);
-	const u32 word = (caller->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	const u32 markerWord = (markerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(continuation->nativeCode && (*continuation->nativeCode->cell(word)) && alternate->nativeCode && (*alternate->nativeCode->cell(markerWord)),
-		"both ordinary continuation and independent marker have live native dispatch entries");
-	// Redirect only the raw code word, not the descriptor. A C++ RET dispatcher
-	// still selects the ordinary descriptor and cannot execute this marker.
-	// A cold successor also switches the decoded entry back to scalar JMP.
-	(*continuation->nativeCode->cell(word)) = coldTarget ? nullptr : (*alternate->nativeCode->cell(markerWord));
-	if (coldTarget) continuation->words[word].dispatchOp = static_cast<u8>(OpCode::JMP);
-	// Bind the suspended caller to the real mutable entry cell. ReturnBase
-	// and the selected width still come from the physical frame, not CALL.
-	caller->nativeContinuationPc = coldTarget ? markerPc : caller->readControl(FrameField::Pc);
-	caller->nativeContinuationCells[0] = coldTarget ? &(*alternate->nativeCode->cell(markerWord)) : &(*continuation->nativeCode->cell(word));
-	const int oldTop = caller->readWindow(FrameField::Top);
-	if (extendTop) callee->addControlFlags(FRAME_EXTEND_RESULT_TOP);
-	const int copied = wanted == 0 ? produced : std::min(produced, wanted);
-	const int count = wanted == 0 ? produced : wanted;
-	const bool grows = count != 0 && base + count > caller->stackCapacity();
-	const int returnBase = BASE_CYCLES[static_cast<u8>(OpCode::RET)];
-	const int markerAdmission = BASE_CYCLES[static_cast<u8>(OpCode::SETGL)];
-	require(alternate->nativeBlocks->entry(markerWord)->terminal.cycles == markerAdmission + BASE_CYCLES[static_cast<u8>(OpCode::JMP)],
-		"the independent marker admits its SETGL prefix before its terminal JMP");
-	if (grant < 0) grant = count + returnBase;
-	const auto* calleePublished = lookup.find(callee->readControl(bmsx::FrameField::Pc), 0);
-	require(calleePublished && calleePublished->nativeCode
-		&& (*calleePublished->nativeCode->cell((callee->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES)),
-		"the RET under test has a real published native entry before redirecting its caller");
-
-	const u32 callerPc = caller->readControl(bmsx::FrameField::Pc);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-	const auto& semanticReturns = machine.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::Return)].entries;
-	const auto semanticReturnsBefore = semanticReturns;
-#endif
-	const auto routeResult = machine.cpu.runUntilDepth(0, grant);
-	require(routeResult == RunResult::Yielded && thread->currentFrame == caller
-		&& thread->frameDepth() == 2 && thread->protectedDepth() == 1, "ordinary native return retains its protected parent and exact grant boundary");
-	require(static_cast<bmsx::i32>(caller->readControl(bmsx::FrameField::Top)) == (extendTop ? std::max(oldTop, base + count) : base + count), "fixed, open and empty returns assign exact caller top even after a late cold exit");
-	for (int index = 0; index < copied; ++index) require(caller->registers.get(base + index) == payloads[index],
-		"native and late-cold result movement preserve every raw tagged and numeric bit");
-	for (int index = copied; index < count; ++index) require(caller->registers.get(base + index) == valueNil(), "fixed results nil-pad only the requested suffix");
-	for (int index = 0; index < static_cast<int>(callerBeforeReturn.size()); ++index)
-		if (index < base || index >= base + count)
-			require(caller->registers.get(index) == callerBeforeReturn[index],
-				"return does not overwrite slots outside the selected receiving range");
-	const bool runsMarker = !coldTarget && !grows && grant > returnBase + count;
-	require(machine.cpu.getGlobalByKey(marker) == (runsMarker ? caller->registers.get(7) : valueNil()),
-		"warm RET branches through the raw native code word without executeReturn or the C++ descriptor dispatcher");
-	const int markerCycles = markerAdmission + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-	if (runsMarker && grant <= returnBase + count + markerCycles)
-		require(machine.cpu.instructionBudgetRemaining == grant - returnBase - count - markerCycles,
-			"the warm RET places and charges only the selected range before the independent marker runs");
-	if (grant <= returnBase + count) require(machine.cpu.instructionBudgetRemaining == grant - returnBase - count,
-		"native RET charges the receiving range once and cannot execute the next body with an exhausted grant");
-	if (coldTarget && !grows && grant > returnBase + count) {
-		require(caller->readControl(bmsx::FrameField::Pc) == callerPc + INSTRUCTION_BYTES
-			&& machine.cpu.instructionBudgetRemaining == grant - returnBase - count - BASE_CYCLES[static_cast<u8>(OpCode::JMP)],
-			"the admitted return resumes the scalar successor and charges results just once");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		require(semanticReturns == semanticReturnsBefore, "a cold caller does not re-enter the semantic RET dispatcher");
-#endif
-	}
-	require(callee->decodedPage == nullptr && callee->compilationEntry && thread->currentFrame == caller,
-		"native retirement keeps the inactive record out of the live window");
-	machine.cpu.beginCompletionCall(closure);
-	require(thread->currentFrame == callee && callee->closureAddress() == closure && callee->executionImage == caller->executionImage
-		&& callee->registers.words() == thread->stack.words() + callee->stackBase()
-			&& callee->registers.tags() == thread->stack.tags() + callee->stackBase() && callee->hasControlFlag(FRAME_COMPLETION)
-		&& callee->readControl(FrameField::Protected) == static_cast<u32>(-1) && !callee->hasControlFlag(FRAME_EXCEPTION) && !callee->hasControlFlag(FRAME_NMI),
-		"a real activation rebinds the retired native node without inheriting protection or exception state");
-	callee->registers.set(1, valueInteger(17)); callee->writeControl(bmsx::FrameField::Top, 2);
-	require(machine.cpu.runUntilDepth(2, returnBase + 1) == RunResult::Halted && thread->currentFrame == caller
-		&& thread->protectedDepth() == 1 && machine.cpu.instructionBudgetRemaining == 0,
-		"the reused node returns once without completing its protected parent or resuming the redirected continuation");
-	const auto results = machine.cpu.readCompletionValues();
-	require(results.size() == 1 && results.get(0) == valueInteger(17), "reused native nodes return the new activation's own value");
-}
 #endif
 
 void callFrameInitialization(int params, int maxStack, int args, bool vararg, bool alias) {
@@ -1804,169 +1617,6 @@ void failedCallAdmission() {
 		}
 		require(thread->firstFrame == caller && caller->stackBase() == 0 && caller->stackCapacity() == 8,
 			"call admission preserves the caller's live register extent");
-	}
-}
-
-void returnPlacementCycles() {
-	for (const bool scalar : {false, true}) for (const int producedOperand : {0, 1, 3}) for (const int wantedOperand : {0, 1, 2, 5}) {
-		test::Blua32TestImage image;
-		image.text.resize(8 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::LOADK), 5, 0, 0);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::LOADK), 6, 0, 1);
-		writeInstruction(image.text, 5, static_cast<u8>(OpCode::CALL), 4, 3, wantedOperand);
-		writeInstruction(image.text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-		writeInstruction(image.text, 7, static_cast<u8>(OpCode::RET), 0, producedOperand, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 16}, {.firstWord = 7, .wordCount = 1, .numParams = 2, .maxStack = 2}};
-		image.constants = {17, 29};
-		image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-		CpuMachine machine(image, scalar);
-		machine.cpu.runUntilDepth(0, 1000);
-		const int produced = producedOperand == 0 ? 2 : producedOperand - 1;
-		const int placed = wantedOperand == 0 ? produced : wantedOperand - 1;
-		for (const int grant : {1, 2, 3, 2 + placed}) {
-			machine.cpu.runUntilDepth(1, 100);
-			machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress + 2 * INSTRUCTION_BYTES);
-			while (machine.cpu.getFrameDepth() != 2) machine.cpu.runUntilDepth(0, 1);
-			require(machine.cpu.runUntilDepth(1, grant) == RunResult::Halted, "RET finishes at the caller depth");
-			require(machine.cpu.instructionBudgetRemaining == grant - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - placed, "RET charges base plus selected range, even beyond the grant");
-			const auto* caller = machine.cpu.activeThread()->currentFrame;
-			require(caller->readControl(bmsx::FrameField::Pc) == machine.rom.textAddress + 6 * INSTRUCTION_BYTES && static_cast<bmsx::i32>(caller->readControl(bmsx::FrameField::Top)) == 4 + placed,
-				"RET consumes no receiving instruction and selects the exact top");
-			for (int i = 0; i < placed; ++i) require(caller->registers.get(4 + i) == (i < produced ? valueInteger(i == 0 ? 17 : 29) : valueNil()),
-				"copied and nil-filled receiving slots are both charged");
-		}
-	}
-}
-
-void protectedReturnPlacementCycles() {
-	for (const bool scalar : {false, true}) for (const int wanted : {0, 1, 2, 6}) {
-		test::Blua32TestImage image;
-		image.text.resize(7 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETSYS), 0, 0, 0);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETSYS), 1, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::CLOSURE), 2, 0, 0);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::CALL), 0, 3, wanted);
-		writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-		writeInstruction(image.text, 6, static_cast<u8>(OpCode::RET), 0, 3, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 8}, {.firstWord = 6, .wordCount = 1, .maxStack = 2}};
-		image.systemGlobalNames = {"pcall"};
-		image.closureRelocations = {{3, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-		CpuMachine machine(image, scalar);
-		machine.cpu.setSystemGlobalByKey(machine.cpu.stringPool().intern("pcall"), machine.cpu.createBuiltinFunction(BuiltinFunctionId::PCall));
-		while (machine.cpu.getFrameDepth() != 2) machine.cpu.runUntilDepth(0, 1);
-		auto* thread = machine.cpu.activeThread();
-		require(thread->protectedDepth() == 2, "nested builtin pcall owns two result ranges");
-		thread->currentFrame->registers.set(0, valueInteger(17)); thread->currentFrame->registers.set(1, valueInteger(29));
-		require(machine.cpu.runUntilDepth(1, 2) == RunResult::Halted, "protected return completes at caller");
-		const int outer = wanted == 0 ? 4 : wanted - 1;
-		require(machine.cpu.instructionBudgetRemaining == 2 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - 3 - outer,
-			"nested protected returns pay the two actual result ranges");
-		const Value values[]{valueBool(true), valueBool(true), valueInteger(17), valueInteger(29), valueNil()};
-		for (int i = 0; i < outer; ++i) require(thread->currentFrame->registers.get(i) == values[i], "protected return retains result order and padding");
-	}
-}
-
-void coroutineReturnPlacementCycles() {
-	for (const bool scalar : {false, true}) for (const int wanted : {0, 1, 2, 6}) {
-		test::Blua32TestImage image;
-		image.text.resize(9 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETSYS), 0, 0, 0);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 0, 2, 2);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::GETSYS), 4, 0, 1);
-		writeInstruction(image.text, 5, static_cast<u8>(OpCode::MOV), 5, 0, 0);
-		writeInstruction(image.text, 6, static_cast<u8>(OpCode::CALL), 4, 2, wanted);
-		writeInstruction(image.text, 7, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-		writeInstruction(image.text, 8, static_cast<u8>(OpCode::RET), 0, 3, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 8, .maxStack = 12}, {.firstWord = 8, .wordCount = 1, .maxStack = 2}};
-		image.systemGlobalNames = {"create", "resume"};
-		image.closureRelocations = {{2, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-		CpuMachine machine(image, scalar);
-		machine.cpu.setSystemGlobalByKey(machine.cpu.stringPool().intern("create"), machine.cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineCreate));
-		machine.cpu.setSystemGlobalByKey(machine.cpu.stringPool().intern("resume"), machine.cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineResume));
-		const u32 root = machine.cpu.activeThread()->address;
-		while (machine.cpu.activeThread()->address == root) machine.cpu.runUntilDepth(0, 1);
-		machine.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(17)); machine.cpu.activeThread()->currentFrame->registers.set(1, valueInteger(29));
-		require(machine.cpu.runUntilDepth(0, 2) == RunResult::Yielded, "coroutine RET ends the current execution slice");
-		const int placed = wanted == 0 ? 3 : wanted - 1;
-		require(machine.cpu.instructionBudgetRemaining == 2 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - placed && machine.cpu.activeThread()->address == root,
-			"coroutine RET charges status, results and nil padding in its resumer");
-		const Value values[]{valueBool(true), valueInteger(17), valueInteger(29), valueNil(), valueNil()};
-		for (int i = 0; i < placed; ++i) require(machine.cpu.activeThread()->currentFrame->registers.get(4 + i) == values[i], "resumer receives the selected range");
-	}
-}
-
-void rootReturnPlacementCycles() {
-	for (const bool scalar : {false, true}) for (const int producedOperand : {0, 1, 3}) {
-		test::Blua32TestImage image;
-		image.text.resize(INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::RET), 0, producedOperand, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 2}};
-		CpuMachine machine(image, scalar);
-		auto* frame = machine.cpu.activeThread()->currentFrame;
-		frame->registers.set(0, valueInteger(17)); frame->registers.set(1, valueInteger(29)); frame->writeControl(bmsx::FrameField::Top, 2);
-		require(machine.cpu.runUntilDepth(0, 1) == RunResult::Halted, "root RET completes");
-		const int count = producedOperand == 0 ? 2 : producedOperand - 1;
-		require(machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - count && machine.cpu.readCompletionValues().size() == static_cast<size_t>(count),
-			"root completion range charges the produced slot count");
-	}
-	for (const bool scalar : {false, true}) {
-		test::Blua32TestImage image;
-		image.text.resize(4 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::RET), 0, 0, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8}, {.firstWord = 3, .wordCount = 1, .numParams = 2, .maxStack = 2}};
-		image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-		CpuMachine machine(image, scalar);
-		machine.cpu.runUntilDepth(0, 1);
-		auto closure = asClosure(machine.cpu.activeThread()->currentFrame->registers.get(0), machine.cpu.gcHeap());
-		const Value args[]{valueInteger(17), valueInteger(29)};
-		for (int call = 0; call < 16; ++call) {
-			machine.cpu.beginCompletionCall(closure, BuiltinArgsView(args, 2));
-			require(machine.cpu.runUntilDepth(1, 1) == RunResult::Halted && machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - 2,
-				"completion-latch RET charges its two produced slots even with an exhausted grant");
-			require(machine.cpu.readCompletionValues().size() == 2 && machine.cpu.readCompletionValues().get(0) == args[0]
-				&& machine.cpu.readCompletionValues().get(1) == args[1], "completion latch preserves its value range");
-		}
-	}
-}
-
-void errorHandlerReturnPlacementCycles() {
-	for (const bool scalar : {false, true}) {
-		test::Blua32TestImage image;
-		image.text.resize(12 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETSYS), 0, 0, 0);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::CLOSURE), 2, 0, 0);
-		writeInstruction(image.text, 5, static_cast<u8>(OpCode::CALL), 0, 3, 6);
-		writeInstruction(image.text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-		writeInstruction(image.text, 7, static_cast<u8>(OpCode::GETSYS), 0, 0, 1);
-		writeInstruction(image.text, 8, static_cast<u8>(OpCode::LOADK), 1, 0, 0);
-		writeInstruction(image.text, 9, static_cast<u8>(OpCode::CALL), 0, 2, 1);
-		writeInstruction(image.text, 10, static_cast<u8>(OpCode::RET), 0, 1, 0);
-		writeInstruction(image.text, 11, static_cast<u8>(OpCode::RET), 0, 2, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8}, {.firstWord = 7, .wordCount = 4, .maxStack = 4},
-			{.firstWord = 11, .wordCount = 1, .numParams = 1, .maxStack = 1}};
-		image.constants = {17}; image.systemGlobalNames = {"xpcall", "error"};
-		image.closureRelocations = {{2, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}, {4, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
-		CpuMachine machine(image, scalar);
-		machine.cpu.setSystemGlobalByKey(machine.cpu.stringPool().intern("xpcall"), machine.cpu.createBuiltinFunction(BuiltinFunctionId::XPCall));
-		machine.cpu.setSystemGlobalByKey(machine.cpu.stringPool().intern("error"), machine.cpu.createBuiltinFunction(BuiltinFunctionId::Error));
-		while (machine.cpu.activeThread()->currentFrame->readControl(FrameField::Function) != machine.rom.functionAddresses[2]) machine.cpu.runUntilDepth(0, 1);
-		require(machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - 1, "error CALL and primitive plus one placed handler argument");
-		require(machine.cpu.runUntilDepth(1, 1) == RunResult::Halted && machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - 5,
-			"handler RET charges the selected error receiving range");
-		const Value values[]{valueBool(false), valueInteger(17), valueNil(), valueNil(), valueNil()};
-		for (int i = 0; i < 5; ++i) require(machine.cpu.activeThread()->currentFrame->registers.get(i) == values[i], "handler result prefix and padding are preserved");
 	}
 }
 
@@ -2176,7 +1826,7 @@ void crossPageCalls(bool open, u32 recordOffset) {
 	require(call && ret, "both callers and their cross-page callees execute generated blocks");
 #endif
 	const int loopCycles = callPrefix + 2 * BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
-		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 2
+		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	for (int grant = 1; grant <= 128; ++grant) {
 		const auto funding = fundingFor(8 * loopCycles, grant);
@@ -2201,7 +1851,7 @@ void crossPageCalls(bool open, u32 recordOffset) {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress + 2u * INSTRUCTION_BYTES);
 		require(machine->cpu.runUntilDepth(0, callPrefix) == RunResult::Yielded && machine->cpu.activeThread()->frameDepth() == 2,
 			"CALL cannot consume a callee instruction without a further cycle grant");
-		require(machine->cpu.runUntilDepth(1, 50) == RunResult::Halted && machine->cpu.instructionBudgetRemaining == 50 - BASE_CYCLES[static_cast<u8>(OpCode::ADD)] - BASE_CYCLES[static_cast<u8>(OpCode::MOV)] - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - 2
+		require(machine->cpu.runUntilDepth(1, 50) == RunResult::Halted && machine->cpu.instructionBudgetRemaining == 50 - BASE_CYCLES[static_cast<u8>(OpCode::ADD)] - BASE_CYCLES[static_cast<u8>(OpCode::MOV)] - BASE_CYCLES[static_cast<u8>(OpCode::RET)]
 			&& machine->cpu.readFrameRegister(0, 3) == valueInteger(99),
 			"a hot RET respects target depth before a hot caller continuation executes");
 	}
@@ -2403,7 +2053,7 @@ void rawClosureCallBinding(bool ramRecord, bool marker) {
 	const auto savedCpu = std::array{generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()};
 	const auto savedRam = std::array{generated.memory.captureSaveState(), scalar.memory.captureSaveState()};
 	const int completeCycles = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
-		+ BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1
+		+ BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 	for (const bool restore : {false, true}) {
 		for (size_t index = 0; index < savedCpu.size(); ++index) {
@@ -2444,15 +2094,8 @@ int main(int argc, char** argv) {
 		reusableFrameChain();
 		inactiveFrameMetadata();
 		protectedNestedFrames();
-		valueRangePlacementCycles();
 		closureBindingAndClosingCycles();
 		weakCanonicalClosuresAndStaticEntry();
-		protectedBuiltinPlacementCycles();
-		returnPlacementCycles();
-		protectedReturnPlacementCycles();
-		coroutineReturnPlacementCycles();
-		rootReturnPlacementCycles();
-		errorHandlerReturnPlacementCycles();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		haltedReceivingFrame();
 		for (const int grant : {1, 3, 5}) {
@@ -2482,33 +2125,12 @@ int main(int argc, char** argv) {
 		nativeCallProfileKeepsCaptures(2, 2, CallProfile::PolymorphicPrototype, true);
 		for (const bool openOuter : {false, true}) nativeCallChainIsRestorableAtBlockedMmio(openOuter);
 		nativeCallChainIsRestorableAtBlockedMmio(false, true);
-		pendingReturnPlacement(-1, -1, 0);
-		pendingReturnPlacement(3, 2, 0);
-		pendingReturnPlacement(-1, 4, 1);
-		pendingReturnPlacement(-1, 2, 5);
-		pendingReturnPlacement(3, 0, 0);
+		callReturnPlacement(-1, -1, 0);
+		callReturnPlacement(3, 2, 0);
+		callReturnPlacement(-1, 4, 1);
+		callReturnPlacement(-1, 2, 5);
+		callReturnPlacement(3, 0, 0);
 		nativeReturnPublishesCallerTopAtMappedObserver();
-		nativeReturnRouting(6, 0, 0, false, true);
-		nativeReturnRouting(2, 4, 0, false, false);
-		nativeReturnRouting(6, 2, 0, false, false);
-		const int retAndMarker = BASE_CYCLES[static_cast<u8>(OpCode::RET)] + BASE_CYCLES[static_cast<u8>(OpCode::SETGL)] + 1;
-		nativeReturnRouting(0, 0, 17, false, false, retAndMarker); // empty, beyond reserved capacity
-		nativeReturnRouting(0, 1, 0, false, false, retAndMarker + 1); // one nil, no source
-		nativeReturnRouting(6, 1, 0, false, false, retAndMarker + 1); // one result, discard suffix
-		nativeReturnRouting(6, 2, 11, false, false, retAndMarker + 2); // upward overlap with the callee's source at slot 10
-		nativeReturnRouting(2, 4, 0, false, false, retAndMarker + 4, true);
-		nativeReturnRouting(6, 0, 0, true, false);
-		const int returnToScalar = BASE_CYCLES[static_cast<u8>(OpCode::RET)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-		nativeReturnRouting(6, 0, 0, true, false, returnToScalar + 6);
-		nativeReturnRouting(2, 4, 0, true, false, returnToScalar + 4);
-		nativeReturnRouting(6, 0, 6, false, false);
-		nativeReturnRouting(2, 4, 0, false, false, BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 4 + BASE_CYCLES[static_cast<u8>(OpCode::SETGL)] + 1);
-		nativeReturnRouting(6, 2, 0, false, false, BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 2 + BASE_CYCLES[static_cast<u8>(OpCode::SETGL)] + 1);
-		for (const int grant : {1, 2, 3}) {
-			nativeReturnRouting(2, 4, 0, false, false, grant);
-			nativeReturnRouting(6, 2, 0, false, false, grant);
-			nativeReturnRouting(6, 0, 0, true, false, grant);
-		}
 #endif
 		callFrameInitialization(4, 8, 1, false, false);
 		callFrameInitialization(8, 8, 0, false, false);

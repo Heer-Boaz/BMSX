@@ -60,7 +60,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.setInteger(8, 57);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 			assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
-			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op] + (length ? 2 : 3));
+			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op]);
 			assert.equal(cpu.rootThread.frameDepth, 2);
 			const callback = cpu.rootThread.currentFrame!;
 			assert.equal(callback.callSitePc, opcodePc);
@@ -71,7 +71,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			const pending = captureCpuCheckpoint(cpu);
 			for (let replay = 0; replay < 2; ++replay) {
 				assert.equal(cpu.runUntilDepth(1, 1), RunResult.Halted);
-				assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.RET] + (length ? 1 : 0));
+				assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.RET]);
 				frame = cpu.rootThread.currentFrame!;
 				assert.equal(frame.registers.get(0), valueTable(source), 'discarding results did not write the first register');
 				assert.equal(frame.registers.get(6), valueTable(source), 'LEN returned the first value without coercion');
@@ -163,7 +163,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.set(1, valueFloatBits(0xffc12345));
 		cpu.runUntilDepth(0, 1);
-		assert.equal(1 - cpu.instructionBudgetRemaining, cycles + 2);
+		assert.equal(1 - cpu.instructionBudgetRemaining, cycles + 1);
 		assert.equal(frame.registers.get(3), valueString(cpu.stringPool.find('string')!));
 
 		tables.setStringKey(meta, indexKey, valueBool(false));

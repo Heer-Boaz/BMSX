@@ -184,7 +184,7 @@ void testMappedStringCompletesBeforeVblank() {
 	const auto result = cpu.readFrameRegister(0, 0);
 	require(valueIsString(result) && cpu.stringPool().toString(asStringId(result)) == bytes,
 		"the result does not alias source storage modified at the observation edge");
-	const auto cycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2 + 1;
+	const auto cycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2;
 	require(machine.scheduler.nowCycles() == edge - 1 + static_cast<i64>(cycles)
 		&& machine.scheduler.acceptedCpuCycles() == 0
 		&& runtime.frameScheduler.lastTickCpuUsedCycles == static_cast<i64>(cycles),
@@ -638,9 +638,9 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	const i64 clock = runtime.machine.scheduler.nowCycles();
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
 		"physical failure parks rather than exiting the protected frame");
-	const int charge = base + 2
+	const int charge = base
 		+ 3 * static_cast<int>(runtime.machine.memory.readRamRecordWord(paidAt) - beforeAssist);
-	require(inlineCharge > charge && runtime.frameLoop.frameState.deferredAllocationCycles == charge - 2,
+	require(inlineCharge > charge && runtime.frameLoop.frameState.deferredAllocationCycles == charge,
 		"only the issued store and its actual assist are deferred, not result placement");
 	const auto drain = [&] {
 		for (int n = 0; n < 80 && !cpu.allocationReady(); ++n)
@@ -656,7 +656,7 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	require(scheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::DeferredCpu
 		&& cpu.captureRuntimeState().pendingAllocation.recovery == AllocationRecovery::Fresh,
 		"a failed retry admits one fresh epoch, not a completed instruction");
-	require(runtime.frameLoop.frameState.deferredAllocationCycles == charge - 2, "the retry does not charge the store again");
+	require(runtime.frameLoop.frameState.deferredAllocationCycles == charge, "the retry does not charge the store again");
 	const auto checkpoint = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	const auto finish = [&] {
 		drain();

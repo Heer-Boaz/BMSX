@@ -701,7 +701,7 @@ test('GX-GTE+ observation preserves real CPU interlock/retry cycles, heap and co
 		gte.onService();
 		assert.equal(cpu.isMemoryWriteBlocked(), false);
 		assert.equal(scheduler.runCpuSlice(0, 1000), RunResult.Halted);
-		assert.equal(1000 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.RET] + 2);
+		assert.equal(1000 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.RET]);
 		scheduler.advanceTo(secondDeadline);
 		memory.readMappedU32LE(commandAddress);
 	}

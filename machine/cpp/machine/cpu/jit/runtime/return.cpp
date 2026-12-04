@@ -9,6 +9,7 @@ namespace bmsx {
 
 void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite* exit) noexcept {
 	auto& state = run->state;
+	if (state.remainingCycles <= 0) return nullptr;
 	auto& leaving = *state.frame;
 	auto* caller = leaving.previous;
 	const auto* pending = leaving.pendingNativeCall;
@@ -41,8 +42,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	const auto placement = ValuePlacement::fit(produced, result.selected(produced));
 	const int count = placement.count();
 	const int extent = result.base + count;
-	if (state.remainingCycles <= count
-		|| (count != 0 && static_cast<size_t>(extent) > caller->registers.size())
+	if ((count != 0 && static_cast<size_t>(extent) > caller->registers.size())
 		|| !leaving.registers.containsRange(source, placement.copied))
 		return nullptr;
 
@@ -68,7 +68,6 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	state.registerTop = nextTop;
 	state.closure = caller->pendingNativeCall ? caller->pendingNativeClosure : caller->readAdmittedControl(FrameField::Closure);
 	state.stackBase = caller->pendingNativeCall ? caller->pendingNativeStackBase : caller->readAdmittedWindow(FrameField::StackBase);
-	state.remainingCycles -= count;
 	if (target) return target;
 	void* const scalar = resumeScalarAfterNativeTransfer(*run, *exit, pc);
 	caller->compilationEntry = true;

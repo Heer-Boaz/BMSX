@@ -73,7 +73,7 @@ for (const open of [false, true]) for (const recordOffset of [0x1800, 0x1ff0]) {
 			assert.equal(cpu.rootThread.currentFrame!.pc, image.image.functions[1].codeAddress, 'the setup grant ends at callee entry, before ADD');
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(cpu.runUntilDepth(1, 50), RunResult.Halted);
-			assert.equal(cpu.instructionBudgetRemaining, 50 - BASE_CYCLES[OpCode.ADD] - BASE_CYCLES[OpCode.MOV] - BASE_CYCLES[OpCode.RET] - 2);
+			assert.equal(cpu.instructionBudgetRemaining, 50 - BASE_CYCLES[OpCode.ADD] - BASE_CYCLES[OpCode.MOV] - BASE_CYCLES[OpCode.RET]);
 			assert.equal(cpu.rootThread.frameAtDepth(0).registers.get(3), valueInteger(99), 'a compiled RET must not execute a compiled caller beyond the requested depth');
 		}
 		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
@@ -327,7 +327,7 @@ test('RET admits only the source values the receiver actually reads', () => {
 			if (selected === 1) {
 				assert.equal(cpu.runUntilDepth(1, grant), RunResult.Halted);
 				assert.equal(caller.registers.get(0), valueInteger(1));
-				assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.RET] - 1);
+				assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.RET]);
 			} else {
 				assert.equal(cpu.runUntilDepth(1, grant), RunResult.Yielded);
 				assert.equal(cpu.readEpcWord(), image.image.functions[1].codeAddress + INSTRUCTION_BYTES);

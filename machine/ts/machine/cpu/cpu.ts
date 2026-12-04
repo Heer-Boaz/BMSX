@@ -1971,7 +1971,7 @@ export class CPU implements MappedPageInvalidator {
 		const returnFromNmi = frame.isNonMaskableExceptionFrame;
 		const returnPc = this.cop0Words[COP0_EPC];
 		const caller = frame.previous;
-		this.charge(this.closeUpvalues(frame));
+		this.closeUpvalues(frame);
 		frame.thread.leaveFrame();
 		this.resumeFrameBank();
 		this.cop0Words[COP0_STATUS] = ((this.cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
@@ -2271,13 +2271,12 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private unwindToDepth(targetDepth: number, chargeCaptures: boolean): void {
+	private unwindToDepth(targetDepth: number): void {
 		const unwinding = this.activeThread.frameDepth > targetDepth;
 		if (unwinding) this.abortStalledMemoryWrite();
 		while (this.activeThread.frameDepth > targetDepth) {
 			const frame = this.activeThread.currentFrame!;
-			const closed = this.closeUpvalues(frame);
-			if (chargeCaptures) this.charge(closed);
+			this.closeUpvalues(frame);
 			frame.thread.leaveFrame();
 		}
 		if (unwinding) this.resumeFrameBank();
@@ -2344,7 +2343,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public abortCompletionCall(frameIndex: number): void {
-		this.unwindToDepth(frameIndex, false);
+		this.unwindToDepth(frameIndex);
 		this.clearCompletionValues();
 	}
 
@@ -2659,7 +2658,7 @@ export class CPU implements MappedPageInvalidator {
 			const copied = this.returnSourceCount(frame, total);
 			if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		}
-		this.charge(this.closeUpvalues(frame));
+		this.closeUpvalues(frame);
 		const frameIndex = this.activeThread.frameDepth - 1;
 		if (frame.protectedContinuationIndex >= 0) {
 			this.finishProtectedCall(frame.protectedContinuationIndex, registers, a, total);
@@ -2669,7 +2668,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (frame.returnToCompletionLatch) {
 			this.latchCompletionValues(registers, a, total);
-			this.charge(total);
 			frame.thread.leaveFrame();
 			this.resumeFrameBank();
 			return false;
@@ -2684,7 +2682,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (frameIndex === 0) {
 			this.latchCompletionValues(registers, a, total);
-			this.charge(total);
 			frame.thread.leaveFrame();
 			this.resumeFrameBank();
 			return true;
@@ -2724,7 +2721,6 @@ export class CPU implements MappedPageInvalidator {
 			const copied = Math.min(count, frame.varargCount);
 			frame.registers.copyRangeFrom(frame.thread.stackRegisters, a, frame.varargBase, copied, count - copied);
 		}
-		this.charge(count);
 		if (b === 0) frame.top = a + count;
 		else if (count !== 0) frame.top = Math.max(frame.top, a + count);
 	}
@@ -3465,7 +3461,7 @@ export class CPU implements MappedPageInvalidator {
 				}
 
 				case OpCode.JMP: {
-					if (a !== 0) this.charge(this.closeUpvalues(frame, frame.stackBase + a - 1));
+					if (a !== 0) this.closeUpvalues(frame, frame.stackBase + a - 1);
 					frame.pc = page.bx[pageOffset];
 					return;
 				}
@@ -3574,7 +3570,6 @@ export class CPU implements MappedPageInvalidator {
 			else frame.registers.clear(numParams - copied, copied);
 			if (shared && vararg) thread.stackRegisters.clear(copied, argumentBase);
 			else if (extras !== 0) thread.stackRegisters.copyRangeFrom(slots, varargBase, first + numParams, extras);
-			this.charge(shared ? (vararg ? numParams : numParams - copied) : numParams + extras);
 		} else {
 			for (let i = 0; i < copied; ++i) frame.registers.set(i, args[i]);
 			frame.registers.clear(numParams - copied, copied);
@@ -3646,21 +3641,17 @@ export class CPU implements MappedPageInvalidator {
 		return closure;
 	}
 
-	private closeUpvalues(frame: CallFrame, firstSlot = 0): number {
+	private closeUpvalues(frame: CallFrame, firstSlot = 0): void {
 		const head = frame.openUpvalueHead;
-		let address = head;
-		let closed = 0;
-		while (address !== 0 && closed < UPVALUE_CHAIN_LIMIT) {
-			const cell = this.gc.openCellAddress(address);
-			if (cell === 0) break;
-			if (firstSlot !== 0 && this.memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD) < firstSlot) break;
-			address = this.memory.readRamRecordWord(cell + UPVALUE_NEXT);
-			Upvalue.close(this.gc, cell);
-			++closed;
+		let cell = head;
+		while (cell !== 0) {
+			const slot = this.memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
+			if (slot < firstSlot) break;
+			const next = this.memory.readRamRecordWord(cell + UPVALUE_NEXT);
+			Upvalue.close(this.gc, cell, frame.thread.stackRegisters.get(slot));
+			cell = next;
 		}
-		const remaining = firstSlot === 0 ? 0 : address;
-		if (head !== remaining) frame.openUpvalueHead = remaining;
-		return closed;
+		if (head !== cell) frame.openUpvalueHead = cell;
 	}
 
 	private copyUpvalueToRegister(frame: CallFrame, registers: ValueSlots, registerIndex: number, address: number): void {
@@ -3675,7 +3666,7 @@ export class CPU implements MappedPageInvalidator {
 	private writeReturnValuesFromRegisters(frame: CallFrame, base: number, count: number, source: ValueSlots, sourceBase: number, sourceCount: number): void {
 		if (base >= CONCAT_RESULT_BASE) {
 			this.finishOperatorResult(frame, base, count, sourceCount ? source.get(sourceBase) : valueNil());
-			this.charge(1); return;
+			return;
 		}
 		const targetCount = selectedCallResultCount(count, sourceCount);
 		if (targetCount > 0) {
@@ -3684,7 +3675,6 @@ export class CPU implements MappedPageInvalidator {
 			registers.copyRangeFrom(source, base, sourceBase, copiedCount, targetCount - copiedCount);
 		}
 		frame.setCallResultTop(base + targetCount, count);
-		this.charge(targetCount);
 	}
 
 	private ensureRegisterCapacity(frame: CallFrame, index: number): ValueSlots {
@@ -4024,7 +4014,6 @@ export class CPU implements MappedPageInvalidator {
 			thread.resumer = 0;
 			this.threadSwitchRequested = true;
 			this.yieldRequested = true;
-			this.charge(count);
 		} finally { this.localRoots.length = rootBase; }
 	}
 
@@ -4094,7 +4083,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const thread = this.bindThread(address);
 		while (thread.currentFrame !== null) {
-			this.charge(this.closeUpvalues(thread.currentFrame));
+			this.closeUpvalues(thread.currentFrame);
 			thread.leaveFrame();
 		}
 		thread.protectedDepth = 0;
@@ -4220,7 +4209,7 @@ export class CPU implements MappedPageInvalidator {
 		const returnCount = this.activeThread.protectedWord(continuationIndex, ProtectedField.Wanted) | 0;
 		const resultCount = selectedCallResultCount(returnCount, sourceCount + 1);
 		if (callBase >= CONCAT_RESULT_BASE) {
-			this.finishOperatorResult(caller, callBase, returnCount, valueBool(true)); this.charge(resultCount);
+			this.finishOperatorResult(caller, callBase, returnCount, valueBool(true));
 			this.finishProtectedContinuation(continuationIndex, resultCount); return;
 		}
 		if (resultCount > 0) {
@@ -4231,7 +4220,6 @@ export class CPU implements MappedPageInvalidator {
 			registers.clear(resultCount - copiedCount - 1, callBase + copiedCount + 1);
 		}
 		caller.setCallResultTop(callBase + resultCount, returnCount);
-		this.charge(resultCount);
 		this.finishProtectedContinuation(continuationIndex, resultCount);
 	}
 
@@ -4245,7 +4233,7 @@ export class CPU implements MappedPageInvalidator {
 		const returnCount = this.activeThread.protectedWord(continuationIndex, ProtectedField.Wanted) | 0;
 		const resultCount = selectedCallResultCount(returnCount, 2);
 		if (callBase >= CONCAT_RESULT_BASE) {
-			this.finishOperatorResult(caller, callBase, returnCount, valueBool(false)); this.charge(resultCount);
+			this.finishOperatorResult(caller, callBase, returnCount, valueBool(false));
 			this.finishProtectedContinuation(continuationIndex, resultCount); return;
 		}
 		if (resultCount > 0) {
@@ -4257,7 +4245,6 @@ export class CPU implements MappedPageInvalidator {
 			}
 		}
 		caller.setCallResultTop(callBase + resultCount, returnCount);
-		this.charge(resultCount);
 		this.finishProtectedContinuation(continuationIndex, resultCount);
 	}
 
@@ -4306,7 +4293,7 @@ export class CPU implements MappedPageInvalidator {
 				// Completion roots return to their latch, not the interrupted caller.
 				if (caller.isExceptionFrame || caller.returnToCompletionLatch) return false;
 			}
-			this.unwindToDepth(callerIndex + 1, true);
+			this.unwindToDepth(callerIndex + 1);
 			const kind = this.activeThread.protectedWord(continuationIndex, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK;
 			if (kind !== ProtectedCallKind.XPCallBody) {
 				this.finishProtectedCallWithError(continuationIndex, kind === ProtectedCallKind.XPCallHandler
@@ -4318,7 +4305,6 @@ export class CPU implements MappedPageInvalidator {
 			const handler = this.activeThread.protectedHandler(continuationIndex);
 			const callBase = this.activeThread.protectedWord(continuationIndex, ProtectedField.Base) | 0;
 			const resultWord = this.activeThread.protectedWord(continuationIndex, ProtectedField.Wanted);
-			this.charge(1);
 			const rootBase = this.localRoots.length;
 			try {
 				if ((resultWord & CALL_RESULT_EXTEND_TOP) !== 0) {
@@ -4365,7 +4351,6 @@ export class CPU implements MappedPageInvalidator {
 		const placed = count > 1 && position !== 0 ? 2 : 1;
 		if (count > placed) registers.clear(count - placed, destination + placed);
 		registers.setEncoded(cursor, ValueTag.Nil, position);
-		this.charge(count);
 		this.bumpRegisterTop(frame, destination + count - 1);
 		return true;
 	}

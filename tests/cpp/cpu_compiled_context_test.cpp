@@ -106,7 +106,7 @@ void hotVarargFrames(int fixed) {
 				"a new frame binds its current saved-argument range before entering hot code");
 		}
 		const int loopCycles = 2 * BASE_CYCLES[static_cast<u8>(OpCode::K1)] + 2 * BASE_CYCLES[static_cast<u8>(OpCode::VARARG)]
-			+ (fixed == 0 ? count : fixed) + count + 2 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+			+ 2 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 		for (const int grant : {0, 1, 2, 9}) {
 			for (auto* machine : {&native, &scalar}) {
 				const auto completed = test::runFixtureSchedule(machine->cpu, {grant, 8 * loopCycles - grant});
@@ -172,10 +172,8 @@ void nativeGenericVarargCallRetiresPhysicalControl() {
 			for (size_t i = 0; i < arguments.size(); ++i) frame.registers.set(i + 1u, arguments[i]);
 			frame.setTop(static_cast<int>(1u + arguments.size()));
 		}
-		// One relocated formal, then all extras read by open VARARG and all
-		// results placed by open RET. HALT must begin with positive budget.
-		const int grant = cycles(OpCode::CALL) + cycles(OpCode::VARARG) + cycles(OpCode::RET) + cycles(OpCode::HALT)
-			+ 2 * static_cast<int>(arguments.size());
+		// HALT must begin with positive credit after the entire open transfer.
+		const int grant = cycles(OpCode::CALL) + cycles(OpCode::VARARG) + cycles(OpCode::RET) + cycles(OpCode::HALT);
 		require(test::runFixedOffer(cpu, scalar.cpu, grant) == RunResult::Halted && cpu.instructionBudgetRemaining == 0,
 			"the open call, vararg read and return consume precisely one grant");
 	};
@@ -271,13 +269,13 @@ void freshVarargActivationGrowsBeforeWarmContinuation() {
 		require(cpu.activeThread()->frameAtDepth(1)->registers.size() == 8,
 			"the new activation starts with the original function reservation");
 	}
-	const int placement = BASE_CYCLES[static_cast<u8>(OpCode::VARARG)] + 4;
+	const int placement = BASE_CYCLES[static_cast<u8>(OpCode::VARARG)];
 	test::runFixedOffer(native.cpu, scalar.cpu, placement, 1);
 	requireParity(native, scalar);
 	const auto& frame = *native.cpu.activeThread()->frameAtDepth(1);
 	require(frame.registers.size() == 16 && frame.registers.get(15) == valueInteger(44)
 		&& native.cpu.readFramePc(1) == start + INSTRUCTION_BYTES && native.cpu.instructionBudgetRemaining == 0,
-		"the complete placement grows and charges the fresh window before the continuation");
+		"the complete placement grows the fresh receiving window before the continuation");
 	test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)], 1);
 	requireParity(native, scalar);
 	require(native.cpu.readFrameRegister(1, 0) == valueInteger(44), "the continuation reads the grown slot");
@@ -758,7 +756,7 @@ void varargOnRecordedSide(CpuMachine& machine, CallFrame& frame) {
 		for (int incoming : {1, 12}) for (int provided : {0, 4}) for (int capacity : {3, 16}) {
 			const int receiving = wanted ? 2 : provided;
 			const bool fits = !receiving || 2 + receiving <= capacity;
-			const int debit = prefix + side.decoded[0].baseCycles + (fits ? receiving : 0);
+			const int debit = prefix + side.decoded[0].baseCycles;
 			for (int grant : {prefix, prefix + 1, 100}) {
 				frame.writeControl(FrameField::VarargCount, provided);
 				frame.writeControl(FrameField::StackCapacity, capacity);
@@ -804,7 +802,7 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 		&& zero.registerTop == 31,
 		"an empty open VARARG resets top without touching or growing the destination range");
 	for (size_t i = 0; i < stack.size(); ++i) require(stack.get(i) == valueInteger(73), "empty window leaves both planes unchanged");
-	// The fixed form charges requested slots (also nil padding), never available slots.
+	// Fixed VARARG pads or truncates to the requested width.
 	// B=1 performs no copy and leaves top alone even when A is beyond capacity.
 	frame.writeControl(bmsx::FrameField::VarargBase, 14); frame.writeControl(bmsx::FrameField::VarargCount, 2);
 	stack.set(14, valueString(machine.cpu.stringPool().intern("vararg"))); stack.set(15, valueFloatBits(0xffa12345));
@@ -815,8 +813,8 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 		const auto& exit = *fixed.blocks.front()->run(frame.registers, state);
 		require(exit.exit == NativeBlockExit::Continue && exit.currentPc == fixed.source.front().pc
 			&& exit.nextPc == fixed.source.front().pc + INSTRUCTION_BYTES && state.registerTop == (count ? first + count : 3)
-			&& state.remainingCycles == 100 - BASE_CYCLES[static_cast<u8>(OpCode::VARARG)] - count,
-			"native fixed VARARG completes without a dispatch and charges the requested slots once");
+			&& state.remainingCycles == 100 - BASE_CYCLES[static_cast<u8>(OpCode::VARARG)],
+			"native fixed VARARG completes without a dispatch and pays only its opcode tariff");
 		for (int i = 0; i < count; ++i)
 			require(test::samePublishedValue(frame.registers.get(first + i), i < 2 ? stack.get(14 + i) : valueNil()), "fixed arguments truncate or nil-pad both planes");
 	}

@@ -11,7 +11,7 @@ namespace bmsx {
 namespace {
 
 inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitSite& exit, CallFrame& callee,
-	u32 closure, int stackBase, int varargBase, size_t capacity, int top, int cycles) noexcept {
+	u32 closure, int stackBase, int varargBase, size_t capacity, int top) noexcept {
 	auto& state = run.state;
 	callee.executionImage = state.frame->executionImage;
 	callee.registers = callee.thread->stack.subspan(stackBase, capacity);
@@ -26,7 +26,6 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 	state.closure = closure;
 	state.stackBase = stackBase;
 	state.registerTop = top;
-	state.remainingCycles -= cycles;
 }
 
 } // namespace
@@ -45,7 +44,7 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 		state.registerTop = frame.call->top.resolve(state.registerTop);
 		const u32 closure = frame.closure.address ? frame.closure.address : closures[i];
 		enterNativeActivation(*run, *frame.call, *state.frame->next, closure, base, base + formals,
-			layout.capacity, formals, 0);
+			layout.capacity, formals);
 	}
 	state.registerCapacity = leaf->target.capacity;
 	state.registerTop = exit->top.resolve(state.registerTop);
@@ -156,7 +155,7 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 			const u32 builtin = caller.registers.admittedPayload(base);
 			return nativeBuiltinLeafId(builtin) ? tryRunNativeBuiltinLeaf(run, exit, builtin) : nullptr;
 		}
-		case ValueTag::Closure: break;
+		case ValueTag::Closure: if (state.remainingCycles <= 0) return nullptr; break;
 		default: return nullptr;
 	}
 
@@ -208,8 +207,6 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	const auto& placement = *admitted;
 	const size_t stackBase = placement.stackBase;
 	if (stackBase > thread.stackCapacity || placement.capacity > thread.stackCapacity - stackBase) return nullptr;
-	const int cycles = placement.cycles(true);
-	if (state.remainingCycles <= cycles) return nullptr;
 
 	void* const* entry = romBinding ? romBinding->entryCells[run->cartridgeSlot] : nullptr;
 	const bool bindEntry = romBinding && !entry;
@@ -228,7 +225,7 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 		thread.stack.clearAdmitted(placement.stackBase + copied, padded);
 	}
 	enterNativeActivation(*run, *exit, *callee, closure, placement.stackBase, placement.varargBase,
-		placement.capacity, placement.top(), cycles);
+		placement.capacity, placement.top());
 	callee->nativeCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, function->codeAddress);
 }
@@ -240,6 +237,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	const auto& call = exit->operands.call;
 	auto& binding = exit->fixedCall;
 	const auto& plan = binding.plan;
+	if (state.remainingCycles <= 0) return nullptr;
 	const int base = call.callee;
 	const auto miss = [&] {
 		// All fixed entries guard their own plan. A mismatch patches only
@@ -265,7 +263,6 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 		return miss();
 	}
 
-	if (state.remainingCycles <= plan.padded) return nullptr;
 	// An observed callee need not have a native page yet. Once found,
 	// the image-owned cell stays valid across retirement and republication.
 	auto& cell = binding.entryCells[run->cartridgeSlot];
@@ -280,7 +277,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 
 	const int top = plan.copied + plan.padded;
 	thread.stack.clearAdmitted(stackBase + plan.copied, plan.padded);
-	enterNativeActivation(*run, *exit, *callee, closure, stackBase, stackBase + top, plan.capacity, top, plan.padded);
+	enterNativeActivation(*run, *exit, *callee, closure, stackBase, stackBase + top, plan.capacity, top);
 	callee->nativeCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, plan.entryPc);
 }
@@ -296,17 +293,13 @@ int CPU::placeNativeVarargs(NativeBlockRunState* state, int first, int requested
 	const int top = first + count;
 	const int capacity = pending ? static_cast<int>(frame.registers.size())
 		: frame.readAdmittedWindow(FrameField::StackCapacity);
-	if (count != 0 && top > capacity) return -1;
+	if (count != 0 && top > capacity) return 0;
 
 	const int source = placement.copied == 0 ? 0
 		: pending ? frame.pendingNativeVarargBase : frame.readAdmittedWindow(FrameField::VarargBase);
-	// The caller has not published cached registers below the destination.
-	// Only a source wholly below this frame is safe to read in place.
-	if (placement.copied != 0 && source + placement.copied > state->stackBase)
-		return -1;
 	frame.registers.placeAdmitted(first, frame.thread->stack, source, placement.copied, placement.padded);
 	if (open) state->registerTop = top;
-	return count;
+	return 1;
 }
 
 } // namespace bmsx

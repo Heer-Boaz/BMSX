@@ -75,7 +75,6 @@ DISPATCH_LABEL(K1) {
 
 DISPATCH_LABEL(ITERN) {
 	if (stepTableIterator(FRAME.registers, decoded->a, decoded->b, decoded->c)) {
-		CYCLES_ADD(decoded->c);
 		EXTEND_TOP(decoded->b + decoded->c);
 		DISPATCH_SKIP_NEXT();
 	}
@@ -491,7 +490,7 @@ DISPATCH_LABEL(MTC0) {
 }
 
 DISPATCH_LABEL(JMP) {
-	if (decoded->a != 0) instructionBudgetRemaining -= closeUpvalues(FRAME, static_cast<u32>(FRAME.stackBase()) + decoded->a - 1u);
+	if (decoded->a != 0) closeUpvalues(FRAME, static_cast<u32>(FRAME.stackBase()) + decoded->a - 1u);
 	const uint32_t bx = decoded->bx();
 	SET_NEXT_PC(bx);
 	DISPATCH_NEXT();

@@ -76,8 +76,8 @@ test('compiled ITERN resumes its physical table cursor and preserves its scalar 
 		registers.setBuiltinFunction(0, BuiltinFunctionId.Next);
 		registers.setTable(1, table);
 		frame.top = 7;
-		const step = () => cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ITERN] + 3);
-		cpu.runUntilDepth(0, 1024 * (BASE_CYCLES[OpCode.ITERN] + 3 + BASE_CYCLES[OpCode.JMP]));
+		const step = () => cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ITERN]);
+		cpu.runUntilDepth(0, 1024 * (BASE_CYCLES[OpCode.ITERN] + BASE_CYCLES[OpCode.JMP]));
 		if (backend === CpuExecutionBackend.JavaScript) {
 			const entry = frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
 			assert.equal(entry.terminal.exit, CompiledBlockExit.IterateTable);

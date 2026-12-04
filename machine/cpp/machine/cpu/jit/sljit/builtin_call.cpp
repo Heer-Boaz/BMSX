@@ -80,7 +80,7 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 		}
 		constexpr int primitiveCycles = BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::StringByte)];
 		sljit_emit_op2(c, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, NativeBlockAbi::credit, 0,
-			NativeBlockAbi::credit, 0, SLJIT_IMM, call.cycles + primitiveCycles + receiving);
+			NativeBlockAbi::credit, 0, SLJIT_IMM, call.cycles + primitiveCycles);
 		fault(sljit_emit_jump(c, SLJIT_SIG_LESS_EQUAL), completed, m_cache.state(), Charge::Paid);
 		joined = sljit_emit_jump(c, SLJIT_JUMP);
 

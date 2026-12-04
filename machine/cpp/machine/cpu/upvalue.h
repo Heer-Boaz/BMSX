@@ -25,7 +25,7 @@ void initialize(Memory& memory, u32 address, u8 white);
 bool isOpen(const Memory& memory, u32 address);
 void forgetImmutable(Memory& memory, u32 address);
 void bindOpen(Memory& memory, u32 address, u32 owner, u32 slot, u32 next, bool immutable);
-void close(GcHeap& heap, u32 address);
+void close(GcHeap& heap, u32 address, Value captured);
 Value load(const Memory& memory, u32 address);
 void store(GcHeap& heap, u32 address, Value value);
 } // namespace Upvalue

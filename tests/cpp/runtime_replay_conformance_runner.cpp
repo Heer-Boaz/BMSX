@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
 		std::ofstream output;
 		output.exceptions(std::ios::failbit | std::ios::badbit);
 		output.open(argv[3]);
-		output << "{\"forward\":" << forward << ",\"replay\":[";
+		output << "{\"booted\":" << booted << ",\"forward\":" << forward << ",\"replay\":[";
 		for (size_t i = 0; i < replay.size(); ++i) {
 			if (i != 0) output << ',';
 			output << replay[i];

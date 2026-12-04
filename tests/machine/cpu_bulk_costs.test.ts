@@ -38,8 +38,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
    frame.registers.set(2, after);
    frame.registers.setInteger(7, 91);
    assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
-   assert.equal(cpu.instructionBudgetRemaining, -count,
-    'NEXT charges only the primitive and the receiving range');
+   assert.equal(cpu.instructionBudgetRemaining, 0,
+    'NEXT charges only the primitive, not the result width');
    assert.equal(frame.top, count, 'success returns two values; exhaustion returns one nil');
    assert.equal(frame.pc, entry + INSTRUCTION_BYTES);
    assert.equal(frame.registers.getInteger(7), 91, 'the instruction following the admitted primitive does not execute');

@@ -25,6 +25,15 @@ function run(command, args) {
 	});
 }
 
+// Boot may execute a different number of firmware IRQ polls before the cart
+// starts its APU voice. Compare exact elapsed guest cycles from that event;
+// each producer separately checks its own replay against the absolute clock.
+function readReplayTrace(path) {
+	const { booted, forward, replay, branch } = JSON.parse(readFileSync(path, 'utf8'));
+	const fromBoot = ({ cycles, ...effects }) => ({ elapsedCycles: cycles - booted.cycles, ...effects });
+	return { booted: fromBoot(booted), forward: fromBoot(forward), replay: replay.map(fromBoot), branch: fromBoot(branch) };
+}
+
 if (values['system-rom'] === undefined) {
 	await run(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--mode', 'bios', '--debug']);
 }
@@ -70,7 +79,7 @@ try {
 		const ts = run(process.execPath, ['--enable-source-maps', join(artifacts, 'ts_runner.cjs'), bios, rewindCart, tsLog, engine]);
 		jobs.push(ts);
 		jobs.push(Promise.all([cpp, ts]).then(() => {
-			assert.deepEqual(JSON.parse(readFileSync(tsLog, 'utf8')), JSON.parse(readFileSync(cppLog, 'utf8')),
+			assert.deepEqual(readReplayTrace(tsLog), readReplayTrace(cppLog),
 				`TS (${engine}) and C++ replay observations`);
 			console.log(`RUNTIME-REPLAY-CROSS-CORE:${engine}:PASS`);
 		}));

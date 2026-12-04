@@ -874,11 +874,11 @@ void resumesOpenThreadAfterClosingInstruction() {
 	const auto state = generated.cpu.captureRuntimeState();
 	const auto ram = generated.memory.captureSaveState();
 
-	require(test::runFixedOffer(generated.cpu, scalar.cpu, cycles(OpCode::JMP) + captures) == RunResult::Yielded
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, cycles(OpCode::JMP)) == RunResult::Yielded
 		&& !Upvalue::isOpen(generated.memory, open) && generated.cpu.getFrameDepth() == 2,
 		"the guest closes the saved cell without replacing the activation");
 	require(step(generated) == step(scalar), "resuming a closed cursor is deterministic in both execution modes");
-	require(test::runFixedOffer(generated.cpu, scalar.cpu, cycles(OpCode::RET) + 1) == RunResult::Yielded
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, cycles(OpCode::RET)) == RunResult::Yielded
 		&& generated.cpu.getFrameDepth() == 1, "RET transfers the real capture owner into the caller's window");
 	for (int i = 0; generated.cpu.collecting() && i < 30; ++i)
 		require(step(generated) == step(scalar), "mark and cleanup work stay paired");
@@ -891,9 +891,9 @@ void resumesOpenThreadAfterClosingInstruction() {
 
 	generated.memory.restoreSaveState(ram);
 	generated.cpu.restoreRuntimeState(state);
-	generated.cpu.runUntilDepth(0, cycles(OpCode::JMP) + captures);
+	generated.cpu.runUntilDepth(0, cycles(OpCode::JMP));
 	step(generated);
-	generated.cpu.runUntilDepth(0, cycles(OpCode::RET) + 1);
+	generated.cpu.runUntilDepth(0, cycles(OpCode::RET));
 	for (int i = 0; generated.cpu.collecting() && i < 30; ++i) step(generated);
 	require(generated.memory.captureSaveState().ram == expected.ram, "save/load resumes a real Thread's open capture frontier");
 }

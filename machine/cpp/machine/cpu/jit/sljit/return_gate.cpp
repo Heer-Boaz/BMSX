@@ -10,8 +10,7 @@ namespace {
 constexpr auto returnContinuation = NativeBlockAbi::helperResultOffset;
 
 // R0: RET, R3: pending CALL or physical frame controls, transitionExit: receiving frame. Decline
-// before the first architectural write, with R0 intact. On success the
-// charged budget and R3 (the caller's new top) are ready for retirement.
+// before the first architectural write, with R0 intact. On success R3 holds the caller's new top.
 template<bool physical>
 void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	constexpr auto state = SLJIT_S2;
@@ -25,12 +24,10 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	constexpr auto produced = args + offsetof(NativeExitOperands::Return, produced);
 	constexpr auto copyEnd = returnContinuation + sizeof(void*);
 	constexpr auto resultEnd = copyEnd + sizeof(u32);
-	constexpr auto selectedCount = resultEnd + sizeof(u32);
-	constexpr auto copyBase = selectedCount + sizeof(u32);
-	static_assert(copyBase + sizeof(u32) <= NativeBlockAbi::coldExitOffset);
+	static_assert(resultEnd + sizeof(u32) <= NativeBlockAbi::coldExitOffset);
 
 	// Resolve RET and CALL independently: an open RET supplies top-first,
-	// an open CALL selects all produced values. Charge the selected width.
+	// an open CALL selects all produced values.
 	sljit_emit_op1(c, SLJIT_MOV32_S16, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), produced);
 	auto* fixed = sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), first);
@@ -48,13 +45,11 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	auto* selected = sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_R1, 0);
 	sljit_set_label(selected, sljit_emit_label(c));
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_R2, 0), semanticReturn);
 	if constexpr (physical)
 		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), static_cast<int>(FrameField::ReturnBase));
 	else
 		sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), callee);
 	auto* discard = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), selectedCount, SLJIT_R2, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), resultEnd, SLJIT_R3, 0);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R3, 0, SLJIT_MEM1(target), window + ValueSpan::sizeOffset()), semanticReturn);
@@ -69,42 +64,18 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R1, 0, SLJIT_MEM1(state),
 		offsetof(NativeBlockRunState, registerCapacity)), semanticReturn);
 
-	// The pending callee's shared argument window starts above the caller's
-	// result base (also for varargs). Forward movement preserves overlap.
-	auto copyValue = [&] {
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM2(words, SLJIT_R2), 2);
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::wordsOffset());
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(SLJIT_R1, SLJIT_R3), 2, SLJIT_R0, 0);
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM2(tags, SLJIT_R2), 0);
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::tagsOffset());
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM2(SLJIT_R1, SLJIT_R3), 0, SLJIT_R0, 0);
-	};
-	sljit_jump* backwardDone = nullptr;
-	if constexpr (physical) {
-		// Physical ReturnBase is writable; compare the actual stack addresses.
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::tagsOffset());
-		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R3, 0);
-		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, tags, 0, SLJIT_R2, 0);
-		auto* forward = sljit_emit_cmp(c, SLJIT_LESS_EQUAL, SLJIT_R1, 0, SLJIT_R0, 0);
-		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), copyEnd, SLJIT_R3, 0);
-		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_R1, 0);
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), copyBase, SLJIT_R3, 0);
-		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), copyEnd);
-		auto* reverse = sljit_emit_label(c);
-		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 1);
-		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 1);
-		copyValue();
-		sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), copyBase), reverse);
-		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), copyEnd);
-		backwardDone = sljit_emit_jump(c, SLJIT_JUMP);
-		sljit_set_label(forward, sljit_emit_label(c));
-	}
+	// BC_RET copies forward. A shared callee starts above the CALL slot;
+	// a detached callee starts above the receiving frame's entire window.
 	auto* copy = sljit_emit_label(c);
-	copyValue();
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM2(words, SLJIT_R2), 2);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::wordsOffset());
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(SLJIT_R1, SLJIT_R3), 2, SLJIT_R0, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM2(tags, SLJIT_R2), 0);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::tagsOffset());
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM2(SLJIT_R1, SLJIT_R3), 0, SLJIT_R0, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 1);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 1);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), copyEnd), copy);
-	if constexpr (physical) sljit_set_label(backwardDone, sljit_emit_label(c));
 	auto* placed = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), resultEnd);
 	sljit_set_label(padOnly, sljit_emit_label(c));
 	sljit_emit_op1(c, SLJIT_MOV_P, words, 0, SLJIT_MEM1(target), window + ValueSpan::wordsOffset());
@@ -115,7 +86,6 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 1);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), resultEnd), pad);
 	sljit_set_label(placed, sljit_emit_label(c));
-	sljit_emit_op2(c, SLJIT_SUB32, NativeBlockAbi::credit, 0, NativeBlockAbi::credit, 0, SLJIT_MEM1(SLJIT_SP), selectedCount);
 	sljit_set_label(discard, sljit_emit_label(c));
 
 }
@@ -135,6 +105,7 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	// every guard succeeds R0 is the original RET and the grant is unchanged.
 	auto* label = sljit_emit_label(c);
 	NativeBlockAbi::loadState(c, state);
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), frame);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R1), pending);
 	auto* physical = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0);
@@ -220,7 +191,6 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, compilationEntry), SLJIT_IMM, 1);
 	for (auto field : {ValueSpan::wordsOffset(), ValueSpan::tagsOffset(), ValueSpan::sizeOffset(), ValueSpan::ramOffset()})
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), window + field, SLJIT_IMM, 0);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, remainingCycles), NativeBlockAbi::credit, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), frame, target, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R3, 0);
 	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth),

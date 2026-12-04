@@ -58,7 +58,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 			frame.registers.setInteger(8, 57);
 			assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
-			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + readCycles + 2);
+			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + readCycles);
 			const callback = cpu.rootThread.currentFrame!;
 			assert.equal(cpu.rootThread.frameDepth, 2);
 			assert.equal(callback.callSitePc, read);
@@ -70,7 +70,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			const checkpoint = captureCpuCheckpoint(cpu);
 			for (let replay = 0; replay < 2; ++replay) {
 				assert.equal(cpu.runUntilDepth(1, 1), RunResult.Halted);
-				assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.RET] + 1);
+				assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.RET]);
 				frame = cpu.rootThread.currentFrame!;
 				assert.equal(frame.registers.get(6), key);
 				assert.equal(frame.registers.getInteger(12), 91);

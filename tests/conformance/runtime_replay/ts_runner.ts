@@ -144,7 +144,7 @@ async function main(): Promise<void> {
 	const branch = observe();
 	assert.equal(branch.buttons, 2, 'live branch samples new input instead of retaining the recording');
 	assert.notEqual(branch.background, references.get(22)!.background);
-	writeFileSync(outputPrefix, JSON.stringify({ forward, replay, branch }));
+	writeFileSync(outputPrefix, JSON.stringify({ booted, forward, replay, branch }));
 	let compiledBlocks = 0;
 	for (let frame = runtime.machine.cpu.rootThread.currentFrame; frame !== null; frame = frame.previous) {
 		for (const page of frame.executionImage.decodedPages.values()) {

@@ -483,7 +483,7 @@ void callableIndexUsesARealDetachedActivation() {
 			frame->registers.set(8, valueInteger(57)); frame->registers.set(9, valueInteger(99));
 		}
 		const int baseCycles = BASE_CYCLES[static_cast<u8>(op)];
-		const int callCycles = 2 + baseCycles + 2;
+		const int callCycles = 2 + baseCycles;
 		const int grant = wide ? 3 : callCycles;
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
 			"a short grant suspends after entering the metamethod, before its first instruction");
@@ -512,7 +512,7 @@ void callableIndexUsesARealDetachedActivation() {
 			}
 			const int successorCycles = successorGrants[pass];
 			const int returnCycles = BASE_CYCLES[static_cast<u8>(OpCode::RET)];
-			test::runFixedOffer(generated.cpu, scalar.cpu, returnCycles + 1 + successorCycles);
+			test::runFixedOffer(generated.cpu, scalar.cpu, returnCycles + successorCycles);
 			const auto* frame = generated.cpu.activeThread()->currentFrame;
 			const u32 frontier = generated.rom.textAddress + program.starts[successorCycles != 0 ? 3 : 2] * INSTRUCTION_BYTES;
 			require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.getFrameDepth() == 1
@@ -555,7 +555,7 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 		} else {
 			const Value result = frame->registers.get(6);
 			require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "table"
-				&& generated.cpu.instructionBudgetRemaining == 3 - 2 - 17 - 1 - 1,
+				&& generated.cpu.instructionBudgetRemaining == 3 - 2 - 17 - 1,
 				"the builtin sees the receiver Table and returns one result at its ordinary primitive price");
 		}
 		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),

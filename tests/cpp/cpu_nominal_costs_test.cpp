@@ -162,8 +162,8 @@ void creationAndCallWorkOnce() {
 	require(call.cpu.instructionBudgetRemaining == 0 && call.cpu.getFrameDepth() == 2,
 		"KSMI plus CALL pays literal2+32 and no placement charge for its supplied aliased fixed argument");
 	test::runFixedOffer(call.cpu, callScalar.cpu, 1);
-	require(call.cpu.instructionBudgetRemaining == -16 && call.cpu.getFrameDepth() == 1 && call.cpu.readFrameRegister(0, 0) == valueInteger(7),
-		"RET pays literal16 plus one actual receiving slot, with no duplicate CALL or function-record charge");
+	require(call.cpu.instructionBudgetRemaining == -15 && call.cpu.getFrameDepth() == 1 && call.cpu.readFrameRegister(0, 0) == valueInteger(7),
+		"RET pays literal16, with no duplicate CALL or function-record charge");
 }
 void countedStoreReadinessAndPartialFault() {
 	for (const bool displaced : {false, true}) for (const bool fault : {false, true}) {

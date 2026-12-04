@@ -930,11 +930,10 @@ void exactCallVarargSweep() {
 	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 16},
 		{.firstWord = 16, .wordCount = 2, .maxStack = 4, .isVararg = true}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-	// The variadic entry has no formals to relocate. The one VARARG and
-	// one return placement each copy one value in addition to opcode costs.
+	// CALL, VARARG and RET select and place one value without a slot surcharge.
 	const int work = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::K1)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + BASE_CYCLES[static_cast<u8>(OpCode::VARARG)]
-		+ BASE_CYCLES[static_cast<u8>(OpCode::RET)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)] + 2;
+		+ BASE_CYCLES[static_cast<u8>(OpCode::RET)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 	for (int grant = 1; grant <= 64; ++grant) {
 		Machine native(image, false), scalar(image, true);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

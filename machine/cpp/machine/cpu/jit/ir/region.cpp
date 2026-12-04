@@ -288,7 +288,6 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			block.terminal.frame = specializations.inlineFrames[block.frame - 1].parent;
 			const int callerBase = block.terminal.frame ? specializations.inlineFrames[block.terminal.frame - 1].base : 0;
 			block.terminal.top = NativeFrameTop::placed(ret->result - callerBase + ret->requested);
-			block.terminal.cycles += ret->requested;
 		}
 		planNativeHistoryWrites(block);
 		// An independent entry reconstructs an incoming field from its table.

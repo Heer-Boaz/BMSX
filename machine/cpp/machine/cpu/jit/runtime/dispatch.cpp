@@ -79,7 +79,7 @@ NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState
 		if (receiving) registers.set(base, result);
 	}
 	state->registerTop = base + receiving;
-	state->remainingCycles -= BUILTIN_CYCLES[static_cast<size_t>(id)] + receiving;
+	state->remainingCycles -= BUILTIN_CYCLES[static_cast<size_t>(id)];
 	if (state->remainingCycles <= 0 || !cpu->m_heap.nativeGrantAllowed() || cpu->m_runSignals || cpu->canAcceptMaskableInterruptLine()
 		|| cpu->retargetsHaltedFrame(*frame.thread, static_cast<int>(state->frameDepth)))
 		return NativeBuiltinCallOutcome::CompletedStop;
@@ -285,7 +285,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			const auto iterator = exit->operands.iterator;
 			if (cpu.stepTableIterator(frame->registers, iterator.base, iterator.first, iterator.count)) {
 				state.registerTop = std::max(state.registerTop, static_cast<int>(iterator.first) + iterator.count);
-				state.remainingCycles -= iterator.count;
 				// Only a skip without a compiled following word reaches
 				// this path. The instruction fetch owner resolves it.
 				cpu.instructionBudgetRemaining = state.remainingCycles;

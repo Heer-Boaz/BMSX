@@ -269,12 +269,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		if (memory) state.cycles += memory->wordCount;
 		if (const auto* nils = std::get_if<NativeClearSlots>(&instruction.operation))
 			state.cycles += nils->count;
-		if (const auto* vararg = std::get_if<NativeVararg>(&instruction.operation)) {
-			if (vararg->requested < 0)
-				state.top = {}; // The datapath supplies the exact dynamic top.
-			else
-				state.cycles += vararg->requested;
-		}
+		if (const auto* vararg = std::get_if<NativeVararg>(&instruction.operation); vararg && vararg->requested < 0)
+			state.top = {}; // The datapath supplies the exact dynamic top.
 		const auto& writes = instruction.slots.writes;
 		// A terminal semantic operation owns its result placement.
 		const bool placesResults = &instruction != &block.instructions.back() || block.terminal.exit == NativeBlockExit::Continue;
@@ -315,7 +311,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		// following PC. A matching cursor places all results, even at end.
 		auto& taken = appendExit(state, block.taken);
 		taken.top = taken.top.written(iterator->first + iterator->count - base);
-		taken.cycles += iterator->count;
 		taken.nextPc += u32{iterator->skipWidth} * INSTRUCTION_BYTES;
 	}
 	for (auto& site : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount)) site.frame = block.frame;

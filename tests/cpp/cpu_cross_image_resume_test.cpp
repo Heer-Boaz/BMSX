@@ -366,7 +366,7 @@ void nativeCallAndStableReturn(const Images& images, u32 slot, bool returning, b
 		auto* targetPage = targetImage->nativeCodeLookup->find(targetPc, slot);
 		targetPage->retireNativeBlocks();
 	}
-	const int grant = exhausted ? BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1 : 100;
+	const int grant = exhausted ? BASE_CYCLES[static_cast<u8>(OpCode::RET)] : 100;
 	if (!returning && !cold) {
 		// The system callee writes IO_CART_SELECT. That real host bus boundary
 		// leaves the gate before the CPU owner performs the transfer and

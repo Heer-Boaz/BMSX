@@ -1372,7 +1372,6 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	if (!result.isOperator()) caller.placeResultTop(result, count);
 	thread->setResumer(0u);
 	m_runSignals |= RunThreadSwitch | RunYield;
-	instructionBudgetRemaining -= count;
 }
 
 void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement result, const CallValueSource& arguments) {
@@ -1452,7 +1451,7 @@ void CPU::closeThread(Thread& thread) {
 	const ThreadStatus status = thread.status();
 	if (status == ThreadStatus::Running || status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	while (thread.currentFrame) {
-		instructionBudgetRemaining -= closeUpvalues(*thread.currentFrame);
+		closeUpvalues(*thread.currentFrame);
 		thread.leaveFrame();
 	}
 	thread.setProtectedDepth(0);
@@ -1539,7 +1538,6 @@ void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& sour
 	const int count = result.selected(source.count + 1);
 	if (result.isOperator()) {
 		finishOperatorResult(caller, result, valueBool(true));
-		instructionBudgetRemaining -= count;
 		finishProtectedContinuation(continuationIndex, count);
 		return;
 	}
@@ -1553,7 +1551,6 @@ void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& sour
 		registers.clear(result.base + 1 + copied, count - 1 - copied);
 	}
 	caller.placeResultTop(result, count);
-	instructionBudgetRemaining -= count;
 	finishProtectedContinuation(continuationIndex, count);
 }
 
@@ -1565,7 +1562,6 @@ void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) 
 	const int resultCount = result.selected(2);
 	if (result.isOperator()) {
 		finishOperatorResult(caller, result, valueBool(false));
-		instructionBudgetRemaining -= resultCount;
 		finishProtectedContinuation(continuationIndex, resultCount);
 		return;
 	}
@@ -1578,7 +1574,6 @@ void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) 
 		}
 	}
 	caller.placeResultTop(result, resultCount);
-	instructionBudgetRemaining -= resultCount;
 	finishProtectedContinuation(continuationIndex, resultCount);
 }
 
@@ -1620,7 +1615,7 @@ bool CPU::handleProtectedCallError(Value errorValue) {
 			// Completion roots return to their latch, not the interrupted caller.
 			if (frame->hasControlFlag(FRAME_EXCEPTION | FRAME_COMPLETION)) return false;
 		}
-		unwindToDepth(callerIndex + 1, true);
+		unwindToDepth(callerIndex + 1);
 		const auto kind = static_cast<ProtectedCallKind>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags)
 			& PROTECTED_CALL_KIND_MASK);
 		if (kind != ProtectedCallKind::XPCallBody) {
@@ -1632,7 +1627,6 @@ bool CPU::handleProtectedCallError(Value errorValue) {
 		m_activeThread->setProtectedKind(continuationIndex, ProtectedCallKind::XPCallHandler);
 		const auto result = m_activeThread->protectedResult(continuationIndex);
 		const Value handler = m_activeThread->protectedHandler(continuationIndex);
-		--instructionBudgetRemaining;
 		try {
 			if (result.extendsTop()) {
 				auto roots = acquireLocalRoots();
@@ -1827,7 +1821,7 @@ void CPU::returnFromException(CallFrame& frame) {
 	}
 	const bool returnFromNmi = frame.hasControlFlag(FRAME_NMI);
 	const u32 returnPc = m_cop0Words[COP0_EPC];
-	instructionBudgetRemaining -= closeUpvalues(frame);
+	closeUpvalues(frame);
 	m_activeThread->leaveFrame();
 	resumeFrameBank();
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
@@ -2115,7 +2109,6 @@ dispatch_admit_word:
 #define FRAME (*frame)
 #define IMAGE (*image)
 #define REG(index) frame->registers.get(static_cast<size_t>(index))
-#define CYCLES_ADD(n) do { instructionBudgetRemaining -= (n); } while (0)
 #define EXTEND_TOP(extent) do { \
 	if constexpr (Instrumented) FRAME.extendTop(extent); \
 	else registerTop = std::max(registerTop, static_cast<int>(extent)); \
@@ -2493,7 +2486,6 @@ dispatch_continue:
 #undef SET_NEXT_PC
 #undef SET_REGISTER_FAST
 #undef EXTEND_TOP
-#undef CYCLES_ADD
 #undef REG
 #undef IMAGE
 #undef FRAME
@@ -2597,13 +2589,12 @@ void CPU::setExecutionHook(ExecutionHookBinding binding) {
 		: &CPU::runUntilDepthInstrumented;
 }
 
-void CPU::unwindToDepth(int targetDepth, bool chargeCaptures) {
+void CPU::unwindToDepth(int targetDepth) {
 	const bool unwinding = static_cast<int>(m_activeThread->frameDepth()) > targetDepth;
 	if (unwinding) abortStalledMemoryWrite();
 	while (static_cast<int>(m_activeThread->frameDepth()) > targetDepth) {
 		auto* finished = m_activeThread->currentFrame;
-		const int closed = closeUpvalues(*finished);
-		if (chargeCaptures) instructionBudgetRemaining -= closed;
+		closeUpvalues(*finished);
 		m_activeThread->leaveFrame();
 	}
 	if (unwinding) resumeFrameBank();
@@ -2673,7 +2664,7 @@ bool CPU::readFrameReturnsToCompletionLatch(int frameIndex) const {
 }
 
 void CPU::abortCompletionCall(int frameIndex) {
-	unwindToDepth(frameIndex, false);
+	unwindToDepth(frameIndex);
 	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
 }
 
@@ -2885,21 +2876,17 @@ u32 CPU::createClosure(CallFrame& frame) {
 	return closure;
 }
 
-int CPU::closeUpvalues(CallFrame& frame, u32 firstSlot) {
+void CPU::closeUpvalues(CallFrame& frame, u32 firstSlot) {
 	const u32 head = frame.readControl(FrameField::OpenHead);
-	u32 address = head;
-	int closed = 0;
-	while (address != 0 && closed < static_cast<int>(UPVALUE_CHAIN_LIMIT)) {
-		const u32 cell = m_heap.openCellAddress(address);
-		if (cell == 0u) break;
-		if (firstSlot != 0u && m_memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD) < firstSlot) break;
-		address = m_memory.readRamRecordWord(cell + UPVALUE_NEXT);
-		Upvalue::close(m_heap, cell);
-		++closed;
+	u32 cell = head;
+	while (cell != 0u) {
+		const u32 slot = m_memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
+		if (slot < firstSlot) break;
+		const u32 next = m_memory.readRamRecordWord(cell + UPVALUE_NEXT);
+		Upvalue::close(m_heap, cell, frame.thread->stack.get(slot));
+		cell = next;
 	}
-	const u32 remaining = firstSlot == 0u ? 0u : address;
-	if (head != remaining) frame.writeControl(FrameField::OpenHead, remaining);
-	return closed;
+	if (head != cell) frame.writeControl(FrameField::OpenHead, cell);
 }
 
 CPU::ClosureActivation CPU::resolveClosureActivation(u32 closure) {
@@ -2940,7 +2927,6 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 		else
 			m_activeThread->stack.copyFrom(caller.thread->stack, placement.varargBase, callerArgBase + placement.top(), placement.varargCount);
 	}
-	instructionBudgetRemaining -= placement.cycles(sharedStack);
 	m_activeThread->setStackTop(static_cast<int>(placement.stackEnd()));
 	m_activeThread->enterFrame(frame);
 	latchActiveExecutionImage(image->executionDomainId, frame->executionImage);
@@ -2969,7 +2955,6 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->registers.clear(copied, padded);
 	for (int i = 0; i < placement.varargCount; ++i)
 		m_activeThread->stack.set(placement.varargBase + i, args[placement.top() + i]);
-	if (callSitePc && (flags & FRAME_EXCEPTION) == 0u) instructionBudgetRemaining -= placement.cycles(false);
 	m_activeThread->setStackTop(static_cast<int>(placement.stackEnd()));
 	m_activeThread->enterFrame(frame);
 	latchActiveExecutionImage(image->executionDomainId, frame->executionImage);
@@ -2979,7 +2964,6 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement result, const CallFrame& source, int sourceBase, int sourceCount) {
 	if (result.isOperator()) {
 		finishOperatorResult(frame, result, sourceCount ? source.registers.get(sourceBase) : valueNil());
-		--instructionBudgetRemaining;
 		return;
 	}
 	const int base = result.base;
@@ -2990,13 +2974,11 @@ void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement r
 		registers.copyFrom(source.registers, base, sourceBase, placement.copied, placement.padded);
 	}
 	frame.placeResultTop(result, placement.count());
-	instructionBudgetRemaining -= placement.count();
 }
 
 void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, BuiltinArgsView values) {
 	if (result.isOperator()) {
 		finishOperatorResult(frame, result, values[0]);
-		--instructionBudgetRemaining;
 		return;
 	}
 	const int base = result.base;
@@ -3008,7 +2990,6 @@ void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, Builti
 		values.placeInto(registers, base, copiedCount, targetCount - copiedCount);
 	}
 	frame.placeResultTop(result, targetCount);
-	instructionBudgetRemaining -= targetCount;
 }
 
 void CPU::setRegister(CallFrame& frame, int index, Value value) {

@@ -36,6 +36,8 @@ an implementation test, but its result must not become cross-backend semantics.
 | Private hash backing and keys | Delete the rehash test that changes a stored key behind the table's back. Test cached lookup against two genuine interned keys (`field` and `field\0`), not a manufactured String ID or a forged backing address one RAM length above its allocation. Real collision/growth tests retain the mappings. No change to public bus mirroring. |
 | Table growth, rawset and allocator | Delete grants that prescribe exact numbers of scanned/cleared/moved slots and tests that manufacture partial rebuilds in a save file. Cover atomic SETT/SETI/SETFIELD, normal/protected rawset result placement, aliased roots, sparse false/nil and numeric bits, real OOM at the WIDE PC, and rewind. Verify a queued VBlank samples the published write. A Lua table need not retain its empty array backing. The allocator no longer exposes an uninitialized resize reservation only to let a caller complete a staged copy. |
 | NEXT and fresh tables | Test cardinality (one nil or a key/value pair), all surviving entries in either order and continued iteration after deleting the key just returned. Do not select test keys by physical bucket, pass keys never returned by next, or require keys in numeric order. A table created with reservation hints is initially empty, independent of rounded capacities or the kind of exit that generated code used. |
+| CALL / RET / VARARG, protected calls and coroutines | Remove per-slot price assertions, interior grant endpoints and forced native back-copies via a forged private return base. A real caller selects result count. Test fixed vs open, missing vs discarded, zero vs one nil, trailing nil, false, surviving captures on RFE/unwind, and returning through yield and xpcall. A weak table may visit the coroutine key last; require the surviving keys exactly once, not a specific successor. |
+| Runtime replay from the first cart tick with an active APU voice | Compare the anchor's tick and machine effects, and every subsequent observation including exact guest cycles elapsed from that independently selected event. Keep absolute clocks in each backend's save/restore/seek comparisons. No matched-budget runs, tolerance or event alignment after the anchor. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
 not a public cache/bucket value. `src/lj_str.c:lj_str_new` returns the global
@@ -160,3 +162,18 @@ conformance, nine GC-stress cases with own rewind, and runtime replay
 changed storage, collector and save-format paths, not all tests in the
 solution. The two same-input native/LuaJIT/PUC comparisons and actual
 generated-code observations are in [the temporary cost log](lua55-complexity-review.md).
+
+After fixed call/return transport: 1,779 machine tests (none skipped),
+75 native CTests, nine GC-stress cases and runtime replay including libretro
+rewind. The 10 guest + 7 host coroutine cases passed in both backend pairs
+(TS interpreter / C++ native OFF and JS generated / C++ native ON); the
+same protected/coroutine transport case also passed in LuaJIT and PUC 5.5.1.
+The replacement RFE test ran a real NMI, then called the escaped getter in
+a fresh frame. No game frame-time claim or project-wide sign-off.
+
+The replay fixture exposed an old boot assumption. Tracing the same ROM:
+in the scalar and generated TS executions the BIOS IRQ-status load at PC
+`0x2d0d0` saw the interrupt on poll 53 and 54 respectively. One more
+actual 11-cycle loop retired before the cart started its raster timeline.
+All subsequent sample intervals matched exactly. Do not prescribe an
+identical BIOS polling count or refund a real loop to align absolute clocks.

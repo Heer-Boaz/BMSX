@@ -790,10 +790,10 @@ test('parked WIDE SETT resumes the fresh epoch and faults once through pcall', (
 	assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
 	assert.ok(cpu.allocationParked());
 
-	const charge = BASE_CYCLES[OpCode.SETT] + 2
+	const charge = BASE_CYCLES[OpCode.SETT]
 		+ 3 * (cpu.memory.readRamRecordWord(paidAt) - beforeAssist);
 	assert.ok(inlineCharge > charge);
-	assert.equal(runtime.frameLoop.frameState.deferredAllocationCycles, charge - 2);
+	assert.equal(runtime.frameLoop.frameState.deferredAllocationCycles, charge);
 	const drain = () => {
 		for (let n = 0; n < 80 && !cpu.allocationReady(); ++n)
 			assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
@@ -808,7 +808,7 @@ test('parked WIDE SETT resumes the fresh epoch and faults once through pcall', (
 	assert.equal(cpu.captureRuntimeState().pendingAllocation?.recovery, AllocationRecovery.RetryCurrent);
 	assert.equal(fs.advanceLogicalTick(0), LogicalTickResult.DeferredCpu);
 	assert.equal(cpu.captureRuntimeState().pendingAllocation?.recovery, AllocationRecovery.Fresh);
-	assert.equal(runtime.frameLoop.frameState.deferredAllocationCycles, charge - 2);
+	assert.equal(runtime.frameLoop.frameState.deferredAllocationCycles, charge);
 	const checkpoint = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	const finish = () => {
 		drain();

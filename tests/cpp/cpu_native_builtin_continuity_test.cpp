@@ -136,8 +136,8 @@ void rawContinuity(BuiltinFunctionId id, int results, int mode = 0, float positi
 	// dispatcher. Only a real body-internal completed CALL can reach this HALT.
 	require(exit->exit == NativeBlockExit::Halt, "CPU-bound CALL completes and reaches its actual same-region HALT in one base-ABI invocation");
 	const int receiving = results == 1 ? 0 : 1;
-	require(state.remainingCycles == 64 - 6 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - (id == BuiltinFunctionId::ToInteger ? 1 : 2) - receiving - BASE_CYCLES[static_cast<u8>(OpCode::HALT)],
-		"CALL prefix, primitive, receive slot and actual successor are charged once");
+	require(state.remainingCycles == 64 - 6 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - (id == BuiltinFunctionId::ToInteger ? 1 : 2) - BASE_CYCLES[static_cast<u8>(OpCode::HALT)],
+		"CALL prefix, primitive and actual successor are charged once");
 	require(frame->registers.get(7) == valueFloat(99.75f) && frame->registers.get(9) == valueFloat(99.75f),
 		"dirty cached values not consumed by the leaf survive its host-call ABI");
 	require(frame->registers.get(8) == (receiving ? machine.expected : frame->registers.get(12)),
@@ -198,8 +198,8 @@ void completedDebtDoesNotRunTheSuccessor() {
 		const auto* caller=preparedCaller(machine);const auto* exit=caller->run(frame->registers, state);const int receiving=results==1?0:1;
 		require(exit->exit==NativeBlockExit::CompletedCall && exit->cycles==0 && exit->nextPc==caller->terminal.nextPc,
 			"an exhausting successful leaf returns its completed successor frontier, never the original CALL");
-		require(state.remainingCycles==-2-receiving && state.registerTop==receiving,
-			"the complete primitive/result charge commits even when CALL exhausted the grant");
+		require(state.remainingCycles==-2 && state.registerTop==receiving,
+			"the complete primitive charge commits even when CALL exhausted the grant");
 		require(frame->registers.get(8)==valueInteger(-8) && frame->registers.get(9)==valueInteger(-9),
 			"no successor executes after the completed CALL debt");
 		require(frame->registers.get(0)==(receiving ? machine.expected : frame->registers.get(12)),
@@ -318,9 +318,9 @@ void inlineInterruptStop(bool nmi, bool wide) {
 	require(frame->registers.get(0)==machine.expected && frame->registers.get(8)==valueInteger(-8)
 		&& frame->readControl(bmsx::FrameField::Pc)==caller->terminal.nextPc && static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top))==1,
 		"positive-grant IRQ/NMI stops AFTER completed leaf, before its actual internal successor");
-	require(run.state.remainingCycles==64-4*BASE_CYCLES[static_cast<u8>(OpCode::MOV)]-BASE_CYCLES[static_cast<u8>(OpCode::CALL)]-3
+	require(run.state.remainingCycles==64-4*BASE_CYCLES[static_cast<u8>(OpCode::MOV)]-BASE_CYCLES[static_cast<u8>(OpCode::CALL)]-2
 		&& machine.cpu.instructionBudgetRemaining==run.state.remainingCycles,
-		"interrupt stop publishes one exact CALL/primitive/result debit, never an unexecuted replay");
+		"interrupt stop publishes one exact CALL/primitive debit, never an unexecuted replay");
 	machine.cpu.runUntilDepth(0,1);
 	require((machine.cpu.readCauseWord()&(nmi?CPU_CAUSE_NMI:CPU_CAUSE_IRQ))!=0
 		&& machine.cpu.readEpcWord()==caller->terminal.nextPc && frame->registers.get(8)==valueInteger(-8),
@@ -379,7 +379,7 @@ void integerStringByteAtGrantBoundary() {
 #endif
 		const int receiving = row.results == 1 ? 0 : 1;
 		const int movCycles = BASE_CYCLES[static_cast<u8>(OpCode::MOV)];
-		const int grant = 4 * movCycles + BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2 + receiving;
+		const int grant = 4 * movCycles + BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2;
 		const u32 successor = rom.textAddress + (row.wide ? 6u : 5u) * INSTRUCTION_BYTES;
 		const Value result = receiving ? row.expected : valueBuiltinFunction(BuiltinFunctionId::StringByte);
 		test::runFixedOffer(native.cpu, scalar.cpu, grant);
@@ -403,10 +403,9 @@ void grantsAndRestore() {
 	for (const bool wide : {false,true}) for (const int results : {0,1,2}) for (int grant=0;grant<=24;++grant) {
 		const auto rom=image(results,3,wide); Machine native(rom,false),scalar(rom,true);
 		native.seed(BuiltinFunctionId::StringByte);scalar.seed(BuiltinFunctionId::StringByte);
-		const int receiving = results == 1 ? 0 : 1;
 		const int charge = 6 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
 			+ BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::StringByte)]
-			+ receiving + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+			+ BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
 			const auto prefix = test::runFixtureSchedule(cpu, {grant});
@@ -414,7 +413,7 @@ void grantsAndRestore() {
 			cpu.restoreRuntimeState(cpu.captureRuntimeState());
 			const auto suffix = test::runFixtureSchedule(cpu, {64 - prefix.consumed});
 			require(suffix.result == RunResult::Halted && prefix.consumed + suffix.consumed == charge,
-				"restoring each frontier retains the exact total opcode and placement charge");
+				"restoring each frontier retains the exact total opcode and primitive charge");
 		}
 		parity(native,scalar);
 		require(native.cpu.readCauseWord()==0 && native.cpu.isHaltedUntilIrq(),"every split grant and restored frontier completes the original builtin/successor");
@@ -434,7 +433,7 @@ void grantsAndRestore() {
 void tableCopyReturnsThroughAllocatingCall() {
 	const auto rom = image(2, 2, true);
 	const int nominal = 6 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
-		+ BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::TableCopy)] + 1 + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		+ BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::TableCopy)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 	for (const bool scalar : {false, true}) for (const int reserve : {4, 128}) {
 		Machine machine(rom, scalar);
 		machine.seed(BuiltinFunctionId::TableCopy);
@@ -449,7 +448,7 @@ void tableCopyReturnsThroughAllocatingCall() {
 		cpu.setGlobalByKey(cpu.stringPool().intern("source"), valueTable(source.address()));
 		auto& frame = *cpu.rootThread()->currentFrame;
 		frame.registers.set(13, valueTable(source.address())); frame.setTop(16);
-		// Isolate the opcode/builtin/result tariff; admission under pressure is tested below.
+		// Isolate the opcode/builtin tariff; admission under pressure is tested below.
 		cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
 		const auto run = test::runFixtureSchedule(cpu, {1024});
 		require(run.result == RunResult::Halted && cpu.readLuaFaultReasonWord() == 0 && run.consumed == nominal,

@@ -623,9 +623,9 @@ void iterationChargeIgnoresVacantCapacity() {
 			}
 			test::runFixedOffer(generated.cpu, scalar.cpu, 1);
 			requireParity(generated, scalar);
-			require(generated.cpu.instructionBudgetRemaining == 1 - 32 - 1 - 2
+			require(generated.cpu.instructionBudgetRemaining == 1 - 32 - 1
 				&& generated.cpu.readFramePc(0) == generated.rom.textAddress + INSTRUCTION_BYTES
-				&& isNil(generated.cpu.readFrameRegister(0, 3)), "next pays the same call and receiving range without charging vacant capacity");
+				&& isNil(generated.cpu.readFrameRegister(0, 3)), "next pays the fixed call price without charging vacant capacity");
 			require(generated.cpu.readFrameRegister(0, 0) == (isNil(after) ? valueInteger(1) : valueNil())
 				&& generated.cpu.readFrameRegister(0, 1) == (isNil(after) ? valueBool(false) : valueNil()),
 				"next returns the own mapping or exhaustion, not a traversal count");
@@ -671,7 +671,7 @@ void tableIteratorRetainsItsCursorAcrossDeletionAndRestore() {
 		test::runFixedOffer(native.cpu, scalar.cpu, 1);
 		requireParity(native, scalar);
 		require(native.cpu.readFramePc(0) == pc + 3 * INSTRUCTION_BYTES
-			&& native.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::ITERN)] - 3
+			&& native.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::ITERN)]
 			&& native.cpu.readFrameRegister(0, 4) == key && native.cpu.readFrameRegister(0, 5) == value
 			&& native.cpu.readFrameRegister(0, 6) == valueNil(), "iterator skips WIDE and places the exact result count");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(BMSX_NATIVE_GATE_PROFILE)
@@ -1194,7 +1194,7 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 		meta.setStringKey(owner.stringPool().intern("__index"), owner.createBuiltinFunction(BuiltinFunctionId::Type));
 		receiver.setMetatableAddress(meta.address());
 	}
-	read(7, valueString(*cpu.stringPool().find("table")), 2, linkedSlot);
+	read(7, valueString(*cpu.stringPool().find("table")), BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::Type)], linkedSlot);
 #endif
 }
 
@@ -1911,7 +1911,7 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	}
 	start(keysSlot + 3, raw);
 	// An implicit call copies its three arguments from outside the shared stack.
-	require(test::runFixedOffer(cpu, scalar.cpu, throughStore + methodArgs) == RunResult::Yielded
+	require(test::runFixedOffer(cpu, scalar.cpu, throughStore) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 2
 		&& cpu.readFramePc(0) == suffixPc && cpu.readFrameRegister(1, 0) == valueTable(receiver.address())
 		&& cpu.readFrameRegister(1, 1) == inserted && cpu.readFrameRegister(1, 2) == raw
@@ -2269,7 +2269,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	}
 	for (const Value value : {raw, valueNil()}) {
 		start(fullSlot, value);
-		require(test::runFixedOffer(cpu, scalar.cpu, throughStore + methodArgs) == RunResult::Yielded
+		require(test::runFixedOffer(cpu, scalar.cpu, throughStore) == RunResult::Yielded
 			&& cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 2 && cpu.readFramePc(0) == suffixPc
 			&& cpu.readFrameRegister(1, 0) == valueTable(full.address()) && cpu.readFrameRegister(1, 1) == valueString(field)
 			&& cpu.readFrameRegister(1, 2) == value && isNil(full.getStringKey(field)) && prediction == insertedSlot,

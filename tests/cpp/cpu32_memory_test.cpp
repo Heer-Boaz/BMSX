@@ -176,8 +176,8 @@ void retainedWrites() {
 				native.cpu.instructionBudgetRemaining==30,"a resumed source fault does not charge the format again");
 		else
 			require(devices[0].words==std::vector<u32>{0x10000000,0x41700000} &&
-				native.cpu.instructionBudgetRemaining==32-BASE_CYCLES[static_cast<u8>(OpCode::RET)]-1,
-				"a resumed transfer writes exact low/high words and pays only RET plus its one result placement");
+				native.cpu.instructionBudgetRemaining==32-BASE_CYCLES[static_cast<u8>(OpCode::RET)],
+				"a resumed transfer writes exact low/high words and pays only RET");
 	}
 }
 } // namespace

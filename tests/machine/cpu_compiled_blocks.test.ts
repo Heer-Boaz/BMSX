@@ -2,7 +2,6 @@ import { assertPublishedCpuState, allocatedObjectRecords } from '../helpers/cpu_
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeRegisterPayloadReads, observeRegisterStores, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
-import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_BLOCK_MAX_INSTRUCTIONS, COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
@@ -245,38 +244,6 @@ test('one admitted compiled NEWT completes even when it exhausts its grant', () 
 		assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
 	}
 	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-});
-
-test('open VARARG work is charged before admitting a later compiled allocation', () => {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(text, 0, OpCode.K1, 3, 0, 0);
-	writeInstruction(text, 1, OpCode.VARARG, 4, 0, 0);
-	writeInstruction(text, 2, OpCode.NEWT, 7, 0, 0);
-	writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8, isVararg: true }] }, RAM_CODE_FIXTURE_BYTES);
-	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
-	const total = [OpCode.K1, OpCode.VARARG, OpCode.NEWT, OpCode.JMP].reduce((sum, op) => sum + BASE_CYCLES[op], 3);
-	for (const { cpu, memory } of machines) {
-		memory.writeBytes(DYNAMIC_RAM_BASE, text);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
-		const frame = cpu.rootThread.frameAtDepth(0);
-		memory.writeRamRecordWord(frame.controlOffset + FrameField.VarargBase, 0);
-		memory.writeRamRecordWord(frame.controlOffset + FrameField.VarargCount, 3);
-		frame.registers.setInteger(0, 11); frame.registers.setInteger(1, 22); frame.registers.setInteger(2, 33);
-		cpu.runUntilDepth(0, (COMPILED_BLOCK_THRESHOLD + 1) * total);
-	}
-	assert.ok(compiledEntries(machines[0].cpu) > 0);
-	const entry = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries[0]!;
-	assert.ok(entry, 'the vararg group has generated code');
-	for (const grant of [0, 1, total - 1, total]) for (const { cpu } of machines) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
-		const before = allocatedObjectRecords(cpu).length;
-		assert.deepEqual(runFixtureSchedule(cpu, [grant, total - grant]), { result: RunResult.Yielded, consumed: total }, `offer=${grant}, backend=${cpu === machines[0].cpu ? 'JS' : 'scalar'}, pc=${cpu.readFramePc(0)}, last=${cpu.lastPc}, remaining=${cpu.instructionBudgetRemaining}`);
-		assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE);
-		assert.deepEqual([4, 5, 6].map(slot => cpu.readFrameRegister(0, slot)), [11, 22, 33].map(valueInteger));
-		assert.equal(allocatedObjectRecords(cpu).length, before + 1);
-		assert.equal(cpu.rootThread.frameAtDepth(0).top, 8);
-	}
 });
 
 for (const op of [OpCode.SHR, OpCode.MOD, OpCode.FLOORDIV, OpCode.POW]) test(`multiple numeric definitions stay local across opcode ${op} and copies until the actual exit`, () => {

@@ -284,7 +284,7 @@ void standaloneIteratorAdmitsItsFullWindow() {
 				"short standalone iterator windows admit neither its input reads nor its result writes");
 		else
 			require(exit->exit == NativeBlockExit::Continue && exit->nextPc == pc + 2u * INSTRUCTION_BYTES
-				&& state.remainingCycles == 1 - BASE_CYCLES[itern] - 2 && state.registerTop == 6
+				&& state.remainingCycles == 1 - BASE_CYCLES[itern] && state.registerTop == 6
 				&& isNil(registers.get(2)) && valuePayload(registers.get(2)) == 1
 				&& registers.get(4) == valueInteger(1) && registers.get(5) == valueBool(false),
 				"the same standalone entry executes directly with a complete window");

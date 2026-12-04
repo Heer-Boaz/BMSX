@@ -40,11 +40,11 @@ test('both open and closed upvalue paths define output-only region bindings', ()
 		valueString(cpu.stringPool.intern('upvalue')), valueTable(cpu.createTable())];
 	for (const source of ['own', 'other', 'closed']) for (const value of values) {
 		if (source === 'closed') {
-			if (Upvalue.isOpen(cpu.memory, upvalue)) Upvalue.close(cpu.gc, upvalue);
+			Upvalue.close(cpu.gc, upvalue, value);
 		} else {
 			Upvalue.bindOpen(cpu.memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0, false);
+			Upvalue.store(cpu.gc, upvalue, valueTag(value), valuePayload(value));
 		}
-		Upvalue.store(cpu.gc, upvalue, valueTag(value), valuePayload(value));
 		for (const grant of [1, 64]) {
 			r.set(2, value);
 			r.setInteger(8, 73); r.setInteger(20, 74); r.setInteger(21, 75);

@@ -68,16 +68,14 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 		}
 		case OpCode.VARARG: {
 			if (b === 1) return '';
-			const failure = registers.exit(exit);
+			const growth = b === 0 ? `if(n>0 && ${a}+n>F.stackCapacity) ${registers.exit(exit)}` : '';
 			let published = '';
 			if (b === 0) published = registers.prepareDynamicOverwrite(a, 'n');
 			else registers.discardRange(a, a + b - 1);
 			return `{const n=${b === 0 ? 'F.varargCount' : b - 1};
 				const copied=${b === 0 ? 'n' : 'Math.min(n,F.varargCount)'},v=F.varargBase;
-				if(${b === 0 ? `(n>0 && ${a}+n>F.stackCapacity) || ` : ''}(copied>0 && v+copied>F.stackBase)) ${failure}
-				${b === 0 ? 'B-=n;' : ''}${published}
-				r.copyRangeFrom(F.thread.stackRegisters,${a},v,copied);
-				r.clear(n-copied,${a}+copied);
+				${growth}${published}
+				r.copyRangeFrom(F.thread.stackRegisters,${a},v,copied,n-copied);
 				${b === 0 ? `F.top=${a}+n;` : ''}${registers.reloadRange(a, b === 0 ? Infinity : a + b - 1)}}`;
 		}
 	}

@@ -185,14 +185,14 @@ void wordMoves() {
 				Number32Machine m(image);
 				const Value source = kind == ValueMoveKind::FloatBits ? valueFloatBits(word) : valueInteger(word);
 				m.cpu.activeThread()->currentFrame->registers.set(0, source);
-				const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+				const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 				require(m.cpu.runUntilDepth(0, charge) == RunResult::Halted, "word move returns its completed result");
 				const Value expected = kind == ValueMoveKind::FloatFromBits ? valueFloatBits(word)
 									   : kind == ValueMoveKind::FloatBits	? valueInteger(word)
 																			: source;
 				require(m.cpu.readCompletionValues().get(0) == expected,
 					"MOV changes only the selected tag, including aliased operands and signaling NaNs");
-				require(m.cpu.instructionBudgetRemaining == 0, "all MOV kinds cost two cycles in addition to RET and one result slot");
+				require(m.cpu.instructionBudgetRemaining == 0, "all MOV kinds cost two cycles in addition to RET");
 			}
 		}
 	}
@@ -321,8 +321,7 @@ void typedNativeComparisons() {
 						"typed compare/RK operands preserve exact mixed ordering, NaNs and fused jumps");
 					const int cycles =
 						2 * BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(op)] +
-						2 * BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] +
-						1; // One result placed in the completion latch.
+						2 * BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 					if (m.cpu.instructionBudgetRemaining != 100 - cycles)
 						std::cerr << "compare budget " << m.cpu.instructionBudgetRemaining << " expected "
 								  << 100 - cycles << " op " << static_cast<int>(op) << " form " << form << " truth "
@@ -372,7 +371,7 @@ void memoryWords() {
 			m.memory.writeMappedF64LE(address, 16777217.0);
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(address));
 		const int loadCharge = BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] + (kind == MemoryAccessKind::F64LE ? 2 : 0);
-		const int totalCharge = loadCharge + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+		const int totalCharge = loadCharge + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 		require(m.cpu.runUntilDepth(0, totalCharge) == RunResult::Halted, "a numeric memory load returns its completed result");
 		const Value expected = kind == MemoryAccessKind::F32LE	 ? valueFloatBits(0xffa12345u)
 							   : kind == MemoryAccessKind::F64LE ? valueFloat(16777216.0f)

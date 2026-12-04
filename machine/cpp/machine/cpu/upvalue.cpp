@@ -45,9 +45,8 @@ void Upvalue::bindOpen(Memory& memory, u32 address, u32 owner, u32 slot, u32 nex
 	memory.invalidateRamWrite(offset, UPVALUE_HEAP_BYTES);
 }
 
-void Upvalue::close(GcHeap& heap, u32 address) {
+void Upvalue::close(GcHeap& heap, u32 address, Value captured) {
 	auto& memory = heap.memory;
-	const Value captured = load(memory, address);
 	const u32 offset = address & UPVALUE_ADDRESS_MASK;
 	auto* record = memory.ramData() + offset;
 	record[UPVALUE_FLAGS] &= ~UPVALUE_OPEN;

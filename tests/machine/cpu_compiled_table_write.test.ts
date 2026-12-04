@@ -15,7 +15,7 @@ import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 
-test('next charges only the primitive and the receiving range even when traversal crosses vacant slots', () => {
+test('next charges only the primitive even when traversal crosses vacant slots', () => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.CALL, 0, 3, 3);
 	writeInstruction(text, 1, OpCode.K1, 3, 0, 0);
@@ -30,7 +30,7 @@ test('next charges only the primitive and the receiving range even when traversa
 			frame.registers.setTable(1, table);
 			frame.registers.set(2, after);
 			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
-			assert.equal(cpu.instructionBudgetRemaining, 1 - 32 - 1 - 2);
+			assert.equal(cpu.instructionBudgetRemaining, 1 - 32 - 1);
 			assert.equal(frame.pc, pc + INSTRUCTION_BYTES);
 			assert.equal(frame.registers.get(0), after === valueNil() ? valueInteger(1) : valueNil());
 			assert.equal(frame.registers.get(1), after === valueNil() ? valueBool(false) : valueNil());

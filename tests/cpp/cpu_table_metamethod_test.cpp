@@ -148,7 +148,7 @@ void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 	parity(generated, scalar, 1);
 	const auto result = generated.cpu.readFrameRegister(0, 0);
 	require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "string"
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - 2,
+		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - 1,
 		"a String forwarding target enters its installed Table but passes the String itself to its function");
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
@@ -376,7 +376,7 @@ void callableNewIndexDiscardsAllResults() {
 		const auto* child = generated.cpu.activeThread()->currentFrame;
 		require(child->previous && child->readControl(FrameField::CallSite) == generated.rom.textAddress
 			&& child->registers.get(0) == child->previous->registers.get(0) && child->registers.get(1) == key
-			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT) - 3,
+			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT),
 			"the callback sees the original nil or raw NaN and starts a real three-argument activation");
 		parity(generated, scalar, cycles(OpCode::SETFIELD) + cycles(OpCode::RET));
 		const auto* caller = generated.cpu.activeThread()->currentFrame;
@@ -407,9 +407,9 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 	parity(generated, scalar, 1);
 	const auto* child = generated.cpu.activeThread()->currentFrame;
 	require(child->previous && child->registers.get(0) == child->previous->registers.get(0) && child->registers.get(1) == child->registers.get(0)
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::LEN) - 2,
+		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::LEN),
 		"table LEN calls its method with both receiver operands and no raw length probes");
-	parity(generated, scalar, cycles(OpCode::LOADK) + cycles(OpCode::RET) + 1 + cycles(OpCode::MOV) + cycles(OpCode::HALT));
+	parity(generated, scalar, cycles(OpCode::LOADK) + cycles(OpCode::RET) + cycles(OpCode::MOV) + cycles(OpCode::HALT));
 	const auto result = generated.cpu.readFrameRegister(0, 8);
 	require(generated.cpu.instructionBudgetRemaining == 0 && valueIsString(result)
 		&& generated.cpu.stringPool().toString(asStringId(result)) == "length result"

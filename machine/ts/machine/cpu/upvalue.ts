@@ -43,9 +43,9 @@ export function bindOpen(memory: Memory, address: number, owner: number, slot: n
 	memory.invalidateRamWrite(offset, UPVALUE_HEAP_BYTES);
 }
 
-export function close(heap: GcHeap, address: number): void {
+export function close(heap: GcHeap, address: number, captured: Value): void {
 	const memory = heap.memory;
-	const captured = load(memory, address), tag = valueTag(captured);
+	const tag = valueTag(captured);
 	const offset = address & UPVALUE_ADDRESS_MASK;
 	const ram = memory.ramData();
 	ram[offset + UPVALUE_FLAGS] &= ~UPVALUE_OPEN;

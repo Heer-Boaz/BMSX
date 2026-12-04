@@ -611,9 +611,9 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 	const u32 entry = card0.textAddress + callerWord * INSTRUCTION_BYTES;
 	const int callPrefix = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
 	const int relayPrefix = BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + callPrefix;
-	const int calleeCycles = BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+	const int calleeCycles = BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 	const int loopCycles = callPrefix + calleeCycles
-		+ (ramRecord ? relayPrefix + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1 : 0)
+		+ (ramRecord ? relayPrefix + BASE_CYCLES[static_cast<u8>(OpCode::RET)] : 0)
 		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	for (auto* machine : {&native, &scalar}) machine->cpu.runUntilDepth(0, 20000);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)

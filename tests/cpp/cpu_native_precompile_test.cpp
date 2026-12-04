@@ -318,7 +318,7 @@ void coldLazyWritesAndRestoreAgree() {
 	const auto image = test::encodeBlua32TestRom(RomImageDomain::System, source, 0x4004u);
 	Fixture prepared(image), lazy(image);
 	prepared.runtime.machine.cpu.prepareSystemNativeCode();
-	int charge = 1; // One returned value is placed into the caller.
+	int charge = 0;
 	for (const auto op : {OpCode::LOADK, OpCode::KSMI, OpCode::STORE_MEM, OpCode::LOADK,
 		OpCode::LOAD_MEM, OpCode::ADD, OpCode::CLOSURE, OpCode::CALL, OpCode::KSMI,
 		OpCode::RET, OpCode::ADD, OpCode::HALT}) charge += BASE_CYCLES[static_cast<u8>(op)];

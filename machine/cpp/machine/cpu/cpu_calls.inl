@@ -46,7 +46,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const int count = produced < 0 ? std::max(frame.readWindow(FrameField::Top) - a, 0) : produced;
 	const auto admitAndClose = [&](int copied) {
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		instructionBudgetRemaining -= closeUpvalues(frame);
+		closeUpvalues(frame);
 	};
 	const u32 continuation = frame.readControl(FrameField::Protected);
 	if (static_cast<i32>(continuation) >= 0) {
@@ -67,7 +67,6 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		m_completionValues.reserveCapacity(count);
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
 		m_completionValueCount = count;
-		instructionBudgetRemaining -= count;
 		m_activeThread->leaveFrame();
 		resumeFrameBank();
 		return false;
@@ -91,7 +90,6 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		m_completionValues.reserveCapacity(count);
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
 		m_completionValueCount = count;
-		instructionBudgetRemaining -= count;
 	} else {
 		CallFrame& caller = *frame.previous;
 		const auto result = CallResultPlacement::frame(frame.readWindow(FrameField::ReturnBase),
@@ -114,7 +112,6 @@ inline void CPU::executeVararg(CallFrame& frame, int a, int requested) {
 		ValueSpan& registers = ensureRegisterCapacity(frame, a + count - 1);
 		registers.copyFrom(m_activeThread->stack, a, frame.readWindow(FrameField::VarargBase), placement.copied, placement.padded);
 	}
-	instructionBudgetRemaining -= count;
 	if (requested < 0) frame.setTop(a + count);
 	else if (count != 0) frame.extendTop(a + count);
 }

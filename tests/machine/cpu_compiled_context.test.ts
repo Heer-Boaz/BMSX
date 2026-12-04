@@ -423,7 +423,7 @@ test('compiled upvalues follow open aliases and closed values without stale nume
 		assert.equal(frame.top, 7, 'SETUP does not extend top to its source register');
 	}
 	const upvalue = ClosureRecord.captureAddress(js.memory, frame.closure, 0);
-	Upvalue.close(js.gc, upvalue); Upvalue.store(js.gc, upvalue, ValueTag.Integer, 1);
+	Upvalue.close(js.gc, upvalue, valueInteger(1));
 	const r = frame.registers, writes = new Uint32Array(16);
 	observeRegisterStores(r, index => { ++writes[index]; });
 	const block = page.compiledBlocks!.entries[entry]!, run = {
@@ -511,7 +511,7 @@ test('an empty compiled open VARARG changes top without touching or growing the 
 	assert.equal(block.region.requiredSlots, 0, 'the dynamic range is not part of the fixed extent');
 });
 
-test('a fresh frame grows through scalar VARARG before using a warm generated region', () => {
+test('a fresh vararg frame grows before placing the arguments used by a warm loop', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.VARARG, 12, 5, 0);
 	writeInstruction(text, 1, OpCode.MOV, 0, 15, 0);
@@ -522,24 +522,15 @@ test('a fresh frame grows through scalar VARARG before using a warm generated re
 	runFixedOffer(js, scalar, 1200);
 	const root = js.rootThread.frameAtDepth(0), start = image.image.functions[0].codeAddress;
 	const at = (start & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	const entries = root.decodedPage!.compiledBlocks!.entries;
-	const block = entries[at]!, continuation = entries[at + 1]!;
-	assert.equal(block.region, continuation.region);
+	assert.ok(root.decodedPage!.compiledBlocks!.entries[at], 'the loop has a compiled entry');
 	assert.equal(root.stackCapacity, 16);
-	const region = block.region, execute = region.execute;
-	let firstEntry = -1;
-	Object.defineProperty(region, 'execute', { value: (...args: Parameters<typeof execute>) => {
-		assert.equal(args[3].stackCapacity, 16, 'the growing VARARG must run before any public entry of the warm region');
-		if (firstEntry < 0) firstEntry = args[4];
-		return execute(...args);
-	} });
 	for (const cpu of [js, scalar]) {
 		cpu.beginCompletionCall(cpu.rootThread.frameAtDepth(0).closure, [11, 22, 33, 44].map(valueInteger));
 		assert.equal(cpu.rootThread.frameAtDepth(1).stackCapacity, 8);
 	}
-	const loop = BASE_CYCLES[OpCode.VARARG] + 4 + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
+	const loop = BASE_CYCLES[OpCode.VARARG] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 	runFixedOffer(js, scalar, 4 * loop, 1);
-	assert.equal(firstEntry, continuation.entry, 'the generated continuation accepts the exact grown window');
+	assert.equal(js.rootThread.currentFrame!.stackCapacity, 16);
 	assert.equal(js.readFrameRegister(1, 0), valueInteger(44));
 	assertPublishedCpuState(js.captureRuntimeState(), scalar.captureRuntimeState());
 });

@@ -131,7 +131,7 @@ void openSelectPlacesAliasedResults(bool scalar) {
 			const int produced = countMode ? 1 : 2;
 			const int placed = wanted ? wanted - 1 : produced;
 			const int cost = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] +
-				BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::Select)] + placed;
+				BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::Select)];
 			require(machine.cpu.runUntilDepth(0, cost) == RunResult::Yielded &&
 				machine.cpu.instructionBudgetRemaining == 0 && machine.cpu.readFramePc(0) == machine.rom.textAddress + INSTRUCTION_BYTES,
 				"select places its results before yielding on its exact grant");
@@ -191,8 +191,8 @@ void stringSlice(bool wide) {
 			frame.registers.set(base + 3, slice.last);
 			frame.setTop(base + 4);
 			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded
-				&& cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - 1,
-				"StringSlice charges CALL, tier two, and one placed result");
+				&& cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
+				"StringSlice charges CALL, tier two");
 			require(cpu.readFramePc(0) == machine->rom.textAddress + (callWord + 1) * INSTRUCTION_BYTES
 				&& frame.readControl(FrameField::Top) == base + 1,
 				"the completed StringSlice call publishes its exact successor and single result");
@@ -252,11 +252,11 @@ void mappedStringCopiesStorage() {
 		return frame;
 	};
 	const auto id = asStringId(call(machine, source, static_cast<i32>(bytes.size())).registers.get(0));
-	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - 1,
-		"mapped String work pays for the admitted byte span and exactly one result");
+	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
+		"mapped String work pays for the primitive");
 	require(cpu.stringPool().toString(id) == bytes && id == cpu.stringPool().intern(bytes), "mapped and ordinary copies intern identical raw bytes");
 	require(asStringId(call(machine, source, static_cast<i32>(bytes.size())).registers.get(0)) == id, "a repeated range reuses its String identity");
-	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - 1,
+	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
 		"the fixed charge does not depend on an intern hit");
 	memory.writeMappedU8(source + 255, 42);
 	require(cpu.stringPool().toString(id) == bytes, "the result owns its storage");

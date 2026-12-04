@@ -282,8 +282,8 @@ int main() {
     frame->registers.set(2, after);
     frame->registers.set(7, valueInteger(91));
     if (cpu.runUntilDepth(0, grant) != RunResult::Yielded
-        || cpu.instructionBudgetRemaining != -count)
-     throw std::runtime_error("NEXT charges only the primitive and result placement");
+        || cpu.instructionBudgetRemaining != 0)
+     throw std::runtime_error("NEXT charges only the primitive");
     if (static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) != count)
      throw std::runtime_error("NEXT success returns two values and exhaustion returns one nil");
     if (frame->readControl(bmsx::FrameField::Pc) != rom.textAddress + INSTRUCTION_BYTES || frame->registers.get(7) != valueInteger(91))

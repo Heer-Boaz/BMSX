@@ -25,6 +25,32 @@ export function compileCoroutineTest(body: string, optLevel: 0 | 3) {
 }
 
 export const coroutineVectors = {
+	call_results_and_captures: `
+local function pass(...) return ... end
+local function counted(...) return select('#', ...), ... end
+local thread = coroutine.create(function(first, ...)
+ local function read() return first end
+ local n, a, b, c = counted(coroutine.yield(read, ...))
+ assert(n == 3 and a == nil and b == false and c == nil)
+ first = 41
+ return pass(nil, false, nil)
+end)
+local ok, read, gap, last = coroutine.resume(thread, 17, nil, 29)
+assert(ok and read() == 17 and gap == nil and last == 29)
+local n, done, a, b, c = counted(coroutine.resume(thread, nil, false, nil))
+assert(n == 4 and done and a == nil and b == false and c == nil)
+assert(read() == 41)
+local get
+local failure = {code = 11}
+local ok, message, pad = xpcall(function()
+ local captured = 7
+ get = function() return captured end
+ captured = 19
+ error(failure)
+end, function(err) assert(err == failure); return err.code + get(), 99 end)
+assert(not ok and message == 30 and pad == nil and get() == 19)
+assert(select('#', pass()) == 0 and select('#', pass(nil)) == 1)
+return true`,
 	wrap_close_ownership: `
 local wrapped<const> = coroutine.wrap(function() error('original failure') end)
 coroutine.close = function() error('replaced public close') end
@@ -50,11 +76,24 @@ return true`,
 	weak_thread_key_iteration: `
 local co = coroutine.create(function() end)
 local keep = {}
-local t = setmetatable({ [co] = {}, a=keep, b=keep, c=keep, d=keep, e=keep, f=keep, g=keep, h=keep }, { __mode = 'v' })
-local before = next(t, co)
-halt_until_irq
-local after = next(t, co)
-assert(before ~= nil and before == after)
+local weak = {}
+local t = setmetatable({ [co]=weak, a=keep, b=keep, c=keep }, {__mode='v'})
+local seen = {}
+local k = next(t)
+while k ~= nil do
+ assert(not seen[k])
+ seen[k] = true
+ if k == co then
+  assert(t[k] == weak)
+  weak = nil
+  halt_until_irq
+  assert(t[co] == nil)
+ else
+  assert(t[k] == keep)
+ end
+ k = next(t, k)
+end
+assert(seen.a and seen.b and seen.c and seen[co])
 return true`,
 	test_lifecycle: `
 local execution<const> = require('testlib/execution')

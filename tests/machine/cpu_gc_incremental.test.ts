@@ -358,11 +358,11 @@ test('a suspended Thread scan follows the real CLOSURE, closing JMP and RET life
 	assert.equal(Upvalue.isOpen(memory, open), true);
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
 	const finish = () => {
-		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.JMP] + captures), RunResult.Yielded);
+		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.JMP]), RunResult.Yielded);
 		assert.equal(Upvalue.isOpen(memory, open), false);
 		assert.equal(cpu.getFrameDepth(), 2, 'closing invalidates the saved link without changing the depth');
 		gc.step();
-		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.RET] + 1), RunResult.Yielded);
+		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.RET]), RunResult.Yielded);
 		assert.equal(cpu.getFrameDepth(), 1);
 		for (let step = 0; gc.active() && step < 30; ++step) gc.step();
 		assert.equal(gc.active(), false);

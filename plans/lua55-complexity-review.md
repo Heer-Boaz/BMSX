@@ -59,7 +59,7 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   `lbaselib.c:luaB_select` and LuaJIT `lib_base.c:select` do the range
   check here. The C++ native builtin leaf already shares this operation and
   declines to the ordinary fault path. The range check is per call; suffix
-  copying and its tariff are unchanged. No new opcode or storage is needed.
+  copying remains necessary, with no separate transport tariff (see below). No new opcode or storage is needed.
   A discarded result does not suppress argument errors.
 
 - **The math generator is PUC Lua 5.5 xoshiro256\*\*, not a BLua32 LCG.**
@@ -250,7 +250,7 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   now use that ID directly and one shared byte per ID for the tariff.
   Remove the per-CPU descriptor initialization, the duplicated ID, and the
   two per-argument/result price fields (all forty pairs were zero; the test
-  was asserting their object shape). Actual result placement is still paid.
+  was asserting their object shape). See the fixed transport tariff below.
   LuaJIT `lj_ff.h` and `lj_ffrecord.c:recdef_lookup` likewise use an ID to
   select the recorder; LuaJIT does not specify a guest price.
 
@@ -349,6 +349,60 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   includes fixed-key HREFK stores and a real `NEWREF → call lj_tab_newkey`.
   No wall-time, ARM throughput or game FPS result is inferred.
 
+- **CALL / RET / VARARG / ITERN: one issue price, not a price per slot.**
+  No new Lua 5.5 runtime machinery. Keep the actual amount supplied and the
+  amount the caller requested: zero results, one nil, discarded results and
+  nil padding are observable. The fixed issue prices and the tariff for an
+  invoked builtin are BMSX decisions; LuaJIT has no fantasy-console clock.
+  No transport debt, cursor or extra return phase. Scope exit, exception
+  return and unwind still close live captures, without counting cells for
+  billing. Real allocation, GC and device work retain their own boundaries.
+
+  [LuaJIT ARM VM](../third_party/luajit/src/vm_arm.dasc): `BC_CALL[M]`
+  sets base/argument extent; `BC_VARG` copies the selected extras and nil-fills
+  missing fixed results. `BC_RET` copies results **forward** into the caller,
+  trims or pads according to the call site. [Recorder](../third_party/luajit/src/lj_record.c):
+  `rec_call_setup, lj_record_call, rec_varg, lj_record_ret` carry the call
+  frame and slot references, not a second counter for pricing. PUC 5.5.1
+  `ldo.c:moveresults,genmoveresults` likewise use result counts for placement.
+  [LuaJIT upvalues](../third_party/luajit/src/lj_func.c): `lj_func_closeuv`
+  walks the actual open chain at the leaving stack level. BMSX uses the
+  owning frame's thread/slot; the write barrier and the GC's separately
+  suspended cursor remain. BMSX keeps two value planes in private RAM and
+  admits real stack growth before writing. Its native pending and published
+  Lua frames return downward to the CALL slot; a fabricated private result
+  base and its reverse-copy loop are not a second calling convention.
+
+  Same inputs on PUC 5.5.1 (`LUA_32BITS`), vendored LuaJIT and BMSX:
+  **279040** for a loop forwarding variadic nil/false, missing and discarded
+  arguments/results; **1008355** for [actor update calls](../tests/benchmarks/luajit_compare/fixtures/actor_update_calls.lua).
+  Before/after on the same ROMs, x86-64 native, 8 warm-ups, 20M-cycle
+  offers: **187929 → 174104** and **2034911 → 2030814** guest cycles.
+  The shared fixed-call entry shrank **469 → 460 bytes**; the native return
+  routine **1114 → 967**. Its two generated return paths no longer save the
+  selected width on the host stack and subtract it from credit. Native
+  region bytes were 951 → 948 and 21424 → 21424 respectively, separate from
+  these shared routines. LuaJIT's 243-byte transport loop trace eliminated
+  the calls/slot copies into SSA; BMSX still uses the shared call/return
+  paths. These are code sizes and guest tariffs, not host-time or FPS gains.
+
+  Transport comparison input (no BIOS-specific names):
+
+  ```lua
+  local function relay(a,b,c,...) return a,b,c,... end
+  local function receive(a,b,c,d,e) return a,b or 3,c or 5,d or 7,e or 11 end
+  return function()
+   local sum = 0
+   for i=1,512 do
+    local a,b,c,d,e,f = receive(relay(i,nil,4,nil,false))
+    local v,x,y,z = relay(i,nil)
+    receive(i)
+    sum=sum+a+b+c+d+e+v+(x or 1)+(y or 2)+(z or 3)+(f or 1)
+   end
+   return sum
+  end
+  ```
+
 ## Open decisions and remaining implementation costs
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
@@ -389,14 +443,24 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   The latter is the target for the library; do not substitute the operator's
   metamethods, read elements twice, or skip a required `__len`. The current
   native operator exit also does not record/fold buffer IR as LuaJIT does.
-- **Call/return transport (machine tariff, not a Lua 5.5 requirement).**
-  In both executors the returned count is needed for placement, but BMSX
-  also debits the copied/padded count. On entry
-  `frame_placement.h:ArgumentPlacement::cycles` distinguishes shared,
-  relocated and padded formals. Closing captures also debits the number
-  closed. These are not mid-copy continuations. Review the price separately
-  from the required argument presence, exact result arity, live captures and
-  real allocation/GC work; none of those prices was changed by table rehash.
+- **Next slot bookkeeping to review.** `LOADNIL` still prices its explicit
+  destination range. `CLOSURE` prices its descriptor count and
+  `CPU::createClosure` looks up open captures before allocation,
+  then links new cells into the sorted chain. Compare LuaJIT
+  `lj_func.c:func_finduv` (one search retains its insertion link) against
+  the BMSX allocation/GC boundary; a list link cannot be retained across
+  an allocation that invalidates it. Neither price changed with CALL/RET.
+- **Two compiler / source-semantics findings, not runtime fees.** For an
+  ordinary unannotated `local function relay(a,b,c,...) return a,b,c,... end`,
+  the host compiler rejects `relay(7)` as requiring two arguments
+  (`semantic/diagnostics.ts:validateCallArity`). Lua pads the two missing
+  formals with nil. A distinct constructor case,
+  `local function pack(...) return {n=select('#',...), ...} end`, called
+  with `nil,false,nil`, produced `n=3, [2]=nil` in both O3 TS execution
+  modes; the identical source on PUC 5.5.1 and LuaJIT gives `n=3, [2]=false`.
+  `compiler.ts:compileTableConstructor` requests one value per array field,
+  even the final open expression. Compare LuaJIT TSETM and PUC SETLIST;
+  do not complicate ordinary RET to compensate for either compiler decision.
 - **Weak keys.** In Lua 5.5 they are ephemerons, not LuaJIT's unconditional
   strong value traversal. Before changing the collector measure and account
   for convergence and incremental suspension, independently of parsing mode

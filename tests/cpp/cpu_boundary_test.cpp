@@ -734,7 +734,7 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 		for (auto* machine : {&native, &scalar}) require(machine->cpu.getFrameDepth() == 2
 			&& machine->cpu.activeThread()->frameAtDepth(1)->readControl(FrameField::CallSite) == machine->rom.textAddress + callBody * INSTRUCTION_BYTES,
 			"generated CALL saves the physical body PC, including WIDE");
-		require(test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1) == RunResult::Yielded,
+		require(test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)]) == RunResult::Yielded,
 			"the priced callee body returns its one result to the caller");
 		for (auto* machine : {&native, &scalar}) {
 			require(machine->cpu.getFrameDepth() == 1, "a generated return resumes its caller");
@@ -870,7 +870,7 @@ void compactAndPaddedRomFunctionRecordsAgree() {
 		Span<const u8> recordView;
 		require(memory.bindMappedReadView(record, BLUA32_FUNCTION_RECORD_SIZE, MAPPED_BUS_MASTER_CPU, recordView), "compact and padded ROM both admit the complete function record");
 		const int cycles = BASE_CYCLES[static_cast<size_t>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<size_t>(OpCode::CALL)]
-			+ 2 * (BASE_CYCLES[static_cast<size_t>(OpCode::RET)] + 1) + BASE_CYCLES[static_cast<size_t>(OpCode::K1)];
+			+ 2 * BASE_CYCLES[static_cast<size_t>(OpCode::RET)] + BASE_CYCLES[static_cast<size_t>(OpCode::K1)];
 		require(cpu.runUntilDepth(0, cycles) == RunResult::Halted, "compact and padded calls complete");
 		require(cpu.readCompletionValues().size() == 1u && cpu.readCompletionValues().get(0) == valueInteger(1), "compact and padded ROM calls return the same guest value");
 		require(cpu.instructionBudgetRemaining == 0, "direct record reads preserve exact call and return charges");
@@ -1731,7 +1731,7 @@ void closureCallAndReturnRespectFrameBoundaries() {
 			state.haltedUntilIrqFrameDepth = edgeKind == 4 ? 2 : 1;
 			state.haltedUntilIrqThreadAddress = state.activeThreadAddress;
 			cpu.restoreRuntimeState(state);
-			require(cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(edgeKind == 4 ? OpCode::CALL : OpCode::RET)] + 1) == RunResult::Halted && cpu.instructionBudgetRemaining == (edgeKind == 5 ? 0 : 1), "frame transition activates the retained depth-sensitive HALT latch before another instruction");
+			require(cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(edgeKind == 4 ? OpCode::CALL : OpCode::RET)] + 1) == RunResult::Halted && cpu.instructionBudgetRemaining == 1, "frame transition activates the retained depth-sensitive HALT latch before another instruction");
 			require(cpu.readFrameRegister(0, 2) == valueInteger(99), "HALT retains the caller continuation");
 			if (edgeKind == 4) require(isNil(cpu.activeThread()->frameAtDepth(1)->registers.get(0)), "HALT at new callee depth precedes callee execution");
 			continue;
@@ -1758,7 +1758,7 @@ void closureCallAndReturnRespectFrameBoundaries() {
 		}
 		if (edgeKind == 1) require(edge.count == 0, "CALL does not reread the closure-bound record");
 		require(cpu.activeThread()->frameDepth() == 2 && cpu.readFramePc(1) == calleePc + INSTRUCTION_BYTES, "direct call rebinds the callee and stops before RET");
-		require(cpu.runUntilDepth(1, 20) == RunResult::Halted && cpu.instructionBudgetRemaining == 20 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - 1, "return stops at the requested depth with unused cycles retained");
+		require(cpu.runUntilDepth(1, 20) == RunResult::Halted && cpu.instructionBudgetRemaining == 20 - BASE_CYCLES[static_cast<u8>(OpCode::RET)], "return stops at the requested depth with unused cycles retained");
 		require(cpu.readFrameRegister(0, 3) == valueInteger(1) && cpu.readFrameRegister(0, 2) == valueInteger(99), "return publishes results without executing the caller continuation");
 		require(cpu.runUntilDepth(0, 1) == RunResult::Yielded && cpu.readFrameRegister(0, 2) == valueInteger(1), "resuming after return binds the caller registers");
 	}

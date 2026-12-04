@@ -225,12 +225,8 @@ void NativeLowering::lowerOperation(const NativeVararg& placement, const NativeI
 	sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS3(32, P, 32, 32),
 		SLJIT_IMM, SLJIT_FUNC_ADDR(&CPU::placeNativeVarargs));
 	m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::MayChange);
-	fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0), growth, m_cache.state());
+	fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0), growth, m_cache.state());
 	m_cache.discardRange(first, end);
-	// Only an open transfer supplies a new dynamic top and charge. The
-	// helper wrote the extent directly to the run state on success.
-	if (open)
-		sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::credit, 0, NativeBlockAbi::credit, 0, SLJIT_R0, 0);
 }
 
 void NativeLowering::lowerOperation(const NativeClearSlots& clear, const NativeInstruction&) {

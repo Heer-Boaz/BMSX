@@ -737,7 +737,7 @@ void testPlusObservationPreservesCpuInterlock() {
 		harness->gte.onService();
 		require(!harness->cpu.isMemoryWriteBlocked(), "actual publication releases interlock");
 		require(harness->scheduler.runCpuSlice(0, 1000) == bmsx::RunResult::Halted, "retried PLUS store and return finish");
-		require(1000 - harness->cpu.instructionBudgetRemaining == ret + 2, "resumed store retains its paid base; RET charges its base and two completion slots");
+		require(1000 - harness->cpu.instructionBudgetRemaining == ret, "resumed store retains its paid base; RET charges its base");
 		harness->scheduler.advanceTo(secondDeadline);
 		harness->memory.readMappedU32LE(commandAddress);
 	}
