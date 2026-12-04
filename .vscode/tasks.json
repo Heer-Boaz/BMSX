@@ -5,7 +5,7 @@
 // Terminal split-groups (presentation.group): BUILD, LIBRETRO, DEPLOY, RUN, MAINTENANCE.
 // "SERVE · dist on :8080" is started by hand; launch configs only build the cart first.
 // Pickers: Command Variable extension (rioj7.command-variable). One mode pick stores
-// buildflag/romext/studiopage; PRELAUNCH reads the remembered cart + buildflag (no 2nd prompt).
+// buildflag/romext/studiopage/makesuffix; PRELAUNCH reads the remembered cart + buildflag (no 2nd prompt).
 {
 	"version": "2.0.0",
 	"tasks": [
@@ -38,13 +38,9 @@
 			}
 		},
 		{
-			"label": "BUILD · browser player · release",
+			"label": "BUILD · browser player",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:product:browser-player"
-			],
+			"command": "npm run build:product:browser-player -- ${input:buildmode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -157,15 +153,9 @@
 			}
 		},
 		{
-			"label": "BUILD · node headless player · debug",
+			"label": "BUILD · node headless player",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:product:node-headless-player",
-				"--",
-				"--debug"
-			],
+			"command": "npm run build:product:node-headless-player -- ${input:buildmode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -184,15 +174,9 @@
 			}
 		},
 		{
-			"label": "BUILD · node CLI player · debug",
+			"label": "BUILD · node CLI player",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:product:node-cli-player",
-				"--",
-				"--debug"
-			],
+			"command": "npm run build:product:node-cli-player -- ${input:buildmode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -234,13 +218,9 @@
 			}
 		},
 		{
-			"label": "BUILD · libretro core Windows · release",
+			"label": "BUILD · libretro core Windows",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:product:libretro-win"
-			],
+			"command": "npm run build:product:libretro-win -- ${input:buildmode}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -261,13 +241,9 @@
 			}
 		},
 		{
-			"label": "BUILD · libretro core SNES Mini · release",
+			"label": "BUILD · libretro core SNES Mini",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:platform:libretro-snesmini"
-			],
+			"command": "make libretro-snesmini${input:makemode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -311,13 +287,9 @@
 			}
 		},
 		{
-			"label": "BUILD · libretro host SNES Mini · release",
+			"label": "BUILD · libretro host SNES Mini",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:libretro-host-snesmini"
-			],
+			"command": "make libretro-host-snesmini${input:makemode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -336,13 +308,9 @@
 			}
 		},
 		{
-			"label": "BUILD ALL · browser studio + BIOS + cart · debug (force)",
+			"label": "BUILD ALL · browser studio + BIOS + cart (force)",
 			"type": "shell",
-			"command": "bash",
-			"args": [
-				"-lc",
-				"npm run build:product:browser-studio -- --debug --force && npm run build:toolchain:bios -- --debug --force && npm run build:toolchain:cart -- \"${input:romtobuild}\" --debug --force"
-			],
+			"command": "npm run build:product:browser-studio -- ${input:buildmode} --force && npm run build:toolchain:bios -- ${input:buildmode} --force && npm run build:toolchain:cart -- ${input:romtobuild} ${input:buildmode} --force",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -669,7 +637,8 @@
 						"value": {
 							"buildflag": "--debug",
 							"romext": ".debug",
-							"studiopage": "studio.debug.html"
+							"studiopage": "studio.debug.html",
+							"makesuffix": "-debug"
 						}
 					},
 					{
@@ -677,7 +646,8 @@
 						"value": {
 							"buildflag": "",
 							"romext": "",
-							"studiopage": "studio.html"
+							"studiopage": "studio.html",
+							"makesuffix": ""
 						}
 					}
 				]
@@ -696,7 +666,8 @@
 						"value": {
 							"buildflag": "--debug",
 							"romext": ".debug",
-							"studiopage": "studio.debug.html"
+							"studiopage": "studio.debug.html",
+							"makesuffix": "-debug"
 						}
 					},
 					{
@@ -704,7 +675,8 @@
 						"value": {
 							"buildflag": "",
 							"romext": "",
-							"studiopage": "studio.html"
+							"studiopage": "studio.html",
+							"makesuffix": ""
 						}
 					}
 				]
@@ -716,6 +688,35 @@
 			"command": "extension.commandvariable.remember",
 			"args": {
 				"key": "buildflag"
+			}
+		},
+		{
+			"id": "makemode",
+			"type": "command",
+			"command": "extension.commandvariable.pickStringRemember",
+			"args": {
+				"description": "Build mode",
+				"key": "makesuffix",
+				"options": [
+					{
+						"label": "debug",
+						"value": {
+							"buildflag": "--debug",
+							"romext": ".debug",
+							"studiopage": "studio.debug.html",
+							"makesuffix": "-debug"
+						}
+					},
+					{
+						"label": "release",
+						"value": {
+							"buildflag": "",
+							"romext": "",
+							"studiopage": "studio.html",
+							"makesuffix": ""
+						}
+					}
+				]
 			}
 		}
 	]

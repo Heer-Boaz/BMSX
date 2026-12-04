@@ -210,7 +210,8 @@
 						"value": {
 							"buildflag": "--debug",
 							"romext": ".debug",
-							"studiopage": "studio.debug.html"
+							"studiopage": "studio.debug.html",
+							"makesuffix": "-debug"
 						}
 					},
 					{
@@ -218,7 +219,8 @@
 						"value": {
 							"buildflag": "",
 							"romext": "",
-							"studiopage": "studio.html"
+							"studiopage": "studio.html",
+							"makesuffix": ""
 						}
 					}
 				]
@@ -237,7 +239,8 @@
 						"value": {
 							"buildflag": "--debug",
 							"romext": ".debug",
-							"studiopage": "studio.debug.html"
+							"studiopage": "studio.debug.html",
+							"makesuffix": "-debug"
 						}
 					},
 					{
@@ -245,7 +248,8 @@
 						"value": {
 							"buildflag": "",
 							"romext": "",
-							"studiopage": "studio.html"
+							"studiopage": "studio.html",
+							"makesuffix": ""
 						}
 					}
 				]
