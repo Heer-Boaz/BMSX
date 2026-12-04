@@ -3,8 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -14,21 +12,15 @@ import { cartridgeSlots } from '../helpers/cartridge';
 import * as v from '../../machine/ts/machine/cpu/value';
 const runner = process.env.BMSX_CPU32_RUNNER;
 
-type Scenario = 'chain' | 'table' | 'memory' | 'upvalue' | 'words' | 'control' | 'loop';
+type Scenario = 'chain' | 'table' | 'memory' | 'words' | 'control' | 'loop';
 function machine(rom: Uint8Array, backend: CpuExecutionBackend) {
 	const memory = new Memory({ systemRom: rom, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
 	cpu.reset();
 	const firstFrame = cpu.activeThread.currentFrame!, owner = firstFrame.executionImage;
-	const cells = new Uint32Array(1);
-	const closure = cpu.luaHeap.allocateClosureRecord(1, false, cells, cells.length);
-	ClosureRecord.initializeRecord(cpu.memory, closure, cpu.captureClosureBinding(firstFrame.closure), false, cpu.gc.white(), 1);
-	firstFrame.closureAddress = closure;
+	const closure = firstFrame.closureAddress;
 	const table = cpu.createTable(1, 1), field = cpu.stringPool.find('field')!;
-	const upvalue = cells[0]; ClosureRecord.setCaptureAddress(cpu.memory, closure, 0, upvalue);
-	const other = cpu.bindThread(cpu.createThread(0));
-	other.resizeStack(24);
-	function setup(scenario: Scenario, value = v.valueInteger(3), source = 'closed') {
+	function setup(scenario: Scenario, value = v.valueInteger(3), source = 'normal') {
 		const frame = cpu.activeThread.currentFrame!, r = frame.registers;
 		for (let i = 0; i < r.capacity(); ++i) r.setInteger(i, 900 + i);
 		r.set(0, value);r.setInteger(1, source==='zero-divisor'?0:2);r.setInteger(4, 1);r.setInteger(5, 7);
@@ -47,18 +39,9 @@ function machine(rom: Uint8Array, backend: CpuExecutionBackend) {
 			memory.writeMappedF64LE(DYNAMIC_RAM_BASE + 0x100, 16777217);
 			memory.writeMappedF64LE(DYNAMIC_RAM_BASE + 0x200, 0);
 		}
-		if (scenario === 'upvalue') {
-			if (source === 'closed') {
-				Upvalue.close(cpu.gc, upvalue, value);
-			} else {
-				Upvalue.bindOpen(memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0, false);
-				Upvalue.store(cpu.gc, upvalue, v.valueTag(value), v.valuePayload(value));
-			}
-			other.stackRegisters.set(8, value);
-			r.set(0, value);r.set(1, v.valueFloatBits(0xffa54321));
-		}
+
 	}
-	return { cpu, closure, owner, table, field, upvalue, other, setup };
+	return { cpu, closure, owner, table, field, setup };
 }
 
 // Every schedule names its final settlement grant explicitly. No test helper
@@ -71,14 +54,14 @@ const grantSchedules = [
 	{ name: 'generous first grant', grants: [100, 1, 1000] },
 ];
 
-for (const scenario of ['chain', 'table', 'memory', 'upvalue', 'words', 'control', 'loop'] as const) {
+for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] as const) {
 	test(`compact generated ${scenario}: grant schedules preserve completion and published faults`, { skip: !runner }, () => {
 		const rom = new Uint8Array(execFileSync(runner!, ['--rom-region', scenario]));
 		let generatedRuns = 0, faults = 0;
 		const values = scenario === 'chain' ? [v.valueInteger(3),v.valueInteger(-2147483648),v.valueFloat(-2.5),v.valueBool(true)]
 			: scenario === 'control' ? [v.valueInteger(0),v.valueInteger(-2147483648),v.valueFloatBits(0xffa12345),v.valueFromTag(v.ValueTag.True,37)]
 			: [v.valueInteger(-2147483648),v.valueFloatBits(0xffa12345),v.valueFromTag(v.ValueTag.True,37)];
-		for (const source of scenario === 'upvalue' ? ['own','other','closed'] : scenario==='chain'?['closed','zero-divisor']:scenario==='words'?['closed','partial']:['closed']) for (const value of values) {
+		for (const source of scenario==='chain'?['normal','zero-divisor']:scenario==='words'?['normal','partial']:['normal']) for (const value of values) {
 			let expected: unknown;
 			for (const schedule of grantSchedules) {
 				// A fault must not leave the next case running under an old HALT or
@@ -127,7 +110,6 @@ for (const scenario of ['chain', 'table', 'memory', 'upvalue', 'words', 'control
 						} : null,
 						epc: m.cpu.readEpcWord(), cause: m.cpu.readCauseWord(), fault: m.cpu.readLuaFaultReasonWord(),
 						badAddress: m.cpu.readBadAddressWord(), exceptionDomain: m.cpu.readExceptionDomainWord(),
-						upvalue: Upvalue.load(m.cpu.memory, m.upvalue), other: m.other.stackRegisters.get(8),
 						saved: m.cpu.getGlobalByKey(m.cpu.stringPool.find('saved')!),
 						table: [m.cpu.gc.tables.getInteger(m.table, 1), m.cpu.gc.tables.getStringKey(m.table, m.field)],
 						memory: [0x200, 0x204, 0x208].map(offset => m.cpu.memory.readMappedU32LE(DYNAMIC_RAM_BASE + offset)),

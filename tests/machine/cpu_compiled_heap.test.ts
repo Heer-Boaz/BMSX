@@ -216,7 +216,7 @@ for (const descriptors of [false, true]) test(`hot register CLOSURE preserves it
 	const left = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), right = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const target = image.symbols.functionAddresses[1], bad = 0xdead0000;
 	for (const { cpu } of [left, right]) {
-		cpu.setGlobalByKey(cpu.stringPool.find('target')!, valueInteger(target)); cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.GETGL] + BASE_CYCLES[OpCode.CLOSURE] + 1 + BASE_CYCLES[OpCode.JMP]));
+		cpu.setGlobalByKey(cpu.stringPool.find('target')!, valueInteger(target)); cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.GETGL] + BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.JMP]));
 	}
 	const js = left.cpu, ref = right.cpu, frame = js.rootThread.frameAtDepth(0);
 	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
@@ -238,7 +238,7 @@ for (const descriptors of [false, true]) test(`hot register CLOSURE preserves it
 		assert.equal(cpu.readCurrentInstructionPc(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
 		assert.equal(cpu.lastPc, image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES);
 		assert.equal(cpu.instructionBudgetRemaining, 6 - BASE_CYCLES[OpCode.K1] - BASE_CYCLES[OpCode.GETGL] - BASE_CYCLES[OpCode.CLOSURE],
-			'a failed metadata read pays the issued bases without charging unbound captures');
+			'a metadata fault pays the issued instructions, including CLOSURE');
 	}
 	assertParity(js, ref);
 });

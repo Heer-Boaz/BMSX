@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { ValueTag, valueInteger, valueFloat, valueNil, valueTable, valueBool } from '../../machine/ts/machine/cpu/value';
+import { type Value, ValueTag, valueInteger, valueFloat, valueNil, valueTable, valueBool } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 
 for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [false, true]) {
@@ -63,47 +63,29 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 		}
 	});
 
-	test(`closure, upvalue, call and return work is charged once (${backend}, WIDE=${wide})`, () => {
-		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE), rootStarts: number[] = [], childStarts: number[] = [];
-		let word = 0, closureBody = 0;
-		for (const [op, a, b, c] of [[OpCode.LOADK, 4, 0, 0], [OpCode.CLOSURE, 0, 0, 0], [OpCode.CALL, 0, 1, 1], [OpCode.KTRUE, 5, 0, 0]]) {
-			rootStarts.push(word); if (wide || op === OpCode.CLOSURE) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-			if (op === OpCode.CLOSURE) closureBody = word;
+	test(`capturing, updating and returning a local pays the issued instructions (${backend}, WIDE=${wide})`, () => {
+		const text = new Uint8Array(16 * INSTRUCTION_BYTES);
+		let word = 0, price = 0, relocation = 0;
+		const emit = (op: OpCode, a: number, b: number, c: number) => {
+			if (wide || op === OpCode.CLOSURE) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
+			if (op === OpCode.CLOSURE) relocation = word;
 			writeInstruction(text, word++, op, a, b, c);
-		}
-		rootStarts.push(word); writeInstruction(text, word, OpCode.JMP, 0, 63, (-(word + 1)) & 63, 255);
-		const rootWords = word + 1; word = 32;
-		for (const [op, a, b, c] of [[OpCode.GETUP, 1, 0, 0], [OpCode.LOADK, 2, 0, 1], [OpCode.SETUP, 2, 0, 0], [OpCode.RET, 0, 1, 0]]) {
-			childStarts.push(word); if (wide) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-			writeInstruction(text, word++, op, a, b, c);
-		}
-		const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(17), integerConstant(29)], functions: [{ firstWord: 0, wordCount: rootWords, maxStack: 8 },
-			{ firstWord: 32, wordCount: word - 32, maxStack: 4, staticClosure: false, upvalueDescs: [{ inStack: true, index: 4, immutable: false }] }],
-			closureRelocations: [{ wordIndex: closureBody, functionIndex: 1 }] });
-		const { cpu } = createTestSystemCpu(image, backend), root = cpu.rootThread.currentFrame!, base = root.pc;
-		const charges = [2, 9, 32, 3, 2, 4, 16, 2, 2]; // CLOSURE8 + one bound descriptor; RET16 + zero receiving slots.
-		const total = charges.reduce((a, b) => a + b, 0);
-		cpu.runUntilDepth(0, total * 32);
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(root.decodedPage!.compiledBlocks!.entries[(base & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
-		for (let grant = 0; grant <= total; ++grant) {
-			cpu.runUntilDepth(1, 100);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
-			root.registers.setNil(0); root.registers.setNil(4); root.registers.setNil(5);
-			assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
-			let remaining = grant, completed = 0;
-			while (remaining > 0) remaining -= charges[completed++];
-			assert.equal(cpu.instructionBudgetRemaining, remaining);
-			assert.equal(cpu.getFrameDepth(), completed >= 3 && completed < 7 ? 2 : 1);
-			const next = [rootStarts[0], rootStarts[1], rootStarts[2], ...childStarts, rootStarts[3], rootStarts[4], 0][completed];
-			assert.equal(cpu.rootThread.currentFrame!.pc, base + next * INSTRUCTION_BYTES);
-			assert.equal(root.registers.get(4), completed >= 6 ? valueInteger(29) : completed >= 1 ? valueInteger(17) : valueNil());
-			assert.equal(root.registers.getTag(0), completed >= 2 ? ValueTag.Closure : ValueTag.Nil);
-			assert.equal(root.registers.get(5), completed >= 8 ? valueBool(true) : valueNil());
-			if (completed >= 3 && completed < 7) {
-				const r = cpu.rootThread.currentFrame!.registers;
-				if (completed >= 4) assert.equal(r.get(1), valueInteger(17));
-				if (completed >= 5) assert.equal(r.get(2), valueInteger(29));
-			}
+			price += BASE_CYCLES[op];
+		};
+		emit(OpCode.LOADK, 4, 0, 0); emit(OpCode.CLOSURE, 0, 0, 0); emit(OpCode.CALL, 0, 1, 1); emit(OpCode.RET, 4, 2, 0);
+		const child = word;
+		emit(OpCode.GETUP, 1, 0, 0); emit(OpCode.LOADK, 2, 0, 1); emit(OpCode.SETUP, 2, 0, 0); emit(OpCode.RET, 0, 1, 0);
+		const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(17), integerConstant(29)], functions: [
+			{ firstWord: 0, wordCount: child, maxStack: 5 }, { firstWord: child, wordCount: word - child, maxStack: 3, staticClosure: false,
+				upvalueDescs: [{ inStack: true, index: 4, immutable: false }] },
+		], closureRelocations: [{ wordIndex: relocation, functionIndex: 1 }] });
+		const { cpu } = createTestSystemCpu(image, backend), closure = cpu.rootThread.currentFrame!.closureAddress;
+		for (let i = 0; i < 32; ++i) {
+			if (i) cpu.beginCompletionCall(closure);
+			assert.equal(cpu.runUntilDepth(0, price), RunResult.Halted);
+			assert.equal(cpu.instructionBudgetRemaining, 0);
+			const values: Value[] = []; cpu.readCompletionValues(values);
+			assert.deepEqual(values, [valueInteger(29)]);
 		}
 	});
 }

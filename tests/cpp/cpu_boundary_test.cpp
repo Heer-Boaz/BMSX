@@ -56,7 +56,7 @@ struct CpuMachine {
 	}
 };
 
-void closureDescriptorAdmissionPrecedesAllocation() {
+void closureDescriptorFaultPreservesDestination() {
 	for (const bool scalar : {true, false}) for (const bool inStack : {true, false}) {
 		test::Blua32TestImage image;
 		image.text.resize(2u * MAPPED_PAGE_BYTE_SIZE);
@@ -82,15 +82,12 @@ void closureDescriptorAdmissionPrecedesAllocation() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (!scalar) cpu.prepareSystemNativeCode();
 #endif
-		const auto occupied = cpu.heapAllocator().occupiedBytes();
-		const u32 open = parent.readControl(FrameField::OpenHead), pc = parent.readControl(FrameField::Pc);
+		const u32 pc = parent.readControl(FrameField::Pc);
 		require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "the rejected CLOSURE consumes the short grant without running its handler");
 		require(cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
 			&& cpu.readEpcWord() == pc, "descriptor admission traps at the WIDE head with INVALID_ARGUMENT");
 		require(parent.registers.get(2) == valueInteger(91), "the rejected CLOSURE does not write its destination");
-		require(parent.readControl(FrameField::OpenHead) == open,
-			"the valid first descriptor cannot open a capture before a later descriptor is rejected");
-		require(cpu.heapAllocator().occupiedBytes() == occupied, "capture rejection allocates neither a closure nor captured cells");
+		require(parent.registers.get(0) == valueInteger(73), "the previous valid descriptor leaves its source unchanged");
 	}
 }
 
@@ -2079,7 +2076,7 @@ int main() {
 		nativeCallUsesItsClosureBoundFunctionRecord();
 #endif
 		stringBytePositions(); loadKrIndices(); invalidImageOperandsTrapAtExecution(); skippedImageOperandRemainsUnobserved();
-		fusionRequiresBothImageOperandsAdmitted(); fixedWindowAndCaptureOperandsTrapBeforeEffects(); closureDescriptorAdmissionPrecedesAllocation();
+		fusionRequiresBothImageOperandsAdmitted(); fixedWindowAndCaptureOperandsTrapBeforeEffects(); closureDescriptorFaultPreservesDestination();
 		functionReservationIsAdmittedBeforeActivation();
 		zeroLoadNil(); successorFetchOrdering(); reservedMoveKindIgnoresUnusedRegisterOperands(); reservedMemoryKinds(); zeroStackReuse();
 		returnRangesSurviveCallerStackGrowth(); builtinReturnRangesSurviveDestinationGrowth();

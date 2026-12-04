@@ -280,34 +280,33 @@ void protectedNestedFrames() {
 }
 
 void closureBindingAndClosingCycles() {
-	test::Blua32TestImage image;
-	image.text.resize(8 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::CLOSURE), 2, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::CLOSURE), 3, 0, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 2, 3, 0);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::GETUP), 0, 0, 0);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 8},
-		{.firstWord = 6, .wordCount = 2, .maxStack = 2, .staticClosure = false, .upvalues = {{true, 0}, {true, 1}}}};
-	image.constants = {17};
-	image.closureRelocations = {{2, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
-		{4, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-	for (const bool scalar : {true, false}) {
-		CpuMachine machine(image, scalar);
-		machine.cpu.runUntilDepth(0, 1);
-		for (int call = 0; call < 2; ++call) require(machine.cpu.runUntilDepth(0, 1) == RunResult::Yielded
-			&& machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] - 2, "every descriptor costs one even when an earlier closure already opened its cell");
-		auto first = asClosure(machine.cpu.readFrameRegister(0, 2), machine.cpu.gcHeap());
-		auto second = asClosure(machine.cpu.readFrameRegister(0, 3), machine.cpu.gcHeap());
-		require(ClosureRecord::captureAddress(machine.cpu.memory(), first, 0) == ClosureRecord::captureAddress(machine.cpu.memory(), second, 0) && ClosureRecord::captureAddress(machine.cpu.memory(), first, 1) == ClosureRecord::captureAddress(machine.cpu.memory(), second, 1),
-			"successive closures share both captured cells");
-		require(machine.cpu.runUntilDepth(0, 1) == RunResult::Halted && machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::RET)],
-			"RET closes the shared captures and delivers both closures at its base price");
-		require(!Upvalue::isOpen(machine.cpu.memory(), ClosureRecord::captureAddress(machine.cpu.memory(), first, 0))
-			&& !Upvalue::isOpen(machine.cpu.memory(), ClosureRecord::captureAddress(machine.cpu.memory(), first, 1)), "both captures are closed");
+	test::Blua32TestImage image; image.text.resize(9 * INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, u8(OpCode::WIDE), 0, 0, 0);
+	writeInstruction(image.text, 1, u8(OpCode::CLOSURE), 1, 0, 0);
+	writeInstruction(image.text, 2, u8(OpCode::WIDE), 0, 0, 0);
+	writeInstruction(image.text, 3, u8(OpCode::CLOSURE), 2, 0, 0);
+	writeInstruction(image.text, 4, u8(OpCode::RET), 1, 3, 0);
+	writeInstruction(image.text, 5, u8(OpCode::KSMI), 0, 0, 47);
+	writeInstruction(image.text, 6, u8(OpCode::SETUP), 0, 0, 0);
+	writeInstruction(image.text, 7, u8(OpCode::GETUP), 0, 1, 0);
+	writeInstruction(image.text, 8, u8(OpCode::RET), 0, 2, 0);
+	image.globalNames = {"sibling"};
+	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=3},
+		{.firstWord=5, .wordCount=4, .maxStack=1, .staticClosure=false, .upvalues={{true,0}, {true,0}}}};
+	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
+		{3, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	for (bool scalar : {true,false}) {
+		CpuMachine m(image, scalar); auto& cpu = m.cpu;
+		const int price = 2 * BASE_CYCLES[u8(OpCode::CLOSURE)] + BASE_CYCLES[u8(OpCode::RET)];
+		require(cpu.runUntilDepth(0, price) == RunResult::Halted && cpu.instructionBudgetRemaining == 0,
+			"creating and sharing captures has the fixed CLOSURE price");
+		const auto pair = cpu.readCompletionValues();
+		require(pair.size() == 2, "factory returns two siblings");
+		const u32 first = asClosure(pair.get(0), cpu.gcHeap()), second = asClosure(pair.get(1), cpu.gcHeap());
+		cpu.setGlobalByKey(cpu.stringPool().intern("sibling"), valueClosure(second));
+		cpu.beginCompletionCall(first);
+		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(47)
+			&& cpu.readClosureUpvalue(second, 1) == valueInteger(47), "after closing, duplicate descriptors and sibling closures still share one variable");
 	}
 }
 

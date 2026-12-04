@@ -357,91 +357,38 @@ void hotGlobalBanks() {
 }
 
 void hotUpvalueAlias() {
-	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	const std::array ops{OpCode::K1, OpCode::GETUP, OpCode::KSMI, OpCode::SETUP, OpCode::ADD, OpCode::GETUP, OpCode::SETUP, OpCode::GETUP, OpCode::JMP};
-	const std::array<std::array<u32, 3>, 9> args{{{0, 0, 0}, {1, 0, 0}, {2, 0, 9}, {2, 0, 0},
-		{3, 0, 1}, {4, 0, 0}, {12, 1, 0}, {6, 1, 0}, {0, 63, 55}}};
-	for (u32 i = 0; i < ops.size(); ++i) writeInstruction(image.text, i, static_cast<u8>(ops[i]), args[i][0], args[i][1], args[i][2], i == 8 ? 255 : 0);
-	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 16}};
-	CpuMachine native(image), scalar(image, true);
-	for (auto* m : {&native, &scalar}) {
-		auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
-		auto& heap = m->cpu.gcHeap();
-		std::array<u32, 2> cells{};
-		const auto prototype = m->cpu.readClosureBinding(frame.closureAddress());
-		const u32 closure = heap.budget.allocateClosureRecord(2, false, cells);
-		ClosureRecord::initialize(heap.memory, closure, prototype, heap.white(), 2, false, false);
-		Upvalue::bindOpen(heap.memory, cells[0], frame.thread->address, frame.stackBase(), 0, false);
-		ClosureRecord::setCaptureAddress(heap.memory, closure, 0, cells[0]);
-		ClosureRecord::setCaptureAddress(heap.memory, closure, 1, cells[1]);
-		frame.writeControl(bmsx::FrameField::Closure, closure); m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 1100);
-	}
+	// R1 of the caller is both a captured local and the callee's first argument.
+	test::Blua32TestImage image; image.mappedCode = false; image.text.resize(11 * INSTRUCTION_BYTES);
+	const std::array ops{OpCode::WIDE, OpCode::CLOSURE, OpCode::K1, OpCode::CALL, OpCode::RET,
+		OpCode::KSMI, OpCode::GETUP, OpCode::KSMI, OpCode::SETUP, OpCode::ADD, OpCode::RET};
+	const std::array<std::array<u32, 3>, 11> args{{{}, {}, {1,0,0}, {0,2,2}, {0,2,0},
+		{0,0,9}, {1,0,0}, {2,0,13}, {2,0,0}, {0,0,1}, {0,2,0}}};
+	for (u32 i = 0; i < ops.size(); ++i) writeInstruction(image.text, i, u8(ops[i]), args[i][0], args[i][1], args[i][2]);
+	image.functions = {{.firstWord=0,.wordCount=5,.maxStack=2},
+		{.firstWord=5,.wordCount=6,.numParams=1,.maxStack=3,.staticClosure=false,.upvalues={{true,1}}}};
+	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	for (bool scalar : {true,false}) {
+		CpuMachine m(image, scalar);
+		const u32 root = m.cpu.rootThread()->currentFrame->closureAddress();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	const auto& first = *native.cpu.activeThread()->frameAtDepth(0);
-	const u32 entry = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	test::waitForNativeEntry(native.cpu, *first.decodedPage, entry);
-	const auto& compiled = first.decodedPage->nativeBlocks->entry(entry);
-	require(compiled && std::any_of(compiled->sideExits.begin(), compiled->sideExits.end(), [&](const auto& exit) {
-		return exit.exit == NativeBlockExit::WriteUpvalue && exit.currentPc == native.rom.textAddress + 3 * INSTRUCTION_BYTES
-			&& exit.nextPc == native.rom.textAddress + 4 * INSTRUCTION_BYTES;
-	}), "the compiled self-alias exit resumes after the captured write");
-	const auto& continuation = first.decodedPage->nativeBlocks->entry(entry + 4);
-	require(continuation && first.decodedPage->nativeBlocks->entry(entry + 7)
-		&& std::any_of(continuation->sideExits.begin(), continuation->sideExits.end(), [&](const auto& exit) {
-			return exit.exit == NativeBlockExit::WriteUpvalue && exit.currentPc == native.rom.textAddress + 6 * INSTRUCTION_BYTES
-				&& exit.nextPc == native.rom.textAddress + 7 * INSTRUCTION_BYTES;
-		}), "the closed capture store retains the semantic fallback and a compiled GETUP continuation");
+		const auto* owner = m.cpu.rootThread()->currentFrame->executionImage;
+		if (!scalar) m.cpu.prepareSystemNativeCode();
 #endif
-	int loopCycles = 0;
-	for (const auto op : ops) loopCycles += BASE_CYCLES[static_cast<u8>(op)];
-	for (const auto value : {valueNil(), valueBool(false), valueFloat(-0.f), valueFloatBits(0xffa12345), valueInteger(73)}) {
-		for (auto* m : {&native, &scalar}) {
-			m->cpu.activeThread()->frameAtDepth(0)->registers.set(12, value);
-			m->cpu.activeThread()->frameAtDepth(0)->writeControl(bmsx::FrameField::Pc, m->rom.textAddress);
+		for (int i = 0; i < 32; ++i) {
+			if (i) m.cpu.beginCompletionCall(root);
+			require(m.cpu.runUntilDepth(0, 1000) == RunResult::Halted && m.cpu.readLuaFaultReasonWord() == 0,
+				"real closure and argument window complete");
+			const auto values = m.cpu.readCompletionValues();
+			require(values.size() == 1 && values.get(0) == valueInteger(22), "GETUP sees R0=9; SETUP changes the same R0 to 13");
 		}
-		test::runFixedOffer(native.cpu, scalar.cpu, loopCycles); requireParity(native, scalar);
-		const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
-		require(frame.registers.get(3) == valueInteger(10) && frame.registers.get(4) == valueInteger(9)
-			&& frame.registers.get(6) == value && static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == 7, "a self-alias side exit writes the actual cell without losing live values or extending top");
-	}
-	for (const u8 flags : {u8{0}, u8{3}}) {
-		for (auto* m : {&native, &scalar}) {
-			auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
-			const auto child = valueTable(m->cpu.createTable().address());
-			const auto control = m->cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-			m->memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::Mark));
-			require(m->cpu.gcHeap().nativeGrantAllowed(), "incremental marking admits native context writes");
-			m->memory.writeRamRecordByte(frame.captureAddress(1) + GC_COLOR_OFFSET, flags);
-			frame.registers.set(12, child);
-			frame.registers.set(6, valueInteger(73));
-			frame.writeControl(FrameField::Pc, m->rom.textAddress);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		if (!scalar) {
+			const u32 pc = m.rom.textAddress + 5 * INSTRUCTION_BYTES;
+			const auto* page = owner->nativeCodeLookup->find(pc, 0u);
+			require(page && page->nativeBlocks && page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
+				"the callee with the overlapping argument has a native entry");
 		}
-		const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
-		const auto closed = frame.captureAddress(1);
-		const auto head = native.cpu.gcHeap().changedHeadOffset();
-		const auto previousHead = native.memory.readRamRecordWord(head);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		const auto& writes = native.cpu.nativeGateProfile().exits[static_cast<size_t>(NativeBlockExit::WriteUpvalue)];
-		const auto previousWrites = writes.entries, previousResumes = writes.resumes;
 #endif
-		require(test::runFixedOffer(native.cpu, scalar.cpu, loopCycles) == RunResult::Yielded
-			&& native.cpu.instructionBudgetRemaining == 0 && native.cpu.readFramePc(0) == native.rom.textAddress,
-			"open and closed writes complete in the same exact loop grant");
-		requireParity(native, scalar);
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		require(writes.entries == previousWrites + 1 && writes.resumes == previousResumes + 1,
-			"only the open capture uses a returning semantic exit during marking");
-#endif
-		const bool black = (flags & GC_COLOR_MASK) == 3u;
-		require(native.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == (black ? 2u : flags)
-			&& Upvalue::load(native.memory, closed) == frame.registers.get(12)
-			&& frame.registers.get(6) == frame.registers.get(12)
-			&& frame.registers.get(3) == valueInteger(10) && frame.registers.get(4) == valueInteger(9),
-			"the returning closed write preserves its live prefix and the compiled GETUP sees the committed value");
-		if (black)
-			require(native.memory.readRamRecordWord(closed + UPVALUE_NEXT) == previousHead
-				&& native.memory.readRamRecordWord(head) == ((closed & GC_RECORD_MASK) >> GC_RECORD_SHIFT),
-				"a black closed capture joins the physical changed queue exactly once");
 	}
 }
 
@@ -559,127 +506,6 @@ void rawContextValues(CpuMachine& machine) {
 		&& globalExit.nextPc == globals.source[1].pc && watchedGlobal.remainingCycles == 100 - BASE_CYCLES[static_cast<u8>(OpCode::SETGL)]
 		&& ordinary.get(1) == valueInteger(99), "native watched global store leaves before changing either lane");
 	machine.memory.ramWriteWatches().clearCodeRange(0x1008u, 4u);
-	auto* owner = cpu.activeThread();
-	owner->resizeStack(32);
-	auto captureRegisters = owner->stack.subspan(0, 16);
-	auto outerRegisters = owner->stack.subspan(16, 1);
-	CallFrame frame;
-	frame.bindControl(machine.memory, DYNAMIC_RAM_BASE - RAM_BASE + 0x800);
-	frame.registers = captureRegisters;
-	auto& heap = cpu.gcHeap();
-	std::array<u32, 2> cells{};
-	const u32 boundClosure = heap.budget.allocateClosureRecord(2, false, cells);
-	const u32 open = cells[0], closed = cells[1];
-	Upvalue::bindOpen(machine.memory, open, owner->address, 0, 0, false);
-	ClosureRecord::initialize(heap.memory, boundClosure, {}, heap.white(), 2, false, false);
-	frame.writeControl(bmsx::FrameField::Closure, boundClosure);
-	ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 0, open);
-	ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 1, closed);
-	// Same independently callable loop, three fresh grants. An open cell
-	// can observe cached register writes, so it must decline the invariant
-	// before even K1. A closed value is rebound, never reused across grants.
-	ContextBlock captureLoop(machine, {{OpCode::K1, 0}, {OpCode::GETUP, 1}, {OpCode::GETUP, 2},
-		{OpCode::JMP, 0, 0, 0, ContextBlock::Payload::bx(0x1000u)}});
-	captureRegisters.set(0, valueInteger(67));
-	NativeBlockRunState openGrant{.frame = &frame, .remainingCycles = 1};
-	const auto* openExit = captureLoop.blocks[0]->run(captureRegisters, openGrant);
-	require(openExit->exit == NativeBlockExit::ScalarBoundary && openExit->nextPc == 0x1000u && openGrant.remainingCycles == 1
-		&& captureRegisters.get(0) == valueInteger(67), "open loop capture has an exact public-entry replay");
-	for (const Value bits : {valueFloatBits(0xffa12345), valueFromTag(ValueTag::True, 37)}) {
-		ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 0, closed);
-		Upvalue::store(heap, closed, bits);
-		NativeBlockRunState grant{.frame = &frame, .remainingCycles = 1};
-		const auto* exit = captureLoop.blocks[0]->run(captureRegisters, grant);
-		require(exit == &captureLoop.blocks[0]->terminal && grant.remainingCycles == 1 - exit->cycles
-			&& test::samePublishedValue(captureRegisters.get(1), bits) && test::samePublishedValue(captureRegisters.get(2), bits),
-			"a closed capture retains its value and rebinds on the next grant");
-	}
-	ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 0, open);
-	ContextBlock captures(machine, {{OpCode::K1, 0}, {OpCode::GETUP, 1}, {OpCode::KSMI, 2, 0, 0, ContextBlock::Payload::sbx(9)},
-		{OpCode::SETUP, 2}, {OpCode::ADD, 3, 0, 1}, {OpCode::GETUP, 4}, {OpCode::SETUP, 12, 1}, {OpCode::GETUP, 6, 1}, {OpCode::JMP}});
-	captureRegisters.clear(0, captureRegisters.size());
-	NativeBlockRunState alias{.frame = &frame, .heap = &heap, .remainingCycles = 100, .ram = machine.memory.ramData()};
-	const auto& aliasExit = *captures.blocks.front()->run(captureRegisters, alias);
-	require(aliasExit.exit == NativeBlockExit::WriteUpvalue && aliasExit.currentPc == captures.source[3].pc
-		&& aliasExit.nextPc == captures.source[4].pc && alias.registerTop == 3
-		&& captureRegisters.get(0) == valueInteger(1) && captureRegisters.get(1) == valueInteger(1) && captureRegisters.get(2) == valueInteger(9)
-		&& captureRegisters.get(3) == valueNil(), "the self-alias guard publishes the exact prefix before writing a captured register");
-	Upvalue::bindOpen(machine.memory, open, owner->address, 16, 0, false);
-	ContextBlock outerRead(machine, {{OpCode::GETUP, 1}, {OpCode::K1, 0}, {OpCode::ADD, 3, 0, 1},
-		{OpCode::SETUP, 12, 1}, {OpCode::GETUP, 6, 1}, {OpCode::JMP}});
-	for (const auto value : values) {
-		captureRegisters.clear(0, captureRegisters.size()); captureRegisters.set(12, value); outerRegisters.set(0, valueInteger(1));
-		NativeBlockRunState state{.frame = &frame, .heap = &heap, .remainingCycles = 100, .ram = machine.memory.ramData()};
-		const auto& exit = *outerRead.blocks.front()->run(captureRegisters, state);
-		require(exit.exit == NativeBlockExit::Continue && exit.currentPc == outerRead.source.back().pc && exit.nextPc == 0
-			&& captureRegisters.get(0) == valueInteger(1)
-			&& captureRegisters.get(1) == valueInteger(1) && captureRegisters.get(3) == valueInteger(2)
-			&& test::samePublishedValue(captureRegisters.get(6), value) && test::samePublishedValue(Upvalue::load(machine.memory, closed), value) && state.registerTop == 7,
-			"native outer and closed cells preserve raw values without invalidating unrelated register definitions");
-	}
-	machine.memory.writeRamRecordByte(closed + GC_COLOR_OFFSET, heap.white());
-	const Value scalar = valueFloatBits(0xffa54321u);
-	captureRegisters.set(12, scalar);
-	NativeBlockRunState closedStore{.frame = &frame, .heap = &heap,
-		.remainingCycles = 100, .ram = machine.memory.ramData()};
-	const auto& scalarExit = *outerRead.blocks.front()->run(captureRegisters, closedStore);
-	require(scalarExit.exit == NativeBlockExit::Continue && scalarExit.currentPc == outerRead.source.back().pc && scalarExit.nextPc == 0
-		&& Upvalue::load(machine.memory, closed) == scalar
-		&& machine.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == (heap.white()),
-		"native scalar writes leave an unvisited closed cell unchanged");
-	const Value child = valueTable(cpu.createTable().address());
-	captureRegisters.set(12, child);
-	closedStore.remainingCycles = 100;
-	const auto& whiteReferenceExit = *outerRead.blocks.front()->run(captureRegisters, closedStore);
-	require(whiteReferenceExit.exit == NativeBlockExit::Continue && whiteReferenceExit.currentPc == outerRead.source.back().pc
-		&& Upvalue::load(machine.memory, closed) == child && machine.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == heap.white(),
-		"an unvisited cell accepts the reference natively without a collector mutation");
-
-	const auto queued = cpu.createTable().address();
-	machine.memory.writeRamRecordByte(cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET,
-		static_cast<u8>(GcPhase::Mark));
-	machine.memory.writeRamRecordByte(queued + GC_COLOR_OFFSET, 3u);
-	heap.writeBarrier(queued, GC_RECORD_LINK);
-	machine.memory.writeRamRecordByte(closed + GC_COLOR_OFFSET, 3u);
-	const u32 head = heap.changedHeadOffset();
-	const u32 previousHead = machine.memory.readRamRecordWord(head);
-	require(previousHead == ((queued & GC_RECORD_MASK) >> GC_RECORD_SHIFT), "the closed cell will link to an existing changed object");
-	auto& watches = machine.memory.ramWriteWatches();
-	const u32 cellLink = (closed + UPVALUE_NEXT) & RAM_RECORD_WORD_MASK;
-	watches.armCodeRange(cellLink, sizeof(u32));
-	captureRegisters.set(12, valueInteger(23));
-	closedStore.remainingCycles = 100;
-	const auto& blackScalarExit = *outerRead.blocks.front()->run(captureRegisters, closedStore);
-	require(blackScalarExit.exit == NativeBlockExit::Continue && blackScalarExit.currentPc == outerRead.source.back().pc
-		&& blackScalarExit.nextPc == 0
-		&& Upvalue::load(machine.memory, closed) == valueInteger(23)
-		&& machine.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == 3u
-		&& machine.memory.readRamRecordWord(head) == previousHead,
-		"a scalar write to a black cell does not touch its watched queue link");
-	captureRegisters.set(12, child);
-	captureRegisters.set(6, valueInteger(73));
-	closedStore.remainingCycles = 100;
-	const auto& watchedLinkExit = *outerRead.blocks.front()->run(captureRegisters, closedStore);
-	require(watchedLinkExit.exit == NativeBlockExit::Continue && watchedLinkExit.currentPc == outerRead.source.back().pc
-		&& watchedLinkExit.nextPc == 0 && Upvalue::load(machine.memory, closed) == child
-		&& machine.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == 2u
-		&& machine.memory.readRamRecordWord(closed + UPVALUE_NEXT) == previousHead
-		&& machine.memory.readRamRecordWord(head) == ((closed & GC_RECORD_MASK) >> GC_RECORD_SHIFT)
-		&& captureRegisters.get(3) == valueInteger(2) && captureRegisters.get(6) == child,
-		"a returning reference barrier uses the private GC link port and preserves the native suffix");
-	watches.clearCodeRange(cellLink, sizeof(u32));
-	closedStore.remainingCycles = 100;
-	const auto& blackReferenceExit = *outerRead.blocks.front()->run(captureRegisters, closedStore);
-	int loopCycles = 0;
-	for (const auto& word : outerRead.decoded) loopCycles += word.baseCycles;
-	require(blackReferenceExit.exit == NativeBlockExit::Continue && blackReferenceExit.currentPc == outerRead.source.back().pc
-		&& blackReferenceExit.nextPc == 0 && closedStore.remainingCycles == 100 - loopCycles
-		&& captureRegisters.get(3) == valueInteger(2) && captureRegisters.get(6) == child
-		&& Upvalue::load(machine.memory, closed) == child
-		&& machine.memory.readRamRecordByte(closed + GC_COLOR_OFFSET) == 2u
-		&& machine.memory.readRamRecordWord(closed + UPVALUE_NEXT) == previousHead
-		&& machine.memory.readRamRecordWord(head) == ((closed & GC_RECORD_MASK) >> GC_RECORD_SHIFT),
-		"a second store to the gray cell preserves its prefix without enqueueing the owner again");
 	const std::array literals{valueNil(), valueBool(false), valueBool(true), values[6], valueFloat(-0.f), valueFloatBits(0xffa12345), valueInteger(11)};
 	ValueSlots constants(literals.size());
 	for (size_t i = 0; i < literals.size(); ++i) constants.set(i, literals[i]);
@@ -702,23 +528,25 @@ void rawContextValues(CpuMachine& machine) {
 
 void remarkClosedCaptureForwardsTheCommittedValue() {
 	test::Blua32TestImage image;
-	image.text.resize(3u * INSTRUCTION_BYTES);
+	image.text.resize(6u * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETUP), 0, 0, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETUP), 1, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
-	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 2}};
+	writeInstruction(image.text, 3, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
+	writeInstruction(image.text, 4, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
+	writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 1, 2, 0);
+	image.functions = {{.firstWord=3, .wordCount=3, .maxStack=2},
+		{.firstWord=0, .wordCount=3, .maxStack=2, .staticClosure=false, .upvalues={{true,0}}}};
+	image.closureRelocations = {{4, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	CpuMachine machine(image);
 	auto& cpu = machine.cpu;
 	auto& heap = cpu.gcHeap();
 	auto& memory = machine.memory;
+	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "factory returns the closed capture");
+	const u32 closure = asClosure(cpu.readCompletionValues().get(0), heap);
+	cpu.beginCompletionCall(closure);
 	auto& frame = *cpu.activeThread()->currentFrame;
-	std::array<u32, 1> cells{};
-	const auto prototype = cpu.readClosureBinding(frame.closureAddress());
-	const u32 closure = heap.budget.allocateClosureRecord(1, false, cells);
-	const u32 cell = cells[0];
-	ClosureRecord::initialize(memory, closure, prototype, heap.white(), 1, false, false);
-	ClosureRecord::setCaptureAddress(memory, closure, 0, cell);
-	frame.writeControl(FrameField::Closure, closure);
+	const u32 cell = frame.captureAddress(0);
 	const int grant = BASE_CYCLES[static_cast<u8>(OpCode::SETUP)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::GETUP)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	cpu.runUntilDepth(0, grant * NATIVE_WARM_SCALE * 16);

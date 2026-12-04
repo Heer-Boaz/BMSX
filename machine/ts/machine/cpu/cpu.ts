@@ -132,7 +132,7 @@ import { TableRecords, TableHeader, HASH_NODE_SHIFT, HASH_NODE_KEY_WORD, HASH_NO
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS, sameFunctionPrototype, type FunctionPrototype } from './closure';
 import { StaticClosureIndex } from './static_closure_index';
-import { UPVALUE_NEXT, UPVALUE_CHAIN_LIMIT, UPVALUE_VALUE_WORD, UPVALUE_OWNER } from './upvalue';
+import { UPVALUE_NEXT, UPVALUE_VALUE_WORD, UPVALUE_OWNER } from './upvalue';
 import * as Upvalue from './upvalue';
 import { ValueSlots } from './value_slots';
 import { GlobalBank, type GlobalBankState } from './global_bank';
@@ -337,9 +337,7 @@ export class CPU implements MappedPageInvalidator {
 	private builtinResultsScratchIndex = 0;
 	private readonly localRoots: Value[] = [];
 	private localRootScopeDepth = 0;
-	private closureUpvalueWords = new Uint32Array(0);
-	private closureCellAddresses = new Uint32Array(0);
-	private captureAddresses = new Uint32Array(0);
+	private captureBindings = new Uint32Array(0);
 	private readonly tableLookupResult: TableLookupResult = {
 		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
 	};
@@ -521,33 +519,6 @@ export class CPU implements MappedPageInvalidator {
 	private releaseBuiltinResults(results: BuiltinResults): void {
 		results.clear();
 		this.builtinResultsScratchIndex -= 1;
-	}
-
-	private findOpenUpvalue(frame: CallFrame, index: number): number {
-		const slot = (frame.stackBase + index) >>> 0;
-		let address = frame.openUpvalueHead;
-		for (let remaining = UPVALUE_CHAIN_LIMIT; address !== 0 && remaining !== 0; --remaining) {
-			const cell = this.gc.openCellAddress(address);
-			if (cell === 0) break;
-			const current = this.memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
-			if (current <= slot) return current === slot ? cell : 0;
-			address = this.memory.readRamRecordWord(cell + UPVALUE_NEXT);
-		}
-		return 0;
-	}
-
-	private linkOpenUpvalue(frame: CallFrame, cell: number, slot: number, immutable: boolean): void {
-		let previous = 0;
-		let next = frame.openUpvalueHead;
-		for (let remaining = UPVALUE_CHAIN_LIMIT; next !== 0 && remaining !== 0; --remaining) {
-			const current = this.gc.openCellAddress(next);
-			if (current === 0 || this.memory.readRamRecordWord(current + UPVALUE_VALUE_WORD) <= slot) break;
-			previous = current;
-			next = this.memory.readRamRecordWord(current + UPVALUE_NEXT);
-		}
-		Upvalue.bindOpen(this.memory, cell, frame.thread.address, slot, next, immutable);
-		if (previous === 0) frame.openUpvalueHead = cell;
-		else this.memory.writeRamRecordWord(previous + UPVALUE_NEXT, cell);
 	}
 
 	private tableIndexAddress(base: Value): number {
@@ -1102,7 +1073,7 @@ export class CPU implements MappedPageInvalidator {
 			if (match !== 0) return match;
 		}
 		const latched = !record.romBacked;
-		const address = this.luaHeap.allocateClosureRecord(0, latched);
+		const address = this.luaHeap.allocateRecord(Closure.closureRecordBytes(0, latched), true, 0, 0);
 		Closure.initializeRecord(this.memory, address, record, true, this.gc.white(), 0, latched);
 		this.gc.publishObject(address);
 		this.staticClosures.insert(record.functionAddress, address);
@@ -1169,11 +1140,9 @@ export class CPU implements MappedPageInvalidator {
 				if (next === null || (next.mappedCode && previous?.mappedCode !== false)) continue;
 				if (next.mappedCode || previous?.mappedCode === true)
 					throw new Error('Replacement image changes the addressing mode of a retained frame.');
-				let head = this.readThreadFrameWord(address, i, FrameField.OpenHead);
-				for (let n = 0; head !== 0 && n < UPVALUE_CHAIN_LIMIT; ++n) {
-					const cell = head & Upvalue.UPVALUE_ADDRESS_MASK;
+				for (let cell = this.readThreadFrameWord(address, i, FrameField.OpenHead); cell !== 0;
+					cell = this.memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
 					if (this.memory.readRamRecordByte(cell + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(cell);
-					head = this.memory.readRamRecordWord(cell + UPVALUE_NEXT);
 				}
 				const target = address === this.activeThread.address ? relocation?.frames[i] : undefined;
 				const record = this.readThreadFrameWord(address, i, FrameField.Function);
@@ -3582,62 +3551,34 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private createClosure(frame: CallFrame): number {
-		const functionRecord = this.functionRecordLatch;
-		if ((functionRecord.flags & BLUA32_FUNCTION_STATIC) !== 0
-			&& functionRecord.recordUpvalueCount === 0) {
-			return this.staticClosureFromLatch();
-		}
-		const count = functionRecord.recordUpvalueCount;
-		const latched = !functionRecord.romBacked;
-		if (Closure.closureRecordBytes(count, latched) > MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
-		if (this.closureUpvalueWords.length < count) {
-			this.closureUpvalueWords = new Uint32Array(count);
-			this.closureCellAddresses = new Uint32Array(count);
-		}
-		const upvalueWords = this.closureUpvalueWords;
-		const upvalues = this.closureCellAddresses;
-		upvalues.fill(0, 0, count);
-		const faultSequence = this.memory.readBusFaultSequence();
-		let newUpvalueCount = 0;
-		for (let index = 0; index < functionRecord.recordUpvalueCount; index += 1) {
-			const word = this.memory.readMappedBusU32LE(
-				(functionRecord.upvalueTableAddress
-					+ index * BLUA32_UPVALUE_RECORD_SIZE) >>> 0,
-				functionRecord.busSignals,
-			);
-			if (this.memory.readBusFaultSequence() !== faultSequence) {
-				this.hardHalt();
-				return 0;
+		const record = this.functionRecordLatch, count = record.recordUpvalueCount;
+		if (count === 0 && (record.flags & BLUA32_FUNCTION_STATIC) !== 0) return this.staticClosureFromLatch();
+		const latched = !record.romBacked, bytes = Closure.closureRecordBytes(count, latched);
+		if (count !== 0) {
+			if (bytes > MAIN_RAM_SIZE || bytes > this.luaHeap.capacity()) throw LUA_OUT_OF_MEMORY_SIGNAL;
+			if (this.captureBindings.length < count) this.captureBindings = new Uint32Array(count);
+			const bindings = this.captureBindings, view = this.executionReadView;
+			const direct = this.memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, record.busSignals, view);
+			const { bytes: descriptors, byteOffset } = view;
+			const fault = direct ? 0 : this.memory.readBusFaultSequence();
+			const parent = frame.closureAddress, inherited = Closure.captureCount(this.memory, parent);
+			const capacity = frame.registers.capacity(), base = frame.stackBase;
+			for (let i = 0; i < count; ++i) {
+				const offset = i * BLUA32_UPVALUE_RECORD_SIZE;
+				const word = direct ? readLE32(descriptors, byteOffset + offset) :
+					this.memory.readMappedBusU32LE((record.upvalueTableAddress + offset) >>> 0, record.busSignals);
+				if (!direct && this.memory.readBusFaultSequence() !== fault) { this.hardHalt(); return 0; }
+				const index = word & BLUA32_UPVALUE_INDEX_MASK, local = (word & BLUA32_UPVALUE_IN_STACK_MASK) !== 0;
+				if (index >= (local ? capacity : inherited)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				bindings[i] = local
+					? Upvalue.capture(this.gc, frame, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) !== 0)
+					: Closure.captureAddress(this.memory, parent, index);
 			}
-			upvalueWords[index] = word;
-			const upvalueIndex = word & BLUA32_UPVALUE_INDEX_MASK;
-			if ((word & BLUA32_UPVALUE_IN_STACK_MASK) !== 0) {
-				if (upvalueIndex >= frame.registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				const cell = this.findOpenUpvalue(frame, upvalueIndex);
-				upvalues[index] = cell;
-				if (cell === 0) newUpvalueCount += 1;
-				continue;
-			}
-			if (upvalueIndex >= frame.captureCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			upvalues[index] = frame.captureAddress(upvalueIndex);
 		}
-		if (this.captureAddresses.length < newUpvalueCount) this.captureAddresses = new Uint32Array(newUpvalueCount);
-		const address = this.luaHeap.allocateClosureRecord(count, latched, this.captureAddresses, newUpvalueCount);
-		const closure = address;
-		Closure.initializeRecord(this.memory, address, functionRecord, false, this.gc.white(), count, latched);
-		let nextCell = 0;
-		for (let index = 0; index < functionRecord.recordUpvalueCount; index += 1) {
-			if (upvalues[index] !== 0 || (upvalueWords[index] & BLUA32_UPVALUE_IN_STACK_MASK) === 0) {
-				Closure.setCaptureAddress(this.memory, closure, index, upvalues[index]);
-				continue;
-			}
-			const cell = this.captureAddresses[nextCell++];
-			this.linkOpenUpvalue(frame, cell, (frame.stackBase + (upvalueWords[index] & BLUA32_UPVALUE_INDEX_MASK)) >>> 0,
-				(upvalueWords[index] & BLUA32_UPVALUE_IMMUTABLE_MASK) !== 0);
-			Closure.setCaptureAddress(this.memory, closure, index, cell);
-		}
+		const closure = this.luaHeap.allocateRecord(bytes, true, 0, 0);
+		Closure.initializeRecord(this.memory, closure, record, false, this.gc.white(), count, latched);
+		for (let i = 0; i < count; ++i) Closure.setCaptureAddress(this.memory, closure, i, this.captureBindings[i]);
 		this.gc.publishObject(closure);
-		this.charge(count);
 		return closure;
 	}
 
@@ -4675,13 +4616,8 @@ export class CPU implements MappedPageInvalidator {
 					addSlots(this.inspectionThreadValues, layout.top);
 					for (let index = layout.depth - 1; index >= 0; --index) {
 						add(valueClosure(this.readThreadFrameWord(address, index, FrameField.Closure)));
-						let head = this.readThreadFrameWord(address, index, FrameField.OpenHead);
-						for (let remaining = UPVALUE_CHAIN_LIMIT; head !== 0 && remaining !== 0; --remaining) {
-							const cell = this.gc.openCellAddress(head);
-							if (cell === 0) break;
-							upvalues.push(cell);
-							head = this.memory.readRamRecordWord(cell + UPVALUE_NEXT);
-						}
+						for (let cell = this.readThreadFrameWord(address, index, FrameField.OpenHead); cell !== 0;
+							cell = this.memory.readRamRecordWord(cell + UPVALUE_NEXT)) upvalues.push(cell);
 					}
 					break;
 				}

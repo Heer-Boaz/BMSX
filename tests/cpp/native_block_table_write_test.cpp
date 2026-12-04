@@ -1,3 +1,4 @@
+#include "support/closed_capture_fixture.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/upvalue.h"
@@ -265,10 +266,7 @@ void fieldEdgesInvalidateAliasesAndReboundReceivers(CPU& cpu, Memory& memory) {
 void loopFieldGuardsPrecedeGuestEffects(CPU& cpu, Memory& memory) {
 	constexpr u32 pc = 0x3000u;
 	auto& heap = cpu.gcHeap();
-	std::array<u32, 1> cells{};
-	const u32 closure = heap.budget.allocateClosureRecord(1, false, cells);
-	ClosureRecord::initialize(memory, closure, {}, heap.white(), 1, false, false);
-	ClosureRecord::setCaptureAddress(memory, closure, 0, cells[0]);
+	const u32 closure = test::makeClosedCapture(cpu), cell = ClosureRecord::captureAddress(memory, closure, 0);
 	auto t = cpu.createTable(0, 4);
 	const auto x = cpu.stringPool().intern("loopX"), y = cpu.stringPool().intern("loopY");
 	const auto xSlot = t.setStringKey(x, valueInteger(11)), ySlot = t.setStringKey(y, valueInteger(12));
@@ -292,7 +290,7 @@ void loopFieldGuardsPrecedeGuestEffects(CPU& cpu, Memory& memory) {
 		}
 		const std::array sources{NativeBlockSource{instructions}};
 		auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, {.imageConstants = keys});
-		Upvalue::store(heap, cells[0], valueTable(t.address()));
+		Upvalue::store(heap, cell, valueTable(t.address()));
 		for (Value v : {valueFloatBits(0xffa12345), valueFromTag(ValueTag::True, 39)}) {
 			const auto old = t.getStringKey(x);
 			regs.set(3, v);
@@ -303,7 +301,7 @@ void loopFieldGuardsPrecedeGuestEffects(CPU& cpu, Memory& memory) {
 				"an aliased write changes the loop field's bits without invalidating its node; a disjoint write preserves both");
 		}
 		auto empty = cpu.createTable();
-		Upvalue::store(heap, cells[0], valueTable(empty.address()));
+		Upvalue::store(heap, cell, valueTable(empty.address()));
 		regs.set(0, valueInteger(71)); regs.set(3, valueInteger(-1));
 		const auto old = t.getStringKey(alias ? x : y);
 		NativeBlockRunState miss{.constants = bank.view(), .heap = &heap, .remainingCycles = 20, .closure = closure};
@@ -317,10 +315,7 @@ void loopFieldGuardsPrecedeGuestEffects(CPU& cpu, Memory& memory) {
 void recordedFieldRecurrencesRespectAliasesAndPartialLaps(CPU& cpu, Memory& memory) {
 	constexpr u32 pc = 0x3800;
 	auto& heap = cpu.gcHeap();
-	std::array<u32, 1> cells{};
-	const u32 closure = heap.budget.allocateClosureRecord(1, false, cells);
-	ClosureRecord::initialize(memory, closure, {}, heap.white(), 1, false, false);
-	ClosureRecord::setCaptureAddress(memory, closure, 0, cells[0]);
+	const u32 closure = test::makeClosedCapture(cpu), cell = ClosureRecord::captureAddress(memory, closure, 0);
 	const auto x = cpu.stringPool().intern("carriedX"), y = cpu.stringPool().intern("disjointY");
 	ValueSlots constants(2);
 	for (bool sameKey : {false, true}) for (bool sameTable : {false, true}) {
@@ -331,7 +326,7 @@ void recordedFieldRecurrencesRespectAliasesAndPartialLaps(CPU& cpu, Memory& memo
 		const std::array keys{NativeImageConstant{0, constants.get(0)}, NativeImageConstant{1, constants.get(1)}};
 		const int node = p.setStringKey(x, valueInteger(7));
 		const int second = q.setStringKey(key, valueInteger(40));
-		Upvalue::store(heap, cells[0], valueTable(p.address()));
+		Upvalue::store(heap, cell, valueTable(p.address()));
 		std::array rows{
 			DecodedInstruction{.op = u8(OpCode::GETUP)},
 			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .a = 2, .op = u8(OpCode::GETFIELD)},
@@ -1466,8 +1461,13 @@ int main() {
 		forwardedValuesRespectHeapAliasesAndExitPrefixes(cpu, memory);
 		fieldJoinSelectsTheExecutedStore(cpu, memory);
 		fieldEdgesInvalidateAliasesAndReboundReceivers(cpu, memory);
-		loopFieldGuardsPrecedeGuestEffects(cpu, memory);
-		recordedFieldRecurrencesRespectAliasesAndPartialLaps(cpu, memory);
+		{
+			Memory factoryMemory(MemoryInit{test::closedCaptureRom().bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+			IrqController factoryIrq(factoryMemory); ExecutionAddressSpace space(factoryMemory);
+			CPU factory(factoryMemory, factoryIrq, space); factory.reset();
+			loopFieldGuardsPrecedeGuestEffects(factory, factoryMemory);
+			recordedFieldRecurrencesRespectAliasesAndPartialLaps(factory, factoryMemory);
+		}
 		liveValuesSurviveFieldReadsAndColdExits(cpu, memory);
 		numericFieldArithmeticKeepsNativeFrame(cpu, memory);
 		storesRequireAPredictedOverwrite(cpu, memory);

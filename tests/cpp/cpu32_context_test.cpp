@@ -254,43 +254,35 @@ u32 beginCaptured(Number32Machine& machine, bool suspended = false) {
 	return closure;
 }
 void captures() {
-	for (int source = 0; source < 3; ++source)
+	for (bool open : {false,true})
 		for (Value value : {valueInteger(INT32_MIN), valueFloatBits(0xffa12345), valueFromTag(ValueTag::True, 37)})
 			for (int grant = 1; grant <= 40; ++grant) {
-				const auto image = capturedChunk(false, source != 0);
+				const auto image = capturedChunk(false, open);
 				Number32Machine native(image), scalar(image, false);
 				CallFrame* parents[2]{};
 				for (int i = 0; i < 2; ++i) {
 					auto& m = i == 0 ? native : scalar;
-					auto closure = beginCaptured(m, source != 0);
+					auto closure = beginCaptured(m, open);
 					auto* frame = m.cpu.activeThread()->currentFrame;
 					const u32 cell = ClosureRecord::captureAddress(m.cpu.memory(), closure, 0);
-					if (source != 0) {
+					if (open) {
 						parents[i] = frame->previous;
 						parents[i]->registers.set(8, value);
-						if (source == 1) {
-							// Redirect the live open cell into the injected frame, retaining
-							// actual thread/frame ownership and its matching open-cell chain.
-							parents[i]->writeControl(FrameField::OpenHead, 0);
-							Upvalue::bindOpen(m.cpu.memory(), cell, frame->thread->address, frame->stackBase() + 8, frame->readControl(FrameField::OpenHead), false);
-							frame->writeControl(FrameField::OpenHead, cell);
-						}
 					}
 					Upvalue::store(m.cpu.gcHeap(), cell, value);
 					frame->registers.set(0, value);
 					frame->registers.set(1, valueFloatBits(0x7fc12345));
 				}
-				completePrograms(native, scalar, grant, source == 0 ? 0 : 1);
+				completePrograms(native, scalar, grant, open ? 1 : 0);
 				parity(native, scalar);
 				{
-					requireNative(native.cpu,source==0?2:1);
+					requireNative(native.cpu,open ? 1 : 2);
 					const auto results = native.cpu.readCompletionValues();
-					const Value old = source == 1 ? valueFloatBits(0xffa12345) : value;
-					require(results.size() == 3 && results.get(0) == old && results.get(1) == old &&
+					require(results.size() == 3 && test::samePublishedValue(results.get(0), value) && test::samePublishedValue(results.get(1), value) &&
 								results.get(2) == valueFloatBits(0x7fc12345),
-						"open and closed cells copy complete words, including dirty aliased Float payloads");
+						"open and closed cells copy complete words, including the selected Float payload");
 				}
-				if (source == 2)
+				if (open)
 					require(parents[0]->registers.get(8) == parents[1]->registers.get(8),
 						"open outer-frame writes retain every Float/Integer bit");
 			}

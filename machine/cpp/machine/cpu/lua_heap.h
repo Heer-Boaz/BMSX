@@ -44,8 +44,6 @@ public:
 	u32 allocateThreadRecord(u32 entry);
 	u32 reserveThreadControls(u32 address, ThreadField field, u32 capacity, u32 previous, Value root);
 	void reserveThreadFrameStorage(u32 address, u32 valueCapacity, u32 frameCapacity, Value root);
-	// Admit the closure and its new cells before publishing any frame link.
-	u32 allocateClosureRecord(u32 captures, bool latched = false, std::span<u32> cells = {});
 	void releaseRecord(u32 address, u32 bytes);
 	void releaseObject(u32 address, u32 bytes);
 	void resizeRecordCharge(u32 oldBytes, u32 newBytes);

@@ -63,7 +63,7 @@ test('RFE retains an escaped handler local at its instruction price', () => {
 		{ firstWord: 4, wordCount: 5, maxStack: 2 },
 		{ firstWord: 9, wordCount: 2, maxStack: 1, numParams: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] },
 	], globalNames: ['escaped'], exceptionFunctionIndex: 1, closureRelocations: [{ wordIndex: 6, functionIndex: 2 }] });
-	const handlerPrice = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.CLOSURE] + 1 /* capture descriptor */
+	const handlerPrice = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.CLOSURE]
 		+ BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.RFE];
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu(image, backend);

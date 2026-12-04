@@ -403,6 +403,54 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   end
   ```
 
+- **CLOSURE: share the variable; do not meter its descriptors.** No new
+  Lua 5.5 runtime machinery. In [LuaJIT's `func_finduv`](../third_party/luajit/src/lj_func.c)
+  the search retains the link in the descending open-slot chain. A hit returns
+  that cell; a miss inserts a new cell at that link. `lj_func_newL_gc`
+  uses the parent's existing reference for a non-local capture. See
+  [`GCupval` and `GCfuncL`](../third_party/luajit/src/lj_obj.h) and
+  [PUC 5.5.1 `luaF_findupval`](https://www.lua.org/source/5.5/lfunc.c.html#luaF_findupval).
+  The [ARM VM's `BC_FNEW`](../third_party/luajit/src/vm_arm.dasc) calls the
+  constructor; the [recorder](../third_party/luajit/src/lj_record.c) stops at
+  FNEW. Captured reads/writes are separate: `rec_upvalue` uses known stack
+  slots or emits UREF/ULOAD/USTORE; [`asm_uref`](../third_party/luajit/src/lj_asm_arm.h)
+  lowers the open/closed reference and its guard.
+
+  TS and C++ now search each local once, inserting on the first miss. On
+  the old native runtime, a factory starting with 7 and binding the **same**
+  local twice returned **7** after the child wrote 47 through its first
+  capture and read its second. The identical BLua32 ROM now returns **47**
+  after the factory frame is gone. This tests a shared variable, not cell
+  addresses. Native and JS generated closure exits use the same constructor
+  as their respective interpreter; neither needs a new guard or continuation.
+
+  BMSX differences: the owning frame holds the chain; absolute slots survive
+  stack growth. Its non-moving cells and frame controls remain valid during
+  allocation. The incremental GC's **saved** traversal cursor, unlike this
+  synchronous search, can see a cell close between grants and still checks
+  it. A descriptor can be a mapped device read: read it once and report a
+  fault at the issuing prefix without publishing a destination. Each **new**
+  cell takes ordinary allocator admission (which can collect); an inherited
+  or already-open cell does not. LuaJIT instead checks GC before the loop.
+  BMSX keeps one reusable address word per descriptor, bounded by the closure
+  size the guest arena can hold, down from two plus a third word per counted
+  miss. While allocating the closure, its cells already have live owners;
+  no partially initialized closure needs tracing.
+
+  Same Lua on 32-bit PUC 5.5.1, the pinned LuaJIT and BMSX (TS interpreter,
+  generated JS and native-enabled C++): make
+  `x=i, y=2`, return sibling functions which add `3,1` to those variables
+  and read their sum; sum both results for `i=1..128`. All returned
+  **18,048**. Same ROM, x86-64, eight warmups: **29,336 → 28,824 guest
+  cycles** (128 × two closures × two descriptors). Both TS executors also
+  charged 28,824. The three native regions
+  remained **1,905 bytes**. The 134-byte factory region at PC `0x4a00`
+  stores the two locals and jumps through exits for construction; the list
+  search and allocation live in the runtime, not in generated assembly.
+  LuaJIT's trace dump actually stops at FNEW here; the child's 155-byte
+  trace uses closed-upvalue guards and loads/stores. This is a tariff change
+  and less search work on a miss, not a measured host or game speedup.
+
 ## Open decisions and remaining implementation costs
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
@@ -443,13 +491,10 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   The latter is the target for the library; do not substitute the operator's
   metamethods, read elements twice, or skip a required `__len`. The current
   native operator exit also does not record/fold buffer IR as LuaJIT does.
-- **Next slot bookkeeping to review.** `LOADNIL` still prices its explicit
-  destination range. `CLOSURE` prices its descriptor count and
-  `CPU::createClosure` looks up open captures before allocation,
-  then links new cells into the sorted chain. Compare LuaJIT
-  `lj_func.c:func_finduv` (one search retains its insertion link) against
-  the BMSX allocation/GC boundary; a list link cannot be retained across
-  an allocation that invalidates it. Neither price changed with CALL/RET.
+- **Next slot bookkeeping to review.** `LOADNIL` still charges for the
+  destination range in addition to issue. Distinguish the actual tag writes
+  from counting them for billing; compare LuaJIT's KNIL interpreter and
+  recorder paths before changing that contract.
 - **Two compiler / source-semantics findings, not runtime fees.** For an
   ordinary unannotated `local function relay(a,b,c,...) return a,b,c,... end`,
   the host compiler rejects `relay(7)` as requiring two arguments

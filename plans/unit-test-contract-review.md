@@ -37,6 +37,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | Table growth, rawset and allocator | Delete grants that prescribe exact numbers of scanned/cleared/moved slots and tests that manufacture partial rebuilds in a save file. Cover atomic SETT/SETI/SETFIELD, normal/protected rawset result placement, aliased roots, sparse false/nil and numeric bits, real OOM at the WIDE PC, and rewind. Verify a queued VBlank samples the published write. A Lua table need not retain its empty array backing. The allocator no longer exposes an uninitialized resize reservation only to let a caller complete a staged copy. |
 | NEXT and fresh tables | Test cardinality (one nil or a key/value pair), all surviving entries in either order and continued iteration after deleting the key just returned. Do not select test keys by physical bucket, pass keys never returned by next, or require keys in numeric order. A table created with reservation hints is initially empty, independent of rounded capacities or the kind of exit that generated code used. |
 | CALL / RET / VARARG, protected calls and coroutines | Remove per-slot price assertions, interior grant endpoints and forced native back-copies via a forged private return base. A real caller selects result count. Test fixed vs open, missing vs discarded, zero vs one nil, trailing nil, false, surviving captures on RFE/unwind, and returning through yield and xpcall. A weak table may visit the coroutine key last; require the surviving keys exactly once, not a specific successor. |
+| CLOSURE and upvalues | Require a write through one binding to be visible through another for the same local, even after return. Exercise native/JS access to a real open slot overlapping a call argument, closed-cell GC barriers and distinct locals across GC rewind. Do not fabricate private upvalue chains, price descriptors, compare allocator occupancy on a descriptor fault, or use thousands of bindings to the same slot as proof that the collector traversed thousands of open cells. Keep the faulting WIDE PC and unchanged guest destination. |
 | Runtime replay from the first cart tick with an active APU voice | Compare the anchor's tick and machine effects, and every subsequent observation including exact guest cycles elapsed from that independently selected event. Keep absolute clocks in each backend's save/restore/seek comparisons. No matched-budget runs, tolerance or event alignment after the anchor. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
@@ -177,3 +178,12 @@ in the scalar and generated TS executions the BIOS IRQ-status load at PC
 actual 11-cycle loop retired before the cart started its raster timeline.
 All subsequent sample intervals matched exactly. Do not prescribe an
 identical BIOS polling count or refund a real loop to align absolute clocks.
+
+After fixed-price closure construction: 1,777 machine tests (all four
+native runners, none skipped), 75 selected native CTests, nine GC-stress
+cases in both backend pairs with live collection rewind, runtime replay
+including libretro rewind, and the 10 guest + 7 host compiled coroutine
+cases passed. The same raw ROM reproduced the duplicate-capture bug before
+the change and returned the corrected value afterwards. The separate Lua
+comparison and generated-code observations are in [the temporary cost
+log](lua55-complexity-review.md). This is not a review of every unit test.

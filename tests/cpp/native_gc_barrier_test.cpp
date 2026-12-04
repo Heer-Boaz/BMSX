@@ -1,3 +1,4 @@
+#include "support/closed_capture_fixture.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/compiler.h"
@@ -27,7 +28,7 @@ bool isField(Destination destination) { return destination <= Destination::Strin
 bool isGlobal(Destination destination) { return destination >= Destination::Global; }
 
 struct Machine {
-	Memory memory{MemoryInit{}, PSX_MACHINE_SPEC.ramBytes};
+	Memory memory{MemoryInit{test::closedCaptureRom().bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory};
 	ExecutionAddressSpace addresses{memory};
 	CPU cpu{memory, irq, addresses};
@@ -41,6 +42,7 @@ struct Machine {
 	Destination destination;
 
 	Machine(Destination selected, GcPhase phase, bool weak, ValueTag tag) : destination(selected) {
+		cpu.reset();
 		auto& heap = cpu.gcHeap();
 		cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
 		key = cpu.stringPool().intern("native reference field");
@@ -53,11 +55,10 @@ struct Machine {
 			meta.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
 			owner.setMetatableAddress(meta.address());
 		}
-		std::array<u32, 1> cells{};
-		closure = heap.budget.allocateClosureRecord(1, false, cells);
-		cell = cells[0];
-		ClosureRecord::initialize(memory, closure, {}, heap.white(), 1, false, false);
-		ClosureRecord::setCaptureAddress(memory, closure, 0, cell);
+		closure = test::makeClosedCapture(cpu);
+		cell = ClosureRecord::captureAddress(memory, closure, 0);
+		auto& root = *cpu.rootThread()->currentFrame;
+		root.registers.set(0, valueClosure(closure)); root.setTop(1);
 		Upvalue::store(heap, cell, valueInteger(17));
 		global.set(0, valueInteger(17)); systemGlobal.set(0, valueInteger(17));
 		grandchild = cpu.createTable().address();
@@ -72,12 +73,9 @@ struct Machine {
 			case ValueTag::Thread:
 				values[i] = valueThread(cpu.luaHeap().allocateThreadRecord(0u));
 				break;
-			case ValueTag::Closure: {
-				const u32 address = heap.budget.allocateClosureRecord(0, false, {});
-				ClosureRecord::initialize(memory, address, {}, heap.white(), 0, false, false);
-				values[i] = valueClosure(address);
+			case ValueTag::Closure:
+				values[i] = valueClosure(test::makeClosedCapture(cpu));
 				break;
-			}
 			case ValueTag::String:
 				values[i] = valueString(cpu.stringPool().intern(i == 0 ? "first new String" : "second new String"));
 				break;

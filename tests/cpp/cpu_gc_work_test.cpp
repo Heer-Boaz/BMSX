@@ -845,9 +845,9 @@ void resumesOpenThreadAfterClosingInstruction() {
 	writeInstruction(program.text, 7, static_cast<u8>(OpCode::RET), 3, 2, 0);
 	writeInstruction(program.text, 8, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	program.functions = {{.firstWord=0, .wordCount=4, .maxStack=8},
-		{.firstWord=4, .wordCount=4, .numParams=1, .maxStack=8},
+		{.firstWord=4, .wordCount=4, .numParams=1, .maxStack=captures},
 		{.firstWord=8, .wordCount=1, .upvalues=std::vector<Blua32UpvalueRecord>(captures, {true, 1})}};
-	program.functions.back().upvalues.back().index = 0;
+	for (u32 i = 0; i < captures; ++i) program.functions.back().upvalues[i].index = (i + 1) % captures;
 	program.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
 		{5, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
 	Machine generated(program), scalar(program, true);
@@ -861,7 +861,7 @@ void resumesOpenThreadAfterClosingInstruction() {
 	const u32 target = setup(generated);
 	require(setup(scalar) == target, "the test shares the same physical operands across modes");
 	constexpr auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
-	require(test::runFixedOffer(generated.cpu, scalar.cpu, 2 * cycles(OpCode::CLOSURE) + cycles(OpCode::CALL) + captures) == RunResult::Yielded,
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, 2 * cycles(OpCode::CLOSURE) + cycles(OpCode::CALL)) == RunResult::Yielded,
 		"the child remains at its closing JMP after creating a large open chain");
 	const u32 control = generated.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 	const auto step = [](Machine& machine) { return machine.cpu.stepHeap(valueNil(), valueNil(), valueNil()); };

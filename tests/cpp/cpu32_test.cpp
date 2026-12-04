@@ -442,9 +442,6 @@ test::Blua32TestImage regionImage(const std::string& name) {
 		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::SETI, 8, 1, 1}, {OpCode::GETI, 2, 8, 1},
 			{OpCode::SETFIELD, 8, 0, 2}, {OpCode::GETFIELD, 3, 8, 0}, {OpCode::SELF, 4, 8, 0}, {OpCode::GETT, 6, 8, 7},
 			{OpCode::LEN, 9, 8, 0}, {OpCode::RET, 2, 9, 0}};
-	else if (name == "upvalue")
-		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::GETUP, 20, 0, 0}, {OpCode::MOV, 21, 20, 0},
-			{OpCode::SETUP, 1, 0, 0}, {OpCode::GETUP, 22, 0, 0}, {OpCode::RET, 20, 4, 0}};
 	else if (name == "words")
 		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::STORE_MEM_WORDS, 1, 8, 3}, {OpCode::RET, 1, 4, 0}};
 	else if (name == "control")

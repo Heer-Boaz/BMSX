@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assertPublishedCpuState, observeRegisterStores, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
+import { assertPublishedCpuState, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
-import { FrameField } from '../../machine/ts/machine/cpu/call_state';
-import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
@@ -12,7 +10,7 @@ import { asClosure, valueBool, valueFloat, valueFloatBits, valueInteger, valueNi
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { DYNAMIC_RAM_BASE, RAM_BASE, RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
+import { RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
@@ -20,7 +18,7 @@ import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua3
 import { CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
-import { compileLuaSource, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { compileLuaSource, materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 test('compiled globals use the live banks across growth, keep namespaces distinct and preserve raw value kinds', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
@@ -345,95 +343,60 @@ test('fixed operands fit the bound frame independently of its active top', () =>
 	}
 });
 
-test('a generated capture access admits the currently bound closure', () => {
-	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.GETUP, 1, 0, 0);
-	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
-	writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text,
-		functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }, { firstWord: 3, wordCount: 1 }], exceptionFunctionIndex: 1 });
-	const pc = image.image.functions[0].codeAddress;
-	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
-	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-	const frames = [js, ref].map(cpu => cpu.rootThread.frameAtDepth(0));
-	const original = frames.map(frame => frame.closureAddress);
-	for (const [index, cpu] of [js, ref].entries()) {
-		const frame = frames[index], cells = new Uint32Array(1);
-		const replacement = cpu.luaHeap.allocateClosureRecord(1, false, cells, cells.length);
-		Upvalue.bindOpen(cpu.memory, cells[0], frame.thread.address, frame.stackBase, 0, false);
-		ClosureRecord.initializeRecord(cpu.memory, replacement, cpu.captureClosureBinding(original[index]), false, cpu.gc.white(), 1);
-		ClosureRecord.setCaptureAddress(cpu.memory, replacement, 0, cells[0]);
-		frame.closureAddress = replacement;
+test('two descriptors for one local share assignments after the defining frame returns', () => {
+	const text = new Uint8Array(7 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.CLOSURE, 1, 0, 0);
+	writeInstruction(text, 2, OpCode.RET, 1, 2, 0);
+	writeInstruction(text, 3, OpCode.KSMI, 0, 0, 47);
+	writeInstruction(text, 4, OpCode.SETUP, 0, 0, 0);
+	writeInstruction(text, 5, OpCode.GETUP, 0, 1, 0);
+	writeInstruction(text, 6, OpCode.RET, 0, 2, 0);
+	const local = { inStack: true, index: 0, immutable: false };
+	const image = linkRawTestSystemBlua32({ text, functions: [
+		{ firstWord: 0, wordCount: 3, maxStack: 2 },
+		{ firstWord: 3, wordCount: 4, maxStack: 1, upvalueDescs: [local, local] },
+	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(image, backend);
+		runGuestToHalt(cpu, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.RET]);
+		const [child] = materializeCpuCompletionValues(cpu);
+		runCompletionClosure(cpu, asClosure(child, cpu.gc), []);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(47)]);
 	}
-	const loopCycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.GETUP] + BASE_CYCLES[OpCode.JMP];
-	assert.equal(runFixedOffer(js, ref, 50 * loopCycles), RunResult.Yielded);
-	const entry = (pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	assert.equal(frames[0].decodedPage!.compiledBlocks!.entries[entry]!.region.requiredCaptures, 1);
-	for (const [index, frame] of frames.entries()) {
-		frame.closureAddress = original[index];
-		frame.registers.setInteger(1, 73);
-	}
-	assert.equal(runFixedOffer(js, ref, BASE_CYCLES[OpCode.K1] + 1), RunResult.Yielded);
-	assert.equal(js.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.GETUP]);
-	assert.equal(js.readEpcWord(), pc + INSTRUCTION_BYTES);
-	assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
-	assert.equal(frames[0].registers.get(0), valueInteger(1));
-	assert.equal(frames[0].registers.get(1), valueInteger(73));
 });
 
-test('compiled upvalues follow open aliases and closed values without stale numeric locals', () => {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.GETUP, 1, 0, 0);
-	writeInstruction(text, 2, OpCode.KSMI, 2, 0, 9);
-	writeInstruction(text, 3, OpCode.SETUP, 2, 0, 0);
-	writeInstruction(text, 4, OpCode.ADD, 3, 0, 1);
-	writeInstruction(text, 5, OpCode.GETUP, 4, 0, 0);
-	writeInstruction(text, 6, OpCode.SETUP, 12, 1, 0);
-	writeInstruction(text, 7, OpCode.GETUP, 6, 1, 0);
-	writeInstruction(text, 8, OpCode.JMP, 0, 63, 55, 255);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 9, maxStack: 16 }] });
-	const loopCycles = BASE_CYCLES[OpCode.K1] + 3 * BASE_CYCLES[OpCode.GETUP] + BASE_CYCLES[OpCode.KSMI] + 2 * BASE_CYCLES[OpCode.SETUP] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
-	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-	for (const cpu of [js, ref]) {
-		const frame = cpu.rootThread.frameAtDepth(0);
-		const bound = frame.closure;
-		const cells = new Uint32Array(2);
-		const replacement = cpu.luaHeap.allocateClosureRecord(2, false, cells, cells.length);
-		Upvalue.bindOpen(cpu.memory, cells[0], frame.thread.address, frame.stackBase, 0, false);
-		ClosureRecord.initializeRecord(cpu.memory, replacement, cpu.captureClosureBinding(bound), false, cpu.gc.white(), 2);
-		ClosureRecord.setCaptureAddress(cpu.memory, replacement, 0, cells[0]);
-		ClosureRecord.setCaptureAddress(cpu.memory, replacement, 1, cells[1]);
-		frame.closureAddress = replacement;
-		cpu.runUntilDepth(0, 50 * loopCycles);
+test('a compiled callee sees writes to a captured slot overlapping its argument window', () => {
+	const text = new Uint8Array(11 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 0); // capture R1, the actual argument at CALL R0
+	writeInstruction(text, 2, OpCode.K1, 1, 0, 0);
+	writeInstruction(text, 3, OpCode.CALL, 0, 2, 2);
+	writeInstruction(text, 4, OpCode.RET, 0, 2, 0);
+	writeInstruction(text, 5, OpCode.KSMI, 0, 0, 9);
+	writeInstruction(text, 6, OpCode.GETUP, 1, 0, 0);
+	writeInstruction(text, 7, OpCode.KSMI, 2, 0, 13);
+	writeInstruction(text, 8, OpCode.SETUP, 2, 0, 0);
+	writeInstruction(text, 9, OpCode.ADD, 0, 0, 1);
+	writeInstruction(text, 10, OpCode.RET, 0, 2, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [
+		{ firstWord: 0, wordCount: 5, maxStack: 2 },
+		{ firstWord: 5, wordCount: 6, numParams: 1, maxStack: 3, upvalueDescs: [{ inStack: true, index: 1, immutable: false }] },
+	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(image, backend);
+		const root = cpu.rootThread.currentFrame!, closure = root.closureAddress, owner = root.executionImage;
+		for (let i = 0; i < 32; ++i) {
+			if (i) cpu.beginCompletionCall(closure);
+			runGuestToHalt(cpu, 1000);
+			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(22)]);
+		}
+		if (backend === CpuExecutionBackend.JavaScript) {
+			const pc = image.image.functions[1].codeAddress;
+			assert.ok(owner.compiledCodeLookup!.find(pc, 0)!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES],
+				'the callee with the overlapping argument has a generated entry');
+		}
 	}
-	const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!;
-	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	const region = page.compiledBlocks!.entries[entry]!.region;
-	assert.equal(region.entries[0].sourceWords, 9);
-	for (const value of [valueNil(), valueBool(false), valueBool(true), valueInteger(0), valueFloat(-0), valueFloatBits(0x7fa12345), 'upvalue'] as const) {
-		for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.set(12,
-			value === 'upvalue' ? valueString(cpu.stringPool.intern(value)) : value);
-		runFixedOffer(js, ref, loopCycles);
-		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
-		assert.equal(frame.registers.get(3), valueInteger(10), 'SETUP invalidates the earlier cached alias of R0');
-		assert.equal(frame.registers.get(4), valueInteger(9));
-		assert.equal(frame.registers.get(6), frame.registers.get(12));
-		assert.equal(frame.top, 7, 'SETUP does not extend top to its source register');
-	}
-	const upvalue = ClosureRecord.captureAddress(js.memory, frame.closure, 0);
-	Upvalue.close(js.gc, upvalue, valueInteger(1));
-	const r = frame.registers, writes = new Uint32Array(16);
-	observeRegisterStores(r, index => { ++writes[index]; });
-	const block = page.compiledBlocks!.entries[entry]!, run = {
-		remainingCycles: block.region.entries.reduce((cycles, entry) => cycles + entry.terminal.cycles, 0), registerTop: frame.top, memoryAddress: 0,
-	};
-	const exit = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, run)];
-	assert.equal(exit.nextPc, image.image.functions[0].codeAddress); assert.equal(run.remainingCycles, 0);
-	assert.equal(writes[0], 1, 'an ordinary closed-cell write does not publish unrelated local definitions');
-	assert.equal(writes[2], 1, 'a pending numeric source is forwarded to the upvalue without an intermediate writeback');
-	assert.equal(r.get(3), valueInteger(2));
 });
 
 for (const [phaseName, phase] of [['Mark', GcPhase.Mark], ['MarkAgain', GcPhase.MarkAgain]] as const)

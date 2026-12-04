@@ -20,9 +20,26 @@ CapturePorts openCapturePorts(const Memory& memory, u32 cell, u32 slot) {
 }
 }
 
-void Upvalue::initialize(Memory& memory, u32 address, u8 white) {
-	memory.writeRamRecordPair(address, UPVALUE_RECORD_KIND | (static_cast<u32>(white) << 8u), 0u);
-	memory.writeRamRecordPair(address + UPVALUE_OWNER, 0u, 0u);
+u32 Upvalue::capture(GcHeap& heap, CallFrame& frame, u32 slot, bool immutable) {
+	auto& memory = heap.memory;
+	u32 link = frame.controlOffset + static_cast<u32>(FrameField::OpenHead);
+	u32 next = memory.readRamRecordWord(link);
+	while (next) {
+		const u32 open = memory.readRamRecordWord(next + UPVALUE_VALUE_WORD);
+		if (open == slot) return next;
+		if (open < slot) break;
+		link = next + UPVALUE_NEXT;
+		next = memory.readRamRecordWord(link);
+	}
+	// The active frame owns this non-moving list. Allocation can run GC,
+	// not guest code that would close a cell or relocate the frame controls.
+	const u32 cell = heap.budget.allocateRecord(UPVALUE_HEAP_BYTES, true, 0, 0);
+	const u32 flags = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0u);
+	memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (u32(heap.white()) << 8) | (flags << 16), slot);
+	memory.writeRamRecordPair(cell + UPVALUE_OWNER, frame.thread->address, next);
+	heap.publishObject(cell);
+	memory.writeRamRecordWord(link, cell);
+	return cell;
 }
 
 bool Upvalue::isOpen(const Memory& memory, u32 address) {
@@ -33,16 +50,6 @@ void Upvalue::forgetImmutable(Memory& memory, u32 address) {
 	const u32 field = (address & UPVALUE_ADDRESS_MASK) + UPVALUE_FLAGS;
 	const u8 flags = memory.readRamRecordByte(field);
 	if (flags & UPVALUE_IMMUTABLE) memory.writeRamRecordByte(field, flags & ~UPVALUE_IMMUTABLE);
-}
-
-void Upvalue::bindOpen(Memory& memory, u32 address, u32 owner, u32 slot, u32 next, bool immutable) {
-	const u32 offset = address & UPVALUE_ADDRESS_MASK;
-	auto* record = memory.ramData() + offset;
-	record[UPVALUE_FLAGS] = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0);
-	writeLE32(record + UPVALUE_VALUE_WORD, slot);
-	writeLE32(record + UPVALUE_OWNER, owner);
-	writeLE32(record + UPVALUE_NEXT, next);
-	memory.invalidateRamWrite(offset, UPVALUE_HEAP_BYTES);
 }
 
 void Upvalue::close(GcHeap& heap, u32 address, Value captured) {

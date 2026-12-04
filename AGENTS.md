@@ -146,6 +146,7 @@ sound. A violation must be corrected at its owner before integration.
   metered operation. Only a refused allocation can park a resolved table write.
   CALL, RET, VARARG and ITERN pay their fixed issue tariffs. Moving or
   nil-padding arguments/results and closing live captures have no slot tariff.
+  CLOSURE pays its fixed issue tariff, not a fee per capture descriptor.
   An invoked builtin still pays its own tariff.
   Real guest calls, GC and device waits have their own boundaries.
   Host throughput or wall-clock measurements must not change guest tariffs or

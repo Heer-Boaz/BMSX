@@ -69,7 +69,18 @@ test('incremental marking preserves changed table edges, metatables and final re
 });
 
 test('the second mark traces new strong edges without revisiting the table or retaining a weak value', () => {
-	const cpu = machine(), { gc, memory } = cpu;
+	const code = new Uint8Array(5 * 4);
+	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(code, 1, OpCode.CLOSURE, 2, 0, 0);
+	writeInstruction(code, 2, OpCode.JMP, 5, 0, 0); // close captured R4
+	writeInstruction(code, 3, OpCode.HALT, 0, 0, 0);
+	writeInstruction(code, 4, OpCode.RET, 0, 1, 0);
+	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({ text: code, functions: [
+		{ firstWord: 0, wordCount: 4, maxStack: 8 },
+		{ firstWord: 4, wordCount: 1, upvalueDescs: [{ inStack: true, index: 4, immutable: false }] },
+	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] }));
+	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	const gc = cpu.gc;
 	const frame = cpu.rootThread.currentFrame!, tables = gc.tables;
 	const strong = cpu.createTable(GC_STEP_WORDS, 8), weak = cpu.createTable(1, 0), growing = cpu.createTable();
 	const field = cpu.stringPool.intern('followed field');
@@ -81,11 +92,7 @@ test('the second mark traces new strong edges without revisiting the table or re
 	tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
 	tables.setMetatableAddress(weak, meta);
 	const prototype = cpu.captureClosureBinding(frame.closureAddress);
-	const cells = new Uint32Array(1);
-	const holder = cpu.luaHeap.allocateClosureRecord(1, false, cells, 1);
-	Closure.initializeRecord(memory, holder, prototype, false, gc.white(), 1);
-	Closure.setCaptureAddress(memory, holder, 0, cells[0]);
-	gc.publishObject(holder);
+	const holder = frame.registers.getClosure(2, gc), cell = Closure.captureAddress(memory, holder, 0);
 	frame.registers.setTable(0, strong);
 	frame.registers.setTable(1, weak);
 	frame.registers.setEncoded(2, ValueTag.Closure, holder);
@@ -93,11 +100,11 @@ test('the second mark traces new strong edges without revisiting the table or re
 	frame.top = 4;
 	for (let i = 0; gc.phase() !== GcPhase.MarkAgain && i < 1024; ++i) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 16);
 	assert.equal(gc.phase(), GcPhase.MarkAgain);
-	for (const owner of [strong, weak, cells[0], growing])
+	for (const owner of [strong, weak, cell, growing])
 		assert.equal(memory.readRamRecordByte(owner + GC_COLOR_OFFSET) & 3, 3, 'the owner is already black');
 
 	cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
-	const onlyClosure = cpu.luaHeap.allocateClosureRecord(0);
+	const onlyClosure = cpu.luaHeap.allocateRecord(Closure.closureRecordBytes(0), true, 0, 0);
 	Closure.initializeRecord(memory, onlyClosure, prototype, false, gc.white(), 0);
 	gc.publishObject(onlyClosure);
 	const fieldValue = cpu.createTable(), key = cpu.createTable(), cellValue = cpu.createTable(), weakValue = cpu.createTable();
@@ -113,7 +120,7 @@ test('the second mark traces new strong edges without revisiting the table or re
 	const storage = tables.hashAddress(strong);
 	tables.set(strong, valueTable(key), valueInteger(71));
 	assert.equal(tables.hashAddress(strong), storage, 'the key was inserted without a rehash');
-	Upvalue.store(gc, cells[0], ValueTag.Table, cellValue);
+	Upvalue.store(gc, cell, ValueTag.Table, cellValue);
 	for (const child of [onlyClosure, fieldValue, key, cellValue]) assert.equal(gc.isAlive(child), true);
 	assert.equal(memory.readRamRecordWord(gc.changedHeadOffset()), changed, 'forward writes do not enqueue the strong owners again');
 	tables.setInteger(weak, 1, valueTable(weakValue));
@@ -140,7 +147,7 @@ test('the second mark traces new strong edges without revisiting the table or re
 		assert.equal(cpu.stringPool.byteLength(stringValue), text.length);
 		assert.equal(tables.getStringKey(strong, field), valueTable(fieldValue));
 		assert.equal(tables.get(strong, valueTable(key)), valueInteger(71));
-		assert.equal(Upvalue.load(memory, cells[0]), valueTable(cellValue));
+		assert.equal(Upvalue.load(memory, cell), valueTable(cellValue));
 		for (const child of [fieldValue, key, cellValue, resizedValue]) assert.equal(gc.tableRecordAddress(child), child);
 		assert.equal(gc.tableRecordAddress(weakValue), 0);
 		assert.equal(tables.getInteger(weak, 1), valueNil());
@@ -331,13 +338,11 @@ test('a suspended Thread scan follows the real CLOSURE, closing JMP and RET life
 	writeInstruction(text, 6, OpCode.JMP, 1, 0, 0);
 	writeInstruction(text, 7, OpCode.RET, 3, 2, 0);
 	writeInstruction(text, 8, OpCode.HALT, 0, 0, 0);
-	const capture = { inStack: true, index: 1, immutable: false };
-	const upvalueDescs = Array<typeof capture>(captures).fill(capture);
-	upvalueDescs[captures - 1] = { inStack: true, index: 0, immutable: false };
+	const upvalueDescs = Array.from({ length: captures }, (_, i) => ({ inStack: true, index: (i + 1) % captures, immutable: false }));
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text, functions: [
 			{ firstWord: 0, wordCount: 4, maxStack: 8 },
-			{ firstWord: 4, wordCount: 4, numParams: 1, maxStack: 8 },
+			{ firstWord: 4, wordCount: 4, numParams: 1, maxStack: captures },
 			{ firstWord: 8, wordCount: 1, upvalueDescs },
 		],
 		closureRelocations: [
@@ -347,7 +352,7 @@ test('a suspended Thread scan follows the real CLOSURE, closing JMP and RET life
 	}));
 	const frame = cpu.rootThread.currentFrame!, gc = cpu.gc, target = cpu.createTable();
 	frame.registers.setTable(1, target); frame.top = 2;
-	assert.equal(cpu.runUntilDepth(0, 2 * BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.CALL] + captures), RunResult.Yielded);
+	assert.equal(cpu.runUntilDepth(0, 2 * BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
 	assert.equal(cpu.getFrameDepth(), 2);
 	const control = cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET;
 	const work = gc.step();

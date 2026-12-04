@@ -139,7 +139,7 @@ test('LOADKR converts its Number index to U32 and faults outside the constant po
 	}
 });
 
-test('CLOSURE rejects out-of-window descriptors before allocating or opening any capture', () => {
+test('CLOSURE faults on an out-of-window descriptor without publishing its destination', () => {
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const inStack of [true, false]) {
 		const text = new Uint8Array(2 * MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
@@ -165,14 +165,13 @@ test('CLOSURE rejects out-of-window descriptors before allocating or opening any
 		assert.equal(parent.captureCount, 0);
 		parent.registers.setInteger(0, 73);
 		parent.registers.setInteger(2, 91);
-		const occupied = cpu.heapAllocator.occupiedBytes(), open = parent.openUpvalueHead, pc = parent.pc;
+		const pc = parent.pc;
 		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(cpu.readEpcWord(), pc, 'the WIDE head is the faulting instruction');
 		assert.equal(parent.registers.get(2), valueInteger(91), 'the failed CLOSURE leaves its destination untouched');
-		assert.equal(parent.openUpvalueHead, open, 'the valid first descriptor did not open a capture before later rejection');
-		assert.equal(cpu.heapAllocator.occupiedBytes(), occupied, 'failed capture admission allocates neither a closure nor cells');
+		assert.equal(parent.registers.get(0), valueInteger(73), 'the previous valid descriptor leaves its source unchanged');
 	}
 });
 
