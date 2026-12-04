@@ -13,7 +13,8 @@ struct language_manual_result
 	extra: word[2]
 	bare_return_count: word
 	bare_return_is_nil: word
-	parenthesized: word[2]
+	parenthesized_first: word
+	parenthesized_second_is_nil: word
 	table_alias_value: word
 	table_zero_is_nil: word
 	counter_values: word[2]

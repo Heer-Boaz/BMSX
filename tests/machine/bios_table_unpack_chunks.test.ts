@@ -38,14 +38,16 @@ observed_ok,observed_error=pcall(verify)
 		const { cpu } = createCartlibProgramHarness(readFileSync('tests/fixtures/lua_library_contracts.lua', 'utf8'), {optLevel});
 		runGuestToHalt(cpu, 20_000_000);
 	});
-	test('BIOS table.unpack preserves large result lists including nil positions', () => {
+	test('table.pack and list constructors preserve a large unpack with holes', () => {
 		const { cpu } = createCartlibProgramHarness(`
 local source = {}
 for i=1,1024 do if i % 7 ~= 0 then source[i]=i end end
 local values = table.pack(table.unpack(source,1,1024))
 assert(values.n == 1024)
+local grown = {keep=source, 'prefix', table.unpack(source,1,1024)}
+assert(grown.keep == source and grown[1] == 'prefix')
 for i=1,1024 do
- if i % 7 == 0 then assert(values[i] == nil) else assert(values[i] == i) end
+ assert(values[i] == source[i] and grown[i+1] == source[i])
 end
 `, {optLevel});
 		runGuestToHalt(cpu, 20_000_000);

@@ -115,7 +115,7 @@ prepare_path_operands = function(state, expression, writing)
 		end
 		return
 	end
-	prepare_path_operands(state, expression.base)
+	prepare_value_operands(state, expression.base)
 	local key_value<const> = expression.key_value
 	if expression.kind == syntax.index_expression and key_value == nil then
 		prepare_value_operands(state, expression.index)
@@ -142,6 +142,23 @@ prepare_value_operands = function(state, expression)
 		prepare_path_operands(state, expression)
 		return
 	end
+	if kind == syntax.table_expression then
+		local ordinal = 0
+		for i = 1, #expression.fields do
+			local field<const> = expression.fields[i]
+			if field.key then
+				field.immediate_index = immediate_table_index(field.key, field.key.constant_value)
+				if field.immediate_index == nil then prepare_value_operands(state, field.key) end
+			else
+				ordinal = ordinal + 1
+				if ordinal <= isa.max_ext_register_bc then field.immediate_index = ordinal
+				else field.key_constant = add_constant(state, ordinal) end
+			end
+			prepare_value_operands(state, field.value)
+		end
+		return
+	end
+	if kind == syntax.vararg_expression then return end
 	if kind == syntax.nil_literal_expression
 		or kind == syntax.boolean_literal_expression then
 		return
@@ -188,6 +205,14 @@ end
 local materialize_wide_immediates
 materialize_wide_immediates = function(state, expression)
 	local kind<const> = expression.kind
+	if kind == syntax.table_expression then
+		for i = 1, #expression.fields do
+			local field<const> = expression.fields[i]
+			if field.key and field.immediate_index == nil then materialize_wide_immediates(state, field.key) end
+			materialize_wide_immediates(state, field.value)
+		end
+		return
+	end
 	if kind == syntax.identifier_expression then
 		return
 	end
@@ -237,18 +262,10 @@ end
 prepare_statement_operands = function(state, statement)
 	local kind<const> = statement.kind
 	if kind == syntax.assignment_statement then
-		prepare_path_operands(state, statement.target, true)
-		prepare_value_operands(state, statement.value)
-		return
+		for i = 1, #statement.targets do prepare_path_operands(state, statement.targets[i], true) end
 	end
 	if kind == syntax.call_statement then
 		prepare_value_operands(state, statement.expression)
-		return
-	end
-	if kind == syntax.local_statement then
-		if statement.initializer ~= nil then
-			prepare_value_operands(state, statement.initializer)
-		end
 		return
 	end
 	if kind == syntax.if_statement then
@@ -297,18 +314,10 @@ end
 materialize_statement_immediates = function(state, statement)
 	local kind<const> = statement.kind
 	if kind == syntax.assignment_statement then
-		materialize_wide_immediates(state, statement.target)
-		materialize_wide_immediates(state, statement.value)
-		return
+		for i = 1, #statement.targets do materialize_wide_immediates(state, statement.targets[i]) end
 	end
 	if kind == syntax.call_statement then
 		materialize_wide_immediates(state, statement.expression)
-		return
-	end
-	if kind == syntax.local_statement then
-		if statement.initializer ~= nil then
-			materialize_wide_immediates(state, statement.initializer)
-		end
 		return
 	end
 	if kind == syntax.if_statement then
@@ -386,7 +395,15 @@ end
 
 local emit_value
 local emit_value_register
+local emit_results
 local emit_path
+
+-- An expression may borrow a local or constant. List consumers need the
+-- actual value in their consecutive result slots before evaluating the next one.
+local emit_into<const> = function(state, words, expression, target, temporary)
+	local source<const> = emit_value(state, words, expression, target, temporary)
+	if source ~= target then bytecode.emit_abc(words, isa.op_mov, target, source, 0) end
+end
 
 -- Temporary destinations may be reused while their operands are evaluated.
 -- Fixed destinations remain readable until the expression's final write.
@@ -459,7 +476,7 @@ emit_path = function(
 	local temporary_base<const> = state.free_register
 	local base_register
 	if target_is_temporary then
-		base_register = emit_path(
+		base_register = emit_value(
 			state,
 			instruction_words,
 			expression.base,
@@ -624,22 +641,7 @@ local emit_call_expression<const> = function(
 	local method_name<const> = expression.method_name
 	if method_name ~= nil then
 		local self_register<const> = reserve_register(state)
-		local receiver_register<const> = emit_value(
-			state,
-			instruction_words,
-			expression.callee,
-			self_register,
-			true
-		)
-		if receiver_register ~= self_register then
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_mov,
-				self_register,
-				receiver_register,
-				0
-			)
-		end
+		emit_into(state, instruction_words, expression.callee, self_register, true)
 		bytecode.emit_abc(
 			instruction_words,
 			isa.op_gett,
@@ -648,22 +650,7 @@ local emit_call_expression<const> = function(
 			constant_register(state, expression.method_constant_index)
 		)
 	else
-		local callee_register<const> = emit_value(
-			state,
-			instruction_words,
-			expression.callee,
-			call_base,
-			true
-		)
-		if callee_register ~= call_base then
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_mov,
-				call_base,
-				callee_register,
-				0
-			)
-		end
+		emit_into(state, instruction_words, expression.callee, call_base, true)
 	end
 	local arguments<const> = expression.arguments
 	local argument_count<const> = #arguments
@@ -672,27 +659,11 @@ local emit_call_expression<const> = function(
 	for index = 1, argument_count do
 		local argument_target<const> = reserve_register(state)
 		local argument<const> = arguments[index]
-		if index == argument_count and argument.kind == syntax.call_expression
-			and argument.expands_results and argument.word_move == nil then
-			emit_call_expression(state, instruction_words, argument, argument_target, true, 0)
+		if index == argument_count and argument.expands_results then
+			emit_results(state, instruction_words, argument, argument_target, 0)
 			argument_operand = 0
 		else
-			local argument_register<const> = emit_value(
-				state,
-				instruction_words,
-				argument,
-				argument_target,
-				true
-			)
-			if argument_register ~= argument_target then
-				bytecode.emit_abc(
-					instruction_words,
-					isa.op_mov,
-					argument_target,
-					argument_register,
-					0
-				)
-			end
+			emit_into(state, instruction_words, argument, argument_target, true)
 		end
 	end
 	bytecode.emit_abc(
@@ -712,6 +683,53 @@ local emit_call_expression<const> = function(
 		)
 	end
 	state.free_register = temporary_base
+	return target
+end
+
+-- The producer sets the top for an open result; a fixed operand includes
+-- the zero-result case. The caller has reserved the last temporary as base.
+emit_results = function(state, words, expression, base, operand)
+	if expression.kind == syntax.vararg_expression then
+		bytecode.emit_abc(words, isa.op_vararg, base, operand, 0)
+	else
+		emit_call_expression(state, words, expression, base, true, operand)
+	end
+end
+
+local emit_table<const> = function(state, words, expression, target, temporary)
+	local saved<const> = state.free_register
+	local fields<const>, array<const> = expression.fields, expression.array_count
+	local count<const> = #fields
+	local last<const> = fields[count]
+	local open<const> = last and not last.key and last.value.expands_results
+	-- A nonempty constructor is not visible to its destination until all RHS fields finish.
+	local base = target
+	if count > 0 and not (temporary and target >= state.temporary_register_base and target + 1 == saved) then
+		base = reserve_register(state)
+	end
+	local list<const>, hash<const> = open and array < 2 and 2 or array, count - array
+	bytecode.emit_abc(words, isa.op_newt, base, list < isa.max_ext_register_bc and list or isa.max_ext_register_bc,
+		hash < isa.max_ext_register_bc and hash or isa.max_ext_register_bc)
+	local free<const> = state.free_register
+	for i = 1, count do
+		local field<const> = fields[i]
+		if i == count and open then
+			emit_results(state, words, field.value, reserve_register(state), 0)
+			bytecode.emit_signed_abx(words, isa.op_setlist, base, array - 1)
+		else
+			local key
+			if field.immediate_index == nil then
+				if field.key then key = emit_value_register(state, words, field.key)
+				else key = constant_register(state, field.key_constant) end
+			end
+			local value<const> = emit_value_register(state, words, field.value)
+			if key ~= nil then bytecode.emit_abc(words, isa.op_sett, base, key, value)
+			else bytecode.emit_abc(words, isa.op_seti, base, field.immediate_index, value) end
+		end
+		state.free_register = free
+	end
+	state.free_register = saved
+	if target ~= base then bytecode.emit_abc(words, isa.op_mov, target, base, 0) end
 	return target
 end
 
@@ -758,7 +776,7 @@ local emit_comparison_expression<const> = function(
 		result_target = reserve_register(state)
 	end
 	local operator<const> = expression.operator
-	bytecode.emit_abc(instruction_words, isa.op_kfalse, result_target, 0, 0)
+	bytecode.emit_abc(instruction_words, isa.op_kbool, result_target, 0, 0)
 	bytecode.emit_abc(
 		instruction_words,
 		opcode_by_comparison_operator[operator],
@@ -766,7 +784,7 @@ local emit_comparison_expression<const> = function(
 		left_register,
 		right_register
 	)
-	bytecode.emit_abc(instruction_words, isa.op_ktrue, result_target, 0, 0)
+	bytecode.emit_abc(instruction_words, isa.op_kbool, result_target, 1, 0)
 	if result_target ~= target then
 		bytecode.emit_abc(
 			instruction_words,
@@ -863,6 +881,11 @@ emit_value = function(
 	target_is_temporary
 )
 	local kind<const> = expression.kind
+	if kind == syntax.table_expression then return emit_table(state, instruction_words, expression, target, target_is_temporary) end
+	if kind == syntax.vararg_expression then
+		bytecode.emit_abc(instruction_words, isa.op_vararg, target, 1 + isa.fixed_value_count_bias, 0)
+		return target
+	end
 	if kind == syntax.identifier_expression
 		or kind == syntax.member_expression
 		or kind == syntax.index_expression then
@@ -929,9 +952,9 @@ emit_value = function(
 	if kind == syntax.boolean_literal_expression then
 		bytecode.emit_abc(
 			instruction_words,
-			expression.value and isa.op_ktrue or isa.op_kfalse,
+			isa.op_kbool,
 			target,
-			0,
+			expression.value and 1 or 0,
 			0
 		)
 		return target
@@ -983,186 +1006,110 @@ emit_value_register = function(state, instruction_words, expression)
 	return emit_value(state, instruction_words, expression, target, true)
 end
 
-local emit_assignment<const> = function(
-	state,
-	instruction_words,
-	statement
-)
-	local target<const> = statement.target
-	if target.kind == syntax.identifier_expression then
-		if target.accessor_constant_index ~= nil then
-			local call_base<const> = reserve_register(state)
-			local name_register<const> = reserve_register(state)
-			local value_target<const> = reserve_register(state)
-			bytecode.emit_abc(instruction_words, isa.op_mov, call_base,
-				constant_register(state, target.accessor_constant_index), 0)
-			bytecode.emit_abc(instruction_words, isa.op_mov, name_register,
-				constant_register(state, target.constant_index), 0)
-			local value_register<const> = emit_value(
-				state, instruction_words, statement.value, value_target, true
-			)
-			if value_register ~= value_target then
-				bytecode.emit_abc(instruction_words, isa.op_mov, value_target, value_register, 0)
+-- Lua's expression-list adjustment: only the last unparenthesized call or
+-- vararg can supply more than one result. Unused expressions still execute.
+local emit_adjusted<const> = function(state, words, expressions, wanted, base)
+	local temporaries<const> = base == state.free_register
+	local supplied = 0
+	for i = 1, #expressions do
+		local exp<const> = expressions[i]
+		local target<const> = base + supplied
+		if i == #expressions and exp.expands_results then
+			local count<const> = wanted - supplied
+			if not temporaries and exp.kind == syntax.vararg_expression then
+				-- VARARG writes only its fixed destination window, unlike CALL's scratch frame.
+				if count > 0 then bytecode.emit_abc(words, isa.op_vararg, target, count + isa.fixed_value_count_bias, 0) end
+			else
+				local result<const> = reserve_register(state)
+				emit_results(state, words, exp, result, count + isa.fixed_value_count_bias)
+				for j = 2, count do reserve_register(state) end
+				if result ~= target then
+					for j = 0, count - 1 do bytecode.emit_abc(words, isa.op_mov, target + j, result + j, 0) end
+				end
 			end
-			bytecode.emit_abc(instruction_words, isa.op_call, call_base,
-				2 + isa.fixed_value_count_bias, isa.fixed_value_count_bias)
-			state.free_register = call_base
-			return
-		end
-		if target.upvalue ~= nil then
-			local value_register<const> = emit_value_register(
-				state,
-				instruction_words,
-				statement.value
-			)
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_setup,
-				value_register,
-				target.upvalue.upvalue_index,
-				0
-			)
-			return
-		end
-		if target.environment_key ~= nil then
-			local temporary_base<const> = reserve_register(state)
-			local value_register<const> = emit_value(
-				state,
-				instruction_words,
-				statement.value,
-				temporary_base,
-				true
-			)
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_sett,
-				environment_register(state),
-				constant_register(
-					state,
-					target.constant_index
-				),
-				value_register
-			)
-			state.free_register = temporary_base
-			return
-		end
-		local target_register<const> = identifier_register(state, target)
-		local value_register<const> = emit_value(
-			state,
-			instruction_words,
-			statement.value,
-			target_register,
-			false
-		)
-		if value_register ~= target_register then
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_mov,
-				target_register,
-				value_register,
-				0
-			)
-		end
-		return
-	end
-	local temporary_base<const> = reserve_register(state)
-	local target_table_register<const> = emit_path(
-		state,
-		instruction_words,
-		target.base,
-		temporary_base,
-		true
-	)
-	local target_index_register
-	if target.kind == syntax.index_expression
-		and target.key_value == nil then
-		local index_target = temporary_base
-		if target_table_register == temporary_base then
-			index_target = reserve_register(state)
-		end
-		target_index_register = emit_value(
-			state,
-			instruction_words,
-			target.index,
-			index_target,
-			true
-		)
-		if index_target ~= temporary_base
-			and target_index_register ~= index_target then
-			state.free_register = index_target
+			supplied = wanted
+		elseif supplied < wanted then
+			if temporaries then reserve_register(state) end
+			emit_into(state, words, exp, target, temporaries)
+			supplied = supplied + 1
+		else
+			local discard<const> = reserve_register(state)
+			if exp.kind == syntax.call_expression and exp.word_move == nil then
+				emit_call_expression(state, words, exp, discard, true, isa.fixed_value_count_bias)
+			else
+				emit_value(state, words, exp, discard, true)
+			end
+			state.free_register = discard
 		end
 	end
-	local value_target_register = temporary_base
-	if target_table_register == temporary_base
-		or target_index_register == temporary_base then
-		value_target_register = reserve_register(state)
+	local missing<const> = wanted - supplied
+	if missing > 0 then
+		if temporaries then
+			for i = 1, missing do reserve_register(state) end
+		end
+		if missing == 1 then bytecode.emit_abc(words, isa.op_knil, base + supplied, 0, 0)
+		else bytecode.emit_abc(words, isa.op_loadnil, base + supplied, missing, 0) end
 	end
-	local assignment_value_register<const> = emit_value(
-		state,
-		instruction_words,
-		statement.value,
-		value_target_register,
-		true
-	)
-	if target_index_register ~= nil then
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_sett,
-			target_table_register,
-			target_index_register,
-			assignment_value_register
-		)
-	elseif target.immediate_index ~= nil then
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_seti,
-			target_table_register,
-			target.immediate_index,
-			assignment_value_register
-		)
-	else
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_sett,
-			target_table_register,
-			constant_register(
-				state,
-				target.constant_index
-			),
-			assignment_value_register
-		)
-	end
-	state.free_register = temporary_base
 end
 
-local emit_local_statement<const> = function(state, instruction_words, statement)
-	local target_register<const> = identifier_register(state, statement.name)
-	local initializer<const> = statement.initializer
-	if initializer == nil then
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_knil,
-			target_register,
-			0,
-			0
-		)
+local emit_assignment<const> = function(state, words, statement)
+	local targets<const>, exprs<const> = statement.targets, statement.expressions
+	local n<const> = #targets
+	local first<const> = targets[1]
+	if n == 1 and #exprs == 1 and first.binding then
+		emit_into(state, words, exprs[1], identifier_register(state, first), false)
 		return
 	end
-	local value_register<const> = emit_value(
-		state,
-		instruction_words,
-		initializer,
-		target_register,
-		true
-	)
-	if value_register ~= target_register then
-		bytecode.emit_abc(
-			instruction_words,
-			isa.op_mov,
-			target_register,
-			value_register,
-			0
-		)
+	-- Evaluate indexed destinations before RHS expressions. Rename a borrowed
+	-- local only when a later destination will overwrite it (lj_parse:assign_hazard).
+	for i = 1, n do
+		local t<const> = targets[i]
+		if t.base then
+			t.table_register = emit_value_register(state, words, t.base)
+			if t.kind == syntax.index_expression and t.key_value == nil then
+				t.key_register = emit_value_register(state, words, t.index)
+			end
+		elseif t.binding and i > 1 then
+			local reg<const> = identifier_register(state, t)
+			local old
+			for j = 1, i - 1 do
+				local lhs<const> = targets[j]
+				if lhs.table_register == reg or lhs.key_register == reg then
+					if old == nil then
+						old = reserve_register(state)
+						bytecode.emit_abc(words, isa.op_mov, old, reg, 0)
+					end
+					if lhs.table_register == reg then lhs.table_register = old end
+					if lhs.key_register == reg then lhs.key_register = old end
+				end
+			end
+		end
+	end
+	local values
+	if n == 1 and #exprs == 1 then values = emit_value_register(state, words, exprs[1])
+	else
+		values = state.free_register
+		emit_adjusted(state, words, exprs, n, values)
+	end
+	for i = n, 1, -1 do
+		local t<const>, value<const> = targets[i], values + i - 1
+		if t.binding then
+			bytecode.emit_abc(words, isa.op_mov, identifier_register(state, t), value, 0)
+		elseif t.upvalue then
+			bytecode.emit_abc(words, isa.op_setup, value, t.upvalue.upvalue_index, 0)
+		elseif t.accessor_constant_index then
+			local base<const> = reserve_register(state)
+			bytecode.emit_abc(words, isa.op_mov, base, constant_register(state, t.accessor_constant_index), 0)
+			bytecode.emit_abc(words, isa.op_mov, reserve_register(state), constant_register(state, t.constant_index), 0)
+			bytecode.emit_abc(words, isa.op_mov, reserve_register(state), value, 0)
+			bytecode.emit_abc(words, isa.op_call, base, 2 + isa.fixed_value_count_bias, isa.fixed_value_count_bias)
+			state.free_register = base
+		elseif t.immediate_index ~= nil then
+			bytecode.emit_abc(words, isa.op_seti, t.table_register, t.immediate_index, value)
+		else
+			local table_register<const> = t.environment_key and environment_register(state) or t.table_register
+			bytecode.emit_abc(words, isa.op_sett, table_register, t.key_register or constant_register(state, t.constant_index), value)
+		end
 	end
 end
 
@@ -1173,46 +1120,20 @@ local emit_return<const> = function(state, words, base, results)
 	bytecode.emit_abc(words, isa.op_ret, base, results, 0)
 end
 
-local emit_return_statement<const> = function(state, instruction_words, statement)
-	local return_target<const> = reserve_register(state)
+local emit_return_statement<const> = function(state, words, statement)
+	local base<const> = state.free_register
 	local expressions<const> = statement.expressions
-	local expression_count<const> = #expressions
-	if expression_count == 0 then
-		emit_return(state, instruction_words, return_target, isa.fixed_value_count_bias)
-		return
-	end
-	for index = 2, expression_count do
-		reserve_register(state)
-	end
-	for index = 1, expression_count do
-		local target_register<const> = return_target + index - 1
-		local expression<const> = expressions[index]
-		if index == expression_count and expression.kind == syntax.call_expression
-			and expression.expands_results and expression.word_move == nil then
-			-- The final call owns the last temporary and sets the physical top.
-			-- RET forwards the prefix and tuple without moving or packing it.
-			emit_call_expression(state, instruction_words, expression, target_register, true, 0)
-			emit_return(state, instruction_words, return_target, 0)
+	for i = 1, #expressions do
+		local target<const> = reserve_register(state)
+		local exp<const> = expressions[i]
+		if i == #expressions and exp.expands_results then
+			emit_results(state, words, exp, target, 0)
+			emit_return(state, words, base, 0)
 			return
 		end
-		local value_register<const> = emit_value(
-			state,
-			instruction_words,
-			expression,
-			target_register,
-			true
-		)
-		if value_register ~= target_register then
-			bytecode.emit_abc(
-				instruction_words,
-				isa.op_mov,
-				target_register,
-				value_register,
-				0
-			)
-		end
+		emit_into(state, words, exp, target, true)
 	end
-	emit_return(state, instruction_words, return_target, expression_count + isa.fixed_value_count_bias)
+	emit_return(state, words, base, #expressions + isa.fixed_value_count_bias)
 end
 
 local emit_statement
@@ -1543,7 +1464,7 @@ emit_statement = function(state, instruction_words, statement, break_level)
 			isa.fixed_value_count_bias
 		)
 	elseif kind == syntax.local_statement then
-		emit_local_statement(state, instruction_words, statement)
+		emit_adjusted(state, instruction_words, statement.expressions, #statement.names, identifier_register(state, statement.names[1]))
 	elseif kind == syntax.if_statement then
 		emit_if_statement(state, instruction_words, statement, break_level)
 	elseif kind == syntax.while_statement then
@@ -1630,7 +1551,7 @@ local compile_function<const> = function(state)
 
 	return {
 		instruction_words = instruction_words,
-		parameter_count = parameter_count,
+		parameter_count = parameter_count, vararg = state.function_expression.vararg,
 		max_stack = state.max_stack,
 		upvalue_records = state.upvalue_records,
 	}

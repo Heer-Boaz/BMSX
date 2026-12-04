@@ -20,6 +20,8 @@ local syntax<const> = {
 	break_statement = 19,
 	call_statement = 20,
 	numeric_for_statement = 21,
+	table_expression = 22,
+	vararg_expression = 23,
 
 	unary_negate = 1,
 	unary_string_id = 2,

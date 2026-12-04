@@ -30,9 +30,9 @@ test::Blua32TestImage operation(OpCode op, u32 selector = 1) {
 		image.text.resize(7 * INSTRUCTION_BYTES);
 		writeInstruction(image.text, 0, static_cast<u8>(op), 1, 0, 1);
 		writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 2);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::KFALSE), 2, 0, 0);
+		writeInstruction(image.text, 2, static_cast<u8>(OpCode::KBOOL), 2, 0, 0);
 		writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::KTRUE), 2, 0, 0);
+		writeInstruction(image.text, 4, static_cast<u8>(OpCode::KBOOL), 2, 1, 0);
 		writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 2, 2, 0);
 		writeInstruction(image.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 		image.functions = {{.firstWord = 0, .wordCount = 6, .numParams = 3, .maxStack = 8},

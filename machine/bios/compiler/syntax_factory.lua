@@ -131,7 +131,6 @@ end
 function syntax_factory.call_expression(callee, arguments, method_name)
 	return {
 		kind = syntax.call_expression,
-		expands_results = true,
 		callee = callee,
 		arguments = arguments,
 		method_name = method_name,
@@ -174,19 +173,19 @@ end
 function syntax_factory.assignment_statement(target, value)
 	return {
 		kind = syntax.assignment_statement,
-		target = target,
-		value = value,
+		targets = {target},
+		expressions = {value},
 		line = generated_line,
 		column = generated_column,
 	}
 end
 
 function syntax_factory.local_statement(name, initializer, is_const)
+	name.is_const = is_const
 	return {
 		kind = syntax.local_statement,
-		name = name,
-		is_const = is_const,
-		initializer = initializer,
+		names = {name},
+		expressions = {initializer},
 		line = generated_line,
 		column = generated_column,
 	}

@@ -436,7 +436,7 @@ test('partial code writes retain unrelated decoded starts and the page watch', (
 		memory.writeMappedU8(pc + 2, code[2]);
 		assert.equal(page.refreshState[0], DECODED_REFRESH_DECODE);
 		assert.equal(page.refreshState[8], 0, 'unrelated cached start remains usable');
-		writeInstruction(code, 8, OpCode.KFALSE, 1, 0, 0);
+		writeInstruction(code, 8, OpCode.KBOOL, 1, 0, 0);
 		memory.writeMappedU16LE(pc + 8 * INSTRUCTION_BYTES + 2, readLE16(code, 8 * INSTRUCTION_BYTES + 2));
 		assert.equal(page.refreshState[8], DECODED_REFRESH_DECODE, 'second write before re-decode must remain watched');
 		assert.equal(page.refreshState[4], 0);
@@ -515,7 +515,7 @@ test('writable code watches belong to the physical cartridge socket', () => {
 		memory.cartridgeController.writeU8(CART_RAM_BASE + 2, code[2], mappedBusSignalsForCartridgeSlot(1));
 		assert.equal(pages[0].refreshState[0], 0);
 		assert.equal(pages[1].refreshState[0], DECODED_REFRESH_DECODE);
-		writeInstruction(code, 0, OpCode.KFALSE, 0, 0, 0);
+		writeInstruction(code, 0, OpCode.KBOOL, 0, 0, 0);
 		memory.cartridgeController.writeU16(CART_RAM_BASE + 2, readLE16(code, 2), mappedBusSignalsForCartridgeSlot(0));
 		for (const slot of [0, 1] as const) {
 			memory.writeMappedU32LE(IO_CART_SELECT, slot);

@@ -94,6 +94,11 @@ public:
 		return true;
 	}
 	Value getInteger(int index) const;
+	ValueSpan values(u32 capacity) const {
+		const u32 address = arrayAddress();
+		return ValueSpan(*m_memory, address, address + capacity * 4u, capacity);
+	}
+	ValueSpan writableArray(u32 end);
 	void setInteger(int index, const Value& value);
 	Value getStringKey(StringId key) const;
 	TableStringProbe beginStringProbe(StringId key) const;
@@ -271,10 +276,6 @@ private:
 		u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
 
 	ValueSpan values() const { return values(arrayCapacity()); }
-	ValueSpan values(u32 capacity) const {
-		const u32 address = arrayAddress();
-		return ValueSpan(*m_memory, address, address + capacity * 4u, capacity);
-	}
 
 	GcHeap* m_heap;
 	Memory* m_memory;

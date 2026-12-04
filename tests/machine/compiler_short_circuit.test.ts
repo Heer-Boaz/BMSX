@@ -61,5 +61,5 @@ return select(1, 2, 3)`;
 	const compiled = compileLuaSource(source, 'short-circuit-code.lua', 0);
 	const image = linkTestSystemBlua32(compiled);
 	const disassembly = disassembleTestBlua32Functions(image, image.symbols.functionAddresses);
-	assert.doesNotMatch(disassembly, /\b(?:KTRUE|KFALSE)\b/);
+	assert.doesNotMatch(disassembly, /\bKBOOL\b/);
 });

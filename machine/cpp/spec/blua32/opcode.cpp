@@ -10,8 +10,8 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // LOADNIL
 	3u, // LOAD_MEM_D
 	2u, // KNIL
-	2u, // KFALSE
-	2u, // KTRUE
+	2u, // KBOOL
+	8u, // SETLIST
 	2u, // K0
 	2u, // K1
 	8u, // ITERN
@@ -77,8 +77,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	0u, // LOADNIL
 	0u, // LOAD_MEM_D
 	0u, // KNIL
-	0u, // KFALSE
-	0u, // KTRUE
+	0u, // KBOOL
+	1u, // SETLIST
 	0u, // K0
 	0u, // K1
 	0u, // ITERN
@@ -144,8 +144,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // LOADNIL
 	1u, // LOAD_MEM_D
 	0u, // KNIL
-	0u, // KFALSE
-	0u, // KTRUE
+	0u, // KBOOL
+	0u, // SETLIST
 	0u, // K0
 	0u, // K1
 	0u, // ITERN
@@ -211,8 +211,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	0u, // LOADNIL
 	0u, // LOAD_MEM_D
 	0u, // KNIL
-	0u, // KFALSE
-	0u, // KTRUE
+	0u, // KBOOL
+	0u, // SETLIST
 	0u, // K0
 	0u, // K1
 	0u, // ITERN
@@ -278,8 +278,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	0u, // LOADNIL
 	2u, // LOAD_MEM_D
 	0u, // KNIL
-	0u, // KFALSE
-	0u, // KTRUE
+	0u, // KBOOL
+	1u, // SETLIST
 	0u, // K0
 	0u, // K1
 	1u, // ITERN
@@ -345,8 +345,8 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	0u, // LOADNIL
 	1u, // LOAD_MEM_D
 	1u, // KNIL
-	1u, // KFALSE
-	1u, // KTRUE
+	1u, // KBOOL
+	0u, // SETLIST
 	1u, // K0
 	1u, // K1
 	0u, // ITERN

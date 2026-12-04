@@ -70,6 +70,9 @@ export function allocateFrameSlots(
 				if (b === 0) openBase = Math.min(openBase, a);
 				fixed.fill(1, a, a + Math.max(1, decodeValueCount(b, 0)));
 				break;
+			case OpCode.SETLIST:
+				openBase = Math.min(openBase, a);
+				break;
 			case OpCode.RET:
 				if (b === 0) openBase = Math.min(openBase, a);
 				if (b !== 2) fixed.fill(1, a, a + Math.max(1, decodeValueCount(b, 0)));

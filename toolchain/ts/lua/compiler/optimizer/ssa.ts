@@ -1080,8 +1080,7 @@ const isHoistableInstruction = (instruction: Instruction): boolean => {
 	switch (instruction.op) {
 		case OpCode.MOV:
 		case OpCode.KNIL:
-		case OpCode.KFALSE:
-		case OpCode.KTRUE:
+		case OpCode.KBOOL:
 		case OpCode.K0:
 		case OpCode.K1:
 		case OpCode.KSMI:

@@ -764,6 +764,63 @@ field access still costs more in all three counts. This ARM comparison
 is between engines **after** the change, not an ARM before/after or a Mini
 frame-time measurement.
 
+## Open results in constructors and assignments
+
+This is not a new Lua 5.5 cost. LuaJIT and [Lua 5.5 §3.4.9 and §3.4.12](https://www.lua.org/manual/5.5/manual.html#3.4.9)
+agree: only an unparenthesized final list expression expands. Thus `{0,f()}`
+needs a destination for an **open** tuple; `local a,b=f()` requests a
+**fixed** pair from CALL. Neither requires packing values into an intermediate
+table or asking the guest how many values a call returned.
+
+- **Compiler.** LuaJIT `src/lj_parse.c:expr_table` changes the last list
+  store to TSETM. `assign_adjust` requests the needed results or pads with
+  nil; `assign_hazard` protects a borrowed index/table when a later LHS will
+  overwrite it. The ROM and BIOS compilers now use SETLIST for the open case
+  (ordinary SETI still suffices for one value). BIOS `load` resolves list
+  arity and conflicting destinations while compiling, not while executing;
+  return and call arguments consume the same open producer. No new frame,
+  continuation or checkpoint field. No new assignment opcode.
+- **Interpreter.** LuaJIT `src/vm_arm.dasc:BC_TSETM` consumes MULTRES,
+  copies the actual stack slots, calls `lj_tab_reasize` only if capacity
+  is insufficient, and applies one table barrier, not one per slot. BMSX
+  SETLIST uses the already published register top and the immediate start
+  offset; the table precedes the tuple on the stack. It grows the array
+  once to the required end (preserving prior hash entries), then copies
+  the two contiguous planes (4-byte payload and 1-byte tag) with their
+  existing history notifications. A zero-result suffix writes nothing.
+  One fixed SETI-class issue charge (8); no length scan, per-slot guest
+  debit, suspended half-store, or second pass to find nils. An actual
+  table allocation may collect. The raw instruction also handles a
+  non-table receiver as an operand fault: unlike LuaJIT's trusted emitted
+  bytecode, a cart can fetch its own RAM instructions. There is still one
+  six-bit ISA: KBOOL with an immediate replaces KFALSE/KTRUE and both
+  JITs resolve that literal before execution. No old decoder.
+- **Library.** LuaJIT `src/lib_table.c:table_pack` (LJ_52) sizes the array
+  from the call frame, stores the count at its captured `"n"` key and
+  copies arguments straight into the new table. BMSX uses the same inputs
+  and its existing builtin argument view (also for metamethod calls).
+  There is one permanently rooted key and one builtin entry. No call to
+  global `select`, no repeated forwarding of the suffix, no lookup or
+  barrier per array element. This builtin implements **table.pack**, not
+  table constructor syntax. Ordinary constructors add no `n` field.
+- **Actual ARM32 code and remaining cost.** With the repository Cortex-A7
+  comparison harness, `local function collect(...) return {0,...} end`,
+  called for `i=1,120` with `i,i+1,i+2` and summing keys 2,3,4, returned
+  **22140** on both engines. BMSX's linked body is NEWT, SETI, open VARARG,
+  SETLIST, RET; LuaJIT emits TDUP, VARG, TSETM, RET1. BMSX emitted one
+  270-byte Thumb-2 region (five source instructions). Its entry checks frame
+  extent and credit and dispatches allocation; prefix SETI has table tag
+  and capacity checks. The open suffix uses a published native terminal and
+  the shared CPU copier, not a series of inlined native stores. LuaJIT's
+  `src/lj_record.c:rec_tsetm` records each observed slot via `lj_record_idx`;
+  this recording contains ASTORE for key 2 and NEWREF/HSTORE for keys 3/4,
+  with calls to `lj_tab_dup` and `lj_tab_newkey` in the generated code.
+  Growth/rewind explains the BMSX slow path, **not** a requirement to
+  dispatch when arity and capacity can be proved on a trace. That remains
+  JIT work. With eight warmups BMSX installed no new regions during the
+  measured call, LuaJIT compiled eleven new traces (89 → 100). Those
+  instruction counts are not a steady-state speed comparison.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -784,17 +841,12 @@ frame-time measurement.
   destination range in addition to issue. Distinguish the actual tag writes
   from counting them for billing; compare LuaJIT's KNIL interpreter and
   recorder paths before changing that contract.
-- **Two compiler / source-semantics findings, not runtime fees.** For an
+- **Fixed formal parameters, not a runtime fee.** For an
   ordinary unannotated `local function relay(a,b,c,...) return a,b,c,... end`,
   the host compiler rejects `relay(7)` as requiring two arguments
   (`semantic/diagnostics.ts:validateCallArity`). Lua pads the two missing
-  formals with nil. A distinct constructor case,
-  `local function pack(...) return {n=select('#',...), ...} end`, called
-  with `nil,false,nil`, produced `n=3, [2]=nil` in both O3 TS execution
-  modes; the identical source on PUC 5.5.1 and LuaJIT gives `n=3, [2]=false`.
-  `compiler.ts:compileTableConstructor` requests one value per array field,
-  even the final open expression. Compare LuaJIT TSETM and PUC SETLIST;
-  do not complicate ordinary RET to compensate for either compiler decision.
+  formals with nil. The separate final constructor tuple finding is fixed
+  above; the guest return instruction is not responsible for either issue.
 - **Weak keys.** In Lua 5.5 they are ephemerons, not LuaJIT's unconditional
   strong value traversal. Before changing the collector measure and account
   for convergence and incremental suspension, independently of parsing mode

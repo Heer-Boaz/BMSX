@@ -272,6 +272,9 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (cpu.executeConcat(*frame, concat.result, concat.left, concat.right)) transition = NativeBlockTransition::Redispatch;
 			break;
 		}
+		case NativeBlockExit::SetList:
+			cpu.executeSetList(*frame, exit->operands.setList.table, exit->operands.setList.offset);
+			break;
 		case NativeBlockExit::ConcatRange: {
 			const auto& concat = exit->operands.concatRange;
 			if (cpu.executeConcatRange(*frame, concat.result, concat.first, concat.count)) transition = NativeBlockTransition::Redispatch;

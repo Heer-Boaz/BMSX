@@ -207,12 +207,12 @@ bind_path = function(state, expression)
 		return
 	end
 	if kind == syntax.member_expression then
-		bind_path(state, expression.base)
+		bind_value(state, expression.base)
 		expression.key_value = expression.identifier
 		return
 	end
 	if kind == syntax.index_expression then
-		bind_path(state, expression.base)
+		bind_value(state, expression.base)
 		local index<const> = expression.index
 		bind_value(state, index)
 		if index.constant_value ~= nil then
@@ -231,6 +231,19 @@ bind_value = function(state, expression)
 		bind_path(state, expression)
 		return
 	end
+	if kind == syntax.table_expression then
+		for i = 1, #expression.fields do
+			local field<const> = expression.fields[i]
+			if field.key then bind_value(state, field.key) end
+			bind_value(state, field.value)
+		end
+		return
+	end
+	if kind == syntax.vararg_expression then
+		expression.expands_results = not expression.parenthesized
+		if not state.function_expression.vararg then fail(state.chunk_name, "cannot use '...' outside a vararg function", expression) end
+		return
+	end
 	if kind == syntax.function_expression then
 		local children<const> = state.children
 		children[#children + 1] = expression
@@ -247,6 +260,7 @@ bind_value = function(state, expression)
 		return
 	end
 	if kind == syntax.call_expression then
+		expression.expands_results = not expression.parenthesized
 		expression.word_move = nil
 		bind_value(state, expression.callee)
 		local arguments<const> = expression.arguments
@@ -259,6 +273,7 @@ bind_value = function(state, expression)
 				and numeric_word_moves[callee.identifier] then
 				if #arguments ~= 1 then fail(state.chunk_name, 'numeric word move expects one argument', expression) end
 				expression.word_move = callee.identifier
+				expression.expands_results = false
 			end
 		end
 		return
@@ -279,8 +294,8 @@ bind_value = function(state, expression)
 	expression.constant_value = literal_value(state, expression)
 end
 
-local bind_assignment<const> = function(state, statement)
-	local target<const> = statement.target
+local bind_target<const> = function(state, target)
+	if target.parenthesized then fail(state.chunk_name, 'expected assignable variable', target) end
 	bind_path(state, target)
 	if target.kind == syntax.identifier_expression then
 		local binding = target.binding
@@ -301,31 +316,10 @@ local bind_assignment<const> = function(state, statement)
 			)
 		end
 	end
-	bind_value(state, statement.value)
 end
 
-local bind_local_statement<const> = function(state, statement)
-	local initializer<const> = statement.initializer
-	if statement.is_const and initializer == nil then
-		fail(
-			state.chunk_name,
-			"const local '"
-				.. identifier_display_name(statement.name)
-				.. "' needs an initializer",
-			statement.name
-		)
-	end
-	if initializer ~= nil then
-		bind_value(state, initializer)
-	end
-	bind_local_identifier(state, statement.name, statement.is_const)
-end
-
-local bind_return_statement<const> = function(state, statement)
-	local expressions<const> = statement.expressions
-	for index = 1, #expressions do
-		bind_value(state, expressions[index])
-	end
+local bind_expressions<const> = function(state, statement)
+	for i = 1, #statement.expressions do bind_value(state, statement.expressions[i]) end
 end
 
 local bind_if_statement<const> = function(state, statement)
@@ -367,13 +361,19 @@ end
 bind_statement = function(state, statement)
 	local kind<const> = statement.kind
 	if kind == syntax.assignment_statement then
-		bind_assignment(state, statement)
+		for i = 1, #statement.targets do bind_target(state, statement.targets[i]) end
+		bind_expressions(state, statement)
 	elseif kind == syntax.call_statement then
 		bind_value(state, statement.expression)
 	elseif kind == syntax.local_statement then
-		bind_local_statement(state, statement)
+		if not statement.recursive then bind_expressions(state, statement) end
+		for i = 1, #statement.names do
+			local name<const> = statement.names[i]
+			bind_local_identifier(state, name, name.is_const)
+		end
+		if statement.recursive then bind_expressions(state, statement) end
 	elseif kind == syntax.return_statement then
-		bind_return_statement(state, statement)
+		bind_expressions(state, statement)
 	elseif kind == syntax.if_statement then
 		bind_if_statement(state, statement)
 	elseif kind == syntax.while_statement then
@@ -427,7 +427,7 @@ end
 function semantic.bind(chunk, chunk_name, has_environment, external_names)
 	local root_function<const> = {
 		kind = syntax.function_expression,
-		parameters = {},
+		parameters = {}, vararg = true,
 		body = chunk.body,
 		line = chunk.line,
 		column = chunk.column,

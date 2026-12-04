@@ -342,10 +342,10 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'src', b), plainOperand('c', 'move kind', formatInteger(c))];
 		case OpCode.KNIL:
 			return [registerOperand('a', 'dst', a)];
-		case OpCode.KFALSE:
-			return [registerOperand('a', 'dst', a)];
-		case OpCode.KTRUE:
-			return [registerOperand('a', 'dst', a)];
+		case OpCode.KBOOL:
+			return [registerOperand('a', 'dst', a), plainOperand('b', 'value', String(b !== 0))];
+		case OpCode.SETLIST:
+			return [registerOperand('a', 'table', a), plainOperand('bx', 'first key', formatInteger(bx + 1))];
 		case OpCode.K0:
 			return [registerOperand('a', 'dst', a)];
 		case OpCode.K1:
@@ -537,10 +537,10 @@ const formatInstruction = (
 			return `MOV r${a}, r${b}${c === 0 ? "" : `, ${c}`}`;
 		case OpCode.KNIL:
 			return `KNIL r${a}`;
-		case OpCode.KFALSE:
-			return `KFALSE r${a}`;
-		case OpCode.KTRUE:
-			return `KTRUE r${a}`;
+		case OpCode.KBOOL:
+			return `KBOOL r${a}, ${b !== 0}`;
+		case OpCode.SETLIST:
+			return `SETLIST r${a}, ${bx + 1}`;
 		case OpCode.K0:
 			return `K0 r${a}`;
 		case OpCode.K1:

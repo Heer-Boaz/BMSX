@@ -122,6 +122,42 @@ local or_operator_by_token<const> = {
 	[token.keyword_or] = syntax.binary_or,
 }
 
+local parse_expression_list<const> = function(state)
+	local values<const> = {}
+	repeat
+		values[#values + 1] = parse_expression(state)
+	until not match(state, token.comma)
+	return values
+end
+
+local parse_table<const> = function(state)
+	local node<const> = {kind = syntax.table_expression, fields = {}, array_count = 0,
+		line = state.token_line, column = state.token_column}
+	expect(state, token.left_brace)
+	while state.token_kind ~= token.right_brace do
+		local key, value
+		if match(state, token.left_bracket) then
+			key = parse_expression(state)
+			expect(state, token.right_bracket)
+			expect(state, token.equal)
+			value = parse_expression(state)
+		else
+			local first<const> = state.token_kind
+			value = parse_expression(state)
+			if first == token.identifier and value.kind == syntax.identifier_expression and match(state, token.equal) then
+				key = {kind = syntax.string_literal_expression, value = value.name, line = value.line, column = value.column}
+				value = parse_expression(state)
+			else
+				node.array_count = node.array_count + 1
+			end
+		end
+		node.fields[#node.fields + 1] = {key = key, value = value}
+		if not match(state, token.comma) and not match(state, token.semicolon) then break end
+	end
+	expect(state, token.right_brace)
+	return node
+end
+
 local parse_primary_expression<const> = function(state)
 	local kind<const> = state.token_kind
 	if kind == token.identifier then
@@ -172,15 +208,20 @@ local parse_primary_expression<const> = function(state)
 		lexer.next(state)
 		return expression
 	end
+	if kind == token.dots then
+		local expression<const> = {kind = syntax.vararg_expression, line = state.token_line, column = state.token_column}
+		lexer.next(state)
+		return expression
+	end
+	if kind == token.left_brace then return parse_table(state) end
 	if kind == token.keyword_function then
+		lexer.next(state)
 		return parse_function_expression(state)
 	end
 	if match(state, token.left_parenthesis) then
 		local expression<const> = parse_expression(state)
 		expect(state, token.right_parenthesis)
-		if expression.kind == syntax.call_expression then
-			expression.expands_results = false
-		end
+		expression.parenthesized = true
 		return expression
 	end
 	fail(
@@ -192,7 +233,9 @@ local parse_primary_expression<const> = function(state)
 end
 
 local parse_prefix_expression<const> = function(state)
+	local prefix<const> = state.token_kind == token.identifier or state.token_kind == token.left_parenthesis
 	local expression = parse_primary_expression(state)
+	if not prefix then return expression end
 	while true do
 		if match(state, token.dot) then
 			local identifier<const> = consume_identifier(state)
@@ -217,23 +260,20 @@ local parse_prefix_expression<const> = function(state)
 			local method_name
 			if match(state, token.colon) then
 				method_name = consume_identifier(state)
-				expect(state, token.left_parenthesis)
-			elseif not match(state, token.left_parenthesis) then
+			end
+			local arguments
+			if match(state, token.left_parenthesis) then
+				arguments = state.token_kind == token.right_parenthesis and {} or parse_expression_list(state)
+				expect(state, token.right_parenthesis)
+			elseif state.token_kind == token.left_brace or state.token_kind == token.string then
+				arguments = {parse_primary_expression(state)}
+			elseif method_name ~= nil then
+				fail(state, 'expected method arguments', state.token_line, state.token_column)
+			else
 				return expression
 			end
-			local arguments<const> = {}
-			if state.token_kind ~= token.right_parenthesis then
-				while true do
-					arguments[#arguments + 1] = parse_expression(state)
-					if not match(state, token.comma) then
-						break
-					end
-				end
-			end
-			expect(state, token.right_parenthesis)
 			expression = {
 				kind = syntax.call_expression,
-				expands_results = true,
 				callee = expression,
 				arguments = arguments,
 				method_name = method_name,
@@ -353,83 +393,49 @@ parse_expression = function(state)
 end
 
 local parse_assignment_or_call_statement<const> = function(state)
-	local expression<const> = parse_expression(state)
-	if match(state, token.equal) then
-		return {
-			kind = syntax.assignment_statement,
-			target = expression,
-			value = parse_expression(state),
-			line = expression.line,
-			column = expression.column,
-		}
+	local expression<const> = parse_prefix_expression(state)
+	if state.token_kind == token.equal or state.token_kind == token.comma then
+		local targets<const> = {expression}
+		while match(state, token.comma) do targets[#targets + 1] = parse_prefix_expression(state) end
+		expect(state, token.equal)
+		return {kind = syntax.assignment_statement, targets = targets, expressions = parse_expression_list(state),
+			line = expression.line, column = expression.column}
 	end
-	if expression.kind == syntax.call_expression then
-		return {
-			kind = syntax.call_statement,
-			expression = expression,
-			line = expression.line,
-			column = expression.column,
-		}
+	if expression.kind == syntax.call_expression and not expression.parenthesized then
+		return {kind = syntax.call_statement, expression = expression, line = expression.line, column = expression.column}
 	end
-	fail(
-		state,
-		'expected assignment or function call',
-		expression.line,
-		expression.column
-	)
+	fail(state, 'expected assignment or function call', expression.line, expression.column)
 end
 
 local parse_local_statement<const> = function(state)
-	local line<const> = state.token_line
-	local column<const> = state.token_column
+	local line<const>, column<const> = state.token_line, state.token_column
 	expect(state, token.keyword_local)
-	local name<const>, name_line<const>, name_column<const>
-		= consume_identifier(state)
-	local is_const = false
-	if match(state, token.less) then
-		local attribute<const>, attribute_line<const>, attribute_column<const>
-			= consume_identifier(state)
-		if attribute ~= 'const' then
-			fail(
-				state,
-				"unsupported local attribute '" .. attribute .. "'",
-				attribute_line,
-				attribute_column
-			)
+	local recursive<const> = match(state, token.keyword_function)
+	local names<const> = {}
+	repeat
+		local name<const>, row<const>, col<const> = consume_identifier(state)
+		local identifier<const> = identifier_expression(name, row, col)
+		names[#names + 1] = identifier
+		if recursive then
+			return {kind = syntax.local_statement, names = names, expressions = {parse_function_expression(state)},
+				recursive = true, line = line, column = column}
 		end
-		expect(state, token.greater)
-		is_const = true
-	end
-	local initializer
-	if match(state, token.equal) then
-		initializer = parse_expression(state)
-	end
-	return {
-		kind = syntax.local_statement,
-		name = identifier_expression(name, name_line, name_column),
-		is_const = is_const,
-		initializer = initializer,
-		line = line,
-		column = column,
-	}
+		if match(state, token.less) then
+			local attribute<const>, al<const>, ac<const> = consume_identifier(state)
+			if attribute ~= 'const' then fail(state, "unsupported local attribute '" .. attribute .. "'", al, ac) end
+			expect(state, token.greater)
+			identifier.is_const = true
+		end
+	until not match(state, token.comma)
+	return {kind = syntax.local_statement, names = names, expressions = match(state, token.equal) and parse_expression_list(state) or {},
+		line = line, column = column}
 end
 
 local parse_return_statement<const> = function(state)
-	local line<const> = state.token_line
-	local column<const> = state.token_column
+	local line<const>, column<const> = state.token_line, state.token_column
 	expect(state, token.keyword_return)
-	local expressions<const> = {}
-	if return_terminators[state.token_kind] == nil then
-		repeat
-			expressions[#expressions + 1] = parse_expression(state)
-		until not match(state, token.comma)
-	end
-	return {
-		kind = syntax.return_statement,
-		expressions = expressions,
-		line = line,
-		column = column,
-	}
+	return {kind = syntax.return_statement, line = line, column = column,
+		expressions = return_terminators[state.token_kind] and {} or parse_expression_list(state)}
 end
 
 local parse_if_statement<const> = function(state)
@@ -560,11 +566,12 @@ end
 parse_function_expression = function(state)
 	local line<const> = state.token_line
 	local column<const> = state.token_column
-	expect(state, token.keyword_function)
 	expect(state, token.left_parenthesis)
 	local parameters<const> = {}
+	local vararg = false
 	if state.token_kind ~= token.right_parenthesis then
 		while true do
+			if match(state, token.dots) then vararg = true; break end
 			local name<const>, parameter_line<const>, parameter_column<const>
 				= consume_identifier(state)
 			parameters[#parameters + 1] = identifier_expression(
@@ -582,7 +589,7 @@ parse_function_expression = function(state)
 	expect(state, token.keyword_end)
 	return {
 		kind = syntax.function_expression,
-		parameters = parameters,
+		parameters = parameters, vararg = vararg,
 		body = body,
 		line = line,
 		column = column,

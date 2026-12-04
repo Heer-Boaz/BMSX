@@ -1669,7 +1669,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			this.emitABC(OpCode.CALL, callReg, encodeFixedValueCount(0), encodeFixedValueCount(0));
 			// Publish only after a successful return, independently of the export.
-			this.emitABC(OpCode.KTRUE, callReg, 0, 0);
+			this.emitABC(OpCode.KBOOL, callReg, 1, 0);
 			this.emitABx(OpCode.SETGL, callReg, operand);
 			this.patchJump(skip, this.code.length);
 		}
@@ -3272,7 +3272,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private emitLoadBool(target: number, value: boolean): void {
-		this.emitABC(value ? OpCode.KTRUE : OpCode.KFALSE, target, 0, 0);
+		this.emitABC(OpCode.KBOOL, target, +value, 0);
 	}
 
 	private emitLoadConst(target: number, value: ProgramConstant): void {
@@ -3281,7 +3281,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			return;
 		}
 		if (typeof value === 'boolean') {
-			this.emitABC(value ? OpCode.KTRUE : OpCode.KFALSE, target, 0, 0);
+			this.emitABC(OpCode.KBOOL, target, +value, 0);
 			return;
 		}
 		if (typeof value === 'string') {
@@ -4906,13 +4906,26 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				hashCount += 1;
 			}
 		}
-		this.emitABC(OpCode.NEWT, target, arrayCount, hashCount);
+		const last = expression.fields[expression.fields.length - 1];
+		const openTail = last.kind === LuaTableFieldKind.Array && this.isMultiReturnExpression(last.value);
+		// SETLIST consumes the table and the adjacent open result stack, as TSETM does.
+		const destination = target, savedTop = this.tempTop;
+		if (openTail && (target < this.localCount || target + 1 !== savedTop)) target = this.allocTemp();
+		this.emitABC(OpCode.NEWT, target, Math.min(MAX_SPECIALIZED_TABLE_OPERAND, openTail ? Math.max(2, arrayCount) : arrayCount),
+			Math.min(MAX_SPECIALIZED_TABLE_OPERAND, hashCount));
 		const tempBase = this.tempTop;
 		let arrayIndex = 1;
 		for (let i = 0; i < expression.fields.length; i += 1) {
 			const field = expression.fields[i];
 			if (field.kind === LuaTableFieldKind.Array) {
 				const valueReg = this.allocTemp();
+				if (openTail && field === last) {
+					this.compileExpressionInto(field.value, valueReg, 0);
+					this.emitABx(OpCode.SETLIST, target, arrayIndex - 1);
+					if (target !== destination) this.emitABC(OpCode.MOV, destination, target, 0);
+					this.tempTop = savedTop;
+					return;
+				}
 				this.compileExpressionInto(field.value, valueReg, 1);
 				if (arrayIndex <= MAX_SPECIALIZED_TABLE_OPERAND) {
 					this.emitABC(OpCode.SETI, target, arrayIndex, valueReg, RK_C);

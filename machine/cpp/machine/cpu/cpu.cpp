@@ -1143,6 +1143,18 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		case BuiltinFunctionId::RawSet:
 			runBuiltinRawSet(args, out);
 			break;
+		case BuiltinFunctionId::TablePack: {
+			const auto n = static_cast<u32>(args.size());
+			auto table = createTable(n, 1);
+			if (n) {
+				// Fresh, current-white and sized for the complete argument list.
+				auto array = table.values(n);
+				args.placeInto(array, 0, n, 0);
+			}
+			table.setStringKey(m_heap.packCountKey, valueInteger(n));
+			out.push_back(valueTable(table.address()));
+			break;
+		}
 		case BuiltinFunctionId::TableCopy: {
 			const Value source = args[0];
 			if (!valueIsTable(source)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -2983,7 +2995,7 @@ void CPU::markRootHead(GcHeap& heap) {
 	heap.markString(heap.newIndexKey);
 	heap.markString(heap.lengthKey);
 	heap.markString(heap.concatKey); heap.markString(heap.equalKey); heap.markString(heap.lessKey); heap.markString(heap.lessEqualKey);
-	heap.markString(heap.toStringKey); heap.markString(heap.nameKey);
+	heap.markString(heap.toStringKey); heap.markString(heap.nameKey); heap.markString(heap.packCountKey);
 	heap.markValue(m_errorInErrorHandlingValue);
 	for (const Value value : m_luaFaultErrorValues) heap.markValue(value);
 	heap.markValue(m_stringIndexTable);

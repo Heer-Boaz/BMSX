@@ -99,7 +99,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 		writeInstruction(text, 0, OpCode.EQ, 0, 4, 4);
 		let word = 1; if (wide || op === OpCode.CLOSURE) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
 		const body = word; writeInstruction(text, word++, op, 0, 0, 0);
-		const marker = word; writeInstruction(text, word++, OpCode.KTRUE, 7, 0, 0);
+		const marker = word; writeInstruction(text, word++, OpCode.KBOOL, 7, 1, 0);
 		const jump = word; writeInstruction(text, word, OpCode.JMP, 0, 63, (-(word + 1)) & 63, 255); ++word;
 		writeInstruction(text, 32, OpCode.RET, 0, 1, 0);
 		const image = linkRawTestSystemBlua32({ text, constants: ['field'], globalNames: ['value'], systemGlobalNames: ['value'],

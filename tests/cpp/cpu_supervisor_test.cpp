@@ -362,7 +362,7 @@ void testBranchesFetchAdjacentMappedInstructions() {
 		image.text.resize((branchWord + 2u) * bmsx::INSTRUCTION_BYTES);
 		std::span<bmsx::u8> code(image.text);
 		if (testCase.initializeTrue) {
-			bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::KTRUE), 0, 0, 0);
+			bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 0, 1, 0);
 		}
 		bmsx::writeInstruction(
 			code,
@@ -404,12 +404,12 @@ void testStringOrderingMatchesUtf8CodepointOrder() {
 	std::span<bmsx::u8> code(image.text);
 	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
 	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 1);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::KFALSE), 2, 0, 0);
+	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 2, 0, 0);
 	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::LT), 1, 0, 1);
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::KTRUE), 2, 0, 0);
-	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::KFALSE), 3, 0, 0);
+	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 2, 1, 0);
+	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 3, 0, 0);
 	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::LT), 1, 1, 0);
-	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::KTRUE), 3, 0, 0);
+	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 3, 1, 0);
 	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::RET), 2, 3, 0);
 	image.functions = {{.firstWord = 0u, .wordCount = 9u, .maxStack = 4u}};
 	CpuTestMachine machine(std::move(image));

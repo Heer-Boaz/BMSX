@@ -284,6 +284,7 @@ export class CPU implements MappedPageInvalidator {
 	private lessEqualKey!: StringId;
 	private toStringKey!: StringId;
 	private nameKey!: StringId;
+	private packCountKey!: StringId;
 	private modeKey!: StringId;
 	private haltedUntilIrqFrameDepth = -1;
 	private haltedUntilIrqThread = 0;
@@ -408,6 +409,7 @@ export class CPU implements MappedPageInvalidator {
 		this.lessEqualKey = this.stringPool.intern('__le');
 		this.toStringKey = this.stringPool.intern('__tostring');
 		this.nameKey = this.stringPool.intern('__name');
+		this.packCountKey = this.stringPool.intern('n');
 		this.modeKey = this.stringPool.intern('__mode');
 		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, newIndexKey);
 		this.systemGlobalBank = new GlobalBank(memory, this.gc);
@@ -602,6 +604,14 @@ export class CPU implements MappedPageInvalidator {
 	private retireNewTable(frame: CallFrame, destination: number, address: number): void {
 		frame.registers.setTable(destination, address);
 		this.bumpRegisterTop(frame, destination);
+	}
+
+	private executeSetList(frame: CallFrame, a: number, offset: number): void {
+		const registers = frame.registers;
+		if (registers.getTag(a) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		const count = frame.top - a - 1;
+		if (count > 0) this.gc.tables.writableArray(registers.getPayload(a), offset + count).copyRangeFrom(registers, offset, a + 1, count);
+		frame.top = a + 1;
 	}
 
 	private executeNewTable(frame: CallFrame, destination: number, arraySize: number, hashSize: number): boolean {
@@ -2945,6 +2955,8 @@ export class CPU implements MappedPageInvalidator {
 					this.executeClosure(frame, exit.exitA, exit.exitBx, exit.exitC); redispatch = true; break;
 				case CompiledBlockExit.Concat:
 					if (this.executeConcat(frame, exit.exitA, exit.exitB, exit.exitC)) return; break;
+				case CompiledBlockExit.SetList:
+					this.executeSetList(frame, exit.exitA, exit.exitBx); break;
 				case CompiledBlockExit.ConcatRange:
 					if (this.executeConcatRange(frame, exit.exitA, exit.exitB, exit.exitC)) return; break;
 				case CompiledBlockExit.Call:
@@ -3119,11 +3131,8 @@ export class CPU implements MappedPageInvalidator {
 				case OpCode.KNIL:
 					this.setRegisterNilFast(frame, registers, a);
 					return;
-				case OpCode.KFALSE:
-					this.setRegisterBoolFast(frame, registers, a, false);
-					return;
-				case OpCode.KTRUE:
-					this.setRegisterBoolFast(frame, registers, a, true);
+				case OpCode.KBOOL:
+					this.setRegisterBoolFast(frame, registers, a, page.b[pageOffset] !== 0);
 					return;
 				case OpCode.K0:
 					this.setRegisterIntegerFast(frame, registers, a, 0);
@@ -3234,6 +3243,8 @@ export class CPU implements MappedPageInvalidator {
 					if (changedFrame && this.pendingAllocation !== null) return ALLOCATION_PARKED;
 					return;
 				}
+				case OpCode.SETLIST:
+					this.executeSetList(frame, a, page.bx[pageOffset]); return;
 				case OpCode.NEWT:
 					if (!this.executeNewTable(frame, a, page.b[pageOffset], page.c[pageOffset])) return ALLOCATION_PARKED;
 					return;
@@ -3651,6 +3662,14 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.RawSet:
 				this.runBuiltinRawSet(args, out);
 				break;
+			case BuiltinFunctionId.TablePack: {
+				const n = args.length, tables = this.gc.tables, record = this.createTable(n, 1);
+				// Fresh, current-white and sized for the complete argument list.
+				if (n) tables.values(record, n).copyRangeFrom(args.registers, 0, args.base, n);
+				tables.setStringKey(record, this.packCountKey, valueInteger(n));
+				out.push(valueTable(record));
+				break;
+			}
 			case BuiltinFunctionId.TableCopy: {
 				const { registers, base } = args;
 				if (args.length === 0 || registers.getTag(base) !== ValueTag.Table) {
@@ -4562,7 +4581,7 @@ export class CPU implements MappedPageInvalidator {
 		heap.markValue(this.gc.tables.newIndexKey);
 		heap.markString(this.lengthKey);
 		heap.markString(this.concatKey); heap.markString(this.equalKey); heap.markString(this.lessKey); heap.markString(this.lessEqualKey);
-		heap.markString(this.toStringKey); heap.markString(this.nameKey);
+		heap.markString(this.toStringKey); heap.markString(this.nameKey); heap.markString(this.packCountKey);
 		heap.markString(this.errorInErrorHandlingStringId);
 		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i)
 			if (i !== LUA_FAULT_REASON_EXPLICIT_ERROR) heap.markString(this.luaFaultErrorStringIds[i]);

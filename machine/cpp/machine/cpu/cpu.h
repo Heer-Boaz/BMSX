@@ -468,6 +468,7 @@ private:
 	bool parkTableWrite(CallFrame&, u32 receiver, Value key, Value value, u8 extraHashSlots = 0);
 	void parkAllocation(CallFrame&, PendingAllocation::Operands);
 	u32 allocateTable(int arraySize, int hashSize, LuaAllocationMode);
+	void executeSetList(CallFrame& frame, int table, u32 offset);
 	u32 reserveNewTable(CallFrame&, int destination, int arraySize, int hashSize);
 	void retireNewTable(CallFrame&, int destination, u32 address);
 	void markPendingAllocationRoots(GcHeap& heap);

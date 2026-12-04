@@ -13,7 +13,7 @@ import { valueBool, valueBuiltinFunction, ValueTag } from '../../machine/ts/mach
 
 test('all nominal opcode prices include instruction issue, while WIDE remains free', () => {
 	const expected = [
-		0, 2, 2, 2, 3, 2, 2, 2,
+		0, 2, 2, 2, 3, 2, 2, 8,
 		2, 2, 8, 2, 3, 3, 16, 16,
 		24, 2, 2, 2, 32, 34, 33, 128,
 		2, 2, 2, 2, 2, 2, 3, 2,
@@ -39,7 +39,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			if (wide) writeInstruction(text, word++, OpCode.WIDE, 1, 0, 0);
 			writeInstruction(text, word++, OpCode.FLOORDIV, 1, 4, 5);
 			const markerWord = word;
-			writeInstruction(text, word++, OpCode.KTRUE, 2, 0, 0);
+			writeInstruction(text, word++, OpCode.KBOOL, 2, 1, 0);
 			const jumpWord = word;
 			writeInstruction(text, word, OpCode.JMP, 0, 63, (-(word + 1)) & 63, 255);
 			++word;

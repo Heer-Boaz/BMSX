@@ -362,7 +362,12 @@ function lexer.next(state)
 	end
 	if code == ascii_dot and state.current_code == ascii_dot then
 		advance(state)
-		state.token_kind = token.concat
+		if state.current_code == ascii_dot then
+			advance(state)
+			state.token_kind = token.dots
+		else
+			state.token_kind = token.concat
+		end
 		return
 	end
 	if code == ascii_slash and state.current_code == ascii_slash then

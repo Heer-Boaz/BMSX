@@ -55,6 +55,7 @@ ${body}`])), optLevel);
 
 const captureExits = readFileSync('tests/fixtures/lua_capture_exits.lua', 'utf8');
 
+const listResults = readFileSync('tests/fixtures/lua_list_results.lua', 'utf8');
 const numericFor = readFileSync('tests/fixtures/lua_numeric_for.lua', 'utf8');
 
 const visitArray = `return function(t, start, stop, step, offset)
@@ -69,6 +70,26 @@ const visitArray = `return function(t, start, stop, step, offset)
 end`;
 
 export const frameEvaluationCases = {
+	list_results: `
+local function rom()
+${listResults}
+end
+assert(rom())
+assert(assert(load([=[${listResults}]=]))())
+local chunk = assert(load('return {...}'))
+local root = chunk(5, nil, 7)
+assert(root[1] == 5 and root[2] == nil and root[3] == 7)
+local shared = {}
+local original = select
+select = function() error('table.pack must not call global select') end
+local packed, empty = table.pack(nil, shared, nil, shared, nil), table.pack()
+select = original
+assert(packed.n == 5 and packed[1] == nil and packed[2] == shared and packed[4] == shared and packed[5] == nil and empty.n == 0)
+local indexed = setmetatable({}, {__index = table.pack})
+local args = indexed.missing
+assert(args.n == 2 and args[1] == indexed and args[2] == 'missing')
+assert(load('return {1 2}') == nil and load('return function() return ... end') == nil)
+return true`,
 	numeric_for: `
 local function rom()
 ${numericFor}

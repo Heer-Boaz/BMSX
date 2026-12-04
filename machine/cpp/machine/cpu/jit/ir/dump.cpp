@@ -27,6 +27,7 @@ struct OperationName {
 	const char* operator()(const NativeReturnSite&) const { return "return"; }
 	const char* operator()(const NativeTableAllocation& op) const { return op.record ? "allocate-record" : "allocate-table"; }
 	const char* operator()(const NativeConcat&) const { return "concat"; }
+	const char* operator()(const NativeSetList&) const { return "set-list"; }
 	const char* operator()(const NativeConcatRange&) const { return "concat-range"; }
 	const char* operator()(const NativeClosure&) const { return "create-closure"; }
 	const char* operator()(const NativeLiteral&) const { return "literal"; }

@@ -434,7 +434,7 @@ void pendingGenericWorkSurvivesFirstCallObservation() {
 		put(12, OpCode::JMP, 0, 0, 2);
 		writeInstruction(image.text, 13, u8(OpCode::JMP), 0, 63, 55, 255);
 		put(14, OpCode::RET, 4, 2);
-		put(15, OpCode::MOV, 0, 1); put(16, OpCode::KTRUE, 3);
+		put(15, OpCode::MOV, 0, 1); put(16, OpCode::KBOOL, 3, 1);
 		writeInstruction(image.text, 17, u8(OpCode::JMP), 0, 63, 51, 255);
 		put(19, OpCode::CALL, 0, 1, 2); put(20, OpCode::RET, 0, 2);
 		put(22, OpCode::KSMI, 0, 0, 29); put(23, OpCode::RET, 0, 2);
@@ -478,9 +478,9 @@ void imageReplacementRetiresBorrowedConstants() {
 	image.text.resize(24);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 1, 0, 63, 7);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KFALSE), 1, 0, 0);
+	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KBOOL), 1, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::KTRUE), 1, 0, 0);
+	writeInstruction(image.text, 4, static_cast<u8>(OpCode::KBOOL), 1, 1, 0);
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
 	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 2}};
 	image.constants = {0};
@@ -507,7 +507,7 @@ void imageReplacementRetiresBorrowedConstants() {
 		test::runFixedOffer(generated.cpu, reference.cpu, 16);
 		std::this_thread::yield();
 	}
-	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::EQ)] + BASE_CYCLES[static_cast<u8>(OpCode::KTRUE)]
+	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::EQ)] + BASE_CYCLES[static_cast<u8>(OpCode::KBOOL)]
 		+ 2 * BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	for (int quantum = 1; quantum <= 100; ++quantum) {
 		const auto funding = fundingFor(8 * loopCycles, quantum);

@@ -59,6 +59,20 @@ void TableRecord::setMetatableAddress(u32 address) {
 	writeHeader(TableHeader::Metatable, address);
 }
 
+ValueSpan TableRecord::writableArray(u32 end) {
+	const u32 capacity = arrayCapacity();
+	if (end > capacity) {
+		const u32 hash = hashSlots(), previous = allocationCharge(capacity, hash), requested = allocationCharge(end, hash);
+		const Value owner = valueTable(m_address);
+		auto recovery = m_heap->budget.admit(requested - previous, owner);
+		if (GcHeap::pacedPhase(m_heap->phase())) m_heap->assistBeforeReservation(storageBytes(end, hash), owner);
+		while (resize(end, hash, hash == 0, valueNil(), valueNil(), previous, requested) == HASH_STORE_DECLINED)
+			recovery = m_heap->recoverAllocation(recovery, owner);
+	}
+	m_heap->writeBarrier(m_address, GC_RECORD_LINK);
+	return values(std::max(end, capacity));
+}
+
 void TableRecord::setArraySlot(size_t slot, const Value& value) {
 	m_heap->writeTableValue(m_address, value);
 	values().set(slot, value);
@@ -251,7 +265,7 @@ int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value 
 	for (size_t i = 0, n = keepHash ? 0 : oldHashSize; i < n; ++i) {
 		if (oldValues.tag(oldHashSize + i) != ValueTag::Nil) reinsertMapping(array, body, nextFree, oldValues.get(i), oldValues.get(oldHashSize + i));
 	}
-	const int slot = reinsertMapping(array, body, nextFree, key, value);
+	const int slot = isNil(key) ? -1 : reinsertMapping(array, body, nextFree, key, value);
 	if (nextFree != firstFree) writeHeader(TableHeader::Free, static_cast<u32>(nextFree));
 	m_heap->budget.replaceRecord(keepHash ? 0 : oldStorage, previous, requested);
 	return slot;

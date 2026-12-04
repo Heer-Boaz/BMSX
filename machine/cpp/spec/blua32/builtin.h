@@ -51,9 +51,10 @@ enum class BuiltinFunctionId : uint8_t {
 	Presentation = 38,
 	ScalarLiteral = 39,
 	ParseNumber = 40,
+	TablePack = 41,
 };
 
-constexpr size_t BUILTIN_FUNCTION_COUNT = 41u;
+constexpr size_t BUILTIN_FUNCTION_COUNT = 42u;
 
 inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
 	2, 2, 1, 1, 1, 1, 1, 1, // GetMetatable .. Type
@@ -61,7 +62,7 @@ inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
 	4, 4, 4, 4, 1, 1, 1, 1, // CoroutineStatus .. GetFrameRegister
 	1, 1, 1, 1, 1, 2, 2, 2, // SetFrameRegister .. TableCopy
 	2, 1, 4, 16 * 4, 1, 1, 1, 1, // StringFromBytes .. ScalarLiteral (RandomSeed warms up sixteen rounds)
-	4, // ParseNumber
+	4, 2, // ParseNumber, TablePack
 }};
 
 struct LuaBootPrimitive {
@@ -102,6 +103,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_tointeger", BuiltinFunctionId::ToInteger },
 	{ "__bmsx_string_slice", BuiltinFunctionId::StringSlice },
 	{ "__bmsx_table_copy", BuiltinFunctionId::TableCopy },
+	{ "__bmsx_table_pack", BuiltinFunctionId::TablePack },
 	{ "__bmsx_string_from_bytes", BuiltinFunctionId::StringFromBytes },
 	{ "__bmsx_checkstring", BuiltinFunctionId::CheckString },
 	{ "__bmsx_randomdraw", BuiltinFunctionId::RandomDraw },

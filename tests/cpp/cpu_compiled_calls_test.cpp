@@ -639,7 +639,7 @@ void retainedOpenSlotOutlivesItsSource() {
 		writeInstruction(image.text, word, u8(op), a, b, c);
 	};
 	emit(0, OpCode::WIDE); emit(1, OpCode::CLOSURE, 0);
-	emit(2, OpCode::KTRUE, 1); emit(3, OpCode::K0, 2);
+	emit(2, OpCode::KBOOL, 1, 1); emit(3, OpCode::K0, 2);
 	emit(4, OpCode::WIDE); emit(5, OpCode::CLOSURE, 4); emit(6, OpCode::CALL, 4, 1, 1);
 	emit(7, OpCode::K1, 4);
 	emit(8, OpCode::ADD, 2, 2, 4); emit(9, OpCode::MOV, 5, 2);
@@ -1399,8 +1399,8 @@ void callReturnPlacement(int produced, int requested, int first) {
 	put(0, OpCode::WIDE, 0, 0, 0);
 	put(1, OpCode::CLOSURE, 1, 0, 0);
 	put(2, OpCode::KSMI, 2, 0, 23);
-	put(3, OpCode::KFALSE, 3, 0, 0);
-	put(4, OpCode::KTRUE, 4, 0, 0);
+	put(3, OpCode::KBOOL, 3, 0, 0);
+	put(4, OpCode::KBOOL, 4, 1, 0);
 	put(5, OpCode::CALL, 1, 4, requested + 1);
 	put(6, OpCode::HALT, 0, 0, 0);
 	put(7, OpCode::RET, 0, 1, 0);
@@ -1411,8 +1411,8 @@ void callReturnPlacement(int produced, int requested, int first) {
 	CpuMachine generated(image, false), scalar(image, true);
 	generated.cpu.prepareSystemNativeCode();
 	require(test::runFixedOffer(generated.cpu, scalar.cpu, 120) == RunResult::Halted, "warm the actual CALL");
-	const int call = BASE_CYCLES[u8(OpCode::CLOSURE)] + BASE_CYCLES[u8(OpCode::KSMI)] + BASE_CYCLES[u8(OpCode::KFALSE)]
-		+ BASE_CYCLES[u8(OpCode::KTRUE)] + BASE_CYCLES[u8(OpCode::CALL)];
+	const int call = BASE_CYCLES[u8(OpCode::CLOSURE)] + BASE_CYCLES[u8(OpCode::KSMI)] + BASE_CYCLES[u8(OpCode::KBOOL)]
+		+ BASE_CYCLES[u8(OpCode::KBOOL)] + BASE_CYCLES[u8(OpCode::CALL)];
 	const int finish = BASE_CYCLES[u8(OpCode::RET)] + BASE_CYCLES[u8(OpCode::HALT)];
 	const int available = produced < 0 ? std::max(3 - first, 0) : produced;
 	const int count = requested < 0 ? available : requested;

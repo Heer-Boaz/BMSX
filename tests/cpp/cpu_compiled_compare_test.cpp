@@ -243,9 +243,9 @@ void numericRkComparisonsBelongToTheirExecutionImage() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 1, 0, 63, 7); // R0 == K0
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KFALSE), 1, 0, 0);
+	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KBOOL), 1, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::KTRUE), 1, 0, 0);
+	writeInstruction(image.text, 4, static_cast<u8>(OpCode::KBOOL), 1, 1, 0);
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
 	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 4}};
 	image.constants = {i32{0}};

@@ -80,6 +80,7 @@ enum class NativeBlockExit : u8 {
 	WriteInteger,
 	Length,
 	AllocateTable,
+	SetList,
 	ControlFault,
 	ControlBoundary,
 	ExceptionReturn,
@@ -138,6 +139,7 @@ union NativeExitOperands {
 	struct Global { u32 index; u16 slot; } global;
 	struct Allocation { u16 result, arraySize, hashSize; } allocation;
 	struct Concat { u16 result; i16 left, right; } concat;
+	struct SetList { u32 offset; u16 table; } setList;
 	struct ConcatRange { u16 result, first, count; } concatRange;
 	struct Closure { u32 address; u16 result, flags; } closure;
 };

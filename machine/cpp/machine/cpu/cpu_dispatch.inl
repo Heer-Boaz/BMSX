@@ -49,15 +49,8 @@ DISPATCH_LABEL(KNIL) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(KFALSE) {
-	const int a = decoded->a;
-	SET_REGISTER_FAST(a, valueBool(false));
-	DISPATCH_NEXT();
-}
-
-DISPATCH_LABEL(KTRUE) {
-	const int a = decoded->a;
-	SET_REGISTER_FAST(a, valueBool(true));
+DISPATCH_LABEL(KBOOL) {
+	SET_REGISTER_FAST(decoded->a, valueBool(decoded->b != 0));
 	DISPATCH_NEXT();
 }
 
@@ -266,6 +259,13 @@ DISPATCH_LABEL(SETT) {
 		if (allocationParked()) return RunResult::ParkedAllocation;
 		DISPATCH_CONTINUE();
 	}
+	RESUME_SCALAR_FRONTIER();
+	DISPATCH_NEXT();
+}
+
+DISPATCH_LABEL(SETLIST) {
+	PUBLISH_SCALAR_FRONTIER();
+	executeSetList(FRAME, decoded->a, decoded->bx());
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }

@@ -2,14 +2,7 @@ require('base')
 local table<const> = {}
 table.copy = __bmsx_table_copy
 
-table.pack = function(...)
-	local packed<const> = { n = select('#', ...) }
-	for index = 1, packed.n do
-		packed[index] = select(index, ...)
-	end
-	return packed
-end
-
+table.pack = __bmsx_table_pack
 
 local check_integer<const> = require('number/parse').checkinteger
 local fail<const> = __bmsx_error

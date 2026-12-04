@@ -615,7 +615,7 @@ void divisionBudget(bool skip) {
 		if (wide) writeInstruction(image.text, word++, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
 		writeInstruction(image.text, word++, static_cast<u8>(OpCode::FLOORDIV), 1, 4, 5);
 		const u32 markerWord = word;
-		if (!skip) writeInstruction(image.text, word++, static_cast<u8>(OpCode::KTRUE), 2, 0, 0);
+		if (!skip) writeInstruction(image.text, word++, static_cast<u8>(OpCode::KBOOL), 2, 1, 0);
 		const u32 jumpWord = word;
 		writeInstruction(image.text, word, static_cast<u8>(OpCode::JMP), 0, 63, (-(word + 1u)) & 63u, 255);
 		++word;

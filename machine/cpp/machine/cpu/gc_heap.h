@@ -68,7 +68,7 @@ public:
 	HeapAllocator& arena;
 	const StringId indexKey;
 	const StringId newIndexKey;
-	const StringId lengthKey, concatKey, equalKey, lessKey, lessEqualKey, toStringKey, nameKey;
+	const StringId lengthKey, concatKey, equalKey, lessKey, lessEqualKey, toStringKey, nameKey, packCountKey;
 	void trackOpenThread(u32 address);
 	void publishObject(u32 address);
 	using ObjectVisitor = void (*)(void*, u32);

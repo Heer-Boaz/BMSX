@@ -275,7 +275,7 @@ function makeCrossDomainHookRuntime(sliceStats: { begin: number; end: number }, 
 			],
 			closureRelocations: [{
 				wordIndex: 1,
-				functionIndex: 2,
+				systemFunctionIndex: 2,
 			}],
 			startupFunctionIndex: 0,
 			irqFunctionIndex: 1,
@@ -1401,7 +1401,7 @@ test('BLua32 branches fetch adjacent mapped instructions without function-range 
 		const branchWord = testCase.initializeTrue ? 1 : 0;
 		const code = new Uint8Array((branchWord + 2) * INSTRUCTION_BYTES);
 		if (testCase.initializeTrue) {
-			writeInstruction(code, 0, OpCode.KTRUE, 0, 0, 0, 0);
+			writeInstruction(code, 0, OpCode.KBOOL, 0, 1, 0, 0);
 		}
 		writeInstruction(code, branchWord, testCase.op, 0, 0, 0, 0);
 		writeInstruction(code, branchWord + 1, OpCode.RET, 0, 0, 0, 0);

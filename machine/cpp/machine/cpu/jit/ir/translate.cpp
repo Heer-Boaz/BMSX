@@ -22,8 +22,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::LOADNIL: return NativeClearSlots{a, static_cast<u16>(b)};
 	case OpCode::LOADK: return NativeConstantLoad{a, instruction.bx()};
 	case OpCode::KNIL: return NativeLiteral{a, valueNil()};
-	case OpCode::KFALSE: return NativeLiteral{a, valueBool(false)};
-	case OpCode::KTRUE: return NativeLiteral{a, valueBool(true)};
+	case OpCode::KBOOL: return NativeLiteral{a, valueBool(b != 0)};
 	case OpCode::K0: return NativeLiteral{a, valueInteger(0)};
 	case OpCode::K1: return NativeLiteral{a, valueInteger(1)};
 	case OpCode::ITERN: return NativeTableIterator{{a, static_cast<u16>(b), static_cast<u16>(c)}};
@@ -89,6 +88,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::VARARG: return NativeVararg{{a, static_cast<i16>(decodeValueCount(b, -1))}};
 	case OpCode::RET: return NativeReturnSite{{a, static_cast<i16>(decodeValueCount(b, -1))}};
 	case OpCode::HALT: return NativeHalt{};
+	case OpCode::SETLIST: return NativeSetList{{instruction.bx(), a}};
 	case OpCode::NEWT: return NativeTableAllocation{{a, static_cast<u16>(b), static_cast<u16>(c)}};
 	case OpCode::CONCAT: return NativeConcat{{a, b, c}};
 	case OpCode::CONCATN: return NativeConcatRange{{a, static_cast<u16>(b), static_cast<u16>(c)}};

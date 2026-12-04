@@ -11,7 +11,7 @@ import {
 	ValueTag, asInteger, canonicalTableKey, isNil, hashCanonicalTableKey, valueFromTag, valueInteger,
 	valueIsNaN, valueNil, valuePayload, valueString, valueTable, valueTag, type Value,
 } from './value';
-import type { ValueWriteTarget } from './value_slots';
+import { ValueSlots, type ValueWriteTarget } from './value_slots';
 
 const TABLE_HASH_NEXT_END = -1;
 const TABLE_MAX_ARRAY_INDEX = 0x7fffffff;
@@ -45,6 +45,7 @@ function hashSlotTag(nodes: number, hash: number, slot: number): number {
 		: nodes + ((slot - hash) << HASH_NODE_SHIFT) + HASH_NODE_VALUE_TAG;
 }
 export class TableRecords {
+	private readonly bulkArray = new ValueSlots(0);
 	private readonly resizePlan = { array: 0, hashEntries: 0, pureArrayGrowth: false };
 	private static readonly rehashIntegerCounts = new Uint32Array(32);
 	static readonly HEADER_BYTES = 36;
@@ -686,9 +687,27 @@ export class TableRecords {
 				valueFromTag(memory.readRamRecordByte(hashSlotTag(oldWords, oldHash, i)), memory.readRamRecordWord(hashSlotWord(oldWords, oldHash, i))),
 				valueFromTag(vt, memory.readRamRecordWord(hashSlotWord(oldWords, oldHash, i + oldHash))), base, array, hash, storage);
 		}
-		const slot = this.reinsertMapping(record, key, value, base, array, hash, storage);
+		const slot = isNil(key) ? -1 : this.reinsertMapping(record, key, value, base, array, hash, storage);
 		this.heap.budget.replaceRecord(keepHash ? 0 : oldWords, previous, requested);
 		return slot;
+	}
+	// Borrowed until the next bulk table write. The admitted capacity locates the tag plane.
+	public values(record: number, capacity: number): ValueSlots {
+		this.bulkArray.bindRam(this.heap.memory, this.arrayAddress(record) & RAM_RECORD_WORD_MASK, capacity);
+		return this.bulkArray;
+	}
+	public writableArray(record: number, end: number): ValueSlots {
+		const capacity = this.arrayCapacity(record);
+		if (end > capacity) {
+			const hash = this.hashSize(record), previous = TableRecords.allocationCharge(capacity, hash);
+			const requested = TableRecords.allocationCharge(end, hash), owner = valueTable(record);
+			let recovery = this.heap.budget.admit(requested - previous, owner);
+			if (gcPacedPhase(this.heap.phase())) this.heap.assistBeforeReservation(TableRecords.storageBytes(end, hash), owner);
+			while (this.resize(record, end, hash, hash === 0, valueNil(), valueNil(), previous, requested) === HASH_STORE_DECLINED)
+				recovery = this.heap.recoverAllocation(recovery, owner);
+		}
+		this.heap.writeBarrier(record, GC_RECORD_LINK);
+		return this.values(record, Math.max(end, capacity));
 	}
 	private updateLengthHint(record: number, slot: number, present: boolean): void {
 		const hint = this.lengthHint(record);

@@ -297,10 +297,10 @@ const simplifyCompareBool = (set: InstructionSet): InstructionSet => {
 		const compare = instructions[i + 1];
 		const jump = instructions[i + 2];
 		const loadFalse = instructions[i + 3];
-		if (loadTrue.op !== OpCode.KTRUE || loadTrue.b !== 0 || loadTrue.c !== 0) {
+		if (loadTrue.op !== OpCode.KBOOL || loadTrue.b !== 1 || loadTrue.c !== 0) {
 			continue;
 		}
-		if (loadFalse.op !== OpCode.KFALSE || loadFalse.b !== 0 || loadFalse.c !== 0) {
+		if (loadFalse.op !== OpCode.KBOOL || loadFalse.b !== 0 || loadFalse.c !== 0) {
 			continue;
 		}
 		if (loadTrue.a !== loadFalse.a) {
@@ -1411,8 +1411,7 @@ const applyClosureTransferForInlining = (
 			return;
 		case OpCode.LOADK:
 		case OpCode.KNIL:
-		case OpCode.KFALSE:
-		case OpCode.KTRUE:
+		case OpCode.KBOOL:
 		case OpCode.K0:
 		case OpCode.K1:
 		case OpCode.KSMI:
@@ -1716,8 +1715,7 @@ const buildInlineExpansion = (
 				mapped.b = mapRegister(mapped.b);
 				break;
 			case OpCode.KNIL:
-			case OpCode.KFALSE:
-			case OpCode.KTRUE:
+			case OpCode.KBOOL:
 			case OpCode.K0:
 			case OpCode.K1:
 			case OpCode.KSMI:
@@ -1852,6 +1850,7 @@ const buildInlineExpansion = (
 				mapped.b = desc.index;
 				break;
 			}
+			case OpCode.SETLIST:
 			case OpCode.VARARG:
 			case OpCode.CLOSURE:
 			case OpCode.RET:

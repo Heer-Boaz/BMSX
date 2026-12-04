@@ -741,7 +741,7 @@ void loadAlignmentFollowsTheAddressValue() {
 }
 
 void countedWordStoreProof() {
-	for (const auto producer : {OpCode::KSMI, OpCode::KFALSE, OpCode::MOV}) {
+	for (const auto producer : {OpCode::KSMI, OpCode::KBOOL, OpCode::MOV}) {
 		DecodedInstruction first{.a = 3, .op = static_cast<u8>(OpCode::KSMI)};
 		DecodedInstruction second{.a = 4, .b = 8, .op = static_cast<u8>(producer)};
 		DecodedInstruction store{.a = 3, .b = 7, .c = 2, .op = static_cast<u8>(OpCode::STORE_MEM_WORDS)};
@@ -998,7 +998,7 @@ void forwardJoinMeetsTagsNotValues() {
 		std::array decoded{
 			DecodedInstruction{.a = 7, .op = static_cast<u8>(OpCode::K1)},
 			DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
-			DecodedInstruction{.a = 7, .op = static_cast<u8>(matching ? OpCode::KSMI : OpCode::KFALSE)},
+			DecodedInstruction{.a = 7, .op = static_cast<u8>(matching ? OpCode::KSMI : OpCode::KBOOL)},
 			DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
 			DecodedInstruction{.a = 2, .b = 7, .c = 7, .op = static_cast<u8>(OpCode::ADD)},
 		};
@@ -1075,7 +1075,7 @@ void loopProofsFlowThroughCopiesAndConflictingPredecessors() {
 		DecodedInstruction{.a = 0, .op = static_cast<u8>(OpCode::K1)},
 		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::K1)},
 		DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
-		DecodedInstruction{.a = 0, .op = static_cast<u8>(OpCode::KFALSE)},
+		DecodedInstruction{.a = 0, .op = static_cast<u8>(OpCode::KBOOL)},
 		DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
 	};
 	for (auto& instruction : decoded) instruction.width = instruction.baseCycles = 1;
@@ -1198,7 +1198,7 @@ void dataflowPlansTableAndMemoryInputs() {
 	constexpr u32 pc = 0x5300;
 	std::array<DecodedInstruction, 7> decoded{};
 	std::array<NativeBlockInstruction, 7> source;
-	const std::array opcodes{OpCode::LOADK, OpCode::KFALSE, OpCode::K1, OpCode::LOADK, OpCode::JMP, OpCode::SETFIELD, OpCode::STORE_MEM};
+	const std::array opcodes{OpCode::LOADK, OpCode::KBOOL, OpCode::K1, OpCode::LOADK, OpCode::JMP, OpCode::SETFIELD, OpCode::STORE_MEM};
 	for (size_t index = 0; index < decoded.size(); ++index) {
 		auto& instruction = decoded[index];
 		instruction.op = static_cast<u8>(opcodes[index]);
@@ -1244,7 +1244,7 @@ void dataflowPlansTableAndMemoryInputs() {
 
 void rejectedReceiverDoesNotAdvertiseAFieldDatapath() {
 	std::array decoded{
-		DecodedInstruction{.op = static_cast<u8>(OpCode::KFALSE)},
+		DecodedInstruction{.op = static_cast<u8>(OpCode::KBOOL)},
 		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
 	};
 	for (auto& row : decoded) { row.width = 1; row.baseCycles = BASE_CYCLES[row.op]; }
@@ -1280,7 +1280,7 @@ void dumpDistinguishesFoldedEdgesFromPublicEntries() {
 	const std::array right{NativeBlockInstruction{&decoded[3], taken}, NativeBlockInstruction{&decoded[4], taken + 4}};
 	const std::array sources{NativeBlockSource{entry}, NativeBlockSource{condition}, NativeBlockSource{left}, NativeBlockSource{right}};
 	for (const bool truthy : {false, true}) {
-		decoded[0].op = static_cast<u8>(truthy ? OpCode::KTRUE : OpCode::KFALSE);
+		decoded[0].op = static_cast<u8>(OpCode::KBOOL); decoded[0].b = truthy;
 		decoded[0].baseCycles = BASE_CYCLES[decoded[0].op];
 		NativeRegisterUses uses;
 		NativeIrRegion region;
@@ -1475,7 +1475,7 @@ void registerUses() {
 void knownFaultEndsOnlyTheNativePath() {
 	constexpr u32 pc = 0x5800, target = 0x5810, independent = 0x5820;
 	std::array decoded{
-		DecodedInstruction{.op = static_cast<u8>(OpCode::KFALSE)},
+		DecodedInstruction{.op = static_cast<u8>(OpCode::KBOOL)},
 		DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
 		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::K1)},
 		DecodedInstruction{.a = 2, .c = 1, .op = static_cast<u8>(OpCode::ADD)},
@@ -1507,7 +1507,7 @@ void knownFaultEndsOnlyTheNativePath() {
 		"the fault is the only terminal: the dead LEN cannot add an exit, charge or top, and source dependencies stay intact");
 
 	// Recording the fault stops at the faulting instruction. An independent
-	// trace starting at the ADD's block does not inherit KFALSE from outside.
+	// trace starting at the ADD's block does not inherit KBOOL from outside.
 	const std::array faultPath{NativeBlockSource{from}, NativeBlockSource{std::span(body).first<2>()}};
 	region.build(faultPath, uses, false, {}, {.link = NativeTraceLink::Interpreter});
 	require(region.blocks().size() == 2 && region.blocks()[1].entry == NativeIrBlock::Local
@@ -1525,7 +1525,7 @@ void knownFaultEndsTheFieldAddressLifetime() {
 	std::array decoded{
 		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 2, .op = static_cast<u8>(OpCode::GETFIELD)},
 		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 3, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::KFALSE)},
+		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::KBOOL)},
 		DecodedInstruction{.a = 4, .b = 1, .c = 2, .op = static_cast<u8>(OpCode::ADD)},
 		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 5, .op = static_cast<u8>(OpCode::GETFIELD)},
 	};

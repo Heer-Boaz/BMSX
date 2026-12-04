@@ -253,10 +253,10 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 				+ (decoded.c == 0 ? "" : ", " + std::to_string(decoded.c));
 		case OpCode::KNIL:
 			return "KNIL r" + std::to_string(decoded.a);
-		case OpCode::KFALSE:
-			return "KFALSE r" + std::to_string(decoded.a);
-		case OpCode::KTRUE:
-			return "KTRUE r" + std::to_string(decoded.a);
+		case OpCode::KBOOL:
+			return "KBOOL r" + std::to_string(decoded.a) + (decoded.b ? ", true" : ", false");
+		case OpCode::SETLIST:
+			return "SETLIST r" + std::to_string(decoded.a) + ", " + std::to_string(decoded.bx + 1);
 		case OpCode::K0:
 			return "K0 r" + std::to_string(decoded.a);
 		case OpCode::K1:
@@ -377,10 +377,10 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("dst", decoded.a), registerOperand("src", decoded.b), plainOperand("move kind", formatInteger(decoded.c))};
 		case OpCode::KNIL:
 			return {registerOperand("dst", decoded.a)};
-		case OpCode::KFALSE:
-			return {registerOperand("dst", decoded.a)};
-		case OpCode::KTRUE:
-			return {registerOperand("dst", decoded.a)};
+		case OpCode::KBOOL:
+			return {registerOperand("dst", decoded.a), plainOperand("value", decoded.b ? "true" : "false")};
+		case OpCode::SETLIST:
+			return {registerOperand("table", decoded.a), plainOperand("first key", formatInteger(decoded.bx + 1))};
 		case OpCode::K0:
 			return {registerOperand("dst", decoded.a)};
 		case OpCode::K1:

@@ -40,9 +40,10 @@ export const enum BuiltinFunctionId {
 	Presentation = 38,
 	ScalarLiteral = 39,
 	ParseNumber = 40,
+	TablePack = 41,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 41;
+export const BUILTIN_FUNCTION_COUNT = 42;
 
 export const BUILTIN_CYCLES = new Uint8Array([
 	2, 2, 1, 1, 1, 1, 1, 1, // GetMetatable .. Type
@@ -50,7 +51,7 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	4, 4, 4, 4, 1, 1, 1, 1, // CoroutineStatus .. GetFrameRegister
 	1, 1, 1, 1, 1, 2, 2, 2, // SetFrameRegister .. TableCopy
 	2, 1, 4, 16 * 4, 1, 1, 1, 1, // StringFromBytes .. ScalarLiteral (RandomSeed warms up sixteen rounds)
-	4, // ParseNumber
+	4, 2, // ParseNumber, TablePack
 ]);
 
 export interface LuaBootPrimitive {
@@ -91,6 +92,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_tointeger', id: BuiltinFunctionId.ToInteger },
 	{ name: '__bmsx_string_slice', id: BuiltinFunctionId.StringSlice },
 	{ name: '__bmsx_table_copy', id: BuiltinFunctionId.TableCopy },
+	{ name: '__bmsx_table_pack', id: BuiltinFunctionId.TablePack },
 	{ name: '__bmsx_string_from_bytes', id: BuiltinFunctionId.StringFromBytes },
 	{ name: '__bmsx_checkstring', id: BuiltinFunctionId.CheckString },
 	{ name: '__bmsx_randomdraw', id: BuiltinFunctionId.RandomDraw },

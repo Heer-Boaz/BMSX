@@ -182,9 +182,9 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.EQ, 1, 0, 63, 7); // R0 == K0
 	writeInstruction(text, 1, OpCode.JMP, 0, 0, 2);
-	writeInstruction(text, 2, OpCode.KFALSE, 1, 0, 0);
+	writeInstruction(text, 2, OpCode.KBOOL, 1, 0, 0);
 	writeInstruction(text, 3, OpCode.JMP, 0, 0, 1);
-	writeInstruction(text, 4, OpCode.KTRUE, 1, 0, 0);
+	writeInstruction(text, 4, OpCode.KBOOL, 1, 1, 0);
 	writeInstruction(text, 5, OpCode.JMP, 0, 63, 58, 255);
 	const source = { text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 4 }] };
 	const images = linkRawTestBlua32Pair({ ...source, constants: [integerConstant(0)] }, { ...source, constants: ['same-slot'] }, RAM_CODE_FIXTURE_BYTES);
@@ -222,7 +222,7 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 		cpu.rootThread.frameAtDepth(0).registers.set(0, valueString(cpu.stringPool.intern('same-slot')));
 	}
 	runFixedOffer(machines[0].cpu, machines[1].cpu,
-		BASE_CYCLES[OpCode.EQ] + BASE_CYCLES[OpCode.KFALSE] + 2 * BASE_CYCLES[OpCode.JMP]);
+		BASE_CYCLES[OpCode.EQ] + BASE_CYCLES[OpCode.KBOOL] + 2 * BASE_CYCLES[OpCode.JMP]);
 	assert.equal(machines[0].cpu.rootThread.frameAtDepth(0).registers.get(1), valueBool(false),
 		'replacing ROM bytes does not mutate an activated Number constant pool');
 	assert.equal(systemPage.compiledBlocks!.entries[0], systemBlock);

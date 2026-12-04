@@ -93,6 +93,13 @@ struct NativeTableAllocation : NativeExitOperands::Allocation {
 	std::optional<NativeRecordId> record{};
 	constexpr NativeSlotAccess slots() const { return {.writes = {result, 1}}; }
 };
+struct NativeSetList : NativeExitOperands::SetList {
+	static constexpr auto terminalExit = NativeBlockExit::SetList;
+	constexpr NativeSlotAccess slots() const {
+		return {.reads = {static_cast<i16>(table), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND},
+			.readsRange = {static_cast<u16>(table + 1), 0, true}};
+	}
+};
 struct NativeConcat : NativeExitOperands::Concat {
 	static constexpr auto terminalExit = NativeBlockExit::Concat;
 	constexpr NativeSlotAccess slots() const {
@@ -390,7 +397,7 @@ struct NativeVararg : NativeExitOperands::Vararg {
 };
 
 using NativeOperation = std::variant<
-	NativeReplay, NativeJump, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation,
+	NativeReplay, NativeJump, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation, NativeSetList,
 	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeForwardedLoad, NativeNot, NativeClearSlots, NativePoolRead,
 	NativeLength, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
 	NativeTableAccess, NativeArithmetic, NativeForLoop, NativeTruthBranch, NativeComparison, NativeCallSite, NativeInlineEnter, NativeInlineReturn, NativeVararg>;

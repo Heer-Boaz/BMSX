@@ -1,5 +1,6 @@
 #include "machine/cpu/execution_image.h"
 #include "machine/cpu/jit/runtime/block.h"
+#include "machine/cpu/jit/runtime/gate_profile.h"
 #include "machine/cpu/jit/runtime/compilation_profile.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/abi.h"
@@ -90,22 +91,8 @@ const char* architecture() {
 #endif
 }
 
-const char* exitName(NativeBlockExit exit) {
-	constexpr std::array names{
-		"Continue", "ScalarBoundary", "Halt", "Call", "CompletedCall", "Return",
-		"ReadField", "WriteField", "ReadMemory", "WriteMemory", "SkipInstruction",
-		"WriteUpvalue", "Vararg", "InvalidConstant", "InvalidOperand", "ReadIndex",
-		"WriteIndex", "ReadInteger", "WriteInteger", "Length", "AllocateTable",
-		"ControlFault", "ControlBoundary", "ExceptionReturn", "Concat", "ConcatRange",
-		"CreateClosure", "WriteWords", "WriteControl", "WriteGlobal", "WriteSystemGlobal",
-		"ReadUpvalue", "IterateTable",
-	};
-	static_assert(names.size() == static_cast<size_t>(NativeBlockExit::Count));
-	return names[static_cast<size_t>(exit)];
-}
-
 void writeExit(std::ostream& out, const NativeBlockExitSite& site) {
-	out << "{\"kind\":\"" << exitName(site.exit) << "\",\"currentPc\":" << site.currentPc
+	out << "{\"kind\":\"" << NATIVE_GATE_EXIT_NAMES[static_cast<size_t>(site.exit)] << "\",\"currentPc\":" << site.currentPc
 		<< ",\"lastPc\":" << site.lastPc << ",\"nextPc\":" << site.nextPc
 		<< ",\"cycles\":" << site.cycles << ",\"registerTop\":" << site.top.extent() << ",\"exactTop\":" << (site.top.exact() ? "true" : "false") << '}';
 }

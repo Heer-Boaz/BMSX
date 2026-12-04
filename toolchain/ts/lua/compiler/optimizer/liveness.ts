@@ -165,6 +165,9 @@ export function visitInstructionUses<T>(
 			visitRegisterRange(state, visitor, instruction.a, count + 1);
 			break;
 		}
+		case OpCode.SETLIST:
+			visitRegisterRange(state, visitor, instruction.a, maxRegister - instruction.a + 1);
+			break;
 		case OpCode.RET: {
 			const count = decodeValueCount(instruction.b, maxRegister - instruction.a + 1);
 			visitRegisterRange(state, visitor, instruction.a, count);
@@ -184,8 +187,7 @@ export function visitInstructionDefs<T>(
 	switch (instruction.op) {
 		case OpCode.MOV:
 		case OpCode.KNIL:
-		case OpCode.KFALSE:
-		case OpCode.KTRUE:
+		case OpCode.KBOOL:
 		case OpCode.K0:
 		case OpCode.K1:
 		case OpCode.KSMI:

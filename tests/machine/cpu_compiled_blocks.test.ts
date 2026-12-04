@@ -285,8 +285,8 @@ test('generated moves retain reference values, string ids, boolean kinds and con
 	writeInstruction(text, 0, OpCode.MOV, 4, 0, 0);
 	writeInstruction(text, 1, OpCode.LOADK, 5, 0, 0);
 	writeInstruction(text, 2, OpCode.KNIL, 6, 0, 0);
-	writeInstruction(text, 3, OpCode.KFALSE, 7, 0, 0);
-	writeInstruction(text, 4, OpCode.KTRUE, 8, 0, 0);
+	writeInstruction(text, 3, OpCode.KBOOL, 7, 0, 0);
+	writeInstruction(text, 4, OpCode.KBOOL, 8, 1, 0);
 	writeInstruction(text, 5, OpCode.K0, 9, 0, 0);
 	writeInstruction(text, 6, OpCode.KSMI, 10, 63, 63, 255);
 	writeInstruction(text, 7, OpCode.KSMI, 11, 63, 62, 255);
@@ -450,7 +450,7 @@ test('generated RK constants preserve numeric kind checks and signed selectors',
 test('dependent generated instructions preserve return values, faults and total charges across funding schedules', () => {
 	const operations = [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, OpCode.FLOORDIV, OpCode.POW,
 		OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR, OpCode.UNM, OpCode.BNOT,
-		OpCode.MOV, OpCode.LOADK, OpCode.KNIL, OpCode.KFALSE, OpCode.KTRUE,
+		OpCode.MOV, OpCode.LOADK, OpCode.KNIL, OpCode.KBOOL,
 		OpCode.K0, OpCode.K1, OpCode.KSMI, OpCode.NOT];
 	const floats = [-0, 0.25, -4294967296, Infinity, NaN];
 	const initialValues = [...floats.map(valueFloat), valueNil(), valueBool(false), valueBool(true)];
@@ -828,7 +828,7 @@ test('a generated terminal WIDE instruction can straddle pages and retires when 
 	}
 	const head = cpu.rootThread.frameAtDepth(0).executionImage.decodedPages;
 	assert.ok([...head.values()].some(page => page.compiledBlocks?.entries[255]?.terminal.exit === CompiledBlockExit.Halt));
-	writeInstruction(code, 1, OpCode.KFALSE, 0, 0, 0);
+	writeInstruction(code, 1, OpCode.KBOOL, 0, 0, 0);
 	memory.writeBytes(pc + INSTRUCTION_BYTES, code.subarray(INSTRUCTION_BYTES));
 	assert.equal(compiledEntries(cpu), 0);
 	cpu.clearHaltUntilIrq();

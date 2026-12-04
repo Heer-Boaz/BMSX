@@ -282,3 +282,40 @@ tokens in `compiler/lexer.lua` or constructors in `parse_primary_expression`).
 The table-loop probe supplies its inputs from the caller so it tests the
 same indexed operations in both compilers. This is a parsing gap, not an
 instruction or JIT requirement; it was not fixed in the induction change.
+
+### Open list results: which construct actually needed an instruction?
+
+The preceding BIOS parsing gap is fixed. Multiple assignment uses existing
+CALL/VARARG result adjustment; the missing operation was storing an open
+tuple in a table. The ROM compiler used to ask the last call for just one
+value, which silently lost later results. The BIOS could not parse that
+constructor at all. Both now compile it to SETLIST. See the [mechanism and
+ARM32 comparison](lua55-complexity-review.md#open-results-in-constructors-and-assignments).
+
+- **Wrong oracles removed.** The `language_manual` integration cart required
+  `select('#', empty()) == 1` after a bare return and required
+  `a,b=(pair())` to yield both 11 and 22. It now distinguishes zero results
+  from their adjustment to one nil, and observes 11 plus nil for the grouped
+  call. It no longer asserts a byte size for its own observation struct.
+  The cart was built and run, not used as a language reference.
+- **Independent expectations.** `tests/fixtures/lua_list_results.lua` checks
+  values, holes, side effects, aliasing and adjustment using ordinary Lua.
+  The same source passes on 32-bit PUC 5.5.1 and pinned LuaJIT, and runs
+  through ROM compilation and BIOS `load` at O0/O3. The frame-evaluation
+  suite additionally checks `table.pack` with trailing nils and a replaced
+  global `select`; the previous 1,024-result unpack test now exercises
+  list growth with a pre-existing keyed field. There is no oracle for private
+  capacity, addresses, the number of copies or a backend's code shape.
+- **Fixture, not hardware.** The cross-domain IRQ test selected function
+  2 in its two-function cart instead of function 2 in its BIOS. Corrected
+  the fixture's relocation bank; no compatibility or runtime exception.
+- **Validation boundary.** The focused TS run passed 222 tests (two skipped);
+  the 18 selected C++ CPU/JIT tests, the compiler worker, and frame-evaluation
+  parity (28 cases at O0/O3) passed. The repository-wide static parity audit
+  is not green: it reports unpaired paths/symbols and pre-existing differences,
+  including the missing C++ declaration of `MAX_FIELD_EXTRA_HASH_SLOTS`.
+  It reports no mismatch in opcode names, encodings or prices for this change.
+- **Next candidate.** BIOS `math.min/max` still do `select(index,...)`
+  inside a loop, forwarding the arguments again for each comparison. That
+  is not a Lua tariff or a requirement to construct intermediate suffixes.
+  Check their comparison semantics and actual generated calls separately.

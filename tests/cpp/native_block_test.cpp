@@ -894,7 +894,7 @@ void segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions() {
 void admissionReplayPublishesOnlyThePaidPrefix() {
 	constexpr u32 firstPc = 0x1100, targetPc = 0x1200, backPc = 0x1300;
 	std::array<DecodedInstruction, 5> decoded{};
-	const std::array ops{OpCode::K1, OpCode::JMP, OpCode::K1, OpCode::ADD, OpCode::KFALSE};
+	const std::array ops{OpCode::K1, OpCode::JMP, OpCode::K1, OpCode::ADD, OpCode::KBOOL};
 	for (size_t i = 0; i < ops.size(); ++i) {
 		decoded[i].op = static_cast<u8>(ops[i]);
 		decoded[i].width = 1;
@@ -1420,7 +1420,7 @@ void provenOperandFaultNeedsOnlyItsOwnGrant() {
 	constexpr u32 pc = 0x1300;
 	for (const auto op : {OpCode::ADD, OpCode::MOV}) {
 		std::array decoded{
-			DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::KFALSE)},
+			DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::KBOOL)},
 			DecodedInstruction{.a = 5, .b = 1, .c = 2, .op = static_cast<u8>(op)},
 			DecodedInstruction{.a = 6, .b = 2, .op = static_cast<u8>(OpCode::LEN)},
 		};
@@ -1533,7 +1533,7 @@ void movesAndLiteralsPreserveRawValues() {
 		block->run(registers.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles});
 		require(registers.get(0) == pool[index] && registers.get(1) == pool[index], "moves preserve every raw tagged and number bit");
 	}
-	for (const auto op : {OpCode::KNIL, OpCode::KFALSE, OpCode::KTRUE, OpCode::K0, OpCode::K1, OpCode::KSMI}) {
+	for (const auto op : {OpCode::KNIL, OpCode::KBOOL, OpCode::K0, OpCode::K1, OpCode::KSMI}) {
 		DecodedInstruction load;
 		load.op = static_cast<u8>(op);
 		load.width = 2;
@@ -1543,8 +1543,7 @@ void movesAndLiteralsPreserveRawValues() {
 		auto block = test::compileNative(instructions, memory, cpu.stringPool());
 		ValueSlots reg(1);
 		block->run(reg.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles});
-		const Value expected = op == OpCode::KNIL ? valueNil() : op == OpCode::KFALSE ? valueBool(false)
-			: op == OpCode::KTRUE ? valueBool(true) : op == OpCode::K0 ? valueInteger(0)
+		const Value expected = op == OpCode::KNIL ? valueNil() : op == OpCode::KBOOL ? valueBool(load.b != 0) : op == OpCode::K0 ? valueInteger(0)
 			: op == OpCode::K1 ? valueInteger(1) : valueInteger(-33554432);
 		require(reg.get(0) == expected && block->terminal.lastPc == 0x1004 && block->terminal.currentPc == 0x1000,
 			"literal blocks retain raw tags and distinguish WIDE prefix and body PCs");
@@ -1689,7 +1688,7 @@ void dependentInstructionsWriteBackEveryLiveRegister() {
 	const auto poolBank = test::valueBank(pool);
 	const std::array operations{OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW,
 		OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR, OpCode::UNM, OpCode::BNOT,
-		OpCode::MOV, OpCode::LOADK, OpCode::KNIL, OpCode::KFALSE, OpCode::KTRUE,
+		OpCode::MOV, OpCode::LOADK, OpCode::KNIL, OpCode::KBOOL,
 		OpCode::K0, OpCode::K1, OpCode::KSMI, OpCode::NOT};
 	u32 random = 0x915acd38u;
 	auto next = [&]() {
@@ -1724,8 +1723,7 @@ void dependentInstructionsWriteBackEveryLiveRegister() {
 				case OpCode::MOV: expected[instruction.a] = expected[instruction.b]; break;
 				case OpCode::LOADK: expected[instruction.a] = pool[instruction.bx()]; break;
 				case OpCode::KNIL: expected[instruction.a] = valueNil(); break;
-				case OpCode::KFALSE: expected[instruction.a] = valueBool(false); break;
-				case OpCode::KTRUE: expected[instruction.a] = valueBool(true); break;
+				case OpCode::KBOOL: expected[instruction.a] = valueBool(instruction.b != 0); break;
 				case OpCode::K0: expected[instruction.a] = valueInteger(0); break;
 				case OpCode::K1: expected[instruction.a] = valueInteger(1); break;
 				case OpCode::KSMI: expected[instruction.a] = valueInteger(instruction.sbx()); break;

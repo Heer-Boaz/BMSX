@@ -35,7 +35,7 @@ export const COMPILED_VERSION_MAX_PAGES = 4;
 // reads defer a non-resolved result to the loop to publish before handling it.
 export const SCALAR_LOCAL_PC = new Uint8Array(OPCODE_COUNT);
 for (const opcode of [
-	OpCode.LOADK, OpCode.LOADKR, OpCode.LOADNIL, OpCode.KNIL, OpCode.KFALSE, OpCode.KTRUE,
+	OpCode.LOADK, OpCode.LOADKR, OpCode.LOADNIL, OpCode.KNIL, OpCode.KBOOL,
 	OpCode.K0, OpCode.K1, OpCode.KSMI, OpCode.NOT,
 	OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.FLOORDIV, OpCode.MOD, OpCode.POW, OpCode.UNM,
 	OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.BNOT, OpCode.SHL, OpCode.SHR,

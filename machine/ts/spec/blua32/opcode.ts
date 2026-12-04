@@ -1,3 +1,5 @@
+// KBOOL A,B writes (B != 0). SETLIST A,Bx copies A+1..top-1 into table A
+// at zero-based array offset Bx, then closes the open results at top = A+1.
 export const enum OpCode {
 	WIDE,
 	MOV,
@@ -5,8 +7,8 @@ export const enum OpCode {
 	LOADNIL,
 	LOAD_MEM_D,
 	KNIL,
-	KFALSE,
-	KTRUE,
+	KBOOL,
+	SETLIST,
 	K0,
 	K1,
 	ITERN,
@@ -75,7 +77,7 @@ export const decodeValueCount = (operand: number, openCount: number): number =>
 // The base prices include a uniform cycle allowance for instruction supply.
 // WIDE is a prefix, not a separately executed instruction.
 export const BASE_CYCLES = new Uint8Array([
-	0, 2, 2, 2, 3, 2, 2, 2,
+	0, 2, 2, 2, 3, 2, 2, 8,
 	2, 2, 8, 2, 3, 3, 16, 16,
 	24, 2, 2, 2, 32, 34, 33, 128,
 	2, 2, 2, 2, 2, 2, 3, 2,
@@ -86,7 +88,7 @@ export const BASE_CYCLES = new Uint8Array([
 ]);
 
 export const OPCODE_USES_BX = new Uint8Array([
-	0, 0, 1, 0, 0, 0, 0, 0,
+	0, 0, 1, 0, 0, 0, 0, 1,
 	0, 0, 0, 1, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0,
@@ -125,7 +127,7 @@ export const REGISTER_OPERAND_A = 1;
 export const REGISTER_OPERAND_B = 2;
 export const REGISTER_OPERAND_C = 4;
 export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
-	0, 2, 0, 0, 2, 0, 0, 0,
+	0, 2, 0, 0, 2, 0, 0, 1,
 	0, 0, 1, 0, 3, 2, 6, 7,
 	0, 6, 6, 6, 6, 6, 6, 6,
 	6, 6, 6, 6, 6, 6, 0, 2,
@@ -135,7 +137,7 @@ export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	0, 1, 2, 5, 2, 5, 2, 0,
 ]);
 export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
-	0, 1, 1, 0, 1, 1, 1, 1,
+	0, 1, 1, 0, 1, 1, 1, 0,
 	1, 1, 0, 1, 0, 0, 1, 0,
 	1, 1, 1, 1, 1, 1, 1, 1,
 	1, 1, 1, 1, 1, 1, 1, 1,

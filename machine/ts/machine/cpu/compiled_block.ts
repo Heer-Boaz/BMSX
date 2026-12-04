@@ -44,6 +44,7 @@ export const enum CompiledBlockExit {
 	WriteInteger,
 	Length,
 	AllocateTable,
+	SetList,
 	ControlFault,
 	ControlBoundary,
 	ExecuteFunction,
@@ -81,7 +82,7 @@ function compiledBlockExitResumesFrame(exit: CompiledBlockExit): boolean {
 		case CompiledBlockExit.ReadField: case CompiledBlockExit.ReadIndex:
 		case CompiledBlockExit.ReadInteger: case CompiledBlockExit.Length:
 		case CompiledBlockExit.ReadUpvalue: case CompiledBlockExit.WriteUpvalue: case CompiledBlockExit.Vararg:
-		case CompiledBlockExit.AllocateTable: case CompiledBlockExit.Concat: case CompiledBlockExit.ConcatRange:
+		case CompiledBlockExit.AllocateTable: case CompiledBlockExit.SetList: case CompiledBlockExit.Concat: case CompiledBlockExit.ConcatRange:
 			return true;
 		default:
 			return false;
@@ -135,8 +136,7 @@ const emitters: (StatementEmitter | undefined)[] = new Array(OPCODE_COUNT);
 emitters[OpCode.MOV] = (p, w, r) => r.copy(p.a[w], p.b[w]);
 emitters[OpCode.LOADK] = (p, w, r) => r.copy(p.a[w], -p.bx[w] - 1);
 emitters[OpCode.KNIL] = (p, w, r) => r.writeEncoded(p.a[w], `${ValueTag.Nil}`, '0');
-emitters[OpCode.KFALSE] = (p, w, r) => r.writeEncoded(p.a[w], `${ValueTag.False}`, '0');
-emitters[OpCode.KTRUE] = (p, w, r) => r.writeEncoded(p.a[w], `${ValueTag.True}`, '0');
+emitters[OpCode.KBOOL] = (p, w, r) => r.writeEncoded(p.a[w], `${p.b[w] ? ValueTag.True : ValueTag.False}`, '0');
 emitters[OpCode.NOT] = (p, w, r) => r.writeEncoded(p.a[w], `${r.truthy(p.b[w])}?${ValueTag.False}:${ValueTag.True}`, '0');
 emitters[OpCode.K0] = (p, w, r) => r.writeInteger(p.a[w], '0');
 emitters[OpCode.K1] = (p, w, r) => r.writeInteger(p.a[w], '1');
@@ -160,6 +160,7 @@ emitters[OpCode.LE] = emitters[OpCode.JMP];
 emitters[OpCode.HALT] = emitters[OpCode.JMP];
 emitters[OpCode.CALL] = emitters[OpCode.JMP];
 emitters[OpCode.RET] = emitters[OpCode.JMP];
+emitters[OpCode.SETLIST] = emitters[OpCode.JMP];
 emitters[OpCode.NEWT] = emitters[OpCode.JMP];
 emitters[OpCode.CONCAT] = emitters[OpCode.JMP];
 emitters[OpCode.CONCATN] = emitters[OpCode.JMP];
@@ -178,7 +179,7 @@ export function compiledBlockSupports(op: number, a: number, c: number): boolean
 
 const blockBoundaryOps = new Uint8Array(256);
 for (const op of [OpCode.JMP, OpCode.JMPIF, OpCode.JMPIFNOT, OpCode.FORLOOP, OpCode.HALT,
-	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.CLOSURE, OpCode.CONCAT, OpCode.CONCATN,
+	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.SETLIST, OpCode.CLOSURE, OpCode.CONCAT, OpCode.CONCATN,
 	OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE, OpCode.ITERN]) {
 	blockBoundaryOps[op] = 1;
 }
@@ -191,7 +192,7 @@ export function compiledBlockEndsBlock(op: number, field: number): boolean {
 const continuationOps = new Uint8Array(256);
 // Inline RAM/ROM access continues in the current group. Its existing aperture,
 // alignment and write-watch guards publish through the bus exit when needed.
-for (const op of [OpCode.SETUP, OpCode.NEWT, OpCode.CONCAT, OpCode.CONCATN,
+for (const op of [OpCode.SETUP, OpCode.NEWT, OpCode.SETLIST, OpCode.CONCAT, OpCode.CONCATN,
 	OpCode.CLOSURE, OpCode.CALL]) continuationOps[op] = 1;
 
 /** Returning semantic operations have a statically known continuation PC. */
@@ -333,6 +334,7 @@ export function emitJavaScriptBlock(
 		case OpCode.CALL: terminalExit = CompiledBlockExit.Call; break;
 		case OpCode.RET: terminalExit = CompiledBlockExit.Return; break;
 		case OpCode.ITERN: terminalExit = CompiledBlockExit.IterateTable; sourceWords += skippedInstructionWidth; break;
+		case OpCode.SETLIST: terminalExit = CompiledBlockExit.SetList; break;
 		case OpCode.NEWT: terminalExit = CompiledBlockExit.AllocateTable; break;
 		case OpCode.CONCAT: terminalExit = CompiledBlockExit.Concat; break;
 		case OpCode.CONCATN: terminalExit = CompiledBlockExit.ConcatRange; break;

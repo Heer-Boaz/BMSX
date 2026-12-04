@@ -624,7 +624,7 @@ void nativeTerminalAtPageBoundaryTracksItsBody() {
 	require(head.nativeBlocks && head.nativeBlocks->entry(255)
 		&& head.nativeBlocks->entry(255)->terminal.exit == NativeBlockExit::Halt,
 		"an already decoded cross-page WIDE terminal can execute as generated code");
-	writeInstruction(code, 1, static_cast<u8>(OpCode::KFALSE), 0, 0, 0);
+	writeInstruction(code, 1, static_cast<u8>(OpCode::KBOOL), 0, 0, 0);
 	machine.memory.writeBytes(pc + INSTRUCTION_BYTES, code.data() + INSTRUCTION_BYTES, INSTRUCTION_BYTES);
 	require(!head.nativeBlocks, "changing a generated terminal body retires the preceding page's native entry");
 	cpu.clearHaltUntilIrq();
@@ -1469,7 +1469,7 @@ void partialCodeWritesRetainOtherDecodedStarts() {
 		writeInstruction(code, 0, static_cast<u8>(OpCode::K0), 0, 0, 0);
 		machine.memory.writeMappedU8(pc + 2u, code[2]);
 		require(page.refreshState[0] == DECODED_REFRESH_DECODE && page.refreshState[8] == 0u, "a byte write retires only its decoded dependencies");
-		writeInstruction(code, 8, static_cast<u8>(OpCode::KFALSE), 1, 0, 0);
+		writeInstruction(code, 8, static_cast<u8>(OpCode::KBOOL), 1, 0, 0);
 		machine.memory.writeMappedU16LE(pc + 8u * INSTRUCTION_BYTES + 2u, readLE16(code.data() + 8u * INSTRUCTION_BYTES + 2u));
 		require(page.refreshState[8] == DECODED_REFRESH_DECODE && page.refreshState[4] == 0u, "a second write before re-decode still invalidates its independent cached instruction");
 		require(page.refreshState[5] == 0u && page.refreshState[6] == 0u && page.refreshState[7] == 0u, "ordinary predecessors do not consume the rewritten instruction's source words");
@@ -1599,7 +1599,7 @@ void writableCodeWatchesBelongToTheirPhysicalSocket() {
 		writeInstruction(code, 0, static_cast<u8>(OpCode::K0), 0, 0, 0);
 		memory.cartridgeController().writeU8(CART_RAM_BASE + 2u, code[2], mappedBusSignalsForCartridgeSlot(1u));
 		require(pages[0]->refreshState[0] == 0u && pages[1]->refreshState[0] == DECODED_REFRESH_DECODE, "socket-local word invalidation does not retire the other socket's decode");
-		writeInstruction(code, 0, static_cast<u8>(OpCode::KFALSE), 0, 0, 0);
+		writeInstruction(code, 0, static_cast<u8>(OpCode::KBOOL), 0, 0, 0);
 		memory.cartridgeController().writeU16(CART_RAM_BASE + 2u, readLE16(code.data() + 2u), mappedBusSignalsForCartridgeSlot(0u));
 		for (u32 slot = 0; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
 			memory.writeMappedU32LE(IO_CART_SELECT, slot);

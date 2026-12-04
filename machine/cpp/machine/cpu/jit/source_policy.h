@@ -18,6 +18,7 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::SETI:
 		case OpCode::SELF:
 		case OpCode::LEN:
+		case OpCode::SETLIST:
 		case OpCode::NEWT:
 		case OpCode::CONCAT:
 		case OpCode::CONCATN:
@@ -34,8 +35,7 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::SETUP:
 		case OpCode::VARARG:
 		case OpCode::KNIL:
-		case OpCode::KFALSE:
-		case OpCode::KTRUE:
+		case OpCode::KBOOL:
 		case OpCode::K0:
 		case OpCode::K1:
 		case OpCode::ITERN:
@@ -83,7 +83,7 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 // successor if the ordinary CPU can return there.
 inline constexpr bool nativeBlockHasTerminalContinuation(u8 op, int field) {
 	switch (static_cast<OpCode>(op)) {
-		case OpCode::NEWT: case OpCode::CONCAT: case OpCode::CONCATN:
+		case OpCode::NEWT: case OpCode::SETLIST: case OpCode::CONCAT: case OpCode::CONCATN:
 		case OpCode::CLOSURE: case OpCode::CALL:
 			return true;
 		case OpCode::MTC0: return field == COP0_STATUS;
@@ -105,7 +105,7 @@ inline constexpr auto NATIVE_BLOCK_BOUNDARY_OPS = [] {
 	// Decoded dispatch opcodes are bytes, including the internal pseudo-ops.
 	std::array<bool, 256> boundaries{};
 	for (const auto op : {OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::FORLOOP, OpCode::HALT,
-		OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::CLOSURE, OpCode::CONCAT, OpCode::CONCATN,
+		OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::SETLIST, OpCode::CLOSURE, OpCode::CONCAT, OpCode::CONCATN,
 		OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE, OpCode::ITERN}) {
 		boundaries[static_cast<u8>(op)] = true;
 	}

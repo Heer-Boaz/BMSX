@@ -83,6 +83,14 @@ void CPU::retireNewTable(CallFrame& frame, int destination, u32 address) {
 	frame.extendTop(destination + 1);
 }
 
+void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
+	const Value table = frame.registers.get(a);
+	if (!valueIsTable(table)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const int count = frame.readWindow(FrameField::Top) - a - 1;
+	if (count > 0) TableRecord(m_heap, valuePayload(table)).writableArray(offset + count).copyFrom(frame.registers, offset, a + 1, count);
+	frame.setTop(a + 1);
+}
+
 u32 CPU::reserveNewTable(CallFrame& frame, int destination, int arraySize, int hashSize) {
 	const auto mode = m_runKind == CpuRunKind::Scheduled ? LuaAllocationMode::Scheduled : LuaAllocationMode::Direct;
 	const u32 address = allocateTable(arraySize, hashSize, mode);

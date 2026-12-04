@@ -152,3 +152,9 @@ test('a faulting closed link expression is rejected, never encoded as a replacem
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, 0x100, PSX_MACHINE_SPEC.ramBytes, []);
 	assert.throws(() => applyBlua32LinkValues(linked, compiled.constValueRelocs, 'assets', new Map([['start', 0]])), /Invalid numeric operation/);
 });
+
+test('constructor and assignment lists consume the adjusted Lua result tuple', () => {
+	const source = readFileSync('tests/fixtures/lua_list_results.lua', 'utf8');
+	for (const opt of [0, 3] as const) for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
+		assert.deepEqual(execute(source, opt, backend).results, [v.valueBool(true)]);
+});
