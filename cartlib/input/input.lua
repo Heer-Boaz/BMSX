@@ -843,7 +843,16 @@ local evaluate_player_action_state<const> = function(player, clock_source, actio
 	return state
 end
 
-function input.bind(player_index, clock_source, pattern)
+-- A selector expresses instance input data, not a second program definition.
+-- It runs only when that owner's binding is admitted; evaluator code and the
+-- authored definition remain shared and immutable.
+local resolve_pattern<const> = function(pattern, owner, params)
+	if type(pattern) == 'function' then return pattern(owner, params) end
+	return pattern
+end
+
+function input.bind(player_index, clock_source, source_pattern, owner, params)
+	local pattern<const> = resolve_pattern(source_pattern, owner, params)
 	local player<const> = players[player_index]
 	local clock_state<const> = player.clock_states[clock_source]
 	local evaluate = clock_state.expression_bindings[pattern]
@@ -875,16 +884,19 @@ end
 -- the two keyboard bitmap words only through the ordinary grouped sampler and
 -- scans its dense key-state view solely when the selected clock observed an
 -- input edge. A compiled prefix table preserves overlapping command prefixes.
-function input.bind_keyboard_sequence(player_index, clock_source, definition)
-	local player<const> = players[player_index]
-	local clock_state<const> = player.clock_states[clock_source]
+local keyboard_sequences<const> = setmetatable({}, { __mode = 'v' })
+local submitted_keyboard_sequences<const> = setmetatable({}, { __mode = 'v' })
+
+local compile_keyboard_sequence<const> = function(text, submit)
+	local programs<const> = submit and submitted_keyboard_sequences or keyboard_sequences
+	local cached<const> = programs[text]
+	if cached ~= nil then return cached end
 	local sequence<const> = {}
-	local text<const> = definition.keyboard
 	local usage_by_byte<const> = key.alphanumeric_usage_by_byte
 	for index = 1, #text do
 		sequence[index] = usage_by_byte[string.byte(text, index)]
 	end
-	if definition.submit then
+	if submit then
 		sequence[#sequence + 1] = key.enter_usage
 	end
 	local sequence_count<const> = #sequence
@@ -900,6 +912,20 @@ function input.bind_keyboard_sequence(player_index, clock_source, definition)
 		end
 		prefix[index] = prefix_length
 	end
+	-- The retained numeric sequence owns its prefix data. Each matcher keeps
+	-- this cache value alive without an extra program object or hot lookup.
+	sequence.prefix = prefix
+	programs[text] = sequence
+	return sequence
+end
+
+function input.bind_keyboard_sequence(player_index, clock_source, definition, owner, params)
+	local player<const> = players[player_index]
+	local clock_state<const> = player.clock_states[clock_source]
+	local text<const> = resolve_pattern(definition.keyboard, owner, params)
+	local sequence<const> = compile_keyboard_sequence(text, definition.submit)
+	local prefix<const> = sequence.prefix
+	local sequence_count<const> = #sequence
 	local first_usage<const> = key.alphanumeric_first_usage
 	local states = player.alphanumeric_key_states
 	if states == nil then
@@ -962,15 +988,15 @@ end
 -- combo stays above physical mappings and shares their sampled button states.
 -- Completion lasts one evaluation and resets the combo, matching an explicit
 -- input trigger rather than publishing a second input event stream.
-function input.bind_combo(player_index, clock_source, definition)
+function input.bind_combo(player_index, clock_source, definition, owner, params)
 	local source_steps<const> = definition.steps
 	local steps<const> = {}
 	for index = 1, #source_steps do
-		steps[index] = input.bind(player_index, clock_source, source_steps[index])
+		steps[index] = input.bind(player_index, clock_source, source_steps[index], owner, params)
 	end
 	local step_count<const> = #steps
 	local step_index = 1
-	local cancel<const> = definition.cancel and input.bind(player_index, clock_source, definition.cancel)
+	local cancel<const> = definition.cancel and input.bind(player_index, clock_source, definition.cancel, owner, params)
 	local reset_combo<const> = function()
 		step_index = 1
 	end

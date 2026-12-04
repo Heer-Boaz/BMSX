@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueBool, valueInteger, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
-import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 
@@ -142,7 +142,7 @@ return a ~= b, b.source == input, a.left, b.left, b.right, b.enabled, b.item_id 
 });
 
 test('a call result can release its last table reference before the next collection', () => {
-	const boot = 'collect = __bmsx_collect_garbage; setmeta = __bmsx_setmetatable; protect = __bmsx_pcall';
+	const boot = 'setmeta = __bmsx_setmetatable; protect = __bmsx_pcall';
 	const source = `
 require('boot')
 local function probe(make, churn)
@@ -165,9 +165,10 @@ local function make()
 	weak[1] = t
 	return t
 end
-local ok, n = protect(probe, make, collect)
+local function pause() halt_until_irq end
+local ok, n = protect(probe, make, pause)
 local released = weak[1] == nil
-local captured_ok, doubled = protect(captured, make, collect)
+local captured_ok, doubled = protect(captured, make, pause)
 return ok, n, released, captured_ok, doubled, weak[1] ~= nil
 `;
 	for (const opt of [0, 3] as const) {
@@ -197,14 +198,14 @@ return ok, n, released, captured_ok, doubled, weak[1] ~= nil
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			cpu.installBootPrimitives();
-			runGuestToHalt(cpu, budget);
+			assert.equal(runWithHostCollections(cpu, budget), 2);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}, backend ${backend}`);
 			if (backend === CpuExecutionBackend.Interpreter) remaining = cpu.instructionBudgetRemaining;
 			else assert.equal(cpu.instructionBudgetRemaining, remaining);
 		}
 		const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 		if (nativeRunner) {
-			const output = execFileSync(nativeRunner, ['--execute-rom', '--boot-primitives', String(budget)],
+			const output = execFileSync(nativeRunner, ['--execute-rom', '--boot-primitives', String(budget), '--collect-at-halt'],
 				{ input: image.romBytes, encoding: 'utf8' });
 			assert.equal(output, [`budget ${remaining} fault 0`,
 				...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));

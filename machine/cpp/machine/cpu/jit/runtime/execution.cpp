@@ -24,7 +24,7 @@ void NativeCpuRunState::enterFrame(CallFrame& frame, int budget) {
 	frameBank = frameBankWord(image.executionDomainId);
 	closureDomain = ClosureRecord::domainBits(image.executionDomainId);
 	nativeStackCapacity = thread.stackCapacity;
-	nativeFrameLimit = thread.retainedFrameLimit();
+	retainedFrameDepth = thread.retainedFrameDepth();
 	haltedCallDepth = cpu->m_haltedUntilIrqThreadAddress == thread.address ? cpu->m_haltedUntilIrqFrameDepth : -1;
 	cartridgeSlot = cpu->m_memory.cartridgeController().selectedSlot(cpu->m_executionBusSignals);
 	codeRoot = image.nativeCodeLookup->root(cartridgeSlot);

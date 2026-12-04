@@ -10,6 +10,7 @@
 namespace bmsx {
 
 NativeCompilerWorker::NativeCompilerWorker() {
+	m_workspace.frozen = &m_decoded;
 	// Build the process-wide entry gate before emission moves to the worker.
 	nativeBlockGate();
 	m_thread = std::thread(&NativeCompilerWorker::run, this);

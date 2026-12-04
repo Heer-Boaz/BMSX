@@ -1,6 +1,41 @@
 return {
 	kind = 'unit',
 	tests = {
+		drops_follow_authored_rocks = function()
+			local spawner<const> = require('room/spawner')
+			local admitted = {}
+			local scene<const> = {}
+			function scene:spawn(definition_id, options)
+				assert(definition_id == 'world_item')
+				assert(options.imgid == world_item_sprite.lifefromrock)
+				admitted[#admitted + 1] = options.item_id
+			end
+			local drops<const> = {
+				['drop.first'] = { scene_id = 'room', item_type = 'lifefromrock', x = 8, y = 16 },
+				['drop.second'] = { scene_id = 'room', item_type = 'lifefromrock', x = 24, y = 16 },
+				['drop.other_room'] = { scene_id = 'other', item_type = 'lifefromrock', x = 8, y = 16 },
+			}
+			local first<const> = { member_id = 'first' }
+			local second<const> = { member_id = 'second' }
+			local room<const> = {
+				room_number = 1, scene_id = 'room', scene = scene,
+				castle = { session = { region_drops = drops } },
+				player = { status = { inventory_items = {} } },
+				progress = { destroyed_rocks = { first = true, second = true, collected = true } },
+				rocks = { second, first, { member_id = 'collected' } },
+				inventory_rocks = {}, items = {}, enemies = {}, wall_instances = {},
+				lithographs = {}, lithograph_instances = {}, shrines = {}, shrine_instances = {},
+				draaideuren = {}, draaideur_instances = {}, world_entrances = {}, world_entrance_instances = {},
+			}
+			spawner.populate(room, false)
+			assert(#admitted == 2 and admitted[1] == 'drop.second' and admitted[2] == 'drop.first',
+				'room admission followed the session hash order instead of authored rocks')
+			admitted = {}
+			room.rocks[1], room.rocks[2] = first, second
+			spawner.populate(room, false)
+			assert(#admitted == 2 and admitted[1] == 'drop.first' and admitted[2] == 'drop.second',
+				'changing authored rock order did not change drop admission order')
+		end,
 		rebind_preserves_progress = function()
 			local session_model<const> = require('session')
 

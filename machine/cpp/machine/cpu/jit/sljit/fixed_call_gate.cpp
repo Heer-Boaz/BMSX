@@ -1,4 +1,4 @@
-#include "machine/cpu/jit/sljit/abi.h"
+#include "machine/cpu/jit/sljit/closure_layout.h"
 #include "machine/cpu/jit/sljit/gate.h"
 
 #include "machine/cpu/call_state.h"
@@ -37,7 +37,7 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 		offsetof(NativeBlockExitSite, callStrategy));
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM,
 		static_cast<sljit_sw>(NativeCallStrategy::Fixed)), semanticCall);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0,
 		SLJIT_MEM1(SLJIT_R0), plan + offsetof(NativeFixedCallPlan, padded)), semanticCall);
 
 	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), base);
@@ -49,20 +49,13 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM2(words, SLJIT_R1), 2);
 	if constexpr (std::endian::native == std::endian::big)
 		sljit_emit_op1(c, SLJIT_REV_U32, SLJIT_R2, 0, SLJIT_R2, 0);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), callClosure, SLJIT_R2, 0);
 	NativeBlockAbi::emitRamMask(c, saved, SLJIT_R2, GC_RECORD_MASK);
+	sljit_emit_op2(c, SLJIT_OR32, SLJIT_MEM1(SLJIT_SP), callClosure, saved, 0, SLJIT_IMM, RAM_BASE);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R3, saved);
-	sljit_emit_op1(c, SLJIT_MOV32_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), CLOSURE_BINDING_FLAGS);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM,
-		CLOSURE_BINDING_DOMAIN_MASK | CLOSURE_LATCHED_PROTOTYPE);
+	emitClosureBinding(c, SLJIT_R3, SLJIT_R2);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(state),
 		offsetof(NativeCpuRunState, closureDomain)), semanticCall);
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, saved, 0, SLJIT_IMM, CLOSURE_PROTOTYPE_ADDRESS);
-	NativeBlockAbi::emitRamMask(c, SLJIT_R3, SLJIT_R3, RAM_RECORD_WORD_MASK);
-	NativeBlockAbi::emitRamAddress(c, SLJIT_R3, SLJIT_R3);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), 0);
-	if constexpr (std::endian::native == std::endian::big)
-		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R2, 0, SLJIT_R2, 0);
+	emitClosurePrototype(c, saved, SLJIT_R2);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0),
 		plan + offsetof(NativeFixedCallPlan, prototype)), semanticCall);
 
@@ -75,14 +68,9 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticCall);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), callTarget, SLJIT_R2, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(state), frame);
-	sljit_emit_op1(c, SLJIT_MOV_P, saved, 0, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, next));
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, saved, 0, SLJIT_IMM, 0), semanticCall);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(saved), offsetof(CallFrame, nativeControl),
-		SLJIT_IMM, 0), semanticCall);
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_MEM1(state), depth, SLJIT_IMM, 1);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R3, 0,
-		SLJIT_MEM1(state), offsetof(NativeCpuRunState, nativeFrameLimit)), semanticCall);
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R3, 0,
+		SLJIT_MEM1(state), offsetof(NativeCpuRunState, retainedFrameDepth)), semanticCall);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R3, 0,
 		SLJIT_MEM1(state), offsetof(NativeCpuRunState, haltedCallDepth)), semanticCall);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), callDepth, SLJIT_R3, 0);
@@ -97,13 +85,14 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 
 	// Commit the exact pending activation. Neither RAM frame control nor
 	// the physical thread frontier is published on this continued route.
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(state), frame);
+	sljit_emit_op1(c, SLJIT_MOV_P, saved, 0, SLJIT_MEM1(SLJIT_R3), offsetof(CallFrame, next));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeCall), SLJIT_R0, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), window + ValueSpan::sizeOffset(), SLJIT_R2, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(state), frame);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), offsetof(CallFrame, executionImage),
-		SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, executionImage));
+		SLJIT_MEM1(SLJIT_R3), offsetof(CallFrame, executionImage));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), window + ValueSpan::ramOffset(),
-		SLJIT_MEM1(SLJIT_R2), window + ValueSpan::ramOffset());
+		SLJIT_MEM1(SLJIT_R3), window + ValueSpan::ramOffset());
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(saved), window + ValueSpan::mirroredOffset(), SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(saved), window + ValueSpan::tagsOffset(), tags, 0, SLJIT_R1, 0);
 	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 2);
@@ -114,7 +103,7 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	// window. The shared entry reloads the paid grant from the run state.
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), plan + offsetof(NativeFixedCallPlan, padded));
 	auto* noPadding = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
-	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, remainingCycles), SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_R1, 0);
+	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, remainingCycles), NativeBlockAbi::credit, 0, SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R0), base);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_R1, 0);

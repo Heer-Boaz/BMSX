@@ -1,3 +1,4 @@
+import { UPVALUE_FLAGS, UPVALUE_IMMUTABLE } from '../../machine/ts/machine/cpu/upvalue';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { blua32RomStrings } from '../../toolchain/ts/rompack/blua32_rom_strings';
 import { applyHotResumeObservations, buildHotResumeRelocation } from '../../ide/runtime/hot_resume_relocation';
@@ -522,4 +523,34 @@ test('Hot Resume keeps a live ROM String key even after removing its last litera
 	const retained = valuePayload(table);
 	assert.equal(cpu.gc.tables.getStringKey(retained, oldKey), valueInteger(42));
 	assert.equal(cpu.stringPool.toString(cpu.stringPool.find('new-literal')!), 'new-literal');
+});
+
+test('replacing the source can add an ordinary writer to an existing captured local', () => {
+	const before = `local x = 3
+function read() return x end
+function change() return x end
+halt_until_irq
+return 0`;
+	const initial = compile(before);
+	const { cpu, memory, executionAddressSpace } = createTestSystemCpu(linkTestSystemBlua32(initial.compiled));
+	runGuestToHalt(cpu, 100000);
+	const read = asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('read')), cpu.gc);
+	const change = asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('change')), cpu.gc);
+	const cell = ClosureRecord.captureAddress(memory, read, 0);
+	assert.ok(memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE);
+	const fresh = compile(before.replace('change() return x', 'change() x = x + 4; return x'), initial);
+	const revision = prove(initial, fresh);
+	const depth = cpu.getFrameDepth();
+	const relocation = buildHotResumeRelocation(cpu,
+		[{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null, null], depth);
+	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
+	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()], relocation);
+	applyHotResumeObservations(cpu, relocation);
+	assert.equal(ClosureRecord.captureAddress(memory, change, 0), cell);
+	assert.equal(memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE, 0);
+	for (const fn of [change, read]) {
+		cpu.beginCompletionCall(fn);
+		assert.equal(cpu.runUntilDepth(depth, 100000), RunResult.Halted);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
+	}
 });

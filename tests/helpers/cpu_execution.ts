@@ -1,15 +1,86 @@
 import assert from 'node:assert/strict';
-import { CPU, type RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { AllocationRecovery, CPU, PendingAllocationKind, RunResult, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
+import { PendingMemoryKind } from '../../machine/ts/machine/cpu/memory_operation';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 
-/** Both routes receive the same grant, including when the final atomic
- * instruction's complete charge crosses that deadline. */
-export function runCpuParity(generated: CPU, reference: CPU, grant: number, depth = 0): RunResult {
+/** Read-only observation for fixtures sharing reference identities. Live bank
+ * contents and reachable values remain the fixture's explicit assertions.
+ * Own-backend checkpoint/replay checks use the complete snapshot instead.
+ * This mirrors the C++ samePublishedCpuState contract: allocator placement and
+ * recovery/rebuild work storage are private, while retained effects, control
+ * latches and charged string/concat progress remain observable here. */
+export function publishedCpuState(state: CpuRuntimeState) {
+	const memory = state.pendingMemory, strings = state.stringComparison, concat = state.concat;
+	const rebuild = state.rebuild, allocation = state.pendingAllocation;
+	return {
+		executionCartridgeSlot: state.executionCartridgeSlot,
+		programExecutionDomainId: state.programExecutionDomainId,
+		executionResidencyMask: state.executionResidencyMask,
+		systemGlobalCount: state.systemGlobals.count, globalCount: state.globals.count,
+		hardHalted: state.hardHalted, stringIndexTable: state.stringIndexTable,
+		rootThreadAddress: state.rootThreadAddress, activeThreadAddress: state.activeThreadAddress,
+		completionThreadAddress: state.completionThreadAddress, completionValues: state.completionValues,
+		lastExecutionDomainId: state.lastExecutionDomainId, lastPc: state.lastPc,
+		haltedUntilIrqFrameDepth: state.haltedUntilIrqFrameDepth, haltedUntilIrqThreadAddress: state.haltedUntilIrqThreadAddress,
+		interruptEventPending: state.interruptEventPending, memoryWriteBlocked: state.memoryWriteBlocked,
+		memoryWriteBlockedAddress: state.memoryWriteBlocked ? state.memoryWriteBlockedAddress : null,
+		pendingMemory: memory.kind === PendingMemoryKind.None ? null : { ...memory },
+		stringComparison: strings.remaining === 0 ? null : { ...strings },
+		concat: concat === null || (concat.length === 0 && concat.registersLeft === 0) ? null : {
+			length: concat.length, instructionPc: concat.instructionPc, destination: concat.destination,
+			source: concat.source, offset: concat.offset, hash: concat.hash,
+			nextRegister: concat.nextRegister, registersLeft: concat.registersLeft, bytes: concat.bytes,
+			sourceCount: concat.values.length, values: concat.values.slice(concat.source), lengths: concat.lengths.slice(concat.source),
+		},
+		rebuild: rebuild === null || rebuild.record === 0 ? null : {
+			record: rebuild.record, key: rebuild.key, value: rebuild.value, result: rebuild.result,
+			destination: rebuild.destination, wanted: rebuild.wanted, instructionPc: rebuild.instructionPc,
+		},
+		pendingAllocation: allocation === null || allocation.recovery === AllocationRecovery.None ? null : {
+			instructionPc: allocation.instructionPc, lastPc: allocation.lastPc, nextPc: allocation.nextPc,
+			...(allocation.kind === PendingAllocationKind.TableAssignment ? {
+				kind: allocation.kind, receiver: allocation.receiver, key: allocation.key, value: allocation.value,
+			} : {
+				kind: allocation.kind, destination: allocation.destination, arraySize: allocation.arraySize, hashSize: allocation.hashSize,
+			}),
+		},
+		statusWord: state.statusWord, causeWord: state.causeWord, epcWord: state.epcWord,
+		badAddressWord: state.badAddressWord, luaFaultReasonWord: state.luaFaultReasonWord,
+		exceptionDomainWord: state.exceptionDomainWord,
+		nmiReturnCauseWord: state.nmiReturnCauseWord, nmiReturnEpcWord: state.nmiReturnEpcWord,
+		nmiReturnBadAddressWord: state.nmiReturnBadAddressWord,
+		nmiReturnLuaFaultReasonWord: state.nmiReturnLuaFaultReasonWord, nmiReturnExceptionDomainWord: state.nmiReturnExceptionDomainWord,
+		nonMaskableInterruptPending: state.nonMaskableInterruptPending, yieldRequested: state.yieldRequested,
+	};
+}
+
+export function assertPublishedCpuState(actual: CpuRuntimeState, expected: CpuRuntimeState, message?: string): void {
+	assert.deepEqual(publishedCpuState(actual), publishedCpuState(expected), message);
+}
+
+/** Execute an offer chosen by the fixture independently on both CPUs.
+ * Use this only when that offer reaches a known common observation point;
+ * grant-granularity tests inspect each backend independently. */
+export function runFixedOffer(generated: CPU, reference: CPU, grant: number, depth = 0): RunResult {
 	const result = generated.runUntilDepth(depth, grant);
-	const consumed = grant - generated.instructionBudgetRemaining;
-	assert.equal(reference.runUntilDepth(depth, grant), result, 'execution outcome with the same guest-cycle grant');
-	assert.equal(grant - reference.instructionBudgetRemaining, consumed, 'every executed guest cycle is charged');
+	const referenceResult = reference.runUntilDepth(depth, grant);
+	assert.equal(referenceResult, result, 'the fixture offer reaches the declared observation point in both backends');
 	return result;
+}
+
+/** Funding is chosen before execution; each CPU carries only its own debt.
+ * The fixture names a finite completion or a known whole-work observation. */
+export function runFixtureSchedule(cpu: CPU, funding: readonly number[], depth = 0): { result: RunResult; consumed: number } {
+	let credit = 0, consumed = 0, result = RunResult.Yielded;
+	for (const offer of funding) {
+		const available = offer + credit;
+		if (available <= 0) { credit = available; continue; }
+		result = cpu.runUntilDepth(depth, available);
+		credit = cpu.instructionBudgetRemaining;
+		consumed += available - credit;
+		if (result !== RunResult.Yielded) break;
+	}
+	return { result, consumed };
 }
 
 /** Generated regions store and read registers through the `s` and `p` aliases. */

@@ -1,5 +1,5 @@
 import type { OptimizationLevel } from '../lua/compiler/optimizer';
-import type { Blua32UpvalueRecord } from './blua32_image';
+import type { UpvalueLocation } from '../../../machine/ts/spec/blua32/image_format';
 import type { ProgramWordRange } from '../lua/compiler/word_range';
 import type { LexicalDeclarationKind, StaticDeclarationKind } from '../lua/compiler/declaration_kind';
 import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
@@ -49,7 +49,7 @@ export type Blua32LocalSlotDebug = {
 
 export type Blua32OuterBindingDebug = {
 	declarationIndex: number;
-	location: Blua32UpvalueRecord | null;
+	location: UpvalueLocation | null;
 	inlineCallSites: Blua32InlineCallSites;
 	readonly liveWordRanges: Blua32WordRanges;
 };

@@ -1,6 +1,6 @@
 import { nextSetBit } from '../../common/bitset';
 import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
-import { compiledBlockEndsBlock, compiledBlockHasContinuation, type CompiledBlockSource } from './compiled_block';
+import { COMPILED_BLOCK_MAX_INSTRUCTIONS, compiledBlockEndsBlock, compiledBlockHasContinuation, type CompiledBlockSource } from './compiled_block';
 import { COMPILED_VERSION_MAX_PAGES, DECODED_PAGE_SHIFT, DECODED_PAGE_WORDS, type DecodedInstructionPage } from './execution_image';
 
 export const enum SourceWord { Queued = 1, Root = 2, Available = 4 }
@@ -60,8 +60,7 @@ export class CompiledSourceGraph {
 			head = nextSetBit(this.leaders, head + 1, this.end)) {
 			if (!(this.flags[head] & SourceWord.Available)) continue;
 			const page = pages[head >>> DECODED_PAGE_SHIFT], first = head & (DECODED_PAGE_WORDS - 1), base = head - first;
-			// The discovery window and physical page already bound emission.
-			// A length-only compiler partition is not an executable entry.
+			// Discover the semantic span before partitioning its private groups.
 			let cursor = first;
 			for (;;) {
 				const successor = cursor + page.widths[cursor], index = base + successor;
@@ -71,13 +70,16 @@ export class CompiledSourceGraph {
 				cursor = successor;
 			}
 			const end = cursor + page.widths[cursor];
-			let segment = first;
+			let segment = first, instructions = 0;
 			for (let word = first; word < end; word += page.widths[word]) {
 				const next = word + page.widths[word], final = next === end;
-				if (!final && !compiledBlockHasContinuation(page.ops[word], page.b[word])) continue;
+				++instructions;
+				if (!final && instructions < COMPILED_BLOCK_MAX_INSTRUCTIONS
+					&& !compiledBlockHasContinuation(page.ops[word], page.b[word])) continue;
 				plans.push({ page, firstWord: segment, endWord: next, pc: (this.basePc + (base + segment) * INSTRUCTION_BYTES) >>> 0,
 					skippedInstructionWidth: final ? this.skipWidths[base + cursor] : 0, fallthrough: !final });
 				segment = next;
+				instructions = 0;
 			}
 		}
 		return plans;

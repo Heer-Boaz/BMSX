@@ -20,13 +20,17 @@ assert.ok(cases.length !== 0, 'The selected frame-evaluation case exists');
 const nativeRunner = nativeConformanceRunner('bmsx_frame_evaluation_runner', { parallel: '2' });
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-frame-evaluation-'));
 try {
-	const expectedSuspensions = cases.filter(([name]) => name === 'coroutine' || name === 'completion_injection').length;
+	const expectedRestores = cases.filter(([name]) => name === 'coroutine' || name === 'completion_injection').length;
 	for (const optLevel of [0, 3] as const) {
 		const { romBytes } = compileFrameEvaluationCaseRom(cases, optLevel);
 		const path = join(directory, `firmware-frame-O${optLevel}.rom`);
 		writeFileSync(path, romBytes);
-		const suspensions = runSystemCaseRom(romBytes, runtime => {
+		let restores = 0;
+		runSystemCaseRom(romBytes, runtime => {
 			const cpu = runtime.machine.cpu;
+			cpu.collectTrackedHeapBytes();
+			if (cpu.getGlobalByKey(cpu.stringPool.find('fixture_restore_scope')!) !== valueBool(true)) return;
+			++restores;
 			const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 			const bytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 			runtime.rebootSystem();
@@ -43,9 +47,9 @@ try {
 				assert.ok(cpu.isHaltedUntilIrq(), 'completion evaluates a parked scope without resuming it');
 			}
 		});
-		assert.equal(suspensions, expectedSuspensions);
+		assert.equal(restores, expectedRestores);
 		const result = execFileSync(nativeRunner, [path, 'frame'], { encoding: 'utf8' });
-		assert.equal(result.trim(), String(expectedSuspensions), 'native restored the same suspended cases');
+		assert.equal(result.trim(), String(expectedRestores), 'native restored the same suspended cases');
 	}
 	rmSync(directory, { recursive: true });
 	console.log(`FRAME-EVALUATION-PARITY:PASS (${cases.length} cases at O0/O3, including suspended scope restore and completion)`);

@@ -16,8 +16,16 @@ struct NativeExitPlan {
 // Checked operations leave the completed prefix plus the instruction's base
 // charge to the runtime. Describe the operands here, not in the SLJIT code.
 struct NativeCheckedExit {
+	const NativeIrBlock& block;
+	size_t row;
+	std::span<const NativeImageConstant> constants;
+
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
+	NativeExitPlan operator()(const NativeInlineEnter& op) const { return {NativeBlockExit::Call, {.call = op.call}}; }
+	NativeExitPlan operator()(const NativeInlineReturn& op) const {
+		return {NativeBlockExit::Return, {.returned = {op.first, static_cast<i16>(op.produced)}}};
+	}
 	NativeExitPlan operator()(const NativeMove& move) const {
 		return move.conversion != ValueMoveKind::Copy && move.conversionCheck == NativeTagCheck::Dynamic
 			? NativeExitPlan{NativeBlockExit::InvalidOperand} : NativeExitPlan{};
@@ -59,6 +67,7 @@ struct NativeCheckedExit {
 	}
 
 	NativeExitPlan operator()(const NativeUpvalueAccess& access) const {
+		if (access.loopHome || access.closedCell) return {};
 		return {access.access == NativeAccess::Read ? NativeBlockExit::ReadUpvalue : NativeBlockExit::WriteUpvalue,
 			{.upvalue = {access.slot, access.capture}}};
 	}
@@ -71,9 +80,15 @@ struct NativeCheckedExit {
 
 	NativeExitPlan operator()(const NativeTableAccess& access) const {
 		const bool write = access.mode == NativeTableMode::Write;
+		// Once the exact node is admitted, only a new key-selector check,
+		// a result-tag guard, or deleting a field can leave the trace.
+		if (access.keyKind == NativeTableKey::Field && (write ? access.store.nilValue == NativeNilValue::Present : !access.resultTag)) {
+			const auto ref = block.nodeOperand(access, row);
+			if (access.loopField || (ref && ref->input && nativeImageConstant(constants, access.key))) return {};
+		}
 		NativeExitOperands operands{.table = {
 			.value = access.value, .receiver = access.receiver, .key = access.key,
-			.resultProof = access.resultTag, .sourcePc = 0u,
+			.resultProof = access.keyKind == NativeTableKey::Field ? access.resultTag : std::nullopt,
 		}};
 		if (write) operands.table.extraHashSlots = access.extraHashSlots;
 		switch (access.keyKind) {
@@ -126,7 +141,8 @@ struct NativeResumePoint {
 		u32 pc, lastWord;
 	};
 	u32 pc;
-	int cycles, top;
+	int cycles;
+	NativeFrameTop top;
 	std::optional<CompletedInstruction> completed{};
 };
 
@@ -134,7 +150,7 @@ NativeIrExit scalarReplay(const NativeResumePoint& before, std::optional<NativeA
 	NativeIrExit exit{
 		.exit = NativeBlockExit::ScalarBoundary,
 		.operands = {.replay = {before.completed.has_value(), arithmetic}},
-		.cycles = before.cycles, .registerTop = before.top, .nextPc = before.pc,
+		.cycles = before.cycles, .top = before.top, .nextPc = before.pc,
 	};
 	if (before.completed) {
 		exit.currentPc = before.completed->pc;
@@ -150,7 +166,7 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	const auto instructions = source.instructions;
 	const auto* skipped = source.skippedInstruction;
 	auto& block = m_blocks.emplace_back(NativeIrBlock{
-		.instructions = operations, .firstPc = instructions.front().pc});
+		.instructions = operations, .firstPc = instructions.front().pc, .frame = source.frame});
 	bool controlGuarded = false;
 	for (size_t row = 0; row < operations.size(); ++row) {
 		auto& instruction = operations[row];
@@ -183,7 +199,8 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	if (std::holds_alternative<NativeComparison>(final) && skipped) {
 		block.skippedWidth = skipped->width;
 		block.sourceWords += skipped->width;
-		block.hasFusedJump = nativeComparisonPairsJump(*skipped);
+		block.hasFusedJump = source.jump != NativePairedJump::ResumeAtJump && nativeComparisonPairsJump(*skipped);
+		block.issuedJump = source.jump == NativePairedJump::Issued;
 		if (block.hasFusedJump) block.fusedJumpCycles = skipped->baseCycles;
 	} else if (auto* iterator = std::get_if<NativeTableIterator>(&operations.back().operation); iterator && skipped) {
 		block.skippedWidth = iterator->skipWidth = skipped->width;
@@ -194,9 +211,10 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	block.terminal = {.exit = kind, .operands = operands,
 		.nextPc = jump ? jump->target : block.hasFusedJump ? skipped->bx() : last.pc + u32{last.width} * INSTRUCTION_BYTES};
 	block.nativeSuccessor = reachesEnd && kind == NativeBlockExit::Continue;
+	if (block.nativeSuccessor) block.deadAfter = source.deadAfter;
 }
 
-void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
+void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants) {
 	if (block.terminal.exit == NativeBlockExit::InvalidOperand) truncateOwnFieldAddresses(block);
 	block.firstSideExit = static_cast<u16>(m_sideExits.size());
 	const auto appendExit = [&](const NativeIrExit& exit, NativeIrSideExit& id) -> NativeIrExit& {
@@ -206,13 +224,13 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 	};
 	// Timing is independent of the selected fast path. Materialize an exit
 	// only for a path the specialized operation can take.
-	NativeIrExit state;
-	for (auto& instruction : block.instructions) {
+	NativeIrExit state{.top = block.entryTop};
+	for (size_t row = 0; row < block.instructions.size(); ++row) {
+		auto& instruction = block.instructions[row];
 		const u32 pc = instruction.pc;
-		NativeResumePoint before{pc, state.cycles, state.registerTop};
+		NativeResumePoint before{pc, state.cycles, state.top};
 		if (pc != block.firstPc) {
 			before.completed = NativeResumePoint::CompletedInstruction{state.currentPc, state.lastPc};
-			block.admissionCycles = state.cycles;
 		}
 		state.cycles += instruction.baseCycles;
 		state.currentPc = pc;
@@ -223,19 +241,13 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 			state.cycles += F64_ACCESS_EXTRA_CYCLES;
 		const auto* table = std::get_if<NativeTableAccess>(&instruction.operation);
 		if (table && table->mode == NativeTableMode::ReadMethod)
-			state.registerTop = std::max(state.registerTop, instruction.slots.writes.end());
-		const auto [slow, operands] = std::visit(NativeCheckedExit{}, instruction.operation);
+			state.top = state.top.written(instruction.slots.writes.end() - base);
+		const auto [slow, operands] = std::visit(NativeCheckedExit{block, row, constants}, instruction.operation);
 		if (slow != NativeBlockExit::Continue) {
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;
 			exit.operands = operands;
-			if (table) {
-				exit.tableSlotSeed = table->predictedSlot;
-				if (table->reusePeerWord) {
-					exit.operands.table.reusePeerWord = table->reusePeerWord;
-					exit.operands.table.sourcePc = block.sourcePc;
-				}
-			}
+			if (table) exit.tableSlotSeed = table->predictedSlot;
 		}
 		auto* arithmetic = std::get_if<NativeArithmetic>(&instruction.operation);
 		auto* numeric = arithmetic ? &std::get<NativeNumericPlan>(arithmetic->strategy) : nullptr;
@@ -246,7 +258,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation); cmp && cmp->operation != OpCode::EQ
 				&& std::get<NativeComparisonStrategy>(cmp->strategy) == NativeComparisonStrategy::Kernel) {
 			appendExit(scalarReplay(before), instruction.replay);
-		} else if (std::holds_alternative<NativeReplay>(instruction.operation)) {
+		} else if (const auto* enter = std::get_if<NativeInlineEnter>(&instruction.operation);
+			(enter && !enter->constantCallee) || std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		}
 		// The checked exit owns the start charge above. Per-slot and
@@ -256,24 +269,26 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 			state.cycles += nils->count;
 		if (const auto* vararg = std::get_if<NativeVararg>(&instruction.operation)) {
 			if (vararg->requested < 0)
-				state.registerTop = 0; // The datapath supplies the exact dynamic top.
+				state.top = {}; // The datapath supplies the exact dynamic top.
 			else
 				state.cycles += vararg->requested;
 		}
 		const auto& writes = instruction.slots.writes;
 		// A terminal semantic operation owns its result placement.
 		const bool placesResults = &instruction != &block.instructions.back() || block.terminal.exit == NativeBlockExit::Continue;
-		if (placesResults && writes.count != 0 && !writes.open
+		if (placesResults && !std::holds_alternative<NativeInlineReturn>(instruction.operation) && writes.count != 0 && !writes.open
 			&& !std::holds_alternative<NativeTableIterator>(instruction.operation))
-			state.registerTop = std::max(state.registerTop, writes.end());
+			state.top = state.top.written(writes.end() - base);
 	}
 
 	const auto& final = block.instructions.back().operation;
 	if (block.inlineBuiltin) {
-		if (std::get<NativeCallSite>(final).calleeCheck != NativeTagCheck::Rejected) {
+		const auto& call = std::get<NativeCallSite>(final);
+		if (call.calleeCheck != NativeTagCheck::Rejected) {
 			auto& completed = appendExit(state, block.completedCall);
 			completed.exit = NativeBlockExit::CompletedCall;
-			completed.cycles = completed.registerTop = 0;
+			completed.cycles = 0;
+			completed.top = call.requested < 0 ? NativeFrameTop{} : NativeFrameTop::placed(call.callee - base + call.requested);
 		} else {
 			block.successors[0] = m_blocks.size();
 		}
@@ -297,53 +312,26 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block) {
 		// A guard miss executes the untouched generic iterator path at the
 		// following PC. A matching cursor places all results, even at end.
 		auto& taken = appendExit(state, block.taken);
-		taken.registerTop = std::max(taken.registerTop, static_cast<int>(iterator->first) + iterator->count);
+		taken.top = taken.top.written(iterator->first + iterator->count - base);
 		taken.cycles += iterator->count;
 		taken.nextPc += u32{iterator->skipWidth} * INSTRUCTION_BYTES;
 	}
+	for (auto& site : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount)) site.frame = block.frame;
+	block.terminal.frame = block.frame;
 	block.terminal.cycles = state.cycles;
-	block.terminal.registerTop = state.registerTop;
+	block.terminal.top = state.top;
 	block.terminal.currentPc = state.currentPc;
 	block.terminal.lastPc = state.lastPc;
 }
 
-void NativeIrRegion::planLinearGrants() {
-	// Bounded source runs keep liveness/proof storage small. A length-only
-	// continuation shares its predecessor's admission and cache ownership.
-	size_t head = 0;
-	for (size_t index = 0; index < m_blocks.size(); ++index) {
-		auto& block = m_blocks[index];
-		if (!block.publicEntry) {
-			const bool fixed = !block.inlineBuiltin && std::ranges::none_of(block.instructions, [](const auto& row) {
-				const auto flow = nativeOperationFlow(row.operation);
-				return flow == NativeOperationFlow::Checkpoint || flow == NativeOperationFlow::LeavesNative;
-			});
-			const auto* previous = index == 0 ? nullptr : &m_blocks[index - 1];
-			block.publicEntry = !fixed || !previous || !previous->nativeSuccessor
-				|| previous->successors[0] != index || previous->successors[1] != m_blocks.size()
-				|| nativeOperationFlow(previous->instructions.back().operation) != NativeOperationFlow::Linear
-				|| (!block.entryTypes.empty() && !previous->provesEntryTo(index));
-		}
-		if (block.publicEntry) { head = index; continue; }
-		const auto& prefix = m_blocks[index - 1].terminal;
-		block.admissionCycles += prefix.cycles;
-		m_blocks[head].admissionCycles = block.admissionCycles;
-		for (auto& exit : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount)) {
-			exit.cycles += prefix.cycles;
-			exit.registerTop = std::max(exit.registerTop, prefix.registerTop);
-			if (exit.exit == NativeBlockExit::ScalarBoundary && !exit.operands.replay.hasCompletedInstruction) {
-				exit.operands.replay.hasCompletedInstruction = true;
-				exit.currentPc = prefix.currentPc;
-				exit.lastPc = prefix.lastPc;
-			}
-		}
-		block.terminal.cycles += prefix.cycles;
-		block.terminal.registerTop = std::max(block.terminal.registerTop, prefix.registerTop);
-	}
+const NativeIrExit& NativeIrRegion::completedEdge(const NativeIrBlock& block, size_t edge) const {
+	if (edge) return sideExits(block)[*block.taken];
+	return block.completedCall ? sideExits(block)[*block.completedCall] : block.terminal;
 }
 
-void NativeIrRegion::planAdmissionReplays() {
-	static_assert(3u * DECODED_PAGE_WORDS <= std::numeric_limits<NativeIrReplayId>::max());
+void NativeIrRegion::planAdmissionReplays(NativeCompileSpecializations specs) {
+	const auto* parent = specs.parentSnapshot;
+	static_assert(4u * NATIVE_IR_MAX_INSTRUCTIONS <= std::numeric_limits<NativeIrReplayId>::max());
 	m_admissionReplays.reserve(m_blocks.size());
 	const auto appendReplay = [&](const NativeResumePoint& point) {
 		const auto id = static_cast<NativeIrReplayId>(m_admissionReplays.size());
@@ -351,24 +339,37 @@ void NativeIrRegion::planAdmissionReplays() {
 		return id;
 	};
 	for (auto& block : m_blocks) {
-		if (block.publicEntry) block.entryReplay = appendReplay({block.firstPc, 0, 0});
-		const auto exits = sideExits(block);
-		const auto& primary = block.completedCall ? exits[*block.completedCall] : block.terminal;
+		if (block.entry != NativeIrBlock::Local) {
+			NativeResumePoint entry{block.firstPc, 0, block.entryTop};
+			if (block.entry == NativeIrBlock::ParentSnapshot && parent->hasCompletedInstruction)
+				entry.completed = NativeResumePoint::CompletedInstruction{parent->currentPc, parent->lastPc};
+			if (specs.rootClosure.address && !(parent && parent->rootClosure.address)) {
+				block.closureReplay = appendReplay(entry);
+				m_admissionReplays.back().frame = block.frame;
+			}
+			block.entryReplay = appendReplay(entry);
+			m_admissionReplays.back().frame = block.frame;
+		}
+		const auto& primary = completedEdge(block, 0);
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const auto target = block.successors[edge];
 			if (target == m_blocks.size()) continue;
 			const auto& successor = m_blocks[target];
-			if (!successor.publicEntry) continue;
-			if (successor.admissionCycles == 0 && (successor.entryTypes.empty() || block.provesEntryTo(target)))
+			if ((successor.loop.captures.empty() || successor.loop.id == block.loop.id)
+				&& (successor.entryTypes.empty() || block.provesEntryTo(target))
+				&& !block.fieldParams.edgeTagGuards[edge])
 				continue;
-			const auto& completed = edge == 0 ? primary : exits[*block.taken];
-			if (edge == 1 && target == block.successors[0]
+			const auto& completed = completedEdge(block, edge);
+			const auto charge = block.groupEdge == edge ? successor.grantPrefix : 0;
+			if (edge == 1 && block.edgeReplay[0] && target == block.successors[0]
+				&& !block.groupEdge && completed.top.operand == primary.top.operand
 				&& completed.currentPc == primary.currentPc && completed.lastPc == primary.lastPc) {
 				block.edgeReplay[edge] = block.edgeReplay[0];
 				continue;
 			}
-			block.edgeReplay[edge] = appendReplay({successor.firstPc, 0, 0,
+			block.edgeReplay[edge] = appendReplay({successor.firstPc, charge, completed.top,
 				NativeResumePoint::CompletedInstruction{completed.currentPc, completed.lastPc}});
+			m_admissionReplays.back().frame = successor.frame;
 		}
 	}
 }

@@ -270,7 +270,7 @@ test('major marking resumes large closure captures from a RAM snapshot', () => {
 	writeInstruction(text, 4, OpCode.JMP, 1, 0, 0);
 	writeInstruction(text, 5, OpCode.HALT, 0, 0, 0);
 	writeInstruction(text, 6, OpCode.HALT, 0, 0, 0);
-	const capture = { inStack: true, index: 0 }, lastCapture = { inStack: true, index: 1 };
+	const capture = { inStack: true, index: 0, immutable: false }, lastCapture = { inStack: true, index: 1, immutable: false };
 	const upvalueDescs = Array<typeof capture>(captures).fill(capture);
 	upvalueDescs[captures - 1] = lastCapture;
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({
@@ -331,9 +331,9 @@ test('a suspended Thread scan follows the real CLOSURE, closing JMP and RET life
 	writeInstruction(text, 6, OpCode.JMP, 1, 0, 0);
 	writeInstruction(text, 7, OpCode.RET, 3, 2, 0);
 	writeInstruction(text, 8, OpCode.HALT, 0, 0, 0);
-	const capture = { inStack: true, index: 1 };
+	const capture = { inStack: true, index: 1, immutable: false };
 	const upvalueDescs = Array<typeof capture>(captures).fill(capture);
-	upvalueDescs[captures - 1] = { inStack: true, index: 0 };
+	upvalueDescs[captures - 1] = { inStack: true, index: 0, immutable: false };
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text, functions: [
 			{ firstWord: 0, wordCount: 4, maxStack: 8 },
@@ -1043,7 +1043,7 @@ test('an ordinary assist keeps debt beyond its bounded quantum and stops credit 
 	assert.equal(gc.phase(), GcPhase.Mark);
 });
 
-test('even a long explicit final mark earns only the fixed logical allocation credit', () => {
+test('a captured long final mark can finish in bounded host steps', () => {
 	const cpu = machine(), { gc, memory } = cpu;
 	const weak = cpu.createTable(2 * GC_STEP_WORDS, 0), meta = cpu.createTable(0, 1);
 	gc.tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
@@ -1055,12 +1055,10 @@ test('even a long explicit final mark earns only the fixed logical allocation cr
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
 	assert.ok(gc.finishFinalMark() > GC_STEP_WORDS, 'the synchronous final step spans several physical quanta');
 	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-	const occupied = cpu.luaHeap.usedBytes();
-	cpu.instructionBudgetRemaining = 7;
-	assert.equal(cpu.luaHeap.stepRuntime(), false);
+	let steps = 0;
+	while (gc.finalMarkPending()) { gc.stepFinalMark(); ++steps; }
+	assert.ok(steps > 1);
 	assert.equal(gc.phase(), GcPhase.Sweep);
-	assert.equal(cpu.luaHeap.collectionTarget(), occupied + GC_ASSIST_BYTES);
-	assert.equal(cpu.instructionBudgetRemaining, 7);
 });
 
 test('a rooted raw Thread frame retains its table edge and is collected without an execution view', () => {

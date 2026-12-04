@@ -68,14 +68,22 @@ void expensiveInstructionDebtAndSkip() {
 			auto& f = *m->cpu.activeThread()->currentFrame;
 			f.registers.set(0, valueInteger(17)); f.registers.set(1, valueInteger(2)); f.registers.set(2, valueInteger(3));
 		}
-		require(test::runCpuParity(generated.cpu, scalar.cpu, 1) == RunResult::Yielded
-			&& generated.cpu.instructionBudgetRemaining == 1 - price
-			&& generated.cpu.readFramePc(0) == generated.rom.textAddress + (wide ? 8u : 4u)
-			&& generated.cpu.readFrameRegister(0, 0) == (op == OpCode::POW ? valueFloat(8) : op == OpCode::DIV ? valueFloat(2.0f / 3.0f) : valueInteger(op == OpCode::MOD ? 2 : 0)),
-			"one positive grant executes one complete narrow/WIDE arithmetic instruction and retains literal negative debt");
-		const auto pc = generated.cpu.readFramePc(0);
-		test::runCpuParity(generated.cpu, scalar.cpu, 0);
-		require(generated.cpu.readFramePc(0) == pc, "zero grant cannot execute the successor of an expensive instruction");
+		for (auto* m : {&generated, &scalar}) {
+		const int haltCharge =
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			m == &generated ? BASE_CYCLES[static_cast<u8>(OpCode::HALT)] : 0;
+#else
+			0;
+#endif
+		require(m->cpu.runUntilDepth(0, 1) == (haltCharge ? RunResult::Halted : RunResult::Yielded)
+			&& m->cpu.instructionBudgetRemaining == 1 - price - haltCharge
+			&& m->cpu.readFramePc(0) == m->rom.textAddress + (wide ? 8u : 4u) + (haltCharge ? INSTRUCTION_BYTES : 0)
+			&& m->cpu.readFrameRegister(0, 0) == (op == OpCode::POW ? valueFloat(8) : op == OpCode::DIV ? valueFloat(2.0f / 3.0f) : valueInteger(op == OpCode::MOD ? 2 : 0)),
+			"one positive grant completes the admitted arithmetic group and retains its full literal debt");
+		const auto pc = m->cpu.readFramePc(0);
+		m->cpu.runUntilDepth(0, 0);
+		require(m->cpu.readFramePc(0) == pc, "zero grant cannot execute the successor of an expensive instruction");
+		}
 
 		// EQ expects false, so equal operands skip the complete narrow/WIDE body.
 		image.text.assign(MAPPED_PAGE_BYTE_SIZE, 0);
@@ -86,7 +94,7 @@ void expensiveInstructionDebtAndSkip() {
 		image.functions[0].wordCount = wide ? 4 : 3;
 		Machine skipped(image, false), skippedScalar(image, true);
 		for (auto* m : {&skipped, &skippedScalar}) m->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(17));
-		require(test::runCpuParity(skipped.cpu, skippedScalar.cpu, 3) == RunResult::Halted
+		require(test::runFixedOffer(skipped.cpu, skippedScalar.cpu, 3) == RunResult::Halted
 			&& skipped.cpu.instructionBudgetRemaining == -1 && skipped.cpu.readFrameRegister(0, 0) == valueInteger(17),
 			"skipped expensive bodies add no price, including their WIDE prefix, and never write their destination");
 	}
@@ -110,16 +118,22 @@ void middlePowAdmission() {
 		const auto* page = frame->executionImage->nativeCodeLookup->find(generated.rom.textAddress, 0);
 		const auto entry = (generated.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		require(page && page->nativeBlocks->entry(entry)
-			&& page->nativeBlocks->entry(entry)->admissionCycles == 260,
-			"the prepared native middle-POW prefix keeps its actual260-cycle aggregate, not a truncated byte");
+			&& page->nativeBlocks->entry(entry)->terminal.cycles == 262,
+			"the prepared native middle-POW group keeps its full 262-cycle charge, not a truncated byte");
 #endif
-		test::runCpuParity(generated.cpu, scalar.cpu, grant);
-		const int consumed = grant == 0 ? 0 : grant <= 2 ? 2 : grant <= 130 ? 130 : grant <= 258 ? 258 : grant <= 260 ? 260 : 262;
-		require(generated.cpu.instructionBudgetRemaining == grant - consumed
-			&& isNil(generated.cpu.readFrameRegister(0, 1)) == (grant <= 2)
-			&& isNil(generated.cpu.readFrameRegister(0, 4)) == (grant <= 130)
-			&& isNil(generated.cpu.readFrameRegister(0, 5)) == (grant <= 258),
-			"partial grants never execute the next middle-POW or suffix before its positive instruction boundary");
+		for (auto* m : {&generated, &scalar}) {
+		m->cpu.runUntilDepth(0, grant);
+		const int consumed = grant == 0 ? 0 :
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			m == &generated ? 262 :
+#endif
+			grant <= 2 ? 2 : grant <= 130 ? 130 : grant <= 258 ? 258 : grant <= 260 ? 260 : 262;
+		require(m->cpu.instructionBudgetRemaining == grant - consumed
+			&& isNil(m->cpu.readFrameRegister(0, 1)) == (consumed <= 2)
+			&& isNil(m->cpu.readFrameRegister(0, 4)) == (consumed <= 130)
+			&& isNil(m->cpu.readFrameRegister(0, 5)) == (consumed <= 258),
+			"an admitted native group pays both middle-POWs before publishing its completed suffix");
+		}
 	}
 }
 
@@ -129,7 +143,7 @@ void creationAndCallWorkOnce() {
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	image.functions = {{.firstWord=0, .wordCount=2, .maxStack=3}};
 	Machine generated(image, false), scalar(image, true);
-	test::runCpuParity(generated.cpu, scalar.cpu, 1);
+	test::runFixedOffer(generated.cpu, scalar.cpu, 1);
 	require(generated.cpu.instructionBudgetRemaining == 1 - 24 && asTable(generated.cpu.readFrameRegister(0, 0), generated.cpu.gcHeap()).storedSlotCount() == 6,
 		"NEWT pays 24 cycles and reserves two array and four hash slots");
 	image.text.assign(2 * MAPPED_PAGE_BYTE_SIZE, 0);
@@ -142,13 +156,12 @@ void creationAndCallWorkOnce() {
 	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=3}, {.firstWord=DECODED_PAGE_WORDS, .wordCount=1, .numParams=1}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	Machine call(image, false), callScalar(image, true);
-	test::runCpuParity(call.cpu, callScalar.cpu, 1);
+	test::runFixedOffer(call.cpu, callScalar.cpu, 1);
 	require(call.cpu.instructionBudgetRemaining == -7, "CLOSURE pays literal8 once, including its record allowance, without another six-word charge");
-	test::runCpuParity(call.cpu, callScalar.cpu, 2);
-	test::runCpuParity(call.cpu, callScalar.cpu, 1);
-	require(call.cpu.instructionBudgetRemaining == -31 && call.cpu.getFrameDepth() == 2,
-		"CALL pays literal32 and no placement charge for its supplied aliased fixed argument");
-	test::runCpuParity(call.cpu, callScalar.cpu, 1);
+	test::runFixedOffer(call.cpu, callScalar.cpu, 34);
+	require(call.cpu.instructionBudgetRemaining == 0 && call.cpu.getFrameDepth() == 2,
+		"KSMI plus CALL pays literal2+32 and no placement charge for its supplied aliased fixed argument");
+	test::runFixedOffer(call.cpu, callScalar.cpu, 1);
 	require(call.cpu.instructionBudgetRemaining == -16 && call.cpu.getFrameDepth() == 1 && call.cpu.readFrameRegister(0, 0) == valueInteger(7),
 		"RET pays literal16 plus one actual receiving slot, with no duplicate CALL or function-record charge");
 }
@@ -180,20 +193,20 @@ void countedStoreReadinessAndPartialFault() {
 			for (int word = 0; word < 5; ++word) registers.set(1 + word, valueInteger(73 + word));
 		}
 		if (fault) {
-			test::runCpuParity(generated.cpu, scalar.cpu, 1);
+			test::runFixedOffer(generated.cpu, scalar.cpu, 1);
 			for (const auto* m : {&generated, &scalar}) require(m->cpu.instructionBudgetRemaining == -7
 				&& m->cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR && m->cpu.readEpcWord() == m->rom.textAddress,
 				"a partial fault retains literal3+C=8 in full before the first word, not only the three completed writes");
 			for (const auto& d : devices) require(d.words == std::vector<u32>{73, 74, 75}, "partial failure preserves only the ordered completed prefix");
 		} else {
-			require(test::runCpuParity(generated.cpu, scalar.cpu, 1) == RunResult::Halted,
+			require(test::runFixedOffer(generated.cpu, scalar.cpu, 1) == RunResult::Halted,
 				"a not-ready counted instruction physically stalls");
 			for (size_t n = 0; auto* m : {&generated, &scalar}) {
 				require(m->cpu.instructionBudgetRemaining == -2 && m->cpu.readFramePc(0) == m->rom.textAddress && devices[n].words.empty(),
 					"failed preflight pays only literal3 base and leaves every word uncommitted");
 				devices[n++].ready = true; m->cpu.resumeMemoryWrite(port);
 			}
-			test::runCpuParity(generated.cpu, scalar.cpu, 1);
+			test::runFixedOffer(generated.cpu, scalar.cpu, 1);
 			for (const auto* m : {&generated, &scalar}) require(m->cpu.instructionBudgetRemaining == -4
 				&& m->cpu.readFramePc(0) == m->rom.textAddress + INSTRUCTION_BYTES && isNil(m->cpu.readFrameRegister(0, 7)),
 				"retained retry pays five words once, not another base or the unexecuted successor");

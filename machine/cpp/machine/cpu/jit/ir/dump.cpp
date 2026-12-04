@@ -1,4 +1,5 @@
 #include "machine/cpu/jit/ir/dump.h"
+#include <bit>
 
 #include <array>
 #include <ostream>
@@ -30,6 +31,7 @@ struct OperationName {
 	const char* operator()(const NativeClosure&) const { return "create-closure"; }
 	const char* operator()(const NativeLiteral&) const { return "literal"; }
 	const char* operator()(const NativeConstantLoad&) const { return "load-constant"; }
+	const char* operator()(const NativeForwardedLoad&) const { return "forward-value"; }
 	const char* operator()(const NativeMove&) const { return "move"; }
 	const char* operator()(const NativeNot&) const { return "not"; }
 	const char* operator()(const NativeClearSlots&) const { return "clear-slots"; }
@@ -41,7 +43,8 @@ struct OperationName {
 	const char* operator()(const NativeControlAccess&) const { return "control"; }
 	const char* operator()(const NativeMemoryAccess&) const { return "memory"; }
 	const char* operator()(const NativeTableAccess& op) const {
-		if (op.ownFieldAddress) return "load-own-field";
+		if (op.loopField) return op.mode == NativeTableMode::Write ? "store-loop-field" : "load-loop-field";
+		if (op.ownFieldAddress) return op.mode == NativeTableMode::Write ? "store-own-field" : "load-own-field";
 		switch (op.mode) {
 		case NativeTableMode::Read: return "table-read";
 		case NativeTableMode::Write: return "table-write";
@@ -52,6 +55,8 @@ struct OperationName {
 	const char* operator()(const NativeArithmetic&) const { return "arithmetic"; }
 	const char* operator()(const NativeTruthBranch&) const { return "branch"; }
 	const char* operator()(const NativeComparison&) const { return "compare"; }
+	const char* operator()(const NativeInlineEnter&) const { return "inline-enter"; }
+	const char* operator()(const NativeInlineReturn&) const { return "inline-return"; }
 	const char* operator()(const NativeCallSite&) const { return "call"; }
 	const char* operator()(const NativeVararg&) const { return "vararg"; }
 };
@@ -71,7 +76,7 @@ void writeRecord(std::ostream& out, const NativeRecordPlan& record) {
 	out << " {";
 	for (u32 field = 0; field < record.count; ++field) {
 		if (field != 0) out << ", ";
-		out << 'K' << record.keySelectors[field] << '=';
+		out << 'S' << record.keys[field] << '=';
 		writeValue(out, record.operands[field]);
 	}
 	out << "} required-slots=" << record.requiredSlots << " last-pc=" << record.lastInstructionPc
@@ -107,6 +112,13 @@ constexpr std::array wordSources{"dynamic", "integer", "float", "invalid"};
 struct OperationPlan {
 	std::ostream& out;
 	void operator()(const auto&) const {}
+	void operator()(const NativeInlineEnter& op) const {
+		out << " R" << op.call.callee << " -> frame=" << op.child << " nargs=" << op.call.supplied
+			<< " nresults=" << op.call.requested << (op.constantCallee ? " constant-callee" : op.closure ? " guard=closure" : " guard=prototype");
+	}
+	void operator()(const NativeInlineReturn& op) const {
+		out << " first=R" << op.first << " produced=" << op.produced << " requested=" << op.requested;
+	}
 	void operator()(const NativeArithmetic& op) const { writeNumericPlan(out, op); }
 	void operator()(const NativeJump& op) const { out << " target=" << op.target; }
 	void operator()(const NativeLiteral& op) const {
@@ -123,6 +135,10 @@ struct OperationPlan {
 	void operator()(const NativeGlobalAccess& op) const {
 		out << (op.access == NativeAccess::Read ? " read" : " write")
 			<< (op.bank == NativeGlobalBank::System ? " system=" : " execution=") << op.index;
+	}
+	void operator()(const NativeForwardedLoad& op) const {
+		out << " home=" << unsigned(op.home);
+		if (op.tag) out << " tag=" << unsigned(*op.tag);
 	}
 	void operator()(const NativeMove& op) const {
 		if (op.conversion == ValueMoveKind::Copy) {
@@ -144,15 +160,30 @@ struct OperationPlan {
 		out << (op.skipOnMatch ? " skip-on-match" : " skip-on-miss");
 	}
 	void operator()(const NativeTableAccess& op) const {
+		if (op.hash.count) out << " hash-count=" << op.hash.count << " kslot=" << op.hash.slot;
+		if (op.hashRef) out << " base=" << op.hashRef << (op.hashInput ? ":reuse" : ":guard");
 		if (op.keyKind == NativeTableKey::Field && (!op.ownFieldAddress || op.receiverCheck == NativeTagCheck::Rejected))
 			out << " K" << op.key;
 		if (op.keyKind == NativeTableKey::Integer) out << " key=" << op.key;
-		out << " receiver=" << tagChecks[unsigned(op.receiverCheck)];
+		if (op.loopField) out << " loop-field=" << unsigned(*op.loopField);
+		else out << " receiver=" << tagChecks[unsigned(op.receiverCheck)];
+		if (op.fieldNode) out << (op.fieldNode->input ? " use-node=" : " define-node=") << unsigned(op.fieldNode->home);
+		if (op.retainValue) out << " retain=" << unsigned(op.retainValue->home);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
 		if (op.keyKind == NativeTableKey::Value) {
-			constexpr std::array indexTypes{"dynamic", "integer", "string", "table"};
+			constexpr std::array indexTypes{"dynamic", "integer", "string", "table", "guard-integer"};
 			out << " index=" << indexTypes[unsigned(op.indexType)];
 		}
+		if (op.rangeGuard) {
+			out << " abc=range(";
+			for (auto arg : op.rangeGuard->operands) {
+				if (arg.slot >= 0) out << 'R' << arg.slot; else out << arg.constant;
+				out << ',';
+			}
+			out << op.rangeGuard->offset << ')';
+		} else if (op.boundsProved) out << " abc=covered";
+		if (op.arrayLayout) out << " array-ref=" << unsigned(op.arrayLayout->size) << ',' << unsigned(op.arrayLayout->vector) << (op.arrayLayout->input ? ":use" : ":def");
+		if (op.keyKind != NativeTableKey::Field && op.resultTag) out << " element-tag=" << unsigned(*op.resultTag);
 		if (op.mode == NativeTableMode::Write) {
 			constexpr std::array nilPlans{"dynamic", "nil", "present"};
 			out << " value=" << nilPlans[unsigned(op.store.nilValue)];
@@ -181,6 +212,7 @@ struct OperationPlan {
 	}
 	void operator()(const NativeUpvalueAccess& op) const {
 		out << (op.access == NativeAccess::Read ? " read" : " write") << " capture=" << op.capture;
+		if (op.closedCell) out << " closed-cell=" << op.closedCell;
 	}
 	void operator()(const NativeCallSite& op) const {
 		out << " supplied=" << op.supplied << " results=" << op.requested;
@@ -192,9 +224,7 @@ struct OperationPlan {
 
 void writeExit(std::ostream& out, const NativeIrExit& exit) {
 	out << " kind=" << unsigned(exit.exit) << " pc=" << exit.currentPc
-		<< " last-word=" << exit.lastPc << " next=" << exit.nextPc << " charge=" << exit.cycles << " top=" << exit.registerTop;
-	if (exit.exit == NativeBlockExit::ReadField && exit.operands.table.reusePeerWord)
-		out << " layout-peer=" << *exit.operands.table.reusePeerWord << " rebuild=" << exit.operands.table.sourcePc;
+		<< " last-word=" << exit.lastPc << " next=" << exit.nextPc << " charge=" << exit.cycles << " top=" << (exit.top.exact() ? "exact:" : "") << exit.top.extent();
 	if (exit.exit == NativeBlockExit::ScalarBoundary && exit.operands.replay.arithmetic) {
 		const auto [left, right] = *exit.operands.replay.arithmetic;
 		out << " assumed=" << unsigned(left) << ',' << unsigned(right);
@@ -209,13 +239,39 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		const auto& block = blocks[index];
 		out << "block b" << index << " pc=" << block.firstPc;
-		if (block.publicEntry)
-			out << " admit-cycles=" << block.admissionCycles << " replay=r" << block.entryReplay;
-		else out << " linear-continuation";
-		out << " required-slots=" << block.requiredSlots << '\n';
-		if (block.publicEntry)
-			for (auto type : block.entryTypes)
-				out << "  admit R" << type.slot << " tag=" << unsigned(type.tag) << '\n';
+		if (block.frame) out << " inline-frame=" << block.frame;
+		if (block.entry == NativeIrBlock::Public) out << " guarded-entry replay=r" << block.entryReplay;
+		if (block.entry == NativeIrBlock::ParentSnapshot) out << " parent-entry replay=r" << block.entryReplay;
+		out << " required-slots=" << block.requiredSlots;
+		if (block.deadAfter.first < block.deadAfter.end) out << " dead-after=R[" << block.deadAfter.first << ',' << block.deadAfter.end << ')';
+		if (block.checkedStack.depth)
+			out << " checked-stack=" << block.checkedStack.slots << " checked-depth=" << block.checkedStack.depth;
+		out << '\n';
+		if (block.grantPrefix || block.entryTop.operand || block.groupEdge) {
+			out << "  grant-prefix=" << block.grantPrefix << " entry-top=" << (block.entryTop.exact() ? "exact:" : "floor:")
+				<< block.entryTop.extent();
+			if (block.groupEdge) out << " carry=b" << block.successors[*block.groupEdge];
+			out << '\n';
+		}
+		for (size_t home = 0; home < block.loop.captures.size(); ++home)
+			out << "  loop=" << block.loop.id << " capture " << home << " = closed U" << block.loop.captures[home] << '\n';
+		for (size_t home = 0; home < block.loop.fields.size(); ++home) {
+			const auto& field = block.loop.fields[home];
+			out << "  loop-field " << home << " = capture " << unsigned(field.receiver) << " key=S" << field.lookup.key
+				<< (field.readOnly ? " value" : " node") << " hint-pc=" << field.lookup.predictionPc << '\n';
+		}
+		const auto& params = block.fieldParams;
+		for (unsigned mask = params.valuesIn | params.nodesIn; mask; mask &= mask - 1) {
+			const auto f = std::countr_zero(mask);
+			const auto& field = params.fields[f];
+			out << "  field " << (field.receiver.loop ? "capture " : "R") << field.receiver.index << "[S" << field.lookup.key << ']';
+			if (params.nodesIn & (1u << f)) out << " node=" << NATIVE_OWN_FIELD_TEMPORARIES + f;
+			if (params.valuesIn & (1u << f)) out << " value=" << NATIVE_LOCAL_VALUE_HOMES + f;
+			if (params.types[f]) out << " tag=" << unsigned(*params.types[f]);
+			out << '\n';
+		}
+		for (auto type : block.entryTypes)
+			out << "  admit R" << type.slot << " tag=" << unsigned(type.tag) << '\n';
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const auto target = block.successors[edge];
 			if (target == blocks.size() || (edge != 0 && target == block.successors[0]
@@ -251,7 +307,10 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 			out << (rejectedField ? "table-semantic" : std::visit(OperationName{}, inst.operation));
 			if (tableAccess && tableAccess->ownFieldAddress && !rejectedField) {
 				out << " %addr" << unsigned(*tableAccess->ownFieldAddress);
-				if (tableAccess->resultTag) out << " tag=" << unsigned(*tableAccess->resultTag);
+				if (tableAccess->mode == NativeTableMode::Write) {
+					out << ' ';
+					writeValue(out, tableAccess->value);
+				} else if (tableAccess->resultTag) out << " tag=" << unsigned(*tableAccess->resultTag);
 				else out << " present";
 			} else {
 				for (const auto operand : inst.slots.reads) {

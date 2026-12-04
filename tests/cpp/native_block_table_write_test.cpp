@@ -1,5 +1,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
+#include "machine/cpu/upvalue.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
@@ -76,6 +77,305 @@ void retainedFieldAddressesKeepIndependentLifetimes(CPU& cpu, Memory& memory) {
 	check();
 }
 
+void forwardedValuesRespectHeapAliasesAndExitPrefixes(CPU& cpu, Memory& memory) {
+	const auto x = cpu.stringPool().intern("x"), y = cpu.stringPool().intern("y");
+	for (bool sameKey : {false, true}) {
+		auto a = cpu.createTable(0, 4), b = cpu.createTable(0, 4);
+		const auto nodeX = a.setStringKey(x, valueInteger(11));
+		const auto nodeY = a.setStringKey(y, valueInteger(12));
+		const auto bx = b.setStringKey(x, valueInteger(21)), by = b.setStringKey(y, valueInteger(22));
+		ValueSlots bank(4);
+		bank.set(0, valueString(x)); bank.set(1, valueString(sameKey ? x : y)); bank.set(2, valueString(x));
+		bank.set(3, valueString(cpu.stringPool().intern("missing")));
+		std::array<NativeImageConstant, 4> keys;
+		for (u32 i = 0; i < keys.size(); ++i) keys[i] = {i, bank.get(i)};
+		for (bool sameTable : {true, false}) {
+			std::array rows{
+				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(nodeX), .a = 0, .b = 0, .c = 2, .op = u8(OpCode::SETFIELD)},
+				DecodedInstruction{.a = 2, .op = u8(OpCode::K0)},
+				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(sameTable ? (sameKey ? nodeX : nodeY) : (sameKey ? bx : by)),
+					.a = 1, .b = 1, .c = 3, .op = u8(OpCode::SETFIELD)},
+				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 4, .b = 0, .c = 2, .op = u8(OpCode::GETFIELD)},
+				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 5, .b = 0, .c = 3, .op = u8(OpCode::GETFIELD)},
+			};
+			std::array<NativeBlockInstruction, rows.size()> instructions;
+			for (u32 i = 0; i < rows.size(); ++i) {
+				rows[i].baseCycles = BASE_CYCLES[rows[i].op]; rows[i].width = 1;
+				instructions[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES};
+			}
+			const std::array sources{NativeBlockSource{instructions}};
+			auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, {.imageConstants = keys});
+			ValueSlots regs(6);
+			const auto first = valueFloatBits(0xffa12345), second = valueFromTag(ValueTag::True, 91);
+			regs.set(0, valueTable(a.address())); regs.set(1, valueTable(sameTable ? a.address() : b.address()));
+			regs.set(2, first); regs.set(3, second); regs.set(5, valueInteger(-1));
+			NativeBlockRunState state{.constants = bank.view(), .heap = &cpu.gcHeap(), .remainingCycles = 1};
+			const auto* exit = blocks.front()->run(regs.view(), state);
+			require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == instructions.back().pc
+				&& state.remainingCycles == 1 - instructionCharge(rows) && regs.get(5) == valueInteger(-1),
+				"the later missing key publishes the paid prefix without completing its own destination");
+			const Value expected = sameKey && sameTable ? second : first;
+			require(regs.get(2) == valueInteger(0) && regs.get(4) == expected && a.getStringKey(x) == expected,
+				"forward exact stored bits across a disjoint key; do not forward across a possible receiver alias");
+		}
+	}
+}
+
+void fieldJoinSelectsTheExecutedStore(CPU& cpu, Memory& memory) {
+	const auto x = cpu.stringPool().intern("join.x");
+	auto table = cpu.createTable(0, 4), other = cpu.createTable(0, 4), absent = cpu.createTable(0, 4);
+	const auto original = valueInteger(31), external = valueFromTag(ValueTag::False, 99);
+	const auto slot = table.setStringKey(x, original);
+	other.setStringKey(x, external);
+	ValueSlots bank(2), regs(7);
+	bank.set(0, valueString(x)); bank.set(1, valueInteger(-81));
+	const std::array keys{NativeImageConstant{0, bank.get(0)}, NativeImageConstant{1, bank.get(1)}};
+	// R6.x is guarded in the dominator. Neither the per-arm stores nor
+	// the read at the join have a usable site prediction of their own.
+	std::array rows{
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 0, .b = 6, .op = u8(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 3, .op = u8(OpCode::JMPIF)},
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 6, .c = 1, .op = u8(OpCode::SETFIELD)},
+		DecodedInstruction{.op = u8(OpCode::JMP)},
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 6, .c = 2, .op = u8(OpCode::SETFIELD)},
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 4, .b = 6, .op = u8(OpCode::GETFIELD)},
+	};
+	std::array<NativeBlockInstruction, rows.size()> code;
+	for (u32 i = 0; i < rows.size(); ++i) {
+		rows[i].width = 1; rows[i].baseCycles = BASE_CYCLES[rows[i].op];
+		code[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES};
+	}
+	rows[1].setBx(code[4].pc); rows[3].setBx(code[5].pc);
+	const auto all = std::span(code);
+	// As with returns from a cloned callee, both incoming edges can target
+	// an already emitted body. Its chosen locations cannot depend on either arm.
+	constexpr unsigned join = 1;
+	const std::array sources{NativeBlockSource{all.first<2>()}, NativeBlockSource{all.last<1>()},
+		NativeBlockSource{all.subspan<2, 2>()}, NativeBlockSource{all.subspan<4, 1>()}};
+	auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, {.imageConstants = keys});
+	const auto prefix = instructionCharge(std::span(rows).first<2>());
+	const auto left = valueFloatBits(0xffa12345), right = valueFromTag(ValueTag::True, 91);
+	regs.set(1, left); regs.set(2, right); regs.set(6, valueTable(table.address()));
+	NativeBlockRunState state{.constants = bank.view(), .heap = &cpu.gcHeap()};
+	for (const bool taken : {true, false}) {
+		regs.set(3, valueBool(taken));
+		const Value expected = taken ? right : left;
+		const int arm = taken ? rows[4].baseCycles : rows[2].baseCycles + rows[3].baseCycles;
+		for (const int grant : {1, prefix + 1, prefix + arm + 1}) {
+			table.setStringKey(x, original);
+			regs.set(4, valueNil());
+			state.remainingCycles = grant;
+			const auto* exit = blocks[0]->run(regs.view(), state);
+			require(regs.get(0) == original && exit->exit == NativeBlockExit::Continue, "each arm observes the original lookup");
+			if (grant == 1) {
+				require(exit->nextPc == code[taken ? 4 : 2].pc && state.remainingCycles == grant - prefix
+					&& table.getStringKey(x) == original && regs.get(4) == valueNil(), "a branch exit precedes the chosen store");
+			} else if (grant == prefix + 1) {
+				require(exit->nextPc == code[5].pc && state.remainingCycles == grant - prefix - arm
+					&& table.getStringKey(x) == expected && regs.get(4) == valueNil(), "an exit after the store sees the new heap but not the join");
+			} else {
+				require(exit == &blocks[join]->terminal && state.remainingCycles == grant - prefix - arm - rows[5].baseCycles
+					&& regs.get(4) == expected && table.getStringKey(x) == expected, "the join carries the exact selected word and tag");
+			}
+		}
+	}
+	table.setStringKey(x, original);
+	regs.set(3, valueBool(true)); regs.set(2, valueNil()); regs.set(4, valueNil());
+	state.remainingCycles = 100;
+	const auto* miss = blocks[0]->run(regs.view(), state);
+	require(miss->exit == NativeBlockExit::WriteField && miss->currentPc == code[4].pc
+		&& state.remainingCycles == 100 - prefix - rows[4].baseCycles && table.getStringKey(x) == original && regs.get(4) == valueNil(),
+		"deleting a proven field takes the semantic store exit before changing its node or publishing the join");
+
+	regs.set(6, valueTable(other.address()));
+	state.remainingCycles = 1;
+	require(blocks[join]->run(regs.view(), state) == &blocks[join]->terminal && regs.get(4) == external
+		&& state.remainingCycles == 1 - rows[5].baseCycles, "independent reentry imports the actual receiver, including its raw tag");
+	ValueSlots shortWindow(5);
+	shortWindow.set(4, original);
+	for (const auto receiver : {valueNil(), valueTable(absent.address())}) {
+		regs.set(6, receiver);
+		state.remainingCycles = 1;
+		const auto* exit = blocks[join]->run(regs.view(), state);
+		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == code[5].pc && !exit->operands.replay.hasCompletedInstruction
+			&& state.remainingCycles == 1 && regs.get(4) == external, "a missing incoming node leaves before any guest effect");
+	}
+	state.remainingCycles = 1;
+	const auto* exit = blocks[join]->run(shortWindow.view(), state);
+	require(exit->exit == NativeBlockExit::ScalarBoundary && state.remainingCycles == 1 && shortWindow.get(4) == original,
+		"an imported receiver above the result belongs to public slot admission");
+
+	// Both stores now supply known integers. Public entry must not treat
+	// that private edge proof as a property of all objects with the same key.
+	rows[2].c = rows[4].c = -2; // K1
+	auto typed = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, {.imageConstants = keys});
+	regs.set(6, valueTable(other.address()));
+	for (const Value actual : {valueInteger(9), valueFloatBits(0x80000000)}) {
+		other.setStringKey(x, actual);
+		state.remainingCycles = 1;
+		regs.set(4, original);
+		const auto* joined = typed[join]->run(regs.view(), state);
+		if (valueTag(actual) == ValueTag::Integer) {
+			require(joined == &typed[join]->terminal && regs.get(4) == actual, "a public type guard imports the current word, not the incoming constant");
+		} else {
+			require(joined->exit == NativeBlockExit::ScalarBoundary && joined->nextPc == code[5].pc
+				&& state.remainingCycles == 1 && regs.get(4) == original, "a public type miss replays without retagging the field");
+		}
+	}
+	state.remainingCycles = 100;
+	require(typed[0]->run(regs.view(), state) == &typed[join]->terminal && regs.get(4) == bank.get(1) && other.getStringKey(x) == bank.get(1),
+		"the internal store establishes the new tag even when the previous tag did not satisfy the join");
+}
+
+void fieldEdgesInvalidateAliasesAndReboundReceivers(CPU& cpu, Memory& memory) {
+	const auto x = cpu.stringPool().intern("edge.x");
+	const auto av = valueInteger(7), bv = valueBool(false), newValue = valueFloatBits(0xff812345);
+	auto a = cpu.createTable(0, 4), b = cpu.createTable(0, 4);
+	const auto ax = a.setStringKey(x, av), bx = b.setStringKey(x, bv);
+	ValueSlots bank(1), regs(6);
+	bank.set(0, valueString(x)); regs.set(2, newValue); regs.set(5, bank.get(0));
+	const std::array keys{NativeImageConstant{0, bank.get(0)}};
+	for (const auto op : {OpCode::SETFIELD, OpCode::SETT, OpCode::MOV}) for (const bool alias : {false, true}) {
+		const bool rebind = op == OpCode::MOV;
+		a.setStringKey(x, av); b.setStringKey(x, bv);
+		regs.set(0, valueTable(a.address())); regs.set(1, valueTable(alias ? a.address() : b.address()));
+		std::array rows{
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(ax), .a = 3, .op = u8(OpCode::GETFIELD)},
+			rebind ? DecodedInstruction{.b = 1, .op = u8(OpCode::MOV)}
+				: DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(alias ? ax : bx), .a = 1,
+					.b = static_cast<i16>(op == OpCode::SETT ? 5 : 0), .c = 2, .op = u8(op)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(rebind && !alias ? bx : ax), .a = 4, .op = u8(OpCode::GETFIELD)},
+		};
+		std::array<NativeBlockInstruction, rows.size()> code;
+		for (u32 i = 0; i < rows.size(); ++i) {
+			rows[i].width = 1; rows[i].baseCycles = BASE_CYCLES[rows[i].op];
+			code[i] = {&rows[i], 0x3000u + i * INSTRUCTION_BYTES};
+		}
+		const auto all = std::span(code);
+		const std::array sources{NativeBlockSource{all.first<1>()}, NativeBlockSource{all.subspan<1, 1>()}, NativeBlockSource{all.last<1>()}};
+		auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, {.imageConstants = keys});
+		NativeBlockRunState state{.constants = bank.view(), .heap = &cpu.gcHeap(), .remainingCycles = 100};
+		const auto* exit = blocks[0]->run(regs.view(), state);
+		const Value expected = rebind ? (alias ? av : bv) : (alias ? newValue : av);
+		require(exit == &blocks[2]->terminal && state.remainingCycles == 100 - instructionCharge(rows)
+			&& regs.get(3) == av && regs.get(4) == expected, "a may-alias store kills the value; rebinding the receiver also kills its location");
+	}
+}
+
+void loopFieldGuardsPrecedeGuestEffects(CPU& cpu, Memory& memory) {
+	constexpr u32 pc = 0x3000u;
+	auto& heap = cpu.gcHeap();
+	std::array<u32, 1> cells{};
+	const u32 closure = heap.budget.allocateClosureRecord(1, false, cells);
+	ClosureRecord::initialize(memory, closure, {}, heap.white(), 1, false, false);
+	ClosureRecord::setCaptureAddress(memory, closure, 0, cells[0]);
+	auto t = cpu.createTable(0, 4);
+	const auto x = cpu.stringPool().intern("loopX"), y = cpu.stringPool().intern("loopY");
+	const auto xSlot = t.setStringKey(x, valueInteger(11)), ySlot = t.setStringKey(y, valueInteger(12));
+	ValueSlots bank(2), regs(5);
+	regs.set(1, valueTable(t.address())); // distinct SSA parameter, same runtime object as capture
+	for (bool alias : {false, true}) {
+		bank.set(0, valueString(x)); bank.set(1, valueString(alias ? x : y));
+		const std::array keys{NativeImageConstant{0, bank.get(0)}, NativeImageConstant{1, bank.get(1)}};
+		std::array rows{
+			DecodedInstruction{.op = u8(OpCode::GETUP)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(xSlot), .a = 2, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(alias ? xSlot : ySlot), .a = 1, .b = 1, .c = 3, .op = u8(OpCode::SETFIELD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(xSlot), .a = 4, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.op = u8(OpCode::JMP)},
+		};
+		rows.back().setBx(pc);
+		std::array<NativeBlockInstruction, rows.size()> instructions;
+		for (u32 i = 0; i < rows.size(); ++i) {
+			rows[i].width = 1; rows[i].baseCycles = BASE_CYCLES[rows[i].op];
+			instructions[i] = {&rows[i], pc + i * INSTRUCTION_BYTES};
+		}
+		const std::array sources{NativeBlockSource{instructions}};
+		auto blocks = NativeCompiler{}.compile(sources, NativeCodeBindings(memory, cpu.stringPool()), {}, {.imageConstants = keys});
+		Upvalue::store(heap, cells[0], valueTable(t.address()));
+		for (Value v : {valueFloatBits(0xffa12345), valueFromTag(ValueTag::True, 39)}) {
+			const auto old = t.getStringKey(x);
+			regs.set(3, v);
+			NativeBlockRunState state{.constants = bank.view(), .heap = &heap, .remainingCycles = 1, .closure = closure};
+			const auto* exit = blocks[0]->run(regs.view(), state);
+			require(exit == &blocks[0]->terminal && state.remainingCycles == 1 - instructionCharge(rows)
+				&& regs.get(2) == old && regs.get(4) == (alias ? v : old) && t.getStringKey(alias ? x : y) == v,
+				"an aliased write changes the loop field's bits without invalidating its node; a disjoint write preserves both");
+		}
+		auto empty = cpu.createTable();
+		Upvalue::store(heap, cells[0], valueTable(empty.address()));
+		regs.set(0, valueInteger(71)); regs.set(3, valueInteger(-1));
+		const auto old = t.getStringKey(alias ? x : y);
+		NativeBlockRunState miss{.constants = bank.view(), .heap = &heap, .remainingCycles = 20, .closure = closure};
+		const auto* exit = blocks[0]->run(regs.view(), miss);
+		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == pc && miss.remainingCycles == 20
+			&& regs.get(0) == valueInteger(71) && t.getStringKey(alias ? x : y) == old,
+			"a new grant checks the new receiver and replays before the first effect when its layout differs");
+	}
+}
+
+void recordedFieldRecurrencesRespectAliasesAndPartialLaps(CPU& cpu, Memory& memory) {
+	constexpr u32 pc = 0x3800;
+	auto& heap = cpu.gcHeap();
+	std::array<u32, 1> cells{};
+	const u32 closure = heap.budget.allocateClosureRecord(1, false, cells);
+	ClosureRecord::initialize(memory, closure, {}, heap.white(), 1, false, false);
+	ClosureRecord::setCaptureAddress(memory, closure, 0, cells[0]);
+	const auto x = cpu.stringPool().intern("carriedX"), y = cpu.stringPool().intern("disjointY");
+	ValueSlots constants(2);
+	for (bool sameKey : {false, true}) for (bool sameTable : {false, true}) {
+		auto p = cpu.createTable(0, 4), other = cpu.createTable(0, 4);
+		auto q = sameTable ? p : other;
+		const auto key = sameKey ? x : y;
+		constants.set(0, valueString(x)); constants.set(1, valueString(key));
+		const std::array keys{NativeImageConstant{0, constants.get(0)}, NativeImageConstant{1, constants.get(1)}};
+		const int node = p.setStringKey(x, valueInteger(7));
+		const int second = q.setStringKey(key, valueInteger(40));
+		Upvalue::store(heap, cells[0], valueTable(p.address()));
+		std::array rows{
+			DecodedInstruction{.op = u8(OpCode::GETUP)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .a = 2, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 3, .b = 2, .c = 4, .op = u8(OpCode::ADD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .c = 3, .op = u8(OpCode::SETFIELD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .a = 5, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(second), .a = 1, .b = 1, .c = 6, .op = u8(OpCode::SETFIELD)},
+			DecodedInstruction{.a = 6, .b = 7, .op = u8(OpCode::MOV)},
+			DecodedInstruction{.op = u8(OpCode::JMP)},
+		};
+		rows.back().setBx(pc);
+		for (unsigned i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
+			rows[2].observeNativeNumericTypes(valueInteger(7), valueInteger(1));
+		std::array<NativeBlockInstruction, rows.size()> instructions;
+		for (u32 i = 0; i < rows.size(); ++i) {
+			rows[i].width = 1; rows[i].baseCycles = BASE_CYCLES[rows[i].op];
+			instructions[i] = {&rows[i], pc + i * INSTRUCTION_BYTES};
+		}
+		const std::array source{NativeBlockSource{instructions}};
+		auto code = NativeCompiler{}.compile(source, NativeCodeBindings(memory, cpu.stringPool()), {},
+			{.imageConstants = keys, .link = NativeTraceLink::Loop});
+		const bool alias = sameTable && sameKey;
+		for (bool miss : {false, true}) {
+			q.setStringKey(key, valueInteger(40)); p.setStringKey(x, valueInteger(7));
+			ValueSlots regs(8);
+			regs.set(1, valueTable(q.address())); regs.set(4, valueInteger(1));
+			regs.set(6, valueInteger(40)); regs.set(7, miss ? valueNil() : valueInteger(40));
+			const int lap = instructionCharge(rows);
+			NativeBlockRunState state{.constants = constants.view(), .heap = &heap, .remainingCycles = 3 * lap, .closure = closure};
+			const auto* exit = code.front()->run(regs.view(), state);
+			const int result = alias ? 41 : miss ? 9 : 10;
+			require(regs.get(2) == valueInteger(result - 1) && regs.get(5) == valueInteger(result)
+				&& p.getStringKey(x) == valueInteger(alias && !miss ? 40 : result),
+				"the next iteration reads the latest must- or may-alias store, not the pre-roll value");
+			if (miss) {
+				require(exit->exit == NativeBlockExit::WriteField && exit->currentPc == instructions[5].pc
+					&& regs.get(6) == valueNil() && state.remainingCycles == 2 * lap - instructionCharge(std::span(rows).first(6)),
+					"a nil-store exit on the second lap observes the completed first heap write and pays only its prefix");
+			} else require(exit->nextPc == pc && state.remainingCycles == 0 && q.getStringKey(key) == valueInteger(40),
+				"the paid backedge has completed both stores");
+		}
+	}
+}
+
 void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
 	const auto key = cpu.stringPool().intern("field under register pressure");
 	auto table = cpu.createTable(0, 4);
@@ -119,11 +419,14 @@ void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
 					"live typed values survive field scratch, result allocation and cold publication");
 			if (firstRead == OpCode::SELF)
 				require(registers.get(8) == valueTable(table.address()), "SELF retains its receiver under register pressure");
+			// A GETFIELD definition feeds the second read even when the
+			// latter predicts a different slot. SELF only places its receiver.
+			const bool completes = miss < 0 || (miss == 1 && firstRead == OpCode::GETFIELD);
 			require(registers.get(7) == valueInteger(miss == 0 ? -77 : 41)
-				&& registers.get(9) == valueInteger(miss < 0 ? 41 : -77)
-				&& registers.get(10) == valueInteger(miss < 0 ? 313 : -77),
+				&& registers.get(9) == valueInteger(completes ? 41 : -77)
+				&& registers.get(10) == valueInteger(completes ? 313 : -77),
 				"fresh and retained field reads publish only completed destinations and their suffix");
-			if (miss < 0) {
+			if (completes) {
 				require(exit == &block->terminal && state.remainingCycles == 0,
 					"field reads and arithmetic finish within one exact native grant");
 			} else {
@@ -665,8 +968,8 @@ void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 		const int prediction = field ? owner.setStringKey(name, valueInteger(17)) : -1;
 		const auto control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 		memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::Pause));
-		memory.writeRamRecordByte(owner.address() + GC_COLOR_OFFSET, 3u);
 		auto& heap = cpu.gcHeap();
+		memory.writeRamRecordByte(owner.address() + GC_COLOR_OFFSET, heap.white());
 		const auto changed = memory.readRamRecordWord(heap.changedHeadOffset());
 		const auto childColor = memory.readRamRecordByte(valuePayload(child) + GC_COLOR_OFFSET);
 		const auto traceHead = memory.readRamRecordWord(control + GC_TRACE_HEAD);
@@ -702,7 +1005,7 @@ void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 		require((field ? owner.getStringKey(name) : owner.getInteger(1)) == child
 			&& owner.lengthHint() == (field ? 0u : 1u), "the exact input and append effect committed at the original store");
 		const u32 record = valuePayload(child);
-		require(memory.readRamRecordByte(owner.address() + GC_COLOR_OFFSET) == 3u
+		require(memory.readRamRecordByte(owner.address() + GC_COLOR_OFFSET) == heap.white()
 			&& memory.readRamRecordWord(heap.changedHeadOffset()) == changed
 			&& memory.readRamRecordByte(record + GC_COLOR_OFFSET) == childColor
 			&& memory.readRamRecordWord(control + GC_TRACE_HEAD) == traceHead,
@@ -770,7 +1073,7 @@ void fieldHistoryRestoresBothPagesOfAStraddlingNode() {
 		.c = 1, .op = static_cast<u8>(OpCode::SETFIELD), .width = 1,
 		.baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]};
 	// The second write shares its admission, including the independently
-	// located tag page. Both writes still validate their own live hint.
+	// located tag page, and the node address established by the first write.
 	const std::array source{NativeBlockInstruction{&store, 0x1000u}, NativeBlockInstruction{&store, 0x1004u}};
 	auto block = test::compileNative(source, memory, cpu.stringPool());
 	ValueSlots constants(1), registers(2);
@@ -844,13 +1147,15 @@ void repeatedWritesShareHistoryWithoutLeakingProofs() {
 	require(firstTable.getStringKey(key) == final, "forward replay restores the final coalesced value");
 	archive.restore(memory, after, before);
 
-	block->sideExits[1].tableStore.standalone = -1;
+	block->sideExits[1].tableStore.standalone = -1; // not an invalidation of the checked node
+	registers.set(2, valueNil()); // deletion belongs to the semantic owner
 	state.remainingCycles = 100;
 	const auto* exit = block->run(registers.view(), state);
 	require(exit == &block->sideExits[1] && firstTable.getStringKey(key) == middle,
-		"a later prediction miss publishes the completed write prefix without executing the second write");
+		"a later deletion exits with the completed write prefix and has not mutated the node");
 	archive.capture(memory, &before, prefix);
 	auto continuation = test::compileNative(std::span(source).last(1), memory, cpu.stringPool());
+	registers.set(2, final);
 	state.remainingCycles = 100;
 	require(continuation->run(registers.view(), state) == &continuation->terminal
 		&& firstTable.getStringKey(key) == final, "a separately entered continuation admits its own history write");
@@ -1159,6 +1464,11 @@ int main() {
 		stringReadsFollowLiveTables(cpu, memory);
 		fieldPredictionsAreCheckedAtEverySize(cpu, memory);
 		retainedFieldAddressesKeepIndependentLifetimes(cpu, memory);
+		forwardedValuesRespectHeapAliasesAndExitPrefixes(cpu, memory);
+		fieldJoinSelectsTheExecutedStore(cpu, memory);
+		fieldEdgesInvalidateAliasesAndReboundReceivers(cpu, memory);
+		loopFieldGuardsPrecedeGuestEffects(cpu, memory);
+		recordedFieldRecurrencesRespectAliasesAndPartialLaps(cpu, memory);
 		liveValuesSurviveFieldReadsAndColdExits(cpu, memory);
 		numericFieldArithmeticKeepsNativeFrame(cpu, memory);
 		storesRequireAPredictedOverwrite(cpu, memory);

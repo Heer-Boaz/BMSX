@@ -37,8 +37,7 @@ local fire<const> = {
 	end,
 }
 
-function sentinel:ctor(options)
-	self.game = options.game
+function sentinel:ctor()
 	self.mode = 'align'
 	self.charge = 0
 	self.brain = self:get_component(bt_component)

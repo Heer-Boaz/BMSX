@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asClosure, valueInteger, valueNil, valueTable, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
-import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import { asClosure, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu } from '../helpers/blua32';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 import { compileTableIterationTest, tableIterationVectors } from '../helpers/table_iteration';
@@ -21,21 +20,8 @@ test('steady-state table deletion and reinsertion do not reserve guest heap', t 
 	t.diagnostic(JSON.stringify(profile));
 });
 
-test('a physical object address remains a deleted-key continuation', () => {
-	const { cpu } = createTestSystemCpu(compileTableIterationTest('return true', 0));
+test('next traverses all mappings when the guest deletes the current key', () => {
+	const { cpu } = createTestSystemCpu(compileTableIterationTest(tableIterationVectors.mixed_current_deletion, 3));
 	cpu.installBootPrimitives();
-	runGuestToHalt(cpu, 100000);
-	const key = cpu.createTable();
-	const table = cpu.createTable(0, 64);
-	const keyValue = valueTable(key);
-	cpu.gc.tables.set(table, keyValue, valueInteger(9));
-	for (let index = 1; index <= 8; index++) cpu.gc.tables.setStringKey(table, cpu.stringPool.intern(`other_${index}`), valueInteger(index));
-	const continuation = new ValueSlots(2);
-	cpu.gc.tables.next(table, keyValue, continuation, 0);
-	assert.notEqual(continuation.getTag(0), ValueTag.Nil);
-	const expected = continuation.get(0);
-	cpu.gc.tables.set(table, keyValue, valueNil());
-	cpu.gc.tables.next(table, keyValue, continuation, 0);
-	assert.notEqual(continuation.getTag(0), ValueTag.Nil);
-	assert.equal(continuation.get(0), expected);
+	runGuestToHalt(cpu, 1_000_000);
 });

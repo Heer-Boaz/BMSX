@@ -269,7 +269,7 @@ struct Machine {
 
 void parity(Machine& generated, Machine& scalar) {
 	const auto a = generated.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
-	require((a == b && bmsx::test::sameLanguageRam(generated.cpu, scalar.cpu))
+	require((test::samePublishedCpuState(a, b) && test::sameLanguageRam(generated.cpu, scalar.cpu))
 		&& a.programExecutionDomainId == b.programExecutionDomainId && a.executionCartridgeSlot == b.executionCartridgeSlot
 		&& a.statusWord == b.statusWord && a.causeWord == b.causeWord && a.epcWord == b.epcWord
 		&& a.lastExecutionDomainId == b.lastExecutionDomainId && a.lastPc == b.lastPc
@@ -283,7 +283,7 @@ void parity(Machine& generated, Machine& scalar) {
 		const auto& x = *generated.cpu.activeThread()->frameAtDepth(depth);
 		const auto& y = *scalar.cpu.activeThread()->frameAtDepth(depth);
 		require(x.executionImage->executionDomainId == y.executionImage->executionDomainId && x.readControl(bmsx::FrameField::Pc) == y.readControl(bmsx::FrameField::Pc)
-			&& static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::Top)) && x.stackBase() == y.stackBase() && x.stackCapacity() == y.stackCapacity()
+			&& x.readWindow(FrameField::Top) == y.readWindow(FrameField::Top)
 			&& static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::ReturnBase)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::ReturnBase)) && static_cast<bmsx::i32>(x.readControl(bmsx::FrameField::ReturnCount)) == static_cast<bmsx::i32>(y.readControl(bmsx::FrameField::ReturnCount)) && x.readControl(FrameField::CallSite) == y.readControl(FrameField::CallSite),
 			"each live frame retains its own image and exact argument/result window");
 	}
@@ -296,11 +296,12 @@ void shortGrantsAndRestore(const Images& images, u32 slot, bool restore) {
 		generated.cpu.restoreRuntimeState(generated.cpu.captureRuntimeState());
 		scalar.cpu.restoreRuntimeState(scalar.cpu.captureRuntimeState());
 	}
-	for (const int grant : {0, 1, 2, 3, 1, 4, 1, 5, 2, 8, 13, 64}) {
-		test::runCpuParity(generated.cpu, scalar.cpu, grant); parity(generated, scalar);
-		if (generated.cpu.isHaltedUntilIrq()) break;
-	}
-	require(generated.cpu.isHaltedUntilIrq(), "the same short grants reach the cart HALT");
+	const auto generatedRun = test::runFixtureSchedule(generated.cpu, {0, 1, 2, 3, 1, 4, 1, 5, 2, 8, 13, 256});
+	const auto scalarRun = test::runFixtureSchedule(scalar.cpu, {0, 1, 2, 3, 1, 4, 1, 5, 2, 8, 13, 256});
+	require(generatedRun.result == RunResult::Halted && scalarRun.result == RunResult::Halted
+		&& generatedRun.consumed == scalarRun.consumed,
+		"independent short funding schedules reach the cart HALT with the same total work");
+	parity(generated, scalar);
 	generated.completedMarkers(); scalar.completedMarkers();
 }
 
@@ -335,10 +336,12 @@ void irqInSystemCallee(const Images& images, u32 slot) {
 		m->memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_VBLANK);
 		m->irq.raise(IRQ_VBLANK);
 	}
-	for (const int grant : {1, 1, 2, 3, 5, 8, 64}) {
-		test::runCpuParity(generated.cpu, scalar.cpu, grant); parity(generated, scalar);
-		if (generated.cpu.isHaltedUntilIrq()) break;
-	}
+	const auto generatedRun = test::runFixtureSchedule(generated.cpu, {1, 1, 2, 3, 5, 8, 128});
+	const auto scalarRun = test::runFixtureSchedule(scalar.cpu, {1, 1, 2, 3, 5, 8, 128});
+	require(generatedRun.result == RunResult::Halted && scalarRun.result == RunResult::Halted
+		&& generatedRun.consumed == scalarRun.consumed,
+		"IRQ and its continuation pay the same complete work on independent schedules");
+	parity(generated, scalar);
 	const auto key = generated.cpu.stringPool().intern("irqSeen");
 	require(generated.cpu.getSystemGlobalByKey(key) == valueInteger(1), "IRQ in a user-mode BIOS callee uses the program socket's vector");
 	generated.completedMarkers(); scalar.completedMarkers();

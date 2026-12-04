@@ -304,6 +304,8 @@ local frame_direction_statements<const> = function(
 	local adjacent_condition
 	if forward then
 		wrapped_ranges = {
+			local_statement(reference(symbols.last_frame),
+				member_expression(reference(evaluation_symbols.entry), 'last_frame'), true),
 			event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
@@ -332,6 +334,8 @@ local frame_direction_statements<const> = function(
 		)
 	else
 		wrapped_ranges = {
+			local_statement(reference(symbols.last_frame),
+				member_expression(reference(evaluation_symbols.entry), 'last_frame'), true),
 			event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
@@ -430,6 +434,8 @@ local time_direction_statements<const> = function(
 	local wrapped_ranges
 	if forward then
 		wrapped_ranges = {
+			local_statement(reference(symbols.duration_ms),
+				member_expression(reference(evaluation_symbols.entry), 'duration_ms'), true),
 			time_event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
@@ -455,6 +461,8 @@ local time_direction_statements<const> = function(
 		}
 	else
 		wrapped_ranges = {
+			local_statement(reference(symbols.duration_ms),
+				member_expression(reference(evaluation_symbols.entry), 'duration_ms'), true),
 			time_event_range_statement(
 				lane_symbols,
 				evaluation_symbols,
@@ -697,20 +705,6 @@ function event_evaluator_syntax.capture_program(statements, values, evaluation_s
 		),
 		true
 	)
-	if has_frame then
-		statements[#statements + 1] = local_statement(
-			reference(symbols.last_frame),
-			member_expression(reference(evaluation_symbols.program), 'last_frame'),
-			true
-		)
-	end
-	if has_time then
-		statements[#statements + 1] = local_statement(
-			reference(symbols.duration_ms),
-			member_expression(reference(evaluation_symbols.program), 'duration_ms'),
-			true
-		)
-	end
 	capture_event_lanes(
 		statements,
 		symbols.play,

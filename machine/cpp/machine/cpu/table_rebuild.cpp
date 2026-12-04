@@ -94,7 +94,7 @@ int TableRecord::advanceRebuild(TableRebuild& j, int cycles) {
 		const u32 i = j.homes++;
 		cycles -= 8;
 		const auto [k, v] = source(i);
-		if (isNil(k) || isNil(v)) continue;
+		if (isNil(v)) continue;
 		if (valueIsInteger(k) && arraySlot(asInteger(k)) < array) {
 			arr.set(arraySlot(asInteger(k)), v);
 			if (j.count > HASH_CENSUS_LIMIT && j.capacity > HASH_CENSUS_LIMIT) dst.setLive(dst.live() - 1u);
@@ -114,7 +114,7 @@ int TableRecord::advanceRebuild(TableRebuild& j, int cycles) {
 		cycles -= 8;
 		const u32 i = j.cursor;
 		const auto [k, v] = source(i);
-		if (!isNil(k) && !isNil(v) && !(valueIsInteger(k) && arraySlot(asInteger(k)) < array)) {
+		if (!isNil(v) && !(valueIsInteger(k) && arraySlot(asInteger(k)) < array)) {
 			const u32 home = hashCanonicalTableKey(k) & mask;
 			if (dst.slots.get(home) != k) {
 				const u32 free = j.free-- & mask;

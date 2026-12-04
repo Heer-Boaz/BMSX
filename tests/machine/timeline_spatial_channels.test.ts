@@ -268,7 +268,6 @@ world:start()
 
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local timeline_system<const> = require('cartlib/timeline/timeline_system')
-local manager<const> = require('cartlib/world/system_manager')
 local clock<const> = require('cartlib/clock')
 local physics_observed = 0
 local late_value = 0
@@ -289,7 +288,7 @@ actor.timelines:define('early',{phase='physical',duration_ms=20,bindings={'pose'
 actor.timelines:play('early',nil,function(owner)
 	owner.timelines:play('late',{snap_to_start=false})
 end)
-local update<const> = manager.new(world):configure({timeline_system,system},20,20)
+local update<const> = world._system_manager:configure({timeline_system,system},20,20)
 update()
 assert(physics_observed==1 and actor.timelines:get('early').position_ms==20 and actor.timelines:get('late').position_ms==0
 	and late_value==0, 'reentrant presentation consumed the delta that completed its physical predecessor')

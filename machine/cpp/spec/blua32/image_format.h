@@ -1,6 +1,6 @@
 #pragma once
 
-#include <cstdint>
+#include "spec/blua32/instruction_format.h"
 
 namespace bmsx {
 
@@ -41,14 +41,21 @@ constexpr uint32_t BLUA32_FUNCTION_MAX_STACK_OFFSET = 12u;
 constexpr uint32_t BLUA32_FUNCTION_FLAGS_OFFSET = 16u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24u;
-constexpr uint32_t BLUA32_FUNCTION_RESERVED_OFFSET = 28u;
+constexpr uint32_t BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET = 28u;
 
 constexpr uint32_t BLUA32_FUNCTION_VARARG = 1u << 0u;
 constexpr uint32_t BLUA32_FUNCTION_STATIC = 1u << 1u;
 
+// Sorted (word offset, live slot count) pairs follow the upvalues. A
+// compact record keeps the word offset in the high half, the count below.
+constexpr uint32_t blua32SlotLimitRecordBytes(uint32_t codeBytes, uint32_t maxStack) {
+	return codeBytes <= 0x10000u * INSTRUCTION_BYTES && maxStack <= 0xffffu ? 4u : 8u;
+}
+
 constexpr uint32_t BLUA32_UPVALUE_RECORD_SIZE = 4u;
 constexpr uint32_t BLUA32_UPVALUE_IN_STACK_MASK = 0x80000000u;
-constexpr uint32_t BLUA32_UPVALUE_INDEX_MASK = 0x7fffffffu;
+constexpr uint32_t BLUA32_UPVALUE_IMMUTABLE_MASK = 0x40000000u;
+constexpr uint32_t BLUA32_UPVALUE_INDEX_MASK = 0x3fffffffu;
 
 constexpr uint32_t BLUA32_CONSTANT_RECORD_SIZE = 12u;
 constexpr uint32_t BLUA32_CONSTANT_TAG_OFFSET = 0u;

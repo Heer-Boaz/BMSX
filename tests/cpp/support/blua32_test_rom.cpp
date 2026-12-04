@@ -231,7 +231,7 @@ auto encodeImage(
 			writeLE32(
 				bytes.data() + upvalueTableOffset + upvalueIndex * BLUA32_UPVALUE_RECORD_SIZE,
 				(upvalue.inStack ? BLUA32_UPVALUE_IN_STACK_MASK : 0u)
-					| (upvalue.index & BLUA32_UPVALUE_INDEX_MASK)
+					| (upvalue.immutable ? BLUA32_UPVALUE_IMMUTABLE_MASK : 0u) | upvalue.index
 			);
 			upvalueIndex += 1u;
 		}

@@ -7,11 +7,9 @@ import { BASE_FIRMWARE_MODULES, COROUTINE_FIRMWARE_MODULES } from './firmware_mo
 /** Actual BIOS pairs/next and collectable keys, shared by both CPU runtimes. */
 export function compileTableIterationTest(body: string, optLevel: 0 | 3) {
 	const source = `require('base')
-require('table_iteration_boot')
 coroutine = require('coroutine')
 ${body}`;
 	const modules = [
-		{ path: 'table_iteration_boot', source: 'collectgarbage = __bmsx_collect_garbage' },
 		...BASE_FIRMWARE_MODULES,
 		{ path: 'table', source: readFileSync('machine/bios/table.lua', 'utf8') },
 		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
@@ -25,13 +23,19 @@ ${body}`;
 export const tableIterationVectors = {
 	mixed_scalar_values: `
 local mixed<const> = {false, nil, 3.5, named = true}
-local key, value = next(mixed)
-assert(key == 1 and value == false)
-key, value = next(mixed, key)
-assert(key == 3 and value == 3.5)
-mixed[key] = nil
-key, value = next(mixed, key)
-assert(key == 'named' and value == true and next(mixed, key) == nil)
+local expected<const> = {[1] = false, [3] = 3.5, named = true}
+local seen<const> = {}
+local key, value
+local count = 0
+while true do
+ key, value = next(mixed, key)
+ if key == nil then break end
+ assert(expected[key] ~= nil and value == expected[key] and not seen[key])
+ seen[key] = true
+ count = count + 1
+ mixed[key] = nil
+end
+assert(count == 3 and next(mixed) == nil)
 return true`,
 
 	invalid_continuation: `
@@ -44,11 +48,8 @@ local values<const> = { 11, 22, 33 }
 rejects(values, 'missing')
 rejects(values, false)
 rejects(values, 64)
-values[2] = nil
-local key, value = next(values, 2)
-assert(key == 3 and value == 33, 'a deleted array key remains a continuation')
 local flags<const> = { [false] = 41 }
-key, value = next(flags)
+local key, value = next(flags)
 assert(key == false and value == 41)
 assert(next(flags, key) == nil, 'false is a valid continuation, not exhaustion')
 return true`,
@@ -73,7 +74,7 @@ return true`,
 
 	mixed_current_deletion: `
 local function capture(value) return function() return value end end
-local keys<const> = { false, true, 0, -1, 0.25, 0x80000000, 'field', next }
+local keys = { false, true, 0, -1, 0.25, 0x80000000, 'field', next }
 for index = 1, 16 do
  keys[#keys + 1] = index
  keys[#keys + 1] = 'field_' .. index
@@ -81,11 +82,14 @@ for index = 1, 16 do
  keys[#keys + 1] = capture(index)
  keys[#keys + 1] = coroutine.create(capture(index))
 end
-local values<const> = {}
+local values = {}
 for index = 1, #keys do values[keys[index]] = index end
-local seen<const> = {}
+local seen = {}
 local count = 0
-for key, value in pairs(values) do
+local key, value
+while true do
+ key, value = next(values, key)
+ if key == nil then break end
  assert(not seen[value], 'traversal returned an entry twice')
  seen[value] = true
  count = count + 1
@@ -97,13 +101,15 @@ return true`,
 	other_deletion_and_updates: `
 local values<const> = {}
 for index = 1, 32 do values['field_' .. index] = index end
-local first<const> = next(values)
-local removed<const>, removed_value<const> = next(values, first)
-assert(removed ~= nil)
+local removed, removed_value
 local seen<const> = {}
 local count = 0
 for key, value in pairs(values) do
- if count == 0 then values[removed] = nil end
+ if count == 0 then
+  removed = key == 'field_1' and 'field_2' or 'field_1'
+  removed_value = values[removed]
+  values[removed] = nil
+ end
  assert(key ~= removed and not seen[value])
  seen[value] = true
  values[key] = value + 1000
@@ -127,14 +133,14 @@ local function drain()
  local count = 0
  for key, value in pairs(values) do
   values[key] = nil
-  collectgarbage()
+  halt_until_irq
   assert(rawget(values, key) == nil and value.index >= 1)
   count = count + 1
  end
  assert(count == 24 and next(values) == nil)
 end
 drain()
-collectgarbage()
+halt_until_irq
 for index = 1, 48 do assert(weak[index] == nil, 'deleted entry retained a collectable key or value') end
 return true`,
 	// Six MiB of unique discarded strings force collection within the four MiB
@@ -162,7 +168,10 @@ return true`,
 checkpoint_table = {}
 for index = 1, 24 do checkpoint_table[{}] = index end
 local count = 0
-for key, value in pairs(checkpoint_table) do
+local key
+while true do
+ key = next(checkpoint_table, key)
+ if key == nil then break end
  checkpoint_table[key] = nil
  checkpoint_key = key
  if count == 0 then halt_until_irq end
@@ -181,7 +190,7 @@ local function drain(round)
  local count = 0
  for key, value in pairs(values) do
   values[key] = nil
-  collectgarbage()
+  halt_until_irq
   assert(rawget(values, key) == nil and #value > 0,
    'a live deleted-key continuation lost its string or revived a mapping')
   count = count + 1
@@ -191,7 +200,7 @@ local function drain(round)
 end
 for round = 1, 4 do
  assert(drain(round) == 32, 'recycled string-key slots truncated a later traversal')
- collectgarbage()
+ halt_until_irq
 end
 return true`,
 	delete_reinsert_churn: `

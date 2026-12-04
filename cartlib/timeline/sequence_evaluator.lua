@@ -621,9 +621,9 @@ end
 
 function sequence_evaluator.bind_play(program)
 	local sequence<const> = program.subsequences
-	local duration_ms<const> = program.duration_ms
 	return function(entry, owner, previous_time_ms, time_ms, direction, flags)
 		if flags & wrapped_flag ~= 0 then
+			local duration_ms<const> = entry.duration_ms
 			if direction > 0 then
 				evaluate_play_range(
 					sequence,

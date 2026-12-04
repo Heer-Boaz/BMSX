@@ -85,10 +85,13 @@ void writeRoutes(bool scalar) {
     machine.restart();
     const bool cold = op != OpCode::CALL && (integer ? full.arrayCapacity() == 0 : !overwrite);
     const int grant = base + (cold ? TABLE_FIELD_MISS_CYCLES : 0);
-    if (cpu.runUntilDepth(0, grant, 0u, kind) != RunResult::Yielded
-     || cpu.instructionBudgetRemaining != (integer && !overwrite && hash < 1024 ? -(hash - 64) / 2 : 0)
-     || frame->readControl(FrameField::Pc) != machine.rom.textAddress + INSTRUCTION_BYTES)
-     throw std::runtime_error("only an unindexed hash scans its bounded slots");
+    const auto result = cpu.runUntilDepth(0, grant, 0u, kind);
+    const bool jumped = frame->readControl(FrameField::Pc) == machine.rom.textAddress;
+    const int rebuildCharge = integer && !overwrite && hash < 1024 ? (hash - 64) / 2 : 0;
+    if (result != RunResult::Yielded
+     || cpu.instructionBudgetRemaining != -rebuildCharge - (jumped ? BASE_CYCLES[static_cast<u8>(OpCode::JMP)] : 0)
+     || (jumped ? scalar || cold || op == OpCode::CALL : frame->readControl(FrameField::Pc) != machine.rom.textAddress + INSTRUCTION_BYTES))
+     throw std::runtime_error("the semantic write, bounded rebuild work and any completed loop jump are charged exactly");
     if (!integer && !overwrite && hash > 64) {
      if (cpu.tableRebuild.record != full.address() || !isNil(full.get(key))) throw std::runtime_error("store must be pending");
      for (int steps = 0; cpu.tableRebuild.record; ++steps) {

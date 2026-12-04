@@ -1,7 +1,7 @@
 import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
 import { nextSetBit } from '../../../../../machine/ts/common/bitset';
 import { buildBasicBlocks, buildBlockGraph, type Block, type BlockGraph } from '../control_flow';
-import type { UpvalueDesc } from '../program';
+import type { UpvalueLocation } from '../../../../../machine/ts/spec/blua32/image_format';
 import type { Instruction } from './index';
 import { isRegisterOperand } from './instructions';
 
@@ -10,7 +10,7 @@ const RK_C = 2;
 
 type RegisterVisitor<T> = (state: T, register: number) => void;
 
-export type ClosureUpvalueResolver = (protoIndex: number) => ReadonlyArray<UpvalueDesc>;
+export type ClosureUpvalueResolver = (protoIndex: number) => ReadonlyArray<UpvalueLocation>;
 
 function visitRegister<T>(state: T, visitor: RegisterVisitor<T>, register: number): void {
 	if (register >= 0) {
@@ -442,8 +442,9 @@ export function computeInstructionLivenessAt(
 	resolveClosureUpvalues: ClosureUpvalueResolver,
 	position: 'in' | 'out',
 	visit?: (instructionIndex: number, live: Uint8Array) => void,
+	visitOut?: (instructionIndex: number, liveOut: Uint8Array) => void,
 ): Uint8Array[] {
-	if (instructionIndices.length === 0 && visit === undefined) {
+	if (instructionIndices.length === 0 && visit === undefined && visitOut === undefined) {
 		return [];
 	}
 	const blocks = buildBasicBlocks(instructions);
@@ -460,9 +461,10 @@ export function computeInstructionLivenessAt(
 	let candidateIndex = instructionIndices.length - 1;
 	for (let blockIndex = blocks.length - 1; blockIndex >= 0; blockIndex -= 1) {
 		const block = blocks[blockIndex];
-		const live = blockLiveOut[blockIndex].slice();
+		const live = blockLiveOut[blockIndex];
 		for (let index = block.end - 1; index >= block.start; index -= 1) {
 			const capture = candidateIndex >= 0 && instructionIndices[candidateIndex] === index;
+			visitOut?.(index, live);
 			if (captureBeforeTransfer) visit?.(index, live);
 			if (capture && captureBeforeTransfer) {
 				result[candidateIndex] = live.slice();

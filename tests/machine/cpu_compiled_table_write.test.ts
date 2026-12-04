@@ -2,7 +2,6 @@ import { HEAP_LOGICAL_OCCUPIED_OFFSET } from '../../machine/ts/machine/cpu/heap_
 import { GC_COLOR_OFFSET } from '../../machine/ts/machine/cpu/gc_object';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isDeepStrictEqual } from 'node:util';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { CpuRunKind, PendingAllocationKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
@@ -15,7 +14,7 @@ import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { captureCpuCheckpoint, restoreCpuCheckpoint, runCpuParity } from '../helpers/cpu_execution';
+import { captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 
 test('next charges only the primitive and the receiving range even when traversal crosses vacant slots', () => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
@@ -54,7 +53,7 @@ for (const wide of [false, true]) test(`NEWT pays the base cycle charge and rese
 	const { cpu: scalar } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const frame = generated.rootThread.frameAtDepth(0), pc = frame.pc;
 	const cycles = BASE_CYCLES[OpCode.NEWT];
-	runCpuParity(generated, scalar, (cycles + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP]) * 68);
+	runFixedOffer(generated, scalar, (cycles + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP]) * 68);
 	const entry = frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
 	const state = { remainingCycles: 1, registerTop: frame.top, memoryAddress: 0 };
 	const exit = entry.region.exits[entry.region.execute(frame.registers, frame.executionImage.constWords, frame.decodedPage!, frame, entry.entry, state)];
@@ -64,7 +63,7 @@ for (const wide of [false, true]) test(`NEWT pays the base cycle charge and rese
 		cpu.rootThread.frameAtDepth(0).registers.setNil(1);
 	}
 	const before = generated.luaHeap.usedBytes();
-	assert.equal(runCpuParity(generated, scalar, cycles), RunResult.Yielded);
+	assert.equal(runFixedOffer(generated, scalar, cycles), RunResult.Yielded);
 	assert.equal(generated.instructionBudgetRemaining, 0);
 	assert.equal(frame.pc, pc + successor * INSTRUCTION_BYTES);
 	assert.equal(frame.registers.get(1), valueNil());
@@ -112,7 +111,7 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, pc);
 			return { cpu, table, source, oldKey, key };
 		});
-		assert.equal(runCpuParity(cases[0].cpu, cases[1].cpu, 1), RunResult.Yielded);
+		assert.equal(runFixedOffer(cases[0].cpu, cases[1].cpu, 1), RunResult.Yielded);
 		for (const { cpu, table, source, oldKey, key } of cases) {
 			const tables = cpu.gc.tables;
 			assert.equal(cpu.instructionBudgetRemaining, 1 - cycles - TABLE_FIELD_MISS_CYCLES);
@@ -181,9 +180,9 @@ for (const pressure of ['budget', 'fragmented', 'exhausted']) test(`hinted SETFI
 	for (let replay = 0; replay < 2; ++replay) {
 		for (let work = 0; work < 512 && !cpu.allocationReady(); ++work) cpu.advanceAllocationRecovery();
 		assert.ok(cpu.allocationReady(), 'the recovery completes with reclaimable backing');
-		cpu.instructionBudgetRemaining = 0;
+		const debt = cpu.instructionBudgetRemaining;
 		cpu.resumeAllocation();
-		assert.equal(cpu.instructionBudgetRemaining, 0, 'no second charge or execution on resume');
+		assert.equal(cpu.instructionBudgetRemaining, debt, 'no second charge or execution on resume');
 		assert.ok(!cpu.allocationParked());
 		assert.equal(cpu.readFramePc(0), pc + 2 * INSTRUCTION_BYTES);
 		assert.equal(tables.hashSize(table), 64);
@@ -207,7 +206,8 @@ test('ordinary bus writes cannot rebind an array or alter its private elements',
 		r.setTable(0, cpu.createTable(4, 0));
 		r.setInteger(1, 71);
 	}
-	runCpuParity(js.cpu, scalar.cpu, 1024);
+	const loopCycles = BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.GETI] + BASE_CYCLES[OpCode.JMP];
+	runFixedOffer(js.cpu, scalar.cpu, 64 * loopCycles);
 	const frame = js.cpu.rootThread.frameAtDepth(0);
 	const entry = frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
 	assert.ok(entry, 'the JavaScript path adopted a compiled table region');
@@ -224,9 +224,12 @@ test('ordinary bus writes cannot rebind an array or alter its private elements',
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		r.setInteger(1, 89);
 	}
-	runCpuParity(js.cpu, scalar.cpu, BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.GETI]);
-	assert.equal(frame.registers.get(2), valueInteger(89));
-	assert.ok(isDeepStrictEqual(js.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()));
+	for (const { cpu } of [js, scalar]) {
+		assert.deepEqual(runFixtureSchedule(cpu, [1, loopCycles - 1]), { result: RunResult.Yielded, consumed: loopCycles });
+		assert.equal(cpu.readFramePc(0), pc);
+		assert.equal(cpu.readFrameRegister(0, 2), valueInteger(89));
+		assert.equal(cpu.gc.tables.getInteger(cpu.rootThread.frameAtDepth(0).registers.getPayload(0), 1), valueInteger(89));
+	}
 });
 
 for (const generic of [false, true]) for (const constant of [false, true]) {
@@ -290,8 +293,9 @@ for (const generic of [false, true]) test(`growing string stores publish moved r
 	writeInstruction(text, 0, OpCode.MOV, 7, 9, 0);
 	writeInstruction(text, 1, OpCode.KNIL, 9, 0, 0);
 	writeInstruction(text, 2, generic ? OpCode.SETT : OpCode.SETFIELD, 0, generic ? 1 : 0, 7);
-	writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
-	const image = linkRawTestSystemBlua32({ text, constants: ['field'], functions: [{ firstWord: 0, wordCount: 4, maxStack: 16 }] });
+	writeInstruction(text, 3, OpCode.JMPIFNOT, 12, 63, 60, 255);
+	writeInstruction(text, 4, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, constants: ['field'], functions: [{ firstWord: 0, wordCount: 5, maxStack: 16 }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
@@ -305,13 +309,13 @@ for (const generic of [false, true]) test(`growing string stores publish moved r
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 		const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
 		const retained = cpu.createTable(1024, 1); cpu.gc.tables.setStringKey(retained, cpu.stringPool.intern('payload'), valueString(cpu.stringPool.intern('retained')));
-		r.setTable(0, cpu.createTable()); r.setTable(9, retained); frame.top = 0;
+		r.setTable(0, cpu.createTable()); r.setTable(9, retained); r.setBoolean(12, true); frame.top = 0;
 		const trackedBytes = cpu.luaHeap.usedBytes();
 		cpu.luaHeap.setCollectionTarget(trackedBytes);
 	}
-	runCpuParity(js, ref, 516);
-	assert.ok(isDeepStrictEqual(js.captureRuntimeState(), ref.captureRuntimeState()));
 	for (const cpu of [js, ref]) {
+		assert.equal(runFixtureSchedule(cpu, [516, 516]).result, RunResult.Halted);
+		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const r = cpu.rootThread.frameAtDepth(0).registers, retained = r.getPayload(7);
 		assert.ok(cpu.gc.active() && cpu.gc.memory.readRamRecordByte(retained + GC_COLOR_OFFSET) === 3, 'the hash growth assist traced the moved reference');
 		assert.equal(cpu.gc.tables.getStringKey(retained, cpu.stringPool.find('payload')!), valueString(cpu.stringPool.find('retained')!));

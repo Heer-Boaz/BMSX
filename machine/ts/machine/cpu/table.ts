@@ -187,14 +187,8 @@ export class TableRecords {
 		this.freeStorage(record);
 		this.heap.budget.releaseObject(record, TableRecords.HEADER_CHARGE);
 	}
-	private wordAt(record: number, slot: number): number {
-		return this.heap.memory.readRamRecordWord(hashSlotWord(this.hashAddress(record), this.hashSize(record), slot));
-	}
 	private tagAt(record: number, slot: number): ValueTag {
 		return this.heap.memory.readRamRecordByte(hashSlotTag(this.hashAddress(record), this.hashSize(record), slot));
-	}
-	private setEncoded(record: number, slot: number, tag: ValueTag, word: number): void {
-		this.writeHashSlot(this.hashAddress(record), this.hashSize(record), slot, tag, word);
 	}
 	private writeHashSlot(nodes: number, hash: number, slot: number, tag: ValueTag, word: number): void {
 		this.heap.memory.writeRamRecordWord(hashSlotWord(nodes, hash, slot), word);
@@ -211,28 +205,20 @@ export class TableRecords {
 		return valueTag(key) === ValueTag.Integer ? this.integerArrayIndex(asInteger(key)) : -1;
 	}
 	private integerArrayIndex(key: number): number { return key > 0 ? key - 1 : -1; }
-	private findNodeIndex(record: number, key: Value, matchDead = false): number {
+	private findNodeIndex(record: number, key: Value): number {
 		const hash = this.hashSize(record);
 		if (hash === 0) return -1;
 		const words = this.hashAddress(record);
 		const home = hashCanonicalTableKey(key) & (hash - 1);
-		return this.probeHash(key, home, hash, words, matchDead);
+		return this.probeHash(key, home, hash, words);
 	}
-	private probeHash(key: Value, home: number, hash: number, words: number, matchDead: boolean): number {
+	private probeHash(key: Value, home: number, hash: number, words: number): number {
 		const memory = this.heap.memory;
 		const tag = valueTag(key), payload = valuePayload(key);
-		const collectable = matchDead && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread);
 		let index = home;
 		for (let remaining = hash; index >= 0 && remaining !== 0; --remaining) {
-			const keySlot = index;
-			const nodeTag = memory.readRamRecordByte(hashSlotTag(words, hash, keySlot));
-			if (nodeTag === tag) {
-				if (memory.readRamRecordWord(hashSlotWord(words, hash, keySlot)) === payload) return index;
-			} else if (collectable && nodeTag === ValueTag.Nil && memory.readRamRecordWord(hashSlotWord(words, hash, keySlot)) === tag) {
-				const valueSlot = keySlot + hash;
-				if (memory.readRamRecordByte(hashSlotTag(words, hash, valueSlot)) === ValueTag.DeadKey
-					&& memory.readRamRecordWord(hashSlotWord(words, hash, valueSlot)) === payload) return index;
-			}
+			if (memory.readRamRecordByte(hashSlotTag(words, hash, index)) === tag
+				&& memory.readRamRecordWord(hashSlotWord(words, hash, index)) === payload) return index;
 			index = this.hashNext(words, index);
 		}
 		return -1;
@@ -256,7 +242,7 @@ export class TableRecords {
 		if (arrayIndex >= 0 && arrayIndex < array) return this.arrayValue(record, arrayIndex);
 		if (!hash) return valueNil();
 		const words = this.hashAddress(record);
-		const index = this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), hash, words, false);
+		const index = this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), hash, words);
 		if (index < 0) return valueNil();
 		const slot = hash + index;
 		return valueFromTag(this.heap.memory.readRamRecordByte(hashSlotTag(words, hash, slot)), this.heap.memory.readRamRecordWord(hashSlotWord(words, hash, slot)));
@@ -392,7 +378,7 @@ export class TableRecords {
 		const key = canonicalTableKey(rawKey), arrayIndex = this.getArrayIndex(key);
 		result.value = validKey ? this.getCanonical(record, key, arrayIndex) : valueNil();
 		result.slot = -1;
-		if (!isNil(result.value)) {
+		if (!isNil(result.value) || (arrayIndex >= 0 && arrayIndex < this.arrayCapacity(record) && this.metatableAddress(record) === 0)) {
 			result.extraVisits = 0; result.status = TableLookupStatus.Resolved; return 0;
 		}
 		return this.resolveIndexMiss(record, indexKey, key, validKey, arrayIndex, result, visitLimit);
@@ -516,11 +502,11 @@ export class TableRecords {
 		if (index === TABLE_HASH_UNPROBED) {
 			index = hash === 0 ? -1 : keyTag === ValueTag.String
 				? this.findStringNodeIndex(keyWord, home, hash, words)
-				: this.probeHash(key, home, hash, words, true);
+				: this.probeHash(key, home, hash, words);
 		}
 		if (index >= 0) {
 			const valueSlot = index + hash, prior = memory.readRamRecordByte(hashSlotTag(words, hash, valueSlot));
-			if (prior !== ValueTag.Nil && prior !== ValueTag.DeadKey) {
+			if (prior !== ValueTag.Nil) {
 				this.heap.writeTableAssignment(record, tag, word);
 				this.writeHashSlot(words, hash, valueSlot, tag, word);
 				return index;
@@ -528,7 +514,6 @@ export class TableRecords {
 		}
 		if (hash !== 0) {
 			if (index >= 0) {
-				this.writeHashSlot(words, hash, index, keyTag, keyWord);
 				this.writeHashSlot(words, hash, index + hash, tag, word);
 			} else index = this.insertHashWithoutGrowth(record, home, key, value, hash, words, false);
 			if (index >= 0) {
@@ -557,8 +542,7 @@ export class TableRecords {
 	private findFreeIndex(record: number, hash: number, words: number): number {
 		const memory = this.heap.memory;
 		for (let index = this.hashFree(record); index >= 0; --index) {
-			if (memory.readRamRecordByte(hashSlotTag(words, hash, index)) === ValueTag.Nil
-				&& memory.readRamRecordByte(hashSlotTag(words, hash, index + hash)) === ValueTag.Nil) return index;
+			if (memory.readRamRecordByte(hashSlotTag(words, hash, index)) === ValueTag.Nil) return index;
 		}
 		return -1;
 	}
@@ -566,14 +550,14 @@ export class TableRecords {
 		rebuilding: boolean): number {
 		const memory = this.heap.memory;
 		const keySlot = main, valueSlot = keySlot + hash;
-		const keyTag = memory.readRamRecordByte(hashSlotTag(words, hash, keySlot));
 		const tag = valueTag(key), word = valuePayload(key), nextTag = valueTag(value), nextWord = valuePayload(value);
-		if (keyTag === ValueTag.Nil || memory.readRamRecordByte(hashSlotTag(words, hash, valueSlot)) === ValueTag.Nil) {
+		if (memory.readRamRecordByte(hashSlotTag(words, hash, valueSlot)) === ValueTag.Nil) {
 			this.writeHashSlot(words, hash, keySlot, tag, word); this.writeHashSlot(words, hash, valueSlot, nextTag, nextWord); return main;
 		}
 		if (!rebuilding && hash > TableRecords.HASH_CENSUS_LIMIT && memory.readRamRecordWord(words + TableRecords.hashNodeBytes(hash)) === hash) return -1;
 		const free = this.findFreeIndex(record, hash, words);
 		if (free < 0) return -1;
+		const keyTag = memory.readRamRecordByte(hashSlotTag(words, hash, keySlot));
 		const mainWord = memory.readRamRecordWord(hashSlotWord(words, hash, keySlot));
 		this.writeHeader(record, TableHeader.Free, free - 1);
 		const freeKey = free, freeValue = freeKey + hash;
@@ -614,17 +598,14 @@ export class TableRecords {
 	private markHashNodeDead(record: number, index: number): void {
 		const words = this.hashAddress(record), hash = this.hashSize(record);
 		this.adjustHashLive(words, hash, -1);
-		const keySlot = index, valueSlot = this.hashValueSlot(record, index), tag = this.tagAt(record, keySlot);
+		const memory = this.heap.memory;
+		const tag = memory.readRamRecordByte(hashSlotTag(words, hash, index));
 		if (hash >= TableRecords.HASH_BAND_CAPACITY && tag === ValueTag.Integer)
-			this.adjustIntegerBand(words, hash, tag, this.wordAt(record, keySlot), -1);
-		if (tag === ValueTag.Table || tag === ValueTag.Thread || tag === ValueTag.Closure) {
-			const hashId = this.wordAt(record, keySlot);
-			this.setEncoded(record, keySlot, ValueTag.Nil, tag); this.setEncoded(record, valueSlot, ValueTag.DeadKey, hashId);
-		} else {
-			this.setEncoded(record, valueSlot, ValueTag.Nil, 0);
-			if (tag === ValueTag.String && this.wordAt(record, keySlot) === valuePayload(this.newIndexKey))
-				this.heap.memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 1);
-		}
+			this.adjustIntegerBand(words, hash, tag, memory.readRamRecordWord(hashSlotWord(words, hash, index)), -1);
+		// A nil value removes the mapping and its GC edges. The raw key remains available to next.
+		this.writeHashSlot(words, hash, index + hash, ValueTag.Nil, 0);
+		if (tag === ValueTag.String && memory.readRamRecordWord(hashSlotWord(words, hash, index)) === valuePayload(this.newIndexKey))
+			memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 1);
 	}
 	private removeFromHash(record: number, key: Value, resolved: number): void {
 		const index = resolved === TABLE_HASH_UNPROBED ? this.findNodeIndex(record, key) : resolved;
@@ -660,8 +641,7 @@ export class TableRecords {
 			let live = 1 + extraHashSlots;
 			if (oldHash > TableRecords.HASH_CENSUS_LIMIT) live += memory.readRamRecordWord(words + TableRecords.hashNodeBytes(oldHash));
 			else for (let slot = 0; slot < oldHash; ++slot) {
-				if (memory.readRamRecordByte(hashSlotTag(words, oldHash, slot)) !== ValueTag.Nil
-					&& memory.readRamRecordByte(hashSlotTag(words, oldHash, slot + oldHash)) !== ValueTag.Nil) ++live;
+				if (memory.readRamRecordByte(hashSlotTag(words, oldHash, slot + oldHash)) !== ValueTag.Nil) ++live;
 			}
 			plan.keepHash = false;
 			plan.array = oldArray;
@@ -694,7 +674,7 @@ export class TableRecords {
 			}
 		} else for (let index = 0; index < oldHash; ++index) {
 			const slot = index, keyTag = memory.readRamRecordByte(hashSlotTag(words, oldHash, slot));
-			if (keyTag === ValueTag.Nil || memory.readRamRecordByte(hashSlotTag(words, oldHash, slot + oldHash)) === ValueTag.Nil) continue;
+			if (memory.readRamRecordByte(hashSlotTag(words, oldHash, slot + oldHash)) === ValueTag.Nil) continue;
 			++totalKeys;
 			if (keyTag !== ValueTag.Integer) continue;
 			const integer = memory.readRamRecordWord(hashSlotWord(words, oldHash, slot)) | 0;
@@ -829,7 +809,7 @@ export class TableRecords {
 		for (let i = 0, n = keepHash ? 0 : oldHash; i < n; ++i) {
 			const kt = memory.readRamRecordByte(hashSlotTag(oldWords, oldHash, i));
 			const vt = memory.readRamRecordByte(hashSlotTag(oldWords, oldHash, i + oldHash));
-			if (kt !== ValueTag.Nil && vt !== ValueTag.Nil) live += this.reinsertMapping(record,
+			if (vt !== ValueTag.Nil) live += this.reinsertMapping(record,
 				valueFromTag(kt, memory.readRamRecordWord(hashSlotWord(oldWords, oldHash, i))),
 				valueFromTag(vt, memory.readRamRecordWord(hashSlotWord(oldWords, oldHash, i + oldHash))), array, hash, storage) >= 0 ? 1 : 0;
 		}
@@ -943,7 +923,7 @@ export class TableRecords {
 			const kt = tail ? ValueTag.Integer : memory.readRamRecordByte(hashSlotTag(j.source, j.count, i));
 			const vt = memory.readRamRecordByte(tail ? oldBase + 4 * oldArray + slot : hashSlotTag(j.source, j.count, j.count + i));
 			const valueAddress = tail ? oldBase + 4 * slot : hashSlotWord(j.source, j.count, j.count + i);
-			if (kt === ValueTag.Nil || vt === ValueTag.Nil) continue;
+			if (vt === ValueTag.Nil) continue;
 			const kw = tail ? slot + 1 : memory.readRamRecordWord(hashSlotWord(j.source, j.count, i)), vw = memory.readRamRecordWord(valueAddress);
 			const index = (kw - 1) >>> 0;
 			if (kt === ValueTag.Integer && index < array) {
@@ -973,7 +953,7 @@ export class TableRecords {
 			const vt = memory.readRamRecordByte(tail ? oldBase + 4 * oldArray + slot : hashSlotTag(j.source, j.count, j.count + i));
 			const valueAddress = tail ? oldBase + 4 * slot : hashSlotWord(j.source, j.count, j.count + i);
 			const kw = tail ? slot + 1 : memory.readRamRecordWord(hashSlotWord(j.source, j.count, i));
-			if (kt !== ValueTag.Nil && vt !== ValueTag.Nil && !(kt === ValueTag.Integer && ((kw - 1) >>> 0) < array)) {
+			if (vt !== ValueTag.Nil && !(kt === ValueTag.Integer && ((kw - 1) >>> 0) < array)) {
 				const home = hashCanonicalTableKey(valueFromTag(kt, kw)) & mask;
 				if (memory.readRamRecordByte(hashSlotTag(j.storage, j.capacity, home)) !== kt || memory.readRamRecordWord(hashSlotWord(j.storage, j.capacity, home)) !== kw) {
 					const free = j.free & mask;
@@ -1033,7 +1013,7 @@ export class TableRecords {
 		// visit; the retired source links hold their indices until placement.
 		for (let i = 0; i < oldHash; ++i) {
 			const kt = memory.readRamRecordByte(hashSlotTag(oldWords, oldHash, i)), vt = memory.readRamRecordByte(hashSlotTag(oldWords, oldHash, oldHash + i));
-			if (kt === ValueTag.Nil || vt === ValueTag.Nil) continue;
+			if (vt === ValueTag.Nil) continue;
 			const kw = memory.readRamRecordWord(hashSlotWord(oldWords, oldHash, i));
 			const index = (kw - 1) >>> 0;
 			if (kt === ValueTag.Integer && index < array) {
@@ -1119,8 +1099,9 @@ export class TableRecords {
 		}
 		const key = slot - array, hash = this.hashSize(record), value = key + hash;
 		const words = this.hashAddress(record);
-		const keyTag = memory.readRamRecordByte(hashSlotTag(words, hash, key)), tag = memory.readRamRecordByte(hashSlotTag(words, hash, value));
-		if (keyTag === ValueTag.Nil || tag === ValueTag.Nil) return false;
+		const tag = memory.readRamRecordByte(hashSlotTag(words, hash, value));
+		if (tag === ValueTag.Nil) return false;
+		const keyTag = memory.readRamRecordByte(hashSlotTag(words, hash, key));
 		target.setEncoded(destination, keyTag, memory.readRamRecordWord(hashSlotWord(words, hash, key)));
 		target.setEncoded(destination + 1, tag, memory.readRamRecordWord(hashSlotWord(words, hash, value))); return true;
 	}
@@ -1137,8 +1118,9 @@ export class TableRecords {
 		}
 		for (let key = Math.max(first - array, 0); key < end - array; ++key) {
 			const value = key + hash;
-			const keyTag = memory.readRamRecordByte(hashSlotTag(words, hash, key)), valueTag = memory.readRamRecordByte(hashSlotTag(words, hash, value));
-			if (keyTag === ValueTag.Nil || valueTag === ValueTag.Nil) continue;
+			const valueTag = memory.readRamRecordByte(hashSlotTag(words, hash, value));
+			if (valueTag === ValueTag.Nil) continue;
+			const keyTag = memory.readRamRecordByte(hashSlotTag(words, hash, key));
 			visitor(valueFromTag(keyTag, memory.readRamRecordWord(hashSlotWord(words, hash, key))),
 				valueFromTag(valueTag, memory.readRamRecordWord(hashSlotWord(words, hash, value))));
 		}
@@ -1160,7 +1142,7 @@ export class TableRecords {
 		for (let key = Math.max(first - array, 0); key < Math.min(hash, end - array); ++key) {
 			const value = key + hash;
 			const kt = memory.readRamRecordByte(hashSlotTag(words, hash, key)), vt = memory.readRamRecordByte(hashSlotTag(words, hash, value));
-			if (kt === ValueTag.Nil || vt === ValueTag.Nil) continue;
+			if (vt === ValueTag.Nil) continue;
 			const kw = memory.readRamRecordWord(hashSlotWord(words, hash, key)), vw = memory.readRamRecordWord(hashSlotWord(words, hash, value));
 			if ((weakKeys && !isAlive(valueFromTag(kt, kw))) || (weakValues && !isAlive(valueFromTag(vt, vw)))) {
 				this.markHashNodeDead(record, key);
@@ -1178,7 +1160,7 @@ export class TableRecords {
 			const array = this.getArrayIndex(after);
 			if (array >= 0 && array < arraySize) position = array + 1;
 			else {
-				const index = this.findNodeIndex(record, after, true);
+				const index = this.findNodeIndex(record, after);
 				if (index < 0) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_NEXT_KEY);
 				position = arraySize + index + 1;
 			}
@@ -1197,10 +1179,9 @@ export class TableRecords {
 		}
 		const hash = this.hashSize(record), words = this.hashAddress(record);
 		for (let key = position - arraySize; key < hash; ++key) {
-			const keyTag = memory.readRamRecordByte(hashSlotTag(words, hash, key));
-			if (keyTag === ValueTag.Nil) continue;
 			const value = key + hash, tag = memory.readRamRecordByte(hashSlotTag(words, hash, value));
 			if (tag === ValueTag.Nil) continue;
+			const keyTag = memory.readRamRecordByte(hashSlotTag(words, hash, key));
 			target.setEncoded(destination, keyTag, memory.readRamRecordWord(hashSlotWord(words, hash, key)));
 			if (wantsValue) target.setEncoded(destination + 1, tag, memory.readRamRecordWord(hashSlotWord(words, hash, value)));
 			return arraySize + key + 1;

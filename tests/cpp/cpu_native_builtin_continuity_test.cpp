@@ -101,7 +101,7 @@ struct Machine {
 
 void parity(Machine& a, Machine& b) {
 	const auto x = a.cpu.captureRuntimeState(), y = b.cpu.captureRuntimeState();
-	require((x == y && bmsx::test::sameLanguageRam(a.cpu, b.cpu))
+	require((test::samePublishedCpuState(x, y) && test::sameLanguageRam(a.cpu, b.cpu))
 		&& x.causeWord == y.causeWord && x.epcWord == y.epcWord && x.lastPc == y.lastPc && x.hardHalted == y.hardHalted,
 		"native/scalar builtin continuity preserves the complete guest graph and fault state");
 	require(a.cpu.readCurrentInstructionPc() == b.cpu.readCurrentInstructionPc()
@@ -179,7 +179,8 @@ void rawDeclines() {
 		auto* frame = machine.cpu.rootThread()->currentFrame;
 		NativeBlockRunState state{.constants=frame->executionImage->constPool, .frame=frame, .remainingCycles=64, .registerTop=static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top))};
 		const auto* exit = preparedCaller(machine)->run(frame->registers, state);
-		require(exit->exit == NativeBlockExit::Call && state.remainingCycles == 64 - 4 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] - BASE_CYCLES[static_cast<u8>(OpCode::CALL)],
+		require(exit->exit == NativeBlockExit::Call && state.registerTop == 8
+			&& state.remainingCycles == 64 - 4 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] - BASE_CYCLES[static_cast<u8>(OpCode::CALL)],
 			"padding, unsupported primitive, bad arguments and a real Closure preserve the ordinary unexecuted CALL boundary");
 		require(frame->registers.get(0) == frame->registers.get(12) && frame->registers.get(1) == frame->registers.get(13)
 			&& frame->registers.get(2) == frame->registers.get(14) && frame->registers.get(8) == valueInteger(-8),
@@ -188,10 +189,10 @@ void rawDeclines() {
 }
 
 void completedDebtDoesNotRunTheSuccessor() {
-	for (const int results : {0,1,2}) {
+	for (const int results : {0,1,2}) for (Value index : {valueInteger(3), valueFloat(3)}) {
 		const auto rom=image(results,3);Machine machine(rom,false);machine.seed(BuiltinFunctionId::StringByte);
 		auto* frame=machine.cpu.rootThread()->currentFrame;
-		frame->registers.set(14, valueInteger(3));
+		frame->registers.set(14, index);
 		const int prefix=4*BASE_CYCLES[static_cast<u8>(OpCode::MOV)]+BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
 		NativeBlockRunState state{.constants=frame->executionImage->constPool,.frame=frame, .remainingCycles=prefix,.registerTop=static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top))};
 		const auto* caller=preparedCaller(machine);const auto* exit=caller->run(frame->registers, state);const int receiving=results==1?0:1;
@@ -203,6 +204,75 @@ void completedDebtDoesNotRunTheSuccessor() {
 			"no successor executes after the completed CALL debt");
 		require(frame->registers.get(0)==(receiving ? machine.expected : frame->registers.get(12)),
 			"completed debt publishes the raw result, or retains the callee for a discarded result");
+	}
+}
+
+void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
+	for (const auto wanted : {GcPhase::Mark, GcPhase::MarkAgain, GcPhase::Atomic}) {
+		test::Blua32TestImage source;
+		source.text.resize(MAPPED_PAGE_BYTE_SIZE);
+		writeInstruction(source.text, 0, static_cast<u8>(OpCode::MOV), 1, 9, 0);
+		writeInstruction(source.text, 1, static_cast<u8>(OpCode::LOADNIL), 9, 1, 0);
+		writeInstruction(source.text, 2, static_cast<u8>(OpCode::NEWT), 2, 0, 0);
+		writeInstruction(source.text, 3, static_cast<u8>(OpCode::SETI), 0, 1, 1);
+		writeInstruction(source.text, 4, static_cast<u8>(OpCode::LOADNIL), 1, 2, 0);
+		writeInstruction(source.text, 5, static_cast<u8>(OpCode::K1), 4, 0, 0);
+		writeInstruction(source.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		source.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 16}};
+		const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, source);
+		Machine machine(rom, false);
+		auto& cpu = machine.cpu;
+		auto& heap = cpu.gcHeap();
+		cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
+		auto receiver = cpu.createTable(2, 0);
+		receiver.setInteger(1, valueInteger(17));
+		auto child = cpu.createTable(1, 0), descendant = cpu.createTable();
+		child.setInteger(1, valueTable(descendant.address()));
+		const u32 pending = wanted == GcPhase::Atomic ? 0u : cpu.createTable(32768, 0).address();
+		auto& frame = *cpu.rootThread()->currentFrame;
+		frame.registers.set(0, valueTable(receiver.address()));
+		if (wanted == GcPhase::Mark) frame.registers.set(7, valueTable(pending));
+		frame.setTop(10);
+		if (wanted != GcPhase::Mark) {
+			const auto black = [&] {
+				return (machine.memory.readRamRecordByte(receiver.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 3u;
+			};
+			for (unsigned n = 0; n != 4096 && (heap.phase() != GcPhase::MarkAgain || !black()); ++n)
+				heap.step(valueNil(), valueNil(), valueNil(), 0u, false, 1);
+			require(heap.phase() == GcPhase::MarkAgain && black() && !heap.isAlive(child.address()),
+				"an actual second pass supplies a black receiver and a white graph before the allocation");
+			if (pending) receiver.setInteger(2, valueTable(pending));
+		}
+		frame.registers.set(9, valueTable(child.address()));
+		frame.registers.set(4, valueNil());
+		cpu.luaHeap().setCollectionTarget(cpu.luaHeap().usedBytes());
+		require(heap.nativeGrantAllowed(), "the pre-allocation grant is natively admissible");
+		auto* page = frame.executionImage->nativeCodeLookup->find(rom.textAddress, 0);
+		const u32 word = (rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		require(page && page->nativeCode && *page->nativeCode->cell(word), "the actual allocating region is published");
+		NativeCpuRunState run(cpu, 0);
+		run.enterFrame(frame, 10000);
+		const auto* bus = reinterpret_cast<NativeBlockGate::Entry>(nativeBlockGate().entry)(
+			&run.state, *page->nativeCode->cell(word), &frame.registers);
+		if (run.error) std::rethrow_exception(run.error);
+		require(!bus && heap.phase() == wanted && cpu.instructionBudgetRemaining > 0,
+			"a real allocation assist reaches the requested phase with a live positive grant");
+		if (wanted == GcPhase::Atomic) {
+			require(frame.registers.get(4) == valueNil() && frame.registers.get(1) == valueTable(child.address())
+				&& frame.readControl(FrameField::Pc) == rom.textAddress + 3 * INSTRUCTION_BYTES,
+				"Atomic returns to the CPU before the generated suffix; the dirty child was published before collection");
+			cpu.runUntilDepth(0, cpu.instructionBudgetRemaining);
+		} else {
+			require(frame.registers.get(4) == valueInteger(1),
+				"the same native gate resumes after Mark or MarkAgain and executes its actual generated suffix");
+		}
+		require(frame.registers.get(1) == valueNil() && frame.registers.get(2) == valueNil()
+			&& frame.registers.get(9) == valueNil() && receiver.getInteger(1) == valueTable(child.address()),
+			"the completed program retains the child only through its written table edge");
+		for (unsigned n = 0; heap.active() && n != 4096; ++n) heap.step(valueNil(), valueNil(), valueNil());
+		require(!heap.active() && heap.tableRecordAddress(child.address()) == child.address()
+			&& heap.tableRecordAddress(descendant.address()) == descendant.address(),
+			"the published prefix and the later write barrier preserve the entire child graph through sweep");
 	}
 }
 
@@ -312,17 +382,20 @@ void integerStringByteAtGrantBoundary() {
 		const int grant = 4 * movCycles + BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2 + receiving;
 		const u32 successor = rom.textAddress + (row.wide ? 6u : 5u) * INSTRUCTION_BYTES;
 		const Value result = receiving ? row.expected : valueBuiltinFunction(BuiltinFunctionId::StringByte);
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
+		test::runFixedOffer(native.cpu, scalar.cpu, grant);
 		parity(native, scalar);
 		require(native.cpu.readFramePc(0) == successor && native.cpu.instructionBudgetRemaining == 0
 			&& native.cpu.rootThread()->currentFrame->readWindow(bmsx::FrameField::Top) == receiving
 			&& native.cpu.readFrameRegister(0, 0) == result && native.cpu.readFrameRegister(0, 8) == valueInteger(-8),
 			"StringByte commits its result and exact top at the exhausted grant, before its successor");
-		test::runCpuParity(native.cpu, scalar.cpu, movCycles);
+		const int successorCharge = 2 * movCycles + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		require(test::runFixedOffer(native.cpu, scalar.cpu, successorCharge) == RunResult::Halted,
+			"the committed builtin resumes into its complete final source group");
 		parity(native, scalar);
-		require(native.cpu.readFramePc(0) == successor + INSTRUCTION_BYTES
-			&& native.cpu.instructionBudgetRemaining == 0 && native.cpu.readFrameRegister(0, 8) == result,
-			"the next grant starts at the committed successor without re-executing StringByte");
+		require(native.cpu.readFramePc(0) == successor + 3 * INSTRUCTION_BYTES
+			&& native.cpu.instructionBudgetRemaining == 0 && native.cpu.readFrameRegister(0, 8) == result
+			&& native.cpu.readFrameRegister(0, 9) == native.cpu.readFrameRegister(0, 7),
+			"the next grant completes both successor copies without re-executing StringByte");
 	}
 }
 
@@ -330,17 +403,27 @@ void grantsAndRestore() {
 	for (const bool wide : {false,true}) for (const int results : {0,1,2}) for (int grant=0;grant<=24;++grant) {
 		const auto rom=image(results,3,wide); Machine native(rom,false),scalar(rom,true);
 		native.seed(BuiltinFunctionId::StringByte);scalar.seed(BuiltinFunctionId::StringByte);
-		test::runCpuParity(native.cpu,scalar.cpu,grant);parity(native,scalar);
-		const auto n=native.cpu.captureRuntimeState(),s=scalar.cpu.captureRuntimeState();
-		native.cpu.restoreRuntimeState(n);scalar.cpu.restoreRuntimeState(s);
-		test::runCpuParity(native.cpu,scalar.cpu,64);parity(native,scalar);
+		const int receiving = results == 1 ? 0 : 1;
+		const int charge = 6 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
+			+ BUILTIN_FUNCTION_COSTS[static_cast<size_t>(BuiltinFunctionId::StringByte)].base
+			+ receiving + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		for (auto* machine : {&native, &scalar}) {
+			auto& cpu = machine->cpu;
+			const auto prefix = test::runFixtureSchedule(cpu, {grant});
+			require(prefix.result == RunResult::Yielded, "the short first offer publishes this execution's own frontier");
+			cpu.restoreRuntimeState(cpu.captureRuntimeState());
+			const auto suffix = test::runFixtureSchedule(cpu, {64 - prefix.consumed});
+			require(suffix.result == RunResult::Halted && prefix.consumed + suffix.consumed == charge,
+				"restoring each frontier retains the exact total opcode and placement charge");
+		}
+		parity(native,scalar);
 		require(native.cpu.readCauseWord()==0 && native.cpu.isHaltedUntilIrq(),"every split grant and restored frontier completes the original builtin/successor");
 	}
 	for (const bool wide : {false,true}) for (const auto [mode, position] :
 		{std::pair{2, 3.f}, std::pair{3, 3.f}, std::pair{0, std::numeric_limits<float>::infinity()}, std::pair{0, std::numeric_limits<float>::quiet_NaN()}}) {
 		const auto rom=image(2,3,wide);Machine native(rom,false),scalar(rom,true);
 		native.seed(BuiltinFunctionId::StringByte,mode,position);scalar.seed(BuiltinFunctionId::StringByte,mode,position);
-		test::runCpuParity(native.cpu,scalar.cpu,15);parity(native,scalar);
+		test::runFixedOffer(native.cpu,scalar.cpu,15);parity(native,scalar);
 		require(native.cpu.readLuaFaultReasonWord()==LUA_FAULT_REASON_INVALID_ARGUMENT
 			&& native.cpu.readEpcWord()==rom.textAddress+4*INSTRUCTION_BYTES,
 			"declined bad raw arguments fault at the original narrow/WIDE CALL, before its result or successor");
@@ -376,7 +459,7 @@ void tableCopyReturnsThroughAllocatingCall() {
 	const u32 beforeCollectionWork = native.memory.readRamRecordWord(gcControl + GC_EPOCH_WORK);
 	const u32 scalarGcControl = scalar.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 	const u32 scalarBeforeCollectionWork = scalar.memory.readRamRecordWord(scalarGcControl + GC_EPOCH_WORK);
-	test::runCpuParity(native.cpu, scalar.cpu, grant);
+	test::runFixedOffer(native.cpu, scalar.cpu, grant);
 	parity(native, scalar);
 	auto& cpu = native.cpu;
 	const u32 collectionWork = native.memory.readRamRecordWord(gcControl + GC_EPOCH_WORK) - beforeCollectionWork;
@@ -434,6 +517,7 @@ int main() {
 		rawContinuity(BuiltinFunctionId::StringByte,2,0,3,true);
 		for (const float p : {0.0f,-1.0f,2.0f,2.9f,2147483520.0f,0x1p32f}) rawContinuity(BuiltinFunctionId::StringByte,2,0,p);
 		rawDeclines();completedDebtDoesNotRunTheSuccessor();mutableCalleesUseTheirCurrentIdentity();unboundStandaloneStillReturnsCall();
+		allocatingHelpersResumeOnlyBeforeFinalAtomic();
 		for(const bool nmi:{false,true})for(const bool wide:{false,true})inlineInterruptStop(nmi,wide);
 #endif
 		integerStringByteAtGrantBoundary();

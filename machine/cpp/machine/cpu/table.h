@@ -63,9 +63,9 @@ public:
 	u32 lengthHint() const { return readHeader(TableHeader::Length); }
 	i32 hashFree() const { return static_cast<i32>(readHeader(TableHeader::Free)); }
 	static size_t hashCapacity(int hashSize);
-	// Fixed string keys, selected by a presence mask in source order. The
-	// constructor owns the new empty table and its complete field set.
-	static TableConstructorLayout planStringRecord(std::span<const StringId> keys, u32 present) noexcept;
+	// Fixed distinct string keys. The constructor owns the new empty table
+	// and its complete field set; nil values do not occupy hash nodes.
+	static TableConstructorLayout planStringRecord(std::span<const StringId> keys) noexcept;
 	void fillStringRecord(const TableConstructorLayout& layout, std::span<const StringId> keys,
 		std::span<const Value> values) noexcept;
 
@@ -78,8 +78,15 @@ public:
 	bool advanceCensus(CPU& cpu);
 	static constexpr i32 HASH_STORE_PENDING = -4;
 	static constexpr i32 HASH_STORE_DECLINED = -2;
-	bool getIntegerArrayKey(int key, Value& value) const {
-		return getArraySlot(arraySlot(key), value);
+	// The admitted extent is also the tag-plane displacement. Zero means
+	// the own-array path did not resolve this key.
+	u32 getIntegerArrayKey(int key, Value& value) const {
+		const u32 slot = arraySlot(key), capacity = arrayCapacity();
+		if (slot >= capacity) return 0;
+		const Value own = values(capacity).get(slot);
+		if (isNil(own) && readHeader(TableHeader::Metatable) != 0) return 0;
+		value = own;
+		return capacity;
 	}
 	bool setIntegerArrayKey(int key, const Value& value) {
 		const u32 slot = arraySlot(key);
@@ -129,10 +136,8 @@ public:
 			if (!isNil(value)) fn(valueInteger(static_cast<i32>(i + 1)), value);
 		}
 		for (u32 i = std::max(first, array); i < std::min(array + hash, end); ++i) {
-			const Value key = slots.get(i - array);
-			if (isNil(key)) continue;
 			const Value value = slots.get(i - array + hash);
-			if (!isNil(value)) fn(key, value);
+			if (!isNil(value)) fn(slots.get(i - array), value);
 		}
 	}
 	template <typename ValueIsAlive>
@@ -148,11 +153,9 @@ public:
 		}
 		const auto nodes = hashBody(hash).slots;
 		for (u32 slot = std::max(first, array); slot < std::min(array + hash, end); ++slot) {
-			const Value key = nodes.get(slot - array);
 			const Value value = nodes.get(slot - array + hash);
-			if (isNil(key) || isNil(value)) {
-				continue;
-			}
+			if (isNil(value)) continue;
+			const Value key = nodes.get(slot - array);
 			if ((weakKeys && !valueIsAlive(key)) || (weakValues && !valueIsAlive(value))) {
 				markHashNodeDead(slot - array);
 			} else {
@@ -173,14 +176,6 @@ private:
 	static constexpr u32 arraySlot(i32 key) { return key > 0 ? static_cast<u32>(key) - 1u : NO_ARRAY_SLOT; }
 	static u32 arraySlot(const Value& key);
 
-	bool getArraySlot(u32 slot, Value& value) const {
-		if (slot >= arrayCapacity()) return false;
-		const Value own = values().get(slot);
-		if (isNil(own) && readHeader(TableHeader::Metatable) != 0) return false;
-		value = own;
-		return true;
-	}
-
 	void updateLengthHint(size_t slot, bool present) {
 		const u32 hint = lengthHint();
 		if (present ? slot == hint : slot + 1 == hint)
@@ -190,7 +185,7 @@ private:
 
 
 	size_t hashValueSlot(size_t index) const { return hashSlots() + index; }
-	int findNodeIndex(const Value& key, bool matchDead = false) const;
+	int findNodeIndex(const Value& key) const;
 	struct ResizePlan { size_t array, hash; bool keepHash; };
 	void countArrayRange(ArrayDensity&, u32 end) const;
 	void spendCensusGrant(ArrayDensity&, u32 capacity, int& cycles) const;
@@ -270,7 +265,7 @@ private:
 			if constexpr (BulkWrite) writeLE32(slots.nodes + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::Link), static_cast<u32>(next));
 			else slots.memory->writeRamRecordWord(storage + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::Link), static_cast<u32>(next));
 		}
-		int findNode(const Value& key, u32 home, bool matchDead = false) const;
+		int findNode(const Value& key, u32 home) const;
 		int scanStringNodes(StringId key, i32& node, u32& available) const;
 		int findString(StringId key, u32 home) const;
 		bool matchesString(u32 node, StringId key) const {
@@ -314,8 +309,9 @@ private:
 	void resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup,
 		u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
 
-	ValueSlots<false> values() const { u8* words = m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK);
-		return {m_memory, words, words + arrayCapacity() * 4u}; }
+	ValueSlots<false> values() const { return values(arrayCapacity()); }
+	ValueSlots<false> values(u32 capacity) const { u8* words = m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK);
+		return {m_memory, words, words + capacity * 4u}; }
 
 	GcHeap* m_heap;
 	Memory* m_memory;

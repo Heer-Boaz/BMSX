@@ -20,7 +20,7 @@ export async function layoutStateGraph(definition: StateMachineSourceDefinition,
 	const unresolved = new Set<BehaviorSourceRowKey>();
 	const concurrent = new Set<BehaviorSourceRowKey>();
 	for (const entry of definition.entries) {
-		if (entry.target.kind === 'unresolved' && entry.target.reason !== 'implicit-initial') unresolved.add(entry.owner);
+		if (entry.target.kind === 'unresolved') unresolved.add(entry.owner);
 		if (entry.kind === 'concurrent') concurrent.add(entry.owner);
 	}
 	for (const transition of definition.transitions) {
@@ -47,7 +47,6 @@ export async function layoutStateGraph(definition: StateMachineSourceDefinition,
 	const links: StateGraphLink[] = [];
 	const nodesByEntry = new Map<StateMachineSourceEntry, StateGraphEntryNode>();
 	// An entry begins inside its origin scope, not on the enclosing state's event rail.
-	// Implicit runtime entry has no authored field; Details retains that evidence.
 	for (const entry of definition.entries) {
 		if (entry.field === null) continue;
 		const reference = references.get(entry.owner)!.find((item): item is Extract<StateMachineSourceReference, { kind: 'state-entry' }> =>

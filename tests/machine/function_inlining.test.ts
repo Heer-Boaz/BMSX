@@ -237,7 +237,7 @@ test('inlining can reuse a future capture slot before its closure is opened', ()
 		currentFunctionId: 'caller',
 		constPool: [],
 		constIndex: () => 0,
-		getClosureUpvalues: protoIndex => protoIndex === 1 ? [{ inStack: true, index: 3 }] : [],
+		getClosureUpvalues: protoIndex => protoIndex === 1 ? [{ inStack: true, index: 3, immutable: false }] : [],
 		getProtoMeta: () => ({ numParams: 0, isVararg: false, maxStack: 4, upvalueDescs: [] }),
 		getProtoInstructionSet: protoIndex => protoIndex === 0 ? {
 			instructions: calleeInstructions,

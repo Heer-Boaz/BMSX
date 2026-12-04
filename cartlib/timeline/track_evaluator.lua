@@ -340,54 +340,58 @@ end
 
 function track_evaluator.bind_play_tags(program)
 	local tags<const> = program.tracks.tags
-	local last_frame<const> = program.last_frame
-	local duration_ms<const> = program.duration_ms
 	return function(entry, owner, previous, current, previous_time_ms, time_ms, direction, flags)
 		-- A nested clip enters at a mapped source position and must synchronize
 		-- that source. The root sentinel instead denotes the instant before zero.
 		if flags & initial_flag ~= 0 and previous >= 0 then
 			sync_tags(tags, entry, owner, previous, previous_time_ms)
 		end
-		if previous ~= current or flags & wrapped_flag ~= 0 then
-			if flags & wrapped_flag ~= 0 then
-				if direction > 0 then
-					apply_tag_range(tags, entry, owner, previous, last_frame, 1, false, true)
-					apply_tag_range(tags, entry, owner, 0, current, 1, true, true)
-				else
-					apply_tag_range(tags, entry, owner, previous, 0, -1, true, true)
-					apply_tag_range(tags, entry, owner, last_frame, current, -1, false, false)
+		if flags & wrapped_flag ~= 0 then
+			local last_frame<const> = entry.last_frame
+			local duration_ms<const> = entry.duration_ms
+			if direction > 0 then
+				apply_tag_range(tags, entry, owner, previous, last_frame, 1, false, true)
+				if tags.time_boundary_count > 0 then
+					apply_time_tag_range(tags, entry, owner, previous_time_ms, duration_ms, 1, false, true)
 				end
-			elseif direction > 0 and current == previous + 1 then
+				-- A prefix can end inside an interval. Retire that cycle's
+				-- retained tags without traversing or emitting its clipped end.
+				track_evaluator.clear_tags(entry, owner)
+				apply_tag_range(tags, entry, owner, 0, current, 1, true, true)
+				if tags.time_boundary_count > 0 then
+					apply_time_tag_range(tags, entry, owner, 0, time_ms, 1, true, true)
+				end
+			else
+				apply_tag_range(tags, entry, owner, previous, 0, -1, true, true)
+				if tags.time_boundary_count > 0 then
+					apply_time_tag_range(tags, entry, owner, previous_time_ms, 0, -1, true, true)
+				end
+				sync_tags(tags, entry, owner, last_frame, duration_ms)
+				apply_tag_range(tags, entry, owner, last_frame, current, -1, false, false)
+				if tags.time_boundary_count > 0 then
+					apply_time_tag_range(tags, entry, owner, duration_ms, time_ms, -1, false, false)
+				end
+			end
+			return
+		end
+		if previous ~= current then
+			if direction > 0 and current == previous + 1 then
 				apply_tag_bucket(tags, entry, owner, current, 1)
 			elseif direction < 0 and current == previous - 1 then
 				apply_tag_bucket(tags, entry, owner, previous, -1)
+			elseif direction > 0 then
+				apply_tag_range(tags, entry, owner, previous, current, 1, false, true)
 			else
-				if direction > 0 then
-					apply_tag_range(tags, entry, owner, previous, current, 1, false, true)
-				else
-					apply_tag_range(tags, entry, owner, previous, current, -1, true, false)
-				end
+				apply_tag_range(tags, entry, owner, previous, current, -1, true, false)
 			end
 		end
-		if tags.time_boundary_count == 0 then
-			return
-		end
-		if flags & wrapped_flag ~= 0 then
-			if direction > 0 then
-				apply_time_tag_range(tags, entry, owner, previous_time_ms, duration_ms, 1, false, true)
-				apply_time_tag_range(tags, entry, owner, 0, time_ms, 1, true, true)
-			else
-				apply_time_tag_range(tags, entry, owner, previous_time_ms, 0, -1, true, true)
-				apply_time_tag_range(tags, entry, owner, duration_ms, time_ms, -1, false, false)
-			end
-		elseif previous < 0 then
+		if tags.time_boundary_count == 0 then return end
+		if previous < 0 then
 			apply_time_tag_range(tags, entry, owner, previous_time_ms, time_ms, 1, true, true)
-		else
-			if direction > 0 then
-				apply_time_tag_range(tags, entry, owner, previous_time_ms, time_ms, 1, false, true)
-			elseif direction < 0 then
-				apply_time_tag_range(tags, entry, owner, previous_time_ms, time_ms, -1, true, false)
-			end
+		elseif direction > 0 then
+			apply_time_tag_range(tags, entry, owner, previous_time_ms, time_ms, 1, false, true)
+		elseif direction < 0 then
+			apply_time_tag_range(tags, entry, owner, previous_time_ms, time_ms, -1, true, false)
 		end
 	end
 end

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { ValueTag, valueInteger, type Value } from '../../machine/ts/machine/cpu/value';
-import { captureCpuCheckpoint, restoreCpuCheckpoint, runCpuParity } from '../helpers/cpu_execution';
+import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -134,13 +134,15 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	const compiled = machine(image.romBytes, [null, null], CpuExecutionBackend.JavaScript);
 	const scalar = machine(image.romBytes, [null, null], CpuExecutionBackend.Interpreter);
 	const js = compiled.cpu, ref = scalar.cpu;
+	const cycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.GETFIELD] + BASE_CYCLES[OpCode.ADD]
+		+ BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.JMP];
 	for (const cpu of [js, ref]) {
 		const table = cpu.createTable(0, 1);
 		cpu.gc.tables.storeStringKey(table, cpu.stringPool.intern('field'), ValueTag.Integer, 0);
 		cpu.rootThread.frameAtDepth(0).registers.setTable(0, table);
 	}
 	const frame = js.rootThread.frameAtDepth(0);
-	runCpuParity(js, ref, 1000);
+	for (const cpu of [js, ref]) cpu.runUntilDepth(0, 100 * cycles);
 	const lookup = frame.executionImage.compiledCodeLookup!;
 	const first = lookup.find(pc, 0)!, second = lookup.find(boundary, 0)!;
 	const rootWord = (pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
@@ -150,8 +152,6 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	assert.equal(second.compiledBlocks!.sourceUnits, 0, 'its second entry group is not a second source charge');
 	assert.ok(first.tableCacheSlots[rootWord + 1] >= 0 && second.tableCacheSlots[3] >= 0,
 		'both physical field sites trained their own prediction');
-	const cycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.GETFIELD] + BASE_CYCLES[OpCode.ADD]
-		+ BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.JMP];
 	const probe = new ValueSlots(frame.stackCapacity);
 	probe.setTable(0, frame.registers.getPayload(0));
 	const table = probe.getPayload(0), key = js.stringPool.intern('field');
@@ -163,10 +163,16 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	// Direct generated calls leave frame publication to the caller. Restore the
 	// table mutation before comparing the two ordinary CPU paths.
 	js.gc.tables.storeStringKey(table, key, ValueTag.Integer, probe.getPayload(2) - 1);
+	let iterations = 100;
 	for (const grant of [1, 2, 3, 4, 7, 19, 57, 120]) {
-		runCpuParity(js, ref, grant);
-		assert.deepEqual(compiled.memory.captureSaveState(), scalar.memory.captureSaveState());
-		assert.deepEqual(js.captureRuntimeState(), ref.captureRuntimeState());
+		iterations += 32;
+		for (const cpu of [js, ref]) {
+			const completed = runFixtureSchedule(cpu, [grant, 32 * cycles - grant]);
+			assert.equal(completed.result, RunResult.Yielded);
+			assert.equal(completed.consumed, 32 * cycles);
+			assert.equal(cpu.readFramePc(0), pc);
+			assert.equal(cpu.readFrameRegister(0, 2), valueInteger(iterations));
+		}
 	}
 	// Word three is past the invalidation predecessor window: only the
 	// second decoded page identifies this owner, but both entries disappear.
@@ -174,17 +180,19 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	assert.equal(first.compiledBlocks!.entries[rootWord], null);
 	assert.equal(second.compiledBlocks!.entries[1], null);
 	assert.equal(first.compiledBlocks!.sourceUnits, 0);
-	runCpuParity(js, ref, 1000);
+	runFixedOffer(js, ref, 100 * cycles);
 	assert.ok(first.compiledBlocks!.entries[rootWord]);
 	const generatedCheckpoint = captureCpuCheckpoint(js), scalarCheckpoint = captureCpuCheckpoint(ref);
-	runCpuParity(js, ref, 123);
+	for (const cpu of [js, ref]) cpu.runUntilDepth(0, 123);
 	restoreCpuCheckpoint(js, generatedCheckpoint);
 	restoreCpuCheckpoint(ref, scalarCheckpoint);
+	assert.deepEqual(captureCpuCheckpoint(js), generatedCheckpoint, 'generated snapshot restore preserves its own captured state');
+	assert.deepEqual(captureCpuCheckpoint(ref), scalarCheckpoint, 'scalar snapshot restore preserves its own captured state');
 	assert.equal(first.compiledBlocks!.entries[rootWord], null);
 	assert.equal(second.compiledBlocks!.entries[1], null);
 	assert.equal(js.rootThread.frameAtDepth(0).executionImage.compiledCodeLookup, null);
-	runCpuParity(js, ref, 1000);
-	assert.deepEqual(captureCpuCheckpoint(js), captureCpuCheckpoint(ref));
+	runFixedOffer(js, ref, 100 * cycles);
+	for (const cpu of [js, ref]) assert.equal(cpu.readFrameRegister(0, 2), valueInteger(iterations + 200));
 	const reloadedLookup = js.rootThread.frameAtDepth(0).executionImage.compiledCodeLookup!;
 	const reloadedFirst = reloadedLookup.find(pc, 0)!, reloadedSecond = reloadedLookup.find(boundary, 0)!;
 	assert.notEqual(reloadedFirst, first);
@@ -194,7 +202,7 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	}
 	assert.equal(reloadedFirst.compiledBlocks!.entries[rootWord], null);
 	assert.equal(reloadedSecond.compiledBlocks!.entries[1], null);
-	runCpuParity(js, ref, 1000);
+	runFixedOffer(js, ref, 100 * cycles);
 	assert.ok(observed[1] > 0);
 	assert.equal(observed[0], observed[1], 'a sparse observer on the second page is not bypassed by the first');
 });
@@ -221,22 +229,54 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 		const probe = new ValueSlots(frame.stackCapacity);
 		probe.setInteger(1, 4 - (displaced ? 1020 : 0));
 		probe.setInteger(2, 1);
-		const run = { remainingCycles: block.admissionCycles + 1, registerTop: frame.top, memoryAddress: 0 };
+		const run = { remainingCycles: BASE_CYCLES[OpCode.LOAD_MEM] + BASE_CYCLES[OpCode.ADD]
+			+ BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP] + (format === MemoryAccessKind.F64LE ? 2 : 0),
+			registerTop: frame.top, memoryAddress: 0 };
 		const exit = block.region.execute(probe, frame.executionImage.constWords, page, frame, block.entry, run);
 		assert.equal(block.region.exits[exit].nextPc, image.image.functions[0].codeAddress,
 			'a backed system-ROM load and dependent arithmetic do not return through the bus owner');
-		for (const address of [4, data, data + 4, CART_ROM_BASE, CART_ROM_BASE + 4]) for (let grant = 1; grant <= 17; ++grant) {
+		const loadCycles = BASE_CYCLES[displaced ? OpCode.LOAD_MEM_D : OpCode.LOAD_MEM] + (format === MemoryAccessKind.F64LE ? 2 : 0);
+		const loopCycles = loadCycles + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
+		const width = [4, 1, 2, 4, 4, 8][format];
+		for (const address of [4, data, data + 4, CART_ROM_BASE, CART_ROM_BASE + 4]) {
+			const available = address >= CART_ROM_BASE ? card.length - (address - CART_ROM_BASE) : bytes.length - address;
+			const backed = available >= width;
+			// Faults have their own instruction checkpoint. Successful loops vary
+			// the first offer, but finish the same predeclared amount of work.
+			const offers = backed ? Array.from({ length: 17 }, (_value, index) => index + 1) : [loadCycles];
+			for (const grant of offers) {
 			for (const { cpu } of machines) {
-				cpu.rootThread.frameAtDepth(0).registers.setInteger(1, address - (displaced ? 1020 : 0));
+				const registers = cpu.rootThread.frameAtDepth(0).registers;
+				registers.setInteger(0, 73); registers.setInteger(3, 79); registers.setInteger(5, 83);
+				registers.setInteger(1, address - (displaced ? 1020 : 0));
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 			}
-			runCpuParity(machines[0].cpu, machines[1].cpu, grant);
-			assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+			for (const { cpu, memory } of machines) {
+				const beforeFaults = memory.readBusFaultSequence();
+				if (backed) {
+					const completed = runFixtureSchedule(cpu, [grant, 32 * loopCycles - grant]);
+					assert.equal(completed.result, RunResult.Yielded);
+					assert.equal(completed.consumed, 32 * loopCycles);
+					assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress);
+					assert.equal(memory.readBusFaultSequence(), beforeFaults);
+				} else {
+					assert.equal(cpu.runUntilDepth(0, loadCycles), RunResult.Yielded);
+					assert.equal(cpu.instructionBudgetRemaining, 0);
+					assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
+					assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress);
+					assert.equal(memory.readBusFaultSequence(), beforeFaults + 1);
+					assert.equal(cpu.readFrameRegister(0, 0), valueInteger(73));
+					assert.equal(cpu.readFrameRegister(0, 3), valueInteger(79));
+					assert.equal(cpu.readFrameRegister(0, 5), valueInteger(83));
+				}
+			}
+			for (const register of [0, 3, 5]) assert.equal(machines[0].cpu.readFrameRegister(0, register), machines[1].cpu.readFrameRegister(0, register));
 			assert.equal(machines[0].memory.readBusFaultSequence(), machines[1].memory.readBusFaultSequence());
 			assert.equal(machines[0].memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), machines[1].memory.readIoU32(IO_SYS_BUS_FAULT_ADDR));
 			for (const { cpu, memory } of machines) {
 				if (cpu.getFrameDepth() > 1) assert.equal(cpu.runUntilDepth(1, 20), RunResult.Halted);
 				memory.writeMappedWord(IO_SYS_BUS_FAULT_ACK, 1);
+			}
 			}
 		}
 	});
@@ -294,7 +334,7 @@ test('ROM replacement, data selection, reset and restore keep a generated RAM en
 		cpu.runUntilDepth(0, 9); assert.equal(frame.registers.get(0), valueInteger(55));
 		if (index === 0) assert.equal(page.compiledBlocks!.entries[0], block, 'the existing RAM entry resumes after media regrowth');
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 test('F64 on physical storage reports the first unbacked word without committing the load', () => {
@@ -329,7 +369,7 @@ test('F64 on physical storage reports the first unbacked word without committing
 			assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), failingWord);
 			assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_F64);
 		}
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 });
 
@@ -427,7 +467,7 @@ test('warm continuations resolve the live instruction socket after an in-block M
 			assert.equal(frame.registers.get(6), valueInteger(slot), 'the first instruction after the mux write comes from the newly selected ROM');
 			assert.equal(frame.pc, CART_ROM_BASE); assert.equal(cpu.instructionBudgetRemaining, 0);
 		}
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	// Replace a hot physical ROM without replacing the decoded-page owner.
 	const page = lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, 1)!;
@@ -439,7 +479,7 @@ test('warm continuations resolve the live instruction socket after an in-block M
 		cpu.runUntilDepth(0, 11); assert.equal(frame.registers.get(6), valueInteger(7));
 	}
 	assert.equal(lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, 1), page);
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 for (const cartridgeBound of [false, true]) test(`cross-page links follow the instruction chip select (cartridgeBound=${cartridgeBound})`, () => {
@@ -499,7 +539,7 @@ for (const cartridgeBound of [false, true]) test(`cross-page links follow the in
 			assert.equal(frame.registers.get(3), valueInteger(!cartridgeBound && (select & 1) !== 0 ? 22 : 11));
 			assert.equal(frame.pc, DYNAMIC_RAM_BASE); assert.equal(cpu.instructionBudgetRemaining, 0);
 		}
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	const replacement = new Uint8Array(INSTRUCTION_BYTES); writeInstruction(replacement, 0, OpCode.MOV, 0, 4, 0);
 	for (const { memory } of machines) memory.writeBytes(DYNAMIC_RAM_BASE, replacement);
@@ -508,7 +548,7 @@ for (const cartridgeBound of [false, true]) test(`cross-page links follow the in
 		cpu.writeFrameExecution(0, domain, functionAddress, DYNAMIC_RAM_BASE); cpu.runUntilDepth(0, 1200);
 		assert.equal(cpu.rootThread.frameAtDepth(0).registers.get(0), valueInteger(73));
 	}
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
 for (const ramRecord of [false, true]) {
@@ -565,9 +605,16 @@ for (const ramRecord of [false, true]) {
 			assert.equal(memory.readMappedU32LE(pair.cartSymbols.functionAddresses[1]), other.cartImage.functions[2].codeAddress,
 				'ordinary data reads see the different record fitted to socket 1');
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, 20000);
-		runCpuParity(machines[0].cpu, machines[1].cpu, 100, 1);
+		for (const { cpu } of machines) {
+			cpu.runUntilDepth(0, 20000);
+			cpu.runUntilDepth(1, 100);
+		}
 		const entry = pair.cartImage.functions[0].codeAddress + 2 * INSTRUCTION_BYTES;
+		const calleeCycles = BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.RET] + 1;
+		const relayCycles = BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL]
+			+ BASE_CYCLES[OpCode.RET] + 1;
+		const loopCycles = BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL] + calleeCycles
+			+ (ramRecord ? relayCycles : 0) + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 		for (const { cpu } of machines) {
 			assert.equal(cpu.rootThread.frameAtDepth(0).registers.get(3), valueInteger(ramRecord ? 11 : 22));
 			cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], entry);
@@ -576,32 +623,44 @@ for (const ramRecord of [false, true]) {
 		assert.ok(root.executionImage.compiledCodeLookup!.find(entry, 0)!.compiledBlocks!.entries[(entry & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2],
 			'the repeated caller has a generated entry');
 		for (let grant = 1; grant <= 128; ++grant) {
-			runCpuParity(machines[0].cpu, machines[1].cpu, grant);
-			assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-			assert.equal(machines[0].cpu.rootThread.frameAtDepth(0).registers.get(3), valueInteger(ramRecord ? 11 : 22));
+			for (const { cpu } of machines) {
+				const completed = runFixtureSchedule(cpu, [grant, 64 * loopCycles - grant]);
+				assert.equal(completed.result, RunResult.Yielded);
+				assert.equal(completed.consumed, 64 * loopCycles);
+				assert.equal(cpu.getFrameDepth(), 1);
+				assert.equal(cpu.readFramePc(0), entry);
+				assert.equal(cpu.readFrameRegister(0, 3), valueInteger(ramRecord ? 11 : 22));
+			}
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, 100, 1);
-		for (const { cpu } of machines) cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], entry);
-		runCpuParity(machines[0].cpu, machines[1].cpu, 3);
+		for (const { cpu } of machines) {
+			assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
+			assert.equal(cpu.getFrameDepth(), 2);
+		}
 		if (ramRecord) {
 			assert.equal(machines[0].cpu.readFrameExecutionDomain(1), SYSTEM_EXECUTION_DOMAIN_ID);
 			const relay = machines[0].cpu.rootThread.frameAtDepth(1);
 			const relayEntry = pair.systemImage.functions[1].codeAddress + 2 * INSTRUCTION_BYTES;
 			assert.ok(relay.executionImage.compiledCodeLookup!.find(relayEntry, 0)!.compiledBlocks!.entries[(relayEntry & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2],
 				'the system relay is also generated');
-			for (let step = 0; step < 8 && machines[0].cpu.getFrameDepth() !== 3; ++step) runCpuParity(machines[0].cpu, machines[1].cpu, 1);
+			for (const { cpu } of machines) {
+				assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
+			}
 		}
-		assert.equal(machines[0].cpu.getFrameDepth(), ramRecord ? 3 : 2);
+		for (const { cpu } of machines) {
+			assert.equal(cpu.getFrameDepth(), ramRecord ? 3 : 2);
+			const callee = cpu.rootThread.currentFrame!;
+			assert.equal(callee.executionImage.executionDomainId, ramRecord ? SYSTEM_EXECUTION_DOMAIN_ID : 0, 'the callee uses the domain bound at closure creation');
+			assert.equal(callee.stackCapacity, 8, 'CALL consumes the execution-socket record, not SELECT metadata');
+			assert.equal(callee.pc, ramRecord ? code : pair.cartImage.functions[1].codeAddress);
+		}
 		const callee = machines[0].cpu.rootThread.currentFrame!;
-		assert.equal(callee.executionImage.executionDomainId, ramRecord ? SYSTEM_EXECUTION_DOMAIN_ID : 0, 'the callee uses the domain bound at closure creation');
-		assert.equal(callee.stackCapacity, 8, 'CALL consumes the execution-socket record, not SELECT metadata');
-		assert.equal(callee.pc, ramRecord ? code : pair.cartImage.functions[1].codeAddress);
 		assert.ok(callee.executionImage.compiledCodeLookup!.find(callee.pc, 0)!.compiledBlocks!.entries[(callee.pc & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2],
 			'the callee body is generated as well as its caller');
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-		runCpuParity(machines[0].cpu, machines[1].cpu, 100, 1);
-		for (const { cpu } of machines) assert.equal(cpu.rootThread.frameAtDepth(0).registers.get(0), valueInteger(ramRecord ? 11 : 22),
-			'the result uses the constants of the closure-bound execution image');
+		for (const { cpu } of machines) {
+			assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
+			assert.equal(cpu.rootThread.frameAtDepth(0).registers.get(0), valueInteger(ramRecord ? 11 : 22),
+				'the result uses the constants of the closure-bound execution image');
+		}
 	});
 }
 

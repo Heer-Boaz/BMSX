@@ -53,7 +53,7 @@ function decimalOracle(bits: number): string {
 }
 
 test('Value identity is tag/word, not JS object shape, NaN space or numeric integrality', () => {
-	for (const word of words()) for (let tag = v.ValueTag.Nil; tag <= v.ValueTag.DeadKey; ++tag) {
+	for (const word of words()) for (let tag = v.ValueTag.Nil; tag <= v.ValueTag.Thread; ++tag) {
 		const value = v.valueFromTag(tag, word);
 		assert.equal(v.valueTag(value), tag); assert.equal(v.valuePayload(value), word);
 	}

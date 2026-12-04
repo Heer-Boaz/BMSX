@@ -93,14 +93,15 @@ assert(three:set_rotation(0,0,0,1) and three.yx==0,'explicit 3D rotation did not
 		name: 'construction merges scalar semantic overrides over one complete affine and preserves raw inputs',
 		source: `
 local received
-local class<const> = setmetatable({initialize=function(self,options)
- received=options
+local class<const> = setmetatable({initialize=function(self,...)
+ assert(select('#', ...)==0)
+ received=self
  assert(self.ox==4 and self.oy==7 and self.yx==0.5 and self.tag==0)
-end,ctor=function(self,options) assert(options==received and options==self._construction_options) end},{__index=object_2d})
+end,ctor=function(self,...) assert(select('#', ...)==0 and self==received) end},{__index=object_2d})
 prefab.define({def_id='overrides',class=class,transform={xx=1,xy=0,yx=0.5,yy=1,ox=4,oy=5},defaults={tag=3}})
 local options<const> = {position={y=7},tag=0}
 local owner<const> = world:spawn('overrides',options)
-assert(received==options and options.position.x==nil and owner.position==nil and owner.transform==nil)
+assert(received==owner and options.position.x==nil and owner.position==nil and owner.transform==nil)
 local plan<const> = {}
 assert(object_3d._compile_pose(plan,nil,{transform={xx=0,xy=0,xz=0,yx=0,yy=0,yz=0,zx=0,zy=0,zz=0,ox=1,oy=2,oz=3},rotation={x=0,y=0,z=0,w=1}}))
 local unavailable<const> = {}

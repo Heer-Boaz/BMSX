@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { observeRegisterStores, runCpuParity } from '../helpers/cpu_execution';
+import { assertPublishedCpuState, observeRegisterStores, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { CompiledBlockPage, CompiledCodeCache, linkCompiledBlock } from '../../machine/ts/machine/cpu/compiled_code_cache';
 import { compileJavaScriptRegion, type CompiledRegion } from '../../machine/ts/machine/cpu/compiled_region';
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { ValueTag, valueInteger, valueFloatBits, valueBool, valueTable, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueInteger, valueFloatBits, valueBool, valueTable, valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
@@ -19,7 +19,7 @@ import { DYNAMIC_RAM_BASE, IO_BASE } from '../../machine/ts/spec/bmsx/memory_map
 import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
-test('helper continuations are predeclared entries and read their own current Value bank', () => {
+test('explicit interior entries read their own current Value bank', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 8, 0, 0);
 	writeInstruction(text, 1, OpCode.LOAD_MEM, 0, 1, MemoryAccessKind.U32LE);
@@ -27,28 +27,34 @@ test('helper continuations are predeclared entries and read their own current Va
 	writeInstruction(text, 3, OpCode.STORE_MEM, 4, 1, MemoryAccessKind.U32LE);
 	writeInstruction(text, 4, OpCode.MOV, 5, 0, 0);
 	writeInstruction(text, 5, OpCode.JMP, 0, 63, 58, 255);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 9 }] }, RAM_CODE_FIXTURE_BYTES);
+	writeInstruction(text, 16, OpCode.JMP, 0, 63, 49, 255); // enter word 2
+	writeInstruction(text, 17, OpCode.JMP, 0, 63, 50, 255); // enter word 4
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 18, maxStack: 9 }] }, RAM_CODE_FIXTURE_BYTES);
 	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), frame = cpu.rootThread.frameAtDepth(0);
 	frame.registers.setInteger(1, DYNAMIC_RAM_BASE); cpu.runUntilDepth(0, 1024);
+	for (let visit = 0; visit < 64; ++visit) for (const word of [16, 17]) {
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress + word * INSTRUCTION_BYTES);
+		cpu.runUntilDepth(0, 128);
+	}
 	const page = frame.decodedPage!, first = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const entries = [0, 2, 4].map(word => page.compiledBlocks!.entries[first + word]!);
-	assert.ok(entries.every(entry => entry.region === entries[0].region), 'all helper returns are known before a slow helper is taken');
-	assert.deepEqual(entries.map(entry => entry.sourceWords), [6, 4, 2]);
+	assert.ok(entries.every(entry => entry.region === entries[0].region), 'actual branch targets share their overlapping source owner');
+	assert.deepEqual(entries.map(entry => entry.sourceWords), [2, 2, 2]);
 	const table = cpu.createTable();
 	for (let iteration = 0; iteration < 32; ++iteration) for (let start = 0; start < entries.length; ++start) {
 		const registers = new ValueSlots(9), block = entries[start];
 		registers.setEncoded(0, ValueTag.False, 37); registers.setInteger(1, DYNAMIC_RAM_BASE); registers.set(8, start === 1 ? valueInteger(31) : valueTable(table));
 		memory.writeMappedWord(DYNAMIC_RAM_BASE, 17);
-		const run = { remainingCycles: 1, registerTop: 0, memoryAddress: 0 };
-		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
-		assert.ok(exit === entries[2].terminal, 'one generated invocation executes the complete suffix');
 		const suffixes = [
 			BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.LOAD_MEM] + BASE_CYCLES[OpCode.MOV]
 				+ BASE_CYCLES[OpCode.STORE_MEM] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 			BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.STORE_MEM] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 			BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP],
 		];
-		assert.deepEqual(run, { remainingCycles: 1 - suffixes[start], registerTop: start === 0 ? 9 : 6, memoryAddress: 0 });
+		const run = { remainingCycles: suffixes[start], registerTop: 0, memoryAddress: 0 };
+		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
+		assert.ok(exit === entries[2].terminal, 'one generated invocation with sufficient credit executes the complete suffix');
+		assert.deepEqual(run, { remainingCycles: 0, registerTop: start === 0 ? 9 : 6, memoryAddress: 0 });
 		if (start === 0) {
 			assert.equal(registers.getInteger(0), 17); assert.equal(registers.getInteger(4), 1);
 			assert.equal(registers.getInteger(5), 17); assert.equal(registers.getInteger(8), 1);
@@ -62,7 +68,7 @@ test('helper continuations are predeclared entries and read their own current Va
 	}
 });
 
-test('helper-success fallthrough does not execute a later store without a grant', () => {
+test('inline RAM stays in its admitted source group and retains the complete charge', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 8, 0, 0);
 	writeInstruction(text, 1, OpCode.LOAD_MEM, 0, 1, MemoryAccessKind.U32LE);
@@ -79,18 +85,31 @@ test('helper-success fallthrough does not execute a later store without a grant'
 	const frame = machines[0].cpu.rootThread.frameAtDepth(0), page = frame.decodedPage!;
 	const first = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	assert.ok(page.compiledBlocks!.entries[first], 'the starting entry is compiled before the grant sweep');
-	assert.ok(page.compiledBlocks!.entries[first + 2], 'the load continuation is compiled in the same region');
+	assert.equal(page.compiledBlocks!.entries[first]!.sourceWords, 6);
+	assert.equal(page.compiledBlocks!.entries[first + 2], null, 'a successful inline load needs no separate resume entry');
+	const loopCycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.LOAD_MEM] + BASE_CYCLES[OpCode.MOV]
+		+ BASE_CYCLES[OpCode.STORE_MEM] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
+	for (const grant of [0, 1, loopCycles, loopCycles + 1]) {
+		const { cpu, memory } = machines[0];
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
+		memory.writeU32(DYNAMIC_RAM_BASE, 17);
+		assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+		const iterations = Math.ceil(grant / loopCycles);
+		assert.equal(cpu.instructionBudgetRemaining, grant - iterations * loopCycles);
+		assert.equal(frame.pc, image.image.functions[0].codeAddress);
+		assert.equal(memory.readU32(DYNAMIC_RAM_BASE), iterations === 0 ? 17 : 1);
+	}
 	for (let grant = 1; grant <= 20; ++grant) {
 		for (const { cpu, memory } of machines) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 			memory.writeU32(DYNAMIC_RAM_BASE, 17);
+			const work = runFixtureSchedule(cpu, [grant, 3 * loopCycles - grant]);
+			assert.deepEqual(work, { result: RunResult.Yielded, consumed: 3 * loopCycles });
+			assert.equal(cpu.instructionBudgetRemaining, 0);
+			assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress);
+			assert.equal(memory.readU32(DYNAMIC_RAM_BASE), 1);
+			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		}
-		assert.equal(machines[0].cpu.runUntilDepth(0, grant), machines[1].cpu.runUntilDepth(0, grant));
-		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining);
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-		assert.equal(machines[0].memory.readU32(DYNAMIC_RAM_BASE), machines[1].memory.readU32(DYNAMIC_RAM_BASE));
-		if (grant === 7) assert.equal(machines[0].memory.readU32(DYNAMIC_RAM_BASE), 17, 'the store has not been admitted');
-		if (grant === 8) assert.equal(machines[0].memory.readU32(DYNAMIC_RAM_BASE), 1, 'the admitted store finishes even if its cost exceeds the grant');
 	}
 });
 
@@ -145,8 +164,10 @@ for (const [label, op, a, b, c, slots] of [
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
 	writeInstruction(text, 1, op, a, b, c);
-	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 16 }],
+	writeInstruction(text, 2, OpCode.JMPIF, 2, 0, 1);
+	writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
+	writeInstruction(text, 4, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 16 }],
 		constants: ['method'] }, RAM_CODE_FIXTURE_BYTES);
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 	const scalar = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
@@ -160,7 +181,7 @@ for (const [label, op, a, b, c, slots] of [
 		if (op === OpCode.STORE_MEM_WORDS && c === 0) r.setInteger(15, DYNAMIC_RAM_BASE);
 	}
 	const warm = 2048;
-	runCpuParity(js, scalar, warm);
+	runFixedOffer(js, scalar, warm);
 	const frame = js.rootThread.frameAtDepth(0), start = image.image.functions[0].codeAddress;
 	const first = (start & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const block = frame.decodedPage!.compiledBlocks!.entries[first]!;
@@ -168,11 +189,23 @@ for (const [label, op, a, b, c, slots] of [
 	assert.equal(frame.stackCapacity, 16);
 	for (const cpu of [js, scalar]) {
 		cpu.rootThread.frameAtDepth(0).top = 4;
+		cpu.rootThread.frameAtDepth(0).registers.setBoolean(2, true);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
+		assert.equal(runFixtureSchedule(cpu, [1, 1000]).result, RunResult.Halted);
+		assert.equal(cpu.readFramePc(0), start + 5 * INSTRUCTION_BYTES);
+		assert.equal(cpu.readLuaFaultReasonWord(), 0);
+		const r = cpu.rootThread.frameAtDepth(0).registers;
+		assert.equal(r.getInteger(0), 1);
+		if (op === OpCode.LOADNIL || op === OpCode.VARARG) {
+			for (let index = 12; index < 16; ++index) assert.equal(r.get(index), valueNil());
+		} else if (op === OpCode.SELF) {
+			assert.equal(r.getInteger(14), 73); assert.equal(r.get(15), r.get(3));
+		} else if (op === OpCode.STORE_MEM_WORDS && c > 0) {
+			for (let index = 0; index < c; ++index) assert.equal(cpu.memory.readU32(DYNAMIC_RAM_BASE + 4 * index), 12 + index);
+		} else if (op === OpCode.CONCAT) {
+			assert.equal(r.get(15), valueString(cpu.stringPool.intern('1314')));
+		}
 	}
-	runCpuParity(js, scalar, 90);
-	assert.deepEqual(js.captureRuntimeState(), scalar.captureRuntimeState());
-	assert.equal(Buffer.compare(js.memory.ramData(), scalar.memory.ramData()), 0);
 });
 
 test('linked physical-page segments retain complete charges and disconnect rewritten targets', () => {
@@ -198,7 +231,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setBoolean(2, flag);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		assert.equal(runCpuParity(machines[0].cpu, machines[1].cpu, 2048), RunResult.Yielded);
+		assert.equal(runFixedOffer(machines[0].cpu, machines[1].cpu, 2048), RunResult.Yielded);
 	}
 	const page = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!, cache = page.compiledBlocks!;
 	const root = cache.entries[0]!, taken = root.exits.find(exit => exit.nextPc === DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES)!;
@@ -229,8 +262,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 				expected[4] = (expected[0] as number) + (expected[8] as number); top = Math.max(top, 5); segment = 0;
 			}
 			remaining -= 2 * BASE_CYCLES[OpCode.MOV];
-			const next = cache.entries[segment]!;
-			if (remaining <= next.admissionCycles + next.admissionVarargs * frame.varargCount) break;
+			if (remaining <= 0) break;
 		}
 		const run = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 }, block = cache.entries[start]!;
 		const exit = block.region.exits[block.region.execute(registers, frame.executionImage.constWords, page, frame, block.entry, run)];
@@ -239,33 +271,34 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 		assert.deepEqual(Array.from({ length: 12 }, (_, index) => registers.get(index)), expected.map((v, i) => i === 2 ? valueBool(flag) : valueInteger(v as number)));
 	}
 
-	for (const flag of [valueBool(true), valueBool(false), valueInteger(0), valueFloatBits(0x7fc00000)]) for (let grant = 1; grant <= 96; ++grant) {
+	const loopCycles = BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMPIF]
+		+ BASE_CYCLES[OpCode.UNM] + BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
+	const runLoops = (flag: Value, iterations: number, funding: readonly number[], subtract = false) => {
+		const taken = flag !== valueBool(false), initial = 2;
+		const expected = taken ? iterations >= 31 ? 0 : initial << iterations : iterations % 2 === 0 ? initial : -initial;
 		for (const { cpu } of machines) {
-			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.set(2, flag); frame.top = 0;
+			const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
+			r.setInteger(0, initial); r.setInteger(1, 1); r.set(2, flag); r.setInteger(3, 0); r.setInteger(4, 0); r.setInteger(8, 0); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
+			assert.deepEqual(runFixtureSchedule(cpu, funding), { result: RunResult.Yielded, consumed: iterations * loopCycles });
+			assert.equal(frame.pc, DYNAMIC_RAM_BASE); assert.equal(frame.top, 9);
+			assert.equal(r.getInteger(0), expected); assert.equal(r.getInteger(8), iterations);
+			assert.equal(r.getInteger(3), taken ? iterations : 0); assert.equal(r.getInteger(4), expected + (subtract ? -iterations : iterations));
+			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		}
-		assert.equal(machines[0].cpu.runUntilDepth(0, grant), RunResult.Yielded);
-		assert.equal(machines[1].cpu.runUntilDepth(0, grant), RunResult.Yielded);
-		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
-			`internal branch charges the same cycles for grant ${grant}`);
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-	}
+	};
+	for (const flag of [valueBool(true), valueBool(false), valueInteger(0), valueFloatBits(0x7fc00000)])
+		for (let grant = 1; grant <= 8 * loopCycles; ++grant) runLoops(flag, 8, [grant, 8 * loopCycles - grant]);
 	const replacement = new Uint8Array(INSTRUCTION_BYTES);
 	writeInstruction(replacement, 0, OpCode.SUB, 4, 0, 8);
 	for (const { memory } of machines) memory.writeBytes(DYNAMIC_RAM_BASE + 7 * INSTRUCTION_BYTES, replacement);
 	assert.ok(cache.entries[0] === null && cache.entries[2] === null && cache.entries[4] === null,
 		'a source write retires the function containing its internal branch targets');
-	for (const { cpu } of machines) {
-		cpu.rootThread.frameAtDepth(0).registers.setBoolean(2, true);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
-	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 2048);
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	runLoops(valueBool(true), 64, [64 * loopCycles], true);
 	assert.ok(cache.entries[0] !== null && cache.entries[4]?.region === cache.entries[0].region,
 		'the changed target and source regenerate in one function');
-	// A large hot chain must use bounded JS stack, rather than recursive tail calls.
-	runCpuParity(machines[0].cpu, machines[1].cpu, 600002);
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	// Fifty thousand complete rounds exercise bounded JS stack use.
+	runLoops(valueBool(true), 50000, [50000 * loopCycles], true);
 	machines[0].cpu.reset();
 	assert.equal(taken.linkedBlock, null); assert.equal(root.terminal.linkedBlock, null);
 });
@@ -287,7 +320,7 @@ test('cross-page chains retain successor page ownership and disconnect rewritten
 		frame.registers.setInteger(0, 2); frame.registers.setInteger(1, 1); frame.registers.setInteger(8, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 2048);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
 	const lookup = machines[0].cpu.rootThread.frameAtDepth(0).executionImage.compiledCodeLookup!;
 	const firstPage = lookup.find(DYNAMIC_RAM_BASE, 0)!, secondPage = lookup.find(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE, 0)!;
 	const root = firstPage.compiledBlocks!.entries[0]!, target = secondPage.compiledBlocks!.entries[0]!;
@@ -296,26 +329,26 @@ test('cross-page chains retain successor page ownership and disconnect rewritten
 	assert.equal(target.region.requiredSlots, 9);
 	assert.equal(root.terminal.linkedBlock, target); assert.equal(target.terminal.linkedBlock, root);
 	assert.equal(root.page, firstPage); assert.equal(target.page, secondPage, 'a linked body carries its own page, not the predecessor page');
-	for (let grant = 1; grant <= 128; ++grant) {
+	const loopCycles = BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.MUL]
+		+ BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
+	const runLoops = (iterations: number, funding: readonly number[], subtract = false) => {
 		for (const { cpu } of machines) {
+			const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
+			r.setInteger(0, 2); r.setInteger(1, 1); r.setInteger(3, 0); r.setInteger(4, 0); r.setInteger(8, 0);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
+			assert.deepEqual(runFixtureSchedule(cpu, funding), { result: RunResult.Yielded, consumed: iterations * loopCycles });
+			assert.equal(cpu.instructionBudgetRemaining, 0); assert.equal(frame.pc, DYNAMIC_RAM_BASE);
+			assert.equal(r.getInteger(0), 2); assert.equal(r.getInteger(8), iterations); assert.equal(r.getInteger(3), iterations);
+			assert.equal(r.getInteger(4), 2 + (subtract ? -iterations : iterations)); assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		}
-		assert.equal(machines[0].cpu.runUntilDepth(0, grant), machines[1].cpu.runUntilDepth(0, grant));
-		assert.equal(machines[0].cpu.instructionBudgetRemaining, machines[1].cpu.instructionBudgetRemaining,
-			`cross-page linked execution charges the same cycles for grant ${grant}`);
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-	}
+	};
+	for (let grant = 1; grant <= 128; ++grant) runLoops(16, [grant, 16 * loopCycles - grant]);
 	const replacement = new Uint8Array(INSTRUCTION_BYTES); writeInstruction(replacement, 0, OpCode.SUB, 4, 0, 8);
 	for (const { memory } of machines) memory.writeBytes(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE + 3 * INSTRUCTION_BYTES, replacement);
 	assert.equal(firstPage.compiledBlocks!.entries[0], root); assert.equal(root.terminal.linkedBlock, null);
-	for (const { cpu } of machines) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
-	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 2048);
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	runLoops(64, [64 * loopCycles], true);
 	assert.equal(root.terminal.linkedBlock, secondPage.compiledBlocks!.entries[0]); assert.ok(root.terminal.linkedBlock);
-	runCpuParity(machines[0].cpu, machines[1].cpu, 600002);
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	runLoops(50000, [50000 * loopCycles], true);
 	machines[0].cpu.reset(); assert.equal(root.terminal.linkedBlock, null);
 });
 
@@ -332,31 +365,33 @@ for (const inRam of [false, true]) test(`short grants do not promote sequential 
 		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 1);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 4096);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 4096);
 	const lookup = machines[0].cpu.rootThread.frameAtDepth(0).executionImage.compiledCodeLookup!;
 	const page = lookup.find(start, 0)!, cache = page.compiledBlocks!;
 	const entry = (start & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	assert.ok(cache.entries[entry]); assert.equal(cache.entries[entry]!.sourceWords, 13);
-	for (let run = 0; run < 512; ++run) {
-		runCpuParity(machines[0].cpu, machines[1].cpu, 1);
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-	}
-	for (let grant = 2; grant <= 31; ++grant) {
-		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+	const loopCycles = 12 * BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
+	for (const { cpu } of machines) {
+		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 0);
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
+		assert.deepEqual(runFixtureSchedule(cpu, Array<number>(20 * loopCycles).fill(1)), { result: RunResult.Yielded, consumed: 20 * loopCycles });
+		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(240)); assert.equal(cpu.readFramePc(0), start);
 	}
 	assert.equal(cache.entries.filter(block => block !== null).length, 1,
 		'arbitrary sequential grant resumptions must not create overlapping suffix translations');
 	assert.equal(cache.entries[entry + 4], null);
-	for (const { cpu } of machines) {
+	const prefixCycles = BASE_CYCLES[OpCode.JMP] + 8 * BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
+	for (const { cpu } of machines) for (let visit = 0; visit < 24; ++visit) {
+		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start + 32 * INSTRUCTION_BYTES);
+		assert.deepEqual(runFixtureSchedule(cpu, [1, prefixCycles + 10 * loopCycles - 1]), { result: RunResult.Yielded, consumed: prefixCycles + 10 * loopCycles });
+		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(128)); assert.equal(cpu.readFramePc(0), start);
+		assert.equal(cpu.instructionBudgetRemaining, 0);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 128);
-	assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	assert.ok(cache.entries[entry + 4], 'a real branch into the same interior position is still eligible');
 });
 
-test('linked counted stores need only one cycle, then stop or block before the following instruction', () => {
+test('linked counted stores preserve whole-round charges and stop at blocked IO', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 6, 0, 0); writeInstruction(text, 1, OpCode.JMP, 0, 0, 2);
 	writeInstruction(text, 4, OpCode.WIDE, 0, 0, 0); writeInstruction(text, 5, OpCode.STORE_MEM_WORDS, 8, 0, 5);
@@ -373,17 +408,21 @@ test('linked counted stores need only one cycle, then stop or block before the f
 	const store = cache.entries[((pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES) + 4]!;
 	const prefixCycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
 	const storeCycles = BASE_CYCLES[OpCode.STORE_MEM_WORDS] + 5;
-	assert.ok(store && store.region === first.region); assert.equal(store.terminal.cycles, BASE_CYCLES[OpCode.STORE_MEM_WORDS], "word work is charged only after preflight");
-	assert.ok(cache.entries[store.firstWord + 2]?.region === first.region);
-	for (const grant of [prefixCycles, prefixCycles + 1, prefixCycles + storeCycles,
-		prefixCycles + storeCycles + 1, prefixCycles + storeCycles + 2, prefixCycles + storeCycles + 3]) {
-		for (const { cpu } of [js, ref]) {
+	assert.ok(store && store.region === first.region);
+	assert.ok(store.exits.some(exit => exit.exit === CompiledBlockExit.WriteWords && exit.currentPc === pc + 4 * INSTRUCTION_BYTES));
+	assert.equal(cache.entries[store.firstWord + 2], null, 'an inline RAM store has no mandatory successor checkpoint');
+	const loopCycles = prefixCycles + storeCycles + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
+	for (const grant of [1, prefixCycles, prefixCycles + 1, prefixCycles + storeCycles,
+		prefixCycles + storeCycles + 1, loopCycles, loopCycles + 1]) {
+		for (const { cpu, memory } of [js, ref]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(7, 99);
+			for (let index = 0; index < 5; ++index) memory.writeMappedWord(address + index * 4, 0);
+			assert.deepEqual(runFixtureSchedule(cpu, [grant, 3 * loopCycles - grant]), { result: RunResult.Yielded, consumed: 3 * loopCycles });
+			assert.equal(cpu.instructionBudgetRemaining, 0); assert.equal(frame.pc, pc);
+			assert.equal(frame.registers.getInteger(6), 1); assert.equal(frame.registers.getInteger(7), 1);
+			assert.deepEqual(Array.from({ length: 5 }, (_, i) => memory.readMappedWord(address + i * 4)), [73, 74, 75, 76, 77]);
 		}
-		assert.equal(runCpuParity(js.cpu, ref.cpu, grant), RunResult.Yielded);
-		for (const { cpu } of [js, ref]) assert.equal(cpu.rootThread.frameAtDepth(0).registers.getInteger(7), grant <= prefixCycles + storeCycles ? 99 : 1);
-		assert.deepEqual(js.cpu.captureRuntimeState(), ref.cpu.captureRuntimeState());
 	}
 	const endpoints = [];
 	for (const { cpu, memory } of [js, ref]) {
@@ -406,7 +445,7 @@ test('linked counted stores need only one cycle, then stop or block before the f
 		assert.equal(frame.pc, pc + 6 * INSTRUCTION_BYTES); assert.equal(frame.registers.getInteger(7), 99);
 		assert.deepEqual(port.writes, [73, 74, 75, 76, 77]);
 	}
-	assert.deepEqual(js.cpu.captureRuntimeState(), ref.cpu.captureRuntimeState());
+	assertPublishedCpuState(js.cpu.captureRuntimeState(), ref.cpu.captureRuntimeState());
 	assert.deepEqual(endpoints[0], endpoints[1]);
 });
 
@@ -429,7 +468,7 @@ test('linked memory side exits retain predecessor state before MMIO and synchron
 		frame.registers.setInteger(2, 0); frame.registers.setInteger(9, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 1200);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 1200);
 	const page = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!, root = page.compiledBlocks!.entries[0]!;
 	assert.ok(page.compiledBlocks!.entries[4]?.region === root.region, 'the memory successor remains inside the source region');
 	for (const address of [IO_SYS_BUS_FAULT_CODE, 0x01000000]) {
@@ -437,8 +476,8 @@ test('linked memory side exits retain predecessor state before MMIO and synchron
 			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, address); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, 6);
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+		runFixedOffer(machines[0].cpu, machines[1].cpu, 6);
+		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	assert.equal(machines[0].cpu.readEpcWord(), DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES);
 });
@@ -457,24 +496,27 @@ test('an external entry into a WIDE body shares its sequential join without dupl
 		frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 1); frame.registers.setInteger(2, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
-	runCpuParity(machines[0].cpu, machines[1].cpu, 1200);
+	runFixedOffer(machines[0].cpu, machines[1].cpu, 1200);
 	for (let visit = 0; visit < 16; ++visit) {
 		for (const { cpu } of machines) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE + 16 * INSTRUCTION_BYTES);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, 128);
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
+		runFixedOffer(machines[0].cpu, machines[1].cpu, BASE_CYCLES[OpCode.JMP] + 21 * (2 * BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP]));
+		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 	const entries = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries;
 	assert.ok(entries[0] && entries[1] && entries[2] && entries[16]);
 	assert.ok(entries[0].region === entries[1].region && entries[1].region === entries[2].region);
 	assert.deepEqual([entries[0].sourceWords, entries[1].sourceWords, entries[2].sourceWords], [2, 1, 2]);
+	const loopCycles = 2 * BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	for (let grant = 1; grant <= 31; ++grant) {
 		for (const { cpu } of machines) {
+			const r = cpu.rootThread.frameAtDepth(0).registers; r.setInteger(0, 0); r.setInteger(2, 0);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
+			assert.deepEqual(runFixtureSchedule(cpu, [grant, 8 * loopCycles - grant]), { result: RunResult.Yielded, consumed: 8 * loopCycles });
+			assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE); assert.equal(cpu.instructionBudgetRemaining, 0);
+			assert.equal(r.getInteger(0), 8); assert.equal(r.getInteger(2), 9); assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		}
-		runCpuParity(machines[0].cpu, machines[1].cpu, grant);
-		assert.deepEqual(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	}
 });
 
@@ -509,7 +551,7 @@ test('more than six live-through raw Values remain local across every internal e
 			for (let first = segment * 4; first < segment * 4 + 4; first += 2)
 				[expected[first], expected[first + 1]] = [expected[first + 1], expected[first]];
 			remaining -= 15 * BASE_CYCLES[OpCode.MOV]; segment ^= 1;
-		} while (remaining > page.compiledBlocks!.entries[firstWord + starts[segment]]!.admissionCycles);
+		} while (remaining > 0);
 		const writes = new Uint32Array(8);
 		observeRegisterStores(r, register => { if (register < 8) ++writes[register]; });
 		const state = { remainingCycles: grant, registerTop: 0, memoryAddress: 0 };

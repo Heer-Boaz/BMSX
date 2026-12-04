@@ -400,28 +400,46 @@ endif()
 
 if(BMSX_ENABLE_NATIVE_BLOCKS)
 	target_sources(bmsx_core PRIVATE
+		machine/cpu/jit/trace_source.cpp
 		machine/cpu/jit/compile_image.cpp
 		machine/cpu/jit/compile_source.cpp
+		machine/cpu/jit/trace_hotcount.cpp
+		machine/cpu/jit/trace_recording.cpp
 		machine/cpu/jit/compiler.cpp
 		machine/cpu/jit/source_discovery.cpp
 
 		machine/cpu/jit/ir/dump.cpp
 		machine/cpu/jit/ir/exit_planning.cpp
+		machine/cpu/jit/ir/trace_progress.cpp
+		machine/cpu/jit/ir/stack_extent.cpp
 		machine/cpu/jit/ir/field_addresses.cpp
+		machine/cpu/jit/ir/hash_refs.cpp
+		machine/cpu/jit/ir/array_refs.cpp
+		machine/cpu/jit/ir/loop_bounds.cpp
+		machine/cpu/jit/ir/region_fields.cpp
+		machine/cpu/jit/ir/inline_frame.cpp
 		machine/cpu/jit/ir/liveness.cpp
+		machine/cpu/jit/ir/loop_values.cpp
+		machine/cpu/jit/ir/loop_fields.cpp
+		machine/cpu/jit/ir/loop_operands.cpp
+		machine/cpu/jit/ir/loop_unroll.cpp
 		machine/cpu/jit/ir/numeric_plan.cpp
 		machine/cpu/jit/ir/record_fusion.cpp
 		machine/cpu/jit/ir/region.cpp
 		machine/cpu/jit/ir/translate.cpp
 		machine/cpu/jit/ir/type_propagation.cpp
 		machine/cpu/jit/ir/value_flow.cpp
+		machine/cpu/jit/ir/memory_values.cpp
 
 		machine/cpu/jit/sljit/builtin_call.cpp
 		machine/cpu/jit/sljit/comparison.cpp
 		machine/cpu/jit/sljit/context.cpp
 		machine/cpu/jit/sljit/control.cpp
+		machine/cpu/jit/sljit/entry_layout.cpp
 		machine/cpu/jit/sljit/edges.cpp
 		machine/cpu/jit/sljit/gate.cpp
+		machine/cpu/jit/sljit/gc_barrier.cpp
+		machine/cpu/jit/sljit/inline_call.cpp
 		machine/cpu/jit/sljit/fixed_call_gate.cpp
 		machine/cpu/jit/sljit/return_gate.cpp
 		machine/cpu/jit/sljit/length.cpp
@@ -429,18 +447,25 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/memory.cpp
 		machine/cpu/jit/sljit/numeric.cpp
 		machine/cpu/jit/sljit/register_cache.cpp
+		machine/cpu/jit/sljit/slot_recovery.cpp
+		machine/cpu/jit/sljit/snapshot.cpp
+		machine/cpu/jit/sljit/recovery.cpp
+		machine/cpu/jit/sljit/parent_snapshot.cpp
+		machine/cpu/jit/sljit/side_entry.cpp
 		machine/cpu/jit/sljit/table.cpp
+		machine/cpu/jit/sljit/loop_bounds.cpp
+		machine/cpu/jit/sljit/loop_fields.cpp
 		machine/cpu/jit/sljit/table_access.cpp
 
 		machine/cpu/jit/runtime/block.cpp
 		machine/cpu/jit/runtime/code_cache.cpp
 		machine/cpu/jit/runtime/closure_call.cpp
+		machine/cpu/jit/runtime/trace_constants.cpp
 		machine/cpu/jit/runtime/execution.cpp
 		machine/cpu/jit/runtime/dispatch.cpp
 		machine/cpu/jit/runtime/feedback.cpp
 		machine/cpu/jit/runtime/numeric_kernel.cpp
 		machine/cpu/jit/runtime/publication.cpp
-		machine/cpu/jit/runtime/record_constructor.cpp
 		machine/cpu/jit/runtime/return.cpp
 	)
 	target_compile_definitions(bmsx_core PUBLIC BMSX_ENABLE_NATIVE_BLOCKS=1)
@@ -800,6 +825,10 @@ if(BMSX_BUILD_TESTS)
 	add_executable(bmsx_native_register_cache_tests
 		../../tests/cpp/native_register_cache_test.cpp
 		machine/cpu/jit/sljit/register_cache.cpp
+		machine/cpu/jit/sljit/slot_recovery.cpp
+		machine/cpu/jit/sljit/snapshot.cpp
+		machine/cpu/jit/sljit/recovery.cpp
+		machine/cpu/jit/sljit/parent_snapshot.cpp
 		machine/memory/mapped_page.cpp)
 	target_include_directories(bmsx_native_register_cache_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 	target_link_libraries(bmsx_native_register_cache_tests PRIVATE bmsx_sljit)
@@ -1209,6 +1238,12 @@ if(BMSX_BUILD_TESTS)
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/firmware_fsm_runner.cpp
 	)
 	target_link_libraries(bmsx_firmware_fsm_runner PRIVATE bmsx_core)
+	if(BMSX_ENABLE_NATIVE_BLOCKS AND BMSX_NATIVE_PERF_MAP AND NOT BMSX_NATIVE_COMPILER_WORKER)
+		add_executable(bmsx_luajit_compare_runner
+			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/luajit_compare_runner.cpp
+		)
+		target_link_libraries(bmsx_luajit_compare_runner PRIVATE bmsx_core bmsx_sljit)
+	endif()
 
 	add_executable(bmsx_binary_stream_tests
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/binary_stream_test.cpp
@@ -1416,9 +1451,24 @@ if(BMSX_BUILD_TESTS)
 		add_executable(bmsx_native_float_environment_tests ../../tests/cpp/native_float_environment_test.cpp)
 		target_link_libraries(bmsx_native_float_environment_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_float_environment_tests COMMAND bmsx_native_float_environment_tests)
+		add_executable(bmsx_native_loop_bounds_tests ../../tests/cpp/native_loop_bounds_test.cpp)
+		target_link_libraries(bmsx_native_loop_bounds_tests PRIVATE bmsx_core)
+		add_test(NAME bmsx_native_loop_bounds_tests COMMAND bmsx_native_loop_bounds_tests)
+		add_executable(bmsx_native_recorded_array_tests ../../tests/cpp/native_recorded_array_test.cpp)
+		target_link_libraries(bmsx_native_recorded_array_tests PRIVATE bmsx_core)
+		add_test(NAME bmsx_native_recorded_array_tests COMMAND bmsx_native_recorded_array_tests)
+		add_executable(bmsx_native_recorded_hash_tests ../../tests/cpp/native_recorded_hash_test.cpp)
+		target_link_libraries(bmsx_native_recorded_hash_tests PRIVATE bmsx_core)
+		add_test(NAME bmsx_native_recorded_hash_tests COMMAND bmsx_native_recorded_hash_tests)
+		add_executable(bmsx_native_trace_stack_tests ../../tests/cpp/native_trace_stack_test.cpp ${BMSX_TEST_ROM_OBJECTS})
+		target_link_libraries(bmsx_native_trace_stack_tests PRIVATE bmsx_core bmsx_blua32_tooling bmsx_sljit)
+		add_test(NAME bmsx_native_trace_stack_tests COMMAND bmsx_native_trace_stack_tests)
 		add_executable(bmsx_native_block_table_write_tests ../../tests/cpp/native_block_table_write_test.cpp)
 		target_link_libraries(bmsx_native_block_table_write_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_block_table_write_tests COMMAND bmsx_native_block_table_write_tests)
+		add_executable(bmsx_native_gc_barrier_tests ../../tests/cpp/native_gc_barrier_test.cpp)
+		target_link_libraries(bmsx_native_gc_barrier_tests PRIVATE bmsx_core)
+		add_test(NAME bmsx_native_gc_barrier_tests COMMAND bmsx_native_gc_barrier_tests)
 		add_executable(bmsx_cpu_compiled_memory_tests ../../tests/cpp/cpu_compiled_memory_test.cpp ${BMSX_TEST_ROM_OBJECTS})
 		target_link_libraries(bmsx_cpu_compiled_memory_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 		add_test(NAME bmsx_cpu_compiled_memory_tests COMMAND bmsx_cpu_compiled_memory_tests)

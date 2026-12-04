@@ -108,7 +108,7 @@ CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState
 }
 
 InstructionStepResult CpuExecutionState::runInstruction(Runtime& runtime, FrameState& frameState) {
-	const CpuSliceResult result = runSlice(runtime, frameState, runtime.machine.cpu.gcHeap().fullEpochs() ? MAX_CPU_SLICE_CYCLES : 1);
+	const CpuSliceResult result = runSlice(runtime, frameState, 1);
 	switch (result) {
 		case CpuSliceResult::Advanced:
 			return InstructionStepResult::Advanced;
@@ -328,7 +328,6 @@ CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 				tickCompleted = advanceRuntimeTime(runtime, consumed);
 			}
 		}
-		if (result == RunResult::CollectionProgress) return CpuSliceResult::Advanced;
 		if (result == RunResult::ExecutionStopped) {
 			return CpuSliceResult::ExecutionStopped;
 		}

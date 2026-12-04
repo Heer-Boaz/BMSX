@@ -78,7 +78,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 			writeInstruction(text, word++, op, a, b, c);
 		}
 		const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(17), integerConstant(29)], functions: [{ firstWord: 0, wordCount: rootWords, maxStack: 8 },
-			{ firstWord: 32, wordCount: word - 32, maxStack: 4, staticClosure: false, upvalueDescs: [{ inStack: true, index: 4 }] }],
+			{ firstWord: 32, wordCount: word - 32, maxStack: 4, staticClosure: false, upvalueDescs: [{ inStack: true, index: 4, immutable: false }] }],
 			closureRelocations: [{ wordIndex: closureBody, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend), root = cpu.rootThread.currentFrame!, base = root.pc;
 		const charges = [2, 9, 32, 3, 2, 4, 16, 2, 2]; // CLOSURE8 + one bound descriptor; RET16 + zero receiving slots.

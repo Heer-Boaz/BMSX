@@ -13,9 +13,9 @@ actioneffect_system.tick = {
 	method = 'update',
 }
 
-function actioneffect_system.new(world)
+function actioneffect_system.new(world, work)
 	local self<const> = setmetatable(base_system.new(actioneffect_system.tick), actioneffect_system)
-	self._component_view = world:active_tick_view(actioneffect_component, clock.gameplay)
+	self._component_view = work:active_view(actioneffect_component, clock.gameplay)
 	return self
 end
 

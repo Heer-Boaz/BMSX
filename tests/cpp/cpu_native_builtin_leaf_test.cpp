@@ -99,7 +99,7 @@ struct Machine {
 
 void parity(Machine& a, Machine& b) {
 	const auto x = a.cpu.captureRuntimeState(), y = b.cpu.captureRuntimeState();
-	require((x == y && bmsx::test::sameLanguageRam(a.cpu, b.cpu))
+	require((test::samePublishedCpuState(x, y) && test::sameLanguageRam(a.cpu, b.cpu))
 		&& x.causeWord == y.causeWord && x.epcWord == y.epcWord && x.lastPc == y.lastPc && x.hardHalted == y.hardHalted,
 		"ordinary native/scalar execution preserves the guest graph and exception state");
 	require(a.cpu.readCurrentInstructionPc() == b.cpu.readCurrentInstructionPc() && a.cpu.instructionBudgetRemaining == b.cpu.instructionBudgetRemaining,
@@ -182,9 +182,16 @@ void ordinaryCases() {
 	for (const int results : {0, 1, 2, 3}) for (const bool wide : {false, true}) {
 		const auto rom = image(results, id == BuiltinFunctionId::GetMetatable ? 2 : 3, wide);
 		Machine native(rom, false), scalar(rom, true); native.seed(id); scalar.seed(id);
-		for (const int grant : {0, 1, 2, 1, 3, 4, 16}) { test::runCpuParity(native.cpu, scalar.cpu, grant); parity(native, scalar); }
-		require(native.cpu.readCauseWord() == 0 && native.cpu.isHaltedUntilIrq(), "the ordinary route completes the actual builtin exactly once");
+		const auto nativeRun = test::runFixtureSchedule(native.cpu, {0, 1, 2, 1, 3, 4, 53});
+		const auto scalarRun = test::runFixtureSchedule(scalar.cpu, {0, 1, 2, 1, 3, 4, 53});
 		const int receiving = results == 0 ? 1 : results - 1;
+		const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
+			+ BUILTIN_FUNCTION_COSTS[static_cast<size_t>(id)].base + receiving + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		require(nativeRun.result == RunResult::Halted && scalarRun.result == RunResult::Halted
+			&& nativeRun.consumed == charge && scalarRun.consumed == charge,
+			"independent short funding schedules pay each opcode and receiving slot once");
+		parity(native, scalar);
+		require(native.cpu.readCauseWord() == 0 && native.cpu.isHaltedUntilIrq(), "the ordinary route completes the actual builtin exactly once");
 		require(static_cast<bmsx::i32>(native.cpu.rootThread()->currentFrame->readControl(bmsx::FrameField::Top)) == receiving, "open, discard, fixed and padded receiving counts retain exact top");
 		if (receiving) require(native.cpu.readFrameRegister(0, 0) == native.expected, "ordinary raw builtin result is exact");
 		if (id == BuiltinFunctionId::SetMetatable) {
@@ -199,12 +206,12 @@ void ordinaryCases() {
 		const auto rom = image(2, args); Machine native(rom, false), scalar(rom, true);
 		native.seed(BuiltinFunctionId::StringByte, 1); scalar.seed(BuiltinFunctionId::StringByte, 1);
 		if (args == 0) { native.cpu.rootThread()->currentFrame->writeControl(bmsx::FrameField::Top, 2); scalar.cpu.rootThread()->currentFrame->writeControl(bmsx::FrameField::Top, 2); }
-		test::runCpuParity(native.cpu, scalar.cpu, 32); parity(native, scalar);
+		test::runFixedOffer(native.cpu, scalar.cpu, 32); parity(native, scalar);
 		require(native.cpu.readFrameRegister(0, 0) == valueInteger(65), "missing, explicit nil and open arguments preserve StringByte default position");
 	}
 	for (const float position : {0.0f, -1.0f, 2.0f, 2.9f, 0x1p32f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
 		const auto rom = image(2, 3); Machine native(rom, false), scalar(rom, true); native.seed(BuiltinFunctionId::StringByte, 0, position); scalar.seed(BuiltinFunctionId::StringByte, 0, position);
-		test::runCpuParity(native.cpu, scalar.cpu, 32); parity(native, scalar);
+		test::runFixedOffer(native.cpu, scalar.cpu, 32); parity(native, scalar);
 		if (position == 2.9f)
 			require(native.cpu.readCauseWord() == 0 && native.cpu.readFrameRegister(0, 0) == valueInteger(195), "StringByte truncates a finite fractional word position before indexing");
 		else if (position == 0 || position == -1 || position == 2 || position == 0x1p32f)
@@ -217,7 +224,7 @@ void ordinaryCases() {
 		const auto rom = image(2, 3, wide); Machine native(rom, false), scalar(rom, true);
 		const int bad = id == BuiltinFunctionId::StringByte ? 3 : id == BuiltinFunctionId::GetMetatable ? 3 : 2;
 		native.seed(id, bad); scalar.seed(id, bad);
-		test::runCpuParity(native.cpu, scalar.cpu, 3); parity(native, scalar);
+		test::runFixedOffer(native.cpu, scalar.cpu, 3); parity(native, scalar);
 		require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && native.cpu.readEpcWord() == rom.textAddress + INSTRUCTION_BYTES,
 			"unsupported argument shapes use the existing error owner at the original WIDE instruction PC");
 		require(native.cpu.instructionBudgetRemaining == -33, "argument errors pay prefix2+CALL32+primitive2 but no receiving-slot fee");

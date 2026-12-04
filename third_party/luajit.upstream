@@ -1,0 +1,9 @@
+# Complete unmodified Git tree, including the licenses in luajit/COPYRIGHT.
+# Reference for source study and comparison only; not linked into BMSX.
+upstream=https://github.com/LuaJIT/LuaJIT.git
+commit=b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+tree=08b6b9343928584ba1e650c3b56d0187a258ed05
+
+# Commit time (%ct). Upstream's git archive substitutes this into .relver.
+# The comparison build passes it via GIT_RELVER, leaving .relver unchanged.
+relver=1795877850

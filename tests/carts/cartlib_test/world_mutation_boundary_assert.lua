@@ -78,6 +78,8 @@ return {
 	tests = {
 		publication_includes_lifecycle_completion = function(t)
 			world:clear()
+			-- This fixture drives isolated schedules without component-work views.
+			-- Keep the World's configured systems and bound update runners together.
 			local manager<const> = system_manager.new(world)
 			local update<const> = manager:configure({ test_system }, 20, 20)
 			for mode = 1, 2 do

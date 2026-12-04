@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <optional>
 
 #include "common/primitives.h"
@@ -7,6 +8,55 @@
 #include "spec/blua32/memory_access_kind.h"
 
 namespace bmsx {
+
+// A snapshot describes either an exact Lua top (fixed placement), or the
+// incoming top raised by completed writes. A zero floor leaves even an
+// unusual incoming top untouched. One signed word also serves the shared gate.
+struct NativeFrameTop {
+	i32 operand = 0;
+	static constexpr NativeFrameTop placed(int slots) { return {~slots}; }
+	constexpr bool exact() const { return operand < 0; }
+	constexpr int extent() const { return exact() ? ~operand : operand; }
+	constexpr NativeFrameTop written(int end) const {
+		return end <= extent() ? *this : exact() ? placed(end) : NativeFrameTop{end};
+	}
+	constexpr int resolve(int incoming) const {
+		return exact() ? extent() : operand && operand > incoming ? operand : incoming;
+	}
+};
+
+// Physical extents relative to the root frame base/depth. Neither is the
+// Lua register top: a call can use the whole prototype window on a side exit.
+struct NativeTraceStack {
+	u32 slots = 0;
+	u16 depth = 0;
+	bool covers(NativeTraceStack need) const { return slots >= need.slots && depth >= need.depth; }
+	void include(NativeTraceStack other) {
+		slots = std::max(slots, other.slots);
+		depth = std::max(depth, other.depth);
+	}
+};
+
+struct NativeClosureIdentity {
+	u32 address = 0, captures = 0;
+};
+
+// A side compiler borrows only this region-owned, immutable part of its
+// parent guard. The CPU may retire the page entry while the compiler runs.
+struct NativeTraceSnapshot {
+	u32 currentPc, lastPc, slots;
+	NativeFrameTop top;
+	u16 captures;
+	bool hasCompletedInstruction = true;
+	NativeTraceStack checkedStack{};
+	NativeClosureIdentity rootClosure{};
+	const u32* map = nullptr;
+	const u32* registerHints = nullptr;
+};
+
+// Terminal link of an observed path. An explicitly prepared baseline has
+// no trace; a recorded returning function can be entered by the recorder.
+enum class NativeTraceLink : u8 { NotRecorded, Interpreter, Return, Loop, Root };
 
 enum class NativeBlockExit : u8 {
 	Continue,
@@ -45,13 +95,18 @@ enum class NativeBlockExit : u8 {
 	Count,
 };
 
+// Immutable entry layout of a fixed-arity ordinary closure call.
+struct NativeFixedCallPlan {
+	u32 prototype, entryPc, capacity;
+	int copied, padded;
+};
+
+// A rooted exact closure is a constant operand in guards and frame snapshots.
 // The stable operand pair used by an ADD, SUB or MUL specialization.
 struct NativeArithmeticFeedback {
 	ValueTag left, right;
 	bool operator==(const NativeArithmeticFeedback&) const = default;
 };
-
-
 
 // Runtime operands accompany the exit kind. Counts for activation transfers
 // are actual counts; -1 selects the open window. Guest frame words retain
@@ -67,11 +122,7 @@ union NativeExitOperands {
 	struct Table {
 		i16 value, receiver, key;
 		std::optional<ValueTag> resultProof{};
-		std::optional<u16> reusePeerWord{};
-		union {
-			u32 sourcePc = 0; // read feedback
-			u8 extraHashSlots; // write operand
-		};
+		u8 extraHashSlots = 0;
 	} table;
 	struct Length { u16 result, source; } length;
 	struct Iterator { u16 base, first, count; } iterator;

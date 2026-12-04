@@ -461,6 +461,12 @@ function room_object:ctor()
 	self:add_component(self.room_tile_layer)
 	self.tiles_visible = false
 	apply_room_template(self, self.template)
+	-- These bindings have the room's lifetime. Member admission consumes them
+	-- directly; no per-member transport or merged options object is needed.
+	self.member_options = {
+		castle = self.castle, room = self, player = self.player,
+		room_number = self.room_number,
+	}
 	if self.water ~= nil then
 		self.water_surface_tile_indices = {}
 		self.water_surface_tile_count = 0

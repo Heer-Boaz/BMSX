@@ -120,16 +120,16 @@ void linearChunks(Machine& machine, const std::filesystem::path& directory) {
 		source[i] = {&decoded[i], 0x5000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
 	const std::array runs{
 		NativeBlockSource{std::span(source).first(NATIVE_BLOCK_MAX_INSTRUCTIONS)},
-		NativeBlockSource{std::span(source).subspan(NATIVE_BLOCK_MAX_INSTRUCTIONS), nullptr, false},
+		NativeBlockSource{std::span(source).subspan(NATIVE_BLOCK_MAX_INSTRUCTIONS)},
 	};
 	auto blocks = NativeCompiler{}.compile(runs,
 		NativeCodeBindings(machine.memory, machine.cpu.stringPool(), nullptr, {}, false));
-	require(blocks.size() == 2 && !blocks[1]->publicEntry, "the long chain has one public entry and a private compiler chunk");
+	require(blocks.size() == 2, "the long chain has two bounded native resume groups");
 	ValueSlots registers(2);
 	NativeBlockRunState state{.heap = &machine.cpu.gcHeap(), .remainingCycles = charge(decoded)};
 	const auto* exit = blocks[0]->run(registers.view(), state);
 	require(exit == &blocks[1]->terminal && state.remainingCycles == 0 && state.registerTop == 2
-		&& registers.get(0) == valueInteger(additions + 1), "private chunks share one complete charged grant");
+		&& registers.get(0) == valueInteger(additions + 1), "bounded groups retain live registers through a fully funded grant");
 	dump(*blocks[0], directory, "linear-chunks");
 }
 
@@ -221,6 +221,35 @@ void carriedLoop(Machine& machine, const std::filesystem::path& directory, bool 
 		&& registers.get(2) == valueFloat(1.25f + 0.25f * iterations), "loop-carried Integer and Float values survive the backedge");
 	dump(*blocks[0], directory, preheader ? "preheader-loop" : "root-loop");
 }
+
+void gcFieldStore(const std::filesystem::path& directory, ValueTag tag, bool known) {
+	Machine machine;
+	auto& cpu = machine.cpu;
+	cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
+	const auto key = cpu.stringPool().intern("probe GC field");
+	auto owner = cpu.createTable(0, 4), child = cpu.createTable();
+	const auto prediction = owner.setStringKey(key, valueInteger(17));
+	const Value value = tag == ValueTag::Table ? valueTable(child.address())
+		: tag == ValueTag::Float ? valueFloat(1.5f) : valueInteger(42);
+	std::array decoded{row(OpCode::LOADK, 1), row(OpCode::SETFIELD, 0, 0, 1), row(OpCode::JMP)};
+	decoded[0].setBx(1); decoded[1].tableCacheSlot() = prediction;
+	const std::array literals{NativeImageConstant{0, valueString(key)}, NativeImageConstant{1, value}};
+	auto blocks = compile(machine, decoded, 0x9000u, false,
+		{.imageConstants = std::span(literals).first(known ? 2u : 1u)});
+	ValueSlots constants(2), registers(2);
+	constants.set(0, valueString(key)); constants.set(1, value);
+	registers.set(0, valueTable(owner.address()));
+	const u32 control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
+	machine.memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::MarkAgain));
+	machine.memory.writeRamRecordByte(owner.address() + GC_COLOR_OFFSET, 3u);
+	NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap(), .remainingCycles = charge(decoded)};
+	require(blocks[0]->run(registers.view(), state) == &blocks[0]->terminal && state.remainingCycles == 0
+		&& owner.getStringKey(key) == value, "the typed or dynamic field store returns from its exact GC leaf");
+	require(cpu.gcHeap().isAlive(child.address()) == (tag == ValueTag::Table),
+		"only a reference-valued store forwards its white child");
+	dump(*blocks[0], directory, !known ? "gc-field-dynamic" : tag == ValueTag::Table ? "gc-field-reference"
+		: tag == ValueTag::Float ? "gc-field-float" : "gc-field-integer");
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -240,6 +269,10 @@ int main(int argc, char** argv) {
 		require(sharedOn > sharedOff && separateOn - separateOff > sharedOn - sharedOff,
 			"shared history admission removes emitted work while independent definitions retain their own marks");
 		carriedLoop(machine, directory, false); carriedLoop(machine, directory, true);
+		gcFieldStore(directory, ValueTag::Integer, true);
+		gcFieldStore(directory, ValueTag::Float, true);
+		gcFieldStore(directory, ValueTag::Table, true);
+		gcFieldStore(directory, ValueTag::Table, false);
 		dumpFloatGate(directory);
 		std::filesystem::remove(perfMapPath());
 		return 0;

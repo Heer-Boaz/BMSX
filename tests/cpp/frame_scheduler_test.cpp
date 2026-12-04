@@ -322,8 +322,8 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 		require(page && !cpu.rootThread()->stackRequiresScalar(), "native NEWT has an eligible source");
 		test::waitForNativeEntry(cpu, *page, slot);
 		const auto& block = page->nativeBlocks->entry(slot);
-		require(block->terminal.exit == NativeBlockExit::AllocateTable && block->admissionCycles == 0,
-			"native NEWT owns the allocation exit with an exact one-cycle grant");
+		require(block->terminal.exit == NativeBlockExit::AllocateTable,
+			"native NEWT owns the allocation exit with a positive grant");
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entry);
 	}
 #endif
@@ -464,8 +464,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 		require(page != nullptr && !cpu.rootThread()->stackRequiresScalar(), "WIDE SETT has an eligible compiled source");
 		const u32 slot = (entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		test::waitForNativeEntry(cpu, *page, slot);
-		require(page->nativeBlocks && page->nativeBlocks->entry(slot)
-			&& page->nativeBlocks->entry(slot)->admissionCycles == 0, "native WIDE SETT admits the exact one-cycle grant");
+		require(page->nativeBlocks && page->nativeBlocks->entry(slot), "native WIDE SETT has a compiled entry for a positive grant");
 	}
 #endif
 	owner.setInteger(1, valueInteger(1));
@@ -1159,16 +1158,19 @@ void testWarmedGeneratedDmaSharedBus() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
 	// Keep the loop together independently of the BIOS namespace's size.
+	image.mappedCode = false;
 	image.textAlignment = MAPPED_PAGE_BYTE_SIZE;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	for (u8 word = 0; word < 5; ++word) {
-		writeInstruction(image.text, word, static_cast<u8>(OpCode::STORE_MEM_D), word, 5,
-			static_cast<u8>(MemoryAccessKind::U32LE), word == 4 ? 5 : word);
-	}
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::LOAD_MEM), 7, 1, static_cast<u8>(MemoryAccessKind::U32LE));
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::ADD), 6, 6, 4);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::JMP), 0, 63, 56, 255); // -8 words
-	image.functions.push_back({.firstWord = 0, .wordCount = 8, .maxStack = 8});
+	// The trigger itself must run from generated code, not just occupy a
+	// cold MMIO suffix after four runtime stores. Make it the real loop head.
+	writeInstruction(image.text, 0, u8(OpCode::JMP), 0, 0, 3); // configure the first burst
+	writeInstruction(image.text, 1, u8(OpCode::STORE_MEM_D), 4, 5, u8(MemoryAccessKind::U32LE), 5);
+	writeInstruction(image.text, 2, u8(OpCode::LOAD_MEM), 7, 1, u8(MemoryAccessKind::U32LE));
+	writeInstruction(image.text, 3, u8(OpCode::ADD), 6, 6, 4);
+	for (u8 reg = 0; reg < 4; ++reg)
+		writeInstruction(image.text, 4 + reg, u8(OpCode::STORE_MEM_D), reg, 5, u8(MemoryAccessKind::U32LE), reg);
+	writeInstruction(image.text, 8, u8(OpCode::JMP), 0, 63, 56, 255);
+	image.functions.push_back({.firstWord = 0, .wordCount = 9, .maxStack = 8});
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	TickInputSource generatedInput, referenceInput;
@@ -1180,8 +1182,9 @@ void testWarmedGeneratedDmaSharedBus() {
 		nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	const std::array<Runtime*, 2> runtimes{&generated, &reference};
 	const u32 source = RAM_BASE + 0x20000, target = RAM_BASE + 0x21000;
-	const u32 entry = system.textAddress;
-	constexpr int warmBursts = NATIVE_BLOCK_COMPILATION_THRESHOLD + 8;
+	const u32 triggerPc = system.textAddress + INSTRUCTION_BYTES;
+	constexpr int warmBursts = NativeTraceHotCounts::HotLoop + 7;
+	const int programBurst = 4 * BASE_CYCLES[u8(OpCode::STORE_MEM_D)];
 	for (auto* runtime : runtimes) {
 		auto& frame = *runtime->machine.cpu.activeThread()->frameAtDepth(0);
 		const std::array<u32, 8> values{source, target, 256, 0, 1, IO_DMA0_READ_ADDR, 0, 0};
@@ -1191,11 +1194,10 @@ void testWarmedGeneratedDmaSharedBus() {
 		const int loopCycles = 5 * BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_D)] + 514
 			+ BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-		runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, warmBursts * loopCycles);
-		require(frame.readControl(bmsx::FrameField::Pc) == entry && frame.registers.get(6) == valueInteger(warmBursts), "the real DMA loop warms through its admitted bursts");
+		runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, 2 * BASE_CYCLES[u8(OpCode::JMP)] + programBurst + warmBursts * loopCycles);
+		require(frame.readControl(bmsx::FrameField::Pc) == triggerPc && frame.registers.get(6) == valueInteger(warmBursts), "the real DMA loop warms through its admitted bursts");
 	}
 	auto& generatedFrame = *generated.machine.cpu.activeThread()->frameAtDepth(0);
-	const u32 triggerPc = entry + 4 * INSTRUCTION_BYTES;
 	const auto& page = *generatedFrame.decodedPage;
 	const u32 triggerWord = (triggerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(generated.machine.cpu, page, triggerWord);
@@ -1217,22 +1219,22 @@ void testWarmedGeneratedDmaSharedBus() {
 			runtime->machine.memory.writeMappedU32LE(source + word * 4, 0x43210000 + iteration * 256 + word);
 			runtime->machine.memory.writeMappedU32LE(target + word * 4, 0);
 		}
-		run(5 * BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_D)] + 1); // TRIGGER yields before the following load.
+		run(BASE_CYCLES[u8(OpCode::STORE_MEM_D)] + 1); // TRIGGER yields before the following load.
 		auto& memory = generated.machine.memory;
 		auto& dma = generated.machine.dmaController;
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == entry + 20 && generatedFrame.registers.get(6) == valueInteger(warmBursts + iteration),
+		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc + INSTRUCTION_BYTES && generatedFrame.registers.get(6) == valueInteger(warmBursts + iteration),
 			"the generated DMA-trigger store yields before its following load or counter update");
 		require(dma.cpuBusHeld() && dma.captureState().scheduledBlockCycles == 513, "the real DMA owns the remaining bus interval");
 		run(512);
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == entry + 20 && dma.cpuBusHeld(), "native execution stays excluded until burst completion");
+		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc + INSTRUCTION_BYTES && dma.cpuBusHeld(), "native execution stays excluded until burst completion");
 		for (u32 word = 0; word < 256; ++word) require(memory.readMappedU32LE(target + word * 4) == 0, "no DMA word is published early");
 		run(1);
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == entry + 20 && !dma.cpuBusHeld(), "the final DMA cycle cannot also execute the continuation");
+		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc + INSTRUCTION_BYTES && !dma.cpuBusHeld(), "the final DMA cycle cannot also execute the continuation");
 		for (u32 word = 0; word < 256; ++word) require(memory.readMappedU32LE(target + word * 4) == 0x43210000 + iteration * 256 + word,
 			"the completed burst publishes every raw source word");
-		run(BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+		run(programBurst + BASE_CYCLES[u8(OpCode::LOAD_MEM)] + BASE_CYCLES[u8(OpCode::ADD)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
-		require(generatedFrame.readControl(bmsx::FrameField::Pc) == entry && generatedFrame.registers.get(6) == valueInteger(warmBursts + 1 + iteration), "generated execution resumes exactly once after bus release");
+		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc && generatedFrame.registers.get(6) == valueInteger(warmBursts + 1 + iteration), "generated execution resumes exactly once after bus release");
 		require(generatedFrame.registers.get(7) == valueInteger(0x43210000 + iteration * 256), "the resumed load observes DMA output");
 	}
 }

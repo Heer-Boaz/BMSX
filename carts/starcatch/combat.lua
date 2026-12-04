@@ -23,8 +23,7 @@ setmetatable(caption, { __index = object_2d })
 local burst<const> = {}
 setmetatable(burst, { __index = object_2d })
 
-function ship:ctor(options)
-	self.game = options.game
+function ship:ctor()
 	self.bank = 0
 	self.spin = 0
 	self.recoil = 0
@@ -44,10 +43,6 @@ function bolt:ctor()
 	self.visible = false
 	self.vx = 0
 	self.vy = 0
-end
-
-function backdrop:ctor(options)
-	self.game = options.game
 end
 
 function burst:ctor()

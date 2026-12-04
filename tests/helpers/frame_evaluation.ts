@@ -21,8 +21,7 @@ set_frame_register = __bmsx_set_frame_register
 get_frame_upvalue = __bmsx_get_frame_upvalue
 set_frame_upvalue = __bmsx_set_frame_upvalue
 create_thread = __bmsx_coroutine_create
-yield_thread = __bmsx_coroutine_yield
-collectgarbage = __bmsx_collect_garbage` });
+yield_thread = __bmsx_coroutine_yield` });
 	const source = `require('base')
 table = require('table')
 string = require('string/base')
@@ -49,7 +48,8 @@ export function compileFrameEvaluationTest(body: string, optLevel: 0 | 3, includ
 /** Run the physical scopes and firmware compiler in one installed image. */
 export function compileFrameEvaluationCaseRom(cases: readonly [string, string][], optLevel: 0 | 3) {
 	return compileFrameEvaluationProgram(systemCaseSource(cases.map(([name, body]) => [name,
-		`fixture_inject_completion = ${name === 'completion_injection'}
+		`fixture_restore_scope = ${name === 'coroutine' || name === 'completion_injection'}
+fixture_inject_completion = ${name === 'completion_injection'}
 ${body}`])), optLevel);
 }
 
@@ -218,7 +218,7 @@ local exercise = function(value, ...)
  return true
 end
 assert(exercise(17))
-collectgarbage()
+halt_until_irq
 assert(weak[1] == nil, 'expired accessors cannot retain the compiler name index')
 local ok, message = pcall(escaped)
 assert(not ok and message == 'Selected frame evaluation has ended.')
@@ -239,7 +239,7 @@ local exercise = function(...)
  return true
 end
 assert(exercise())
-collectgarbage()
+halt_until_irq
 assert(weak[1] == nil, 'scope registry cannot root an abandoned thread')
 assert(next(require('debug/frame_scopes').active) == nil)
 return true`,
@@ -259,7 +259,7 @@ local ok, value = coroutine.resume(a, 1, 17)
 assert(ok and value == 42, 'first scope yield: ' .. tostring(value))
 ok, value = coroutine.resume(b, 2, 27)
 assert(ok and value == 42, 'second scope yield: ' .. tostring(value))
-collectgarbage()
+halt_until_irq
 assert(readers[1]() == 17 and readers[2]() == 27, 'both scopes survive collection')
 assert(coroutine.close(a), 'first scope closes')
 for _, operation in pairs({ readers[1], writers[1] }) do
@@ -305,7 +305,7 @@ local exercise = function(...)
  return true
 end
 assert(exercise())
-collectgarbage()
+halt_until_irq
 assert(weak[1] == nil, 'closed frame accessors cannot keep an abandoned thread alive')
 return true`,
 	named_entry: `
@@ -660,7 +660,6 @@ local co = coroutine.create(function(value)
 end)
 local ok, value = coroutine.resume(co, 10)
 assert(ok and value == 11)
-collectgarbage()
 halt_until_irq
 ok, value = coroutine.resume(co)
 assert(ok and value == 12)
@@ -698,7 +697,7 @@ local create = function(...)
  assert(coroutine.resume(co, 17))
 end
 create()
-collectgarbage()
+halt_until_irq
 assert(weak[1] == nil, 'an escaped accessor must not retain the completed thread')
 local ok, message = pcall(escaped)
 assert(not ok and message == 'Selected frame evaluation has ended.')

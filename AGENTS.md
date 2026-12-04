@@ -31,6 +31,24 @@
 - If a prerequisite is missing, stop and report it; do not build around it.
   Tests follow the target contract: rewrite or remove tests of the old one.
 
+## LuaJIT as an implementation reference
+
+- Before designing or changing tables, allocation, GC, the interpreter or the
+  JIT, read the relevant implementation in `third_party/luajit/`, including its
+  data structures and the helpers it calls. For a field lookup, follow the
+  table layout, trace recording, optimization and lowering: the ARM emitter
+  alone cannot explain why a lookup disappeared from a loop.
+- In the design rationale, cite the files and functions you read. Explain what
+  they prove, where they check it, which state they retain and when they call
+  the runtime. Recollection or a prior summary is not a substitute.
+- Start from that mechanism wherever the semantics match. For each material
+  departure, name the specific BMSX requirement that necessitates it; existing
+  BMSX code or a plan is not a justification.
+- Run a focused comparison with the same relevant Lua input on both engines.
+  Inspect the actual generated code and explain extra work, including helper
+  bodies, call overhead and memory traffic. For ARM32 captures, use the
+  [comparison harness](tests/benchmarks/luajit_compare/README.md).
+
 ## General design requirements
 
 These requirements apply to every architecture and language decision, including
@@ -108,9 +126,24 @@ sound. A violation must be corrected at its owner before integration.
   both execution cost and code size. Do not duplicate whole algorithms at each
   use or rediscover facts already established by an earlier stage.
 - JIT native helpers and caches are implementation choices, not new semantics.
-  They must preserve machine-visible cycles, memory access, faults, interrupts
-  and continuations. Account for all persistent and temporary native storage;
+  They preserve guest work tariffs, memory effects, faults, interrupts and
+  continuations. A positive grant may admit a statically bounded execution
+  group; its complete charge may overdraw the offer. The compiler's current
+  source bound is an implementation limit, not a guest-visible stop promise.
+  Publish and yield before starting another group without credit.
+  Identical progress after each tiny grant is not a backend parity contract.
+  Preserve the existing semantic checkpoints and variable-work charges.
+  Host throughput or wall-clock measurements must not change guest tariffs or
+  select a different guest execution budget. Account for native storage;
   admission precedes proportional allocation, and eviction preserves behavior.
+- The runtime heap is private storage above the ordinary RAM bus boundary.
+  Allocator metadata, free slots and inactive storage are not language-level
+  backend parity requirements. Compare published values, identity/aliasing,
+  reachable state and guest-visible effects instead of whole-heap bytes.
+  Public RAM, device effects and numeric bits stay exact. `next`/ordinary
+  `pairs` do not promise an iteration order; order-sensitive code owns an
+  explicit sequence. Rewind and save/load restore the captured implementation state;
+  this does not require two backends to have identical allocation storage.
 
 ### Active design status
 
@@ -158,6 +191,10 @@ sound. A violation must be corrected at its owner before integration.
   integration validation. Say which tests ran.
 - Tests verify observable behavior, not labels, wording or pixel positions. Do
   not add production state or APIs only for tests.
+- Differential tests choose their work and funding before execution, and compare
+  explicit completion, fault or effect observations. Do not advance one backend
+  to the other's reported debit/PC or rewrite processor budgets to manufacture
+  parity. Test grant granularity and own snapshot/replay independently.
 
 ## Architecture gates
 

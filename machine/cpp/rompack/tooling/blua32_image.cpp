@@ -219,6 +219,7 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 			function.upvalues.push_back(Blua32UpvalueRecord{
 				(word & BLUA32_UPVALUE_IN_STACK_MASK) != 0u,
 				word & BLUA32_UPVALUE_INDEX_MASK,
+				(word & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u,
 			});
 		}
 		image.functions.push_back(std::move(function));

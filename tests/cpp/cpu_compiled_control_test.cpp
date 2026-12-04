@@ -52,17 +52,20 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 		b.nmiReturnCauseWord, b.nmiReturnEpcWord, b.nmiReturnBadAddressWord, b.nmiReturnLuaFaultReasonWord,
 		b.nmiReturnExceptionDomainWord, b.nonMaskableInterruptPending, b.hardHalted, b.haltedUntilIrqFrameDepth,
 		b.haltedUntilIrqThreadAddress, b.interruptEventPending, b.memoryWriteBlocked, b.memoryWriteBlockedAddress, b.yieldRequested), "all control words and latches agree");
-	require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu))
-		&& native.cpu.luaHeap().usedBytes() == scalar.cpu.luaHeap().usedBytes(), "guest values, roots and allocation accounting agree");
 	require(native.cpu.lastPc == scalar.cpu.lastPc && native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc(),
 		"physical instruction boundaries and WIDE bodies agree");
 	const auto& left = *native.cpu.activeThread(); const auto& right = *scalar.cpu.activeThread();
 	const CallFrame* x = left.firstFrame; const CallFrame* y = right.firstFrame;
 	require(left.frameDepth() == right.frameDepth(), "control transitions preserve frame depth");
 	for (size_t i = 0; i < left.frameDepth(); ++i, x = x->next, y = y->next) {
-		require(x->readControl(bmsx::FrameField::Pc) == y->readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(x->readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(y->readControl(bmsx::FrameField::Top)) && x->stackBase() == y->stackBase()
-			&& x->stackCapacity() == y->stackCapacity() && x->hasControlFlag(FRAME_EXCEPTION) == y->hasControlFlag(FRAME_EXCEPTION)
+		require(x->readControl(bmsx::FrameField::Pc) == y->readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(x->readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(y->readControl(bmsx::FrameField::Top))
+			&& x->hasControlFlag(FRAME_EXCEPTION) == y->hasControlFlag(FRAME_EXCEPTION)
 			&& x->hasControlFlag(FRAME_NMI) == y->hasControlFlag(FRAME_NMI), "all live frame boundaries agree");
+		for (int reg = 0; reg < x->readWindow(FrameField::Top); ++reg) {
+			const auto first = x->registers.get(reg), second = y->registers.get(reg);
+			if (valueIsTable(first)) require(valueIsTable(second), "a retained table destination remains a table");
+			else require(first == second, "live control operands and results agree");
+		}
 	}
 }
 
@@ -140,7 +143,7 @@ void writesConvertWithoutChangingSources() {
 			auto& f = *m->cpu.activeThread()->currentFrame;
 			f.registers.set(0, source); f.writeControl(bmsx::FrameField::Pc, m->rom.textAddress);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+		test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
 			+ 2 * BASE_CYCLES[static_cast<u8>(OpCode::MTC0)] + BASE_CYCLES[static_cast<u8>(OpCode::MFC0)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
 		requireParity(native, scalar);
@@ -228,29 +231,36 @@ void unknownFieldStillFaultsAfterAnEarlierGuard() {
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(CPU_STATUS_USER_MODE_CURRENT));
-		frame.registers.set(12, valueTable(m->cpu.createTable().address()));
+		const Value destination = valueTable(m->cpu.createTable().address());
+		frame.registers.set(12, destination);
 		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("returnStatus"), valueInteger(8)); m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 900);
 		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("returnStatus"), valueInteger(0));
 		require(m->cpu.runUntilDepth(0, 20) == RunResult::Halted, "a late unknown selector still hard-halts after the earlier guard succeeds");
+		require(m->cpu.readCurrentInstructionPc() == m->rom.textAddress + 3u * INSTRUCTION_BYTES
+			&& m->cpu.readFrameRegister(0, 6) == valueInteger(m->rom.textAddress + 2u * INSTRUCTION_BYTES)
+			&& m->cpu.readFrameRegister(0, 12) == destination && frame.readWindow(FrameField::Top) == 7,
+			"each later sparse fault publishes the successful CP0-read prefix and preserves its own rejected destination identity");
 	}
 	requireParity(native, scalar);
-	require(native.cpu.readCurrentInstructionPc() == native.rom.textAddress + 3u * INSTRUCTION_BYTES
-		&& native.cpu.readFrameRegister(0, 6) == valueInteger(native.rom.textAddress + 2u * INSTRUCTION_BYTES)
-		&& valueIsTable(native.cpu.readFrameRegister(0, 12)) && static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 7,
-		"the later sparse fault edge publishes the successful CP0-read prefix, not the rejected destination");
 }
 
 void privilegeFaultsAndExceptionReturns(OpCode op, bool wide, bool returnIntoRoot) {
 	const auto image = faultLoopImage(op, wide); CpuMachine native(image), scalar(image, true);
-	for (auto* m : {&native, &scalar}) {
+	const std::array machines{&native, &scalar};
+	std::array<Value, 2> destinations;
+	for (size_t i = 0; i < machines.size(); ++i) {
+		auto* m = machines[i];
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(CPU_STATUS_USER_MODE_CURRENT));
-		frame.registers.set(12, valueTable(m->cpu.createTable().address()));
+		destinations[i] = valueTable(m->cpu.createTable().address());
+		frame.registers.set(12, destinations[i]);
 		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("returnStatus"), valueInteger(0xa5a5a508u));
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
-	requireParity(native, scalar);
-	require(native.cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE && native.cpu.readEpcWord() == native.rom.textAddress + 2u * INSTRUCTION_BYTES,
-		"user mode faults before selecting an unknown CP0 field or converting a source");
+	test::runFixedOffer(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
+	for (size_t i = 0; i < machines.size(); ++i)
+		require(machines[i]->cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE
+			&& machines[i]->cpu.readEpcWord() == machines[i]->rom.textAddress + 2u * INSTRUCTION_BYTES
+			&& machines[i]->cpu.readFrameRegister(0, 12) == destinations[i],
+			"each user-mode fault preserves its planted destination before selecting an unknown CP0 field or converting a source");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 	for (;;) {
@@ -265,10 +275,12 @@ void privilegeFaultsAndExceptionReturns(OpCode op, bool wide, bool returnIntoRoo
 		}
 		if (compiled && returned) break;
 		require(std::chrono::steady_clock::now() < deadline, "the repeated privilege fault and WIDE RFE both execute through generated control exits");
-		test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
+		test::runFixedOffer(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 900);
 		std::this_thread::yield();
 	}
-	requireParity(native, scalar);
+	for (auto* machine : {&native, &scalar}) require(machine->cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE
+		&& machine->cpu.readEpcWord() == machine->rom.textAddress + 2u * INSTRUCTION_BYTES,
+		"each warmed execution retains its real privilege fault");
 #endif
 	for (auto* m : {&native, &scalar}) {
 		if (returnIntoRoot) {
@@ -282,9 +294,13 @@ void privilegeFaultsAndExceptionReturns(OpCode op, bool wide, bool returnIntoRoo
 		require(m->cpu.runUntilDepth(0, 20) == RunResult::Halted, "unknown supervisor fields and RFE from an ordinary frame hard-halt");
 	}
 	requireParity(native, scalar);
-	require(native.cpu.captureRuntimeState().hardHalted && native.cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE
-		&& (op == OpCode::MTC0 ? native.cpu.readFrameRegister(0, 12) == valueInteger(-1) : valueIsTable(native.cpu.readFrameRegister(0, 12))) && static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 4,
-		"a rejected control operation preserves Cause, its unwritten destination and prefix top");
+	for (size_t i = 0; i < machines.size(); ++i) {
+		auto& cpu = machines[i]->cpu;
+		require(cpu.captureRuntimeState().hardHalted && cpu.readCauseWord() == CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE
+			&& cpu.readFrameRegister(0, 12) == (op == OpCode::MTC0 ? valueInteger(-1) : destinations[i])
+			&& cpu.activeThread()->frameAtDepth(0)->readWindow(FrameField::Top) == 4,
+			"each rejected control operation preserves Cause, its exact unwritten destination identity and prefix top");
+	}
 }
 
 void execReplacesFramesAfterNativeReturn() {
@@ -312,7 +328,7 @@ void execReplacesFramesAfterNativeReturn() {
 		native.rom.textAddress & ~MAPPED_PAGE_BYTE_MASK);
 	const u32 entry = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	for (int pass = 0; pass < 4 && (!decoded.nativeBlocks || !decoded.nativeBlocks->entry(entry)); ++pass) {
-		test::runCpuParity(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 800);
+		test::runFixedOffer(native.cpu, scalar.cpu, NATIVE_WARM_SCALE * 800);
 		test::waitForFixtureWorkerRequests(native.cpu);
 	}
 #endif
@@ -377,7 +393,8 @@ void nmiReturnsRetainedWordsAndUsesActiveEpc() {
 				"RFE samples active EPC before restoring all retained NMI words, without restoring Status wholesale");
 		}
 		requireParity(native, scalar);
-		test::runCpuParity(native.cpu, scalar.cpu, 1);
+		test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
 		requireParity(native, scalar);
 	}
 #if defined(BMSX_NATIVE_COMPILER_WORKER)

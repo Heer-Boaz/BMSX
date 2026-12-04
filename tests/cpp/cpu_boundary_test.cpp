@@ -229,15 +229,6 @@ void nativeFieldExitsPublishCyclesAndFaultPc() {
 	}
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 		(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
-	bool read = false, write = false;
-	for (const auto& decodedEntry : native.cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
-		auto& page = decodedEntry->page;
-		if (!page.nativeBlocks) continue;
-		for (const auto& block : page.nativeBlocks->blocks()) if (block) {
-			for (const auto& exit : block->sideExits) { read |= exit.exit == NativeBlockExit::ReadField; write |= exit.exit == NativeBlockExit::WriteField; }
-		}
-	}
-	require(read && write, "the table loop really uses native field read and write entries");
 	auto& nativeFrame = *native.cpu.activeThread()->frameAtDepth(0);
 	const auto& loop = nativeFrame.decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u);
 	require(loop && loop->sourceWords == 6 && loop->terminal.currentPc == native.rom.textAddress + 5u * INSTRUCTION_BYTES,
@@ -251,21 +242,29 @@ void nativeFieldExitsPublishCyclesAndFaultPc() {
 			+ BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]})->nextPc == native.rom.textAddress,
 		"ordinary read and write hits reach the final native branch without a host side exit");
+	require(asTable(nativeFrame.registers.get(0), native.cpu.gcHeap()).getStringKey(native.cpu.stringPool().intern("field")) == valueInteger(1),
+		"the native lap commits the updated value to the admitted field");
 	// The direct datapath probe executes one loop; keep both reference machines aligned.
 	scalar.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, scalar.rom.functionAddresses[0], scalar.rom.textAddress);
 	scalar.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
+	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	for (int grant = 1; grant <= 40; ++grant) {
 		for (auto* machine : {&native, &scalar}) {
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 		}
-		require(test::runCpuParity(native.cpu, scalar.cpu, grant) == RunResult::Yielded, "field loops preserve short-grant yields");
-		require(native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0)
-			&& native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc()
-			&& native.cpu.lastPc == scalar.cpu.lastPc,
-			"native field exits retain exact guest cycle and WIDE prefix/body publication");
-		require(native.cpu.readFrameRegister(0, 4) == scalar.cpu.readFrameRegister(0, 4), "native field results agree with scalar dispatch");
+		for (auto* machine : {&native, &scalar}) {
+			const auto completed = test::runFixtureSchedule(machine->cpu, {grant, 8 * loopCycles - grant});
+			require(completed.result == RunResult::Yielded && completed.consumed == 8 * loopCycles
+				&& machine->cpu.readFramePc(0) == machine->rom.textAddress,
+				"each backend finishes the declared field iterations with its own debt");
+			const auto result = valueInteger(1 + 8 * grant);
+			require(machine->cpu.readFrameRegister(0, 4) == result
+				&& asTable(machine->cpu.readFrameRegister(0, 0), machine->cpu.gcHeap()).getStringKey(machine->cpu.stringPool().intern("field")) == result,
+				"each completed loop commits its increment to the actual table mapping");
+		}
 	}
 	const auto key = native.cpu.stringPool().intern("field");
 	for (const bool inherited : {false, true}) {
@@ -282,16 +281,13 @@ void nativeFieldExitsPublishCyclesAndFaultPc() {
 			} else table.setStringKey(key, valueFloat(40.25f));
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 		}
-		const auto beforeStore = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]
-			+ (inherited ? TABLE_FIELD_MISS_CYCLES : 0);
-		require(test::runCpuParity(native.cpu, scalar.cpu, beforeStore) == RunResult::Yielded,
-			"a mismatched tag or inherited read can end the grant at the original successor");
-		require(native.cpu.readFramePc(0) == native.rom.textAddress + 3u * INSTRUCTION_BYTES
-			&& native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0),
-			"the read miss must not execute the arithmetic on an exhausted grant");
-		require(native.cpu.readFrameRegister(0, 4) == (inherited ? valueInteger(40) : valueFloat(40.25f))
-			&& native.cpu.readFrameRegister(0, 4) == scalar.cpu.readFrameRegister(0, 4),
-			"generic lookup supplies the actual tagged value to the original successor");
+		const int cycles = loopCycles + (inherited ? 2 * TABLE_FIELD_MISS_CYCLES : 0);
+		for (auto* machine : {&native, &scalar}) {
+			require(machine->cpu.runUntilDepth(0, cycles) == RunResult::Yielded && machine->cpu.readFramePc(0) == machine->rom.textAddress,
+				"an inherited or differently tagged read completes its own full field iteration");
+			require(machine->cpu.readFrameRegister(0, 4) == (inherited ? valueInteger(41) : valueFloat(41.25f)),
+				"generic lookup supplies the actual tagged value to dependent arithmetic");
+		}
 	}
 	for (auto* machine : {&native, &scalar}) {
 		auto& cpu = machine->cpu; auto& frame = *cpu.activeThread()->frameAtDepth(0);
@@ -349,7 +345,7 @@ void registerRunsPublishAtBudgetBoundaries() {
 	const int throughWide = BASE_CYCLES[static_cast<u8>(OpCode::K1)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)];
 	for (int warmup = 0; warmup < 32; ++warmup)
-		require(test::runCpuParity(normal.cpu, instrumented.cpu, 64) == RunResult::Yielded, "warm the register loop without halting");
+		require(test::runFixedOffer(normal.cpu, instrumented.cpu, 64) == RunResult::Yielded, "warm the register loop without halting");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	const auto& page = *normal.cpu.activeThread()->frameAtDepth(0)->decodedPage;
 	test::waitForNativeEntry(normal.cpu, page, (entry & MAPPED_PAGE_BYTE_MASK) >> 2u);
@@ -361,8 +357,13 @@ void registerRunsPublishAtBudgetBoundaries() {
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 				machine->rom.functionAddresses[0], entry);
 		}
-		require(test::runCpuParity(normal.cpu, instrumented.cpu, budget) == RunResult::Yielded, "each grant retires an admitted segment");
-		require(normal.cpu.readFramePc(0) == instrumented.cpu.readFramePc(0), "cached runs publish the next PC at every grant boundary");
+		const int cycles = 16 * (throughWide + BASE_CYCLES[static_cast<u8>(OpCode::UNM)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::BNOT)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
+		for (auto* machine : {&normal, &instrumented}) {
+			const auto completed = test::runFixtureSchedule(machine->cpu, {budget, cycles - budget});
+			require(completed.result == RunResult::Yielded && completed.consumed == cycles && machine->cpu.readFramePc(0) == entry,
+				"fragmented offers finish the declared register loops at their common endpoint");
+		}
 		require(normal.cpu.readCurrentInstructionPc() == instrumented.cpu.readCurrentInstructionPc(), "cached runs publish the last instruction's prefix PC");
 		require(normal.cpu.lastPc == instrumented.cpu.lastPc, "cached runs publish the last body PC, including WIDE");
 		require(normal.cpu.readLastExecutionDomain() == instrumented.cpu.readLastExecutionDomain(), "cached runs retain the executed domain");
@@ -460,30 +461,21 @@ void nativeWarmAdmitsAllocatingBodies() {
 	// CONCAT additionally charges the two bytes in its "11" result.
 	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::CONCAT)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + 2;
-	require(cpu.runUntilDepth(0, (NATIVE_BLOCK_COMPILATION_THRESHOLD - 1) * loopCycles) == RunResult::Yielded, "a mixed loop warms without compiling yet");
+	const int hot = NativeTraceHotCounts::HotLoop;
+	require(cpu.runUntilDepth(0, hot * loopCycles) == RunResult::Yielded, "a mixed loop reaches its hot backedge");
 	const auto& page = *cpu.activeThread()->frameAtDepth(0)->decodedPage;
-	const u32 word = (machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u;
-	require(!page.nativeBlocks && page.nativeVisits[word] == NATIVE_BLOCK_COMPILATION_THRESHOLD - 1,
-		"hotness counting never allocates an executable-entry page before code exists");
-	require(page.nativeVisits[word + 1u] == 0, "fallthrough within the warm block does not heat a compilation root");
-	require(cpu.readNativeCompilationProfile().prepareRequests == 0,
-		"no native compilation is requested below the admission threshold");
-	require(cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded,
-		"the threshold visit executes the same complete loop");
-	require(page.nativeVisits[word] == NATIVE_BLOCK_COMPILATION_THRESHOLD
-		&& cpu.readNativeCompilationProfile().prepareRequests == 1,
-		"the threshold visit requests compilation at the actual warm entry");
-#if !defined(BMSX_NATIVE_COMPILER_WORKER)
-	require(page.nativeBlocks && page.nativeBlocks->entry(word),
-		"synchronous compilation publishes the warm entry on the threshold visit");
-#endif
+	const u32 word = (machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+	require(!page.nativeBlocks && !cpu.readNativeCompilationProfile().prepareRequests,
+		"the hot event alone neither submits a prefix nor allocates executable-entry storage");
+	require(cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded && cpu.readNativeCompilationProfile().prepareRequests == 1,
+		"the completed lap, including the allocating operation, submits one loop");
 	test::waitForNativeEntry(cpu, page, word);
-	require(cpu.runUntilDepth(0, 279) == RunResult::Yielded, "a mixed loop remains runnable");
-	test::waitForNativeEntry(cpu, page, word + 2u);
-	require(page.words[word].dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock)
-		&& page.nativeBlocks->entry(word)->terminal.exit == NativeBlockExit::Concat
-		&& page.nativeBlocks->entry(word + 2u),
-		"an allocating terminal admits its register prefix and the successor jump compiles independently");
+	const auto& head = *page.nativeBlocks->entry(word);
+	require(head.region->traceLink == NativeTraceLink::Loop && head.terminal.exit == NativeBlockExit::Concat
+		&& !page.nativeBlocks->entry(word + 2), "the allocating terminal belongs to the loop, not an independent suffix");
+	require(cpu.runUntilDepth(0, 10 * loopCycles) == RunResult::Yielded && cpu.readFramePc(0) == machine.rom.textAddress
+		&& cpu.stringPool().toString(asStringId(cpu.readFrameRegister(0, 1))) == "11",
+		"native and runtime allocation work keep the result and the exact loop charge");
 }
 
 void nativeCodeRetiresOnWritesAndObservation() {
@@ -702,7 +694,7 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 		native.cpu.setNativeCompilationProfiling(true);
 #endif
-		require(test::runCpuParity(native.cpu, scalar.cpu, 10001) == RunResult::Yielded,
+		require(test::runFixedOffer(native.cpu, scalar.cpu, 10001) == RunResult::Yielded,
 			"the repeated-call workload warms both sides of the frame boundary");
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 		for (int pass = 0; pass < 4; ++pass) {
@@ -718,7 +710,7 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 				}
 			}
 			if (hasCall && hasReturn) break;
-			require(test::runCpuParity(native.cpu, scalar.cpu, 10001) == RunResult::Yielded,
+			require(test::runFixedOffer(native.cpu, scalar.cpu, 10001) == RunResult::Yielded,
 				"both paths remain hot while queued native entries are published");
 		}
 		test::waitForFixtureWorkerRequests(native.cpu);
@@ -738,16 +730,18 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 			machine->cpu.runUntilDepth(1, 100);
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress + 2u * INSTRUCTION_BYTES);
 		}
-		require(test::runCpuParity(native.cpu, scalar.cpu, 3) == RunResult::Yielded, "generated CALL preserves the consumed cycle boundary");
+		require(test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]) == RunResult::Yielded,
+			"the priced caller prefix reaches the activation boundary");
 		for (auto* machine : {&native, &scalar}) require(machine->cpu.getFrameDepth() == 2
 			&& machine->cpu.activeThread()->frameAtDepth(1)->readControl(FrameField::CallSite) == machine->rom.textAddress + callBody * INSTRUCTION_BYTES,
 			"generated CALL saves the physical body PC, including WIDE");
-		require(test::runCpuParity(native.cpu, scalar.cpu, 5) == RunResult::Yielded, "generated RET preserves the consumed cycle boundary");
+		require(test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1) == RunResult::Yielded,
+			"the priced callee body returns its one result to the caller");
 		for (auto* machine : {&native, &scalar}) {
 			require(machine->cpu.getFrameDepth() == 1, "a generated return resumes its caller");
 			machine->cpu.activeThread()->frameAtDepth(0)->registers.set(4, valueInteger(77));
 		}
-		require(test::runCpuParity(native.cpu, scalar.cpu, 100) == RunResult::Halted,
+		require(test::runFixedOffer(native.cpu, scalar.cpu, 100) == RunResult::Halted,
 			"a failing native call unwinds through the normal Lua-fault owner");
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;

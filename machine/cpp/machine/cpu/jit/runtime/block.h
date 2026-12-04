@@ -11,6 +11,7 @@
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/jit/exit_contract.h"
 #include "machine/cpu/jit/limits.h"
+#include "machine/cpu/jit/runtime/trace_constants.h"
 #include "machine/cpu/table_lookup.h"
 #include "spec/bmsx/cartridge.h"
 #if defined(BMSX_NATIVE_PERF_MAP)
@@ -27,12 +28,15 @@ struct Thread;
 class CPU;
 class GcHeap;
 class NativeBlock;
+class NativeCodeRegion;
+struct NativeTraceExit;
 class NativeBlockGate;
 enum class NativeRetirement : u8;
 class NativeLowering;
 class NativeCompiler;
 class NativeCodeCache;
 struct DecodedInstructionPage;
+struct NativeRegionSource;
 struct DecodedInstruction;
 struct NativeCpuRunState;
 struct NativeBlockExitSite;
@@ -44,6 +48,7 @@ struct NativeBlockLink {
 	std::uintptr_t coldEntry = 0;
 	std::intptr_t executableOffset = 0;
 	NativeBlock* target = nullptr;
+	NativeTraceExit* guard = nullptr; // A snapshot edge cannot enter a public slot ABI.
 	NativeBlockLink* previous = nullptr;
 	NativeBlockLink* next = nullptr;
 };
@@ -95,16 +100,20 @@ union NativeTableSlotBinding {
 
 enum class NativeCallStrategy : u8 { Generic, Observe, Fixed };
 
-struct NativeFixedCallPlan {
-	u32 prototype, entryPc, capacity;
-	int copied, padded;
-};
-
 struct NativeFixedCallBinding {
 	NativeFixedCallPlan plan;
 	std::array<void* const*, CARTRIDGE_SLOT_COUNT> entryCells;
 };
 
+// The code region owns the lexical exit map; the shared native frame owns
+// only dynamic operands which cannot be reconstructed from a snapshot.
+struct NativeInlineActivation {
+	const NativeInlineActivation* parent;
+	const NativeBlockExitSite* call;
+	NativeFixedCallPlan target;
+	u16 depth, base;
+	NativeClosureIdentity closure;
+};
 
 struct NativeBlockExitSite {
 	NativeBlockExit exit = NativeBlockExit::Continue;
@@ -112,12 +121,12 @@ struct NativeBlockExitSite {
 	mutable NativeCallStrategy callStrategy = NativeCallStrategy::Generic;
 	NativeExitOperands operands{};
 	int cycles = 0;
-	int registerTop = 0;
+	NativeFrameTop top{};
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;
-	// Only Continue edges can link to another native entry. Table side
-	// exits instead use the same storage for their callsite prediction.
+	// Branches and pre-CALL identity guards may link to native entries.
+	// Table exits instead use the same storage for their callsite prediction.
 	union {
 		mutable NativeBlockLink link{};
 		mutable NativeTableSlotBinding tableRead;
@@ -126,14 +135,30 @@ struct NativeBlockExitSite {
 		mutable NativeFixedCallBinding fixedCall;
 		DecodedInstruction* observingCall;
 	};
+	// Only a side exit inside an eliminated activation needs this frame map.
+	const NativeInlineActivation* activation = nullptr;
 	// Bound on CPU-side publication for CALL returns and same-frame helpers.
 	// Image-lifetime cells survive retirement of the source or target region.
 	std::array<void* const*, 2> continuationCells{};
 };
 
+// Parent identity is (region, guard), never a guest PC. The allocation and
+// map are immutable after emission; the CPU alone owns heat and patching.
+struct NativeTraceExit {
+	NativeCodeRegion* parent;
+	NativeBlockExitSite* site;
+	NativeTraceSnapshot snapshot;
+	u8 visits = 0;
+};
+
+struct NativeSideOrigin {
+	std::shared_ptr<NativeCodeRegion> parent;
+	const NativeTraceExit* exit = nullptr;
+};
+
 // Entry descriptors share one executable allocation. Source invalidation retires
 // every entry which can reach its internal labels before this storage is freed.
-class NativeCodeRegion {
+class NativeCodeRegion : public std::enable_shared_from_this<NativeCodeRegion> {
 public:
 	NativeCodeRegion();
 	// Synchronize on the receiving thread before entering worker-emitted code.
@@ -146,23 +171,37 @@ public:
 	NativeCodeRegion(const NativeCodeRegion&) = delete;
 	NativeCodeRegion& operator=(const NativeCodeRegion&) = delete;
 	size_t codeBytes = 0;
+	NativeTraceLink traceLink = NativeTraceLink::NotRecorded;
+	size_t snapshotBytes() const { return m_snapshotMaps.capacity() * sizeof(u32) + m_guards.capacity() * sizeof(NativeTraceExit); }
+	size_t metadataBytes() const;
+	// Side entries are private to guards, not independent code at their PC.
+	std::span<const std::unique_ptr<NativeBlock>> sideTraces() const { return m_sideTraces; }
+	u32 traceStartPc = 0;
 	u32 sourceInstructions = 0;
 	// The main RAM the generated code addresses through the pinned RAM base.
 	u8* ram = nullptr;
 private:
 	friend class NativeCompiler;
+	friend class CPU;
 	friend class NativeCodeCache;
 	friend struct DecodedInstructionPage;
 	friend struct NativeBlockPage;
 	void withdrawFromCache();
 	void* m_code = nullptr;
 	std::vector<NativeBlockExitSite> m_exitSites;
+	std::span<NativeBlockExitSite> m_inheritedCalls;
+	std::vector<u32> m_snapshotMaps;
+	std::vector<NativeTraceExit> m_guards;
+	std::vector<std::unique_ptr<NativeBlock>> m_sideTraces; // LuaJIT root's nextside chain, in attachment order.
+	NativeCodeRegion* m_root = this;
 	std::vector<NativeTableConstructor> m_constructors;
+	std::unique_ptr<NativeTraceConstants> m_constants;
+	std::vector<NativeInlineActivation> m_inlineFrames;
+	std::vector<std::unique_ptr<NativeBlock>> m_privateBlocks;
 	NativeCodeCache* m_cache = nullptr;
-	std::array<DecodedInstructionPage*, NATIVE_VERSION_REGION_MAX_PAGES> m_pages{};
-	// One-based page-local entry chains; zero is the empty chain.
-	std::array<u16, NATIVE_VERSION_REGION_MAX_PAGES> m_pageEntries{};
-	u8 m_pageCount = 0;
+	// Only admitted source pages have descriptors. A page may own source
+	// without owning a public entry into this region.
+	std::vector<NativeRegionSource> m_sources;
 	NativeCodeRegion* m_older = nullptr;
 	NativeCodeRegion* m_newer = nullptr;
 };
@@ -175,15 +214,13 @@ public:
 
 	const NativeBlockExitSite* run(const ValueSpan& registers, NativeBlockRunState& state) const;
 	void linkFrom(const NativeBlockExitSite& source);
+	void* entryAddress() const { return m_body; }
 
 	std::shared_ptr<NativeCodeRegion> region;
 	u32 firstPc = 0;
-	// Private chunks retain source/exit ownership without an external entry.
-	bool publicEntry = true;
 	bool hasFusedJump = false;
 	NativeBlockExitSite terminal;
 	std::span<NativeBlockExitSite> sideExits;
-	int admissionCycles = 0;
 	// Dependency extent includes the linear successors admitted by this entry.
 	u16 sourceWords = 0;
 
@@ -191,6 +228,7 @@ private:
 	friend struct DecodedInstructionPage;
 	friend class NativeCodeRegion;
 	u16 m_nextPageEntry = 0;
+	u8 m_scalarDispatch = 0;
 	friend struct NativeBlockLink;
 	friend class CPU;
 	friend class NativeLowering;

@@ -15,22 +15,22 @@ import { editorViewState } from '../../ide/editor/ui/view/state';
 
 const API_MODULES = ['cartlib/fsm/library'];
 
-const SOURCE = `local machines<const> = require('cartlib/fsm/library')
+function fixture(authoredInitial = false) {
+	const source = `local machines<const> = require('cartlib/fsm/library')
 local callback<const> = function(owner)
  if owner.ready then return '../active' end
  return nil
 end
 machines.register('fixture.inspect', {
+ ${authoredInitial ? "initial = 'idle'," : ''}
  states = {
   idle = { transition_guards = { can_enter = function(owner) return owner.enabled end }, update = callback },
   active = { update = callbacks.dynamic },
  }
 })`;
-
-function fixture() {
 	editorViewState.font = new EditorFont('tiny');
-	const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: undefined, location: { kind: 'generated' as const, path: 'source_owned.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'source_owned.lua', source: { type: 'lua', resid: 'independent', generated: true } }, 'lua', SOURCE);
-	const document = buildBehaviorSourceDocument(model.resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(SOURCE, model.resource)], API_MODULES)));
+	const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: undefined, location: { kind: 'generated' as const, path: 'source_owned.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'source_owned.lua', source: { type: 'lua', resid: 'independent', generated: true } }, 'lua', source);
+	const document = buildBehaviorSourceDocument(model.resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, model.resource)], API_MODULES)));
 	const view = createBehaviorLensViewState(document, model, 'state-graph', assert.fail);
 	view.selectionState.restore(document.definitions[0].rowKey, view.selectionState.selected);
 	return { model, view };
@@ -49,10 +49,14 @@ test('FSM inspection keeps guards, full callback/return evidence and actual file
 	assert.equal(model.version, 1); assert.equal(model.dirty, false); assert.equal(model.canUndo, false);
 });
 
-test('implicit entry inspection does not invent a source target or modify the document', () => {
-	const { model, view } = fixture();
-	view.selectionState.select({ kind: 'node', rowKey: view.selectionState.definitionRowKey! });
-	const implicit = buildBehaviorInspection(view).find(item => item.label === 'INITIAL ENTRY')!;
-	assert.equal(implicit.source, undefined); assert.equal(implicit.warning, false);
-	assert.equal(model.version, 1);
+test('FSM inspection offers entry navigation only for an authored initial field', () => {
+	for (const authoredInitial of [false, true]) {
+		const { model, view } = fixture(authoredInitial);
+		view.selectionState.select({ kind: 'node', rowKey: view.selectionState.definitionRowKey! });
+		const entries = buildBehaviorInspection(view).flatMap(({ source }) =>
+			source?.stateSelection?.kind === 'state-entry' ? [readLuaSourceRange(model.buffer, source.range)] : []);
+		assert.deepEqual(entries, authoredInitial ? ["initial = 'idle'"] : []);
+		assert.equal(model.version, 1);
+		assert.equal(model.dirty, false);
+	}
 });

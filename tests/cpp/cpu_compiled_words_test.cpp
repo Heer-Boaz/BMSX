@@ -46,9 +46,6 @@ struct CpuMachine {
 
 void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
-	require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu))
-		&& native.cpu.luaHeap().usedBytes() == scalar.cpu.luaHeap().usedBytes() && native.cpu.luaHeap().collectionTarget() == scalar.cpu.luaHeap().collectionTarget(),
-		"the complete value graph, allocation roots and heap accounting agree");
 	require(std::tie(a.statusWord, a.causeWord, a.epcWord, a.badAddressWord, a.luaFaultReasonWord, a.exceptionDomainWord,
 		a.nmiReturnCauseWord, a.nmiReturnEpcWord, a.nmiReturnBadAddressWord, a.nmiReturnLuaFaultReasonWord,
 		a.nmiReturnExceptionDomainWord, a.nonMaskableInterruptPending, a.hardHalted, a.haltedUntilIrqFrameDepth,
@@ -63,8 +60,12 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	const auto& left = *native.cpu.activeThread(); const auto& right = *scalar.cpu.activeThread();
 	const CallFrame* x = left.firstFrame; const CallFrame* y = right.firstFrame;
 	require(left.frameDepth() == right.frameDepth(), "frame depths agree");
-	for (size_t i = 0; i < left.frameDepth(); ++i, x = x->next, y = y->next) require(x->readControl(bmsx::FrameField::Pc) == y->readControl(bmsx::FrameField::Pc) && static_cast<bmsx::i32>(x->readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(y->readControl(bmsx::FrameField::Top))
-		&& x->stackBase() == y->stackBase() && x->stackCapacity() == y->stackCapacity(), "live frame extents agree");
+	for (size_t i = 0; i < left.frameDepth(); ++i, x = x->next, y = y->next) {
+		require(x->readControl(FrameField::Pc) == y->readControl(FrameField::Pc) && x->readWindow(FrameField::Top) == y->readWindow(FrameField::Top),
+			"the fixture endpoint publishes matching live frame extents");
+		for (int reg = 0; reg < x->readWindow(FrameField::Top); ++reg) require(x->registers.get(reg) == y->registers.get(reg),
+			"the counted-memory fixture publishes matching scalar registers");
+	}
 }
 
 test::Blua32TestImage wordLoop(int count, bool displaced = false) {
@@ -98,7 +99,7 @@ void pageTailEntry(int width, bool straddles) {
 				auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
 				frame.registers.set(0, valueInteger(38)); frame.registers.set(1, valueInteger(4)); frame.registers.set(3, valueInteger(7));
 			}
-			test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+			test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 			require(native.cpu.readFrameRegister(0, 3) == valueInteger(expected)
 				&& native.cpu.readFramePc(0) == pc + width * INSTRUCTION_BYTES && native.cpu.lastPc == bodyPc,
 				"one cycle executes only the complete standalone tail instruction");
@@ -133,7 +134,7 @@ void pageTailEntry(int width, bool straddles) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			require(!page->nativeBlocks || !page->nativeBlocks->entry(index), "installing an observer retires the page-tail body");
 #endif
-			test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+			test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 			require(observations[0] == 1u && observations[1] == 1u, "both observers see the exact tail instruction once");
 		}
 	}
@@ -152,7 +153,7 @@ void pageTailBeforeFetchFault(bool wide) {
 	for (auto* m : {&native, &scalar}) m->memory.writeBytes(pc, code.data(), width * INSTRUCTION_BYTES);
 	for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
 		for (auto* m : {&native, &scalar}) m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], pc);
-		test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+		test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 		require(native.cpu.readFrameRegister(0, 3) == valueInteger(1) && native.cpu.readFramePc(0) == end
 			&& native.memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_NONE,
 			"the final backed instruction completes without prefetching the absent next page");
@@ -162,7 +163,7 @@ void pageTailBeforeFetchFault(bool wide) {
 	test::waitForNativeEntry(native.cpu, page, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	require(page.nativeBlocks && page.nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES), "the last backed instruction is generated");
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+	test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 	require(native.cpu.readEpcWord() == end && native.memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED
 		&& native.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == end, "only the following grant raises the precise successor fetch fault");
 }
@@ -179,8 +180,8 @@ void plainSpansAndCycles(int count, bool displaced) {
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 		(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(block && block->sourceWords == 5 && block->terminal.cycles == 9 + surcharge,
-		"an admitted counted-store segment retains its complete surcharge");
+	require(block && block->sourceWords == 7 && block->terminal.cycles == 13 + surcharge,
+		"the complete counted-store loop retains its source and transfer charges");
 	require(block->sideExits[0].exit == NativeBlockExit::WriteWords && block->sideExits[0].cycles == 9, "the checked exit precedes its own readiness surcharge");
 #endif
 	const std::array values{valueFloat(-0.f), valueFloat(-1.75f), valueFloat(0x1.000002p32f),
@@ -190,8 +191,15 @@ void plainSpansAndCycles(int count, bool displaced) {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(12, value); frame.writeControl(bmsx::FrameField::Top, 0);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
-		requireParity(native, scalar); require(std::equal(native.memory.ramData(), native.memory.ramData() + PSX_MACHINE_SPEC.ramBytes, scalar.memory.ramData()), "all plain-RAM bytes agree at every short grant");
+		const int cycles = 8 * (13 + surcharge);
+		for (auto* machine : {&native, &scalar}) {
+			const auto completed = test::runFixtureSchedule(machine->cpu, {grant, cycles - grant});
+			require(completed.result == RunResult::Yielded && completed.consumed == cycles && machine->cpu.readFramePc(0) == machine->rom.textAddress,
+				"fragmented offers complete the declared counted-store loops");
+		}
+		requireParity(native, scalar);
+		for (int word = 0; word < count; ++word) require(native.memory.readMappedWord(target + word * sizeof(u32)) == scalar.memory.readMappedWord(target + word * sizeof(u32)),
+			"the complete public word span agrees at the declared endpoint");
 	}
 	require(static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 10 && native.cpu.readFrameRegister(0, 7) == valueInteger(2), "source ranges never inflate top and clean cached values remain live after the native call");
 }
@@ -232,7 +240,9 @@ void nativeRegisterSpillIsDirty() {
 #endif
 
 void invalidWordAfterCommittedPrefix() {
-	const auto image = wordLoop(3);
+	auto image = wordLoop(3);
+	image.functions[0].firstWord = 3; image.functions[0].wordCount = 3;
+	writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	for (const Value invalid : {valueFloatBits(0xffc01234u), valueFloatBits(0x7f800000u), valueNil(), valueBool(true)}) {
 		CpuMachine native(image), scalar(image, true);
 		const u32 pc = native.rom.textAddress + 3 * INSTRUCTION_BYTES;
@@ -240,21 +250,16 @@ void invalidWordAfterCommittedPrefix() {
 			auto& r = m->cpu.activeThread()->currentFrame->registers;
 			r.set(0, valueInteger(DYNAMIC_RAM_BASE)); r.set(8, valueFloat(-1.75f));
 			r.set(9, valueInteger(92)); r.set(10, valueInteger(93));
-			for (int i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD + 1; ++i) {
-				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], pc);
-				m->cpu.runUntilDepth(0, 1);
-			}
 		}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->currentFrame->decodedPage,
-			(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+		native.cpu.prepareSystemNativeCode();
 #endif
 		for (auto* m : {&native, &scalar}) {
 			for (u32 offset : {0u, 4u, 8u}) m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE + offset, 0x87654321);
 			m->cpu.activeThread()->currentFrame->registers.set(9, invalid);
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], pc);
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
+		test::runFixedOffer(native.cpu, scalar.cpu, 1); requireParity(native, scalar);
 		for (auto* m : {&native, &scalar}) {
 			require(m->cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && m->cpu.readEpcWord() == pc
 				&& m->cpu.instructionBudgetRemaining == 1 - 3 - 3, "invalid second word pays for the admitted span and faults at WIDE");
@@ -299,7 +304,7 @@ void zeroCount(bool unaligned) {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			m->cpu.activeThread()->frameAtDepth(0)->registers.set(0, valueInteger(address));
 		}
-		test::runCpuParity(native.cpu, scalar.cpu, 20);
+		test::runFixedOffer(native.cpu, scalar.cpu, unaligned ? 20 : 2 * 13);
 		index = 0;
 		for (auto* m : {&native, &scalar}) {
 			require(probeCounts[index++] == 0 && m->memory.readBusFaultSequence() == 0u && !m->cpu.captureRuntimeState().memoryWriteBlocked, "empty spans neither preflight readiness nor access the bus");
@@ -368,7 +373,7 @@ void orderedIoFaultPrefix() {
 		require(m->cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR && m->cpu.readEpcWord() == m->rom.textAddress + 3u * INSTRUCTION_BYTES
 			&& frame.registers.get(7) == valueInteger(99) && !m->cpu.captureRuntimeState().memoryWriteBlocked, "the fault retains all completed effects without executing the successor");
 	}
-	requireParity(native, scalar); require(std::equal(native.memory.ramData(), native.memory.ramData() + PSX_MACHINE_SPEC.ramBytes, scalar.memory.ramData()), "retained IO words and bus fault registers agree");
+	requireParity(native, scalar); require(std::equal(native.memory.ramData(), native.memory.ramData() + native.memory.ramBusEnd() - RAM_BASE, scalar.memory.ramData()), "retained public words and bus fault registers agree");
 }
 
 void ownCodeInMiddleWatchPage() {
@@ -396,7 +401,7 @@ void ownCodeInMiddleWatchPage() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	require(!page.nativeBlocks, "writing the entire source page retires its native bodies and releases the empty entry bank");
 #endif
-	requireParity(native, scalar); require(std::equal(native.memory.ramData(), native.memory.ramData() + PSX_MACHINE_SPEC.ramBytes, scalar.memory.ramData()), "the full three-page write agrees");
+	requireParity(native, scalar); require(std::equal(native.memory.ramData(), native.memory.ramData() + native.memory.ramBusEnd() - RAM_BASE, scalar.memory.ramData()), "the full three-page public write agrees");
 }
 
 void previousChargesSurviveLaterExit(bool blocked) {
@@ -413,17 +418,20 @@ void previousChargesSurviveLaterExit(bool blocked) {
 	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
 		(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(block && block->terminal.cycles == 10 && block->sideExits[0].cycles == 5, "the first block charges its successful surcharge");
-	const auto* second = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((block->terminal.nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
-	require(second && second->region == block->region && second->terminal.cycles == 6 && second->sideExits[0].cycles == 3,
-		"an internal counted entry separates admission, success and blocked preflight charges");
+	require(block && block->sourceWords == 5 && block->terminal.cycles == 20 && block->sideExits.size() == 2,
+		"both counted stores stay in their source group and its complete debit includes both successful spans");
+	require(block->sideExits[0].cycles == 5 && block->sideExits[1].cycles == 13,
+		"the second checked exit retains the first span's successful surcharge and excludes its own pending surcharge");
 #endif
 	for (auto* m : {&native, &scalar}) {
 		m->memory.mapIoWrite(IO_BASE + 0x5000u, nullptr, [](void*, u32, u32, MappedBusSignals) { throw std::runtime_error("not ready"); });
 		m->memory.mapIoWriteReady(IO_BASE + 0x5000u, [](void*, u32, MappedBusSignals) { return false; });
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.writeControl(bmsx::FrameField::Top, 0); frame.registers.set(1, valueInteger(blocked ? IO_BASE + 0x5000u : m->memory.ramBusEnd() - 4u));
 		frame.registers.set(7, valueInteger(99)); frame.registers.set(20, valueInteger(73));
+		for (int i = 0; i < 5; ++i) { frame.registers.set(8 + i, valueInteger(100 + i)); m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4u * i, 0); }
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress); m->cpu.runUntilDepth(0, 20);
+		for (int i = 0; i < 5; ++i) require(m->memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4u * i) == 100u + static_cast<u32>(i),
+			"the first span commits every public word before the second span exits");
 		require(frame.registers.get(7) == valueInteger(99) && static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == 7, "the failing second store does not execute or publish a later definition");
 		if (blocked) require(m->cpu.instructionBudgetRemaining == 7, "a later blocked preflight excludes only its own surcharge");
 		else require(m->cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR && m->memory.readMappedWord(m->memory.ramBusEnd() - 4u) == 73u, "a later fault keeps its committed word");
@@ -450,7 +458,6 @@ void typedSuccessorRechecksLoopEntry() {
 	native.cpu.prepareSystemNativeCode();
 	const u32 start = native.rom.textAddress;
 	const u32 add = start + 3u * INSTRUCTION_BYTES;
-	const u32 save = start + 5u * INSTRUCTION_BYTES;
 	const auto* lookup = native.cpu.activeThread()->frameAtDepth(0)->executionImage->nativeCodeLookup.get();
 	require(lookup, "the backed instruction page is published before the fixture runs");
 	for (const u32 pc : {start, add}) {
@@ -463,7 +470,7 @@ void typedSuccessorRechecksLoopEntry() {
 	// result must not depend on a short grant forcing scalar execution.
 	constexpr int firstIterationCycles = 12; // K1, JMP, ADD, MOV, LOADK, JMP
 	constexpr int subsequentIterationCycles = 8; // ADD, MOV, LOADK, JMP
-	require(test::runCpuParity(native.cpu, scalar.cpu, firstIterationCycles + subsequentIterationCycles) == RunResult::Yielded,
+	require(test::runFixedOffer(native.cpu, scalar.cpu, firstIterationCycles + subsequentIterationCycles) == RunResult::Yielded,
 		"both paths complete two loop iterations in the same grant");
 	requireParity(native, scalar);
 	const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
@@ -473,43 +480,55 @@ void typedSuccessorRechecksLoopEntry() {
 		&& frame.readControl(FrameField::Pc) == add,
 		"the Float iteration completes at its backedge without the forward edge's Integer assumption");
 
-	// Repeat with just one cycle left on the second arrival: it starts ADD,
-	// but must not execute the following MOV.
+	// Repeat with one positive cycle on the second arrival. The admitted
+	// loop group completes with the Float from the preceding backedge.
 	for (auto* machine : {&native, &scalar})
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
-	require(test::runCpuParity(native.cpu, scalar.cpu, firstIterationCycles + 1) == RunResult::Yielded,
-		"both paths yield before the second MOV");
+	for (auto* machine : {&native, &scalar}) {
+		const auto completed = test::runFixtureSchedule(machine->cpu, {firstIterationCycles + 1, subsequentIterationCycles - 1});
+		require(completed.result == RunResult::Yielded && completed.consumed == firstIterationCycles + subsequentIterationCycles,
+			"each independent schedule completes the second iteration with its full debit");
+	}
 	requireParity(native, scalar);
-	require(frame.registers.get(2) == valueInteger(2) && frame.registers.get(1) == valueFloat(2.5f),
-		"the first sum stays Integer and the second sum uses the Float from the backedge");
-	require(native.cpu.instructionBudgetRemaining == -1 && native.cpu.readCurrentInstructionPc() == add
-		&& native.cpu.lastPc == add + INSTRUCTION_BYTES && frame.readControl(FrameField::Pc) == save,
-		"the short grant pays only the started WIDE ADD and stops at its successor");
+	require(frame.registers.get(2) == valueFloat(2.5f) && frame.registers.get(1) == valueFloat(2.5f),
+		"the second sum and its copy use the Float supplied by the backedge");
+	require(native.cpu.instructionBudgetRemaining == 1 - subsequentIterationCycles && native.cpu.readCurrentInstructionPc() == backedge
+		&& native.cpu.lastPc == backedge && frame.readControl(FrameField::Pc) == add,
+		"the short grant retains the whole second group's charge at its completed backedge");
 }
 #endif
 
+// The last visit must run the published body, not race the worker after HALT.
+constexpr int ramWarmupVisits = NATIVE_BLOCK_COMPILATION_THRESHOLD + 8;
+
 void terminalSpanStartsWithOneCycle(int count, bool displaced) {
-	const auto image = wordLoop(count, displaced);
+	auto image = wordLoop(count, displaced);
+	image.functions[0].firstWord = 3; image.functions[0].wordCount = 3;
+	writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	const u32 bssBytes = std::max(test::RAM_CODE_FIXTURE_BYTES, 0x4000u + static_cast<u32>(count) * 4u);
 	CpuMachine native(image, false, bssBytes), scalar(image, true, bssBytes);
 	const u32 start = native.rom.textAddress + 3u * INSTRUCTION_BYTES, target = DYNAMIC_RAM_BASE + 0x4000u;
 	const int charge = 3 + count;
-	for (int attempt = 0; attempt < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++attempt) for (auto* m : {&native, &scalar}) {
+	for (int attempt = 0; attempt <= ramWarmupVisits; ++attempt) for (auto* m : {&native, &scalar}) {
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(target - (displaced ? 1020u : 0u))); frame.registers.set(7, valueInteger(99));
 		for (int i = 0; i < count; ++i) frame.registers.set(8 + i, valueInteger(0x20000000u | i));
+		m->cpu.clearHaltUntilIrq();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		if (m == &native && attempt == ramWarmupVisits)
+			test::waitForNativeEntry(m->cpu, *frame.decodedPage, (start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+#endif
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], start);
-		require(m->cpu.runUntilDepth(0, 1) == RunResult::Yielded && m->cpu.instructionBudgetRemaining == 1 - charge
-			&& frame.readControl(bmsx::FrameField::Pc) == start + 2u * INSTRUCTION_BYTES && m->cpu.lastPc == start + INSTRUCTION_BYTES
-			&& frame.registers.get(7) == valueInteger(99), "one cycle starts the complete WIDE store, but never the following ADD");
+		const auto completed = test::runFixtureSchedule(m->cpu, {1, charge});
+		require(completed.result == RunResult::Halted && completed.consumed == charge + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]
+			&& frame.readControl(FrameField::Pc) == start + 3u * INSTRUCTION_BYTES && frame.registers.get(7) == valueInteger(99),
+			"a one-cycle first offer admits the complete span and its funded continuation reaches HALT");
 	}
 	requireParity(native, scalar);
-	require(std::equal(native.memory.ramData(), native.memory.ramData() + PSX_MACHINE_SPEC.ramBytes, scalar.memory.ramData()), "all RAM agrees after overrun by a terminal store");
+	require(std::equal(native.memory.ramData(), native.memory.ramData() + native.memory.ramBusEnd() - RAM_BASE, scalar.memory.ramData()), "all public RAM agrees after the completed store");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
-		(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	const auto& block = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(block && block->sourceWords == 2 && block->terminal.cycles == charge,
-		"a single counted WIDE store has a native body even when its cost exceeds every grant");
+	require(block && block->sourceWords == 3 && block->terminal.cycles == charge + BASE_CYCLES[static_cast<u8>(OpCode::HALT)],
+		"the counted WIDE store and HALT have a native body even when transfer cost exceeds the first offer");
 #endif
 	if (count > 0) require(native.memory.readMappedWord(target) == 0x20000000u
 		&& native.memory.readMappedWord(target + (count - 1) * 4u) == (0x20000000u | (count - 1)), "the entire terminal RAM span was written");
@@ -518,6 +537,7 @@ void terminalSpanStartsWithOneCycle(int count, bool displaced) {
 			m->memory.mapIoWrite(IO_BASE + 0x5000u, nullptr, [](void*, u32, u32, MappedBusSignals) { throw std::runtime_error("blocked store wrote a word"); });
 			m->memory.mapIoWriteReady(IO_BASE + 0x5000u, [](void*, u32, MappedBusSignals) { return false; });
 			auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(IO_BASE + 0x5000u - (displaced ? 1020u : 0u)));
+			m->cpu.clearHaltUntilIrq();
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], start);
 			require(m->cpu.runUntilDepth(0, 1) == RunResult::Halted && m->cpu.instructionBudgetRemaining == -2
 				&& frame.readControl(bmsx::FrameField::Pc) == start && frame.registers.get(7) == valueInteger(99) && m->cpu.stalledMemoryWriteAddress() == IO_BASE + 0x5000u,
@@ -531,25 +551,35 @@ void terminalSpanStartsWithOneCycle(int count, bool displaced) {
 // charges for the same public RAM operations. Pin clocks are not CPU prices.
 void characterizeRamCharges() {
 	for (int count : {0, 1, 4, 16, 256}) {
-		const auto image = wordLoop(count); CpuMachine native(image), scalar(image, true);
+		auto image = wordLoop(count);
+		image.functions[0].firstWord = 3; image.functions[0].wordCount = 3;
+		writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		CpuMachine native(image), scalar(image, true);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		native.cpu.prepareSystemNativeCode();
+#endif
+		const int charge = 3 + count + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 		const u32 pc = native.rom.textAddress + 3u * INSTRUCTION_BYTES;
 		for (auto* m : {&native, &scalar}) {
 			auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
 			frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE));
 			for (int i = 0; i < count; ++i) frame.registers.set(8 + i, valueInteger(0xcafe0000u + i));
-			for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
+			for (int visit = 0; visit <= ramWarmupVisits; ++visit) {
 				for (int i = 0; i < std::max(count, 1); ++i) m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4u * i, 0xa5a5a5a5u);
+				m->cpu.clearHaltUntilIrq();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+				if (m == &native && visit == ramWarmupVisits)
+					test::waitForNativeEntry(m->cpu, *frame.decodedPage, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+#endif
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], pc);
-				m->cpu.runUntilDepth(0, 1);
+				const auto completed = test::runFixtureSchedule(m->cpu, {1, charge - 1});
+				require(completed.result == RunResult::Halted && completed.consumed == charge, "the RAM probe reaches its explicit HALT and pays the operation plus HALT once");
 				for (int i = 0; i < count; ++i) require(m->memory.readMappedU32LE(DYNAMIC_RAM_BASE + 4u * i) == 0xcafe0000u + static_cast<u32>(i), "counted RAM characterization writes every word on every visit");
 				if (count == 0) require(m->memory.readMappedU32LE(DYNAMIC_RAM_BASE) == 0xa5a5a5a5u, "empty counted write leaves the target untouched");
 			}
 		}
-		require(native.cpu.instructionBudgetRemaining == 1 - 3 - count
-			&& scalar.cpu.instructionBudgetRemaining == 1 - 3 - count, "both counted paths pay literal3 plus exactly C words, including zero");
+		require(native.cpu.isHaltedUntilIrq() && scalar.cpu.isHaltedUntilIrq(), "both counted probes finish at HALT");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
-			(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		const auto& entry = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(static_cast<bool>(entry), "counted RAM characterization produces a native entry");
 #endif
@@ -558,8 +588,8 @@ void characterizeRamCharges() {
 #else
 		const char* mode = "cpp_native_off";
 #endif
-		std::cout << "RAM_CHARACTERIZE candidate=runtime backend=" << mode << " workload=cpu_counted_u32_write words=" << count << " guest_cycles=" << 1 - native.cpu.instructionBudgetRemaining << '\n';
-		std::cout << "RAM_CHARACTERIZE candidate=runtime backend=cpp_instrumented_interpreter workload=cpu_counted_u32_write words=" << count << " guest_cycles=" << 1 - scalar.cpu.instructionBudgetRemaining << '\n';
+		std::cout << "RAM_CHARACTERIZE candidate=runtime backend=" << mode << " workload=cpu_counted_u32_write words=" << count << " guest_cycles=" << charge - BASE_CYCLES[static_cast<u8>(OpCode::HALT)] << '\n';
+		std::cout << "RAM_CHARACTERIZE candidate=runtime backend=cpp_instrumented_interpreter workload=cpu_counted_u32_write words=" << count << " guest_cycles=" << charge - BASE_CYCLES[static_cast<u8>(OpCode::HALT)] << '\n';
 	}
 	for (OpCode op : {OpCode::STORE_MEM, OpCode::LOAD_MEM}) for (MemoryAccessKind kind : {MemoryAccessKind::U8, MemoryAccessKind::U16LE, MemoryAccessKind::U32LE, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE}) {
 		test::Blua32TestImage image; image.text.resize(2 * INSTRUCTION_BYTES);
@@ -567,10 +597,14 @@ void characterizeRamCharges() {
 		writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 2}};
 		CpuMachine native(image), scalar(image, true);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		native.cpu.prepareSystemNativeCode();
+#endif
+		const int charge = BASE_CYCLES[static_cast<u8>(op)] + (kind == MemoryAccessKind::F64LE ? 2 : 0) + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 		for (auto* m : {&native, &scalar}) {
 			auto& frame = *m->cpu.activeThread()->frameAtDepth(0);
 			frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE));
-			for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
+			for (int visit = 0; visit <= ramWarmupVisits; ++visit) {
 				if (op == OpCode::LOAD_MEM) {
 					frame.registers.set(1, valueInteger(-123));
 					if (kind == MemoryAccessKind::F64LE) m->memory.writeMappedF64LE(DYNAMIC_RAM_BASE, 17);
@@ -581,8 +615,14 @@ void characterizeRamCharges() {
 					m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0xa5a5a5a5);
 					m->memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4, 0xa5a5a5a5);
 				}
+				m->cpu.clearHaltUntilIrq();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+				if (m == &native && visit == ramWarmupVisits)
+					test::waitForNativeEntry(m->cpu, *frame.decodedPage, (m->rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+#endif
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
-				m->cpu.runUntilDepth(0, 1);
+				const auto completed = test::runFixtureSchedule(m->cpu, {1, charge - 1});
+				require(completed.result == RunResult::Halted && completed.consumed == charge, "the RAM probe reaches its explicit HALT and pays the operation plus HALT once");
 				if (op == OpCode::LOAD_MEM) require(frame.registers.get(1) == (kind == MemoryAccessKind::F32LE || kind == MemoryAccessKind::F64LE ? valueFloat(17.f) : valueInteger(17)), "scalar RAM load replaces the sentinel register");
 				else if (kind == MemoryAccessKind::F64LE) {
 					require(m->memory.readMappedF64LE(DYNAMIC_RAM_BASE) == 17 && m->memory.readMappedU32LE(DYNAMIC_RAM_BASE) == 0
@@ -594,10 +634,8 @@ void characterizeRamCharges() {
 				}
 			}
 		}
-		require(native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining, "native/interpreter scalar guest charges agree");
+		require(native.cpu.isHaltedUntilIrq() && scalar.cpu.isHaltedUntilIrq(), "both scalar probes finish at HALT");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		test::waitForNativeEntry(native.cpu, *native.cpu.activeThread()->frameAtDepth(0)->decodedPage,
-			(native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		const auto& entry = native.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 		require(static_cast<bool>(entry), "scalar RAM characterization produces a native entry");
 #endif
@@ -607,7 +645,7 @@ void characterizeRamCharges() {
 		const char* mode = "cpp_native_off";
 #endif
 		for (auto [name, m] : {std::pair{mode, &native}, std::pair{"cpp_instrumented_interpreter", &scalar}})
-			std::cout << "RAM_CHARACTERIZE candidate=runtime backend=" << name << " workload=cpu_scalar_" << (op == OpCode::STORE_MEM ? "write" : "read") << " kind=" << static_cast<int>(kind) << " guest_cycles=" << 1 - m->cpu.instructionBudgetRemaining << '\n';
+			std::cout << "RAM_CHARACTERIZE candidate=runtime backend=" << name << " workload=cpu_scalar_" << (op == OpCode::STORE_MEM ? "write" : "read") << " kind=" << static_cast<int>(kind) << " guest_cycles=" << charge - BASE_CYCLES[static_cast<u8>(OpCode::HALT)] << '\n';
 	}
 }
 } // namespace

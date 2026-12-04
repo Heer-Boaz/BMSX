@@ -124,10 +124,10 @@ measurements, remaining limitations and actual publication.
   and preheader loop probes retain Integer and Float values over their steady
   backedges without guest payload/tag spills or repeated tag checks. These are
   emitted-work measurements, not physical hardware timing claims.
-- All six selected owners are implemented and validated. This closing
-  checkpoint is ready for feature-branch publication and whole-tree
-  verification. Evidence is split into the compiler, native, loops and
-  integration reports beside this plan.
+- All six selected owners are implemented and validated. Closing checkpoint
+  `3a39727ce2aaad4997c4677c7f4d33cb51a035df` was pushed to the feature branch;
+  a fresh fetch verified complete tree `0b06127f79e65dd8efdecf9150e12c4a11e5749f`.
+  Evidence is split into the compiler, native, loops and integration reports.
 - Scope remains explicit: program batching currently applies to the actual
   input action-effect evaluator, not arbitrary BT/FSM programs. Scalar
   replacement covers proved private objects through CFG joins and loops;
@@ -136,4 +136,5 @@ measurements, remaining limitations and actual publication.
   publication points in the same runtime used for release execution.
 - User-requested follow-up: examine ownership of tick registration and batching
   outside World/Space only after these six optimizations are completed,
-  committed and pushed. That architectural follow-up has not started.
+  committed and pushed. That condition is fulfilled. The separate follow-up
+  and UE5 research are recorded in `a7-component-work-ownership.md`.

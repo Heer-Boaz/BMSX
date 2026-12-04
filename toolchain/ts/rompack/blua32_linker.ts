@@ -30,6 +30,8 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
+	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET,
+	blua32SlotLimitRecordBytes,
 	BLUA32_FUNCTION_STATIC,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
@@ -62,6 +64,7 @@ import {
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
 	BLUA32_UPVALUE_IN_STACK_MASK,
+	BLUA32_UPVALUE_IMMUTABLE_MASK,
 	BLUA32_UPVALUE_RECORD_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
 import {
@@ -749,15 +752,19 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		input.loadAddress,
 		BLUA32_UPVALUE_RECORD_SIZE,
 	);
-	let upvalueByteCount = 0;
+	let prototypeDataBytes = 0;
 	for (let slot = 0; slot < functionCount; slot += 1) {
 		const protoIndex = functionLayout.protoIndexBySlot[slot];
 		const upvalueCount = protoIndex < 0
 			? input.previous!.image.functions[slot].upvalues.length
 			: text.protos[protoIndex].upvalueDescs.length;
-		upvalueByteCount += upvalueCount * BLUA32_UPVALUE_RECORD_SIZE;
+		prototypeDataBytes += upvalueCount * BLUA32_UPVALUE_RECORD_SIZE;
+		if (protoIndex >= 0) {
+			const proto = text.protos[protoIndex];
+			if (proto.slotLimits) prototypeDataBytes += proto.slotLimits.length * blua32SlotLimitRecordBytes(proto.codeLen, proto.maxStack);
+		}
 	}
-	offset = upvalueTableOffset + upvalueByteCount;
+	offset = upvalueTableOffset + prototypeDataBytes;
 	const constantTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
 	offset = constantTableOffset + rodata.constPool.length * BLUA32_CONSTANT_RECORD_SIZE;
 	const globalNameTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
@@ -871,7 +878,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET,
 		object.vectors.initProtoIndex === null ? 0 : functionAddressByProtoIndex[object.vectors.initProtoIndex]);
 
-	let upvalueOffset = upvalueTableOffset;
+	let protoDataOffset = upvalueTableOffset;
 	for (let slot = 0; slot < functionCount; slot += 1) {
 		const protoIndex = functionLayout.protoIndexBySlot[slot];
 		const currentProto = protoIndex < 0 ? null : text.protos[protoIndex];
@@ -898,12 +905,26 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			(record.isVararg ? BLUA32_FUNCTION_VARARG : 0)
 				| (record.staticClosure ? BLUA32_FUNCTION_STATIC : 0),
 		);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, input.loadAddress + upvalueOffset);
+		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, input.loadAddress + protoDataOffset);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, upvalues.length);
 		for (let upvalueIndex = 0; upvalueIndex < upvalues.length; upvalueIndex += 1) {
 			const upvalue = upvalues[upvalueIndex];
-			writeLE32(bytes, upvalueOffset, (upvalue.inStack ? BLUA32_UPVALUE_IN_STACK_MASK : 0) | upvalue.index);
-			upvalueOffset += BLUA32_UPVALUE_RECORD_SIZE;
+			writeLE32(bytes, protoDataOffset, (upvalue.inStack ? BLUA32_UPVALUE_IN_STACK_MASK : 0)
+				| (upvalue.immutable ? BLUA32_UPVALUE_IMMUTABLE_MASK : 0) | upvalue.index);
+			protoDataOffset += BLUA32_UPVALUE_RECORD_SIZE;
+		}
+		const limits = currentProto?.slotLimits;
+		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, limits?.length ?? 0);
+		if (limits) {
+			const stride = blua32SlotLimitRecordBytes(currentProto.codeLen, currentProto.maxStack);
+			for (const { wordOffset, liveSlots } of limits) {
+				if (stride === 4) writeLE32(bytes, protoDataOffset, (wordOffset << 16) | liveSlots);
+				else {
+					writeLE32(bytes, protoDataOffset, wordOffset);
+					writeLE32(bytes, protoDataOffset + 4, liveSlots);
+				}
+				protoDataOffset += stride;
+			}
 		}
 	}
 

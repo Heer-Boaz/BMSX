@@ -157,6 +157,11 @@ int main(int argc, char** argv) {
 		for (int call = 0; call < 50000 && result == bmsx::RunResult::Yielded; ++call) {
 			result = cpu.runUntilDepth(0, call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
 			require(cpu.readLuaFaultReasonWord() == 0, "unexpected guest fault during GC stress");
+			if (cpu.isHaltedUntilIrq()) {
+				cpu.collectHeap();
+				cpu.clearHaltUntilIrq();
+				result = bmsx::RunResult::Yielded;
+			}
 			if (!restored && result == bmsx::RunResult::Yielded && cpu.gcHeap().active()) {
 				const auto phase = cpu.gcHeap().phase();
 				const auto depth = cpu.getFrameDepth();

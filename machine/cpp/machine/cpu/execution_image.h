@@ -37,6 +37,20 @@ class Memory;
 struct Blua32RomFunctionVersion {
 	FunctionEntry entry;
 	u32 endPc, upvalueTableAddress, upvalueCount;
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	// Borrow immutable prototype data; no decoded liveness map per image.
+	Span<const u8> slotLimits{};
+	// Open locals retained across replacement/restore may predate this
+	// prototype's child descriptors (snap_usedef, in addition to snap_useuv).
+	mutable u32 retainedOpenSlots = 0;
+	void retainOpenSlots(const Memory&, u32 physicalFrame, u32 head) const;
+	std::optional<u32> liveSlotsAfter(u32 pc) const;
+	// Counts instances of this mounted prototype, not CALL-site visits.
+	mutable u8 nativeClosuresCreated = 0;
+	void countNativeClosure() const {
+		if (nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES) ++nativeClosuresCreated;
+	}
+#endif
 	bool contains(u32 pc) const { return pc >= entry.codeAddress && pc < endPc; }
 };
 
@@ -85,11 +99,40 @@ class NativeBlock;
 class NativeCodeRegion;
 struct DecodedInstructionPage;
 
+// Source ownership is independent of the public PC directory. Heads drive
+// feedback; the second word of a WIDE belongs to its head even across a page.
+struct NativeSourceFootprint {
+	NativePageWords heads, bodies;
+	bool crossingBody = false;
+	void include(u32 word, u32 width) {
+		heads.set(word);
+		if (width != 2u) return;
+		if (word + 1u == DECODED_PAGE_WORDS) crossingBody = true;
+		else bodies.set(word + 1u);
+	}
+	bool intersects(u32 first, u32 end) const {
+		if (first <= DECODED_PAGE_WORDS && end > DECODED_PAGE_WORDS && crossingBody) return true;
+		end = std::min<u32>(end, DECODED_PAGE_WORDS);
+		return first < end && (heads.next(first, end) < end || bodies.next(first, end) < end);
+	}
+};
+
+// Intrusive membership is installed/withdrawn only on the owning CPU.
+struct NativeRegionSource {
+	NativeCodeRegion* region;
+	DecodedInstructionPage* page;
+	NativeSourceFootprint footprint;
+	NativeRegionSource* next = nullptr;
+	NativeRegionSource** previous = nullptr;
+	u16 firstEntry = 0; // one-based page-local dispatch chain
+};
+
 struct NativeCodeSourcePage {
 	u32 pc;
 	DecodedInstructionPage* page;
 	u64 key;
 	bool immutable = false;
+	NativeSourceFootprint footprint{};
 };
 
 struct NativeBlockPage {
@@ -120,6 +163,7 @@ struct DecodedInstructionPage {
 	std::array<uint32_t, DECODED_PAGE_WORDS> bodyWords{};
 	MappedPageBinding mapping;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	~DecodedInstructionPage();
 	std::array<u8, DECODED_PAGE_WORDS> nativeVisits{};
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	std::array<std::bitset<DECODED_PAGE_WORDS>, CARTRIDGE_SLOT_COUNT> queuedNativeRoots;
@@ -131,6 +175,8 @@ struct DecodedInstructionPage {
 	// but leaves the cells available to suspended native continuations.
 	NativeCodeLookup::DispatchPage* nativeCode = nullptr;
 	std::unique_ptr<NativeBlockPage> nativeBlocks;
+	NativeRegionSource* nativeUsers = nullptr;
+	bool ownsNativeFeedback(u32 word) const;
 
 	void publishNativeEntry(size_t regionPage, u32 word, std::unique_ptr<NativeBlock> block);
 	void retireNativeBlocks(u32 firstWord = 0, u32 endWord = DECODED_PAGE_WORDS + 1u, NativeRetirement = NativeRetirement::SourceChanged);

@@ -5,8 +5,10 @@
 
 namespace bmsx {
 
-// A placement image for a fresh record with at most eight distinct string
-// keys. Nodes name source field ordinals, not guest pointers or Values.
+// Fixed hash chains for a fresh record with at most eight distinct string
+// keys. Every home is reserved before collisions are placed. Nil-valued
+// fields can then be omitted without planning another layout or relocating
+// live entries. Nodes name source field ordinals, not guest pointers or Values.
 inline constexpr u32 TABLE_RECORD_FIELDS_MAX = 8u;
 struct TableConstructorLayout {
 	struct Node {
@@ -14,7 +16,7 @@ struct TableConstructorLayout {
 		i8 next = -1;
 	};
 	std::array<Node, TABLE_RECORD_FIELDS_MAX> nodes;
-	i8 free = -1;
+	u8 homes = 0;
 };
 
 } // namespace bmsx

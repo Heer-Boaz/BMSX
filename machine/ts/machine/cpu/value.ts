@@ -8,7 +8,6 @@ import type { GcHeap } from './gc_heap';
 
 export const enum ValueTag {
 	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
-	DeadKey, // Table retirement metadata, never a language value.
 }
 declare const valueBrand: unique symbol;
 // Complete transient transport: all supported tag/word pairs fit exactly in a

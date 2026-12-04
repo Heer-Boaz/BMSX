@@ -65,9 +65,9 @@ struct Machine {
 };
 
 void parity(Machine& generated, Machine& scalar, int grant) {
-	test::runCpuParity(generated.cpu, scalar.cpu, grant);
+	test::runFixedOffer(generated.cpu, scalar.cpu, grant);
 	const auto g = generated.cpu.captureRuntimeState(), s = scalar.cpu.captureRuntimeState();
-	require(g == s && g.epcWord == s.epcWord && g.luaFaultReasonWord == s.luaFaultReasonWord && g.lastPc == s.lastPc
+	require(test::samePublishedCpuState(g, s) && g.epcWord == s.epcWord && g.luaFaultReasonWord == s.luaFaultReasonWord && g.lastPc == s.lastPc
 		&& test::sameLanguageRam(generated.cpu, scalar.cpu), "native and scalar table semantics preserve the same guest state");
 }
 
@@ -167,6 +167,7 @@ void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 void tableValuedNewIndexAndOwnOverwrite() {
 	for (const auto op : {OpCode::SETI, OpCode::SETFIELD, OpCode::SETT}) for (bool wide : {false, true}) {
 		Program program(op, wide);
+		writeInstruction(program.image.text, program.next + 1, static_cast<u8>(OpCode::JMP), 0, 63, (-(program.next + 2u)) & 63u, 255);
 		Machine generated(program, false), scalar(program, true);
 		for (auto* m : {&generated, &scalar}) {
 			auto own = m->cpu.createTable(4, 2), holder = m->cpu.createTable(4, 2), meta = m->cpu.createTable(0, 1);
@@ -178,15 +179,17 @@ void tableValuedNewIndexAndOwnOverwrite() {
 			r.set(0, valueTable(own.address())); r.set(1, key); r.set(2, valueInteger(37));
 			r.set(3, valueTable(holder.address())); r.set(8, valueInteger(57));
 		}
-		parity(generated, scalar, 1);
+		parity(generated, scalar, cycles(op) + cycles(OpCode::MOV) + cycles(OpCode::JMP));
 		const auto read = [&](int slot) {
 			return asTable(generated.cpu.readFrameRegister(0, slot), generated.cpu.gcHeap()).get(generated.cpu.readFrameRegister(0, 1));
 		};
-		require(read(0) == valueInteger(37) && isNil(read(3)) && generated.cpu.instructionBudgetRemaining == 1 - cycles(op),
+		require(read(0) == valueInteger(37) && isNil(read(3)) && generated.cpu.instructionBudgetRemaining == 0
+			&& generated.cpu.readFrameRegister(0, 8) == generated.cpu.readFrameRegister(0, 0),
 			"existing false is present: ordinary overwrite stays on its own Table");
 		for (auto* m : {&generated, &scalar}) {
 			auto own = asTable(m->cpu.readFrameRegister(0, 0), m->cpu.gcHeap());
 			own.set(m->cpu.readFrameRegister(0, 1), valueNil());
+			m->cpu.activeThread()->currentFrame->registers.set(8, valueInteger(57));
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
 		parity(generated, scalar, 1);
@@ -197,6 +200,7 @@ void tableValuedNewIndexAndOwnOverwrite() {
 
 void fixedFieldAssignmentReusesTheTerminalProof() {
 	Program program(OpCode::SETFIELD, true);
+	writeInstruction(program.image.text, program.next + 1, static_cast<u8>(OpCode::JMP), 0, 63, (-(program.next + 2u)) & 63u, 255);
 	Machine generated(program, false), scalar(program, true);
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
@@ -229,13 +233,13 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 			auto registers = cpu.activeThread()->currentFrame->registers;
 			registers.set(2, value); registers.set(8, valueInteger(57));
 		}
-		parity(generated, scalar, cycles(OpCode::SETFIELD) + inheritedVisits * TABLE_FIELD_MISS_CYCLES);
+		parity(generated, scalar, cycles(OpCode::SETFIELD) + inheritedVisits * TABLE_FIELD_MISS_CYCLES + cycles(OpCode::MOV) + cycles(OpCode::JMP));
 		const auto& cpu = generated.cpu;
-		require(cpu.instructionBudgetRemaining == 0 && cpu.readCurrentInstructionPc() == generated.rom.textAddress
-			&& cpu.lastPc == generated.rom.textAddress + INSTRUCTION_BYTES
-			&& cpu.readFramePc(0) == generated.rom.textAddress + program.next * INSTRUCTION_BYTES
-			&& cpu.readFrameRegister(0, 8) == valueInteger(57),
-			"the WIDE store charges exactly its visits and leaves the suffix unexecuted");
+		const u32 jump = generated.rom.textAddress + (program.next + 1) * INSTRUCTION_BYTES;
+		require(cpu.instructionBudgetRemaining == 0 && cpu.readCurrentInstructionPc() == jump && cpu.lastPc == jump
+			&& cpu.readFramePc(0) == generated.rom.textAddress
+			&& cpu.readFrameRegister(0, 8) == cpu.readFrameRegister(0, 0),
+			"the WIDE store and completed suffix charge exactly one own or inherited assignment");
 	};
 	const auto hint = [](Machine& m) {
 		const auto& page = *m.cpu.activeThread()->currentFrame->decodedPage;
@@ -405,11 +409,12 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 	require(child->previous && child->registers.get(0) == child->previous->registers.get(0) && child->registers.get(1) == child->registers.get(0)
 		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::LEN) - 2,
 		"table LEN calls its method with both receiver operands and no raw length probes");
-	parity(generated, scalar, cycles(OpCode::LOADK) + cycles(OpCode::RET) + 1 + cycles(OpCode::MOV));
+	parity(generated, scalar, cycles(OpCode::LOADK) + cycles(OpCode::RET) + 1 + cycles(OpCode::MOV) + cycles(OpCode::HALT));
 	const auto result = generated.cpu.readFrameRegister(0, 8);
 	require(generated.cpu.instructionBudgetRemaining == 0 && valueIsString(result)
-		&& generated.cpu.stringPool().toString(asStringId(result)) == "length result",
-		"the native continuation sees the actual non-integer length result");
+		&& generated.cpu.stringPool().toString(asStringId(result)) == "length result"
+		&& generated.cpu.lastPc == generated.rom.textAddress + (program.next + 1) * INSTRUCTION_BYTES,
+		"the completed continuation preserves the actual non-integer length result and pays its HALT");
 }
 } // namespace
 

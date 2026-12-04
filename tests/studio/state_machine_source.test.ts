@@ -263,20 +263,22 @@ machines.register('callbacks', { states = { idle = { on = {
 	for (const slot of ['enter', 'update']) assert.deepEqual(transitions.find(item => item.slot.kind === slot)!.outcomes[0].target, { kind: 'unresolved', reason: 'invalid-value' });
 });
 
-test('FSM entries use exact initial keys and Lua truth; implicit guest pairs order stays unknown', () => {
+test('FSM entries require an authored initial and preserve exact keys and Lua truth', () => {
 	const f = fixture(`local machines<const> = require('cartlib/fsm/library')
 local first<const> = 'idle'
 local flag<const> = ''
 machines.register('entries', { initial = first, states = {
 	idle = {}, _alias = {},
 	implicit = { states = { idle = {}, _preferred = {} } },
+	absent = { initial = nil, states = { idle = {} } },
+	disabled = { initial = false, states = { idle = {} } },
 	exact = { initial = 'idle', states = { _idle = {} } },
 	concurrent = { is_concurrent = flag }, conditional = { is_concurrent = owner.enabled },
 } })`);
 	const root = f.definition;
 	const entryAt = (origin: string, kind: 'initial' | 'concurrent') => root.entries.find(entry => entry.origin === origin && entry.kind === kind)!;
 	assert.deepEqual(entryAt(root.rowKey, 'initial').target, { kind: 'state', rowKey: stateAt(root, 'idle').rowKey });
-	assert.deepEqual(entryAt(stateAt(root, 'implicit').rowKey, 'initial').target, { kind: 'unresolved', reason: 'implicit-initial' });
+	for (const name of ['implicit', 'absent', 'disabled']) assert.equal(entryAt(stateAt(root, name).rowKey, 'initial'), undefined);
 	assert.deepEqual(entryAt(stateAt(root, 'exact').rowKey, 'initial').target, { kind: 'unresolved', reason: 'missing-state' });
 	const concurrent = root.entries.filter(entry => entry.kind === 'concurrent');
 	assert.deepEqual(concurrent.map(entry => entry.target), [{ kind: 'state', rowKey: stateAt(root, 'concurrent').rowKey }, { kind: 'unresolved', reason: 'dynamic-value' }]);

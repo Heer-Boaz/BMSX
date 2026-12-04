@@ -23,6 +23,12 @@ struct NativeSourceWorkspace {
 	std::vector<NativeBlockInstruction> instructions;
 	std::vector<NativeBlockSource> sources;
 	NativeCompileSpecializationBuffer specializations;
+	// Only the background lane owns a copy; synchronous emission borrows
+	// the decoded rows directly. Both reserve before lending out pointers.
+	std::vector<DecodedInstruction>* frozen = nullptr;
+	const DecodedInstruction* captureInstruction(const DecodedInstruction& row) {
+		return frozen ? &frozen->emplace_back(row) : &row;
+	}
 };
 
 // One immutable image owns one physical page namespace.

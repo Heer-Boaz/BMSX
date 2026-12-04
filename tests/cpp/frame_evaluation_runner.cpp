@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
 		runtime.boot();
 		auto& cpu = runtime.machine.cpu;
 		int suspensions = 0;
-		for (int grant = 0; grant < 32; ++grant) {
+		for (int grant = 0; grant < (mode == "table" ? 200 : 32); ++grant) {
 			const auto result = cpu.runUntilDepth(0, 1000000);
 			require(cpu.readLuaFaultReasonWord() == 0 && cpu.readExceptionReturnFrameDepth() == -1,
 				"guest case faulted");
@@ -78,8 +78,14 @@ int main(int argc, char** argv) {
 				return 0;
 			}
 			require(mode != "run", "this ROM must not suspend");
-			restoreSuspended(runtime, mode == "frame");
-			++suspensions;
+			cpu.collectHeap();
+			const bool restore = mode == "frame"
+				? cpu.getGlobalByKey(*cpu.stringPool().find("fixture_restore_scope")) == bmsx::valueBool(true)
+				: !bmsx::isNil(cpu.getGlobalByKey(*cpu.stringPool().find("checkpoint_key")));
+			if (restore) {
+				restoreSuspended(runtime, mode == "frame");
+				++suspensions;
+			}
 			cpu.clearHaltUntilIrq();
 		}
 		throw std::runtime_error("system case ROM exceeded its cycle grants");

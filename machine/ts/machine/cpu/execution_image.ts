@@ -6,6 +6,7 @@ import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/b
 import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 	BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
+	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, BLUA32_UPVALUE_RECORD_SIZE, blua32SlotLimitRecordBytes,
 	BLUA32_IMAGE_FLAGS_OFFSET, BLUA32_IMAGE_MAPPED_CODE_FLAG,
 	BLUA32_IMAGE_FUNCTION_COUNT_OFFSET, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET } from '../../spec/blua32/image_format';
@@ -155,20 +156,28 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		|| !memory.bindRomByteView(tableAddress, recordBytes, slot, view))
 		throw new Error("BLua32 function directory is not backed by the image's ROM.");
 	const versions = new Uint32Array(count * RomFunctionLane.Count);
+	const records = view.bytes;
 	for (let index = 0, record = view.byteOffset; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
-		const firstPc = readLE32(view.bytes, record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-		const size = readLE32(view.bytes, record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
+		const firstPc = readLE32(records, record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+		const size = readLE32(records, record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 		if (firstPc < textAddress || size === 0 || size > textByteCount - (firstPc - textAddress)
 			|| ((firstPc | size) & (INSTRUCTION_BYTES - 1)) !== 0)
 			throw new Error('BLua32 published function has an invalid TEXT extent.');
 		const lane = index * RomFunctionLane.Count;
 		versions[lane + RomFunctionLane.FirstPc] = firstPc;
 		versions[lane + RomFunctionLane.EndPc] = firstPc + size;
-		versions[lane + RomFunctionLane.NumParams] = readLE32(view.bytes, record + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
-		versions[lane + RomFunctionLane.MaxStack] = readLE32(view.bytes, record + BLUA32_FUNCTION_MAX_STACK_OFFSET);
-		versions[lane + RomFunctionLane.Flags] = readLE32(view.bytes, record + BLUA32_FUNCTION_FLAGS_OFFSET);
-		versions[lane + RomFunctionLane.UpvalueTable] = readLE32(view.bytes, record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
-		versions[lane + RomFunctionLane.UpvalueCount] = readLE32(view.bytes, record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+		versions[lane + RomFunctionLane.NumParams] = readLE32(records, record + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
+		versions[lane + RomFunctionLane.MaxStack] = readLE32(records, record + BLUA32_FUNCTION_MAX_STACK_OFFSET);
+		versions[lane + RomFunctionLane.Flags] = readLE32(records, record + BLUA32_FUNCTION_FLAGS_OFFSET);
+		versions[lane + RomFunctionLane.UpvalueTable] = readLE32(records, record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
+		versions[lane + RomFunctionLane.UpvalueCount] = readLE32(records, record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+		const limits = readLE32(records, record + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET);
+		if (!mappedCode && limits) {
+			const address = versions[lane + RomFunctionLane.UpvalueTable] + versions[lane + RomFunctionLane.UpvalueCount] * BLUA32_UPVALUE_RECORD_SIZE;
+			const length = limits * blua32SlotLimitRecordBytes(size, versions[lane + RomFunctionLane.MaxStack]);
+			if (address < base || address + length > base + extent || !memory.bindRomByteView(address, length, slot, view))
+				throw new Error('BLua32 slot limits are not backed by the function image.');
+		}
 	}
 	if (mappedCode) return { mappedCode, tableAddress, versions, textAddress, textByteCount,
 		instructionHeads: EMPTY_ROM_LANES, codeOrder: EMPTY_ROM_LANES };

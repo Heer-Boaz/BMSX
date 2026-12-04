@@ -106,7 +106,7 @@ void widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint() {
 			const auto& fault = exits[*instruction.slow];
 			require(fault.exit == NativeBlockExit::InvalidOperand && fault.currentPc == pc + INSTRUCTION_BYTES
 				&& fault.lastPc == pc + 2u * INSTRUCTION_BYTES && fault.nextPc == pc + 3u * INSTRUCTION_BYTES
-				&& fault.cycles == prefix.baseCycles + arithmetic.baseCycles && fault.registerTop == 5,
+				&& fault.cycles == prefix.baseCycles + arithmetic.baseCycles && fault.top.extent() == 5,
 				"the arithmetic fault pays the WIDE instruction, preserves its prefix PC and does not publish its destination");
 		}
 	};
@@ -159,7 +159,7 @@ void fieldChainHasAnExplicitResumePoint() {
 	require(replay.exit == NativeBlockExit::ScalarBoundary && replay.operands.replay.hasCompletedInstruction
 		&& replay.operands.replay.arithmetic == NativeArithmeticFeedback{ValueTag::Float, ValueTag::Integer}
 		&& replay.currentPc == pc && replay.lastPc == pc && replay.nextPc == pc + 4
-		&& replay.cycles == decoded[0].baseCycles && replay.registerTop == 10,
+		&& replay.cycles == decoded[0].baseCycles && replay.top.extent() == 10,
 		"a type miss retires only GETFIELD before replaying the WIDE sum");
 }
 
@@ -201,7 +201,7 @@ void fieldSelectionPreservesColdCodeAndContinuation() {
 			"the generic sum samples in its kernel without an exit to rebuild the region");
 		const auto& fault = exits[*sum.slow];
 		require(fault.exit == NativeBlockExit::InvalidOperand && fault.currentPc == sum.pc
-			&& fault.nextPc == sum.pc + INSTRUCTION_BYTES && fault.registerTop == 10
+			&& fault.nextPc == sum.pc + INSTRUCTION_BYTES && fault.top.extent() == 10
 			&& fault.cycles == block.terminal.cycles,
 			"passive sampling does not remove the generic sum's exact semantic fault");
 	}
@@ -260,13 +260,10 @@ void distinctFieldValuesSurviveCopiesAndSlotReuse() {
 	warm.build(runs, uses);
 	require(warm.blocks().size() == 1, "two proved field reads can share a native segment");
 	const auto instructions = warm.blocks().front().instructions;
-	NativeSlotValues values;
-	values.beginRegion(instructions);
-	values.beginScope();
-	for (u16 index = 0; index < 4; ++index) values.advance(instructions[index], index);
-	const auto sum = values.advance(instructions[4], 4);
-	require(values.origin(sum.inputs[0]) == NativeValueOrigin{1, 6}
-		&& values.origin(sum.inputs[1]) == NativeValueOrigin{3, 6},
+	const auto& values = warm.blocks().front().values.rows;
+	const auto& sum = values[4];
+	require(sum.inputs[0] == values[1].result && sum.inputs[1] == values[3].result
+		&& sum.inputs[0] != sum.inputs[1],
 		"copying and reusing the same guest slot do not merge two value definitions");
 	require(std::get<NativeTableAccess>(instructions[1].operation).resultTag == ValueTag::Float
 		&& std::get<NativeTableAccess>(instructions[3].operation).resultTag == ValueTag::Integer,
@@ -326,21 +323,168 @@ void rangeWritesAndMethodCopiesDefineValues() {
 		NativeInstruction(NativeMove{5, -1, ValueMoveKind::Copy}),
 		NativeInstruction(NativeArithmetic{4, 5, -1, OpCode::ADD, NativeArithmeticHint{}}),
 	};
-	NativeSlotValues values;
-	values.beginRegion(instructions);
-	values.beginScope();
-	values.advance(instructions[0], 0);
-	const auto method = values.advance(instructions[1], 1);
+	std::array blocks{NativeIrBlock{.instructions = instructions}};
+	NativeRegionValues graph;
+	graph.build(blocks, instructions.size());
+	const auto rows = blocks[0].values.rows;
+	const auto& method = rows[1];
 	require(method.inputs[0] == method.inputs[1], "SELF binds A+1 to the captured receiver");
-	values.advance(instructions[2], 2);
-	const auto open = values.advance(instructions[3], 3);
-	require(open.inputs[0] == method.inputs[0] && open.inputs[1] != method.inputs[1]
-		&& values.origin(open.inputs[1]).producer == NativeValueOrigin::Opaque,
+	const auto& open = rows[3];
+	require(open.inputs[0] == method.inputs[0] && open.inputs[1] != method.inputs[1] && open.inputs[1].open(),
 		"open results end earlier proofs inside their possible write range, not below it");
-	const auto captured = values.advance(instructions[4], 4);
-	const auto live = values.advance(instructions[5], 5);
+	const auto& captured = rows[4];
+	const auto& live = rows[5];
 	require(live.inputs[0] == captured.inputs[0] && live.inputs[1] != captured.inputs[0],
 		"a copied RK value does not alias a later access to the live RAM-backed constant bank");
+}
+
+void guestDefinitionsEndAtUsesAndRealSnapshots() {
+	std::array rows{
+		NativeInstruction(NativeArithmetic{8, 9, 10, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeLiteral{9, valueInteger(1)}),
+		NativeInstruction(NativeArithmetic{11, 8, 10, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeJump{}),
+	};
+	NativeIrBlock block{.instructions = rows, .deadAfter = {8, 12}};
+	NativeRegisterUses uses;
+	using Use = NativeRegisterUses::Use;
+	uses.beginBlock(block, rows.size());
+	require(uses.guestUse(0, 8).lifetime == Use::Dead && uses.guestUse(0, 9).lifetime == Use::LastInput
+		&& uses.guestUse(0, 10).lifetime == Use::Live && uses.guestUse(2, 10).lifetime == Use::LastInput,
+		"a definite rewrite or a dropped edge slot kills the old value only after its final operand use");
+	rows[1].replay = 0;
+	uses.beginBlock(block, rows.size());
+	require(uses.guestUse(0, 9).lifetime == Use::Live && uses.guestUse(1, 9).lifetime == Use::Live
+		&& uses.guestUse(1, 11).lifetime == Use::Live && uses.guestUse(2, 11).lifetime == Use::Dead,
+		"a replay sees the old definition before this instruction's write and before a later write");
+	require(uses.guestUse(rows.size(), 7).lifetime == Use::Live && uses.guestUse(rows.size(), 8).lifetime == Use::Dead,
+		"a plain jump reconstructs live frame slots but not the discarded tail");
+	rows[1].replay.reset();
+	rows[1] = NativeInstruction(NativeVararg{{9, -1}});
+	uses.beginBlock(block, rows.size());
+	require(uses.guestUse(0, 9).lifetime == Use::Live, "an open result range is not a definite overwrite");
+}
+
+void loopInputsFollowCopiesAcrossBlocks() {
+	std::array head{
+		NativeInstruction(NativeArithmetic{20, 1, 1, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeMove{24, 22, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{22, 23, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{12, 8, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{13, 9, ValueMoveKind::Copy}),
+	};
+	std::array tail{
+		NativeInstruction(NativeArithmetic{1, 1, 13, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeMove{14, 1, ValueMoveKind::Copy}),
+		NativeInstruction(NativeArithmetic{1, 1, 12, OpCode::ADD, NativeArithmeticHint{}}),
+		NativeInstruction(NativeMove{8, 12, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{16, 20, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{17, 20, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{23, 24, ValueMoveKind::Copy}),
+	};
+	std::array blocks{NativeIrBlock{.instructions = head, .successors = {1, 2}},
+		NativeIrBlock{.instructions = tail, .successors = {0, 2}}};
+	NativeRegionValues values;
+	values.build(blocks, head.size() + tail.size());
+	NativeBackwardFlow flow;
+	flow.reset(blocks, [](const auto& b) { return b.successors; });
+	NativeRegisterUses uses;
+	uses.analyze(blocks, flow);
+	uses.analyzeLoop(blocks);
+	using Def = NativeRegisterUses::Producer;
+	require(uses.loopGuest(14).right == Def{head.size(), 1} && uses.loopGuest(1).right == Def{head.size() + 2, 1},
+		"two writes to the same physical slot name distinct PHI producers");
+	require(uses.loopGuest(16).right == Def{0, 20} && uses.loopGuest(17).right == uses.loopGuest(16).right,
+		"two copies through a block parameter have only one machine result to allocate");
+	require(uses.loopGuest(22).phi && uses.loopGuest(23).phi && !uses.loopGuest(22).right && !uses.loopGuest(23).right,
+		"swapped header inputs need a parallel edge transfer, not assignment to nonexistent producers");
+	require(uses.loopGuest(1).phi && !uses.loopGuest(8).phi && !uses.loopGuest(9).phi,
+		"arithmetic defines a recurrence, but copying an invariant back into its original slot does not");
+	require(uses.loopGuest(8).distance < uses.loopGuest(9).distance,
+		"allocation sees the actual uses of the invariant inputs through private block parameters");
+}
+
+void recordedLoopForwardsThePreviousFieldStore() {
+	constexpr u32 pc = 0x5600;
+	std::array rows{
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 1, .op = u8(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 2, .b = 1, .c = 3, .op = u8(OpCode::ADD)},
+		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .c = 2, .op = u8(OpCode::SETFIELD)},
+		DecodedInstruction{.op = u8(OpCode::JMP)},
+	};
+	rows.back().setBx(pc);
+	for (unsigned i = 0; i < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++i)
+		rows[1].observeNativeNumericTypes(valueInteger(3), valueInteger(1));
+	std::array<NativeBlockInstruction, rows.size()> instructions;
+	for (u32 r = 0; r < rows.size(); ++r) {
+		rows[r].width = 1; rows[r].baseCycles = BASE_CYCLES[rows[r].op];
+		instructions[r] = {&rows[r], pc + r * INSTRUCTION_BYTES};
+	}
+	const std::array sources{NativeBlockSource{instructions}};
+	const std::array key{NativeImageConstant{0, valueString(42)}};
+	NativeRegisterUses uses;
+	NativeIrRegion region;
+	region.build(sources, uses, false, {}, {.imageConstants = key, .link = NativeTraceLink::Loop});
+	const auto blocks = region.blocks();
+	require(blocks.size() == 2 && blocks[0].successors[0] == 1 && blocks[1].successors[0] == 1
+		&& !blocks[0].fieldParams.valuesIn, "only the steady-state body gets a field argument");
+	const auto& first = std::get<NativeTableAccess>(blocks[0].instructions[0].operation);
+	const auto& next = std::get<NativeForwardedLoad>(blocks[1].instructions[0].operation);
+	const auto f = next.home - NATIVE_LOCAL_VALUE_HOMES;
+	uses.analyzeLoop(blocks.last(1));
+	require(uses.loopField(f).right == NativeRegisterUses::Producer{u16(blocks[1].values.firstRow + 1), 2}
+		&& !uses.loopRef(NATIVE_OWN_FIELD_TEMPORARIES + f).phi && !uses.loopRef(NATIVE_OWN_FIELD_TEMPORARIES + f).right
+		&& uses.loopRef(NATIVE_OWN_FIELD_TEMPORARIES + f).distance < uses.loopField(f).distance,
+		"the payload has a backedge definition; its node is an invariant consumed later by HSTORE");
+	require(first.resultTag == ValueTag::Integer && first.fieldNode && !first.fieldNode->input
+		&& blocks[1].fieldParams.types[f] == ValueTag::Integer, "the first real field lookup establishes the node and payload type");
+	for (const auto& lap : blocks) {
+		const auto& store = std::get<NativeTableAccess>(lap.instructions[2].operation);
+		require(!lap.instructions[2].slow && store.mode == NativeTableMode::Write && store.fieldNode && store.fieldNode->input
+			&& store.retainValue && store.retainValue->home == next.home
+			&& lap.fieldParams.arguments[f] == lap.values.rows[1].result,
+			"both edges supply the actual sum to the PHI without eliding the ordered heap store");
+	}
+	// Change only the stored operand: deleting a field or supplying a
+	// run-time value can still leave from the exact same checked address.
+	rows[2].c = 4;
+	for (const bool nil : {false, true}) {
+		const std::array keys{key[0], NativeImageConstant{1, valueNil()}};
+		if (nil) rows[2].c = -2;
+		region.build(sources, uses, false, {}, {.imageConstants = keys, .link = NativeTraceLink::Loop});
+		const auto& lap = region.blocks().front();
+		const auto& store = lap.instructions[2];
+		require(lap.nodeOperand(std::get<NativeTableAccess>(store.operation), 2)->input
+			&& store.slow && region.sideExits(lap)[*store.slow].exit == NativeBlockExit::WriteField
+			&& std::get<NativeTableAccess>(store.operation).store.nilValue == (nil ? NativeNilValue::Nil : NativeNilValue::Dynamic),
+			"a write that may remove a field keeps its real semantic exit");
+	}
+	rows[2].c = 2;
+	region.build(sources, uses);
+	const auto& liveKey = region.blocks().front();
+	const auto& write = liveKey.instructions[2];
+	require(write.slow && liveKey.nodeOperand(std::get<NativeTableAccess>(write.operation), 2)->input
+		&& region.sideExits(liveKey)[*write.slow].exit == NativeBlockExit::WriteField,
+		"a live RAM key still needs its own key guard even for a proved non-nil replacement");
+}
+
+void loopParametersHaveDistinctPublicInputsAndPrivateArguments() {
+	std::array header{NativeInstruction(NativeMove{3, 0, ValueMoveKind::Copy})};
+	std::array body{NativeInstruction(NativeMove{0, 1, ValueMoveKind::Copy}),
+		NativeInstruction(NativeArithmetic{1, 1, 3, OpCode::ADD, NativeArithmeticHint{}})};
+	std::array blocks{NativeIrBlock{.instructions = header, .successors = {1, 2}},
+		NativeIrBlock{.instructions = body, .successors = {0, 2}}};
+	NativeRegionValues graph;
+	graph.build(blocks, 3);
+	const auto& head = blocks[0].values;
+	const auto& back = blocks[1].values;
+	require(head.rows[0].inputs[0] == head.parameter(0) && head.parameter(0) != back.parameter(0),
+		"each independently admitted entry binds its own incoming frame");
+	require(head.before(header, 1, 3) == head.parameter(0) && back.rows[1].inputs[1] == back.parameter(3)
+		&& back.before(body, 2, 0) == back.parameter(1) && back.before(body, 2, 1) == back.rows[1].result,
+		"private edges pass the copied and updated SSA arguments of the recurrence");
+	require(back.before(body, 2, 72) == back.parameter(72),
+		"an untouched live-through slot passes its input without a per-block slot array");
 }
 
 void nestedFieldsShareOnlyTheCheckedAddress() {
@@ -485,18 +629,14 @@ void fieldAddressesStopAtDefinitionsAndEffects() {
 		const auto& last = std::get<NativeTableAccess>(lastBlock.instructions.back().operation);
 		require(first.ownFieldAddress && last.ownFieldAddress, "each fixed-field read has a checked address operand");
 		const auto& definition = firstBlock.ownFieldAddresses[*first.ownFieldAddress];
-		if (boundary == Boundary::Copy || boundary == Boundary::EmptyVararg) {
+		if (boundary == Boundary::Copy || boundary == Boundary::EmptyVararg || boundary == Boundary::Store
+			|| boundary == Boundary::Prediction || boundary == Boundary::UncheckedField) {
 			require(&firstBlock == &lastBlock && first.ownFieldAddress == last.ownFieldAddress
 				&& definition.lastUseRow == 2 && !first.resultTag && !last.resultTag,
 				"repeated untyped loads share the checked address across operations without conflicting effects");
 		} else {
 			require(!definition.lastUseRow,
-				"different receivers, keys, seeds or intervening effects do not retain checked addresses");
-			if (boundary == Boundary::UncheckedField) {
-				const auto& peer = std::get<NativeTableAccess>(region.blocks().front().instructions[1].operation);
-				require(peer.reusePeerWord.has_value(),
-					"an own-slot miss that can reproject a peer still goes to its semantic owner");
-			}
+				"different receivers, keys or intervening effects do not retain checked addresses");
 		}
 	}
 }
@@ -577,19 +717,24 @@ void loadAlignmentFollowsTheAddressValue() {
 		load.width = 1;
 		rows[i] = {&load, 0x5400u + i * INSTRUCTION_BYTES};
 	}
-	const std::array runs{NativeBlockSource{std::span(rows).first(5)}, NativeBlockSource{std::span(rows).last(1)}};
+	const std::array linear{NativeBlockSource{std::span(rows).first(5)}, NativeBlockSource{std::span(rows).last(1)}};
 	NativeRegisterUses uses;
 	NativeIrRegion region;
+	region.build(linear, uses);
+	require(region.blocks().size() == 2 && region.blocks().front().instructions.size() == 5,
+		"direct memory accesses remain in their source group with precise checked exits");
+	std::array<NativeBlockSource, 6> runs;
+	for (size_t i = 0; i < runs.size(); ++i) runs[i] = {std::span(rows).subspan(i, 1)};
 	region.build(runs, uses);
 	const std::array expected{0, 0, 3, 3, 0, 3};
-	require(region.blocks().size() == expected.size(), "each memory continuation has a public entry");
+	require(region.blocks().size() == expected.size(), "explicit source entries retain independent memory admission");
 	for (unsigned i = 0; i < expected.size(); ++i)
 		require(region.blocks()[i].entryAlignment == expected[i],
 			"only a successful load from the unchanged base moves alignment to public admission");
 	DecodedInstruction alternate{.op = static_cast<u8>(OpCode::JMP), .width = 1};
 	alternate.setBx(rows[2].pc);
 	const std::array edge{NativeBlockInstruction{&alternate, 0x5600u}};
-	const std::array joined{runs[0], runs[1], NativeBlockSource{edge}};
+	const std::array joined{runs[0], runs[1], runs[2], runs[3], runs[4], runs[5], NativeBlockSource{edge}};
 	region.build(joined, uses);
 	require(region.blocks()[2].entryAlignment == 0,
 		"an alternative predecessor cannot borrow the adjacent load's address proof");
@@ -726,21 +871,17 @@ void admissionReplaysPreserveTheExactFusedPredecessor() {
 	const auto& source = region.blocks()[0];
 	const auto& target = region.blocks()[1];
 	const auto replays = region.admissionReplays();
-	require(target.admissionCycles == prefix.baseCycles && source.successors == std::array<size_t, 2>{1, 1}
-		&& source.edgeReplay[0] && source.edgeReplay[1] && source.edgeReplay[0] != source.edgeReplay[1],
-		"two fused outcomes leading to the same admission preserve different completed instructions");
-	for (const auto id : {target.entryReplay, *source.edgeReplay[0], *source.edgeReplay[1]}) {
-		const auto& replay = replays[id];
-		require(replay.exit == NativeBlockExit::ScalarBoundary && replay.nextPc == successorPc
-			&& replay.cycles == 0 && replay.registerTop == 0 && !replay.operands.replay.arithmetic,
-			"admission never charges the denied target or republishes the predecessor's top floor");
-	}
-	const auto& withJump = replays[*source.edgeReplay[0]];
-	const auto& withoutJump = replays[*source.edgeReplay[1]];
-	require(!replays[target.entryReplay].operands.replay.hasCompletedInstruction
-		&& withJump.operands.replay.hasCompletedInstruction && withJump.currentPc == pc + 4 && withJump.lastPc == pc + 8
-		&& withoutJump.operands.replay.hasCompletedInstruction && withoutJump.currentPc == pc && withoutJump.lastPc == pc,
-		"public, fused-jump and skipped-jump admission each identify the actual completed guest prefix");
+	require(source.successors == std::array<size_t, 2>{1, 1}
+		&& !source.edgeReplay[0] && !source.edgeReplay[1],
+		"a positive successor grant needs no prefix-sized replay descriptor on either fused outcome");
+	const auto& replay = replays[target.entryReplay];
+	require(replay.exit == NativeBlockExit::ScalarBoundary && replay.nextPc == successorPc
+		&& replay.cycles == 0 && replay.top.extent() == 0 && !replay.operands.replay.hasCompletedInstruction,
+		"an independent window/type admission still precedes every target effect");
+	const auto& withoutJump = region.sideExits(source)[*source.taken];
+	require(source.terminal.currentPc == pc + 4 && source.terminal.lastPc == pc + 8
+		&& withoutJump.currentPc == pc && withoutJump.lastPc == pc,
+		"fused-jump and skipped-jump grant exits identify their actual completed instructions");
 	std::ostringstream report;
 	dumpNativeIr(report, region);
 	const auto text = report.str();
@@ -748,6 +889,23 @@ void admissionReplaysPreserveTheExactFusedPredecessor() {
 		&& text.find(" fused-jump-pc=" + std::to_string(pc + INSTRUCTION_BYTES) + " jump-target=" + std::to_string(successorPc)
 			+ " jump-cycles=" + std::to_string(jump.baseCycles) + " before-jump=e" + std::to_string(*source.beforeFusedJump)) != std::string::npos,
 		"the dump names the planned jump fusion, skip and short-grant exit");
+	// The skipped and executed WIDE JMP reach the same PC, but only
+	// the observed edge can carry its debit into the private successor.
+	auto path = sources;
+	for (auto observed : {NativePairedJump::Issued, NativePairedJump::Decoded}) {
+		path[0].jump = observed;
+		region.build(path, uses, false, {}, {.link = NativeTraceLink::Interpreter});
+		const auto& head = region.blocks().front();
+		const bool issued = observed == NativePairedJump::Issued;
+		require(head.traceExit == unsigned(issued) && head.successors[issued] == region.blocks().size()
+			&& head.successors[!issued] == 1, "the recorded predecessor is not inferred from equal destination PCs");
+	}
+	path[0].jump = NativePairedJump::ResumeAtJump;
+	region.build(std::span(path).first(1), uses, false, {}, {.link = NativeTraceLink::Root, .stopPc = pc + 4});
+	const auto& stopped = region.blocks().front();
+	require(!stopped.hasFusedJump && stopped.traceExit == 1 && stopped.terminal.nextPc == pc + 4
+		&& stopped.terminal.cycles == compare.baseCycles && region.sideExits(stopped)[*stopped.taken].nextPc == successorPc,
+		"stopping at a compiled JMP keeps its own charge at the target, but still skips its full width on the other arm");
 	jump.dispatchOp = static_cast<u8>(DecodedDispatchOp::Observe);
 	NativeIrRegion notFused;
 	notFused.build(sources, uses);
@@ -792,6 +950,46 @@ void onlyConsumedEntryProofsSurviveCopies() {
 	require(blocks[1].entryTypes[0].slot == 7 && blocks[2].entryTypes[0].slot == 10
 		&& blocks[2].entryTypes[0].tag == ValueTag::Integer,
 		"the proof follows the copied value, not the separately read global-store operand");
+	require(std::get<NativeGlobalAccess>(blocks[1].instructions[1].operation).barrier == NativeGcBarrier::Dynamic,
+		"a global store does not buy an entry guard solely to remove its dynamic edge check");
+}
+
+void gcBarrierPlansFollowProvedValueTypes() {
+	for (const auto tag : {ValueTag::Nil, ValueTag::False, ValueTag::True, ValueTag::Integer, ValueTag::Float,
+		ValueTag::String, ValueTag::Table, ValueTag::Closure, ValueTag::BuiltinFunction, ValueTag::Thread}) {
+		for (const bool known : {false, true}) {
+			std::array decoded{
+				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::LOADK)},
+				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::SETGL)},
+				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::SETSYS)},
+				DecodedInstruction{.c = 1, .op = static_cast<u8>(OpCode::SETFIELD)},
+				DecodedInstruction{.b = 1, .c = 1, .op = static_cast<u8>(OpCode::SETI)},
+				DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::SETUP)},
+			};
+			std::array<NativeBlockInstruction, decoded.size()> source;
+			for (size_t i = 0; i != decoded.size(); ++i) {
+				decoded[i].width = 1; decoded[i].baseCycles = BASE_CYCLES[decoded[i].op];
+				source[i] = {&decoded[i], 0x9000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
+			}
+			const std::array constants{NativeImageConstant{0, valueFromTag(tag, 0)}};
+			const std::array runs{NativeBlockSource{source}};
+			NativeRegisterUses uses;
+			NativeIrRegion region;
+			region.build(runs, uses, false, {}, {.imageConstants = known ? std::span(constants) : std::span<const NativeImageConstant>{}});
+			const auto expected = !known ? NativeGcBarrier::Dynamic
+				: valueTagHasGcEdge(tag) ? NativeGcBarrier::Reference : NativeGcBarrier::None;
+			const auto& rows = region.blocks().front().instructions;
+			require(rows.size() == decoded.size(), "all admitted stores retain their value proof in the source region");
+			for (size_t i : {1u, 2u})
+				require(std::get<NativeGlobalAccess>(rows[i].operation).barrier == expected,
+					"both global banks use the exact source's edge proof");
+			for (size_t i : {3u, 4u})
+				require(std::get<NativeTableAccess>(rows[i].operation).store.barrier == expected,
+					"field and array stores use a proved edge, proved scalar, or one dynamic tag test");
+			require(std::get<NativeUpvalueAccess>(rows[5].operation).barrier == expected,
+				"closed captures classify the same value independently of history admission");
+		}
+	}
 }
 
 void forwardJoinMeetsTagsNotValues() {
@@ -1038,7 +1236,7 @@ void dataflowPlansTableAndMemoryInputs() {
 	std::ostringstream report;
 	dumpNativeIr(report, region);
 	const auto text = report.str();
-	require(text.find("table-write R7 R8 K2 receiver=guard value=present") != std::string::npos
+	require(text.find("checked-own-field R7, K2") != std::string::npos && text.find("store-own-field %addr0 R8 receiver=guard value=present") != std::string::npos
 		&& text.find("address=proved") != std::string::npos && text.find("source-word=dynamic") != std::string::npos
 		&& text.find("terminal kind=") != std::string::npos,
 		"the dump exposes store, address, value and continuation choices directly");
@@ -1100,17 +1298,15 @@ void dumpDistinguishesFoldedEdgesFromPublicEntries() {
 		require(branch.entryTypes.size() == 1 && branch.entryTypes[0].slot == 7
 			&& branch.entryTypes[0].tag == (truthy ? ValueTag::True : ValueTag::False) && blocks[0].provesEntryTo(1),
 			"an independently entered branch still checks the proof that selected its jump");
-		require(branch.edgeReplay[0] && !branch.edgeReplay[1] && replays.size() == blocks.size() + 1,
-			"only the selected successor has a linked admission replay");
-		const auto& replay = replays[*branch.edgeReplay[0]];
-		require(replay.nextPc == destination && replay.currentPc == branchPc && replay.lastPc == branchPc + 4
-			&& replay.operands.replay.hasCompletedInstruction && replay.cycles == 0
+		require(!branch.edgeReplay[0] && !branch.edgeReplay[1] && replays.size() == blocks.size(),
+			"a successor without entry assumptions needs no linked admission replay");
+		require(branch.terminal.currentPc == branchPc && branch.terminal.lastPc == branchPc + 4
 			&& branch.terminal.cycles == decoded[2].baseCycles,
-			"the surviving replay keeps the already charged WIDE branch as its exact prefix");
+			"the selected edge retains the completed WIDE branch and its full charge");
 		std::ostringstream report;
 		dumpNativeIr(report, region);
 		const auto text = report.str();
-		require(text.find("edge b" + std::to_string(chosen) + " replay=r") != std::string::npos
+		require(text.find("edge b" + std::to_string(chosen)) != std::string::npos
 			&& text.find("edge b" + std::to_string(discarded)) == std::string::npos
 			&& text.find("block b" + std::to_string(discarded) + " pc=") != std::string::npos,
 			"folding removes the dead edge from the plan, not its independent entry");
@@ -1163,6 +1359,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 	last.width = 2;
 	for (auto* instruction : {&allocation, &first, &last}) instruction->baseCycles = BASE_CYCLES[instruction->op];
 	constexpr u32 page = 0x1000;
+	const std::array constants{NativeImageConstant{0, valueString(0x1000)}, NativeImageConstant{1, valueString(0x1010)}};
 	for (const u32 start : {page, page + MAPPED_PAGE_BYTE_SIZE - 3 * INSTRUCTION_BYTES}) {
 		const std::array head{NativeBlockInstruction{&allocation, start}};
 		const std::array fields{NativeBlockInstruction{&first, start + INSTRUCTION_BYTES},
@@ -1174,7 +1371,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 		writable.build(sources, uses, true);
 		require(writable.recordPlans().empty(), "writable code never owns a record recipe");
 		NativeIrRegion readonly;
-		readonly.build(sources, uses, true, {.immutableSource = true});
+		readonly.build(sources, uses, true, {.immutableSource = true}, {.imageConstants = constants});
 		const auto& entry = readonly.blocks().back();
 		const auto& allocation = std::get<NativeTableAllocation>(entry.instructions.back().operation);
 		const auto* recipe = allocation.record ? &readonly.recordPlans()[*allocation.record] : nullptr;
@@ -1183,7 +1380,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 			continue;
 		}
 		require(recipe && recipe->count == 2 && recipe->requiredSlots == 71
-			&& recipe->keySelectors[0] == 0 && recipe->keySelectors[1] == 1 && recipe->operands[0] == -1 && recipe->operands[1] == 70
+			&& recipe->keys[0] == 0x1000 && recipe->keys[1] == 0x1010 && recipe->operands[0] == -1 && recipe->operands[1] == 70
 			&& recipe->lastInstructionPc == start + 2 * INSTRUCTION_BYTES && recipe->lastWordPc == start + 3 * INSTRUCTION_BYTES
 			&& recipe->nextPc == start + 4 * INSTRUCTION_BYTES && entry.sourceWords == 4,
 			"the typed plan preserves operands, guest positions and complete source coverage");
@@ -1191,7 +1388,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 			"the ordinary field sequence retains each semantic instruction and its precise exit");
 		std::ostringstream report;
 		dumpNativeIr(report, readonly);
-		require(report.str().find("allocate-record {K0=K0, K1=R70}") != std::string::npos,
+		require(report.str().find("allocate-record {S4096=K0, S4112=R70}") != std::string::npos,
 			"the fused constructor recipe is visible in the IR beside ordinary field entries");
 	}
 }
@@ -1202,19 +1399,19 @@ void registerUses() {
 	std::array right{NativeInstruction(NativeLiteral{11, valueInteger(0)})};
 	std::array join{NativeInstruction(NativeArithmetic{8, 10, 12, OpCode::ADD, NativeArithmeticHint{}})};
 	std::array blocks{
-		NativeIrBlock{first, std::nullopt, {1, 2}}, NativeIrBlock{left, std::nullopt, {3, 3}},
-		NativeIrBlock{right, std::nullopt, {3, 4}}, NativeIrBlock{join, std::nullopt, {4, 4}},
+		NativeIrBlock{.instructions = first, .successors = {1, 2}}, NativeIrBlock{.instructions = left, .successors = {3, 3}},
+		NativeIrBlock{.instructions = right, .successors = {3, 4}}, NativeIrBlock{.instructions = join, .successors = {4, 4}},
 	};
 	NativeRegisterUses uses;
 	NativeBackwardFlow flow;
-	flow.reset(blocks);
+	flow.reset(blocks, [](const auto& block) { return block.successors; });
 	uses.analyze(blocks, flow);
 	require(uses.entryReads(0, 10) && !uses.entryReads(1, 10) && uses.entryReads(2, 10)
 		&& uses.entryReads(1, 12) && uses.entryReads(3, 10) && !uses.entryReads(3, 11),
 		"entry liveness follows both edges but excludes values overwritten before they are read");
 
 	blocks[3].successors = {0, 0};
-	flow.reset(blocks);
+	flow.reset(blocks, [](const auto& block) { return block.successors; });
 	uses.analyze(blocks, flow);
 	require(uses.entryReads(0, 12) && uses.entryReads(1, 12) && !uses.entryReads(1, 10),
 		"a cyclic diamond propagates reads but not killed definitions");
@@ -1236,11 +1433,12 @@ void registerUses() {
 	instructions[5] = NativeInstruction(NativeMemoryAccess{15, 16, 12u, MemoryAccessKind::Word, NativeMemoryMode::StoreWords, 3});
 	instructions[6] = NativeInstruction(NativeClosure{{65537u, 1, CLOSURE_ADDRESS_REGISTER_FLAG}});
 	instructions[63] = NativeInstruction(NativeLiteral{10, valueInteger(0)});
-	uses.beginBlock(instructions);
+	blocks[0].instructions = instructions;
+	uses.beginBlock(blocks[0], instructions.size());
 	constexpr int never = std::numeric_limits<int>::max();
 	require(uses.nextUse(1, 10) == 1 && uses.nextUse(2, 10) == 0 && uses.nextUse(3, 10) == 1,
 		"next use counts both reads and overwrites");
-	require(uses.nextRead(2, 10) == 0 && uses.nextRead(3, 10) == never && uses.nextRead(5, 17) == 0,
+	require(uses.guestUse(2, 10).distance == 0 && uses.guestUse(3, 10).distance == never && uses.guestUse(5, 17).distance == 0,
 		"an overwrite kills ordinary uses of the previous definition; a range read consumes it");
 	require(uses.nextUse(3, 11) == 1 && uses.nextUse(3, 12) == never,
 		"LOADNIL overwrites exactly its supplied range");
@@ -1252,14 +1450,15 @@ void registerUses() {
 	require(uses.nextUse(62, 10) == 1 && uses.nextUse(63, 10) == 0 && uses.nextUse(64, 10) == never,
 		"next use includes the final instruction in a full block");
 
-	const std::array consumers{
+	std::array consumers{
 		NativeInstruction(NativeComparison{10, 11, OpCode::EQ, true, NativeTaggedEquality{ValueTag::Nil, true}}),
 		NativeInstruction(NativeNot{11, 11}),
 		NativeInstruction(NativeMove{11, 12, ValueMoveKind::Copy}),
 		NativeInstruction(NativeComparison{10, 11, OpCode::LT, true, NativeComparisonStrategy::LeftInteger}),
 		NativeInstruction(NativeMove{12, 11, ValueMoveKind::Copy, ValueTag::Float}),
 	};
-	uses.beginBlock(consumers);
+	blocks[0].instructions = consumers;
+	uses.beginBlock(blocks[0], consumers.size());
 	require(uses.nextOperandDemand(0, 11) == NativeOperandDemand::Tag
 		&& uses.nextOperandDemand(0, 10) == NativeOperandDemand::None,
 		"equality against a proven nil consumes only the other operand's tag");
@@ -1303,9 +1502,23 @@ void knownFaultEndsOnlyTheNativePath() {
 		&& region.sideExits(fault).empty() && fault.successors == std::array<size_t, 2>{blocks.size(), blocks.size()}
 		&& fault.terminal.exit == NativeBlockExit::InvalidOperand && fault.terminal.currentPc == target + 4
 		&& fault.terminal.lastPc == target + 8 && fault.terminal.nextPc == target + 12
-		&& fault.admissionCycles == decoded[2].baseCycles && fault.terminal.cycles == decoded[2].baseCycles + decoded[3].baseCycles
-		&& fault.terminal.registerTop == 2 && fault.sourceWords == 4 && blocks[2].firstPc == independent,
+		&& fault.terminal.cycles == decoded[2].baseCycles + decoded[3].baseCycles
+		&& fault.terminal.top.extent() == 2 && fault.sourceWords == 4 && blocks[2].firstPc == independent,
 		"the fault is the only terminal: the dead LEN cannot add an exit, charge or top, and source dependencies stay intact");
+
+	// Recording the fault stops at the faulting instruction. An independent
+	// trace starting at the ADD's block does not inherit KFALSE from outside.
+	const std::array faultPath{NativeBlockSource{from}, NativeBlockSource{std::span(body).first<2>()}};
+	region.build(faultPath, uses, false, {}, {.link = NativeTraceLink::Interpreter});
+	require(region.blocks().size() == 2 && region.blocks()[1].entry == NativeIrBlock::Local
+		&& !region.blocks()[1].traceExit && region.blocks()[1].terminal.exit == NativeBlockExit::InvalidOperand,
+		"a recorded fault ends the private path without an exit for an unissued branch");
+	decoded[4].op = u8(OpCode::JMPIF);
+	decoded[4].setBx(independent + 16);
+	region.build(std::span(sources).subspan(1), uses, false, {}, {.link = NativeTraceLink::Interpreter});
+	require(region.blocks()[0].firstPc == target && region.blocks()[0].entry == NativeIrBlock::Public
+		&& region.blocks()[0].traceExit == 1 && region.blocks()[1].entry == NativeIrBlock::Local,
+		"a fresh trace can pass the ADD and guard the observed fallthrough without borrowing the earlier tag");
 }
 
 void knownFaultEndsTheFieldAddressLifetime() {
@@ -1420,6 +1633,10 @@ int main() {
 		distinctFieldValuesSurviveCopiesAndSlotReuse();
 		capturedOperandsShareOnlyLocalProofs();
 		rangeWritesAndMethodCopiesDefineValues();
+		guestDefinitionsEndAtUsesAndRealSnapshots();
+		loopInputsFollowCopiesAcrossBlocks();
+		recordedLoopForwardsThePreviousFieldStore();
+		loopParametersHaveDistinctPublicInputsAndPrivateArguments();
 		nestedFieldsShareOnlyTheCheckedAddress();
 		fieldAddressRangesSurviveWorkspaceGrowth();
 		fieldAddressesStopAtDefinitionsAndEffects();
@@ -1432,6 +1649,7 @@ int main() {
 		successorsImportLogicalTypesBeforeLowering();
 		admissionReplaysPreserveTheExactFusedPredecessor();
 		onlyConsumedEntryProofsSurviveCopies();
+		gcBarrierPlansFollowProvedValueTypes();
 		forwardJoinMeetsTagsNotValues();
 		rootLoopProofsIncludeEveryBackedge();
 		loopProofsFlowThroughCopiesAndConflictingPredecessors();

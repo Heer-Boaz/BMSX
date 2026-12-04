@@ -13,11 +13,6 @@ namespace bmsx {
 
 struct DecodedInstruction;
 
-struct NativeBlockInstruction {
-	const DecodedInstruction* decoded;
-	u32 pc;
-};
-
 struct NativeRejectedFieldProof {
 	u32 pc;
 	ValueTag tag;
@@ -33,11 +28,74 @@ struct NativeFieldGrowth {
 	u8 extraHashSlots;
 };
 
+// Frame zero is the independent physical entry. Child slots have a fixed
+// displacement in the same contiguous thread stack. A prototype-only
+// frame may be entered with any instance; an exact frame guards its identity.
+struct NativeInlineFramePlan {
+	NativeFixedCallPlan target;
+	u32 callPc, nextPc;
+	u16 parent, base, depth, requested;
+	NativeFrameTop callerTop{}; // Inherited suspended frame on a side trace.
+	NativeClosureIdentity closure{};
+};
+
+// rec_idx_key observes a concrete own hash node. No heap/host pointer or
+// decoded prediction is part of the compilation input.
+struct NativeRecordedHashSlot {
+	u32 count = 0, slot = 0;
+};
+
+struct NativeFieldLookup {
+	StringId key;
+	u32 predictionPc;
+	i32 seed;
+	NativeRecordedHashSlot hash{};
+};
+
+// Samples choose whether rec_idx_abc would record the stronger guard. They
+// are not proofs and no sampled capacity or mutable limit enters native code.
+struct NativeRecordedArray { u32 capacity; ValueTag element; };
+struct NativeIntegerTest { i32 operands[2]; };
+
+struct NativeTraceObservation {
+	u16 index = 0; // 1-based in the opcode's arena.
+	static constexpr u16 Literal = 0x8000; // GETUP: a value rather than a closed-cell address.
+	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Literal);
+	void observeArray(std::vector<NativeRecordedArray>& arena, u32 capacity, ValueTag tag) {
+		arena.push_back({capacity, tag});
+		index = static_cast<u16>(arena.size());
+	}
+	const Value* literal(std::span<const Value> arena) const {
+		return index & Literal ? &arena[(index & ~Literal) - 1] : nullptr;
+	}
+	void observeLiteral(std::vector<Value>& arena, Value value) {
+		arena.push_back(value);
+		index = Literal | static_cast<u16>(arena.size());
+	}
+};
+
+struct NativeBlockInstruction {
+	const DecodedInstruction* decoded;
+	u32 pc;
+	NativeTraceObservation observation{};
+};
+
 // Frozen image and profile inputs, separate from compilation topology.
 struct NativeCompileSpecializations {
 	std::span<const NativeRejectedFieldProof> rejectedFieldProofs{}; // sorted by PC
 	std::span<const NativeImageConstant> imageConstants{}; // sorted by index
 	std::span<const NativeFieldGrowth> fieldGrowth{}; // sorted by PC; nonzero prefix operands only
+	std::span<const NativeInlineFramePlan> inlineFrames{};
+	NativeTraceLink link = NativeTraceLink::NotRecorded;
+	const NativeTraceSnapshot* parentSnapshot = nullptr;
+	u16 inheritedFrames = 0;
+	std::optional<u32> stopPc{};
+	std::span<const NativeRecordedHashSlot> hashSlots{};
+	std::span<const NativeRecordedArray> arrays{};
+	std::span<const NativeIntegerTest> integerTests{};
+	std::span<const u32> closedCells{};
+	std::span<const Value> literals{};
+	NativeClosureIdentity rootClosure{}; // Late specialization of the physical frame (rec_upvalue).
 };
 
 // Mutable capture storage stays with the active compiler lane. In the worker
@@ -46,14 +104,30 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeRejectedFieldProof> rejectedFieldProofs;
 	std::vector<NativeImageConstant> imageConstants;
 	std::vector<NativeFieldGrowth> fieldGrowth;
+	std::vector<NativeInlineFramePlan> inlineFrames;
+	std::vector<NativeRecordedHashSlot> hashSlots;
+	std::vector<NativeRecordedArray> arrays;
+	std::vector<NativeIntegerTest> integerTests;
+	std::vector<u32> closedCells;
+	std::vector<Value> literals;
+	NativeClosureIdentity rootClosure{};
+	NativeTraceLink link = NativeTraceLink::NotRecorded;
+	const NativeTraceSnapshot* parentSnapshot = nullptr;
+	u16 inheritedFrames = 0;
+	std::optional<u32> stopPc{};
 
 	void clear() {
 		rejectedFieldProofs.clear();
 		imageConstants.clear();
 		fieldGrowth.clear();
+		inlineFrames.clear();
+		hashSlots.clear(); arrays.clear(); integerTests.clear();
+		closedCells.clear(); literals.clear(); rootClosure = {};
+		link = NativeTraceLink::NotRecorded;
+		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, integerTests, closedCells, literals, rootClosure};
 	}
 };
 
@@ -69,12 +143,21 @@ struct NativeCompilationOptions {
 	bool immutableSource = false;
 };
 
-// A bounded source run. Length-only splits are compiler working-set
-// boundaries, not independent guest execution entries.
+// Comparisons also consume the width of the following word. A recorded
+// path can issue a paired JMP, skip it, or stop at its independent entry.
+enum class NativePairedJump : u8 { Decoded, Issued, ResumeAtJump };
+
+// Absolute VM slots dead on every continuation of a completed branch or inline return.
+// Other (including suspended) frames are outside this interval.
+struct NativeDeadSlots { u32 first = 0, end = 0; };
+
+// A bounded source run. Recorded interiors are not dispatch entries.
 struct NativeBlockSource {
 	std::span<const NativeBlockInstruction> instructions;
 	const DecodedInstruction* skippedInstruction = nullptr;
-	bool publicEntry = true;
+	u16 frame = 0;
+	NativePairedJump jump = NativePairedJump::Decoded;
+	NativeDeadSlots deadAfter{};
 };
 
 } // namespace bmsx

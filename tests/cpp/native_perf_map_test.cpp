@@ -119,18 +119,37 @@ void publishedAllocationsAndGuestParity(const Images& images, u32 slot) {
 	require(before == prepared && cpu.memory().captureSaveState().ram == ramBefore.ram
 		&& generated.memory.readBusFaultSequence() == fault && cpu.instructionBudgetRemaining == budget,
 		"symbol registration during preparation changes no guest state, bus fault or cycle budget");
+	const int startupCycles = BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::MTC0)] + BASE_CYCLES[static_cast<u8>(OpCode::K0)] + BASE_CYCLES[static_cast<u8>(OpCode::LOADK)];
+	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::ADD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	int iterations = 0;
 	for (const int grant : {0, 1, 2, 3, 7, 31, 32, 67, 257}) {
-		test::runCpuParity(cpu, scalar.cpu, grant);
-		const auto a = cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
-		require(a == b && test::sameLanguageRam(cpu, scalar.cpu)
-			&& a.programExecutionDomainId == b.programExecutionDomainId && a.lastPc == b.lastPc,
-			"map publication retains interpreter guest graphs and exact instruction boundaries");
-		std::cout << "grant " << grant << ' ' << cpu.instructionBudgetRemaining << ' ' << cpu.readCurrentInstructionPc() << '\n';
+		const int cycles = (iterations == 0 ? startupCycles : 0) + 128 * loopCycles;
+		iterations += 128;
+		for (auto* machine : {&generated, &scalar}) {
+			const auto completed = test::runFixtureSchedule(machine->cpu, {grant, cycles - grant});
+			require(completed.result == RunResult::Yielded && completed.consumed == cycles
+				&& machine->cpu.readFramePc(0) == images.cards[slot].textAddress + 2 * INSTRUCTION_BYTES
+				&& machine->cpu.readFrameRegister(0, 0) == valueInteger(iterations * (slot + 1)),
+				"map publication preserves the declared cartridge iterations and their results");
+		}
 	}
-	const auto profile = cpu.readNativeCompilationProfile();
-	std::cout << "code " << profile.codeBytes << ' ' << profile.emittedCodeBytes << ' ' << profile.regionsPublished << ' ' << profile.entriesPublished << '\n';
-	const auto state = cpu.captureRuntimeState();
-	std::cout << "cpu " << state.lastPc << ' ' << state.activeThreadAddress << ' ' << state.lastExecutionDomainId << '\n';
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+	// The authored iterations request the cartridge's hot loop, but their host
+	// duration does not promise that its compiler worker has already finished.
+	// Publish that submitted entry at the exhausted checkpoint without issuing
+	// another guest instruction or changing the independently funded work.
+	const auto completed = cpu.captureRuntimeState();
+	const auto completedRam = generated.memory.captureSaveState();
+	const auto completedFault = generated.memory.readBusFaultSequence();
+	const int completedBudget = cpu.instructionBudgetRemaining;
+	const u32 loopPc = images.cards[slot].textAddress + 2 * INSTRUCTION_BYTES;
+	test::waitForNativeEntry(cpu, *cpu.rootThread()->currentFrame->decodedPage,
+		(loopPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	require(cpu.captureRuntimeState() == completed && generated.memory.captureSaveState().ram == completedRam.ram
+		&& generated.memory.readBusFaultSequence() == completedFault && cpu.instructionBudgetRemaining == completedBudget,
+		"publishing the requested cartridge entry preserves its exact completed guest state and remaining grant");
+#endif
 
 #if defined(BMSX_NATIVE_PERF_MAP)
 	const auto ranges = readMap();
@@ -162,21 +181,12 @@ void publishedAllocationsAndGuestParity(const Images& images, u32 slot) {
 }
 
 void gateRanges() {
+#if defined(BMSX_NATIVE_PERF_MAP)
 	const auto& gate = nativeBlockGate();
 	auto base = static_cast<std::uintptr_t>(SLJIT_FUNC_ADDR(gate.entry));
 #if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
 	base &= ~std::uintptr_t{1};
 #endif
-	std::cout << "gate";
-	for (void* entry : {gate.exit, gate.dispatch, gate.leaveSegment}) {
-		auto address = reinterpret_cast<std::uintptr_t>(entry);
-#if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
-		address &= ~std::uintptr_t{1};
-#endif
-		std::cout << ' ' << address - base;
-	}
-	std::cout << '\n';
-#if defined(BMSX_NATIVE_PERF_MAP)
 	const auto ranges = readMap();
 	constexpr std::array names{"entry", "return_to_cpp", "complete", "dispatch", "cold_dispatch", "declined", "call", "ret", "native_return", "fixed_resident_call", "publish", "leave"};
 	std::uintptr_t next = base;
@@ -192,6 +202,7 @@ void gateRanges() {
 	require(reinterpret_cast<std::uintptr_t>(gate.leaveSegment) >= base && reinterpret_cast<std::uintptr_t>(gate.leaveSegment) < next,
 		"the last existing gate label remains inside the mapped allocation");
 #else
+	nativeBlockGate();
 	readMap();
 #endif
 }

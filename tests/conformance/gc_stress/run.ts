@@ -39,6 +39,11 @@ try {
 		for (let call = 0; call < 50_000 && result === RunResult.Yielded; call++) {
 			result = cpu.runUntilDepth(0, call % 3 === 0 ? 1 : call % 3 === 1 ? 17 : 2048);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0, 'allocation stress must not fault');
+			if (cpu.isHaltedUntilIrq()) {
+				cpu.collectTrackedHeapBytes();
+				cpu.clearHaltUntilIrq();
+				result = RunResult.Yielded;
+			}
 			if (!restored && result === RunResult.Yielded && cpu.gc.active()) {
 				const phase = cpu.gc.phase();
 				const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);

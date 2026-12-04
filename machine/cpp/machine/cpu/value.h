@@ -20,7 +20,6 @@ struct Thread;
 using Value = uint64_t;
 enum class ValueTag : uint8_t {
 	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
-	DeadKey, // Table retirement metadata; never a language-level value.
 };
 inline constexpr unsigned VALUE_HEADER_SHIFT = 32;
 inline constexpr std::ptrdiff_t VALUE_HEADER_BYTE_OFFSET = std::endian::native == std::endian::little ? 4 : 0;
@@ -28,7 +27,6 @@ inline constexpr std::ptrdiff_t VALUE_LOW_WORD_BYTE_OFFSET = std::endian::native
 inline constexpr uint32_t valueHeader(Value value) { return static_cast<uint32_t>(value >> VALUE_HEADER_SHIFT); }
 inline constexpr ValueTag valueTag(Value value) { return static_cast<ValueTag>(valueHeader(value)); }
 inline constexpr uint32_t valuePayload(Value value) { return static_cast<uint32_t>(value); }
-inline constexpr uint32_t valueTagHeader(ValueTag tag) { return static_cast<uint32_t>(tag); }
 inline constexpr Value valueFromTag(ValueTag tag, uint32_t payload = 0) {
 	return (static_cast<uint64_t>(tag) << VALUE_HEADER_SHIFT) | payload;
 }

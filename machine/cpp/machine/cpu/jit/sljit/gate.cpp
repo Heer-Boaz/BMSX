@@ -1,4 +1,5 @@
 #include "machine/cpu/jit/sljit/gate.h"
+#include "machine/cpu/jit/sljit/snapshot.h"
 #include "machine/cpu/jit/sljit/abi.h"
 #include "machine/cpu/jit/sljit/table_access.h"
 
@@ -6,6 +7,7 @@
 #include <new>
 #include "common/scope_exit.h"
 #include "machine/cpu/cpu.h"
+#include "machine/cpu/jit/runtime/execution.h"
 #if defined(BMSX_NATIVE_PERF_MAP)
 #include "machine/cpu/jit/runtime/perf_map.h"
 #endif
@@ -107,7 +109,7 @@ NativeBlockGate::NativeBlockGate() {
 	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::tags, 0, SLJIT_MEM1(SLJIT_R1), ValueSpan::tagsOffset());
 	sljit_emit_op1(compiler, SLJIT_MOV, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerCapacity),
 		SLJIT_MEM1(SLJIT_R1), ValueSpan::sizeOffset());
-	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_MEM1(state),
+	sljit_emit_op1(compiler, SLJIT_MOV32, NativeBlockAbi::credit, 0, SLJIT_MEM1(state),
 		offsetof(NativeBlockRunState, remainingCycles));
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_R0, 0);
 	auto* returned = sljit_emit_label(compiler);
@@ -162,26 +164,49 @@ NativeBlockGate::NativeBlockGate() {
 	sljit_set_label(ret, nativeReturn);
 	auto* fixedResidentCall = emitFixedResidentCall(compiler, bindWindow, callEntry);
 	sljit_set_label(call, fixedResidentCall);
-	// Ordinary exits carry the exact outstanding charge and top floor in
-	// their descriptor. Linked edges and scalar boundaries already applied them.
+	// Private links can carry a top recipe without publishing it. Both a
+	// paid and an unpaid VM exit must resolve that recipe; only debit differs.
 	auto* publish = sljit_emit_label(compiler);
-	NativeBlockAbi::loadState(compiler, state);
-	sljit_emit_op2(compiler, SLJIT_SUB32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset,
+	sljit_emit_op2(compiler, SLJIT_SUB32, NativeBlockAbi::credit, 0, NativeBlockAbi::credit, 0,
 		SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, cycles));
-	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, registerTop));
-	auto* noTop = sljit_emit_cmp(compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
-	auto* retained = sljit_emit_cmp(compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R1, 0,
-		SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop));
-	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R1, 0);
 	auto* leave = sljit_emit_label(compiler);
 	NativeBlockAbi::loadState(compiler, state);
-	sljit_set_label(noTop, leave);
-	sljit_set_label(retained, leave);
-	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state),
-		offsetof(NativeBlockRunState, remainingCycles), SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset);
+	sljit_emit_op1(compiler, SLJIT_MOV_S32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, top));
+	auto* floor = sljit_emit_cmp(compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
+	sljit_emit_op2(compiler, SLJIT_XOR32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, -1);
+	auto* placed = sljit_emit_jump(compiler, SLJIT_JUMP);
+	sljit_set_label(floor, sljit_emit_label(compiler));
+	auto* unchanged = sljit_emit_cmp(compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
+	auto* retained = sljit_emit_cmp(compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R1, 0,
+		SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop));
+	sljit_set_label(placed, sljit_emit_label(compiler));
+	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R1, 0);
+	auto* deliver = sljit_emit_label(compiler);
+	sljit_set_label(unchanged, deliver);
+	sljit_set_label(retained, deliver);
+	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, remainingCycles), NativeBlockAbi::credit, 0);
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_MEM1(state), offsetof(NativeBlockRunState, exitCode));
+
+	auto* inlinePublish = sljit_emit_label(compiler);
+	sljit_emit_op2(compiler, SLJIT_SUB32, NativeBlockAbi::credit, 0, NativeBlockAbi::credit, 0,
+		SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, cycles));
+	auto* inlineLeave = sljit_emit_label(compiler);
+	constexpr auto site = NativeBlockAbi::transitionExit;
+	sljit_emit_op1(compiler, SLJIT_MOV_P, site, 0, SLJIT_R0, 0);
+	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, site, 0);
+	NativeBlockAbi::loadState(compiler, state);
+	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R0, 0, state, 0);
+	sljit_get_local_base(compiler, SLJIT_R2, 0, NativeBlockAbi::closureOffset);
+	sljit_emit_icall(compiler, SLJIT_CALL, SLJIT_ARGS3V(P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(&NativeCpuRunState::materializeInline));
+	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frame));
+	constexpr auto window = offsetof(CallFrame, registers);
+	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::words, 0, SLJIT_MEM1(SLJIT_R1), window + ValueSpan::wordsOffset());
+	sljit_emit_op1(compiler, SLJIT_MOV_P, NativeBlockAbi::tags, 0, SLJIT_MEM1(SLJIT_R1), window + ValueSpan::tagsOffset());
+	sljit_emit_op1(compiler, SLJIT_MOV_P, SLJIT_R0, 0, site, 0);
+	sljit_set_label(sljit_emit_jump(compiler, SLJIT_JUMP), deliver);
 	auto* lengthProbe = emitTableLengthProbe(compiler);
 	auto* iteratorScan = emitTableIteratorScan(compiler);
+	auto* snapshotRestore = emitNativeSnapshotRestore(compiler);
 	entry = sljit_generate_code(compiler, 0, nullptr);
 	if (!entry)
 		throw std::bad_alloc();
@@ -194,7 +219,10 @@ NativeBlockGate::NativeBlockGate() {
 	dispatch = reinterpret_cast<void*>(sljit_get_label_addr(dispatched));
 	publishSegment = reinterpret_cast<void*>(sljit_get_label_addr(publish));
 	leaveSegment = reinterpret_cast<void*>(sljit_get_label_addr(leave));
+	publishInline = reinterpret_cast<void*>(sljit_get_label_addr(inlinePublish));
+	leaveInline = reinterpret_cast<void*>(sljit_get_label_addr(inlineLeave));
 	tableLengthProbe = reinterpret_cast<void*>(sljit_get_label_addr(lengthProbe));
+	restoreSnapshot = reinterpret_cast<void*>(sljit_get_label_addr(snapshotRestore));
 	tableIteratorScan = reinterpret_cast<void*>(sljit_get_label_addr(iteratorScan));
 #if defined(BMSX_NATIVE_PERF_MAP)
 	auto start = static_cast<sljit_uw>(SLJIT_FUNC_ADDR(entry));
@@ -206,14 +234,16 @@ NativeBlockGate::NativeBlockGate() {
 		sljit_get_label_abs_addr(cold), sljit_get_label_abs_addr(declined), sljit_get_label_abs_addr(callEntry),
 		sljit_get_label_abs_addr(retEntry), sljit_get_label_abs_addr(nativeReturn), sljit_get_label_abs_addr(fixedResidentCall),
 		sljit_get_label_abs_addr(publish), sljit_get_label_abs_addr(leave),
-		sljit_get_label_abs_addr(lengthProbe), sljit_get_label_abs_addr(iteratorScan),
+		sljit_get_label_abs_addr(inlinePublish), sljit_get_label_abs_addr(inlineLeave),
+		sljit_get_label_abs_addr(lengthProbe), sljit_get_label_abs_addr(iteratorScan), sljit_get_label_abs_addr(snapshotRestore),
 		start + sljit_get_generated_code_size(compiler)
 	};
 	constexpr std::array names{
 		"bmsx_native_gate_entry", "bmsx_native_gate_return_to_cpp", "bmsx_native_gate_complete", "bmsx_native_gate_dispatch",
 		"bmsx_native_gate_cold_dispatch", "bmsx_native_gate_declined", "bmsx_native_gate_call",
 		"bmsx_native_gate_ret", "bmsx_native_gate_native_return", "bmsx_native_gate_fixed_resident_call",
-		"bmsx_native_gate_publish", "bmsx_native_gate_leave", "bmsx_native_table_length_probe", "bmsx_native_table_iterator_scan"
+		"bmsx_native_gate_publish", "bmsx_native_gate_leave", "bmsx_native_gate_publish_inline", "bmsx_native_gate_leave_inline",
+		"bmsx_native_table_length_probe", "bmsx_native_table_iterator_scan", "bmsx_native_gate_restore_snapshot"
 	};
 	static_assert(boundaries.size() == names.size() + 1);
 	std::array<NativePerfMapRange, names.size()> ranges;

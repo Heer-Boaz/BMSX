@@ -48,6 +48,7 @@ function linker.link(program)
 			if record.in_stack then
 				word = word | isa.upvalue_in_stack_mask
 			end
+			if record.immutable then word = word | isa.upvalue_immutable_mask end
 			*upvalue_record = word
 			upvalue_record = upvalue_record + isa.upvalue_record_size
 		end
@@ -62,7 +63,7 @@ function linker.link(program)
 		function_record[isa.function_flags_word_index] = 0
 		function_record[isa.function_upvalue_table_address_word_index] = proto_upvalue_address
 		function_record[isa.function_upvalue_count_word_index] = #upvalue_records
-		function_record[isa.function_reserved_word_index] = 0
+		function_record[isa.function_slot_limit_count_word_index] = 0
 		bytecode.write_instruction_words(instruction_words, code_address)
 		code_address = code_address + proto_code_byte_count
 	end

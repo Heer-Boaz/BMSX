@@ -8,7 +8,7 @@ import { ValueTag, valueTag, valuePayload, valueFloatBits, valueFromTag, valueIn
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { IO_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { observeRegisterStores } from '../helpers/cpu_execution';
@@ -27,7 +27,7 @@ test('both open and closed upvalue paths define output-only region bindings', ()
 	const cells = new Uint32Array(1);
 	const replacement = cpu.luaHeap.allocateClosureRecord(1, false, cells, cells.length);
 	const upvalue = cells[0];
-	Upvalue.bindOpen(cpu.memory, upvalue, frame.thread.address, frame.stackBase + 8, 0);
+	Upvalue.bindOpen(cpu.memory, upvalue, frame.thread.address, frame.stackBase + 8, 0, false);
 	ClosureRecord.initializeRecord(cpu.memory, replacement, cpu.captureClosureBinding(bound), false, cpu.gc.white(), 1);
 	ClosureRecord.setCaptureAddress(cpu.memory, replacement, 0, upvalue);
 	frame.closureAddress = replacement;
@@ -42,7 +42,7 @@ test('both open and closed upvalue paths define output-only region bindings', ()
 		if (source === 'closed') {
 			if (Upvalue.isOpen(cpu.memory, upvalue)) Upvalue.close(cpu.gc, upvalue);
 		} else {
-			Upvalue.bindOpen(cpu.memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0);
+			Upvalue.bindOpen(cpu.memory, upvalue, source === 'own' ? frame.thread.address : other.address, source === 'own' ? frame.stackBase + 8 : 8, 0, false);
 		}
 		Upvalue.store(cpu.gc, upvalue, valueTag(value), valuePayload(value));
 		for (const grant of [1, 64]) {
@@ -91,8 +91,11 @@ test('output locals become observable only after their definition, including hel
 			assert.equal(r.getPayload(20), old); assert.equal(writes[20], 0);
 			assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 3);
 		} else {
-			assert.equal(r.getInteger(0), 71); assert.equal(r.getPayload(20), source);
+			assert.equal(r.getInteger(0), 71);
+			assert.equal(r.getPayload(20), source, 'the successful inline load continues through its admitted source group');
 			if (grant === 1) {
+				assert.equal(writes[20], 1);
+				assert.equal(state.remainingCycles, grant - BASE_CYCLES[OpCode.LOAD_MEM] - BASE_CYCLES[OpCode.MOV] - BASE_CYCLES[OpCode.JMP]);
 				assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 21);
 			} else {
 				assert.equal(r.getPayload(21), source); assert.equal(state.registerTop, 22);

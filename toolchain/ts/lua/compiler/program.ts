@@ -1,3 +1,5 @@
+import type { UpvalueDesc, UpvalueLocation } from '../../../../machine/ts/spec/blua32/image_format';
+export type { UpvalueDesc } from '../../../../machine/ts/spec/blua32/image_format';
 import type { NumberConstant } from '../number';
 import type { OptimizationLevel } from './optimizer';
 import type { LexicalDeclarationKind } from './declaration_kind';
@@ -76,7 +78,7 @@ export type LexicalDeclarationDebug = {
 /** A visible outer declaration may never acquire a physical capture. */
 export type OuterBindingDebug = {
 	declarationIndex: number;
-	location: UpvalueDesc | null;
+	location: UpvalueLocation | null;
 	inlineCallSites: ReadonlyArray<InlineCallSite>;
 };
 
@@ -132,6 +134,9 @@ export function programModuleExportKey(path: string, exportPathKey: string): str
 	return `${path}\0${exportPathKey}`;
 }
 
+/** After a branch or a completed call, no continuation reads the old tail at or above liveSlots. */
+export type SlotLimit = { wordOffset: number; liveSlots: number };
+
 export type Proto = {
 	entryPC: number;
 	codeLen: number;
@@ -139,10 +144,7 @@ export type Proto = {
 	isVararg: boolean;
 	maxStack: number;
 	upvalueDescs: UpvalueDesc[];
+	/** Sparse proofs after completed control transfers, relative to this prototype. */
+	slotLimits?: ReadonlyArray<SlotLimit>;
 	staticClosure: boolean;
-};
-
-export type UpvalueDesc = {
-	inStack: boolean;
-	index: number;
 };

@@ -174,7 +174,7 @@ local component
 local create<const> = function()
  owner=fixture_spawn('input.player', {id='player',player_index=0}, {
   function(target)
-   component=input_type.new(target,{program=specification})
+   component=input_type.new(target,{program=specification,params={pattern='x[jp]'}})
    component.id=0
    return component
   end,
@@ -194,16 +194,19 @@ function replace_input() owner:mark_for_disposal(); create() end
 	const before = [cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
 	projection.refresh(input);
 	assert.deepEqual([cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining], before);
-	assert.deepEqual(input.live.roots.map(row => row.element.label), ['clock_source', 'source_program', 'program', 'binding_latch', 'last_frame', 'custom_matches', 'queued_command_count', 'queued_event_count']);
-	const source = input.live.roots[1], program = input.live.roots[2];
+	assert.deepEqual(input.live.roots.map(row => row.element.label), ['clock_source', 'source_program', 'params', 'program', 'binding_latch', 'last_frame', 'custom_matches', 'queued_command_count', 'queued_event_count']);
+	const source = input.live.roots[1], params = input.live.roots[2], program = input.live.roots[3];
 	assert.equal(input.live.roots[0].element.value, '1'); assert.equal(program.element.value, 'nil');
 	source.collapsed = false; projection.resolve(input);
 	const properties = new Map(source.children.map(row => [row.element.label, row.element.value]));
 	assert.equal(properties.get('exact'), '16777217'); assert.equal(properties.get('fraction'), '0.25'); assert.equal(properties.get('flag'), 'false');
+	params.collapsed = false; projection.resolve(input);
+	assert.equal(params.children[0].element.label, 'pattern');
+	assert.equal(params.children[0].element.value, 'x[jp]');
 	f.invoke('activate_input');
 	const initialized = [cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
 	projection.refresh(input);
-	assert.equal(input.live.roots[2], program); assert.equal(program.expandable, true);
+	assert.equal(input.live.roots[3], program); assert.equal(program.expandable, true);
 	program.collapsed = false; projection.resolve(input);
 	const evaluate = f.guest.global('compiled_input_evaluate');
 	assert.equal(valueTag(evaluate), ValueTag.Closure);

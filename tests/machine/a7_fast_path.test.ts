@@ -5,15 +5,15 @@ import { CompiledBlockPage, CompiledCodeCache } from '../../machine/ts/machine/c
 import { compileJavaScriptRegion, type CompiledRegion } from '../../machine/ts/machine/cpu/compiled_region';
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueFloat, valueInteger, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 
-test('a proved integer chain keeps values local across the former 64-instruction split', () => {
-	const additions = 160, wordCount = additions + 4, text = new Uint8Array(wordCount * INSTRUCTION_BYTES);
+for (const additions of [8, 160]) test(`a fully funded chain of ${additions} integer additions keeps its operands local`, () => {
+	const wordCount = additions + 4, text = new Uint8Array(wordCount * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.LOADK, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.K1, 1, 0, 0);
 	for (let i = 0; i < additions; ++i) writeInstruction(text, i + 2, OpCode.ADD, 0, 0, 1);
@@ -28,7 +28,6 @@ test('a proved integer chain keeps values local across the former 64-instruction
 	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const block = page.compiledBlocks!.entries[entry]!;
 	assert.equal(block.sourceWords, wordCount);
-	assert.equal(block.region.entries.length, 1, 'a straight-line source has one public entry');
 	const registers = new ValueSlots(3);
 	for (let i = 0; i < 3; ++i) registers.setEncoded(i, ValueTag.String, 0x1234);
 	Object.defineProperties(registers, {
@@ -43,9 +42,24 @@ test('a proved integer chain keeps values local across the former 64-instruction
 	assert.equal(state.remainingCycles, 0);
 	assert.equal(state.registerTop, 3);
 	const result = (0x7fffffff + additions) | 0;
-	assert.equal(registers.getInteger(0), result);
-	assert.equal(registers.getInteger(2), Math.imul(result, result));
-	assert.doesNotMatch(block.region.execute.toString(), /\bfr\(/, 'proved integer operations do not round through float32');
+	assert.equal(registers.get(0), valueInteger(result));
+	assert.equal(registers.get(2), valueInteger(Math.imul(result, result)));
+	if (additions === 8) {
+		assert.doesNotMatch(block.region.execute.toString(), /\bfr\(/, 'the constant-defined chain needs no float rounding');
+	} else {
+		// A later public entry has not executed LOADK/K1. Exercise its floating path directly.
+		const tail = block.region.entries.find(item => page.ops[item.firstWord] === OpCode.ADD)!;
+		const addsLeft = entry + 2 + additions - tail.firstWord;
+		const input = new ValueSlots(3);
+		input.set(0, valueFloat(0.5)); input.setInteger(1, 1);
+		const grant = { remainingCycles: addsLeft * BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.MUL] + BASE_CYCLES[OpCode.JMP],
+			registerTop: 2, memoryAddress: 0 };
+		const exit = tail.region.exits[tail.region.execute(input, frame.executionImage.constWords, page, frame, tail.entry, grant)];
+		assert.equal(exit.exit, CompiledBlockExit.Continue);
+		assert.equal(grant.remainingCycles, 0);
+		assert.equal(input.get(0), valueFloat(0.5 + addsLeft));
+		assert.equal(input.get(2), valueFloat((0.5 + addsLeft) ** 2));
+	}
 });
 
 test('long generated source owners retire for distant writes and newly demanded interior entries', () => {

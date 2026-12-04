@@ -5,7 +5,7 @@ const SHARED = `local shared<const> = {
 	initial = ( --[[initial intent]] 'idle'),
 	on = { reset = '/' },
 	states = {
-		idle = { on = { next = '../active' } },
+		idle = { data = {}, on = { next = '../active' } },
 		active = { on = { back = '../idle' } },
 	},
 }

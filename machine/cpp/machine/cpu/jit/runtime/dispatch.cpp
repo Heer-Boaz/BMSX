@@ -130,6 +130,25 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 	auto& state = run->state;
 	CallFrame* frame = state.frame;
+	const auto kind = exit->exit;
+	const bool continuing = kind == NativeBlockExit::Continue;
+	if ((continuing || kind == NativeBlockExit::ScalarBoundary) && state.remainingCycles > 0) {
+		// trace_hotside counts this particular snapshot, even when the
+		// resume PC already has independent code. Never link the parent
+		// register ABI to that public entry.
+		auto* guard = exit->link.guard;
+		if (guard && cpu.m_nativeTrace.phase == NativeTraceRecording::Idle && !exit->link.target
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+			&& cpu.m_pendingNativeCompilation.origin.exit != guard
+#endif
+			&& guard->parent->m_root->sideTraces().size() < NATIVE_MAX_SIDE_TRACES) {
+			auto& heat = guard->visits;
+			if (heat < NATIVE_SIDE_EXIT_THRESHOLD + NATIVE_SIDE_EXIT_TRIES - 1 && ++heat >= NATIVE_SIDE_EXIT_THRESHOLD) {
+				run->hotGuard = {guard->parent->shared_from_this(), guard};
+				run->hotSidePc = exit->nextPc;
+			}
+		}
+	}
 	if (exit->exit == NativeBlockExit::ScalarBoundary) {
 		if (exit->operands.replay.hasCompletedInstruction) {
 			cpu.m_currentInstructionPc = exit->currentPc;
@@ -139,18 +158,26 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		cpu.instructionBudgetRemaining = state.remainingCycles;
 		run->publishActivation(exit->nextPc);
 		run->replay = NativeCpuRunState::Replay{exit->nextPc, exit->operands.replay.arithmetic};
+
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		++gateProfile.returns;
 #endif
 		return nullptr;
 	}
-	const auto kind = exit->exit;
-	const bool continuing = kind == NativeBlockExit::Continue;
 	frame->compilationEntry = true;
 	cpu.m_currentInstructionPc = exit->currentPc;
 	cpu.m_lastExecutionDomainId = frame->executionImage->executionDomainId;
 	cpu.lastPc = exit->lastPc;
 	if (continuing && state.remainingCycles > 0 && (exit->nextPc & (INSTRUCTION_BYTES - 1u)) == 0u) {
+		if (run->hotGuard.exit) {
+			cpu.instructionBudgetRemaining = state.remainingCycles;
+			run->publishActivation(exit->nextPc);
+#if defined(BMSX_NATIVE_GATE_PROFILE)
+			++gateProfile.returns;
+#endif
+			return nullptr;
+		}
+		auto* guard = exit->link.guard;
 		// A pure edge cannot rebind the activation or bank. Keep the native
 		// grant and top live unless we actually leave compiled execution.
 		auto* page = NativeCodeLookup::findInRoot(run->codeRoot, exit->nextPc);
@@ -161,7 +188,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (target) {
 				// Shared system code entering a selectable cartridge bank must
 				// resolve that bank on each traversal instead of patching the edge.
-				if (exit->link.patchAddress != 0 && !exit->link.target
+				if (!guard && exit->link.patchAddress != 0 && !exit->link.target
 					&& (frame->executionImage->executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID
 						|| exit->nextPc < CART_ROM_BASE || exit->currentPc >= CART_ROM_BASE)) target->linkFrom(*exit);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -173,7 +200,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		// Only a taken, positive-budget exit with no native destination
 		// contributes side heat. Linked traversals do not enter this gate.
 		auto& visits = exit->sideExitVisits[run->cartridgeSlot];
-		if (++visits == NATIVE_SIDE_EXIT_THRESHOLD) {
+		if (!guard && ++visits == NATIVE_SIDE_EXIT_THRESHOLD) {
 			visits = 0;
 			run->hotSidePc = exit->nextPc;
 		}
@@ -340,18 +367,10 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			// An inherited result (or a result from the String library) is
 			// not evidence about the receiver's own slot.
 			const bool resolved = result.status == TableLookupStatus::Resolved;
-			bool contradicts = false;
-			bool reuse = false;
-			DecodedInstructionPage* feedbackPage = nullptr;
-			if (resolved && stringKey && (access.resultProof || access.reusePeerWord)
-				&& result.extraVisits == 0u && result.slot >= 0 && valueIsTable(base)) {
-				contradicts = access.resultProof && valueTag(result.value) != *access.resultProof;
-				if (contradicts || access.reusePeerWord) {
-					feedbackPage = NativeCodeLookup::findInRoot(run->codeRoot, cpu.m_currentInstructionPc);
-					reuse = access.reusePeerWord && feedbackPage->words[*access.reusePeerWord].tableCacheSlot() == result.slot;
-				}
-			}
-			if (resolved && !contradicts && !reuse) {
+			const bool contradicts = resolved && stringKey && access.resultProof
+				&& result.extraVisits == 0u && result.slot >= 0 && valueIsTable(base)
+				&& valueTag(result.value) != *access.resultProof;
+			if (resolved && !contradicts) {
 				frame->registers.setAdmitted(access.value, result.value);
 				state.registerTop = std::max(state.registerTop, access.value + 1);
 				// This cell belongs to the installed image and no operation
@@ -377,11 +396,10 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			run->publishActivation(continuationPc);
 			liveFrontier = false;
 			const bool invoked = cpu.finishTableRead(*frame, access.value, base, key, result);
-			if (contradicts || reuse) {
+			if (contradicts) {
+				auto& page = *NativeCodeLookup::findInRoot(run->codeRoot, cpu.m_currentInstructionPc);
 				const u32 word = (cpu.m_currentInstructionPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-				const bool demote = contradicts && feedbackPage->fieldProofFeedback.contradict(word, *access.resultProof);
-				if (reuse) cpu.recompileNativeSource(*frame, *feedbackPage, word, access.sourcePc);
-				else if (demote) cpu.retireNativeInstructionUsers(*feedbackPage, word);
+				if (page.fieldProofFeedback.contradict(word, *access.resultProof)) cpu.retireNativeInstructionUsers(page, word);
 			}
 			transition = invoked ? NativeBlockTransition::Redispatch : NativeBlockTransition::SameWindow;
 			break;
@@ -442,20 +460,14 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (record) {
 				const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES;
 				const int fields = static_cast<int>(record->count);
-				// The final store may exhaust the grant, but every store must
-				// begin with positive budget. Otherwise use the original PCs.
-				if (cpu.instructionBudgetRemaining > (fields - 1) * fieldCycles
-					&& record->requiredSlots <= static_cast<u32>(frame->stackCapacity())
-					&& record->bindKeys(frame->executionImage->constPool)) {
+				// Allocation and its proved fixed fields finish the admitted
+				// bounded group, including when NEWT exhausted its credit.
+				if (record->requiredSlots <= static_cast<u32>(frame->stackCapacity())) {
 					std::array<Value, TABLE_RECORD_FIELDS_MAX> values;
-					u32 present = 0;
-					for (int field = 0; field < fields; ++field) {
+					for (int field = 0; field < fields; ++field)
 						values[field] = readRK(*frame->executionImage, frame->registers, record->operands[field]);
-						present |= static_cast<u32>(!isNil(values[field])) << field;
-					}
-					if (present)
-						TableRecord(cpu.m_heap, address).fillStringRecord(record->layoutFor(present), std::span(record->keys).first(fields),
-							std::span(values).first(fields));
+					TableRecord(cpu.m_heap, address).fillStringRecord(record->layout, std::span(record->keys).first(fields),
+						std::span(values).first(fields));
 					cpu.instructionBudgetRemaining -= fields * fieldCycles;
 					cpu.m_currentInstructionPc = record->lastInstructionPc;
 					cpu.lastPc = record->lastWordPc;
@@ -504,7 +516,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			state.frame = frame;
 			state.frameDepth = depth;
 			run->nativeStackCapacity = thread.stackCapacity;
-			run->nativeFrameLimit = thread.retainedFrameLimit();
+			run->retainedFrameDepth = thread.retainedFrameDepth();
 			run->haltedCallDepth = cpu.m_haltedUntilIrqThreadAddress == thread.address ? cpu.m_haltedUntilIrqFrameDepth : -1;
 		}
 		// Read-only helpers preserve the admitted window. Other same-frame

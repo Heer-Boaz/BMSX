@@ -6,7 +6,7 @@
 #include <optional>
 #include <variant>
 
-#include "machine/cpu/jit/exit_contract.h"
+#include "machine/cpu/jit/compilation_input.h"
 #include "machine/cpu/jit/ir/numeric_plan.h"
 #include "machine/cpu/jit/record_recipe.h"
 #include "spec/blua32/instruction_format.h"
@@ -47,6 +47,7 @@ enum class NativeAccess : u8 { Read, Write };
 enum class NativeGlobalBank : u8 { Execution, System };
 enum class NativeTagCheck : u8 { Dynamic, Proved, Rejected };
 enum class NativeWordSource : u8 { Dynamic, Integer, Float, Invalid };
+enum class NativeGcBarrier : u8 { None, Reference, Dynamic };
 enum class NativeNilValue : u8 { Dynamic, Nil, Present };
 enum class NativeArrayLengthEffect : u8 { ByValue, AdvanceAtBoundary, RetreatAtBoundary };
 
@@ -54,6 +55,9 @@ struct NativeStorePlan {
 	NativeNilValue nilValue = NativeNilValue::Dynamic;
 	// Applies only on an admitted in-capacity integer-key route.
 	NativeArrayLengthEffect arrayLength = NativeArrayLengthEffect::ByValue;
+	// An admitted type proof removes the tag test, or the whole barrier for
+	// values which cannot introduce a collector edge.
+	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
 	// An earlier successful store to this receiver/key already marked both
 	// value lanes in this straight span. Header effects retain their own mark.
 	bool historyValueAdmitted = false;
@@ -126,6 +130,20 @@ struct NativeMove {
 	NativeTagCheck conversionCheck = NativeTagCheck::Dynamic;
 	constexpr NativeSlotAccess slots() const { return {{source, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
+// Read the exact SSA value retained by an earlier field definition after
+// its last guest-slot name was overwritten. No heap operation or guard.
+struct NativeRetainedValue {
+	u8 home;
+	bool needsTag = false;
+};
+struct NativeForwardedLoad {
+	NativeSlot result;
+	u8 home;
+	std::optional<ValueTag> tag{};
+	bool lastUse = false;
+	constexpr NativeSlotAccess slots() const { return {.writes = {result, 1}}; }
+};
+
 struct NativeNot {
 	NativeSlot result;
 	NativeValueRef source;
@@ -160,6 +178,7 @@ struct NativeGlobalAccess {
 	u32 index;
 	NativeGlobalBank bank;
 	NativeAccess access;
+	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
 	constexpr NativeSlotAccess slots() const {
 		return access == NativeAccess::Read ? NativeSlotAccess{.writes = {slot, 1}}
 			: NativeSlotAccess{.reads = {static_cast<i16>(slot), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};
@@ -169,6 +188,9 @@ struct NativeUpvalueAccess {
 	NativeSlot slot;
 	u16 capture;
 	NativeAccess access;
+	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
+	std::optional<u8> loopHome{};
+	u32 closedCell = 0;
 	constexpr NativeSlotAccess slots() const {
 		return access == NativeAccess::Read ? NativeSlotAccess{.writes = {slot, 1}}
 			: NativeSlotAccess{.reads = {static_cast<i16>(slot), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}};
@@ -223,8 +245,21 @@ enum class NativeTableMode : u8 { Read, Write, ReadMethod };
 enum class NativeTableKey : u8 { Value, Integer, Field };
 // A Value key remains a selector in the bytecode and in its semantic exit.
 // Its proved representation selects only the reachable lowering arms.
-enum class NativeTableIndexType : u8 { Dynamic, Integer, String, Table };
+enum class NativeTableIndexType : u8 { Dynamic, Integer, String, Table, GuardInteger };
 using NativeOwnFieldAddressId = u8;
+// A dynamic bound names its actual SSA operand in the pre-roll frame;
+// only an immutable integer is materialized as an immediate.
+struct NativeLoopInteger {
+	NativeValueRef slot = NATIVE_NO_OPERAND;
+	i32 constant = 0;
+	bool operator==(const NativeLoopInteger&) const = default;
+};
+struct NativeArrayRange {
+	std::array<NativeLoopInteger, 2> operands; // Invariant stop and step.
+	i32 offset;
+	u16 previous; // Earlier ABC on the same invariant array size.
+	bool ascending, checkProgress;
+};
 struct NativeTableAccess {
 	NativeValueRef value;
 	NativeValueRef receiver;
@@ -236,11 +271,30 @@ struct NativeTableAccess {
 	NativeTagCheck receiverCheck = NativeTagCheck::Dynamic;
 	NativeStorePlan store{};
 	std::optional<NativeOwnFieldAddressId> ownFieldAddress{};
-	// A cold own-slot site can learn reuse from a peer on the source page.
-	std::optional<u16> reusePeerWord{};
 	NativeTableIndexType indexType = NativeTableIndexType::Dynamic;
 	u8 extraHashSlots = 0;
+	std::optional<NativeRetainedValue> retainValue{};
+	std::optional<u8> loopField{};
+	// Region memory operands. A value input becomes an ordinary SSA read;
+	// a node input still performs the actual store/load at this source PC.
+	std::optional<u8> fieldValueInput{};
+	struct NodeHome { u8 home; bool input; };
+	std::optional<NodeHome> fieldNode{};
+	NativeRecordedHashSlot hash{};
+	u16 hashRef = 0, nextHashUse = 0; // Definition and next use on the recorded path.
+	bool hashInput = false;
+	// Two SSA operands: capacity and backing vector, never an element value.
+	struct ArrayLayout { u8 size, vector; bool input, carried; };
+	std::optional<ArrayLayout> arrayLayout{};
+	u16 recordedArray = 0;
+	const NativeArrayRange* rangeGuard = nullptr;
+	bool boundsProved = false;
 
+	// A retained word supplies the whole load when its tag is known or
+	// retained as well. In that case the VM result is an alias, not a def.
+	constexpr bool definesRetainedResult() const {
+		return mode != NativeTableMode::Write && retainValue && (resultTag || retainValue->needsTag);
+	}
 	constexpr bool readsFixedField() const { return mode == NativeTableMode::Read && keyKind == NativeTableKey::Field; }
 
 	constexpr NativeSlotAccess slots() const {
@@ -283,6 +337,7 @@ struct NativeComparison {
 	OpCode operation;
 	bool skipOnMatch;
 	std::variant<NativeComparisonStrategy, NativeTaggedEquality> strategy{NativeComparisonStrategy::Kernel};
+	u16 observation = 0;
 	constexpr NativeSlotAccess slots() const { return {.reads = {left, right, NATIVE_NO_OPERAND}}; }
 };
 
@@ -295,6 +350,27 @@ struct NativeCallSite : NativeExitOperands::Call {
 			.readsRange = {u32{callee} + 1u, static_cast<u16>(std::max<int>(supplied, 0)), supplied < 0}};
 	}
 };
+struct NativeInlineEnter {
+	u16 child;
+	NativeExitOperands::Call call;
+	u16 copied; // Named argument lanes which enter the virtual frame.
+	u16 continuation = 0; // Block in the caller, resolved with the region CFG.
+	u32 closure = 0; // Exact KGC operand, or specialize on the prototype.
+	bool constantCallee = false;
+	constexpr NativeSlotAccess slots() const {
+		return {.reads = {static_cast<i16>(call.callee), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND},
+			.readsRange = {u32{call.callee} + 1u, static_cast<u16>(call.supplied)}};
+	}
+};
+struct NativeInlineReturn {
+	NativeSlot result, first;
+	u16 produced, requested;
+	constexpr NativeSlotAccess slots() const {
+		return {.reads = {requested && produced ? static_cast<i16>(first) : NATIVE_NO_OPERAND,
+			NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, .writes = {result, requested}};
+	}
+};
+
 struct NativeVararg : NativeExitOperands::Vararg {
 	constexpr NativeSlotAccess slots() const {
 		return {.writes = {first, static_cast<u16>(std::max<int>(requested, 0)), requested < 0}};
@@ -303,9 +379,9 @@ struct NativeVararg : NativeExitOperands::Vararg {
 
 using NativeOperation = std::variant<
 	NativeReplay, NativeJump, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation,
-	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeNot, NativeClearSlots, NativePoolRead,
+	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeForwardedLoad, NativeNot, NativeClearSlots, NativePoolRead,
 	NativeLength, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
-	NativeTableAccess, NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeVararg>;
+	NativeTableAccess, NativeArithmetic, NativeTruthBranch, NativeComparison, NativeCallSite, NativeInlineEnter, NativeInlineReturn, NativeVararg>;
 
 struct NativeSlotType {
 	NativeSlot slot;

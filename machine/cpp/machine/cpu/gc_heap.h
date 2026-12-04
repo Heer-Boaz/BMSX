@@ -16,7 +16,7 @@ inline constexpr int GC_WORK_WORD_CYCLES = 3;
 inline constexpr size_t GC_STEP_WORDS = 4096;
 inline constexpr size_t GC_ASSIST_BYTES = 256;
 enum class GcPhase : u32 { Pause, Mark, MarkAgain, Atomic, Sweep, Strings };
-enum class GcRootBank : u32 { None, SystemGlobals, Globals, SystemConstants, Cart0Constants, Cart1Constants, Completion, ConcatOperands, End };
+enum class GcRootBank : u32 { None, SystemGlobals, Globals, TraceConstants, SystemConstants, Cart0Constants, Cart1Constants, Completion, ConcatOperands, End };
 
 static_assert(GC_GRAY_INDEX_MASK == GC_RECORD_MASK >> GC_RECORD_SHIFT);
 inline constexpr u32 GC_TRACE_HEAD = 4u;
@@ -52,8 +52,7 @@ inline constexpr u32 GC_PACE_ESTIMATE = GC_PACE_BASIS + sizeof(u32);
 inline constexpr u32 GC_PACE_RUNWAY = GC_PACE_ESTIMATE + sizeof(u32);
 inline constexpr u32 GC_PACE_PAID = GC_PACE_RUNWAY + sizeof(u32);
 inline constexpr u32 GC_PACE_PAY_AT = GC_PACE_PAID + sizeof(u32);
-inline constexpr u32 GC_FULL_EPOCHS = GC_PACE_PAY_AT + sizeof(u32);
-static_assert(HEAP_GC_CONTROL_OFFSET + GC_FULL_EPOCHS + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
+static_assert(HEAP_GC_CONTROL_OFFSET + GC_PACE_PAY_AT + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_THREAD_TRACE_OPEN) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_REMARK_VISIT_INDEX) % (2 * sizeof(u32)) == 0u);
@@ -91,14 +90,12 @@ public:
 	u8 white() const { return memory.readRamRecordByte(m_controlOffset + 1u) & 1u; }
 	bool active() const { return phase() != GcPhase::Pause; }
 	bool nativeGrantAllowed() const {
-		const auto current = phase();
-		return current < GcPhase::Mark || current > GcPhase::Atomic;
+		// Returning native write barriers preserve incremental marking.
+		// Final remark remains owned by the stopped, published mutator.
+		return phase() != GcPhase::Atomic;
 	}
 	bool finalMarkPending() const { return phase() == GcPhase::Atomic; }
-	u32 fullEpochs() const { return memory.readRamRecordByte(m_controlOffset + GC_FULL_EPOCHS); }
 	bool stoppedFinalMarkPending() const;
-	void requestFullCollection();
-	size_t stepFullCollection(u32 epochs, size_t words);
 	bool sweepGarbage(u32 address) const {
 		return phase() == GcPhase::Sweep && markColor(address) == (white() ^ 1u);
 	}
@@ -119,8 +116,8 @@ public:
 	void markString(StringId id) { m_stringPool.markReachable(id); }
 	bool markValue(Value value, u32 queue = GC_TRACE_HEAD);
 	bool markThread(u32 address, u32 queue = GC_TRACE_HEAD);
-	// Strong name/value edges from the permanently rooted global banks.
-	void markGlobalWrite(Value reference);
+	// Insertion barrier for strong edges in global and native trace root banks.
+	void writeRoot(Value reference);
 	const u8* phaseAddress() const { return memory.ramData() + m_controlOffset; }
 	void writeBarrier(u32 address, u32 link) {
 		if (markColor(address) == 3u) enqueue(address, link, GC_CHANGED_HEAD);

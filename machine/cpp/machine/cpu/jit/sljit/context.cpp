@@ -35,6 +35,7 @@ void NativeLowering::lowerOperation(const NativeGlobalAccess& access, const Nati
 			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), wordOffset, SLJIT_R0, 0);
 		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R3), tagOffset, SLJIT_R1, 0);
+		emitStoreBarrier(access.slot, access.barrier, StoreBarrierRecord::Global);
 		return;
 	}
 	const auto demand = m_uses.nextOperandDemand(m_instruction, access.slot);
@@ -84,20 +85,70 @@ void NativeLowering::lowerOperation(const NativePoolRead& read, const NativeInst
 	emitRawStore(read.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, read.result));
 }
 
-void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const NativeInstruction& instruction) {
-	auto& slow = *sideExit(instruction.slow);
+void NativeLowering::emitCaptureCell(const NativeInlineActivation* frame, u16 capture, sljit_s32 offset, sljit_s32 cell) {
 	auto* c = m_compiler;
-	const bool writes = access.access == NativeAccess::Write;
-	NativeBlockAbi::loadState(c, SLJIT_R2);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, closure),
-		SLJIT_IMM, ClosureRecord::captureWordAddress(0u, access.capture));
-	NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
-	NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R2);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
+	const u32 exact = frame ? frame->closure.address : m_rootClosure.address;
+	if (exact) {
+		const u32 word = ClosureRecord::captureWordAddress(exact, capture) & RAM_RECORD_WORD_MASK;
+		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(NativeBlockAbi::ram), word);
+	} else {
+		if (frame) sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(SLJIT_SP),
+			NativeBlockAbi::closureOffset + (frame->depth - 1u) * sizeof(u32));
+		else {
+			NativeBlockAbi::loadState(c, cell);
+			sljit_emit_op1(c, SLJIT_MOV32, cell, 0, SLJIT_MEM1(cell), offsetof(NativeBlockRunState, closure));
+		}
+		sljit_emit_op2(c, SLJIT_ADD32, cell, 0, cell, 0, SLJIT_IMM, ClosureRecord::captureWordAddress(0u, capture));
+		NativeBlockAbi::emitRamMask(c, cell, cell, RAM_RECORD_WORD_MASK);
+		sljit_emit_op1(c, SLJIT_MOV32, cell, 0, NativeBlockAbi::ramOperand(c, cell, cell), 0);
+	}
 	if constexpr (std::endian::native == std::endian::big)
-		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R2, 0, SLJIT_R2, 0);
-	NativeBlockAbi::emitRamMask(c, SLJIT_R3, SLJIT_R2, UPVALUE_ADDRESS_MASK);
-	NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R3);
+		sljit_emit_op1(c, SLJIT_REV32, cell, 0, cell, 0);
+	NativeBlockAbi::emitRamMask(c, offset, cell, UPVALUE_ADDRESS_MASK);
+	NativeBlockAbi::emitRamAddress(c, cell, offset);
+}
+
+// Only edge scratch R1/R2 are clobbered. An open cell could alias a VM
+// slot: fail admission before the group, not after a speculated GETUP.
+void NativeLowering::emitLoopImports(const NativeLoopInputs& loop, NativeBlockExitSite& replay) {
+	auto* c = m_compiler;
+	for (size_t home = 0; home < loop.captures.size(); ++home) {
+		emitCaptureCell(replay.activation, loop.captures[home], SLJIT_R2, SLJIT_R2);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_FLAGS);
+		sljit_emit_op2u(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R1, 0, SLJIT_IMM, UPVALUE_OPEN);
+		fault(sljit_emit_jump(c, SLJIT_NOT_ZERO), replay, m_cache.state());
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_WORD);
+		if constexpr (std::endian::native == std::endian::big)
+			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R1, 0, SLJIT_R1, 0);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureWords + home * sizeof(u32), SLJIT_R1, 0);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_TAG);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureTags + home, SLJIT_R1, 0);
+	}
+	emitLoopFieldImports(loop, replay);
+}
+
+void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const NativeInstruction& instruction) {
+	auto* c = m_compiler;
+	if (access.loopHome) {
+		const auto home = *access.loopHome;
+		m_cache.defineValue(access.slot, {NativeRecoverySource::Frame, u32(NativeBlockAbi::loopCaptureWords + home * sizeof(u32))},
+			{NativeRecoverySource::Frame, u32(NativeBlockAbi::loopCaptureTags + home)});
+		return;
+	}
+	if (access.closedCell) {
+		const u32 cell = access.closedCell & UPVALUE_ADDRESS_MASK;
+		const auto home = reinterpret_cast<sljit_sw>(m_bindings.ram + cell);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_IMM, home);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_VALUE_WORD);
+		if constexpr (std::endian::native == std::endian::big)
+			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_VALUE_TAG);
+		emitRawStore(access.slot, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, access.slot));
+		return;
+	}
+	auto& slow = *sideExit(instruction.slow);
+	const bool writes = access.access == NativeAccess::Write;
+	emitCaptureCell(slow.activation, access.capture, SLJIT_R3, SLJIT_R2);
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_FLAGS);
 	sljit_emit_op2(c, SLJIT_AND, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, UPVALUE_OPEN);
 	auto* open = sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R0, 0, SLJIT_IMM, 0);
@@ -105,6 +156,7 @@ void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const Nat
 		fault(open, slow, m_cache.state());
 		// Both value lanes are in the aligned cell's write-watch group.
 		emitRamRecordWriteWatch(SLJIT_R3, 0, SLJIT_R0, SLJIT_R1);
+		emitStoreBarrier(access.slot, access.barrier, StoreBarrierRecord::ClosedUpvalue);
 		emitRawLoad(access.slot, SLJIT_R0, SLJIT_R1);
 		if constexpr (std::endian::native == std::endian::big)
 			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
@@ -164,6 +216,7 @@ void NativeLowering::lowerOperation(const NativeVararg& placement, const NativeI
 	const int end = open ? std::numeric_limits<int>::max() : first + requested;
 	// On a miss these values still belong to the executed prefix. On a
 	// successful open copy the runtime may write none or only some of them.
+	m_cache.preserveBorrowers(first, end);
 	if (open) m_cache.publishRange(first, end);
 	m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::MayChange);
 	NativeBlockAbi::loadState(m_compiler, SLJIT_R0);
@@ -174,22 +227,21 @@ void NativeLowering::lowerOperation(const NativeVararg& placement, const NativeI
 	m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::MayChange);
 	fault(sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0), growth, m_cache.state());
 	m_cache.discardRange(first, end);
-	// The IR already accounts for fixed placement. Only an open transfer
-	// introduces a dynamic charge into the running native grant.
+	// Only an open transfer supplies a new dynamic top and charge. The
+	// helper wrote the extent directly to the run state on success.
 	if (open)
-		sljit_emit_op2(m_compiler, SLJIT_SUB32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::budgetOffset, SLJIT_R0, 0);
+		sljit_emit_op2(m_compiler, SLJIT_SUB32, NativeBlockAbi::credit, 0, NativeBlockAbi::credit, 0, SLJIT_R0, 0);
 }
 
 void NativeLowering::lowerOperation(const NativeClearSlots& clear, const NativeInstruction&) {
 	const auto [first, count] = clear;
 	if (count == 0)
 		return;
-	m_cache.discardRange(first, first + count);
 	if (count == 1) {
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::words), first * sizeof(u32), SLJIT_IMM, 0);
-		sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::tags), first, SLJIT_IMM, 0);
+		emitConstant(first, valueNil());
 		return;
 	}
+	m_cache.discardRange(first, first + count);
 	sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R0, 0, NativeBlockAbi::words, 0, SLJIT_IMM, first * sizeof(u32));
 	sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R1, 0, NativeBlockAbi::tags, 0, SLJIT_IMM, first);
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_IMM, count);

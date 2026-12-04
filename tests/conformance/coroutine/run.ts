@@ -35,7 +35,7 @@ try {
 	const cases: [string, string][] = [...Object.entries(ordinary), ['wrap_close_ownership', wrap_close_ownership]];
 	const suite = compileCoroutineTest(systemCaseSource(cases), 3).romBytes;
 	writeFileSync(join(directory, 'suite.rom'), suite);
-	runSystemCaseRom(suite, () => assert.fail('ordinary coroutine cases do not park the CPU'), backend);
+	assert.equal(runSystemCaseRom(suite, runtime => runtime.machine.cpu.collectTrackedHeapBytes(), backend), 4);
 
 	const hostCases = { interrupted, halted_tooling_call, nested_three_banks, ...completionBoundaryVectors };
 	for (const [name, body] of Object.entries(hostCases)) {

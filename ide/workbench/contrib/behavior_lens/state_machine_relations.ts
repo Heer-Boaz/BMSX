@@ -83,15 +83,14 @@ export function buildStateMachineRelations(context: BehaviorRecognizerContext, r
 
 function appendEntries(scope: StateMachineScope, resolve: (file: FileSemanticData, expression: LuaExpression) => LuaWrittenExpression | undefined,
 	stringValue: (file: FileSemanticData, expression: LuaExpression) => string | undefined, entries: StateMachineSourceEntry[]): void {
-	const states = scope.body.states;
 	const field = scope.body.initial;
-	if (field !== null || states !== null && (states.kind === 'dynamic' || states.entries.length > 0)) {
+	const value = field === null ? undefined : resolve(scope.body.file, field.value)?.expression;
+	const absent = value?.kind === LuaSyntaxKind.NilLiteralExpression
+		|| value?.kind === LuaSyntaxKind.BooleanLiteralExpression && !value.value;
+	if (field !== null && (!scope.bindingsComplete || !absent)) {
 		let target: StateMachineSourceEntry['target'];
-		const value = field === null ? undefined : resolve(scope.body.file, field.value)?.expression;
-		const text = field === null ? undefined : stringValue(scope.body.file, field.value);
+		const text = stringValue(scope.body.file, field.value);
 		if (!scope.bindingsComplete) target = { kind: 'unresolved', reason: 'partial-source' };
-		else if (field === null || value?.kind === LuaSyntaxKind.NilLiteralExpression
-			|| value?.kind === LuaSyntaxKind.BooleanLiteralExpression && !value.value) target = { kind: 'unresolved', reason: 'implicit-initial' };
 		else if (text === undefined) target = { kind: 'unresolved', reason: 'dynamic-value' };
 		else if (!scope.membersComplete) target = { kind: 'unresolved', reason: 'unknown-states' };
 		else {

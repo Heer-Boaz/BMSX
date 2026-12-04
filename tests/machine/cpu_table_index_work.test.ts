@@ -181,7 +181,9 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				frame.registers.setInteger(8, 91);
 				assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
 				const marker = grant > total, expected = inherited ? valueBool(false) : valueNil();
-				assert.equal(cpu.instructionBudgetRemaining, grant - total - (marker ? 2 : 0));
+				const suffix = marker ? (backend === CpuExecutionBackend.JavaScript ? 4 : 2) : 0;
+				assert.equal(cpu.instructionBudgetRemaining, grant - total - suffix,
+					'the fixed miss and the admitted scalar or generated suffix are charged once');
 				assert.equal(frame.registers.get(6), expected);
 				assert.equal(frame.registers.get(8), marker ? expected : valueInteger(91));
 			}
@@ -197,7 +199,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 
 	test(`a trained String slot keeps its flat semantic price, including after restore (${backend})`, () => {
 		for (const op of [OpCode.GETFIELD, OpCode.GETT, OpCode.SELF]) {
-			const { image } = readProgram(op, false), { cpu } = createTestSystemCpu(image, backend);
+			const { image, starts } = readProgram(op, false), { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!;
 			const start = frame.pc, root = cpu.createTable(0, 128), key = valueString(cpu.stringPool.intern('field'));
 			frame.registers.setTable(0, root); frame.registers.set(1, key);
@@ -221,8 +223,11 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				for (const grant of [3, charge, charge + 1]) {
 					frame.registers.setInteger(8, 91);
 					assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
-					const marker = grant > charge;
-					assert.equal(cpu.instructionBudgetRemaining, grant - charge - (marker ? 2 : 0));
+					const jumped = frame.pc === start;
+					const marker = jumped || frame.pc === start + starts[3] * INSTRUCTION_BYTES;
+					assert.ok(marker || frame.pc === start + starts[2] * INSTRUCTION_BYTES);
+					assert.ok(marker || grant <= charge);
+					assert.equal(cpu.instructionBudgetRemaining, grant - charge - (jumped ? 4 : marker ? 2 : 0));
 					assert.equal(frame.registers.get(6), valueInteger(73));
 					assert.equal(frame.registers.getInteger(8), marker ? 73 : 91);
 					restoreCpuCheckpoint(cpu, saved);

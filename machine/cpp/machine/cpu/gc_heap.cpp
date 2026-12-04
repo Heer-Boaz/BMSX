@@ -70,6 +70,10 @@ constexpr u8 tableRecordKind = static_cast<u8>(ValueTag::Table);
 // one Value word plus a tag; both cursors fit one more bit than a gray index.
 constexpr u32 TRACE_CURSOR_BITS = GC_GRAY_INDEX_BITS + 1u;
 constexpr u32 TRACE_CURSOR_MASK = (1u << TRACE_CURSOR_BITS) - 1u;
+// A root cursor addresses a bank, not a lane inside a heap record.
+constexpr u32 ROOT_CURSOR_BITS = 28;
+constexpr u32 ROOT_CURSOR_MASK = (1u << ROOT_CURSOR_BITS) - 1u;
+static_assert(static_cast<u32>(GcRootBank::End) < (1u << (32 - ROOT_CURSOR_BITS)));
 constexpr u32 TABLE_MODE_PENDING = 4u << TRACE_CURSOR_BITS;
 enum class ThreadTraceStage : u32 { Frames, Protected, Values, Clear };
 constexpr u32 THREAD_TRACE_OPEN_HEAD = 1u; // An open cell's address is aligned.
@@ -107,7 +111,7 @@ void GcHeap::creditBarrierMarks() {
 	if (const auto work = m_stringPool.takeMarkWork()) accountEpochWork(work);
 }
 
-void GcHeap::markGlobalWrite(Value reference) {
+void GcHeap::writeRoot(Value reference) {
 	const auto current = phase();
 	if (current < GcPhase::Mark || current > GcPhase::Atomic) return;
 	if (valueTag(reference) == ValueTag::String) {
@@ -601,9 +605,9 @@ void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 e
 	const u8* nodes = memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
 	for (u32 slot = std::max(first, array); slot < std::min(array + hash, end); ++slot) {
 		const u8* node = nodes + ((slot - array) << HASH_NODE_SHIFT);
-		const auto keyTag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::KeyTag)]);
 		const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
-		if (keyTag == ValueTag::Nil || tag == ValueTag::Nil) continue;
+		if (tag == ValueTag::Nil) continue;
+		const auto keyTag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::KeyTag)]);
 		if (keys && valueTagHasGcEdge(keyTag))
 			markValue(valueFromTag(keyTag, readLE32(node + static_cast<u32>(HashNodeField::KeyWord))));
 		if (values && valueTagHasGcEdge(tag))
@@ -630,23 +634,30 @@ size_t GcHeap::traceTableEntries(const TableRecord& table, u8 mode, u32 next, si
 
 size_t GcHeap::traceRootBanks(size_t limit, size_t work, GcRootBank stop) {
 	const u32 cursor = memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR);
-	u32 kind = cursor >> TRACE_CURSOR_BITS;
-	size_t next = cursor & TRACE_CURSOR_MASK;
+	u32 kind = cursor >> ROOT_CURSOR_BITS;
+	size_t next = cursor & ROOT_CURSOR_MASK;
 	for (; kind < static_cast<u32>(stop); ++kind, next = 0u) {
 		const auto bank = static_cast<GcRootBank>(kind);
 		const size_t end = m_cpu.rootBankSlots(bank);
-		const bool globals = bank < GcRootBank::SystemConstants;
+		const bool fromTail = bank == GcRootBank::TraceConstants;
+		// Native retirement moves the tail into the hole. Walk this bank
+		// backwards: the moved root is still ahead or has already been
+		// marked. The insertion barrier covers appends behind the cursor.
+		const size_t cursorInBank = std::min(next, end);
+		size_t left = fromTail ? (next ? cursorInBank : end) : end - cursorInBank;
+		const bool globals = bank <= GcRootBank::Globals;
 		const size_t words = globals ? 3u : 1u, worst = words + (globals ? 2u : 1u);
-		while (next < end) {
+		while (left) {
 			if (work >= limit) {
-				memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, (kind << TRACE_CURSOR_BITS) | static_cast<u32>(next));
+				const u32 resume = static_cast<u32>(fromTail ? left : end - left);
+				memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, (kind << ROOT_CURSOR_BITS) | resume);
 				return work;
 			}
-			const size_t stop = std::min(end, next + std::max(size_t{1}, (limit - work) / worst));
-			m_cpu.markRootBank(*this, bank, next, stop);
-			work += (stop - next) * words;
-			work += m_stringPool.takeMarkWork();
-			next = stop;
+			const size_t count = std::min(left, std::max(size_t{1}, (limit - work) / worst));
+			const size_t first = fromTail ? left - count : end - left;
+			m_cpu.markRootBank(*this, bank, first, first + count);
+			work += count * words + m_stringPool.takeMarkWork();
+			left -= count;
 		}
 	}
 	memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, 0u);
@@ -677,7 +688,7 @@ size_t GcHeap::remarkVisits(size_t allowance) {
 		setRemarkStage(RemarkStage::Roots);
 		m_cpu.markRootHead(*this);
 		// Global banks were scanned once. Their mutation path retains new edges.
-		memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemConstants) << TRACE_CURSOR_BITS);
+		memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemConstants) << ROOT_CURSOR_BITS);
 	}
 	return visits;
 }
@@ -885,11 +896,10 @@ size_t GcHeap::accountEpochWork(size_t work) {
 	return work;
 }
 
-bool GcHeap::stoppedFinalMarkPending() const { return finalMarkPending() && !m_cpu.tableRebuild.record && !fullEpochs(); }
+bool GcHeap::stoppedFinalMarkPending() const { return finalMarkPending() && !m_cpu.tableRebuild.record; }
 
 void GcHeap::assistPhysicalPressureAtTick() {
 	if (m_cpu.tableRebuild.record) return;
-	if (fullEpochs()) return;
 	const u32 occupied = arena.occupiedBytes();
 	const u32 previousOccupied = memory.readRamRecordWord(m_controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK);
 	if (occupied != previousOccupied) memory.writeRamRecordWord(m_controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK, occupied);
@@ -1001,7 +1011,7 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 			m_stringPool.beginReachabilityEpoch();
 			m_stringPool.markReachable(m_modeKey);
 			m_cpu.markRootHead(*this);
-			memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemGlobals) << TRACE_CURSOR_BITS);
+			memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemGlobals) << ROOT_CURSOR_BITS);
 			// Pace the whole cycle by the previous one's work, or one unit per
 			// occupied word before a cycle has completed. Half of the room
 			// stays for growth across the final mark and for reclamation.
@@ -1079,20 +1089,6 @@ LuaAllocationRecovery GcHeap::recoverAllocation(LuaAllocationRecovery next, Valu
 	// Recovery finishes just this epoch, without allocating to shrink live stacks.
 	do { m_cpu.chargeCollectionWork(step(root0, root1, root2, growingThread, false, GC_STEP_WORDS)); } while (active());
 	return continueCurrent ? LuaAllocationRecovery::Fresh : LuaAllocationRecovery::Exhausted;
-}
-
-void GcHeap::requestFullCollection() {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
-	++m_cpu.m_diagnosticGcProfile.fullCollections;
-#endif
-	memory.writeRamRecordByte(m_controlOffset + GC_FULL_EPOCHS, active() ? 2u : 1u);
-	m_cpu.requestYield();
-}
-
-size_t GcHeap::stepFullCollection(u32 epochs, size_t words) {
-	const size_t work = finalMarkPending() ? stepFinalMark(words) : step(valueNil(), valueNil(), valueNil(), 0u, true, words);
-	if (!active()) memory.writeRamRecordByte(m_controlOffset + GC_FULL_EPOCHS, epochs - 1u);
-	return work;
 }
 
 size_t GcHeap::collect(Value root0, Value root1, Value root2, u32 growingThread) {

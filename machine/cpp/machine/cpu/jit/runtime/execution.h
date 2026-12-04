@@ -48,17 +48,19 @@ struct NativeCpuRunState {
 	u32 cartridgeSlot = 0;
 	u32 frameBank = 0;
 	size_t nativeStackCapacity = 0;
-	u32 nativeFrameLimit = 0;
+	u32 retainedFrameDepth = 0;
 	i32 haltedCallDepth = -1;
 	u32 closureDomain = 0;
 	CallFrame* firstPendingFrame = nullptr;
 	// Materialize live activations at a published boundary in their admitted
 	// RAM extent. An activation that has already returned needs no record.
+	static void materializeInline(NativeCpuRunState*, const NativeBlockExitSite*, const u32* closures) noexcept;
 	void writePendingFrame(CallFrame& frame, u32 pc, i32 top) const noexcept;
 	void publishActivation(u32 pc) noexcept;
 	std::exception_ptr error;
 	std::optional<Replay> replay{};
 	std::optional<u32> hotSidePc{};
+	NativeSideOrigin hotGuard;
 };
 
 static_assert(std::is_standard_layout_v<NativeCpuRunState>);

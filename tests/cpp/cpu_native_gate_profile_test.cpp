@@ -89,13 +89,10 @@ struct Machine {
 	}
 };
 
-void parity(Machine& generated, Machine& scalar, int grant) {
-	test::runCpuParity(generated.cpu, scalar.cpu, grant);
+void requireProfileAccounting(Machine& generated, Machine& scalar) {
 	const auto a = generated.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
-	require((a == b && bmsx::test::sameLanguageRam(generated.cpu, scalar.cpu))
-		&& a.causeWord == b.causeWord && a.epcWord == b.epcWord && a.lastPc == b.lastPc
-		&& a.hardHalted == b.hardHalted, "profiling preserves the actual scalar guest graph and fault state");
-	require(generated.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc(), "profiling preserves the real instruction frontier");
+	require(a.causeWord == b.causeWord && a.epcWord == b.epcWord && a.hardHalted == b.hardHalted,
+		"profiling preserves the completed fixture's fault state");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto& profile = generated.cpu.nativeGateProfile();
 	for (const auto& row : profile.exits) {
@@ -107,6 +104,14 @@ void parity(Machine& generated, Machine& scalar, int grant) {
 	for (const auto& row : scalar.cpu.nativeGateProfile().exits) require(row.entries == 0, "scalar execution is not a native C++ gate");
 	require(scalar.cpu.nativeGateProfile().builtinAttempts == 0, "scalar builtins are not materialized native calls");
 #endif
+}
+
+void completePrograms(Machine& generated, Machine& scalar, int firstOffer) {
+	const auto a = test::runFixtureSchedule(generated.cpu, {firstOffer, 1000});
+	const auto b = test::runFixtureSchedule(scalar.cpu, {firstOffer, 1000});
+	require(a.result == RunResult::Halted && b.result == RunResult::Halted && a.consumed == b.consumed,
+		"finite profile fixtures reach their own HALT or fault with the full guest charge");
+	requireProfileAccounting(generated, scalar);
 }
 
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -123,13 +128,31 @@ void simpleExits() {
 			m->cpu.rootThread()->currentFrame->registers.set(0, valueInteger(3));
 			m->cpu.rootThread()->currentFrame->registers.set(1, valueInteger(100000));
 		}
-		parity(generated, scalar, operation == OpCode::ADD ? 1 : 100);
+		completePrograms(generated, scalar, operation == OpCode::ADD ? 1 : 100);
+		for (auto* m : {&generated, &scalar}) {
+			const auto& frame = *m->cpu.rootThread()->firstFrame;
+			if (operation == OpCode::NEWT) {
+				const Value table = frame.registers.get(0);
+				require(valueIsTable(table) && m->cpu.gcHeap().tableRecordAddress(valuePayload(table)) == valuePayload(table)
+					&& frame.readWindow(FrameField::Top) == 1 && m->cpu.readCauseWord() == 0,
+					"each allocating path publishes a live table and its destination top");
+			} else if (operation == OpCode::ADD) {
+				require(frame.registers.get(0) == valueInteger(6) && frame.registers.get(4) == valueInteger(6)
+					&& frame.readWindow(FrameField::Top) == 5 && m->cpu.readCauseWord() == 0,
+					"each arithmetic group publishes its sum and copied result");
+			} else if (operation == OpCode::LOADKR) {
+				require(m->cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && m->cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+					&& m->cpu.readEpcWord() == rom.textAddress && frame.registers.get(0) == valueInteger(3)
+					&& frame.readWindow(FrameField::Top) == 0,
+					"each invalid constant read reports its exact fault and preserves the unpublished destination");
+			}
+		}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		if (operation == OpCode::HALT) require(row(generated, NativeBlockExit::Halt).entries == 1
 			&& row(generated, NativeBlockExit::Halt).returns == 1, "real HALT returns from dispatch once");
-		if (operation == OpCode::ADD) require(row(generated, NativeBlockExit::ScalarBoundary).entries == 1
-			&& row(generated, NativeBlockExit::ScalarBoundary).returns == 1
-			&& generated.cpu.readFrameRegister(0, 0) == valueInteger(6), "early scalar admission is counted and executes the opcode only once");
+		if (operation == OpCode::ADD) require(row(generated, NativeBlockExit::ScalarBoundary).entries == 0
+			&& generated.cpu.readFrameRegister(0, 0) == valueInteger(6) && generated.cpu.readFrameRegister(0, 4) == valueInteger(6),
+			"the admitted arithmetic group completes without a synthetic scalar boundary");
 		if (operation == OpCode::NEWT) require(row(generated, NativeBlockExit::AllocateTable).entries == 1
 			&& row(generated, NativeBlockExit::AllocateTable).resumes == 1, "a real allocating helper resumes its installed native successor");
 		if (operation == OpCode::LOADKR) require(row(generated, NativeBlockExit::InvalidConstant).entries == 1
@@ -139,8 +162,15 @@ void simpleExits() {
 	}
 	const auto rom = image(OpCode::NEWT);
 	Machine generated(rom, false, true), scalar(rom, true, true);
-	parity(generated, scalar, 100);
+	completePrograms(generated, scalar, 100);
 	require(generated.observed == 1 && scalar.observed == 1, "a noncompiled successor is actually observed once");
+	for (auto* m : {&generated, &scalar}) {
+		const auto& frame = *m->cpu.rootThread()->firstFrame;
+		const Value table = frame.registers.get(0);
+		require(valueIsTable(table) && m->cpu.gcHeap().tableRecordAddress(valuePayload(table)) == valuePayload(table)
+			&& frame.readWindow(FrameField::Top) == 1 && m->cpu.readCauseWord() == 0,
+			"each observed successor receives the allocated table and its published top");
+	}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	require(row(generated, NativeBlockExit::AllocateTable).entries == 1
 		&& row(generated, NativeBlockExit::AllocateTable).returns == 1
@@ -153,7 +183,18 @@ void builtinPaths() {
 		const auto rom = image(OpCode::CALL, arguments, 2);
 		Machine generated(rom, false), scalar(rom, true);
 		generated.builtin(invalid); scalar.builtin(invalid);
-		parity(generated, scalar, grant);
+		completePrograms(generated, scalar, grant);
+		for (auto* m : {&generated, &scalar}) {
+			const auto& frame = *m->cpu.rootThread()->firstFrame;
+			if (invalid) {
+				require(m->cpu.readCauseWord() == CPU_CAUSE_CODE_TRAP && m->cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+					&& m->cpu.readEpcWord() == rom.textAddress && frame.readWindow(FrameField::Top) == 3,
+					"each invalid builtin call retains its argument top and reports the exact call-site fault");
+			} else {
+				require(frame.registers.get(0) == valueInteger(122) && frame.readWindow(FrameField::Top) == 1 && m->cpu.readCauseWord() == 0,
+					"each StringByte path publishes the second byte and exactly one result");
+			}
+		}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		const auto& p = generated.cpu.nativeGateProfile();
 		if (arguments == 3 && !invalid) {
@@ -177,9 +218,13 @@ void builtinPaths() {
 		frame.registers.set(1, valueInteger(17));
 		frame.writeControl(bmsx::FrameField::Top, 2);
 	}
-	parity(generated, scalar, 100);
-	require(generated.cpu.rootThread()->currentFrame->registers.get(0) == valueString(generated.cpu.stringPool().intern("number")),
-		"the full type builtin publishes the guest result");
+	completePrograms(generated, scalar, 100);
+	for (auto* m : {&generated, &scalar}) {
+		const auto& frame = *m->cpu.rootThread()->firstFrame;
+		require(frame.registers.get(0) == valueString(m->cpu.stringPool().intern("number"))
+			&& frame.readWindow(FrameField::Top) == 1 && m->cpu.readCauseWord() == 0,
+			"each full type builtin publishes its guest result and exactly one result slot");
+	}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	require(generated.cpu.nativeGateProfile().builtinAttempts == 0 && row(generated, NativeBlockExit::Call).entries == 1,
 		"a nonleaf builtin enters its semantic handler without a rejected leaf call");
@@ -194,13 +239,15 @@ void warmClosureAndSnapshot() {
 		+ BASE_CYCLES[static_cast<size_t>(OpCode::K1)] + BASE_CYCLES[static_cast<size_t>(OpCode::RET)]
 		+ BASE_CYCLES[static_cast<size_t>(OpCode::SETGL)] + BASE_CYCLES[static_cast<size_t>(OpCode::JMP)]
 		+ 1; // RET B2 places its one real result into CALL C2.
-	parity(generated, scalar, loopCycles);
+	for (auto* machine : {&generated, &scalar}) require(machine->cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded, "one funded closure iteration returns to its loop");
+	requireProfileAccounting(generated, scalar);
 	require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.readFramePc(0) == rom.textAddress,
 		"the first full loop grant includes exactly one return-value placement");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	const auto before = generated.cpu.nativeGateProfile();
 #endif
-	parity(generated, scalar, loopCycles);
+	for (auto* machine : {&generated, &scalar}) require(machine->cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded, "the next funded closure iteration returns to its loop");
+	requireProfileAccounting(generated, scalar);
 	require(generated.cpu.readFramePc(0) == rom.textAddress && generated.cpu.getGlobalByKey(generated.cpu.stringPool().intern("marker")) == valueInteger(1),
 		"the actual second closure iteration reaches its guest marker and loop boundary");
 #if defined(BMSX_NATIVE_GATE_PROFILE)

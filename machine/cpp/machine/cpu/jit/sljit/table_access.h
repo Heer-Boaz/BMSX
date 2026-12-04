@@ -22,8 +22,19 @@ public:
 	static constexpr auto tagOffset = begin + offsetof(Layout, tagOffset);
 };
 
-// Inputs: R0 points to the aligned table header; R1 is a logical array slot. Returns the physical RAM offset.
-void emitArraySlotOffset(sljit_compiler*, sljit_s32 destination, bool word);
+// An HREFK addresses a node by displacement from a native vector register.
+// The variable-slot probe materializes the complete address in R1 instead.
+struct NativeHashNode { sljit_s32 base = SLJIT_R1; sljit_sw offset = 0; };
+
+// Decode the guarded header's RAM word to a native hash vector pointer.
+void emitHashVector(sljit_compiler*, sljit_s32 header, sljit_s32 storage);
+// R1 holds the in-bounds predicted slot and becomes the host node pointer.
+void emitHashNodeAddress(sljit_compiler*, sljit_s32 header, sljit_s32 storage);
+std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler*, std::optional<StringId> fixedKey, NativeHashNode node = {},
+	sljit_s32 scratch = SLJIT_R2);
+
+// Address of an element in a word or node vector. The destination may be the index, not the base.
+void emitVectorIndex(sljit_compiler*, sljit_s32 dest, sljit_s32 base, sljit_s32 index, int shift);
 
 inline constexpr auto NATIVE_TABLE_LENGTH_RETURN = NativeBlockAbi::helperResultOffset;
 // R0 = table address. Returns its verified array boundary or -1 for semantic lookup.

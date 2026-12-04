@@ -772,6 +772,23 @@ function timeline:set_play_rate(play_rate)
 	bind_update(self, select_updater(self.program, self.head >= 0))
 end
 
+-- A playback may select a nonempty prefix of an immutable frame program.
+-- Only its transport boundary changes; tracks, frames and evaluators retain
+-- their authored coordinates and are never rebuilt for another playback.
+function timeline:set_frame_count(frame_count)
+	local program<const> = self.program
+	if frame_count == nil then
+		self.last_frame = program.last_frame
+		self.duration_ms = program.duration_ms
+		return
+	end
+	if program.continuous or frame_count < 1 or frame_count > program.length or frame_count // 1 ~= frame_count then
+		error('timeline frame_count must select a nonempty prefix of its frame program')
+	end
+	self.last_frame = frame_count - 1
+	self.duration_ms = frame_count * self.frame_duration
+end
+
 function timeline:build(params)
 	self:rebind_program(timeline_frame_program.build(self.program, params))
 	self:rewind()
@@ -801,7 +818,7 @@ local move_to<const> = function(self, owner, frame, evaluate)
 	self.wrapped = false
 	local program<const> = self.program
 	local previous_frame<const> = self.head
-	local current_frame<const> = clamp(frame, 0, program.last_frame)
+	local current_frame<const> = clamp(frame, 0, self.last_frame)
 	local direction = 0
 	if current_frame > previous_frame then
 		direction = 1
@@ -852,22 +869,22 @@ local move_time<const> = function(self, owner, requested_time_ms, evaluate)
 		flags = initial_sample_range_flags
 	end
 	local time_ms
-	if program.duration_ms == nil then
+	if self.duration_ms == nil then
 		if requested_time_ms < 0 then
 			time_ms = 0
 		else
 			time_ms = requested_time_ms
 		end
 	else
-		time_ms = clamp(requested_time_ms, 0, program.duration_ms)
+		time_ms = clamp(requested_time_ms, 0, self.duration_ms)
 	end
 	local frame
 	if program.continuous then
 		frame = 0
 	else
 		frame = (time_ms / program.frame_duration) // 1
-		if frame >= program.length then
-			frame = program.last_frame
+		if frame > self.last_frame then
+			frame = self.last_frame
 		end
 	end
 	local direction = 0

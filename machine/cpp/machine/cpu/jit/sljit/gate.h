@@ -24,6 +24,9 @@ public:
 	void* dispatch;
 	void* publishSegment;
 	void* leaveSegment;
+	void* restoreSnapshot;
+	void* publishInline;
+	void* leaveInline;
 	void* tableLengthProbe;
 	void* tableIteratorScan;
 };

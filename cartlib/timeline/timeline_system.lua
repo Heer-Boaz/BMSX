@@ -24,20 +24,20 @@ timeline_system.frame_tick = {
 	group = tick_group.animation, priority = 0, clock_source = clock.frame, method = 'update_frame',
 }
 
-function timeline_system.new(world)
+function timeline_system.new(world, work)
 	local self<const> = setmetatable(base_system.new(timeline_system.physical_gameplay_tick), timeline_system)
 	self:add_tick_function(timeline_system.physical_frame_tick)
 	self:add_tick_function(timeline_system.gameplay_tick)
 	self:add_tick_function(timeline_system.frame_tick)
 	self._world = world
-	self._gameplay_tick_view = world:active_tick_view(timeline_component, timeline_clock_source.gameplay)
-	self._frame_tick_view = world:active_tick_view(timeline_component, timeline_clock_source.frame)
-	self._platform_tick_view = world:active_tick_view(timeline_component, timeline_clock_source.platform)
-	self._audio_tick_view = world:active_tick_view(timeline_component, timeline_clock_source.audio)
-	self._physical_gameplay_tick_view = world:active_tick_view(timeline_component, timeline_clock_source.physical[timeline_clock_source.gameplay])
-	self._physical_frame_tick_view = world:active_tick_view(timeline_component, timeline_clock_source.physical[timeline_clock_source.frame])
-	self._physical_platform_tick_view = world:active_tick_view(timeline_component, timeline_clock_source.physical[timeline_clock_source.platform])
-	self._physical_audio_tick_view = world:active_tick_view(timeline_component, timeline_clock_source.physical[timeline_clock_source.audio])
+	self._gameplay_tick_view = work:active_view(timeline_component, timeline_clock_source.gameplay)
+	self._frame_tick_view = work:active_view(timeline_component, timeline_clock_source.frame)
+	self._platform_tick_view = work:active_view(timeline_component, timeline_clock_source.platform)
+	self._audio_tick_view = work:active_view(timeline_component, timeline_clock_source.audio)
+	self._physical_gameplay_tick_view = work:active_view(timeline_component, timeline_clock_source.physical[timeline_clock_source.gameplay])
+	self._physical_frame_tick_view = work:active_view(timeline_component, timeline_clock_source.physical[timeline_clock_source.frame])
+	self._physical_platform_tick_view = work:active_view(timeline_component, timeline_clock_source.physical[timeline_clock_source.platform])
+	self._physical_audio_tick_view = work:active_view(timeline_component, timeline_clock_source.physical[timeline_clock_source.audio])
 	return self
 end
 

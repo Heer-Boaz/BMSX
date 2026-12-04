@@ -5,7 +5,7 @@ import { THREAD_RECORD_KIND, ThreadStatus } from '../../machine/ts/machine/cpu/t
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { createTestSystemCpu } from '../helpers/blua32';
 import { compileCoroutineTest, coroutineVectors } from '../helpers/coroutine';
-import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { materializeCpuCompletionValues, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 test('a failed thread retains its physical error word, tag and authored frames', () => {
 	const { cpu } = createTestSystemCpu(compileCoroutineTest(coroutineVectors.protected_and_failed, 3));
@@ -26,7 +26,7 @@ test('a failed thread retains its physical error word, tag and authored frames',
 test('a dead coroutine is collected after its last stack roots return', () => {
 	const { cpu } = createTestSystemCpu(compileCoroutineTest(coroutineVectors.collection, 3));
 	cpu.installBootPrimitives();
-	runGuestToHalt(cpu, 100_000);
+	assert.equal(runWithHostCollections(cpu, 100_000), 2);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	cpu.collectTrackedHeapBytes();
 	const weak = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak_threads')!));

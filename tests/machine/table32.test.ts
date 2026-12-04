@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { HASH_NODE_LINK, TableLookupStatus } from '../../machine/ts/machine/cpu/table';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -252,20 +251,6 @@ test('compact hash growth, cached string access and inherited reads use real hea
 	const empty = cpu.createTable();
 	cpu.gc.tables.storeStringKey(empty, key, v.ValueTag.Integer, 1);
 	assert.equal(cpu.gc.tables.getStringKey(empty, key), v.valueInteger(1));
-});
-
-test('tombstone continuation retains a stable object hash, not the recycled reference', () => {
-	const cpu = machine(), table = cpu.createTable(0, 64), keyObject = cpu.createTable();
-	const key = v.valueTable(keyObject), target = new ValueSlots(2);
-	cpu.gc.tables.set(table, key, v.valueInteger(7));
-	for (let i = 1; i <= 20; ++i) cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('other' + i), v.valueInteger(i));
-	cpu.gc.tables.next(table, key, target, 0); const after = target.get(0);
-	cpu.gc.tables.set(table, key, v.valueNil()); cpu.gc.tables.next(table, key, target, 0);
-	assert.equal(target.get(0), after);
-	const entries: v.Value[] = [];
-	cpu.gc.tables.forEachStoredEntry(table, (k, value) => entries.push(k, value));
-	assert.ok(!entries.some(value => v.valueTag(value) === v.ValueTag.DeadKey));
-	cpu.gc.tables.set(table, key, v.valueInteger(8)); assert.equal(cpu.gc.tables.get(table, key), v.valueInteger(8));
 });
 
 test('compact Tables participate in incremental tracing, weak clearing and reference recycling', () => {

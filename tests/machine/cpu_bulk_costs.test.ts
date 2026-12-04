@@ -424,8 +424,11 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
      const cold = op === OpCode.CALL ? false : integer ? cpu.gc.tables.arrayCapacity(full) === 0 : !overwrite;
      const grant = base + (cold ? TABLE_FIELD_MISS_CYCLES : 0);
      assert.equal(cpu.runUntilDepth(0, grant, cpu.rootThread.address, kind), RunResult.Yielded);
-     assert.equal(cpu.instructionBudgetRemaining, integer && !overwrite && hash > 64 && hash < 1024 ? -(hash - 64) / 2 : 0);
-     assert.equal(frame.pc, entry + INSTRUCTION_BYTES);
+     const jumped = frame.pc === entry;
+     assert.ok(frame.pc === entry + INSTRUCTION_BYTES || (jumped && backend === CpuExecutionBackend.JavaScript && !cold && op !== OpCode.CALL));
+     const rebuildCharge = integer && !overwrite && hash > 64 && hash < 1024 ? (hash - 64) / 2 : 0;
+     assert.equal(cpu.instructionBudgetRemaining, 0 - rebuildCharge - (jumped ? BASE_CYCLES[OpCode.JMP] : 0),
+      'the semantic write and any completed generated jump are both charged');
      if (!integer && !overwrite && hash > 64) {
       assert.equal(cpu.tableRebuild.record, full);
       assert.equal(cpu.gc.tables.get(full, key), valueNil());

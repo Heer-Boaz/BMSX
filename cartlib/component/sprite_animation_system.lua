@@ -13,9 +13,9 @@ sprite_animation_system.tick = {
 	method = 'update',
 }
 
-function sprite_animation_system.new(world)
+function sprite_animation_system.new(world, work)
 	local self<const> = setmetatable(base_system.new(sprite_animation_system.tick), sprite_animation_system)
-	self._component_view = world:active_tick_view(sprite_animation_component, clock.gameplay)
+	self._component_view = work:active_view(sprite_animation_component, clock.gameplay)
 	return self
 end
 

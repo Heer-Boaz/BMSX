@@ -9,11 +9,11 @@ namespace bmsx {
 // predecessors for scheduling; each transfer reads the edges of its own phase.
 class NativeBackwardFlow {
 public:
-	void reset(const auto& blocks) {
+	void reset(const auto& blocks, const auto& successorsOf) {
 		m_count = blocks.size();
 		m_hasForwardEdge = m_hasBackEdge = false;
 		for (size_t i = 0; i < m_count; ++i)
-			for (const auto target : blocks[i].successors) {
+			for (const auto target : successorsOf(blocks[i])) {
 				m_hasBackEdge |= target <= i;
 				m_hasForwardEdge |= target > i && target < m_count;
 			}
@@ -25,7 +25,7 @@ public:
 			m_pendingBlocks[i] = {end, false};
 		}
 		for (size_t i = 0; i < blocks.size(); ++i) {
-			const auto successors = blocks[i].successors;
+			const auto successors = successorsOf(blocks[i]);
 			for (size_t edge = 0; edge < 2; ++edge) {
 				const auto target = successors[edge];
 				if (target == blocks.size() || (edge && target == successors[0])) continue;

@@ -31,6 +31,26 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 
 } // namespace
 
+void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBlockExitSite* exit,
+	const u32* closures) noexcept {
+	const auto* leaf = exit->activation;
+	std::array<const NativeInlineActivation*, NATIVE_INLINE_DEPTH> chain;
+	for (auto* f = leaf; f; f = f->parent) chain[f->depth - 1u] = f;
+	auto& state = run->state;
+	for (u16 i = 0; i < leaf->depth; ++i) {
+		const auto& frame = *chain[i];
+		const auto& layout = frame.target;
+		const int base = state.stackBase + frame.call->operands.call.callee + 1;
+		const int formals = layout.copied + layout.padded;
+		state.registerTop = frame.call->top.resolve(state.registerTop);
+		const u32 closure = frame.closure.address ? frame.closure.address : closures[i];
+		enterNativeActivation(*run, *frame.call, *state.frame->next, closure, base, base + formals,
+			layout.capacity, formals, 0);
+	}
+	state.registerCapacity = leaf->target.capacity;
+	state.registerTop = exit->top.resolve(state.registerTop);
+}
+
 void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, i32 top) const noexcept {
 	const auto& site = *frame.pendingNativeCall;
 	const auto& call = site.operands.call;
@@ -61,7 +81,6 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	parent.nativeContinuationPc = firstCall.nextPc;
 	parent.compilationEntry = true;
 	for (;;) {
-		const auto& site = *callee->pendingNativeCall;
 		const bool current = callee == state.frame;
 		const auto* nextCall = current ? nullptr : callee->next->pendingNativeCall;
 		const auto resume = current ? pc : nextCall->nextPc;
@@ -210,6 +229,7 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	}
 	enterNativeActivation(*run, *exit, *callee, closure, placement.stackBase, placement.varargBase,
 		placement.capacity, placement.top(), cycles);
+	callee->nativeCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, function->codeAddress);
 }
 
@@ -261,6 +281,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	const int top = plan.copied + plan.padded;
 	thread.stack.clearAdmitted(stackBase + plan.copied, plan.padded);
 	enterNativeActivation(*run, *exit, *callee, closure, stackBase, stackBase + top, plan.capacity, top, plan.padded);
+	callee->nativeCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, plan.entryPc);
 }
 

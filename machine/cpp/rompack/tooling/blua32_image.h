@@ -51,6 +51,7 @@ struct Blua32ImageHeader {
 struct Blua32UpvalueRecord {
 	bool inStack = false;
 	u32 index = 0;
+	bool immutable = false;
 };
 
 struct Blua32FunctionRecord {

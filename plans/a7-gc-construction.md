@@ -1,0 +1,72 @@
+# Native GC execution and construction ownership
+
+## Authorized scope and basis
+
+The user authorized implementation of the GC and construction analysis on
+2026-12-02. Opcode prices, proportional operation pricing and their accounting
+are explicitly deferred. This work does not introduce another collector,
+per-write accounting, source-language features or compatibility modes.
+
+A fresh fetch found `origin/master` at
+`fc77f7bb91a7d8c4c08c24483049615b4df37e67`. The completed runtime and component
+work is at `51797ef9206ebc19e4d0d03811ce7e0fc7b4f257`. The new feature branch
+`feature/a7-gc-construction-20261202` integrates both, preserving the Mini GCC
+namespace-scope key fix. The user owns the merge to master.
+
+## Owners and target contracts
+
+| Work | Production owner | Implemented contract |
+| --- | --- | --- |
+| Native execution during marking | Native IR/lowering and GcHeap | Typed reference barriers reuse existing mark/enqueue owners. Mark and MarkAgain admit and resume native code; the stopped final-mark boundary remains explicit. |
+| JavaScript execution during marking | Generated context/table stores and GcHeap | Matching generated-store semantics and generated progress across marking phases and collecting helpers. |
+| Program definitions | Input compiler and component admission | Immutable admitted input definitions share static binding/effect plans and generated evaluators. Instances own only bindings and mutable state. Structural edits replace definitions at existing admission boundaries. |
+| Repeated timeline playback | Timeline entry/evaluators and Pietious UI | Reuse the compiled program for the identified HUD animation shape; varying playback data remains instance-owned. Preserve compact ranges. |
+| Construction transport and FSM storage | World, Scene and FSM state | Remove intermediate spawn-option materialization at its real construction owner, and avoid per-instance materialization of unused FSM containers while retaining explicit mutable state and inspectable live instances. |
+| Integration and publication | Feature branch and owning test routes | Coordinated consumer changes, owning evidence, regular checkpoints, non-force publication and fresh full-tree verification. |
+
+## GC constraints
+
+- Reads, numeric writes and register transport acquire no general write ledger.
+- Compile-time non-reference stores emit no GC barrier. Other stores use the
+  existing value representation, owner color and bounded cold mark/enqueue work.
+- Returning barrier helpers cannot allocate, trace, sweep, invoke guest code or
+  inspect unpublished roots. Real collecting helpers retain live-value and
+  activation publication at their existing boundaries.
+- History admission is not a GC-edge proof. In particular, MarkAgain forward
+  marking may need to protect each new referent while the owner remains black.
+- Preserve weak-table semantics, global-root handoff, closed captures, queue
+  and color history, phase changes and stopped final marking.
+- Tests must prove actual generated progress, not merely resident compiled
+  entries. Existing tests that require the phase-wide fallback change with the
+  intended contract.
+
+## Construction constraints
+
+- Definition ownership replaces repeated shape reconstruction and implicit
+  mutation recognition. Do not replace it with hashes, version counters or
+  per-update invalidation checks.
+- Studio and carts use explicit structural definition replacement. Runtime
+  state, operand values, owner bindings, queues and event order remain distinct.
+- The construction owner consumes defaults and overrides without materializing
+  a whole intermediate merged object. Any revised initializer contract changes
+  with all of its consumers; no mutable shared scratch-options escape.
+- Static FSM definitions remain shared. Containers exist for actual semantic
+  state, not just because an empty table was historically allocated. No frame
+  scan or hidden hot-path materialization replaces removed construction work.
+- Allocation evidence counts actual successful reservations and their bytes
+  where applicable; unchanged net heap occupancy alone does not prove absence
+  of churn.
+
+## Validation scope
+
+All tests use the repository's npm routes under the actual 8 GiB kernel limit.
+The established private read-only cgroup namespace exposes that existing cap;
+the budget is not raised. C++ build ownership is serialized and parallelism is
+bounded while independent TypeScript owners run.
+
+Validation covers correct new edges and genuine native/JS progress during
+Mark/MarkAgain, collecting-helper phase changes, weak and closed/global owners,
+history and living-root publication; construction identity/order/lifetime;
+definition replacement and Studio inspection; emitted A7 work and allocation
+counts. Physical Mini acceptance keeps the user's warmup of one frame, audio
+enabled, rewind disabled and the same BIOS/cart/input workload.

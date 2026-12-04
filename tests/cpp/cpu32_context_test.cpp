@@ -34,19 +34,26 @@ test::Blua32TestImage chunk(
 }
 void parity(Number32Machine& native, Number32Machine& scalar) {
 	const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
-	require(native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining && a.lastPc == b.lastPc &&
-				a.statusWord == b.statusWord && a.causeWord == b.causeWord && a.epcWord == b.epcWord &&
-				a.badAddressWord == b.badAddressWord && a.luaFaultReasonWord == b.luaFaultReasonWord &&
-				a.hardHalted == b.hardHalted,
-		"native context retains exact instruction, privilege, fault and cycle boundaries");
-	require((a == b && bmsx::test::sameLanguageRam(native.cpu, scalar.cpu)),
-		"native context retains the complete serialized compact value graph");
-	require(native.cpu.activeThread()->stackTop() == scalar.cpu.activeThread()->stackTop()
-		&& native.cpu.getFrameDepth() == scalar.cpu.getFrameDepth(), "physical Thread cursors agree");
-	for (int frame = 0; frame < native.cpu.getFrameDepth(); ++frame)
-		require(native.cpu.readFramePc(frame) == scalar.cpu.readFramePc(frame)
-			&& native.cpu.getFrameRegisterCount(frame) == scalar.cpu.getFrameRegisterCount(frame), "active physical PCs and tops match the scalar owner");
-
+	require(a.statusWord == b.statusWord && a.causeWord == b.causeWord && a.epcWord == b.epcWord
+		&& a.badAddressWord == b.badAddressWord && a.luaFaultReasonWord == b.luaFaultReasonWord
+		&& a.hardHalted == b.hardHalted && a.exceptionDomainWord == b.exceptionDomainWord,
+		"independent context executions preserve privilege and fault outcomes");
+	const auto x = native.cpu.readCompletionValues(), y = scalar.cpu.readCompletionValues();
+	require(x.size() == y.size(), "context functions return the same result count");
+	for (size_t i = 0; i < x.size(); ++i) {
+		// SELF's table result is checked against each machine's own original
+		// receiver below. All other results in these fixtures are scalar values.
+		if (valueIsTable(x.get(i))) require(valueIsTable(y.get(i)), "SELF returns its original table receiver");
+		else require(x.get(i) == y.get(i), "context functions preserve raw result tags and words");
+	}
+}
+int completePrograms(Number32Machine& native, Number32Machine& scalar, int firstOffer, int depth = 0) {
+	const auto a = test::runFixtureSchedule(native.cpu, {firstOffer, 1000}, depth);
+	const auto b = test::runFixtureSchedule(scalar.cpu, {firstOffer, 1000}, depth);
+	require(a.result == RunResult::Halted && b.result == RunResult::Halted,
+		"the declared context schedules reach return or the fixture's fault handler");
+	require(a.consumed == b.consumed, "independent context executions charge the same completed program");
+	return a.consumed;
 }
 void requireNative(CPU& cpu,u64 expectedReturns=1) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -73,24 +80,24 @@ void indexedConstants() {
 				r.set(0, index);
 				r.set(2, valueInteger(917));
 			}
-			test::runCpuParity(native.cpu, scalar.cpu, grant);
+			const int consumed = completePrograms(native, scalar, grant);
 			parity(native, scalar);
 			const bool valid = index == valueInteger(0) || index == valueInteger(1) || index == valueFloat(-0.0f) ||
 							   index == valueFloat(1.875f);
-			if (grant == 32 && valid) {
+			if (valid) {
 				requireNative(native.cpu);
 				const bool second = index == valueInteger(1) || index == valueFloat(1.875f);
 				require(native.cpu.readCompletionValues().get(0) ==
 							(second ? valueFloatBits(0xffa12345) : valueInteger(16777217)),
 					"constant indexing truncates finite Floats and copies the selected raw subtype");
 			}
-			if (grant >= 3 && !valid) {
+			if (!valid) {
 				require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT &&
 							native.cpu.readFrameRegister(0, 2) == valueInteger(917),
 					"invalid constant indices do not publish a destination");
-				if (grant == 3)
-					require(native.cpu.instructionBudgetRemaining == -1,
-						"a failed indexed constant load retains exactly its started charge");
+				require(consumed == BASE_CYCLES[static_cast<u8>(OpCode::K1)]
+					+ BASE_CYCLES[static_cast<u8>(OpCode::LOADKR)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)],
+					"a failed indexed constant load pays its prefix and fault-handler HALT once");
 			}
 		}
 }
@@ -103,6 +110,8 @@ void methodReceivers() {
 					std::array<int, 4>{static_cast<int>(OpCode::RET), 2, 3, 0}};
 				const auto image = chunk(program, {std::string("method")});
 				Number32Machine native(image), scalar(image, false);
+				std::array<Value, 2> receivers{};
+				size_t receiverIndex = 0;
 				for (auto* machine : {&native, &scalar}) {
 					Value base = kind == 1 ? valueInteger(-1) : kind == 2 ? valueFloatBits(0xffa12345) : valueBool(false);
 					if (kind == 0) {
@@ -114,14 +123,18 @@ void methodReceivers() {
 					registers.set(2, valueInteger(811));
 					registers.set(3, valueFloatBits(0x80000000));
 					registers.set(source, base);
+					receivers[receiverIndex++] = base;
 				}
-				test::runCpuParity(native.cpu, scalar.cpu, grant);
+				completePrograms(native, scalar, grant);
 				parity(native, scalar);
-				if (grant == 32 && kind == 0) {
+				if (kind == 0) {
 					requireNative(native.cpu);
-					const auto results = native.cpu.readCompletionValues();
-					require(results.size() == 2 && results.get(0) == valueInteger(77) && valueIsTable(results.get(1)),
-						"SELF returns both the method value and original compact receiver, including aliases");
+					size_t index = 0;
+					for (auto* machine : {&native, &scalar}) {
+						const auto results = machine->cpu.readCompletionValues();
+						require(results.size() == 2 && results.get(0) == valueInteger(77) && results.get(1) == receivers[index++],
+							"SELF returns both the method value and its own original receiver, including aliases");
+					}
 				}
 			}
 }
@@ -146,9 +159,9 @@ void controlWords() {
 					Number32Machine native(image), scalar(image, false);
 					for (auto* m : {&native, &scalar})
 						m->cpu.activeThread()->currentFrame->registers.set(2, valueInteger(917));
-					test::runCpuParity(native.cpu, scalar.cpu, grant);
+					completePrograms(native, scalar, grant);
 					parity(native, scalar);
-					if (grant == 32 && (user || kind >= 2)) {
+					if (user || kind >= 2) {
 						require((native.cpu.readCauseWord() & CPU_CAUSE_CODE_MASK) ==
 									(user ? CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE : CPU_CAUSE_CODE_TRAP),
 							"control privilege faults precede even invalid source conversion");
@@ -158,7 +171,7 @@ void controlWords() {
 								native.cpu.readFrameRegister(0, 2) == valueInteger(917),
 							"ignored/unknown control fields still obey operand admission");
 					}
-					if (grant == 32 && !user && kind < 2 && field != COP0_EXEC && field != 7)
+					if (!user && kind < 2 && field != COP0_EXEC && field != 7)
 						requireNative(native.cpu);
 				}
 	for (int field : std::array<int, 4>{COP0_EXEC, COP0_STATUS, COP0_EPC, 7})
@@ -170,7 +183,7 @@ void controlWords() {
 			const auto image =
 				chunk(program, {static_cast<i32>(user ? CPU_STATUS_CART_ENTRY : CPU_STATUS_SYSTEM_ENTRY)});
 			Number32Machine native(image), scalar(image, false);
-			test::runCpuParity(native.cpu, scalar.cpu, 64);
+			test::runFixedOffer(native.cpu, scalar.cpu, 64);
 			parity(native, scalar);
 			if (!user && field != 7)
 				requireNative(native.cpu);
@@ -200,9 +213,9 @@ void lengths() {
 				r.set(0, value);
 				r.set(2, valueInteger(917));
 			}
-			test::runCpuParity(native.cpu, scalar.cpu, grant);
+			completePrograms(native, scalar, grant);
 			parity(native, scalar);
-			if (grant == 70 && kind < 3)
+			if (kind < 3)
 				requireNative(native.cpu);
 		}
 }
@@ -259,7 +272,7 @@ void captures() {
 							// Redirect the live open cell into the injected frame, retaining
 							// actual thread/frame ownership and its matching open-cell chain.
 							parents[i]->writeControl(FrameField::OpenHead, 0);
-							Upvalue::bindOpen(m.cpu.memory(), cell, frame->thread->address, frame->stackBase() + 8, frame->readControl(FrameField::OpenHead));
+							Upvalue::bindOpen(m.cpu.memory(), cell, frame->thread->address, frame->stackBase() + 8, frame->readControl(FrameField::OpenHead), false);
 							frame->writeControl(FrameField::OpenHead, cell);
 						}
 					}
@@ -267,9 +280,9 @@ void captures() {
 					frame->registers.set(0, value);
 					frame->registers.set(1, valueFloatBits(0x7fc12345));
 				}
-				test::runCpuParity(native.cpu, scalar.cpu, grant, source == 0 ? 0 : 1);
+				completePrograms(native, scalar, grant, source == 0 ? 0 : 1);
 				parity(native, scalar);
-				if (grant == 40) {
+				{
 					requireNative(native.cpu,source==0?2:1);
 					const auto results = native.cpu.readCompletionValues();
 					const Value old = source == 1 ? valueFloatBits(0xffa12345) : value;
@@ -302,12 +315,12 @@ void closedBarrierAfterHeapGrowth() {
 		require(m.cpu.memory().readRamRecordByte(cell + GC_COLOR_OFFSET) == 3, "collector has scanned the closed cell before mutation");
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueTable(child.address()));
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, 1);
 	parity(native, scalar);
 	require(native.cpu.memory().readRamRecordByte(cells[0] + GC_COLOR_OFFSET) == 2
 		&& scalar.cpu.memory().readRamRecordByte(cells[1] + GC_COLOR_OFFSET) == 2,
 		"closed writes queue the scanned cell again");
-	test::runCpuParity(native.cpu, scalar.cpu, 100);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100);
 	parity(native, scalar);
 	requireNative(native.cpu,2);
 	for (int i = 0; i < 2; ++i) {

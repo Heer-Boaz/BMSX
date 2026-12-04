@@ -337,7 +337,7 @@ end
 
 function timeline_component:seek_to_end(id)
 	local entry<const> = self._entries_by_id[id]
-	entry:seek_time(self.owner, entry.program.duration_ms)
+	entry:seek_time(self.owner, entry.duration_ms)
 	return entry
 end
 
@@ -388,6 +388,7 @@ function timeline_component:play(id, opts, on_finished, finished_context)
 	local params
 	local target
 	local bindings
+	local frame_count
 	local play_rate = 1
 	if opts ~= nil then
 		rewind = opts.rewind
@@ -395,6 +396,7 @@ function timeline_component:play(id, opts, on_finished, finished_context)
 		params = opts.params
 		target = opts.target
 		bindings = opts.bindings
+		frame_count = opts.frame_count
 		if opts.play_rate ~= nil then
 			play_rate = opts.play_rate
 		end
@@ -424,10 +426,16 @@ function timeline_component:play(id, opts, on_finished, finished_context)
 		timeline_track_evaluator.init_entry(entry)
 		timeline_sequence_evaluator.init_entry(entry)
 	end
+	entry:set_frame_count(frame_count)
 	channel_binding.resolve(entry)
 	timeline_sequence_evaluator.bind_entry(entry, owner)
 	if rewind then
 		entry:rewind()
+	elseif frame_count ~= nil and not snap and entry.head >= frame_count then
+		-- A shorter prefix preserves playback position only within its new
+		-- boundary. Reconstruct the terminal sample through ordinary seek;
+		-- this also withdraws tags/children outside the retained range.
+		entry:seek_time(owner, entry.duration_ms)
 	end
 	if snap and (program.length > 0 or program.continuous) then
 		entry:snap_to_start(owner)

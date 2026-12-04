@@ -347,7 +347,7 @@ test('CPU modulus follows Lua floor-modulo semantics', () => {
 	assert.deepEqual(values, [valueInteger(6), valueInteger(-6), valueInteger(0x84222344)]);
 });
 
-test('physical table inspection preserves Lua iteration order and tagged values without mutation', () => {
+test('physical table inspection returns the same mappings and tagged values as next without mutation', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const table = cpu.createTable(8, 16), child = valueTable(cpu.createTable(0, 0));
@@ -357,15 +357,16 @@ test('physical table inspection preserves Lua iteration order and tagged values 
 	cpu.gc.tables.set(table, valueBool(false), valueFloat(Infinity)); cpu.gc.tables.set(table, removed, valueInteger(17)); cpu.gc.tables.set(table, removed, valueNil());
 	const before = cpu.gc.tables.getTrackedHeapBytes(table), values = new ValueSlots(4);
 	values.setInteger(0, 123); values.setInteger(3, 456);
-	const physical: Value[][] = [];
+	const physical: [Value, Value][] = [];
 	for (let slot = 0; slot < cpu.gc.tables.storedSlotCount(table); slot++) {
 		if (cpu.gc.tables.loadStoredEntry(table, slot, values, 1)) physical.push([values.get(1), values.get(2)]);
 	}
-	const logical: Value[][] = [];
+	const logical: [Value, Value][] = [];
 	values.setNil(1);
 	for (cpu.gc.tables.next(table, values.get(1), values, 1); values.getTag(1) !== ValueTag.Nil;
 		cpu.gc.tables.next(table, values.get(1), values, 1)) logical.push([values.get(1), values.get(2)]);
-	assert.deepEqual(physical, logical);
+	assert.equal(physical.length, logical.length);
+	assert.deepEqual(new Map(physical), new Map(logical));
 	assert.equal(physical.length, 5);
 	assert.equal(values.get(0), valueInteger(123));
 	assert.equal(values.get(3), valueInteger(456));

@@ -93,6 +93,7 @@ local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
 local collision_storage<const> = require('collision_storage')
 local player_actioneffects<const> = require('player/actioneffects')
+local new_input<const> = input_actioneffect_component.factory({ program = player_actioneffects.input_program })
 
 local input<const> = require('cartlib/input/input')
 
@@ -635,9 +636,7 @@ function player:ctor()
 	self.actioneffects:grant_effect('halo')
 	self.actioneffects:grant_effect('pepernoot')
 	self.actioneffects:grant_effect('spyglass')
-	self:add_component(input_actioneffect_component.new(self, {
-		program = player_actioneffects.build_input_actioneffect_program(),
-	}))
+	self:add_component(new_input(self))
 	self.width = player_width
 	self.height = player_height
 	self.collider = self:get_component(collider_2d_component, 'body')

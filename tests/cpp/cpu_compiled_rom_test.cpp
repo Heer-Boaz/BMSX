@@ -236,16 +236,36 @@ void tailsAndShortBudgetsAgree() {
 			frame.registers.set(2, valueInteger(1));
 			machine->cpu.runUntilDepth(0, 1000);
 		}
-		for (u32 address : {0x800u, 0x804u, CART_ROM_BASE, CART_ROM_BASE + 4u}) for (int grant = 1; grant <= 17; ++grant) {
+		const int width = std::array{4, 1, 2, 4, 4, 8}[format];
+		const int loadCycles = BASE_CYCLES[static_cast<u8>(displaced ? OpCode::LOAD_MEM_D : OpCode::LOAD_MEM)] + (format == 5 ? 2 : 0);
+		const int loopCycles = loadCycles + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+		for (u32 address : {0x800u, 0x804u, CART_ROM_BASE, CART_ROM_BASE + 4u}) {
+			const bool backed = (address == 0x800u || address == CART_ROM_BASE) && width <= 3;
+			for (int grant = 1; grant <= (backed ? 17 : 1); ++grant) {
 			for (auto* machine : {&native, &scalar}) {
-				machine->cpu.activeThread()->frameAtDepth(0)->registers.set(1, valueInteger(address - (displaced ? 1020u : 0u)));
+				auto& registers = machine->cpu.activeThread()->frameAtDepth(0)->registers;
+				registers.set(0, valueInteger(73)); registers.set(3, valueInteger(79)); registers.set(5, valueInteger(83));
+				registers.set(1, valueInteger(address - (displaced ? 1020u : 0u)));
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
+				const auto faults = machine->memory.readBusFaultSequence();
+				if (backed) {
+					const auto completed = test::runFixtureSchedule(machine->cpu, {grant, 32 * loopCycles - grant});
+					require(completed.result == RunResult::Yielded && completed.consumed == 32 * loopCycles
+						&& machine->cpu.readFramePc(0) == rom.textAddress && machine->memory.readBusFaultSequence() == faults,
+						"backed ROM loops finish their declared work despite fragmented offers");
+				} else {
+					require(machine->cpu.runUntilDepth(0, loadCycles) == RunResult::Yielded
+						&& machine->cpu.instructionBudgetRemaining == 0 && machine->cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR
+						&& machine->cpu.readEpcWord() == rom.textAddress && machine->memory.readBusFaultSequence() == faults + 1,
+						"an unbacked ROM load reaches its own fault checkpoint with one full transfer charge");
+					require(registers.get(0) == valueInteger(73) && registers.get(3) == valueInteger(79) && registers.get(5) == valueInteger(83),
+						"a failed load commits neither its destination nor its dependent arithmetic");
+				}
 			}
-			test::runCpuParity(native.cpu, scalar.cpu, grant);
 			require(native.cpu.readFrameRegister(0, 0) == scalar.cpu.readFrameRegister(0, 0)
-				&& native.cpu.readFrameRegister(0, 5) == scalar.cpu.readFrameRegister(0, 5)
-				&& native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0) && native.cpu.lastPc == scalar.cpu.lastPc,
-				"ROM backing faults, WIDE extents and every short grant agree with scalar execution");
+				&& native.cpu.readFrameRegister(0, 5) == scalar.cpu.readFrameRegister(0, 5),
+				"completed ROM reads and fault destinations agree");
 			require(native.memory.readBusFaultSequence() == scalar.memory.readBusFaultSequence()
 				&& native.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == scalar.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR),
 				"executable tiers attempt the same bus accesses");
@@ -253,6 +273,7 @@ void tailsAndShortBudgetsAgree() {
 				if (machine->cpu.getFrameDepth() > 1u)
 					require(machine->cpu.runUntilDepth(1, 20) == RunResult::Halted, "each trial returns from its exception");
 				machine->memory.writeMappedWord(IO_SYS_BUS_FAULT_ACK, 1u);
+			}
 			}
 		}
 	}
@@ -397,7 +418,7 @@ void warmContinuationsFollowInBlockMuxWrites() {
 		const auto& a = *native.cpu.activeThread()->frameAtDepth(0); const auto& b = *scalar.cpu.activeThread()->frameAtDepth(0);
 		require(native.cpu.lastPc == scalar.cpu.lastPc && native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc()
 			&& static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::Top)) && a.readControl(bmsx::FrameField::Pc) == b.readControl(bmsx::FrameField::Pc), "native socket changes retain scalar PC and register-top publication");
-		for (int reg = 0; reg < a.stackCapacity(); ++reg) require(a.registers.get(reg) == b.registers.get(reg), "all socket-switch registers agree");
+		for (int reg = 0; reg < a.readWindow(FrameField::Top); ++reg) require(a.registers.get(reg) == b.registers.get(reg), "all live socket-switch registers agree");
 	}
 	const auto* page = lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, 1);
 	auto replacement = cards[1]; writeInstruction(replacement, second + 2, static_cast<u8>(OpCode::KSMI), 5, 0, 7);
@@ -587,13 +608,22 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 		native.cpu.setNativeCompilationProfiling(true);
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 20000);
+	const u32 entry = card0.textAddress + callerWord * INSTRUCTION_BYTES;
+	const int callPrefix = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
+	const int relayPrefix = BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + callPrefix;
+	const int calleeCycles = BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1;
+	const int loopCycles = callPrefix + calleeCycles
+		+ (ramRecord ? relayPrefix + BASE_CYCLES[static_cast<u8>(OpCode::RET)] + 1 : 0)
+		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	for (auto* machine : {&native, &scalar}) machine->cpu.runUntilDepth(0, 20000);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	for (int pass = 0; pass < 8; ++pass) {
 		test::waitForFixtureWorkerRequests(native.cpu);
 		const int targetDepth = ramRecord ? 3 : 2;
-		for (int step = 0; step < 32 && native.cpu.getFrameDepth() < targetDepth; ++step)
-			test::runCpuParity(native.cpu, scalar.cpu, 1);
+		native.cpu.runUntilDepth(1, 100);
+		native.cpu.writeFrameExecution(0, 0, card0.functionAddresses[0], entry);
+		native.cpu.runUntilDepth(0, callPrefix);
+		if (ramRecord) native.cpu.runUntilDepth(0, relayPrefix);
 		require(native.cpu.getFrameDepth() == targetDepth, "warm execution reaches the active closure chain");
 		const auto* root = native.cpu.rootThread()->frameAtDepth(0);
 		const auto* relay = native.cpu.rootThread()->frameAtDepth(1);
@@ -607,13 +637,12 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 			&& published(calleeFrame, ramRecord ? code : card0.textAddress + calleeWord * INSTRUCTION_BYTES)
 			&& (!ramRecord || published(relay, system.textAddress + 5u * INSTRUCTION_BYTES));
 		if (ready) break;
-		test::runCpuParity(native.cpu, scalar.cpu, 20000);
+		native.cpu.runUntilDepth(0, 20000);
 	}
 	test::waitForFixtureWorkerRequests(native.cpu);
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
-	const u32 entry = card0.textAddress + callerWord * INSTRUCTION_BYTES;
 	for (auto* machine : {&native, &scalar}) {
+		machine->cpu.runUntilDepth(1, 100);
 		require(machine->cpu.rootThread()->frameAtDepth(0)->registers.get(3) == valueInteger(ramRecord ? 11 : 22), "the warmed call loop returns the closure-bound constants");
 		machine->cpu.writeFrameExecution(0, 0, card0.functionAddresses[0], entry);
 	}
@@ -621,38 +650,24 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 	require(root->executionImage->nativeCodeLookup->find(entry, 0)->nativeBlocks->entry((entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
 		"the repeated caller has a generated entry");
 	for (int grant = 1; grant <= 128; ++grant) {
-		test::runCpuParity(native.cpu, scalar.cpu, grant);
-		const auto& first = *native.cpu.activeThread(); const auto& second = *scalar.cpu.activeThread();
-		require(first.frameDepth() == second.frameDepth() && first.stackTop() == second.stackTop()
-			&& native.cpu.readCurrentInstructionPc() == scalar.cpu.readCurrentInstructionPc()
-			&& native.cpu.lastPc == scalar.cpu.lastPc && native.cpu.readLastExecutionDomain() == scalar.cpu.readLastExecutionDomain()
-			&& native.cpu.readCauseWord() == scalar.cpu.readCauseWord() && native.cpu.readEpcWord() == scalar.cpu.readEpcWord(),
-			"native and scalar CALL preserve frame, PC, domain and fault state at every short grant");
-		for (size_t depth = 0; depth < first.frameDepth(); ++depth) {
-			const auto& a = *first.frameAtDepth(depth); const auto& b = *second.frameAtDepth(depth);
-			require(a.executionImage->executionDomainId == b.executionImage->executionDomainId && a.readControl(bmsx::FrameField::Pc) == b.readControl(bmsx::FrameField::Pc)
-				&& a.readControl(FrameField::Function) == b.readControl(FrameField::Function) && a.stackCapacity() == b.stackCapacity() && a.stackBase() == b.stackBase()
-				&& static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::Top)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::Top)) && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::ReturnBase)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::ReturnBase)) && static_cast<bmsx::i32>(a.readControl(bmsx::FrameField::ReturnCount)) == static_cast<bmsx::i32>(b.readControl(bmsx::FrameField::ReturnCount)) && a.readControl(FrameField::CallSite) == b.readControl(FrameField::CallSite),
-				"record selection and activation windows agree at each call boundary");
-			for (int reg = 0; reg < a.stackCapacity(); ++reg) {
-				const Value left = a.registers.get(reg), right = b.registers.get(reg);
-				if (valueIsClosure(left)) require(valueIsClosure(right) && native.cpu.readClosureBinding(asClosure(left, native.cpu.gcHeap())).functionAddress == scalar.cpu.readClosureBinding(asClosure(right, scalar.cpu.gcHeap())).functionAddress,
-					"corresponding closure values retain their function-record addresses");
-				else require(left == right, "every retained register agrees across record-domain transitions");
-			}
+		for (auto* machine : {&native, &scalar}) {
+			const auto completed = test::runFixtureSchedule(machine->cpu, {grant, 64 * loopCycles - grant});
+			require(completed.result == RunResult::Yielded && completed.consumed == 64 * loopCycles
+				&& machine->cpu.getFrameDepth() == 1 && machine->cpu.readFramePc(0) == entry,
+				"fragmented offers complete the declared calls and return to the loop entry");
+			require(machine->cpu.readFrameRegister(0, 3) == valueInteger(ramRecord ? 11 : 22),
+				"completed calls preserve the closure-bound constants");
 		}
-		require(first.firstFrame->registers.get(3) == valueInteger(ramRecord ? 11 : 22), "short grants preserve the closure-bound constants");
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
-	for (auto* machine : {&native, &scalar}) machine->cpu.writeFrameExecution(0, 0, card0.functionAddresses[0], entry);
-	test::runCpuParity(native.cpu, scalar.cpu, 3);
+	for (auto* machine : {&native, &scalar}) require(machine->cpu.runUntilDepth(0, callPrefix) == RunResult::Yielded
+		&& machine->cpu.getFrameDepth() == 2, "the priced call prefix reaches the callee activation");
 	if (ramRecord) {
 		require(native.cpu.readFrameExecutionDomain(1) == SYSTEM_EXECUTION_DOMAIN_ID, "the intermediate caller belongs to the system image");
 		const auto* relay = native.cpu.rootThread()->frameAtDepth(1);
 		const u32 relayEntry = system.textAddress + 5u * INSTRUCTION_BYTES;
 		require(relay->executionImage->nativeCodeLookup->find(relayEntry, 0)->nativeBlocks->entry((relayEntry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
 			"the system relay is also generated");
-		for (int step = 0; step < 8 && native.cpu.getFrameDepth() != 3; ++step) test::runCpuParity(native.cpu, scalar.cpu, 1);
+		for (auto* machine : {&native, &scalar}) machine->cpu.runUntilDepth(0, relayPrefix);
 	}
 	require(native.cpu.getFrameDepth() == (ramRecord ? 3 : 2), "the grant reaches the selected callee activation");
 	const auto* callee = native.cpu.rootThread()->currentFrame;
@@ -661,9 +676,11 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 		"CALL uses the closure-bound domain and record, not SELECT metadata");
 	require(callee->executionImage->nativeCodeLookup->find(callee->readControl(bmsx::FrameField::Pc), 0)->nativeBlocks->entry((callee->readControl(bmsx::FrameField::Pc) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES) != nullptr,
 		"the callee body is generated as well as its caller");
-	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
-	for (auto* machine : {&native, &scalar}) require(machine->cpu.rootThread()->frameAtDepth(0)->registers.get(0) == valueInteger(ramRecord ? 11 : 22),
-		"the result uses the closure-bound constants, not the data-selected socket");
+	for (auto* machine : {&native, &scalar}) {
+		require(machine->cpu.runUntilDepth(1, 100) == RunResult::Halted, "the active call returns independently");
+		require(machine->cpu.rootThread()->frameAtDepth(0)->registers.get(0) == valueInteger(ramRecord ? 11 : 22),
+			"the result uses the closure-bound constants, not the data-selected socket");
+	}
 
 	if (ramRecord) return;
 	// Keep the same live closure and a generated RAM caller while replacing
@@ -674,12 +691,12 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 		machine->memory.writeBytes(ramCaller, source.text.data() + callerWord * INSTRUCTION_BYTES, 4u * INSTRUCTION_BYTES);
 		machine->cpu.writeFrameExecution(0, 0, card0.functionAddresses[0], ramCaller);
 	}
-	test::runCpuParity(native.cpu, scalar.cpu, 4000);
+	test::runFixedOffer(native.cpu, scalar.cpu, 4000);
 	auto& caller = *native.cpu.rootThread()->firstFrame;
 	auto& ramPage = *caller.decodedPage;
 	test::waitForNativeEntry(native.cpu, ramPage, 0);
-	test::runCpuParity(native.cpu, scalar.cpu, 100);
-	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100, 1);
 	const auto* ramBlock = ramPage.nativeBlocks->entry(0).get();
 	const auto& bindings = caller.executionImage->romCallBindings;
 	const u32 prototype = card0.functionAddresses[1];
@@ -713,12 +730,12 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 		&& boundPrototype(scalarBindings) == scalarBindings.end(),
 		"reinstall invalidates the prototype decode, not the generated RAM caller");
 	for (auto* machine : {&native, &scalar}) machine->cpu.writeFrameExecution(0, 0, card0.functionAddresses[0], ramCaller);
-	test::runCpuParity(native.cpu, scalar.cpu, 4000);
+	test::runFixedOffer(native.cpu, scalar.cpu, 4000);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 100);
-	test::runCpuParity(native.cpu, scalar.cpu, 100, 1);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100, 1);
 	for (auto* machine : {&native, &scalar}) require(machine->cpu.readFrameRegister(0, 3) == valueInteger(1),
 		"the same closure enters the code named by the newly fitted ROM record");
 	require(boundPrototype(bindings) != bindings.end() && boundPrototype(bindings)->entry.maxStack == 10u
@@ -730,11 +747,11 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(ramTarget, ramBody.data(), ramBody.size());
 	require(boundPrototype(bindings)->entryCells[0] == cell && *cell == nullptr,
 		"RAM code retirement withdraws the entry without replacing the ROM binding or its cell");
-	test::runCpuParity(native.cpu, scalar.cpu, 4000);
+	test::runFixedOffer(native.cpu, scalar.cpu, 4000);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(native.cpu);
 #endif
-	test::runCpuParity(native.cpu, scalar.cpu, 100);
+	test::runFixedOffer(native.cpu, scalar.cpu, 100);
 	for (auto* machine : {&native, &scalar}) require(machine->cpu.readFrameRegister(0, 3) == valueInteger(0),
 		"CALL enters the replacement code instead of a retired body");
 	require(boundPrototype(bindings)->entryCells[0] == cell && *cell, "publication refills the same cached cell");

@@ -9,7 +9,7 @@ using namespace bmsx;
 void checkKinds() {
 	ValueSlots slots(1);
 	for (const auto kind : {ValueTag::Nil, ValueTag::False, ValueTag::True, ValueTag::Integer, ValueTag::Float,
-		ValueTag::String, ValueTag::Table, ValueTag::Closure, ValueTag::BuiltinFunction, ValueTag::Thread, ValueTag::DeadKey}) {
+		ValueTag::String, ValueTag::Table, ValueTag::Closure, ValueTag::BuiltinFunction, ValueTag::Thread}) {
 		for (uint32_t payload : {0u, 1u, 0x80000000u, 0x7fc00001u, 0xffffffffu}) {
 			*slots.tags() = static_cast<uint8_t>(kind);
 			*slots.words() = payload;

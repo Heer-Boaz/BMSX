@@ -2,6 +2,9 @@
 
 #include "machine/cpu/jit/compilation_input.h"
 #include "machine/cpu/jit/ir/backward_flow.h"
+#include "machine/cpu/jit/ir/loop_values.h"
+#include "machine/cpu/jit/ir/hash_refs.h"
+#include "machine/cpu/jit/ir/array_refs.h"
 #include "machine/cpu/jit/ir/operations.h"
 #include "machine/cpu/jit/ir/type_propagation.h"
 #include "machine/cpu/jit/ir/value_flow.h"
@@ -24,11 +27,12 @@ struct NativeIrExit {
 	NativeBlockExit exit = NativeBlockExit::Continue;
 	NativeExitOperands operands{};
 	int cycles = 0;
-	int registerTop = 0;
+	NativeFrameTop top{};
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;
 	i32 tableSlotSeed = -1;
+	u16 frame = 0;
 };
 
 // Rows can have distinct semantic and scalar exits. The remaining
@@ -48,6 +52,11 @@ struct NativeInstruction {
 	NativeAttempt attempt = NativeAttempt::None;
 #endif
 
+	std::span<const NativeLoopInteger> rangeInputs() const {
+		if (const auto* a = std::get_if<NativeTableAccess>(&operation); a && a->rangeGuard)
+			return std::span(a->rangeGuard->operands).first(a->rangeGuard->checkProgress ? 2 : 1);
+		return {};
+	}
 	explicit NativeInstruction(NativeOperation operation)
 		: operation(std::move(operation)), slots(std::visit([](const auto& op) { return op.slots(); }, this->operation)) {}
 };
@@ -56,32 +65,57 @@ struct NativeOwnFieldAddress {
 	u8 definingRow;
 	NativeValueRef receiver;
 	u16 key;
+	u8 home;
 	std::optional<u8> lastUseRow{};
 };
 
 struct NativeIrBlock {
+	enum Entry { Public, ParentSnapshot, Local } entry = Public;
 	std::span<NativeInstruction> instructions;
+	NativeBlockValues values{};
+	NativeLoopInputs loop{};
+	struct FieldParameters {
+		std::span<const NativeRegionField> fields{};
+		u8 valuesIn = 0, nodesIn = 0, valuesOut = 0, nodesOut = 0;
+		u8 tagsIn = 0, definedValues = 0;
+		std::array<u8, 2> edgeTagGuards{};
+		std::array<NativeValueId, NATIVE_REGION_FIELD_HOMES> arguments{};
+		std::array<std::optional<ValueTag>, NATIVE_REGION_FIELD_HOMES> types{};
+	} fieldParams{};
+	u16 arrayRefsIn = 0, arrayRefsOut = 0;
+	unsigned tableRefsIn() const { return (unsigned(fieldParams.nodesIn) << NATIVE_OWN_FIELD_TEMPORARIES) | arrayRefsIn; }
+	unsigned tableRefsOut() const { return (unsigned(fieldParams.nodesOut) << NATIVE_OWN_FIELD_TEMPORARIES) | arrayRefsOut; }
 	NativeIrSideExit taken{};
+	std::optional<u8> traceExit{}; // Opposite arm of a recorded comparison.
 	// Primary and alternate successors within this region; size() is external.
 	std::array<size_t, 2> successors{};
 	// Admission at an installed entry has no completed predecessor. A
 	// linked admission keeps the predecessor that already paid its charge.
 	NativeIrReplayId entryReplay{};
+	std::optional<NativeIrReplayId> closureReplay{};
 	std::array<std::optional<NativeIrReplayId>, 2> edgeReplay{};
+	// Only a single, bounded recorded path may borrow the entry grant.
+	int grantPrefix = 0;
+	std::optional<u8> groupEdge{};
+	// The frame extent belongs to the recorded path, not to the current grant.
+	NativeFrameTop entryTop{};
 	NativeIrSideExit beforeFusedJump{};
 	NativeIrSideExit completedCall{};
 	bool nativeSuccessor = true;
-	bool publicEntry = true;
+	bool peeledLoopHeader = false;
 	bool inlineBuiltin = false;
 	std::span<const NativeSlotType> entryTypes{};
 	std::array<bool, 2> provesSuccessorTypes{};
 	NativeIrExit terminal{};
-	u32 firstPc = 0, sourcePc = 0;
+	u32 firstPc = 0;
+	u16 frame = 0;
+	NativeDeadSlots deadAfter{};
 	// The fixed window this entry and all its same-frame successors use.
 	u32 requiredSlots = 0;
-	int admissionCycles = 0;
+	NativeTraceStack checkedStack{};
 	u16 sourceWords = 0;
-	u16 firstSideExit = 0;
+	u16 firstSideExit = 0, incoming = 0;
+	bool issuedJump = false;
 	u16 requiredCaptures = 0;
 	u8 sideExitCount = 0;
 	u8 entryAlignment = 0;
@@ -89,34 +123,43 @@ struct NativeIrBlock {
 	u8 skippedWidth = 0, fusedJumpCycles = 0;
 	std::span<const NativeOwnFieldAddress> ownFieldAddresses{};
 
+	// A local checked reference and a region parameter are the same machine
+	// operand. Only the proof of its extent differs.
+	std::optional<NativeTableAccess::NodeHome> nodeOperand(const NativeTableAccess& op, size_t row) const {
+		if (op.fieldNode) return op.fieldNode;
+		if (!op.ownFieldAddress) return {};
+		const auto& def = ownFieldAddresses[*op.ownFieldAddress];
+		if (!def.lastUseRow) return {};
+		return NativeTableAccess::NodeHome{def.home, row != def.definingRow};
+	}
+
+	std::optional<NativeValueId> outgoingValue(NativeValueRef lane) const;
+
 	bool provesEntryTo(size_t target) const {
 		return (provesSuccessorTypes[0] && successors[0] == target)
 			|| (provesSuccessorTypes[1] && successors[1] == target);
 	}
 };
 
-// Temporary source-row links retained only until the region is partitioned.
-struct NativeFieldAddressUse {
-	u8 definition;
-	std::optional<u8> lastUse{};
-};
-
 class NativeIrRegion {
 public:
 	void build(std::span<const NativeBlockSource> source, NativeRegisterUses& uses, bool cpuOwned = false,
-		NativeCompilationOptions options = {}, NativeCompileSpecializations specializations = {});
+		NativeCompilationOptions options = {}, NativeCompileSpecializations specializations = {}, std::span<const NativeInheritedValue> inherited = {});
 	std::span<const NativeIrBlock> blocks() const { return m_blocks; }
+	std::span<const NativeInstruction> instructions() const { return m_instructions; }
 	std::span<const NativeIrExit> sideExits() const { return m_sideExits; }
 	std::span<const NativeIrExit> sideExits(const NativeIrBlock& block) const {
 		return std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount);
 	}
 	std::span<const NativeIrExit> admissionReplays() const { return m_admissionReplays; }
 	std::span<const NativeRecordPlan> recordPlans() const { return m_records; }
+	std::span<const NativeInlineFramePlan> inlineFrames() const { return m_inlineFrames; }
 	size_t instructionCount() const { return m_instructions.size(); }
 
 private:
 	NativeBackwardFlow m_flow;
-	NativeSlotValues m_values;
+	NativeRegionValues m_values;
+	NativeLoopValues m_loops;
 	NativeTypePropagation m_types;
 	std::vector<NativeInstruction> m_instructions;
 	std::vector<NativeSlotType> m_entryTypes;
@@ -125,20 +168,31 @@ private:
 	std::vector<NativeIrExit> m_admissionReplays;
 	std::vector<NativeRecordPlan> m_records;
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
+	NativeRecordedHashes m_hashes;
+	NativeArrayLayouts m_arrays;
+	std::vector<NativeArrayRange> m_ranges;
+	void planLoopBounds(const NativeCompileSpecializations& specs, size_t indexed, NativeRegisterUses& uses);
+	std::span<const NativeInlineFramePlan> m_inlineFrames;
+	std::vector<NativeInlineFramePlan> m_loopFrames;
+	bool unrollLoop(u16 inheritedFrames);
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
-	void finalizeBlockExits(NativeIrBlock& block);
-	void planLinearGrants();
-	void planAdmissionReplays();
-	void bindOwnFieldAddresses(NativeIrBlock& block, std::span<const NativeFieldAddressUse> uses, size_t firstRow);
+	void finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants);
+	const NativeIrExit& completedEdge(const NativeIrBlock& block, size_t edge) const;
+	void planAdmissionReplays(NativeCompileSpecializations specs);
+	void planTraceStack(NativeCompileSpecializations);
+	void planTraceProgress(NativeCompileSpecializations);
+	void planFields(NativeIrBlock& block, NativeCompileSpecializations specializations);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);
-	void planRecordConstructors(std::span<const u16> byAddress);
+	void planRecordConstructors(std::span<const u16> order, std::span<const NativeImageConstant> constants, bool recorded);
 };
 
 NativeOperation translateNativeOperation(const DecodedInstruction& source);
+NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>, u16 child);
+int nativeFrameSlotLimit(const NativeOperation&);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
-void planNativeFieldReads(std::span<NativeInstruction> instructions, std::span<const NativeBlockInstruction> source,
-	NativeSlotValues& values, std::span<NativeFieldAddressUse> addressUses, NativeCompileSpecializations specializations);
-void planNativeHistoryWrites(std::span<NativeInstruction> instructions, NativeSlotValues& values);
+enum class NativeHeapEffect : u8 { None, ExistingElement, ClosedCellStore, Frame, Boundary };
+NativeHeapEffect nativeHeapEffect(const NativeOperation& operation);
+void planNativeHistoryWrites(NativeIrBlock& block);
 
 } // namespace bmsx

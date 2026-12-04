@@ -11,6 +11,7 @@ export const UPVALUE_ADDRESS_MASK = GC_RECORD_MASK;
 export const UPVALUE_RECORD_KIND = 11;
 export const UPVALUE_FLAGS = 2;
 export const UPVALUE_OPEN = 1;
+export const UPVALUE_IMMUTABLE = 2;
 export const UPVALUE_VALUE_TAG = 3;
 export const UPVALUE_VALUE_WORD = 4;
 export const UPVALUE_OWNER = 8;
@@ -26,10 +27,16 @@ export function isOpen(memory: Memory, address: number): boolean {
 	return (memory.readRamRecordByte((address & UPVALUE_ADDRESS_MASK) + UPVALUE_FLAGS) & UPVALUE_OPEN) !== 0;
 }
 
-export function bindOpen(memory: Memory, address: number, owner: number, slot: number, next: number): void {
+export function forgetImmutable(memory: Memory, address: number): void {
+	const field = (address & UPVALUE_ADDRESS_MASK) + UPVALUE_FLAGS;
+	const flags = memory.readRamRecordByte(field);
+	if (flags & UPVALUE_IMMUTABLE) memory.writeRamRecordByte(field, flags & ~UPVALUE_IMMUTABLE);
+}
+
+export function bindOpen(memory: Memory, address: number, owner: number, slot: number, next: number, immutable: boolean): void {
 	const offset = address & UPVALUE_ADDRESS_MASK;
 	const ram = memory.ramData();
-	ram[offset + UPVALUE_FLAGS] = UPVALUE_OPEN;
+	ram[offset + UPVALUE_FLAGS] = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0);
 	writeLE32(ram, offset + UPVALUE_VALUE_WORD, slot);
 	writeLE32(ram, offset + UPVALUE_OWNER, owner);
 	writeLE32(ram, offset + UPVALUE_NEXT, next);

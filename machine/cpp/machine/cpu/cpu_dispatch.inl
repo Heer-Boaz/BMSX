@@ -239,10 +239,11 @@ DISPATCH_LABEL(GETT) {
 	const int rkC = decoded->c;
 	const Value tableValue = REG(b);
 	const Value& key = readRK(IMAGE, FRAME.registers, rkC);
-	if (valueIsTable(tableValue) && valueIsInteger(key)) {
+	i32 integerKey;
+	if (valueIsTable(tableValue) && valueToInteger(key, integerKey)) {
 		const TableRecord table(m_heap, valuePayload(tableValue));
 		Value value;
-		if (table.getIntegerArrayKey(asInteger(key), value)) {
+		if (table.getIntegerArrayKey(integerKey, value)) {
 			SET_REGISTER_FAST(a, value);
 			DISPATCH_NEXT();
 		}
@@ -266,9 +267,10 @@ DISPATCH_LABEL(SETT) {
 	const Value tableValue = REG(a);
 	const Value& key = readRK(IMAGE, FRAME.registers, rkB);
 	const Value& value = readRK(IMAGE, FRAME.registers, rkC);
+	i32 integerKey;
 	if (valueIsTable(tableValue)
-		&& valueIsInteger(key)
-		&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(asInteger(key), value)) {
+		&& valueToInteger(key, integerKey)
+		&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(integerKey, value)) {
 		DISPATCH_NEXT();
 	}
 	PUBLISH_SCALAR_FRONTIER();
