@@ -83,7 +83,7 @@ void rawKeysAndReadForwarding() {
 			r.set(0, valueTable(root.address())); r.set(1, key); r.set(8, valueInteger(57));
 		}
 		parity(generated, scalar, 1);
-		require(generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - TABLE_FIELD_MISS_CYCLES, "an inadmissible raw key pays its semantic miss without charging its successor");
+		require(generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT), "an inadmissible raw key pays only the issued opcode");
 		if (invalidForward) {
 			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NON_TABLE
 				&& generated.cpu.readEpcWord() == generated.rom.textAddress && valueIsTable(generated.cpu.readFrameRegister(0, 0)),
@@ -148,7 +148,7 @@ void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 	parity(generated, scalar, 1);
 	const auto result = generated.cpu.readFrameRegister(0, 0);
 	require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "string"
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - TABLE_FIELD_MISS_CYCLES - 2,
+		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - 2,
 		"a String forwarding target enters its installed Table but passes the String itself to its function");
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
@@ -160,7 +160,7 @@ void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 	parity(generated, scalar, 1);
 	require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
 		&& generated.cpu.readEpcWord() == generated.rom.textAddress
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - TABLE_FIELD_MISS_CYCLES,
+		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT),
 		"Table-to-String forwarding cannot reset the 32-visit chain bound");
 }
 
@@ -193,7 +193,7 @@ void tableValuedNewIndexAndOwnOverwrite() {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
 		parity(generated, scalar, 1);
-		require(isNil(read(0)) && read(3) == valueInteger(37) && generated.cpu.instructionBudgetRemaining == 1 - cycles(op) - TABLE_FIELD_MISS_CYCLES
+		require(isNil(read(0)) && read(3) == valueInteger(37) && generated.cpu.instructionBudgetRemaining == 1 - cycles(op)
 			&& generated.cpu.readFrameRegister(0, 8) == valueInteger(57), "after deleting the own entry, the same site writes the live holder and charges its visit");
 	}
 }
@@ -226,14 +226,14 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 		registers.set(3, valueTable(holder.address()));
 		registers.set(4, valueTable(holderMeta.address()));
 	}
-	const auto assign = [&](Value value, int inheritedVisits) {
+	const auto assign = [&](Value value) {
 		for (auto* m : {&generated, &scalar}) {
 			auto& cpu = m->cpu;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			auto registers = cpu.activeThread()->currentFrame->registers;
 			registers.set(2, value); registers.set(8, valueInteger(57));
 		}
-		parity(generated, scalar, cycles(OpCode::SETFIELD) + inheritedVisits * TABLE_FIELD_MISS_CYCLES + cycles(OpCode::MOV) + cycles(OpCode::JMP));
+		parity(generated, scalar, cycles(OpCode::SETFIELD) + cycles(OpCode::MOV) + cycles(OpCode::JMP));
 		const auto& cpu = generated.cpu;
 		const u32 jump = generated.rom.textAddress + (program.next + 1) * INSTRUCTION_BYTES;
 		require(cpu.instructionBudgetRemaining == 0 && cpu.readCurrentInstructionPc() == jump && cpu.lastPc == jump
@@ -250,25 +250,25 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 	auto own = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());
 	auto holder = asTable(cpu.readFrameRegister(0, 3), cpu.gcHeap());
 	const Value negativeZero = valueFloatBits(0x80000000u), rawNaN = valueFloatBits(0xffc01234u);
-	assign(negativeZero, 0);
+	assign(negativeZero);
 	const int ownHint = hint(scalar);
 	require(ownHint >= 0 && hint(generated) == ownHint && own.getStringKey(field) == negativeZero
 		&& isNil(holder.getStringKey(field)), "a present false field trains the own hint and never forwards");
-	assign(valueBool(false), 0);
+	assign(valueBool(false));
 	require(hint(scalar) == ownHint && own.getStringKey(field) == valueBool(false),
 		"the warmed own slot accepts the next exact tagged value");
 
 	for (auto* m : {&generated, &scalar})
 		asTable(m->cpu.readFrameRegister(0, 0), m->cpu.gcHeap()).setStringKey(field, valueNil());
-	assign(negativeZero, 1);
+	assign(negativeZero);
 	int holderSlot = -1;
 	require(isNil(own.getStringKey(field)) && holder.getStringKeyCached(field, holderSlot) == negativeZero
 		&& holderSlot >= 0 && holderSlot != ownHint && hint(scalar) == ownHint && hint(generated) == ownHint,
 		"a stale source hint cannot supply or learn a forwarded holder's different slot");
-	assign(valueNil(), 1);
+	assign(valueNil());
 	require(isNil(holder.getStringKey(field)) && holder.getInteger(1) == valueInteger(61),
 		"the terminal delete writes nil without disturbing the holder's array");
-	assign(valueBool(false), 1);
+	assign(valueBool(false));
 	require(holder.getStringKeyCached(field, holderSlot) == valueBool(false) && holderSlot != ownHint,
 		"the next forwarded write restores the terminal tombstone");
 
@@ -277,7 +277,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 		asTable(lane.readFrameRegister(0, 4), lane.gcHeap())
 			.setStringKey(lane.stringPool().intern("__newindex"), lane.readFrameRegister(0, 0));
 	}
-	assign(rawNaN, 1);
+	assign(rawNaN);
 	require(holder.getStringKey(field) == rawNaN && isNil(own.getStringKey(field))
 		&& hint(scalar) == ownHint && hint(generated) == ownHint,
 		"a live false terminal slot takes precedence over its own redirect and preserves the original raw Float");
@@ -318,7 +318,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	};
 
 	start(valueBool(false));
-	require(cpu.runUntilDepth(0, throughStore + TABLE_FIELD_MISS_CYCLES) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
+	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
 		&& cpu.readCurrentInstructionPc() == storePc && cpu.lastPc == storePc + INSTRUCTION_BYTES
 		&& cpu.readFramePc(0) == successor && cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 11
 		&& cpu.readFrameRegister(0, 8) == valueInteger(57) && cpu.readFrameRegister(0, 10) == valueInteger(1),
@@ -376,7 +376,7 @@ void callableNewIndexDiscardsAllResults() {
 		const auto* child = generated.cpu.activeThread()->currentFrame;
 		require(child->previous && child->readControl(FrameField::CallSite) == generated.rom.textAddress
 			&& child->registers.get(0) == child->previous->registers.get(0) && child->registers.get(1) == key
-			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT) - TABLE_FIELD_MISS_CYCLES - 3,
+			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT) - 3,
 			"the callback sees the original nil or raw NaN and starts a real three-argument activation");
 		parity(generated, scalar, cycles(OpCode::SETFIELD) + cycles(OpCode::RET));
 		const auto* caller = generated.cpu.activeThread()->currentFrame;

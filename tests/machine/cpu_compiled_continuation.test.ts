@@ -5,7 +5,7 @@ import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode, TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
@@ -28,7 +28,7 @@ for (const operation of [OpCode.NEWT, OpCode.GETI]) test(`same-frame helper cont
 		if (operation === OpCode.GETI) cpu.rootThread.frameAtDepth(0).registers.setTable(0, cpu.createTable());
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], sourcePc);
 	}
-	const loopCycles = BASE_CYCLES[operation] + (operation === OpCode.GETI ? TABLE_FIELD_MISS_CYCLES : 0)
+	const loopCycles = BASE_CYCLES[operation]
 		+ BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
 	for (const { cpu } of machines) {
 		assert.equal(cpu.runUntilDepth(0, 80 * loopCycles), RunResult.Yielded);
@@ -47,7 +47,7 @@ for (const operation of [OpCode.NEWT, OpCode.GETI]) test(`same-frame helper cont
 	let lookups = 0;
 	const find = lookup.find.bind(lookup);
 	lookup.find = (pc, bank) => { ++lookups; return find(pc, bank); };
-	for (const grant of [128, 1, 2, 3, 4, 5, 6, 7]) {
+	for (const grant of [8 * loopCycles, 1, 2, 3, 4, 5, 6, 7]) {
 		for (const { cpu } of machines) {
 			const cycles = 8 * loopCycles;
 			assert.deepEqual(runFixtureSchedule(cpu, [grant, cycles - grant]), { result: RunResult.Yielded, consumed: cycles });
@@ -71,7 +71,7 @@ for (const operation of [OpCode.NEWT, OpCode.GETI]) test(`same-frame helper cont
 	for (const { cpu } of machines) {
 		const saved = captureCpuCheckpoint(cpu);
 		const cycles = 32 * loopCycles;
-		const funding = [1, 2, 3, 19, 512, cycles - 537];
+		const funding = [1, 2, 3, 19, 8 * loopCycles, cycles - 25 - 8 * loopCycles];
 		assert.deepEqual(runFixtureSchedule(cpu, funding), { result: RunResult.Yielded, consumed: cycles });
 		const expected = captureCpuCheckpoint(cpu);
 		restoreCpuCheckpoint(cpu, saved);

@@ -89,6 +89,10 @@ return {
 				}))
 				assert(increment() == 12 and increment() == 14 and binding.value == 14 and shadow.count == 1000)
 
+				local prefix<const> = setmetatable({}, {__concat=function(_, s) return '[' .. s .. ']' end})
+				local joins<const> = assert(load("return a .. 2+3 .. '!', (a .. 5) .. '!'", 'concat', 't', { a=prefix }))
+				local first<const>, second<const> = joins()
+				assert(first == '[5!]' and second == '[5]!')
 				local invalid<const>, diagnostic<const> = load('return @', 'builtin.invalid')
 				assert(invalid == nil and type(diagnostic) == 'string')
 				local binary<const>, rejected<const> = load('return true', 'builtin.binary', 'b')

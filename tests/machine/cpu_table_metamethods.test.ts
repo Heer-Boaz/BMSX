@@ -10,7 +10,7 @@ import { LUA_FAULT_REASON_ASSIGN_NON_TABLE, LUA_FAULT_REASON_INDEX_NAN, LUA_FAUL
 	LUA_FAULT_REASON_INDEX_NON_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode, TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 
@@ -60,7 +60,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.setInteger(8, 57);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 			assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
-			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op] + (length ? 2 : 3 + TABLE_FIELD_MISS_CYCLES));
+			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op] + (length ? 2 : 3));
 			assert.equal(cpu.rootThread.frameDepth, 2);
 			const callback = cpu.rootThread.currentFrame!;
 			assert.equal(callback.callSitePc, opcodePc);
@@ -145,7 +145,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.set(1, key);
 			frame.registers.setInteger(3, 17);
 			cpu.runUntilDepth(0, 1);
-			assert.equal(1 - cpu.instructionBudgetRemaining, cycles + TABLE_FIELD_MISS_CYCLES);
+			assert.equal(1 - cpu.instructionBudgetRemaining, cycles);
 			assert.equal(frame.registers.get(3), valueNil());
 		}
 		tables.set(record, field, valueNil());
@@ -155,7 +155,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.set(1, field);
 		cpu.runUntilDepth(0, 1);
-		assert.equal(1 - cpu.instructionBudgetRemaining, cycles + TABLE_FIELD_MISS_CYCLES);
+		assert.equal(1 - cpu.instructionBudgetRemaining, cycles);
 		assert.equal(frame.registers.get(3), valueBool(false));
 
 		tables.setStringKey(stringMeta, indexKey, valueBuiltinFunction(BuiltinFunctionId.Type));
@@ -163,7 +163,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.set(1, valueFloatBits(0xffc12345));
 		cpu.runUntilDepth(0, 1);
-		assert.equal(1 - cpu.instructionBudgetRemaining, cycles + TABLE_FIELD_MISS_CYCLES + 2);
+		assert.equal(1 - cpu.instructionBudgetRemaining, cycles + 2);
 		assert.equal(frame.registers.get(3), valueString(cpu.stringPool.find('string')!));
 
 		tables.setStringKey(meta, indexKey, valueBool(false));
@@ -218,7 +218,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		tables.setMetatableAddress(source, copy);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.runUntilDepth(0, 1);
-		assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.SETI] + TABLE_FIELD_MISS_CYCLES);
+		assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.SETI]);
 		assert.equal(tables.getInteger(source, 1), valueNil());
 		assert.equal(tables.getInteger(forwarded, 1), valueInteger(31), 'the copied own method still handles assignments');
 		tables.setMetatableAddress(source, meta);

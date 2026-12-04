@@ -1,4 +1,3 @@
-import { TABLE_FIELD_MISS_CYCLES } from '../../spec/blua32/opcode';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
 import { ceilLog2, nextPowerOfTwo } from '../common/numeric';
@@ -372,19 +371,16 @@ export class TableRecords {
 		result.value = valueNil(); result.slot = -1;
 	}
 	public resolveIndex(record: number, indexKey: StringId, rawKey: Value, result: TableLookupResult,
-		visitLimit = TABLE_INDEX_CHAIN_LIMIT): number {
+		visitLimit = TABLE_INDEX_CHAIN_LIMIT): void {
 		if (valueTag(rawKey) === ValueTag.String) return this.resolveStringIndexCached(record, indexKey, valuePayload(rawKey), -1, result, visitLimit);
 		const validKey = !isNil(rawKey) && !valueIsNaN(rawKey);
 		const key = canonicalTableKey(rawKey), arrayIndex = this.getArrayIndex(key);
 		result.value = validKey ? this.getCanonical(record, key, arrayIndex) : valueNil();
 		result.slot = -1;
-		if (!isNil(result.value) || (arrayIndex >= 0 && arrayIndex < this.arrayCapacity(record) && this.metatableAddress(record) === 0)) {
-			result.extraVisits = 0; result.status = TableLookupStatus.Resolved; return 0;
+		if (!isNil(result.value)) {
+			result.extraVisits = 0; result.status = TableLookupStatus.Resolved; return;
 		}
 		return this.resolveIndexMiss(record, indexKey, key, validKey, arrayIndex, result, visitLimit);
-	}
-	public resolveIntegerIndex(record: number, indexKey: StringId, key: number, result: TableLookupResult): void {
-		this.resolveIndex(record, indexKey, valueInteger(key), result);
 	}
 	public resolveStringIndex(record: number, indexKey: StringId, key: StringId, result: TableLookupResult): void {
 		this.resolveStringIndexCached(record, indexKey, key, -1, result);
@@ -393,22 +389,22 @@ export class TableRecords {
 		const meta = this.metatableAddress(record);
 		return meta !== 0 ? this.getStringKey(meta, key) : valueNil();
 	}
-	public resolveStringIndexCached(record: number, indexKey: StringId, key: StringId, predicted: number, result: TableLookupResult, visitLimit = TABLE_INDEX_CHAIN_LIMIT): number {
+	public resolveStringIndexCached(record: number, indexKey: StringId, key: StringId, predicted: number, result: TableLookupResult, visitLimit = TABLE_INDEX_CHAIN_LIMIT): void {
 		this.getStringKeyCached(record, key, predicted, result);
 		if (result.slot >= 0) {
-			result.extraVisits = 0; result.status = TableLookupStatus.Resolved; return 0;
+			result.extraVisits = 0; result.status = TableLookupStatus.Resolved; return;
 		}
 		return this.resolveIndexMiss(record, indexKey, valueString(key), true, -1, result, visitLimit);
 	}
 	private resolveIndexMiss(current: number, indexKey: StringId, key: Value, validKey: boolean, arrayIndex: number,
-		result: TableLookupResult, visitLimit: number): number {
+		result: TableLookupResult, visitLimit: number): void {
 		const stringKey = valueTag(key) === ValueTag.String;
 		let depth = 0, anchor = 0, anchorDepth = 0;
 		for (;;) {
 			const meta = this.metatableAddress(current);
 			if (meta === 0) {
 				result.value = valueNil(); result.slot = -1;
-				result.extraVisits = depth; result.status = TableLookupStatus.Resolved; return TABLE_FIELD_MISS_CYCLES;
+				result.extraVisits = depth; result.status = TableLookupStatus.Resolved; return;
 			}
 			this.getStringKeyCached(meta, indexKey, -1, result);
 			const next = result.value;
@@ -419,7 +415,7 @@ export class TableRecords {
 				if (tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction) {
 					result.receiver = current; result.status = TableLookupStatus.Invoke;
 				} else result.status = tag === ValueTag.Nil ? TableLookupStatus.Resolved : TableLookupStatus.Forward;
-				return TABLE_FIELD_MISS_CYCLES;
+				return;
 			}
 			current = valuePayload(next);
 			++depth;
@@ -427,12 +423,12 @@ export class TableRecords {
 			if (anchorDepth !== 0 && current === anchor) depth = visitLimit;
 			else if ((depth & (depth - 1)) === 0) { anchor = current; anchorDepth = depth; }
 			if (depth === visitLimit) {
-				result.extraVisits = visitLimit - 1; result.status = TableLookupStatus.ChainExhausted; return TABLE_FIELD_MISS_CYCLES;
+				result.extraVisits = visitLimit - 1; result.status = TableLookupStatus.ChainExhausted; return;
 			}
 			if (stringKey) this.getStringKeyCached(current, valuePayload(key), -1, result);
 			else result.value = validKey ? this.getCanonical(current, key, arrayIndex) : valueNil();
 			if (!isNil(result.value)) {
-				result.extraVisits = depth; result.status = TableLookupStatus.Resolved; return TABLE_FIELD_MISS_CYCLES;
+				result.extraVisits = depth; result.status = TableLookupStatus.Resolved; return;
 			}
 		}
 	}
@@ -443,21 +439,25 @@ export class TableRecords {
 		const arrayIndex = fixedString ? -1 : this.getArrayIndex(key);
 		for (let depth = 0; depth < TABLE_INDEX_CHAIN_LIMIT; ++depth) {
 			const meta = this.newIndexMetatable(record);
-			let slot = TABLE_HASH_UNPROBED, own = valueNil();
+			if (meta === 0) {
+				result.receiver = record; result.extraVisits = depth; result.slot = TABLE_HASH_UNPROBED;
+				result.status = TableLookupStatus.Store; return;
+			}
+			let slot = TABLE_HASH_UNPROBED, present = false;
 			if (fixedString) {
 				const hash = this.hashSize(record);
 				slot = -1;
 				if (hash !== 0) {
 					const words = this.hashAddress(record);
 					slot = this.findStringNodeIndex(valuePayload(key), hashCanonicalTableKey(key) & (hash - 1), hash, words);
-					if (slot >= 0) own = valueFromTag(this.heap.memory.readRamRecordByte(hashSlotTag(words, hash, hash + slot)), this.heap.memory.readRamRecordWord(hashSlotWord(words, hash, hash + slot)));
+					present = slot >= 0 && this.heap.memory.readRamRecordByte(hashSlotTag(words, hash, hash + slot)) !== ValueTag.Nil;
 				}
-			} else if (meta !== 0 && validKey) own = this.getCanonical(record, key, arrayIndex);
-			const next = meta !== 0 && isNil(own) ? this.getStringKey(meta, valuePayload(this.newIndexKey)) : valueNil();
+			} else if (validKey) present = !isNil(this.getCanonical(record, key, arrayIndex));
+			const next = present ? valueNil() : this.getStringKey(meta, valuePayload(this.newIndexKey));
 			const tag = valueTag(next);
 			if (tag === ValueTag.Table) { record = valuePayload(next); continue; }
 			result.extraVisits = depth; result.receiver = record;
-			result.value = tag === ValueTag.Nil ? own : next;
+			result.value = next;
 			result.status = tag === ValueTag.Nil ? TableLookupStatus.Store
 				: tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction ? TableLookupStatus.Invoke : TableLookupStatus.Forward;
 			result.slot = tag === ValueTag.Nil ? slot : -1;

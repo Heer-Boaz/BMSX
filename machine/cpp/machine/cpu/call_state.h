@@ -10,6 +10,7 @@
 #include "machine/memory/memory.h"
 #include "spec/blua32/execution_domain.h"
 #include "spec/blua32/opcode.h"
+#include "spec/blua32/instruction_format.h"
 
 namespace bmsx {
 
@@ -50,6 +51,7 @@ constexpr ExecutionDomainId frameExecutionBank(u32 flags) {
 // The low word still carries CALL's open/fixed result count. An implicit
 // invocation writes its receiving slot without truncating the caller's top.
 struct CallResultPlacement {
+	constexpr bool operator==(const CallResultPlacement&) const = default;
 	i32 base;
 	u32 word;
 	// A predicate consumes the first result as a branch, never as a VM slot.
@@ -58,6 +60,19 @@ struct CallResultPlacement {
 	static constexpr i32 predicateBase = 1 << 30;
 	static constexpr CallResultPlacement predicate(bool expected) { return single(predicateBase | expected); }
 	constexpr bool isPredicate() const { return (base & predicateBase) != 0; }
+	// A suspended CAT needs the destination (A:14), window base (B:15),
+	// unread prefix (C:15) and width of its issued instruction, not a frame.
+	static constexpr i32 concatBase = 1 << 29;
+	constexpr bool isOperator() const { return base >= concatBase; }
+	constexpr bool isConcat() const { return (base & concatBase) != 0; }
+	static constexpr CallResultPlacement concat(int dest, int first, int unread, bool wide) {
+		static_assert(MAX_EXT_REGISTER_A == 0x3fff && MAX_EXT_REGISTER_BC == 0x7fff);
+		return {concatBase | (dest << 15) | first, single(0).word | (static_cast<u32>(unread) << 16) | (wide ? 0x8000u : 0u)};
+	}
+	constexpr int concatDestination() const { return (base >> 15) & MAX_EXT_REGISTER_A; }
+	constexpr int concatFirst() const { return base & MAX_EXT_REGISTER_BC; }
+	constexpr int concatUnread() const { return (word >> 16) & MAX_EXT_REGISTER_BC; }
+	constexpr int instructionBytes() const { return (word & 0x8000u) ? 2 * INSTRUCTION_BYTES : INSTRUCTION_BYTES; }
 	constexpr bool skipsFor(bool truth) const { return truth != ((base & 1) != 0); }
 	static constexpr u32 extendTopBit = 1u << 31;
 
@@ -74,7 +89,7 @@ struct CallResultPlacement {
 		return {base, static_cast<u32>(count) | ((flags & FRAME_EXTEND_RESULT_TOP) != 0u ? extendTopBit : 0u)};
 	}
 	constexpr u32 countWord() const { return word & ~extendTopBit; }
-	constexpr int selected(int available) const { return decodeValueCount(countWord(), available); }
+	constexpr int selected(int available) const { return decodeValueCount(word & MAX_EXT_REGISTER_BC, available); }
 	constexpr int limit() const { return selected(-1); }
 	constexpr bool extendsTop() const { return (word & extendTopBit) != 0u; }
 	constexpr i32 topAfter(i32 before, int count) const {

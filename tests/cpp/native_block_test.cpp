@@ -455,7 +455,7 @@ void residentValuesCrossInternalComparisonBranches() {
 	const std::array constants{valueInteger(1)};
 	const auto constantsBank = test::valueBank(constants);
 	const auto alpha = valueString(cpu.stringPool().intern("alpha")), omega = valueString(cpu.stringPool().intern("omega"));
-	const std::array values{valueFromTag(ValueTag::False, 37), valueTable(cpu.createTable().address()), valueFloat(-0.0),
+	const std::array values{valueBool(false), valueTable(cpu.createTable().address()), valueFloat(-0.0),
 		valueFloatBits(0x7fc0002au)};
 	for (const auto op : {OpCode::EQ, OpCode::LT, OpCode::LE}) for (bool expected : {false, true}) {
 		decoded[1].op = static_cast<u8>(op); decoded[1].a = expected ? 1 : 0;
@@ -469,10 +469,10 @@ void residentValuesCrossInternalComparisonBranches() {
 			NativeBlockRunState run{.constants = constantsBank.view(), .remainingCycles = grant};
 			const auto* observedExit = blocks[0]->run(registers.view(), run);
 			if (grant <= throughCompare) {
-				const int charged = throughCompare + (op == OpCode::EQ ? 0 : 5);
+				const int charged = throughCompare;
 				require(registers.get(7) == value && registers.get(8) == value && registers.get(6) == valueNil()
 					&& run.remainingCycles == grant - charged && run.registerTop == 8,
-					"both comparison expectations publish the completed group with its full string charge");
+					"both comparison expectations publish the completed group with its fixed comparison charge");
 				continue;
 			}
 			if (observedExit->exit == NativeBlockExit::ScalarBoundary) {
@@ -844,7 +844,7 @@ void segmentEntryPermutationsPreserveRawValuesAndDeadDefinitions() {
 	decoded[11].setBx(0x2000u);
 	const std::span source(instructions);
 	const std::array plans{NativeBlockSource{source.first(6)}, NativeBlockSource{source.subspan(6)}};
-	const std::array constants{valueFromTag(ValueTag::False, 37), valueTable(cpu.createTable().address()),
+	const std::array constants{valueBool(false), valueTable(cpu.createTable().address()),
 		valueFloat(-0.0), valueString(cpu.stringPool().intern("register permutation")), valueInteger(73), valueInteger(2), valueInteger(4)};
 	const auto constantsBank = test::valueBank(constants);
 	const std::array<std::array<int, 4>, 3> permutations{{{3, 2, 1, 0}, {1, 2, 3, 0}, {2, 0, 3, 1}}};
@@ -1455,7 +1455,7 @@ void wordProducerFactsPreserveRawValuesAndOverwrites() {
 		valueInteger(INT32_MAX), valueFloat(2147483648.0), valueFloat(4294967295.0),
 		valueFloat(4294967301.0), valueFloat(-2147483649.0), valueFloat(-4294967296.75),
 		valueFloat(std::numeric_limits<float>::infinity()), valueFloatBits(0x7fc0002au),
-		valueFloatBits(0x7f800001u), valueNil(), valueFromTag(ValueTag::False, 37),
+		valueFloatBits(0x7f800001u), valueNil(), valueBool(false),
 		valueString(73), valueFromTag(ValueTag::Table, 0x80000001u)};
 	const std::array ops{OpCode::LOADK, OpCode::MOV, OpCode::MOV, OpCode::BAND, OpCode::MOV,
 		OpCode::BNOT, OpCode::SHL, OpCode::SHR, OpCode::ADD, OpCode::BXOR, OpCode::MOV,
@@ -1835,7 +1835,7 @@ void typedCallExitPublishesPrefix() {
 }
 
 void sharedExitMapsPublishRawValuesFromEitherRegisterBank() {
-	const std::array constants{valueFromTag(ValueTag::False, 37), valueFloat(-0.0),
+	const std::array constants{valueBool(false), valueFloat(-0.0),
 		valueFromTag(ValueTag::Nil, 19), valueTable(cpu.createTable().address()),
 		valueString(cpu.stringPool().intern("field")), valueInteger(5), valueInteger(2)};
 	const auto constantsBank = test::valueBank(constants);

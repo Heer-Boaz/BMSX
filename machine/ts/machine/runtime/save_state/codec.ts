@@ -1151,9 +1151,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.pendingMemory.accessKind);
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
-	const scan = state.stringComparison;
-	writer.u32(scan.left); writer.u32(scan.right); writer.u32(scan.offset); writer.u32(scan.remaining);
-	writer.i32(scan.order); writer.bool(scan.skipLess); writer.bool(scan.skipTie);
 	const j = state.rebuild;
 	writer.u32(j === null ? 0 : j.record);
 	if (j !== null) {
@@ -1167,15 +1164,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 		if (j.census !== TableCensus.None) {
 			writer.u32(j.recovery); writer.u32(j.scanned); writer.u32(j.live); writer.u32(j.slots); writer.u32(j.kept);
 		}
-	}
-	const concat = state.concat;
-	writer.bool(concat !== null);
-	if (concat !== null) {
-		writer.u32(concat.length); writer.u32(concat.registersLeft); writer.u32(concat.nextRegister);
-		writer.u32(concat.instructionPc); writer.u32(concat.destination); writer.u32(concat.source); writer.u32(concat.offset); writer.u32(concat.hash);
-		writer.u32(concat.values.length);
-		for (let i = 0; i < concat.values.length; ++i) { writer.u64(concat.values[i]); writer.u32(concat.lengths[i]); }
-		writer.u32(concat.bytes.length); writer.bytes(concat.bytes);
 	}
 	const pending = state.pendingAllocation;
 	writer.u32(pending === null ? AllocationRecovery.None : pending.recovery);
@@ -1241,15 +1229,6 @@ function readTableRebuild(reader: BinaryReader) {
 	return j;
 }
 
-function readConcatAssembly(reader: BinaryReader): CpuRuntimeState['concat'] {
-	if (!reader.bool()) return null;
-	const length = reader.u32(), registersLeft = reader.u32(), nextRegister = reader.u32();
-	const instructionPc = reader.u32(), destination = reader.u32(), source = reader.u32(), offset = reader.u32(), hash = reader.u32();
-	const count = reader.u32(), values: Value[] = [], lengths: number[] = [];
-	for (let i = 0; i < count; ++i) { values.push(reader.u64() as Value); lengths.push(reader.u32()); }
-	return { length, registersLeft, nextRegister, instructionPc, destination, source, offset, hash, values, lengths, bytes: reader.bytes(reader.u32()) };
-}
-
 function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 	return {
 		executionCartridgeSlot: reader.i32() as ExecutionDomainId,
@@ -1278,12 +1257,7 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 			accessKind: reader.u32() as MemoryAccessKind,
 			registerIndex: reader.i32(), wordCount: reader.i32(),
 		},
-		stringComparison: {
-			left: reader.u32(), right: reader.u32(), offset: reader.u32(), remaining: reader.u32(),
-			order: reader.i32(), skipLess: reader.bool(), skipTie: reader.bool(),
-		},
 		rebuild: readTableRebuild(reader),
-		concat: readConcatAssembly(reader),
 		pendingAllocation: readPendingAllocation(reader),
 		statusWord: reader.u32(),
 		causeWord: reader.u32(),

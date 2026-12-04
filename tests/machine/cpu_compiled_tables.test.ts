@@ -12,7 +12,7 @@ import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/m
 import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOpcode, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { BASE_CYCLES, TABLE_FIELD_MISS_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
@@ -253,9 +253,9 @@ test('exact Float array keys retain the Integer price while fractional and out-o
 				cpu.gc.tables.setInteger(table, 1, valueInteger(99));
 				registers.setTable(0, table); registers.set(1, key); registers.set(2, value);
 			}
+
 			const inArray = key === valueInteger(1) || key === valueFloat(1);
-			const charge = baseCycles + (inArray ? 0 : TABLE_FIELD_MISS_CYCLES * (value === valueNil() ? 2 : 1));
-			runFixedOffer(js, ref, charge);
+			runFixedOffer(js, ref, baseCycles);
 			assert.equal(js.instructionBudgetRemaining, 0, 'key representation cannot change the cost of the same array hit');
 			for (const cpu of [js, ref]) {
 				const table = cpu.rootThread.frameAtDepth(0).registers.getPayload(0);
@@ -280,11 +280,11 @@ for (const generic of [false, true]) test(`compiled array reads resolve inherite
 		cpu.rootThread.frameAtDepth(0).registers.setTable(0, own); cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 1);
 	}
 	const loopCycles = BASE_CYCLES[generic ? OpCode.GETT : OpCode.GETI] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
-	runFixedOffer(js, ref, 64 * (loopCycles + TABLE_FIELD_MISS_CYCLES));
+	runFixedOffer(js, ref, 64 * loopCycles);
 	for (const value of [valueBool(false), valueInteger(0), valueNil(), valueBool(true), valueInteger(19), valueNil()]) {
 		for (const cpu of [js, ref]) {
 			cpu.gc.tables.setInteger(cpu.rootThread.frameAtDepth(0).registers.getPayload(0), 1, value);
-			const charge = loopCycles + (value === valueNil() ? TABLE_FIELD_MISS_CYCLES : 0);
+			const charge = loopCycles;
 			assert.deepEqual(runFixtureSchedule(cpu, [1, charge - 1]), { result: RunResult.Yielded, consumed: charge });
 			assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress);
 			assert.equal(cpu.readFrameRegister(0, 3), value === valueNil() ? valueInteger(73) : value);

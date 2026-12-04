@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LuaSourceReader, readLuaSourceTruth } from '../../ide/language/lua/source_reader';
+import { LuaSourceReader } from '../../ide/language/lua/source_reader';
 import { buildLuaFileSemanticData, buildLuaSemanticWorkspaceSnapshot, LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
 import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
 import { createPathModuleBindingsFixture, createPathModuleProjectFixture } from '../helpers/lua_semantic_project';
@@ -235,11 +235,17 @@ return { direct = 'STU' .. 'DIO', alias = joined, empty = '' .. '' }`, {
 		assert.ok(field !== undefined && field !== null);
 		assert.equal(field.file, f.file); assert.equal(field.expression, syntax);
 		assert.equal(f.reader.stringValue(field.file, field.expression), expected);
-		assert.equal(readLuaSourceTruth(field), true, 'a concat produces a String, including an empty one');
+		assert.equal(f.reader.truth(field), true, 'the proved string result is truthy, including an empty one');
 		assert.equal(f.reader.memberState(f.file, root, name), field, 'source admission reuses the actual immutable occurrence');
 	}
 	assert.deepEqual([...f.reader.files].map(file => file.file), ['strings.lua'],
 		'content-only providers do not become represented editing owners of the concat');
+});
+
+test('a concat with an unresolved metamethod result has no source truth value', () => {
+	const f = fixture("local obj = setmetatable({}, {__concat = function() return false end}); return obj .. 'end'");
+	const expr = f.expressions[0];
+	assert.equal(f.reader.truth(f.reader.snapshot.symbolResolver.writtenSources.expression(f.file, expr)), undefined);
 });
 
 test('proved own concat values remain non-nil under prototype uncertainty without borrowing inherited fields', () => {

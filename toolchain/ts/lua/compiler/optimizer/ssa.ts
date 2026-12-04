@@ -138,7 +138,6 @@ const isValueNumberable = (op: OpCode): boolean => {
 		case OpCode.BXOR:
 		case OpCode.SHL:
 		case OpCode.SHR:
-		case OpCode.CONCAT:
 		case OpCode.UNM:
 		case OpCode.BNOT:
 		case OpCode.NOT:

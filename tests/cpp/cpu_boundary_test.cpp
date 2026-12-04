@@ -281,7 +281,7 @@ void nativeFieldExitsPublishCyclesAndFaultPc() {
 			} else table.setStringKey(key, valueFloat(40.25f));
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 		}
-		const int cycles = loopCycles + (inherited ? 2 * TABLE_FIELD_MISS_CYCLES : 0);
+		const int cycles = loopCycles;
 		for (auto* machine : {&native, &scalar}) {
 			require(machine->cpu.runUntilDepth(0, cycles) == RunResult::Yielded && machine->cpu.readFramePc(0) == machine->rom.textAddress,
 				"an inherited or differently tagged read completes its own full field iteration");
@@ -458,9 +458,8 @@ void nativeWarmAdmitsAllocatingBodies() {
 	CpuMachine machine(image);
 	auto& cpu = machine.cpu;
 	cpu.setNativeCompilationProfiling(true);
-	// CONCAT additionally charges the two bytes in its "11" result.
 	const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::CONCAT)]
-		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + 2;
+		+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	const int hot = NativeTraceHotCounts::HotLoop;
 	require(cpu.runUntilDepth(0, hot * loopCycles) == RunResult::Yielded, "a mixed loop reaches its hot backedge");
 	const auto& page = *cpu.activeThread()->frameAtDepth(0)->decodedPage;

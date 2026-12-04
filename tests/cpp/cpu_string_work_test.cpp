@@ -46,14 +46,13 @@ void logicalStringWork(bool scalar, OpCode op) {
 	CpuMachine machine(image, scalar);
 	for (int repeat = 0; repeat < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++repeat) {
 		auto& frame = machine.restart();
-		const std::string right("a😀雪\0", 9);
-		const std::string left = repeat % 3 == 2 ? right : repeat % 3 == 1 ? "a😀雪" : "z😀雪";
+		const std::string prefix(repeat % 2 ? 1024 : 0, 'x');
+		const auto right = prefix + std::string("a😀雪\0", 9);
+		const std::string left = repeat % 3 == 2 ? right : prefix + (repeat % 3 == 1 ? "a😀雪" : "z😀雪");
 		frame.registers.set(1, valueString(machine.cpu.stringPool().intern(left)));
 		frame.registers.set(2, valueString(machine.cpu.stringPool().intern(right)));
 		machine.cpu.runUntilDepth(0, 1);
-		const int leftCount = static_cast<int>(left.size());
-		const int cycles = BASE_CYCLES[static_cast<u8>(op)]
-			+ (op == OpCode::CONCAT ? 9 + leftCount : op == OpCode::CONCATN ? 11 + leftCount : op == OpCode::EQ ? 0 : leftCount);
+		const int cycles = BASE_CYCLES[static_cast<u8>(op)];
 		require(machine.cpu.instructionBudgetRemaining == 1 - cycles, "logical text work charges agree on cold and warm native paths");
 		if (op == OpCode::CONCAT || op == OpCode::CONCATN) {
 			require(machine.cpu.stringPool().toString(asStringId(frame.registers.get(0))) == left + right, "concatenation preserves all input bytes, including NUL");
@@ -70,191 +69,6 @@ void logicalStringWork(bool scalar, OpCode op) {
 		require(page.nativeBlocks != nullptr, "the warm cases really use native regions");
 	}
 #endif
-}
-
-void grantedStringOrder(bool scalar, bool inclusive, bool earlyMismatch) {
-	test::Blua32TestImage image;
-	const auto op = inclusive ? OpCode::LE : OpCode::LT;
-	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(op), 0, 1, 2);
-	for (int i = 1; i < 4; ++i) writeInstruction(image.text, i, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 4}};
-	CpuMachine machine(image, scalar);
-	auto& cpu = machine.cpu;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) {
-		cpu.prepareSystemNativeCode();
-		auto& image = *cpu.activeThread()->currentFrame->executionImage;
-		require(image.nativeCodeLookup != nullptr, "long comparison has a prepared native image");
-		const auto* page = image.nativeCodeLookup->find(machine.rom.textAddress, 0);
-		require(page && page->nativeBlocks->entry((machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
-			"long comparison starts at a published native entry");
-	}
-#endif
-	auto& frame = machine.restart();
-	const auto a = cpu.stringPool().intern(std::string(1, earlyMismatch ? 'z' : 'x') + std::string(512, 'x'));
-	const auto b = cpu.stringPool().intern(std::string(512, 'x') + 'y');
-	frame.registers.set(1, valueString(a)); frame.registers.set(2, valueString(inclusive && !earlyMismatch ? a : b)); frame.setTop(3);
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(op)] + 7);
-	const auto anchor = cpu.captureRuntimeState();
-	const auto ram = machine.memory.captureSaveState();
-	require(cpu.instructionBudgetRemaining == 0, "issue charges the available byte cycles");
-	for (int step : {1, 129}) {
-		machine.memory.restoreSaveState(ram); cpu.restoreRuntimeState(anchor);
-		auto& live = *cpu.activeThread()->currentFrame;
-		live.registers.set(1, valueString(b)); live.registers.set(2, valueString(a));
-		cpu.requestNonMaskableInterrupt();
-		require(!cpu.enterPendingInterrupt(), "NMI cannot split a comparison");
-		for (int remaining = 506; remaining;) {
-			const int grant = std::min(remaining, step);
-			cpu.runUntilDepth(0, grant); remaining -= grant;
-			require(cpu.instructionBudgetRemaining == 0, "resumed bytes consume exactly their grant");
-			if (remaining) require(cpu.activeThread()->currentFrame->readControl(FrameField::Pc) == machine.rom.textAddress + 4,
-				"no skip until the final byte cycle");
-		}
-		require(cpu.activeThread()->currentFrame->readControl(FrameField::Pc) == machine.rom.textAddress + (earlyMismatch ? 4 : 8),
-			"the charged comparison retires once using its admitted operands");
-	}
-}
-
-void grantedConcatRegisters() {
-	constexpr int count = 65;
-	test::Blua32TestImage im; im.text.resize(3 * INSTRUCTION_BYTES);
-	writeInstruction(im.text, 0, static_cast<u8>(OpCode::CONCATN), 1, 1, 1, 1);
-	writeInstruction(im.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(im.text, 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	im.functions = {{.firstWord=0,.wordCount=2,.maxStack=count+1},{.firstWord=2,.wordCount=1}}; im.exceptionFunctionIndex=1;
-	CpuMachine m(im, true); auto& cpu = m.cpu; auto& pool = cpu.stringPool(); auto& frame = m.restart();
-	const auto empty = pool.intern(""), first = pool.intern("first"), last = pool.intern("unread");
-	for (int i = 1; i <= count; ++i) frame.registers.set(i, valueString(empty));
-	frame.registers.set(2, valueString(first)); frame.registers.set(count, valueString(last)); frame.setTop(1);
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CONCATN)] + 1);
-	const auto zero = cpu.captureRuntimeState();
-	const auto ram = m.memory.captureSaveState();
-	cpu.requestNonMaskableInterrupt();
-	require(!cpu.enterPendingInterrupt(), "the register scan is active before any result bytes are known");
-	frame.registers.set(1, valueBool(false));
-	for (int i = 2; i <= count; ++i) frame.registers.set(i, valueString(empty));
-	cpu.runUntilDepth(0, 63);
-	require(frame.registers.get(1) == valueBool(false), "an all-empty range waits for its final register");
-	cpu.runUntilDepth(0, 1);
-	require(frame.registers.get(1) == valueString(empty) && !cpu.instructionBudgetRemaining, "zero result bytes need no extra grant");
-	m.memory.restoreSaveState(ram); cpu.restoreRuntimeState(zero);
-	cpu.runUntilDepth(0, 1);
-	auto& live = *cpu.activeThread()->currentFrame;
-	live.registers.set(2, valueNil()); live.registers.set(3, valueInteger(-7));
-	cpu.collectHeap();
-	require(pool.find("first") == first && pool.find("unread") == last, "both sides of the admission frontier are GC roots");
-	const auto state = cpu.captureRuntimeState(); const auto savedRam = m.memory.captureSaveState();
-	cpu.runUntilDepth(0, count - 2);
-	const std::string expected = "first-7unread";
-	require(!cpu.instructionBudgetRemaining && live.registers.get(1) == valueString(empty), "final register cycle does not publish nonempty bytes");
-	cpu.runUntilDepth(0, expected.size());
-	require(pool.toString(asStringId(live.registers.get(1))) == expected && !cpu.instructionBudgetRemaining, "sample registers only on their cycle");
-	m.memory.restoreSaveState(savedRam); cpu.restoreRuntimeState(state);
-	const auto part = pool.intern(std::string(MAIN_RAM_SIZE / 32u, 'h'));
-	for (int i = 3; i <= count; ++i) cpu.activeThread()->currentFrame->registers.set(i, valueString(part));
-	cpu.runUntilDepth(0, count - 2);
-	require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY && cpu.readEpcWord() == m.rom.textAddress
-		&& cpu.instructionBudgetRemaining == -static_cast<int>(MAIN_RAM_SIZE),
-		"a resumed overlength range faults at issue PC with saturated byte and outstanding range charges");
-}
-
-void incrementalConcatRoots() {
-	constexpr int count = 48;
-	test::Blua32TestImage image;
-	image.text.resize(2 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::CONCATN), 0, 1, count);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = count + 1}};
-	CpuMachine m(image, true);
-	auto& cpu = m.cpu; auto& frame = m.restart(); auto& pool = cpu.stringPool(); auto& gc = cpu.gcHeap();
-	std::string expected;
-	for (int i = 0; i < count; ++i) {
-		const std::string text(16, static_cast<char>(65 + i));
-		expected += text; frame.registers.set(i + 1, valueString(pool.intern(text)));
-	}
-	frame.setTop(count + 1);
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CONCATN)] + count);
-	for (int i = 0; i <= count; ++i) frame.registers.set(i, valueNil());
-	auto step = [&] {
-		if (gc.finalMarkPending()) gc.stepFinalMark(2);
-		else gc.step(valueNil(), valueNil(), valueNil(), 0, false, 2);
-	};
-	step(); cpu.runUntilDepth(0, 7 * 16);
-	require(gc.active(), "rewind captures an actual collection and an unretired concat");
-	const auto state = cpu.captureRuntimeState(); const auto ram = m.memory.captureSaveState();
-	for (int grant : {2, 17}) {
-		m.memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-		while (gc.active()) {
-			if (gc.finalMarkPending()) gc.stepFinalMark(grant);
-			else step();
-		}
-		cpu.runUntilDepth(0, (count - 7) * 16);
-		require(pool.toString(asStringId(cpu.rootThread()->currentFrame->registers.get(0))) == expected, "restored concatenation retires");
-	}
-}
-
-void emptyConcat(bool scalar) {
-	test::Blua32TestImage image; image.text.resize(2 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::CONCAT), 0, 1, 2);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord=0,.wordCount=2,.maxStack=3}};
-	std::string data(502, 'b'); data.front() = '\0'; data.back() = static_cast<char>(0xff);
-	for (int source : {1, 2}) {
-		CpuMachine m(image, scalar); auto& cpu = m.cpu; auto& f = m.restart(); auto& pool = cpu.stringPool();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (!scalar) cpu.prepareSystemNativeCode();
-#endif
-		f.registers.set(0, valueInteger(42)); f.registers.set(3 - source, valueString(pool.intern("")));
-		f.registers.set(source, valueString(pool.intern(data))); f.setTop(3);
-		cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CONCAT)] + 1);
-		f.registers.set(source, valueNil()); cpu.collectHeap();
-		const auto state = cpu.captureRuntimeState(); const auto ram = m.memory.captureSaveState();
-		for (int replay = 0; replay < 2; ++replay) {
-			if (replay) { m.memory.restoreSaveState(ram); cpu.restoreRuntimeState(state); }
-			const auto& live = *cpu.rootThread()->currentFrame;
-			cpu.runUntilDepth(0, static_cast<int>(data.size()) - 2);
-			require(live.registers.get(0) == valueInteger(42), "unfunded byte not published");
-			cpu.runUntilDepth(0, 1);
-			require(!cpu.instructionBudgetRemaining && pool.toString(asStringId(live.registers.get(0))) == data,
-				"empty concat preserves every funded byte across collection and own restore");
-		}
-	}
-}
-
-void grantedConcat(bool scalar) {
-	test::Blua32TestImage image;
-	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::CONCATN), 1, 1, 3);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 8}};
-	CpuMachine m(image, scalar); auto& cpu = m.cpu;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) cpu.prepareSystemNativeCode();
-#endif
-	auto& frame = m.restart(); auto& pool = cpu.stringPool();
-	std::string source(513, 'g'); source[128] = '\0'; source[127] = static_cast<char>(0xff);
-	const auto left = pool.intern(source), right = pool.intern("tail");
-	frame.registers.set(1, valueString(left)); frame.registers.set(2, valueInteger(-12345)); frame.registers.set(3, valueString(right));
-	const auto existing = pool.intern(source + "-12345tail"); frame.registers.set(4, valueString(existing)); frame.setTop(5);
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CONCATN)] + 3 + 129);
-	const auto saved = cpu.captureRuntimeState(); const auto ram = m.memory.captureSaveState();
-	require(cpu.instructionBudgetRemaining == 0 && frame.registers.get(1) == valueString(left),
-		"an incomplete concat has not replaced its destination");
-	for (int grant : {1, 173}) {
-		m.memory.restoreSaveState(ram); cpu.restoreRuntimeState(saved);
-		auto& live = *cpu.activeThread()->currentFrame;
-		live.registers.set(3, valueBool(true));
-		cpu.requestNonMaskableInterrupt(); require(!cpu.enterPendingInterrupt(), "NMI waits for concat retirement");
-		for (int leftBytes = 513 + 6 + 4 - 129; leftBytes;) {
-			const int n = std::min(grant, leftBytes);
-			cpu.runUntilDepth(0, n); leftBytes -= n;
-			require(!cpu.instructionBudgetRemaining && live.registers.get(1) == valueString(leftBytes ? left : existing),
-				"concat preserves the destination until its final cycle and interns the sampled bytes");
-		}
-		require(cpu.enterPendingInterrupt(), "the deferred NMI can enter after retirement");
-	}
 }
 
 void selectAndChar(bool scalar) {
@@ -287,7 +101,7 @@ void selectAndChar(bool scalar) {
 				frame.registers.set(2, valueInteger(0)); frame.registers.set(3, valueInteger(0xff));
 				machine.cpu.runUntilDepth(0, 1);
 				if (invalid) require(machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT, "discarding char results must not discard validation");
-				require(machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 5, "char charges all supplied byte arguments, including argument faults");
+				require(machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2, "string.char charges its fixed price including on a bad byte");
 			}
 		}
 	}
@@ -377,8 +191,8 @@ void stringSlice(bool wide) {
 			frame.registers.set(base + 3, slice.last);
 			frame.setTop(base + 4);
 			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded
-				&& cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - static_cast<int>(slice.bytes) - 1,
-				"StringSlice charges CALL, tier two, the inclusive byte count and one placed result");
+				&& cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - 1,
+				"StringSlice charges CALL, tier two, and one placed result");
 			require(cpu.readFramePc(0) == machine->rom.textAddress + (callWord + 1) * INSTRUCTION_BYTES
 				&& frame.readControl(FrameField::Top) == base + 1,
 				"the completed StringSlice call publishes its exact successor and single result");
@@ -438,12 +252,12 @@ void mappedStringCopiesStorage() {
 		return frame;
 	};
 	const auto id = asStringId(call(machine, source, static_cast<i32>(bytes.size())).registers.get(0));
-	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - static_cast<i32>(bytes.size()) - 1,
+	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - 1,
 		"mapped String work pays for the admitted byte span and exactly one result");
 	require(cpu.stringPool().toString(id) == bytes && id == cpu.stringPool().intern(bytes), "mapped and ordinary copies intern identical raw bytes");
 	require(asStringId(call(machine, source, static_cast<i32>(bytes.size())).registers.get(0)) == id, "a repeated range reuses its String identity");
-	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - static_cast<i32>(bytes.size()) - 1,
-		"the byte charge does not depend on an intern hit");
+	require(cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2 - 1,
+		"the fixed charge does not depend on an intern hit");
 	memory.writeMappedU8(source + 255, 42);
 	require(cpu.stringPool().toString(id) == bytes, "the result owns its storage");
 
@@ -496,14 +310,9 @@ void mappedStringCopiesStorage() {
 } // namespace
 int main() {
 	try {
-		grantedConcatRegisters();
-		incrementalConcatRoots();
 		mappedStringCopiesStorage();
 		for (const bool scalar : {true, false}) {
 			for (const auto op : {OpCode::CONCAT, OpCode::CONCATN, OpCode::LT, OpCode::LE, OpCode::EQ}) logicalStringWork(scalar, op);
-			grantedConcat(scalar);
-			emptyConcat(scalar);
-			for (bool inclusive : {false, true}) for (bool early : {false, true}) grantedStringOrder(scalar, inclusive, early);
 			selectAndChar(scalar);
 			openSelectPlacesAliasedResults(scalar);
 		}

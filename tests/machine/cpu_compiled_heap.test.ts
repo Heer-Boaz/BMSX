@@ -1,19 +1,17 @@
 import { assertPublishedCpuState } from '../helpers/cpu_execution';
 import { GC_LAST_EPOCH_WORK, GC_WORK_WORD_CYCLES } from '../../machine/ts/machine/cpu/gc_heap';
 import { HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
-import { GC_COLOR_OFFSET } from '../../machine/ts/machine/cpu/gc_object';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueFloat, valueFloatBits, valueInteger, valueNil, valueString, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_STRING_RECORD_HEADER_SIZE, BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { CLOSURE_ADDRESS_REGISTER_WIDE_C, INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -25,7 +23,7 @@ function assertParity(js: CPU, ref: CPU): void {
 	assert.equal(js.lastPc, ref.lastPc);
 }
 
-for (const destination of [0, 1, 2]) test(`compiled CONCAT converts every value kind before an overlapping write (A=${destination})`, () => {
+for (const destination of [0, 1, 2]) test(`compiled CONCAT joins numbers and byte strings before an overlapping write (A=${destination})`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 8, 0, 0);
 	writeInstruction(text, 1, OpCode.CONCAT, destination, 0, 1);
@@ -39,27 +37,18 @@ for (const destination of [0, 1, 2]) test(`compiled CONCAT converts every value 
 		cpu.runUntilDepth(0, 4);
 	}
 	const frame = js.rootThread.frameAtDepth(0), block = frame.decodedPage!.compiledBlocks!.entries[entry]!;
-	assert.equal(block.terminal.exit, CompiledBlockExit.Concat); assert.equal(block.sourceWords, 2);
-	const primitives: [Value, string][] = [[valueNil(), 'nil'], [valueBool(false), 'false'], [valueBool(true), 'true'],
-		[valueInteger(0), '0'], [valueFloat(-0), '-0.0'], [valueFloatBits(0xffa12345), 'nan'],
-		[valueFloat(Infinity), 'inf'], [valueFloat(-Infinity), '-inf'], [valueFloat(1.234565), '1.234565'],
-		[valueBuiltinFunction(BuiltinFunctionId.Type), 'function']];
-	for (let kind = 0; kind < primitives.length + 4; ++kind) {
-		const expected = kind < primitives.length ? primitives[kind][1]
-			: ['λ\0🍻', 'table', 'function', 'thread'][kind - primitives.length];
+	assert.ok(block, 'the JS backend actually compiled the fixture');
+	const numbers: [Value, string][] = [[valueInteger(0), '0'], [valueFloat(-0), '-0.0'], [valueFloatBits(0xffa12345), 'nan'],
+		[valueFloat(Infinity), 'inf'], [valueFloat(-Infinity), '-inf'], [valueFloat(1.234565), '1.234565']];
+	for (let kind = 0; kind <= numbers.length; ++kind) {
+		const expected = kind < numbers.length ? numbers[kind][1] : 'λ\0🍻';
 		for (const cpu of [js, ref]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			const root = cpu.rootThread.frameAtDepth(0), r = root.registers; root.top = 0;
-			if (kind < primitives.length) r.set(0, primitives[kind][0]);
-			else switch (kind - primitives.length) {
-				case 0: r.setString(0, cpu.stringPool.intern(textToByteString('λ\0🍻'))); break;
-				case 1: r.setTable(0, cpu.createTable(0, 0)); break;
-				case 2: r.setClosure(0, root.closure); break;
-				case 3: r.setThread(0, cpu.rootThread.address); break;
-			}
+			if (kind < numbers.length) r.set(0, numbers[kind][0]);
+			else r.setString(0, cpu.stringPool.intern(textToByteString(expected)));
 			r.setString(1, cpu.stringPool.intern('!'));
 		}
-		const byteLength = textToByteString(expected + '!').length;
 		for (const cpu of [js, ref]) {
 			assert.equal(cpu.runUntilDepth(0, 4), RunResult.Yielded);
 			const root = cpu.rootThread.frameAtDepth(0);
@@ -67,8 +56,8 @@ for (const destination of [0, 1, 2]) test(`compiled CONCAT converts every value 
 			assert.equal(cpu.stringPool.toString(root.registers.getStringId(destination)), expected + '!');
 			assert.equal(root.top, 9);
 			assert.equal(root.pc, pc + 2 * INSTRUCTION_BYTES);
-			assert.equal(cpu.instructionBudgetRemaining, 4 - BASE_CYCLES[OpCode.K1] - BASE_CYCLES[OpCode.CONCAT] - byteLength,
-				'each backend pays the authored UTF-8 output length once');
+			assert.equal(cpu.instructionBudgetRemaining, 4 - BASE_CYCLES[OpCode.K1] - BASE_CYCLES[OpCode.CONCAT],
+				'each backend pays the fixed opcode cost once');
 		}
 		assertParity(js, ref);
 	}
@@ -82,7 +71,7 @@ test('compiled CONCAT preserves signed RK constants and Unicode without numeric-
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 8 }], constants: [numberConstantFromHost(-0), textToByteString('🍻')] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const expected = '-0.0🍻';
-	const loopCycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.CONCAT] + textToByteString(expected).length + BASE_CYCLES[OpCode.JMP];
+	const loopCycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.CONCAT] + BASE_CYCLES[OpCode.JMP];
 	for (const cpu of [js, ref]) {
 		assert.equal(cpu.runUntilDepth(0, 32 * loopCycles), RunResult.Yielded);
 		const root = cpu.rootThread.frameAtDepth(0);
@@ -90,12 +79,11 @@ test('compiled CONCAT preserves signed RK constants and Unicode without numeric-
 		assert.equal(cpu.stringPool.toString(root.registers.getStringId(0)), expected);
 		assert.equal(root.registers.get(7), valueInteger(1)); assert.equal(root.top, 8);
 		assert.equal(root.pc, image.image.functions[0].codeAddress);
-		assert.equal(cpu.instructionBudgetRemaining, 0, 'thirty-two complete RK loops pay their full UTF-8 tariff');
+		assert.equal(cpu.instructionBudgetRemaining, 0, 'thirty-two complete RK loops pay their fixed tariffs');
 	}
 	assertParity(js, ref);
 	const frame = js.rootThread.frameAtDepth(0), entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	const terminal = frame.decodedPage!.compiledBlocks!.entries[entry]!.terminal;
-	assert.equal(terminal.exit, CompiledBlockExit.Concat); assert.equal(terminal.exitB, -1); assert.equal(terminal.exitC, -2);
+	assert.ok(frame.decodedPage!.compiledBlocks!.entries[entry]);
 });
 
 for (const count of [0, 3, 513]) test(`compiled WIDE CONCATN reads exactly its register range before overwriting it (C=${count})`, () => {
@@ -108,38 +96,23 @@ for (const count of [0, 3, 513]) test(`compiled WIDE CONCATN reads exactly its r
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const pc = image.image.functions[0].codeAddress;
 	let expected = '';
-	for (let i = 0; i < count; ++i) expected += i === 0 ? 'L' : i === 1 ? 'false' : String(i % 10);
+	for (let i = 0; i < count; ++i) expected += i === 0 ? 'L' : i === 1 ? '-34' : String(i % 10);
 	for (let warm = 0; warm < 12; ++warm) {
 		for (const cpu of [js, ref]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			const root = cpu.rootThread.frameAtDepth(0), r = root.registers; root.top = 0;
 			for (let i = 0; i < count; ++i) {
 				if (i === 0) r.setString(512, cpu.stringPool.intern('L'));
-				else if (i === 1) r.setBoolean(513, false); else r.setInteger(512 + i, i % 10);
+				else if (i === 1) r.setInteger(513, -34); else r.setInteger(512 + i, i % 10);
 			}
 		}
 		for (const cpu of [js, ref]) {
 			assert.equal(cpu.runUntilDepth(0, 5), RunResult.Yielded);
-			assert.equal(cpu.instructionBudgetRemaining, count === 513 ? 0 : 5 - BASE_CYCLES[OpCode.K1] - BASE_CYCLES[OpCode.CONCATN] - count - expected.length,
-				'inline ranges pay their operands and bytes; the long range publishes its operand scan');
+			assert.equal(cpu.instructionBudgetRemaining, 5 - BASE_CYCLES[OpCode.K1] - BASE_CYCLES[OpCode.CONCATN],
+				'a wide source range pays the same fixed price');
 		}
 		assertParity(js, ref);
-		if (count === 513) {
-			for (const cpu of [js, ref]) {
-				const root = cpu.rootThread.frameAtDepth(0), pending = cpu.captureRuntimeState().concat!;
-				assert.equal(root.registers.get(513), valueBool(false)); assert.equal(root.top, 8);
-				assert.equal(pending.registersLeft, count); assert.equal(pending.length, 0);
-				assert.equal(cpu.runUntilDepth(0, count), RunResult.Yielded);
-				assert.equal(cpu.instructionBudgetRemaining, 0, 'each backend pays one unit per operand');
-				assert.equal(root.registers.get(513), valueBool(false)); assert.equal(root.top, 8);
-			}
-			assertParity(js, ref);
-			for (const cpu of [js, ref]) {
-				assert.equal(cpu.runUntilDepth(0, expected.length), RunResult.Yielded);
-				assert.equal(cpu.instructionBudgetRemaining, 0, 'each backend pays one unit per assembled byte');
-			}
-			assertParity(js, ref);
-		}
+
 		for (const cpu of [js, ref]) {
 			const root = cpu.rootThread.frameAtDepth(0);
 			assert.equal(root.registers.getTag(513), ValueTag.String);
@@ -149,7 +122,7 @@ for (const count of [0, 3, 513]) test(`compiled WIDE CONCATN reads exactly its r
 		}
 	}
 	const frame = js.rootThread.frameAtDepth(0), entry = (pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	assert.equal(frame.decodedPage!.compiledBlocks!.entries[entry]!.terminal.exitC, count);
+	assert.ok(frame.decodedPage!.compiledBlocks!.entries[entry]);
 });
 
 for (const closure of [false, true]) test(`compiled allocation publishes moved reference roots before collection (closure=${closure})`, () => {
@@ -173,8 +146,7 @@ for (const closure of [false, true]) test(`compiled allocation publishes moved r
 		cpu.runUntilDepth(0, closure ? 405 : 400);
 	}
 	const entry = (pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	assert.equal(js.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries[entry]!.terminal.exit,
-		closure ? CompiledBlockExit.CreateClosure : CompiledBlockExit.Concat);
+	assert.ok(js.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries[entry]);
 	for (const cpu of [js, ref]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		const root = cpu.rootThread.frameAtDepth(0), r = root.registers, table = cpu.createTable(1024, 1);
@@ -190,7 +162,6 @@ for (const closure of [false, true]) test(`compiled allocation publishes moved r
 		const root = cpu.rootThread.frameAtDepth(0), r = root.registers, retained = r.getPayload(7);
 		assert.equal(r.getTag(7), ValueTag.Table); assert.equal(r.get(9), valueNil()); assert.equal(root.top, 10);
 		assert.ok(cpu.gc.active(), 'allocation started the configured collection assist');
-		assert.equal(cpu.gc.memory.readRamRecordByte(retained + GC_COLOR_OFFSET), 3, 'the allocating operation traced the published reference before returning');
 		cpu.gc.collect();
 		assert.equal(cpu.gc.tables.getStringKey(retained, cpu.stringPool.find('payload')!), valueString(cpu.stringPool.find('retained')!));
 		if (closure) {
@@ -323,8 +294,7 @@ test(`compiled concatenation retains the exact fault prefix (range=${range}, ope
 		r.setString(1, id); r.setString(2, id); r.setInteger(0, 73); cpu.rootThread.frameAtDepth(0).top = 0;
 	}
 	const frame = js.rootThread.frameAtDepth(0), pc = image.image.functions[0].codeAddress;
-	assert.equal(frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]!.terminal.exit,
-		range ? CompiledBlockExit.ConcatRange : CompiledBlockExit.Concat);
+	assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]);
 	for (const cpu of [js, ref]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		const root = cpu.rootThread.frameAtDepth(0);
@@ -333,10 +303,6 @@ test(`compiled concatenation retains the exact fault prefix (range=${range}, ope
 		const reads = 2 * bytes >= MAIN_RAM_SIZE ? t.mock.method(cpu.stringPool, 'copyBytes') : null;
 		assert.equal(cpu.runUntilDepth(0, range ? 5 : 4), RunResult.Yielded);
 		if (reads !== null) assert.equal(reads.mock.callCount(), 0, 'no payload reads before the size fault');
-		else {
-			assert.equal(cpu.instructionBudgetRemaining, range ? -2 : 0);
-			assert.equal(cpu.runUntilDepth(0, 2 * bytes), RunResult.Yielded);
-		}
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
 		assert.equal(cpu.readEpcWord(), pc + INSTRUCTION_BYTES);
@@ -347,14 +313,14 @@ test(`compiled concatenation retains the exact fault prefix (range=${range}, ope
 		if (recoverableSize) assert.ok(work > 0);
 		else assert.equal(afterWork, beforeWork, 'size fault does not run a recovery epoch');
 		assert.equal(cpu.instructionBudgetRemaining,
-			(2 * bytes < MAIN_RAM_SIZE ? 0 : -MAIN_RAM_SIZE - (range ? 2 : 0)) - GC_WORK_WORD_CYCLES * work,
-			'each backend retains the byte/count tariff and the work of its own recovery epoch');
+			0 - GC_WORK_WORD_CYCLES * work,
+			'only separate GC work can add to the fixed price');
 		assert.equal(root.registers.get(0), valueInteger(73)); assert.equal(root.top, 9);
 	}
 	assertParity(js, ref);
 });
 
-for (const over of [false, true]) test(`CONCATN admits the exact mixed byte length before reading payloads (over=${over})`, t => {
+for (const over of [false, true]) test(`CONCATN faults on an unallocatable mixed result (over=${over})`, t => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.CONCATN, 0, 1, 32);
 	writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
@@ -364,19 +330,13 @@ for (const over of [false, true]) test(`CONCATN admits the exact mixed byte leng
 		const { cpu } = createTestSystemCpu(image, backend);
 		const frame = cpu.rootThread.currentFrame!, id = cpu.stringPool.intern('x'.repeat(135300));
 		for (let i = 1; i <= 31; ++i) frame.registers.setString(i, id);
-		// Four bytes remain: nil fits, false does not.
-		frame.registers.set(32, over ? valueBool(false) : valueNil());
-		const reads = t.mock.method(cpu.stringPool, 'copyBytes');
+		// Four bytes remain; the String length must be strictly smaller than RAM.
+		frame.registers.set(32, valueInteger(over ? 12345 : 123));
 		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CONCATN]), RunResult.Yielded);
-		if (!over) {
-			assert.equal(cpu.instructionBudgetRemaining, -32);
-			assert.equal(cpu.runUntilDepth(0, MAIN_RAM_SIZE - 1), RunResult.Yielded);
-		}
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress);
-		assert.equal(cpu.instructionBudgetRemaining, over ? -MAIN_RAM_SIZE - 32 : 0);
-		if (over) assert.equal(reads.mock.callCount(), 0);
+		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(frame.registers.get(0), valueNil()); assert.equal(frame.top, 0);
 	}
 });

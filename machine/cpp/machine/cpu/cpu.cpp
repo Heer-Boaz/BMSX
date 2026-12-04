@@ -187,8 +187,6 @@ void CPU::reset() {
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
 	m_pendingAllocation = {};
-	m_stringComparison = {};
-	m_concat = {};
 	if (tableRebuild.record) {
 		if (tableRebuild.storage) m_heapAllocator.free(tableRebuild.storage);
 		if (tableRebuild.arrayStorage) m_heapAllocator.free(tableRebuild.arrayStorage);
@@ -930,14 +928,12 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
 	m_pendingAllocation = {};
-	m_stringComparison = {};
-	m_concat = {};
 	u32 closure = staticClosureForRecord(decodePrototype(m_functionRecordLatch));
 	pushFrame(closure, {}, {});
 }
 
 void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
-	if (allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
+	if (allocationParked() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
 	auto roots = acquireLocalRoots();
@@ -959,7 +955,7 @@ void CPU::beginCompletionCallInExecutionDomain(
 	ExecutionDomainId executionDomainId,
 	u32 functionAddress
 ) {
-	if (allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
+	if (allocationParked() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	m_heap.finishFinalMark();
 	if (!readFunctionRecord(*executionImageForDomain(executionDomainId), functionAddress, executionBusSignalsForDomain(executionDomainId))) {
 		hardHalt();
@@ -1004,9 +1000,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.memoryWriteBlocked = (m_runSignals & RunMemoryBlocked) != 0u;
 	state.memoryWriteBlockedAddress = m_memoryWriteBlockedAddress;
 	state.pendingMemory = m_pendingMemory;
-	state.stringComparison = m_stringComparison;
 	if (tableRebuild.record) state.rebuild = tableRebuild;
-	if (m_concat.active()) state.concat = m_concat;
 	state.pendingAllocation = m_pendingAllocation;
 	state.statusWord = m_cop0Words[COP0_STATUS];
 	state.causeWord = m_cop0Words[COP0_CAUSE];
@@ -1108,11 +1102,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_interruptEventPending = state.interruptEventPending;
 	m_memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
 	m_pendingMemory = state.pendingMemory;
-	m_stringComparison = state.stringComparison;
 	tableRebuild = state.rebuild;
-	m_concat = state.concat;
-	if (m_concat.registersLeft) m_concat.sources.reserve(m_concat.sources.size() + m_concat.registersLeft);
-	else if (!m_concat.bytes.empty()) m_concat.bytes.reserve(m_concat.length);
 	m_pendingAllocation = state.pendingAllocation;
 	m_cop0Words[COP0_STATUS] = state.statusWord;
 	m_cop0Words[COP0_CAUSE] = state.causeWord;
@@ -1220,7 +1210,6 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 			if (valueTag(v) >= ValueTag::String) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const std::string text = valueIsFloat(v) ? formatFloatLiteral(valuePayload(v))
 				: valueIsInteger(v) && valuePayload(v) == 0x80000000u ? "0x80000000" : valueToString(v, m_stringPool);
-			instructionBudgetRemaining -= static_cast<int>(text.size());
 			out.push_back(valueString(m_stringPool.intern(text)));
 			break;
 		}
@@ -1230,7 +1219,6 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 			if (valueIsString(v)) { out.push_back(v); break; }
 			if (valueTag(v) < ValueTag::String) {
 				const auto text = valueToString(v, m_stringPool);
-				instructionBudgetRemaining -= static_cast<int>(text.size());
 				out.push_back(valueString(m_stringPool.intern(text)));
 				break;
 			}
@@ -1253,7 +1241,6 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 			}
 			*cursor++ = '0'; *cursor++ = 'x';
 			const auto end = std::to_chars(cursor, text + sizeof(text), valuePayload(v), 16).ptr;
-			instructionBudgetRemaining -= static_cast<int>(end - text);
 			out.push_back(valueString(m_stringPool.intern(std::string_view(text, end - text))));
 			if (valueIsString(name)) out.push_back(name);
 			break;
@@ -1290,7 +1277,6 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 			else {
 				if (!valueIsNumber(value)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				const auto text = valueToString(value, m_stringPool);
-				instructionBudgetRemaining -= static_cast<int>(text.size());
 				out.push_back(valueString(m_stringPool.intern(text)));
 			}
 			break;
@@ -1303,7 +1289,6 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 			Span<const u8> span;
 			if (count != 0 && !m_memory.bindMappedReadView(static_cast<u32>(address), static_cast<u32>(count), MAPPED_BUS_MASTER_CPU, span))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			instructionBudgetRemaining -= count;
 			const auto bytes = span.empty() ? std::string_view{} : std::string_view{reinterpret_cast<const char*>(span.data()), span.size()};
 			out.push_back(valueString(m_stringPool.intern(bytes)));
 			break;
@@ -1317,7 +1302,6 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 			const auto length = m_stringPool.byteLength(asStringId(args[0]));
 			if (last > length) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const auto count = last - first + 1;
-			instructionBudgetRemaining -= count;
 			out.push_back(count == length ? args[0] : valueString(m_stringPool.internSlice(asStringId(args[0]), first - 1, count)));
 			break;
 		}
@@ -1402,7 +1386,7 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	CallFrame& caller = *resumer->currentFrame;
 	const auto result = resumer->transferResult();
 	const int count = result.selected(source.count + 1);
-	if (result.isPredicate()) finishPredicate(caller, result, succeeded);
+	if (result.isOperator()) finishOperatorResult(caller, result, valueBool(succeeded));
 	else if (count > 0) {
 		ensureRegisterCapacity(caller, result.base + count - 1);
 		const auto values = source.values();
@@ -1410,7 +1394,7 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 		const int copied = std::min(source.count, count - 1);
 		values.placeInto(caller.registers, result.base + 1, copied, count - 1 - copied);
 	}
-	if (!result.isPredicate()) caller.placeResultTop(result, count);
+	if (!result.isOperator()) caller.placeResultTop(result, count);
 	thread->setResumer(0u);
 	m_runSignals |= RunThreadSwitch | RunYield;
 	instructionBudgetRemaining -= count;
@@ -1461,6 +1445,19 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	m_runSignals |= RunThreadSwitch | RunYield;
 }
 
+void CPU::deliverLuaFault(u32 reason, Value error) {
+	for (;;) {
+		if (!handleThreadError(error)) { enterLuaFaultException(reason, error); return; }
+		if (!m_returnedConcat.base) return;
+		// Completing the outer CAT after pcall or resume failed can itself
+		// fault. The enclosing protection, not the finished call, owns it.
+		try { finishConcatReturns(); return; }
+		catch (const LuaExecutionError& e) { reason = e.reason; error = m_luaFaultErrorValues[reason]; }
+		catch (const LuaThrownValueError& e) { reason = LUA_FAULT_REASON_EXPLICIT_ERROR; error = e.value; }
+		catch (const LuaOutOfMemorySignal&) { reason = LUA_FAULT_REASON_OUT_OF_MEMORY; error = m_luaFaultErrorValues[reason]; }
+	}
+}
+
 bool CPU::handleThreadError(Value error) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
@@ -1490,15 +1487,15 @@ void CPU::closeThread(Thread& thread) {
 	thread.setStatus(ThreadStatus::Dead);
 }
 
-void CPU::runBuiltinFunction(BuiltinFunction& fn, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
+bool CPU::runBuiltinFunction(BuiltinFunction& fn, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
 	instructionBudgetRemaining -= static_cast<int>(fn.cycleBase);
 	if (fn.id == BuiltinFunctionId::PCall || fn.id == BuiltinFunctionId::XPCall) {
 		startProtectedCall(fn.id, result, arguments, false);
-		return;
+		return m_returnedConcat.base != 0;
 	}
 	if (fn.id == BuiltinFunctionId::CoroutineResume || fn.id == BuiltinFunctionId::CoroutineYield) {
 		runCoroutineTransfer(fn.id, frame, result, arguments);
-		return;
+		return m_returnedConcat.base != 0;
 	}
 	auto outScratch = acquireBuiltinResultScratch();
 	BuiltinResults& out = outScratch.get();
@@ -1508,11 +1505,13 @@ void CPU::runBuiltinFunction(BuiltinFunction& fn, CallFrame& frame, CallResultPl
 		tableRebuild.destination = result.base;
 		tableRebuild.wanted = result.word;
 		tableRebuild.instructionPc = m_currentInstructionPc;
-		return;
+		return false;
 	}
 	if (m_activeThread->frameDepth() != 0 && m_activeThread->currentFrame == &frame) {
 		writeReturnValues(frame, result, BuiltinArgsView(out.data(), out.size()));
+		return result.isConcat();
 	}
+	return false;
 }
 
 void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
@@ -1576,8 +1575,8 @@ void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& sour
 	CallFrame& caller = protectedCaller(continuationIndex);
 	const auto result = m_activeThread->protectedResult(continuationIndex);
 	const int count = result.selected(source.count + 1);
-	if (result.isPredicate()) {
-		finishPredicate(caller, result, true);
+	if (result.isOperator()) {
+		finishOperatorResult(caller, result, valueBool(true));
 		instructionBudgetRemaining -= count;
 		finishProtectedContinuation(continuationIndex, count);
 		return;
@@ -1602,8 +1601,8 @@ void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) 
 	const auto result = m_activeThread->protectedResult(continuationIndex);
 	const i32 callBase = result.base;
 	const int resultCount = result.selected(2);
-	if (result.isPredicate()) {
-		finishPredicate(caller, result, false);
+	if (result.isOperator()) {
+		finishOperatorResult(caller, result, valueBool(false));
 		instructionBudgetRemaining -= resultCount;
 		finishProtectedContinuation(continuationIndex, resultCount);
 		return;
@@ -1754,7 +1753,6 @@ void CPU::runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int result
 }
 
 void CPU::runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out) {
-	instructionBudgetRemaining -= static_cast<int>(args.size());
 	std::string result;
 	result.reserve(args.size());
 	for (const auto& arg : args) {
@@ -1801,7 +1799,7 @@ AcceptedInterruptKind CPU::peekPendingInterrupt() const {
 }
 
 bool CPU::enterPendingInterrupt() {
-	if (m_pendingMemory.kind != PendingMemoryKind::None || allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record) return false;
+	if (m_pendingMemory.kind != PendingMemoryKind::None || allocationParked() || tableRebuild.record) return false;
 	if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
 		m_runSignals &= ~RunNonMaskableInterrupt;
 		const bool hadHaltLatch = m_haltedUntilIrqFrameDepth >= 0;
@@ -2020,14 +2018,6 @@ RunResult CPU::runLoop(
 			auto admission = admitGrant(thread, RootBoundary ? 0 : targetDepth, instructionBudgetRemaining);
 			if (admission == GrantAdmission::Admitted && m_pendingMemory.kind != PendingMemoryKind::None) {
 				resumePendingMemoryOperation();
-				admission = admitGrant(thread, RootBoundary ? 0 : targetDepth, instructionBudgetRemaining);
-			}
-			if (admission == GrantAdmission::Admitted && m_stringComparison.remaining) {
-				advanceStringComparison(*thread.currentFrame);
-				admission = admitGrant(thread, RootBoundary ? 0 : targetDepth, instructionBudgetRemaining);
-			}
-			if (admission == GrantAdmission::Admitted && m_concat.active()) {
-				advanceConcat(*thread.currentFrame);
 				admission = admitGrant(thread, RootBoundary ? 0 : targetDepth, instructionBudgetRemaining);
 			}
 			if (admission == GrantAdmission::Admitted && tableRebuild.record) {
@@ -2553,26 +2543,16 @@ dispatch_continue:
 			continue;
 		} catch (const LuaOutOfMemorySignal&) {
 			PUBLISH_SCALAR_FRONTIER();
-			if (!handleThreadError(m_luaFaultErrorValues[LUA_FAULT_REASON_OUT_OF_MEMORY])) {
-				enterLuaFaultException(
-					LUA_FAULT_REASON_OUT_OF_MEMORY,
-					m_luaFaultErrorValues[LUA_FAULT_REASON_OUT_OF_MEMORY]
-				);
-			}
+			deliverLuaFault(LUA_FAULT_REASON_OUT_OF_MEMORY, m_luaFaultErrorValues[LUA_FAULT_REASON_OUT_OF_MEMORY]);
 		} catch (const LuaThrownValueError& error) {
 			PUBLISH_SCALAR_FRONTIER();
-			if (!handleThreadError(error.value)) {
-				enterLuaFaultException(LUA_FAULT_REASON_EXPLICIT_ERROR, error.value);
-			}
+			deliverLuaFault(LUA_FAULT_REASON_EXPLICIT_ERROR, error.value);
 		} catch (const LuaExecutionError& error) {
 			PUBLISH_SCALAR_FRONTIER();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			nativeState.replay.reset();
 #endif
-			const Value errorValue = m_luaFaultErrorValues[error.reason];
-			if (!handleThreadError(errorValue)) {
-				enterLuaFaultException(error.reason, errorValue);
-			}
+			deliverLuaFault(error.reason, m_luaFaultErrorValues[error.reason]);
 		} catch (...) {
 			PUBLISH_SCALAR_FRONTIER();
 			throw;
@@ -2822,7 +2802,7 @@ void CPU::writeFrameExecution(
 	u32 functionAddress,
 	u32 pc
 ) {
-	if (allocationParked() || m_stringComparison.remaining || m_concat.active() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
+	if (allocationParked() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	Blua32ExecutionImage& image = *executionImageForDomain(executionDomainId);
 	if (!image.admitsFunctionPc(functionAddress, pc)
 		|| !readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(executionDomainId)))
@@ -3040,8 +3020,8 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 }
 
 void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement result, const CallFrame& source, int sourceBase, int sourceCount) {
-	if (result.isPredicate()) {
-		finishPredicate(frame, result, sourceCount && isTruthy(source.registers.get(sourceBase)));
+	if (result.isOperator()) {
+		finishOperatorResult(frame, result, sourceCount ? source.registers.get(sourceBase) : valueNil());
 		--instructionBudgetRemaining;
 		return;
 	}
@@ -3057,8 +3037,8 @@ void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement r
 }
 
 void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, BuiltinArgsView values) {
-	if (result.isPredicate()) {
-		finishPredicate(frame, result, isTruthy(values[0]));
+	if (result.isOperator()) {
+		finishOperatorResult(frame, result, values[0]);
 		--instructionBudgetRemaining;
 		return;
 	}
@@ -3151,12 +3131,11 @@ void CPU::markRootHead(GcHeap& heap) {
 	heap.markString(heap.indexKey);
 	heap.markString(heap.newIndexKey);
 	heap.markString(heap.lengthKey);
-	heap.markString(heap.equalKey); heap.markString(heap.lessKey); heap.markString(heap.lessEqualKey);
+	heap.markString(heap.concatKey); heap.markString(heap.equalKey); heap.markString(heap.lessKey); heap.markString(heap.lessEqualKey);
 	heap.markString(heap.toStringKey); heap.markString(heap.nameKey);
 	heap.markValue(m_errorInErrorHandlingValue);
 	for (const Value value : m_luaFaultErrorValues) heap.markValue(value);
 	heap.markValue(m_stringIndexTable);
-	if (m_stringComparison.remaining) { heap.markString(m_stringComparison.left); heap.markString(m_stringComparison.right); }
 	if (allocationParked()) markPendingAllocationRoots(heap);
 }
 
@@ -3183,7 +3162,6 @@ size_t CPU::rootBankSlots(GcRootBank bank) const {
 #endif
 	}
 	if (bank == GcRootBank::Completion) return m_completionValueCount;
-	if (bank == GcRootBank::ConcatOperands) return m_concat.active() ? m_concat.sources.size() - m_concat.source : 0u;
 	const auto& image = m_executionImagesByDomain[static_cast<u32>(bank) - static_cast<u32>(GcRootBank::SystemConstants)];
 	return image ? image->constantStringRoots.size() : 0u;
 }
@@ -3208,13 +3186,7 @@ void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) 
 		for (size_t slot = first; slot < end; ++slot) heap.markValue(m_completionValues.get(slot));
 		return;
 	}
-	if (bank == GcRootBank::ConcatOperands) {
-		for (size_t slot = first; slot < end; ++slot) {
-			const Value v = m_concat.sources[m_concat.source + slot].value;
-			if (valueIsString(v)) heap.markString(asStringId(v));
-		}
-		return;
-	}
+
 	const auto& roots = m_executionImagesByDomain[static_cast<u32>(bank) - static_cast<u32>(GcRootBank::SystemConstants)]->constantStringRoots;
 	for (size_t slot = first; slot < end; ++slot) heap.markString(roots[slot]);
 }

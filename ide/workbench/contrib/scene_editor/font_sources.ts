@@ -4,7 +4,7 @@ import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from '../../../..
 import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
 import type { CallValueEntry } from '../../../../toolchain/ts/lua/semantic/value_graph';
 import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
-import { readLuaSourceTruth, type LuaSourceReader } from '../../../language/lua/source_reader';
+import type { LuaSourceReader } from '../../../language/lua/source_reader';
 
 export type SceneFontSource = {
 	readonly glyphs: ReadonlyMap<number, string>;
@@ -171,11 +171,11 @@ export class SceneFontSources {
 			glyphs.set(codepoint, image);
 		}
 		const padding = reader.memberState(source.file, source.expression, 'advance_padding');
-		const paddingTruth = readLuaSourceTruth(padding);
+		const paddingTruth = reader.truth(padding);
 		const advancePadding = paddingTruth === false ? 0
 			: paddingTruth === true ? reader.numberValue(padding!.file, padding!.expression) : undefined;
 		if (advancePadding === undefined) return;
-		const height = reader.memberState(source.file, source.expression, 'line_height'), heightTruth = readLuaSourceTruth(height);
+		const height = reader.memberState(source.file, source.expression, 'line_height'), heightTruth = reader.truth(height);
 		if (heightTruth === undefined) return;
 		const lineHeight = heightTruth === false ? undefined : reader.numberValue(height!.file, height!.expression);
 		if (heightTruth && lineHeight === undefined) return;

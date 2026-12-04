@@ -10,7 +10,7 @@ u32 CPU::tableIndexAddress(Value base) const {
 	throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
 }
 
-void CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value method, std::span<const Value> args) {
+bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value method, std::span<const Value> args) {
 	auto roots = acquireLocalRoots();
 	trackLocalRoot(method);
 	for (const Value arg : args) trackLocalRoot(arg);
@@ -18,8 +18,9 @@ void CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 		const u32 closure = asClosure(method, m_heap);
 		if (!closure) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 		pushFrame(closure, BuiltinArgsView(args.data(), args.size()), placement, 0u, m_currentInstructionPc);
+		return false;
 	} else if (valueIsBuiltinFunction(method)) {
-		runBuiltinFunction(m_builtinFunctions[static_cast<size_t>(asBuiltinFunctionId(method))], frame, placement,
+		return runBuiltinFunction(m_builtinFunctions[static_cast<size_t>(asBuiltinFunctionId(method))], frame, placement,
 			{nullptr, args.data(), 0, static_cast<int>(args.size())});
 	} else throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
@@ -31,13 +32,12 @@ bool CPU::finishTableRead(CallFrame& frame, int destination, Value base, Value k
 		base = result.value;
 		const u32 receiver = tableIndexAddress(base);
 		if (++carried == TABLE_INDEX_CHAIN_LIMIT) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-		// The initial miss already paid the entire semantic resolution.
 		TableRecord(m_heap, receiver).resolveIndex(key, result, TABLE_INDEX_CHAIN_LIMIT - carried);
 	}
 	if (result.status == TableLookupStatus::ChainExhausted) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	if (result.status == TableLookupStatus::Invoke) {
 		const std::array args{result.extraVisits == 0u ? base : valueTable(result.receiver), key};
-		invokeImplicit(frame, CallResultPlacement::single(destination), result.value, args);
+		if (invokeImplicit(frame, CallResultPlacement::single(destination), result.value, args)) finishConcatReturns();
 		return true;
 	}
 	frame.registers.set(destination, result.value);
@@ -47,27 +47,18 @@ bool CPU::finishTableRead(CallFrame& frame, int destination, Value base, Value k
 
 bool CPU::loadTableIndex(CallFrame& frame, int destination, Value base, Value key) {
 	TableLookupResult result;
-	instructionBudgetRemaining -= static_cast<int>(TableRecord(m_heap, tableIndexAddress(base)).resolveIndex(key, result));
+	TableRecord(m_heap, tableIndexAddress(base)).resolveIndex(key, result);
 	return finishTableRead(frame, destination, base, key, result);
 }
 
-bool CPU::loadTableIntegerIndex(CallFrame& frame, int destination, Value base, int index) {
-	TableLookupResult result;
-	instructionBudgetRemaining -= static_cast<int>(TableRecord(m_heap, tableIndexAddress(base)).resolveIntegerIndex(index, result));
-	return finishTableRead(frame, destination, base, valueInteger(index), result);
-}
-
 bool CPU::finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result) {
-	if (!(valueIsString(key) && !isNil(value) && result.status == TableLookupStatus::Store
-		&& result.extraVisits == 0u && result.slot >= 0 && !isNil(result.value)))
-		instructionBudgetRemaining -= TABLE_FIELD_MISS_CYCLES;
 	switch (result.status) {
 	case TableLookupStatus::Store: return false;
 	case TableLookupStatus::ChainExhausted: throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	case TableLookupStatus::Forward: throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	case TableLookupStatus::Invoke: {
 		const std::array args{valueTable(result.receiver), key, value};
-		invokeImplicit(frame, CallResultPlacement::discard(), result.value, args);
+		if (invokeImplicit(frame, CallResultPlacement::discard(), result.value, args)) finishConcatReturns();
 		return true;
 	}
 	case TableLookupStatus::Resolved: BMSX_UNREACHABLE();
@@ -171,7 +162,7 @@ void CPU::resumeAllocation() {
 
 	m_pendingAllocation = {};
 	const Value error = m_luaFaultErrorValues[LUA_FAULT_REASON_OUT_OF_MEMORY];
-	if (!handleThreadError(error)) enterLuaFaultException(LUA_FAULT_REASON_OUT_OF_MEMORY, error);
+	deliverLuaFault(LUA_FAULT_REASON_OUT_OF_MEMORY, error);
 }
 
 void CPU::advanceTableStore(CallFrame& frame) {
@@ -199,6 +190,7 @@ void CPU::advanceTableStore(CallFrame& frame) {
 		finishProtectedCall(tableRebuild.destination, {nullptr, out.data(), 0, 1});
 	else
 		writeReturnValues(frame, {static_cast<int>(tableRebuild.destination), tableRebuild.wanted}, BuiltinArgsView(out.data(), 1));
+	finishConcatReturns();
 }
 
 bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) {
@@ -249,7 +241,7 @@ bool CPU::executeLength(CallFrame& frame, int destination, Value operand) {
 		const Value method = TableRecord(m_heap, valuePayload(operand)).metatableField(m_heap.lengthKey);
 		if (!isNil(method)) {
 			const std::array args{operand, operand};
-			invokeImplicit(frame, CallResultPlacement::single(destination), method, args);
+			if (invokeImplicit(frame, CallResultPlacement::single(destination), method, args)) finishConcatReturns();
 			return true;
 		}
 	}

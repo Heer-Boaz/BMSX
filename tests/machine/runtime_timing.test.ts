@@ -55,7 +55,7 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode, TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { linkRawTestSystemBlua32 } from '../helpers/blua32';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
 import { applyRuntimeMachineState, captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
@@ -561,7 +561,7 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 		assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
 		assert.ok(cpu.allocationParked());
 		const scan = (512 - 64) / 4;
-		const charge = BASE_CYCLES[OpCode.SETT] + TABLE_FIELD_MISS_CYCLES + 2 * scan + 3 * (memory.readRamRecordWord(paidAt) - beforeAssist);
+		const charge = BASE_CYCLES[OpCode.SETT] + 2 * scan + 3 * (memory.readRamRecordWord(paidAt) - beforeAssist);
 		let accepted = 1;
 		const unchanged = () => {
 			assert.equal(scheduler.nowCycles, edge - 1);
@@ -790,7 +790,7 @@ test('parked WIDE SETT resumes the fresh epoch and faults once through pcall', (
 	assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
 	assert.ok(cpu.allocationParked());
 	const scan = (512 - 64) / 4;
-	const charge = BASE_CYCLES[OpCode.SETT] + TABLE_FIELD_MISS_CYCLES + 3 * scan + 2
+	const charge = BASE_CYCLES[OpCode.SETT] + 3 * scan + 2
 		+ 3 * (cpu.memory.readRamRecordWord(paidAt) - beforeAssist);
 	assert.ok(inlineCharge > charge);
 	assert.equal(runtime.frameLoop.frameState.deferredAllocationCycles, charge - 2 - 2 * scan);

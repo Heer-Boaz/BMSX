@@ -831,7 +831,7 @@ u32 TableRecord::newIndexMetatable() const {
 	return meta != 0u && m_memory->readRamRecordByte(meta + TABLE_NEW_INDEX_ABSENT_BYTE) == 1u ? 0u : meta;
 }
 
-template <bool Assignment, bool ProbeAssignment, typename Lookup>
+template <bool Assignment, typename Lookup>
 void TableRecord::resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup, u32 visitLimit) const {
 	TableRecord current = *this;
 	u32 anchor = 0, anchorDepth = 0;
@@ -840,20 +840,25 @@ void TableRecord::resolveIndexChain(int slot, TableLookupResult& result, Lookup&
 		u32 metatable;
 		if constexpr (Assignment) {
 			metatable = current.newIndexMetatable();
-			if constexpr (!ProbeAssignment) if (metatable == 0u) {
+			if (!metatable) {
 				result = {valueNil(), TABLE_HASH_UNPROBED, depth, TableLookupStatus::Store, receiver};
 				return;
 			}
-		}
-		const Value own = lookup(current, slot);
-		if (!isNil(own)) {
-			result = {own, slot, depth, Assignment ? TableLookupStatus::Store : TableLookupStatus::Resolved, receiver};
-			return;
-		}
-		if constexpr (!Assignment) metatable = current.metatableAddress();
-		if (metatable == 0u) {
-			result = {own, Assignment ? slot : -1, depth, Assignment ? TableLookupStatus::Store : TableLookupStatus::Resolved, receiver};
-			return;
+			if (lookup(current, slot)) {
+				result = {valueNil(), slot, depth, TableLookupStatus::Store, receiver};
+				return;
+			}
+		} else {
+			const Value own = lookup(current, slot);
+			if (!isNil(own)) {
+				result = {own, slot, depth, TableLookupStatus::Resolved, receiver};
+				return;
+			}
+			metatable = current.metatableAddress();
+			if (!metatable) {
+				result = {valueNil(), -1, depth, TableLookupStatus::Resolved, receiver};
+				return;
+			}
 		}
 		current.m_address = metatable;
 		const Value parent = current.getStringKey(Assignment ? m_heap->newIndexKey : m_heap->indexKey);
@@ -873,32 +878,21 @@ void TableRecord::resolveIndexChain(int slot, TableLookupResult& result, Lookup&
 	result = {valueNil(), -1, visitLimit - 1, TableLookupStatus::ChainExhausted};
 }
 
-u32 TableRecord::resolveIndex(const Value& rawKey, TableLookupResult& result, u32 visitLimit) const {
+void TableRecord::resolveIndex(const Value& rawKey, TableLookupResult& result, u32 visitLimit) const {
 	if (valueIsString(rawKey)) return resolveStringIndexCached(asStringId(rawKey), -1, result, visitLimit);
 	const Value key = canonicalTableKey(rawKey);
-	Value own;
-	if (valueIsInteger(key) && getIntegerArrayKey(asInteger(key), own)) {
-		result = {own, -1, 0, TableLookupStatus::Resolved, m_address};
-		return 0;
-	}
 	const bool miss = isNil(key) || valueIsNaN(key);
 	resolveIndexChain(-1, result, [key, miss](const TableRecord& table, int&) {
 		return miss ? valueNil() : table.getCanonical(key);
 	}, visitLimit);
-	return result.status == TableLookupStatus::Resolved && result.extraVisits == 0u && !isNil(result.value) ? 0u : TABLE_FIELD_MISS_CYCLES;
-}
-
-u32 TableRecord::resolveIntegerIndex(int key, TableLookupResult& result) const {
-	return resolveIndex(valueInteger(key), result);
 }
 
 void TableRecord::resolveStringIndex(StringId key, TableLookupResult& result) const {
 	resolveStringIndexCached(key, -1, result);
 }
 
-u32 TableRecord::resolveStringIndexCached(StringId key, int predictedSlot, TableLookupResult& result, u32 visitLimit) const {
+void TableRecord::resolveStringIndexCached(StringId key, int predictedSlot, TableLookupResult& result, u32 visitLimit) const {
 	resolveIndexChain(predictedSlot, result, [key](const TableRecord& table, int& slot) { return table.getStringKeyCached(key, slot); }, visitLimit);
-	return result.status == TableLookupStatus::Resolved && result.extraVisits == 0u && !isNil(result.value) ? 0u : TABLE_FIELD_MISS_CYCLES;
 }
 
 void TableRecord::resolveAssignment(Value rawKey, TableLookupResult& result) const {
@@ -906,7 +900,7 @@ void TableRecord::resolveAssignment(Value rawKey, TableLookupResult& result) con
 	const Value key = canonicalTableKey(rawKey);
 	const bool miss = isNil(key) || valueIsNaN(key);
 	resolveIndexChain<true>(-1, result, [key, miss](const TableRecord& table, int&) {
-		return miss ? valueNil() : table.getCanonical(key);
+		return !miss && !isNil(table.getCanonical(key));
 	});
 }
 
@@ -915,12 +909,12 @@ void TableRecord::resolveIntegerAssignment(int key, TableLookupResult& result) c
 }
 
 void TableRecord::resolveStringAssignment(StringId key, TableLookupResult& result) const {
-	resolveIndexChain<true, true>(-1, result, [key](const TableRecord& table, int& slot) {
+	resolveIndexChain<true>(-1, result, [key](const TableRecord& table, int& slot) {
 		const u32 count = table.hashSlots();
-		if (count == 0u) { slot = -1; return valueNil(); }
+		if (count == 0u) { slot = -1; return false; }
 		const auto body = table.hashBody(count);
 		slot = body.findString(key, hashCanonicalTableKey(valueString(key)) & (count - 1u));
-		return slot >= 0 ? body.slots.get(body.count + static_cast<u32>(slot)) : valueNil();
+		return slot >= 0 && body.slots.tag(body.count + static_cast<u32>(slot)) != ValueTag::Nil;
 	});
 }
 

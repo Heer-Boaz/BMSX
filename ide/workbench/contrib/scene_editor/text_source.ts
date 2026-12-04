@@ -2,7 +2,7 @@ import { byteStringToText } from '../../../../machine/ts/common/byte_string';
 import { LuaSyntaxKind, LuaTableFieldKind } from '../../../../toolchain/ts/lua/syntax/ast';
 import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
 import { luaFloorDivide } from '../../../../machine/ts/spec/blua32/numeric';
-import { readLuaSourceTruth, type LuaSourceReader } from '../../../language/lua/source_reader';
+import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import type { SceneConstructorInputs } from './constructor_inputs';
 import { SceneFontSources, type SceneFontSource } from './font_sources';
 
@@ -33,11 +33,11 @@ export function readSceneTextInputs(reader: LuaSourceReader, fonts: SceneFontSou
 	if (lineHeight === null || backgroundColor === null || x === null || y === null) return;
 	const centerBlockWidth = x === undefined ? inputs.optionalNumber('center_block_width') : undefined;
 	if (centerBlockWidth === null) return;
-	const width = centerBlockWidth === undefined || readLuaSourceTruth(inputs.value('line_widths')) === false
+	const width = centerBlockWidth === undefined || reader.truth(inputs.value('line_widths')) === false
 		? undefined : inputs.optionalNumbers('line_widths');
 	if (width === null) return;
 	const lines: Uint32Array[] = [];
-	if (readLuaSourceTruth(text) !== false) {
+	if (reader.truth(text) !== false) {
 		const value = reader.stringValue(text!.file, text!.expression);
 		if (value !== undefined) {
 			const wrap = inputs.optionalNumber('wrap_chars');

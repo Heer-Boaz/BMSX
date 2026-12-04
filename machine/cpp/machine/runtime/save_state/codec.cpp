@@ -1179,9 +1179,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(static_cast<u32>(state.pendingMemory.accessKind));
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
-	const auto& scan = state.stringComparison;
-	writer.u32(scan.left); writer.u32(scan.right); writer.u32(scan.offset); writer.u32(scan.remaining);
-	writer.i32(scan.order); writer.boolean(scan.skipLess); writer.boolean(scan.skipTie);
 	const auto& j = state.rebuild;
 	writer.u32(j.record);
 	if (j.record) {
@@ -1196,15 +1193,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 			writer.u32(static_cast<u32>(j.recovery)); writer.u32(j.density.cursor); writer.u32(j.density.live);
 			writer.u32(j.density.slots); writer.u32(j.density.kept);
 		}
-	}
-	const auto& concat = state.concat;
-	writer.boolean(concat.active());
-	if (concat.active()) {
-		writer.u32(concat.length); writer.u32(concat.registersLeft); writer.u32(concat.nextRegister);
-		writer.u32(concat.instructionPc); writer.u32(concat.destination); writer.u32(concat.source); writer.u32(concat.offset); writer.u32(concat.hash);
-		writer.u32(static_cast<u32>(concat.sources.size()));
-		for (const auto& part : concat.sources) { writer.u64(part.value); writer.u32(part.bytes); }
-		writer.string(concat.bytes);
 	}
 	const auto& pending = state.pendingAllocation;
 	writer.u32(static_cast<u32>(pending.recovery));
@@ -1270,7 +1258,6 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.pendingMemory.accessKind = static_cast<MemoryAccessKind>(reader.u32());
 	state.pendingMemory.registerIndex = reader.i32();
 	state.pendingMemory.wordCount = reader.i32();
-	state.stringComparison = {reader.u32(), reader.u32(), reader.u32(), reader.u32(), reader.i32(), reader.boolean(), reader.boolean()};
 	auto& j = state.rebuild;
 	j.record = reader.u32();
 	if (j.record) {
@@ -1285,14 +1272,6 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 			j.recovery = static_cast<LuaAllocationRecovery>(reader.u32());
 			j.density = {reader.u32(), reader.u32(), reader.u32(), reader.u32()};
 		}
-	}
-	auto& concat = state.concat;
-	if (reader.boolean()) {
-		concat.length = reader.u32(); concat.registersLeft = reader.u32(); concat.nextRegister = reader.u32();
-		concat.instructionPc = reader.u32(); concat.destination = reader.u32(); concat.source = reader.u32(); concat.offset = reader.u32(); concat.hash = reader.u32();
-		concat.sources.resize(reader.u32());
-		for (auto& part : concat.sources) { part.value = reader.u64(); part.bytes = reader.u32(); }
-		concat.bytes = reader.string();
 	}
 	auto& pending = state.pendingAllocation;
 	pending.recovery = static_cast<AllocationRecovery>(reader.u32());

@@ -8,7 +8,7 @@ import { ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { INSTRUCTION_BYTES, packInstructionWord, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { BASE_CYCLES, OpCode, TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -114,7 +114,7 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 		assert.equal(runFixedOffer(cases[0].cpu, cases[1].cpu, 1), RunResult.Yielded);
 		for (const { cpu, table, source, oldKey, key } of cases) {
 			const tables = cpu.gc.tables;
-			assert.equal(cpu.instructionBudgetRemaining, 1 - cycles - TABLE_FIELD_MISS_CYCLES);
+			assert.equal(cpu.instructionBudgetRemaining, 1 - cycles);
 			assert.equal(cpu.readFramePc(0), pc + width * INSTRUCTION_BYTES);
 			assert.equal(tables.hashSize(table), expected);
 			assert.equal(tables.getStringKey(table, oldKey), valueInteger(9));
@@ -259,9 +259,9 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 				r.setTable(0, table); r.set(3, values[n]); r.set(4, value);
 				const before = cpu.gc.tables.getTrackedHeapBytes(table);
 				const written = constant ? valueBool(false) : value;
-				const miss = cpu.gc.tables.getStringKey(table, key) === valueNil() || written === valueNil();
+
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-				cpu.runUntilDepth(0, 24 + (miss ? TABLE_FIELD_MISS_CYCLES : 0));
+				cpu.runUntilDepth(0, 24);
 				assert.equal(cpu.gc.tables.getStringKey(table, key), constant ? valueBool(false) : value);
 				assert.equal(cpu.gc.tables.getTrackedHeapBytes(table), before);
 				assert.equal(r.get(8), values[n]); assert.equal(r.get(9), values[n]); assert.equal(r.get(2), value);
@@ -273,7 +273,7 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 		const existing = cpu.createTable(0, 8);
 		r.setTable(0, existing); r.setInteger(4, 17);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.runUntilDepth(0, 24 + TABLE_FIELD_MISS_CYCLES);
+		cpu.runUntilDepth(0, 24);
 		r.setInteger(4, 29);
 		const inline = { remainingCycles: 24, registerTop: frame.top, memoryAddress: 0 };
 		const updated = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, inline)];

@@ -45,8 +45,8 @@ function numericPredicate(op: OpCode, left: number, right: number): boolean {
 	return op === OpCode.EQ ? left === right : op === OpCode.LT ? left < right : left <= right;
 }
 
-test('Lua comparison results, errors and method calls use an independent guest oracle', () => {
-	const corpus = readFileSync('tests/fixtures/lua_comparison_contracts.lua', 'utf8');
+for (const operator of ['comparison', 'concat']) test(`Lua ${operator} results, errors and method calls use an independent guest oracle`, () => {
+	const corpus = readFileSync(`tests/fixtures/lua_${operator}_contracts.lua`, 'utf8');
 	const source = `require('base')
 coroutine = require('coroutine')
 local function exercise(...) ${corpus} end
@@ -126,7 +126,7 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 			assert.equal(cpu.rootThread.frameAtDepth(0).pc, pc + (expected ? 5 : 4) * INSTRUCTION_BYTES);
 			assert.equal(cpu.readCurrentInstructionPc(), pc + 2 * INSTRUCTION_BYTES);
 			assert.equal(cpu.lastPc, pc + 3 * INSTRUCTION_BYTES);
-			assert.equal(cpu.instructionBudgetRemaining, -2);
+			assert.equal(cpu.instructionBudgetRemaining, 0);
 		}
 		assert.equal(countStores, 1, 'the read-only comparison publishes the dirty resident value only once');
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
@@ -137,7 +137,7 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		}
 		const continuation = BASE_CYCLES[OpCode.MOV] + (expected ? 1 : 2) * BASE_CYCLES[OpCode.JMP];
-		assert.equal(runFixedOffer(js, ref, grant + 2 + continuation), RunResult.Yielded);
+		assert.equal(runFixedOffer(js, ref, grant + continuation), RunResult.Yielded);
 		assert.equal(frame.pc, pc + (expected ? 8 : 0) * INSTRUCTION_BYTES);
 		assert.equal(js.lastPc, pc + (expected ? 6 : 8) * INSTRUCTION_BYTES);
 		assert.equal(js.instructionBudgetRemaining, 0, 'the complete chosen path pays for its MOV and all branches');
@@ -159,8 +159,7 @@ test('comparison RK constants preserve complete loop work under independently fu
 			// UTF-8 strings. Price eight whole traversals before either CPU runs.
 			const matched = selectors[0] === -10 ? op !== OpCode.EQ
 				: op === OpCode.EQ && value === (selectors[0] === -1 ? valueNil() : valueBool(false));
-			const stringCharge = selectors[0] === -10 && op !== OpCode.EQ ? 3 : 0;
-			const loopCharge = BASE_CYCLES[OpCode.K0] + BASE_CYCLES[op] + stringCharge
+			const loopCharge = BASE_CYCLES[OpCode.K0] + BASE_CYCLES[op]
 				+ (matched ? BASE_CYCLES[OpCode.K1] : 0) + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 			const total = 8 * loopCharge, funding = fundingFor(total, grant);
 			for (const { cpu } of machines) {
@@ -507,8 +506,8 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 					assert.equal(js.readFramePc(0), scalar.readFramePc(0));
 					assert.equal(js.lastPc, scalar.lastPc);
 					assert.equal(js.instructionBudgetRemaining, scalar.instructionBudgetRemaining);
-					assert.equal(js.instructionBudgetRemaining, strings && op !== OpCode.EQ ? -6 : 0,
-						'ordered string comparison charges all six codepoints before deciding whether JMP can start');
+					assert.equal(js.instructionBudgetRemaining, 0,
+						'ordered strings cost the same opcode price as numbers');
 				}
 			}
 			for (const { cpu } of machines) cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 7);

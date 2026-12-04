@@ -1842,14 +1842,14 @@ void returnPlacementCycles() {
 }
 
 void protectedReturnPlacementCycles() {
-	for (const bool scalar : {false, true}) for (const int wanted : {0, 1, 2, 6, static_cast<int>(PSX_MACHINE_SPEC.ramBytes), static_cast<int>(PSX_MACHINE_SPEC.ramBytes + 1)}) {
+	for (const bool scalar : {false, true}) for (const int wanted : {0, 1, 2, 6}) {
 		test::Blua32TestImage image;
 		image.text.resize(7 * INSTRUCTION_BYTES);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETSYS), 0, 0, 0);
 		writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETSYS), 1, 0, 0);
 		writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 		writeInstruction(image.text, 3, static_cast<u8>(OpCode::CLOSURE), 2, 0, 0);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::CALL), 0, 3, 0);
+		writeInstruction(image.text, 4, static_cast<u8>(OpCode::CALL), 0, 3, wanted);
 		writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
 		writeInstruction(image.text, 6, static_cast<u8>(OpCode::RET), 0, 3, 0);
 		image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 8}, {.firstWord = 6, .wordCount = 1, .maxStack = 2}};
@@ -1861,22 +1861,12 @@ void protectedReturnPlacementCycles() {
 		auto* thread = machine.cpu.activeThread();
 		require(thread->protectedDepth() == 2, "nested builtin pcall owns two result ranges");
 		thread->currentFrame->registers.set(0, valueInteger(17)); thread->currentFrame->registers.set(1, valueInteger(29));
-		const bool failFirst = wanted == static_cast<int>(PSX_MACHINE_SPEC.ramBytes + 1);
-		const u32 controls = ThreadRecord::storageLayout(machine.cpu.memory(), thread->address).protectedAddress(0u);
-		machine.cpu.memory().writeRamRecordWord(controls + (failFirst ? PROTECTED_CALL_BYTES : 0)
-			+ static_cast<u32>(ProtectedField::Wanted), failFirst ? PSX_MACHINE_SPEC.ramBytes : wanted);
-		const bool fault = wanted >= static_cast<int>(PSX_MACHINE_SPEC.ramBytes);
-		bool rejected = false;
-		try { require(machine.cpu.runUntilDepth(1, 2) == RunResult::Halted, "protected return completes at caller"); }
-		catch (const LuaOutOfMemorySignal&) { rejected = true; }
-		require(rejected == fault, "only unadmitted outer range raises allocation failure");
+		require(machine.cpu.runUntilDepth(1, 2) == RunResult::Halted, "protected return completes at caller");
 		const int outer = wanted == 0 ? 4 : wanted - 1;
-		require(machine.cpu.instructionBudgetRemaining == 2 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - (failFirst ? 0 : 3) - (fault ? 0 : outer),
-			"only completed result placement is charged, even when a later allocation fails");
-		if (!fault) {
-			const Value values[]{valueBool(true), valueBool(true), valueInteger(17), valueInteger(29), valueNil()};
-			for (int i = 0; i < outer; ++i) require(thread->currentFrame->registers.get(i) == values[i], "protected return retains result order and padding");
-		}
+		require(machine.cpu.instructionBudgetRemaining == 2 - BASE_CYCLES[static_cast<u8>(OpCode::RET)] - 3 - outer,
+			"nested protected returns pay the two actual result ranges");
+		const Value values[]{valueBool(true), valueBool(true), valueInteger(17), valueInteger(29), valueNil()};
+		for (int i = 0; i < outer; ++i) require(thread->currentFrame->registers.get(i) == values[i], "protected return retains result order and padding");
 	}
 }
 

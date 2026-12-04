@@ -13,14 +13,6 @@ enum class OpCode : uint8_t {
 };
 
 inline constexpr size_t OPCODE_COUNT = 64U;
-inline constexpr int INLINE_CONCAT_OPERANDS = 64;
-inline constexpr int INLINE_CONCAT_BYTES = 256;
-inline constexpr int INLINE_STRING_COMPARE_BYTES = 64;
-
-// Select the next Table-valued __index target and test its own mapping.
-// This semantic traversal stage does not fetch another instruction.
-inline constexpr int TABLE_FIELD_MISS_CYCLES = 8;
-// One logical own-integer presence test; no instruction-supply allowance.
 
 extern const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES;
 extern const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX;

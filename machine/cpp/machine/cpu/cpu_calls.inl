@@ -35,7 +35,8 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 		if (!frame.registers.containsRange(a + 1, argCount)
 			&& !frame.thread->stack.containsRange(frame.stackBase() + a + 1, argCount))
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		runBuiltinFunction(m_builtinFunctions[static_cast<size_t>(asBuiltinFunctionId(callee))], frame, result, {&frame, nullptr, a + 1, argCount});
+		if (runBuiltinFunction(m_builtinFunctions[static_cast<size_t>(asBuiltinFunctionId(callee))], frame, result, {&frame, nullptr, a + 1, argCount}))
+			finishConcatReturns();
 		return false;
 	}
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
@@ -58,7 +59,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		admitAndClose(copied);
 		finishProtectedCall(continuation, {&frame, nullptr, a, count});
 		m_activeThread->leaveFrame();
-		resumeFrameBank();
+		resumeFrameBank(); finishConcatReturns();
 		return false;
 	}
 	if (frame.hasControlFlag(FRAME_COMPLETION)) {
@@ -81,9 +82,10 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		thread->setStatus(ThreadStatus::Dead);
 		returnToResumer({&frame, nullptr, a, copied}, true);
 		thread->setStackTop(0);
-		thread->leaveFrame();
+		thread->leaveFrame(); finishConcatReturns();
 		return false;
 	}
+	bool concat = false;
 	if (root) {
 		admitAndClose(count);
 		m_completionValues.reserveCapacity(count);
@@ -94,11 +96,13 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		CallFrame& caller = *frame.previous;
 		const auto result = CallResultPlacement::frame(frame.readWindow(FrameField::ReturnBase),
 			frame.readWindow(FrameField::ReturnCount), frame.readControl(FrameField::Flags));
+		concat = result.isConcat();
 		admitAndClose(std::min(count, result.selected(count)));
 		writeReturnValuesFromRegisters(caller, result, frame, a, count);
 	}
 	m_activeThread->leaveFrame();
 	resumeFrameBank();
+	if (concat) { finishConcatReturns(); return false; }
 	return true;
 }
 

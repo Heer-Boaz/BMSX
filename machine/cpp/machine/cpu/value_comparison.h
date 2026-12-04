@@ -8,7 +8,7 @@
 namespace bmsx {
 
 // No work or effects have been committed for a deferred predicate. The CPU
-// owns long byte scans, Lua method calls, faults and their continuations.
+// owns Lua method calls, faults and their continuations.
 inline constexpr u32 DEFERRED_COMPARISON = 2;
 
 inline u32 testValueEquality(const Value (&operands)[2], const u8* ram) {
@@ -21,7 +21,7 @@ inline u32 testValueEquality(const Value (&operands)[2], const u8* ram) {
 }
 
 template <OpCode op>
-inline u32 testValueOrder(const Value (&operands)[2], const StringPool& strings, int& remainingCycles) {
+inline u32 testValueOrder(const Value (&operands)[2], const StringPool& strings) {
 	static_assert(op == OpCode::LT || op == OpCode::LE);
 	const auto [left, right] = operands;
 	if (valueIsNumber(left) && valueIsNumber(right)) {
@@ -29,13 +29,8 @@ inline u32 testValueOrder(const Value (&operands)[2], const StringPool& strings,
 		return op == OpCode::LT ? order == NumericOrder::Less : static_cast<int>(order) <= 0;
 	}
 	if (valueIsString(left) && valueIsString(right)) {
-		const StringId a = asStringId(left), b = asStringId(right);
-		const int an = strings.byteLength(a), bn = strings.byteLength(b), shared = std::min(an, bn);
-		if (shared > INLINE_STRING_COMPARE_BYTES) return DEFERRED_COMPARISON;
-		remainingCycles -= shared;
-		const int order = strings.compareBytes(a, b, 0, shared);
-		if (order == 0) return op == OpCode::LT ? an < bn : an <= bn;
-		return order < 0;
+		const int order = strings.compare(asStringId(left), asStringId(right));
+		return op == OpCode::LT ? order < 0 : order <= 0;
 	}
 	return DEFERRED_COMPARISON;
 }

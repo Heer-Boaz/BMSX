@@ -1,4 +1,4 @@
-import { INLINE_STRING_COMPARE_BYTES, OpCode } from '../../spec/blua32/opcode';
+import { OpCode } from '../../spec/blua32/opcode';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 import type { DecodedInstructionPage } from './execution_image';
 import { ValueTag } from './value';
@@ -16,7 +16,7 @@ if(!M&&l===${ValueTag.Table}&&(tb.metatableAddress(${registers.wordOperand(left)
 	} else {
 		const operator = page.ops[word] === OpCode.LT ? '<' : '<=';
 		source += `if(${numeric}) M=${registers.numberOperand(left)}${operator}${registers.numberOperand(right)};
-else if(l===${ValueTag.String}&&r0===${ValueTag.String}) {const leftId=${registers.wordOperand(left)},rightId=${registers.wordOperand(right)},ln=q.byteLength(leftId),rn=q.byteLength(rightId),shared=Math.min(ln,rn);if(shared>${INLINE_STRING_COMPARE_BYTES})${registers.exit(comparisonExit)}B-=shared;M=(q.compareBytes(leftId,rightId,0,shared)||ln-rn)${operator}0;}else ${registers.exit(comparisonExit)}`;
+else if(l===${ValueTag.String}&&r0===${ValueTag.String}) {M=q.compare(${registers.wordOperand(left)},${registers.wordOperand(right)})${operator}0;}else ${registers.exit(comparisonExit)}`;
 	}
 	return `${source}if(M){${transfer(true)}}else{${transfer(false)}}}`;
 }

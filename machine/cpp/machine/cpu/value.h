@@ -55,6 +55,9 @@ inline constexpr bool valueIsNumber(Value value) { return valueIsInteger(value) 
 inline constexpr bool isNil(Value value) { return valueTag(value) == ValueTag::Nil; }
 inline constexpr bool isTruthy(Value value) { return valueTag(value) != ValueTag::Nil && valueTag(value) != ValueTag::False; }
 inline constexpr bool valueIsString(Value value) { return valueTag(value) == ValueTag::String; }
+inline constexpr bool isConcatOperand(Value value) {
+	return valueTag(value) >= ValueTag::Integer && valueTag(value) <= ValueTag::String;
+}
 inline constexpr bool valueIsTable(Value value) { return valueTag(value) == ValueTag::Table; }
 inline constexpr bool valueIsClosure(Value value) { return valueTag(value) == ValueTag::Closure; }
 inline constexpr bool valueIsThread(Value value) { return valueTag(value) == ValueTag::Thread; }
@@ -127,9 +130,8 @@ inline uint32_t hashCanonicalTableKey(Value value) {
 uint32_t asClosure(Value value, const GcHeap& heap);
 uint32_t asThread(Value value, const GcHeap& heap);
 
-void appendValueString(std::string& out, Value value, const StringPool& strings);
-// Longest non-String spelling: a signed seven-digit Float such as -1.234567e-30.
-inline constexpr u32 MAX_NON_STRING_TEXT_BYTES = 13;
+// Longest number spelling: a signed seven-digit Float such as -1.234567e-30.
+inline constexpr u32 MAX_NUMBER_TEXT_BYTES = 13;
 std::string valueToString(Value value, const StringPool& strings);
 const char* valueTypeName(Value value);
 const char* valueTypeNameForLua(Value value);

@@ -22,12 +22,15 @@ an implementation test, but its result must not become cross-backend semantics.
 | Browser D-pad and touch keyboard | Player and Studio use the same rendered page template. Delete nine checks of literal SVG markup, exact stroke widths, change order, animation duration and copied CSS formulae. Test touchable key height and unclipped legends on real viewports, all 16 guest direction masks, hit bounds, an unchanged idle DOM, and actual painted digital/analog contours in Chromium at DPR 1/2/3. Keep the separate product packager tests. |
 | Value vectors and published state | Drop cross-backend equality of hash outputs, forced collisions, raw primitive padding and table length hints. Numeric tags and bits (including NaN and signed zero), reference identity, live extents and public RAM still compare exactly. Both formatters have an independent rational decimal oracle. Physical slot-plane, own-rewind and iterator continuation tests remain separate. |
 | Host keyboard and controller | Test keyboard feedback against pixels of the actual hittable key, sampled HID values, source cancellation and eventual release; on native render each page over a known scene and check ink and transparency per reachable key. Drop exact palette, draw count/order and generation increments as requirements in these probes. Other bitmap layout/conformance probes still need review. |
-| Comparison operators, method identity, rewind | Drop the cross-products that called both BMSX implementations (or the same low-level helper) their own oracle, including fabricated object IDs. An unchanged guest fixture runs in PUC 5.5, scalar TS, generated JS and native-enabled C++; mutate a metatable of a warmed operand, fault on mixed ordering, suspend in a method, retain the first result and prior effects across own rewind. Keep precise WIDE/skip fetch faults, numeric bits and priced long string work. |
+| Comparison operators, method identity, rewind | Drop the cross-products that called both BMSX implementations (or the same low-level helper) their own oracle, including fabricated object IDs. An unchanged guest fixture runs in PUC 5.5, scalar TS, generated JS and native-enabled C++; mutate a metatable of a warmed operand, fault on mixed ordering, suspend in a method, retain the first result and prior effects across own rewind. Keep precise WIDE/skip fetch faults, numeric bits and the fixed comparison tariff. |
 | Boot GC accounting, constant banks and library faults | Observe resources before the operation rather than hardcoding the number and spelling of permanent boot strings or the cost of scanning them. C++ joins TS in perturbing a real register and restoring an authentic checkpoint, not changing private constant lanes under immutable ROM. No change to machine memory quotas or GC tariffs. A time argument error is not an exact diagnostic sentence; an explicit hex float passed to tonumber is a number, not a parse failure. |
 | Math RNG and integer arguments | Drop LCG state/first-value/multiply-high/no-draw-on-error oracles. Compare exact **public** seeded results with PUC Lua 5.5.1 (32-bit), including non-power-of-two rejection, seed arity, lossless string coercion, own replay and argument errors. No seed address or collector layout assertion. |
 | Value presentation and format | Replace the oracle that requires calling a mutable global and formatting a table as the literal `"table"`. Check methods and errors, real default identities, result arity, integral arguments, exact binary32 ties, byte strings and source literal round trips. Lua widths/precisions are not C `*`/unbounded fields. Test the actual firmware's formatter against PUC outputs, not helper text or a count of internal calls. |
 | Immutable string records | Remove fabricated records crossing the physical RAM end, fake lengths and byte edits inside existing interned strings. Use two genuine colliding byte strings, real over-limit concatenation from repeated live operands, and mutation of actual registers around own rewind. Keep direct ROM/socket addresses and public mapped-string admission tests. |
-| Suspended string assembly and GC | Exercise grants, collection, real register edits, interrupt acceptance after retirement and own rewind. Do not prescribe a private cursor, tag-byte color, root visiting order or the earliest cycle at which a copied operand must be collected. Include binary strings with an empty left or right neighbour; the bytes and guest tariff stay observable. |
+| Admitted string operations | Replace partial-buffer and byte-debt assertions with one positive grant, the length-independent debit and an atomic published result. Check long/binary strings, empty neighbours, 0/3/513 range operands, true fault PC and unchanged destination on OOM. No private scan cursor, root bank, mutation of interned bytes, or requirement to expose an unfinished primitive. |
+| Ordinary concat and real method returns | The unchanged `tests/fixtures/lua_concat_contracts.lua` checks right association and parentheses, left/right dispatch, errors (even if discarded), non-string and absent first results, observable repeated calls, builtins as methods, an actual coroutine yield and own rewind. Distinct from the BIOS table join, which errors on a bad element even if it has `__concat`. Test true CALL result counts, not impossible counts forged in private frame words. |
+| Returning into a concat prefix | Check the value after a real yield/resume, a second error caught by the *outer* protected call, and a chain of builtin methods. No guest program needs to suspend halfway through an ordinary join or observe a CPU pending-concat latch at a grant boundary. Collection must preserve a real root, not paint it a prescribed color at an intermediate instant. |
+| Table field resolution and guest tariffs | A hit, an absent/deleted field, insertion or an inherited field pays the fixed opcode cost. Check returned values (including stored false), actual method calls, collision handling, committed writes and own replay. Do not prescribe an allocator slot, previous value probe or extra debit to detect a miss. Test device-deadline settlement separately with a known accepted CPU debit, not with a very long string. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
 not a public cache/bucket value. `src/lj_str.c:lj_str_new` returns the global
@@ -78,10 +81,10 @@ comparing the actual bytes. `lj_record.c` uses `lj_str_cmp` for string ordering.
 The BMSX allocator returns `RAM_BASE + offset` to an admitted complete record;
 ROM records have separate socket-specific immutable backing. Neither legitimate
 owner supplies a string split across the RAM seam. Byte access, hash, equality,
-slice, copy and compare now use one contiguous range. Native binary concat
-matches its two views directly; on a miss the existing allocation roots retain
-both operands until their bytes are copied into the final record. An actual
-forced collection verifies both borrows and reclamation of unrelated storage.
+slice, copy and compare now use one contiguous range. String assembly now hands the pool
+one contiguous candidate; a hash and length match compares exactly those bytes.
+Only a slice borrows a guest record across admission. A forced collection
+checks that real borrow and reclamation of unrelated storage.
 In an x86-64 native builtin capture the in-range `string.byte` path loads length
 at +8, checks the index and reads one byte at +16+index, with no RAM mirror masks.
 LuaJIT's trace for the guest loop holds that immutable byte load outside the loop;
@@ -90,7 +93,8 @@ are instruction observations, not ARM timings. The same guest concat/slice/byte
 loop passed on PUC 5.5.1 (`LUA_32BITS`), vendored LuaJIT, TS (two modes), and
 the C++ native-enabled runner.
 
-**Open:** ordinary concat and remaining format conversions, weak keys, nil iterator cursors versus
+**Open:** a one-buffer library table join, specialization of generated concat,
+remaining format conversions, weak keys, nil iterator cursors versus
 unused primitive payload bits, logical versus physical
 heap quotas. The opcode set and the hardware
 model are in scope; see the [temporary cost log](lua55-complexity-review.md)
@@ -127,3 +131,12 @@ CTests; nine GC-stress cases, allocator conformance, cross-core runtime replay
 and host/libretro rewind. The binary string grant/rewind probes were also
 run separately after removing private collector/cursor assertions. No
 hardware, FPS or project-wide manual review is implied.
+
+
+After fixed string/field tariffs and direct delivery of concat method
+results: 1,831 machine tests (all four native runners, no skips), 67
+selected native CTests, nine GC-stress cases, allocator conformance, the
+headless BIOS builtins cart, and cross-core runtime replay including libretro
+rewind. The same guest concat fixture ran in 32-bit PUC 5.5.1, vendored
+LuaJIT, both TS execution modes and native-enabled C++. None of these counts
+certifies unreviewed assertions or establishes a host-performance gain.

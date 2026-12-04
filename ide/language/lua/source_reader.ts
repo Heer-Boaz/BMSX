@@ -8,20 +8,6 @@ import { readLuaNumberExpression } from '../../../toolchain/ts/lua/syntax/number
 export type LuaWrittenProducer = { readonly kind: 'value' | 'definition' | 'call'; readonly source: LuaWrittenExpression };
 type OwnMemberRead = 'value' | 'raw';
 
-/** Source-level truthiness, not host-value classification or guest execution.
- * Null is a proved unwritten member; undefined is unresolved source. */
-export function readLuaSourceTruth(source: LuaWrittenExpression | null | undefined): boolean | undefined {
-	if (source === undefined) return;
-	if (source === null || source.expression.kind === LuaSyntaxKind.NilLiteralExpression) return false;
-	const expression = source.expression;
-	if (expression.kind === LuaSyntaxKind.BooleanLiteralExpression) return expression.value;
-	if (expression.kind === LuaSyntaxKind.BinaryExpression && expression.operator === LuaBinaryOperator.Concat) return true;
-	if (expression.kind === LuaSyntaxKind.NumericLiteralExpression || expression.kind === LuaSyntaxKind.StringLiteralExpression
-		|| expression.kind === LuaSyntaxKind.TableConstructorExpression || expression.kind === LuaSyntaxKind.FunctionExpression
-		|| readLuaNumberExpression(expression) !== null) return true;
-	return undefined;
-}
-
 /** Source projection over one workspace, not an evaluator or a runtime instance resolver. */
 export class LuaSourceReader {
 	public readonly files = new Set<FileSemanticData>();
@@ -31,6 +17,21 @@ export class LuaSourceReader {
 	private readonly prototypes = new Map<LuaTableConstructorExpression, LuaWrittenExpression | null | undefined>();
 
 	public constructor(public readonly snapshot: LuaSemanticWorkspaceSnapshot) {}
+
+	/** Source-level truthiness, not host-value classification or guest execution.
+	 * Null is a proved unwritten member; undefined is unresolved source. */
+	public truth(source: LuaWrittenExpression | null | undefined): boolean | undefined {
+		if (source === undefined) return;
+		if (source === null || source.expression.kind === LuaSyntaxKind.NilLiteralExpression) return false;
+		const expression = source.expression;
+		if (expression.kind === LuaSyntaxKind.BooleanLiteralExpression) return expression.value;
+		if (expression.kind === LuaSyntaxKind.NumericLiteralExpression || expression.kind === LuaSyntaxKind.StringLiteralExpression
+			|| expression.kind === LuaSyntaxKind.TableConstructorExpression || expression.kind === LuaSyntaxKind.FunctionExpression
+			|| readLuaNumberExpression(expression) !== null) return true;
+		if (expression.kind === LuaSyntaxKind.BinaryExpression && expression.operator === LuaBinaryOperator.Concat
+			&& this.snapshot.staticSourceReads.scalar(source.file, expression)?.kind === 'string') return true;
+		return undefined;
+	}
 
 	/** A unique written value source; competing/unknown contributions remain unresolved. */
 	public expression(file: FileSemanticData, expression: LuaExpression): LuaWrittenExpression | undefined {
@@ -263,7 +264,7 @@ export class LuaSourceReader {
 		// Lua consults __index only after an absent/nil own key. A unique
 		// non-nil own field cannot be replaced by changing the prototype.
 		if (trace.boundaries.length !== 0 && ownMember !== 'raw'
-			&& (syntax.kind === LuaSyntaxKind.NilLiteralExpression || readLuaSourceTruth(written) === undefined)) return;
+			&& (syntax.kind === LuaSyntaxKind.NilLiteralExpression || this.truth(written) === undefined)) return;
 		return written;
 	}
 

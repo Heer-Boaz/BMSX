@@ -269,12 +269,12 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		case NativeBlockExit::Concat: {
 			const auto& concat = exit->operands.concat;
-			cpu.executeConcat(*frame, concat.result, concat.left, concat.right);
+			if (cpu.executeConcat(*frame, concat.result, concat.left, concat.right)) transition = NativeBlockTransition::Redispatch;
 			break;
 		}
 		case NativeBlockExit::ConcatRange: {
 			const auto& concat = exit->operands.concatRange;
-			cpu.executeConcatRange(*frame, concat.result, concat.first, concat.count);
+			if (cpu.executeConcatRange(*frame, concat.result, concat.first, concat.count)) transition = NativeBlockTransition::Redispatch;
 			break;
 		}
 		case NativeBlockExit::SkipInstruction:
@@ -358,11 +358,9 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			TableLookupResult result;
 			if (stringKey) {
 				auto& slot = *exit->tableRead.decoded;
-				state.remainingCycles -= static_cast<int>(table.resolveStringIndexCached(asStringId(key), slot, result));
+				table.resolveStringIndexCached(asStringId(key), slot, result);
 				if (valueIsTable(base) && result.extraVisits == 0u && result.slot >= 0) slot = result.slot;
-			} else if (kind == NativeBlockExit::ReadInteger) {
-				state.remainingCycles -= static_cast<int>(table.resolveIntegerIndex(access.key, result));
-			} else state.remainingCycles -= static_cast<int>(table.resolveIndex(key, result));
+			} else table.resolveIndex(key, result);
 
 			// An inherited result (or a result from the String library) is
 			// not evidence about the receiver's own slot.
@@ -458,7 +456,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			}
 			cpu.retireNewTable(*frame, a, address);
 			if (record) {
-				const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES;
+				const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
 				const int fields = static_cast<int>(record->count);
 				// Allocation and its proved fixed fields finish the admitted
 				// bounded group, including when NEWT exhausted its credit.

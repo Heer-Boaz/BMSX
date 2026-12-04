@@ -135,29 +135,6 @@ struct ExecutionHookBinding {
 	ExecutionDomainMask preMaskableInterruptDomainMask;
 };
 
-struct ConcatSource {
-	Value value;
-	u32 bytes;
-	bool operator==(const ConcatSource&) const = default;
-};
-
-struct ConcatAssembly {
-	u32 length = 0, instructionPc = 0, destination = 0, source = 0, offset = 0, hash = 0;
-	u32 nextRegister = 0, registersLeft = 0;
-	bool active() const { return length || registersLeft; }
-	std::vector<ConcatSource> sources;
-	std::string bytes;
-	bool operator==(const ConcatAssembly&) const = default;
-};
-
-struct StringComparisonLatch {
-	StringId left = 0, right = 0;
-	u32 offset = 0, remaining = 0;
-	i32 order = 0;
-	bool skipLess = false, skipTie = false;
-	bool operator==(const StringComparisonLatch&) const = default;
-};
-
 // Main RAM owns language heap and stack records. Only CPU latches live here.
 struct CpuRuntimeState {
 	ExecutionDomainId executionCartridgeSlot = SYSTEM_EXECUTION_DOMAIN_ID;
@@ -180,9 +157,7 @@ struct CpuRuntimeState {
 	bool memoryWriteBlocked = false;
 	uint32_t memoryWriteBlockedAddress = 0;
 	PendingMemoryOperation pendingMemory;
-	StringComparisonLatch stringComparison;
 	TableRebuild rebuild;
-	ConcatAssembly concat;
 	PendingAllocation pendingAllocation;
 	u32 statusWord = CPU_STATUS_CART_ENTRY;
 	u32 causeWord = 0;
@@ -398,7 +373,7 @@ private:
 				: CallValueSource{nullptr, detached + std::min(skip, count), 0, std::max(count - skip, 0)};
 		}
 	};
-	void runBuiltinFunction(BuiltinFunction& fn, CallFrame& frame, CallResultPlacement, const CallValueSource&);
+	bool runBuiltinFunction(BuiltinFunction& fn, CallFrame& frame, CallResultPlacement, const CallValueSource&);
 	void callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, BuiltinResults& out, int resultLimit);
 	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
 	bool stepTableIterator(ValueSpan& registers, int base, int destination, int count);
@@ -468,13 +443,11 @@ private:
 	u32 allocateClosure(const FunctionPrototype&, u32 count, bool canonical, std::span<u32> cells = {});
 	u32 createClosure(CallFrame& frame);
 	void executeClosure(CallFrame& frame, int destination, u32 operand, int flags);
-	void beginStringComparison(CallFrame& frame, StringId a, StringId b, bool inclusive, bool expected);
-	void advanceStringComparison(CallFrame& frame);
-	template<class Operand> void concatenateValues(CallFrame& frame, int destination, int count, Operand operand);
-	void advanceConcat(CallFrame& frame);
+	void finishConcatReturns();
+	bool concatOperands(CallFrame& frame, int dest, int base, int end, Value left, Value right);
 	void advanceTableStore(CallFrame& frame);
-	void executeConcat(CallFrame& frame, int destination, int left, int right);
-	void executeConcatRange(CallFrame& frame, int destination, int base, int count);
+	bool executeConcat(CallFrame& frame, int destination, int left, int right);
+	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
 	int closeUpvalues(CallFrame& frame, u32 firstSlot = 0);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
@@ -497,10 +470,9 @@ private:
 		return registers.get(static_cast<size_t>(rk));
 	}
 	u32 tableIndexAddress(Value base) const;
-	void invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
+	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
 	bool finishTableRead(CallFrame& frame, int destination, Value base, Value key, TableLookupResult& result);
 	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
-	bool loadTableIntegerIndex(CallFrame& frame, int destination, Value base, int index);
 	bool finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result);
 	bool parkTableWrite(CallFrame&, u32 receiver, Value key, Value value, u8 extraHashSlots = 0);
 	void parkAllocation(CallFrame&, PendingAllocation::Operands);
@@ -511,7 +483,7 @@ private:
 	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
 	bool storeTableIntegerIndex(CallFrame&, Value base, int index, Value value);
 	bool storeTableFieldIndexCached(CallFrame&, int& predictedSlot, Value base, StringId key, Value value, u8 extraHashSlots);
-	void finishPredicate(CallFrame& caller, CallResultPlacement result, bool truth);
+	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
 	void executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]);
 	bool executeLength(CallFrame& frame, int destination, Value operand);
 
@@ -625,8 +597,9 @@ private:
 	u32 m_runSignals = 0u;
 	uint32_t m_memoryWriteBlockedAddress = 0;
 	PendingMemoryOperation m_pendingMemory;
-	StringComparisonLatch m_stringComparison;
-	ConcatAssembly m_concat;
+	// Return scratch between placing a method result and leaving its call frame.
+	CallResultPlacement m_returnedConcat{};
+	std::string m_concatBuffer;
 	PendingAllocation m_pendingAllocation;
 	CpuRunKind m_runKind = CpuRunKind::Idle;
 	u32 m_currentInstructionPc = 0;
@@ -652,6 +625,7 @@ private:
 	bool coroutineYieldable(u32 address) const;
 	void returnToResumer(const CallValueSource& values, bool succeeded);
 	void runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement, const CallValueSource&);
+	void deliverLuaFault(u32 reason, Value error);
 	bool handleThreadError(Value error);
 	void closeThread(Thread& thread);
 

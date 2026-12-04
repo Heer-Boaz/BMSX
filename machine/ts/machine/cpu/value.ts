@@ -40,6 +40,9 @@ export function valueIsNumber(value: Value): boolean { const tag = valueTag(valu
 export function isNil(value: Value): boolean { return valueTag(value) === ValueTag.Nil; }
 export function isTruthy(value: Value): boolean { const tag = valueTag(value); return tag !== ValueTag.Nil && tag !== ValueTag.False; }
 export function valueIsString(value: Value): boolean { return valueTag(value) === ValueTag.String; }
+export function isConcatOperand(value: Value): boolean {
+	const tag = valueTag(value); return tag >= ValueTag.Integer && tag <= ValueTag.String;
+}
 export function valueIsTable(value: Value): boolean { return valueTag(value) === ValueTag.Table; }
 export function valueIsClosure(value: Value): boolean { return valueTag(value) === ValueTag.Closure; }
 export function valueIsThread(value: Value): boolean { return valueTag(value) === ValueTag.Thread; }
@@ -119,8 +122,8 @@ export function valueToString(value: Value, strings: StringPool): string {
 	return valueIsString(value) ? strings.toString(asStringId(value)) : valueToByteString(value, strings);
 }
 
-// Longest non-String spelling: a signed seven-digit Float such as -1.234567e-30.
-export const MAX_NON_STRING_TEXT_BYTES = 13;
+// Longest number spelling: a signed seven-digit Float such as -1.234567e-30.
+export const MAX_NUMBER_TEXT_BYTES = 13;
 
 export function valueToByteString(value: Value, strings: StringPool): string {
 	switch (valueTag(value)) {

@@ -88,16 +88,17 @@ export class StringPool {
 	}
 	public toString(id: StringId): string { return byteStringToText(this.bytes(id)); }
 
-	public compareBytes(left: StringId, right: StringId, offset: number, count: number): number {
+	public compare(left: StringId, right: StringId): number {
 		if (left === right) return 0;
+		const ln = this.byteLength(left), rn = this.byteLength(right), count = Math.min(ln, rn);
 		const a = this.storage(left), b = this.storage(right);
-		const ai = storageOffset(left) + BLUA32_STRING_RECORD_HEADER_SIZE + offset;
-		const bi = storageOffset(right) + BLUA32_STRING_RECORD_HEADER_SIZE + offset;
+		const ai = storageOffset(left) + BLUA32_STRING_RECORD_HEADER_SIZE;
+		const bi = storageOffset(right) + BLUA32_STRING_RECORD_HEADER_SIZE;
 		for (let i = 0; i < count; ++i) {
 			const delta = a[ai + i] - b[bi + i];
 			if (delta !== 0) return delta;
 		}
-		return 0;
+		return ln - rn;
 	}
 
 	public clearRomTables(): void {
@@ -309,10 +310,6 @@ export class StringPool {
 	public copyBytes(id: StringId, first: number, count: number, target: Uint8Array, offset: number): void {
 		const source = this.storage(id), start = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + first;
 		for (let i = 0; i < count; ++i) target[offset + i] = source[start + i];
-	}
-
-	public internHashedBytes(bytes: Uint8Array, length: number, hash: number): StringId {
-		return this.internSource(hash, bytes, 0, length);
 	}
 
 	public internBytes({ bytes, byteOffset, byteLength }: MemoryByteView): StringId {

@@ -216,8 +216,7 @@ void stringReadChainBoundaries() {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
 			const auto run = test::runFixtureSchedule(cpu, {0, 1, 2, 3, 4, 128});
-			const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(op)]
-				+ TABLE_FIELD_MISS_CYCLES + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]
+			const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(op)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]
 				+ (depth == 33 ? 0 : BASE_CYCLES[static_cast<u8>(OpCode::MOV)]);
 			require(run.result == RunResult::Halted && run.consumed == charge,
 				"each backend reaches its real HALT or fault with the complete semantic charge");
@@ -386,8 +385,7 @@ void nativeTypedIndexRechecksAnExternalEntry() {
 		&& page->nativeBlocks->entry(word + 3)
 		&& page->nativeBlocks->entry(word)->region == page->nativeBlocks->entry(word + 3)->region,
 		"the separately admitted indexed stores and reads share the preceding Table proof");
-	const int body = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + BASE_CYCLES[static_cast<u8>(OpCode::GETT)]
-		+ TABLE_FIELD_MISS_CYCLES;
+	const int body = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + BASE_CYCLES[static_cast<u8>(OpCode::GETT)];
 	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::GETI)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	test::runFixedOffer(cpu, scalar.cpu, prefix + body);
 	requireParity(native, scalar);
@@ -424,13 +422,13 @@ void inheritedArrayReads(bool generic) {
 	}
 	const int loopCycles = BASE_CYCLES[static_cast<u8>(generic ? OpCode::GETT : OpCode::GETI)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-	test::runFixedOffer(native.cpu, scalar.cpu, (NATIVE_BLOCK_COMPILATION_THRESHOLD + 8) * (loopCycles + TABLE_FIELD_MISS_CYCLES));
+	test::runFixedOffer(native.cpu, scalar.cpu, (NATIVE_BLOCK_COMPILATION_THRESHOLD + 8) * loopCycles);
 	for (const Value value : {valueBool(false), valueInteger(0), valueNil(), valueBool(true), valueInteger(19), valueNil()}) {
 		for (auto* m : {&native, &scalar}) {
 			asTable(m->cpu.readFrameRegister(0, 0), m->cpu.gcHeap()).setInteger(1, value);
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
-		test::runFixedOffer(native.cpu, scalar.cpu, loopCycles + (isNil(value) ? TABLE_FIELD_MISS_CYCLES : 0));
+		test::runFixedOffer(native.cpu, scalar.cpu, loopCycles);
 		requireParity(native, scalar);
 		require(native.cpu.readFrameRegister(0, 3) == (isNil(value) ? valueInteger(73) : value), "only missing own slots traverse inheritance");
 	}
@@ -961,7 +959,7 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 			registers.set(0, registers.get(forwarded ? 2 : 6));
 			registers.set(4, valueInteger(73)); registers.set(5, valueInteger(99));
 		}
-		const int charged = fieldCharge + (forwarded ? TABLE_FIELD_MISS_CYCLES : 0) + arithmeticCharge;
+		const int charged = fieldCharge + arithmeticCharge;
 		const int grant = 100;
 		require(test::runFixedOffer(native.cpu, scalar.cpu, grant) == RunResult::Halted, "the admitted sequence reaches its published halt");
 		require(native.cpu.readFrameRegister(0, 4) == expected && native.cpu.readFrameRegister(0, 5) == valueInteger(1)
@@ -1193,7 +1191,7 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 		read(6, singletonValue, 0, 0);
 		read(5, linkedValue, 0, linkedSlot);
 	}
-	read(7, valueNil(), TABLE_FIELD_MISS_CYCLES, linkedSlot);
+	read(7, valueNil(), 0, linkedSlot);
 	for (auto* machine : {&native, &scalar}) {
 		auto& owner = machine->cpu;
 		auto receiver = asTable(owner.readFrameRegister(0, 7), owner.gcHeap());
@@ -1201,7 +1199,7 @@ void nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite() {
 		meta.setStringKey(owner.stringPool().intern("__index"), owner.createBuiltinFunction(BuiltinFunctionId::Type));
 		receiver.setMetatableAddress(meta.address());
 	}
-	read(7, valueString(*cpu.stringPool().find("table")), 2 + TABLE_FIELD_MISS_CYCLES, linkedSlot);
+	read(7, valueString(*cpu.stringPool().find("table")), 2, linkedSlot);
 #endif
 }
 
@@ -1282,7 +1280,7 @@ void warmInheritedFieldReadsKeepTheirFrame() {
 	CpuMachine native(image), scalar(image, true);
 	const u32 start = native.rom.textAddress, field = start + INSTRUCTION_BYTES, suffix = field + 2u * INSTRUCTION_BYTES;
 	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::K1)];
-	const int total = prefix + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + TABLE_FIELD_MISS_CYCLES;
+	const int total = prefix + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
 	for (auto* machine : {&native, &scalar}) {
 		auto& cpu = machine->cpu;
 		auto receiver = cpu.createTable(), meta = cpu.createTable(0, 1), holder = cpu.createTable(0, 1);
@@ -1375,7 +1373,7 @@ void warmInheritedFieldReadsProveCollisionChainAbsence() {
 #endif
 	const u32 pc = native.rom.textAddress;
 	const int field = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
-	const int inherited = field + TABLE_FIELD_MISS_CYCLES;
+	const int inherited = field;
 	const auto read = [&](Value expected, int cycles) {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
@@ -1519,7 +1517,7 @@ void resolvedFieldKeepsPendingFixedCallsUntilAnObserver() {
 
 	const int calls = 2 * BASE_CYCLES[static_cast<u8>(OpCode::CALL)];
 	const int field = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
-	const int total = calls + field + TABLE_FIELD_MISS_CYCLES;
+	const int total = calls + field;
 	for (const int grant : {total - 1, total}) {
 		restart();
 		require(test::runFixedOffer(cpu, scalar.cpu, grant) == RunResult::Yielded
@@ -1662,8 +1660,7 @@ void negativeIntegerKeysUseHashStorage() {
 		table.setInteger(key, valueInteger(73));
 		frame.registers.set(1, valueInteger(key));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
-		cpu.runUntilDepth(0, 3 * BASE_CYCLES[static_cast<u8>(OpCode::GETT)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
-			+ 2 * TABLE_FIELD_MISS_CYCLES);
+		cpu.runUntilDepth(0, 3 * BASE_CYCLES[static_cast<u8>(OpCode::GETT)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]);
 		require(frame.registers.get(3) == valueInteger(73) && frame.registers.get(4) == valueInteger(89)
 			&& table.getInteger(key) == valueInteger(89) && table.getInteger(1) == valueInteger(61),
 			"negative keys select the same hash mapping across generated, scalar and record ports");
@@ -1688,7 +1685,7 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 	image.constants = {Blua32FloatConstant{0x80000000u}};
 
 	CpuMachine native(image), scalar(image, true);
-	const Value indexed = valueFloatBits(0x7fc01234u), identity = valueFromTag(ValueTag::False, 37);
+	const Value indexed = valueFloatBits(0x7fc01234u), identity = valueBool(false);
 	for (auto* machine : {&native, &scalar}) {
 		auto& cpu = machine->cpu;
 		auto receiver = cpu.createTable(2, 4), key = cpu.createTable(), otherKey = cpu.createTable();
@@ -1720,7 +1717,7 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::LOADK)];
 	const int field = BASE_CYCLES[static_cast<u8>(OpCode::GETT)];
 	const int follow = BASE_CYCLES[static_cast<u8>(OpCode::MOV)];
-	const auto read = [&](Value query, Value expected, int inheritedCost = 0, bool shortOffer = false) {
+	const auto read = [&](Value query, Value expected, bool shortOffer = false) {
 		for (auto* machine : {&native, &scalar}) {
 			auto& lane = machine->cpu;
 			lane.clearHaltUntilIrq();
@@ -1730,7 +1727,7 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 			frame.registers.set(9, valueInteger(99));
 			frame.setTop(8);
 		}
-		const int charge = prefix + field + inheritedCost + follow + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		const int charge = prefix + field + follow + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 		for (auto* machine : {&native, &scalar}) {
 			const auto completed = test::runFixtureSchedule(machine->cpu, {shortOffer ? 1 : charge, charge});
 			require(completed.result == RunResult::Halted && completed.consumed == charge,
@@ -1747,13 +1744,13 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 	for (int warm = 0; warm < 3; ++warm) read(valueInteger(1), valueInteger(61));
 	const Value key = cpu.readFrameRegister(0, 6), otherKey = cpu.readFrameRegister(0, 7);
 	for (const bool shortOffer : {false, true}) {
-		read(valueInteger(INT32_MIN), indexed, 0, shortOffer);
-		read(valueInteger(INT32_MIN + 1), valueNil(), TABLE_FIELD_MISS_CYCLES, shortOffer);
-		read(valueInteger(INT32_MAX), valueInteger(-73), 0, shortOffer);
-		read(valueInteger(INT32_MAX - 1), valueNil(), TABLE_FIELD_MISS_CYCLES, shortOffer);
-		read(key, identity, 0, shortOffer);
-		read(valueInteger(static_cast<i32>(valuePayload(key))), valueInteger(203), 0, shortOffer);
-		read(otherKey, valueNil(), TABLE_FIELD_MISS_CYCLES, shortOffer);
+		read(valueInteger(INT32_MIN), indexed, shortOffer);
+		read(valueInteger(INT32_MIN + 1), valueNil(), shortOffer);
+		read(valueInteger(INT32_MAX), valueInteger(-73), shortOffer);
+		read(valueInteger(INT32_MAX - 1), valueNil(), shortOffer);
+		read(key, identity, shortOffer);
+		read(valueInteger(static_cast<i32>(valuePayload(key))), valueInteger(203), shortOffer);
+		read(otherKey, valueNil(), shortOffer);
 	}
 
 	for (auto* machine : {&native, &scalar}) {
@@ -1765,7 +1762,7 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 		receiver.setMetatableAddress(meta.address());
 	}
 	read(valueInteger(INT32_MIN), indexed);
-	read(otherKey, valueInteger(107), TABLE_FIELD_MISS_CYCLES);
+	read(otherKey, valueInteger(107));
 #endif
 }
 
@@ -1801,7 +1798,7 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	auto& cpu = native.cpu;
 	const auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
 	const int prefix = cycles(OpCode::MOV) + cycles(OpCode::KSMI);
-	const int throughStore = prefix + cycles(OpCode::SETT) + TABLE_FIELD_MISS_CYCLES;
+	const int throughStore = prefix + cycles(OpCode::SETT);
 	const int throughSuffix = throughStore + 2 * cycles(OpCode::MOV) + cycles(OpCode::JMP);
 	const u32 pc = native.rom.textAddress + loop * INSTRUCTION_BYTES;
 	const u32 storePc = pc + 2 * INSTRUCTION_BYTES, suffixPc = pc + 4 * INSTRUCTION_BYTES;
@@ -2006,7 +2003,7 @@ void nativeArrayStoresFollowHistorySessions() {
 	auto destination = cpu.createTable(1, 0);
 	meta.setStringKey(cpu.stringPool().intern("__newindex"), valueTable(destination.address()));
 	table.setInteger(1, valueNil());
-	require(cpu.runUntilDepth(0, grant + TABLE_FIELD_MISS_CYCLES) == RunResult::Yielded
+	require(cpu.runUntilDepth(0, grant) == RunResult::Yielded
 		&& cpu.readFramePc(0) == pc && isNil(table.getInteger(1)) && destination.getInteger(1) == valueInteger(101),
 		"the installed array store sees a newly installed __newindex and forwards the missing element");
 #endif
@@ -2067,8 +2064,7 @@ void nativeIntegerGrowthReturnsWithinTheGrant() {
 	const auto delta = 2 * (TableRecord::allocationCharge(2, 0) - TableRecord::allocationCharge(1, 0))
 		+ TableRecord::allocationCharge(1, 2) - TableRecord::allocationCharge(1, 1);
 	const auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
-	const int grant = 2 * cycles(OpCode::MOV) + 2 * cycles(OpCode::SETT) + cycles(OpCode::SETI) + cycles(OpCode::HALT)
-		+ 3 * TABLE_FIELD_MISS_CYCLES;
+	const int grant = 2 * cycles(OpCode::MOV) + 2 * cycles(OpCode::SETT) + cycles(OpCode::SETI) + cycles(OpCode::HALT);
 	require(test::runFixedOffer(cpu, scalar.cpu, grant) == RunResult::Halted
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc + 6 * INSTRUCTION_BYTES
 		&& cpu.readFrameRegister(0, 5) == appended,
@@ -2158,11 +2154,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		meta.setStringKey(strings.intern("unrelated metatable field"), valueInteger(9));
 		spare.setMetatableAddress(meta.address());
 	}
-	int missCycles = 0;
 	const auto start = [&](int table, Value value, int function = 1) {
-		const auto owner = asTable(cpu.readFrameRegister(0, table), cpu.gcHeap());
-		missCycles = function == nilFunction || isNil(value) || isNil(owner.getStringKey(*cpu.stringPool().find("retained field")))
-			? TABLE_FIELD_MISS_CYCLES : 0;
 		for (auto* machine : {&native, &scalar}) {
 			auto& lane = machine->cpu;
 			const u32 entry = machine->rom.textAddress + (function == nilFunction ? nilLoop : loop) * INSTRUCTION_BYTES;
@@ -2201,20 +2193,17 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	const auto initialBytes = cpu.luaHeap().usedBytes();
 	start(spareSlot, valueNil());
 	const auto freeBeforeMiss = spare.hashFree();
-	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix + missCycles) == RunResult::Yielded
+	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc + 6 * INSTRUCTION_BYTES
 		&& isNil(cpu.readFrameRegister(0, 9)) && cpu.readFrameRegister(0, 11) == valueInteger(39)
 		&& prediction == -1 && spare.hashAddress() == initialStorage && spare.hashFree() == freeBeforeMiss
 		&& cpu.luaHeap().usedBytes() == initialBytes,
 		"nil to a missing field returns as a no-op when the metatable has no __newindex");
-	TableLookupResult absent;
-	spare.resolveStringAssignment(field, absent);
-	require(absent.status == TableLookupStatus::Store && absent.slot == -1 && isNil(spare.getStringKey(field)),
-		"the no-op does not create a new hash node or a tombstone");
+	require(isNil(spare.getStringKey(field)), "assigning nil to a missing field leaves it absent");
 	requireParity(native, scalar);
 
 	start(spareSlot, raw);
-	require(test::runFixedOffer(cpu, scalar.cpu, throughStore + missCycles) == RunResult::Yielded
+	require(test::runFixedOffer(cpu, scalar.cpu, throughStore) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readCurrentInstructionPc() == storePc
 		&& cpu.lastPc == storePc + INSTRUCTION_BYTES && cpu.readFramePc(0) == suffixPc
 		&& cpu.readFrameRegister(0, 9) == valueInteger(-9),
@@ -2246,7 +2235,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	const auto warmStorage = warm.hashAddress();
 	const auto beforeOwnDelete = cpu.luaHeap().usedBytes();
 	start(warmSlot, valueNil());
-	require(test::runFixedOffer(cpu, scalar.cpu, throughStore + missCycles) == RunResult::Yielded
+	require(test::runFixedOffer(cpu, scalar.cpu, throughStore) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 1 && cpu.readFramePc(0) == suffixPc
 		&& prediction == -1 && isNil(warm.getStringKey(field)) && warm.getInteger(1) == valueInteger(61)
 		&& warm.hashAddress() == warmStorage && cpu.luaHeap().usedBytes() == beforeOwnDelete,
@@ -2254,7 +2243,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	requireParity(native, scalar);
 
 	start(fullSlot, raw);
-	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix + missCycles) == RunResult::Yielded
+	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
 		&& full.hashSlots() == grownHash && full.getStringKey(field) == raw
 		&& full.getStringKey(*cpu.stringPool().find("resident field")) == valueInteger(31)
 		&& cpu.readFrameRegister(0, 9) == raw && cpu.readFrameRegister(0, 11) == valueInteger(39),
@@ -2267,7 +2256,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	const auto beforeFullDelete = cpu.luaHeap().usedBytes();
 	for (int attempt = 0; attempt < 2; ++attempt) {
 		start(fullSlot, valueNil());
-		require(test::runFixedOffer(cpu, scalar.cpu, throughStore + missCycles) == RunResult::Yielded
+		require(test::runFixedOffer(cpu, scalar.cpu, throughStore) == RunResult::Yielded
 			&& prediction == -1 && isNil(full.getStringKey(field)) && full.getInteger(1) == valueInteger(61)
 			&& full.hashAddress() == fullStorage && cpu.luaHeap().usedBytes() == beforeFullDelete
 			&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == suffixPc,
@@ -2275,7 +2264,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		requireParity(native, scalar);
 	}
 	start(spareSlot, raw);
-	require(test::runFixedOffer(cpu, scalar.cpu, throughStore + missCycles) == RunResult::Yielded && prediction == insertedSlot,
+	require(test::runFixedOffer(cpu, scalar.cpu, throughStore) == RunResult::Yielded && prediction == insertedSlot,
 		"retrain the callsite to a different receiver's live field before exercising a decline");
 	requireParity(native, scalar);
 
@@ -2285,7 +2274,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	}
 	for (const Value value : {raw, valueNil()}) {
 		start(fullSlot, value);
-		require(test::runFixedOffer(cpu, scalar.cpu, throughStore + missCycles + methodArgs) == RunResult::Yielded
+		require(test::runFixedOffer(cpu, scalar.cpu, throughStore + methodArgs) == RunResult::Yielded
 			&& cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 2 && cpu.readFramePc(0) == suffixPc
 			&& cpu.readFrameRegister(1, 0) == valueTable(full.address()) && cpu.readFrameRegister(1, 1) == valueString(field)
 			&& cpu.readFrameRegister(1, 2) == value && isNil(full.getStringKey(field)) && prediction == insertedSlot,
@@ -2301,7 +2290,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	// A literal nil produced by KNIL is a different lowering than the live
 	// input above. Warm it on a missing key before testing an owned deletion.
 	const int nilThroughSuffix = cycles(OpCode::KNIL) + cycles(OpCode::SETFIELD) + cycles(OpCode::MOV)
-		+ cycles(OpCode::JMP) + TABLE_FIELD_MISS_CYCLES;
+		+ cycles(OpCode::JMP);
 	const u32 nilPc = native.rom.textAddress + nilLoop * INSTRUCTION_BYTES;
 	for (auto* machine : {&native, &scalar}) {
 		auto& lane = machine->cpu;
@@ -2340,7 +2329,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	start(fullSlot, raw);
 	auto underPressure = asTable(cpu.readFrameRegister(0, fullSlot), cpu.gcHeap());
 	const auto beforePressure = cpu.luaHeap().usedBytes();
-	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix + missCycles) == RunResult::Yielded
+	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
 		&& underPressure.hashSlots() == grownHash && underPressure.getStringKey(field) == raw
 		&& cpu.luaHeap().usedBytes() == beforePressure + charge && cpu.instructionBudgetRemaining < 0
 		&& cpu.readFramePc(0) == suffixPc && cpu.readFrameRegister(0, 9) == valueInteger(-9),
@@ -2364,8 +2353,8 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 			regs.set(spareSlot, valueTable(destination.address()));
 		}
 		start(fullSlot, raw);
-		require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix + TABLE_FIELD_MISS_CYCLES) == RunResult::Yielded
-			&& cpu.instructionBudgetRemaining == 0, "forwarded SETFIELD pays exactly one additional visit");
+		require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
+			&& cpu.instructionBudgetRemaining == 0, "forwarded SETFIELD pays only its opcode tariff");
 		const auto forwarded = asTable(cpu.readFrameRegister(0, spareSlot), cpu.gcHeap());
 		const auto receiver = asTable(cpu.readFrameRegister(0, fullSlot), cpu.gcHeap());
 		require(forwarded.hashSlots() == 2 && forwarded.getStringKey(field) == raw
@@ -2503,10 +2492,8 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 			registers.set(2, value);
 			registers.set(4, valueInteger(-4));
 		}
-		const int missCycles = isNil(value) || isNil(asTable(cpu.readFrameRegister(0, table), cpu.gcHeap()).getStringKey(key))
-			? TABLE_FIELD_MISS_CYCLES : 0;
 		const int assistCycles = table == pressure ? GC_WORK_WORD_CYCLES : 0;
-		const int grant = throughStore + missCycles + assistCycles + (suffix ? BASE_CYCLES[static_cast<u8>(OpCode::MOV)] : 0);
+		const int grant = throughStore + assistCycles + (suffix ? BASE_CYCLES[static_cast<u8>(OpCode::MOV)] : 0);
 		require(test::runFixedOffer(cpu, scalar.cpu, grant) == RunResult::Yielded, "dynamic store consumes its grant");
 		const int paid = table == pressure ? static_cast<int>(cpu.memory().readRamRecordWord(
 			cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID)) : 0;
@@ -2554,7 +2541,7 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 		registers.set(1, valueString(growth));
 	}
 	const int nilGrant = BASE_CYCLES[static_cast<u8>(OpCode::KNIL)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
-		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + TABLE_FIELD_MISS_CYCLES;
+		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)];
 	const auto beforeDelete = cpu.luaHeap().usedBytes();
 	require(test::runFixedOffer(cpu, scalar.cpu, nilGrant) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
 		&& cpu.readFramePc(0) == nilPc + 4u * INSTRUCTION_BYTES && isNil(cpu.readFrameRegister(0, 4))

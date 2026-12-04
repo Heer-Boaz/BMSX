@@ -4,16 +4,12 @@ import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { BUILTIN_FUNCTIONS } from '../../machine/ts/machine/cpu/builtin_values';
-import { PROTECTED_CALL_BYTES, ProtectedField } from '../../machine/ts/machine/cpu/call_state';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
-import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { valueBool, valueBuiltinFunction, valueInteger, valueNil, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -176,14 +172,14 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			assert.deepEqual(values, [valueInteger(17), valueInteger(29)].slice(0, count));
 		});
 	}
-	for (const wanted of [0, 1, 2, 6, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.ramBytes + 1]) {
+	for (const wanted of [0, 1, 2, 6]) {
 		test(`nested protected RET accounts each completed receiving range (${backend}, C=${wanted})`, () => {
 			const text = new Uint8Array(7 * INSTRUCTION_BYTES);
 			writeInstruction(text, 0, OpCode.GETSYS, 0, 0, 0);
 			writeInstruction(text, 1, OpCode.GETSYS, 1, 0, 0);
 			writeInstruction(text, 2, OpCode.WIDE, 0, 0, 0);
 			writeInstruction(text, 3, OpCode.CLOSURE, 2, 0, 0);
-			writeInstruction(text, 4, OpCode.CALL, 0, 3, 0);
+			writeInstruction(text, 4, OpCode.CALL, 0, 3, wanted);
 			writeInstruction(text, 5, OpCode.JMP, 0, 63, 63, 255);
 			writeInstruction(text, 6, OpCode.RET, 0, 3, 0);
 			const image = linkRawTestSystemBlua32({ text, systemGlobalNames: ['pcall'], functions: [
@@ -195,16 +191,11 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			const thread = cpu.rootThread;
 			assert.equal(thread.protectedDepth, 2);
 			thread.currentFrame!.registers.setInteger(0, 17); thread.currentFrame!.registers.setInteger(1, 29);
-			const failFirst = wanted === PSX_MACHINE_SPEC.ramBytes + 1;
-			const controls = cpu.memory.readRamRecordWord(thread.address + ThreadField.ProtectedBlock);
-			cpu.memory.writeRamRecordWord(controls + (failFirst ? PROTECTED_CALL_BYTES : 0) + ProtectedField.Wanted,
-				failFirst ? PSX_MACHINE_SPEC.ramBytes : wanted);
-			const fault = wanted >= PSX_MACHINE_SPEC.ramBytes;
-			if (fault) assert.throws(() => cpu.runUntilDepth(1, 2), error => error === LUA_OUT_OF_MEMORY_SIGNAL);
-			else assert.equal(cpu.runUntilDepth(1, 2), RunResult.Halted);
+			assert.equal(cpu.runUntilDepth(1, 2), RunResult.Halted);
 			const outer = wanted === 0 ? 4 : wanted - 1;
-			assert.equal(cpu.instructionBudgetRemaining, 2 - BASE_CYCLES[OpCode.RET] - (failFirst ? 0 : 3) - (fault ? 0 : outer), 'only completed result placement is charged, even when a later allocation fails');
-			if (!fault) assert.deepEqual(Array.from({ length: outer }, (_, i) => thread.currentFrame!.registers.get(i)), [valueBool(true), valueBool(true), valueInteger(17), valueInteger(29), valueNil()].slice(0, outer));
+			assert.equal(cpu.instructionBudgetRemaining, 2 - BASE_CYCLES[OpCode.RET] - 3 - outer,
+				'nested protected returns pay the two actual result ranges');
+			assert.deepEqual(Array.from({ length: outer }, (_, i) => thread.currentFrame!.registers.get(i)), [valueBool(true), valueBool(true), valueInteger(17), valueInteger(29), valueNil()].slice(0, outer));
 		});
 	}
 }

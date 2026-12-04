@@ -10,7 +10,6 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../machine/ts/spec/blua32/image_format';
 import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
-import { TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { cartridgeSlots } from '../helpers/cartridge';
 
@@ -197,7 +196,7 @@ test('deleting a string mapping allows its reserved hash placement to be reused'
 	assert.equal(cpu.gc.tables.getStringKey(table, missing), valueInteger(19));
 });
 
-test('fixed string assignment reports the terminal own slot and previous value', () => {
+test('fixed string assignment respects false, deletion and forwarding at the terminal table', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, source = cpu.createTable(), forwarded = cpu.createTable(0, 2);
@@ -206,38 +205,36 @@ test('fixed string assignment reports the terminal own slot and previous value',
 	tables.setStringKey(meta, newIndex, valueTable(forwarded));
 	tables.setMetatableAddress(source, meta);
 	const result: TableLookupResult = { value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0 };
-	const ownSlot = tables.storeStringKey(forwarded, field, ValueTag.False, 0);
+	tables.storeStringKey(forwarded, field, ValueTag.False, 0);
 
 	tables.resolveAssignment(source, valueString(field), result, true);
-	assert.equal(result.slot, ownSlot, 'the terminal own slot is available even without a metatable');
-	assert.equal(result.value, valueBool(false));
+	assert.equal(result.status, TableLookupStatus.Store);
 	assert.equal(result.receiver, forwarded);
-	assert.equal(result.extraVisits, 1);
+	assert.equal(tables.getStringKey(forwarded, field), valueBool(false));
 
 	tables.setMetatableAddress(forwarded, terminalMeta);
 	tables.setStringKey(terminalMeta, newIndex, valueBool(false));
 	tables.resolveAssignment(source, valueString(field), result, true);
-	assert.deepEqual(result, { value: valueBool(false), slot: ownSlot, extraVisits: 1, status: TableLookupStatus.Store, receiver: forwarded },
-		'false is a live field and its previous value owns the semantic tariff');
+	assert.equal(result.status, TableLookupStatus.Store, 'false is a present field: __newindex must not run');
 	tables.storeStringKey(result.receiver, field, ValueTag.Nil, 0, result.slot);
 	assert.equal(tables.getStringKey(forwarded, field), valueNil());
 	tables.resolveAssignment(source, valueString(field), result, true);
-	assert.equal(result.status, TableLookupStatus.Forward, 'a tombstone does not shadow a method, even one with a false value');
+	assert.equal(result.status, TableLookupStatus.Forward, 'a tombstone does not shadow a non-nil method');
+	assert.equal(result.value, valueBool(false));
 	tables.setStringKey(terminalMeta, newIndex, valueNil());
 	tables.resolveAssignment(source, valueString(field), result, true);
-	assert.equal(result.slot, ownSlot, 'the retained tombstone can be reactivated after removing the method');
-	assert.equal(result.value, valueNil());
-	assert.equal(tables.storeStringKey(result.receiver, field, ValueTag.Integer, 19, result.slot), ownSlot);
+	tables.storeStringKey(result.receiver, field, ValueTag.Integer, 19, result.slot);
 	assert.equal(tables.getStringKey(forwarded, field), valueInteger(19));
 
 	tables.resolveAssignment(source, valueString(absent), result, true);
-	assert.deepEqual(result, { value: valueNil(), slot: -1, extraVisits: 1, status: TableLookupStatus.Store, receiver: forwarded });
+	assert.equal(result.status, TableLookupStatus.Store);
+	assert.equal(result.receiver, forwarded);
 	tables.storeStringKey(result.receiver, absent, ValueTag.Nil, 0, result.slot);
 	assert.equal(tables.getStringKey(forwarded, absent), valueNil());
 	assert.equal(tables.getStringKey(source, field), valueNil());
 });
 
-test('a periodic __index path keeps its semantic visit bound at one fixed miss cost', () => {
+test('a periodic __index path respects its chain bound', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, next = [1, 2, 3, 4, 2], roots = next.map(() => cpu.createTable());
@@ -256,7 +253,7 @@ test('a periodic __index path keeps its semantic visit bound at one fixed miss c
 	}
 	const result = { value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0 };
 	for (let limit = 1; limit <= 32; ++limit) {
-		assert.equal(tables.resolveIndex(roots[0], indexKey, key, result, limit), TABLE_FIELD_MISS_CYCLES);
+		tables.resolveIndex(roots[0], indexKey, key, result, limit);
 		assert.equal(result.extraVisits, limit - 1);
 		assert.equal(result.status, TableLookupStatus.ChainExhausted);
 	}

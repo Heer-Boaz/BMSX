@@ -21,7 +21,7 @@ import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 
-for (const backend of [CpuExecutionBackend.Interpreter]) {
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 	for (const op of [OpCode.CONCAT, OpCode.CONCATN, OpCode.LT, OpCode.LE, OpCode.EQ]) {
 		test(`text work uses byte lengths on cold and compiled execution (${backend}, op=${op})`, () => {
 			const text = new Uint8Array(4 * INSTRUCTION_BYTES);
@@ -34,13 +34,13 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 				const frame = cpu.rootThread.currentFrame!;
 				// Alternating unequal/equal interned operands also proves that intern
 				// hits and comparison early-outs do not determine the cycle debit.
-				const right = textToByteString('a😀雪\0');
-				const left = repeat % 3 === 2 ? right : textToByteString(repeat % 3 === 1 ? 'a😀雪' : 'z😀雪');
+				const prefix = repeat % 2 ? 'x'.repeat(1024) : '';
+				const right = prefix + textToByteString('a😀雪\0');
+				const left = repeat % 3 === 2 ? right : prefix + textToByteString(repeat % 3 === 1 ? 'a😀雪' : 'z😀雪');
 				frame.registers.setString(1, cpu.stringPool.intern(left));
 				frame.registers.setString(2, cpu.stringPool.intern(right));
 				cpu.runUntilDepth(0, 1);
-				const length = left.length + right.length;
-				const cycles = BASE_CYCLES[op] + (op === OpCode.CONCAT ? length : op === OpCode.CONCATN ? 2 + length : op === OpCode.EQ ? 0 : Math.min(left.length, right.length));
+				const cycles = BASE_CYCLES[op];
 				assert.equal(cpu.instructionBudgetRemaining, 1 - cycles);
 				if (op === OpCode.CONCAT || op === OpCode.CONCATN) assert.equal(cpu.stringPool.bytes(frame.registers.getStringId(0)), left + right);
 				else {
@@ -80,7 +80,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		else assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 	});
 
-	for (const invalid of [false, true]) test(`string.char charges supplied byte arguments even when results are ignored (${backend}, invalid=${invalid})`, () => {
+	for (const invalid of [false, true]) test(`string.char checks supplied byte arguments even when results are ignored (${backend}, invalid=${invalid})`, () => {
 		const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 		writeInstruction(text, 0, OpCode.CALL, 0, 4, 1);
 		writeInstruction(text, 1, OpCode.JMP, 0, 63, 63, 255);
@@ -90,12 +90,12 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		r.setInteger(1, invalid ? -1 : 65); r.setInteger(2, 0); r.setInteger(3, 0xff);
 		cpu.runUntilDepth(0, 1);
 		if (invalid) assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
-		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - 3, 'CALL base + builtin 2 + three supplied byte arguments');
+		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2, 'fixed CALL and string.char prices');
 	});
 }
 
 for (const wide of [false, true]) {
-	test(`StringSlice charges the inclusive raw byte span and resumes at the next instruction (WIDE=${wide})`, () => {
+	test(`StringSlice copies the inclusive raw byte span and resumes at the next instruction (WIDE=${wide})`, () => {
 		const base = wide ? 256 : 0, callWord = wide ? 1 : 0;
 		const text = new Uint8Array((callWord + 2) * INSTRUCTION_BYTES);
 		if (wide) writeInstruction(text, 0, OpCode.WIDE, 1, 0, 0);
@@ -121,7 +121,7 @@ for (const wide of [false, true]) {
 			f.registers.set(base + 3, last);
 			f.top = base + 4;
 			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
-			assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - expected.length - 1,
+			assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - 1,
 				'CALL, tier two, inclusive byte count and one placed result');
 			assert.equal(f.pc, pc + (callWord + 1) * INSTRUCTION_BYTES);
 			assert.equal(f.top, base + 1);
@@ -156,7 +156,7 @@ for (const wide of [false, true]) {
 	});
 }
 
-test('mapped byte String copies RAM, charges by span, and never reads an inadmissible device or region', () => {
+test('mapped byte String copies RAM at a fixed price, and never reads an inadmissible device or region', () => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.CALL, 0, 3, 2);
 	writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
@@ -190,11 +190,11 @@ test('mapped byte String copies RAM, charges by span, and never reads an inadmis
 	}
 
 	const frame = call(cpu, source, bytes.length), id = frame.registers.getStringId(0);
-	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - bytes.length - 1);
+	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - 1);
 	assert.equal(cpu.stringPool.bytes(id), bytes);
 	assert.equal(id, cpu.stringPool.intern(bytes));
 	assert.equal(call(cpu, source, bytes.length).registers.getStringId(0), id, 'repeat direct interning returns the same string');
-	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - bytes.length - 1);
+	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2 - 1);
 	memory.writeMappedU8(source + 255, 42);
 	assert.equal(cpu.stringPool.bytes(id), bytes, 'result does not retain a live mapping');
 
@@ -249,158 +249,6 @@ assert(string.sub(s,258,255) == '' and string.sub(s,1,0) == '')
 	assert.equal(cpu.getFrameDepth(), 0);
 });
 
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-	for (const op of [OpCode.LT, OpCode.LE]) test(`String order retires across grants and restores its byte position (${backend}, ${op})`, () => {
-		const code = new Uint8Array(4 * INSTRUCTION_BYTES);
-		writeInstruction(code, 0, op, 0, 1, 2);
-		for (let i = 1; i < 4; ++i) writeInstruction(code, i, OpCode.JMP, 0, 63, 63, 255);
-		const image = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 4, maxStack: 4 }] });
-		const { cpu, memory } = createTestSystemCpu(image, backend);
-		const pc = image.image.functions[0].codeAddress;
-		const a = cpu.stringPool.intern('x'.repeat(513)), b = cpu.stringPool.intern('x'.repeat(512) + 'y');
-		const frame = cpu.rootThread.currentFrame!;
-		frame.registers.setString(1, a); frame.registers.setString(2, op === OpCode.LE ? a : b); frame.top = 3;
-		for (let i = 0; i < 24; ++i) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			cpu.runUntilDepth(0, BASE_CYCLES[op] + 513);
-		}
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) >>> 2]);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.runUntilDepth(0, BASE_CYCLES[op] + 7);
-		const anchor = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-		assert.equal(cpu.instructionBudgetRemaining, 0);
-		for (const step of [1, 129]) {
-			memory.restoreSaveState(ram); cpu.restoreRuntimeState(anchor);
-			const live = cpu.activeThread.currentFrame!;
-			live.registers.setString(1, b); live.registers.setString(2, a);
-			cpu.requestNonMaskableInterrupt(); assert.equal(cpu.enterPendingInterrupt(), false);
-			for (let remaining = 506; remaining;) {
-				const grant = Math.min(remaining, step);
-				cpu.runUntilDepth(0, grant); remaining -= grant;
-				assert.equal(cpu.instructionBudgetRemaining, 0);
-				assert.equal(cpu.activeThread.currentFrame!.pc, pc + (remaining ? 4 : 8));
-			}
-		}
-	});
-}
-
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) test(`concat restores its operands, result and charge (${backend})`, () => {
-	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.CONCATN, 1, 1, 3); writeInstruction(code, 1, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 }] });
-	const { cpu, memory } = createTestSystemCpu(image, backend); const frame = cpu.rootThread.currentFrame!, pool = cpu.stringPool;
-	const source = 'g'.repeat(127) + '\xff\x00' + 'g'.repeat(384);
-	const a = pool.intern(source), tail = pool.intern('tail');
-	const existing = pool.intern(source + '-12345tail');
-	frame.registers.setString(1, a); frame.registers.setInteger(2, -12345); frame.registers.setString(3, tail);
-	frame.registers.setString(4, existing); frame.top = 5;
-	cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CONCATN] + 3 + 129);
-	const anchor = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-	assert.equal(cpu.instructionBudgetRemaining, 0); assert.equal(frame.registers.getStringId(1), a);
-	for (const grant of [1, 173]) {
-		memory.restoreSaveState(ram); cpu.restoreRuntimeState(anchor);
-		const live = cpu.activeThread.currentFrame!;
-		live.registers.setBoolean(3, true); cpu.requestNonMaskableInterrupt(); assert.equal(cpu.enterPendingInterrupt(), false);
-		for (let left = source.length + 10 - 129; left;) {
-			const n = Math.min(grant, left); cpu.runUntilDepth(0, n); left -= n;
-			assert.equal(cpu.instructionBudgetRemaining, 0);
-			assert.equal(live.registers.getStringId(1), left ? a : existing);
-		}
-		assert.ok(cpu.enterPendingInterrupt(), 'the deferred NMI can enter after retirement');
-	}
-});
-
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) test(`empty concat retains the immutable operand through collection, grants and rewind (${backend})`, () => {
-	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.CONCAT, 0, 1, 2); writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 }] });
-	const data = '\x00' + 'pilot'.repeat(100) + '\xff';
-	for (const source of [1, 2]) {
-		const { cpu, memory } = createTestSystemCpu(image, backend), f = cpu.rootThread.currentFrame!, pool = cpu.stringPool;
-		f.registers.setInteger(0, 42); f.registers.setString(3 - source, pool.intern(''));
-		f.registers.setString(source, pool.intern(data)); f.top = 3;
-		cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CONCAT] + 1);
-		f.registers.setNil(source); cpu.collectTrackedHeapBytes();
-		const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-		for (let replay = 0; replay < 2; replay++) {
-			if (replay) { memory.restoreSaveState(ram); cpu.restoreRuntimeState(state); }
-			const live = cpu.rootThread.currentFrame!;
-			cpu.runUntilDepth(0, data.length - 2);
-			assert.equal(live.registers.get(0), valueInteger(42));
-			cpu.runUntilDepth(0, 1);
-			assert.equal(cpu.instructionBudgetRemaining, 0);
-			assert.equal(pool.bytes(live.registers.getStringId(0)), data);
-		}
-	}
-});
-
-test('a wide CONCATN samples each register on its own cycle across GC and restore', () => {
-	const count = 65, code = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.CONCATN, 1, 1, 1, 1);
-	writeInstruction(code, 1, OpCode.HALT, 0, 0, 0); writeInstruction(code, 2, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text: code, functions: [
-		{ firstWord: 0, wordCount: 2, maxStack: count + 1 }, { firstWord: 2, wordCount: 1 }], exceptionFunctionIndex: 1 });
-	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter), pool = cpu.stringPool;
-	const frame = cpu.rootThread.currentFrame!, empty = pool.intern(''), first = pool.intern('first'), last = pool.intern('unread');
-	for (let i = 1; i <= count; ++i) frame.registers.setString(i, empty);
-	frame.registers.setString(2, first); frame.registers.setString(count, last); frame.top = 1;
-	cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CONCATN] + 1);
-	const zero = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-	cpu.requestNonMaskableInterrupt(); assert.equal(cpu.enterPendingInterrupt(), false);
-	frame.registers.setBoolean(1, false);
-	for (let i = 2; i <= count; ++i) frame.registers.setString(i, empty);
-	cpu.runUntilDepth(0, 63); assert.equal(frame.registers.get(1), valueBool(false));
-	cpu.runUntilDepth(0, 1); assert.equal(frame.registers.getStringId(1), empty); assert.equal(cpu.instructionBudgetRemaining, 0);
-	memory.restoreSaveState(ram); cpu.restoreRuntimeState(zero);
-	cpu.runUntilDepth(0, 1);
-	const live = cpu.activeThread.currentFrame!; live.registers.setNil(2); live.registers.setInteger(3, -7);
-	cpu.collectTrackedHeapBytes();
-	assert.equal(pool.find('first'), first); assert.equal(pool.find('unread'), last);
-	const state = cpu.captureRuntimeState(), savedRam = memory.captureSaveState();
-	cpu.runUntilDepth(0, count - 2); const expected = 'first-7unread';
-	assert.equal(cpu.instructionBudgetRemaining, 0); assert.equal(live.registers.getStringId(1), empty);
-	cpu.runUntilDepth(0, expected.length); assert.equal(pool.bytes(live.registers.getStringId(1)), expected);
-	assert.equal(cpu.instructionBudgetRemaining, 0);
-	memory.restoreSaveState(savedRam); cpu.restoreRuntimeState(state);
-	const part = pool.intern('h'.repeat(MAIN_RAM_SIZE / 32));
-	for (let i = 3; i <= count; ++i) cpu.activeThread.currentFrame!.registers.setString(i, part);
-	cpu.runUntilDepth(0, count - 2);
-	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
-	assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress);
-	assert.equal(cpu.instructionBudgetRemaining, -MAIN_RAM_SIZE);
-});
-
-test('concat preserves sampled bytes through incremental collection and own rewind', () => {
-	const count = 48, code = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.CONCATN, 0, 1, count); writeInstruction(code, 1, OpCode.HALT, 0, 0, 0);
-	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({ text: code,
-		functions: [{ firstWord: 0, wordCount: 2, maxStack: count + 1 }] }), CpuExecutionBackend.Interpreter);
-	const frame = cpu.rootThread.currentFrame!;
-	let expected = '';
-	for (let i = 0; i < count; ++i) {
-		const text = String.fromCharCode(65 + i).repeat(16);
-		const id = cpu.stringPool.intern(text);
-		expected += text; frame.registers.setString(i + 1, id);
-	}
-	frame.top = count + 1;
-	cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CONCATN] + count);
-	frame.registers.clear(count + 1);
-	const step = () => cpu.gc.finalMarkPending() ? cpu.gc.stepFinalMark(2) : cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 2);
-	step();
-	cpu.runUntilDepth(0, 7 * 16);
-	assert.ok(cpu.gc.active(), 'rewind captures an actual collection and an unretired concat');
-	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-	for (const grant of [2, 17]) {
-		memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-		while (cpu.gc.active()) {
-			if (cpu.gc.finalMarkPending()) cpu.gc.stepFinalMark(grant);
-			else step();
-		}
-		cpu.runUntilDepth(0, (count - 7) * 16);
-		assert.equal(cpu.stringPool.bytes(cpu.rootThread.currentFrame!.registers.getStringId(0)), expected);
-	}
-});
-
 const portCode = new Uint8Array(INSTRUCTION_BYTES);
 writeInstruction(portCode, 0, OpCode.HALT, 0, 0, 0);
 const portImage = linkRawTestSystemBlua32({ text: portCode, functions: [{ firstWord: 0, wordCount: 1, maxStack: 4 }] });
@@ -415,6 +263,6 @@ test('equal-length strings with different bytes remain distinct through internin
 	assert.equal(pool.byteAt(a, 7), 0); assert.equal(pool.byteAt(b, 8), 0xf7);
 	assert.equal(pool.internSlice(a, 7, suffix.length), pool.internSlice(b, 7, suffix.length));
 	assert.equal(pool.bytes(pool.internSlice(a, 6, 3)), 'l\x00\xf7');
-	assert.ok(pool.compareBytes(a, b, 0, 7) < 0);
-	assert.equal(pool.compareBytes(a, b, 7, suffix.length), 0);
+	assert.ok(pool.compare(a, b) < 0);
+	assert.ok(pool.compare(b, a) > 0);
 });

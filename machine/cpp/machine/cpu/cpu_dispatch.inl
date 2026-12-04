@@ -131,7 +131,7 @@ DISPATCH_LABEL(GETI) {
 		}
 	}
 	PUBLISH_SCALAR_FRONTIER();
-	if (loadTableIntegerIndex(FRAME, a, tableValue, c)) DISPATCH_CONTINUE();
+	if (loadTableIndex(FRAME, a, tableValue, valueInteger(c))) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -177,7 +177,7 @@ DISPATCH_LABEL(SELF) {
 		}
 	}
 	TableLookupResult result;
-	CYCLES_ADD(static_cast<int>(TableRecord(m_heap, tableIndexAddress(base)).resolveStringIndexCached(key, -1, result)));
+	TableRecord(m_heap, tableIndexAddress(base)).resolveStringIndexCached(key, -1, result);
 	if (valueIsTable(base) && result.extraVisits == 0u && result.slot >= 0) predicted = result.slot;
 	if (result.status == TableLookupStatus::Resolved) {
 		SET_REGISTER_FAST(a, result.value);
@@ -252,7 +252,7 @@ DISPATCH_LABEL(GETT) {
 	if (valueIsString(key)) {
 		TableLookupResult result;
 		int& predicted = TABLE_CACHE_SLOT();
-		instructionBudgetRemaining -= static_cast<int>(TableRecord(m_heap, tableIndexAddress(tableValue)).resolveStringIndexCached(asStringId(key), predicted, result));
+		TableRecord(m_heap, tableIndexAddress(tableValue)).resolveStringIndexCached(asStringId(key), predicted, result);
 		if (valueIsTable(tableValue) && result.extraVisits == 0u && result.slot >= 0) predicted = result.slot;
 		if (finishTableRead(FRAME, a, tableValue, key, result)) DISPATCH_CONTINUE();
 	} else if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
@@ -401,7 +401,7 @@ DISPATCH_LABEL(CONCAT) {
 	++m_diagnosticExecutionProfile.interpreterOpcodes.concat;
 #endif
 	PUBLISH_SCALAR_FRONTIER();
-	executeConcat(FRAME, decoded->a, decoded->b, decoded->c);
+	if (executeConcat(FRAME, decoded->a, decoded->b, decoded->c)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -411,7 +411,7 @@ DISPATCH_LABEL(CONCATN) {
 	++m_diagnosticExecutionProfile.interpreterOpcodes.concatn;
 #endif
 	PUBLISH_SCALAR_FRONTIER();
-	executeConcatRange(FRAME, decoded->a, decoded->b, decoded->c);
+	if (executeConcatRange(FRAME, decoded->a, decoded->b, decoded->c)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -463,8 +463,8 @@ DISPATCH_LABEL(BNOT) {
 	}
 
 DISPATCH_COMPARISON(EQ, testValueEquality(operands, m_memory.ramData()))
-DISPATCH_COMPARISON(LT, testValueOrder<OpCode::LT>(operands, m_stringPool, instructionBudgetRemaining))
-DISPATCH_COMPARISON(LE, testValueOrder<OpCode::LE>(operands, m_stringPool, instructionBudgetRemaining))
+DISPATCH_COMPARISON(LT, testValueOrder<OpCode::LT>(operands, m_stringPool))
+DISPATCH_COMPARISON(LE, testValueOrder<OpCode::LE>(operands, m_stringPool))
 
 #undef DISPATCH_COMPARISON
 

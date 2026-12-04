@@ -69,15 +69,15 @@ void internComparesAllCandidateBytes() {
 		const auto a = "0cuvz5l" + suffix, b = "1g7k0l5" + suffix;
 		const auto left = pool.intern(a), right = pool.intern(b);
 		require(left != right && pool.toString(left) == a && pool.toString(right) == b, "interning distinguishes colliding contents");
-		require(pool.compareBytes(left, right, 7, size) == 0 && pool.compareBytes(left, right, 0, 7) < 0,
-			"comparison visits the requested interval");
+		require(pool.compare(left, right) < 0 && pool.compare(right, left) > 0,
+			"lexical order distinguishes colliding strings");
 		const auto tail = pool.internSlice(right, 7, size);
-		require(pool.toString(tail) == suffix && pool.internConcat(pool.intern("0cuvz5l"), 7, tail, size) == left,
-			"slice and concatenation use the same immutable bytes as ordinary interning");
+		require(pool.toString(tail) == suffix && pool.intern(suffix) == tail,
+			"slices use the same immutable bytes as ordinary interning");
 	}
 }
 
-void borrowedStringsSurviveEmergencyAllocation(bool concat) {
+void borrowedSliceSurvivesEmergencyAllocation() {
 	PoolMachine machine;
 	auto& cpu = machine.cpu;
 	auto& heap = cpu.luaHeap();
@@ -86,19 +86,18 @@ void borrowedStringsSurviveEmergencyAllocation(bool concat) {
 	std::string input(128u * 1024u, 'x');
 	input.replace(4, 3, std::string("\xf7\0A", 3));
 	const auto source = pool.intern(input);
-	const std::string tail(32u * 1024u, 'b');
-	const auto second = concat ? pool.intern(tail) : 0u;
-	const std::string garbage((concat ? 192u : 96u) * 1024u, 'q');
+
+	const std::string garbage(96u * 1024u, 'q');
 	const u32 disposable = pool.intern(garbage);
 	require(cpu.heapAllocator().setFloor(disposable & ~(HEAP_PAGE_SIZE - 1u)),
 		"the large disposable String sits at the lowest occupied allocation");
 	constexpr size_t start = 4, count = 92u * 1024u;
-	const auto expected = concat ? input + tail : input.substr(start, count);
+	const auto expected = input.substr(start, count);
 	require(heap.usedBytes() + BLUA32_STRING_RECORD_HEADER_SIZE + expected.size() > heap.capacity(),
 		"the borrowed string operation requires an emergency collection");
-	const auto result = concat ? pool.internConcat(source, input.size(), second, tail.size()) : pool.internSlice(source, start, count);
+	const auto result = pool.internSlice(source, start, count);
 	require(!pool.find(garbage) && pool.find(input) == source
-		&& (!concat || pool.find(tail) == second) && pool.toString(result) == expected && pool.find(expected) == result,
+		&& pool.toString(result) == expected && pool.find(expected) == result,
 		"collection removes the disposable String but retains the source and its exact borrowed bytes");
 }
 
@@ -557,7 +556,7 @@ int main() {
 	try {
 		indexBytesAcrossRestore();
 		internComparesAllCandidateBytes();
-		for (bool concat : {false, true}) borrowedStringsSurviveEmergencyAllocation(concat);
+		borrowedSliceSurvivesEmergencyAllocation();
 		reclaimUnreachableRecords();
 		collectEmptyString();
 		resumeMajorStringBucket();

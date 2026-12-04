@@ -58,20 +58,19 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 		"a displaced own field repairs its site from the live collision chain");
 	TableLookupResult assignment;
 	table.resolveStringAssignment(incoming, assignment);
-	require(assignment.slot == slot && assignment.value == valueInteger(33)
-		&& table.setStringKey(incoming, valueBool(false), assignment.slot) == slot
+	require(assignment.status == TableLookupStatus::Store && table.setStringKey(incoming, valueBool(false), assignment.slot) == slot
 		&& table.getStringKey(collided) == valueInteger(22),
 		"a displaced write hint cannot overwrite a different live key");
 	require(table.getStringKeyCached(incoming, prediction) == valueBool(false) && prediction == slot,
 		"a false field repairs the prediction too");
 	const auto absent = keys[1][1];
 	TableLookupResult absentResult;
-	require(table.resolveStringIndexCached(absent, prediction, absentResult) == TABLE_FIELD_MISS_CYCLES
-		&& isNil(absentResult.value) && absentResult.slot == -1 && prediction == slot,
+	table.resolveStringIndexCached(absent, prediction, absentResult);
+	require(isNil(absentResult.value) && absentResult.slot == -1 && prediction == slot,
 		"plain absence resolves to nil without poisoning the prediction");
 	table.setMetatableAddress(cpu.createTable().address());
-	require(table.resolveStringIndexCached(absent, prediction, absentResult) == TABLE_FIELD_MISS_CYCLES
-		&& isNil(absentResult.value) && prediction == slot,
+	table.resolveStringIndexCached(absent, prediction, absentResult);
+	require(isNil(absentResult.value) && prediction == slot,
 		"absence with a metatable uses the shared miss resolution");
 	require(table.getStringKeyCached(collided, prediction) == valueInteger(22) && prediction != slot,
 		"a cold own field on a metatable-backed receiver resolves without traversing __index");
@@ -96,9 +95,9 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 			"the sliced result distinguishes a retained nil key from an exhausted search");
 		int hint = -1;
 		TableLookupResult miss;
-		require(isNil(table.getStringKeyCached(key, hint)) && hint == -1
-			&& table.resolveStringIndexCached(key, hint, miss) == TABLE_FIELD_MISS_CYCLES,
-			"a nil mapping and absence have the same fixed semantic miss price");
+		table.resolveStringIndexCached(key, hint, miss);
+		require(isNil(miss.value) && isNil(table.getStringKeyCached(key, hint)) && hint == -1,
+			"both a deleted mapping and an absent key read as nil");
 	}
 }
 
@@ -183,7 +182,7 @@ void collisionAndMutationParity(CPU& cpu) {
 	TableLookupResult assignment;
 	source.resolveStringAssignment(keys[0], assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
-		&& assignment.extraVisits == 1 && assignment.slot == -1 && isNil(assignment.value),
+		&& assignment.extraVisits == 1,
 		"a terminal with no method reports the probed own absence");
 	const int holderSlot = holder.setStringKey(keys[0], valueBool(false), assignment.slot);
 	require(holderSlot >= 0 && holderSlot != sourceSlot && holder.hashSlots() == 2
@@ -205,8 +204,7 @@ void collisionAndMutationParity(CPU& cpu) {
 	holderMeta.setStringKey(newIndex, valueNil());
 	source.resolveStringAssignment(keys[0], assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
-		&& assignment.extraVisits == 1 && assignment.slot == holderSlot
-		&& isNil(assignment.value) && isNil(holder.getStringKey(keys[0])),
+		&& isNil(holder.getStringKey(keys[0])),
 		"the removed method exposes the retained own tombstone for reactivation");
 	require(holder.setStringKey(keys[0], valueInteger(47), assignment.slot) == holderSlot
 		&& holder.getStringKey(keys[0]) == valueInteger(47) && holder.getInteger(1) == valueInteger(53),
@@ -215,8 +213,8 @@ void collisionAndMutationParity(CPU& cpu) {
 	holder.setMetatableAddress(0);
 	source.resolveStringAssignment(keys[0], assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
-		&& assignment.extraVisits == 1 && assignment.slot == holderSlot && assignment.value == valueInteger(47),
-		"a metatable-free terminal reports the live own slot and prior value");
+		&& holder.getStringKey(keys[0]) == valueInteger(47),
+		"a metatable-free terminal preserves the live field until its store");
 }
 
 void preparedRecordsPreserveMappingsAcrossNilPatterns(CPU& cpu) {
@@ -428,9 +426,9 @@ void fullHashGrowsAndRetainsMappings(CPU& cpu) {
 		&& table.getStringKey(missing) == valueInteger(19), "a full hash grows once and preserves both raw mappings");
 	TableLookupResult assignment;
 	table.resolveStringAssignment(missing, assignment);
-	require(assignment.slot == prediction && assignment.value == valueInteger(19)
-		&& table.setStringKey(missing, valueInteger(97), assignment.slot) == prediction,
-		"the full hash has the resolved live own field");
+	require(assignment.status == TableLookupStatus::Store && table.getStringKey(missing) == valueInteger(19),
+		"the live own field accepts an overwrite");
+	table.setStringKey(missing, valueInteger(97), assignment.slot);
 	require(table.hashSlots() == 2u && table.getStringKey(missing) == valueInteger(97),
 		"an existing mapping is replaced without growing the full hash again");
 }
@@ -450,9 +448,9 @@ void inheritedAndFullWordKeys(CPU& cpu, Memory& memory) {
 	child.resolveStringIndexCached(key, -1, result);
 	require(result.slot >= 0 && result.value == valueBool(false) && result.extraVisits == 1, "inherited cached search returns the same value and semantic work");
 	int receiverHint = -1;
-	require(child.resolveStringIndexCached(key, receiverHint, result) == TABLE_FIELD_MISS_CYCLES
-		&& result.value == valueBool(false) && result.extraVisits == 1 && receiverHint == -1,
-		"an inherited false value uses the fixed miss price without training the receiver hint");
+	child.resolveStringIndexCached(key, receiverHint, result);
+	require(result.value == valueBool(false) && result.extraVisits == 1 && receiverHint == -1,
+		"an inherited false value is found without training the receiver hint");
 	parent.setStringKey(key, valueNil());
 	child.resolveStringIndexCached(key, result.slot, result);
 	require(result.slot == -1 && isNil(result.value), "deletion invalidates inherited predictions");

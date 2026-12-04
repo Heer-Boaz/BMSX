@@ -8,6 +8,7 @@ import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
+import { MAX_EXT_REGISTER_BC } from '../../spec/blua32/instruction_format';
 import { decodeValueCount, encodeFixedValueCount } from '../../spec/blua32/opcode';
 
 export const enum ProtectedCallKind {
@@ -21,11 +22,15 @@ export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress:
 export const FRAME_CONTROL_BYTES = 56;
 export const CALL_RESULT_EXTEND_TOP = 0x80000000;
 // Non-slot result destinations for truth continuations of EQ/LT/LE.
+export const CONCAT_RESULT_BASE = 1 << 29;
 export const PREDICATE_RESULT_BASE = 1 << 30;
 export const SINGLE_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(1);
+// Only a metamethod with an unread concat prefix uses these placement words.
+export function concatResultBase(dest: number, first: number): number { return CONCAT_RESULT_BASE | (dest << 15) | first; }
+export function concatResultWord(unread: number, wide: boolean): number { return SINGLE_CALL_RESULT | (unread << 16) | (wide ? 0x8000 : 0); }
 export const DISCARD_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(0);
 export function selectedCallResultCount(word: number, available: number): number {
-	return decodeValueCount(word & ~CALL_RESULT_EXTEND_TOP, available);
+	return decodeValueCount(word & MAX_EXT_REGISTER_BC, available);
 }
 export const FRAME_COMPLETION = 1;
 export const FRAME_EXCEPTION = 2;

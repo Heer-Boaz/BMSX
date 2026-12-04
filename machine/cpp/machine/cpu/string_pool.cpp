@@ -71,28 +71,17 @@ std::string_view StringPool::readBytes(StringId id, size_t start, size_t length)
 	return {reinterpret_cast<const char*>(record + BLUA32_STRING_RECORD_HEADER_SIZE + start), length};
 }
 
-bool StringPool::InternKey::matches(std::string_view candidate) const {
-	return bytesEqual(candidate.data(), head.data(), head.size())
-		&& (tail.empty() || bytesEqual(candidate.data() + head.size(), tail.data(), tail.size()));
-}
-
 void StringPool::appendBytes(std::string& target, StringId id) const {
-	appendBytes(target, id, 0, byteLength(id));
-}
-
-void StringPool::appendBytes(std::string& target, StringId id, size_t offset, size_t count) const {
-	target.append(readBytes(id, offset, count));
+	target.append(readBytes(id, 0, byteLength(id)));
 }
 
 std::string StringPool::toString(StringId id) const {
-	std::string text;
-	appendBytes(text, id);
-	return text;
+	return std::string(readBytes(id, 0, byteLength(id)));
 }
 
-int StringPool::compareBytes(StringId left, StringId right, size_t offset, size_t count) const {
+int StringPool::compare(StringId left, StringId right) const {
 	if (left == right) return 0;
-	return std::memcmp(readBytes(left, offset, count).data(), readBytes(right, offset, count).data(), count);
+	return readBytes(left, 0, byteLength(left)).compare(readBytes(right, 0, byteLength(right)));
 }
 
 void StringPool::clearRomTables() {
@@ -135,19 +124,19 @@ std::string_view StringPool::bindRomStringBytes(u32 address, u32 cartridgeSlot, 
 	return {reinterpret_cast<const char*>(record.data() + BLUA32_STRING_RECORD_HEADER_SIZE), length};
 }
 
-u32 StringPool::lookupRamChain(u32 bucket, u32 hash, const InternKey& bytes) const {
+u32 StringPool::lookupRamChain(u32 bucket, u32 hash, std::string_view bytes) const {
 	u32 record = m_memory.readRamRecordWord(bucket);
 	while (record != 0u) {
 		if (m_memory.readRamRecordWord(record + BLUA32_STRING_HASH_OFFSET) == hash
 			&& m_memory.readRamRecordWord(record + BLUA32_STRING_LENGTH_OFFSET) == bytes.size()) {
-			if (bytes.matches(readBytes(record, 0, bytes.size()))) return record;
+			if (bytesEqual(readBytes(record, 0, bytes.size()).data(), bytes.data(), bytes.size())) return record;
 		}
 		record = m_memory.readRamRecordWord(record + BLUA32_STRING_NEXT_OFFSET);
 	}
 	return 0;
 }
 
-u32 StringPool::lookupRam(u32 hash, const InternKey& bytes) const {
+u32 StringPool::lookupRam(u32 hash, std::string_view bytes) const {
 	const u32 control = metadata(CAPACITY), count = control & RAM_BUCKET_EXTENT_MASK;
 	if (count == 0u) return 0u;
 	const u32 index = hash & (count - 1u);
@@ -172,7 +161,7 @@ u32 StringPool::lookupRam(u32 hash, const InternKey& bytes) const {
 	return lookupRamChain(metadata(BUCKETS) + 4u * index, hash, bytes);
 }
 
-u32 StringPool::lookupRom(u32 directory, u32 hash, const InternKey& bytes) const {
+u32 StringPool::lookupRom(u32 directory, u32 hash, std::string_view bytes) const {
 	const u32 table = ROM_TABLES + 8u * directory;
 	const u32 count = metadata(table + 4u);
 	if (count == 0u) return 0;
@@ -189,13 +178,13 @@ u32 StringPool::lookupRom(u32 directory, u32 hash, const InternKey& bytes) const
 		const auto header = bindRomStringHeader(record, cartridgeSlot);
 		const u32 length = readLE32(header.data() + BLUA32_STRING_LENGTH_OFFSET);
 		if (readLE32(header.data() + BLUA32_STRING_HASH_OFFSET) == hash && length == bytes.size()
-			&& bytes.matches(bindRomStringBytes(record, cartridgeSlot, length))) return romStringId(record, cartridgeSlot);
+			&& bytesEqual(bindRomStringBytes(record, cartridgeSlot, length).data(), bytes.data(), length)) return romStringId(record, cartridgeSlot);
 		record = readLE32(header.data() + BLUA32_STRING_NEXT_OFFSET);
 	}
 	return 0;
 }
 
-u32 StringPool::lookup(u32 hash, const InternKey& bytes) const {
+u32 StringPool::lookup(u32 hash, std::string_view bytes) const {
 	if (const u32 match = lookupRam(hash, bytes)) return match;
 	if (const u32 match = lookupRom(0u, hash, bytes)) return match;
 	const u32 first = metadata(FIRST_CART);
@@ -209,12 +198,12 @@ StringId StringPool::resolveImageRecord(ExecutionDomainId domain, u32 address) {
 	const auto header = bindRomStringHeader(address, cartridgeSlot);
 	const u32 hash = readLE32(header.data() + BLUA32_STRING_HASH_OFFSET);
 	const auto bytes = bindRomStringBytes(address, cartridgeSlot, readLE32(header.data() + BLUA32_STRING_LENGTH_OFFSET));
-	if (const u32 match = lookup(hash, {bytes})) return retain(match);
+	if (const u32 match = lookup(hash, bytes)) return retain(match);
 	throw BMSX_RUNTIME_ERROR("BLua32 ROM String is missing from its bucket.");
 }
 
 std::optional<StringId> StringPool::find(std::string_view value) const {
-	const u32 id = lookup(fnv1a32(value), {value});
+	const u32 id = lookup(fnv1a32(value), value);
 	return id == 0 ? std::nullopt : std::optional<StringId>(id);
 }
 
@@ -281,40 +270,26 @@ size_t StringPool::shrinkStep(u32 oldCount, size_t allowance) {
 }
 
 StringId StringPool::intern(std::string_view value) {
-	return intern(value, fnv1a32(value));
-}
-
-StringId StringPool::intern(std::string_view value, u32 hash) {
-	if (const auto match = lookup(hash, {value})) return retain(match);
-	return insert({value}, hash);
-}
-
-StringId StringPool::internConcat(StringId left, u32 leftBytes, StringId right, u32 rightBytes) {
-	if (!leftBytes) return retain(right);
-	if (!rightBytes) return retain(left);
-	const InternKey bytes{readBytes(left, 0, leftBytes), readBytes(right, 0, rightBytes)};
-	const u32 hash = fnv1a32(bytes.tail, fnv1a32(bytes.head));
-	if (const auto match = lookup(hash, bytes)) return retain(match);
-	return insert(bytes, hash, left, right);
+	const u32 hash = fnv1a32(value);
+	if (const auto match = lookup(hash, value)) return retain(match);
+	return insert(value, hash);
 }
 
 StringId StringPool::internSlice(StringId id, size_t offset, size_t count) {
-	const InternKey bytes{readBytes(id, offset, count)};
-	const u32 hash = fnv1a32(bytes.head);
+	const auto bytes = readBytes(id, offset, count);
+	const u32 hash = fnv1a32(bytes);
 	if (const auto match = lookup(hash, bytes)) return retain(match);
 	return insert(bytes, hash, id);
 }
 
-StringId StringPool::insert(const InternKey& bytes, u32 hash, StringId firstRoot, StringId secondRoot) {
-	// String records do not move. Protect both borrows in the current sweep
-	// and in any collection triggered before the result is allocated.
-	if (firstRoot) mark(firstRoot);
-	if (secondRoot) mark(secondRoot);
-	const Value a = firstRoot ? valueString(firstRoot) : valueNil();
-	const Value b = secondRoot ? valueString(secondRoot) : valueNil();
+StringId StringPool::insert(std::string_view bytes, u32 hash, StringId source) {
+	// Only slices borrow a guest record across admission. Concatenation
+	// hands the pool one contiguous range in its own assembly buffer.
+	if (source) mark(source);
+	const Value root = source ? valueString(source) : valueNil();
 	const u32 control = metadata(CAPACITY), count = control & RAM_BUCKET_EXTENT_MASK;
 	if (count == 0u) {
-		const u32 base = m_heap.reserveBacking(4u * INITIAL_BUCKETS, 0u, a, b);
+		const u32 base = m_heap.reserveBacking(4u * INITIAL_BUCKETS, 0u, root);
 		const u32 offset = base - RAM_BASE;
 		std::memset(m_memory.ramData() + offset, 0, 4u * INITIAL_BUCKETS);
 		m_memory.invalidateRamWrite(offset, 4u * INITIAL_BUCKETS);
@@ -334,7 +309,7 @@ StringId StringPool::insert(const InternKey& bytes, u32 hash, StringId firstRoot
 	}
 	// An unrepresentable length requests the full bank and fails fixed admission.
 	const u32 size = static_cast<u32>(std::min(bytes.size(), size_t(MAIN_RAM_SIZE)));
-	const u32 id = m_heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + size, false, 0, 0, a, b);
+	const u32 id = m_heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + size, false, 0, 0, root);
 	const u32 currentControl = metadata(CAPACITY), current = currentControl & RAM_BUCKET_EXTENT_MASK;
 	u32 index = hash & (current - 1u);
 	u32 base = metadata(BUCKETS);
@@ -360,8 +335,7 @@ StringId StringPool::insert(const InternKey& bytes, u32 hash, StringId firstRoot
 	if (size != 0) {
 		const u32 offset = id - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE;
 		u8* const target = m_memory.ramData() + offset;
-		if (!bytes.head.empty()) std::memcpy(target, bytes.head.data(), bytes.head.size());
-		if (!bytes.tail.empty()) std::memcpy(target + bytes.head.size(), bytes.tail.data(), bytes.tail.size());
+		std::memcpy(target, bytes.data(), size);
 		m_memory.invalidateRamWrite(offset, size);
 	}
 	m_memory.writeRamRecordWord(bucket, id);

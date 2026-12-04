@@ -92,20 +92,15 @@ void NativeLowering::lowerOperation(const NativeComparison& comparison, const Na
 		emitValueTransportStore(m_compiler, SLJIT_SP, args + sizeof(Value), SLJIT_R0, SLJIT_R1);
 		m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
 		sljit_get_local_base(m_compiler, SLJIT_R0, 0, args);
-		constexpr auto kernelCredit = args + 2 * sizeof(Value);
 		if (op == OpCode::EQ) {
 			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R1, 0, NativeBlockAbi::ram, 0);
 			sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS2(32, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(testValueEquality));
 		} else {
 			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(m_bindings.strings));
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), kernelCredit, NativeBlockAbi::credit, 0);
-			sljit_get_local_base(m_compiler, SLJIT_R2, 0, kernelCredit);
 			const auto kernel = op == OpCode::LT ? &testValueOrder<OpCode::LT> : &testValueOrder<OpCode::LE>;
-			sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS3(32, P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(kernel));
+			sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS2(32, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(kernel));
 		}
 		m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
-		if (op != OpCode::EQ)
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, NativeBlockAbi::credit, 0, SLJIT_MEM1(SLJIT_SP), kernelCredit);
 		fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, DEFERRED_COMPARISON),
 			*sideExit(instruction.replay), m_cache.state());
 		matched = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0);

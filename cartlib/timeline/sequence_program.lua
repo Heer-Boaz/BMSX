@@ -98,7 +98,8 @@ function sequence_program.compile(definitions, parent_binding_index_by_id, playb
 				definition.on_turn ~= nil
 			)
 		local clip<const> = {
-			id = definition.id,
+			-- Unnamed clips use their authored position in child entry paths.
+			id = definition.id or index,
 			order = index,
 			start_time_ms = start_time_ms,
 			end_time_ms = end_time_ms,

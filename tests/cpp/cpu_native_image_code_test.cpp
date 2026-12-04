@@ -146,12 +146,12 @@ void integralFloatArrayKeysKeepTheirDirectPrice() {
 				frame.registers.set(2, value);
 				frame.setTop(4);
 			}
+
 			const bool inArray = key == valueInteger(1) || key == valueFloat(1.0f);
-			const int charge = baseCycles + (inArray ? 0 : TABLE_FIELD_MISS_CYCLES * (isNil(value) ? 2 : 1));
 			for (auto* machine : {&prepared, &scalar}) {
-				require(machine->cpu.runUntilDepth(0, charge + 1) == RunResult::Halted
+				require(machine->cpu.runUntilDepth(0, baseCycles + 1) == RunResult::Halted
 					&& machine->cpu.instructionBudgetRemaining == 1,
-					"exact Float array keys have the Integer price; fractional and out-of-range keys retain hash miss prices");
+					"array and hash access pay the same opcode tariff");
 				const auto table = asTable(machine->cpu.readFrameRegister(0, 0), machine->cpu.gcHeap());
 				require(machine->cpu.readFrameRegister(0, 3) == value && table.get(key) == value
 					&& (inArray || table.getInteger(1) == valueInteger(99)),
@@ -202,8 +202,7 @@ void preparedCodeRecordsNumericFieldFeedback() {
 		frame.registers.set(0, valueTable(receiver.address()));
 		frame.registers.set(1, valueFloat(0.5f));
 		frame.setTop(5);
-		const int completeLoop = loopCycles + BASE_CYCLES[static_cast<u8>(OpCode::K1)]
-			+ (inherited ? TABLE_FIELD_MISS_CYCLES : 0);
+		const int completeLoop = loopCycles + BASE_CYCLES[static_cast<u8>(OpCode::K1)];
 		if (!inherited) {
 			// The original ROM star positions first contain integers, then
 			// ordinary movement settles on Float. Exercise the same startup
@@ -308,7 +307,7 @@ void refusedRecordConstructorRetiresOnlyAllocation() {
 	const u32 paidAt = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID;
 	const u32 beforeAssist = prepared.memory.readRamRecordWord(paidAt);
 	const int grant = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)] +
-		5 * (BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES);
+		5 * BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
 	require(cpu.runUntilDepth(0, grant, 0, CpuRunKind::Scheduled) == RunResult::ParkedAllocation,
 		"native allocation declines even with enough accepted cycles for all fused fields");
 	const auto assist = prepared.memory.readRamRecordWord(paidAt) - beforeAssist;
@@ -331,7 +330,7 @@ void refusedRecordConstructorRetiresOnlyAllocation() {
 void recordConstructorPublishesBoundedGroups() {
 	const auto image = recordConstructorProgram();
 	const int allocateCycles = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
-	const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES;
+	const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
 	const int constructionCycles = allocateCycles + 5 * fieldCycles;
 	for (const int grant : {0, 1, allocateCycles, allocateCycles + 2 * fieldCycles, constructionCycles}) {
 		Machine prepared(image), scalar(image, true);
@@ -504,7 +503,7 @@ void recordConstructorsRespectTheGroupBound() {
 		auto& frame = *machine.cpu.activeThread()->frameAtDepth(0);
 		for (u32 field = 1; field <= fields; ++field) frame.registers.set(field, valueInteger(field));
 		frame.setTop(7);
-		const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES;
+		const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
 		const int prefixCycles = static_cast<int>(prefix) * BASE_CYCLES[static_cast<u8>(OpCode::MOV)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
 		require(machine.cpu.runUntilDepth(0, 1) == RunResult::Yielded
@@ -518,7 +517,7 @@ void recordConstructorsRespectTheGroupBound() {
 
 void recordConstructorUsesItsImageKeys() {
 	const int allocateCycles = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
-	const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES;
+	const int fieldCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
 	const int grant = allocateCycles + 5 * fieldCycles;
 	for (const char* key : {"castle", "observatory", "room"}) {
 		const auto image = recordConstructorProgram(key);
@@ -535,7 +534,7 @@ void recordConstructorUsesItsImageKeys() {
 		const auto* recipe = entryAt(prepared.cpu, prepared.rom.textAddress + INSTRUCTION_BYTES)->terminal.recordConstructor;
 		require((recipe != nullptr) == !duplicate,
 			"duplicate image keys select ordinary ordered stores before any constructor executes");
-		const int charge = grant - (duplicate ? TABLE_FIELD_MISS_CYCLES : 0) + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		const int charge = grant + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 		for (auto* machine : {&prepared, &scalar})
 			require(machine->cpu.runUntilDepth(0, charge) == RunResult::Halted && machine->cpu.instructionBudgetRemaining == 0,
 				"each backend independently pays the complete constructor and HALT charge");
@@ -565,7 +564,7 @@ void recordTemplatesFollowImageLifetime() {
 	initializeValues();
 	const u32 start = machine.rom.textAddress + INSTRUCTION_BYTES;
 	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)]
-		+ 5 * (BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + TABLE_FIELD_MISS_CYCLES)
+		+ 5 * BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 	const auto savedMemory = machine.memory.captureSaveState();
 	const auto savedCpu = cpu.captureRuntimeState();
@@ -599,7 +598,7 @@ void recordTemplatesFollowImageLifetime() {
 	initializeValues();
 	require(!entryAt(cpu, replacement.textAddress + INSTRUCTION_BYTES)->terminal.recordConstructor,
 		"replacement validates its own key identities and rejects the obsolete unique-key template");
-	require(cpu.runUntilDepth(0, charge - TABLE_FIELD_MISS_CYCLES) == RunResult::Halted
+	require(cpu.runUntilDepth(0, charge) == RunResult::Halted
 		&& cpu.instructionBudgetRemaining == 0,
 		"the replacement executes and charges its two ordered writes to the same field");
 	const auto table = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());

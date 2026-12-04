@@ -12,7 +12,7 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   and numbers, not data formatted by arbitrary `tostring` or `__concat` calls.
   One BIOS-only boot primitive (`CheckString`, both CPU dispatchers) consumes
   the actual tag. A string returns its existing ID; only a number is formatted,
-  charged by byte length and interned; other tags take the existing argument
+  interned at the fixed primitive tariff; other tags take the existing argument
   error. The firmware calls it once per element and once per non-nil separator.
   This replaces `'' .. value` at each leaf and removes nil substitution. No
   per-frame field, save-state field, optimizer pass, new opcode or native
@@ -20,7 +20,7 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   measured speedup. The pre-existing balanced join still builds intermediate
   strings; this is not a claim that it is as cheap as PUC's single buffer.
   At review, compare against a single buffered library procedure including
-  calls, allocation, `__index` effects and variable-work suspension.
+  calls, allocation and the ordered, potentially effectful `__index` reads required by Lua 5.5.
 - **Table indices and list mutations.** Literal integer indices; nonintegral
   arguments fault rather than silently rounding. The shared BIOS check uses
   the existing exact numeric conversion and tries the BIOS numeric-string
@@ -104,8 +104,8 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   including the status of a protected or coroutine call. Three interned
   fixed names per CPU, lookup only on a method-capable path. BLua32
   currently exposes metatables on tables, not a user-settable primitive
-  metatable registry. Ordinary raw equality and numeric/short-byte ordering
-  stay synchronous; long string ordering keeps its charged byte cursor.
+  metatable registry. Ordinary raw equality and all primitive ordering stay synchronous; no byte
+  cursor or credit pointer is needed for string ordering.
   The native generic EQ helper has no credit pointer or string scan; distinct
   tables check their actual metatable words. A method/type miss leaves before
   issuing the comparison and does not repeat completed instructions.
@@ -164,29 +164,88 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   numeral, instead of rejecting an already-valid conversion. Malformed tokens
   still fail. These are lexer costs only, not extra JIT guards.
 
-- **Reuse an unchanged string, not a byte buffer.** For the two-string
-  operator, an empty neighbour does not alter the other value. PUC
-  `lvm.c:luaV_concat` handles both operand orders before collecting or
-  copying a run. In LuaJIT `lj_meta.c:lj_meta_cat` the interpreter assembles
-  string runs; `lj_opt_fold.c:bufstr_kfold_cse` can replace a one-put buffer
-  with the operand. On the same 192-iteration guest loop (`s..''`, `''..s`
-  and `string.sub(s,1,#s)` on alternating binary strings), the recorded
-  LuaJIT IR has no buffer operation for the empty concats but still has
-  STRREF/SNEW for the slice. BMSX retains the CPU boundary and its tariff.
-  Direct binary concat now avoids a hash and payload scan in C++ and host
-  string construction and interning in TS. In the actual x86-64 pool helper
-  the two length tests precede either byte view; a zero branches to retain
-  (marking an existing header/local root, not walking the bytes). A full
-  in-bounds StringSlice returns its existing ID with the ordinary charge.
-  An unfunded long concat with only one nonempty String retains that operand
-  in the existing GC root bank. Each positive grant moves a count, not
-  bytes; the destination still changes only on retirement. Real assemblies
-  allocate their host byte storage upon first copy. No new checkpoint field,
-  native guard, proportional scratch buffer for identity, or change to
-  guest time. The same loop completed on both TS modes, native-enabled C++,
-  LuaJIT and LUA_32BITS PUC. No ARM measurement or throughput estimate.
+- **Ordinary concat is not presentation or table joining.** PUC 5.5.1
+  `lvm.c:luaV_concat,luaV_finishOp`; LuaJIT `lj_meta.c:lj_meta_cat`,
+  `vm_arm.dasc:cont_cat`, `lj_buf.c:lj_buf_str`, `lj_str.c:lj_str_new`.
+  Fold the rightmost string/number run in source order into one reusable
+  buffer and intern once. An empty neighbour in binary string concat returns
+  the original ID. No Lua conversion or formatting of other tags. On a
+  nonprimitive pair, look for `__concat` on the left then on the right, or
+  fault. Its first result can be any value. Both compilers preserve parentheses:
+  `(a .. b) .. f()` must call the first method *before* evaluating `f()`.
+  The optimizer may neither drop an unused dynamic concat nor assume it truthy.
+  The firmware parser now accepts this same operator in guest `load` chunks.
+  No opcode added.
 
-## Open — no implementation cost incurred yet
+  A method is a real guest call, unlike copying bytes. LuaJIT's continuation
+  uses the stack window and immutable bytecode. BLua32 can issue WIDE from
+  writable instruction storage, so the existing result-placement words retain
+  destination, unread window and instruction width; no enlarged activation or
+  private operand bank. LuaJIT's `cont_cat` reads the caller's CAT at PC[-1],
+  stores the first result in a consumed slot and re-enters CAT only for a
+  remaining prefix. BLua32 delivers it on the **actual method return**, after
+  popping the guest callee or switching back from its coroutine. For a binary
+  operator this is ordinary single-result placement. For a remaining prefix,
+  two scratch words bridge frame unwinding; successive synchronous builtin
+  returns iterate rather than nesting host calls. The scratch never lives
+  across a grant: no instruction-dispatch poll, save-state field, operand
+  text or unfinished primitive. If Lua actually yields inside the method,
+  the real call frame keeps its result placement for rewind. Costs to
+  reconsider: the metamethod key, lookup and return routing on that slow path.
+  The general lack of `__call` on nonfunction call targets is not solved here.
+
+- **Machine decision: price ordinary string primitives by operation, not
+  bytes or operand count.** CONCAT/CONCATN and string comparisons use the
+  fixed opcode tariff; the byte-string builtins use their builtin tier. No
+  midpoint stop, operand budget, partial hash, per-byte debt, GC operand-root
+  bank or partially filled string in save states. Copy/compare still touch
+  the actual input; scratch is reused and bounded by the maximum representable
+  result. Sizing, substring selection and bounds loads remain meaningful:
+  the native `string.byte` header load feeds the index test, just as
+  `lj_ffrecord.c:recff_string_range` checks the range. Actual method calls,
+  faults, independently triggered GC and physical memory operations retain
+  their own semantics and costs. Long primitives can now take longer *host*
+  time before the next instruction boundary, without buying more guest time.
+
+  On a hit of the old two-piece binary intern key, assembling first may copy
+  bytes that the old lookup compared in place. In exchange the pool has a
+  single candidate span and one equality check after hash/length, on RAM and
+  ROM; only borrowed slices need an allocation root. LuaJIT uses the same
+  contiguous-candidate contract, not BLua32's physical addresses or guest
+  tariffs. A timeline path probe (`parent .. '/' .. child` plus ordering)
+  produced 735 on native-enabled BMSX, LuaJIT and LUA_32BITS PUC. On x86-64
+  LuaJIT recorded TOSTR / BUFPUT / BUFSTR and folded the constant prefix.
+  BMSX emitted a CONCATN exit to the shared operation; generic ordering made
+  a two-argument helper call without spilling/reloading credit. This is
+  less bookkeeping, **not** evidence of equivalent trace specialization or
+  faster frames. No speed or ARM measurement for this change.
+
+- **Machine decision: no table field miss tariff.** String/integer/dynamic
+  field instructions pay their base tariff on a hit, nil, insertion or
+  metatable forwarding; actual method calls, allocation and GC remain separate.
+  LuaJIT `vm_arm.dasc:BC_TGETS,BC_TSETS` follows a hash chain and checks nil
+  for metamethod dispatch, not to bill the miss. `lj_tab.c:lj_tab_getstr` and
+  `lj_meta.c:lj_meta_tget,lj_meta_tset` supply the runtime paths;
+  `lj_record.c:rec_idx_key,lj_record_idx` record a slot/key and a typed load
+  when justified; `lj_opt_mem.c:lj_opt_fwd_hload` forwards matching loads.
+  `lj_asm_arm.h:asm_hrefk,asm_ahuvload` lower the surviving slot/key and value
+  guards. LuaJIT does not define fantasy-console cycle prices. For BMSX
+  lookup no longer returns a second outcome for timing. Without `__newindex`
+  the writer owns the only lookup; if a string-key method is possible, only
+  the previous tag decides whether the method applies. Native record
+  construction charges the SETFIELD base per field, without looking up the
+  old value to price the store.
+
+  On the same `record_construction.lua` workload, 32-bit PUC, vendored
+  LuaJIT and native-enabled BMSX returned **94455**. LuaJIT's x86-64 trace
+  contains TDUP and HREFK/HSTORE for the constructor. BMSX published two
+  loop regions (75 guest instructions, 8,446 host code bytes); its field
+  fast path still checks the receiver shape and guarded slot key. In the
+  compiled C++ slow path, `resolveStringAssignment` branches past the
+  hash walk when `newIndexMetatable` returns zero. This removes a look-up
+  for billing, not the guards for a correct store. No frame-time comparison.
+
+## Open decisions and remaining implementation costs
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
   `for i=first,limit,step do n=n+1; if n==4 then break end end`.
@@ -218,16 +277,21 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   include ROM/BIOS compiler, both executors, generated code, fault attribution,
   captures, stepping, and guest tariffs. Do not patch general ADD or LT to
   implement a loop-specific rule.
-- **Ordinary concat.** Unlike `tostring`, `print`, `table.concat` and
-  `%s`, the guest operator still incorrectly converts arbitrary values. Its
-  owner is binary CONCAT **and** variadic CONCATN (including code-generator
-  exits), not public presentation. LuaJIT `lj_meta.c:lj_meta_cat` folds
-  primitive runs and dispatches a method on the rightmost outstanding pair.
-  PUC `lvm.c:luaV_concat,luaV_finishOp` resumes using the saved operand
-  window. Compare nested and yielded methods, right association, correct
-  roots/fault location and repeated allocations before changing this machine
-  continuation. Per-frame bookkeeping on every unrelated call or processing
-  dynamic chains as repeated whole-prefix copies would both be real costs.
+- **Library join and generated concat.** BIOS `table.concat` still calls
+  `concat_range`: recursive joins create and intern intermediate strings.
+  LuaJIT `lib_table.c:table_concat -> lj_buf.c:lj_buf_puttab` uses one
+  growing buffer with raw integer reads. Lua 5.5 `ltablib.c:tconcat,addfield`
+  instead uses ordered potentially effectful index reads and a single buffer.
+  The latter is the target for the library; do not substitute the operator's
+  metamethods, read elements twice, or skip a required `__len`. The current
+  native operator exit also does not record/fold buffer IR as LuaJIT does.
+- **Other CPU work frontiers.** The `TableCopy` builtin deducts
+  `arrayCapacity + 2 * hashSlots` after copying (TS and C++): its extra
+  price exposes private storage shape, not just live contents. Table rebuild
+  and pending allocation/recovery still retain progress across grants. Review
+  those costs with their owners, separately from the logical/physical heap
+  quotas. None is needed to price a field miss. Real device waits, GC
+  scheduling and suspension from a guest method are distinct contracts.
 - **Weak keys.** In Lua 5.5 they are ephemerons, not LuaJIT's unconditional
   strong value traversal. Before changing the collector measure and account
   for convergence and incremental suspension, independently of parsing mode

@@ -7,7 +7,7 @@ import type { FunctionValueFlowEntry } from '../../../../toolchain/ts/lua/semant
 import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
 import type { Affine2 } from '../../../common/affine2';
 import type { Affine3 } from '../../../../machine/ts/common/affine3';
-import { readLuaSourceTruth, type LuaSourceReader } from '../../../language/lua/source_reader';
+import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import { readSceneSourceAffine } from './authored_affine';
 import type { SceneSourceAffine, SceneSourceDefinition, SceneSourceDocument, SceneSourceObject } from './model';
 import type { ScenePrefabSources } from './prefab_sources';
@@ -147,10 +147,10 @@ export class SceneVisualProjection {
 		entry: Owner, definition: LuaWrittenExpression, options: SceneConstructorSource, world: Readonly<SceneSourceAffine>): void {
 		const reader = this.reader, fields = this.fields, defaults = fields.member(definition, 'defaults');
 		if (defaults !== null && defaults?.expression.kind !== LuaSyntaxKind.TableConstructorExpression) return;
-		const ownerInputs = new SceneConstructorInputs(reader, readLuaSourceTruth(options) === false ? null : options,
+		const ownerInputs = new SceneConstructorInputs(reader, reader.truth(options) === false ? null : options,
 			defaults, this.prefabs.classes(definition));
 		const ownerVisible = ownerInputs.value('visible');
-		if (ownerVisible !== null && readLuaSourceTruth(ownerVisible) !== true) return;
+		if (ownerVisible !== null && reader.truth(ownerVisible) !== true) return;
 		for (const declared of this.readProducers(definition)) {
 			const primary = declared.input === 'primary';
 			const producer = primary ? this.primaryProducer(ownerInputs.value('primary_sprite_factory')) : declared;
@@ -181,14 +181,14 @@ export class SceneVisualProjection {
 				canvas.push({ ...sprite, kind: 'sprite', entry, world, attachment, presentation });
 				continue;
 			}
-			const order = readSceneConstructorNumber(inputs.value('order'), 0);
-			const presentationOrder = readSceneConstructorNumber(inputs.value('presentation_order'), 0);
+			const order = readSceneConstructorNumber(reader, inputs.value('order'), 0);
+			const presentationOrder = readSceneConstructorNumber(reader, inputs.value('presentation_order'), 0);
 			if (order == null || presentationOrder == null) continue;
 			const combinedOrder = order + presentationOrder;
 			if (producer.kind === 'surface') {
 				const imageSource = inputs.value('imgid');
 				const image = imageSource == null ? undefined : reader.stringValue(imageSource.file, imageSource.expression);
-				const color = readSceneConstructorNumber(inputs.value('color'), 0xffffffff);
+				const color = readSceneConstructorNumber(reader, inputs.value('color'), 0xffffffff);
 				if (image === undefined || color == null) continue;
 				canvas.push({ kind: 'sprite', entry, image, world, attachment, presentation, flipH: false, flipV: false,
 					color, order: combinedOrder });
@@ -215,7 +215,7 @@ export class SceneVisualProjection {
 	}
 
 	private affine(source: SceneConstructorSource, family: '2d' | '3d'): Readonly<SceneSourceAffine> | undefined {
-		if (readLuaSourceTruth(source) === false) return family === '2d' ? IDENTITY_2D : IDENTITY_3D;
+		if (this.reader.truth(source) === false) return family === '2d' ? IDENTITY_2D : IDENTITY_3D;
 		if (source === undefined || source === null) return;
 		const affine = readSceneSourceAffine(this.reader, source.file, source.expression);
 		return affine?.family === family ? affine : undefined;
@@ -313,14 +313,14 @@ export class SceneVisualProjection {
 			}
 			if (binding.component.kind === 'sprite') {
 				const image = fields.member(defaults, 'imgid', 'raw');
-				if (readLuaSourceTruth(image) !== false && (image == null || reader.stringValue(image.file, image.expression) === undefined)) return;
+				if (reader.truth(image) !== false && (image == null || reader.stringValue(image.file, image.expression) === undefined)) return;
 				// These table receivers are indexed during component construction,
 				// before Sprite.initialize may apply an owner's later setters.
 				const region = fields.member(defaults, 'region', 'raw');
 				if (region !== null && region?.expression.kind !== LuaSyntaxKind.TableConstructorExpression) return;
 				for (const name of SPRITE_AFFINES) {
 					const affine = fields.member(defaults, name, 'raw');
-					if (readLuaSourceTruth(affine) !== false && affine?.expression.kind !== LuaSyntaxKind.TableConstructorExpression) return;
+					if (reader.truth(affine) !== false && affine?.expression.kind !== LuaSyntaxKind.TableConstructorExpression) return;
 				}
 			}
 			const animation = binding.animated ? this.animations.read(defaults) : undefined;

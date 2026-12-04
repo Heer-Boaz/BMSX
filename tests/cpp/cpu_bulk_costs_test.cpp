@@ -75,7 +75,7 @@ void writeRoutes(bool scalar) {
   prepare(integer ? 1 : 0, integer ? 0 : 1); machine.warm(scalar);
   auto table = prepare(0, 0); machine.restart();
   const int base = BASE_CYCLES[static_cast<u8>(op)] + (op == OpCode::CALL ? 1 : 0);
-  if (cpu.runUntilDepth(0, base + (op == OpCode::CALL ? 0 : TABLE_FIELD_MISS_CYCLES)) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0
+  if (cpu.runUntilDepth(0, base) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0
    || frame->readControl(bmsx::FrameField::Pc) != machine.rom.textAddress + INSTRUCTION_BYTES || table.get(key) != valueInteger(73))
    throw std::runtime_error("table insertion charges its fixed semantic miss independently of growth");
   for (const int hash : {64, 128, 512, 1024}) for (auto kind : {CpuRunKind::Direct, CpuRunKind::Scheduled}) {
@@ -83,14 +83,13 @@ void writeRoutes(bool scalar) {
    for (int i = 1; i <= hash; ++i) full.setInteger(-i, valueInteger(i));
    for (const bool overwrite : {false, true}) {
     machine.restart();
-    const bool cold = op != OpCode::CALL && (integer ? full.arrayCapacity() == 0 : !overwrite);
-    const int grant = base + (cold ? TABLE_FIELD_MISS_CYCLES : 0);
+    const int grant = base;
     const auto result = cpu.runUntilDepth(0, grant, 0u, kind);
     const bool jumped = frame->readControl(FrameField::Pc) == machine.rom.textAddress;
     const int rebuildCharge = integer && !overwrite && hash < 1024 ? (hash - 64) / 2 : 0;
     if (result != RunResult::Yielded
      || cpu.instructionBudgetRemaining != -rebuildCharge - (jumped ? BASE_CYCLES[static_cast<u8>(OpCode::JMP)] : 0)
-     || (jumped ? scalar || cold || op == OpCode::CALL : frame->readControl(FrameField::Pc) != machine.rom.textAddress + INSTRUCTION_BYTES))
+     || (jumped ? scalar || op == OpCode::CALL : frame->readControl(FrameField::Pc) != machine.rom.textAddress + INSTRUCTION_BYTES))
      throw std::runtime_error("the semantic write, bounded rebuild work and any completed loop jump are charged exactly");
     if (!integer && !overwrite && hash > 64) {
      if (cpu.tableRebuild.record != full.address() || !isNil(full.get(key))) throw std::runtime_error("store must be pending");
@@ -313,7 +312,7 @@ void publishFirstArray(bool scalar, int dense) {
  auto r = cpu.activeThread()->currentFrame->registers;
  r.set(0, valueTable(table.address())); r.set(1, valueInteger(dense+1)); r.set(2, valueInteger(73));
  const auto grant = [&](int cycles) { cpu.runUntilDepth(0, cycles, 0, CpuRunKind::Scheduled); };
- grant(BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + TABLE_FIELD_MISS_CYCLES);
+ grant(BASE_CYCLES[static_cast<u8>(OpCode::SETT)]);
  if (cpu.instructionBudgetRemaining != 0) throw std::runtime_error("integer census overran the issuing grant");
  grant(8);
  if (cpu.tableRebuild.arrayCleared != 128 || table.arrayCapacity() || !isNil(table.getInteger(dense+1)))
@@ -429,7 +428,7 @@ void rebuildWork(bool scalar) {
    capacity = 1024;
   }
   const Value key = r.get(1); machine.restart();
-  const auto result = cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + TABLE_FIELD_MISS_CYCLES);
+  const auto result = cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::SETT)]);
   const int recoveryCost = scenario == "failed-growth" ? GC_WORK_WORD_CYCLES * static_cast<int>(
    machine.memory.readRamRecordWord(cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK)) : 0;
   if (result != RunResult::Yielded || cpu.instructionBudgetRemaining != -recoveryCost || table.storedSlotCount() != capacity
@@ -631,10 +630,10 @@ int main() {
      size_t expectedCapacity = 1;
      while (expectedCapacity <= i) expectedCapacity *= 2;
      if (initialCapacity) expectedCapacity = static_cast<size_t>(initialCapacity);
-     const int grant = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + TABLE_FIELD_MISS_CYCLES;
+     const int grant = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
      if (cpu.runUntilDepth(0, grant) != RunResult::Yielded
       || cpu.instructionBudgetRemaining != 0)
-      throw std::runtime_error("field insertion pays its fixed semantic miss");
+      throw std::runtime_error("field insertion pays the store opcode");
      if (frame->readControl(bmsx::FrameField::Pc) != rom.textAddress + INSTRUCTION_BYTES)
       throw std::runtime_error("growth finishes atomically before the following instruction");
      if (table.getStringKey(keys[i]) != valueInteger(73)) throw std::runtime_error("table store lost a field");

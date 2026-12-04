@@ -529,7 +529,7 @@ void inheritedReadFollowsLiveOwners(CPU& cpu, Memory& memory) {
 		grant.remainingCycles = 100;
 		registers.set(0, valueInteger(73));
 		TableLookupResult owner;
-		const u32 missCycles = root.resolveStringIndexCached(key, hint.standalone, owner, TABLE_INDEX_CHAIN_LIMIT);
+		root.resolveStringIndexCached(key, hint.standalone, owner, TABLE_INDEX_CHAIN_LIMIT);
 		const bool hit = status == TableLookupStatus::Resolved && hops == 0 && !isNil(want)
 			&& owner.slot == hint.standalone;
 		const auto* exit = block->run(registers.view(), grant);
@@ -543,9 +543,8 @@ void inheritedReadFollowsLiveOwners(CPU& cpu, Memory& memory) {
 				&& exit->nextPc == instructions[0].pc + INSTRUCTION_BYTES && registers.get(0) == valueInteger(73),
 				"an untrained, stale or inherited field exits before doing semantic lookup");
 		}
-		require(owner.status == status && owner.value == want && owner.extraVisits == static_cast<u32>(hops)
-			&& missCycles == (status == TableLookupStatus::Resolved && hops == 0 && !isNil(want) ? 0u : TABLE_FIELD_MISS_CYCLES),
-			"the sole semantic resolver follows live owners and charges one fixed miss");
+		require(owner.status == status && owner.value == want && owner.extraVisits == static_cast<u32>(hops),
+			"the resolver follows the live owners");
 		if (status == TableLookupStatus::Resolved && hops == 0 && owner.slot >= 0)
 			hint.standalone = owner.slot;
 	};
@@ -661,7 +660,7 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 				&& cpu.luaHeap().collectionTarget() == heap.second,
 				"read resolution changes neither tracked allocation nor collection thresholds");
 			require(state.remainingCycles == 100 - instructionCharge(std::span(decoded).first<4>()),
-				"the raw exit charges the started opcode; the semantic owner charges the fixed miss");
+				"the started opcode is charged only once on exit");
 		}
 		for (int mutation = 0; mutation < 4; ++mutation) {
 			if (mutation == 0) block->sideExits[0].tableRead.standalone = table.setStringKey(key, values[0]);

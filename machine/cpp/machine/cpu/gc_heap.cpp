@@ -17,7 +17,7 @@ namespace bmsx {
 GcHeap::GcHeap(CPU& cpu, LuaHeap& budget, Memory& memory, HeapAllocator& arena, StringPool& strings)
 	: budget(budget), memory(memory), arena(arena)
 	, indexKey(strings.intern("__index")), newIndexKey(strings.intern("__newindex")), lengthKey(strings.intern("__len"))
-	, equalKey(strings.intern("__eq")), lessKey(strings.intern("__lt")), lessEqualKey(strings.intern("__le"))
+	, concatKey(strings.intern("__concat")), equalKey(strings.intern("__eq")), lessKey(strings.intern("__lt")), lessEqualKey(strings.intern("__le"))
 	, toStringKey(strings.intern("__tostring")), nameKey(strings.intern("__name"))
 	, m_cpu(cpu), m_modeKey(strings.intern("__mode")), m_stringPool(strings)
 	, m_controlOffset(arena.managementOffset() + HEAP_GC_CONTROL_OFFSET) {}
@@ -482,12 +482,7 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase));
 			const u32 top = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Top));
 			const u32 capacity = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity));
-			// Unadmitted CONCATN sources still reside in this frame. The final
-			// pass must not clear its live operand window above the published top.
-			const auto& job = m_cpu.m_concat;
-			const u32 pending = atomic && job.registersLeft && address == m_cpu.activeThread()->address
-				? job.nextRegister + job.registersLeft : 0u;
-			liveTop = std::max(liveTop, base + std::min(std::max(top, pending), capacity));
+			liveTop = std::max(liveTop, base + std::min(top, capacity));
 		}
 		auto slots = layout.slots(memory);
 		while (next < liveTop && work < limit) {
@@ -644,11 +639,11 @@ size_t GcHeap::traceTableEntries(const TableRecord& table, u8 mode, u32 next, si
 	return work;
 }
 
-size_t GcHeap::traceRootBanks(size_t limit, size_t work, GcRootBank stop) {
+size_t GcHeap::traceRootBanks(size_t limit, size_t work) {
 	const u32 cursor = memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR);
 	u32 kind = cursor >> ROOT_CURSOR_BITS;
 	size_t next = cursor & ROOT_CURSOR_MASK;
-	for (; kind < static_cast<u32>(stop); ++kind, next = 0u) {
+	for (; kind < static_cast<u32>(GcRootBank::End); ++kind, next = 0u) {
 		const auto bank = static_cast<GcRootBank>(kind);
 		const size_t end = m_cpu.rootBankSlots(bank);
 		const bool fromTail = bank == GcRootBank::TraceConstants;
@@ -711,9 +706,7 @@ size_t GcHeap::remarkRoots(Value root0, Value root1, Value root2, size_t limit, 
 #endif
 	markValue(root0); markValue(root1); markValue(root2);
 	work += m_stringPool.takeMarkWork();
-	// Pending String operands have no outgoing edges. Only the stopped final
-	// pass needs their unread suffix before the intern pool can sweep.
-	if (work < limit) work = traceRootBanks(limit, work, final ? GcRootBank::End : GcRootBank::ConcatOperands);
+	if (work < limit) work = traceRootBanks(limit, work);
 	if (memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR) == 0u) {
 		setRemarkStage(final ? RemarkStage::Trace : RemarkStage::None);
 		if (!final) setPhase(GcPhase::MarkAgain);
@@ -1032,7 +1025,7 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 		}
 		if (memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR) != 0u) {
 			work += m_stringPool.takeMarkWork();
-			if (work < limit) work = traceRootBanks(limit, work, GcRootBank::ConcatOperands);
+			if (work < limit) work = traceRootBanks(limit, work);
 		}
 		markValue(root0); markValue(root1); markValue(root2);
 		work += m_stringPool.takeMarkWork();

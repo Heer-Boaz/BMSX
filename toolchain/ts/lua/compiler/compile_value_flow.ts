@@ -200,7 +200,7 @@ function evaluateCallArgumentsState(
 //  Expression facts (state-aware, short-circuit-aware)
 // ---------------------------------------------------------------------------
 
-function evaluateBinaryOperatorFact(operator: LuaBinaryOperator): CompileValueFact {
+function evaluateBinaryOperatorFact(operator: Exclude<LuaBinaryOperator, LuaBinaryOperator.Concat>): CompileValueFact {
 	switch (operator) {
 		case LuaBinaryOperator.Equal:
 		case LuaBinaryOperator.NotEqual:
@@ -209,10 +209,6 @@ function evaluateBinaryOperatorFact(operator: LuaBinaryOperator): CompileValueFa
 		case LuaBinaryOperator.GreaterThan:
 		case LuaBinaryOperator.GreaterEqual:
 			return BOOLEAN_VALUE_FACT;
-		case LuaBinaryOperator.Concat:
-			// Concatenation materializes a normal runtime string; string-id proofs do
-			// not survive '..'.
-			return STRING_VALUE_FACT;
 		case LuaBinaryOperator.BitwiseOr:
 		case LuaBinaryOperator.BitwiseXor:
 		case LuaBinaryOperator.BitwiseAnd:
@@ -390,6 +386,12 @@ function evaluateExpressionFact(
 				};
 			}
 			const right = evaluateExpressionFact(binary.right, left.state, semantics, closureWrittenSymbols);
+			if (binary.operator === LuaBinaryOperator.Concat) {
+				if ((left.fact.kind === 'string' || left.fact.kind === 'number') && (right.fact.kind === 'string' || right.fact.kind === 'number'))
+					return { fact: STRING_VALUE_FACT, state: right.state };
+				degradeClosureWrittenSymbolsInState(right.state, closureWrittenSymbols);
+				return { fact: UNKNOWN_VALUE_FACT, state: right.state };
+			}
 			return {
 				fact: evaluateBinaryOperatorFact(binary.operator),
 				state: right.state,

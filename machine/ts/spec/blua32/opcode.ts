@@ -1,7 +1,3 @@
-export const INLINE_CONCAT_OPERANDS = 64;
-export const INLINE_CONCAT_BYTES = 256;
-export const INLINE_STRING_COMPARE_BYTES = 64;
-
 export const enum OpCode {
 	WIDE,
 	MOV,
@@ -70,11 +66,6 @@ export const enum OpCode {
 }
 
 export const OPCODE_COUNT = 64;
-
-// Select the next Table-valued __index target and test its own mapping.
-// This semantic traversal stage does not fetch another instruction.
-export const TABLE_FIELD_MISS_CYCLES = 8;
-// One logical own-integer presence test; no instruction-supply allowance.
 
 export const encodeFixedValueCount = (count: number): number => count + 1;
 

@@ -150,8 +150,7 @@ void rawFieldsAndInlineCaches() {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], pc);
 			const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::SETI)]
 				+ BASE_CYCLES[static_cast<u8>(OpCode::GETI)] + BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]
-				+ BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::SELF)]
-				+ (pass == 0 ? 2 : 1) * TABLE_FIELD_MISS_CYCLES;
+				+ BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::SELF)];
 			require(cpu.runUntilDepth(0, charge) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0, "raw-field and cached-field instructions preserve their charges");
 			require(cpu.readFrameRegister(0, 0) == valueFloat(91.5), "raw B retains its unsigned 15-bit register index");
 			for (int destination : {2, 3, 4}) require(cpu.readFrameRegister(0, destination) == valueFloat(101.5), "raw integer/string keys and signed RK values remain independent of inline caches");

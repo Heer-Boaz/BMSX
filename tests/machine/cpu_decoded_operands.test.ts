@@ -4,7 +4,7 @@ import { integerConstant, numberConstantFromHost, type NumberConstant } from '..
 import { valueFloat, valueInteger, valueTable } from '../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { BASE_BX_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_EXT_BX, MAX_LOW_OPERAND, MAX_OPERAND_BITS, MIN_SIGNED_BX, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, TABLE_FIELD_MISS_CYCLES, OPCODE_COUNT, OPCODE_RK_OPERANDS, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BASE_CYCLES, OPCODE_COUNT, OPCODE_RK_OPERANDS, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -78,8 +78,7 @@ test('unsigned raw fields and signed RK values remain independent of mutable fie
 		for (let pass = 0; pass < 2; pass++) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.GETI]
-				+ BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.GETFIELD] + BASE_CYCLES[OpCode.SELF]
-				+ (pass === 0 ? 2 : 1) * TABLE_FIELD_MISS_CYCLES), RunResult.Yielded);
+				+ BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.GETFIELD] + BASE_CYCLES[OpCode.SELF]), RunResult.Yielded);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(cpu.readFrameRegister(0, 0), valueFloat(91.5));
 			for (const destination of [2, 3, 4]) assert.equal(cpu.readFrameRegister(0, destination), valueFloat(101.5));

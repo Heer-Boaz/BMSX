@@ -140,7 +140,9 @@ sound. A violation must be corrected at its owner before integration.
   source bound is an implementation limit, not a guest-visible stop promise.
   Publish and yield before starting another group without credit.
   Identical progress after each tiny grant is not a backend parity contract.
-  Preserve the existing semantic checkpoints and variable-work charges.
+  Ordinary string primitives and table field accesses pay their fixed tariffs;
+  do not meter bytes, operands, or field misses or suspend inside a primitive
+  for credit. Real guest calls, GC and device waits have their own boundaries.
   Host throughput or wall-clock measurements must not change guest tariffs or
   select a different guest execution budget. Account for native storage;
   admission precedes proportional allocation, and eviction preserves behavior.

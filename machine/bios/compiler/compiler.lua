@@ -782,6 +782,21 @@ local emit_binary_expression<const> = function(
 	target_is_temporary
 )
 	local operator<const> = expression.operator
+	if operator == syntax.binary_concat then
+		local base<const> = state.free_register
+		local node = expression
+		while true do
+			local pair<const> = node.kind == syntax.binary_expression and node.operator == syntax.binary_concat
+			local slot<const> = reserve_register(state)
+			local part<const> = emit_value(state, instruction_words, pair and node.left or node, slot, true)
+			if part ~= slot then bytecode.emit_abc(instruction_words, isa.op_mov, slot, part, 0) end
+			if not pair then break end
+			node = node.right
+		end
+		bytecode.emit_abc(instruction_words, isa.op_concatn, target, base, state.free_register - base)
+		state.free_register = base
+		return target
+	end
 	if operator == syntax.binary_and or operator == syntax.binary_or then
 		return emit_logical_expression(
 			state,

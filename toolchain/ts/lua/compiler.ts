@@ -5645,21 +5645,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		for (const jump of values) this.patchJump(jump, this.code.length);
 	}
 
-	private collectConcatOperands(expression: LuaExpression, out: LuaExpression[]): void {
-		if (expression.kind === LuaSyntaxKind.BinaryExpression) {
-			const binary = expression as any;
-			if (binary.operator === LuaBinaryOperator.Concat) {
-				this.collectConcatOperands(binary.left, out);
-				this.collectConcatOperands(binary.right, out);
-				return;
-			}
-		}
-		out.push(expression);
-	}
-
 	private compileConcatExpression(expression: LuaBinaryExpression, target: number): void {
 		const operands: LuaExpression[] = [];
-		this.collectConcatOperands(expression, operands);
+		let right: LuaExpression = expression;
+		while (right.kind === LuaSyntaxKind.BinaryExpression && right.operator === LuaBinaryOperator.Concat) {
+			operands.push(right.left);
+			right = right.right;
+		}
+		operands.push(right);
 		if (operands.length === 2) {
 			this.compileArithmetic(OpCode.CONCAT, operands[0], operands[1], target);
 			return;

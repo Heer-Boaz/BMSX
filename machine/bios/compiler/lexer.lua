@@ -360,6 +360,11 @@ function lexer.next(state)
 		state.token_literal = scan_string(state, code, line, column)
 		return
 	end
+	if code == ascii_dot and state.current_code == ascii_dot then
+		advance(state)
+		state.token_kind = token.concat
+		return
+	end
 	if code == ascii_slash and state.current_code == ascii_slash then
 		advance(state)
 		state.token_kind = token.floor_divide

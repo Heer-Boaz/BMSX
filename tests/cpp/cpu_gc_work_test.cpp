@@ -465,7 +465,7 @@ void concatRecoveryChargesIssuingInstruction() {
 		m->cpu.createTable(2048, 0);
 		for (const auto bytes : {4088u, 32u, 8u}) while (m->cpu.heapAllocator().allocate(bytes, true)) {}
 	}
-	const int issue = BASE_CYCLES[static_cast<u8>(OpCode::CONCAT)] + 4;
+	const int issue = BASE_CYCLES[static_cast<u8>(OpCode::CONCAT)];
 	require(test::runFixedOffer(generated.cpu, scalar.cpu, issue + 2) == RunResult::Yielded, "recovery exhausts the CONCAT grant");
 	const int work = generated.memory.readRamRecordWord(generated.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK);
 	require(work > 0 && generated.cpu.instructionBudgetRemaining == 2 - 3 * work, "charge the recovered epoch exactly once");

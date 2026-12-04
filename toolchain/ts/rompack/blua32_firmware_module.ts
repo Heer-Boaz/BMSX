@@ -77,6 +77,7 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_ksmi = ${OpCode.KSMI},`,
 	`\top_gett = ${OpCode.GETT},`,
 	`\top_sett = ${OpCode.SETT},`,
+	`\top_concatn = ${OpCode.CONCATN},`,
 	`\top_add = ${OpCode.ADD},`,
 	`\top_sub = ${OpCode.SUB},`,
 	`\top_mul = ${OpCode.MUL},`,

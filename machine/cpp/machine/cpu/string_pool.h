@@ -25,18 +25,14 @@ class StringPool {
 public:
 	StringPool(LuaHeap& heap, Memory& memory, HeapAllocator& arena);
 	StringId intern(std::string_view value);
-	StringId intern(std::string_view value, u32 hash);
-	// Concatenation supplies the two lengths it admitted against the result limit.
-	StringId internConcat(StringId left, u32 leftBytes, StringId right, u32 rightBytes);
 	// Intern the admitted byte range while rooting its source during allocation.
 	StringId internSlice(StringId id, size_t offset, size_t count);
 	std::optional<StringId> find(std::string_view value) const;
 	int byteLength(StringId id) const;
 	u32 byteAt(StringId id, size_t index) const;
 	void appendBytes(std::string& target, StringId id) const;
-	void appendBytes(std::string& target, StringId id, size_t offset, size_t count) const;
 	std::string toString(StringId id) const;
-	int compareBytes(StringId left, StringId right, size_t offset, size_t count) const;
+	int compare(StringId left, StringId right) const;
 
 	void clearRomTables();
 	void activateRomTable(ExecutionDomainId domain, u32 address, u32 count);
@@ -54,13 +50,6 @@ public:
 	bool sweeping() const;
 
 private:
-	// One immutable byte range, or the two operands of a concat. Matching a
-	// pair need not allocate an intermediate string.
-	struct InternKey {
-		std::string_view head, tail{};
-		size_t size() const { return head.size() + tail.size(); }
-		bool matches(std::string_view candidate) const;
-	};
 	Span<const u8> romStorage(u32 address) const;
 	u32 readWord(u32 base, u32 displacement = 0) const;
 	std::string_view readBytes(StringId id, size_t offset, size_t count) const;
@@ -68,11 +57,11 @@ private:
 	void writeMetadata(u32 field, u32 word);
 	Span<const u8> bindRomStringHeader(u32 address, u32 cartridgeSlot) const;
 	std::string_view bindRomStringBytes(u32 address, u32 cartridgeSlot, u32 length) const;
-	u32 lookupRamChain(u32 bucket, u32 hash, const InternKey& bytes) const;
-	u32 lookupRam(u32 hash, const InternKey& bytes) const;
-	u32 lookupRom(u32 directory, u32 hash, const InternKey& bytes) const;
-	u32 lookup(u32 hash, const InternKey& bytes) const;
-	StringId insert(const InternKey& bytes, u32 hash, StringId firstRoot = 0, StringId secondRoot = 0);
+	u32 lookupRamChain(u32 bucket, u32 hash, std::string_view bytes) const;
+	u32 lookupRam(u32 hash, std::string_view bytes) const;
+	u32 lookupRom(u32 directory, u32 hash, std::string_view bytes) const;
+	u32 lookup(u32 hash, std::string_view bytes) const;
+	StringId insert(std::string_view bytes, u32 hash, StringId source = 0);
 	size_t rehashStep(u32 oldCount, u32 nextBase, size_t allowance);
 	size_t shrinkStep(u32 oldCount, size_t allowance);
 	bool mark(StringId id);

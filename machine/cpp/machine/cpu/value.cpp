@@ -2,22 +2,19 @@
 #include "common/number_format.h"
 
 namespace bmsx {
-void appendValueString(std::string& out, Value value, const StringPool& strings) {
+std::string valueToString(Value value, const StringPool& strings) {
 	switch (valueTag(value)) {
-		case ValueTag::Integer: out.append(formatInteger(asInteger(value))); break;
-		case ValueTag::Float: out.append(formatFloat(asFloat(value))); break;
-		case ValueTag::Nil: out.append("nil"); break;
-		case ValueTag::False: out.append("false"); break;
-		case ValueTag::True: out.append("true"); break;
-		case ValueTag::String: strings.appendBytes(out, asStringId(value)); break;
-		case ValueTag::Table: out.append("table"); break;
-		case ValueTag::Thread: out.append("thread"); break;
-		case ValueTag::Closure: case ValueTag::BuiltinFunction: out.append("function"); break;
+		case ValueTag::Integer: return formatInteger(asInteger(value));
+		case ValueTag::Float: return formatFloat(asFloat(value));
+		case ValueTag::Nil: return "nil";
+		case ValueTag::False: return "false";
+		case ValueTag::True: return "true";
+		case ValueTag::String: return strings.toString(asStringId(value));
+		case ValueTag::Table: return "table";
+		case ValueTag::Thread: return "thread";
+		case ValueTag::Closure: case ValueTag::BuiltinFunction: return "function";
 		default: BMSX_UNREACHABLE();
 	}
-}
-std::string valueToString(Value value, const StringPool& strings) {
-	std::string out; appendValueString(out, value, strings); return out;
 }
 const char* valueTypeName(Value value) {
 	switch (valueTag(value)) {

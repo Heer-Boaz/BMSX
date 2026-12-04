@@ -1,13 +1,13 @@
 import { LuaSyntaxKind } from '../../../../toolchain/ts/lua/syntax/ast';
 import { readLuaNumberExpression } from '../../../../toolchain/ts/lua/syntax/number_expression';
 import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
-import { readLuaSourceTruth, type LuaSourceReader } from '../../../language/lua/source_reader';
+import type { LuaSourceReader } from '../../../language/lua/source_reader';
 
 export type SceneConstructorSource = LuaWrittenExpression | null | undefined;
 
 /** The constructor's Lua `or` numeric rule, including false and zero. */
-export function readSceneConstructorNumber(value: SceneConstructorSource, fallback: number): number | null | undefined {
-	const truth = readLuaSourceTruth(value);
+export function readSceneConstructorNumber(reader: LuaSourceReader, value: SceneConstructorSource, fallback: number): number | null | undefined {
+	const truth = reader.truth(value);
 	if (truth === undefined) return;
 	return truth === false ? fallback : readLuaNumberExpression(value!.expression);
 }
@@ -63,6 +63,6 @@ export class SceneConstructorInputs {
 	}
 	public flag(name: string, fallback: boolean): boolean | undefined {
 		const value = this.value(name);
-		return value === null ? fallback : readLuaSourceTruth(value);
+		return value === null ? fallback : this.reader.truth(value);
 	}
 }

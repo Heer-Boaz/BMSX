@@ -5,14 +5,12 @@ import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { THREAD_STACK_SLOT_BYTES } from '../../machine/ts/machine/cpu/thread';
-import { TableLookupStatus, type TableLookupResult } from '../../machine/ts/machine/cpu/table';
 
 import { asStringId, asClosure, valueBool, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { TABLE_FIELD_MISS_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { traceSinkFieldName, type TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
+import type { TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
 import {
 	createTestBlua32PairCpu,
 	linkTestBlua32Pair,
@@ -280,8 +278,8 @@ function measureOrdinaryActionEffectCycles(iterations: number) {
 	runGuestToHalt(cpu, 10_000_000);
 	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!), cpu.gc);
 	const runActivity = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_activity')!), cpu.gc);
-	const triggerCeiling = 24 + iterations * (705 + 13 * TABLE_FIELD_MISS_CYCLES);
-	const activityCeiling = 24 + iterations * (318 + 3 * TABLE_FIELD_MISS_CYCLES);
+	const triggerCeiling = 24 + iterations * 705;
+	const activityCeiling = 24 + iterations * 318;
 	const trigger = runCompletionClosure(cpu, runPlain, [valueInteger(iterations)], triggerCeiling);
 	const activity = runCompletionClosure(cpu, runActivity, [valueInteger(iterations)], activityCeiling);
 	assert.ok(trigger <= triggerCeiling, `ordinary trigger used ${trigger} cycles`);
@@ -294,7 +292,7 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	const ordinaryCycles = measureOrdinaryActionEffectCycles(iterations);
 	// Preserve the existing per-fact instruction allowance and recorder limits,
 	// measured against this machine's current uninstrumented workload.
-	const traceCheckCeiling = 34 + TABLE_FIELD_MISS_CYCLES;
+	const traceCheckCeiling = 34;
 	const triggerRecorderCeiling = 2_000_000, activityRecorderCeiling = 3_960_000;
 	const triggerBudget = ordinaryCycles.trigger + iterations * traceCheckCeiling + triggerRecorderCeiling;
 	const activityBudget = ordinaryCycles.activity + 2 * iterations * traceCheckCeiling + activityRecorderCeiling;
@@ -401,19 +399,6 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(strings.find('dispose')!), cpu.gc), []);
 	runGuestToHalt(cpu, 100_000);
-	// A nil sink remains an absence and pays the fixed semantic miss tariff,
-	// independently of collision links or the two inherited-table visits.
-	const component = valuePayload(cpu.gc.tables.getStringKey(channel, strings.find('component')!));
-	const traceLookup: TableLookupResult = {
-		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
-	};
-	const traceLookupCycles = cpu.gc.tables.resolveStringIndexCached(
-		component, strings.find('__index')!, strings.find(traceSinkFieldName('actioneffect.fact'))!, -1, traceLookup,
-	);
-	assert.equal(traceLookup.status, TableLookupStatus.Resolved);
-	assert.equal(traceLookup.value, valueNil());
-	assert.equal(traceLookup.slot, -1);
-	assert.equal(traceLookupCycles, TABLE_FIELD_MISS_CYCLES);
 	const unselectedCycles = runCompletionClosure(cpu, runPlain, [valueInteger(iterations)], triggerBudget);
 	const unselectedActivityCycles = runCompletionClosure(cpu, runActivity, [valueInteger(iterations)], activityBudget);
 	assert.ok(unselectedCycles > ordinaryCycles.trigger);
@@ -430,7 +415,7 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	assert.ok(activityRecorderCycles <= activityRecorderCeiling,
 		`activity recorder used ${activityRecorderCycles} cycles`);
 	t.diagnostic(JSON.stringify({ ordinaryCycles, recordedCycles, unselectedCycles, recorderCycles,
-		activityRecordedCycles, unselectedActivityCycles, activityRecorderCycles, traceLookupCycles }));
+		activityRecordedCycles, unselectedActivityCycles, activityRecorderCycles }));
 });
 
 test('ActionEffect activity facts observe the committed count and periodic lane', () => {

@@ -1,16 +1,16 @@
 import { readLuaNumberExpression } from '../../../../toolchain/ts/lua/syntax/number_expression';
-import { readLuaSourceTruth, type LuaSourceReader } from '../../../language/lua/source_reader';
+import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import { readSceneConstructorNumber, type SceneConstructorInputs, type SceneConstructorSource } from './constructor_inputs';
 import type { SceneSpriteAnimationSource } from './sprite_animation_source';
 
 /** Component construction precedes Sprite.initialize's owner overrides. Only
  * region/affine overrides use truthiness; color/order/flips use nil-only writes. */
-function selectSpriteInput(inputs: SceneConstructorInputs, owner: SceneConstructorInputs | undefined,
+function selectSpriteInput(reader: LuaSourceReader, inputs: SceneConstructorInputs, owner: SceneConstructorInputs | undefined,
 	name: string, rule: 'nil' | 'truthy' = 'nil'): SceneConstructorSource {
 	if (owner !== undefined) {
 		const value = owner.value(name);
 		if (value === undefined) return;
-		const selected = rule === 'nil' ? value !== null : readLuaSourceTruth(value);
+		const selected = rule === 'nil' ? value !== null : reader.truth(value);
 		if (selected === undefined) return;
 		if (selected) return value;
 	}
@@ -33,16 +33,16 @@ export function readSceneSpriteInputs(reader: LuaSourceReader, inputs: SceneCons
 			}
 		}
 	} else {
-		const source = selectSpriteInput(inputs, owner, 'imgid');
+		const source = selectSpriteInput(reader, inputs, owner, 'imgid');
 		image = source == null ? undefined : reader.stringValue(source.file, source.expression);
 	}
 	if (image === undefined) return;
-	const color = readSceneConstructorNumber(selectSpriteInput(inputs, owner, 'color'), 0xffffffff);
-	const order = readSceneConstructorNumber(selectSpriteInput(inputs, owner, 'order'), 0);
-	const presentationOrder = readSceneConstructorNumber(selectSpriteInput(inputs, owner, 'presentation_order'), 0);
-	const flipH = readLuaSourceTruth(selectSpriteInput(inputs, owner, 'flip_h')), flipV = readLuaSourceTruth(selectSpriteInput(inputs, owner, 'flip_v'));
+	const color = readSceneConstructorNumber(reader, selectSpriteInput(reader, inputs, owner, 'color'), 0xffffffff);
+	const order = readSceneConstructorNumber(reader, selectSpriteInput(reader, inputs, owner, 'order'), 0);
+	const presentationOrder = readSceneConstructorNumber(reader, selectSpriteInput(reader, inputs, owner, 'presentation_order'), 0);
+	const flipH = reader.truth(selectSpriteInput(reader, inputs, owner, 'flip_h')), flipV = reader.truth(selectSpriteInput(reader, inputs, owner, 'flip_v'));
 	if (color == null || order == null || presentationOrder == null || flipH === undefined || flipV === undefined) return;
-	const regionSource = selectSpriteInput(inputs, owner, 'region', 'truthy');
+	const regionSource = selectSpriteInput(reader, inputs, owner, 'region', 'truthy');
 	let region: { x: number; y: number; width: number; height: number } | undefined;
 	if (regionSource === undefined) return;
 	if (regionSource !== null) {
@@ -55,6 +55,6 @@ export function readSceneSpriteInputs(reader: LuaSourceReader, inputs: SceneCons
 		region = { x: nx, y: ny, width: nw, height: nh };
 	}
 	return { image, color: (color | 0xff000000) >>> 0, order: order + presentationOrder, flipH, flipV, region,
-		attachment: selectSpriteInput(inputs, owner, 'attachment_affine', 'truthy'),
-		presentation: selectSpriteInput(inputs, owner, 'presentation_affine', 'truthy') };
+		attachment: selectSpriteInput(reader, inputs, owner, 'attachment_affine', 'truthy'),
+		presentation: selectSpriteInput(reader, inputs, owner, 'presentation_affine', 'truthy') };
 }

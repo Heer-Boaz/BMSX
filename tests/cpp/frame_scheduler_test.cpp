@@ -184,63 +184,43 @@ void testMappedStringCompletesBeforeVblank() {
 	const auto result = cpu.readFrameRegister(0, 0);
 	require(valueIsString(result) && cpu.stringPool().toString(asStringId(result)) == bytes,
 		"the result does not alias source storage modified at the observation edge");
-	const auto cycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2 + bytes.size() + 1;
+	const auto cycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2 + 1;
 	require(machine.scheduler.nowCycles() == edge - 1 + static_cast<i64>(cycles)
 		&& machine.scheduler.acceptedCpuCycles() == 0
 		&& runtime.frameScheduler.lastTickCpuUsedCycles == static_cast<i64>(cycles),
 		"the scheduler charges the full completed call once and settles ordinary sub-frame overshoot");
 }
 
-void testAcceptedStringCyclesAcrossVblanks(bool withReadback) {
+void testAcceptedTimeAcrossVblanks(bool withReadback) {
 	using namespace bmsx;
 	TickRuntimeFixture reference;
 	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "first physical VBlank");
 	const i64 firstVblank = reference.runtime.machine.scheduler.nowCycles();
-	const i32 bytes = 2 * static_cast<i32>(reference.runtime.timing.cycleBudgetPerFrame) + 9;
-	test::Blua32TestImage image;
-	image.text.resize(2u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::CALL), 0, 4, 2);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 4}};
-	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
-	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
-	runtime.boot();
+	TickRuntimeFixture fixture;
+	auto& runtime = fixture.runtime;
 	auto& cpu = runtime.machine.cpu;
 	auto& scheduler = runtime.machine.scheduler;
 	auto& frameScheduler = runtime.frameScheduler;
-	const u32 nextPc = cpu.readFramePc(0) + INSTRUCTION_BYTES;
-	const auto id = cpu.stringPool().intern(std::string(bytes, 'q'));
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::StringSlice));
-	frame.registers.set(1, valueString(id));
-	frame.registers.set(2, valueInteger(1));
-	frame.registers.set(3, valueInteger(bytes));
-	frame.setTop(4);
-	cpu.gcHeap().finishFinalMark();
+	const u32 pc = cpu.readFramePc(0);
 	runtime.machine.memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_VBLANK);
 	runtime.machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
-	input.observeSample = [&] {
-		require(cpu.readFramePc(0) == nextPc && cpu.readFrameRegister(0, 0) == valueString(id),
-			"the first device edge sees the accepted CALL result and following PC");
-	};
 	advanceRuntimeTime(runtime, static_cast<int>(firstVblank - 1 - scheduler.nowCycles()));
 	if (withReadback) {
 		auto& gpu = runtime.machine.gxGpu;
 		gpu.writeGp0(0x020000ffu); gpu.writeGp0(0u); gpu.writeGp0(0x00200020u);
 		gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24u); gpu.writeGp0(0u); gpu.writeGp0(0x00010001u);
 	}
-	const i64 total = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2 + bytes + 1;
+	// Exercise the scheduler's retired-work input, independently of any
+	// particular instruction being expensive enough to span three edges.
+	const i64 total = 2 * static_cast<i64>(runtime.timing.cycleBudgetPerFrame) + 9;
 	const i64 end = scheduler.nowCycles() + total;
-	require(frameScheduler.advanceLogicalTick(runtime, 1) == LogicalTickResult::Completed,
-		"the call advances at most one physical VBlank and one logical tick");
-	require(scheduler.nowCycles() == firstVblank && scheduler.acceptedCpuCycles() == total - 1
-		&& frameScheduler.lastTickSequence == 1 && frameScheduler.lastTickCpuUsedCycles == total
-		&& frameScheduler.lastTickBudgetRemaining == 1 - total && input.sampleCount == 1,
-		"charge once and retain the accepted time separately from the unused grant");
+	scheduler.setAcceptedCpuCycles(total);
+	require(frameScheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::Completed
+		&& scheduler.nowCycles() == firstVblank && scheduler.acceptedCpuCycles() == total - 1
+		&& frameScheduler.lastTickSequence == 1 && frameScheduler.lastTickCpuUsedCycles == 0 && fixture.input.sampleCount == 1,
+		"settling retired time crosses one VBlank without running or charging the CPU again");
 	require(runtime.cpuExecution.runSuspendedUntilDepth(runtime, 0, static_cast<int>(total)) == CpuSuspendedRunResult::Yielded
-		&& scheduler.nowCycles() == firstVblank && cpu.readFramePc(0) == nextPc,
+		&& scheduler.nowCycles() == firstVblank && cpu.readFramePc(0) == pc,
 		"suspended execution cannot consume scheduled device time between ticks");
 	const auto saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	const auto run = [&] {
@@ -264,15 +244,14 @@ void testAcceptedStringCyclesAcrossVblanks(bool withReadback) {
 		}
 		require(frameScheduler.lastTickSequence == 2 && scheduler.acceptedCpuCycles() > 0,
 			"second VBlank retains its outstanding time");
-		require(cpu.readFramePc(0) == nextPc && (runtime.machine.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK) != 0u
-			&& frameScheduler.lastTickCpuUsedCycles == 0
-			&& frameScheduler.lastTickBudgetRemaining == 1 - total,
+		require(cpu.readFramePc(0) == pc && (runtime.machine.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK) != 0u
+			&& frameScheduler.lastTickCpuUsedCycles == 0,
 			"no further CPU and no duplicated debit during settlement");
 		require(frameScheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::Completed
 			&& frameScheduler.lastTickSequence == 3 && scheduler.acceptedCpuCycles() == 0,
 			"zero grant settles the already accepted time through the third VBlank");
-		require(scheduler.nowCycles() == end && cpu.readFrameRegister(0, 0) == valueString(id)
-			&& cpu.readFramePc(0) == nextPc && frameScheduler.lastTickCpuUsedCycles == 0,
+		require(scheduler.nowCycles() == end
+			&& cpu.readFramePc(0) == pc && frameScheduler.lastTickCpuUsedCycles == 0,
 			"one physical edge per tick, full original elapsed time, no extra instruction");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
@@ -504,7 +483,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
 		"the physically refused WIDE SETT parks before the scheduled edge");
 	const int scan = (512 - 64) / 4;
-	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + TABLE_FIELD_MISS_CYCLES + 2 * scan
+	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + 2 * scan
 		+ 3 * static_cast<int>(machine.memory.readRamRecordWord(paidAt) - beforeAssist);
 	i64 accepted = 1;
 	const auto unchanged = [&] {
@@ -659,7 +638,7 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	const i64 clock = runtime.machine.scheduler.nowCycles();
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
 		"physical failure parks rather than exiting the protected frame");
-	const int charge = base + TABLE_FIELD_MISS_CYCLES + 3 * scan + 2
+	const int charge = base + 3 * scan + 2
 		+ 3 * static_cast<int>(runtime.machine.memory.readRamRecordWord(paidAt) - beforeAssist);
 	require(inlineCharge > charge && runtime.frameLoop.frameState.deferredAllocationCycles == charge - 2 - 2 * scan,
 		"the first refusal retains one scan, not the two retries or result placement");
@@ -2239,8 +2218,8 @@ void testRuntimeResetNotification() {
 int main() {
 	testPublishedRuntimeCheckpointBoundary();
 	testMappedStringCompletesBeforeVblank();
-	testAcceptedStringCyclesAcrossVblanks(false);
-	testAcceptedStringCyclesAcrossVblanks(true);
+	testAcceptedTimeAcrossVblanks(false);
+	testAcceptedTimeAcrossVblanks(true);
 	testOneDeadlinePerDevice();
 	testParkedTableWriteExhaustsInProtectedCall();
 	testParkedNewTableRetiresBeforeVblank(false);

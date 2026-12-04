@@ -86,12 +86,6 @@ public:
 			if (!value(a.completionValues[i], b.completionValues[i])) return false;
 		if (!reference(ValueTag::Table, a.rebuild.record, b.rebuild.record)) return false;
 		if (a.rebuild.record && (!value(a.rebuild.key, b.rebuild.key) || !value(a.rebuild.value, b.rebuild.value))) return false;
-		if (a.concat.active() != b.concat.active()) return false;
-		if (a.concat.active()) {
-			if (a.concat.source != b.concat.source || a.concat.sources.size() != b.concat.sources.size()) return false;
-			for (size_t i = a.concat.source; i < a.concat.sources.size(); ++i)
-				if (!value(a.concat.sources[i].value, b.concat.sources[i].value)) return false;
-		}
 		if (a.pendingAllocation.recovery != AllocationRecovery::None || b.pendingAllocation.recovery != AllocationRecovery::None) {
 			const auto* x = std::get_if<PendingTableAssignment>(&a.pendingAllocation.operands);
 			const auto* y = std::get_if<PendingTableAssignment>(&b.pendingAllocation.operands);
@@ -99,10 +93,7 @@ public:
 			if (x && (!reference(ValueTag::Table, x->receiver, y->receiver)
 				|| !value(x->key, y->key) || !value(x->value, y->value))) return false;
 		}
-		if (a.stringComparison.remaining || b.stringComparison.remaining) {
-			if (!value(valueString(a.stringComparison.left), valueString(b.stringComparison.left))
-				|| !value(valueString(a.stringComparison.right), valueString(b.stringComparison.right))) return false;
-		}
+
 		for (size_t i = 0; i < pending.size(); ++i) if (!record(pending[i])) return false;
 		return true;
 	}
@@ -272,8 +263,7 @@ private:
 // Installed banks are compared there through each CPU's own bases. Allocation
 // recovery and table rebuilding may use different storage and work frontiers;
 // only their retained operation and eventual result placement belong here.
-// String/concat continuations retain their guest-charged byte/operand progress:
-// fixtures comparing those must declare that work or finish the operation.
+// A suspended guest metamethod retains its actual caller/result placement.
 inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeState& b) {
 	if (std::tie(a.executionCartridgeSlot, a.programExecutionDomainId, a.executionResidencyMask,
 		a.systemGlobals.count, a.globals.count, a.hardHalted,
@@ -300,20 +290,6 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 	if (am.kind != PendingMemoryKind::None
 		&& std::tie(am.instructionPc, am.nextPc, am.address, am.accessKind, am.registerIndex, am.wordCount)
 			!= std::tie(bm.instructionPc, bm.nextPc, bm.address, bm.accessKind, bm.registerIndex, bm.wordCount)) return false;
-	const auto& as = a.stringComparison; const auto& bs = b.stringComparison;
-	if ((as.remaining != 0u) != (bs.remaining != 0u)) return false;
-	if (as.remaining && std::tie(as.left, as.right, as.offset, as.remaining, as.order, as.skipLess, as.skipTie)
-		!= std::tie(bs.left, bs.right, bs.offset, bs.remaining, bs.order, bs.skipLess, bs.skipTie)) return false;
-	const auto& ac = a.concat; const auto& bc = b.concat;
-	if (ac.active() != bc.active()) return false;
-	if (ac.active()) {
-		if (std::tie(ac.length, ac.instructionPc, ac.destination, ac.source, ac.offset, ac.hash,
-			ac.nextRegister, ac.registersLeft, ac.bytes)
-			!= std::tie(bc.length, bc.instructionPc, bc.destination, bc.source, bc.offset, bc.hash,
-			bc.nextRegister, bc.registersLeft, bc.bytes) || ac.sources.size() != bc.sources.size()) return false;
-		for (size_t i = ac.source; i < ac.sources.size(); ++i)
-			if (!samePublishedValue(ac.sources[i].value, bc.sources[i].value) || ac.sources[i].bytes != bc.sources[i].bytes) return false;
-	}
 	const auto& ar = a.rebuild; const auto& br = b.rebuild;
 	if (ar.record != br.record) return false;
 	if (ar.record && (!samePublishedValue(ar.key, br.key) || !samePublishedValue(ar.value, br.value)

@@ -17,7 +17,7 @@ export function publishedValue(value: Value): Value {
  * recovery/rebuild work storage are private, while retained effects, control
  * latches and charged string/concat progress remain observable here. */
 export function publishedCpuState(state: CpuRuntimeState) {
-	const memory = state.pendingMemory, strings = state.stringComparison, concat = state.concat;
+	const memory = state.pendingMemory;
 	const rebuild = state.rebuild, allocation = state.pendingAllocation;
 	return {
 		executionCartridgeSlot: state.executionCartridgeSlot,
@@ -32,13 +32,6 @@ export function publishedCpuState(state: CpuRuntimeState) {
 		interruptEventPending: state.interruptEventPending, memoryWriteBlocked: state.memoryWriteBlocked,
 		memoryWriteBlockedAddress: state.memoryWriteBlocked ? state.memoryWriteBlockedAddress : null,
 		pendingMemory: memory.kind === PendingMemoryKind.None ? null : { ...memory },
-		stringComparison: strings.remaining === 0 ? null : { ...strings },
-		concat: concat === null || (concat.length === 0 && concat.registersLeft === 0) ? null : {
-			length: concat.length, instructionPc: concat.instructionPc, destination: concat.destination,
-			source: concat.source, offset: concat.offset, hash: concat.hash,
-			nextRegister: concat.nextRegister, registersLeft: concat.registersLeft, bytes: concat.bytes,
-			sourceCount: concat.values.length, values: concat.values.slice(concat.source).map(publishedValue), lengths: concat.lengths.slice(concat.source),
-		},
 		rebuild: rebuild === null || rebuild.record === 0 ? null : {
 			record: rebuild.record, key: publishedValue(rebuild.key), value: publishedValue(rebuild.value), result: rebuild.result,
 			destination: rebuild.destination, wanted: rebuild.wanted, instructionPc: rebuild.instructionPc,

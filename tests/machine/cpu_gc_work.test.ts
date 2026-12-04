@@ -449,7 +449,7 @@ test('CONCAT pays for synchronous recovery of a refused String record before its
 	const garbage = cpu.createTable(2048, 0);
 	// Leave no extent for the String until sweep releases the unreachable Table.
 	for (const bytes of [4088, 32, 8]) while (cpu.heapAllocator.allocate(bytes, true)) {}
-	const issue = BASE_CYCLES[OpCode.CONCAT] + 4; // "12" concatenated twice
+	const issue = BASE_CYCLES[OpCode.CONCAT];
 	assert.equal(cpu.runUntilDepth(0, issue + 2), RunResult.Yielded);
 	const work = memory.readRamRecordWord(cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK);
 	assert.ok(work > 0);

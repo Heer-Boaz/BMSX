@@ -56,7 +56,6 @@ void genericPredicatesAndStringChargeAgree() {
 	struct Comparison {
 		Value left, right;
 		std::array<bool, operations.size()> results;
-		int orderedStringCycles = 0;
 	};
 	for (auto* machine : {&native, &scalar}) {
 		auto& cpu = machine->cpu;
@@ -67,8 +66,8 @@ void genericPredicatesAndStringChargeAgree() {
 			Comparison{valueInteger(16777216), valueFloat(16777216.0f), {true, false, true}},
 			Comparison{valueFloat(16777216.0f), valueInteger(16777217), {false, true, true}},
 			Comparison{valueFloatBits(BLUA32_FLOAT_NAN), valueFloatBits(BLUA32_FLOAT_NAN), {false, false, false}},
-			Comparison{a, a, {true, false, true}, 2},
-			Comparison{a, b, {false, true, true}, 2},
+			Comparison{a, a, {true, false, true}},
+			Comparison{a, b, {false, true, true}},
 		};
 		for (size_t i = 0; i < operations.size(); ++i) for (bool expected : {false, true}) {
 			const size_t function = 2 * i + expected;
@@ -85,13 +84,12 @@ void genericPredicatesAndStringChargeAgree() {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[function], pc);
 				registers.set(0, comparison.left);
 				registers.set(1, comparison.right);
-				const int expectedDebt = operations[i] == OpCode::EQ ? 0 : -comparison.orderedStringCycles;
 				const bool skips = comparison.results[i] != expected;
 				require(cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(operations[i])]) == RunResult::Yielded
 					&& cpu.readFramePc(0) == pc + (skips ? 2u : 1u) * INSTRUCTION_BYTES
 					&& cpu.readCurrentInstructionPc() == pc && cpu.lastPc == pc
-					&& cpu.instructionBudgetRemaining == expectedDebt,
-					"generic comparisons use exact value order, A polarity and ordered-String work");
+					&& cpu.instructionBudgetRemaining == 0,
+					"generic comparisons use exact value order, A polarity and fixed price");
 			}
 		}
 	}
@@ -213,13 +211,13 @@ void stringOrderingKeepsResidentValuesAndExactFrontiers() {
 			registers.set(1, valueString(machine->cpu.stringPool().intern("my")));
 		}
 		require(test::runFixedOffer(native.cpu, scalar.cpu, grant) == RunResult::Yielded,
-			"the String comparison consumes both bytes and exhausts the grant");
+			"the String comparison retires at the fixed price");
 		for (auto* machine : {&native, &scalar}) {
 			const auto& cpu = machine->cpu;
 			require(cpu.readFramePc(0) == pc + (expected ? 5u : 4u) * INSTRUCTION_BYTES
 				&& cpu.readCurrentInstructionPc() == pc + 2u * INSTRUCTION_BYTES
-				&& cpu.lastPc == pc + 3u * INSTRUCTION_BYTES && cpu.instructionBudgetRemaining == -2,
-				"ordering charges string work at the exact WIDE and fused JMP frontier");
+				&& cpu.lastPc == pc + 3u * INSTRUCTION_BYTES && cpu.instructionBudgetRemaining == 0,
+				"ordering retires at the exact WIDE and fused JMP frontier");
 		}
 		require(test::samePublishedCpuState(native.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState())
 			&& test::sameLanguageRam(native.cpu, scalar.cpu), "ordering publishes the same architectural state");
@@ -231,7 +229,7 @@ void stringOrderingKeepsResidentValuesAndExactFrontiers() {
 		}
 		const int continuation = BASE_CYCLES[static_cast<u8>(OpCode::MOV)]
 			+ (expected ? 1 : 2) * BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-		require(test::runFixedOffer(native.cpu, scalar.cpu, grant + 2 + continuation) == RunResult::Yielded
+		require(test::runFixedOffer(native.cpu, scalar.cpu, grant + continuation) == RunResult::Yielded
 			&& native.cpu.readFramePc(0) == pc + (expected ? 8u : 0u) * INSTRUCTION_BYTES
 			&& native.cpu.lastPc == pc + (expected ? 6u : 8u) * INSTRUCTION_BYTES && native.cpu.instructionBudgetRemaining == 0
 			&& native.cpu.readFrameRegister(0, expected ? 7 : 8) == valueInteger(2),
@@ -628,7 +626,7 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 						&& native.cpu.readFramePc(0) == scalar.cpu.readFramePc(0)
 						&& native.cpu.lastPc == scalar.cpu.lastPc
 						&& native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining
-						&& native.cpu.instructionBudgetRemaining == (strings && op != OpCode::EQ ? -6 : 0),
+						&& native.cpu.instructionBudgetRemaining == 0,
 						"an exhausted compare must defer its fused JMP at direct and linked entries");
 				}
 			}
