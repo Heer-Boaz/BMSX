@@ -164,6 +164,28 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   numeral, instead of rejecting an already-valid conversion. Malformed tokens
   still fail. These are lexer costs only, not extra JIT guards.
 
+- **Reuse an unchanged string, not a byte buffer.** For the two-string
+  operator, an empty neighbour does not alter the other value. PUC
+  `lvm.c:luaV_concat` handles both operand orders before collecting or
+  copying a run. In LuaJIT `lj_meta.c:lj_meta_cat` the interpreter assembles
+  string runs; `lj_opt_fold.c:bufstr_kfold_cse` can replace a one-put buffer
+  with the operand. On the same 192-iteration guest loop (`s..''`, `''..s`
+  and `string.sub(s,1,#s)` on alternating binary strings), the recorded
+  LuaJIT IR has no buffer operation for the empty concats but still has
+  STRREF/SNEW for the slice. BMSX retains the CPU boundary and its tariff.
+  Direct binary concat now avoids a hash and payload scan in C++ and host
+  string construction and interning in TS. In the actual x86-64 pool helper
+  the two length tests precede either byte view; a zero branches to retain
+  (marking an existing header/local root, not walking the bytes). A full
+  in-bounds StringSlice returns its existing ID with the ordinary charge.
+  An unfunded long concat with only one nonempty String retains that operand
+  in the existing GC root bank. Each positive grant moves a count, not
+  bytes; the destination still changes only on retirement. Real assemblies
+  allocate their host byte storage upon first copy. No new checkpoint field,
+  native guard, proportional scratch buffer for identity, or change to
+  guest time. The same loop completed on both TS modes, native-enabled C++,
+  LuaJIT and LUA_32BITS PUC. No ARM measurement or throughput estimate.
+
 ## Open — no implementation cost incurred yet
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in

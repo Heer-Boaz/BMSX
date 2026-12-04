@@ -25,13 +25,13 @@ export class ConcatAssembly {
 	bytes = new Uint8Array(0);
 
 	start(length: number, instructionPc: number, destination: number): void {
-		if (length > this.bytes.length) this.bytes = new Uint8Array(length);
 		this.nextRegister = this.registersLeft = 0;
 		this.length = length; this.instructionPc = instructionPc; this.destination = destination;
 		this.cursor = this.source = this.offset = 0; this.hash = FNV1A32_OFFSET_BASIS;
 	}
 
 	append(strings: StringPool, amount: number): void {
+		if (amount && this.length > this.bytes.length) this.bytes = new Uint8Array(this.length);
 		const start = this.cursor;
 		while (amount !== 0) {
 			const v = this.values[this.source], size = this.lengths[this.source];
@@ -55,10 +55,11 @@ export class ConcatAssembly {
 
 	restore(state: ConcatAssemblyState | null): void {
 		if (state === null) { this.length = this.registersLeft = 0; return; }
-		this.start(state.registersLeft ? 0 : state.length, state.instructionPc, state.destination);
-		this.nextRegister = state.nextRegister; this.registersLeft = state.registersLeft; this.length = state.length;
+		this.start(state.length, state.instructionPc, state.destination);
+		this.nextRegister = state.nextRegister; this.registersLeft = state.registersLeft;
 		this.source = state.source; this.offset = state.offset; this.hash = state.hash;
 		this.values = state.values.slice(); this.lengths = state.lengths.slice();
+		if (state.bytes.length && this.bytes.length < state.length) this.bytes = new Uint8Array(state.length);
 		this.bytes.set(state.bytes); this.cursor = state.bytes.length;
 	}
 }

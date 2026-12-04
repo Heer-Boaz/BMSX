@@ -27,6 +27,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | Math RNG and integer arguments | Drop LCG state/first-value/multiply-high/no-draw-on-error oracles. Compare exact **public** seeded results with PUC Lua 5.5.1 (32-bit), including non-power-of-two rejection, seed arity, lossless string coercion, own replay and argument errors. No seed address or collector layout assertion. |
 | Value presentation and format | Replace the oracle that requires calling a mutable global and formatting a table as the literal `"table"`. Check methods and errors, real default identities, result arity, integral arguments, exact binary32 ties, byte strings and source literal round trips. Lua widths/precisions are not C `*`/unbounded fields. Test the actual firmware's formatter against PUC outputs, not helper text or a count of internal calls. |
 | Immutable string records | Remove fabricated records crossing the physical RAM end, fake lengths and byte edits inside existing interned strings. Use two genuine colliding byte strings, real over-limit concatenation from repeated live operands, and mutation of actual registers around own rewind. Keep direct ROM/socket addresses and public mapped-string admission tests. |
+| Suspended string assembly and GC | Exercise grants, collection, real register edits, interrupt acceptance after retirement and own rewind. Do not prescribe a private cursor, tag-byte color, root visiting order or the earliest cycle at which a copied operand must be collected. Include binary strings with an empty left or right neighbour; the bytes and guest tariff stay observable. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
 not a public cache/bucket value. `src/lj_str.c:lj_str_new` returns the global
@@ -120,3 +121,9 @@ ran against an independent LUA_32BITS PUC 5.5.1. The GEO race test now switches
 to single-cycle observation before guest hardware setup, not immediately
 before its command store: a coarse boot offer could retire HALT itself before
 the test began observing it. No change to device behavior or timing.
+
+After unchanged-string reuse: 1,829 machine tests, no skips; 65 native
+CTests; nine GC-stress cases, allocator conformance, cross-core runtime replay
+and host/libretro rewind. The binary string grant/rewind probes were also
+run separately after removing private collector/cursor assertions. No
+hardware, FPS or project-wide manual review is implied.

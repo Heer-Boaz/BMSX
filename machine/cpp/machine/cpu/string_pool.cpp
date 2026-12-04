@@ -290,6 +290,8 @@ StringId StringPool::intern(std::string_view value, u32 hash) {
 }
 
 StringId StringPool::internConcat(StringId left, u32 leftBytes, StringId right, u32 rightBytes) {
+	if (!leftBytes) return retain(right);
+	if (!rightBytes) return retain(left);
 	const InternKey bytes{readBytes(left, 0, leftBytes), readBytes(right, 0, rightBytes)};
 	const u32 hash = fnv1a32(bytes.tail, fnv1a32(bytes.head));
 	if (const auto match = lookup(hash, bytes)) return retain(match);

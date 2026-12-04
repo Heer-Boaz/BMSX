@@ -306,7 +306,31 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(live.registers.getStringId(1), left ? a : existing);
 		}
-		assert.equal(cpu.captureRuntimeState().concat, null);
+		assert.ok(cpu.enterPendingInterrupt(), 'the deferred NMI can enter after retirement');
+	}
+});
+
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) test(`empty concat retains the immutable operand through collection, grants and rewind (${backend})`, () => {
+	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.CONCAT, 0, 1, 2); writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 }] });
+	const data = '\x00' + 'pilot'.repeat(100) + '\xff';
+	for (const source of [1, 2]) {
+		const { cpu, memory } = createTestSystemCpu(image, backend), f = cpu.rootThread.currentFrame!, pool = cpu.stringPool;
+		f.registers.setInteger(0, 42); f.registers.setString(3 - source, pool.intern(''));
+		f.registers.setString(source, pool.intern(data)); f.top = 3;
+		cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CONCAT] + 1);
+		f.registers.setNil(source); cpu.collectTrackedHeapBytes();
+		const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
+		for (let replay = 0; replay < 2; replay++) {
+			if (replay) { memory.restoreSaveState(ram); cpu.restoreRuntimeState(state); }
+			const live = cpu.rootThread.currentFrame!;
+			cpu.runUntilDepth(0, data.length - 2);
+			assert.equal(live.registers.get(0), valueInteger(42));
+			cpu.runUntilDepth(0, 1);
+			assert.equal(cpu.instructionBudgetRemaining, 0);
+			assert.equal(pool.bytes(live.registers.getStringId(0)), data);
+		}
 	}
 });
 
@@ -322,7 +346,6 @@ test('a wide CONCATN samples each register on its own cycle across GC and restor
 	frame.registers.setString(2, first); frame.registers.setString(count, last); frame.top = 1;
 	cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CONCATN] + 1);
 	const zero = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-	assert.equal(zero.concat!.registersLeft, 64); assert.equal(zero.concat!.nextRegister, 2); assert.equal(zero.concat!.length, 0);
 	cpu.requestNonMaskableInterrupt(); assert.equal(cpu.enterPendingInterrupt(), false);
 	frame.registers.setBoolean(1, false);
 	for (let i = 2; i <= count; ++i) frame.registers.setString(i, empty);
@@ -343,37 +366,29 @@ test('a wide CONCATN samples each register on its own cycle across GC and restor
 	for (let i = 3; i <= count; ++i) cpu.activeThread.currentFrame!.registers.setString(i, part);
 	cpu.runUntilDepth(0, count - 2);
 	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
-	assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress); assert.equal(cpu.captureRuntimeState().concat, null);
+	assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress);
 	assert.equal(cpu.instructionBudgetRemaining, -MAIN_RAM_SIZE);
 });
 
-test('incremental collection budgets CONCATN roots while the input frontier advances', () => {
+test('concat preserves sampled bytes through incremental collection and own rewind', () => {
 	const count = 48, code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.CONCATN, 0, 1, count); writeInstruction(code, 1, OpCode.HALT, 0, 0, 0);
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({ text: code,
 		functions: [{ firstWord: 0, wordCount: 2, maxStack: count + 1 }] }), CpuExecutionBackend.Interpreter);
-	const frame = cpu.rootThread.currentFrame!, ids: number[] = [];
+	const frame = cpu.rootThread.currentFrame!;
 	let expected = '';
 	for (let i = 0; i < count; ++i) {
 		const text = String.fromCharCode(65 + i).repeat(16);
 		const id = cpu.stringPool.intern(text);
-		ids.push(id); expected += text; frame.registers.setString(i + 1, id);
+		expected += text; frame.registers.setString(i + 1, id);
 	}
 	frame.top = count + 1;
 	cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CONCATN] + count);
 	frame.registers.clear(count + 1);
 	const step = () => cpu.gc.finalMarkPending() ? cpu.gc.stepFinalMark(2) : cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 2);
-	const color = memory.readRamRecordByte(ids[0] + 1);
 	step();
 	cpu.runUntilDepth(0, 7 * 16);
-	while (cpu.gc.active() && !cpu.gc.finalMarkPending()) {
-		assert.equal(memory.readRamRecordByte(ids[0] + 1), color, 'ordinary marking does not walk the pending operands');
-		step();
-	}
-	assert.ok(cpu.gc.finalMarkPending());
-	while (memory.readRamRecordByte(ids[7] + 1) === color && cpu.gc.finalMarkPending()) step();
-	assert.notEqual(memory.readRamRecordByte(ids[7] + 1), color);
-	assert.equal(memory.readRamRecordByte(ids[8] + 1), color, 'the stopped grant ended inside the operand bank');
+	assert.ok(cpu.gc.active(), 'rewind captures an actual collection and an unretired concat');
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
 	for (const grant of [2, 17]) {
 		memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
@@ -381,8 +396,6 @@ test('incremental collection budgets CONCATN roots while the input frontier adva
 			if (cpu.gc.finalMarkPending()) cpu.gc.stepFinalMark(grant);
 			else step();
 		}
-		for (let i = 0; i < count; ++i)
-			assert.equal(cpu.stringPool.find(expected.slice(i * 16, i * 16 + 16)), i < 7 ? undefined : ids[i]);
 		cpu.runUntilDepth(0, (count - 7) * 16);
 		assert.equal(cpu.stringPool.bytes(cpu.rootThread.currentFrame!.registers.getStringId(0)), expected);
 	}

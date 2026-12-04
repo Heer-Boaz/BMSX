@@ -27,11 +27,24 @@ void CPU::advanceConcat(CallFrame& frame) {
 			if (n) job.sources.push_back({v, n});
 		}
 		if (job.registersLeft) return;
-		job.bytes.reserve(job.length);
+	}
+	// One immutable string and only empty neighbours: retire the byte tariff
+	// on its normal grants, without allocating or reading the payload again.
+	if (job.sources.size() == 1 && valueIsString(job.sources.front().value)) {
+		const u32 amount = std::min(job.length - job.offset, static_cast<u32>(instructionBudgetRemaining));
+		instructionBudgetRemaining -= amount;
+		job.offset += amount;
+		if (job.offset != job.length) return;
+		m_currentInstructionPc = job.instructionPc;
+		frame.registers.set(job.destination, job.sources.front().value);
+		frame.extendTop(job.destination + 1);
+		job.length = 0; job.sources.clear();
+		return;
 	}
 	const u32 start = static_cast<u32>(job.bytes.size());
 	u32 amount = std::min(job.length - start, static_cast<u32>(instructionBudgetRemaining));
 	instructionBudgetRemaining -= amount;
+	if (amount && !start) job.bytes.reserve(job.length);
 	while (amount) {
 		const auto part = job.sources[job.source];
 		const u32 n = std::min(amount, part.bytes - job.offset);
@@ -91,7 +104,6 @@ void CPU::concatenateValues(CallFrame& frame, int destination, int count, Operan
 			if (n) job.sources.push_back({v, n});
 		}
 		if (total > directBytes) {
-			job.bytes.reserve(total);
 			job.nextRegister = 0; job.length = total; job.instructionPc = m_currentInstructionPc; job.destination = destination; job.source = job.offset = 0;
 			job.hash = FNV1A32_OFFSET_BASIS;
 			if (instructionBudgetRemaining > 0) advanceConcat(frame);

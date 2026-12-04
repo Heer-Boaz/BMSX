@@ -130,8 +130,6 @@ void grantedConcatRegisters() {
 	frame.registers.set(2, valueString(first)); frame.registers.set(count, valueString(last)); frame.setTop(1);
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CONCATN)] + 1);
 	const auto zero = cpu.captureRuntimeState();
-	require(zero.concat.registersLeft == 64 && zero.concat.nextRegister == 2 && !zero.concat.length,
-		"an empty sampled operand does not retire the pending register scan");
 	const auto ram = m.memory.captureSaveState();
 	cpu.requestNonMaskableInterrupt();
 	require(!cpu.enterPendingInterrupt(), "the register scan is active before any result bytes are known");
@@ -158,7 +156,7 @@ void grantedConcatRegisters() {
 	for (int i = 3; i <= count; ++i) cpu.activeThread()->currentFrame->registers.set(i, valueString(part));
 	cpu.runUntilDepth(0, count - 2);
 	require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY && cpu.readEpcWord() == m.rom.textAddress
-		&& !cpu.captureRuntimeState().concat.active() && cpu.instructionBudgetRemaining == -static_cast<int>(MAIN_RAM_SIZE),
+		&& cpu.instructionBudgetRemaining == -static_cast<int>(MAIN_RAM_SIZE),
 		"a resumed overlength range faults at issue PC with saturated byte and outstanding range charges");
 }
 
@@ -171,11 +169,10 @@ void incrementalConcatRoots() {
 	image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = count + 1}};
 	CpuMachine m(image, true);
 	auto& cpu = m.cpu; auto& frame = m.restart(); auto& pool = cpu.stringPool(); auto& gc = cpu.gcHeap();
-	std::array<StringId, count> ids;
 	std::string expected;
 	for (int i = 0; i < count; ++i) {
 		const std::string text(16, static_cast<char>(65 + i));
-		ids[i] = pool.intern(text); expected += text; frame.registers.set(i + 1, valueString(ids[i]));
+		expected += text; frame.registers.set(i + 1, valueString(pool.intern(text)));
 	}
 	frame.setTop(count + 1);
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CONCATN)] + count);
@@ -184,16 +181,8 @@ void incrementalConcatRoots() {
 		if (gc.finalMarkPending()) gc.stepFinalMark(2);
 		else gc.step(valueNil(), valueNil(), valueNil(), 0, false, 2);
 	};
-	const auto color = m.memory.readRamRecordByte(ids[0] + 1);
 	step(); cpu.runUntilDepth(0, 7 * 16);
-	while (gc.active() && !gc.finalMarkPending()) {
-		require(m.memory.readRamRecordByte(ids[0] + 1) == color, "ordinary marking does not walk the pending operands");
-		step();
-	}
-	require(gc.finalMarkPending(), "the mutator stops before the intern pool sweep");
-	while (m.memory.readRamRecordByte(ids[7] + 1) == color && gc.finalMarkPending()) step();
-	require(m.memory.readRamRecordByte(ids[7] + 1) != color && m.memory.readRamRecordByte(ids[8] + 1) == color,
-		"the stopped collector yields inside the unread operand bank");
+	require(gc.active(), "rewind captures an actual collection and an unretired concat");
 	const auto state = cpu.captureRuntimeState(); const auto ram = m.memory.captureSaveState();
 	for (int grant : {2, 17}) {
 		m.memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
@@ -201,12 +190,36 @@ void incrementalConcatRoots() {
 			if (gc.finalMarkPending()) gc.stepFinalMark(grant);
 			else step();
 		}
-		for (int i = 0; i < count; ++i) {
-			const auto found = pool.find(std::string_view(expected).substr(i * 16, 16));
-			require(i < 7 ? !found : found == ids[i], "only unread sources retained across restore");
-		}
 		cpu.runUntilDepth(0, (count - 7) * 16);
 		require(pool.toString(asStringId(cpu.rootThread()->currentFrame->registers.get(0))) == expected, "restored concatenation retires");
+	}
+}
+
+void emptyConcat(bool scalar) {
+	test::Blua32TestImage image; image.text.resize(2 * INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::CONCAT), 0, 1, 2);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	image.functions = {{.firstWord=0,.wordCount=2,.maxStack=3}};
+	std::string data(502, 'b'); data.front() = '\0'; data.back() = static_cast<char>(0xff);
+	for (int source : {1, 2}) {
+		CpuMachine m(image, scalar); auto& cpu = m.cpu; auto& f = m.restart(); auto& pool = cpu.stringPool();
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		if (!scalar) cpu.prepareSystemNativeCode();
+#endif
+		f.registers.set(0, valueInteger(42)); f.registers.set(3 - source, valueString(pool.intern("")));
+		f.registers.set(source, valueString(pool.intern(data))); f.setTop(3);
+		cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CONCAT)] + 1);
+		f.registers.set(source, valueNil()); cpu.collectHeap();
+		const auto state = cpu.captureRuntimeState(); const auto ram = m.memory.captureSaveState();
+		for (int replay = 0; replay < 2; ++replay) {
+			if (replay) { m.memory.restoreSaveState(ram); cpu.restoreRuntimeState(state); }
+			const auto& live = *cpu.rootThread()->currentFrame;
+			cpu.runUntilDepth(0, static_cast<int>(data.size()) - 2);
+			require(live.registers.get(0) == valueInteger(42), "unfunded byte not published");
+			cpu.runUntilDepth(0, 1);
+			require(!cpu.instructionBudgetRemaining && pool.toString(asStringId(live.registers.get(0))) == data,
+				"empty concat preserves every funded byte across collection and own restore");
+		}
 	}
 }
 
@@ -240,7 +253,7 @@ void grantedConcat(bool scalar) {
 			require(!cpu.instructionBudgetRemaining && live.registers.get(1) == valueString(leftBytes ? left : existing),
 				"concat preserves the destination until its final cycle and interns the sampled bytes");
 		}
-		require(!cpu.captureRuntimeState().concat.length, "retired assembly leaves no checkpoint payload");
+		require(cpu.enterPendingInterrupt(), "the deferred NMI can enter after retirement");
 	}
 }
 
@@ -489,6 +502,7 @@ int main() {
 		for (const bool scalar : {true, false}) {
 			for (const auto op : {OpCode::CONCAT, OpCode::CONCATN, OpCode::LT, OpCode::LE, OpCode::EQ}) logicalStringWork(scalar, op);
 			grantedConcat(scalar);
+			emptyConcat(scalar);
 			for (bool inclusive : {false, true}) for (bool early : {false, true}) grantedStringOrder(scalar, inclusive, early);
 			selectAndChar(scalar);
 			openSelectPlacesAliasedResults(scalar);

@@ -2575,7 +2575,16 @@ export class CPU implements MappedPageInvalidator {
 				if (n) { job.values.push(v); job.lengths.push(n); }
 			}
 			if (job.registersLeft) return;
-			if (job.length > job.bytes.length) job.bytes = new Uint8Array(job.length);
+		}
+		if (job.values.length === 1 && valueTag(job.values[0]) === ValueTag.String) {
+			const amount = Math.min(this.instructionBudgetRemaining, job.length - job.offset);
+			this.charge(amount);
+			job.offset += amount;
+			if (job.offset !== job.length) return;
+			this.currentInstructionPc = job.instructionPc;
+			this.setRegisterStringFast(frame, frame.registers, job.destination, valuePayload(job.values[0]));
+			job.length = 0;
+			return;
 		}
 		const amount = Math.min(this.instructionBudgetRemaining, job.length - job.cursor);
 		this.charge(amount);
@@ -2599,11 +2608,12 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (range) this.charge(count);
 		const strings = this.stringPool;
-		let length = 0, conversions = 0;
+		let length = 0, firstBytes = 0, conversions = 0;
 		for (let i = 0; i < count; ++i) {
 			const v = range ? frame.registers.get(b + i) : this.readRKValue(frame, i ? c : b);
 			if (valueTag(v) === ValueTag.String) {
 				length += strings.byteLength(valuePayload(v)) >>> 0;
+				if (i === 0) firstBytes = length;
 				if (length >= MAIN_RAM_SIZE) { this.charge(MAIN_RAM_SIZE); throw LUA_OUT_OF_MEMORY_SIGNAL; }
 			} else ++conversions;
 		}
@@ -2626,6 +2636,12 @@ export class CPU implements MappedPageInvalidator {
 				if (this.instructionBudgetRemaining > 0) this.advanceConcat(frame);
 				return;
 			}
+		}
+		if (count === 2 && !conversions && (firstBytes === 0 || firstBytes === length)) {
+			const value = range ? frame.registers.get(firstBytes === 0 ? b + 1 : b) : this.readRKValue(frame, firstBytes === 0 ? c : b);
+			this.charge(length);
+			this.setRegisterStringFast(frame, frame.registers, a, valuePayload(value));
+			return;
 		}
 		let text = '';
 		for (let i = 0; i < count; ++i) {
@@ -3986,12 +4002,14 @@ export class CPU implements MappedPageInvalidator {
 				}
 				const id = registers.getStringId(base);
 				const first = valueToInteger(registers.get(base + 1)), last = valueToInteger(registers.get(base + 2));
-				if (first === null || last === null || first < 1 || last < first || last > this.stringPool.byteLength(id)) {
+				if (first === null || last === null || first < 1 || last < first) {
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				}
+				const length = this.stringPool.byteLength(id);
+				if (last > length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				const count = last - first + 1;
 				this.charge(count);
-				out.push(valueString(this.stringPool.internSlice(id, first - 1, count)));
+				out.push(valueString(count === length ? id : this.stringPool.internSlice(id, first - 1, count)));
 				break;
 			}
 			case BuiltinFunctionId.SetStringIndex:

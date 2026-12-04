@@ -1112,7 +1112,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	tableRebuild = state.rebuild;
 	m_concat = state.concat;
 	if (m_concat.registersLeft) m_concat.sources.reserve(m_concat.sources.size() + m_concat.registersLeft);
-	else m_concat.bytes.reserve(m_concat.length);
+	else if (!m_concat.bytes.empty()) m_concat.bytes.reserve(m_concat.length);
 	m_pendingAllocation = state.pendingAllocation;
 	m_cop0Words[COP0_STATUS] = state.statusWord;
 	m_cop0Words[COP0_CAUSE] = state.causeWord;
@@ -1312,11 +1312,13 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 			i32 first, last;
 			if (args.size() < 3 || !valueIsString(args[0]) ||
 				!valueToInteger(args[1], first) || !valueToInteger(args[2], last) ||
-				first < 1 || last < first || last > m_stringPool.byteLength(asStringId(args[0])))
+				first < 1 || last < first)
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const auto length = m_stringPool.byteLength(asStringId(args[0]));
+			if (last > length) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const auto count = last - first + 1;
 			instructionBudgetRemaining -= count;
-			out.push_back(valueString(m_stringPool.internSlice(asStringId(args[0]), first - 1, count)));
+			out.push_back(count == length ? args[0] : valueString(m_stringPool.internSlice(asStringId(args[0]), first - 1, count)));
 			break;
 		}
 		case BuiltinFunctionId::SetStringIndex:
