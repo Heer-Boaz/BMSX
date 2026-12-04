@@ -131,7 +131,7 @@ void openSelectPlacesAliasedResults(bool scalar) {
 			const int produced = countMode ? 1 : 2;
 			const int placed = wanted ? wanted - 1 : produced;
 			const int cost = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] +
-				BUILTIN_FUNCTION_COSTS[static_cast<size_t>(BuiltinFunctionId::Select)].base + placed;
+				BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::Select)] + placed;
 			require(machine.cpu.runUntilDepth(0, cost) == RunResult::Yielded &&
 				machine.cpu.instructionBudgetRemaining == 0 && machine.cpu.readFramePc(0) == machine.rom.textAddress + INSTRUCTION_BYTES,
 				"select places its results before yielding on its exact grant");

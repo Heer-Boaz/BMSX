@@ -54,6 +54,14 @@ enum class BuiltinFunctionId : uint8_t {
 
 constexpr size_t BUILTIN_FUNCTION_COUNT = 40u;
 
+inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
+	2, 2, 1, 1, 1, 1, 1, 1, // GetMetatable .. Type
+	2, 2, 4, 4, 1, 4, 4, 4, // StringChar .. CoroutineYield
+	4, 4, 4, 4, 1, 1, 1, 1, // CoroutineStatus .. GetFrameRegister
+	1, 1, 1, 1, 1, 2, 2, 2, // SetFrameRegister .. TableCopy
+	2, 1, 4, 16 * 4, 1, 1, 1, 1, // StringFromBytes .. ScalarLiteral (RandomSeed warms up sixteen rounds)
+}};
+
 struct LuaBootPrimitive {
 	std::string_view name;
 	BuiltinFunctionId id;

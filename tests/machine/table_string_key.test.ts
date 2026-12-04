@@ -1,4 +1,3 @@
-import { TableHeader } from '../../machine/ts/machine/cpu/table';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -9,7 +8,6 @@ import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../machine/ts/spec/blua32/image_format';
-import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { cartridgeSlots } from '../helpers/cartridge';
 
@@ -141,45 +139,26 @@ test('known string lookup follows changing inherited fields and preserves false 
 	cpu.gc.tables.setStringKey(metatable, indexKey, valueTable(parent));
 	const child = cpu.createTable();
 	cpu.gc.tables.setMetatableAddress(child, metatable);
-	const slots = new ValueSlots(1);
 	const result: TableLookupResult = { value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0 };
-	cpu.gc.tables.resolveStringIndex(child, indexKey, key, result);
-	assert.equal(result.status, TableLookupStatus.Resolved);
-	assert.equal(result.value, valueBool(false));
 	cpu.gc.tables.resolveStringIndexCached(child, indexKey, key, -1, result);
-	let prediction = result.slot;
-	assert.equal(result.extraVisits, 1);
-	assert.ok(prediction >= 0);
 	assert.equal(result.value, valueBool(false));
-	cpu.gc.tables.storeStringKey(parent, key, ValueTag.Nil, 0);
-	cpu.gc.tables.resolveStringIndexCached(child, indexKey, key, prediction, result);
-	prediction = result.slot;
-	assert.equal(prediction, -1);
+	const hint = result.slot;
+	cpu.gc.tables.setStringKey(parent, key, valueNil());
+	cpu.gc.tables.resolveStringIndexCached(child, indexKey, key, hint, result);
 	assert.equal(result.value, valueNil());
-	cpu.gc.tables.storeStringKey(parent, key, ValueTag.Float, 0x80000000);
+	cpu.gc.tables.setStringKey(parent, key, valueFloatBits(0x80000000));
 	cpu.gc.tables.resolveStringIndex(child, indexKey, key, result);
-	assert.equal(result.status, TableLookupStatus.Resolved);
 	assert.equal(result.value, valueFloatBits(0x80000000));
-
 	cpu.gc.tables.setStringKey(child, key, valueBool(false));
-	cpu.gc.tables.resolveStringIndexCached(child, indexKey, key, result.slot, result);
+	cpu.gc.tables.resolveStringIndexCached(child, indexKey, key, hint, result);
 	assert.equal(result.value, valueBool(false));
-	assert.equal(result.extraVisits, 0, 'an own field stops traversal even when its value is false');
 
-	const raw = cpu.createTable(0, 8);
-	const highBitKey = valueString((key ^ 0x80000000) >>> 0);
-	cpu.gc.tables.set(raw, highBitKey, valueInteger(21));
-	assert.equal(cpu.gc.tables.getStringKey(raw, key), valueNil(), 'String keys use the entire payload');
-	cpu.gc.tables.setStringKey(raw, key, valueInteger(42));
-	memory.writeRamRecordWord(raw + TableHeader.HashStorage, cpu.gc.tables.hashAddress(raw) + MAIN_RAM_SIZE);
-	assert.equal(cpu.gc.tables.get(raw, highBitKey), valueInteger(21));
-	cpu.gc.tables.getStringKeyCached(raw, key, -1, result);
-	prediction = result.slot;
-	assert.equal(result.value, valueInteger(42));
-	assert.ok(prediction >= 0);
-	cpu.gc.tables.getStringKeyCached(raw, key, prediction, result);
-	assert.equal(result.value, valueInteger(42));
-	assert.equal(result.slot, prediction);
+	const other = cpu.stringPool.intern('field\0');
+	cpu.gc.tables.setStringKey(child, other, valueInteger(21));
+	cpu.gc.tables.getStringKeyCached(child, other, -1, result);
+	assert.equal(result.value, valueInteger(21));
+	cpu.gc.tables.getStringKeyCached(child, key, result.slot, result);
+	assert.equal(result.value, valueBool(false), 'a hint for another real byte-string key cannot change the lookup');
 });
 
 

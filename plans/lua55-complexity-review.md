@@ -245,6 +245,35 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   hash walk when `newIndexMetatable` returns zero. This removes a look-up
   for billing, not the guards for a correct store. No frame-time comparison.
 
+- **Fixed builtin costs and the BLua32 table-copy extension.** A guest
+  builtin already carries its ID. Both executors and the native leaf gate
+  now use that ID directly and one shared byte per ID for the tariff.
+  Remove the per-CPU descriptor initialization, the duplicated ID, and the
+  two per-argument/result price fields (all forty pairs were zero; the test
+  was asserting their object shape). Actual result placement is still paid.
+  LuaJIT `lj_ff.h` and `lj_ffrecord.c:recdef_lookup` likewise use an ID to
+  select the recorder; LuaJIT does not specify a guest price.
+
+  `table.copy` pays its existing tier of 2, not an additional
+  `arrayCapacity + 2 * hashSlots`. There is no second read of the copied
+  table's header just to compute that number. The copy itself still
+  allocates and copies the backing, with real GC work separately charged.
+  LuaJIT `lj_tab.c:lj_tab_dup`, `vm_arm.dasc:BC_TDUP`,
+  `lj_record.c:BC_TDUP` and `lj_asm.c:asm_tdup` duplicate **templates**;
+  they do not specify a public shallow copy. BLua32 copies live entries,
+  including table-valued entries and identity keys, *after* allocation
+  has had a chance to clear weak entries. Capacity, bucket assignment,
+  identical collector work and metatable-cache bytes are not copy results.
+
+  A 64-iteration Lua workload copied a two-field record, wrote a different
+  value to the copy and called `string.byte`. BMSX (native enabled, actual
+  BIOS bindings), PUC32 and LuaJIT returned 7776. The references were
+  supplied a shallow raw-entries copy because neither has this BMSX builtin;
+  that comparison checks **values**, not equal implementation cost. The
+  BMSX x86-64 native leaf dispatcher indexes the single 40-byte constant
+  table, not a mutable per-CPU descriptor. In a statically recognized
+  `string.byte` the base tariff is still a compile-time immediate.
+
 ## Open decisions and remaining implementation costs
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
@@ -285,13 +314,17 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   The latter is the target for the library; do not substitute the operator's
   metamethods, read elements twice, or skip a required `__len`. The current
   native operator exit also does not record/fold buffer IR as LuaJIT does.
-- **Other CPU work frontiers.** The `TableCopy` builtin deducts
-  `arrayCapacity + 2 * hashSlots` after copying (TS and C++): its extra
-  price exposes private storage shape, not just live contents. Table rebuild
-  and pending allocation/recovery still retain progress across grants. Review
-  those costs with their owners, separately from the logical/physical heap
-  quotas. None is needed to price a field miss. Real device waits, GC
-  scheduling and suspension from a guest method are distinct contracts.
+- **Other CPU work frontiers.** Table rebuild and pending allocation/recovery
+  still retain progress across grants. In `cpu_bulk_costs.test.ts` one
+  assertion demands exactly 16 cleared slots after a grant of 496. The
+  current `TableRebuild` even serializes separate clearing, collision and
+  census cursors. LuaJIT `lj_tab.c:rehashtab,lj_tab_resize` counts, resizes
+  and reinserts in one operation; there is no guest-visible slot checkpoint.
+  Review removing the mid-rehash stops independently of an allocation that
+  actually needs GC to make space. Check surviving mappings, failure before
+  publishing an unaffordable replacement, live roots and the returning
+  `rawset`/protected call, not the identity of a half-built buffer. This is
+  separate from the logical/physical heap quota decision and real device waits.
 - **Weak keys.** In Lua 5.5 they are ephemerons, not LuaJIT's unconditional
   strong value traversal. Before changing the collector measure and account
   for convergence and incremental suspension, independently of parsing mode

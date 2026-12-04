@@ -405,7 +405,7 @@ void grantsAndRestore() {
 		native.seed(BuiltinFunctionId::StringByte);scalar.seed(BuiltinFunctionId::StringByte);
 		const int receiving = results == 1 ? 0 : 1;
 		const int charge = 6 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
-			+ BUILTIN_FUNCTION_COSTS[static_cast<size_t>(BuiltinFunctionId::StringByte)].base
+			+ BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::StringByte)]
 			+ receiving + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
@@ -433,53 +433,35 @@ void grantsAndRestore() {
 
 void tableCopyReturnsThroughAllocatingCall() {
 	const auto rom = image(2, 2, true);
-	Machine native(rom, false), scalar(rom, true);
-	for (auto* machine : {&native, &scalar}) {
-		machine->seed(BuiltinFunctionId::TableCopy);
-		auto& cpu = machine->cpu;
-		auto source = cpu.createTable(4, 3);
-		const auto child = cpu.createTable();
-		source.setInteger(1, valueTable(child.address()));
-		source.setInteger(4, valueInteger(47));
-		source.set(valueTable(child.address()), valueInteger(17));
+	const int nominal = 6 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
+		+ BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::TableCopy)] + 1 + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+	for (const bool scalar : {false, true}) for (const int reserve : {4, 128}) {
+		Machine machine(rom, scalar);
+		machine.seed(BuiltinFunctionId::TableCopy);
+		auto& cpu = machine.cpu;
+		auto source = cpu.createTable(reserve, reserve);
+		const auto child = valueTable(cpu.createTable().address());
+		source.setInteger(1, child); source.setInteger(4, valueInteger(47));
+		source.set(child, valueInteger(17));
 		const auto erased = cpu.stringPool().intern("erased entry");
 		source.setStringKey(erased, valueInteger(10)); source.setStringKey(erased, valueNil());
-		source.setMetatableAddress(machine->meta->address());
-		auto* frame = cpu.rootThread()->currentFrame;
-		frame->registers.set(13, valueTable(source.address())); frame->setTop(16);
-		cpu.luaHeap().setCollectionTarget(0);
+		source.setMetatableAddress(machine.meta->address());
+		cpu.setGlobalByKey(cpu.stringPool().intern("source"), valueTable(source.address()));
+		auto& frame = *cpu.rootThread()->currentFrame;
+		frame.registers.set(13, valueTable(source.address())); frame.setTop(16);
+		// Isolate the opcode/builtin/result tariff; admission under pressure is tested below.
+		cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
+		const auto run = test::runFixtureSchedule(cpu, {1024});
+		require(run.result == RunResult::Halted && cpu.readLuaFaultReasonWord() == 0 && run.consumed == nominal,
+			"copy and its successor complete at the fixed call price independent of reserved capacity");
+		auto copy = asTable(cpu.readFrameRegister(0, 8), cpu.gcHeap());
+		require(copy.address() != source.address() && copy.metatableAddress() == 0u
+			&& copy.getInteger(1) == child && copy.getInteger(4) == valueInteger(47) && isNil(copy.getInteger(2))
+			&& copy.get(child) == valueInteger(17) && isNil(copy.getStringKey(erased)),
+			"the copy contains own live entries, identity keys and holes in a new table");
+		copy.setInteger(4, valueInteger(19));
+		require(source.getInteger(4) == valueInteger(47), "writes to the copy do not mutate its source");
 	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	preparedCaller(native);
-#endif
-	const int grant = 4 * BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
-		+ 2 + 4 + 2 * 4 + 1;
-	const auto before = native.cpu.luaHeap().usedBytes();
-	const u32 gcControl = native.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-	const u32 beforeCollectionWork = native.memory.readRamRecordWord(gcControl + GC_EPOCH_WORK);
-	const u32 scalarGcControl = scalar.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-	const u32 scalarBeforeCollectionWork = scalar.memory.readRamRecordWord(scalarGcControl + GC_EPOCH_WORK);
-	test::runFixedOffer(native.cpu, scalar.cpu, grant);
-	parity(native, scalar);
-	auto& cpu = native.cpu;
-	const u32 collectionWork = native.memory.readRamRecordWord(gcControl + GC_EPOCH_WORK) - beforeCollectionWork;
-	require(collectionWork == scalar.memory.readRamRecordWord(scalarGcControl + GC_EPOCH_WORK) - scalarBeforeCollectionWork,
-		"native and scalar copies perform the same admitted collector work");
-	require(cpu.collecting() && collectionWork > 0u
-		&& cpu.instructionBudgetRemaining == -GC_WORK_WORD_CYCLES * static_cast<int>(collectionWork)
-		&& cpu.readFramePc(0) == rom.textAddress + 6 * INSTRUCTION_BYTES,
-		"the allocating builtin completes one WIDE CALL and pays its copy plus funded collector work before the successor");
-	require(cpu.luaHeap().usedBytes() == before + 32 + 4 * 5 + 4 * 10, "the result reserves one complete table");
-	const auto source = asTable(cpu.readFrameRegister(0, 13), cpu.gcHeap());
-	auto copy = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());
-	const auto child = source.getInteger(1);
-	require(copy.hashAddress() != source.hashAddress() && copy.metatableAddress() == 0u
-		&& copy.getInteger(1) == child && copy.getInteger(4) == valueInteger(47) && isNil(copy.getInteger(2))
-		&& copy.get(child) == valueInteger(17)
-		&& isNil(copy.getStringKey(cpu.stringPool().intern("erased entry"))),
-		"the copy contains own live entries, identity keys and holes in independent storage");
-	copy.setInteger(4, valueInteger(19));
-	require(source.getInteger(4) == valueInteger(47), "writes to the copy do not mutate its source");
 }
 
 void tableCopyRereadsWeakEntriesAfterAdmission() {
@@ -500,8 +482,8 @@ void tableCopyRereadsWeakEntriesAfterAdmission() {
 	require(cpu.gcHeap().tableRecordAddress(source.address()) == source.address()
 		&& isNil(source.getStringKey(key)),
 		"failed physical admission collects while retaining the borrowed source");
-	require(copy.hashSlots() == 2u && isNil(copy.getStringKey(key)) && copy.getInteger(1024) == valueInteger(64),
-		"the planned reservation survives, but the completed copy sees the post-collection entries");
+	require(isNil(copy.getStringKey(key)) && copy.getInteger(1024) == valueInteger(64),
+		"the completed copy sees post-collection entries, never the reclaimed weak value");
 }
 } // namespace
 

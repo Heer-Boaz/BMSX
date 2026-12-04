@@ -35,7 +35,7 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 		if (!frame.registers.containsRange(a + 1, argCount)
 			&& !frame.thread->stack.containsRange(frame.stackBase() + a + 1, argCount))
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		if (runBuiltinFunction(m_builtinFunctions[static_cast<size_t>(asBuiltinFunctionId(callee))], frame, result, {&frame, nullptr, a + 1, argCount}))
+		if (runBuiltinFunction(asBuiltinFunctionId(callee), frame, result, {&frame, nullptr, a + 1, argCount}))
 			finishConcatReturns();
 		return false;
 	}

@@ -43,6 +43,14 @@ export const enum BuiltinFunctionId {
 
 export const BUILTIN_FUNCTION_COUNT = 40;
 
+export const BUILTIN_CYCLES = new Uint8Array([
+	2, 2, 1, 1, 1, 1, 1, 1, // GetMetatable .. Type
+	2, 2, 4, 4, 1, 4, 4, 4, // StringChar .. CoroutineYield
+	4, 4, 4, 4, 1, 1, 1, 1, // CoroutineStatus .. GetFrameRegister
+	1, 1, 1, 1, 1, 2, 2, 2, // SetFrameRegister .. TableCopy
+	2, 1, 4, 16 * 4, 1, 1, 1, 1, // StringFromBytes .. ScalarLiteral (RandomSeed warms up sixteen rounds)
+]);
+
 export interface LuaBootPrimitive {
 	readonly name: string;
 	readonly id: BuiltinFunctionId;

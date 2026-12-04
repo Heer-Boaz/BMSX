@@ -113,14 +113,6 @@ CPU::CPU(
 	m_builtinResultScratch.reserve(1);
 	m_builtinResultScratch.get(0).ensureCapacity(8);
 	m_builtinResultScratch.clear();
-	for (size_t index = 0; index < m_builtinFunctions.size(); ++index) {
-		BuiltinFunction& builtin = m_builtinFunctions[index];
-		const BuiltinFunctionCost cost = BUILTIN_FUNCTION_COSTS[index];
-		builtin.id = static_cast<BuiltinFunctionId>(index);
-		builtin.cycleBase = cost.base;
-		builtin.cyclePerArg = cost.perArg;
-		builtin.cyclePerRet = cost.perRet;
-	}
 	m_rootView.select(createThread(0u));
 	m_rootView.bindStack();
 	m_rootView.setStatus(ThreadStatus::Running);
@@ -1142,8 +1134,8 @@ void CPU::hardHalt() {
 }
 
 
-void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, BuiltinResults& out, int resultLimit) {
-	switch (fn.id) {
+void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out, int resultLimit) {
+	switch (id) {
 		case BuiltinFunctionId::Next:
 			runBuiltinNextValue(args[0], args[1], out);
 			break;
@@ -1168,7 +1160,7 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::RawGet:
 		case BuiltinFunctionId::StringByte: {
 			Value result;
-			if (!executeBuiltinLeaf(fn.id, args, result)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (!executeBuiltinLeaf(id, args, result)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(result);
 			break;
 		}
@@ -1178,9 +1170,7 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::TableCopy: {
 			const Value source = args[0];
 			if (!valueIsTable(source)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const auto copy = asTable(source, m_heap).copyOwn();
-			instructionBudgetRemaining -= static_cast<int>(copy.arrayCapacity() + 2u * copy.hashSlots());
-			out.push_back(valueTable(copy.address()));
+			out.push_back(valueTable(asTable(source, m_heap).copyOwn().address()));
 			break;
 		}
 		case BuiltinFunctionId::GetGlobal:
@@ -1200,7 +1190,7 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::SetFrameRegister:
 		case BuiltinFunctionId::GetFrameUpvalue:
 		case BuiltinFunctionId::SetFrameUpvalue:
-			ThreadRecord::invokeDiagnostic(m_heap, fn.id, args, out);
+			ThreadRecord::invokeDiagnostic(m_heap, id, args, out);
 			break;
 		case BuiltinFunctionId::StringChar:
 			runBuiltinStringChar(args, out);
@@ -1261,7 +1251,7 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const u32 offset = address - RAM_BASE;
 			u8* p = m_memory.ramData() + offset;
-			if (fn.id == BuiltinFunctionId::RandomSeed) {
+			if (id == BuiltinFunctionId::RandomSeed) {
 				LuaRandom::seed(p, integerOperand(args[1]), integerOperand(args[2]));
 			} else {
 				const u64 bits = LuaRandom::draw(p);
@@ -1324,13 +1314,13 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::CoroutineStatus:
 		case BuiltinFunctionId::CoroutineClose:
 		case BuiltinFunctionId::CoroutineIsYieldable: {
-			const u32 address = args.empty() && fn.id == BuiltinFunctionId::CoroutineIsYieldable ? m_activeThread->address
+			const u32 address = args.empty() && id == BuiltinFunctionId::CoroutineIsYieldable ? m_activeThread->address
 				: !args.empty() && valueIsThread(args[0]) ? asThread(args[0], m_heap) : 0u;
 			if (address == 0u) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			if (fn.id == BuiltinFunctionId::CoroutineIsYieldable) out.push_back(valueBool(coroutineYieldable(address)));
+			if (id == BuiltinFunctionId::CoroutineIsYieldable) out.push_back(valueBool(coroutineYieldable(address)));
 			else {
 				const auto status = static_cast<ThreadStatus>(ThreadRecord::read(m_memory, address, ThreadField::Status));
-				if (fn.id == BuiltinFunctionId::CoroutineStatus) out.push_back(valueInteger(static_cast<int>(status)));
+				if (id == BuiltinFunctionId::CoroutineStatus) out.push_back(valueInteger(static_cast<int>(status)));
 				else {
 					const bool failed = status == ThreadStatus::Failed;
 					out.push_back(valueBool(!failed));
@@ -1487,20 +1477,20 @@ void CPU::closeThread(Thread& thread) {
 	thread.setStatus(ThreadStatus::Dead);
 }
 
-bool CPU::runBuiltinFunction(BuiltinFunction& fn, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
-	instructionBudgetRemaining -= static_cast<int>(fn.cycleBase);
-	if (fn.id == BuiltinFunctionId::PCall || fn.id == BuiltinFunctionId::XPCall) {
-		startProtectedCall(fn.id, result, arguments, false);
+bool CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
+	instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(id)];
+	if (id == BuiltinFunctionId::PCall || id == BuiltinFunctionId::XPCall) {
+		startProtectedCall(id, result, arguments, false);
 		return m_returnedConcat.base != 0;
 	}
-	if (fn.id == BuiltinFunctionId::CoroutineResume || fn.id == BuiltinFunctionId::CoroutineYield) {
-		runCoroutineTransfer(fn.id, frame, result, arguments);
+	if (id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield) {
+		runCoroutineTransfer(id, frame, result, arguments);
 		return m_returnedConcat.base != 0;
 	}
 	auto outScratch = acquireBuiltinResultScratch();
 	BuiltinResults& out = outScratch.get();
-	callBuiltinFunction(fn, arguments.values(), out, result.limit());
-	if (fn.id == BuiltinFunctionId::RawSet && tableRebuild.record) {
+	callBuiltinFunction(id, arguments.values(), out, result.limit());
+	if (id == BuiltinFunctionId::RawSet && tableRebuild.record) {
 		tableRebuild.result = TableStoreReturn::Call;
 		tableRebuild.destination = result.base;
 		tableRebuild.wanted = result.word;
@@ -1542,18 +1532,18 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 		return;
 	}
 	if (valueIsBuiltinFunction(target)) {
-		BuiltinFunction& builtin = m_builtinFunctions[static_cast<size_t>(asBuiltinFunctionId(target))];
-		instructionBudgetRemaining -= static_cast<int>(builtin.cycleBase);
-		if (builtin.id == BuiltinFunctionId::PCall || builtin.id == BuiltinFunctionId::XPCall) {
+		const auto builtin = asBuiltinFunctionId(target);
+		instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(builtin)];
+		if (builtin == BuiltinFunctionId::PCall || builtin == BuiltinFunctionId::XPCall) {
 			const auto parent = m_activeThread->protectedResult(continuationIndex);
-			startProtectedCall(builtin.id, parent.extendsTop() ? CallResultPlacement::discard()
+			startProtectedCall(builtin, parent.extendsTop() ? CallResultPlacement::discard()
 				: CallResultPlacement::call(parent.base, -1), arguments, true);
 			return;
 		}
 		auto resultsScratch = acquireBuiltinResultScratch();
 		BuiltinResults& results = resultsScratch.get();
 		callBuiltinFunction(builtin, arguments.values(), results, -1);
-		if (builtin.id == BuiltinFunctionId::RawSet && tableRebuild.record) {
+		if (builtin == BuiltinFunctionId::RawSet && tableRebuild.record) {
 			tableRebuild.result = TableStoreReturn::Protected;
 			tableRebuild.destination = continuationIndex;
 			tableRebuild.instructionPc = m_currentInstructionPc;

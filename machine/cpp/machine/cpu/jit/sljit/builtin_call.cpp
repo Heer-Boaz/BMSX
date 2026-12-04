@@ -78,7 +78,7 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, registerTop),
 				SLJIT_IMM, base + receiving);
 		}
-		constexpr int primitiveCycles = BUILTIN_FUNCTION_COSTS[static_cast<size_t>(BuiltinFunctionId::StringByte)].base;
+		constexpr int primitiveCycles = BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::StringByte)];
 		sljit_emit_op2(c, SLJIT_SUB32 | SLJIT_SET_SIG_LESS_EQUAL, NativeBlockAbi::credit, 0,
 			NativeBlockAbi::credit, 0, SLJIT_IMM, call.cycles + primitiveCycles + receiving);
 		fault(sljit_emit_jump(c, SLJIT_SIG_LESS_EQUAL), completed, m_cache.state(), Charge::Paid);

@@ -145,7 +145,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 			&& machine.memory.readRamRecordWord(machine.cpu.gcHeap().changedHeadOffset())
 				== (address & GC_RECORD_MASK) >> GC_RECORD_SHIFT,
 			"SetMetatable uses ordinary CALL to mutate the header and enqueue the black owner without taking a native leaf continuation");
-		require(machine.cpu.instructionBudgetRemaining == grant - 2 - 32 - BUILTIN_FUNCTION_COSTS[static_cast<size_t>(id)].base - receiving
+		require(machine.cpu.instructionBudgetRemaining == grant - 2 - 32 - BUILTIN_CYCLES[static_cast<size_t>(id)] - receiving
 			&& frame->readControl(bmsx::FrameField::Pc) == rom.textAddress + 2 * INSTRUCTION_BYTES
 			&& frame->readWindow(bmsx::FrameField::Top) == receiving
 			&& (!receiving || frame->registers.get(0) == machine.expected),
@@ -154,7 +154,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 	}
 	if (!cold && !interrupt && grant == 64 && id != BuiltinFunctionId::Type) {
 		require(machine.marker() == valuePayload(valueFloat(99.75f)), "one real native gate follows the builtin raw continuation and stores its preserved Float bits");
-		require(machine.cpu.instructionBudgetRemaining == 64 - 2 - 32 - BUILTIN_FUNCTION_COSTS[static_cast<size_t>(id)].base - receiving - 3 - 2,
+		require(machine.cpu.instructionBudgetRemaining == 64 - 2 - 32 - BUILTIN_CYCLES[static_cast<size_t>(id)] - receiving - 3 - 2,
 			"prefix, CALL, primitive, receiving slots and marker are each charged once");
 	} else if (id == BuiltinFunctionId::Type) {
 		require(machine.marker() == 0, "Type remains on its allocating ordinary CALL path");
@@ -162,7 +162,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 	} else {
 		require(machine.marker() == 0 && frame->readControl(bmsx::FrameField::Pc) == rom.textAddress + 2 * INSTRUCTION_BYTES,
 			"cold or exhausted completion commits the successor without executing it");
-		require(run.state.remainingCycles == grant - 2 - 32 - BUILTIN_FUNCTION_COSTS[static_cast<size_t>(id)].base - receiving
+		require(run.state.remainingCycles == grant - 2 - 32 - BUILTIN_CYCLES[static_cast<size_t>(id)] - receiving
 			&& machine.cpu.instructionBudgetRemaining == run.state.remainingCycles, "both budget owners retain the complete CALL debit");
 		require(static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) == receiving
 			&& (!receiving || frame->registers.get(0) == machine.expected), "a cold/debt/interrupt exit exposes the completed result before any resume");
@@ -186,7 +186,7 @@ void ordinaryCases() {
 		const auto scalarRun = test::runFixtureSchedule(scalar.cpu, {0, 1, 2, 1, 3, 4, 53});
 		const int receiving = results == 0 ? 1 : results - 1;
 		const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
-			+ BUILTIN_FUNCTION_COSTS[static_cast<size_t>(id)].base + receiving + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+			+ BUILTIN_CYCLES[static_cast<size_t>(id)] + receiving + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 		require(nativeRun.result == RunResult::Halted && scalarRun.result == RunResult::Halted
 			&& nativeRun.consumed == charge && scalarRun.consumed == charge,
 			"independent short funding schedules pay each opcode and receiving slot once");

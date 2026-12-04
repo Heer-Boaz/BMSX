@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { THREAD_RECORD_KIND } from '../../machine/ts/machine/cpu/thread';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
-import { BUILTIN_FUNCTIONS } from '../../machine/ts/machine/cpu/builtin_values';
+import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { valueTable, valueClosure, valueBuiltinFunction, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { ValueStorage } from '../../machine/ts/machine/cpu/value_storage';
 import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -125,16 +125,16 @@ test('incremental GC and phase-preserving restore keep physical attachments sync
 });
 
 
-test('builtin functions retain their own ids outside the GC heap', () => {
-	const cpu = machine(), frame = cpu.rootThread.currentFrame!, functions = cpu.createTable(BUILTIN_FUNCTIONS.length);
+test('builtin function identities survive collection and own rewind', () => {
+	const cpu = machine(), frame = cpu.rootThread.currentFrame!, functions = cpu.createTable(LUA_BOOT_PRIMITIVES.length);
 	frame.registers.setTable(0, functions); frame.top = 2;
-	const before = allocatedObjectRecords(cpu);
-	for (const builtin of BUILTIN_FUNCTIONS) cpu.gc.tables.setInteger(functions, builtin.id + 1, valueBuiltinFunction(builtin.id));
-	const after = allocatedObjectRecords(cpu);
-	assert.deepEqual(after, before);
-	cpu.restoreRuntimeState(cpu.captureRuntimeState());
+	for (const builtin of LUA_BOOT_PRIMITIVES) cpu.gc.tables.setInteger(functions, builtin.id + 1, valueBuiltinFunction(builtin.id));
+	cpu.gc.collect();
+	const checkpoint = captureCpuCheckpoint(cpu);
+	frame.registers.set(0, valueNil()); cpu.gc.collect();
+	restoreCpuCheckpoint(cpu, checkpoint);
 	const restored = cpu.rootThread.currentFrame!.registers.getPayload(0);
-	for (const builtin of BUILTIN_FUNCTIONS) assert.equal(cpu.gc.tables.getInteger(restored, builtin.id + 1), valueBuiltinFunction(builtin.id));
+	for (const builtin of LUA_BOOT_PRIMITIVES) assert.equal(cpu.gc.tables.getInteger(restored, builtin.id + 1), valueBuiltinFunction(builtin.id));
 });
 
 

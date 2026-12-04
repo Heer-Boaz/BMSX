@@ -20,7 +20,7 @@ bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 		pushFrame(closure, BuiltinArgsView(args.data(), args.size()), placement, 0u, m_currentInstructionPc);
 		return false;
 	} else if (valueIsBuiltinFunction(method)) {
-		return runBuiltinFunction(m_builtinFunctions[static_cast<size_t>(asBuiltinFunctionId(method))], frame, placement,
+		return runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,
 			{nullptr, args.data(), 0, static_cast<int>(args.size())});
 	} else throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }

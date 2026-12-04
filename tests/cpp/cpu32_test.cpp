@@ -117,10 +117,11 @@ void scalarNumbers() {
 			"real CPU numeric cases must execute generated code, not merely compile it");
 #endif
 	}
-	for (Value bad : {valueNil(), valueBool(true), valueString(0)}) {
+	for (auto tag : {ValueTag::Nil, ValueTag::True, ValueTag::String}) {
 		Number32Machine m(operation(OpCode::ADD));
 		auto registers = m.cpu.activeThread()->currentFrame->registers;
-		registers.set(0, bad);
+		registers.set(0, tag == ValueTag::String ? valueString(m.cpu.stringPool().intern("not a number"))
+			: tag == ValueTag::True ? valueBool(true) : valueNil());
 		registers.set(1, valueInteger(1));
 		registers.set(2, valueInteger(917));
 		m.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]);
@@ -142,30 +143,36 @@ void unaryAndCompare() {
 			require(m.cpu.readCompletionValues().get(0) == expected,
 				"unary operations preserve subtype and raw negated NaN payloads");
 		}
-	const Value values[] = {valueInteger(16777217), valueFloat(16777216.0f), valueInteger(INT32_MAX),
-		valueFloatBits(0x4f000000), valueFloatBits(0x7fa12345), valueFloatBits(0x80000000), valueInteger(0),
-		valueFromTag(ValueTag::True, 1), valueFromTag(ValueTag::True, 2), valueNil()};
+	// Independent outcomes; do not use compareNumbers as its own oracle or
+	// run the next comparison inside a previous case's guest exception handler.
+	const Value nan = valueFloatBits(0x7fa12345), minusZero = valueFloatBits(0x80000000);
+	const Value above = valueInteger(16777217), rounded = valueFloat(16777216.0f);
+	struct Case { Value a, b; bool eq, lt, le; bool orderable = true; };
+	const Case cases[] = {
+		{above, rounded, false, false, false}, {rounded, above, false, true, true},
+		{valueInteger(INT32_MAX), valueFloatBits(0x4f000000), false, true, true},
+		{minusZero, valueInteger(0), true, false, true},
+		{nan, nan, false, false, false}, {valueInteger(0), nan, false, false, false},
+		{valueBool(true), valueBool(true), true, false, false, false},
+		{valueNil(), valueInteger(0), false, false, false, false},
+	};
 	for (auto op : {OpCode::EQ, OpCode::LT, OpCode::LE}) {
-		Number32Machine m(operation(op));
-		auto closure = m.cpu.activeThread()->currentFrame->closureAddress();
-		bool first = true;
-		for (Value a : values)
-			for (Value b : values) {
-				if (!first)
-					m.cpu.beginCompletionCall(closure);
-				first = false;
-				auto regs = m.cpu.activeThread()->currentFrame->registers;
-				regs.set(0, a);
-				regs.set(1, b);
-				m.cpu.runUntilDepth(0, 100);
-				const bool both = valueIsNumber(a) && valueIsNumber(b);
-				const bool expected = op == OpCode::EQ
-										  ? valuesEqual(a, b)
-										  : both && (op == OpCode::LT ? compareNumbers(a, b) == NumericOrder::Less
-																	  : static_cast<int>(compareNumbers(a, b)) <= 0);
-				require(m.cpu.readCompletionValues().get(0) == valueBool(expected),
-					"mixed comparisons use exact Integer values and their 32-bit skip/jump continuations");
+		const auto image = operation(op);
+		for (const auto& c : cases) {
+			Number32Machine m(image);
+			auto regs = m.cpu.activeThread()->currentFrame->registers;
+			regs.set(0, c.a); regs.set(1, c.b);
+			m.cpu.runUntilDepth(0, 100);
+			if (op != OpCode::EQ && !c.orderable) {
+				require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+					&& m.cpu.readEpcWord() == m.rom.textAddress, "invalid ordering faults at the compare");
+			} else {
+				const bool expected = op == OpCode::EQ ? c.eq : op == OpCode::LT ? c.lt : c.le;
+				const auto result = m.cpu.readCompletionValues();
+				require(m.cpu.readLuaFaultReasonWord() == 0 && result.size() == 1 && result.get(0) == valueBool(expected),
+					"the numeric or equality branch returns its Lua result");
 			}
+		}
 	}
 }
 void wordMoves() {

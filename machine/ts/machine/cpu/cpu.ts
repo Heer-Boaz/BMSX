@@ -117,7 +117,7 @@ import {
 	MAPPED_PAGE_BYTE_SIZE,
 	mappedPageDomainIndex, mappedPageAddressKey,
 } from '../memory/mapped_page';
-import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
+import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
 	EMPTY_CALL_ARGS,
 	ValueTag,
@@ -136,7 +136,7 @@ import { UPVALUE_NEXT, UPVALUE_CHAIN_LIMIT, UPVALUE_VALUE_WORD, UPVALUE_OWNER } 
 import * as Upvalue from './upvalue';
 import { ValueSlots } from './value_slots';
 import { GlobalBank, type GlobalBankState } from './global_bank';
-import { BuiltinArgsView, BuiltinResults, BUILTIN_FUNCTIONS } from './builtin_values';
+import { BuiltinArgsView, BuiltinResults } from './builtin_values';
 import {
 	COMPILED_VERSION_MAX_PAGES,
 	DECODED_PAGE_SHIFT,
@@ -3812,9 +3812,7 @@ export class CPU implements MappedPageInvalidator {
 				if (args.length === 0 || registers.getTag(base) !== ValueTag.Table) {
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				}
-				const tables = this.gc.tables, copy = tables.copyOwn(registers.getPayload(base));
-				this.charge(tables.arrayCapacity(copy) + 2 * tables.hashSize(copy));
-				out.push(valueTable(copy));
+				out.push(valueTable(this.gc.tables.copyOwn(registers.getPayload(base))));
 				break;
 			}
 			case BuiltinFunctionId.GetGlobal: {
@@ -4124,7 +4122,7 @@ export class CPU implements MappedPageInvalidator {
 
 	private runBuiltinFunction(id: BuiltinFunctionId, frame: CallFrame, callBase: number, returnCount: number, argCount: number,
 		detached?: ValueSlots, argumentBase = callBase + 1): boolean {
-		this.charge(BUILTIN_FUNCTIONS[id].cost.base);
+		this.charge(BUILTIN_CYCLES[id]);
 		if (id === BuiltinFunctionId.PCall || id === BuiltinFunctionId.XPCall) {
 			this.startProtectedCall(id, frame, callBase, returnCount, argumentBase, argCount, false, detached);
 			return this.returnedConcatBase !== 0;
@@ -4207,7 +4205,7 @@ export class CPU implements MappedPageInvalidator {
 			}
 			case ValueTag.BuiltinFunction: {
 				const builtinId = valuePayload(target);
-				this.charge(BUILTIN_FUNCTIONS[builtinId].cost.base);
+				this.charge(BUILTIN_CYCLES[builtinId]);
 				if (builtinId === BuiltinFunctionId.PCall || builtinId === BuiltinFunctionId.XPCall) {
 					const word = this.activeThread.protectedWord(continuationIndex, ProtectedField.Wanted);
 					const implicit = (word & CALL_RESULT_EXTEND_TOP) !== 0;

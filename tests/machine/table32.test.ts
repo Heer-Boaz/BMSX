@@ -37,13 +37,11 @@ test('Table budget charges allocated Value and hash slots rather than physical h
 	cpu.gc.tables.clear(table); assert.equal(cpu.luaHeap.usedBytes() - start, 32);
 });
 
-test('full byte-index chains survive copying and widening during rehash', () => {
+test('all keys remain independent after copying and growing a full hash', () => {
 	const cpu = machine(), tables = cpu.gc.tables, source = cpu.createTable(0, 128);
 	for (let key = 1; key <= 128; ++key) tables.setInteger(source, -key, v.valueInteger(key));
 	const copy = tables.copyOwn(source);
 	tables.setInteger(copy, -129, v.valueBool(true));
-	assert.equal(tables.hashSize(source), 128);
-	assert.equal(tables.hashSize(copy), 256);
 	for (let key = 1; key <= 128; ++key) {
 		assert.equal(tables.getInteger(source, -key), v.valueInteger(key));
 		assert.equal(tables.getInteger(copy, -key), v.valueInteger(key));

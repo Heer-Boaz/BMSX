@@ -31,6 +31,9 @@ an implementation test, but its result must not become cross-backend semantics.
 | Ordinary concat and real method returns | The unchanged `tests/fixtures/lua_concat_contracts.lua` checks right association and parentheses, left/right dispatch, errors (even if discarded), non-string and absent first results, observable repeated calls, builtins as methods, an actual coroutine yield and own rewind. Distinct from the BIOS table join, which errors on a bad element even if it has `__concat`. Test true CALL result counts, not impossible counts forged in private frame words. |
 | Returning into a concat prefix | Check the value after a real yield/resume, a second error caught by the *outer* protected call, and a chain of builtin methods. No guest program needs to suspend halfway through an ordinary join or observe a CPU pending-concat latch at a grant boundary. Collection must preserve a real root, not paint it a prescribed color at an intermediate instant. |
 | Table field resolution and guest tariffs | A hit, an absent/deleted field, insertion or an inherited field pays the fixed opcode cost. Check returned values (including stored false), actual method calls, collision handling, committed writes and own replay. Do not prescribe an allocator slot, previous value probe or extra debit to detect a miss. Test device-deadline settlement separately with a known accepted CPU debit, not with a very long string. |
+| Builtin costs and table copies | Instead of asserting a three-field price descriptor full of zeroes, execute the actual CALL through HALT. Identical live contents with different reserved capacities pay the same price when GC is not due. The result is a separate table preserving aliases, holes and identity keys. Under real collection pressure the copy sees the surviving weak entries; do not compare GC microsteps, backing sizes, cache bytes or absolute addresses. |
+| Number32 comparison matrix | The standalone C++ suite still treated ordering a boolean or nil as false and used the production numeric comparison for its own expected values. Check known ordered/unordered numeric pairs and equality results, and check a guest ordering fault at the issuing PC. No carry-over from a preceding fault handler. |
+| Private hash backing and keys | Delete the rehash test that changes a stored key behind the table's back. Test cached lookup against two genuine interned keys (`field` and `field\0`), not a manufactured String ID or a forged backing address one RAM length above its allocation. Real collision/growth tests retain the mappings. No change to public bus mirroring. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
 not a public cache/bucket value. `src/lj_str.c:lj_str_new` returns the global
@@ -133,9 +136,10 @@ run separately after removing private collector/cursor assertions. No
 hardware, FPS or project-wide manual review is implied.
 
 
-After fixed string/field tariffs and direct delivery of concat method
-results: 1,831 machine tests (all four native runners, no skips), 67
-selected native CTests, nine GC-stress cases, allocator conformance, the
+After fixed string/field and builtin-copy tariffs and direct delivery of
+concat method results: 1,831 machine tests (all four native runners, no
+skips), 74 selected native CTests including the standalone CPU32 suite,
+nine GC-stress cases, allocator conformance, the
 headless BIOS builtins cart, and cross-core runtime replay including libretro
 rewind. The same guest concat fixture ran in 32-bit PUC 5.5.1, vendored
 LuaJIT, both TS execution modes and native-enabled C++. None of these counts

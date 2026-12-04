@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cstring>
 #include <iterator>
 #include <memory>
@@ -9,62 +8,6 @@
 #include "machine/cpu/value_slots.h"
 
 namespace bmsx {
-struct BuiltinFunctionCost {
-	uint16_t base = 1;
-	uint8_t perArg = 0;
-	uint8_t perRet = 0;
-};
-
-struct BuiltinFunction {
-	BuiltinFunctionId id = BuiltinFunctionId::Next;
-	uint16_t cycleBase = 1;
-	uint8_t cyclePerArg = 0;
-	uint8_t cyclePerRet = 0;
-};
-
-inline constexpr std::array<BuiltinFunctionCost, BUILTIN_FUNCTION_COUNT> BUILTIN_FUNCTION_COSTS {{
-	{ 2, 0, 0 }, // GetMetatable
-	{ 2, 0, 0 }, // StringByte
-	{ 1, 0, 0 }, // ToInteger
-	{ 1, 0, 0 }, // Next
-	{ 1, 0, 0 },
-	{ 1, 0, 0 },
-	{ 1, 0, 0 },
-	{ 1, 0, 0 }, // Type
-	{ 2, 0, 0 },
-	{ 2, 0, 0 },
-	{ 4, 0, 0 },
-	{ 4, 0, 0 },
-	{ 1, 0, 0 }, // SetStringIndex
-	{ 4, 0, 0 }, // CoroutineCreate
-	{ 4, 0, 0 },
-	{ 4, 0, 0 },
-	{ 4, 0, 0 },
-	{ 4, 0, 0 },
-	{ 4, 0, 0 },
-	{ 4, 0, 0 },
-	{ 1, 0, 0 },
-	{ 1, 0, 0 },
-	{ 1, 0, 0 }, // FrameCount
-	{ 1, 0, 0 }, // GetFrameRegister
-	{ 1, 0, 0 }, // SetFrameRegister
-	{ 1, 0, 0 }, // GetFrameUpvalue
-	{ 1, 0, 0 }, // SetFrameUpvalue
-	{ 1, 0, 0 }, // FrameHeader
-	{ 1, 0, 0 }, // NumberType
-	{ 2, 0, 0 }, // SetMetatable
-	{ 2, 0, 0 }, // StringSlice
-	{ 2, 0, 0 }, // TableCopy
-	{ 2, 0, 0 }, // StringFromBytes
-	{ 1, 0, 0 }, // CheckString
-	{ 4, 0, 0 }, // RandomDraw
-	{ 16 * 4, 0, 0 }, // RandomSeed: sixteen rounds
-	{ 1, 0, 0 }, // AsString
-	{ 1, 0, 0 }, // RawEqual
-	{ 1, 0, 0 }, // Presentation
-	{ 1, 0, 0 }, // ScalarLiteral
-}};
-
 // Builtins consume compact register windows or temporary complete-value
 // transports. Neither constructor copies arguments or allocates a backing array.
 class BuiltinArgsView {

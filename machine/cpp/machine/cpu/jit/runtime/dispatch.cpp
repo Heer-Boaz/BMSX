@@ -56,8 +56,8 @@ NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState
 		if (!frame.thread->stack.containsRange(first, count)) return NativeBuiltinCallOutcome::Declined;
 		args = frame.thread->stack.subspan(first, count);
 	}
-	const auto& function = cpu->m_builtinFunctions[static_cast<size_t>(static_cast<BuiltinFunctionId>(builtinWord))];
-	if (function.id == BuiltinFunctionId::Select) {
+	const auto id = static_cast<BuiltinFunctionId>(builtinWord);
+	if (id == BuiltinFunctionId::Select) {
 		if (!count) return NativeBuiltinCallOutcome::Declined;
 		const auto start = cpu->selectArgumentStart(args.get(0), count - 1);
 		if (!start) return NativeBuiltinCallOutcome::Declined;
@@ -75,11 +75,11 @@ NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState
 		receiving = call.requested == 0 ? 0 : 1;
 		if (call.requested > 1 || !registers.containsRange(base, receiving)) return NativeBuiltinCallOutcome::Declined;
 		Value result;
-		if (!cpu->executeBuiltinLeaf(function.id, BuiltinArgsView(args), result)) return NativeBuiltinCallOutcome::Declined;
+		if (!cpu->executeBuiltinLeaf(id, BuiltinArgsView(args), result)) return NativeBuiltinCallOutcome::Declined;
 		if (receiving) registers.set(base, result);
 	}
 	state->registerTop = base + receiving;
-	state->remainingCycles -= static_cast<int>(function.cycleBase) + receiving;
+	state->remainingCycles -= BUILTIN_CYCLES[static_cast<size_t>(id)] + receiving;
 	if (state->remainingCycles <= 0 || !cpu->m_heap.nativeGrantAllowed() || cpu->m_runSignals || cpu->canAcceptMaskableInterruptLine()
 		|| cpu->retargetsHaltedFrame(*frame.thread, static_cast<int>(state->frameDepth)))
 		return NativeBuiltinCallOutcome::CompletedStop;

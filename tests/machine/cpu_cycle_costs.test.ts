@@ -3,7 +3,6 @@ import { test } from 'node:test';
 
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { BUILTIN_FUNCTIONS } from '../../machine/ts/machine/cpu/builtin_values';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -115,11 +114,22 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 	}
 }
 
-test('builtin cost resolution uses fixed VM primitive tiers', () => {
-	assert.deepEqual(BUILTIN_FUNCTIONS[BuiltinFunctionId.Next].cost, { base: 1, perArg: 0, perRet: 0 });
-	assert.deepEqual(BUILTIN_FUNCTIONS[BuiltinFunctionId.Error].cost, { base: 2, perArg: 0, perRet: 0 });
-	assert.deepEqual(BUILTIN_FUNCTIONS[BuiltinFunctionId.PCall].cost, { base: 4, perArg: 0, perRet: 0 });
-	assert.deepEqual(BUILTIN_FUNCTIONS[BuiltinFunctionId.StringChar].cost, { base: 2, perArg: 0, perRet: 0 });
+test('a table copy pays the same fixed call price for sparse and compact backing', () => {
+	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.CALL, 0, 2, 2);
+	writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 2 }] });
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const reserve of [4, 128]) {
+		const { cpu } = createTestSystemCpu(image, backend), source = cpu.createTable(reserve, reserve);
+		cpu.gc.tables.setInteger(source, 1, valueBool(false));
+		const frame = cpu.rootThread.currentFrame!;
+		frame.registers.set(0, valueBuiltinFunction(BuiltinFunctionId.TableCopy)); frame.registers.setTable(1, source); frame.top = 2;
+		cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
+		assert.equal(cpu.runUntilDepth(0, 512), RunResult.Halted);
+		assert.equal(frame.registers.getTag(0), ValueTag.Table);
+		assert.equal(cpu.gc.tables.getInteger(frame.registers.getPayload(0), 1), valueBool(false));
+		assert.equal(512 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.CALL] + 2 + 1 + BASE_CYCLES[OpCode.HALT]);
+	}
 });
 
 
