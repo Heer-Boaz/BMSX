@@ -118,8 +118,12 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 					if (field->keyKind == NativeTableKey::Field) {
 						field->hash = specializations.hashSlots[observed - 1];
 						field->predictedSlot = static_cast<i32>(field->hash.slot);
-					} else field->resultTag = inst.observation.arrayTag();
-				} else if (auto* up = std::get_if<NativeUpvalueAccess>(&operation)) {
+					} else {
+						field->recordedArray = observed;
+						if (field->mode != NativeTableMode::Write) field->resultTag = specializations.arrays[observed - 1].element;
+					}
+				} else if (auto* comparison = std::get_if<NativeComparison>(&operation)) comparison->observation = observed;
+				else if (auto* up = std::get_if<NativeUpvalueAccess>(&operation)) {
 					if (const auto* value = inst.observation.literal(specializations.literals)) operation = NativeLiteral{up->slot, *value};
 					else up->closedCell = specializations.closedCells[observed - 1];
 				}
@@ -327,6 +331,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			if (target != i + 1) m_blocks[target].entryAlignment = 0;
 		}
 	if (recorded && indexed && (peeled || indexed > 1)) m_arrays.plan(m_blocks, m_instructions, indexed * (peeled ? 2 : 1));
+	if (peeled && indexed && !specializations.integerTests.empty()) planLoopBounds(specializations, indexed, uses);
 	if (!specializations.hashSlots.empty()) m_hashes.plan(m_blocks, specializations.hashSlots.size() * (peeled ? 2 : 1));
 	// Slot admission follows one activation, including the code *after*
 	// a call. SSA and liveness follow execution through the actual callee.

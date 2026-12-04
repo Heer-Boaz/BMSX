@@ -174,6 +174,14 @@ struct OperationPlan {
 			constexpr std::array indexTypes{"dynamic", "integer", "string", "table", "guard-integer"};
 			out << " index=" << indexTypes[unsigned(op.indexType)];
 		}
+		if (op.rangeGuard) {
+			out << " abc=range(";
+			for (auto arg : op.rangeGuard->operands) {
+				if (arg.slot >= 0) out << 'R' << arg.slot; else out << arg.constant;
+				out << ',';
+			}
+			out << op.rangeGuard->offset << ')';
+		} else if (op.boundsProved) out << " abc=covered";
 		if (op.arrayLayout) out << " array-ref=" << unsigned(op.arrayLayout->size) << ',' << unsigned(op.arrayLayout->vector) << (op.arrayLayout->input ? ":use" : ":def");
 		if (op.keyKind != NativeTableKey::Field && op.resultTag) out << " element-tag=" << unsigned(*op.resultTag);
 		if (op.mode == NativeTableMode::Write) {

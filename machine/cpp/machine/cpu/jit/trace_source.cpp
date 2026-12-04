@@ -10,6 +10,8 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 	std::span<NativeCodeSourcePage> pages) {
 	auto& specs = workspace.specializations;
 	specs.hashSlots.swap(trace.hashSlots);
+	specs.arrays.swap(trace.arrays);
+	specs.integerTests.swap(trace.integerTests);
 	specs.closedCells.swap(trace.closedCells);
 	specs.literals.swap(trace.literals);
 	specs.inlineFrames.swap(trace.frames);

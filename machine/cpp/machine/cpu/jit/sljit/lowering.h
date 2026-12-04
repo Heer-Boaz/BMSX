@@ -111,6 +111,7 @@ private:
 	void emitCheckedFloat(sljit_s32 word, sljit_s32 tag, sljit_s32 dest, bool allowInteger, NativeBlockExitSite& invalid, const State& prefix);
 	void emitFloatCanonicalization(sljit_s32 reg);
 	void emitWordOperand(int selector, NativeWordSource source, NativeBlockExitSite& invalid);
+	std::pair<sljit_s32, sljit_sw> emitArrayEndpoint(const NativeArrayRange&, NativeBlockExitSite&);
 	sljit_s32 emitArrayReference(const NativeTableAccess&, NativeBlockExitSite&);
 	void emitArrayRead(const NativeTableAccess&, NativeBlockExitSite&);
 	void emitArrayStore(const NativeTableAccess&, NativeBlockExitSite&);

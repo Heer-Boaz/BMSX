@@ -415,6 +415,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/ir/field_addresses.cpp
 		machine/cpu/jit/ir/hash_refs.cpp
 		machine/cpu/jit/ir/array_refs.cpp
+		machine/cpu/jit/ir/loop_bounds.cpp
 		machine/cpu/jit/ir/region_fields.cpp
 		machine/cpu/jit/ir/inline_frame.cpp
 		machine/cpu/jit/ir/liveness.cpp
@@ -452,6 +453,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/parent_snapshot.cpp
 		machine/cpu/jit/sljit/side_entry.cpp
 		machine/cpu/jit/sljit/table.cpp
+		machine/cpu/jit/sljit/loop_bounds.cpp
 		machine/cpu/jit/sljit/loop_fields.cpp
 		machine/cpu/jit/sljit/table_access.cpp
 
@@ -1449,6 +1451,9 @@ if(BMSX_BUILD_TESTS)
 		add_executable(bmsx_native_float_environment_tests ../../tests/cpp/native_float_environment_test.cpp)
 		target_link_libraries(bmsx_native_float_environment_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_float_environment_tests COMMAND bmsx_native_float_environment_tests)
+		add_executable(bmsx_native_loop_bounds_tests ../../tests/cpp/native_loop_bounds_test.cpp)
+		target_link_libraries(bmsx_native_loop_bounds_tests PRIVATE bmsx_core)
+		add_test(NAME bmsx_native_loop_bounds_tests COMMAND bmsx_native_loop_bounds_tests)
 		add_executable(bmsx_native_recorded_array_tests ../../tests/cpp/native_recorded_array_test.cpp)
 		target_link_libraries(bmsx_native_recorded_array_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_recorded_array_tests COMMAND bmsx_native_recorded_array_tests)

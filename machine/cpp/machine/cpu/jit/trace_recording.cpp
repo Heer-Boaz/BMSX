@@ -46,7 +46,7 @@ void NativeTraceRecording::recordFunctionSlots(const DecodedInstruction& row, co
 void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOrigin origin, NativeTraceAnchor anchor) {
 	auto& trace = m_nativeTrace;
 	auto* root = &frame;
-	trace.hashSlots.clear(); trace.closedCells.clear(); trace.literals.clear();
+	trace.hashSlots.clear(); trace.arrays.clear(); trace.integerTests.clear(); trace.closedCells.clear(); trace.literals.clear();
 	trace.steps.clear(); trace.frames.clear(); trace.pages.clear();
 	trace.origin = std::move(origin);
 	trace.anchor = anchor;
@@ -260,13 +260,22 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 				step.observation.index = static_cast<u16>(trace.hashSlots.size());
 			}
 		}
-	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI)) {
-		const Value base = frame.registers.get(row.b);
+	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI) || (trace.anchor.loop() && row.op == u8(OpCode::SETT))) {
+		const bool write = row.op == u8(OpCode::SETT);
+		const Value base = frame.registers.get(write ? row.a : row.b);
 		if (valueIsTable(base)) {
-			const Value key = row.op == u8(OpCode::GETI) ? valueInteger(row.c) : readRK(*trace.image, frame.registers, row.c);
-			Value element;
-			if (valueIsInteger(key) && TableRecord(m_heap, valuePayload(base)).getIntegerArrayKey(asInteger(key), element))
-				step.observation.observeArray(valueTag(element));
+			const Value key = row.op == u8(OpCode::GETI) ? valueInteger(row.c) : readRK(*trace.image, frame.registers, write ? row.b : row.c);
+			if (valueIsInteger(key)) {
+				Value element;
+				if (const u32 size = TableRecord(m_heap, valuePayload(base)).getIntegerArrayKey(asInteger(key), element))
+					step.observation.observeArray(trace.arrays, size, valueTag(element));
+			}
+		}
+	} else if (trace.anchor.loop() && !id && (row.op == u8(OpCode::LT) || row.op == u8(OpCode::LE))) {
+		const Value left = readRK(*trace.image, frame.registers, row.b), right = readRK(*trace.image, frame.registers, row.c);
+		if (valueIsInteger(left) && valueIsInteger(right)) {
+			trace.integerTests.push_back({{asInteger(left), asInteger(right)}});
+			step.observation.index = static_cast<u16>(trace.integerTests.size());
 		}
 	}
 	trace.recordFunctionSlots(row, step);

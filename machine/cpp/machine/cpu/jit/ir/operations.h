@@ -247,6 +247,19 @@ enum class NativeTableKey : u8 { Value, Integer, Field };
 // Its proved representation selects only the reachable lowering arms.
 enum class NativeTableIndexType : u8 { Dynamic, Integer, String, Table, GuardInteger };
 using NativeOwnFieldAddressId = u8;
+// A dynamic bound names its actual SSA operand in the pre-roll frame;
+// only an immutable integer is materialized as an immediate.
+struct NativeLoopInteger {
+	NativeValueRef slot = NATIVE_NO_OPERAND;
+	i32 constant = 0;
+	bool operator==(const NativeLoopInteger&) const = default;
+};
+struct NativeArrayRange {
+	std::array<NativeLoopInteger, 2> operands; // Invariant stop and step.
+	i32 offset;
+	u16 previous; // Earlier ABC on the same invariant array size.
+	bool ascending, checkProgress;
+};
 struct NativeTableAccess {
 	NativeValueRef value;
 	NativeValueRef receiver;
@@ -271,8 +284,11 @@ struct NativeTableAccess {
 	u16 hashRef = 0, nextHashUse = 0; // Definition and next use on the recorded path.
 	bool hashInput = false;
 	// Two SSA operands: capacity and backing vector, never an element value.
-	struct ArrayLayout { u8 size, vector; bool input; };
+	struct ArrayLayout { u8 size, vector; bool input, carried; };
 	std::optional<ArrayLayout> arrayLayout{};
+	u16 recordedArray = 0;
+	const NativeArrayRange* rangeGuard = nullptr;
+	bool boundsProved = false;
 
 	// A retained word supplies the whole load when its tag is known or
 	// retained as well. In that case the VM result is an alias, not a def.
@@ -321,6 +337,7 @@ struct NativeComparison {
 	OpCode operation;
 	bool skipOnMatch;
 	std::variant<NativeComparisonStrategy, NativeTaggedEquality> strategy{NativeComparisonStrategy::Kernel};
+	u16 observation = 0;
 	constexpr NativeSlotAccess slots() const { return {.reads = {left, right, NATIVE_NO_OPERAND}}; }
 };
 

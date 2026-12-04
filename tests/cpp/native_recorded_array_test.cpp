@@ -34,11 +34,12 @@ void liveElements(CPU& cpu, const NativeCodeBindings& bindings) {
 		DecodedInstruction{.a = 5, .b = 2, .c = 2, .op = u8(OpCode::SETI)},
 		DecodedInstruction{.a = 4, .b = 0, .c = 2, .op = u8(OpCode::GETI)},
 	};
+	std::vector<NativeRecordedArray> arrays;
 	auto code = codeFor(rows);
-	code[0].observation.observeArray(ValueTag::Float);
-	code[3].observation.observeArray(ValueTag::Float);
+	code[0].observation.observeArray(arrays, 2, ValueTag::Float);
+	code[3].observation.observeArray(arrays, 2, ValueTag::Float);
 	const std::array sources{NativeBlockSource{std::span(code).first<2>()}, NativeBlockSource{std::span(code).last<2>()}};
-	const NativeCompileSpecializations specs{.link = NativeTraceLink::Interpreter};
+	const NativeCompileSpecializations specs{.link = NativeTraceLink::Interpreter, .arrays = arrays};
 	const auto blocks = NativeCompiler{}.compile(sources, bindings, {}, specs);
 	ValueSlots regs(6);
 	NativeBlockRunState state{.constants = {}, .heap = &cpu.gcHeap()};
@@ -74,10 +75,11 @@ void liveElements(CPU& cpu, const NativeCodeBindings& bindings) {
 
 void nilIsNotAnOwnMetamethodResult(CPU& cpu, const NativeCodeBindings& bindings) {
 	std::array rows{DecodedInstruction{.a = 1, .b = 0, .c = 1, .op = u8(OpCode::GETI)}};
+	std::vector<NativeRecordedArray> arrays;
 	auto code = codeFor(rows);
-	code[0].observation.observeArray(ValueTag::Nil);
+	code[0].observation.observeArray(arrays, 1, ValueTag::Nil);
 	const std::array sources{NativeBlockSource{code}};
-	const auto blocks = NativeCompiler{}.compile(sources, bindings, {}, {.link = NativeTraceLink::Interpreter});
+	const auto blocks = NativeCompiler{}.compile(sources, bindings, {}, {.link = NativeTraceLink::Interpreter, .arrays = arrays});
 	auto table = cpu.createTable(1, 0), meta = cpu.createTable(0, 0);
 	const Value rawNil = valueFromTag(ValueTag::Nil, 73);
 	table.setIntegerArrayKey(1, rawNil);
@@ -98,11 +100,12 @@ void receiverPhi(CPU& cpu, const NativeCodeBindings& bindings) {
 		DecodedInstruction{.op = u8(OpCode::JMP)},
 	};
 	rows.back().setBx(pc);
+	std::vector<NativeRecordedArray> arrays;
 	auto code = codeFor(rows);
-	code[0].observation.observeArray(ValueTag::Integer);
-	code[1].observation.observeArray(ValueTag::Table);
+	code[0].observation.observeArray(arrays, 2, ValueTag::Integer);
+	code[1].observation.observeArray(arrays, 2, ValueTag::Table);
 	const std::array sources{NativeBlockSource{code}};
-	const NativeCompileSpecializations specs{.link = NativeTraceLink::Loop};
+	const NativeCompileSpecializations specs{.link = NativeTraceLink::Loop, .arrays = arrays};
 	const auto blocks = NativeCompiler{}.compile(sources, bindings, {}, specs);
 	std::array ring{cpu.createTable(2, 0), cpu.createTable(7, 0), cpu.createTable(3, 0)};
 	for (size_t t = 0; t < ring.size(); ++t) {
@@ -123,10 +126,11 @@ void overlappingLayouts(CPU& cpu, const NativeCodeBindings& bindings) {
 	std::array<DecodedInstruction, 2 * n> rows;
 	for (u16 i = 0; i < rows.size(); ++i)
 		rows[i] = DecodedInstruction{.a = static_cast<u16>(n + i), .b = i16(i % n), .c = i16(1 + i / n), .op = u8(OpCode::GETI)};
+	std::vector<NativeRecordedArray> arrays;
 	auto code = codeFor(rows);
-	for (auto& i : code) i.observation.observeArray(ValueTag::Integer);
+	for (auto& i : code) i.observation.observeArray(arrays, 2, ValueTag::Integer);
 	const std::array sources{NativeBlockSource{std::span(code).first<n>()}, NativeBlockSource{std::span(code).last<n>()}};
-	const auto blocks = NativeCompiler{}.compile(sources, bindings, {}, {.link = NativeTraceLink::Interpreter});
+	const auto blocks = NativeCompiler{}.compile(sources, bindings, {}, {.link = NativeTraceLink::Interpreter, .arrays = arrays});
 	ValueSlots regs(3 * n);
 	for (int i = 0; i < n; ++i) {
 		auto table = cpu.createTable(i + 2, 0);

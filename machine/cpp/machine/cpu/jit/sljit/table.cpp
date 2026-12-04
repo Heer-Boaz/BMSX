@@ -79,9 +79,18 @@ sljit_s32 NativeLowering::emitArrayReference(const NativeTableAccess& access, Na
 	const auto ref = access.arrayLayout;
 	const bool reuse = ref && ref->input;
 	sljit_s32 size = SLJIT_R3, words = SLJIT_R2;
+	const auto end = access.rangeGuard ? emitArrayEndpoint(*access.rangeGuard, exit) : std::pair{SLJIT_R1, sljit_sw(0)};
 	if (reuse) size = m_cache.readTableRef(ref->size, size);
 	else sljit_emit_op1(c, SLJIT_MOV_U32, size, 0, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::Array));
-	fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL, SLJIT_R1, 0, size, 0), exit, m_cache.state());
+	if (access.rangeGuard) {
+		fault(sljit_emit_cmp(c, SLJIT_LESS_EQUAL, size, 0, end.first, end.second), exit, m_cache.state());
+		// With a negative offset, a wrapped start may itself look in-bounds.
+		// Its unsigned slot then exceeds the ascending endpoint.
+		if (access.rangeGuard->ascending)
+			fault(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R1, 0, end.first, end.second), exit, m_cache.state());
+	}
+	if (!access.boundsProved && !(access.rangeGuard && access.rangeGuard->ascending))
+		fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL, SLJIT_R1, 0, size, 0), exit, m_cache.state());
 	if (reuse) words = m_cache.readTableRef(ref->vector, words);
 	else {
 		sljit_emit_op1(c, SLJIT_MOV_U32, words, 0, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::ArrayStorage));

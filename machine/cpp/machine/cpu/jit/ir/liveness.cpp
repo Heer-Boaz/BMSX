@@ -25,6 +25,8 @@ void NativeRegisterUses::analyze(std::span<const NativeIrBlock> blocks, NativeBa
 			const auto& access = inst.slots;
 			for (int guest : access.reads)
 				if (guest >= 0) m_entryRegisters.push_back(guest);
+			for (auto arg : inst.rangeInputs())
+				if (arg.slot >= 0) m_entryRegisters.push_back(arg.slot);
 			// Only individually produced payloads can occupy a host binding.
 			// Include them when their next access is inside an open range.
 			if (access.writes.count == 1) m_entryRegisters.push_back(access.writes.first);
@@ -45,13 +47,15 @@ void NativeRegisterUses::analyze(std::span<const NativeIrBlock> blocks, NativeBa
 		const size_t base = i * m_liveWordCount;
 		for (const auto& inst : blocks[i].instructions) {
 			const auto& access = inst.slots;
-			for (int guest : access.reads) {
-				if (guest < 0) continue;
+			const auto read = [&](int guest) {
+				if (guest < 0) return;
 				const size_t reg = std::lower_bound(m_entryRegisters.begin(), m_entryRegisters.end(), guest)
 					- m_entryRegisters.begin();
 				const size_t word = base + reg / 64u;
 				uses[word] |= (u64{1} << (reg % 64u)) & ~definitions[word];
-			}
+			};
+			for (int guest : access.reads) read(guest);
+			for (auto arg : inst.rangeInputs()) read(arg.slot);
 			const auto markRange = [&](NativeSlotRange range, bool write) {
 				const int end = range.end();
 				for (auto reg = std::lower_bound(m_entryRegisters.begin(), m_entryRegisters.end(), static_cast<int>(range.first));
@@ -127,7 +131,7 @@ void NativeRegisterUses::beginBlock(const NativeIrBlock& block, size_t count) {
 		}
 		// Normalize this instruction's reads and writes to disjoint intervals
 		// before the sweep: an aliased input/output must not cancel its bit.
-		std::array<NativeSlotRange, 5> ranges;
+		std::array<NativeSlotRange, 7> ranges;
 		size_t count = 0;
 		const auto insert = [&](NativeSlotRange range) {
 			size_t index = count++;
@@ -141,6 +145,8 @@ void NativeRegisterUses::beginBlock(const NativeIrBlock& block, size_t count) {
 			if (range.count != 0 || range.open) insert(range);
 		for (const int guest : access.reads)
 			if (guest >= 0) insert({static_cast<u16>(guest), 1});
+		for (auto arg : row.rangeInputs())
+			if (arg.slot >= 0) insert({static_cast<u16>(arg.slot), 1});
 		if (count == 0) continue;
 		int first = ranges[0].first, end = ranges[0].end();
 		for (size_t range = 1; range < count; ++range) {
@@ -206,6 +212,7 @@ NativeRegisterUses::Use NativeRegisterUses::guestUse(size_t first, int guest) co
 	constexpr int never = std::numeric_limits<int>::max();
 	const auto reads = [&](size_t row) {
 		const auto& access = m_instructions[row].slots;
+		for (auto arg : m_instructions[row].rangeInputs()) if (arg.slot == guest) return true;
 		return std::ranges::find(access.reads, guest) != access.reads.end()
 			|| (guest >= static_cast<int>(access.readsRange.first) && guest < access.readsRange.end());
 	};
@@ -228,6 +235,7 @@ NativeOperandDemand NativeRegisterUses::nextOperandDemand(size_t nextInstruction
 	const int distance = nextUse(nextInstruction, guest);
 	if (distance == std::numeric_limits<int>::max()) return NativeOperandDemand::None;
 	const auto& row = m_instructions[nextInstruction + distance];
+	for (auto arg : row.rangeInputs()) if (arg.slot == guest) return NativeOperandDemand::Value;
 	const auto& reads = row.slots.reads;
 	if (std::ranges::find(reads, guest) == reads.end()) return NativeOperandDemand::None;
 	if (std::holds_alternative<NativeTruthBranch>(row.operation)) return NativeOperandDemand::Tag;

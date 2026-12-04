@@ -101,7 +101,7 @@ void NativeArrayLayouts::plan(std::span<NativeIrBlock> blocks, std::span<const N
 		freeAt[size] = freeAt[vector] = carried ? rows.size() : blocks[use.block].values.firstRow + use.row + 1;
 		for (size_t s = range.first; s < range.end; ++s) {
 			const auto& at = m_sites[s];
-			std::get<NativeTableAccess>(blocks[at.block].instructions[at.row].operation).arrayLayout = {size, vector, s != range.first};
+			std::get<NativeTableAccess>(blocks[at.block].instructions[at.row].operation).arrayLayout = {size, vector, s != range.first, carried};
 		}
 		const size_t last = carried ? blocks.size() - 1 : use.block;
 		for (size_t b = def.block; b < last; ++b) {

@@ -48,6 +48,8 @@ struct NativeTraceRecording {
 	std::vector<NativeInlineFramePlan> frames;
 	std::vector<NativeTracePoint> steps;
 	std::vector<NativeRecordedHashSlot> hashSlots;
+	std::vector<NativeRecordedArray> arrays;
+	std::vector<NativeIntegerTest> integerTests;
 	std::vector<u32> closedCells;
 	std::vector<Value> literals;
 	NativeClosureIdentity rootClosure;

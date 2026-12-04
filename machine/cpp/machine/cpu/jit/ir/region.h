@@ -52,6 +52,11 @@ struct NativeInstruction {
 	NativeAttempt attempt = NativeAttempt::None;
 #endif
 
+	std::span<const NativeLoopInteger> rangeInputs() const {
+		if (const auto* a = std::get_if<NativeTableAccess>(&operation); a && a->rangeGuard)
+			return std::span(a->rangeGuard->operands).first(a->rangeGuard->checkProgress ? 2 : 1);
+		return {};
+	}
 	explicit NativeInstruction(NativeOperation operation)
 		: operation(std::move(operation)), slots(std::visit([](const auto& op) { return op.slots(); }, this->operation)) {}
 };
@@ -165,6 +170,8 @@ private:
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
 	NativeRecordedHashes m_hashes;
 	NativeArrayLayouts m_arrays;
+	std::vector<NativeArrayRange> m_ranges;
+	void planLoopBounds(const NativeCompileSpecializations& specs, size_t indexed, NativeRegisterUses& uses);
 	std::span<const NativeInlineFramePlan> m_inlineFrames;
 	std::vector<NativeInlineFramePlan> m_loopFrames;
 	bool unrollLoop(u16 inheritedFrames);

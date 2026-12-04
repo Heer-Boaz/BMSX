@@ -52,12 +52,19 @@ struct NativeFieldLookup {
 	NativeRecordedHashSlot hash{};
 };
 
+// Samples choose whether rec_idx_abc would record the stronger guard. They
+// are not proofs and no sampled capacity or mutable limit enters native code.
+struct NativeRecordedArray { u32 capacity; ValueTag element; };
+struct NativeIntegerTest { i32 operands[2]; };
+
 struct NativeTraceObservation {
-	u16 index = 0; // 1-based in the opcode's arena, or the observed array element tag + 1.
+	u16 index = 0; // 1-based in the opcode's arena.
 	static constexpr u16 Literal = 0x8000; // GETUP: a value rather than a closed-cell address.
 	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Literal);
-	void observeArray(ValueTag tag) { index = 1u + u8(tag); }
-	ValueTag arrayTag() const { return ValueTag(index - 1); }
+	void observeArray(std::vector<NativeRecordedArray>& arena, u32 capacity, ValueTag tag) {
+		arena.push_back({capacity, tag});
+		index = static_cast<u16>(arena.size());
+	}
 	const Value* literal(std::span<const Value> arena) const {
 		return index & Literal ? &arena[(index & ~Literal) - 1] : nullptr;
 	}
@@ -84,6 +91,8 @@ struct NativeCompileSpecializations {
 	u16 inheritedFrames = 0;
 	std::optional<u32> stopPc{};
 	std::span<const NativeRecordedHashSlot> hashSlots{};
+	std::span<const NativeRecordedArray> arrays{};
+	std::span<const NativeIntegerTest> integerTests{};
 	std::span<const u32> closedCells{};
 	std::span<const Value> literals{};
 	NativeClosureIdentity rootClosure{}; // Late specialization of the physical frame (rec_upvalue).
@@ -97,6 +106,8 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeFieldGrowth> fieldGrowth;
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeRecordedHashSlot> hashSlots;
+	std::vector<NativeRecordedArray> arrays;
+	std::vector<NativeIntegerTest> integerTests;
 	std::vector<u32> closedCells;
 	std::vector<Value> literals;
 	NativeClosureIdentity rootClosure{};
@@ -110,13 +121,13 @@ struct NativeCompileSpecializationBuffer {
 		imageConstants.clear();
 		fieldGrowth.clear();
 		inlineFrames.clear();
-		hashSlots.clear();
+		hashSlots.clear(); arrays.clear(); integerTests.clear();
 		closedCells.clear(); literals.clear(); rootClosure = {};
 		link = NativeTraceLink::NotRecorded;
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, closedCells, literals, rootClosure};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, integerTests, closedCells, literals, rootClosure};
 	}
 };
 

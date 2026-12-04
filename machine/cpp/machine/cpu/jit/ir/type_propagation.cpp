@@ -370,7 +370,7 @@ struct NativeTypePropagation::Transfer {
 		if (op.receiverCheck == NativeTagCheck::Dynamic)
 			facts.define(values.inputs[0], ValueTag::Table);
 		const auto key = op.keyKind == NativeTableKey::Value ? input(1) : Type{};
-		if (op.keyKind == NativeTableKey::Value && op.resultTag) {
+		if (op.keyKind == NativeTableKey::Value && op.recordedArray) {
 			// rec_idx_key specializes the observed arm, not the table contents.
 			if (key && key->tag == ValueTag::Integer) {
 				facts.require(key);

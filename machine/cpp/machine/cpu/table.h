@@ -78,8 +78,15 @@ public:
 	bool advanceCensus(CPU& cpu);
 	static constexpr i32 HASH_STORE_PENDING = -4;
 	static constexpr i32 HASH_STORE_DECLINED = -2;
-	bool getIntegerArrayKey(int key, Value& value) const {
-		return getArraySlot(arraySlot(key), value);
+	// The admitted extent is also the tag-plane displacement. Zero means
+	// the own-array path did not resolve this key.
+	u32 getIntegerArrayKey(int key, Value& value) const {
+		const u32 slot = arraySlot(key), capacity = arrayCapacity();
+		if (slot >= capacity) return 0;
+		const Value own = values(capacity).get(slot);
+		if (isNil(own) && readHeader(TableHeader::Metatable) != 0) return 0;
+		value = own;
+		return capacity;
 	}
 	bool setIntegerArrayKey(int key, const Value& value) {
 		const u32 slot = arraySlot(key);
@@ -172,14 +179,6 @@ private:
 	static constexpr u32 NO_ARRAY_SLOT = UINT32_MAX;
 	static constexpr u32 arraySlot(i32 key) { return key > 0 ? static_cast<u32>(key) - 1u : NO_ARRAY_SLOT; }
 	static u32 arraySlot(const Value& key);
-
-	bool getArraySlot(u32 slot, Value& value) const {
-		if (slot >= arrayCapacity()) return false;
-		const Value own = values().get(slot);
-		if (isNil(own) && readHeader(TableHeader::Metatable) != 0) return false;
-		value = own;
-		return true;
-	}
 
 	void updateLengthHint(size_t slot, bool present) {
 		const u32 hint = lengthHint();
@@ -314,8 +313,9 @@ private:
 	void resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup,
 		u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
 
-	ValueSlots<false> values() const { u8* words = m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK);
-		return {m_memory, words, words + arrayCapacity() * 4u}; }
+	ValueSlots<false> values() const { return values(arrayCapacity()); }
+	ValueSlots<false> values(u32 capacity) const { u8* words = m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK);
+		return {m_memory, words, words + capacity * 4u}; }
 
 	GcHeap* m_heap;
 	Memory* m_memory;
