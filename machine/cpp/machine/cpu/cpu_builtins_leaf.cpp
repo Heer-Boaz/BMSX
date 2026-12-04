@@ -20,10 +20,12 @@ bool CPU::executeBuiltinLeaf(BuiltinFunctionId id, BuiltinArgsView args, Value& 
 		return true;
 	}
 	case BuiltinFunctionId::GetMetatable: {
+		if (args.empty()) return false;
 		const Value target = args[0];
-		if (!valueIsTable(target)) return false;
-		const u32 metatable = TableRecord(m_heap, valuePayload(target)).metatableAddress();
-		result = metatable ? valueTable(metatable) : valueNil();
+		const u32 metatable = valueIsTable(target) ? TableRecord(m_heap, valuePayload(target)).metatableAddress() : 0;
+		if (!metatable) { result = valueNil(); return true; }
+		result = TableRecord(m_heap, metatable).getStringKey(m_heap.metatableKey);
+		if (isNil(result)) result = valueTable(metatable);
 		return true;
 	}
 	case BuiltinFunctionId::StringByte: {

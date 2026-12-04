@@ -1123,11 +1123,19 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 				? valueString(m_stringPool.intern(valueIsInteger(args[0]) ? "integer" : "float"))
 				: valueNil());
 			break;
+		case BuiltinFunctionId::Metafield: {
+			const Value key = args[0], target = args[1];
+			if (args.size() < 2 || !valueIsString(key)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			out.push_back(valueIsTable(target) ? TableRecord(m_heap, valuePayload(target)).metatableField(asStringId(key)) : valueNil());
+			break;
+		}
 		case BuiltinFunctionId::SetMetatable: {
 			const Value target = args[0], metatable = args[1];
-			if (!valueIsTable(target) || (!valueIsTable(metatable) && !isNil(metatable)))
+			if (args.size() < 2 || !valueIsTable(target) || (!valueIsTable(metatable) && !isNil(metatable)))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			TableRecord(m_heap, valuePayload(target)).setMetatableAddress(valueIsTable(metatable) ? valuePayload(metatable) : 0u);
+			TableRecord table(m_heap, valuePayload(target));
+			if (!isNil(table.metatableField(m_heap.metatableKey))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			table.setMetatableAddress(valueIsTable(metatable) ? valuePayload(metatable) : 0u);
 			out.push_back(target);
 			break;
 		}
@@ -2994,7 +3002,7 @@ void CPU::markRootHead(GcHeap& heap) {
 	heap.markString(heap.newIndexKey);
 	heap.markString(heap.lengthKey);
 	heap.markString(heap.concatKey); heap.markString(heap.equalKey); heap.markString(heap.lessKey); heap.markString(heap.lessEqualKey);
-	heap.markString(heap.toStringKey); heap.markString(heap.nameKey); heap.markString(heap.packCountKey);
+	heap.markString(heap.metatableKey); heap.markString(heap.toStringKey); heap.markString(heap.nameKey); heap.markString(heap.packCountKey);
 	heap.markValue(m_errorInErrorHandlingValue);
 	for (const Value value : m_luaFaultErrorValues) heap.markValue(value);
 	heap.markValue(m_stringIndexTable);

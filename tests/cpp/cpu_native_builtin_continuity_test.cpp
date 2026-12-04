@@ -140,7 +140,7 @@ void rawContinuity(BuiltinFunctionId id, int results, int mode = 0, float positi
 		"CALL prefix, primitive and actual successor are charged once");
 	require(frame->registers.get(7) == valueFloat(99.75f) && frame->registers.get(9) == valueFloat(99.75f),
 		"dirty cached values not consumed by the leaf survive its host-call ABI");
-	require(frame->registers.get(8) == (receiving ? machine.expected : frame->registers.get(12)),
+	require(test::samePublishedValue(frame->registers.get(8), receiving ? machine.expected : frame->registers.get(12)),
 		"the successor consumes the new result, or the retained callee when results are discarded");
 	require(machine.cpu.instructionBudgetRemaining == 12345, "the base native ABI owns the live cycle grant");
 	require(frame->readControl(FrameField::Pc) == rom.textAddress
@@ -202,7 +202,7 @@ void completedDebtDoesNotRunTheSuccessor() {
 			"the complete primitive charge commits even when CALL exhausted the grant");
 		require(frame->registers.get(8)==valueInteger(-8) && frame->registers.get(9)==valueInteger(-9),
 			"no successor executes after the completed CALL debt");
-		require(frame->registers.get(0)==(receiving ? machine.expected : frame->registers.get(12)),
+		require(test::samePublishedValue(frame->registers.get(0), receiving ? machine.expected : frame->registers.get(12)),
 			"completed debt publishes the raw result, or retains the callee for a discarded result");
 	}
 }
@@ -285,7 +285,7 @@ void mutableCalleesUseTheirCurrentIdentity() {
 		if(id==BuiltinFunctionId::SetMetatable || id==BuiltinFunctionId::Type)
 			require(exit==&caller->terminal && frame->registers.get(0)==frame->registers.get(12) && frame->registers.get(8)==valueInteger(-8),
 				"a reused callsite returns ordinary CALL for the current non-leaf builtin");
-		else require(exit->exit==NativeBlockExit::Halt && frame->registers.get(8)==machine.expected,"one published callsite observes each actual supported primitive ID");
+		else require(exit->exit==NativeBlockExit::Halt && test::samePublishedValue(frame->registers.get(8), machine.expected),"one published callsite observes each actual supported primitive ID");
 	}
 	machine.seed(BuiltinFunctionId::StringByte);machine.selectClosure();auto* frame=machine.cpu.rootThread()->currentFrame;
 	NativeBlockRunState state{.constants=frame->executionImage->constPool,.frame=frame, .remainingCycles=64,.registerTop=static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top))};
@@ -315,7 +315,7 @@ void inlineInterruptStop(bool nmi, bool wide) {
 	if(nmi) machine.cpu.requestNonMaskableInterrupt();else machine.irq.raise(1);
 	reinterpret_cast<NativeBlockGate::Entry>(gate.entry)(&run.state, (*page->nativeCode->cell((rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES)), &frame->registers);
 	if(run.error) std::rethrow_exception(run.error);
-	require(frame->registers.get(0)==machine.expected && frame->registers.get(8)==valueInteger(-8)
+	require(test::samePublishedValue(frame->registers.get(0), machine.expected) && frame->registers.get(8)==valueInteger(-8)
 		&& frame->readControl(bmsx::FrameField::Pc)==caller->terminal.nextPc && static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top))==1,
 		"positive-grant IRQ/NMI stops AFTER completed leaf, before its actual internal successor");
 	require(run.state.remainingCycles==64-4*BASE_CYCLES[static_cast<u8>(OpCode::MOV)]-BASE_CYCLES[static_cast<u8>(OpCode::CALL)]-2

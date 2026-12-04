@@ -41,9 +41,10 @@ export const enum BuiltinFunctionId {
 	ScalarLiteral = 39,
 	ParseNumber = 40,
 	TablePack = 41,
+	Metafield = 42,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 42;
+export const BUILTIN_FUNCTION_COUNT = 43;
 
 export const BUILTIN_CYCLES = new Uint8Array([
 	2, 2, 1, 1, 1, 1, 1, 1, // GetMetatable .. Type
@@ -51,7 +52,7 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	4, 4, 4, 4, 1, 1, 1, 1, // CoroutineStatus .. GetFrameRegister
 	1, 1, 1, 1, 1, 2, 2, 2, // SetFrameRegister .. TableCopy
 	2, 1, 4, 16 * 4, 1, 1, 1, 1, // StringFromBytes .. ScalarLiteral (RandomSeed warms up sixteen rounds)
-	4, 2, // ParseNumber, TablePack
+	4, 2, 2, // ParseNumber, TablePack, Metafield
 ]);
 
 export interface LuaBootPrimitive {
@@ -100,6 +101,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_asstring', id: BuiltinFunctionId.AsString },
 	{ name: '__bmsx_rawequal', id: BuiltinFunctionId.RawEqual },
 	{ name: '__bmsx_presentation', id: BuiltinFunctionId.Presentation },
+	{ name: '__bmsx_metafield', id: BuiltinFunctionId.Metafield },
 	{ name: '__bmsx_parsenumber', id: BuiltinFunctionId.ParseNumber },
 	{ name: '__bmsx_scalar_literal', id: BuiltinFunctionId.ScalarLiteral },
 ];

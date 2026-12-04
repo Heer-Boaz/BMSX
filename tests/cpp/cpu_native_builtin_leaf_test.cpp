@@ -85,7 +85,7 @@ struct Machine {
 			cpu.setGlobalByKey(cpu.stringPool().intern("target"), valueTable(target->address()));
 			r.set(1, mode == 3 ? valueInteger(17) : valueTable(target->address()));
 			r.set(2, mode == 1 ? valueNil() : mode == 2 ? valueBool(false) : valueTable(meta->address()));
-			expected = id == BuiltinFunctionId::GetMetatable ? valueTable(meta->address()) : valueTable(target->address());
+			expected = id == BuiltinFunctionId::GetMetatable ? (mode == 3 ? valueNil() : valueTable(meta->address())) : valueTable(target->address());
 			if (id == BuiltinFunctionId::RawGet) {
 				const Value key = valueString(cpu.stringPool().intern("field"));
 				if (!mode) target->set(key, valueBool(false));
@@ -148,7 +148,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 		require(machine.cpu.instructionBudgetRemaining == grant - 2 - 32 - BUILTIN_CYCLES[static_cast<size_t>(id)]
 			&& frame->readControl(bmsx::FrameField::Pc) == rom.textAddress + 2 * INSTRUCTION_BYTES
 			&& frame->readWindow(bmsx::FrameField::Top) == receiving
-			&& (!receiving || frame->registers.get(0) == machine.expected),
+			&& (!receiving || test::samePublishedValue(frame->registers.get(0), machine.expected)),
 			"ordinary CALL publishes the complete metatable mutation and result at its original successor");
 		return;
 	}
@@ -165,7 +165,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 		require(run.state.remainingCycles == grant - 2 - 32 - BUILTIN_CYCLES[static_cast<size_t>(id)]
 			&& machine.cpu.instructionBudgetRemaining == run.state.remainingCycles, "both budget owners retain the complete CALL debit");
 		require(static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) == receiving
-			&& (!receiving || frame->registers.get(0) == machine.expected), "a cold/debt/interrupt exit exposes the completed result before any resume");
+			&& (!receiving || test::samePublishedValue(frame->registers.get(0), machine.expected)), "a cold/debt/interrupt exit exposes the completed result before any resume");
 		if (interrupt) require(machine.cpu.captureRuntimeState().nonMaskableInterruptPending, "post-CALL stop retains the pending interrupt for its real owner");
 		else machine.cpu.runUntilDepth(0, 1);
 		if (!interrupt) require(machine.cpu.readCauseWord() == 0 && machine.cpu.isHaltedUntilIrq()
@@ -173,7 +173,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 	}
 	require(frame->registers.get(7) == valueFloat(99.75f), "the cached numeric prefix survives the returning helper ABI");
 	require(static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) == receiving && machine.cpu.getFrameDepth() == 1 && frame->next == nullptr, "builtin completion owns exact top without a child frame");
-	if (receiving) require(frame->registers.get(0) == machine.expected, "the raw native result equals the primitive contract");
+	if (receiving) require(test::samePublishedValue(frame->registers.get(0), machine.expected), "the native call returns the primitive result");
 }
 #endif
 
@@ -193,7 +193,7 @@ void ordinaryCases() {
 		parity(native, scalar);
 		require(native.cpu.readCauseWord() == 0 && native.cpu.isHaltedUntilIrq(), "the ordinary route completes the actual builtin exactly once");
 		require(static_cast<bmsx::i32>(native.cpu.rootThread()->currentFrame->readControl(bmsx::FrameField::Top)) == receiving, "open, discard, fixed and padded receiving counts retain exact top");
-		if (receiving) require(native.cpu.readFrameRegister(0, 0) == native.expected, "ordinary raw builtin result is exact");
+		if (receiving) require(test::samePublishedValue(native.cpu.readFrameRegister(0, 0), native.expected), "ordinary builtin call returns the expected Lua value");
 		if (id == BuiltinFunctionId::SetMetatable) {
 			native.target->setStringKey(native.cpu.stringPool().intern("local"), valueInteger(9));
 			scalar.target->setStringKey(scalar.cpu.stringPool().intern("local"), valueInteger(9)); parity(native, scalar);
@@ -215,14 +215,14 @@ void ordinaryCases() {
 		if (position == 2.9f)
 			require(native.cpu.readCauseWord() == 0 && native.cpu.readFrameRegister(0, 0) == valueInteger(195), "StringByte truncates a finite fractional word position before indexing");
 		else if (position == 0 || position == -1 || position == 2 || position == 0x1p32f)
-			require(native.cpu.readFrameRegister(0, 0) == native.expected && native.cpu.readCauseWord() == 0, "word position selects the byte or nil after wrapping");
+			require(test::samePublishedValue(native.cpu.readFrameRegister(0, 0), native.expected) && native.cpu.readCauseWord() == 0, "word position selects the byte or nil after wrapping");
 		else
 			require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 				"nonfinite Float positions fault through the ordinary builtin");
 	}
-	for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::GetMetatable, BuiltinFunctionId::SetMetatable}) for (const bool wide : {false, true}) {
+	for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::SetMetatable}) for (const bool wide : {false, true}) {
 		const auto rom = image(2, 3, wide); Machine native(rom, false), scalar(rom, true);
-		const int bad = id == BuiltinFunctionId::StringByte ? 3 : id == BuiltinFunctionId::GetMetatable ? 3 : 2;
+		const int bad = id == BuiltinFunctionId::StringByte ? 3 : 2;
 		native.seed(id, bad); scalar.seed(id, bad);
 		test::runFixedOffer(native.cpu, scalar.cpu, 3); parity(native, scalar);
 		require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && native.cpu.readEpcWord() == rom.textAddress + INSTRUCTION_BYTES,
@@ -239,6 +239,7 @@ int main() {
 		for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::GetMetatable}) for (int results : {0, 1, 2}) {
 			directGate(id, results, 64); directGate(id, results, 9); directGate(id, results, 64, true);
 		}
+		directGate(BuiltinFunctionId::GetMetatable, 1, 64, false, 3); // A number has no metatable.
 		directGate(BuiltinFunctionId::RawGet, 2, 64);
 		directGate(BuiltinFunctionId::RawGet, 2, 64, false, 1);
 		directGate(BuiltinFunctionId::Type, 2, 64);

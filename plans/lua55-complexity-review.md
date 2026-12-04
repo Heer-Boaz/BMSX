@@ -917,6 +917,73 @@ A builtin that requires an actual argument still reports its own error at
 execution, inside `pcall` if protected. BLua32 compiler intrinsics keep their
 own operand requirements. No interpreter, JIT, CALL tariff or ABI change.
 
+## Metatables: a boot binding is not a second setter
+
+`base.lua` installs the actual get/set builtin values in the ordinary global
+bank. Neither is a Lua wrapper. The public bindings remain replaceable; a
+second copy of either algorithm in firmware is not required. The TS dispatcher
+now handles both directly, like C++. The setter checks the two guest arguments
+and the **old** metatable's raw `__metatable` field before changing the link.
+With no old metatable there is no field probe. A non-nil protection value,
+even false, prevents a write. The storage owner writes the link once and
+owns its GC barrier. There is no guest tariff per probe or GC step.
+
+Pinned LuaJIT [ARM fast function](../third_party/luajit/src/vm_arm.dasc)
+(`.ffunc_2 setmetatable`) stores the pointer directly for a first table
+metatable, applying a barrier when needed.
+[`lib_base.c:setmetatable`](../third_party/luajit/src/lib_base.c) handles
+the other cases; those are not two sequential calls for a successful fast
+case. [`lj_ffrecord.c:recff_setmetatable`](../third_party/luajit/src/lj_ffrecord.c)
+records the protection guard, `IRFL_TAB_META` store and the applicable
+table barrier. There is no requirement to run a host builtin on every lap.
+
+**Actual ARM32 example, not a threshold.** With fresh tables `t, mt`, repeat
+`if setmetatable(t,mt)==t and getmetatable(t)==mt then n=n+1 end;
+setmetatable(t,nil)` forty times. Eight warmups, then both engines returned
+40 under QEMU Cortex-A7 (ordinary BIOS boot for BMSX). In the BLua32 listing
+the BIOS does GETGL(sys builtin)/SETGL(public slot) once; the application
+has one CALL per source call, not a BIOS CALL followed by a builtin CALL.
+The BMSX generated entry's first terminal is the setter CALL. Its Thumb
+body contains call/exit machinery, not a specialized table-meta store.
+LuaJIT guards both function identities and the metatable assumptions in the
+trace preamble; the captured ARM loop contains the two pointer stores and
+no slow-path call on a successful lap. That is a real JIT difference, not
+evidence of a second BMSX implementation running. No timing/speedup claim.
+
+### `pairs`: four results are observable; closing a scope is a different operation
+
+[Lua 5.5 pairs](https://www.lua.org/manual/5.5/manual.html#pdf-pairs) and
+PUC `lbaselib.c:luaB_pairs`/`lauxlib.c:luaL_getmetafield` inspect the
+actual metatable, not the public protection token or an inherited field.
+Without a hook they use the original next function, the argument and two
+nils. With a hook the call takes the subject alone and adjusts to **four**
+results. A shared probe with a replaced global next and a protected table
+reports four results on PUC 5.5.1 versus three on the pinned LuaJIT. In the
+latter `lib_base.c:ffh_pairs` uses its captured next; metamethod support is
+conditional on the Lua 5.2/FFI configuration, and the hook path tailcalls.
+Those older result rules are not our language contract.
+
+**Actual cost.** The existing BIOS `pairs` function now does one private raw
+metafield lookup. The event name comes from immutable BIOS code; the primitive
+checks argument presence (explicit nil is allowed). This is not a call to a
+second implementation of pairs. There is a BIOS frame and a primitive call
+here, unlike get/setmetatable. Only a present hook needs an ordinary Lua CALL
+requesting four results. Existing Lua frames handle yields and adjustment:
+no pairs resume job, change to CALL/RET, or new loop opcode. This does not
+claim the existing per-lap ITERN guards are required.
+
+**Not implemented.** The public library returns the fourth value, but
+`compileForGeneric` still binds only three values. A nontrivial closing value
+is not closed on leaving a generic loop. In PUC `lparser.c:forlist` and
+`lvm.c:OP_TFORPREP` give it a to-be-closed slot; `lfunc.c:luaF_close`
+closes at scope exit, including unwind. Doing that on BMSX needs lexical
+lifetime, ordinary exit/break/return, error propagation and coroutine close,
+not a call attached to each ITERN or confused with closing captured upvalues.
+The ROM parser explicitly rejects `<close>`. Also distinct: strings currently
+use an installed index table, not a Lua-visible shared string metatable;
+ordinary CALL does not yet invoke a table's `__call`. The table-hook tests
+use real functions; they do not declare these other features implemented.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

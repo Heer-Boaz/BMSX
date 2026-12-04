@@ -350,3 +350,24 @@ nil padding, open versus grouped final arguments, evaluation of excess
 arguments, implicit self, and errors caught *inside* the callee. It runs
 unchanged on PUC 5.5.1 and the pinned LuaJIT; the BMSX frame-evaluation
 runner executes both ROM and BIOS-loaded versions at O0/O3 in TS and C++.
+
+### Table iteration: public library versus private tags
+
+- **Incorrect assertion:** the native builtin test grouped `getmetatable(17)`
+  with invalid calls and required a fault. A present number without a
+  metatable yields one nil; no arguments still faults. The replacement probes
+  the actual native call and protected/unprotected tables from guest Lua.
+- **Representation, not semantics:** a `__newindex` activation received a
+  nil with a previous payload of 91. Two TS backend tests called that a wrong
+  argument. Check its nil tag instead. Native builtin results likewise use
+  the published-value comparison (numeric bits and references remain exact).
+  The public invalid-next-key test requires the error, not its literal text.
+- **Missing coverage, not an old explicit assertion:** BIOS `pairs` used the
+  global next, always returned three values and ignored `__pairs`; the setter
+  accepted a missing metatable as nil and ignored protection. The independent
+  [guest fixture](../tests/fixtures/lua_pairs.lua) covers rebinding, raw versus
+  inherited hooks, false protection/keys, a real starting key, yield and
+  four-result adjustment without assuming any iteration order. Passed on PUC
+  5.5.1, O0/O3 in TS interpreter/JS, and the TS/C++ table-iteration runner.
+  The fourth value's **loop lifetime** remains open, not tested as a no-op;
+  see the [cost and scope notes](lua55-complexity-review.md#metatables-a-boot-binding-is-not-a-second-setter).

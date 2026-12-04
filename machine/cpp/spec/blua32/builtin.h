@@ -52,9 +52,10 @@ enum class BuiltinFunctionId : uint8_t {
 	ScalarLiteral = 39,
 	ParseNumber = 40,
 	TablePack = 41,
+	Metafield = 42,
 };
 
-constexpr size_t BUILTIN_FUNCTION_COUNT = 42u;
+constexpr size_t BUILTIN_FUNCTION_COUNT = 43u;
 
 inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
 	2, 2, 1, 1, 1, 1, 1, 1, // GetMetatable .. Type
@@ -62,7 +63,7 @@ inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
 	4, 4, 4, 4, 1, 1, 1, 1, // CoroutineStatus .. GetFrameRegister
 	1, 1, 1, 1, 1, 2, 2, 2, // SetFrameRegister .. TableCopy
 	2, 1, 4, 16 * 4, 1, 1, 1, 1, // StringFromBytes .. ScalarLiteral (RandomSeed warms up sixteen rounds)
-	4, 2, // ParseNumber, TablePack
+	4, 2, 2, // ParseNumber, TablePack, Metafield
 }};
 
 struct LuaBootPrimitive {
@@ -111,6 +112,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_asstring", BuiltinFunctionId::AsString },
 	{ "__bmsx_rawequal", BuiltinFunctionId::RawEqual },
 	{ "__bmsx_presentation", BuiltinFunctionId::Presentation },
+	{ "__bmsx_metafield", BuiltinFunctionId::Metafield },
 	{ "__bmsx_parsenumber", BuiltinFunctionId::ParseNumber },
 	{ "__bmsx_scalar_literal", BuiltinFunctionId::ScalarLiteral },
 }};

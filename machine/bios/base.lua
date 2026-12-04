@@ -4,7 +4,10 @@ local console<const> = require('tty/console')
 
 local numeric_parse<const> = require('number/parse')
 
-next = __bmsx_next
+local next_entry<const> = __bmsx_next
+local metafield<const> = __bmsx_metafield
+
+next = next_entry
 type = __bmsx_type
 setmetatable = __bmsx_setmetatable
 getmetatable = __bmsx_getmetatable
@@ -98,8 +101,12 @@ ipairs = function(target)
 end
 
 
-pairs = function(target)
-	return next, target, nil
+pairs = function(...)
+	local method<const> = metafield('__pairs', ...)
+	local target<const> = (...)
+	if method == nil then return next_entry, target, nil, nil end
+	local iterator<const>, state<const>, key<const>, closing<const> = method(target)
+	return iterator, state, key, closing
 end
 
 return { tostring = stringify }

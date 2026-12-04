@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { TableHeader } from '../../machine/ts/machine/cpu/table';
-import { ValueTag, valueBool, valueBuiltinFunction, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, isNil, valueBool, valueBuiltinFunction, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { LUA_FAULT_REASON_ASSIGN_NON_TABLE, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL,
@@ -66,7 +66,10 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(callback.callSitePc, opcodePc);
 			assert.equal(callback.registers.get(0), valueTable(length ? source : forwarded));
 			assert.equal(callback.registers.get(1), length ? valueTable(source) : originalKey);
-			if (!length) assert.equal(callback.registers.get(2), nilStore ? valueNil() : valueInteger(91));
+			if (!length) {
+				if (nilStore) assert.equal(callback.registers.getTag(2), ValueTag.Nil);
+				else assert.equal(callback.registers.get(2), valueInteger(91));
+			}
 			assert.equal(frame.registers.getInteger(8), 57);
 			const pending = captureCpuCheckpoint(cpu);
 			for (let replay = 0; replay < 2; ++replay) {
@@ -78,7 +81,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				assert.equal(frame.registers.getInteger(12), 87);
 				assert.equal(frame.top, 13);
 				assert.equal(frame.pc, base + 5 * INSTRUCTION_BYTES);
-				if (!length) assert.equal(tables.get(source, originalKey), valueNil(), 'hook did not fall through to raw assignment');
+				if (!length) assert.ok(isNil(tables.get(source, originalKey)), 'hook did not fall through to raw assignment');
 				if (replay === 0) restoreCpuCheckpoint(cpu, pending);
 			}
 		}

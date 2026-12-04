@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asClosure, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu } from '../helpers/blua32';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 import { compileTableIterationTest, tableIterationVectors } from '../helpers/table_iteration';
-import { runGuestToHalt } from '../helpers/cpu_test_harness';
+import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 
 test('steady-state table deletion and reinsertion do not reserve guest heap', t => {
 	const { cpu } = createTestSystemCpu(compileTableIterationTest(tableIterationVectors.delete_reinsert_churn, 3));
@@ -24,4 +25,14 @@ test('next traverses all mappings when the guest deletes the current key', () =>
 	const { cpu } = createTestSystemCpu(compileTableIterationTest(tableIterationVectors.mixed_current_deletion, 3));
 	cpu.installBootPrimitives();
 	runGuestToHalt(cpu, 1_000_000);
+});
+
+for (const opt of [0, 3] as const) test(`pairs honours the evaluated iterator and returns four results (O${opt})`, () => {
+	const rom = compileTableIterationTest(tableIterationVectors.pairs_contract, opt);
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(rom, backend);
+		cpu.installBootPrimitives();
+		runGuestToHalt(cpu, 1_000_000);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
+	}
 });

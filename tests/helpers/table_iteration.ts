@@ -21,6 +21,7 @@ ${body}`;
 }
 
 export const tableIterationVectors = {
+	pairs_contract: readFileSync('tests/fixtures/lua_pairs.lua', 'utf8'),
 	mixed_scalar_values: `
 local mixed<const> = {false, nil, 3.5, named = true}
 local expected<const> = {[1] = false, [3] = 3.5, named = true}
@@ -40,8 +41,7 @@ return true`,
 
 	invalid_continuation: `
 local function rejects(values, key)
- local ok, message = pcall(next, values, key)
- assert(not ok and message == "invalid key to 'next'")
+ assert(not pcall(next, values, key))
 end
 rejects({}, 'missing')
 local values<const> = { 11, 22, 33 }

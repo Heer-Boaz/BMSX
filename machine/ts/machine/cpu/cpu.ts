@@ -282,6 +282,7 @@ export class CPU implements MappedPageInvalidator {
 	private equalKey!: StringId;
 	private lessKey!: StringId;
 	private lessEqualKey!: StringId;
+	private metatableKey!: StringId;
 	private toStringKey!: StringId;
 	private nameKey!: StringId;
 	private packCountKey!: StringId;
@@ -407,6 +408,7 @@ export class CPU implements MappedPageInvalidator {
 		this.equalKey = this.stringPool.intern('__eq');
 		this.lessKey = this.stringPool.intern('__lt');
 		this.lessEqualKey = this.stringPool.intern('__le');
+		this.metatableKey = this.stringPool.intern('__metatable');
 		this.toStringKey = this.stringPool.intern('__tostring');
 		this.nameKey = this.stringPool.intern('__name');
 		this.packCountKey = this.stringPool.intern('n');
@@ -3649,12 +3651,34 @@ export class CPU implements MappedPageInvalidator {
 				out.push(integer === null ? valueNil() : valueInteger(integer));
 				break;
 			}
-			case BuiltinFunctionId.SetMetatable:
-				this.runBuiltinSetMetatable(args, out);
+			case BuiltinFunctionId.SetMetatable: {
+				const { registers, base, length } = args;
+				if (length < 2 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const tag = registers.getTag(base + 1);
+				if (tag !== ValueTag.Table && tag !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const address = registers.getPayload(base), tables = this.gc.tables;
+				if (!isNil(tables.metafield(address, this.metatableKey))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				tables.setMetatableAddress(address, tag === ValueTag.Table ? registers.getPayload(base + 1) : 0);
+				out.push(valueTable(address));
 				break;
-			case BuiltinFunctionId.GetMetatable:
-				this.runBuiltinGetMetatable(args, out);
+			}
+			case BuiltinFunctionId.GetMetatable: {
+				const { registers, base, length } = args;
+				if (!length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const tables = this.gc.tables;
+				const mt = registers.getTag(base) === ValueTag.Table ? tables.metatableAddress(registers.getPayload(base)) : 0;
+				if (!mt) { out.push(valueNil()); break; }
+				const protectedValue = tables.getStringKey(mt, this.metatableKey);
+				out.push(isNil(protectedValue) ? valueTable(mt) : protectedValue);
 				break;
+			}
+			case BuiltinFunctionId.Metafield: {
+				const { registers, base, length } = args;
+				if (length < 2 || registers.getTag(base) !== ValueTag.String) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				out.push(registers.getTag(base + 1) === ValueTag.Table
+					? this.gc.tables.metafield(registers.getPayload(base + 1), registers.getStringId(base)) : valueNil());
+				break;
+			}
 			case BuiltinFunctionId.RawGet:
 				this.runBuiltinRawGet(args, out);
 				break;
@@ -4251,38 +4275,6 @@ export class CPU implements MappedPageInvalidator {
 		out.push(valueString(this.stringPool.intern(valueTypeNameForLuaTag(tag))));
 	}
 
-	private runBuiltinSetMetatable(args: BuiltinArgsView, out: BuiltinResults): void {
-		const registers = args.registers;
-		if (args.length === 0 || registers.getTag(args.base) !== ValueTag.Table) {
-			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		}
-		const address = registers.getPayload(args.base);
-		let metatable = 0;
-		if (args.length > 1) {
-			const metatableIndex = args.base + 1;
-			const metatableTag = registers.getTag(metatableIndex);
-			if (metatableTag === ValueTag.Table) {
-				metatable = registers.getPayload(metatableIndex);
-			} else if (metatableTag !== ValueTag.Nil) {
-				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			}
-		}
-		this.gc.tables.setMetatableAddress(address, metatable);
-		out.push(valueTable(address));
-	}
-
-	private runBuiltinGetMetatable(args: BuiltinArgsView, out: BuiltinResults): void {
-		if (args.length === 0 || args.registers.getTag(args.base) !== ValueTag.Table) {
-			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		}
-		const metatable = this.gc.tables.metatableAddress(args.registers.getPayload(args.base));
-		if (metatable) {
-			out.push(valueTable(metatable));
-		} else {
-			out.push(valueNil());
-		}
-	}
-
 	private runBuiltinRawGet(args: BuiltinArgsView, out: BuiltinResults): void {
 		const registers = args.registers, base = args.base;
 		if (args.length < 2 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -4581,7 +4573,7 @@ export class CPU implements MappedPageInvalidator {
 		heap.markValue(this.gc.tables.newIndexKey);
 		heap.markString(this.lengthKey);
 		heap.markString(this.concatKey); heap.markString(this.equalKey); heap.markString(this.lessKey); heap.markString(this.lessEqualKey);
-		heap.markString(this.toStringKey); heap.markString(this.nameKey); heap.markString(this.packCountKey);
+		heap.markString(this.metatableKey); heap.markString(this.toStringKey); heap.markString(this.nameKey); heap.markString(this.packCountKey);
 		heap.markString(this.errorInErrorHandlingStringId);
 		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i)
 			if (i !== LUA_FAULT_REASON_EXPLICIT_ERROR) heap.markString(this.luaFaultErrorStringIds[i]);
