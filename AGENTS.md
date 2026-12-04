@@ -98,7 +98,10 @@ sound. A violation must be corrected at its owner before integration.
   presence, tuple cardinality, ordinary Lua result adjustment, truthiness and
   receiver evaluation independently of physical lanes. Nullable is not the same
   property as optional argument presence.
-- Public names inherited from Lua follow the selected Lua semantic profile.
+- Lua 5.5 is the language and standard-library reference for inherited Lua
+  features. The vendored LuaJIT is an implementation reference, not the
+  authority when its older Lua semantics differ. BLua32 extensions are explicit;
+  this is not a claim that every Lua 5.5 feature is implemented.
   Record intentional extensions and unsupported features explicitly. Existing
   tests of a deviation describe existing behavior, not its design justification.
 - Internal decisions consume existing semantic facts directly. Do not convert

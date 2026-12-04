@@ -32,9 +32,10 @@ export const enum BuiltinFunctionId {
 	StringSlice = 30,
 	TableCopy = 31,
 	StringFromBytes = 32,
+	CheckString = 33,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 33;
+export const BUILTIN_FUNCTION_COUNT = 34;
 
 export interface LuaBootPrimitive {
 	readonly name: string;
@@ -75,4 +76,5 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_string_slice', id: BuiltinFunctionId.StringSlice },
 	{ name: '__bmsx_table_copy', id: BuiltinFunctionId.TableCopy },
 	{ name: '__bmsx_string_from_bytes', id: BuiltinFunctionId.StringFromBytes },
+	{ name: '__bmsx_checkstring', id: BuiltinFunctionId.CheckString },
 ];

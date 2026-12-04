@@ -1210,6 +1210,17 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::StringChar:
 			runBuiltinStringChar(args, out);
 			break;
+		case BuiltinFunctionId::CheckString: {
+			const auto value = args[0];
+			if (valueIsString(value)) out.push_back(value);
+			else {
+				if (!valueIsNumber(value)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const auto text = valueToString(value, m_stringPool);
+				instructionBudgetRemaining -= static_cast<int>(text.size());
+				out.push_back(valueString(m_stringPool.intern(text)));
+			}
+			break;
+		}
 		case BuiltinFunctionId::StringFromBytes: {
 			i32 address, count;
 			if (args.size() < 2 || !valueToInteger(args[0], address) || !valueToInteger(args[1], count) ||

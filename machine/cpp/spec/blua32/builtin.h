@@ -43,9 +43,10 @@ enum class BuiltinFunctionId : uint8_t {
 	StringSlice = 30,
 	TableCopy = 31,
 	StringFromBytes = 32,
+	CheckString = 33,
 };
 
-constexpr size_t BUILTIN_FUNCTION_COUNT = 33u;
+constexpr size_t BUILTIN_FUNCTION_COUNT = 34u;
 
 struct LuaBootPrimitive {
 	std::string_view name;
@@ -86,6 +87,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_string_slice", BuiltinFunctionId::StringSlice },
 	{ "__bmsx_table_copy", BuiltinFunctionId::TableCopy },
 	{ "__bmsx_string_from_bytes", BuiltinFunctionId::StringFromBytes },
+	{ "__bmsx_checkstring", BuiltinFunctionId::CheckString },
 }};
 
 } // namespace bmsx

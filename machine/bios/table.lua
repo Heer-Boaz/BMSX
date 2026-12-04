@@ -11,69 +11,71 @@ table.pack = function(...)
 end
 
 
-table.insert = function(target, ...)
-	local argc<const> = select('#', ...)
-	if argc == 1 then
-		target[#target + 1] = select(1, ...)
-		return
-	end
-	local position<const> = select(1, ...) // 1
-	local value<const> = select(2, ...)
-	local length<const> = #target
-	for index = length, position, -1 do
-		target[index + 1] = target[index]
-	end
-	target[position] = value
+-- Lua's table-library indices are integers, not string.sub-style offsets.
+-- The usual case does not enter the BIOS number parser.
+local tointeger<const> = __bmsx_tointeger
+local tonumber<const> = tonumber
+local fail<const> = __bmsx_error
+local check_integer<const> = function(value)
+	local integer<const> = tointeger(value) or tointeger(tonumber(value))
+	if integer == nil then fail('integer expected') end
+	return integer
 end
 
+table.insert = function(target, ...)
+	local last<const> = check_integer(#target) + 1
+	local argc<const> = select('#', ...)
+	if argc == 1 then
+		target[last] = ...
+	elseif argc == 2 then
+		local position_arg<const>, value<const> = ...
+		local position<const> = check_integer(position_arg)
+		if position < 1 or position > last then fail('position out of bounds') end
+		local index = last
+		while index > position do
+			target[index] = target[index - 1]
+			index = index - 1
+		end
+		target[position] = value
+	else
+		fail('wrong number of arguments to insert')
+	end
+end
 
 table.remove = function(target, position_arg)
-	local length<const> = #target
-	local position<const> = position_arg == nil and length or position_arg // 1
-	local removed<const> = target[position]
-	for index = position, length - 1 do
-		target[index] = target[index + 1]
+	local length<const> = check_integer(#target)
+	local position = position_arg == nil and length or check_integer(position_arg)
+	if position ~= length and (position < 1 or position - 1 > length) then
+		fail('position out of bounds')
 	end
-	target[length] = nil
+	local removed<const> = target[position]
+	while position < length do
+		target[position] = target[position + 1]
+		position = position + 1
+	end
+	target[position] = nil
 	return removed
 end
 
 
-local normalize_index<const> = function(value, length, zero)
-	local index<const> = value // 1
-	if index > 0 then
-		return index
-	end
-	if index < 0 then
-		return length + index + 1
-	end
-	return zero
-end
-
+local check_string<const> = __bmsx_checkstring
 local concat_range
 concat_range = function(target, separator, first, last)
 	if first == last then
-		local value<const> = target[first]
-		if value == nil then
-			return ''
-		end
-		return '' .. value
+		return check_string(target[first])
 	end
-	local midpoint<const> = (first + last) // 2
+	local midpoint<const> = first + ((last - first) >> 1)
 	return concat_range(target, separator, first, midpoint) .. separator .. concat_range(target, separator, midpoint + 1, last)
 end
 
 
 table.concat = function(target, separator_arg, start_arg, end_arg)
-	local length<const> = #target
-	local start_index<const> = start_arg == nil and 1 or normalize_index(start_arg, length, 1)
-	local end_index<const> = end_arg == nil and length or normalize_index(end_arg, length, length)
+	local length<const> = check_integer(#target)
+	local separator<const> = separator_arg == nil and '' or check_string(separator_arg)
+	local start_index<const> = start_arg == nil and 1 or check_integer(start_arg)
+	local end_index<const> = end_arg == nil and length or check_integer(end_arg)
 	if end_index < start_index then
 		return ''
-	end
-	local separator = ''
-	if separator_arg ~= nil then
-		separator = '' .. separator_arg
 	end
 	return concat_range(target, separator, start_index, end_index)
 end
@@ -106,11 +108,11 @@ end
 
 
 table.unpack = function(target, start_arg, end_arg)
-	local length<const> = #target
-	local start_index<const> = start_arg == nil and 1 or normalize_index(start_arg, length, 1)
-	local end_index<const> = end_arg == nil and length or normalize_index(end_arg, length, length)
+	local length<const> = check_integer(#target)
+	local start_index<const> = start_arg == nil and 1 or check_integer(start_arg)
+	local end_index<const> = end_arg == nil and length or check_integer(end_arg)
 	if end_index < start_index then
-		return select(1)
+		return
 	end
 	return unpack_range(target, start_index, end_index)
 end

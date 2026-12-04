@@ -3878,6 +3878,17 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.StringChar:
 				this.runBuiltinStringChar(args, out);
 				break;
+			case BuiltinFunctionId.CheckString: {
+				const value = args.length === 0 ? valueNil() : args.registers.get(args.base);
+				if (valueTag(value) === ValueTag.String) out.push(value);
+				else {
+					if (!valueIsNumber(value)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+					const text = valueToByteString(value, this.stringPool);
+					this.charge(text.length);
+					out.push(valueString(this.stringPool.intern(text)));
+				}
+				break;
+			}
 			case BuiltinFunctionId.StringFromBytes: {
 				if (args.length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				const { registers, base } = args;
