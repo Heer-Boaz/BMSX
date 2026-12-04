@@ -1637,7 +1637,7 @@ void CPU::runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out) {
 	out.push_back(target);
 }
 
-// Zero selects the argument count; positive offsets select an argument suffix.
+// Return 0 for the "#" selector; a numeric zero is not a valid index.
 std::optional<int> CPU::selectArgumentStart(Value selector, int count) const {
 	if (valueIsString(selector)) {
 		const auto id = asStringId(selector);
@@ -1647,7 +1647,8 @@ std::optional<int> CPU::selectArgumentStart(Value selector, int count) const {
 	int start;
 	if (!valueToInteger(selector, start)) return std::nullopt;
 	if (start < 0) start += count + 1;
-	return std::clamp(start, 1, count + 1);
+	if (start < 1) return std::nullopt;
+	return std::min(start, count + 1);
 }
 
 void CPU::runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int resultLimit) {

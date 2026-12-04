@@ -8,7 +8,7 @@ an implementation test, but its result must not become cross-backend semantics.
 
 | Reviewed contract | Decision / observable replacement |
 | --- | --- |
-| BIOS table ranges, concatenable elements, print result count | Exercise guest Lua including nil positions, argument faults and metatable reads. The same fixture runs on PUC Lua 5.5.1. No check for a particular compiler opcode. |
+| BIOS table ranges, concatenable elements, numeric select, print result count | Exercise guest Lua including nil positions, invalid numeric selectors (even if their results are discarded), argument faults and metatable reads. The same fixture runs on PUC Lua 5.5.1. No check for a particular compiler opcode. |
 | Heap allocator differential runner | Slots in the workload are logical allocation IDs. Check live initialized bytes, resizing, non-overlap, alignment, refusal under pressure, and own replay. Do not compare returned addresses, unused words or total RAM between allocators. |
 | GC stress differential runner | Force collection/rewind and check the agreed guest results. Reject missing pressure or unfinished runs, not differences in the number of internal allocation attempts. |
 | GEO with one cycle of credit | Test a genuine bounded instruction with a known debit and check the resulting device debt/deadline. No requirement for native code to stop in the middle of a larger group. |
@@ -101,3 +101,10 @@ tests. The 617 Studio files, remaining host/platform/carts/ROM packer areas
 and compiler/machine assertions not named above are not signed off. Running
 the whole machine suite verifies integration, not the validity of all its
 oracles.
+
+Checks on this change set: 1,830 machine tests (none skipped), 65 selected
+native CTests, 62 host tests and 35 browser/packaging tests passed. The
+allocator differential and all nine GC stress cases passed. The shared Lua
+library fixture also completed on 32-bit PUC Lua 5.5.1, the two TS execution
+modes, and the native-enabled C++ runner. These checks do not measure speed
+or certify the rest of the repository.

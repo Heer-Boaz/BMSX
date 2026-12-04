@@ -4440,7 +4440,8 @@ export class CPU implements MappedPageInvalidator {
 			out.push(valueInteger(count)); return;
 		}
 		const startSelector = integerOperand(selector);
-		const start = Math.max(startSelector >= 0 ? startSelector : count + startSelector + 1, 1);
+		const start = startSelector < 0 ? count + startSelector + 1 : startSelector;
+		if (start < 1) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const available = Math.max(count - start + 1, 0);
 		const produced = resultLimit < 0 ? available : Math.min(available, resultLimit);
 		for (let index = 0; index < produced; index += 1) {

@@ -104,6 +104,11 @@ sound. A violation must be corrected at its owner before integration.
   this is not a claim that every Lua 5.5 feature is implemented.
   Record intentional extensions and unsupported features explicitly. Existing
   tests of a deviation describe existing behavior, not its design justification.
+- Hardware and opcodes are reviewable, not constraints to work around for
+  compatibility. Compare a source lowering with a dedicated instruction when it
+  changes semantics or repeated work. During this review, record additional
+  interpreter/JIT complexity required by Lua 5.5 in
+  `plans/lua55-complexity-review.md`, distinguishing actual cost from proposals.
 - Internal decisions consume existing semantic facts directly. Do not convert
   tags, identities or structured data to public text or a general container and
   then recognize or parse them again. Public formatting APIs keep their meaning;

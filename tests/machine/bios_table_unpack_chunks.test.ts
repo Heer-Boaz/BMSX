@@ -34,7 +34,7 @@ observed_ok,observed_error=pcall(verify)
 		assert.equal(cpu.runUntilDepth(0, 20_000_000), RunResult.Halted);
 		assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('observed_ok')), valueBool(true));
 	});
-	test('the BIOS follows Lua table-library and print result contracts', () => {
+	test('Lua lists, numeric select and print preserve their results and errors', () => {
 		const { cpu } = createCartlibProgramHarness(readFileSync('tests/fixtures/lua_library_contracts.lua', 'utf8'), {optLevel});
 		runGuestToHalt(cpu, 20_000_000);
 	});

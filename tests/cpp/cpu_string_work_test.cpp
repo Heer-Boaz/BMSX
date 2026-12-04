@@ -253,14 +253,14 @@ void selectAndChar(bool scalar) {
 		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 40}};
 		CpuMachine machine(image, scalar);
 		if (builtin == BuiltinFunctionId::Select) {
-			for (const int selector : {-2147483647 - 1, 0, -32, -1, 1, 32, 33}) {
+			for (const int selector : {-32, -1, 1, 32, 33}) {
 				auto& frame = machine.restart();
 				frame.registers.set(0, machine.cpu.createBuiltinFunction(builtin));
 				frame.registers.set(1, valueInteger(selector));
 				for (int i = 1; i <= 32; ++i) frame.registers.set(i + 1, valueInteger(i));
 				machine.cpu.runUntilDepth(0, 1);
 				const auto expected = selector == 33 ? valueNil() : valueInteger(selector == -1 || selector == 32 ? 32 : 1);
-				if (wanted != 1 && !(wanted == 0 && selector == 33)) require(frame.registers.get(0) == expected, "negative select clips to valid argument storage even at INT_MIN");
+				if (wanted != 1 && !(wanted == 0 && selector == 33)) require(frame.registers.get(0) == expected, "a valid selector returns the requested argument suffix");
 				const int available = selector == 33 ? 0 : selector == -1 || selector == 32 ? 1 : 32;
 				const int placed = wanted == 0 ? available : wanted - 1;
 				require(static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == placed, "select preserves open and fixed receiving ranges");

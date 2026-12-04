@@ -1,4 +1,10 @@
 -- Ordinary Lua: the same chunk can run unchanged on the reference interpreter.
+assert(not pcall(select, 0, "x") and not pcall(select, -3, 10, 20))
+assert(not pcall(select, -2147483648, 1))
+assert(not pcall(function() select(0, "discarded") end))
+assert(select("#", select(3, 10, 20)) == 0)
+assert(select("#", select(-2, nil, 20)) == 2 and select(-1, nil, 20) == 20)
+
 local source = {[-2] = "left", [0] = "zero", 10, 20}
 assert(select("#", table.unpack(source, 1, 0)) == 0)
 local values = table.pack(table.unpack(source, "-2", 0.0))
