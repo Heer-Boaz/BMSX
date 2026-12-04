@@ -1,4 +1,3 @@
-import type { FunctionSignatureInfo } from './function_signatures';
 import type { LuaSourceLocations } from '../syntax/source_locations';
 import {
 	LuaSyntaxKind,
@@ -8,17 +7,9 @@ import {
 	type LuaSourceRange,
 } from '../syntax/ast';
 import type { LuaBuiltinDescriptor } from '../semantic_contracts';
-import type { FileSemanticData, LuaCallSite } from './model';
+import type { FileSemanticData, LuaCallSite, Ref } from './model';
 import type { WorkspaceSymbolResolver } from './workspace_symbol_resolver';
 import { compareSourcePosition } from './source_range';
-import {
-	formatLuaCallReferencePath,
-	getLuaBuiltinMinimumArgumentCount,
-	getLuaCallMinimumArgumentCount,
-	getLuaCallReceiverParameterShift,
-	getLuaCallStyle,
-} from './call_signature';
-import type { LuaCallStyle } from './call_signature';
 import { resolveStaticLuaExpressionPath } from './expression_path';
 
 export type LuaSignatureParameterInformation = {
@@ -42,7 +33,6 @@ export type LuaSignatureHelp = {
 
 type SignatureCandidate = {
 	readonly information: LuaSignatureInformation;
-	readonly requiredArgumentCount: number;
 	readonly hasVararg: boolean;
 };
 
@@ -69,19 +59,18 @@ export function provideLuaSignatureHelp(
 	const argumentIndex = findActiveArgument(analysis.chunk.locations, call, line, column);
 	const argumentCount = authoredArgumentCount(call);
 	const candidates: SignatureCandidate[] = [];
-	const callStyle = getLuaCallStyle(call);
+	const method = call.method !== null;
 	const staticPath = resolveStaticLuaExpressionPath(call.callee);
 	const name = callSite.reference
-		? formatLuaCallReferencePath(callSite.reference, callStyle)
+		? formatLuaCallReferencePath(callSite.reference, method)
 		: staticPath;
 	const targets = symbolResolver.resolveCallableTargets(callSite);
 	for (let targetIndex = 0; targetIndex < targets.length; targetIndex += 1) {
 		const declaration = symbolResolver.getDeclaration(targets[targetIndex]);
-		for (const signature of symbolResolver.getFunctionSignatures(declaration.id)) {
+		for (const definition of symbolResolver.getDeclaredFunctions(declaration.id)) {
 			candidates.push(buildFunctionCandidate(
 				name ?? declaration.namePath.join('.'),
-				signature,
-				callStyle,
+				definition.expression, definition.implicitReceiver, method,
 			));
 		}
 	}
@@ -92,7 +81,7 @@ export function provideLuaSignatureHelp(
 		return null;
 	}
 	if (candidates.length === 0 && call.callee.kind === LuaSyntaxKind.FunctionExpression) {
-		candidates.push(buildAnonymousFunctionCandidate(call.callee));
+		candidates.push(buildFunctionCandidate('function', call.callee, false, false));
 	}
 	if (candidates.length === 0 && call.method === null) {
 		const builtin = staticPath === null ? undefined : builtinLookup.get(staticPath);
@@ -107,8 +96,7 @@ export function provideLuaSignatureHelp(
 	for (let index = 0; index < candidates.length; index += 1) {
 		const candidate = candidates[index];
 		const parameterCount = candidate.information.parameters.length;
-		if (argumentCount >= candidate.requiredArgumentCount
-			&& (candidate.hasVararg || argumentCount <= parameterCount)) {
+		if (candidate.hasVararg || argumentCount <= parameterCount) {
 			activeSignature = index;
 			break;
 		}
@@ -181,45 +169,15 @@ function authoredArgumentCount(call: ParenthesizedLuaCall): number {
 
 function buildFunctionCandidate(
 	name: string,
-	signature: FunctionSignatureInfo,
-	callStyle: LuaCallStyle,
+	expression: LuaFunctionExpression,
+	implicitReceiver: boolean,
+	methodCall: boolean,
 ): SignatureCandidate {
-	const receiverShift = getLuaCallReceiverParameterShift(signature, callStyle);
-	const parameterStart = receiverShift < 0 && signature.params.length > 0 ? 1 : 0;
-	const parameterCount = signature.params.length - parameterStart + (receiverShift > 0 ? 1 : 0) + (signature.hasVararg ? 1 : 0);
-	const labels = new Array<string>(parameterCount);
-	let outputIndex = 0;
-	if (receiverShift > 0) {
-		labels[outputIndex] = 'self';
-		outputIndex += 1;
-	}
-	for (let index = parameterStart; index < signature.params.length; index += 1) {
-		labels[outputIndex] = signature.params[index];
-		outputIndex += 1;
-	}
-	if (signature.hasVararg) {
-		labels[outputIndex] = '...';
-	}
-	return {
-		information: buildSignatureInformation(name, labels),
-		requiredArgumentCount: getLuaCallMinimumArgumentCount(signature, callStyle),
-		hasVararg: signature.hasVararg,
-	};
-}
-
-function buildAnonymousFunctionCandidate(expression: LuaFunctionExpression): SignatureCandidate {
-	const labels = new Array<string>(expression.parameters.length + (expression.hasVararg ? 1 : 0));
-	for (let index = 0; index < expression.parameters.length; index += 1) {
-		labels[index] = expression.parameters[index].name;
-	}
-	if (expression.hasVararg) {
-		labels[labels.length - 1] = '...';
-	}
-	return {
-		information: buildSignatureInformation('function', labels),
-		requiredArgumentCount: expression.parameters.length,
-		hasVararg: expression.hasVararg,
-	};
+	const labels = expression.parameters.map(parameter => parameter.name);
+	if (implicitReceiver && !methodCall) labels.unshift('self');
+	else if (methodCall && !implicitReceiver) labels.shift();
+	if (expression.hasVararg) labels.push('...');
+	return { information: buildSignatureInformation(name, labels), hasVararg: expression.hasVararg };
 }
 
 function buildBuiltinCandidate(descriptor: LuaBuiltinDescriptor): SignatureCandidate {
@@ -232,7 +190,6 @@ function buildBuiltinCandidate(descriptor: LuaBuiltinDescriptor): SignatureCandi
 			descriptor.parameterDescriptions,
 			descriptor.description,
 		),
-		requiredArgumentCount: getLuaBuiltinMinimumArgumentCount(descriptor),
 		hasVararg,
 	};
 }
@@ -264,4 +221,15 @@ function buildSignatureInformation(
 
 function isVarargParameter(parameter: string): boolean {
 	return parameter === '...' || parameter.endsWith('...');
+}
+
+function formatLuaCallReferencePath(reference: Ref, method: boolean): string {
+	if (!method || reference.namePath.length < 2) {
+		return reference.namePath.join('.');
+	}
+	let receiver = reference.namePath[0];
+	for (let index = 1; index < reference.namePath.length - 1; index += 1) {
+		receiver += `.${reference.namePath[index]}`;
+	}
+	return `${receiver}:${reference.name}`;
 }

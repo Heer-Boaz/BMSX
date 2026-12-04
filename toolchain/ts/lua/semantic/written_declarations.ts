@@ -1,6 +1,26 @@
 import { LuaSyntaxKind, type LuaTableConstructorExpression } from '../syntax/ast';
 import type { FileSemanticData, SymbolID } from './model';
-import { semanticValueSourceKey, type DeclarationValueEntry, type MemberValueEntry, type SemanticValueSource } from './value_graph';
+import { semanticValueSourceKey, type DeclarationValueEntry, type FunctionValueFlowEntry, type MemberValueEntry, type SemanticValueSource } from './value_graph';
+
+const definitionsByFile = new WeakMap<FileSemanticData, ReadonlyMap<SymbolID, readonly FunctionValueFlowEntry[]>>();
+const EMPTY_FUNCTIONS: readonly FunctionValueFlowEntry[] = [];
+
+/** Index only written definitions; function bodies do not determine their call signature. */
+export function getLuaDeclaredFunctions(file: FileSemanticData, declaration: SymbolID): readonly FunctionValueFlowEntry[] {
+	let definitions = definitionsByFile.get(file);
+	if (definitions === undefined) {
+		const byDeclaration = new Map<SymbolID, FunctionValueFlowEntry[]>();
+		for (const flow of file.functionValueFlows) {
+			if (flow.declaration === undefined) continue;
+			const bucket = byDeclaration.get(flow.declaration);
+			if (bucket === undefined) byDeclaration.set(flow.declaration, [flow]);
+			else bucket.push(flow);
+		}
+		definitions = byDeclaration;
+		definitionsByFile.set(file, definitions);
+	}
+	return definitions.get(declaration) ?? EMPTY_FUNCTIONS;
+}
 
 export type LuaWrittenMemberDefinitions = {
 	readonly destinations: ReadonlyMap<string, ReadonlyMap<string, readonly SymbolID[]>>;

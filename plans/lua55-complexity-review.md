@@ -897,6 +897,26 @@ This is not a cost of nil or evidence that another opcode is needed. The
 read/write counts went up slightly for the whole BMSX invocation. None of
 these figures is a Mini frame-time claim or an acceptance threshold.
 
+## Calls: a written parameter is not a minimum argument count
+
+Lua 5.5 §3.4.11 adjusts actuals at function entry. The pinned LuaJIT
+`lj_parse.c:parse_args` emits CALL/CALLM from the argument expressions;
+`vm_arm.dasc:BC_IFUNCF/BC_IFUNCV` fills absent fixed parameters with nil.
+`lj_record.c:rec_func_setup/rec_func_vararg` does the same with nil IR refs
+and retains the actual excess arguments for varargs. None examines the
+function body to decide if the caller is allowed to omit an argument.
+
+**Removed cost, not new runtime complexity.** BMSX already performs that
+adjustment in the CPU, and when inlining. The ROM compiler and Studio were
+rejecting calls before they could reach it. Removed the body walks,
+forwarding graph/SCC and signature caches used to infer a minimum. Signature
+help reads the same written headers as hover, retaining the implicit receiver,
+varargs and multiple possible definitions. Builtin parameter descriptions are
+hints, not proof about a mutable callee or the size of an open argument list.
+A builtin that requires an actual argument still reports its own error at
+execution, inside `pcall` if protected. BLua32 compiler intrinsics keep their
+own operand requirements. No interpreter, JIT, CALL tariff or ABI change.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -913,12 +933,6 @@ these figures is a Mini frame-time claim or an acceptance threshold.
   The latter is the target for the library; do not substitute the operator's
   metamethods, read elements twice, or skip a required `__len`. The current
   native operator exit also does not record/fold buffer IR as LuaJIT does.
-- **Fixed formal parameters, not a runtime fee.** For an
-  ordinary unannotated `local function relay(a,b,c,...) return a,b,c,... end`,
-  the host compiler rejects `relay(7)` as requiring two arguments
-  (`semantic/diagnostics.ts:validateCallArity`). Lua pads the two missing
-  formals with nil. The separate final constructor tuple finding is fixed
-  above; the guest return instruction is not responsible for either issue.
 - **Weak keys.** In Lua 5.5 they are ephemerons, not LuaJIT's unconditional
   strong value traversal. Before changing the collector measure and account
   for convergence and incremental suspension, independently of parsing mode

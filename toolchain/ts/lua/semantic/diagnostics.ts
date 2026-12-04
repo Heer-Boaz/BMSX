@@ -1,40 +1,26 @@
 import type { LuaStatementSequence } from '../syntax/statement_sequence';
-import type { LuaSourceLocations } from '../syntax/source_locations';
 import {
 	LuaSyntaxKind,
 	LuaTableFieldKind,
 	isMultiReturnExpression,
-	type LuaCallExpression,
 	type LuaChunk,
 	type LuaExpression,
 	type LuaLocalAssignmentStatement,
 	type LuaSourceRange,
 	type LuaStatement,
 } from '../syntax/ast';
-import {
-	DEFAULT_LUA_BUILTIN_FUNCTIONS,
-	getLuaBuiltinDescriptorLookup,
-} from '../builtin_descriptors';
+import { DEFAULT_LUA_BUILTIN_FUNCTIONS } from '../builtin_descriptors';
 import type { LuaBuiltinDescriptor, LuaSymbolEntry } from '../semantic_contracts';
 import {
 	buildLuaSemanticWorkspaceSnapshot,
 	type Decl,
 	type FileSemanticData,
 	type LuaSemanticWorkspaceSnapshotInput,
-	type SymbolID,
 } from './model';
 import type { WorkspaceSymbolResolver } from './workspace_symbol_resolver';
 import { getLuaJumpBindings } from '../analysis/jumps';
 import { parseLuaChunkWithRecovery } from '../analysis/parse';
 import { buildLuaKnownNameSet, isReservedMemoryMapName, semanticSymbolKindToLuaSymbolKind } from './common';
-import {
-	formatLuaCallReferencePath,
-	getLuaBuiltinMinimumArgumentCount,
-	getLuaCallMinimumArgumentCount,
-	getLuaCallStyle,
-} from './call_signature';
-import { resolveStaticLuaExpressionPath } from './expression_path';
-import { getLuaWrittenDeclarations } from './written_declarations';
 import type { LuaProjectModuleBindings } from './module_resolution';
 
 export type LuaStaticDiagnostic = {
@@ -64,11 +50,6 @@ export type LuaProjectSource = {
 export type LuaProjectDiagnosticOptions = {
 	builtinDescriptors?: readonly LuaBuiltinDescriptor[];
 	extraGlobalNames?: readonly string[];
-};
-
-type CallSignatureMetadata = {
-	required: number;
-	label: string;
 };
 
 function walkLuaStatementTree(statements: LuaStatementSequence, visitStatement: (statement: LuaStatement) => void): void {
@@ -131,11 +112,9 @@ export function computeLuaDiagnosticsFromAnalysis(options: LuaAnalysisDiagnostic
 		options.builtinDescriptors,
 		options.extraGlobalNames,
 	);
-	const builtinLookup = getLuaBuiltinDescriptorLookup(options.builtinDescriptors);
 	addIdentifierDiagnosticsFromSemantic(diagnostics, options.analysis, globalKnownNames, options.symbolResolver);
 	addConstLocalWriteDiagnosticsFromSemantic(diagnostics, options.analysis, options.symbolResolver);
 	addConstLocalInitializerDiagnostics(diagnostics, options.chunk);
-	addCallDiagnosticsFromSemantic(diagnostics, options.analysis, builtinLookup, options.symbolResolver);
 	addReservedMemoryDiagnosticsFromSemantic(diagnostics, options.analysis, options.chunk);
 	return diagnostics;
 }
@@ -339,96 +318,6 @@ function addConstLocalInitializerDiagnostics(diagnostics: LuaStaticDiagnostic[],
 		}
 	};
 	walkLuaStatementTree(chunk.body, checkStatement);
-}
-
-function addCallDiagnosticsFromSemantic(
-	diagnostics: LuaStaticDiagnostic[],
-	analysis: FileSemanticData,
-	builtinLookup: ReadonlyMap<string, LuaBuiltinDescriptor>,
-	symbolResolver: WorkspaceSymbolResolver,
-): void {
-	const callSites = analysis.callSites;
-	if (callSites.length === 0) {
-		return;
-	}
-	for (let index = 0; index < callSites.length; index += 1) {
-		const callSite = callSites[index];
-		const call = callSite.expression;
-		const targets = getLuaWrittenDeclarations(analysis, callSite.call.callee);
-		if (targets.length > 0) {
-			const label = callSite.reference
-				? formatLuaCallReferencePath(callSite.reference, getLuaCallStyle(call))
-				: resolveStaticLuaExpressionPath(call.callee)!;
-			const userMetadata = resolveUserFunctionSignature(call, label, targets, symbolResolver);
-			if (userMetadata) validateCallArity(diagnostics, analysis.chunk.locations, call, userMetadata);
-			continue;
-		}
-		const metadata = resolveCallSignature(call, builtinLookup);
-		if (metadata) {
-			validateCallArity(diagnostics, analysis.chunk.locations, call, metadata);
-		}
-	}
-}
-
-function resolveCallSignature(
-	call: LuaCallExpression,
-	builtinLookup: ReadonlyMap<string, LuaBuiltinDescriptor>,
-): CallSignatureMetadata | null {
-	if (call.method !== null) {
-		return null;
-	}
-	const path = resolveStaticLuaExpressionPath(call.callee);
-	if (path === null) {
-		return null;
-	}
-	const builtin = builtinLookup.get(path);
-	if (builtin) {
-		return {
-			required: getLuaBuiltinMinimumArgumentCount(builtin),
-			label: builtin.name,
-		};
-	}
-	return null;
-}
-
-function resolveUserFunctionSignature(
-	call: LuaCallExpression,
-	label: string,
-	targets: readonly SymbolID[],
-	symbolResolver: WorkspaceSymbolResolver,
-): CallSignatureMetadata | null {
-	const callStyle = getLuaCallStyle(call);
-	let required: number | undefined;
-	for (const target of targets) {
-		for (const signature of symbolResolver.getFunctionSignatures(target)) {
-			const count = getLuaCallMinimumArgumentCount(signature, callStyle);
-			required = required === undefined ? count : Math.min(required, count);
-		}
-	}
-	return required === undefined ? null : { required, label };
-}
-
-function validateCallArity(diagnostics: LuaStaticDiagnostic[], locations: LuaSourceLocations, call: LuaCallExpression, metadata: CallSignatureMetadata): void {
-	const required = metadata.required;
-	const actualCount = call.arguments.length;
-	if (actualCount >= required) {
-		return;
-	}
-	const range = locations.range(call.span);
-	const row = range.start.line - 1;
-	const startColumn = range.start.column - 1;
-	const endColumnCandidate = range.end.column;
-	const endColumn = endColumnCandidate > startColumn ? endColumnCandidate : startColumn + 1;
-	const expectedLabel = required === 1 ? 'argument' : 'arguments';
-	const providedLabel = actualCount === 1 ? 'was' : 'were';
-	pushDiagnostic(
-		diagnostics,
-		row,
-		startColumn,
-		endColumn,
-		`${metadata.label} expects ${required} ${expectedLabel}, but ${actualCount} ${providedLabel} provided.`,
-		'error',
-	);
 }
 
 function collectAllowedReservedMemoryOffsets(chunk: LuaChunk): Set<number> {

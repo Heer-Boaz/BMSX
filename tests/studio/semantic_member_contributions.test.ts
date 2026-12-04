@@ -102,7 +102,9 @@ test('adding and removing a sibling member writer recomposes navigation without 
 			const read = file.refs.find(ref => ref.name === 'run' && !ref.isWrite)!;
 			return current.symbolResolver.resolveReferenceTargets(read).map(id => ({
 				range: file.chunk.locations.range(current.symbolResolver.getDeclaration(id).span),
-				signatures: current.symbolResolver.getFunctionSignatures(id),
+				signatures: current.symbolResolver.getDeclaredFunctions(id).map(({ expression, implicitReceiver }) => ({
+					params: expression.parameters.map(parameter => parameter.name), hasVararg: expression.hasVararg, implicitReceiver,
+				})),
 			}));
 		};
 		assert.deepEqual(project(snapshot), project(cold));

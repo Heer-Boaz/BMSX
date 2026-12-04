@@ -336,3 +336,17 @@ ARM32 comparison](lua55-complexity-review.md#open-results-in-constructors-and-as
   inside a loop, forwarding the arguments again for each comparison. That
   is not a Lua tariff or a requirement to construct intermediate suffixes.
   Check their comparison semantics and actual generated calls separately.
+
+### Ordinary Lua calls have no inferred minimum arity
+
+Four Studio assertions treated short local, method and member calls as errors.
+The optionality tests then prescribed which guards, aliases, recursive calls
+and even shadowing of `type` had to change a synthesized minimum. Removed
+that oracle and its solver, not the tests for real binding/receiver identity,
+signature labels, varargs, hover or snapshot isolation. Studio now checks
+that these are legal calls. The same ordinary Lua fixture
+[`lua_call_arguments.lua`](../tests/fixtures/lua_call_arguments.lua) checks
+nil padding, open versus grouped final arguments, evaluation of excess
+arguments, implicit self, and errors caught *inside* the callee. It runs
+unchanged on PUC 5.5.1 and the pinned LuaJIT; the BMSX frame-evaluation
+runner executes both ROM and BIOS-loaded versions at O0/O3 in TS and C++.

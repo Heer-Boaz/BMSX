@@ -100,7 +100,10 @@ export function semanticAnswers(snapshot: LuaSemanticWorkspaceSnapshot) {
 			range: file.chunk.locations.range(ref.span),
 			targets: resolver.resolveReferenceTargets(ref).map(id => {
 				const decl = resolver.getDeclaration(id);
-				return { file: decl.file, name: decl.namePath, range: file.chunk.locations.range(decl.span), signatures: resolver.getFunctionSignatures(id) };
+				const signatures = resolver.getDeclaredFunctions(id).map(({ expression, implicitReceiver }) => ({
+					params: expression.parameters.map(parameter => parameter.name), hasVararg: expression.hasVararg, implicitReceiver,
+				}));
+				return { file: decl.file, name: decl.namePath, range: file.chunk.locations.range(decl.span), signatures };
 			}),
 		})),
 	}));

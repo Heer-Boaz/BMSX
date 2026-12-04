@@ -273,8 +273,6 @@ async function runDiagnostics(source: string) {
 	return buildLuaSemanticFrontend(...createPathModuleProjectFixture([{ path: 'testpath', source }]), { builtinDescriptors: [] }).getFile('testpath').diagnostics;
 }
 
-// Diagnostic tests remain unchanged
-
 test('flags undefined identifier', async () => {
 	const diagnostics = await runDiagnostics('return missing_value');
 	assert.equal(diagnostics.length, 1);
@@ -282,74 +280,16 @@ test('flags undefined identifier', async () => {
 	assert.equal(diagnostics[0].severity, 'error');
 });
 
-test('detects missing arguments for local functions', async () => {
+test('ordinary calls do not require a minimum number of arguments', async () => {
 	const diagnostics = await runDiagnostics(`
-local function add(a, b)
-	return a + b
-end
-return add(1)
+local function add(a, b) return a + b end
+local tracker = { run = add }
+function tracker:method(value) return self, value end
+tracker:method()
+tracker.method(1)
+return tracker['run'](1), add(1)
 `);
-	assert.equal(diagnostics.length, 1);
-	assert.match(diagnostics[0].message, /add(?:\(\))? expects 2 arguments/i);
-});
-
-test('detects missing arguments for colon-defined methods', async () => {
-	const diagnostics = await runDiagnostics(`
-local tracker = { total = 0 }
-function tracker:add(value)
-	self.total = self.total + value
-end
-tracker:add()
-`);
-	assert.equal(diagnostics.length, 1);
-	assert.match(diagnostics[0].message, /tracker:add/);
-});
-
-test('accounts for Lua implicit receivers independently of parameter naming', async () => {
-	const diagnostics = await runDiagnostics(`
-local tracker = { total = 0 }
-function tracker.add(receiver, value)
-	receiver.total = receiver.total + value
-end
-tracker:add(1)
-`);
-	assert.equal(diagnostics.length, 0);
-});
-
-test('requires an explicit receiver when a colon-defined method is called with dot syntax', async () => {
-	const diagnostics = await runDiagnostics(`
-local tracker = { total = 0 }
-function tracker:add(value)
-	self.total = self.total + value
-end
-tracker.add(1)
-`);
-	assert.equal(diagnostics.length, 1);
-	assert.match(diagnostics[0].message, /tracker\.add expects 2 arguments/i);
-});
-
-test('detects missing arguments for string-indexed table functions', async () => {
-	const diagnostics = await runDiagnostics(`
-local api<const> = {
-	run = function(first, second) return first + second end,
-}
-return api['run'](1)
-`);
-	assert.equal(diagnostics.length, 1);
-	assert.match(diagnostics[0].message, /api\.run expects 2 arguments/i);
-});
-
-test('allows omitted trailing optional arguments for local functions', async () => {
-	const diagnostics = await runDiagnostics(`
-local function add(a, b, c)
-	if c then
-		return a + b + c
-	end
-	return a + b
-end
-return add(1, 2)
-`);
-	assert.equal(diagnostics.length, 0);
+	assert.deepEqual(diagnostics, []);
 });
 
 test('intellisense rejects host-published machine word globals', async () => {

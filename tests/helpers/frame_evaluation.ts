@@ -53,6 +53,7 @@ fixture_inject_completion = ${name === 'completion_injection'}
 ${body}`])), optLevel);
 }
 
+const callArguments = readFileSync('tests/fixtures/lua_call_arguments.lua', 'utf8');
 const captureExits = readFileSync('tests/fixtures/lua_capture_exits.lua', 'utf8');
 
 const listResults = readFileSync('tests/fixtures/lua_list_results.lua', 'utf8');
@@ -70,6 +71,13 @@ const visitArray = `return function(t, start, stop, step, offset)
 end`;
 
 export const frameEvaluationCases = {
+	call_arguments: `
+local function rom()
+${callArguments}
+end
+assert(rom())
+assert(assert(load([=[${callArguments}]=]))())
+return true`,
 	list_results: `
 local function rom()
 ${listResults}
