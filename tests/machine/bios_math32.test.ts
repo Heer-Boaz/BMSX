@@ -11,7 +11,7 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as v from '../../machine/ts/machine/cpu/value';
 
 const bootSource = 'return {pcall=__bmsx_pcall,error=__bmsx_error,select=__bmsx_select}';
-const modules = ['math', 'math/trig', 'math/trig/reduce'].map(path => {
+const modules = ['number/decimal', 'number/parse', 'math', 'math/random', 'math/trig', 'math/trig/reduce'].map(path => {
 	const source = readFileSync(`machine/bios/${path}.lua`, 'utf8');
 	return { path, source, chunk: parseLuaChunk(source, `${path}.lua`).chunk };
 });
@@ -33,7 +33,7 @@ const math = "local boot<const> = require('test/boot'); error=boot.error; select
 const numericSource = readFileSync('tests/fixtures/compiler32/math.lua', 'utf8');
 const numericExpected = [v.valueInteger(2147483647), v.valueInteger(-2147483648),
 'integer', 'float', 'float', 'float', v.valueNil(),
-v.valueInteger(2), v.valueInteger(-2147483648), v.valueNil(), v.valueNil(), v.valueNil(), v.valueNil(),
+v.valueInteger(2), v.valueInteger(-2147483648), v.valueNil(), v.valueNil(), v.valueNil(), v.valueInteger(2),
 v.valueInteger(-2147483648), v.valueFloat(0), v.valueFloat(2.5),
 v.valueInteger(-2147483648), v.valueInteger(-2147483648), v.valueInteger(-2147483648),
 v.valueInteger(2), v.valueInteger(-2), v.valueInteger(-3), v.valueInteger(3),
@@ -48,43 +48,37 @@ for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Inter
 		const { cpu, results } = run(numericSource, opt, backend);
 		assert.deepEqual(results.map(value => v.valueIsString(value) ? cpu.stringPool.toString(v.asStringId(value)) : value), numericExpected);
 	});
-	test(`BIOS math O${opt} ${backend}: exact unsigned RNG mapping, whole interval and explicit nil return`, () => {
-		const source = readFileSync('tests/fixtures/compiler32/random.lua', 'utf8');
-		const { results } = run(source, opt, backend);
-		const state = 1013904223n;
-		assert.deepEqual(results, [v.valueFloat(Number(state >> 8n) / 16777216), v.valueInteger(Number(state * 6n >> 32n) + 1),
-			v.valueInteger(Number(state) - 2147483648), v.valueInteger(-2000000000 + Number(state * 4000000001n >> 32n)), v.valueNil()]);
-	});
 }
 
-for (const backend of [CpuExecutionBackend.Interpreter]) {
-	test(`BIOS math ${backend}: errors reject invalid numeric inputs and do not consume random state`, () => {
-		const { results } = run(math + `local pcall<const> = boot.pcall
-math.randomseed(0)
-local a = pcall(math.random, 1.5)
-local b = pcall(math.random, -1)
-local c = pcall(math.random, 3, 2)
-local d = pcall(math.randomseed, '2')
-local e = pcall(math.abs, {})
-local f = pcall(math.sign, {})
-local g = pcall(math.atan, false, 0)
-local h = pcall(math.atan, 1, false)
-return a,b,c,d,e,f,g,h,math.random(6)`, 3, backend);
-		assert.deepEqual(results, [v.valueBool(false), v.valueBool(false), v.valueBool(false), v.valueBool(false), v.valueBool(false), v.valueBool(false), v.valueBool(false), v.valueBool(false), v.valueInteger(2)]);
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+	test(`BIOS math ${backend}: public random stream matches 32-bit PUC Lua 5.5.1`, () => {
+		const source = readFileSync('tests/fixtures/compiler32/random.lua', 'utf8');
+		assert.deepEqual(run(source, 3, backend).results, [
+			v.valueInteger(-1), v.valueInteger(0x12345678), v.valueFloatBits(1055082848),
+			...[1315773499, 5, -945938717, 1446187065, 91, 32, 0, -1414985305, -1100694902].map(v.valueInteger),
+		]);
 	});
-	test(`BIOS math ${backend}: range mapping is an exact high-word product, not Float scaling`, () => {
-		let seed = 0x12345678;
-		const lines: string[] = [math], names: string[] = [], expected: v.Value[] = [];
-		const ranges = [[1, 2147483647], [-2147483648, -2147483648], [-2147483648, 2147483647], [-2147483648, 2147483646], [-2000000000, 2000000000], [-1, 1], [-2147483647, 2147483647], [0, 2147483647]];
-		for (let index = 0; index < 64; ++index) {
-			seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-			const [lo, hi] = ranges[index % ranges.length], state = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-			expected.push(v.valueInteger(lo + Number(BigInt(state) * (BigInt(hi) - BigInt(lo) + 1n) >> 32n)));
-			names.push(`result${index}`);
-			lines.push(`math.randomseed(0x${seed.toString(16)}); local result${index}=math.random(0x${(lo >>> 0).toString(16)},0x${(hi >>> 0).toString(16)})`);
-		}
-		lines.push('return ' + names.join(','));
-		assert.deepEqual(run(lines.join('\n'), 3, backend).results, expected);
+	test(`BIOS math ${backend}: distinguish missing arguments from nil; return reproducible seed pairs`, () => {
+		const { results } = run(math + `local pcall<const> = boot.pcall
+local x,y = math.randomseed()
+local word = math.random(0)
+math.randomseed(x,y)
+local count = select('#', math.randomseed(x,y))
+local again = math.random(0)
+local a = pcall(math.random, nil)
+local b = pcall(math.random, 1, nil)
+local c = pcall(math.random, 1, 2, 3)
+local d = pcall(math.random, -1)
+local e = pcall(math.random, 3, 2)
+local f = pcall(math.random, 1.5)
+local g = pcall(math.randomseed, nil)
+local h = pcall(math.randomseed, 1, {})
+local i = pcall(math.abs, {})
+local j = pcall(math.sign, {})
+local k = pcall(math.atan, false, 0)
+local l = pcall(math.atan, 1, false)
+return word == again, count, a,b,c,d,e,f,g,h,i,j,k,l`, 3, backend);
+		assert.deepEqual(results, [v.valueBool(true), v.valueInteger(2), ...Array(12).fill(v.valueBool(false))]);
 	});
 }
 

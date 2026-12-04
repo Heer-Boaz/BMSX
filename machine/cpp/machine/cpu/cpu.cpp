@@ -5,6 +5,7 @@
 #include <bit>
 #include "machine/cpu/upvalue.h"
 #include "machine/cpu/value_arithmetic.h"
+#include "machine/cpu/lua_random.h"
 #include "machine/cpu/value_comparison.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 #include "machine/cpu/jit/worker.h"
@@ -1210,6 +1211,28 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::StringChar:
 			runBuiltinStringChar(args, out);
 			break;
+		case BuiltinFunctionId::AsString: {
+			const auto v = args[0];
+			out.push_back(valueIsString(v) ? v : valueNil());
+			break;
+		}
+		case BuiltinFunctionId::RandomSeed:
+		case BuiltinFunctionId::RandomDraw: {
+			const auto address = static_cast<u32>(integerOperand(args[0]));
+			if ((address & 3u) || !m_memory.isMappedRamRange(address, LuaRandom::stateBytes))
+				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const u32 offset = address - RAM_BASE;
+			u8* p = m_memory.ramData() + offset;
+			if (fn.id == BuiltinFunctionId::RandomSeed) {
+				LuaRandom::seed(p, integerOperand(args[1]), integerOperand(args[2]));
+			} else {
+				const u64 bits = LuaRandom::draw(p);
+				out.push_back(isTruthy(args[1]) ? valueFloat(static_cast<float>(bits >> 40) * 0x1p-24f)
+					: valueInteger(static_cast<i32>(bits)));
+			}
+			m_memory.invalidateRamWrite(offset, LuaRandom::stateBytes);
+			break;
+		}
 		case BuiltinFunctionId::CheckString: {
 			const auto value = args[0];
 			if (valueIsString(value)) out.push_back(value);

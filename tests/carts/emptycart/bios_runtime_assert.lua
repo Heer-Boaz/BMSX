@@ -113,13 +113,12 @@ return {
 				assert(math.exp(1000) == math.huge and math.exp(-1000) == 0)
 				local domain_error<const> = math.log(-1)
 				assert(domain_error ~= domain_error)
-				assert(select('#', math.randomseed(1)) == 1)
-				local first<const> = math.random()
-				assert(first == 3967065 / 16777216, 'unbounded random uses the top 24 bits')
-				assert(not pcall(math.random, 0) and not pcall(math.random, 5, 3))
-				assert(math.random(6) == 3 and math.random(-2, 2) == 0, 'rejected bounds must not advance the generator')
-				math.randomseed(1)
-				assert(math.random() == first)
+				local x<const>, y<const> = math.randomseed(1)
+				local first<const>, word<const> = math.random(), math.random(0)
+				assert(first >= 0 and first < 1 and math.type(word) == 'integer')
+				assert(not pcall(math.random, 5, 3) and not pcall(math.random, nil))
+				assert(select('#', math.randomseed(x, y)) == 2)
+				assert(math.random() == first and math.random(0) == word)
 			end
 
 			-- Bytes, Unicode projection, formatting and pattern results are distinct.

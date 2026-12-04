@@ -80,7 +80,7 @@ export const DEFAULT_LUA_BUILTIN_FUNCTIONS: ReadonlyArray<LuaBuiltinDescriptor> 
 	{ name: 'math.sin', params: ['x'], signature: 'math.sin(x)' },
 	{ name: 'math.sign', params: ['x'], signature: 'math.sign(x)' },
 	{ name: 'math.random', params: ['m?', 'n?'], signature: 'math.random([m [, n]])' },
-	{ name: 'math.randomseed', params: ['seed?'], signature: 'math.randomseed([seed])' },
+	{ name: 'math.randomseed', params: ['x?', 'y?'], signature: 'math.randomseed([x [, y]])' },
 	{ name: 'math.sqrt', params: ['x'], signature: 'math.sqrt(x)' },
 	{ name: 'math.rad', params: ['x'], signature: 'math.rad(x)' },
 	{ name: 'math.tan', params: ['x'], signature: 'math.tan(x)' },

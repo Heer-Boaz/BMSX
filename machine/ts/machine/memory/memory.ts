@@ -976,6 +976,10 @@ export class Memory {
 		return false;
 	}
 
+	public isMappedRamRange(addr: number, length: number): boolean {
+		return this.isRamRange(addr, length) && (addr >= IO_BASE + this.ioByteLength || addr + length <= IO_BASE);
+	}
+
 	public isRamRange(addr: number, length: number): boolean {
 		return addr >= RAM_BASE && addr + length <= this.busEnd;
 	}
@@ -984,8 +988,7 @@ export class Memory {
 		if (addr < RAM_BASE) return this.bindRomByteView(addr, length, 0, out);
 		if (addr < CART_ROM_BASE) {
 			const offset = addr - RAM_BASE;
-			if (length === 0 || !this.isRamRange(addr, length)
-				|| (addr < IO_BASE + this.ioByteLength && addr + length > IO_BASE)) return false;
+			if (length === 0 || !this.isMappedRamRange(addr, length)) return false;
 			out.bytes = this.ram;
 			out.byteOffset = offset;
 			out.byteLength = length;

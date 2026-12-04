@@ -1,6 +1,7 @@
 import { ValueMoveKind } from '../../spec/blua32/instruction_format';
 import { GcHeap, GcPhase, GcRootBank, GC_WORK_WORD_CYCLES } from './gc_heap';
 import { ConcatAssembly, type ConcatAssemblyState } from './concat_assembly';
+import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
 import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, wordOperand, } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
@@ -3871,6 +3872,23 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.StringChar:
 				this.runBuiltinStringChar(args, out);
 				break;
+			case BuiltinFunctionId.AsString:
+				out.push(args.length && args.registers.getTag(args.base) === ValueTag.String ? args.registers.get(args.base) : valueNil());
+				break;
+			case BuiltinFunctionId.RandomSeed:
+			case BuiltinFunctionId.RandomDraw: {
+				const { registers, base, length } = args;
+				const address = integerOperand(length ? registers.get(base) : valueNil()) >>> 0;
+				if ((address & 3) || !this.memory.isMappedRamRange(address, LUA_RANDOM_STATE_BYTES))
+					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const offset = address - RAM_BASE, word = offset >>> 2;
+				if (id === BuiltinFunctionId.RandomSeed) {
+					if (length < 3) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+					seedRandom(this.memory.ramWords, word, integerOperand(registers.get(base + 1)), integerOperand(registers.get(base + 2)));
+				} else out.push(drawRandom(this.memory.ramWords, word, length > 1 && registers.isTruthy(base + 1)));
+				this.memory.invalidateRamWrite(offset, LUA_RANDOM_STATE_BYTES);
+				break;
+			}
 			case BuiltinFunctionId.CheckString: {
 				const value = args.length === 0 ? valueNil() : args.registers.get(args.base);
 				if (valueTag(value) === ValueTag.String) out.push(value);

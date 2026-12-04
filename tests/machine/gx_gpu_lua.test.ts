@@ -107,6 +107,9 @@ bios_gpu.reset_320x240()
 const SYSTEM_MODULE_FILES = [
 	['math', 'machine/bios/math.lua'],
 	['math/sin', 'machine/bios/math/sin.lua'],
+	['number/decimal', 'machine/bios/number/decimal.lua'],
+	['number/parse', 'machine/bios/number/parse.lua'],
+	['math/random', 'machine/bios/math/random.lua'],
 	['math/trig', 'machine/bios/math/trig.lua'],
 	['math/trig/reduce', 'machine/bios/math/trig/reduce.lua'],
 ] as const;
@@ -206,7 +209,9 @@ return gx_display.size()
 		cartModules,
 		{ entrySource, optLevel: 3, programDomain: 'cart' },
 	);
-	return createTestBlua32PairCpu(linkTestBlua32Pair(systemCompiled, cartCompiled));
+	const machine = createTestBlua32PairCpu(linkTestBlua32Pair(systemCompiled, cartCompiled));
+	machine.cpu.installBootPrimitives();
+	return machine;
 }
 
 function runCartMode(reset: string): { memory: Memory; cpu: CPU; initialWords: Uint32Array } {

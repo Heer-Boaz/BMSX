@@ -57,6 +57,9 @@ inline constexpr std::array<BuiltinFunctionCost, BUILTIN_FUNCTION_COUNT> BUILTIN
 	{ 2, 0, 0 }, // TableCopy
 	{ 2, 0, 0 }, // StringFromBytes
 	{ 1, 0, 0 }, // CheckString
+	{ 4, 0, 0 }, // RandomDraw
+	{ 16 * 4, 0, 0 }, // RandomSeed: sixteen rounds
+	{ 1, 0, 0 }, // AsString
 }};
 
 // Builtins consume compact register windows or temporary complete-value

@@ -1,7 +1,7 @@
 local trig<const> = require('math/trig')
 local tointeger<const> = __bmsx_tointeger
 local type_name<const> = __bmsx_number_type
-local time_ms<const>: *word = 0x08010228
+local random<const> = require('math/random')
 
 local pi<const> = 3.141592653589793238462643383279502884
 local half_pi<const> = pi * 0.5
@@ -19,8 +19,6 @@ local sqrt_two<const> = 1.41421356237309504880
 local exp_overflow_limit<const> = 88.72283935546875
 local exp_underflow_limit<const> = -103.972076416015625
 local two_pow_16<const> = 65536.0
-
-data rng_state: word = 0x12345678
 
 local floor<const> = function(value)
 	local rounded<const> = value // 1
@@ -292,60 +290,6 @@ local sign<const> = function(value)
 	return 0
 end
 
--- High word of an unsigned 32-by-32 product. Every partial product and
--- carry fits one word; no Float conversion or wide guest integer is involved.
-local multiply_high<const> = function(left, right)
-	local left_low<const> = left & 0xffff
-	local left_high<const> = left >> 16
-	local right_low<const> = right & 0xffff
-	local right_high<const> = right >> 16
-	local middle<const> = left_high * right_low + ((left_low * right_low) >> 16)
-	local upper_middle<const> = left_low * right_high + (middle & 0xffff)
-	return left_high * right_high + (middle >> 16) + (upper_middle >> 16)
-end
-
-local next_random_word<const> = function()
-	local state<const> = *rng_state * 1664525 + 1013904223
-	*rng_state = state
-	return state
-end
-
-local random_number<const> = function(lower, upper)
-	if lower == nil then
-		return (next_random_word() >> 8) * 0.000000059604644775390625
-	end
-	local lower_int = 1
-	local upper_int
-	if upper == nil then
-		upper_int = tointeger(lower)
-		if upper_int == nil then error('random bound must be an Integer.') end
-		if upper_int < 1 then error('random upper bound must be positive.') end
-	else
-		lower_int = tointeger(lower)
-		upper_int = tointeger(upper)
-		if lower_int == nil or upper_int == nil then error('random bound must be an Integer.') end
-		if upper_int < lower_int then
-			error('random upper bound must be greater than or equal to lower bound.')
-		end
-	end
-	local width<const> = upper_int - lower_int + 1
-	local state<const> = next_random_word()
-	-- A wrapped zero width denotes the complete signed Integer interval.
-	if width == 0 then return lower_int + state end
-	return lower_int + multiply_high(state, width)
-end
-
-local randomseed<const> = function(seed)
-	if seed == nil then
-		*rng_state = *time_ms
-	else
-		local integer<const> = tointeger(seed)
-		if integer == nil then error('random seed must be an Integer.') end
-		*rng_state = integer
-	end
-	return nil
-end
-
 return {
 	abs = abs,
 	acos = acos,
@@ -366,14 +310,14 @@ return {
 	modf = modf,
 	pi = pi,
 	rad = rad,
-	random = random_number,
-	randomseed = randomseed,
+	random = random.draw,
+	randomseed = random.seed,
 	round = round,
 	sign = sign,
 	sin = trig.sin,
 	sqrt = sqrt,
 	tan = trig.tan,
-	tointeger = tointeger,
+	tointeger = require('number/parse').tointeger,
 	type = type_name,
 	ult = ult,
 }

@@ -62,6 +62,33 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   copying and its tariff are unchanged. No new opcode or storage is needed.
   A discarded result does not suppress argument errors.
 
+- **The math generator is PUC Lua 5.5 xoshiro256\*\*, not a BLua32 LCG.**
+  `lmathlib.c:nextrand,setseed,I2d,project` are the reference, with
+  32-bit Lua integers and binary32 floats. BIOS owns 32 bytes (formerly
+  four), already covered by RAM rewind. The no-argument seed uses emulated
+  milliseconds and a word from the old stream, not host entropy. The
+  returned seed pair can reproduce the stream. A CPU software primitive
+  advances the four lanes as one bounded operation and invalidates one
+  32-byte RAM range before return. No allocator, BigInt, new opcode,
+  device, per-frame field or codec field. A draw costs four primitive
+  cycles; seeding sixteen rounds costs 64, in addition to guest dispatch.
+  Integer interval rejection stays in BIOS: every retry consumes another
+  draw and can yield; no unbounded host loop in a positive grant.
+  In the C++ x86-64 binary the result scrambler uses word-sized LEA and
+  rotate operations; the separate seed warmup is not in the hot dispatcher.
+  The TS implementation uses paired words, computing the high half of the
+  final multiply only for real-valued draws. LuaJIT `lib_math.c:math_random`,
+  `lj_prng.c:lj_prng_u64d`, `lj_ffrecord.c:recff_math_random` differ:
+  the trace of the same die loop calls the stateful Tausworthe procedure
+  and scales a double; that distribution is not the selected one.
+  BLua still pays a BIOS call and variable projection for bounded draws.
+  The independent stream oracle is the unchanged public fixture run with
+  PUC 5.5.1 LUA_32BITS, including rejection, full-word draws and float bits.
+  Library integer coercion now shares the firmware numeral scanner; an
+  exact numeric conversion miss tests the actual String tag, without any
+  object formatting or `__len`. The float and integer decimal/hex parsers
+  are not duplicated in the interpreter/JIT.
+
 ## Open — no implementation cost incurred yet
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
@@ -123,13 +150,3 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   BMSX already has a numeral parser in firmware. Decide its shared owner
   rather than writing another parser just for this native builtin. The cost
   to evaluate is cold coercion; numeric suffix copies should need no extra frame.
-- **RNG profile decision.** BMSX's one-word generator and time source must be
-  assessed separately from Lua result arity. The
-  existing `math.randomseed` returns one nil; 5.5.1 returns the two seeds
-  and `math.random(0)` returns a full-width random integer. PUC
-  `lmathlib.c:math_random,math_randomseed,setseed` uses xoshiro256** and
-  rejection to project ranges. BMSX `bios/math.lua:random_number,randomseed`
-  uses a single multiply-high projection, which need not be exactly uniform
-  for non-power-of-two widths. No new RNG, compatibility mode or interpreter
-  cost has been assumed. Decide what, if anything, is an explicit BLua32
-  extension; keep rewind and repeatability tests independent of seed storage.

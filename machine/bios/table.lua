@@ -11,16 +11,8 @@ table.pack = function(...)
 end
 
 
--- Lua's table-library indices are integers, not string.sub-style offsets.
--- The usual case does not enter the BIOS number parser.
-local tointeger<const> = __bmsx_tointeger
-local tonumber<const> = tonumber
+local check_integer<const> = require('number/parse').checkinteger
 local fail<const> = __bmsx_error
-local check_integer<const> = function(value)
-	local integer<const> = tointeger(value) or tointeger(tonumber(value))
-	if integer == nil then fail('integer expected') end
-	return integer
-end
 
 table.insert = function(target, ...)
 	local last<const> = check_integer(#target) + 1
