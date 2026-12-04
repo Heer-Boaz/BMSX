@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
+import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as v from '../../machine/ts/machine/cpu/value';
@@ -86,6 +87,32 @@ return a,b,c,d,e,f,g,h,math.random(6)`, 3, backend);
 		assert.deepEqual(run(lines.join('\n'), 3, backend).results, expected);
 	});
 }
+
+test('rewinding a running program restores the random sequence, not a particular storage address', () => {
+	const image = compile(math + `
+math.randomseed(91)
+math.random()
+halt_until_irq
+return math.random(), math.random(1, 17), math.random(), math.random(1, 17)`, 3);
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.installBootPrimitives();
+		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+		assert.ok(cpu.isHaltedUntilIrq());
+		const checkpoint = captureCpuCheckpoint(cpu);
+		const draw = () => {
+			cpu.clearHaltUntilIrq();
+			assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+			assert.equal(cpu.readLuaFaultReasonWord(), 0);
+			const values: v.Value[] = []; cpu.readCompletionValues(values);
+			assert.equal(values.length, 4);
+			return values;
+		};
+		const first = draw();
+		restoreCpuCheckpoint(cpu, checkpoint);
+		assert.deepEqual(draw(), first);
+	}
+});
 
 const native = process.env.BMSX_CPU32_RUNNER;
 for (const fixture of ['math', 'random']) for (const opt of [3] as const) test(`BIOS ${fixture} O${opt}: C++ runs the same guest BIOS and charges the same cycles`, { skip: !native }, () => {
