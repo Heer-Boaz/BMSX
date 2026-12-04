@@ -34,6 +34,8 @@ an implementation test, but its result must not become cross-backend semantics.
 | Builtin costs and table copies | Instead of asserting a three-field price descriptor full of zeroes, execute the actual CALL through HALT. Identical live contents with different reserved capacities pay the same price when GC is not due. The result is a separate table preserving aliases, holes and identity keys. Under real collection pressure the copy sees the surviving weak entries; do not compare GC microsteps, backing sizes, cache bytes or absolute addresses. |
 | Number32 comparison matrix | The standalone C++ suite still treated ordering a boolean or nil as false and used the production numeric comparison for its own expected values. Check known ordered/unordered numeric pairs and equality results, and check a guest ordering fault at the issuing PC. No carry-over from a preceding fault handler. |
 | Private hash backing and keys | Delete the rehash test that changes a stored key behind the table's back. Test cached lookup against two genuine interned keys (`field` and `field\0`), not a manufactured String ID or a forged backing address one RAM length above its allocation. Real collision/growth tests retain the mappings. No change to public bus mirroring. |
+| Table growth, rawset and allocator | Delete grants that prescribe exact numbers of scanned/cleared/moved slots and tests that manufacture partial rebuilds in a save file. Cover atomic SETT/SETI/SETFIELD, normal/protected rawset result placement, aliased roots, sparse false/nil and numeric bits, real OOM at the WIDE PC, and rewind. Verify a queued VBlank samples the published write. A Lua table need not retain its empty array backing. The allocator no longer exposes an uninitialized resize reservation only to let a caller complete a staged copy. |
+| NEXT and fresh tables | Test cardinality (one nil or a key/value pair), all surviving entries in either order and continued iteration after deleting the key just returned. Do not select test keys by physical bucket, pass keys never returned by next, or require keys in numeric order. A table created with reservation hints is initially empty, independent of rounded capacities or the kind of exit that generated code used. |
 
 LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
 not a public cache/bucket value. `src/lj_str.c:lj_str_new` returns the global
@@ -144,3 +146,17 @@ headless BIOS builtins cart, and cross-core runtime replay including libretro
 rewind. The same guest concat fixture ran in 32-bit PUC 5.5.1, vendored
 LuaJIT, both TS execution modes and native-enabled C++. None of these counts
 certifies unreviewed assertions or establishes a host-performance gain.
+
+After removing mid-rehash execution: 1,818 machine tests passed (none
+skipped); 74 selected native CTests passed. The bulk-cost probes were also
+rerun after making their nil/boolean comparisons semantic. Removing
+unnecessary array payload clearing exposed a real example in the cartlib BIN
+test: the decoded hole had tag Nil and a nonzero payload. The test now checks
+Nil; surrounding integer, float, string and nested-table checks are unchanged.
+
+The Clang/LLD 21 embedded allocator rebuild check, logical-handle allocator
+conformance, nine GC-stress cases with own rewind, and runtime replay
+(including both TS ↔ C++ modes and libretro rewind) passed. This covers the
+changed storage, collector and save-format paths, not all tests in the
+solution. The two same-input native/LuaJIT/PUC comparisons and actual
+generated-code observations are in [the temporary cost log](lua55-complexity-review.md).

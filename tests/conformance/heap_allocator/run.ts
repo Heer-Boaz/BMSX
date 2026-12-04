@@ -31,21 +31,11 @@ function churn(steps: number): void {
 		const id = next(handles), before = payloads[id], op = next(6);
 		if (before.length === 0 || op < 3) {
 			const bytes = 1 + next(4096);
-			const cmd = before.length === 0 ? 'A' : bytes <= before.length ? 'T' : op === 1 ? 'P' : 'G';
+			const cmd = before.length === 0 ? 'A' : bytes <= before.length ? 'T' : 'G';
 			script.push(`${cmd} ${id} ${bytes}`);
 			let addr = addresses[id];
 			if (cmd === 'A') addr = heap.allocate(bytes, true);
 			else if (cmd === 'G') addr = heap.resizeBacking(addr, bytes);
-			else if (cmd === 'P') {
-				const reserved = heap.reserveBacking(addr, bytes);
-				assert.notEqual(reserved, 0);
-				if (reserved !== addr) {
-					assert.ok(reserved + bytes <= addr || addr + before.length <= reserved);
-					for (let i = 0; i < before.length; ++i)
-						memory.writeRamRecordByte(reserved + i, memory.readRamRecordByte(addr + i));
-					heap.free(addr); addr = reserved;
-				}
-			}
 			else heap.shrinkBacking(addr, bytes);
 			assert.notEqual(addr, 0);
 			assert.equal(addr & 7, 0);

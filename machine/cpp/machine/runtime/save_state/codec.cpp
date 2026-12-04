@@ -1179,21 +1179,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(static_cast<u32>(state.pendingMemory.accessKind));
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
-	const auto& j = state.rebuild;
-	writer.u32(j.record);
-	if (j.record) {
-		writer.u32(j.source); writer.u32(j.count); writer.u32(j.storage);
-		writer.u32(j.arrayStorage); writer.u32(j.arraySlots); writer.u32(j.arrayCleared);
-		writer.u32(j.capacity); writer.u32(j.cleared); writer.u32(j.homes);
-		writer.u32(j.cursor); writer.u32(j.free); writer.u32(j.collisions);
-		writer.u64(j.key); writer.u64(j.value);
-		writer.u32(static_cast<u32>(j.result)); writer.u32(j.destination); writer.u32(j.wanted); writer.u32(j.instructionPc);
-		writer.u32(static_cast<u32>(j.census));
-		if (j.census != TableCensus::None) {
-			writer.u32(static_cast<u32>(j.recovery)); writer.u32(j.density.cursor); writer.u32(j.density.live);
-			writer.u32(j.density.slots); writer.u32(j.density.kept);
-		}
-	}
 	const auto& pending = state.pendingAllocation;
 	writer.u32(static_cast<u32>(pending.recovery));
 	if (pending.recovery != AllocationRecovery::None) {
@@ -1258,21 +1243,6 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.pendingMemory.accessKind = static_cast<MemoryAccessKind>(reader.u32());
 	state.pendingMemory.registerIndex = reader.i32();
 	state.pendingMemory.wordCount = reader.i32();
-	auto& j = state.rebuild;
-	j.record = reader.u32();
-	if (j.record) {
-		j.source = reader.u32(); j.count = reader.u32(); j.storage = reader.u32();
-		j.arrayStorage = reader.u32(); j.arraySlots = reader.u32(); j.arrayCleared = reader.u32();
-		j.capacity = reader.u32(); j.cleared = reader.u32(); j.homes = reader.u32();
-		j.cursor = reader.u32(); j.free = reader.u32(); j.collisions = reader.u32();
-		j.key = reader.u64(); j.value = reader.u64();
-		j.result = static_cast<TableStoreReturn>(reader.u32()); j.destination = reader.u32(); j.wanted = reader.u32(); j.instructionPc = reader.u32();
-		j.census = static_cast<TableCensus>(reader.u32());
-		if (j.census != TableCensus::None) {
-			j.recovery = static_cast<LuaAllocationRecovery>(reader.u32());
-			j.density = {reader.u32(), reader.u32(), reader.u32(), reader.u32()};
-		}
-	}
 	auto& pending = state.pendingAllocation;
 	pending.recovery = static_cast<AllocationRecovery>(reader.u32());
 	if (pending.recovery != AllocationRecovery::None) {

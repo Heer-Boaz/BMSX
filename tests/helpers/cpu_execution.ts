@@ -14,11 +14,10 @@ export function publishedValue(value: Value): Value {
  * contents and reachable values remain the fixture's explicit assertions.
  * Own-backend checkpoint/replay checks use the complete snapshot instead.
  * This mirrors the C++ samePublishedCpuState contract: allocator placement and
- * recovery/rebuild work storage are private, while retained effects, control
- * latches and charged string/concat progress remain observable here. */
+ * recovery work storage are private; pending effects and control latches are observable. */
 export function publishedCpuState(state: CpuRuntimeState) {
 	const memory = state.pendingMemory;
-	const rebuild = state.rebuild, allocation = state.pendingAllocation;
+	const allocation = state.pendingAllocation;
 	return {
 		executionCartridgeSlot: state.executionCartridgeSlot,
 		programExecutionDomainId: state.programExecutionDomainId,
@@ -32,10 +31,6 @@ export function publishedCpuState(state: CpuRuntimeState) {
 		interruptEventPending: state.interruptEventPending, memoryWriteBlocked: state.memoryWriteBlocked,
 		memoryWriteBlockedAddress: state.memoryWriteBlocked ? state.memoryWriteBlockedAddress : null,
 		pendingMemory: memory.kind === PendingMemoryKind.None ? null : { ...memory },
-		rebuild: rebuild === null || rebuild.record === 0 ? null : {
-			record: rebuild.record, key: publishedValue(rebuild.key), value: publishedValue(rebuild.value), result: rebuild.result,
-			destination: rebuild.destination, wanted: rebuild.wanted, instructionPc: rebuild.instructionPc,
-		},
 		pendingAllocation: allocation === null || allocation.recovery === AllocationRecovery.None ? null : {
 			instructionPc: allocation.instructionPc, lastPc: allocation.lastPc, nextPc: allocation.nextPc,
 			...(allocation.kind === PendingAllocationKind.TableAssignment ? {

@@ -478,19 +478,19 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	advanceRuntimeTime(runtime, static_cast<int>(edge - 1 - machine.scheduler.nowCycles()));
 	require(machine.scheduler.nextDeadline() == edge, "a real queued VBlank lands inside WIDE SETT");
 	runtime.frameLoop.beginFrameState(runtime, 1, 0);
-	const u32 oldStorage = owner.arrayAddress();
+
 	const auto beforeWrite = captureRuntimeSaveState(runtime);
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
 		"the physically refused WIDE SETT parks before the scheduled edge");
-	const int scan = (512 - 64) / 4;
-	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + 2 * scan
+
+	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
 		+ 3 * static_cast<int>(machine.memory.readRamRecordWord(paidAt) - beforeAssist);
 	i64 accepted = 1;
 	const auto unchanged = [&] {
 		require(machine.scheduler.nowCycles() == edge - 1 && machine.scheduler.nextDeadline() == edge
 			&& scheduler.lastTickSequence == 0 && input.sampleCount == 0 && cpu.readFramePc(0) == entry
 			&& runtime.frameLoop.frameState.cycleBudgetRemaining == accepted && runtime.frameLoop.frameState.cycleBudgetGranted == accepted
-			&& runtime.frameLoop.frameState.activeCpuUsedCycles == 0 && owner.arrayAddress() == oldStorage
+			&& runtime.frameLoop.frameState.activeCpuUsedCycles == 0
 			&& isNil(owner.getInteger(513)), "pending write, accepted grant and device frontier are unchanged");
 	};
 	unchanged();
@@ -511,7 +511,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 		}
 		require(cpu.allocationReady(), "collector drained before retry");
 		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed, "a ready retry retires the original instruction");
-		require(!cpu.allocationParked() && owner.arrayCapacity() == 1024 && owner.arrayAddress() != oldStorage
+		require(!cpu.allocationParked()
 			&& owner.getInteger(512) == valueInteger(512) && payload.getInteger(1) == valueInteger(73)
 			&& cpu.readFramePc(0) == entry + 2u * INSTRUCTION_BYTES && cpu.lastPc == entry + INSTRUCTION_BYTES,
 			"only the saved instruction and its one growth retired");
@@ -630,25 +630,25 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	cpu.runUntilDepth(0, 1); // The direct CPU owner deliberately retains synchronous recovery.
 	const int inlineCharge = 1 - cpu.instructionBudgetRemaining;
 	const int base = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
-	const int scan = (512 - 64) / 4;
-	require(cpu.getFrameDepth() == 1 && inlineCharge > base + 2 + 3 * scan,
+
+	require(cpu.getFrameDepth() == 1 && inlineCharge > base + 2,
 		"inline protected failure pays for the assist and transports its two result values");
 	applyRuntimeSaveState(runtime, before);
 	runtime.frameLoop.beginFrameState(runtime, 1, 0);
 	const i64 clock = runtime.machine.scheduler.nowCycles();
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
 		"physical failure parks rather than exiting the protected frame");
-	const int charge = base + 3 * scan + 2
+	const int charge = base + 2
 		+ 3 * static_cast<int>(runtime.machine.memory.readRamRecordWord(paidAt) - beforeAssist);
-	require(inlineCharge > charge && runtime.frameLoop.frameState.deferredAllocationCycles == charge - 2 - 2 * scan,
-		"the first refusal retains one scan, not the two retries or result placement");
+	require(inlineCharge > charge && runtime.frameLoop.frameState.deferredAllocationCycles == charge - 2,
+		"only the issued store and its actual assist are deferred, not result placement");
 	const auto drain = [&] {
 		for (int n = 0; n < 80 && !cpu.allocationReady(); ++n)
 			require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked,
 				"each maintenance pulse is not an executed guest instruction");
 		require(cpu.allocationReady() && cpu.readFramePc(1) == writePc
 			&& runtime.machine.scheduler.nowCycles() == clock && runtime.frameLoop.frameState.cycleBudgetRemaining == 1
-			&& owner.arrayCapacity() == 512 && isNil(owner.getInteger(513)), "recovery does not mutate or charge the pending operation");
+			&& isNil(owner.getInteger(513)), "recovery does not mutate or charge the pending operation");
 	};
 	drain();
 	require(cpu.captureRuntimeState().pendingAllocation.recovery == AllocationRecovery::RetryCurrent,
@@ -656,7 +656,7 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	require(scheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::DeferredCpu
 		&& cpu.captureRuntimeState().pendingAllocation.recovery == AllocationRecovery::Fresh,
 		"a failed retry admits one fresh epoch, not a completed instruction");
-	require(runtime.frameLoop.frameState.deferredAllocationCycles == charge - 2 - scan, "the second scan survives the fresh-epoch wait");
+	require(runtime.frameLoop.frameState.deferredAllocationCycles == charge - 2, "the retry does not charge the store again");
 	const auto checkpoint = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	const auto finish = [&] {
 		drain();

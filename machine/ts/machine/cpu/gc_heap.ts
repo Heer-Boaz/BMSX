@@ -848,7 +848,6 @@ export class GcHeap {
 	}
 
 	public assistPhysicalPressureAtTick(): void {
-		if (this.cpu.tableRebuild.record) return;
 		const occupied = this.arena.occupiedBytes();
 		const previousOccupied = this.memory.readRamRecordWord(this.controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK);
 		if (occupied !== previousOccupied) this.memory.writeRamRecordWord(this.controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK, occupied);
@@ -1006,7 +1005,6 @@ export class GcHeap {
 		return continueCurrent ? LuaAllocationRecovery.Fresh : LuaAllocationRecovery.Exhausted;
 	}
 
-	public stoppedFinalMarkPending(): boolean { return this.finalMarkPending() && !this.cpu.tableRebuild.record; }
 	public collect(t0: Value = valueNil(), t1: Value = valueNil(), t2: Value = valueNil(), growingThread = 0): number {
 		if (this.diagnostics !== null) ++this.diagnostics.fullCollections;
 		let work = 0;

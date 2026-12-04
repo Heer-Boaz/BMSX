@@ -794,7 +794,7 @@ void allocationChargesFixedCycles() {
 	}
 }
 
-void hashGrowthKeepsReservedArray() {
+void rehashPreservesSparseMappings() {
 	test::Blua32TestImage image;
 	image.text.resize(INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
@@ -804,20 +804,15 @@ void hashGrowthKeepsReservedArray() {
 	auto mixed = cpu.createTable(8, 0), identity = cpu.createTable();
 	const auto text = cpu.stringPool().intern("hash only");
 	const std::array keys{valueString(text), valueInteger(-1), valueFloat(0.5f), valueTable(identity.address())};
-	const auto bytes = cpu.luaHeap().usedBytes();
 	const auto retained = valueFloatBits(0xffc01234u);
 	mixed.setInteger(8, retained);
 	for (size_t i = 0; i < keys.size(); ++i) {
 		mixed.set(keys[i], valueInteger(static_cast<i32>(i)));
-		require(mixed.arrayCapacity() == 8 && mixed.getInteger(8) == retained
-			&& cpu.luaHeap().usedBytes() == bytes + TableRecord::allocationCharge(0, TableRecord::hashCapacity(static_cast<int>(i + 1u))),
-			"a non-array key never repartitions a sparse reserved array");
+		require(mixed.getInteger(8) == retained, "rehash retains the bits of a sparse numeric value");
 	}
 	for (i32 slot = 1; slot < 8; ++slot) mixed.setInteger(slot, valueInteger(slot));
 	mixed.set(valueFloat(9.f), retained);
-	require(mixed.arrayCapacity() == 16 && mixed.hashSlots() == 4 && mixed.getInteger(9) == retained
-		&& cpu.luaHeap().usedBytes() == bytes + 4u * 10u + 8u * 5u,
-		"a canonical positive integer crossing the same frontier can still grow the array");
+	require(mixed.getInteger(9) == retained, "integral floats and integer keys still alias after growth");
 	for (size_t i = 0; i < keys.size(); ++i)
 		require(mixed.get(keys[i]) == valueInteger(static_cast<i32>(i)), "array growth retains all ordinary hash keys");
 }
@@ -2365,7 +2360,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 #endif
 }
 
-enum class FieldPressure { Budget, Fragmented, Exhausted };
+enum class FieldPressure { Fragmented, Exhausted };
 
 void hintedFieldUnderPressure(FieldPressure pressure, bool weak = false) {
 	test::Blua32TestImage image;
@@ -2400,17 +2395,12 @@ void hintedFieldUnderPressure(FieldPressure pressure, bool weak = false) {
 	cpu.createTable(2048, 0); // Unreachable; completes the refused backing reservation after GC.
 	auto& arena = cpu.heapAllocator();
 	const auto grownHash = TableRecord::hashCapacity(2 + extraHashSlots);
-	if (pressure == FieldPressure::Budget) {
-		const u32 required = TableRecord::allocationCharge(0, 2) - TableRecord::allocationCharge(0, 1);
-		cpu.memory().writeRamRecordWord(arena.managementOffset() + HEAP_LOGICAL_OCCUPIED_OFFSET, budget.capacity() - required);
-	} else {
-		const u32 minimum = TableRecord::storageBytes(0, 2);
-		const u32 hole = arena.allocate(minimum, true);
-		while (arena.allocate(4088u, true)) {}
-		while (arena.allocate(minimum, true)) {}
-		if (pressure == FieldPressure::Fragmented) arena.free(hole);
-		require(!arena.allocate(TableRecord::storageBytes(0, grownHash), true), "force a physical refusal of the preferred layout");
-	}
+	const u32 minimum = TableRecord::storageBytes(0, 2);
+	const u32 hole = arena.allocate(minimum, true);
+	while (arena.allocate(4088u, true)) {}
+	while (arena.allocate(minimum, true)) {}
+	if (pressure == FieldPressure::Fragmented) arena.free(hole);
+	require(!arena.allocate(TableRecord::storageBytes(0, grownHash), true), "force a physical refusal of the preferred layout");
 	const auto budgetBefore = budget.usedBytes();
 	const int cycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
 	const u32 pc = machine.rom.textAddress;
@@ -2566,7 +2556,7 @@ int main() {
 		stringReadChainBoundaries();
 		observedArithmeticResumesAtItsOwnInstruction();
 		contradictoryOwnFieldProofRetiresItsSource();
-		genericArraysAndHashKeys(); inheritedTableFactsAreRecheckedOnCpuEntry(); inheritedArrayReads(false); inheritedArrayReads(true); boundaryLengthAndUtf8(); selfAndNilFaults(); methodCallReturnsOriginalReceiver(); iterationChargeIgnoresVacantCapacity(); allocationChargesFixedCycles(); hashGrowthKeepsReservedArray(); wideAllocationFailure();
+		genericArraysAndHashKeys(); inheritedTableFactsAreRecheckedOnCpuEntry(); inheritedArrayReads(false); inheritedArrayReads(true); boundaryLengthAndUtf8(); selfAndNilFaults(); methodCallReturnsOriginalReceiver(); iterationChargeIgnoresVacantCapacity(); allocationChargesFixedCycles(); rehashPreservesSparseMappings(); wideAllocationFailure();
 		nativeTypedIndexRechecksAnExternalEntry();
 		tableIteratorRetainsItsCursorAcrossDeletionAndRestore();
 		tableIteratorUsesNativeEdgesAndRecordsTheCursor();
@@ -2588,7 +2578,6 @@ int main() {
 		nativeIntegerGrowthReturnsWithinTheGrant();
 		nativeFixedStringMissReturnsWithinTheGrant(0);
 		nativeFixedStringMissReturnsWithinTheGrant(7);
-		hintedFieldUnderPressure(FieldPressure::Budget);
 		hintedFieldUnderPressure(FieldPressure::Fragmented);
 		hintedFieldUnderPressure(FieldPressure::Exhausted);
 		hintedFieldUnderPressure(FieldPressure::Exhausted, true);

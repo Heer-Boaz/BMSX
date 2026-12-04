@@ -84,8 +84,6 @@ public:
 			|| a.completionValues.size() != b.completionValues.size()) return false;
 		for (size_t i = 0; i < a.completionValues.size(); ++i)
 			if (!value(a.completionValues[i], b.completionValues[i])) return false;
-		if (!reference(ValueTag::Table, a.rebuild.record, b.rebuild.record)) return false;
-		if (a.rebuild.record && (!value(a.rebuild.key, b.rebuild.key) || !value(a.rebuild.value, b.rebuild.value))) return false;
 		if (a.pendingAllocation.recovery != AllocationRecovery::None || b.pendingAllocation.recovery != AllocationRecovery::None) {
 			const auto* x = std::get_if<PendingTableAssignment>(&a.pendingAllocation.operands);
 			const auto* y = std::get_if<PendingTableAssignment>(&b.pendingAllocation.operands);
@@ -290,11 +288,6 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 	if (am.kind != PendingMemoryKind::None
 		&& std::tie(am.instructionPc, am.nextPc, am.address, am.accessKind, am.registerIndex, am.wordCount)
 			!= std::tie(bm.instructionPc, bm.nextPc, bm.address, bm.accessKind, bm.registerIndex, bm.wordCount)) return false;
-	const auto& ar = a.rebuild; const auto& br = b.rebuild;
-	if (ar.record != br.record) return false;
-	if (ar.record && (!samePublishedValue(ar.key, br.key) || !samePublishedValue(ar.value, br.value)
-		|| std::tie(ar.result, ar.destination, ar.wanted, ar.instructionPc)
-			!= std::tie(br.result, br.destination, br.wanted, br.instructionPc))) return false;
 	const auto& aa = a.pendingAllocation; const auto& ba = b.pendingAllocation;
 	if ((aa.recovery != AllocationRecovery::None) != (ba.recovery != AllocationRecovery::None)) return false;
 	if (aa.recovery != AllocationRecovery::None) {

@@ -141,9 +141,7 @@ void CPU::resumeAllocation() {
 	bool retired;
 	if (const auto* assignment = std::get_if<PendingTableAssignment>(&pending.operands)) {
 		retired = TableRecord(m_heap, assignment->receiver).resumeAssignment(
-			assignment->key, assignment->value, assignment->extraHashSlots, this);
-		if (tableRebuild.census == TableCensus::RetryCurrent && pending.recovery == AllocationRecovery::RetryFresh)
-			tableRebuild.census = TableCensus::RetryFresh;
+			assignment->key, assignment->value, assignment->extraHashSlots);
 	} else {
 		const auto& create = std::get<PendingTableCreation>(pending.operands);
 		const u32 address = allocateTable(create.arraySize, create.hashSize, LuaAllocationMode::Retry);
@@ -165,34 +163,6 @@ void CPU::resumeAllocation() {
 	deliverLuaFault(LUA_FAULT_REASON_OUT_OF_MEMORY, error);
 }
 
-void CPU::advanceTableStore(CallFrame& frame) {
-	const u32 receiver = tableRebuild.record;
-	TableRecord table(m_heap, receiver);
-	const auto phase = tableRebuild.census;
-	if (phase == TableCensus::None) instructionBudgetRemaining = table.advanceRebuild(tableRebuild, instructionBudgetRemaining);
-	else {
-		m_currentInstructionPc = tableRebuild.instructionPc;
-		if (!table.advanceCensus(*this)) {
-			if (phase == TableCensus::RetryFresh) throw LuaOutOfMemorySignal{};
-			parkTableWrite(frame, receiver, tableRebuild.key, tableRebuild.value);
-			if (phase == TableCensus::RetryCurrent) m_pendingAllocation.recovery = AllocationRecovery::Fresh;
-			return;
-		}
-	}
-	if (tableRebuild.record || tableRebuild.result == TableStoreReturn::None) return;
-	// Result placement can grow a frame and collect. Do it only after both
-	// the replacement and its new edge have been published.
-	m_currentInstructionPc = tableRebuild.instructionPc;
-	auto scratch = acquireBuiltinResultScratch();
-	auto& out = scratch.get();
-	out.push_back(valueTable(receiver));
-	if (tableRebuild.result == TableStoreReturn::Protected)
-		finishProtectedCall(tableRebuild.destination, {nullptr, out.data(), 0, 1});
-	else
-		writeReturnValues(frame, {static_cast<int>(tableRebuild.destination), tableRebuild.wanted}, BuiltinArgsView(out.data(), 1));
-	finishConcatReturns();
-}
-
 bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) {
 	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	i32 integerKey;
@@ -202,8 +172,8 @@ bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) 
 	TableRecord(m_heap, valuePayload(base)).resolveAssignment(key, result);
 	if (finishTableAssignment(frame, key, value, result)) return true;
 	TableRecord table(m_heap, result.receiver);
-	if (m_runKind != CpuRunKind::Scheduled) table.set(key, value, this);
-	else if (table.assignScheduled(key, value, *this) == TableRecord::HASH_STORE_DECLINED)
+	if (m_runKind != CpuRunKind::Scheduled) table.set(key, value);
+	else if (table.assignScheduled(key, value) == TableRecord::HASH_STORE_DECLINED)
 		return parkTableWrite(frame, result.receiver, key, value);
 	return false;
 }
@@ -214,8 +184,8 @@ bool CPU::storeTableIntegerIndex(CallFrame& frame, Value base, int index, Value 
 	TableRecord(m_heap, valuePayload(base)).resolveIntegerAssignment(index, result);
 	if (finishTableAssignment(frame, valueInteger(index), value, result)) return true;
 	TableRecord table(m_heap, result.receiver);
-	if (m_runKind != CpuRunKind::Scheduled) table.set(valueInteger(index), value, this);
-	else if (table.assignScheduled(valueInteger(index), value, *this) == TableRecord::HASH_STORE_DECLINED)
+	if (m_runKind != CpuRunKind::Scheduled) table.set(valueInteger(index), value);
+	else if (table.assignScheduled(valueInteger(index), value) == TableRecord::HASH_STORE_DECLINED)
 		return parkTableWrite(frame, result.receiver, valueInteger(index), value);
 	return false;
 }
@@ -228,8 +198,8 @@ bool CPU::storeTableFieldIndexCached(CallFrame& frame, int& predictedSlot, Value
 	if (result.extraVisits != 0u) extraHashSlots = 0;
 	TableRecord table(m_heap, result.receiver);
 	const int slot = m_runKind == CpuRunKind::Scheduled
-		? table.assignScheduled(valueString(key), value, *this, result.slot, extraHashSlots)
-		: table.setStringKey(key, value, result.slot, extraHashSlots, this);
+		? table.assignScheduled(valueString(key), value, result.slot, extraHashSlots)
+		: table.setStringKey(key, value, result.slot, extraHashSlots);
 	if (slot == TableRecord::HASH_STORE_DECLINED)
 		return parkTableWrite(frame, result.receiver, valueString(key), value, extraHashSlots);
 	if (result.extraVisits == 0) predictedSlot = slot;

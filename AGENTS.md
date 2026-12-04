@@ -142,7 +142,9 @@ sound. A violation must be corrected at its owner before integration.
   Identical progress after each tiny grant is not a backend parity contract.
   Ordinary string primitives and table field accesses pay their fixed tariffs;
   do not meter bytes, operands, or field misses or suspend inside a primitive
-  for credit. Real guest calls, GC and device waits have their own boundaries.
+  for credit. Table rehash is part of the issuing store, not a separately
+  metered operation. Only a refused allocation can park a resolved table write.
+  Real guest calls, GC and device waits have their own boundaries.
   Host throughput or wall-clock measurements must not change guest tariffs or
   select a different guest execution budget. Account for native storage;
   admission precedes proportional allocation, and eviction preserves behavior.

@@ -120,6 +120,7 @@ void rebuildingHashMarksAllDestinationPages(bmsx::CPU& cpu) {
 	using namespace bmsx;
 	constexpr i32 capacity = 1024;
 	auto table = cpu.createTable(capacity * 4, capacity);
+	for (i32 i = 1; i <= 4 * capacity; ++i) table.setInteger(i, valueInteger(i));
 	const u32 array = table.arrayAddress();
 	const u32 middlePage = ((array & RAM_RECORD_WORD_MASK) + 2 * MAPPED_PAGE_BYTE_SIZE) >> MAPPED_PAGE_BYTE_SHIFT;
 	for (i32 i = 1; i <= capacity; ++i) table.setInteger(-i, valueInteger(i));

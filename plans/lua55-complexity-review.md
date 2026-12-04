@@ -274,6 +274,81 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   table, not a mutable per-CPU descriptor. In a statically recognized
   `string.byte` the base tariff is still a compile-time immediate.
 
+- **Table growth is one operation. No new Lua 5.5 interpreter/JIT
+  complexity.** A positive offer can retire a resolved store including its
+  rehash. No grant, reset, debugger or save-state code needs to represent
+  half a tag move, a counted bucket or the pending result of a rehashing
+  `rawset`. Size-dependent *host* work still exists: count array tags and
+  live hash entries on an actual rehash, initialize the new tags/links and
+  reinsert the live mappings. A hash-only insert can thus repartition a
+  sparse array; the former algorithm sometimes avoided that scan.
+
+  [Pinned `lj_tab.c`](../third_party/luajit/src/lj_tab.c):
+  `lj_tab_newkey` first tries the home and free nodes. Only on exhaustion
+  does `rehashtab` call `countarray`, `counthash` and `bestasize`, counting
+  the new key as well, then `lj_tab_resize` moves the array tail and live
+  hash entries synchronously. BMSX now needs 32 temporary counters only
+  while counting (native stack; shared reusable scratch in JS), not a live
+  counter in every hash above 64 nodes or another 32 words from 1,024
+  nodes. That removes 4 or 132 requested bytes per such backing, and the
+  traffic to maintain them on inserts/removals/weak clearing. The first
+  BLua32 array slot is key 1. Its nil payload is unspecified: initialize
+  its tag, not four extra bytes. The table owner uses the admitted planes;
+  history still tracks changed tags, payloads and links.
+
+  **Machine-specific:** the WIDE field reservation is a hint, not a reason
+  to fail a write. Try the minimum capacity without recounting. An unchanged
+  hash can remain in place when only the array grows; the bounded RAM arena
+  need not fit a second copy. Acquire required backing before moving any
+  live entries. Like `lj_alloc.c:lj_alloc_realloc`, a moved backing is
+  allocated, copied and freed in one call. A real scheduled allocation
+  refusal keeps the receiver, operands and issuing PC rooted, **not** a
+  resize cursor. Direct recovery, GC barriers/final remark, device
+  deadlines and logical/physical admission retain their separate contracts.
+
+  **Generated execution:** `vm_arm.dasc:BC_TSETS` calls the table owner on
+  a new key. In `lj_record.c:rec_idx_key,lj_record_idx` an existing entry
+  can use a guarded AREF/HREF/HREFK; a new reference can emit NEWREF.
+  `lj_opt_mem.c:lj_opt_fwd_hload` accounts for aliasing/rehashed refs.
+  `lj_asm.c:asm_newref` prepares a snapshot and calls `lj_tab_newkey` with
+  the table and key; it does not compile the rehash loop into each store.
+  BMSX similarly retains direct guarded hits and goes through the issuing
+  store on an allocating miss (`jit/runtime/dispatch.cpp`). The table
+  owner does the count, allocation and reinsertion; the opcode loop no
+  longer polls a second pending operation.
+
+  Same ROM before/after, x86-64 native enabled, 8 warm-ups. For the input
+  below, PUC 5.5.1 (`LUA_32BITS`), vendored LuaJIT and BMSX all returned
+  **1,441,600**. BMSX debited **224,947 → 148,467 guest cycles**; removing
+  storage-work charges changes machine time, not the proof of host speed.
+  The four captured BMSX regions occupied **7,526 → 6,725 code bytes**.
+  In the sum loop at guest PC `0x4ae0` the latter dump guards the integer
+  index and directly loads array extent, element tag and payload; it no
+  longer contains the former generic key dispatch at that read. The
+  recorded operand/exit shapes differ: this is not 801 bytes of resize
+  instructions eliminated from a loop. LuaJIT actually **aborted** the
+  traces for these mixed sparse/dense accesses (`LJ_TRERR_NYITMIX`), so
+  there is no corresponding completed LuaJIT trace to compare there.
+
+  ```lua
+  return function()
+    local r = {}
+    for i=1,1200 do r[-i]=i; r[i]=i*3 end
+    for i=2,1200,2 do r[-i]=nil; r[i]=false end
+    for i=1201,1300 do r[i]=7; r[-i]=9 end
+    local sum=0
+    for i=1,1300 do sum=sum+(r[i] or 0)+(r[-i] or 0) end
+    return sum
+  end
+  ```
+
+  Control: the unchanged [record construction fixture](../tests/benchmarks/luajit_compare/fixtures/record_construction.lua)
+  returned **94,455** on all three engines. With the same 8 warm-ups and
+  offer on BMSX, its **124,083 guest cycles and 8,446 code bytes did not
+  change**. With the fixture's standard 16 warm-ups the pinned LuaJIT dump
+  includes fixed-key HREFK stores and a real `NEWREF → call lj_tab_newkey`.
+  No wall-time, ARM throughput or game FPS result is inferred.
+
 ## Open decisions and remaining implementation costs
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
@@ -314,17 +389,14 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   The latter is the target for the library; do not substitute the operator's
   metamethods, read elements twice, or skip a required `__len`. The current
   native operator exit also does not record/fold buffer IR as LuaJIT does.
-- **Other CPU work frontiers.** Table rebuild and pending allocation/recovery
-  still retain progress across grants. In `cpu_bulk_costs.test.ts` one
-  assertion demands exactly 16 cleared slots after a grant of 496. The
-  current `TableRebuild` even serializes separate clearing, collision and
-  census cursors. LuaJIT `lj_tab.c:rehashtab,lj_tab_resize` counts, resizes
-  and reinserts in one operation; there is no guest-visible slot checkpoint.
-  Review removing the mid-rehash stops independently of an allocation that
-  actually needs GC to make space. Check surviving mappings, failure before
-  publishing an unaffordable replacement, live roots and the returning
-  `rawset`/protected call, not the identity of a half-built buffer. This is
-  separate from the logical/physical heap quota decision and real device waits.
+- **Call/return transport (machine tariff, not a Lua 5.5 requirement).**
+  In both executors the returned count is needed for placement, but BMSX
+  also debits the copied/padded count. On entry
+  `frame_placement.h:ArgumentPlacement::cycles` distinguishes shared,
+  relocated and padded formals. Closing captures also debits the number
+  closed. These are not mid-copy continuations. Review the price separately
+  from the required argument presence, exact result arity, live captures and
+  real allocation/GC work; none of those prices was changed by table rehash.
 - **Weak keys.** In Lua 5.5 they are ephemerons, not LuaJIT's unconditional
   strong value traversal. Before changing the collector measure and account
   for convergence and incremental suspension, independently of parsing mode

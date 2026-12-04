@@ -160,14 +160,6 @@ void CPU::reset() {
 		m_executionAddressSpace.resolveSystemDomain();
 	const u32 systemResetFunctionAddress = systemBoot.startupFunctionAddress;
 	const u32 systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
-	if (tableRebuild.record && tableRebuild.arrayStorage) {
-		TableRecord table(m_heap, tableRebuild.record);
-		if (table.arrayAddress() == tableRebuild.arrayStorage) {
-			if (tableRebuild.arraySlots < table.arrayCapacity() && !tableRebuild.arrayCleared)
-				tableRebuild.arrayStorage = 0; // The old allocation still belongs entirely to the record.
-			else table.advanceRebuild(tableRebuild, std::numeric_limits<int>::max());
-		}
-	}
 	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
 	clearCallStack();
 	for (auto& view : m_transferViews) view.select(0u);
@@ -179,11 +171,6 @@ void CPU::reset() {
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
 	m_pendingAllocation = {};
-	if (tableRebuild.record) {
-		if (tableRebuild.storage) m_heapAllocator.free(tableRebuild.storage);
-		if (tableRebuild.arrayStorage) m_heapAllocator.free(tableRebuild.arrayStorage);
-	}
-	tableRebuild = {};
 	m_programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	m_cop0Words[COP0_STATUS] = CPU_STATUS_SYSTEM_ENTRY;
 	m_cop0Words[COP0_CAUSE] = 0u;
@@ -925,7 +912,7 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 }
 
 void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
-	if (allocationParked() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
+	if (allocationParked()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
 	auto roots = acquireLocalRoots();
@@ -947,7 +934,7 @@ void CPU::beginCompletionCallInExecutionDomain(
 	ExecutionDomainId executionDomainId,
 	u32 functionAddress
 ) {
-	if (allocationParked() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
+	if (allocationParked()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	m_heap.finishFinalMark();
 	if (!readFunctionRecord(*executionImageForDomain(executionDomainId), functionAddress, executionBusSignalsForDomain(executionDomainId))) {
 		hardHalt();
@@ -992,7 +979,6 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.memoryWriteBlocked = (m_runSignals & RunMemoryBlocked) != 0u;
 	state.memoryWriteBlockedAddress = m_memoryWriteBlockedAddress;
 	state.pendingMemory = m_pendingMemory;
-	if (tableRebuild.record) state.rebuild = tableRebuild;
 	state.pendingAllocation = m_pendingAllocation;
 	state.statusWord = m_cop0Words[COP0_STATUS];
 	state.causeWord = m_cop0Words[COP0_CAUSE];
@@ -1094,7 +1080,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_interruptEventPending = state.interruptEventPending;
 	m_memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
 	m_pendingMemory = state.pendingMemory;
-	tableRebuild = state.rebuild;
 	m_pendingAllocation = state.pendingAllocation;
 	m_cop0Words[COP0_STATUS] = state.statusWord;
 	m_cop0Words[COP0_CAUSE] = state.causeWord;
@@ -1490,13 +1475,6 @@ bool CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultP
 	auto outScratch = acquireBuiltinResultScratch();
 	BuiltinResults& out = outScratch.get();
 	callBuiltinFunction(id, arguments.values(), out, result.limit());
-	if (id == BuiltinFunctionId::RawSet && tableRebuild.record) {
-		tableRebuild.result = TableStoreReturn::Call;
-		tableRebuild.destination = result.base;
-		tableRebuild.wanted = result.word;
-		tableRebuild.instructionPc = m_currentInstructionPc;
-		return false;
-	}
 	if (m_activeThread->frameDepth() != 0 && m_activeThread->currentFrame == &frame) {
 		writeReturnValues(frame, result, BuiltinArgsView(out.data(), out.size()));
 		return result.isConcat();
@@ -1543,12 +1521,6 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 		auto resultsScratch = acquireBuiltinResultScratch();
 		BuiltinResults& results = resultsScratch.get();
 		callBuiltinFunction(builtin, arguments.values(), results, -1);
-		if (builtin == BuiltinFunctionId::RawSet && tableRebuild.record) {
-			tableRebuild.result = TableStoreReturn::Protected;
-			tableRebuild.destination = continuationIndex;
-			tableRebuild.instructionPc = m_currentInstructionPc;
-			return;
-		}
 		finishProtectedCall(continuationIndex, {nullptr, results.data(), 0, static_cast<int>(results.size())});
 		return;
 	}
@@ -1711,7 +1683,7 @@ void CPU::runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out) {
 	if (!valueIsTable(target) || args.size() < 3) {
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	}
-	TableRecord(m_heap, valuePayload(target)).set(args[1], args[2], this);
+	TableRecord(m_heap, valuePayload(target)).set(args[1], args[2]);
 	out.push_back(target);
 }
 
@@ -1789,7 +1761,7 @@ AcceptedInterruptKind CPU::peekPendingInterrupt() const {
 }
 
 bool CPU::enterPendingInterrupt() {
-	if (m_pendingMemory.kind != PendingMemoryKind::None || allocationParked() || tableRebuild.record) return false;
+	if (m_pendingMemory.kind != PendingMemoryKind::None || allocationParked()) return false;
 	if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
 		m_runSignals &= ~RunNonMaskableInterrupt;
 		const bool hadHaltLatch = m_haltedUntilIrqFrameDepth >= 0;
@@ -2008,11 +1980,6 @@ RunResult CPU::runLoop(
 			auto admission = admitGrant(thread, RootBoundary ? 0 : targetDepth, instructionBudgetRemaining);
 			if (admission == GrantAdmission::Admitted && m_pendingMemory.kind != PendingMemoryKind::None) {
 				resumePendingMemoryOperation();
-				admission = admitGrant(thread, RootBoundary ? 0 : targetDepth, instructionBudgetRemaining);
-			}
-			if (admission == GrantAdmission::Admitted && tableRebuild.record) {
-				advanceTableStore(*thread.currentFrame);
-				if (allocationParked()) return RunResult::ParkedAllocation;
 				admission = admitGrant(thread, RootBoundary ? 0 : targetDepth, instructionBudgetRemaining);
 			}
 			switch (admission) {
@@ -2792,7 +2759,7 @@ void CPU::writeFrameExecution(
 	u32 functionAddress,
 	u32 pc
 ) {
-	if (allocationParked() || tableRebuild.record) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
+	if (allocationParked()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	Blua32ExecutionImage& image = *executionImageForDomain(executionDomainId);
 	if (!image.admitsFunctionPc(functionAddress, pc)
 		|| !readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(executionDomainId)))

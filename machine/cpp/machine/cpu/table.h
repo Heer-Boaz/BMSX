@@ -11,10 +11,9 @@
 #include <span>
 
 #include "common/primitives.h"
-#include "machine/cpu/value.h"
+#include "machine/cpu/value_slots.h"
 #include "machine/cpu/gc_heap.h"
 #include "machine/cpu/table_lookup.h"
-#include "machine/cpu/table_rebuild.h"
 #include "machine/cpu/table_constructor_layout.h"
 #include "machine/memory/memory.h"
 
@@ -29,8 +28,6 @@ enum class TableHeader : u32 {
 // and the signed collision link. Node n starts at storage + (n << 4).
 enum class HashNodeField : u32 { KeyWord = 0, ValueWord = 4, KeyTag = 8, ValueTag = 9, Link = 12 };
 inline constexpr u32 HASH_NODE_SHIFT = 4, HASH_NODE_BYTES = 1u << HASH_NODE_SHIFT;
-// Writes empty nodes (nil key and value, terminated link) over the node bytes [from, to).
-void fillEmptyHashNodes(u8* nodes, u32 from, u32 to);
 // Method absence belongs to the table holding the own mapping. Byte +1
 // is the GC color, and byte +3 belongs to the collector visit list.
 inline constexpr u32 TABLE_NEW_INDEX_ABSENT_BYTE = 2u;
@@ -46,10 +43,7 @@ class TableRecord {
 public:
 	TableRecord(GcHeap& heap, u32 address) : m_heap(&heap), m_memory(&heap.memory), m_address(address) {}
 	static constexpr u32 HEADER_BYTES = 36, HEADER_CHARGE = 32;
-	static constexpr u32 HASH_CENSUS_LIMIT = 64;
-	static constexpr u32 HASH_BAND_CAPACITY = 1024;
-	static constexpr u32 hashNodeBytes(size_t hash) { return static_cast<u32>(hash << HASH_NODE_SHIFT); }
-	static constexpr u32 hashStorageBytes(size_t hash) { return hashNodeBytes(hash) + (hash > HASH_CENSUS_LIMIT ? 4u : 0u) + (hash >= HASH_BAND_CAPACITY ? 32u * 4u : 0u); }
+	static constexpr u32 hashStorageBytes(size_t count) { return static_cast<u32>(count << HASH_NODE_SHIFT); }
 	static u32 storageBytes(size_t arraySize, size_t hashSize);
 	static u32 allocationCharge(size_t arraySize, size_t hashSize);
 	void initialize(size_t arrayCapacity, size_t hashCapacity);
@@ -70,13 +64,10 @@ public:
 		std::span<const Value> values) noexcept;
 
 	Value get(const Value& key) const;
-	void set(const Value& key, const Value& value, CPU* cpu = nullptr);
-	// A resolved opcode write may suspend only on a physical backing refusal.
-	int assignScheduled(Value key, Value value, CPU& cpu, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
-	bool resumeAssignment(Value key, Value value, u8 extraHashSlots, CPU* cpu = nullptr);
-	int advanceRebuild(TableRebuild& job, int cycles);
-	bool advanceCensus(CPU& cpu);
-	static constexpr i32 HASH_STORE_PENDING = -4;
+	void set(const Value& key, const Value& value);
+	// A resolved opcode write may suspend only if the logical quota or physical allocator refuses growth.
+	int assignScheduled(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
+	bool resumeAssignment(Value key, Value value, u8 extraHashSlots);
 	static constexpr i32 HASH_STORE_DECLINED = -2;
 	// The admitted extent is also the tag-plane displacement. Zero means
 	// the own-array path did not resolve this key.
@@ -108,7 +99,7 @@ public:
 	TableStringProbe beginStringProbe(StringId key) const;
 	size_t advanceStringProbe(StringId key, TableStringProbe& probe, size_t limit) const;
 	Value getStringKeyCached(StringId key, int& predictedSlot) const;
-	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0, CPU* cpu = nullptr);
+	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
 	Value metatableField(StringId key) const;
 	void resolveIndex(const Value& key, TableLookupResult& result, u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
 	void resolveStringIndex(StringId key, TableLookupResult& result) const;
@@ -128,7 +119,7 @@ public:
 	template <typename Fn>
 	void forEachEntry(Fn&& fn, u32 first = 0u, u32 end = UINT32_MAX) const {
 		const u32 array = arrayCapacity(), hash = hashSlots();
-		const auto arrayValues = values();
+		const auto arrayValues = values(array);
 		const auto slots = hashBody(hash).slots;
 		for (u32 i = first; i < std::min(array, end); ++i) {
 			const Value value = arrayValues.get(i);
@@ -143,7 +134,7 @@ public:
 	void clearWeakEntries(bool weakKeys, bool weakValues, ValueIsAlive&& valueIsAlive,
 		u32 first = 0u, u32 end = UINT32_MAX) {
 		const u32 array = arrayCapacity(), hash = hashSlots();
-		const auto slots = values();
+		auto slots = values(array);
 		for (u32 slot = first; slot < std::min(array, end); ++slot) {
 			const Value value = slots.get(slot);
 			if (isNil(value)) continue;
@@ -163,7 +154,7 @@ public:
 			}
 		}
 	}
-	// Returns inspected Value slots; a nil output key denotes exhaustion.
+	// A nil output key denotes exhaustion.
 	void nextEntry(const Value& after, Value& key, Value& value) const;
 	[[nodiscard]] u32 nextStoredEntry(u32 position, Value& key, Value& value) const;
 	size_t trackedHeapBytes() const;
@@ -188,41 +179,19 @@ private:
 
 	size_t hashValueSlot(size_t index) const { return hashSlots() + index; }
 	int findNodeIndex(const Value& key) const;
-	struct ResizePlan { size_t array, hash; bool keepHash; };
-	void countArrayRange(ArrayDensity&, u32 end) const;
-	void spendCensusGrant(ArrayDensity&, u32 capacity, int& cycles) const;
-	ResizePlan planRehash(Value key, u8 extraHashSlots, const ArrayDensity* counted) const;
-	enum class HashStore : u8 { General, Scheduled, Resume };
-	template <HashStore Policy>
-	int insertHashWithAdmission(Value key, Value value, u8 extraHashSlots, CPU* cpu = nullptr,
-		const ArrayDensity* counted = nullptr, LuaAllocationRecovery recovery = LuaAllocationRecovery::CurrentOrFresh);
-	template <HashStore Policy>
-	int setOwn(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0, CPU* cpu = nullptr);
-	template <HashStore Policy>
-	int commitHashPlan(const ResizePlan&, Value key, Value value, u32 previous, u32 requested, CPU* cpu);
-	int resize(const ResizePlan&, u32 base, u32 storage, Value key, Value value, u32 previous, u32 requested);
+	struct ResizePlan { u32 array, hashEntries; bool pureArrayGrowth; };
+	ResizePlan planRehash(Value key) const;
+	template <LuaAllocationMode Mode>
+	int insertHashWithAdmission(Value key, Value value, u8 extraHashSlots);
+	template <LuaAllocationMode Mode>
+	int setOwn(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
+	int resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value key, Value value, u32 previous, u32 requested);
 	void bindHash(size_t hashSize, u32 address);
 	void initializeArray(u32 address, u32 capacity, u32 retained);
 	void initializeHash(u32 address, u32 count);
 	void freeStorage();
 	u32 readHeader(TableHeader field) const { return m_memory->readRamRecordWord(m_address + static_cast<u32>(field)); }
 	void writeHeader(TableHeader field, u32 word) { m_memory->writeRamRecordWord(m_address + static_cast<u32>(field), word); }
-	template<bool BulkWrite> struct ValueSlots {
-		Memory* memory;
-		// Both planes are in the same owned, contiguous allocation.
-		u8 *words, *tags;
-		ValueTag tag(u32 index) const { return static_cast<ValueTag>(tags[index]); }
-		u32 word(u32 index) const { return readLE32(words + index * sizeof(u32)); }
-		Value get(size_t index) const {
-			return valueFromTag(static_cast<ValueTag>(tags[index]), readLE32(words + index * sizeof(u32)));
-		}
-		void set(size_t index, Value value) const {
-			u8* payload = words + index * sizeof(u32);
-			writeLE32(payload, valuePayload(value));
-			tags[index] = static_cast<u8>(valueTag(value));
-			if constexpr (!BulkWrite) memory->invalidateRamValueSlot(payload, tags + index);
-		}
-	};
 	// Logical hash slots: keys are [0, count), their values [count, 2 * count).
 	template<bool BulkWrite> struct HashSlots {
 		Memory* memory;
@@ -251,15 +220,6 @@ private:
 		HashSlots<BulkWrite> slots;
 		u32 count, storage;
 		int findFreeIndex(int first) const;
-		u32 liveAddress() const { return storage + hashNodeBytes(count); }
-		u32 live() const { return slots.memory->readRamRecordWord(liveAddress()); }
-		void setLive(u32 n) const { slots.memory->writeRamRecordWord(liveAddress(), n); }
-		void adjustIntegerBand(Value key, int delta) const {
-			if (count < HASH_BAND_CAPACITY || !valueIsInteger(key) || asInteger(key) <= 0) return;
-			const u32 bin = 32u - std::countl_zero(static_cast<u32>(asInteger(key) - 1));
-			const u32 address = liveAddress() + 4u * (bin + 1u);
-			slots.memory->writeRamRecordWord(address, slots.memory->readRamRecordWord(address) + delta);
-		}
 		i32 next(u32 index) const {
 			return static_cast<i32>(readLE32(slots.nodes + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::Link)));
 		}
@@ -293,14 +253,13 @@ private:
 	static Value findStringField(const HashBody& body, StringId key, int& slot);
 	static bool loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value);
 	u32 nextStoredEntry(const HashBody& body, u32 position, Value& key, Value& value) const;
-	int rebuildHashOnly(const RebuildBody& source, const RebuildBody& body, Value key, Value value);
-	int reinsertMapping(const RebuildBody& body, int& nextFree, Value key, Value value) noexcept;
+	static int reinsertMapping(ValueSpan& array, const RebuildBody& body, int& nextFree, Value key, Value value) noexcept;
 	int insertHashWithoutGrowth(const HashBody& body, u32 home, const Value& key, const Value& value) noexcept;
-	int setHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0, CPU* cpu = nullptr);
-	template <HashStore Policy>
-	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0, CPU* cpu = nullptr);
-	template <HashStore Policy>
-	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value, u8 extraHashSlots, CPU* cpu = nullptr);
+	int setHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
+	template <LuaAllocationMode Mode>
+	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
+	template <LuaAllocationMode Mode>
+	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value, u8 extraHashSlots);
 	void publishHashInsertion(Value key, Value value);
 	u32 newIndexMetatable() const;
 	void removeFromHash(const Value& key, int slot);
@@ -311,9 +270,11 @@ private:
 	void resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup,
 		u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
 
-	ValueSlots<false> values() const { return values(arrayCapacity()); }
-	ValueSlots<false> values(u32 capacity) const { u8* words = m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK);
-		return {m_memory, words, words + capacity * 4u}; }
+	ValueSpan values() const { return values(arrayCapacity()); }
+	ValueSpan values(u32 capacity) const {
+		const u32 address = arrayAddress();
+		return ValueSpan(*m_memory, address, address + capacity * 4u, capacity);
+	}
 
 	GcHeap* m_heap;
 	Memory* m_memory;

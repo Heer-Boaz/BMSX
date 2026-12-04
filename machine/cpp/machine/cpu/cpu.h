@@ -37,7 +37,6 @@
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/opcode.h"
 #include "machine/cpu/table.h"
-#include "machine/cpu/table_rebuild.h"
 #include "machine/cpu/value.h"
 #include "spec/blua32/memory_access_kind.h"
 #include "spec/blua32/execution_domain.h"
@@ -157,7 +156,6 @@ struct CpuRuntimeState {
 	bool memoryWriteBlocked = false;
 	uint32_t memoryWriteBlockedAddress = 0;
 	PendingMemoryOperation pendingMemory;
-	TableRebuild rebuild;
 	PendingAllocation pendingAllocation;
 	u32 statusWord = CPU_STATUS_CART_ENTRY;
 	u32 causeWord = 0;
@@ -338,7 +336,6 @@ public:
 
 	// Current runUntilDepth grant; consumed by the caller, not checkpoint state.
 	int instructionBudgetRemaining = 0;
-	TableRebuild tableRebuild;
 	u32 lastPc = 0;
 
 private:
@@ -445,7 +442,6 @@ private:
 	void executeClosure(CallFrame& frame, int destination, u32 operand, int flags);
 	void finishConcatReturns();
 	bool concatOperands(CallFrame& frame, int dest, int base, int end, Value left, Value right);
-	void advanceTableStore(CallFrame& frame);
 	bool executeConcat(CallFrame& frame, int destination, int left, int right);
 	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
 	int closeUpvalues(CallFrame& frame, u32 firstSlot = 0);

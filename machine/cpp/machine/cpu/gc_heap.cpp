@@ -901,10 +901,8 @@ size_t GcHeap::accountEpochWork(size_t work) {
 	return work;
 }
 
-bool GcHeap::stoppedFinalMarkPending() const { return finalMarkPending() && !m_cpu.tableRebuild.record; }
 
 void GcHeap::assistPhysicalPressureAtTick() {
-	if (m_cpu.tableRebuild.record) return;
 	const u32 occupied = arena.occupiedBytes();
 	const u32 previousOccupied = memory.readRamRecordWord(m_controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK);
 	if (occupied != previousOccupied) memory.writeRamRecordWord(m_controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK, occupied);

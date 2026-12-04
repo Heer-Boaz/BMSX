@@ -40,20 +40,10 @@ int main(int argc, char** argv) {
 			input >> id;
 			auto& b = live[id];
 			switch (op) {
-				case 'A': case 'G': case 'P': case 'T':
+				case 'A': case 'G': case 'T':
 					input >> n;
 					if (op == 'A') b.address = heap.allocate(n, true);
 					else if (op == 'G') b.address = heap.resizeBacking(b.address, n);
-					else if (op == 'P') {
-						const auto dest = heap.reserveBacking(b.address, n);
-						if (!dest) return 1;
-						if (dest != b.address) {
-							if (dest < b.address + b.bytes && b.address < dest + n) return 1;
-							for (u32 i = 0; i < b.bytes; ++i)
-								memory.writeRamRecordByte(dest + i, memory.readRamRecordByte(b.address + i));
-							heap.free(b.address); b.address = dest;
-						}
-					}
 					else heap.shrinkBacking(b.address, n);
 					b.bytes = n;
 					if ((b.address & 7) || b.address < heap.floorAddress()

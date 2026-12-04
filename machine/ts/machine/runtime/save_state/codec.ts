@@ -1,5 +1,3 @@
-import { TableCensus } from '../../cpu/table';
-import { LuaAllocationRecovery } from '../../cpu/lua_heap';
 import type { PendingMemoryKind } from '../../cpu/memory_operation';
 import type { MemoryAccessKind } from '../../../spec/blua32/memory_access_kind';
 import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from '../../../common/serializer/binary_stream';
@@ -1151,20 +1149,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.pendingMemory.accessKind);
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
-	const j = state.rebuild;
-	writer.u32(j === null ? 0 : j.record);
-	if (j !== null) {
-		writer.u32(j.source); writer.u32(j.count); writer.u32(j.storage);
-		writer.u32(j.arrayStorage); writer.u32(j.arraySlots); writer.u32(j.arrayCleared);
-		writer.u32(j.capacity); writer.u32(j.cleared); writer.u32(j.homes);
-		writer.u32(j.cursor); writer.u32(j.free); writer.u32(j.collisions);
-		writer.u64(j.key); writer.u64(j.value);
-		writer.u32(j.result); writer.u32(j.destination); writer.u32(j.wanted); writer.u32(j.instructionPc);
-		writer.u32(j.census);
-		if (j.census !== TableCensus.None) {
-			writer.u32(j.recovery); writer.u32(j.scanned); writer.u32(j.live); writer.u32(j.slots); writer.u32(j.kept);
-		}
-	}
 	const pending = state.pendingAllocation;
 	writer.u32(pending === null ? AllocationRecovery.None : pending.recovery);
 	if (pending !== null) {
@@ -1214,21 +1198,6 @@ function readPendingAllocation(reader: BinaryReader): PendingAllocation | null {
 	}
 }
 
-function readTableRebuild(reader: BinaryReader) {
-	const record = reader.u32();
-	if (!record) return null;
-	const j = { record, source: reader.u32(), count: reader.u32(), storage: reader.u32(),
-		arrayStorage: reader.u32(), arraySlots: reader.u32(), arrayCleared: reader.u32(), capacity: reader.u32(),
-		cleared: reader.u32(), homes: reader.u32(), cursor: reader.u32(), free: reader.u32(), collisions: reader.u32(),
-		key: reader.u64() as Value, value: reader.u64() as Value,
-		result: reader.u32(), destination: reader.u32(), wanted: reader.u32(), instructionPc: reader.u32(), census: reader.u32(),
-		recovery: LuaAllocationRecovery.CurrentOrFresh, scanned: 0, live: 0, slots: 0, kept: 0 };
-	if (j.census !== TableCensus.None) {
-		j.recovery = reader.u32(); j.scanned = reader.u32(); j.live = reader.u32(); j.slots = reader.u32(); j.kept = reader.u32();
-	}
-	return j;
-}
-
 function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 	return {
 		executionCartridgeSlot: reader.i32() as ExecutionDomainId,
@@ -1257,7 +1226,6 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 			accessKind: reader.u32() as MemoryAccessKind,
 			registerIndex: reader.i32(), wordCount: reader.i32(),
 		},
-		rebuild: readTableRebuild(reader),
 		pendingAllocation: readPendingAllocation(reader),
 		statusWord: reader.u32(),
 		causeWord: reader.u32(),

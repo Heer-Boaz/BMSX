@@ -95,7 +95,6 @@ public:
 		return phase() != GcPhase::Atomic;
 	}
 	bool finalMarkPending() const { return phase() == GcPhase::Atomic; }
-	bool stoppedFinalMarkPending() const;
 	bool sweepGarbage(u32 address) const {
 		return phase() == GcPhase::Sweep && markColor(address) == (white() ^ 1u);
 	}

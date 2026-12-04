@@ -79,7 +79,7 @@ end, fixture_bytes`;
 		assert.equal(cpu.gc.tables.getInteger(mixed, index), v.valueInteger(value));
 	}
 	assert.equal(cpu.gc.tables.getInteger(mixed, 7), v.valueBool(false));
-	assert.equal(cpu.gc.tables.getInteger(mixed, 9), v.valueNil());
+	assert.ok(v.isNil(cpu.gc.tables.getInteger(mixed, 9)));
 	assert.equal(cpu.gc.tables.getInteger(mixed, 17), v.valueFloat(0.25));
 	assert.deepEqual([1, 2, 3].map(index => cpu.gc.tables.getInteger(v.valuePayload(cpu.gc.tables.getInteger(mixed, 11)), index)), [5, 8192, -6].map(v.valueInteger));
 	assert.equal(cpu.stringPool.toString(v.asStringId(cpu.gc.tables.getInteger(mixed, 13))), '雪🙂');
