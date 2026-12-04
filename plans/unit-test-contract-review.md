@@ -14,6 +14,13 @@ an implementation test, but its result must not become cross-backend semantics.
 | GEO with one cycle of credit | Test a genuine bounded instruction with a known debit and check the resulting device debt/deadline. No requirement for native code to stop in the middle of a larger group. |
 | Frame top, bases and extents | These are private slot indices/counts, not flag carriers. Normal calls, varargs, result placement and own restore exercise them. Remove fabricated closures and out-of-backing vararg windows from the frame-chain tests. Keep real Flags, including result-top extension, and the public bus contract. |
 | Weak table modes | Probe observable key/value reachability and real rewind, not the spelling of a whitelist. Exercise long modes and non-strings. Do not treat LuaJIT weak-key cycles as a 5.5 oracle; the outstanding ephemeron case is in the cost log. |
+| Captures and constants at rewind | Resize a real defining stack, close its capture, write its cell through the upvalue owner and restore. Run the same ROM after perturbing a live register; never splice a different tag or constant into a private checkpoint. |
+| Table borders, numeric keys, empty strings, freed objects | Assert a legal border (including the BLua32 max integer), presence, lookup after growth, signed-zero key aliasing, reclaimed space and re-interned contents. Delete fixture-forged backing/key words, exact bucket/hint/reuse-address requirements and the demand to collect the empty string. |
+
+LuaJIT `src/lj_tab.c:lj_tab_len,lj_tab_len_hint` search for a valid border,
+not a public cache/bucket value. `src/lj_str.c:lj_str_new` returns the global
+empty string. Neither strategy is mandatory for BMSX. The full boot cart test,
+not just the TS unit, must reject nil elements in a specified concat range.
 
 For frames, LuaJIT `src/lj_state.c:resizestack` relocates base/top and open
 captures to valid backing. `src/lj_frame.h` separately encodes frame link/type

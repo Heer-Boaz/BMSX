@@ -7,7 +7,6 @@ import {
 	CPU,
 } from '../../machine/ts/machine/cpu/cpu';
 import { LuaAllocationMode } from '../../machine/ts/machine/cpu/lua_heap';
-import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import {
@@ -21,8 +20,6 @@ import {
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { runCompiledLua } from '../helpers/cpu_test_harness';
-import { HASH_NODE_LINK, HASH_NODE_SHIFT, HASH_NODE_VALUE_WORD, TableHeader } from '../../machine/ts/machine/cpu/table';
-import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 
 test('runtime values expose distinct Integer and Float tags with equal payload words', () => {
@@ -122,76 +119,41 @@ for (const route of ['generic', 'float', 'encoded', 'integer', 'integer-array'] 
 		}
 
 		cpu.gc.tables.setInteger(table, 9, valueInteger(90));
-		assert.equal(cpu.gc.tables.length(table), 7);
+		const border = cpu.gc.tables.length(table);
+		assert.ok(border === 7 || border === 9);
 		cpu.gc.tables.setInteger(table, 8, valueInteger(80));
 		assert.equal(cpu.gc.tables.length(table), 9);
 	});
 }
 
-test('Table length remembers a boundary without scanning after distant writes', () => {
+test('length reflects a refilled sequence and then weak clearing', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
-	const table = cpu.createTable(4096, 8);
-	// Descending construction leaves a hint of one, not an eagerly scanned length.
-	for (let key = 4096; key >= 1; key--) cpu.gc.tables.setInteger(table, key, valueBool(false));
-	const hint = table + TableHeader.Length;
-	assert.equal(memory.readRamRecordWord(hint), 1);
-	assert.equal(cpu.gc.tables.length(table), 4096);
-	for (let repeat = 0; repeat < 8; repeat++) {
-		cpu.gc.tables.setInteger(table, 2048, valueNil()); cpu.gc.tables.setInteger(table, 2048, valueBool(false));
+	const tables = cpu.gc.tables, table = cpu.createTable(4096, 8);
+	const child = valueTable(cpu.createTable());
+	for (let key = 4096; key >= 1; --key) tables.setInteger(table, key, child);
+	assert.equal(tables.length(table), 4096);
+	tables.setInteger(table, 2048, valueNil());
+	tables.setInteger(table, 2048, child);
+	assert.equal(tables.length(table), 4096);
+	tables.clearWeakEntries(table, false, true, value => value !== child);
+	assert.equal(tables.length(table), 0);
+});
+
+test('sparse length returns an Integer border even with a larger Float key', () => {
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
+	const tables = cpu.gc.tables, table = cpu.createTable(0, 128);
+	for (let bit = 30; bit >= 0; --bit) tables.setInteger(table, 2 ** bit, valueBool(false));
+	tables.set(table, valueFloat(2 ** 31), valueBool(true));
+	for (const terminal of [valueBool(false), valueNil()]) {
+		tables.setInteger(table, 0x7fffffff, terminal);
+		const border = tables.length(table);
+		assert.ok(border > 0 && border <= 0x7fffffff);
+		assert.notEqual(tables.getInteger(table, border), valueNil());
+		if (border !== 0x7fffffff) assert.equal(tables.getInteger(table, border + 1), valueNil());
+		assert.equal(tables.get(table, valueFloat(2 ** 31)), valueBool(true));
 	}
-	assert.equal(memory.readRamRecordWord(hint), 4096, 'LEN caches its result and distant holes do not disturb it');
-	// Erase the hinted entry without moving the hint (the weak-clearing owner).
-	cpu.gc.tables.clearWeakEntries(table, false, true, () => false);
-	assert.equal(cpu.gc.tables.length(table), 0, 'a stale nonzero hint is only a search seed');
-	assert.equal(memory.readRamRecordWord(hint), 0);
-});
-
-test('Table sparse hash boundaries include Integer boundaries up to INT32_MAX without consuming larger Float keys', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
-	const table = cpu.createTable(0, 128);
-	for (let bit = 30; bit >= 0; bit--) cpu.gc.tables.setInteger(table, 2 ** bit, valueBool(false));
-	assert.equal(cpu.gc.tables.length(table), 2 ** 30);
-	cpu.gc.tables.setInteger(table, 0x7fffffff, valueBool(false));
-	assert.equal(cpu.gc.tables.getInteger(table, 0x7fffffff), valueBool(false));
-	const boundary = cpu.gc.tables.length(table);
-	assert.ok(boundary > 0 && boundary <= 0x7fffffff);
-	assert.notEqual(cpu.gc.tables.getInteger(table, boundary), valueNil());
-	if (boundary < 0x7fffffff) assert.equal(cpu.gc.tables.getInteger(table, boundary + 1), valueNil());
-	cpu.gc.tables.set(table, valueFloat(2 ** 31), valueBool(true));
-	assert.equal(cpu.gc.tables.get(table, valueFloat(2 ** 31)), valueBool(true));
-	assert.equal(cpu.gc.tables.getInteger(table, 0x7fffffff), valueBool(false));
-	assert.equal(cpu.gc.tables.length(table), boundary, 'the Float key outside the sequence range cannot change its boundary');
-	cpu.gc.tables.setInteger(table, 0x7fffffff, valueNil());
-	assert.equal(cpu.gc.tables.length(table), 2 ** 30);
-});
-
-test('table values come directly from the allocator-owned RAM block', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
-	const arena = cpu.heapAllocator, occupiedBefore = arena.occupiedBytes();
-	const table = cpu.createTable(2, 1);
-	cpu.gc.tables.setInteger(table, 1, valueInteger(71));
-	const base = cpu.gc.tables.arrayAddress(table), hash = cpu.gc.tables.hashAddress(table);
-	const headerBytes = arena.allocationBytes(table - GC_OBJECT_PREFIX), backingBytes = arena.allocationBytes(base);
-	assert.equal(arena.occupiedBytes() - occupiedBefore, headerBytes + backingBytes + arena.allocationBytes(hash), 'the header and body are separate chunks');
-	assert.equal(memory.readRamRecordWord(base), 71);
-	assert.equal(memory.readRamRecordWord(hash + HASH_NODE_LINK) | 0, -1, 'the one-node chain ends at its own link field');
-	const tags = base + 2 * 4;
-	assert.equal(memory.readRamRecordByte(tags), ValueTag.Integer);
-	assert.equal(memory.readRamRecordWord(table + TableHeader.Hash), 1, 'the table header owns the hash capacity');
-	assert.equal(memory.readRamRecordByte(hash + 8 + 1), ValueTag.Nil, 'the spare hash value remains nil');
-	const backing = table + TableHeader.ArrayStorage;
-	assert.equal(memory.readRamRecordWord(backing), base);
-	memory.writeRamRecordWord(backing, base + MAIN_RAM_SIZE);
-	memory.writeRamRecordWord(base, 94);
-	assert.equal(cpu.gc.tables.getInteger(table, 1), valueInteger(94));
-	memory.writeRamRecordByte(tags, ValueTag.Nil);
-	assert.equal(valueTag(cpu.gc.tables.getInteger(table, 1)), ValueTag.Nil);
-	memory.writeRamRecordWord(backing, base);
-	cpu.gc.tables.clear(table);
-	assert.equal(arena.occupiedBytes() - occupiedBefore, headerBytes, 'clearing releases only the owned body');
 });
 
 test('mixed table migration preserves a sparse raw array prefix and hash overflow', () => {
@@ -290,45 +252,14 @@ test('weak integer removal and resurrection straddle the density cutoff in a cop
 	for (const table of [t, copy]) assert.equal(tables.getInteger(table, 513), valueInteger(71));
 });
 
-test('hash rebuild routes a stored Integer by its current RAM word', () => {
+test('negative Integer keys survive hash growth and signed zeros name one entry', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
-	const table = cpu.createTable(4, 128), tables = cpu.gc.tables;
-	for (let k = -1; k >= -128; --k) tables.setInteger(table, k, valueInteger(-k));
-	const words = tables.hashAddress(table);
-	const prior = valueInteger(memory.readRamRecordWord(words + HASH_NODE_VALUE_WORD));
-	memory.writeRamRecordWord(words, 4);
-	tables.setInteger(table, -129, valueBool(false));
-	assert.equal(tables.getInteger(table, 4), prior);
-});
-
-test('numeric hash mixing distributes negative integral keys and preserves canonical matching', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
-	const table = cpu.createTable(0, 1024);
-	for (let key = -1; key >= -1024; key--) cpu.gc.tables.setInteger(table, key, valueInteger(key));
-	const nodes = cpu.gc.tables.hashAddress(table);
-	for (let slot = 0; slot < 1024; slot++) {
-		let count = 0;
-		for (let next = slot; next !== -1; next = memory.readRamRecordWord(nodes + (next << HASH_NODE_SHIFT) + HASH_NODE_LINK) | 0) {
-			assert.ok(++count <= 8, `bucket ${slot} exceeded its chain depth bound`);
-		}
-		assert.equal(cpu.gc.tables.getInteger(table, -(slot + 1)), valueInteger(-(slot + 1)));
-	}
-	cpu.gc.tables.set(table, valueFloat(-0), valueBool(true)); assert.equal(cpu.gc.tables.getInteger(table, 0), valueBool(true));
-	cpu.gc.tables.setInteger(table, 0, valueBool(false)); assert.equal(cpu.gc.tables.get(table, valueFloat(-0)), valueBool(false));
-	// The same physical buckets are checked in the C++ table inspection suite.
-	const slots = new ValueSlots(2);
-	const vectors: ReadonlyArray<readonly [Value, number]> = [
-		[valueInteger(-1), 0], [valueInteger(-2), 607], [valueInteger(-3), 190], [valueInteger(-1024), 140],
-		[valueInteger(0), 0], [valueFloat(0.5), 224], [valueFloat(1.5), 0], [valueFloat(4294967296), 24],
-		[valueFloat(Infinity), 0],
-	];
-	for (const [key, bucket] of vectors) {
-		const one = cpu.createTable(0, 1024); cpu.gc.tables.set(one, key, valueBool(false));
-		assert.equal(cpu.gc.tables.loadStoredEntry(one, bucket, slots, 0), true);
-		assert.equal(slots.get(1), valueBool(false));
-	}
+	const table = cpu.createTable(), tables = cpu.gc.tables;
+	for (let key = -1; key >= -1024; --key) tables.setInteger(table, key, valueInteger(key));
+	for (let key = -1; key >= -1024; --key) assert.equal(tables.getInteger(table, key), valueInteger(key));
+	tables.set(table, valueFloat(-0), valueBool(true)); assert.equal(tables.getInteger(table, 0), valueBool(true));
+	tables.setInteger(table, 0, valueBool(false)); assert.equal(tables.get(table, valueFloat(-0)), valueBool(false));
 });
 
 test('Table hashes runtime object keys from value-owned identity', () => {

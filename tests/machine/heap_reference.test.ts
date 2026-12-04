@@ -1,9 +1,8 @@
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { CLOSURE_CAPTURE_WORDS } from '../../machine/ts/machine/cpu/closure';
-import { UPVALUE_RECORD_KIND, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD, isOpen } from '../../machine/ts/machine/cpu/upvalue';
+import { UPVALUE_RECORD_KIND, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_OWNER, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD, isOpen, store } from '../../machine/ts/machine/cpu/upvalue';
 import { asClosure, valueFloatBits, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { test } from 'node:test';
@@ -46,18 +45,6 @@ function checkReferences(cpu: CPU): void {
 	assert.equal(new Set(records).size, records.length);
 }
 
-test('marking selects issued white headers, not arbitrary byte patterns', () => {
-	const cpu = machine(), { gc, memory } = cpu, table = cpu.createTable();
-	const raw = DYNAMIC_RAM_BASE + 0x600, header = ValueTag.Table | ((0xfc | gc.white()) << 8);
-	memory.writeRamRecordWord(raw, header);
-	assert.equal(gc.markValue(valueTable(raw)), false);
-	assert.equal(memory.readRamRecordWord(raw), header);
-	memory.writeRamRecordWord(table, header);
-	assert.equal(gc.markValue(valueClosure(table)), false);
-	assert.equal(gc.markValue(valueTable(table + MAIN_RAM_SIZE)), true);
-	assert.equal(gc.markValue(valueTable(table)), false);
-});
-
 test('32-bit object payloads survive heap growth and collection', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!;
 	const captured = frame.registers.getClosure(1, cpu.gc);
@@ -76,19 +63,16 @@ test('32-bit object payloads survive heap growth and collection', () => {
 	checkReferences(cpu);
 });
 
-test('a freed header is cleared before its physical address is reused', () => {
+test('collection releases the storage of an unrooted table', () => {
 	const cpu = machine(); cpu.collectTrackedHeapBytes();
-	const dead = cpu.createTable(), id = dead;
+	const dead = cpu.createTable(), used = cpu.heapAllocator.occupiedBytes();
 	cpu.collectTrackedHeapBytes();
-	assert.equal(cpu.gc.tableRecordAddress(id), 0);
-	const next = cpu.createTable();
-	assert.equal(next, id);
-	assert.equal(cpu.gc.tableRecordAddress(id), next);
+	assert.equal(cpu.gc.tableRecordAddress(dead), 0);
+	assert.ok(cpu.heapAllocator.occupiedBytes() < used);
 });
 
 test('equally initialized CPUs have independent address spaces', () => {
 	const first = machine(), second = machine(), a = first.createTable(), b = second.createTable();
-	assert.equal(a, b);
 	first.gc.tables.setInteger(a, 1, valueInteger(73));
 	second.gc.tables.setInteger(b, 1, valueInteger(85));
 	assert.equal(first.gc.tables.getInteger(a, 1), valueInteger(73));
@@ -161,7 +145,6 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	const closure = frame.registers.getClosure(1, cpu.gc);
 	const address = ClosureRecord.captureAddress(cpu.memory, closure, 0);
 	assert.equal(cpu.gc.cellRecordAddress(address), address);
-	assert.equal(cpu.gc.openCellAddress(address + MAIN_RAM_SIZE), address, 'a mirrored open link selects the same physical cell');
 	assert.equal(memory.readRamRecordWord(closure + CLOSURE_CAPTURE_WORDS), address);
 	assert.equal(memory.readRamRecordByte(address + UPVALUE_FLAGS), UPVALUE_OPEN);
 	assert.equal(memory.readRamRecordWord(address + UPVALUE_OWNER), frame.thread.address);
@@ -173,28 +156,14 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	assert.notEqual(frame.thread.stackOffset(), oldStack);
 	frame.registers.setFloatBits(0, 0xffa12345);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0xffa12345));
-	const rawCell = DYNAMIC_RAM_BASE + 0x600;
-	memory.writeRamRecordByte(rawCell, UPVALUE_RECORD_KIND);
-	memory.writeRamRecordByte(rawCell + UPVALUE_FLAGS, UPVALUE_OPEN);
-	memory.writeRamRecordWord(rawCell + UPVALUE_OWNER, frame.thread.address | 0x80000000);
-	memory.writeRamRecordWord(rawCell + UPVALUE_VALUE_WORD, frame.stackBase);
-	memory.writeRamRecordWord(closure + CLOSURE_CAPTURE_WORDS, rawCell | 0x80000000);
-	assert.equal(cpu.gc.cellRecordAddress(rawCell), 0, 'a header outside the allocator does not make a live GC cell');
-	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0xffa12345), 'a raw open cell needs no host attachment');
-	memory.writeRamRecordWord(closure + CLOSURE_CAPTURE_WORDS, address);
 	frame.thread.resizeStack(oldCapacity);
 	cpu.abortCompletionCall(0);
 	assert.equal(isOpen(memory, address), false);
 	assert.equal(memory.readRamRecordWord(address + UPVALUE_VALUE_WORD), 0xffa12345);
 	assert.equal(memory.readRamRecordByte(address + UPVALUE_VALUE_TAG), ValueTag.Float);
 	const checkpoint = captureCpuCheckpoint(cpu);
-	memory.writeRamRecordWord(address + UPVALUE_VALUE_WORD, 0x80000000);
+	store(cpu.gc, address, ValueTag.Float, 0x80000000);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0x80000000));
-	memory.writeRamRecordByte(rawCell + UPVALUE_FLAGS, 0);
-	memory.writeRamRecordWord(rawCell + UPVALUE_VALUE_WORD, 55);
-	memory.writeRamRecordByte(rawCell + UPVALUE_VALUE_TAG, ValueTag.Integer);
-	memory.writeRamRecordWord(closure + CLOSURE_CAPTURE_WORDS, rawCell | 0x80000000);
-	assert.equal(cpu.readClosureUpvalue(closure, 0), valueInteger(55));
 	restoreCpuCheckpoint(cpu, open);
 	cpu.rootThread.currentFrame!.registers.setInteger(0, 44);
 	restoreCpuCheckpoint(cpu, checkpoint);
@@ -208,7 +177,6 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	cpu.collectTrackedHeapBytes();
 	assert.equal(arena.occupiedBytes(), occupied - retiredBytes);
 	assert.equal(cpu.gc.cellRecordAddress(address), 0, 'a retired capture has no issued header');
-	assert.equal(memory.readRamRecordByte(address), 0);
 });
 
 test('reclaimed closures are not visited by the next sweep', () => {
@@ -224,7 +192,6 @@ test('reclaimed closures are not visited by the next sweep', () => {
 	const occupied = sweep();
 	frame.registers.setNil(1);
 	assert.equal(sweep(), occupied, 'reclaiming an object costs the same visit as retaining it');
-	assert.equal(cpu.memory.readRamRecordByte(closure), 0);
 	assert.equal(gc.closureRecordAddress(closure), 0);
 	assert.equal(gc.openCellAddress(cellAddress), cellAddress, 'an open frame still roots the cell');
 	assert.equal(sweep(), occupied - 1, 'only allocated records are visited');

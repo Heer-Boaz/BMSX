@@ -184,7 +184,7 @@ return {
 			do
 				local packed<const> = table.pack('a', nil, 3, nil)
 				assert(packed.n == 4 and select('#', table.unpack(packed, 1, packed.n)) == 4)
-				assert(table.concat(packed, '-', 1, packed.n) == 'a--3-')
+				assert(not pcall(table.concat, packed, '-', 1, packed.n), 'nil is not a concatenable element')
 				assert(select('#', table.unpack(packed, 3, 2)) == 0 and select('#', table.remove({})) == 1)
 				local values<const> = { 4, 1, 3, 2 }
 				assert(select('#', table.insert(values, 3, 42)) == 0 and table.remove(values, 3) == 42)

@@ -328,13 +328,15 @@ test('String index growth is optional when only the requested String fits', () =
 	assert.equal(cpu.luaHeap.usedBytes(), used + BLUA32_STRING_RECORD_HEADER_SIZE + pending.length);
 });
 
-test('empty strings are interned and then collected like non-empty records', () => {
+test('interning the empty byte string still works after collection', () => {
 	const cpu = createCpu(), pool = cpu.stringPool;
 	const empty = pool.intern('');
 	assert.equal(pool.intern(''), empty);
 	assert.equal(pool.byteLength(empty), 0);
 	cpu.collectTrackedHeapBytes();
-	assert.equal(pool.find(''), undefined);
+	const again = pool.intern('');
+	assert.equal(pool.byteLength(again), 0);
+	assert.equal(pool.toString(again), '');
 });
 
 test('nested materialization scopes retain newly returned IDs only through their owning phase', () => {

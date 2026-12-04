@@ -5,9 +5,7 @@
 #include "spec/bmsx/model.h"
 
 #include <algorithm>
-#include <array>
 #include <iostream>
-#include <limits>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -88,48 +86,31 @@ void refillArrayHashPrefix(bmsx::CPU& cpu) {
 		}
 
 		table.setInteger(9, bmsx::valueInteger(90));
-		require(bmsx::TableRecord::length(&table) == 7, "a later key does not bridge a missing numeric key");
+		const auto border = bmsx::TableRecord::length(&table);
+		require(border == 7 || border == 9, "either occupied end followed by a hole is a valid border");
 		table.setInteger(8, bmsx::valueInteger(80));
 		require(bmsx::TableRecord::length(&table) == 9, "filling a hash hole extends the same prefix");
 	}
 }
 
-void boundarySearchAndHashMix(bmsx::CPU& cpu) {
+void sparseLengthAndNumericKeys(bmsx::CPU& cpu) {
 	using namespace bmsx;
-	auto table = cpu.createTable(4096, 8);
-	for (int key = 4096; key >= 1; --key) table.setInteger(key, valueBool(false));
-	require(table.lengthHint() == 1, "descending writes do not scan the retained suffix");
-	require(TableRecord::length(&table) == 4096, "search finds the unique sequence boundary");
-	for (int repeat = 0; repeat < 8; ++repeat) {
-		table.setInteger(2048, valueNil()); table.setInteger(2048, valueBool(false));
-	}
-	require(table.lengthHint() == 4096, "a second read can reuse the boundary after a distant hole refills");
-	table.clearWeakEntries(false, true, [](Value) { return false; });
-	require(table.lengthHint() == 4096, "weak clearing need not rebuild the hint");
-	require(TableRecord::length(&table) == 0 && table.lengthHint() == 0, "reading length repairs a weak-cleared boundary");
-
 	auto sparse = cpu.createTable(0, 128);
 	for (int bit = 30; bit >= 0; --bit) sparse.setInteger(1 << bit, valueBool(false));
-		sparse.setInteger(INT32_MAX, valueBool(false));
 	sparse.set(valueFloat(2147483648.0f), valueBool(true));
-	require(TableRecord::length(&sparse) == INT32_MAX, "a larger Float key cannot extend the terminal Integer boundary");
-	sparse.setInteger(INT32_MAX, valueNil());
-	const auto boundary = TableRecord::length(&sparse);
-	require(boundary < INT32_MAX && (boundary == 0 || !isNil(sparse.getInteger(boundary)))
-		&& isNil(sparse.getInteger(boundary + 1)), "terminal deletion finds another valid boundary");
-
-	std::array<unsigned, 1024> occupancy{};
-	for (int key = -1; key >= -1024; --key) ++occupancy[hashCanonicalTableKey(valueInteger(key)) & 1023];
-	require(*std::max_element(occupancy.begin(), occupancy.end()) <= 8, "negative Integer keys do not pile up in one hash bucket");
-
-	// These physical buckets are also exercised by the TypeScript table fixture.
-	for (const auto& [key, bucket] : std::array<std::pair<Value, size_t>, 9>{{
-		{valueInteger(-1), 0}, {valueInteger(-2), 607}, {valueInteger(-3), 190}, {valueInteger(-1024), 140},
-		{valueInteger(0), 0}, {valueFloat(0.5f), 224}, {valueFloat(1.5f), 0}, {valueFloat(4294967296.0f), 24},
-		{valueFloatBits(0x7f800000u), 0}}}) {
-		require((hashCanonicalTableKey(canonicalTableKey(key)) & 1023) == bucket, "numeric hash matches compact TS golden buckets");
+	for (auto terminal : {valueBool(false), valueNil()}) {
+		sparse.setInteger(INT32_MAX, terminal);
+		const auto border = TableRecord::length(&sparse);
+		require(border > 0 && !isNil(sparse.getInteger(border)) &&
+			(border == INT32_MAX || isNil(sparse.getInteger(border + 1))), "length selects an Integer border");
+		require(sparse.get(valueFloat(2147483648.0f)) == valueBool(true), "the larger Float remains a distinct key");
 	}
-	require(hashCanonicalTableKey(canonicalTableKey(valueFloatBits(0x80000000u))) == hashCanonicalTableKey(valueInteger(0)), "signed zeros share a hash");
+	auto table = cpu.createTable();
+	for (int key = -1; key >= -1024; --key) table.setInteger(key, valueInteger(key));
+	for (int key = -1; key >= -1024; --key)
+		require(table.getInteger(key) == valueInteger(key), "negative Integer keys survive growth");
+	table.set(valueFloatBits(0x80000000u), valueBool(true));
+	require(table.getInteger(0) == valueBool(true), "signed zeros name one entry");
 }
 
 } // namespace
@@ -142,7 +123,7 @@ int main() {
 		bmsx::CPU cpu(memory, irq, addresses);
 		inspectStoredSlots(cpu);
 		refillArrayHashPrefix(cpu);
-		boundarySearchAndHashMix(cpu);
+		sparseLengthAndNumericKeys(cpu);
 		std::cout << "Table inspection tests passed\n";
 		return 0;
 	} catch (const std::exception& error) {

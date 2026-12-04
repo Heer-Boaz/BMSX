@@ -15,7 +15,7 @@ import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
 import { THREAD_HEAP_BYTES, THREAD_INITIAL_FRAMES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
-import { ValueTag, valueFloatBits, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -613,33 +613,28 @@ test('image replacement rejects bank extents beyond main RAM before changing run
 	}
 });
 
-test('constant loads, compiled operands and checkpoints use the physical bank', () => {
+test('ROM constants and the captured operand still execute after rewind', () => {
 	const program = source();
 	writeInstruction(program.text, 0, OpCode.LOADK, 0, 0, 1);
-	writeInstruction(program.text, 1, OpCode.ADD, 1, 0, 0);
+	writeInstruction(program.text, 1, OpCode.ADD, 1, 0, 2);
 	writeInstruction(program.text, 2, OpCode.JMP, 0, 63, 61, 255);
 	const image = linkRawTestSystemBlua32(program);
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu, memory } = createTestSystemCpu(image, backend);
-		const base = cpu.captureRuntimeState().constantPoolBases[SYSTEM_EXECUTION_DOMAIN_ID + 1], tag = base + 3 * 4 + 1;
-		assert.equal(memory.readRamRecordWord(base + 4), 12);
-		assert.equal(memory.readRamRecordByte(tag), ValueTag.Integer);
+		cpu.rootThread.currentFrame!.registers.setInteger(2, 5);
+		cpu.rootThread.currentFrame!.top = 3;
 		cpu.runUntilDepth(0, 4000);
-		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(24));
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(cpu.rootThread.currentFrame!.decodedPage!.compiledBlocks);
+		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(17));
 		const ram = memory.captureSaveState(), state = cpu.captureRuntimeState(), occupied = cpu.heapAllocator.occupiedBytes();
-		const bytes = new DataView(ram.ram.buffer);
-		// A checkpoint restores the private bank, not writes through the public bus.
-		ram.ram[tag - RAM_BASE] = ValueTag.Float;
-		for (const [payload, result] of [[0x3fa00000, 0x40200000], [0x40000000, 0x40800000], [0x3fa00000, 0x40200000]]) {
-			bytes.setUint32(base - RAM_BASE + 4, payload, true);
-			memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-			cpu.runUntilDepth(0, 4000);
-			assert.equal(cpu.readFrameRegister(0, 1), valueFloatBits(result), 'restore reattaches RAM instead of decoding ROM');
-			assert.equal(cpu.heapAllocator.occupiedBytes(), occupied, 'restore does not allocate another bank');
-		}
+		cpu.rootThread.currentFrame!.registers.setInteger(2, -15);
+		cpu.runUntilDepth(0, 4000);
+		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(-3));
+		memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
+		cpu.runUntilDepth(0, 4000);
+		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(17));
+		assert.equal(cpu.heapAllocator.occupiedBytes(), occupied, 'restore does not leak constant storage');
 		cpu.reset(); cpu.reset();
-		assert.equal(cpu.heapAllocator.occupiedBytes(), occupied, 'reset does not leak the superseded bank');
+		assert.equal(cpu.heapAllocator.occupiedBytes(), occupied, 'reset does not leak constant storage');
 	}
 });
 

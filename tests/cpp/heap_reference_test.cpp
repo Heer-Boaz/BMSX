@@ -58,22 +58,7 @@ void checkReferences(CPU& cpu) {
 	});
 }
 
-void markIssuedWhiteHeader() {
-	Machine machine;
-	auto& gc = machine.cpu.gcHeap();
-	const u32 table = machine.cpu.createTable().address();
-	const u32 raw = DYNAMIC_RAM_BASE + 0x600;
-	const u32 header = static_cast<u32>(ValueTag::Table) | ((0xfcu | gc.white()) << 8u);
-	machine.memory.writeRamRecordWord(raw, header);
-	require(!gc.markValue(valueTable(raw)) && machine.memory.readRamRecordWord(raw) == header,
-		"a matching white header in ordinary RAM cannot enter the gray queue");
-	machine.memory.writeRamRecordWord(table, header);
-	require(!gc.markValue(valueClosure(table)), "the reference kind must match");
-	require(gc.markValue(valueTable(table + MAIN_RAM_SIZE)), "the mirrored white record enters the queue");
-	require(!gc.markValue(valueTable(table)), "the same gray record is not enqueued again");
-}
-
-void liveReferencesAndReuse() {
+void liveReferencesAndReclamation() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
 	static_assert(sizeof(decltype(cpu.rootThread()->address)) == sizeof(u32));
 	const Value captured = frame.registers.get(1);
@@ -93,12 +78,11 @@ void liveReferencesAndReuse() {
 	for (size_t i = 0; i < slots.capacity(); ++i)
 		require(cpu.gcHeap().tableRecordAddress(slots.words()[i]) == valuePayload(roots.getInteger(static_cast<int>(i + 1))), "32-bit payloads survive allocation growth and collection");
 	checkReferences(cpu);
-	auto dead = cpu.createTable(); const u32 freeId = dead.address();
+	const auto dead = cpu.createTable().address();
+	const auto occupied = cpu.heapAllocator().occupiedBytes();
 	cpu.collectHeap();
-	auto replacement = cpu.createTable();
-	require(replacement.address() == freeId, "a freed guest record address becomes available again");
-	require(cpu.gcHeap().tableRecordAddress(freeId) == replacement.address(), "the recycled address names the new RAM record");
-	frame.registers.set(2,valueTable(replacement.address())); frame.writeControl(bmsx::FrameField::Top, 3);
+	require(cpu.gcHeap().tableRecordAddress(dead) == 0u && cpu.heapAllocator().occupiedBytes() < occupied,
+		"an unrooted table is reclaimed and releases heap space");
 }
 
 void restoreRebindsWithoutRetainingDiscardedFutures() {
@@ -182,7 +166,6 @@ void closedCellLivesInRam() {
 	cpu.setGlobalByKey(key, frame.registers.get(1));
 	const u32 address = ClosureRecord::captureAddress(cpu.memory(), closure, 0);
 	require(heap.cellRecordAddress(address) == address, "capture is an issued allocator record");
-	require(heap.openCellAddress(address + MAIN_RAM_SIZE) == address, "a mirrored open link selects the same physical cell");
 	auto& memory = machine.memory;
 	require(memory.readRamRecordWord(closure + CLOSURE_CAPTURE_WORDS) == address,
 		"closure owns the physical capture word");
@@ -206,7 +189,7 @@ void closedCellLivesInRam() {
 		"closing a capture writes the exact value to the allocated cell");
 	const auto saved = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
-	memory.writeRamRecordWord(address + UPVALUE_VALUE_WORD, 0x80000000u);
+	Upvalue::store(heap, address, valueFloatBits(0x80000000u));
 	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0x80000000u), "closed capture reads the physical word");
 	// Restoring the closed checkpoint must not close the discarded frame
 	// into the same cell of the already-installed RAM image.
@@ -226,7 +209,7 @@ void closedCellLivesInRam() {
 	cpu.collectHeap();
 	require(cpu.heapAllocator().occupiedBytes() == occupied - closureBytes - cellBytes,
 		"collection releases both raw records");
-	require(heap.cellRecordAddress(address) == 0u && memory.readRamRecordByte(address) == 0u,
+	require(heap.cellRecordAddress(address) == 0u,
 		"the freed capture has no live record header");
 }
 
@@ -248,8 +231,7 @@ void sweepStopsVisitingReclaimedObjects() {
 	const auto occupied = sweep();
 	frame.registers.set(1, valueNil());
 	require(sweep() == occupied, "reclaiming an object costs the same visit as retaining it");
-	require(heap.closureRecordAddress(closureAddress) == 0u &&
-		cpu.memory().readRamRecordByte(closureAddress) == 0, "the sweep retires the closure");
+	require(heap.closureRecordAddress(closureAddress) == 0u, "the sweep retires the closure");
 	require(heap.openCellAddress(cellAddress) == cellAddress, "an open frame still roots the cell");
 	require(sweep() + 1 == occupied, "the next sweep does not visit the vacant record");
 }
@@ -298,8 +280,7 @@ void isolatedHeaps() {
 }
 int main() {
 	try {
-		markIssuedWhiteHeader();
-		liveReferencesAndReuse(); restoreRebindsWithoutRetainingDiscardedFutures(); incrementalRestore();
+		liveReferencesAndReclamation(); restoreRebindsWithoutRetainingDiscardedFutures(); incrementalRestore();
 		builtinIdentitiesStayOutsideTheGcHeap(); closedCellLivesInRam(); sweepStopsVisitingReclaimedObjects();
 		sweepResumesAfterPublishingAndRestoring(); isolatedHeaps();
 		std::cout << "heap reference tests passed\n";
