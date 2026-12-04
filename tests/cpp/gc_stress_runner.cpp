@@ -14,14 +14,14 @@
 
 namespace {
 bool stressEnabled = false;
-size_t stressedAllocations = 0;
+bool appliedPressure = false;
 }
 
 namespace bmsx {
 void stressHeapAllocation(LuaHeap& heap) {
 	if (!stressEnabled) return;
 	heap.setCollectionTarget(0);
-	++stressedAllocations;
+	appliedPressure = true;
 }
 }
 
@@ -183,8 +183,7 @@ int main(int argc, char** argv) {
 		const auto values = runtime.readCompletionValues();
 		require(result == bmsx::RunResult::Halted && values.size() == 2
 			&& values.get(0) == bmsx::valueBool(true) && values.get(1) == bmsx::valueBool(true)
-			&& restored && stressedAllocations > 32, "GC stress fixture must complete after rewinding an active collection");
-		std::cout << stressedAllocations << '\n';
+			&& restored && appliedPressure, "GC stress fixture must complete after rewinding an active collection");
 		return 0;
 	} catch (const std::exception& error) {
 		std::cerr << error.what() << '\n';

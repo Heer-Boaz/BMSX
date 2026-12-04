@@ -60,10 +60,11 @@ void launchOverlap(Memory& memory) {
 
 void testOverrun(bool scalar, bool restore) {
 	test::Blua32TestImage image;
-	image.text.resize(2 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 0, 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
-	image.functions.push_back({.firstWord = 0, .wordCount = 2});
+	// One instruction is a complete loop. The device test can predict its
+	// tariff independently without imposing a scalar prefix on a larger group.
+	image.text.resize(INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+	image.functions.push_back({.firstWord = 0, .wordCount = 1});
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image,
 		summary + GEO_OVERLAP2D_SUMMARY_BYTES - DYNAMIC_RAM_BASE);
@@ -73,7 +74,7 @@ void testOverrun(bool scalar, bool restore) {
 	if (scalar) runtime.machine.cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 512);
 	auto& frame = *runtime.machine.cpu.activeThread()->frameAtDepth(0);
-	require(frame.readControl(bmsx::FrameField::Pc) == system.textAddress, "the MOV/JMP warmup ends at the actual MOV");
+	require(frame.readControl(bmsx::FrameField::Pc) == system.textAddress, "warmup stays in the one-instruction loop");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (!scalar) {
 		const auto& page = *frame.decodedPage;
@@ -96,8 +97,9 @@ void testOverrun(bool scalar, bool restore) {
 	}
 	const auto before = runtime.machine.scheduler.nowCycles();
 	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 1);
-	require(runtime.machine.scheduler.nowCycles() - before == 2, "register-only MOV completes despite one-cycle grant");
-	require(geo.captureState().pendingCycles == 25, "the subsequent 26-cycle header has already advanced one cycle");
+	const auto charge = BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	require(runtime.machine.scheduler.nowCycles() - before == charge, "one grant charges the whole unconditional branch");
+	require(geo.captureState().pendingCycles == 26 - (charge - 1), "time beyond the deadline advances the next GEO header");
 }
 } // namespace
 

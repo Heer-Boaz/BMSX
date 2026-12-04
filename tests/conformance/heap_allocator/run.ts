@@ -1,179 +1,123 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HeapAllocator } from '../../../machine/ts/machine/cpu/heap_allocator';
 import { Memory } from '../../../machine/ts/machine/memory/memory';
-import { DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { DYNAMIC_RAM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { cartridgeSlots } from '../../helpers/cartridge';
+import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 
-const command = process.argv.slice(2);
-if (command.length === 0) {
-	assert.equal(spawnSync('cmake', ['-S', 'machine/cpp', '-B', 'build-cpp-tests', '-G', 'Ninja', '-DBMSX_BUILD_TESTS=ON'], { stdio: 'inherit' }).status, 0);
-	assert.equal(spawnSync('cmake', ['--build', 'build-cpp-tests', '--target', 'bmsx_heap_allocator_conformance_runner', '--parallel', '4'], { stdio: 'inherit' }).status, 0);
-	command.push('build-cpp-tests/bmsx_heap_allocator_conformance_runner');
-}
-
-// The native runner receives only legal operations on issued chunks, with
-// identical physical addresses, floor transitions and guest RAM across both cores.
+const native = process.argv[2] ?? nativeConformanceRunner('bmsx_heap_allocator_conformance_runner', {});
 const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-const allocator = new HeapAllocator(memory);
-const management = RAM_BASE + allocator.managementOffset();
-const initialFloor = RAM_BASE + 0x126000;
-const script: string[] = [`R ${initialFloor}`];
-const expected: string[] = ['R'];
-type Live = { address: number; bytes: number; owned: boolean };
-let live: Live[] = [];
-let seed = 0x5eed4ea9, exhausted = 0, refused = 0;
-allocator.reset(initialFloor);
-
+const heap = new HeapAllocator(memory);
+const handles = 48;
+const addresses = new Uint32Array(handles);
+const payloads: Uint8Array[] = Array.from({ length: handles }, () => new Uint8Array(0));
+const script: string[] = [];
+let seed = 0x5eed4ea9;
 function next(bound: number): number {
 	seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 	return (seed >>> 8) % bound;
 }
 
-function requestBytes(): number {
-	const band = next(10);
-	return band < 7 ? 1 + next(256) : band < 9 ? 257 + next(1792) : 2049 + next(40000);
-}
-
-function floorChoice(): number {
-	const band = next(4);
-	return band === 0 ? DYNAMIC_RAM_BASE
-		: band === 1 ? initialFloor + next(64) * HEAP_PAGE_SIZE
-		: band === 2 ? RAM_BASE + 0x105cc4 + next(0x40000)
-		: management - next(32) * HEAP_PAGE_SIZE;
-}
-
-function floor(address: number): void {
-	script.push(`S ${address}`);
-	const accepted = allocator.setFloor(address);
-	expected.push(accepted ? '1' : '0');
-	if (!accepted) ++refused;
-}
-
-function allocate(bytes: number): number {
-	const owned = next(2) !== 0;
-	script.push(`A ${bytes} ${+owned}`);
-	const address = allocator.allocate(bytes, owned);
-	expected.push(String(address));
-	if (address !== 0) live.push({ address, bytes, owned });
-	else ++exhausted;
-	return address;
-}
-
-function free(index: number): void {
-	script.push(`F ${index}`);
-	allocator.free(live[index].address);
-	live[index] = live[live.length - 1];
-	live.pop();
-	expected.push('F');
-}
-
-function mutate(index: number): void {
-	const entry = live[index];
-	const offset = next(entry.bytes), byte = next(256);
-	script.push(`W ${index} ${offset} ${byte}`);
-	memory.writeRamRecordByte(entry.address + offset, byte);
-	expected.push('W');
-}
-
-function shrink(index: number): void {
-	const entry = live[index];
-	if (!entry.owned || entry.bytes < 32) {
-		mutate(index);
-		return;
-	}
-	const retained = entry.bytes >>> 1;
-	script.push(`T ${index} ${retained}`);
-	allocator.shrinkBacking(entry.address, retained);
-	live[index] = { ...entry, bytes: retained };
-	expected.push('T');
-}
-
-function digest(): void {
-	script.push('H');
-	let hash = 0x811c9dc5;
-	const ram = memory.ramData();
-	for (let i = 0; i < ram.length; ++i) hash = Math.imul(hash ^ ram[i], 0x01000193) >>> 0;
-	expected.push(`${allocator.floorAddress()} ${allocator.capacityBytes()} ${allocator.occupiedBytes()} ${hash}`);
-}
-
+// All workloads and expected bytes come from logical handles, never addresses,
+// allocator padding or the behavior of another backend. Even at peak the live
+// payloads fit comfortably (48 * 4096 bytes) on the selected machine.
 function churn(steps: number): void {
-	for (let i = 0; i < steps; ++i) {
-		const band = next(100);
-		if (band < 38 || live.length === 0) allocate(requestBytes());
-		else if (band < 63) free(next(live.length));
-		else if (band < 76) mutate(next(live.length));
-		else if (band < 86) {
-			const index = next(live.length), entry = live[index];
-			if (entry.owned) {
-				const bytes = entry.bytes + requestBytes();
-				const reserve = band < 81;
-				script.push(`${reserve ? 'P' : 'G'} ${index} ${bytes}`);
-				const address = reserve ? allocator.reserveBacking(entry.address, bytes) : allocator.resizeBacking(entry.address, bytes);
-				if (address !== 0) {
-					const target = { address, bytes, owned: true };
-					if (reserve && address !== entry.address) live.push(target);
-					else live[index] = target;
+	for (let step = 0; step < steps; ++step) {
+		const id = next(handles), before = payloads[id], op = next(6);
+		if (before.length === 0 || op < 3) {
+			const bytes = 1 + next(4096);
+			const cmd = before.length === 0 ? 'A' : bytes <= before.length ? 'T' : op === 1 ? 'P' : 'G';
+			script.push(`${cmd} ${id} ${bytes}`);
+			let addr = addresses[id];
+			if (cmd === 'A') addr = heap.allocate(bytes, true);
+			else if (cmd === 'G') addr = heap.resizeBacking(addr, bytes);
+			else if (cmd === 'P') {
+				const reserved = heap.reserveBacking(addr, bytes);
+				assert.notEqual(reserved, 0);
+				if (reserved !== addr) {
+					assert.ok(reserved + bytes <= addr || addr + before.length <= reserved);
+					for (let i = 0; i < before.length; ++i)
+						memory.writeRamRecordByte(reserved + i, memory.readRamRecordByte(addr + i));
+					heap.free(addr); addr = reserved;
 				}
-				expected.push(String(address));
-			} else mutate(index);
+			}
+			else heap.shrinkBacking(addr, bytes);
+			assert.notEqual(addr, 0);
+			assert.equal(addr & 7, 0);
+			assert.ok(addr >= heap.floorAddress() && addr + bytes <= RAM_BASE + heap.managementOffset());
+			for (let other = 0; other < handles; ++other) {
+				if (id !== other && addresses[other] !== 0)
+					assert.ok(addr + bytes <= addresses[other] || addresses[other] + payloads[other].length <= addr);
+			}
+			addresses[id] = addr;
+			const retained = Math.min(before.length, bytes);
+			const payload = new Uint8Array(bytes);
+			payload.set(before.subarray(0, retained));
+			// Check the retained prefix before initializing newly requested bytes.
+			assert.deepEqual(memory.ramData().subarray(addr - RAM_BASE, addr - RAM_BASE + retained), payload.subarray(0, retained));
+			const fill = next(256);
+			script.push(`I ${id} ${retained} ${fill}`);
+			payload.fill(fill, retained);
+			for (let i = retained; i < bytes; ++i) memory.writeRamRecordByte(addr + i, fill);
+			payloads[id] = payload;
+		} else if (op === 3) {
+			script.push(`F ${id}`);
+			heap.free(addresses[id]); addresses[id] = 0; payloads[id] = new Uint8Array(0);
+		} else {
+			const offset = next(before.length), byte = next(256);
+			script.push(`W ${id} ${offset} ${byte}`);
+			memory.writeRamRecordByte(addresses[id] + offset, byte);
+			before[offset] = byte;
 		}
-		else if (band < 94) shrink(next(live.length));
-		else floor(floorChoice());
-		if ((i & 255) === 0) digest();
+		if ((step & 127) === 127) checkPayloads();
 	}
 }
 
-churn(6000);
-digest();
-const saved = memory.captureSaveState(), savedLive = live.slice(), savedSeed = seed;
+// Hash only initialized, live payload bytes, in logical handle order.
+function checkPayloads(): void {
+	let hash = 0x811c9dc5;
+	for (let id = 0; id < handles; ++id) {
+		const data = payloads[id], base = addresses[id] - RAM_BASE;
+		if (data.length !== 0) assert.deepEqual(memory.ramData().subarray(base, base + data.length), data);
+		for (const byte of data) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+	}
+	script.push(`H ${hash}`);
+}
+
+heap.reset(DYNAMIC_RAM_BASE);
+churn(1800); checkPayloads();
+const saved = memory.captureSaveState(), savedAddresses = addresses.slice(), savedData = payloads.map(data => data.slice());
 script.push('C');
-expected.push('C');
-const first = script.length;
-churn(1400);
-digest();
-const branchCommands = script.slice(first), branchResults = expected.slice(first);
+const savedSeed = seed;
+churn(600); checkPayloads();
 script.push('U');
-expected.push('U');
-memory.restoreSaveState(saved);
-live = savedLive.slice();
+memory.restoreSaveState(saved); addresses.set(savedAddresses);
+for (let id = 0; id < handles; ++id) payloads[id] = savedData[id];
+checkPayloads();
 seed = savedSeed;
-const second = script.length;
-churn(1400);
-digest();
-assert.deepEqual(script.slice(second), branchCommands, 'rewind restores the same legal continuation');
-assert.deepEqual(expected.slice(second), branchResults, 'rewind restores allocator links, floor and payload bytes');
-
-floor(DYNAMIC_RAM_BASE);
-assert.ok(live.length > 0);
-floor(management);
-for (let i = 0; i < PSX_MACHINE_SPEC.ramBytes / 64; ++i) {
-	if (allocate(64) === 0) break;
-}
-digest();
-while (live.length !== 0) free(next(live.length));
-assert.equal(allocator.occupiedBytes(), 0);
-floor(management);
-digest();
-floor(DYNAMIC_RAM_BASE);
-assert.notEqual(allocate(2 * 1024 * 1024), 0, 'reclamation and floor release admit a large contiguous block again');
-mutate(0);
-digest();
-assert.ok(exhausted > 0 && refused > 0, 'the trace exercises both pressure and a refused floor change');
-
+churn(600); checkPayloads();
+assert.ok(addresses.some(address => address !== 0));
+assert.equal(heap.setFloor(RAM_BASE + heap.managementOffset()), false);
+assert.equal(heap.allocate(PSX_MACHINE_SPEC.ramBytes, false), 0);
+checkPayloads();
+for (const address of addresses) if (address !== 0) heap.free(address);
+assert.equal(heap.occupiedBytes(), 0);
+assert.ok(heap.setFloor(RAM_BASE + heap.managementOffset()));
+assert.equal(heap.allocate(8, false), 0);
+assert.ok(heap.setFloor(DYNAMIC_RAM_BASE));
+assert.notEqual(heap.allocate(2 * 1024 * 1024, true), 0);
+script.push('M');
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-heap-allocator-'));
-const path = join(directory, 'script.txt');
-writeFileSync(path, script.join('\n'));
-const native = spawnSync(command[0], [...command.slice(1), path], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-assert.equal(native.status, 0, native.stderr);
-const nativeLines = native.stdout.trim().split('\n');
-assert.equal(nativeLines.length, expected.length);
-for (let i = 0; i < expected.length; ++i) {
-	assert.equal(nativeLines[i], expected[i], `${i}: ${script[i]}; ${directory}`);
+try {
+	const path = join(directory, 'churn');
+	writeFileSync(path, [`N ${handles}`, ...script].join('\n'));
+	execFileSync(native, [path], { stdio: 'inherit' });
+} finally {
+	rmSync(directory, { recursive: true });
 }
-rmSync(directory, { recursive: true });
-console.log(`HEAP-ALLOCATOR-PARITY:PASS (${script.length} operations, ${exhausted} failed allocations, ${refused} refused floor changes)`);
+console.log('HEAP-ALLOCATOR-PARITY:PASS (live payloads, growth, non-overlap and rewind)');
