@@ -31,8 +31,8 @@ constexpr u32 PROTECTED_CALL_KIND_MASK = 0xffu;
 constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
 constexpr u32 PROTECTED_CALL_HANDLER_BUILTIN = 1u << 9;
 
-enum class FrameField : u32 { Function = 0, CallSite = 4, OpenHead = 8, Protected = 12, Flags = 16, Pc = 20, VarargBase = 24, VarargCount = 28, ReturnBase = 32, ReturnCount = 36, Top = 40, Closure = 44, StackBase = 48, StackCapacity = 52 };
-constexpr u32 FRAME_CONTROL_BYTES = 56;
+enum class FrameField : u32 { Function = 0, CallSite = 4, Protected = 8, Flags = 12, Pc = 16, VarargBase = 20, VarargCount = 24, ReturnBase = 28, ReturnCount = 32, Top = 36, Closure = 40, StackBase = 44, StackCapacity = 48 };
+constexpr u32 FRAME_CONTROL_BYTES = 52;
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
 constexpr u32 FRAME_NMI = 4u;
@@ -40,6 +40,8 @@ constexpr u32 FRAME_BANK_CART = 1u << 3;
 constexpr u32 FRAME_BANK_SECOND = 1u << 4;
 constexpr u32 FRAME_BANK_MASK = FRAME_BANK_CART | FRAME_BANK_SECOND;
 constexpr u32 FRAME_EXTEND_RESULT_TOP = 1u << 5;
+// A frame that only borrowed its caller's slots has nothing to close on RET.
+constexpr u32 FRAME_CAPTURED_LOCAL = 1u << 6;
 constexpr u32 frameBankWord(ExecutionDomainId domain) {
 	return domain == SYSTEM_EXECUTION_DOMAIN_ID ? 0u : FRAME_BANK_CART | (static_cast<u32>(domain) << 4);
 }
@@ -110,7 +112,6 @@ struct FrameEntryControl {
 	template<typename Write> void writeWords(Write&& write) const {
 		write(FrameField::Function, function);
 		write(FrameField::CallSite, callSite);
-		write(FrameField::OpenHead, 0u);
 		write(FrameField::Protected, static_cast<u32>(-1));
 		write(FrameField::Flags, flags | (result.extendsTop() ? FRAME_EXTEND_RESULT_TOP : 0u));
 		write(FrameField::Pc, pc);

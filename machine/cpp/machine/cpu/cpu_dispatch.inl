@@ -490,7 +490,7 @@ DISPATCH_LABEL(MTC0) {
 }
 
 DISPATCH_LABEL(JMP) {
-	if (decoded->a != 0) closeUpvalues(FRAME, static_cast<u32>(FRAME.stackBase()) + decoded->a - 1u);
+	if (decoded->a != 0) closeUpvalues(FRAME, decoded->a - 1u);
 	const uint32_t bx = decoded->bx();
 	SET_NEXT_PC(bx);
 	DISPATCH_NEXT();

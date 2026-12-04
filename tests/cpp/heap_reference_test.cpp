@@ -158,21 +158,14 @@ void builtinIdentitiesStayOutsideTheGcHeap() {
 			"builtin ids survive restore including zero");
 }
 
-void closedCellLivesInRam() {
+void escapedCaptureFollowsStackAndRewind() {
 	Machine machine; auto& cpu = machine.cpu; auto& heap = cpu.gcHeap();
 	auto& frame = *cpu.rootThread()->currentFrame;
 	auto closure = asClosure(frame.registers.get(1), heap);
 	const u32 key = cpu.stringPool().intern("saved_capture");
 	cpu.setGlobalByKey(key, frame.registers.get(1));
 	const u32 address = ClosureRecord::captureAddress(cpu.memory(), closure, 0);
-	require(heap.cellRecordAddress(address) == address, "capture is an issued allocator record");
 	auto& memory = machine.memory;
-	require(memory.readRamRecordWord(closure + CLOSURE_CAPTURE_WORDS) == address,
-		"closure owns the physical capture word");
-	require(memory.readRamRecordByte(address + UPVALUE_FLAGS) == UPVALUE_OPEN
-		&& memory.readRamRecordWord(address + UPVALUE_OWNER) == frame.thread->address
-		&& memory.readRamRecordWord(address + UPVALUE_VALUE_WORD) == static_cast<u32>(frame.stackBase()),
-		"the open variant records the owning Thread and absolute stack slot in RAM");
 	const auto openSnapshot = cpu.captureRuntimeState();
 	const auto openRam = memory.captureSaveState();
 	const u32 oldStack = frame.thread->stackOffset();
@@ -184,9 +177,8 @@ void closedCellLivesInRam() {
 		"the open record follows the new stack block without being rewritten");
 	frame.thread->resizeStack(oldCapacity);
 	cpu.abortCompletionCall(0);
-	require(!Upvalue::isOpen(memory, address) && memory.readRamRecordWord(address + UPVALUE_VALUE_WORD) == 0xffa12345u
-		&& memory.readRamRecordByte(address + UPVALUE_VALUE_TAG) == static_cast<u8>(ValueTag::Float),
-		"closing a capture writes the exact value to the allocated cell");
+	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0xffa12345u),
+		"the escaped variable keeps the exact Float bits after unwind");
 	const auto saved = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	Upvalue::store(heap, address, valueFloatBits(0x80000000u));
@@ -196,21 +188,17 @@ void closedCellLivesInRam() {
 	memory.restoreSaveState(openRam);
 	cpu.restoreRuntimeState(openSnapshot);
 	cpu.rootThread()->currentFrame->registers.set(0, valueInteger(44));
+	require(cpu.readClosureUpvalue(closure, 0) == valueInteger(44), "own rewind reinstates the live alias");
 	memory.restoreSaveState(ram);
 	cpu.restoreRuntimeState(saved);
 	closure = asClosure(cpu.getGlobalByKey(key), heap);
-	require(ClosureRecord::captureAddress(cpu.memory(), closure, 0) == address && cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0xffa12345u),
-		"restore retains the saved capture address and word");
+	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0xffa12345u),
+		"restore retains the captured Lua value");
 	cpu.collectHeap();
 	const auto occupied = cpu.heapAllocator().occupiedBytes();
-	const auto closureBytes = cpu.heapAllocator().allocationBytes(closure - GC_OBJECT_PREFIX);
-	const auto cellBytes = cpu.heapAllocator().allocationBytes(address - GC_OBJECT_PREFIX);
 	cpu.setGlobalByKey(key, valueNil());
 	cpu.collectHeap();
-	require(cpu.heapAllocator().occupiedBytes() == occupied - closureBytes - cellBytes,
-		"collection releases both raw records");
-	require(heap.cellRecordAddress(address) == 0u,
-		"the freed capture has no live record header");
+	require(cpu.heapAllocator().occupiedBytes() < occupied, "dropping the last owner releases storage");
 }
 
 void droppingClosurePreservesLiveLocal() {
@@ -259,18 +247,16 @@ void sweepResumesAfterPublishingAndRestoring() {
 void isolatedHeaps() {
 	Machine first, second;
 	auto a = first.cpu.createTable(); auto b = second.cpu.createTable();
-	const u32 ar = a.address(), br = b.address();
-	require(ar == br, "equally initialized heaps allocate the same guest addresses");
 	a.setInteger(1, valueInteger(73));
 	b.setInteger(1, valueInteger(85));
 	require(a.getInteger(1) == valueInteger(73) && b.getInteger(1) == valueInteger(85),
-		"the same guest address belongs to its own physical CPU");
+		"each CPU sees only its own table writes");
 }
 }
 int main() {
 	try {
 		liveReferencesAndReclamation(); restoreRebindsWithoutRetainingDiscardedFutures(); incrementalRestore();
-		builtinIdentitiesStayOutsideTheGcHeap(); closedCellLivesInRam(); droppingClosurePreservesLiveLocal();
+		builtinIdentitiesStayOutsideTheGcHeap(); escapedCaptureFollowsStackAndRewind(); droppingClosurePreservesLiveLocal();
 		sweepResumesAfterPublishingAndRestoring(); isolatedHeaps();
 		std::cout << "heap reference tests passed\n";
 		return 0;

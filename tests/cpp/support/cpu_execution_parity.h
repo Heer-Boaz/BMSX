@@ -63,8 +63,8 @@ inline void waitForNativeEntry(CPU& cpu, const DecodedInstructionPage& page, u32
 // Values (including Integer and raw Float bits) and reference identities remain
 // exact; this is deliberately not a cross-layout graph-isomorphism oracle.
 // Constructor tests with different identities assert their own observable roots.
-// Open captures also keep their logical thread-slot numbering in these fixtures;
-// this oracle does not infer a new correspondence between live activation graphs.
+// Compare captured Lua values, not the collector's open list. The write/read
+// probes exercise sharing across closures and frame exits.
 class PublishedFixtureValues {
 public:
 	PublishedFixtureValues(CPU& left, CPU& right) : left(left), right(right) {}
@@ -104,12 +104,6 @@ private:
 	}
 	bool reference(ValueTag kind, u32 a, u32 b) {
 		return a == b && (a == 0u || value(valueFromTag(kind, a), valueFromTag(kind, b)));
-	}
-	bool cell(u32 a, u32 b) {
-		if (a != b) return false;
-		const Value key = valueFromTag(static_cast<ValueTag>(UPVALUE_RECORD_KIND), a);
-		if (a != 0u && visited.insert(key).second) pending.push_back(key);
-		return true;
 	}
 	bool words(u32 a, u32 b, u32 bytes) const {
 		for (u32 offset = 0; offset < bytes; offset += sizeof(u32))
@@ -178,16 +172,8 @@ private:
 		if ((binding & CLOSURE_LATCHED_PROTOTYPE) != 0u
 			&& !words(ClosureRecord::captureWordAddress(address, count), ClosureRecord::captureWordAddress(address, count), CLOSURE_LATCHED_PROTOTYPE_BYTES)) return false;
 		for (u32 i = 0; i < count; ++i)
-			if (!cell(ClosureRecord::captureAddress(a, address, i), ClosureRecord::captureAddress(b, address, i))) return false;
+			if (!value(left.readClosureUpvalue(address, i), right.readClosureUpvalue(address, i))) return false;
 		return true;
-	}
-	bool upvalue(u32 address) {
-		const auto& a = left.memory(); const auto& b = right.memory();
-		if (Upvalue::isOpen(a, address) != Upvalue::isOpen(b, address) || !value(Upvalue::load(a, address), Upvalue::load(b, address))) return false;
-		if (!Upvalue::isOpen(a, address)) return true;
-		return words(address + UPVALUE_VALUE_WORD, address + UPVALUE_VALUE_WORD, sizeof(u32))
-			&& reference(ValueTag::Thread, a.readRamRecordWord(address + UPVALUE_OWNER), b.readRamRecordWord(address + UPVALUE_OWNER))
-			&& cell(a.readRamRecordWord(address + UPVALUE_NEXT), b.readRamRecordWord(address + UPVALUE_NEXT));
 	}
 	bool thread(u32 address) {
 		auto& a = left.memory(); auto& b = right.memory();
@@ -204,10 +190,10 @@ private:
 			// These controls describe the activation and its continuation. Window
 			// bases and reservation capacities only locate each owner's storage.
 			for (const auto field : {FrameField::Function, FrameField::CallSite, FrameField::Protected,
-				FrameField::Flags, FrameField::Pc, FrameField::ReturnBase, FrameField::ReturnCount})
+				FrameField::Pc, FrameField::ReturnBase, FrameField::ReturnCount})
 				if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
-			if (!reference(ValueTag::Closure, a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure)))
-				|| !cell(a.readRamRecordWord(af + static_cast<u32>(FrameField::OpenHead)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::OpenHead)))) return false;
+			if ((a.readRamRecordWord(af + u32(FrameField::Flags)) ^ b.readRamRecordWord(bf + u32(FrameField::Flags))) & ~FRAME_CAPTURED_LOCAL) return false;
+			if (!reference(ValueTag::Closure, a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure)))) return false;
 			for (const auto& [baseField, countField] : {std::pair{FrameField::StackBase, FrameField::Top}, std::pair{FrameField::VarargBase, FrameField::VarargCount}}) {
 				const u32 count = a.readRamRecordWord(af + static_cast<u32>(countField));
 				if (count != b.readRamRecordWord(bf + static_cast<u32>(countField))) return false;
@@ -228,10 +214,6 @@ private:
 	}
 	bool record(Value item) {
 		const u32 address = valuePayload(item);
-		if (valueTag(item) == static_cast<ValueTag>(UPVALUE_RECORD_KIND)) {
-			if (left.gcHeap().cellRecordAddress(address) != right.gcHeap().cellRecordAddress(address)) return false;
-			return left.gcHeap().cellRecordAddress(address) == 0u || upvalue(address);
-		}
 		switch (valueTag(item)) {
 		// Fixtures share immutable ROM bytes. Some guard tests deliberately
 		// use a non-string ROM address as a tagged operand: do not dereference

@@ -2,7 +2,7 @@
 
 #include "common/endian.h"
 #include "machine/cpu/gc_heap.h"
-#include "machine/cpu/thread.h"
+#include "machine/cpu/thread_record.h"
 #include "machine/memory/memory.h"
 
 namespace bmsx {
@@ -20,24 +20,43 @@ CapturePorts openCapturePorts(const Memory& memory, u32 cell, u32 slot) {
 }
 }
 
-u32 Upvalue::capture(GcHeap& heap, CallFrame& frame, u32 slot, bool immutable, u32 closure) {
+u32 Upvalue::capture(GcHeap& heap, u32 thread, u32 slot, bool immutable, u32 closure) {
 	auto& memory = heap.memory;
-	u32 link = frame.controlOffset + static_cast<u32>(FrameField::OpenHead);
-	u32 next = memory.readRamRecordWord(link);
-	while (next) {
-		const u32 open = memory.readRamRecordWord(next + UPVALUE_VALUE_WORD);
-		if (open == slot) return next;
-		if (open < slot) break;
-		link = next + UPVALUE_NEXT;
-		next = memory.readRamRecordWord(link);
+	auto recovery = LuaAllocationRecovery::CurrentOrFresh;
+	for (;;) {
+		u32 link = thread + static_cast<u32>(ThreadField::OpenHead);
+		u32 next = memory.readRamRecordWord(link);
+		while (next) {
+			const u32 open = memory.readRamRecordWord(next + UPVALUE_VALUE_WORD);
+			if (open == slot) {
+				if (heap.sweepGarbage(next)) memory.writeRamRecordByte(next + GC_COLOR_OFFSET, heap.white());
+				return next;
+			}
+			if (open < slot) break;
+			link = next + UPVALUE_NEXT;
+			next = memory.readRamRecordWord(link);
+		}
+		if (const u32 cell = heap.budget.tryAllocateChildObject(UPVALUE_HEAP_BYTES)) {
+			const u32 flags = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0u);
+			memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (u32(heap.white()) << 8) | (flags << 16), slot);
+			memory.writeRamRecordPair(cell + UPVALUE_OWNER, thread, next);
+			memory.writeRamRecordWord(cell - UPVALUE_PREV_LINK_BEFORE, link);
+			if (next) memory.writeRamRecordWord(next - UPVALUE_PREV_LINK_BEFORE, cell + UPVALUE_NEXT);
+			memory.writeRamRecordWord(link, cell);
+			heap.publishObject(cell);
+			heap.trackOpenThread(thread);
+			return cell;
+		}
+		// Collection can unlink either neighbour. Only a refused reservation repeats the search.
+		recovery = heap.recoverAllocation(recovery, valueClosure(closure));
 	}
-	const u32 cell = heap.budget.allocateChildObject(UPVALUE_HEAP_BYTES, valueClosure(closure));
-	const u32 flags = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0u);
-	memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (u32(heap.white()) << 8) | (flags << 16), slot);
-	memory.writeRamRecordPair(cell + UPVALUE_OWNER, frame.thread->address, next);
-	heap.publishObject(cell);
-	memory.writeRamRecordWord(link, cell);
-	return cell;
+}
+
+void Upvalue::unlinkOpen(Memory& memory, u32 cell) {
+	const u32 previous = memory.readRamRecordWord(cell - UPVALUE_PREV_LINK_BEFORE);
+	const u32 next = memory.readRamRecordWord(cell + UPVALUE_NEXT);
+	memory.writeRamRecordWord(previous, next);
+	if (next) memory.writeRamRecordWord(next - UPVALUE_PREV_LINK_BEFORE, previous);
 }
 
 bool Upvalue::isOpen(const Memory& memory, u32 address) {
@@ -57,9 +76,7 @@ void Upvalue::close(GcHeap& heap, u32 address, Value captured) {
 	record[UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
 	record[UPVALUE_VALUE_TAG] = static_cast<u8>(valueTag(captured));
 	writeLE32(record + UPVALUE_VALUE_WORD, valuePayload(captured));
-	writeLE32(record + UPVALUE_OWNER, 0);
-	writeLE32(record + UPVALUE_NEXT, 0);
-	memory.invalidateRamWrite(offset, UPVALUE_HEAP_BYTES);
+	memory.invalidateRamWrite(offset, UPVALUE_VALUE_WORD + 4);
 	if (valueTagHasGcEdge(valueTag(captured))) heap.writeBarrier(offset, UPVALUE_NEXT);
 }
 

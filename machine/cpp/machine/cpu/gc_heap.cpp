@@ -78,7 +78,6 @@ constexpr u32 ROOT_CURSOR_MASK = (1u << ROOT_CURSOR_BITS) - 1u;
 static_assert(static_cast<u32>(GcRootBank::End) < (1u << (32 - ROOT_CURSOR_BITS)));
 constexpr u32 TABLE_MODE_PENDING = 4u << TRACE_CURSOR_BITS;
 enum class ThreadTraceStage : u32 { Frames, Protected, Values, Clear };
-constexpr u32 THREAD_TRACE_OPEN_HEAD = 1u; // An open cell's address is aligned.
 }
 bool GcHeap::markValue(Value v, u32 queue) {
 	switch (valueTag(v)) {
@@ -302,7 +301,6 @@ bool GcHeap::markTable(u32 address, u32 queue) {
 size_t GcHeap::markCell(u32 cell) {
 	if (cell == 0u || !unmarked(memory.readRamRecordByte(cell + GC_COLOR_OFFSET))) return 0;
 	color(cell, 3);
-	if (Upvalue::isOpen(memory, cell)) markThread(memory.readRamRecordWord(cell + UPVALUE_OWNER));
 	markValue(Upvalue::load(memory, cell));
 	return UPVALUE_HEAP_BYTES / sizeof(u32);
 }
@@ -415,13 +413,14 @@ size_t GcHeap::trace(bool atomic, size_t limit) {
 			work += markCell(ClosureRecord::captureAddress(memory, address, index));
 		return work;
 	}
-	return traceThread(address, atomic, limit, 0u, THREAD_TRACE_OPEN_HEAD, 0u, false);
+	return traceThread(address, atomic, limit, 0u, false);
 }
 
-size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u32 open, u32 captureTop, bool resumed) {
+size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, bool resumed) {
 	size_t work = 0;
 	if (!resumed) {
 		if (!atomic) appendVisit(GC_THREAD_VISITS, address);
+		else if (ThreadRecord::read(memory, address, ThreadField::OpenHead)) trackOpenThread(address);
 		markThread(ThreadRecord::read(memory, address, ThreadField::Resumer));
 		markClosure(ThreadRecord::read(memory, address, ThreadField::Entry));
 		markValue(ThreadRecord::error(memory, address));
@@ -435,27 +434,11 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 	// Rebind logical indices every time. The frame and value allocations can
 	// move between grants, but neither a span nor a frame pointer is saved.
 	if (stage == ThreadTraceStage::Frames) {
-		// Only a cursor saved across mutator execution can have been closed.
-		// No cell is freed until sweep, after thread marking is complete.
-		if (open && open != THREAD_TRACE_OPEN_HEAD && !Upvalue::isOpen(memory, open)) open = 0u;
 		while (next < depth && work < limit) {
-			if (open == THREAD_TRACE_OPEN_HEAD) {
-				const u32 frame = layout.frameAddress(next);
-				markClosure(memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Closure)));
-				open = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::OpenHead));
-				work += FRAME_CONTROL_BYTES / sizeof(u32);
-			}
-			while (open != 0u && work < limit) {
-				const u32 cell = open;
-				const u32 slot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
-				captureTop = std::max(captureTop, slot + 1u);
-				open = memory.readRamRecordWord(cell + UPVALUE_NEXT);
-				work += std::max(size_t{1}, markCell(cell));
-				work += m_stringPool.takeMarkWork();
-			}
-			if (open == 0u) { ++next; open = THREAD_TRACE_OPEN_HEAD; }
+			markClosure(memory.readRamRecordWord(layout.frameAddress(next++) + static_cast<u32>(FrameField::Closure)));
+			work += FRAME_CONTROL_BYTES / sizeof(u32);
 		}
-		if (next >= depth) { stage = ThreadTraceStage::Protected; next = 0u; open = 0u; }
+		if (next >= depth) { stage = ThreadTraceStage::Protected; next = 0u; }
 	}
 	if (stage == ThreadTraceStage::Protected) {
 		const u32 depth = ThreadRecord::count(memory, address, ThreadField::ProtectedDepth);
@@ -471,7 +454,8 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 		if (next >= depth) { stage = ThreadTraceStage::Values; next = 0u; }
 	}
 	if (stage == ThreadTraceStage::Values) {
-		u32 liveTop = captureTop;
+		const u32 head = ThreadRecord::read(memory, address, ThreadField::OpenHead);
+		u32 liveTop = head ? memory.readRamRecordWord(head + UPVALUE_VALUE_WORD) + 1u : 0u;
 		if (depth != 0u) {
 			const u32 frame = layout.frameAddress(depth - 1u);
 			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase));
@@ -510,12 +494,10 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 	if (complete) {
 		if (resumed) {
 			memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
-			memory.writeRamRecordPair(m_controlOffset + GC_THREAD_TRACE_OPEN, 0u, 0u);
 		}
 		return work;
 	}
 	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, address, (static_cast<u32>(stage) << TRACE_CURSOR_BITS) | next);
-	memory.writeRamRecordPair(m_controlOffset + GC_THREAD_TRACE_OPEN, open, captureTop);
 	return work;
 }
 
@@ -541,9 +523,7 @@ size_t GcHeap::resumeTrace(u32 record, bool atomic, size_t limit) {
 			cursor & TRACE_CURSOR_MASK, 0u, limit);
 	}
 	case THREAD_RECORD_KIND:
-		return traceThread(record, atomic, limit, cursor,
-			memory.readRamRecordWord(m_controlOffset + GC_THREAD_TRACE_OPEN),
-			memory.readRamRecordWord(m_controlOffset + GC_THREAD_TRACE_TOP), true);
+		return traceThread(record, atomic, limit, cursor, true);
 	default:
 		return traceCaptures(record, cursor, ClosureRecord::captureCount(memory, record), 0u, limit);
 	}
@@ -703,7 +683,8 @@ size_t GcHeap::remarkRoots(Value root0, Value root1, Value root2, size_t limit, 
 	work += m_stringPool.takeMarkWork();
 	if (work < limit) work = traceRootBanks(limit, work);
 	if (memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR) == 0u) {
-		setRemarkStage(final ? RemarkStage::Trace : RemarkStage::None);
+		if (final) memory.writeRamRecordPair(m_controlOffset + GC_OPEN_REMARK_LINK, m_controlOffset + GC_OPEN_THREADS, 0u);
+		setRemarkStage(final ? RemarkStage::OpenValues : RemarkStage::None);
 		if (!final) setPhase(GcPhase::MarkAgain);
 	}
 	return work;
@@ -758,6 +739,10 @@ size_t GcHeap::finalMarkWork(Value root0, Value root1, Value root2, bool scopedR
 		work = remarkRoots(valueNil(), valueNil(), valueNil(), limit, work, true);
 		if (remarkStage() == RemarkStage::Roots || work >= limit) return work;
 	}
+	if (remarkStage() == RemarkStage::OpenValues) {
+		work += remarkOpenValues(limit - work);
+		if (remarkStage() == RemarkStage::OpenValues || work >= limit) return work;
+	}
 	if (remarkStage() == RemarkStage::Trace) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 		GcPhaseMeasurement traceTime(profile.traceNanoseconds);
@@ -776,6 +761,40 @@ size_t GcHeap::finalMarkWork(Value root0, Value root1, Value root2, bool scopedR
 	// Reprice the remaining runway against the post-mark reclamation work.
 	beginPaceCredit(memory.readRamRecordWord(m_controlOffset + GC_OBJECT_COUNT) + m_stringPool.estimateSweepWork(), 0u);
 	setPhase(GcPhase::Sweep);
+	return work;
+}
+
+// Weak list, as in Lua 5.5's twups. These links never mark the thread.
+void GcHeap::trackOpenThread(u32 address) {
+	const u32 link = address + static_cast<u32>(ThreadField::OpenThreadsNext);
+	if (memory.readRamRecordWord(link) != address) return;
+	const u32 head = m_controlOffset + GC_OPEN_THREADS;
+	memory.writeRamRecordWord(link, memory.readRamRecordWord(head));
+	memory.writeRamRecordWord(head, address);
+}
+
+size_t GcHeap::remarkOpenValues(size_t limit) {
+	u32 link = memory.readRamRecordWord(m_controlOffset + GC_OPEN_REMARK_LINK);
+	u32 cell = memory.readRamRecordWord(m_controlOffset + GC_OPEN_REMARK_CELL);
+	size_t work = 0;
+	while (work < limit) {
+		if (cell) {
+			if (isAlive(cell)) markValue(Upvalue::load(memory, cell));
+			cell = memory.readRamRecordWord(cell + UPVALUE_NEXT);
+			work += 1u + m_stringPool.takeMarkWork();
+		} else {
+			const u32 thread = memory.readRamRecordWord(link);
+			if (!thread) { setRemarkStage(RemarkStage::Trace); break; }
+			const u32 next = thread + static_cast<u32>(ThreadField::OpenThreadsNext);
+			const u32 head = ThreadRecord::read(memory, thread, ThreadField::OpenHead);
+			++work;
+			if (head && isAlive(thread)) { link = next; continue; } // Its stack is remarked.
+			memory.writeRamRecordWord(link, memory.readRamRecordWord(next));
+			memory.writeRamRecordWord(next, thread);
+			cell = head;
+		}
+	}
+	memory.writeRamRecordPair(m_controlOffset + GC_OPEN_REMARK_LINK, link, cell);
 	return work;
 }
 
@@ -852,8 +871,16 @@ size_t GcHeap::sweepObjects(size_t allowance, u32 growingThread, bool compactThr
 
 size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhite, u32 growingThread, bool compactThreads) {
 	const u8 kind = static_cast<u8>(header);
+	// A cell is born after its thread. The newest-first census visits it before the stack can be freed.
+	if (!garbage) color(address, currentWhite);
+	if (kind == UPVALUE_RECORD_KIND && (header & (u32(UPVALUE_OPEN) << (8 * UPVALUE_FLAGS)))) {
+		if (garbage) Upvalue::unlinkOpen(memory, address);
+		else if (markColor(memory.readRamRecordWord(address + UPVALUE_OWNER)) == (currentWhite ^ 1u)) {
+			Upvalue::unlinkOpen(memory, address);
+			Upvalue::close(*this, address, Upvalue::load(memory, address));
+		}
+	}
 	if (!garbage) {
-		memory.writeRamRecordByte(address + GC_COLOR_OFFSET, currentWhite);
 		if (kind != THREAD_RECORD_KIND || !compactThreads || address == growingThread) return 1;
 		const auto layout = ThreadRecord::storageLayout(memory, address);
 		const u32 retained = ThreadRecord::shrinkStack(*this, address, layout);

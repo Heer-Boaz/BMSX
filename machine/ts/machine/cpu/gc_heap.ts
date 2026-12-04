@@ -29,10 +29,10 @@ export const GC_VISIT_COUNT = 8;
 // The major trace owns one suspended record ahead of the gray queue.
 export const GC_TRACE_RECORD = 0x34;
 export const GC_TRACE_CURSOR = GC_TRACE_RECORD + 4;
-export const GC_THREAD_TRACE_OPEN = GC_TRACE_CURSOR + 4;
-const GC_THREAD_TRACE_TOP = GC_THREAD_TRACE_OPEN + 4;
+const GC_OPEN_REMARK_LINK = GC_TRACE_CURSOR + 4;
+const GC_OPEN_REMARK_CELL = GC_OPEN_REMARK_LINK + 4;
 // Remark revisits the weak list without consuming its head.
-export const GC_REMARK_VISIT_INDEX = GC_THREAD_TRACE_TOP + 4;
+export const GC_REMARK_VISIT_INDEX = GC_OPEN_REMARK_CELL + 4;
 export const GC_REMARK_VISIT_STATE = GC_REMARK_VISIT_INDEX + 4;
 export const GC_MODE_META = GC_REMARK_VISIT_STATE + 4;
 export const GC_MODE_NODE = GC_MODE_META + 4;
@@ -50,6 +50,7 @@ const GC_PACE_ESTIMATE = GC_PACE_BASIS + 4;
 const GC_PACE_RUNWAY = GC_PACE_ESTIMATE + 4;
 export const GC_PACE_PAID = GC_PACE_RUNWAY + 4;
 const GC_PACE_PAY_AT = GC_PACE_PAID + 4;
+const GC_OPEN_THREADS = GC_PACE_PAY_AT + 4;
 // Capture lanes use four bytes each and Table entries require a separate tag.
 const TRACE_CURSOR_BITS = GC_GRAY_INDEX_BITS + 1;
 const TRACE_CURSOR_MASK = (1 << TRACE_CURSOR_BITS) - 1;
@@ -57,8 +58,7 @@ const ROOT_CURSOR_BITS = 28;
 const ROOT_CURSOR_MASK = (1 << ROOT_CURSOR_BITS) - 1;
 const TABLE_MODE_PENDING = 4 << TRACE_CURSOR_BITS;
 const enum ThreadTraceStage { Frames, Protected, Values, Clear }
-const enum RemarkStage { None, Threads, Weak, Roots, Trace, ClearWeak }
-const THREAD_TRACE_OPEN_HEAD = 1; // An open cell's address is aligned.
+const enum RemarkStage { None, Threads, Weak, Roots, OpenValues, Trace, ClearWeak }
 export const GC_VISIT_HEADER_BYTE = 3;
 export const GC_VISIT_MEMBER = 0x40;
 const VISIT_LINK_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
@@ -305,7 +305,6 @@ export class GcHeap {
 	private markCell(cell: number): number {
 		if (cell === 0 || !this.unmarked(this.memory.readRamRecordByte(cell + GC_COLOR_OFFSET))) return 0;
 		this.setColor(cell, 3);
-		if (Upvalue.isOpen(this.memory, cell)) this.markThread(this.memory.readRamRecordWord(cell + UPVALUE_OWNER));
 		this.markValue(Upvalue.load(this.memory, cell));
 		return UPVALUE_HEAP_BYTES >>> 2;
 	}
@@ -404,15 +403,15 @@ export class GcHeap {
 			for (let index = 0; index < count; ++index) work += this.markCell(Closure.captureAddress(this.memory, address, index));
 			return work;
 		}
-		return this.traceThread(address, atomic, limit, 0, THREAD_TRACE_OPEN_HEAD, 0, false);
+		return this.traceThread(address, atomic, limit, 0, false);
 	}
-	private traceThread(address: number, atomic: boolean, limit: number, cursor: number, open: number,
-		captureTop: number, resumed: boolean): number {
+	private traceThread(address: number, atomic: boolean, limit: number, cursor: number, resumed: boolean): number {
 		const layout = this.threadLayout;
 		const memory = this.memory, strings = this.cpu.stringPool;
 		let work = 0;
 		if (!resumed) {
 			if (!atomic) this.appendVisit(GC_THREAD_VISITS, address);
+			else if (memory.readRamRecordWord(address + ThreadField.OpenHead)) this.trackOpenThread(address);
 			this.markThread(memory.readRamRecordWord(address + ThreadField.Resumer));
 			this.markClosure(memory.readRamRecordWord(address + ThreadField.Entry));
 			this.markValue(valueFromTag(memory.readRamRecordByte(address + ThreadField.ErrorKind), memory.readRamRecordWord(address + ThreadField.ErrorWord)));
@@ -424,26 +423,11 @@ export class GcHeap {
 		// Only the logical indices survive this call; storage may grow while
 		// another CPU grant owns the Thread.
 		if (stage === ThreadTraceStage.Frames) {
-			// Only a cursor saved across mutator execution can have been closed.
-			// No cell is freed until sweep, after thread marking is complete.
-			if (open && open !== THREAD_TRACE_OPEN_HEAD && !Upvalue.isOpen(memory, open)) open = 0;
 			while (next < layout.depth && work < limit) {
-				if (open === THREAD_TRACE_OPEN_HEAD) {
-					const frame = this.threads.frameAddress(layout, next);
-					this.markClosure(memory.readRamRecordWord(frame + FrameField.Closure));
-					open = memory.readRamRecordWord(frame + FrameField.OpenHead);
-					work += FRAME_CONTROL_BYTES >>> 2;
-				}
-				while (open !== 0 && work < limit) {
-					const cell = open;
-					const slot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
-					captureTop = Math.max(captureTop, slot + 1);
-					open = memory.readRamRecordWord(cell + UPVALUE_NEXT);
-					work += Math.max(1, this.markCell(cell)) + strings.takeMarkWork();
-				}
-				if (open === 0) { ++next; open = THREAD_TRACE_OPEN_HEAD; }
+				this.markClosure(memory.readRamRecordWord(this.threads.frameAddress(layout, next++) + FrameField.Closure));
+				work += FRAME_CONTROL_BYTES >>> 2;
 			}
-			if (next >= layout.depth) { stage = ThreadTraceStage.Protected; next = 0; open = 0; }
+			if (next >= layout.depth) { stage = ThreadTraceStage.Protected; next = 0; }
 		}
 		if (stage === ThreadTraceStage.Protected) {
 			while (next < layout.protectedDepth && work < limit) {
@@ -456,7 +440,8 @@ export class GcHeap {
 			if (next >= layout.protectedDepth) { stage = ThreadTraceStage.Values; next = 0; }
 		}
 		if (stage === ThreadTraceStage.Values) {
-			let liveTop = captureTop;
+			const head = memory.readRamRecordWord(address + ThreadField.OpenHead);
+			let liveTop = head ? memory.readRamRecordWord(head + UPVALUE_VALUE_WORD) + 1 : 0;
 			if (layout.depth !== 0) {
 				const current = this.threads.frameAddress(layout, layout.depth - 1);
 				const base = memory.readRamRecordWord(current + FrameField.StackBase);
@@ -493,12 +478,10 @@ export class GcHeap {
 		if (complete) {
 			if (resumed) {
 				memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, 0, 0);
-				memory.writeRamRecordPair(this.controlOffset + GC_THREAD_TRACE_OPEN, 0, 0);
 			}
 			return work;
 		}
 		memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, address, (stage << TRACE_CURSOR_BITS) | next);
-		memory.writeRamRecordPair(this.controlOffset + GC_THREAD_TRACE_OPEN, open, captureTop);
 		return work;
 	}
 	private traceCaptures(closure: number, next: number, count: number, work: number, limit: number): number {
@@ -518,9 +501,7 @@ export class GcHeap {
 		switch (this.memory.readRamRecordByte(record)) {
 			case ValueTag.Table: return cursor === TABLE_MODE_PENDING ? this.traceTable(record, limit, true)
 				: this.traceTableEntries(record, cursor >>> TRACE_CURSOR_BITS, cursor & TRACE_CURSOR_MASK, 0, limit);
-			case THREAD_RECORD_KIND: return this.traceThread(record, atomic, limit, cursor,
-				this.memory.readRamRecordWord(this.controlOffset + GC_THREAD_TRACE_OPEN),
-				this.memory.readRamRecordWord(this.controlOffset + GC_THREAD_TRACE_TOP), true);
+			case THREAD_RECORD_KIND: return this.traceThread(record, atomic, limit, cursor, true);
 			default: return this.traceCaptures(record, cursor, Closure.captureCount(this.memory, record), 0, limit);
 		}
 	}
@@ -658,7 +639,8 @@ export class GcHeap {
 		work += this.cpu.stringPool.takeMarkWork();
 		if (work < limit) work = this.traceRootBanks(limit, work);
 		if (this.memory.readRamRecordWord(this.controlOffset + GC_ROOT_CURSOR) === 0) {
-			this.setRemarkStage(final ? RemarkStage.Trace : RemarkStage.None);
+			if (final) this.memory.writeRamRecordPair(this.controlOffset + GC_OPEN_REMARK_LINK, this.controlOffset + GC_OPEN_THREADS, 0);
+			this.setRemarkStage(final ? RemarkStage.OpenValues : RemarkStage.None);
 			if (!final) this.setPhase(GcPhase.MarkAgain);
 		}
 		return work;
@@ -706,6 +688,10 @@ export class GcHeap {
 			work = this.remarkRoots(valueNil(), valueNil(), valueNil(), limit, work, true);
 			if (this.remarkStage() === RemarkStage.Roots || work >= limit) return work;
 		}
+		if (this.remarkStage() === RemarkStage.OpenValues) {
+			work += this.remarkOpenValues(limit - work);
+			if (this.remarkStage() === RemarkStage.OpenValues || work >= limit) return work;
+		}
 		if (this.remarkStage() === RemarkStage.Trace) {
 			this.diagnostics?.phase('traceNanoseconds');
 			work = this.traceQuantum(true, limit, work);
@@ -724,6 +710,38 @@ export class GcHeap {
 		this.setPhase(GcPhase.Sweep);
 		return work;
 	}
+	public trackOpenThread(address: number): void {
+		const link = address + ThreadField.OpenThreadsNext;
+		if (this.memory.readRamRecordWord(link) !== address) return;
+		const head = this.controlOffset + GC_OPEN_THREADS;
+		this.memory.writeRamRecordWord(link, this.memory.readRamRecordWord(head));
+		this.memory.writeRamRecordWord(head, address);
+	}
+
+	private remarkOpenValues(limit: number): number {
+		const memory = this.memory;
+		let link = memory.readRamRecordWord(this.controlOffset + GC_OPEN_REMARK_LINK);
+		let cell = memory.readRamRecordWord(this.controlOffset + GC_OPEN_REMARK_CELL), work = 0;
+		while (work < limit) {
+			if (cell !== 0) {
+				if (this.isAlive(cell)) this.markValue(Upvalue.load(memory, cell));
+				cell = memory.readRamRecordWord(cell + UPVALUE_NEXT);
+				work += 1 + this.cpu.stringPool.takeMarkWork();
+			} else {
+				const thread = memory.readRamRecordWord(link);
+				if (!thread) { this.setRemarkStage(RemarkStage.Trace); break; }
+				const next = thread + ThreadField.OpenThreadsNext, head = memory.readRamRecordWord(thread + ThreadField.OpenHead);
+				++work;
+				if (head && this.isAlive(thread)) { link = next; continue; }
+				memory.writeRamRecordWord(link, memory.readRamRecordWord(next));
+				memory.writeRamRecordWord(next, thread);
+				cell = head;
+			}
+		}
+		memory.writeRamRecordPair(this.controlOffset + GC_OPEN_REMARK_LINK, link, cell);
+		return work;
+	}
+
 	private clearWeakQuantum(limit: number): number {
 		this.diagnostics?.phase('weakNanoseconds');
 		let work = 0;
@@ -791,8 +809,15 @@ export class GcHeap {
 
 	private sweepRecord(address: number, header: number, garbage: boolean, white: number, growingThread: number, compactThreads: boolean): number {
 		const kind = header & 0xff;
+		if (!garbage) this.memory.writeRamRecordByte(address + GC_COLOR_OFFSET, white);
+		if (kind === UPVALUE_RECORD_KIND && (header & (Upvalue.UPVALUE_OPEN << (8 * Upvalue.UPVALUE_FLAGS)))) {
+			if (garbage) Upvalue.unlinkOpen(this.memory, address);
+			else if (this.markColor(this.memory.readRamRecordWord(address + UPVALUE_OWNER)) === (white ^ 1)) {
+				Upvalue.unlinkOpen(this.memory, address);
+				Upvalue.close(this, address, Upvalue.load(this.memory, address));
+			}
+		}
 		if (!garbage) {
-			this.memory.writeRamRecordByte(address + GC_COLOR_OFFSET, white);
 			if (kind !== THREAD_RECORD_KIND || !compactThreads || address === growingThread) return 1;
 			const layout = this.threadLayout;
 			this.threads.readLayout(address, layout);

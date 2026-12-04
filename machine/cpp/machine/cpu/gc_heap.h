@@ -29,10 +29,10 @@ inline constexpr u32 GC_VISIT_COUNT = 8u;
 // The major trace owns one suspended record ahead of the gray queue.
 inline constexpr u32 GC_TRACE_RECORD = 0x34u;
 inline constexpr u32 GC_TRACE_CURSOR = GC_TRACE_RECORD + sizeof(u32);
-inline constexpr u32 GC_THREAD_TRACE_OPEN = GC_TRACE_CURSOR + sizeof(u32);
-inline constexpr u32 GC_THREAD_TRACE_TOP = GC_THREAD_TRACE_OPEN + sizeof(u32);
+inline constexpr u32 GC_OPEN_REMARK_LINK = GC_TRACE_CURSOR + sizeof(u32);
+inline constexpr u32 GC_OPEN_REMARK_CELL = GC_OPEN_REMARK_LINK + sizeof(u32);
 // Independent of the weak-list head: remark revisits without consuming it.
-inline constexpr u32 GC_REMARK_VISIT_INDEX = GC_THREAD_TRACE_TOP + sizeof(u32);
+inline constexpr u32 GC_REMARK_VISIT_INDEX = GC_OPEN_REMARK_CELL + sizeof(u32);
 inline constexpr u32 GC_REMARK_VISIT_STATE = GC_REMARK_VISIT_INDEX + sizeof(u32);
 inline constexpr u32 GC_MODE_META = GC_REMARK_VISIT_STATE + sizeof(u32);
 inline constexpr u32 GC_MODE_NODE = GC_MODE_META + sizeof(u32);
@@ -51,9 +51,10 @@ inline constexpr u32 GC_PACE_ESTIMATE = GC_PACE_BASIS + sizeof(u32);
 inline constexpr u32 GC_PACE_RUNWAY = GC_PACE_ESTIMATE + sizeof(u32);
 inline constexpr u32 GC_PACE_PAID = GC_PACE_RUNWAY + sizeof(u32);
 inline constexpr u32 GC_PACE_PAY_AT = GC_PACE_PAID + sizeof(u32);
-static_assert(HEAP_GC_CONTROL_OFFSET + GC_PACE_PAY_AT + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
+inline constexpr u32 GC_OPEN_THREADS = GC_PACE_PAY_AT + sizeof(u32);
+static_assert(HEAP_GC_CONTROL_OFFSET + GC_OPEN_THREADS + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD) % (2 * sizeof(u32)) == 0u);
-static_assert((HEAP_GC_CONTROL_OFFSET + GC_THREAD_TRACE_OPEN) % (2 * sizeof(u32)) == 0u);
+static_assert((HEAP_GC_CONTROL_OFFSET + GC_OPEN_REMARK_LINK) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_REMARK_VISIT_INDEX) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_EPOCH_WORK) % (2 * sizeof(u32)) == 0u);
 inline constexpr u32 GC_VISIT_HEADER_BYTE = 3u;
@@ -68,6 +69,7 @@ public:
 	const StringId indexKey;
 	const StringId newIndexKey;
 	const StringId lengthKey, concatKey, equalKey, lessKey, lessEqualKey, toStringKey, nameKey;
+	void trackOpenThread(u32 address);
 	void publishObject(u32 address);
 	using ObjectVisitor = void (*)(void*, u32);
 	void visitObjectRecords(void* context, ObjectVisitor visit) const;
@@ -128,7 +130,7 @@ public:
 	void tableEntriesMoved(u32 address);
 	u32 changedHeadOffset() const { return m_controlOffset + GC_CHANGED_HEAD; }
 private:
-	enum class RemarkStage : u32 { None, Threads, Weak, Roots, Trace, ClearWeak };
+	enum class RemarkStage : u32 { None, Threads, Weak, Roots, OpenValues, Trace, ClearWeak };
 	u8 markColor(u32 address) const { return memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK; }
 	bool unmarked(u8 flags) const { return (flags & GC_COLOR_MASK) == white(); }
 	void color(u32 address, u8 mark) {
@@ -154,7 +156,7 @@ private:
 	size_t trace(bool atomic, size_t limit);
 	size_t traceRootBanks(size_t limit, size_t work);
 	size_t traceCaptures(u32 closure, u32 next, u32 count, size_t work, size_t limit);
-	size_t traceThread(u32 thread, bool atomic, size_t limit, u32 cursor, u32 open, u32 captureTop, bool resumed);
+	size_t traceThread(u32 thread, bool atomic, size_t limit, u32 cursor, bool resumed);
 	size_t resumeTrace(u32 record, bool atomic, size_t limit);
 	size_t traceQuantum(bool atomic, size_t limit, size_t work);
 	size_t remarkVisits(size_t allowance);
@@ -168,6 +170,7 @@ private:
 	void setRemarkStage(RemarkStage stage) {
 		memory.writeRamRecordWord(m_controlOffset + GC_REMARK_VISIT_STATE, static_cast<u32>(stage) << GC_GRAY_INDEX_BITS);
 	}
+	size_t remarkOpenValues(size_t limit);
 	size_t clearWeakQuantum(size_t limit);
 	u32 objectRecordAddress(u32 address, u8 kind) const;
 	bool markRecord(u32 address, u8 kind, u32 queue);

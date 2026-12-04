@@ -39,7 +39,7 @@ public:
 		Value root2 = valueNil(), std::optional<u32> recordCharge = {}, LuaAllocationMode mode = LuaAllocationMode::Direct,
 		u32 secondBytes = 0, u32 secondField = 0);
 	// The parent already took the ordinary GC check; collect only on refusal.
-	u32 allocateChildObject(u32 bytes, Value parent);
+	u32 tryAllocateChildObject(u32 bytes);
 	// Physical backing can reserve more bytes than the owner's logical increase.
 	// Admission does not commit occupancy; the owner publishes its replacement.
 	u32 reserveBacking(u32 bytes, u32 logicalBytes, Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);

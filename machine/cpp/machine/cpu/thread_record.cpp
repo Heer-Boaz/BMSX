@@ -76,6 +76,7 @@ void initialize(GcHeap& heap, u32 address, u32 valueBlock, u32 frameBlock, u32 e
 	std::fill_n(record, THREAD_HEAP_BYTES, u8{0});
 	writeLE32(record, THREAD_RECORD_KIND | (static_cast<u32>(heap.white()) << 8u));
 	writeLE32(record + static_cast<u32>(ThreadField::Entry), entry);
+	writeLE32(record + static_cast<u32>(ThreadField::OpenThreadsNext), address);
 	writeLE32(record + static_cast<u32>(ThreadField::StackBlock), valueBlock);
 	writeLE32(record + static_cast<u32>(ThreadField::FrameBlock), frameBlock);
 	writeLE32(record + static_cast<u32>(ThreadField::StackCapacity), THREAD_INITIAL_VALUES);

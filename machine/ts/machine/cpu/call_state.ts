@@ -17,9 +17,9 @@ export const enum ProtectedCallKind {
 	XPCallHandler,
 }
 
-export const enum FrameField { Function = 0, CallSite = 4, OpenHead = 8, Protected = 12, Flags = 16, Pc = 20, VarargBase = 24, VarargCount = 28, ReturnBase = 32, ReturnCount = 36, Top = 40, Closure = 44, StackBase = 48, StackCapacity = 52 }
+export const enum FrameField { Function = 0, CallSite = 4, Protected = 8, Flags = 12, Pc = 16, VarargBase = 20, VarargCount = 24, ReturnBase = 28, ReturnCount = 32, Top = 36, Closure = 40, StackBase = 44, StackCapacity = 48 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 56;
+export const FRAME_CONTROL_BYTES = 52;
 export const CALL_RESULT_EXTEND_TOP = 0x80000000;
 // Non-slot result destinations for truth continuations of EQ/LT/LE.
 export const CONCAT_RESULT_BASE = 1 << 29;
@@ -39,6 +39,7 @@ const FRAME_BANK_CART = 1 << 3;
 const FRAME_BANK_SECOND = 1 << 4;
 const FRAME_BANK_MASK = FRAME_BANK_CART | FRAME_BANK_SECOND;
 const FRAME_EXTEND_RESULT_TOP = 1 << 5;
+export const FRAME_CAPTURED_LOCAL = 1 << 6;
 
 export function frameExecutionBank(flags: number): ExecutionDomainId {
 	return (flags & FRAME_BANK_CART) === 0 ? SYSTEM_EXECUTION_DOMAIN_ID : ((flags & FRAME_BANK_SECOND) >>> 4) as ExecutionDomainId;
@@ -79,7 +80,6 @@ export class CallFrame {
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		writeLE32(ram, offset + FrameField.Function, fn);
 		writeLE32(ram, offset + FrameField.CallSite, callSite);
-		writeLE32(ram, offset + FrameField.OpenHead, 0);
 		writeLE32(ram, offset + FrameField.Protected, -1);
 		const bank = frameBankWord(domain);
 		const placement = (returnCount & CALL_RESULT_EXTEND_TOP) !== 0 ? FRAME_EXTEND_RESULT_TOP : 0;
@@ -132,8 +132,6 @@ export class CallFrame {
 	public set functionAddress(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Function, word); }
 	public get callSitePc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.CallSite); }
 	public set callSitePc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.CallSite, word); }
-	public get openUpvalueHead(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.OpenHead); }
-	public set openUpvalueHead(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.OpenHead, word); }
 	public get protectedContinuationIndex(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Protected) | 0; }
 	public set protectedContinuationIndex(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Protected, word); }
 	public get returnToCompletionLatch(): boolean {

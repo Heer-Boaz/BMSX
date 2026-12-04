@@ -416,7 +416,7 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   slots or emits UREF/ULOAD/USTORE; [`asm_uref`](../third_party/luajit/src/lj_asm_arm.h)
   lowers the open/closed reference and its guard.
 
-  TS and C++ now search each local once, inserting on the first miss. On
+  TS and C++ search each local once on the ordinary path, inserting on a miss. On
   the old native runtime, a factory starting with 7 and binding the **same**
   local twice returned **7** after the child wrote 47 through its first
   capture and read its second. The identical BLua32 ROM now returns **47**
@@ -455,11 +455,8 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
 
   [LuaJIT `gc_traverse_func`](../third_party/luajit/src/lj_gc.c) follows the
   actual upvalue references. BMSX now also marks closure edges directly.
-  A saved cursor in a thread's open list may have closed across mutator
-  execution; check list membership on reentry, not at every link. A newly
-  marked cell still needs its actual open/closed state. No cell is freed before
-  sweep, which follows marking. The inspector's address resolver is not the
-  collector's datapath.
+  The thread no longer marks those cells through a private frame chain (see
+  below). The inspector's address resolver is not the collector's datapath.
 
   Same Lua on 32-bit PUC 5.5.1, the pinned LuaJIT and BMSX (TS interpreter,
   generated JS and native-enabled C++): make
@@ -501,22 +498,74 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   only its cold refusal branch calls the collector. No host-time, FPS or
   ARM32 speedup is inferred.
 
-## Open decisions and remaining implementation costs
+- **A closure owns its variable, not its coroutine.** A suspended coroutine
+  yields two closures over the same local table. If the coroutine is then
+  reachable only through a weak value, both closures must still see and
+  replace that table, without keeping the coroutine or unrelated locals
+  alive. With a host-forced collection the same ROM faulted on the old native
+  core; its marker followed the open cell straight back to the thread. The fixed cores, pinned LuaJIT and 32-bit
+  PUC 5.5.1 all return true (the reference runs replace the host stop with
+  `collectgarbage("collect")`). A second test writes a new table through the
+  open variable during marking. Omitting only its atomic reread makes the
+  guest return false. Neither test prescribes when a cart gets a collection.
 
-- **Open-upvalue ownership.** LuaJIT uses a thread-wide sorted list;
-  `gc_traverse_thread` scans its stack, `gc_mark_uv` remarks reachable open
-  values and `gc_sweep` can remove a dead upvalue from the thread's list.
-  BMSX still uses frame lists and holds their cells strongly. A live Lua
-  variable must survive; its unused private cell need not. The test which
-  demanded cell survival and an exact sweep count has been replaced. Shared
-  argument slots and closing at frame return must be evaluated together
-  before changing the list owner; neither proves a frame list is necessary.
-  Likewise, a saved traversal cursor is a host-latency choice for large
-  records, **not** a required stop inside a guest instruction. The raw stress
-  fixtures use 3,000/9,000 descriptors. LuaJIT's compiler limits upvalues to
-  [60](../third_party/luajit/src/lj_def.h); PUC 5.5 limits them to
-  [255](https://www.lua.org/source/5.5/lfunc.h.html#MAXUPVAL). Neither
-  those fixtures nor those implementation limits specify a BMSX guest tariff.
+  [LuaJIT `func_finduv` / `lj_func_closeuv`](../third_party/luajit/src/lj_func.c)
+  use one descending list of stack slots per thread, reuse a matching cell
+  (even if dead but not yet swept), and close only the prefix leaving scope.
+  [`gc_mark`, `gc_mark_uv`, `gc_sweep`](../third_party/luajit/src/lj_gc.c)
+  mark the referenced value, reread marked open values at atomic, and sweep
+  a thread's open chain. [`lj_state_freethread`](../third_party/luajit/src/lj_state.c)
+  closes surviving cells before releasing its stack. There is no strong
+  reverse edge from the captured variable to the thread.
+
+  BMSX now also keys by absolute slot in the thread; stack growth needs no
+  per-cell patch. Tracing a reachable thread uses the head (highest slot)
+  and its current top, not a walk/mark of every frame's open list. For the
+  final reread we follow [PUC `remarkupvals`](https://www.lua.org/source/5.5/lgc.c.html#remarkupvals)
+  and [`newupval` / `luaF_unlinkupval`](https://www.lua.org/source/5.5/lfunc.c.html#newupval):
+  a weak list of threads with open cells, and a link back to each cell's
+  incoming list word. A reachable thread's stack is already revisited.
+  Why not copy LuaJIT's global doubly-linked list of all open cells and its
+  full inner sweep per thread? Here a large open set must not make one host
+  sweep step unbounded. The existing newest-first object list visits each
+  cell before the older owner stack can be released. It can unlink a dead
+  cell, or close a surviving one of a dead thread, in constant work per
+  cell. Only a refused new-cell allocation can collect inside the lookup;
+  on that path only, find the insertion point again, since either neighbour
+  may have been collected. No resume point in guest code and no guest tariff.
+
+  Cost: frame control **56 → 52 bytes**. The thread uses two formerly unused
+  words in its existing 80 bytes; the incoming link uses an unused prefix
+  word, not a bigger cell. There is one collector list head and two saved
+  words for its bounded atomic traversal, in place of two per-frame-scan
+  cursor words. Closing a cell no longer clears its unused owner/next words.
+  There is no new barrier on ordinary register or open-upvalue writes.
+
+  **Remaining difference at return.** [LuaJIT `fs_fixup_ret`](../third_party/luajit/src/lj_parse.c)
+  emits or patches in `UCLO` where a function may have captured locals;
+  [`snap_usedef`](../third_party/luajit/src/lj_snap.c) treats the open slots
+  as live. BMSX's bare `RET` still closes implicitly. A fixed callee can
+  borrow a physical argument slot already captured by its caller; returning
+  that borrower must not close the caller's variable. Test: the callee reads
+  and updates the slot (result 22); after return the caller writes 41 and the
+  saved closure must see 41. The first successful local binding sets a bit
+  in existing frame flags. No local captures means no scan at return. This
+  records what actually happened, including for RAM-loaded descriptors and
+  frames kept across Hot Resume. The bit is not a Lua requirement. Review
+  whether both compilers should emit explicit close sites (the current JMP
+  already has a close operand), including faults/unwind and relocating live
+  frames. A bare return need not be a permanent hardware contract.
+
+  Same 16,384-iteration comparison as above: **268,648,448** on all five
+  engines, still **3,686,424** BMSX guest cycles, same three native regions
+  (**1,905 bytes**). In the shared x86-64 return routine the already-loaded
+  completion flags also select the capture exit (mask `0x41`); the separate
+  frame-head load and branch disappeared, **967 → 957 bytes**. Closure
+  creation still calls the runtime and pays for the actual list search and
+  insertion; no new native upvalue access guards. No host speed, FPS, or
+  ARM32 result is inferred.
+
+## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
   physical allocator's estimate, runway and credit both drive host assists.

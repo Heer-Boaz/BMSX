@@ -39,6 +39,8 @@ an implementation test, but its result must not become cross-backend semantics.
 | CALL / RET / VARARG, protected calls and coroutines | Remove per-slot price assertions, interior grant endpoints and forced native back-copies via a forged private return base. A real caller selects result count. Test fixed vs open, missing vs discarded, zero vs one nil, trailing nil, false, surviving captures on RFE/unwind, and returning through yield and xpcall. A weak table may visit the coroutine key last; require the surviving keys exactly once, not a specific successor. |
 | CLOSURE and upvalues | Require a write through one binding to be visible through another for the same local, even after return. Exercise native/JS access to a real open slot overlapping a call argument, closed-cell GC barriers and distinct locals across GC rewind. Do not fabricate private upvalue chains, price descriptors, compare allocator occupancy on a descriptor fault, or use thousands of bindings to the same slot as proof that the collector traversed thousands of open cells. Keep the faulting WIDE PC and unchanged guest destination. |
 | Internal GC and guest clocks | Same fixed guest tariff with and without allocation pressure, including protected OOM. Check actual device deadlines, roots, results and own replay. Do not prescribe per-word guest charges, the number of cells scanned, the lifetime of an unreferenced open cell, or cross-backend equality of private barrier bytes. |
+| Escaped variables and coroutine lifetime | Two closures still share and update their variable after the defining coroutine and an unrelated local disappear from weak values. Retain the same-cycle mutation case: a write through a live open capture during marking must survive. Do not compare raw cell addresses, open-chain links, queue cursors, or an exact number of marking calls across executors. The large-scope test uses guest stops and each core's own checkpoint. |
+| Captured arguments | Normal Lua source which captures both the original variable and a callee's parameter must keep the variables independent. Separately test a real raw fixed-call window which borrows the caller's captured slot: the borrower's return must not close it. Do not require two private cell identities for a fabricated second binding to one physical slot. |
 | Function metadata and MMIO | Real ROM functions and RAM-loaded closures work. Binding a function must not read a device register, even if it supplies plausible words. A changed RAM prototype affects a new binding, not a closure already bound. Keep genuine observer IRQs and writes to executable RAM separate from function creation. |
 | Runtime replay from the first cart tick with an active APU voice | Compare the anchor's tick and machine effects, and every subsequent observation including exact guest cycles elapsed from that independently selected event. Keep absolute clocks in each backend's save/restore/seek comparisons. No matched-budget runs, tolerance or event alignment after the anchor. |
 
@@ -198,3 +200,13 @@ libretro rewind. The BIOS `load` test exercises a real RAM closure; device
 handlers in the invalid-metadata tests saw no reads. The focused call tests
 also returned the correct shared variable after a real allocation refusal
 and collection, without asserting a private cell address or a retry count.
+
+After changing open-variable ownership: 1,775 machine tests (none skipped),
+76 selected native CTests, the ten GC-stress cases on both backend pairs
+with independent rewind, 24 frame-evaluation cases at O0/O3, compiled
+coroutines (10 guest and 7 host cases), and runtime/host/libretro replay
+passed. After reusing the already-loaded sweep header, the affected machine
+and native tests and conformance runners were run again. A negative control
+suppressing only the final reread of the captured variable made the Lua
+mutation probe return false. No timing of weak clearing in an ordinary cart
+and no private capture-cell layout are inferred from these tests.

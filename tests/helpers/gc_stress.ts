@@ -15,6 +15,31 @@ export function installAllocationStress(cpu: CPU): { allocations: number } {
 }
 
 export const gcStressVectors = {
+	escaped_variable_not_coroutine: `
+local weak = setmetatable({}, {__mode="v"})
+local function launch()
+  local thread = coroutine.create(function()
+    local unrelated, saved = {}, {41}
+    weak[2], weak[3] = unrelated, saved
+    local function get() return saved end
+    local function put(value) saved = value end
+    coroutine.yield(get, put)
+    return unrelated
+  end)
+  weak[1] = thread
+  local ok, get, put = coroutine.resume(thread)
+  assert(ok)
+  return get, put
+end
+local get, put = launch()
+halt_until_irq
+assert(weak[1] == nil and weak[2] == nil)
+assert(get() == weak[3] and get()[1] == 41)
+put({73})
+halt_until_irq
+assert(weak[3] == nil and get()[1] == 73)
+return true`,
+
 	protected_stack_relocation: `
 local function descend(depth, value)
   if depth == 0 then

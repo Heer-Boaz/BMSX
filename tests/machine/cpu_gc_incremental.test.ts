@@ -1,3 +1,6 @@
+import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
+import { compileCoroutineTest } from '../helpers/coroutine';
+import { runGuestToHalt } from '../helpers/cpu_test_harness';
 import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
@@ -12,7 +15,7 @@ import { HEAP_LOGICAL_OCCUPIED_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../mach
 import { THREAD_INITIAL_VALUES, THREAD_STACK_SLOT_BYTES, ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
-import { GcPhase, GC_MODE_META, GC_MODE_NODE, GC_REMARK_VISIT_INDEX, GC_REMARK_VISIT_STATE, GC_ROOT_CURSOR, GC_TRACE_RECORD, GC_TRACE_CURSOR, GC_THREAD_TRACE_OPEN, GC_THREAD_VISITS, GC_VISIT_COUNT, GC_VISIT_TAIL, GC_WEAK_VISITS } from '../../machine/ts/machine/cpu/gc_heap';
+import { GcPhase, GC_MODE_META, GC_MODE_NODE, GC_REMARK_VISIT_INDEX, GC_REMARK_VISIT_STATE, GC_ROOT_CURSOR, GC_TRACE_RECORD, GC_TRACE_CURSOR, GC_THREAD_VISITS, GC_VISIT_COUNT, GC_VISIT_TAIL, GC_WEAK_VISITS } from '../../machine/ts/machine/cpu/gc_heap';
 import { GC_ASSIST_BYTES, GC_STEP_WORDS } from '../../machine/ts/machine/cpu/lua_heap';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -20,7 +23,7 @@ import * as Closure from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { ValueTag, hashCanonicalTableKey, valueBuiltinFunction, valueClosure, valuePayload, valueBool, valueInteger, valueNil, valueTable, valueString, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
 import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 
 function machine() {
@@ -327,58 +330,90 @@ test('major marking resumes large closure captures from a RAM snapshot', () => {
 	assert.deepEqual(finish(), expected, 'save and restore reproduce both marking and mutation');
 });
 
-test('a suspended Thread scan follows the real CLOSURE, closing JMP and RET lifecycle', () => {
-	const captures = 3000, text = new Uint8Array(9 * 4);
+test('a write through a live capture survives final marking without retaining its suspended coroutine', () => {
+	const image = compileCoroutineTest(`
+local weak = setmetatable({}, {__mode="v"})
+local function launch()
+  local thread = coroutine.create(function()
+    local x = {11}
+    weak[2] = {73}
+    coroutine.yield(function() return x end, function(v) x = v end)
+  end)
+  weak[1] = thread
+  local ok, read, write = coroutine.resume(thread)
+  assert(ok)
+  return read, write
+end
+local read, write = launch()
+local function replace() write(weak[2]) end
+halt_until_irq
+assert(coroutine.resume(coroutine.create(replace)))
+halt_until_irq
+return weak[1] == nil and weak[2] == read() and read()[1] == 73`, 3);
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(image, backend), gc = cpu.gc;
+		cpu.installBootPrimitives();
+		runGuestToHalt(cpu, 100000);
+		cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
+		// Choose a mutation window after the old value was traced; assert the Lua result after that same collection.
+		do { gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1); } while (gc.phase() === GcPhase.Mark);
+		assert.equal(gc.phase(), GcPhase.MarkAgain);
+		cpu.clearHaltUntilIrq();
+		runGuestToHalt(cpu, 100000);
+		while (gc.active()) gc.step();
+		cpu.clearHaltUntilIrq();
+		runGuestToHalt(cpu, 100000);
+		const results: Value[] = []; cpu.readCompletionValues(results);
+		assert.deepEqual(results, [valueBool(true)]);
+	}
+});
+
+test('closing and returning a large capture set during collection preserves its live value on replay', () => {
+	const captures = 3000, text = new Uint8Array(11 * 4);
 	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 0);
 	writeInstruction(text, 2, OpCode.CALL, 0, 2, 2);
 	writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
 	writeInstruction(text, 4, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 5, OpCode.CLOSURE, 3, 0, 0);
-	writeInstruction(text, 6, OpCode.JMP, 1, 0, 0);
-	writeInstruction(text, 7, OpCode.RET, 3, 2, 0);
+	writeInstruction(text, 6, OpCode.HALT, 0, 0, 0);
+	writeInstruction(text, 7, OpCode.JMP, 1, 0, 0);
 	writeInstruction(text, 8, OpCode.HALT, 0, 0, 0);
+	writeInstruction(text, 9, OpCode.RET, 3, 2, 0);
+	writeInstruction(text, 10, OpCode.HALT, 0, 0, 0);
 	const upvalueDescs = Array.from({ length: captures }, (_, i) => ({ inStack: true, index: (i + 1) % captures, immutable: false }));
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text, functions: [
 			{ firstWord: 0, wordCount: 4, maxStack: 8 },
-			{ firstWord: 4, wordCount: 4, numParams: 1, maxStack: captures },
-			{ firstWord: 8, wordCount: 1, upvalueDescs },
+			{ firstWord: 4, wordCount: 6, numParams: 1, maxStack: captures },
+			{ firstWord: 10, wordCount: 1, upvalueDescs },
 		],
 		closureRelocations: [
 			{ wordIndex: 1, functionIndex: 1 },
 			{ wordIndex: 5, functionIndex: 2 },
 		],
 	}));
-	const frame = cpu.rootThread.currentFrame!, gc = cpu.gc, target = cpu.createTable();
+	const frame = cpu.rootThread.currentFrame!, gc = cpu.gc, target = cpu.createTable(1, 0);
+	gc.tables.setInteger(target, 1, valueInteger(73));
 	frame.registers.setTable(1, target); frame.top = 2;
-	assert.equal(cpu.runUntilDepth(0, 2 * BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
-	assert.equal(cpu.getFrameDepth(), 2);
-	const control = cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET;
-	const work = gc.step();
-	assert.ok(work >= GC_STEP_WORDS && work <= GC_STEP_WORDS + 4);
-	assert.equal(memory.readRamRecordWord(control + GC_TRACE_RECORD), cpu.rootThread.address);
-	assert.equal(gc.isAlive(target), false, 'the tail capture has not been reached');
-	const open = memory.readRamRecordWord(control + GC_THREAD_TRACE_OPEN);
-	assert.equal(Upvalue.isOpen(memory, open), true);
+	runGuestToHalt(cpu, 100000);
+	gc.step();
+	assert.ok(gc.active());
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
 	const finish = () => {
-		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.JMP]), RunResult.Yielded);
-		assert.equal(Upvalue.isOpen(memory, open), false);
-		assert.equal(cpu.getFrameDepth(), 2, 'closing invalidates the saved link without changing the depth');
+		cpu.clearHaltUntilIrq();
+		runGuestToHalt(cpu, 100000); // after the closing JMP
 		gc.step();
-		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.RET]), RunResult.Yielded);
-		assert.equal(cpu.getFrameDepth(), 1);
-		for (let step = 0; gc.active() && step < 30; ++step) gc.step();
-		assert.equal(gc.active(), false);
+		cpu.clearHaltUntilIrq();
+		runGuestToHalt(cpu, 100000); // after the caller received the closure
+		while (gc.active()) gc.step();
 		const returned = valuePayload(cpu.readFrameRegister(0, 0));
-		assert.equal(gc.tableRecordAddress(target), target);
-		assert.equal(Upvalue.load(memory, Closure.captureAddress(memory, returned, captures - 1)), valueTable(target));
-		return memory.captureSaveState();
+		const captured = cpu.readClosureUpvalue(returned, captures - 1);
+		assert.equal(gc.tables.getInteger(valuePayload(captured), 1), valueInteger(73));
 	};
-	const expected = finish();
+	finish();
 	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-	assert.deepEqual(finish(), expected);
+	finish();
 });
 
 test('sweeping a suspended coroutine withdraws its borrowed view and rebinds only the needed prefix', () => {

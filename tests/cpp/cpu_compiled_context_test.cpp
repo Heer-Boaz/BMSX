@@ -358,17 +358,19 @@ void hotGlobalBanks() {
 
 void hotUpvalueAlias() {
 	// R1 of the caller is both a captured local and the callee's first argument.
-	test::Blua32TestImage image; image.mappedCode = false; image.text.resize(11 * INSTRUCTION_BYTES);
-	const std::array ops{OpCode::WIDE, OpCode::CLOSURE, OpCode::K1, OpCode::CALL, OpCode::RET,
+	test::Blua32TestImage image; image.mappedCode = false; image.text.resize(13 * INSTRUCTION_BYTES);
+	const std::array ops{OpCode::WIDE, OpCode::CLOSURE, OpCode::SETGL, OpCode::K1, OpCode::CALL, OpCode::KSMI, OpCode::RET,
 		OpCode::KSMI, OpCode::GETUP, OpCode::KSMI, OpCode::SETUP, OpCode::ADD, OpCode::RET};
-	const std::array<std::array<u32, 3>, 11> args{{{}, {}, {1,0,0}, {0,2,2}, {0,2,0},
+	const std::array<std::array<u32, 3>, 13> args{{{}, {}, {}, {1,0,0}, {0,2,2}, {1,0,41}, {0,2,0},
 		{0,0,9}, {1,0,0}, {2,0,13}, {2,0,0}, {0,0,1}, {0,2,0}}};
 	for (u32 i = 0; i < ops.size(); ++i) writeInstruction(image.text, i, u8(ops[i]), args[i][0], args[i][1], args[i][2]);
-	image.functions = {{.firstWord=0,.wordCount=5,.maxStack=2},
-		{.firstWord=5,.wordCount=6,.numParams=1,.maxStack=3,.staticClosure=false,.upvalues={{true,1}}}};
+	image.globalNames = {"borrowed"};
+	image.functions = {{.firstWord=0,.wordCount=7,.maxStack=2},
+		{.firstWord=7,.wordCount=6,.numParams=1,.maxStack=3,.staticClosure=false,.upvalues={{true,1}}}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	for (bool scalar : {true,false}) {
 		CpuMachine m(image, scalar);
+		const auto key = m.cpu.stringPool().intern("borrowed");
 		const u32 root = m.cpu.rootThread()->currentFrame->closureAddress();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto* owner = m.cpu.rootThread()->currentFrame->executionImage;
@@ -380,10 +382,12 @@ void hotUpvalueAlias() {
 				"real closure and argument window complete");
 			const auto values = m.cpu.readCompletionValues();
 			require(values.size() == 1 && values.get(0) == valueInteger(22), "GETUP sees R0=9; SETUP changes the same R0 to 13");
+			const auto borrowed = asClosure(m.cpu.getGlobalByKey(key), m.cpu.gcHeap());
+			require(m.cpu.readClosureUpvalue(borrowed, 0) == valueInteger(41), "returning the borrower does not close the caller's variable");
 		}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (!scalar) {
-			const u32 pc = m.rom.textAddress + 5 * INSTRUCTION_BYTES;
+			const u32 pc = m.rom.textAddress + 7 * INSTRUCTION_BYTES;
 			const auto* page = owner->nativeCodeLookup->find(pc, 0u);
 			require(page && page->nativeBlocks && page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
 				"the callee with the overlapping argument has a native entry");
@@ -561,7 +565,7 @@ void remarkClosedCaptureForwardsTheCommittedValue() {
 		&& cpu.readFramePc(0) == machine.rom.textAddress && cpu.instructionBudgetRemaining == 0
 		&& Upvalue::load(memory, cell) == child && frame.registers.get(1) == child,
 		"remarking retains the resident native capture store and its following read");
-	require(memory.readRamRecordByte(cell + GC_COLOR_OFFSET) == 3u && memory.readRamRecordWord(cell + UPVALUE_NEXT) == 0u
+	require(memory.readRamRecordByte(cell + GC_COLOR_OFFSET) == 3u
 		&& memory.readRamRecordWord(heap.changedHeadOffset()) == 0u
 		&& memory.readRamRecordByte(valuePayload(child) + GC_COLOR_OFFSET) == 2u
 		&& memory.readRamRecordWord(control + GC_TRACE_HEAD) == (valuePayload(child) & GC_RECORD_MASK) >> GC_RECORD_SHIFT,

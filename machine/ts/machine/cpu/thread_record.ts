@@ -21,7 +21,7 @@ import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
 export const enum ThreadField {
 	Header = 0, Gray = GC_RECORD_LINK, Status = 8, Resumer = 12, Entry = 16, StackTop = 20, StackBlock = 24, StackCapacity = 28,
 	FrameCapacity = 32, ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
-	FrameDepth = 56, ProtectedDepth = 60, FrameBlock = 64, ProtectedBlock = 68,
+	FrameDepth = 56, ProtectedDepth = 60, FrameBlock = 64, ProtectedBlock = 68, OpenHead = 72, OpenThreadsNext = 76,
 }
 
 export const enum ThreadStatus { New, Running, Normal, Suspended, Dead, Failed }
@@ -103,6 +103,7 @@ export class ThreadRecords {
 		ram.fill(0, offset, offset + THREAD_HEAP_BYTES);
 		writeLE32(ram, offset + ThreadField.Header, THREAD_RECORD_KIND | (white << 8));
 		writeLE32(ram, offset + ThreadField.Entry, entry);
+		writeLE32(ram, offset + ThreadField.OpenThreadsNext, address);
 		writeLE32(ram, offset + ThreadField.StackBlock, block);
 		writeLE32(ram, offset + ThreadField.FrameBlock, frameBlock);
 		writeLE32(ram, offset + ThreadField.StackCapacity, THREAD_INITIAL_VALUES);

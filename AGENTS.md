@@ -162,6 +162,8 @@ sound. A violation must be corrected at its owner before integration.
   state. No addresses, layout, byte contents, GC phase or collection schedule
   are promised by such an access. This does not open the RAM bus aperture or
   weaken Lua reachability, weak references, or the machine's memory limits.
+  A surviving closure keeps its captured variable, not the defining coroutine
+  or unrelated locals. Private capture-cell identity and lifetime are not promises.
   Compare published values, identity/aliasing, reachable state and guest-visible
   effects instead of whole-heap bytes.
   Public RAM, device effects and numeric bits stay exact. `next`/ordinary
