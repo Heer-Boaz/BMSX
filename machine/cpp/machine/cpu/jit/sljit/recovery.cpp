@@ -145,6 +145,15 @@ void NativeRegisterCache::defineTag(int guest, std::optional<ValueTag> tag) {
 	m_state.recovery = m_recipes.bind(m_state.recovery, key, next);
 }
 
+// Primitive literals have only a tag. An older dirty word in any of these
+// slots dies too; a copy outside the range keeps its own numeric/reference lanes.
+void NativeRegisterCache::definePrimitives(int first, int count, ValueTag tag) {
+	const int end = first + count;
+	discardRange(first, end);
+	for (int slot = first; slot < end; ++slot)
+		m_state.recovery = m_recipes.bind(m_state.recovery, NativeSlotRecovery::lane(slot, true), {Source::Immediate, u8(tag)});
+}
+
 void NativeRegisterCache::defineValue(int guest, Source word, Source tag) {
 	// Resolve a copy back to its own canonical lane before severing borrowers
 	// (e.g. b=a; a=b). A self lane keeps its physical binding and dirtiness.

@@ -821,6 +821,82 @@ table or asking the guest how many values a call returned.
   measured call, LuaJIT compiled eleven new traces (89 → 100). Those
   instruction counts are not a steady-state speed comparison.
 
+## Nil ranges and table iteration
+
+**Removed contract, not extra Lua 5.5 complexity.** A missing assignment
+value is nil; [`next(t, nil)`](https://www.lua.org/manual/5.5/manual.html#pdf-next)
+starts the traversal. Neither needs a payload in a nil. `LOADNIL` already
+exists. Its only guest charge is issue (2), even for an empty range. The
+host compiler now emits the missing local suffix as one range after the RHS
+is evaluated; a final call that supplies multiple results still supplies
+them. The guest compiler already emitted a range for fixed padding.
+
+- **Compiler and interpreter.** LuaJIT's `lj_parse.c:assign_adjust,bcemit_nil`
+  initializes a missing range; the latter also merges adjacent nil loads
+  when there is no intervening branch target. BMSX emits the known suffix
+  within the declaration, without a peephole across control flow.
+  `vm_arm.dasc:BC_KPRI,BC_KNIL` writes only the primitive tag. BMSX clears
+  a contiguous byte-tag range, including for stack padding. The payload is
+  unspecified: no zeroing, scanning for a prior reference, or GC barrier for
+  losing it. A known nil in a JS resident needs no reload of either plane.
+  Stack growth preserves exact existing values; history still records the
+  actual tag writes and any copied payloads.
+- **Trace and recovery.** `lj_record.c:BC_KNIL` defines `TREF_NIL` in the
+  trace slots and `lj_snap.c:snap_restoreval` restores primitive tags.
+  BMSX's native register cache drops killed definitions, preserves live
+  copies outside the range, and represents the new values by tag recipes
+  alone. Wide BLua32 windows can exceed LuaJIT's whole-trace slot bound
+  (`lj_def.h:LJ_MAX_JSLOTS`). One raw instruction must not expand into
+  thousands of snapshot definitions: up to an ordinary block's number of
+  single-slot literals are virtual, then one fixed-size byte-store loop
+  writes the tag range. Neither representation changes the grant contract.
+- **Iterator.** `lj_obj.h:LJ_KEYINDEX` is a private lightuserdata marker;
+  ARM `BC_ISNEXT` verifies builtin identity, table, and initial nil, then
+  seeds the scanner with zero. `BC_ITERN` consumes the cursor;
+  `lj_record.c:rec_isnext,rec_itern` and `lj_snap.c:lj_snap_restore`
+  transport its marked index. BMSX now distinguishes a fresh nil from its
+  private non-GC cursor in the existing control slot. No new frame field,
+  allocation, opcode, or rewind data. The ordinary-call path remains for
+  other iterators and guest starting keys. BMSX does not rewrite immutable
+  ROM bytecode the way LuaJIT can despecialize a prototype. Its existing
+  conditional `ITERN` still checks the iterator/table on subsequent laps;
+  that repeated check is an implementation cost, not Lua semantics. The
+  native steady path tests the cursor tag and goes straight to the scanner;
+  initial nil supplies zero without a payload load.
+
+ARM comparison fixture (same source, O3 BMSX, eight warmups, one counted
+call under Cortex-A7 QEMU; checksum **49230** on both engines and PUC 5.5):
+
+```lua
+return function()
+  local sum = 0
+  for i = 1, 180 do
+    local a,b,c,d,e,f
+    if i % 2 == 0 then a,b,c,d,e,f = i,i,i,i,i,i end
+    if a then sum = sum + a+b+c+d+e+f else sum = sum+1 end
+  end
+  return sum
+end
+```
+
+| Measured invocation | BMSX before (`eba2faea7`) | BMSX after | Pinned LuaJIT |
+|---|---:|---:|---:|
+| Guest cycles | 12,448 | 10,648 | — |
+| QEMU ARM instruction visits, whole marked call | 13,681 | 13,670 | 5,190 |
+| Data reads / writes, whole marked call | 2,763 / 1,491 | 2,779 / 1,496 | 774 / 809 |
+
+The compiled loop has one `LOADNIL r4,6` instead of six `KNIL`s. Both
+BMSX captures use 734 bytes of region code and execute **8,640** instructions
+inside the generated regions; neither emits six zero stores on the hot lap.
+In LuaJIT the nils are visible in exit snapshots rather than in the ARM loop.
+One independent cost in this fixture is arithmetic: LuaJIT folds `i % 2` to
+integer `BAND`/`tst`. BMSX's captured Thumb entry packs operands on the
+stack, calls `numericKernel<MOD>` and reloads the result. The call executes
+90 times (2,610 instructions inside that leaf, excluding caller setup).
+This is not a cost of nil or evidence that another opcode is needed. The
+read/write counts went up slightly for the whole BMSX invocation. None of
+these figures is a Mini frame-time claim or an acceptance threshold.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -837,10 +913,6 @@ table or asking the guest how many values a call returned.
   The latter is the target for the library; do not substitute the operator's
   metamethods, read elements twice, or skip a required `__len`. The current
   native operator exit also does not record/fold buffer IR as LuaJIT does.
-- **Next slot bookkeeping to review.** `LOADNIL` still charges for the
-  destination range in addition to issue. Distinguish the actual tag writes
-  from counting them for billing; compare LuaJIT's KNIL interpreter and
-  recorder paths before changing that contract.
 - **Fixed formal parameters, not a runtime fee.** For an
   ordinary unannotated `local function relay(a,b,c,...) return a,b,c,... end`,
   the host compiler rejects `relay(7)` as requiring two arguments

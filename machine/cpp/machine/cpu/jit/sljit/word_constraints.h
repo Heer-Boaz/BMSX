@@ -13,6 +13,8 @@ struct NativeWordConstraints {
 // Edge guards and the parallel shuffle use R2. Only a new loop import needs R1.
 // R0 becomes the exit descriptor only after dirty values have been published.
 inline constexpr unsigned nativeEdgeWordUses = 1u << 2;
+// Cap per-clear snapshot definitions at the cost of a block of single-slot literals.
+inline constexpr unsigned nativeVirtualNilSlots = NATIVE_BLOCK_MAX_INSTRUCTIONS;
 struct NativeWordOperands {
 	const NativeIrBlock& block;
 	size_t row;
@@ -51,7 +53,7 @@ struct NativeWordOperands {
 		return 0x7;
 	}
 	unsigned operator()(const NativeVararg& op) const { return op.requested == 0 ? 0 : 0x7; }
-	unsigned operator()(const NativeClearSlots& op) const { return op.count <= 1 ? 0 : 0x7; }
+	unsigned operator()(const NativeClearSlots& op) const { return op.count <= nativeVirtualNilSlots ? 0 : 0x3; }
 	unsigned operator()(const NativeGlobalAccess& op) const {
 		return op.access == NativeAccess::Read ? 0 : 0xf;
 	}

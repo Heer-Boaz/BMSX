@@ -1,3 +1,4 @@
+import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -25,7 +26,7 @@ function run(source: string, opt: 0 | 3, backend: CpuExecutionBackend) {
 	const image = compile(source, opt), { cpu } = createTestSystemCpu(image, backend);
 	cpu.installBootPrimitives();
 	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
-	const results: v.Value[] = []; cpu.readCompletionValues(results);
+	const results = materializeCpuCompletionValues(cpu);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	return { image, cpu, results };
 }
@@ -98,7 +99,7 @@ return math.random(), math.random(1, 17), math.random(), math.random(1, 17)`, 3)
 			cpu.clearHaltUntilIrq();
 			assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
-			const values: v.Value[] = []; cpu.readCompletionValues(values);
+			const values = materializeCpuCompletionValues(cpu);
 			assert.equal(values.length, 4);
 			return values;
 		};

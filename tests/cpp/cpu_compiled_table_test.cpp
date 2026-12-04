@@ -158,7 +158,7 @@ void completedOwnStringProbeKeepsLookupSemantics() {
 				"both outcomes hit the intended HALT");
 			requireParity(native, scalar);
 			const auto result = native.cpu.readFrameRegister(0, 4);
-			if (path == Path::NoMetatable || path == Path::EmptyMetatable || path == Path::IndexWordAlias) require(result == valueNil(), "an ordinary terminal miss commits nil");
+			if (path == Path::NoMetatable || path == Path::EmptyMetatable || path == Path::IndexWordAlias) require(isNil(result), "an ordinary terminal miss commits nil");
 			if (path == Path::InheritedFalse) require(valueTag(result) == ValueTag::False, "an inherited false is not absence");
 			if (path == Path::Callable) require(result == valueString(*native.cpu.stringPool().find("table")), "the callable sees the original receiver after the own miss");
 			if (path == Path::BadForward) require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NON_TABLE && result == valueInteger(73),
@@ -626,8 +626,8 @@ void iterationChargeIgnoresVacantCapacity() {
 			require(generated.cpu.instructionBudgetRemaining == 1 - 32 - 1
 				&& generated.cpu.readFramePc(0) == generated.rom.textAddress + INSTRUCTION_BYTES
 				&& isNil(generated.cpu.readFrameRegister(0, 3)), "next pays the fixed call price without charging vacant capacity");
-			require(generated.cpu.readFrameRegister(0, 0) == (isNil(after) ? valueInteger(1) : valueNil())
-				&& generated.cpu.readFrameRegister(0, 1) == (isNil(after) ? valueBool(false) : valueNil()),
+			require(test::samePublishedValue(generated.cpu.readFrameRegister(0, 0), isNil(after) ? valueInteger(1) : valueNil())
+				&& test::samePublishedValue(generated.cpu.readFrameRegister(0, 1), isNil(after) ? valueBool(false) : valueNil()),
 				"next returns the own mapping or exhaustion, not a traversal count");
 		}
 	}
@@ -661,44 +661,39 @@ void tableIteratorRetainsItsCursorAcrossDeletionAndRestore() {
 		auto& frame = *machine->cpu.activeThread()->currentFrame;
 		frame.registers.set(0, valueBuiltinFunction(BuiltinFunctionId::Next));
 		frame.registers.set(1, valueTable(table.address()));
-		frame.registers.set(6, valueInteger(-7));
+		frame.registers.set(2, valueFromTag(ValueTag::Nil, 73)); // A fresh nil, not an iteration position.
 		frame.setTop(7);
-	}
-	const std::array<std::pair<Value, Value>, 4> expected{{
-		{valueInteger(1), valueBool(false)}, {valueInteger(3), valueInteger(33)},
-		{valueInteger(-4), valueInteger(99)}, {valueNil(), valueNil()}}};
-	for (const auto& [key, value] : expected) {
-		test::runFixedOffer(native.cpu, scalar.cpu, 1);
-		requireParity(native, scalar);
-		require(native.cpu.readFramePc(0) == pc + 3 * INSTRUCTION_BYTES
-			&& native.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::ITERN)]
-			&& native.cpu.readFrameRegister(0, 4) == key && native.cpu.readFrameRegister(0, 5) == value
-			&& native.cpu.readFrameRegister(0, 6) == valueNil(), "iterator skips WIDE and places the exact result count");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(BMSX_NATIVE_GATE_PROFILE)
-		if (key == valueInteger(1))
-			require(exits[static_cast<size_t>(NativeBlockExit::Continue)].entries == before + 1
-				&& exits[static_cast<size_t>(NativeBlockExit::IterateTable)].entries == 0,
-				"the executable cursor pays and publishes only its exhausted grant, without semantic dispatch");
-#endif
-		if (key == valueInteger(1)) {
-			for (auto* machine : {&native, &scalar}) {
-				auto table = asTable(machine->cpu.readFrameRegister(0, 1), machine->cpu.gcHeap());
-				table.setInteger(1, valueNil());
-				const auto state = machine->cpu.captureRuntimeState();
-				const auto ram = machine->memory.captureSaveState();
-				machine->memory.restoreSaveState(ram);
-				machine->cpu.restoreRuntimeState(state);
-				require(valuePayload(machine->cpu.readFrameRegister(0, 2)) == 1, "restored frame retains the iterator position");
-			}
+		unsigned seen = 0;
+		for (int i = 0; i < 4; ++i) {
+			machine->cpu.activeThread()->currentFrame->registers.set(6, valueInteger(-7));
+			machine->cpu.runUntilDepth(0, 1);
+			const Value key = machine->cpu.readFrameRegister(0, 4), value = machine->cpu.readFrameRegister(0, 5);
+			require(machine->cpu.readFramePc(0) == pc + 3 * INSTRUCTION_BYTES
+				&& machine->cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::ITERN)]
+				&& isNil(machine->cpu.readFrameRegister(0, 6)), "iterator skips WIDE and nil-pads its third result");
+			if (i < 3) {
+				const unsigned bit = key == valueInteger(1) && valueTag(value) == ValueTag::False ? 1
+					: key == valueInteger(3) && value == valueInteger(33) ? 2
+					: key == valueInteger(-4) && value == valueInteger(99) ? 4 : 0;
+				require(bit && !(seen & bit), "iterator visits each own key/value once");
+				seen |= bit;
+				table.setInteger(asInteger(key), valueNil());
+				if (i == 0) {
+					const auto state = machine->cpu.captureRuntimeState();
+					const auto ram = machine->memory.captureSaveState();
+					machine->cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + BASE_CYCLES[static_cast<u8>(OpCode::ITERN)]);
+					machine->memory.restoreSaveState(ram);
+					machine->cpu.restoreRuntimeState(state);
+				}
+			} else require(isNil(key) && isNil(value), "iterator exhausts the restored traversal");
+			machine->cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
 		}
-		test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
+		machine->cpu.activeThread()->currentFrame->registers.set(2, valueInteger(1));
+		machine->cpu.runUntilDepth(0, 1);
+		require(machine->cpu.readFramePc(0) == pc + INSTRUCTION_BYTES && isNil(machine->cpu.readFrameRegister(0, 4))
+			&& machine->cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::ITERN)],
+			"a guest starting key falls through without publishing results");
 	}
-	for (auto* machine : {&native, &scalar}) machine->cpu.activeThread()->currentFrame->registers.set(2, valueInteger(1));
-	test::runFixedOffer(native.cpu, scalar.cpu, 1);
-	requireParity(native, scalar);
-	require(native.cpu.readFramePc(0) == pc + INSTRUCTION_BYTES && native.cpu.readFrameRegister(0, 4) == valueNil()
-		&& native.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::ITERN)],
-		"non-nil starting key falls through with no write or placement charge");
 }
 
 void tableIteratorUsesNativeEdgesAndRecordsTheCursor() {
@@ -739,20 +734,22 @@ void tableIteratorUsesNativeEdgesAndRecordsTheCursor() {
 			"a mapped-page skip without the next word retains the semantic exit");
 		test::runFixedOffer(native.cpu, scalar.cpu, 1024);
 		requireParity(native, scalar);
-		require(native.cpu.readFrameRegister(0, 4) == (guard == 0 ? valueNil() : valueInteger(9))
+		require(test::samePublishedValue(native.cpu.readFrameRegister(0, 4), guard == 0 ? valueNil() : valueInteger(9))
 			&& native.cpu.readFrameRegister(0, 5) == valueInteger(1)
-			&& native.cpu.readFrameRegister(0, 3) == (guard == 0 ? valueBool(false) : valueInteger(37)),
+			&& test::samePublishedValue(native.cpu.readFrameRegister(0, 3), guard == 0 ? valueBool(false) : valueInteger(37)),
 			"only the admitted cursor skips the next block and replaces the cached result");
 		if (!nextPage && guard == 0) {
-			const Value cursor = native.cpu.readFrameRegister(0, 2);
-			require(isNil(cursor) && valuePayload(cursor) != 0, "cursor write wins an overlapping result placement");
 			history.capture(native.memory, &before, after);
 			history.restore(native.memory, after, before);
-			require(native.cpu.readFrameRegister(0, 2) == valueNil() && native.cpu.readFrameRegister(0, 3) == valueInteger(31),
+			require(isNil(native.cpu.readFrameRegister(0, 2)) && native.cpu.readFrameRegister(0, 3) == valueInteger(31),
 				"rewind restores both cursor and result");
 			history.restore(native.memory, before, after);
-			require(native.cpu.readFrameRegister(0, 2) == cursor && native.cpu.readFrameRegister(0, 3) == valueBool(false),
-				"forward replay recovers the physical cursor and the generated result");
+			require(valueTag(native.cpu.readFrameRegister(0, 3)) == ValueTag::False, "forward replay restores the yielded value");
+			native.cpu.clearHaltUntilIrq();
+			native.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, native.rom.functionAddresses[0], pc + INSTRUCTION_BYTES);
+			native.cpu.runUntilDepth(0, 1024);
+			require(isNil(native.cpu.readFrameRegister(0, 3)) && isNil(native.cpu.readFrameRegister(0, 4)),
+				"the restored iterator reaches exhaustion despite the overlapping result slot");
 		}
 	}
 #endif

@@ -82,7 +82,7 @@ void ownedValueStack() {
 	auto& thread = *cpu.rootThread();
 	require(thread.stackCapacity == 8, "a thread owns the initial eight Value slots");
 	for (size_t index = 0; index < thread.stackCapacity; ++index)
-		require(thread.stack.get(index) == valueNil(), "new stack slots contain the guest nil representation");
+		require(isNil(thread.stack.get(index)), "new stack slots contain the guest nil representation");
 	const Value words[]{valueFloatBits(0x80000000), valueBool(true), valueNil(), valueFloatBits(0x7fc0002a)};
 	for (size_t i = 0; i < std::size(words); ++i) thread.stack.set(i, words[i]);
 	thread.stack.set(7, valueInteger(63));
@@ -93,7 +93,7 @@ void ownedValueStack() {
 		require(thread.stack.get(index) == words[index], "stack relocation preserves raw Value bits");
 	require(thread.stack.get(7) == valueInteger(63), "relocation preserves allocated argument storage beyond the active prefix");
 	for (size_t index = 8; index < thread.stackCapacity; ++index)
-		require(thread.stack.get(index) == valueNil(), "growth initializes only the added allocation");
+		require(isNil(thread.stack.get(index)), "growth initializes only the added allocation");
 	auto storage = thread.stack;
 	thread.resizeStack(32);
 	require(thread.stack.words() == storage.words() && thread.stack.tags() == storage.tags(), "unchanged capacity retains the existing allocation");
@@ -101,7 +101,7 @@ void ownedValueStack() {
 	thread.stack.clear(0, thread.stackCapacity);
 	thread.resizeStack(8);
 	for (size_t index = 0; index < thread.stackCapacity; ++index)
-		require(thread.stack.get(index) == valueNil(), "a cleared root can restore a smaller empty backing");
+		require(isNil(thread.stack.get(index)), "a cleared root can restore a smaller empty backing");
 }
 
 void reusableFrameChain() {
@@ -368,7 +368,7 @@ void haltedReceivingFrame() {
 		const int depth = returning ? 0 : 1;
 		require(cpu.getFrameDepth() == depth + 1
 			&& cpu.readFramePc(depth) == machine.rom.textAddress + (returning ? 3 : 4) * INSTRUCTION_BYTES
-			&& cpu.readFrameRegister(depth, 0) == (returning ? valueInteger(1) : valueNil()),
+			&& test::samePublishedValue(cpu.readFrameRegister(depth, 0), returning ? valueInteger(1) : valueNil()),
 			"HALT retains the exact receiver PC and initialized result or formal");
 		cpu.clearHaltUntilIrq();
 		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && cpu.getFrameDepth() == 0
@@ -481,7 +481,7 @@ void nativeCallRouting(int params, int args, bool vararg, bool open, bool coldTa
 		&& spare->stackBase() == calleeBase && static_cast<bmsx::i32>(spare->readControl(bmsx::FrameField::Top)) == params
 		&& spare->stackCapacity() == capacity,
 		"bound record fields govern shared argument and working windows, including formal parameters beyond maxStack");
-	for (int index = 0; index < params; ++index) require(spare->registers.get(index) == (index < args ? payloads[index] : valueNil()),
+	for (int index = 0; index < params; ++index) require(test::samePublishedValue(spare->registers.get(index), index < args ? payloads[index] : valueNil()),
 		"fixed arguments retain raw Value bits and missing arguments are nil");
 	for (int index = 0; index < count; ++index) require(thread->stack.get(static_cast<bmsx::i32>(spare->readControl(bmsx::FrameField::VarargBase)) + index) == payloads[params + index],
 		"varargs retain their ordered original argument slots below the working frame");
@@ -751,7 +751,7 @@ void recordedReturnLinksItsPhysicalCaller() {
 	const int debit = BASE_CYCLES[u8(OpCode::CALL)] + BASE_CYCLES[u8(OpCode::JMPIF)] + BASE_CYCLES[u8(OpCode::RET)];
 	require(run(root, true, debit) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 1
 		&& cpu.readFramePc(0) == pc(continuation) && frame.readWindow(FrameField::Top) == 1
-		&& frame.registers.get(0) == valueBool(true) && frame.registers.get(3) == valueNil(),
+		&& frame.registers.get(0) == valueBool(true) && isNil(frame.registers.get(3)),
 		"an exhausted linked RET places and pays for one result without entering the caller marker");
 	const auto targetRegion = target->region;
 	targetRegion->retire(NativeRetirement::Capacity);
@@ -995,9 +995,9 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 		"exact CALL funding publishes admission before either backend enters the callee");
 	for (auto* machine : {&generated, &scalar}) {
 		const auto& callee = *machine->cpu.activeThread()->currentFrame;
-		require(machine->cpu.getFrameDepth() == 2 && callee.registers.get(1) == (padded ? valueNil() : valueInteger(91)),
+		require(machine->cpu.getFrameDepth() == 2 && test::samePublishedValue(callee.registers.get(1), padded ? valueNil() : valueInteger(91)),
 			"fixed arity preserves the supplied argument or nil-pads the missing one");
-		if (formals == 3) require(callee.registers.get(2) == valueNil(), "padding clears every missing tagged slot");
+		if (formals == 3) require(isNil(callee.registers.get(2)), "padding clears every missing tagged slot");
 	}
 	requireParity(generated, scalar);
 	require(test::runFixedOffer(generated.cpu, scalar.cpu, calleeCycles) == RunResult::Yielded
@@ -1428,7 +1428,7 @@ void callReturnPlacement(int produced, int requested, int first) {
 				&& cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 1, "CALL and RET retire at their fixed prices");
 			require(cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 1 + count, "caller selects the result extent");
 			for (int i = 0; i < count; ++i)
-				require(cpu.readFrameRegister(0, 1 + i) == (i < available ? values[first + i] : valueNil()),
+				require(test::samePublishedValue(cpu.readFrameRegister(0, 1 + i), i < available ? values[first + i] : valueNil()),
 					"overlapping returns preserve value order and pad only the requested suffix");
 		}
 		requireParity(generated, scalar);
@@ -1542,8 +1542,8 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 			"CALL exposes exact fixed-parameter and reserved-capacity counts at its exhausted grant");
 		const std::array<Value, 5> payloads{valueFloatBits(0x80000000), valueFloatBits(0xffa12345), valueBool(true),
 			valueString(machine->cpu.stringPool().intern("frame-argument")), valueInteger(99)};
-		for (int index = 0; index < params; ++index) require(callee->registers.get(index)
-			== (index < args ? alias ? valueInteger(71 + index) : payloads[index] : valueNil()),
+		for (int index = 0; index < params; ++index) require(test::samePublishedValue(callee->registers.get(index),
+			index < args ? alias ? valueInteger(71 + index) : payloads[index] : valueNil()),
 			"supplied raw arguments survive and missing fixed formals are nil, inside the owned formal reservation");
 		for (int index = 0; index < count; ++index) require(thread->stack.get(static_cast<bmsx::i32>(callee->readControl(bmsx::FrameField::VarargBase)) + index)
 			== (alias ? valueInteger(71 + params + index) : payloads[params + index]),
@@ -1564,7 +1564,7 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 		auto* callee = thread->currentFrame;
 		require(callee->stackCapacity() == std::max({maxStack, params, 1}) && static_cast<bmsx::i32>(callee->readControl(bmsx::FrameField::Top)) == params && callee->hasControlFlag(FRAME_COMPLETION),
 			"raw argument calls retain the same frame sizing and completion owner");
-		for (int index = 0; index < params; ++index) require(callee->registers.get(index) == (index < args ? payloads[index] : valueNil()),
+		for (int index = 0; index < params; ++index) require(test::samePublishedValue(callee->registers.get(index), index < args ? payloads[index] : valueNil()),
 			"raw argument admission preserves supplied bits and initializes only the missing formal tail");
 		for (int index = 0; index < static_cast<bmsx::i32>(callee->readControl(bmsx::FrameField::VarargCount)); ++index) require(thread->stack.get(static_cast<bmsx::i32>(callee->readControl(bmsx::FrameField::VarargBase)) + index) == payloads[params + index],
 			"raw argument varargs retain their separate ordered window");
@@ -1598,7 +1598,7 @@ void returnGrowthCollection() {
 		require(machine.cpu.stringPool().find("retained-only-by-returning-frame") == asStringId(result)
 			&& caller->registers.get(0) == result && caller->stackCapacity() == 64 && static_cast<bmsx::i32>(caller->readControl(bmsx::FrameField::Top)) == 62,
 			"return values remain rooted across collection and caller/callee window relocation");
-		for (int index = 1; index < 62; ++index) require(caller->registers.get(index) == valueNil(), "missing fixed returns are nil");
+		for (int index = 1; index < 62; ++index) require(isNil(caller->registers.get(index)), "missing fixed returns are nil");
 		require(machine.cpu.activeThread()->currentFrame == caller && caller->next == callee,
 			"return retires the same callee only after result transfer completes");
 	}

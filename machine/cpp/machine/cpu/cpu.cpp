@@ -1662,17 +1662,16 @@ void CPU::runBuiltinNextValue(Value target, Value key, BuiltinResults& out) {
 
 bool CPU::stepTableIterator(ValueSpan& registers, int base, int destination, int count) {
 	if (registers.get(base) != valueBuiltinFunction(BuiltinFunctionId::Next)) return false;
-	const Value table = registers.get(base + 1), control = registers.get(base + 2);
-	if (!valueIsTable(table) || !isNil(control)) return false;
+	const ValueTag control = registers.tag(base + 2);
+	if (registers.tag(base + 1) != ValueTag::Table || (control != ValueTag::Nil && control != ValueTag::KeyIndex)) return false;
 	Value key, value;
-	const u32 cursor = TableRecord(m_heap, valuePayload(table)).nextStoredEntry(valuePayload(control), key, value);
+	const u32 cursor = TableRecord(m_heap, registers.payload(base + 1)).nextStoredEntry(
+		control == ValueTag::Nil ? 0u : registers.payload(base + 2), key, value);
 	registers.set(destination, key);
 	const int placed = count > 1 && cursor != 0 ? 2 : 1;
 	if (placed == 2) registers.set(destination + 1, value);
 	if (count > placed) registers.clear(destination + placed, count - placed);
-	// The language-view of the hidden control slot remains nil. The
-	// payload is a private cursor, carried by the normal frame state.
-	registers.set(base + 2, valueFromTag(ValueTag::Nil, cursor));
+	registers.set(base + 2, valueFromTag(ValueTag::KeyIndex, cursor));
 	return true;
 }
 

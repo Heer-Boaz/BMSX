@@ -27,7 +27,7 @@ import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_pa
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, createTestBlua32PairCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { cartridgeSlots } from '../helpers/cartridge';
-import { runFixedOffer } from '../helpers/cpu_execution';
+import { publishedValue, runFixedOffer } from '../helpers/cpu_execution';
 
 function returnImage(op = OpCode.RET, a = 0, b = 2, c = 0) {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
@@ -261,7 +261,7 @@ test('return ranges preserve shifted source slots when growing the caller stack'
 			assert.equal(cpu.getFrameRegisterCount(0), 2 + targetCount);
 			assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91));
 			assert.equal(cpu.readFrameRegister(0, 1), valueTable(table));
-			for (let i = 0; i < targetCount; ++i) assert.equal(cpu.readFrameRegister(0, 2 + i), i < produced ? samples[i % 5] : valueNil());
+			for (let i = 0; i < targetCount; ++i) assert.equal(publishedValue(cpu.readFrameRegister(0, 2 + i)), i < produced ? samples[i % 5] : valueNil());
 			const caller = cpu.rootThread.frameAtDepth(0);
 			assert.equal(cpu.rootThread.stackTop, caller.stackBase + caller.stackCapacity);
 		}
@@ -291,7 +291,7 @@ test('builtin-owned result ranges survive destination growth with exact open/fix
 		assert.equal(cpu.getFrameRegisterCount(0), 2 + targetCount);
 		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91));
 		assert.equal(cpu.readFrameRegister(0, 1), valueBool(true));
-		for (let i = 0; i < targetCount; ++i) assert.equal(cpu.readFrameRegister(0, 2 + i), kind === 2 && i < 2 ? (i === 0 ? valueInteger(1) : result) : valueNil());
+		for (let i = 0; i < targetCount; ++i) assert.equal(publishedValue(cpu.readFrameRegister(0, 2 + i)), kind === 2 && i < 2 ? (i === 0 ? valueInteger(1) : result) : valueNil());
 	}
 });
 
@@ -707,7 +707,7 @@ test('zero-maxStack calls produce true zero results and only requested padding i
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
 	const results: Value[] = [];
 	cpu.readCompletionValues(results);
-	assert.deepEqual(results, [valueNil()]);
+	assert.deepEqual(results.map(publishedValue), [valueNil()]);
 	cpu.rootThread.stackRegisters.setInteger(0, 91);
 	cpu.beginCompletionCallInExecutionDomain(-1, 0x1a0);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91), 'scratch storage is not cleared at activation');

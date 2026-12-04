@@ -1,3 +1,4 @@
+import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -15,7 +16,7 @@ const budget=1000000;
 function run(source:string,optLevel:0|3,backend:CpuExecutionBackend){
  const image=linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source,'pack32.lua').chunk,modules,{entrySource:source,optLevel,programDomain:'system'}));
  const {cpu}=createTestSystemCpu(image,backend);cpu.installBootPrimitives();assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
- const results:v.Value[]=[];cpu.readCompletionValues(results);assert.equal(cpu.readLuaFaultReasonWord(),0);
+ const results = materializeCpuCompletionValues(cpu);assert.equal(cpu.readLuaFaultReasonWord(),0);
  return {image,cpu,results};
 }
 const prefix="require('base');local p<const>=require('string/pack');local s<const>=require('string/base');".replaceAll('<const>=','<const> =');

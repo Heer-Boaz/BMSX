@@ -44,7 +44,6 @@ export class ValueStorage {
 	}
 
 	public clear(first: number, count: number): void {
-		this.words.fill(0, first, first + count);
 		this.tags.fill(0, first, first + count);
 	}
 

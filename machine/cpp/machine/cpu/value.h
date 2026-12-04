@@ -20,6 +20,7 @@ struct Thread;
 using Value = uint64_t;
 enum class ValueTag : uint8_t {
 	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
+	KeyIndex, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
 };
 inline constexpr unsigned VALUE_HEADER_SHIFT = 32;
 inline constexpr std::ptrdiff_t VALUE_HEADER_BYTE_OFFSET = std::endian::native == std::endian::little ? 4 : 0;
@@ -113,7 +114,7 @@ inline uint32_t hashCanonicalTableKey(Value value) {
 	switch (valueTag(value)) {
 		case ValueTag::Integer:
 		case ValueTag::Float:
-		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: {
+		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: case ValueTag::KeyIndex: {
 			uint32_t bits = valuePayload(value);
 			bits ^= std::rotl(bits, TABLE_HASH_ROTATE); bits *= TABLE_HASH_MULTIPLIER; bits ^= bits >> TABLE_HASH_SHIFT;
 			return bits;

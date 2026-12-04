@@ -78,10 +78,8 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), copyEnd), copy);
 	auto* placed = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), resultEnd);
 	sljit_set_label(padOnly, sljit_emit_label(c));
-	sljit_emit_op1(c, SLJIT_MOV_P, words, 0, SLJIT_MEM1(target), window + ValueSpan::wordsOffset());
 	sljit_emit_op1(c, SLJIT_MOV_P, tags, 0, SLJIT_MEM1(target), window + ValueSpan::tagsOffset());
 	auto* pad = sljit_emit_label(c);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(words, SLJIT_R3), 2, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM2(tags, SLJIT_R3), 0, SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 1);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), resultEnd), pad);

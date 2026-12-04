@@ -46,6 +46,7 @@ export const enum SuspendedGuestValueKind {
 	Table,
 	Function,
 	Thread,
+	Userdata,
 }
 
 type SuspendedGuestTableMemberVisitor = (
@@ -129,7 +130,7 @@ export class SuspendedGuestSession {
 		switch (tag) {
 			case ValueTag.Nil: case ValueTag.False: case ValueTag.True: return 0;
 			case ValueTag.Integer: return asInteger(value);
-			case ValueTag.Float: case ValueTag.BuiltinFunction: return valuePayload(value);
+			case ValueTag.Float: case ValueTag.BuiltinFunction: case ValueTag.KeyIndex: return valuePayload(value);
 			case ValueTag.String: return this.stringPool.bytes(asStringId(value));
 			case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return valuePayload(value);
 			default: throw new Error('Internal table metadata is not a language value.');
@@ -170,6 +171,8 @@ export class SuspendedGuestSession {
 				return SuspendedGuestValueKind.String;
 			case ValueTag.Thread:
 				return SuspendedGuestValueKind.Thread;
+			case ValueTag.KeyIndex:
+				return SuspendedGuestValueKind.Userdata;
 			case ValueTag.Table:
 				return SuspendedGuestValueKind.Table;
 			case ValueTag.Closure:

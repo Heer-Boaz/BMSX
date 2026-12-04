@@ -3,6 +3,7 @@ import type { Blua32ExecutionImage } from './execution_image';
 import { ValueTag } from './value';
 
 type LocalValue = { readonly tag: string; readonly word: string; readonly knownTag?: ValueTag };
+const nilLocal: LocalValue = { tag: `${ValueTag.Nil}`, word: '0', knownTag: ValueTag.Nil };
 
 /**
  * Region exits store their dirty registers once, after the region loop. Every
@@ -109,6 +110,18 @@ export class JavaScriptRegisterCache {
 	}
 	public copyFrom(register: number, bank: string, source: string): string {
 		return this.writeEncoded(register, `${bank}.t(${source})`, `${bank}.p(${source})`);
+	}
+	public clearRange(first: number, count: number): string {
+		if (count === 0) return '';
+		const end = first + count;
+		this.discardRange(first, end);
+		let source = `r.clear(${count},${first});`;
+		for (const register of this.residents.keys()) if (register >= first && register < end) {
+			this.locals.set(register, nilLocal);
+			this.published.add(register);
+			source += `y${register}=${ValueTag.Nil};`;
+		}
+		return source;
 	}
 	public reloadRange(first: number, end: number): string {
 		let source = '';

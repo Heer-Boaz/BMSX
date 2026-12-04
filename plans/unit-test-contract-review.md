@@ -76,18 +76,35 @@ metamethods on nil. `lj_opt_fold.c` forwards matching loads, and
 `lj_asm_arm.h:asm_ahuvload,asm_ahustore` keep an observed primitive tag
 but require no separate payload register. `lj_snap.c:snap_restoreval` uses
 `setpriV` for primitive values. In BMSX SLJIT, after the tag and any nil
-metatable guard, the immediate result recipe now replaces the payload load.
-On the x86-64 generated GETI/nil body the byte tag load and metatable compare
-are followed directly by publication of the result; publication still writes
-a word in this standalone exit. This is not a promise of zeroed padding or
-higher FPS. The same guest array probe including a live metatable change
-completed on PUC, LuaJIT, both TS modes and the native-enabled C++ CPU.
+metatable guard, the primitive result has a tag recipe, not a loaded or
+zeroed word. A runtime move of a value of unknown type may still copy both
+planes. Numeric bits (including NaN payloads and negative zero), references,
+and public RAM are unaffected.
 
-Do not globally drop the payload of every register whose tag happens to be nil:
-`CPU::stepTableIterator` and the native ITERN gate currently use that word as
-a private iteration cursor. LuaJIT `rec_itern` / `snap_restore` distinguish
-`TREF_KEYINDEX` from nil. Revisit the owner of the iterator control value,
-not raw numeric lanes or the public RAM bus.
+**Nil ranges and iterator control (resolved).** Storage, argument padding,
+returns, and generated-block tests used to compare cleared slots against a
+raw zero word. The replacement model checks the nil tag, exact cardinality,
+untouched neighbors and every meaningful payload. The mixed storage test
+uses real integer/float tags and still verifies the exact transported bits.
+A fixed instruction price replaces the separate per-slot debit in the
+independent charge oracles. Empty, one-slot, short and wide clears exercise
+both native lowering paths. Host and BIOS compilers can issue the range
+instruction without asking the guest to clear anything.
+
+One raw assertion was hiding a language bug: `ITERN` interpreted the
+payload of any nil as a traversal position. A nil with payload 73 must
+start a traversal just like any other nil. The tests now delete the returned
+key, check every remaining mapping once without prescribing order, and
+continue after real restore. A separate raw-instruction fixture verifies
+the same continuation when results overlap the hidden control. No test
+requires a particular cursor number. The private control is a distinct
+non-GC value, as in LuaJIT's `LJ_KEYINDEX`, not a new kind of Lua nil.
+The C++ `--execute-rom` output and the TS completion observer now compare
+the same published values, not the incidental word bits of nil or booleans.
+[Mechanism, costs and ARM comparison](lua55-complexity-review.md#nil-ranges-and-table-iteration).
+Focused validation: 392 TS/JS, compiler, ROM-observer and IDE tests (both
+native runner variables enabled); 17 CTests; 10 shared table-iteration
+cases including restore. This is coverage of this contract, not all tests.
 
 For strings, LuaJIT `lj_obj.h:strdata`, `lj_str.c:lj_str_alloc,lj_str_new`
 own one header and contiguous bytes; a hash and length match still requires

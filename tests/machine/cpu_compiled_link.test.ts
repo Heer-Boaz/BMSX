@@ -197,7 +197,7 @@ for (const [label, op, a, b, c, slots] of [
 		const r = cpu.rootThread.frameAtDepth(0).registers;
 		assert.equal(r.getInteger(0), 1);
 		if (op === OpCode.LOADNIL || op === OpCode.VARARG) {
-			for (let index = 12; index < 16; ++index) assert.equal(r.get(index), valueNil());
+			for (let index = 12; index < 16; ++index) assert.equal(r.getTag(index), ValueTag.Nil);
 		} else if (op === OpCode.SELF) {
 			assert.equal(r.getInteger(14), 73); assert.equal(r.get(15), r.get(3));
 		} else if (op === OpCode.STORE_MEM_WORDS && c > 0) {

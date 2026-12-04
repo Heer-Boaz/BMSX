@@ -65,6 +65,7 @@ public:
 	sljit_jump* guard(int guest, ValueTag tag, sljit_s32 scratch) const;
 	struct RawResult { sljit_s32 word, tag; sljit_sw wordOffset, tagOffset; };
 	RawResult writeRaw(int index, NativeOperandDemand demand, Bank bank = Bank::Guest, int optionalUntil = -1);
+	void definePrimitives(int first, int count, ValueTag tag);
 	void defineValue(int guest, NativeRecoverySource word, NativeRecoverySource tag);
 	void useRetained(int guest, u8 home, std::optional<ValueTag> tag);
 	void copyValue(int guest, int source, std::optional<ValueTag> tag = {});

@@ -20,6 +20,30 @@ import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 
+test('a local declaration keeps its initializers and nils only the missing suffix on every entry', () => {
+	const source = `
+return function(seed)
+ local sum = 0
+ for i = 1, 120 do
+  local a,b,c,d,e,f = i, seed, false
+  if d ~= nil or e ~= nil or f ~= nil or c ~= false then return -1 end
+  d,e,f = a,b,1
+  sum = sum + d+e+f
+ end
+ return sum
+end`;
+	for (const opt of [0, 3] as const) {
+		const image = linkTestSystemBlua32(compileLuaSource(source, 'local-suffix', opt));
+		for (const mode of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+			const { cpu } = createTestSystemCpu(image, mode);
+			runGuestToHalt(cpu, 100000);
+			const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+			runCompletionClosure(cpu, closure, [valueInteger(7)]);
+			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(8220)]);
+		}
+	}
+});
+
 test('compiled globals use the live banks across growth, keep namespaces distinct and preserve raw value kinds', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.GETGL, 0, 0, 0);
@@ -80,7 +104,7 @@ test(`writes to both global banks retain generated execution in ${phaseName} and
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 8 }],
 		globalNames: ['cart-slot'], systemGlobalNames: ['system-slot'] });
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), gc = cpu.gc;
-	const loopCycles = 2 * BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.LOADNIL] + 2
+	const loopCycles = 2 * BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.LOADNIL]
 		+ BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
 	cpu.runUntilDepth(0, 50 * loopCycles);
 	const frame = cpu.rootThread.frameAtDepth(0), page = frame.decodedPage!;
@@ -107,8 +131,8 @@ test(`writes to both global banks retain generated execution in ${phaseName} and
 	assert.ok(generatedCalls > 0, 'marking admits generated stores with their root barriers');
 	assert.equal(frame.pc, pc);
 	assert.equal(cpu.instructionBudgetRemaining, 0);
-	assert.equal(frame.registers.get(0), valueNil());
-	assert.equal(frame.registers.get(1), valueNil());
+	assert.equal(frame.registers.getTag(0), ValueTag.Nil);
+	assert.equal(frame.registers.getTag(1), ValueTag.Nil);
 	assert.equal(frame.registers.get(2), valueInteger(1));
 	assert.equal(gc.isAlive(cart), true);
 	assert.equal(gc.isAlive(system), true);

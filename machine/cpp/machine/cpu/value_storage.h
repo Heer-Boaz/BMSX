@@ -34,8 +34,8 @@ public:
 	uint8_t* tags() noexcept { return m_tags; }
 	const uint8_t* tags() const noexcept { return m_tags; }
 
-	// Resizing invalidates borrowed planes. New slots start with zero payload
-	// and tag; retained slots are copied as words, including every NaN bit.
+	// Resizing invalidates borrowed planes. New slots are nil; initialize fresh
+	// host words for raw transport. Retained numeric bits copy unchanged.
 	void resize(size_t capacity) {
 		if (capacity == m_capacity) return;
 		if (capacity == 0) {
@@ -61,7 +61,6 @@ public:
 
 	void clear(size_t first, size_t count) noexcept {
 		if (count == 0) return;
-		std::fill_n(words() + first, count, uint32_t{0});
 		std::fill_n(tags() + first, count, uint8_t{0});
 	}
 

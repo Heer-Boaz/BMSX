@@ -215,7 +215,7 @@ void grantsAndTargetRetirement(bool inRam) {
 			require(executed.result == RunResult::Yielded && executed.consumed == 8 * loopCycles
 				&& frame.readControl(FrameField::Pc) == startPc && frame.readWindow(FrameField::Top) == 9 && frame.registers.get(8) == valueInteger(8)
 				&& frame.registers.get(0) == valueInteger(truthy ? 512 : 2)
-				&& frame.registers.get(3) == (truthy ? valueInteger(8) : valueNil())
+				&& test::samePublishedValue(frame.registers.get(3), truthy ? valueInteger(8) : valueNil())
 				&& frame.registers.get(4) == valueInteger(truthy ? 520 : 10),
 				"independent short funding completes eight priced branch loops with exact truthiness and live values");
 		}
@@ -783,7 +783,7 @@ void fullWordBankAcrossFallthrough() {
 		require(exit == (grant > prefix ? &blocks[1]->terminal : &blocks[0]->terminal),
 			"a positive successor grant completes its bounded group without scalar replay");
 		for (int i = 0; i < 8; ++i)
-			require(slots.get(i) == valueInteger(i - 4) && slots.get(i + 8) == (grant > prefix ? slots.get(i) : valueNil()),
+			require(slots.get(i) == valueInteger(i - 4) && test::samePublishedValue(slots.get(i + 8), grant > prefix ? slots.get(i) : valueNil()),
 				"both shared words survive local transfer and both cold exits");
 	}
 }

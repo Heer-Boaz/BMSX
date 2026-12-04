@@ -14,7 +14,7 @@ export type ValueSnapshot =
 	| { readonly kind: 'float'; readonly bits: number }
 	| { readonly kind: 'string'; readonly value: string; readonly omitted: boolean }
 	| { readonly kind: 'table'; readonly id: number; readonly entries: readonly ValueSnapshotEntry[]; readonly omitted: boolean }
-	| { readonly kind: 'reference' | 'function' | 'thread'; readonly id: number }
+	| { readonly kind: 'reference' | 'function' | 'thread' | 'userdata'; readonly id: number }
 	| { readonly kind: 'builtin'; readonly id: BuiltinFunctionId };
 export type ValueSnapshotEntry = { readonly key: ValueSnapshot; readonly value: ValueSnapshot };
 export const VALUE_SNAPSHOT_DEPTH = 3;
@@ -65,6 +65,7 @@ export class GuestValueSnapshot {
 			}
 			case ValueTag.Closure: return { kind: 'function', id: values.getPayload(index) };
 			case ValueTag.Thread: return { kind: 'thread', id: values.getPayload(index) };
+			case ValueTag.KeyIndex: return { kind: 'userdata', id: values.getPayload(index) };
 			case ValueTag.BuiltinFunction: return { kind: 'builtin', id: values.getBuiltinFunctionId(index) };
 		}
 		const id = values.getPayload(index);

@@ -1,3 +1,4 @@
+import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -25,7 +26,7 @@ function run(source: string, optLevel: 0 | 3, backend: CpuExecutionBackend) {
 	const image = linkTestSystemBlua32(program), { cpu } = createTestSystemCpu(image, backend);
 	cpu.installBootPrimitives();
 	assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
-	const results: v.Value[] = []; cpu.readCompletionValues(results);
+	const results = materializeCpuCompletionValues(cpu);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	return { image, cpu, results };
 }
@@ -80,7 +81,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS decimal ${ba
 			const expected = delta < 0n ? lower : delta > 0n ? lower+1 : (lower & 1) === 0 ? lower : lower+1;
 			cpu.beginCompletionCall(closure,[v.valueString(cpu.stringPool.intern(text))]);
 			assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
-			const actual: v.Value[] = []; cpu.readCompletionValues(actual);
+			const actual = materializeCpuCompletionValues(cpu);
 			assert.deepEqual(actual,[v.valueFloatBits(expected)],text);
 		}
 	}
@@ -120,7 +121,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS literal ${ba
 	for (const [text, bits] of texts) {
 		cpu.beginCompletionCall(closure,[v.valueString(cpu.stringPool.intern(text))]);
 		assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
-		const actual: v.Value[] = [];cpu.readCompletionValues(actual);
+		const actual = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(actual,[v.valueFloatBits(bits)],text);
 	}
 });

@@ -21,8 +21,7 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 	const a = page.a[word], b = page.b[word];
 	switch (op) {
 		case OpCode.LOADNIL:
-			registers.discardRange(a, a + b);
-			return b === 0 ? '' : `r.clear(${b},${a});${registers.reloadRange(a, a + b)}`;
+			return registers.clearRange(a, b);
 		case OpCode.LOADKR: {
 			const failure = registers.exit(exit);
 			return `{const i=${registers.tagOperand(b)}===${ValueTag.Integer}?${registers.wordOperand(b)}:(${registers.tagOperand(b)}===${ValueTag.Float}?fw(${registers.wordOperand(b)}):null);if(i===null||i>=kt.length) ${failure} ${registers.writeEncoded(a, 'kt[i]', 'k[i]')}}`;

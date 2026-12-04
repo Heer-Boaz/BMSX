@@ -318,7 +318,6 @@ export function emitJavaScriptBlock(
 		} else {
 			source.push(emitters[op]!(page, word, registers, exitIndex));
 		}
-		if (op === OpCode.LOADNIL) cycles += page.b[word];
 		if (op === OpCode.VARARG && page.b[word] === 0) { registerTop = 0; resetsRegisterTop = true; }
 		else if (op === OpCode.VARARG || op === OpCode.LOADNIL) {
 			const count = page.b[word] - (op === OpCode.VARARG ? 1 : 0);

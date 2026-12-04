@@ -58,7 +58,7 @@ public:
 	void clear(size_t first, size_t count) requires (!Constant) {
 		if (count == 0) return;
 		clearLinear(first, count);
-		reportWrite(first, count);
+		if (m_ram) m_ram->invalidateRamWrite(tagAddress() + first, count);
 	}
 	void copyFrom(BasicValueSpan<true> source, size_t destination, size_t first, size_t count, size_t padded = 0) requires (!Constant) {
 		const size_t extent = count + padded;
@@ -79,7 +79,7 @@ public:
 			if (m_ram) m_ram->invalidateRamValueSlot(m_words + destination, m_tags + destination);
 			return;
 		}
-		reportWrite(destination, extent);
+		reportWrite(destination, count, extent);
 	}
 	BasicValueSpan subspan(size_t first, size_t count) const {
 		BasicValueSpan result(first ? m_words + first : m_words, first ? m_tags + first : m_tags, count);
@@ -118,13 +118,7 @@ private:
 		}
 	}
 	void clearLinear(size_t first, size_t count) requires (!Constant) {
-		if (count == 1) {
-			m_words[first] = 0;
-			m_tags[first] = 0;
-		} else {
-			std::fill_n(m_words + first, count, uint32_t{0});
-			std::fill_n(m_tags + first, count, uint8_t{0});
-		}
+		std::fill_n(m_tags + first, count, static_cast<u8>(ValueTag::Nil));
 	}
 
 	u32 linearPayload(size_t index) const {
@@ -132,11 +126,11 @@ private:
 			if (m_ram) return readLE32(reinterpret_cast<const u8*>(m_words + index));
 		return m_words[index];
 	}
-	void reportWrite(size_t first, size_t count) {
+	void reportWrite(size_t first, size_t copied, size_t extent) {
 		if (!m_ram) return; // Runtime scratch and constants have no RAM address.
 		const auto word = wordAddress() + first * sizeof(u32), byte = tagAddress() + first;
-		m_ram->invalidateRamWrite(word, count * sizeof(u32));
-		m_ram->invalidateRamWrite(byte, count);
+		m_ram->invalidateRamWrite(word, copied * sizeof(u32));
+		m_ram->invalidateRamWrite(byte, extent);
 	}
 	Word* m_words = nullptr;
 	Tag* m_tags = nullptr;

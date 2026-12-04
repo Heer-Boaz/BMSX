@@ -1,4 +1,4 @@
-import { assertPublishedCpuState, allocatedObjectRecords } from '../helpers/cpu_execution';
+import { publishedValue, assertPublishedCpuState, allocatedObjectRecords } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeRegisterPayloadReads, observeRegisterStores, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
@@ -499,7 +499,7 @@ test('dependent generated instructions preserve return values, faults and total 
 				assert.equal(cpu.getFrameDepth(), 0);
 				const values: ReturnType<typeof valueInteger>[] = []; cpu.readCompletionValues(values);
 				assert.equal(values.length, 8);
-				return { values: values.map(value => value === inputTable ? 'input-table' : value), consumed: run.consumed, cause: cpu.readCauseWord(), epc: cpu.readEpcWord(), fault: cpu.readLuaFaultReasonWord() };
+				return { values: values.map(value => value === inputTable ? 'input-table' : publishedValue(value)), consumed: run.consumed, cause: cpu.readCauseWord(), epc: cpu.readEpcWord(), fault: cpu.readLuaFaultReasonWord() };
 			});
 			assert.deepEqual(outputs[0], outputs[1], `program ${program}, completion ${visit}`);
 		}

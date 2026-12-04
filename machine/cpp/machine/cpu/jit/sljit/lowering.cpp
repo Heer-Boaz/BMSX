@@ -151,8 +151,9 @@ void NativeLowering::emitRawStore(int guest, sljit_s32 word, sljit_s32 tag, Nati
 	sljit_emit_op1(m_compiler, SLJIT_MOV_U8, dest.tag, dest.tagOffset, tag, 0);
 }
 void NativeLowering::emitConstant(int guest, Value value) {
-	m_cache.defineValue(guest, {NativeRecoverySource::Immediate, valuePayload(value)},
-		{NativeRecoverySource::Immediate, u8(valueTag(value))});
+	const auto tag = valueTag(value);
+	if (tag <= ValueTag::True) m_cache.definePrimitives(guest, 1, tag);
+	else m_cache.defineValue(guest, {NativeRecoverySource::Immediate, valuePayload(value)}, {NativeRecoverySource::Immediate, u8(tag)});
 }
 void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge) {
 	// Several guards of one guest operation can publish the same state.

@@ -37,7 +37,6 @@ DISPATCH_LABEL(LOADNIL) {
 	const int b = decoded->b;
 	if (b != 0) {
 		FRAME.registers.clear(a, b);
-		instructionBudgetRemaining -= b;
 		EXTEND_TOP(a + b);
 	}
 	DISPATCH_NEXT();
@@ -45,7 +44,8 @@ DISPATCH_LABEL(LOADNIL) {
 
 DISPATCH_LABEL(KNIL) {
 	const int a = decoded->a;
-	SET_REGISTER_FAST(a, valueNil());
+	FRAME.registers.clear(a, 1);
+	EXTEND_TOP(a + 1);
 	DISPATCH_NEXT();
 }
 

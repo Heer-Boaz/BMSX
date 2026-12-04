@@ -1,3 +1,4 @@
+import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import { readLuaNumberLiteral, formatLuaNumberExpression } from '../../toolchain/ts/lua/syntax/number_expression';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -23,7 +24,7 @@ function execute(source: string, opt: 0 | 1 | 2 | 3, backend: CpuExecutionBacken
 	const image = linkTestSystemBlua32(compile(source, opt));
 	const { cpu } = createTestSystemCpu(image, backend);
 	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
-	const results: v.Value[] = []; cpu.readCompletionValues(results); return { cpu, results, image };
+	const results = materializeCpuCompletionValues(cpu); return { cpu, results, image };
 }
 
 test('numeric spelling, not integrality, selects the Integer/Float constant representation', () => {
@@ -87,7 +88,7 @@ for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Inter
 
 const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 const functions = readFileSync('tests/fixtures/compiler32/functions.lua', 'utf8');
-for (const [name, program] of [['numbers', source], ['functions', functions]] as const) for (const opt of [3] as const) test(`O${opt} ${name}: native scalar CPU executes the same frontend-produced image`, { skip: !nativeRunner }, () => {
+for (const [name, program] of [['numbers', source], ['functions', functions]] as const) for (const opt of [3] as const) test(`O${opt} ${name}: C++ CPU executes the same frontend-produced image`, { skip: !nativeRunner }, () => {
 	const { image, cpu, results } = execute(program, opt, CpuExecutionBackend.Interpreter);
 	const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value => v.valueIsString(value) ? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
 	assert.equal(execFileSync(nativeRunner!, ['--execute-rom'], { input: image.romBytes, encoding: 'utf8' }), expected);
@@ -118,7 +119,7 @@ for (const opt of [3] as const) test(`O${opt}: late ROM-address relocations upda
 	for (const address of [0x7ffffffc, 0x1000000, 0xffffffff]) {
 		applyBlua32LinkValues(linked, compiled.constValueRelocs, 'assets', new Map([['start', address]]));
 		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) }); cpu.runUntilDepth(0, 100000);
-		const results: v.Value[] = []; cpu.readCompletionValues(results);
+		const results = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(results, [v.valueInteger((address + 4) | 0), v.valueFloat(Math.fround(address | 0) / 2)]);
 	}
 });

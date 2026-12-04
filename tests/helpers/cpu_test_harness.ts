@@ -5,6 +5,7 @@ import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import type { Value } from '../../machine/ts/machine/cpu/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
+import { publishedValue } from './cpu_execution';
 import { runCompiledTestSystem } from './blua32';
 
 export function parseLuaChunk(source: string, path = 'test.lua') {
@@ -30,6 +31,7 @@ export function runCompiledLua(source: string, path = 'test.lua', optLevel: Opti
 export function materializeCpuCompletionValues(cpu: CPU): Value[] {
 	const values: Value[] = [];
 	cpu.readCompletionValues(values);
+	for (let i = 0; i < values.length; ++i) values[i] = publishedValue(values[i]);
 	return values;
 }
 

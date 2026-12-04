@@ -5,7 +5,7 @@ import { readLE32 } from '../../machine/ts/common/endian';
 import { runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOpcode, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -85,23 +85,29 @@ test('compiled ITERN resumes its physical table cursor and preserves its scalar 
 		cpu.gc.tables.setInteger(table, 1, valueBool(false));
 		cpu.gc.tables.setInteger(table, 3, valueInteger(33));
 		cpu.gc.tables.setInteger(table, -4, valueInteger(99));
-		for (const [key, value] of [[valueInteger(1), valueBool(false)], [valueInteger(3), valueInteger(33)],
-			[valueInteger(-4), valueInteger(99)], [valueNil(), valueNil()]] as const) {
+		registers.setEncoded(2, ValueTag.Nil, 73); // A fresh nil, not an iteration position.
+		const pending = new Map([[1, valueBool(false)], [3, valueInteger(33)], [-4, valueInteger(99)]]);
+		for (let i = 0; i < 4; ++i) {
 			registers.setInteger(6, -7);
 			step();
 			assert.equal(frame.pc, pc + 3 * INSTRUCTION_BYTES);
-			assert.deepEqual([registers.get(4), registers.get(5), registers.get(6)], [key, value, valueNil()]);
-			if (key === valueInteger(1)) {
-				cpu.gc.tables.setInteger(table, 1, valueNil());
-				assert.equal(registers.getTag(2), ValueTag.Nil);
-				assert.equal(registers.getPayload(2), 1);
+			assert.equal(registers.getTag(6), ValueTag.Nil);
+			if (pending.size) {
+				assert.equal(registers.getTag(4), ValueTag.Integer);
+				const key = asInteger(registers.get(4));
+				assert.ok(pending.has(key) && valuesEqual(registers.get(5), pending.get(key)!));
+				pending.delete(key);
+				cpu.gc.tables.setInteger(table, key, valueNil());
+			} else {
+				assert.equal(registers.getTag(4), ValueTag.Nil);
+				assert.equal(registers.getTag(5), ValueTag.Nil);
 			}
 			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.JMP]);
 		}
 		registers.setInteger(2, 1);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(frame.pc, pc + INSTRUCTION_BYTES);
-		assert.equal(registers.get(4), valueNil());
+		assert.equal(registers.getTag(4), ValueTag.Nil);
 	}
 });
 

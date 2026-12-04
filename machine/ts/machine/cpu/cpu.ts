@@ -3149,7 +3149,6 @@ export class CPU implements MappedPageInvalidator {
 				case OpCode.LOADNIL: {
 					const b = page.b[pageOffset];
 					registers.clear(b, a);
-					this.charge(b);
 					if (b !== 0) this.bumpRegisterTop(frame, a + b - 1);
 					return;
 				}
@@ -4236,13 +4235,14 @@ export class CPU implements MappedPageInvalidator {
 
 	private stepTableIterator(frame: CallFrame, base: number, destination: number, count: number): boolean {
 		const registers = frame.registers, table = base + 1, cursor = base + 2;
+		const control = registers.getTag(cursor);
 		if (registers.getTag(base) !== ValueTag.BuiltinFunction || registers.getPayload(base) !== BuiltinFunctionId.Next
-			|| registers.getTag(table) !== ValueTag.Table || registers.getTag(cursor) !== ValueTag.Nil) return false;
+			|| registers.getTag(table) !== ValueTag.Table || (control !== ValueTag.Nil && control !== ValueTag.KeyIndex)) return false;
 		const position = this.gc.tables.nextStoredEntry(registers.getPayload(table),
-			registers.getPayload(cursor), registers, destination, count > 1);
+			control === ValueTag.Nil ? 0 : registers.getPayload(cursor), registers, destination, count > 1);
 		const placed = count > 1 && position !== 0 ? 2 : 1;
 		if (count > placed) registers.clear(count - placed, destination + placed);
-		registers.setEncoded(cursor, ValueTag.Nil, position);
+		registers.setEncoded(cursor, ValueTag.KeyIndex, position);
 		this.bumpRegisterTop(frame, destination + count - 1);
 		return true;
 	}

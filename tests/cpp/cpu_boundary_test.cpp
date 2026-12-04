@@ -1137,7 +1137,7 @@ void returnRangesSurviveCallerStackGrowth() {
 			require(cpu.getFrameRegisterCount(0) == 2 + targetCount, "result placement sets the exact top, including an empty open range");
 			require(cpu.readFrameRegister(0, 0) == valueInteger(91) && cpu.readFrameRegister(0, 1) == valueTable(table.address()), "return preserves slots before its destination");
 			for (int i = 0; i < targetCount; ++i) {
-				require(cpu.readFrameRegister(0, 2 + i) == (i < produced ? samples[i % 5] : valueNil()), "shifted source slots retain values and fixed results truncate or nil-pad");
+				require(test::samePublishedValue(cpu.readFrameRegister(0, 2 + i), i < produced ? samples[i % 5] : valueNil()), "shifted source slots retain values and fixed results truncate or nil-pad");
 			}
 			const CallFrame& caller = *cpu.activeThread()->frameAtDepth(0);
 			require(cpu.activeThread()->stackTop() == caller.stackBase() + caller.stackCapacity(), "retiring a shifted callee leaves the grown caller stack extent");
@@ -1169,7 +1169,7 @@ void builtinReturnRangesSurviveDestinationGrowth() {
 		require(cpu.readFrameRegister(0, 0) == valueInteger(91) && cpu.readFrameRegister(0, 1) == valueBool(true), "builtin result growth preserves preceding slots");
 		for (int i = 0; i < targetCount; ++i) {
 			const Value expected = kind == 2 && i < 2 ? (i == 0 ? valueInteger(1) : text) : valueNil();
-			require(cpu.readFrameRegister(0, 2 + i) == expected, "builtin-owned results survive growth, truncate and nil-pad");
+			require(test::samePublishedValue(cpu.readFrameRegister(0, 2 + i), expected), "builtin-owned results survive growth, truncate and nil-pad");
 		}
 	}
 }

@@ -146,6 +146,8 @@ sound. A violation must be corrected at its owner before integration.
   metered operation. Only a refused allocation can park a resolved table write.
   CALL, RET, VARARG and ITERN pay their fixed issue tariffs. Moving or
   nil-padding arguments/results and closing live captures have no slot tariff.
+  `LOADNIL` likewise pays only its issue price. A nil has no Lua-observable
+  payload; the hidden generic-for iteration position is not a nil.
   Bare RET only transfers results. Both compilers emit the existing closing
   JMP on lexical exits that can leave locals captured; unwind closes the
   discarded stack range. Do not attach this work to every call or return.

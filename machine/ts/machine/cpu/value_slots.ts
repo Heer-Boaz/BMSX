@@ -66,9 +66,9 @@ export class ValueSlots implements ValueWriteTarget {
 	}
 	public clear(count: number, offset = 0): void {
 		if (count === 0) return;
-		const word = this.wordBase + offset, tag = this.tagBase + offset;
-		this.words.fill(0, word, word + count); this.tags.fill(ValueTag.Nil, tag, tag + count);
-		this.reportWrite(offset, count);
+		const tag = this.tagBase + offset;
+		this.tags.fill(ValueTag.Nil, tag, tag + count);
+		if (this.ram) this.ram.invalidateRamWrite(tag, count);
 	}
 	public reserveCapacity(capacity: number): void {
 		if (capacity > this.size) this.resizeCapacity(Math.max(capacity, this.size * 2, 8));
@@ -107,10 +107,9 @@ export class ValueSlots implements ValueWriteTarget {
 			}
 		}
 		if (padded !== 0) {
-			this.words.fill(0, dstWord + count, dstWord + extent);
 			this.tags.fill(ValueTag.Nil, dstTag + count, dstTag + extent);
 		}
-		this.reportWrite(destination, extent);
+		if (this.ram) this.ram.invalidateRamValueSlots(dstWord * 4, dstTag, count, extent);
 	}
 	public copyWithin(destination: number, source: number, count: number): void {
 		this.copyRangeFrom(this, destination, source, count);
@@ -135,7 +134,11 @@ export class ValueSlots implements ValueWriteTarget {
 		this.words[wordIndex] = word; this.tags[tagIndex] = tag;
 		this.reportWrite(index, 1);
 	}
-	public setNil(index: number): void { this.setEncoded(index, ValueTag.Nil, 0); }
+	public setNil(index: number): void {
+		const tag = this.tagBase + index;
+		this.tags[tag] = ValueTag.Nil;
+		if (this.ram) this.ram.invalidateRamWrite(tag, 1);
+	}
 	public setBoolean(index: number, value: boolean): void { this.setEncoded(index, value ? ValueTag.True : ValueTag.False, 0); }
 	public setInteger(index: number, value: number): void { this.setEncoded(index, ValueTag.Integer, value >>> 0); }
 	public setFloat(index: number, value: number): void { this.setFloatBits(index, luaFloatResultBits(value)); }

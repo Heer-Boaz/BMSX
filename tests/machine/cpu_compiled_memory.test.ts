@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assertPublishedCpuState, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
+import { publishedValue, assertPublishedCpuState, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32 } from '../../machine/ts/common/endian';
 import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -536,8 +536,7 @@ test('word producers, overwrites and externally entered continuations preserve c
 				r.setBoolean(15, (grant & 1) !== 0); frame.top = 0;
 				memory.writeMappedWord(inputAddress, (entry & 1) === 0 ? 0xffffffff : 0x80000000);
 			}
-			const charge = (instruction: readonly number[]) => BASE_CYCLES[instruction[0]]
-				+ (instruction[0] === OpCode.LOADNIL ? instruction[2] : 0);
+			const charge = (instruction: readonly number[]) => BASE_CYCLES[instruction[0]];
 			const cycles = code.reduce((cycles, instruction, index) =>
 				cycles + (index >= entry && (index !== 16 || (grant & 1) === 0) ? charge(instruction) : 0), 0);
 			for (const { cpu } of machines) {
@@ -547,7 +546,7 @@ test('word producers, overwrites and externally entered continuations preserve c
 				assert.equal(cpu.readFramePc(0), start + code.length * INSTRUCTION_BYTES);
 			}
 			for (let register = 0; register < 16; ++register) {
-				assert.equal(generated.cpu.readFrameRegister(0, register), reference.cpu.readFrameRegister(0, register));
+				assert.equal(publishedValue(generated.cpu.readFrameRegister(0, register)), publishedValue(reference.cpu.readFrameRegister(0, register)));
 			}
 			assert.equal(generated.memory.readMappedU32LE(outputAddress), reference.memory.readMappedU32LE(outputAddress));
 		}

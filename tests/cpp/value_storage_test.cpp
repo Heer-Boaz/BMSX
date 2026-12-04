@@ -1,4 +1,5 @@
 #include "machine/cpu/value_storage.h"
+#include "machine/cpu/value.h"
 
 #include <array>
 #include <cstdio>
@@ -24,6 +25,7 @@ void operator delete[](void* pointer, size_t) noexcept { ::operator delete[](poi
 
 int main(int argc, char** argv) {
 	using bmsx::ValueStorage;
+	using bmsx::ValueTag;
 	static_assert(bmsx::VALUE_STORAGE_SLOT_BYTES == 5);
 	for (size_t count : {0u, 1u, 2u, 3u, 8u, 127u, 1024u}) {
 		const size_t before = requestedBytes;
@@ -34,7 +36,7 @@ int main(int argc, char** argv) {
 			require(reinterpret_cast<uintptr_t>(storage.words()) % alignof(uint32_t) == 0, "word plane is aligned");
 			require(storage.tags() == reinterpret_cast<uint8_t*>(storage.words()) + count * 4, "tag plane follows all words");
 		}
-		for (size_t i = 0; i < count; ++i) require(storage.words()[i] == 0 && storage.tags()[i] == 0, "new storage is zeroed");
+		for (size_t i = 0; i < count; ++i) require(storage.tags()[i] == uint8_t(ValueTag::Nil), "new slots contain nil");
 		const size_t allocated = allocations;
 		storage.resize(count);
 		require(allocations == allocated, "same capacity does not allocate");
@@ -43,15 +45,15 @@ int main(int argc, char** argv) {
 		ValueStorage storage(11);
 		const std::array<uint32_t, 11> words{0u, 0xffffffffu, 0x80000000u, 0x7fc00001u,
 			0xffc00000u, 0x7f800000u, 0xff800000u, 1u, 0x007fffffu, 0x3f800000u, 0x4b800001u};
-		for (size_t i = 0; i < words.size(); ++i) { storage.words()[i] = words[i]; storage.tags()[i] = static_cast<uint8_t>(i * 29); }
+		for (size_t i = 0; i < words.size(); ++i) { storage.words()[i] = words[i]; storage.tags()[i] = uint8_t(ValueTag::Float); }
 		storage.resize(19);
-		for (size_t i = 0; i < words.size(); ++i) require(storage.words()[i] == words[i] && storage.tags()[i] == static_cast<uint8_t>(i * 29), "growth preserves raw words and tags");
-		for (size_t i = words.size(); i < 19; ++i) require(storage.words()[i] == 0 && storage.tags()[i] == 0, "growth initializes new slots");
+		for (size_t i = 0; i < words.size(); ++i) require(storage.words()[i] == words[i] && storage.tags()[i] == uint8_t(ValueTag::Float), "growth preserves raw words and tags");
+		for (size_t i = words.size(); i < 19; ++i) require(storage.tags()[i] == uint8_t(ValueTag::Nil), "growth initializes new slots");
 		storage.resize(3); storage.resize(13);
 		for (size_t i = 0; i < 3; ++i) require(storage.words()[i] == words[i], "shrinking retains the prefix");
-		for (size_t i = 3; i < 13; ++i) require(storage.words()[i] == 0 && storage.tags()[i] == 0, "regrowth does not resurrect truncated slots");
+		for (size_t i = 3; i < 13; ++i) require(storage.tags()[i] == uint8_t(ValueTag::Nil), "regrowth does not resurrect truncated slots");
 		ValueStorage source(13);
-		for (size_t i = 0; i < 13; ++i) { source.words()[i] = 0x7fc00000u + static_cast<uint32_t>(i); source.tags()[i] = 0xff; }
+		for (size_t i = 0; i < 13; ++i) { source.words()[i] = 0x7fc00000u + static_cast<uint32_t>(i); source.tags()[i] = uint8_t(ValueTag::Float); }
 		const size_t allocated = allocations;
 		auto* const backing = storage.words();
 		for (int i = 0; i < 10000; ++i) {
@@ -59,7 +61,8 @@ int main(int argc, char** argv) {
 			storage.copyWithin(0, 2, 11); storage.clear(11, 2);
 		}
 		require(allocations == allocated && storage.words() == backing, "hot slot operations retain backing without allocation");
-		for (size_t i = 0; i < 11; ++i) require(storage.words()[i] == source.words()[i] && storage.tags()[i] == 0xff, "overlap preserves raw NaN bits and tags");
+		for (size_t i = 0; i < 11; ++i) require(storage.words()[i] == source.words()[i] && storage.tags()[i] == uint8_t(ValueTag::Float), "overlap preserves raw NaN bits and tags");
+		require(storage.tags()[11] == uint8_t(ValueTag::Nil) && storage.tags()[12] == uint8_t(ValueTag::Nil), "cleared slots contain nil");
 		storage.resize(0); storage.clear(0, 0); storage.copyWithin(0, 0, 0); storage.copyFrom(source, 0, 0, 0);
 		require(storage.byteLength() == 0 && storage.words() == nullptr && storage.tags() == nullptr, "empty storage owns no allocation");
 	}
@@ -67,7 +70,7 @@ int main(int argc, char** argv) {
 		ValueStorage storage(17), source(32);
 		std::array<uint32_t, 32> expectedWords{};
 		std::array<uint8_t, 32> expectedTags{};
-		for (size_t i = 0; i < 32; ++i) { source.words()[i] = 0x7f800001u + static_cast<uint32_t>(i); source.tags()[i] = static_cast<uint8_t>(i * 37); }
+		for (size_t i = 0; i < 32; ++i) { source.words()[i] = 0x7f800001u + static_cast<uint32_t>(i); source.tags()[i] = uint8_t(i & 1 ? ValueTag::Float : ValueTag::Integer); }
 		uint32_t seed = 0x12345678u;
 		for (int iteration = 0; iteration < 4096; ++iteration) {
 			seed = seed * 1664525u + 1013904223u;
@@ -95,11 +98,11 @@ int main(int argc, char** argv) {
 					storage.resize(next); break;
 				}
 			}
-			for (size_t i = 0; i < storage.capacity(); ++i) require(storage.words()[i] == expectedWords[i] && storage.tags()[i] == expectedTags[i], "trace agrees with independent slot-pair model");
+			for (size_t i = 0; i < storage.capacity(); ++i) require(storage.tags()[i] == expectedTags[i] && (expectedTags[i] == uint8_t(ValueTag::Nil) || storage.words()[i] == expectedWords[i]), "trace agrees with independent slot-pair model");
 		}
 		if (argc == 2 && std::string_view(argv[1]) == "--trace") {
 			std::printf("[");
-			for (size_t i = 0; i < storage.capacity(); ++i) std::printf("%s[%u,%u]", i ? "," : "", storage.words()[i], storage.tags()[i]);
+			for (size_t i = 0; i < storage.capacity(); ++i) std::printf("%s[%u,%u]", i ? "," : "", storage.tags()[i] == uint8_t(ValueTag::Nil) ? 0u : storage.words()[i], storage.tags()[i]);
 			std::printf("]\n");
 		}
 	}

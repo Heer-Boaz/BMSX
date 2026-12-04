@@ -132,7 +132,7 @@ void hotVarargFrames(int fixed) {
 	const auto& caller = *native.cpu.activeThread()->currentFrame;
 	require(static_cast<bmsx::i32>(caller.readControl(bmsx::FrameField::Top)) == 63, "open CALL receives exactly the range selected by VARARG and RET");
 	for (int i = 0; i < static_cast<bmsx::i32>(caller.readControl(bmsx::FrameField::Top)); ++i)
-		require(caller.registers.get(i) == (i == 0 ? valueBool(false) : i == 62 ? valueNil() : valueInteger(i)),
+		require(test::samePublishedValue(caller.registers.get(i), i == 0 ? valueBool(false) : i == 62 ? valueNil() : valueInteger(i)),
 			"open return preserves every argument, including trailing nil");
 }
 
@@ -453,7 +453,7 @@ void markingGlobalWritesForwardTheirWhiteChildren() {
 	CpuMachine machine(image);
 	auto& cpu = machine.cpu;
 	auto& heap = cpu.gcHeap();
-	int loopCycles = 2; // LOADNIL places two Values in addition to its base cost.
+	int loopCycles = 0;
 	for (const auto op : ops) loopCycles += BASE_CYCLES[static_cast<u8>(op)];
 	require(cpu.runUntilDepth(0, loopCycles * NATIVE_WARM_SCALE * 16) == RunResult::Yielded,
 		"the loop exhausts its warm grant");
@@ -477,7 +477,7 @@ void markingGlobalWritesForwardTheirWhiteChildren() {
 	require(heap.nativeGrantAllowed(), "remarking admits the already resident native entry");
 	require(cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded
 		&& cpu.readFramePc(0) == machine.rom.textAddress && cpu.instructionBudgetRemaining == 0
-		&& frame.registers.get(0) == valueNil() && frame.registers.get(1) == valueNil()
+		&& isNil(frame.registers.get(0)) && isNil(frame.registers.get(1))
 		&& frame.registers.get(2) == valueInteger(1),
 		"the CPU executes both global stores and their compiled continuation during remarking");
 	require(heap.isAlive(cart.address()) && heap.isAlive(system.address()) && !heap.isAlive(child.address()),
@@ -517,6 +517,21 @@ void rawContextValues(CpuMachine& machine) {
 		valueFloat(-0.f), valueFloatBits(0xffa12345), valueFloat(std::numeric_limits<float>::infinity()),
 		valueString(cpu.stringPool().intern("context")), valueTable(cpu.createTable().address()), valueClosure(cpu.activeThread()->frameAtDepth(0)->closureAddress()),
 		valueThread(cpu.activeThread()->address)};
+	for (const i16 count : {0, 1, 6, 257}) {
+		ContextBlock clear(machine, {{OpCode::MOV, 0, 1}, {OpCode::LOADNIL, 1, count}, {OpCode::JMP}});
+		ValueSlots slots(count + 2);
+		const Value sentinel = valueFloatBits(0xffa12345u);
+		for (int i = 0; i < count + 2; ++i) slots.set(i, sentinel);
+		slots.set(0, valueInteger(-1));
+		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::LOADNIL)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+		NativeBlockRunState state{.remainingCycles = grant, .registerTop = 1};
+		const auto* exit = clear.blocks.front()->run(slots.view(), state);
+		require(exit->exit == NativeBlockExit::Continue && state.remainingCycles == 0 && state.registerTop == 1 + count,
+			"an empty or wide nil range pays only issue and publishes its actual extent");
+		require(slots.get(0) == sentinel && slots.get(count + 1) == sentinel, "the surviving copy and the neighboring NaN payload both stay exact");
+		for (int i = 1; i <= count; ++i) require(isNil(slots.get(i)), "every cleared slot is nil");
+	}
+
 	ContextBlock globals(machine, {{OpCode::SETGL, 12, 0, 0, ContextBlock::Payload::bx(1)}, {OpCode::GETGL, 0, 0, 0, ContextBlock::Payload::bx(1)},
 		{OpCode::SETGL, 0, 1, 0, ContextBlock::Payload::bx(1)}, {OpCode::GETGL, 1, 1, 0, ContextBlock::Payload::bx(1)}, {OpCode::K1, 2},
 		{OpCode::SETGL, 2}, {OpCode::LOADNIL, 15, 0}, {OpCode::JMP}});
@@ -566,7 +581,7 @@ void rawContextValues(CpuMachine& machine) {
 			const auto& exit = *pool.blocks.front()->run(registers.view(), state);
 			require(exit.exit == NativeBlockExit::Continue && exit.currentPc == pool.source.back().pc && exit.nextPc == 0
 				&& registers.get(3) == constants.get(expected)
-				&& registers.get(8) == valueNil() && registers.get(9) == valueNil() && state.registerTop == 10,
+				&& isNil(registers.get(8)) && isNil(registers.get(9)) && state.registerTop == 10,
 				"nil fill discards dirty definitions and pool loads retain raw kinds across U32 conversion and aliases");
 		}
 	}
@@ -647,7 +662,7 @@ void varargOnRecordedSide(CpuMachine& machine, CallFrame& frame) {
 					"the side inherits the parent's extent on a miss; only successful open placement starts a new top");
 				require(exit.nextPc == (finished ? sidePc + 12 : entered ? sidePc + 4 : sidePc)
 					&& (!entered || exit.exit == (!fits ? NativeBlockExit::Vararg : finished ? NativeBlockExit::Halt : NativeBlockExit::Continue))
-					&& frame.registers.get(2) == (!placed || !receiving ? valueInteger(-1) : provided ? valueInteger(60) : valueNil()),
+					&& test::samePublishedValue(frame.registers.get(2), !placed || !receiving ? valueInteger(-1) : provided ? valueInteger(60) : valueNil()),
 					"the placement, optional successor and exact argument bits correspond to the published frontier");
 			}
 		}

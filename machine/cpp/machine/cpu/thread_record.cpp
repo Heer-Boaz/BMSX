@@ -102,14 +102,10 @@ bool resizeStackBacking(GcHeap& heap, u32 address, u32 capacity) {
 	const u32 offset = block & RAM_RECORD_WORD_MASK;
 	auto* data = memory.ramData() + offset;
 	const u32 kept = std::min(previous, capacity);
-	// realloc preserves the old planes as bytes. Move tags before clearing
-	// new words on growth, and before releasing the suffix on shrink.
+	// realloc preserves the raw planes. Relocate tags before releasing the suffix.
 	std::memmove(data + capacity * sizeof(u32), data + previous * sizeof(u32), kept);
-	if (capacity > previous) {
-		std::memset(data + previous * sizeof(u32), 0, (capacity - previous) * sizeof(u32));
-		std::memset(data + capacity * sizeof(u32) + previous, 0, capacity - previous);
-	}
-	memory.invalidateRamWrite(offset + kept * sizeof(u32), bytes - kept * sizeof(u32));
+	if (capacity > previous) std::memset(data + capacity * sizeof(u32) + previous, 0, capacity - previous);
+	memory.invalidateRamWrite(offset + capacity * sizeof(u32), capacity);
 	if (capacity < previous) heap.arena.shrinkBacking(old, bytes);
 	memory.writeRamRecordPair(address + static_cast<u32>(ThreadField::StackBlock), block, capacity);
 	heap.budget.resizeRecordCharge(previous * THREAD_STACK_SLOT_BYTES, bytes);

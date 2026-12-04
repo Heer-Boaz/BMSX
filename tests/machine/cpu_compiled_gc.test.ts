@@ -4,7 +4,7 @@ import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
-import { valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -53,7 +53,7 @@ function tableWriter(array: boolean, dynamic: boolean, weak = false) {
 	}
 	frame.registers.setTable(0, receiver);
 	frame.registers.set(3, array ? valueInteger(1) : valueString(key));
-	const cycles = 2 * BASE_CYCLES[store] + BASE_CYCLES[OpCode.LOADNIL] + 2 + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
+	const cycles = 2 * BASE_CYCLES[store] + BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
 	for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
 		frame.registers.setInteger(1, 9); frame.registers.setInteger(2, 17);
 		assert.equal(cpu.runUntilDepth(0, cycles), RunResult.Yielded);
@@ -92,7 +92,7 @@ for (const [phaseName, phase] of markPasses) for (const array of [false, true]) 
 		assert.equal(gc.phase(), phase, 'returning barriers neither advance GC nor allocate');
 		assert.equal(cpu.heapAllocator.occupiedBytes(), occupied);
 		assert.equal(f.read(), valueTable(last));
-		assert.equal(frame.registers.get(1), valueNil()); assert.equal(frame.registers.get(2), valueNil());
+		assert.equal(frame.registers.getTag(1), ValueTag.Nil); assert.equal(frame.registers.getTag(2), ValueTag.Nil);
 		assert.equal(frame.registers.get(4), valueInteger(1));
 		if (phase === GcPhase.MarkAgain) {
 			assert.equal(color(cpu, receiver), 3, 'a strong receiver stays black in the second pass');
@@ -208,7 +208,7 @@ for (const [phaseName, afterHelper] of [...markPasses, ['Atomic', GcPhase.Atomic
 			assert.equal(gc.nativeGrantAllowed(), true);
 		}
 		assert.equal(frame.registers.get(4), valueInteger(1));
-		for (const slot of [1, 2, 9]) assert.equal(frame.registers.get(slot), valueNil());
+		for (const slot of [1, 2, 9]) assert.equal(frame.registers.getTag(slot), ValueTag.Nil);
 		assert.equal(gc.tables.getInteger(receiver, 1), valueTable(child));
 		assert.ok(cpu.instructionBudgetRemaining > 0, 'admission was decided by the phase, not an exhausted grant');
 		finishCollection(cpu);

@@ -34,9 +34,12 @@ void NativeLowering::lowerOperation(const NativeTableIterator& iterator, const N
 	miss[1] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0,
 		SLJIT_IMM, valuePayload(valueBuiltinFunction(BuiltinFunctionId::Next)));
 	miss[2] = m_cache.guard(table, ValueTag::Table, SLJIT_R2);
-	miss[3] = m_cache.guard(control, ValueTag::Nil, SLJIT_R2);
-	emitPayload(table, SLJIT_R0);
+	// A fresh nil has no payload. Only the private continuation has an index.
+	emitTag(control, SLJIT_R2);
+	auto* initial = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::KeyIndex));
 	emitPayload(control, SLJIT_R1);
+	auto* scan = sljit_emit_label(c);
+	emitPayload(table, SLJIT_R0);
 	sljit_emit_ijump(c, SLJIT_FAST_CALL, SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().tableIteratorScan));
 	// The admitted VM stack is already recorded for rewind by the grant.
 	emitRawStore(iterator.first, SLJIT_R2, SLJIT_R0);
@@ -47,9 +50,13 @@ void NativeLowering::lowerOperation(const NativeTableIterator& iterator, const N
 	m_cache.discardRange(control, control + 1);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::words), control * sizeof(u32),
 		SLJIT_MEM1(SLJIT_SP), NativeTableIteratorScratch::cursor);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::tags), control, SLJIT_IMM, static_cast<u8>(ValueTag::Nil));
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::tags), control, SLJIT_IMM, static_cast<u8>(ValueTag::KeyIndex));
 	emitExit(*sideExit(m_ir[m_current].taken), 1, EdgePosition::BeforeAlternate);
 
+	sljit_set_label(initial, sljit_emit_label(c));
+	miss[3] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::Nil));
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, 0);
+	sljit_set_label(sljit_emit_jump(c, SLJIT_JUMP), scan);
 	auto* fallthrough = sljit_emit_label(c);
 	for (auto* guard : miss) if (guard) sljit_set_label(guard, fallthrough);
 	m_cache.setState(state);

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { valueNil, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { isNil, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
@@ -22,7 +22,7 @@ try {
 	const stops = runSystemCaseRom(romBytes, runtime => {
 		const cpu = runtime.machine.cpu;
 		cpu.collectTrackedHeapBytes();
-		if (cpu.getGlobalByKey(cpu.stringPool.find('checkpoint_key')!) === valueNil()) return;
+		if (isNil(cpu.getGlobalByKey(cpu.stringPool.find('checkpoint_key')!))) return;
 		++restores;
 		const bytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 		runtime.rebootSystem();
@@ -30,7 +30,7 @@ try {
 		assert.ok(cpu.isHaltedUntilIrq());
 		const table = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('checkpoint_table')!));
 		const key = cpu.getGlobalByKey(cpu.stringPool.find('checkpoint_key')!);
-		assert.equal(cpu.gc.tables.get(table, key), valueNil(), 'restore must not revive a deleted mapping');
+		assert.ok(isNil(cpu.gc.tables.get(table, key)), 'restore must not revive a deleted mapping');
 	}, undefined, 200);
 	assert.equal(stops, 24 + 1 + 4 * (32 + 1) + 1);
 	assert.equal(restores, 1, 'restore exactly one suspended iterator');

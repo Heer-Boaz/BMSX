@@ -6,7 +6,7 @@ import type { RuntimeLuaFrameBinding, RuntimeLuaFrameScope } from './lua_inspect
 import { SuspendedGuestValueKind, type SuspendedGuestSession, type SuspendedGuestValue } from './suspended_guest';
 
 export type InspectedValue = {
-	readonly kind: 'nil' | 'boolean' | 'integer' | 'float' | 'string' | 'table' | 'function' | 'thread';
+	readonly kind: 'nil' | 'boolean' | 'integer' | 'float' | 'string' | 'table' | 'function' | 'thread' | 'userdata';
 	readonly display: string;
 	readonly reference?: string;
 };
@@ -29,7 +29,7 @@ const VALUE_KINDS: Record<SuspendedGuestValueKind, InspectedValue['kind']> = {
 	[SuspendedGuestValueKind.Nil]: 'nil', [SuspendedGuestValueKind.Boolean]: 'boolean',
 	[SuspendedGuestValueKind.Integer]: 'integer', [SuspendedGuestValueKind.Float]: 'float', [SuspendedGuestValueKind.String]: 'string',
 	[SuspendedGuestValueKind.Table]: 'table', [SuspendedGuestValueKind.Function]: 'function',
-	[SuspendedGuestValueKind.Thread]: 'thread',
+	[SuspendedGuestValueKind.Thread]: 'thread', [SuspendedGuestValueKind.Userdata]: 'userdata',
 };
 
 /** Borrowed values of one physical suspension. Frame containers bind actual frames, never the active CPU index. */

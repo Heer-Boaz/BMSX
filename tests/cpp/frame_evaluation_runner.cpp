@@ -35,17 +35,17 @@ void restoreSuspended(Runtime& runtime, bool inspectFrame) {
 	if (!inspectFrame) {
 		const auto table = cpu.getGlobalByKey(*cpu.stringPool().find("checkpoint_table"));
 		const auto key = cpu.getGlobalByKey(*cpu.stringPool().find("checkpoint_key"));
-		require(asTable(table, cpu.gcHeap()).get(key) == valueNil(), "restore must not revive a deleted mapping");
+		require(isNil(asTable(table, cpu.gcHeap()).get(key)), "restore must not revive a deleted mapping");
 		return;
 	}
-	if (cpu.getGlobalByKey(*cpu.stringPool().find("fixture_inject_completion")) != valueBool(true)) return;
+	if (valueTag(cpu.getGlobalByKey(*cpu.stringPool().find("fixture_inject_completion"))) != ValueTag::True) return;
 	const auto argument = valueInteger(depth - 1);
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(*cpu.stringPool().find("stopped_probe")), cpu.gcHeap()), {&argument, 1});
 	require(cpu.runUntilDepth(depth, 1000000) == RunResult::Halted && cpu.readLuaFaultReasonWord() == 0,
 		"the named completion call must finish without a fault");
 	const auto values = runtime.readCompletionValues();
-	require(values.size() == 4 && values.get(0) == valueBool(true) && values.get(1) == valueInteger(43)
-		&& values.get(2) == valueNil() && values.get(3) == valueBool(false), "completion returns the live scope values");
+	require(values.size() == 4 && valueTag(values.get(0)) == ValueTag::True && values.get(1) == valueInteger(43)
+		&& isNil(values.get(2)) && valueTag(values.get(3)) == ValueTag::False, "completion returns the live scope values");
 	require(cpu.isHaltedUntilIrq() && cpu.getFrameDepth() == depth && cpu.readFramePc(depth - 1) == pc,
 		"completion must not advance the selected activation");
 }
@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
 			require(result == bmsx::RunResult::Halted, "unexpected guest outcome");
 			if (!cpu.isHaltedUntilIrq()) {
 				const auto values = runtime.readCompletionValues();
-				require(values.size() == 2 && values.get(0) == bmsx::valueBool(true) && values.get(1) == bmsx::valueBool(true),
+				require(values.size() == 2 && bmsx::valueTag(values.get(0)) == bmsx::ValueTag::True && bmsx::valueTag(values.get(1)) == bmsx::ValueTag::True,
 					"system case ROM did not finish successfully");
 				std::cout << suspensions << '\n';
 				return 0;
@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
 			require(mode != "run", "this ROM must not suspend");
 			cpu.collectHeap();
 			const bool restore = mode == "frame"
-				? cpu.getGlobalByKey(*cpu.stringPool().find("fixture_restore_scope")) == bmsx::valueBool(true)
+				? bmsx::valueTag(cpu.getGlobalByKey(*cpu.stringPool().find("fixture_restore_scope"))) == bmsx::ValueTag::True
 				: !bmsx::isNil(cpu.getGlobalByKey(*cpu.stringPool().find("checkpoint_key")));
 			if (restore) {
 				restoreSuspended(runtime, mode == "frame");

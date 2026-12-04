@@ -258,7 +258,7 @@ void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
 		require(!bus && heap.phase() == wanted && cpu.instructionBudgetRemaining > 0,
 			"a real allocation assist reaches the requested phase with a live positive grant");
 		if (wanted == GcPhase::Atomic) {
-			require(frame.registers.get(4) == valueNil() && frame.registers.get(1) == valueTable(child.address())
+			require(isNil(frame.registers.get(4)) && frame.registers.get(1) == valueTable(child.address())
 				&& frame.readControl(FrameField::Pc) == rom.textAddress + 3 * INSTRUCTION_BYTES,
 				"Atomic returns to the CPU before the generated suffix; the dirty child was published before collection");
 			cpu.runUntilDepth(0, cpu.instructionBudgetRemaining);
@@ -266,8 +266,8 @@ void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
 			require(frame.registers.get(4) == valueInteger(1),
 				"the same native gate resumes after Mark or MarkAgain and executes its actual generated suffix");
 		}
-		require(frame.registers.get(1) == valueNil() && frame.registers.get(2) == valueNil()
-			&& frame.registers.get(9) == valueNil() && receiver.getInteger(1) == valueTable(child.address()),
+		require(isNil(frame.registers.get(1)) && isNil(frame.registers.get(2))
+			&& isNil(frame.registers.get(9)) && receiver.getInteger(1) == valueTable(child.address()),
 			"the completed program retains the child only through its written table edge");
 		for (unsigned n = 0; heap.active() && n != 4096; ++n) heap.step(valueNil(), valueNil(), valueNil());
 		require(!heap.active() && heap.tableRecordAddress(child.address()) == child.address()

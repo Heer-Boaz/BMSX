@@ -788,7 +788,7 @@ int main(int argc, char** argv) {
 			if (valueIsString(value))
 				std::cout << "S " << cpu.stringPool().toString(asStringId(value)) << "\n";
 			else
-				std::cout << std::hex << static_cast<unsigned>(valueTag(value)) << ' ' << valuePayload(value) << "\n";
+				std::cout << std::hex << static_cast<unsigned>(valueTag(value)) << ' ' << (valueTag(value) <= ValueTag::True ? 0u : valuePayload(value)) << "\n";
 		}
 		return 0;
 	}

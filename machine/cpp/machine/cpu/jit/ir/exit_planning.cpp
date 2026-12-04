@@ -267,11 +267,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			(enter && !enter->constantCallee) || std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		}
-		// The checked exit owns the start charge above. Per-slot and
-		// per-word charges are applied here only for fast completion.
+		// A completed memory transfer pays for its words. Register writes have no slot tariff.
 		if (memory) state.cycles += memory->wordCount;
-		if (const auto* nils = std::get_if<NativeClearSlots>(&instruction.operation))
-			state.cycles += nils->count;
 		if (const auto* vararg = std::get_if<NativeVararg>(&instruction.operation); vararg && vararg->requested < 0)
 			state.top = {}; // The datapath supplies the exact dynamic top.
 		const auto& writes = instruction.slots.writes;

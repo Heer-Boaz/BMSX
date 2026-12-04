@@ -4,7 +4,7 @@ import { assertPublishedCpuState, runFixedOffer, runFixtureSchedule } from '../h
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { valueBool, valueFloatBits, valueInteger, valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueBool, valueFloatBits, valueInteger, valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { DECODED_PAGE_WORDS } from '../../machine/ts/machine/cpu/execution_image';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
@@ -238,7 +238,7 @@ for (const { numParams, maxStack, argCount } of [
 				for (let index = 0; index < argCount; ++index) assert.equal(callee.registers.get(index), argumentsByMachine[machineIndex][index],
 					'argument movement preserves number identity, value tags and references');
 				for (let index = argCount; index < numParams; ++index) {
-					assert.equal(callee.registers.get(index), valueNil(), 'missing formals are nil');
+					assert.equal(callee.registers.getTag(index), ValueTag.Nil, 'missing formals are nil');
 				}
 				cpu.collectTrackedHeapBytes();
 				const state = cpu.captureRuntimeState();
@@ -293,7 +293,7 @@ test('CALL retains varargs below the relocated fixed-parameter window', () => {
 		assert.equal(callee.registers.get(0), valueInteger(71));
 		assert.equal(callee.varargBase, 9);
 		assert.equal(callee.varargCount, 2);
-		assert.equal(thread.stackRegisters.get(8), valueNil(), 'moved fixed parameters do not retain duplicate roots');
+		assert.equal(thread.stackRegisters.getTag(8), ValueTag.Nil, 'moved fixed parameters do not retain duplicate roots');
 		assert.equal(thread.stackRegisters.get(9), valueInteger(72));
 		assert.equal(thread.stackRegisters.get(10), valueInteger(73));
 		callee.registers.setInteger(0, 99);

@@ -990,7 +990,7 @@ void wordProducerContinuationsMatchCompletedResults() {
 			int cycles = 0;
 			for (size_t index = entry; index < code.size(); ++index) {
 				if (index == 16 && (grant & 1) != 0) continue;
-				cycles += BASE_CYCLES[static_cast<u8>(code[index].op)] + (code[index].op == OpCode::LOADNIL ? code[index].b : 0);
+				cycles += BASE_CYCLES[static_cast<u8>(code[index].op)];
 			}
 			for (auto* machine : {&native, &scalar}) {
 				const auto completed = test::runFixtureSchedule(machine->cpu, {grant, 1000});
@@ -999,7 +999,7 @@ void wordProducerContinuationsMatchCompletedResults() {
 				require(machine->cpu.readFramePc(0) == machine->rom.textAddress + code.size() * INSTRUCTION_BYTES,
 					"the complete producer body reaches its declared endpoint");
 			}
-			for (int reg = 0; reg < 16; ++reg) require(native.cpu.readFrameRegister(0, reg) == scalar.cpu.readFrameRegister(0, reg),
+			for (int reg = 0; reg < 16; ++reg) require(test::samePublishedValue(native.cpu.readFrameRegister(0, reg), scalar.cpu.readFrameRegister(0, reg)),
 				"completed constants, signed chains, overwrites and external entries preserve scalar results");
 			require(native.memory.readMappedWord(outputAddress) == scalar.memory.readMappedWord(outputAddress),
 				"the public store uses the complete U32 result");

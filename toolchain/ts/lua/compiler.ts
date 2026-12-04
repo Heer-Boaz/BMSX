@@ -3944,6 +3944,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				}
 			}
 		}
+		let firstMissing = -1;
 		for (let i = 0; i < names.length; i += 1) {
 			const decl = getResolvedDeclaration(this.semantics, names[i]);
 			const name = decl.name;
@@ -4018,10 +4019,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				if (valueReg !== target) {
 					this.emitABC(OpCode.MOV, target, valueReg, 0);
 				}
-			} else {
-				this.emitLoadNil(target, 1);
+			} else if (firstMissing === -1) {
+				firstMissing = target;
 			}
 		}
+		// Result adjustment initializes the missing suffix of this declaration.
+		if (firstMissing !== -1) this.emitLoadNil(firstMissing, this.localCount - firstMissing);
 		this.tempTop = Math.max(this.tempTop, tempsBase);
 	}
 

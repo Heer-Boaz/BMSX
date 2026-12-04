@@ -1,3 +1,4 @@
+import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -6,7 +7,7 @@ import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueBool, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueBool } from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 
 const source = readFileSync('tests/fixtures/compiler32/fixed-motion.lua', 'utf8');
@@ -30,8 +31,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 		cpu.installBootPrimitives();
 		assert.equal(cpu.runUntilDepth(0, 1_000_000), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
-		const results: Value[] = [];
-		cpu.readCompletionValues(results);
+		const results = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(results, [valueBool(true)]);
 		if (process.env.BMSX_CPU32_RUNNER) {
 			assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER,

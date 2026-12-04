@@ -252,7 +252,7 @@ void independentEntriesBindTheirOwnValueBanks() {
 			require(a.remainingCycles == 93 && b.remainingCycles == 49 && a.registerTop == 4 && b.registerTop == 5,
 				"alternating entries preserve each caller's cycle grant and register top");
 			require(registersA.get(3) == valueFloat(5.5) && registersB.get(3) == valueInteger(14)
-				&& registersA.get(4) == valueBool(true) && registersB.get(4) == valueBool(false),
+				&& registersA.view().tag(4) == ValueTag::True && registersB.view().tag(4) == ValueTag::False,
 				"alternating native entries reload the correct value banks without leaking another caller's state");
 		}
 	}
@@ -285,8 +285,7 @@ void standaloneIteratorAdmitsItsFullWindow() {
 		else
 			require(exit->exit == NativeBlockExit::Continue && exit->nextPc == pc + 2u * INSTRUCTION_BYTES
 				&& state.remainingCycles == 1 - BASE_CYCLES[itern] && state.registerTop == 6
-				&& isNil(registers.get(2)) && valuePayload(registers.get(2)) == 1
-				&& registers.get(4) == valueInteger(1) && registers.get(5) == valueBool(false),
+				&& registers.get(4) == valueInteger(1) && registers.view().tag(5) == ValueTag::False,
 				"the same standalone entry executes directly with a complete window");
 	}
 }
@@ -327,7 +326,7 @@ void entryAdmitsOnlyReachableSlots() {
 		if (capacity == 7) {
 			require(exit.exit == NativeBlockExit::ScalarBoundary && exit.nextPc == firstPc
 				&& !exit.operands.replay.hasCompletedInstruction && state.remainingCycles == grant - paid
-				&& state.registerTop == (linked ? 2 : 1) && bank.get(0) == valueNil() && bank.get(2) == valueNil(),
+				&& state.registerTop == (linked ? 2 : 1) && isNil(bank.get(0)) && isNil(bank.get(2)),
 				"an undersized public or linked entry retires no part of the receiving region");
 		} else {
 			require(&exit == &blocks[1]->terminal && exit.nextPc == exitPc
@@ -414,7 +413,7 @@ void independentMemoryEntriesReloadTheCurrentRegisterMap() {
 				if (grant <= predecessorCycles) {
 					require(exit == &predecessor->terminal
 						&& state.remainingCycles == grant - predecessorCycles && state.registerTop == 9
-						&& registers.get(8) == incoming && registers.get(5) == valueNil() && memory.readMappedWord(target) == 17u,
+						&& registers.get(8) == incoming && isNil(registers.get(5)) && memory.readMappedWord(target) == 17u,
 						"a patched target guard preserves the source descriptor and never admits an exhausted successor");
 				} else {
 					require(exit == &blocks[2]->terminal && state.remainingCycles == grant - predecessorCycles - suffixCycles
@@ -470,7 +469,7 @@ void residentValuesCrossInternalComparisonBranches() {
 			const auto* observedExit = blocks[0]->run(registers.view(), run);
 			if (grant <= throughCompare) {
 				const int charged = throughCompare;
-				require(registers.get(7) == value && registers.get(8) == value && registers.get(6) == valueNil()
+				require(registers.get(7) == value && registers.get(8) == value && isNil(registers.get(6))
 					&& run.remainingCycles == grant - charged && run.registerTop == 8,
 					"both comparison expectations publish the completed group with its fixed comparison charge");
 				continue;
@@ -563,7 +562,7 @@ void wideSnapshotRestoresOnlyChangedLanes() {
 		const auto* exit = block->run(slots.view(), state);
 		require(exit->exit == NativeBlockExit::InvalidOperand && exit->currentPc == instructions.back().pc
 			&& slots.get(2) == input && slots.get(3) == valueInteger(-123456789)
-			&& slots.get(4) == valueFloatBits(0x80000000u) && slots.get(high - 1) == valueBool(true),
+			&& slots.get(4) == valueFloatBits(0x80000000u) && slots.view().tag(high - 1) == ValueTag::True,
 			"a cold guard restores the wide source and literal, not the failed destination or untouched slots");
 	}
 }
@@ -623,7 +622,7 @@ void boundedRecordedSideGrants() {
 			&& exit->currentPc == (firstMatches ? sidePc : rootPc) && exit->lastPc == (firstMatches ? sidePc + 4 : rootPc)
 			&& exit->nextPc == (firstMatches ? sidePc + 8 : sidePc) && state.remainingCycles == (firstMatches ? -2 : 1)
 			&& state.registerTop == (firstMatches ? 4 : 3) && regs.get(3) == (firstMatches ? valueInteger(3) : valueNil())
-			&& regs.get(6) == valueNil(), "a private guard retries the first unissued sum after the exact completed instruction");
+			&& isNil(regs.get(6)), "a private guard retries the first unissued sum after the exact completed instruction");
 	}
 }
 
@@ -940,7 +939,7 @@ void admissionReplayPublishesOnlyThePaidPrefix() {
 		const auto* fault = blocks[2]->run(registers.view(), run);
 		require(fault->exit == NativeBlockExit::InvalidOperand && fault->currentPc == targetPc + INSTRUCTION_BYTES
 			&& run.remainingCycles == 100 - predecessorCharge - targetPrefix - decoded[3].baseCycles
-			&& run.registerTop == 4 && registers.get(2) == valueBool(false)
+			&& run.registerTop == 4 && registers.view().tag(2) == ValueTag::False
 			&& registers.get(3) == valueInteger(1) && registers.get(4) == valueInteger(72),
 			"a conflicting later predecessor preserves its completed prefix and faults at the typed consumer");
 	}
@@ -1288,7 +1287,7 @@ void linkedSlowExitPublishesTheWholeExecutedChain() {
 	const auto result = first->run(registers.view(), nativeRunState = {.remainingCycles = 100});
 	require(result->exit == NativeBlockExit::ReadMemory
 		&& result->currentPc == 0x1084 && result->nextPc == 0x1088 && nativeRunState.remainingCycles == 95
-		&& nativeRunState.registerTop == 8 && registers.get(5) == valueInteger(2) && registers.get(6) == valueInteger(73) && registers.get(4) == valueNil(),
+		&& nativeRunState.registerTop == 8 && registers.get(5) == valueInteger(2) && registers.get(6) == valueInteger(73) && isNil(registers.get(4)),
 		"a target's slow exit materializes the complete chain prefix without executing its load or later arithmetic");
 	first.reset();
 	// The surviving target must not retain an incoming node in the freed source.
@@ -1444,7 +1443,7 @@ void provenOperandFaultNeedsOnlyItsOwnGrant() {
 		require(fault == &block->terminal && fault->exit == NativeBlockExit::InvalidOperand
 			&& fault->currentPc == pc + 4 && fault->lastPc == pc + 8 && fault->nextPc == pc + 12
 			&& state.remainingCycles == 1 - prefix - decoded[1].baseCycles && state.registerTop == 2
-			&& registers.get(1) == valueBool(false) && registers.get(5) == valueInteger(5)
+			&& registers.view().tag(1) == ValueTag::False && registers.get(5) == valueInteger(5)
 			&& registers.get(6) == valueInteger(6),
 			"the positive grant at a proven WIDE fault charges only the attempted instruction and publishes its prefix");
 	}
@@ -1491,7 +1490,7 @@ void wordProducerFactsPreserveRawValuesAndOverwrites() {
 				remaining -= op.baseCycles;
 				if (kind == OpCode::LOADK) expected[op.a] = constants[op.bx()];
 				else if (kind == OpCode::MOV) expected[op.a] = operand(op.b);
-				else if (kind == OpCode::LOADNIL) { std::fill_n(expected.begin() + op.a, op.b, valueNil()); remaining -= op.b; }
+				else if (kind == OpCode::LOADNIL) std::fill_n(expected.begin() + op.a, op.b, valueNil());
 				else if (kind != OpCode::JMP) {
 					try { expected[op.a] = evaluate(kind, operand(op.b), operand(op.c)); }
 					catch (const LuaExecutionError& error) {
@@ -1641,7 +1640,6 @@ void nextAccessPressurePreservesEveryRawGuestSlot() {
 			int cycles = 0, top = -7;
 			for (size_t prefix = 1; prefix <= source.size(); ++prefix) {
 				const auto& op = decoded[prefix - 1]; cycles += op.baseCycles;
-				if (op.op == static_cast<u8>(OpCode::LOADNIL)) cycles += op.b;
 				switch (static_cast<OpCode>(op.op)) {
 					case OpCode::LOADK: expected[op.a] = constants[op.bx()]; break;
 					case OpCode::MOV: expected[op.a] = expected[op.b]; break;
@@ -1787,7 +1785,7 @@ void truthinessAndConditionalExits() {
 			auto registers = test::valueBank(std::array{valueNil(), input});
 			const u32 nextPc = block->run(registers.view(), nativeRunState = {.remainingCycles = block->terminal.cycles})->nextPc;
 			if (op == OpCode::NOT) {
-				require(registers.get(0) == valueBool(!isTruthy(input)) && nextPc == 0x1008u,
+				require(test::samePublishedValue(registers.get(0), valueBool(!isTruthy(input))) && nextPc == 0x1008u,
 					"native NOT preserves every representable Value header and boxed Boolean");
 			} else {
 				const bool taken = op == OpCode::JMPIF ? isTruthy(input) : !isTruthy(input);
@@ -1929,7 +1927,7 @@ void twoFieldProofsWithAliasedSlotsResumeAtTheFailedRead() {
 			&& exit->nextPc == source[failure].pc + decoded[failure].width * INSTRUCTION_BYTES
 			&& state.remainingCycles == grant - exit->cycles && registers.get(3) == valueInteger(-7),
 			"the checked field exit names its original instruction, including the full WIDE span");
-		require(failure == 0 ? registers.get(1) == valueBool(true) && registers.get(2) == valueBool(false)
+		require(failure == 0 ? registers.view().tag(1) == ValueTag::True && registers.view().tag(2) == ValueTag::False
 			: registers.get(1) == valueFloat(1.5f) && registers.get(2) == valueFloat(1.5f),
 			"a failed proof leaves the destination of that field read untouched, including after its slot was used");
 	}

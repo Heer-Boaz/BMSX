@@ -111,9 +111,7 @@ export class ThreadRecords {
 		ram.fill(0, control, control + THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES);
 		memory.invalidateRamWrite(control, THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES);
 		memory.invalidateRamWrite(offset, THREAD_HEAP_BYTES);
-		memory.ramWords.fill(0, start >>> 2, (start >>> 2) + THREAD_INITIAL_VALUES);
 		ram.fill(0, start + THREAD_INITIAL_VALUES * 4, start + THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES);
-		memory.invalidateRamWrite(start, THREAD_INITIAL_VALUES * 4);
 		memory.invalidateRamWrite(start + THREAD_INITIAL_VALUES * 4, THREAD_INITIAL_VALUES);
 	}
 	public readLayout(address: number, target: ThreadLayout): void {
@@ -147,10 +145,8 @@ export class ThreadRecords {
 	}
 	public clearStackRange(layout: ThreadLayout, first: number, end: number): void {
 		const count = end - first;
-		const word = layout.offset + first * 4, tag = layout.offset + layout.capacity * 4 + first;
-		this.memory.ramWords.fill(0, word >>> 2, (word + count * 4) >>> 2);
+		const tag = layout.offset + layout.capacity * 4 + first;
 		this.memory.ramData().fill(0, tag, tag + count);
-		this.memory.invalidateRamWrite(word, count * 4);
 		this.memory.invalidateRamWrite(tag, count);
 	}
 	public resizeStackBacking(address: number, capacity: number): boolean {
@@ -163,11 +159,8 @@ export class ThreadRecords {
 		const ram = memory.ramData(), offset = block & RAM_RECORD_WORD_MASK;
 		const oldTags = offset + previous * 4, tags = offset + capacity * 4, kept = Math.min(previous, capacity);
 		ram.copyWithin(tags, oldTags, oldTags + kept);
-		if (capacity > previous) {
-			ram.fill(0, oldTags, tags);
-			ram.fill(0, tags + previous, offset + bytes);
-		}
-		memory.invalidateRamWrite(offset + kept * 4, bytes - kept * 4);
+		if (capacity > previous) ram.fill(0, tags + previous, offset + bytes);
+		memory.invalidateRamWrite(tags, capacity);
 		if (capacity < previous) this.arena.shrinkBacking(old, bytes);
 		memory.writeRamRecordPair(address + ThreadField.StackBlock, block, capacity);
 		this.budget.resizeRecordCharge(previous * THREAD_STACK_SLOT_BYTES, bytes);

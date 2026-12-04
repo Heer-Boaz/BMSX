@@ -331,8 +331,8 @@ export class Memory {
 
 	// The register planes have separate physical extents but share one
 	// private-history admission. Public aliases must still retire exact words.
-	public invalidateRamValueSlots(word: number, tag: number, count: number): void {
-		if (count === 1) {
+	public invalidateRamValueSlots(word: number, tag: number, count: number, tags = count): void {
+		if (tags === 1) {
 			const groups = this.ramPageWriteWatches.groupData();
 			if ((groups[word >>> MAPPED_PAGE_BYTE_SHIFT] | groups[tag >>> MAPPED_PAGE_BYTE_SHIFT]) === 0) return;
 		}
@@ -340,12 +340,12 @@ export class Memory {
 		const privateStart = this.busEnd - RAM_BASE;
 		if (word < privateStart || tag < privateStart) {
 			this.invalidateRamWrite(word, wordBytes);
-			this.invalidateRamWrite(tag, count);
+			this.invalidateRamWrite(tag, tags);
 		} else {
 			const watches = this.ramPageWriteWatches;
 			if (watches.historyEpoch() & 1) {
 				watches.consumeHistoryWrites(word, wordBytes);
-				watches.consumeHistoryWrites(tag, count);
+				watches.consumeHistoryWrites(tag, tags);
 			}
 		}
 	}
