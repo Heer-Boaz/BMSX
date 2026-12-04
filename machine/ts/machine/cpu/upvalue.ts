@@ -5,7 +5,7 @@ import type { GcHeap } from './gc_heap';
 import { GC_RECORD_MASK } from './gc_object';
 import { FrameField, type CallFrame } from './call_state';
 import { ThreadField } from './thread_record';
-import { type Value, type ValueTag, valueFromTag, valuePayload, valueTag, valueTagHasGcEdge } from './value';
+import { type Value, type ValueTag, valueClosure, valueFromTag, valuePayload, valueTag, valueTagHasGcEdge } from './value';
 
 export const UPVALUE_HEAP_BYTES = 16;
 export const UPVALUE_ADDRESS_MASK = GC_RECORD_MASK;
@@ -18,7 +18,7 @@ export const UPVALUE_VALUE_WORD = 4;
 export const UPVALUE_OWNER = 8;
 export const UPVALUE_NEXT = 12;
 
-export function capture(heap: GcHeap, frame: CallFrame, slot: number, immutable: boolean): number {
+export function capture(heap: GcHeap, frame: CallFrame, slot: number, immutable: boolean, closure: number): number {
 	const memory = heap.memory;
 	let link = frame.controlOffset + FrameField.OpenHead;
 	let next = memory.readRamRecordWord(link);
@@ -29,7 +29,7 @@ export function capture(heap: GcHeap, frame: CallFrame, slot: number, immutable:
 		link = next + UPVALUE_NEXT;
 		next = memory.readRamRecordWord(link);
 	}
-	const cell = heap.budget.allocateRecord(UPVALUE_HEAP_BYTES, true, 0, 0);
+	const cell = heap.budget.allocateChildObject(UPVALUE_HEAP_BYTES, valueClosure(closure));
 	const flags = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0);
 	memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (heap.white() << 8) | (flags << 16), slot);
 	memory.writeRamRecordPair(cell + UPVALUE_OWNER, frame.thread.address, next);

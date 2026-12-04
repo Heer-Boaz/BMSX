@@ -1,5 +1,4 @@
-import { GC_LAST_EPOCH_WORK, GC_WORK_WORD_CYCLES, GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
-import { HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
+import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -277,9 +276,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    const key = r.get(1);
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
    assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.SETT]), RunResult.Yielded);
-   const recoveryCost = scenario === 'failed-growth' ? GC_WORK_WORD_CYCLES *
-    cpu.memory.readRamRecordWord(cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK) : 0;
-   assert.equal(cpu.instructionBudgetRemaining + recoveryCost, 0, 'the semantic miss is charged once; only recovery work adds to it');
+   assert.equal(cpu.instructionBudgetRemaining, 0, 'SETT pays only its opcode tariff, including on OOM');
    assert.equal(frame.pc, scenario === 'failed-growth' ? entry : entry + INSTRUCTION_BYTES);
    if (scenario === 'failed-growth') {
     assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);

@@ -1,6 +1,6 @@
 import { LUA_OUT_OF_MEMORY_SIGNAL } from './errors';
 import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET } from './heap_allocator';
-import { decodeGcPhase, gcPacedPhase, GcPhase } from './gc_heap';
+import { gcPacedPhase, GcPhase } from './gc_heap';
 import { GC_OBJECT_PREFIX } from './gc_object';
 import type { CPU } from './cpu';
 import { valueClosure, valueNil, type Value } from './value';
@@ -43,13 +43,13 @@ export class LuaHeap {
 		if (nextBytes > capacity) return false;
 		const target = this.collectionTarget();
 		if (nextBytes <= target) return true;
-		if (decodeGcPhase(this.cpu.memory.readRamRecordByte(this.gcControlAddress)) >= GcPhase.Atomic) return true;
+		if (this.cpu.memory.readRamRecordByte(this.gcControlAddress) >= GcPhase.Atomic) return true;
 		const gc = this.cpu.gc;
 		const reserve = capacity - (capacity >>> COLLECTION_RESERVE_SHIFT);
 		const pressure = nextBytes > reserve;
 		const debt = nextBytes - target;
 		const allowance = pressure ? GC_STEP_WORDS : Math.min(GC_STEP_WORDS, Math.max(GC_ASSIST_MIN_WORDS, (debt + 1) >>> 1));
-		const work = this.cpu.assistAllocation(root0, root1, root2, growingThread, allowance);
+		const work = gc.step(root0, root1, root2, growingThread, false, allowance);
 		if (!work || !gc.active()) return true;
 		if (pressure) {
 			this.setCollectionTarget(this.usedBytes() + Math.trunc(GC_ASSIST_BYTES * Math.min(work, GC_STEP_WORDS) / GC_STEP_WORDS));
@@ -81,7 +81,7 @@ export class LuaHeap {
 	private assistBeforeReservation(requested: number, root0 = valueNil(), root1 = valueNil(), root2 = valueNil(), growingThread = 0): void {
 		// BIOS String keys precede the collector view, but not the RAM
 		// phase latch owned by the language arena.
-		if (gcPacedPhase(decodeGcPhase(this.cpu.memory.readRamRecordByte(this.gcControlAddress)))) {
+		if (gcPacedPhase(this.cpu.memory.readRamRecordByte(this.gcControlAddress))) {
 			this.cpu.gc.assistBeforeReservation(requested, root0, root1, root2, growingThread);
 		}
 	}
@@ -126,6 +126,18 @@ export class LuaHeap {
 			const address = this.reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
 			if (address !== 0) return address;
 			recovery = this.cpu.gc.recoverAllocation(recovery, root0, root1, root2);
+		}
+	}
+
+	/** The parent already took the ordinary GC check; collect only on refusal. */
+	public allocateChildObject(bytes: number, parent: Value): number {
+		let recovery = LuaAllocationRecovery.CurrentOrFresh;
+		for (;;) {
+			if (this.usedBytes() + bytes <= this.capacity()) {
+				const address = this.reserveRecord(bytes, true, 0, 0, bytes, 0, 0);
+				if (address !== 0) return address;
+			}
+			recovery = this.cpu.gc.recoverAllocation(recovery, parent);
 		}
 	}
 
@@ -210,13 +222,6 @@ export class LuaHeap {
 			}
 			recovery = this.cpu.gc.recoverAllocation(recovery, root, valueNil(), valueNil(), address);
 		}
-	}
-
-	public collectRuntime(
-		root0: Value = valueNil(), root1: Value = valueNil(), root2: Value = valueNil(),
-		growingThread = 0,
-	): void {
-		this.cpu.chargeCollectionWork(this.cpu.gc.collect(root0, root1, root2, growingThread));
 	}
 
 	private accountAllocation(bytes: number): void {

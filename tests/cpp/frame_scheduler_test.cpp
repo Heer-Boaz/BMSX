@@ -333,8 +333,6 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 	require(charged + TableRecord::HEADER_CHARGE + TableRecord::allocationCharge(0, 2) < budget.capacity(),
 		"logical capacity can admit both allocations");
 	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
-	const u32 paidAt = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID;
-	const u32 beforeAssist = machine.memory.readRamRecordWord(paidAt);
 	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
 	input.observeSample = [&] {
 		require(valueIsTable(cpu.readFrameRegister(0, 0)), "VBlank samples after the allocation retires");
@@ -351,8 +349,8 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 		"issued instruction and actual following field are persisted, not a native constructor address");
 	require(arena.occupiedBytes() == occupied && budget.usedBytes() == charged && cpu.readFrameRegister(0, 0) == valueInteger(73),
 		"the staged header was returned and no table, destination or logical byte charge was published");
-	const int cycles = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)] + 3 * static_cast<int>(machine.memory.readRamRecordWord(paidAt) - beforeAssist);
-	require(runtime.frameLoop.frameState.deferredAllocationCycles == cycles, "refusal defers the base and actual assist");
+	const int cycles = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
+	require(runtime.frameLoop.frameState.deferredAllocationCycles == cycles, "refusal defers only the issuing opcode cost");
 	const auto parked = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	const auto finish = [&] {
 		for (int step = 0; !cpu.allocationReady() && step < 120; ++step) {
@@ -469,8 +467,6 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	require(!arena.allocate(5120u, true)
 		&& budget.usedBytes() + 2560u < budget.capacity(), "real physical miss, not logical exhaustion");
 	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
-	const u32 paidAt = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID;
-	const u32 beforeAssist = machine.memory.readRamRecordWord(paidAt);
 	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
 	input.observeSample = [&] {
 		require(owner.getInteger(513) == valueTable(payload.address()), "VBlank input observes the retired table write");
@@ -483,8 +479,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
 		"the physically refused WIDE SETT parks before the scheduled edge");
 
-	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
-		+ 3 * static_cast<int>(machine.memory.readRamRecordWord(paidAt) - beforeAssist);
+	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
 	i64 accepted = 1;
 	const auto unchanged = [&] {
 		require(machine.scheduler.nowCycles() == edge - 1 && machine.scheduler.nextDeadline() == edge
@@ -624,23 +619,19 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	arena.free(spare);
 	require(!arena.allocate(5120u, true), "the replacement cannot fit before entering its real recovery path");
 	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
-	const auto paidAt = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID;
-	const auto beforeAssist = runtime.machine.memory.readRamRecordWord(paidAt);
 	const auto before = captureRuntimeSaveState(runtime);
 	cpu.runUntilDepth(0, 1); // The direct CPU owner deliberately retains synchronous recovery.
 	const int inlineCharge = 1 - cpu.instructionBudgetRemaining;
-	const int base = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
+	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
 
-	require(cpu.getFrameDepth() == 1 && inlineCharge > base + 2,
-		"inline protected failure pays for the assist and transports its two result values");
+	require(cpu.getFrameDepth() == 1 && inlineCharge == charge,
+		"protected OOM returns at the same fixed store tariff");
 	applyRuntimeSaveState(runtime, before);
 	runtime.frameLoop.beginFrameState(runtime, 1, 0);
 	const i64 clock = runtime.machine.scheduler.nowCycles();
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
 		"physical failure parks rather than exiting the protected frame");
-	const int charge = base
-		+ 3 * static_cast<int>(runtime.machine.memory.readRamRecordWord(paidAt) - beforeAssist);
-	require(inlineCharge > charge && runtime.frameLoop.frameState.deferredAllocationCycles == charge,
+	require(runtime.frameLoop.frameState.deferredAllocationCycles == charge,
 		"only the issued store and its actual assist are deferred, not result placement");
 	const auto drain = [&] {
 		for (int n = 0; n < 80 && !cpu.allocationReady(); ++n)
@@ -729,7 +720,7 @@ void testParkedWriteRootsEnterAfterTheAtomicQueueTransfer() {
 		"the weak __newindex receiver and its only child remain white");
 	budget.setCollectionTarget(0);
 	const u32 writePc = cpu.readFramePc(0) + INSTRUCTION_BYTES;
-	require(!scheduler.runCyclesToNextLogicalTick(runtime, 24 + 3 * GC_STEP_WORDS + 16) && cpu.allocationParked()
+	require(!scheduler.runCyclesToNextLogicalTick(runtime, BASE_CYCLES[static_cast<u8>(OpCode::NEWT)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]) && cpu.allocationParked()
 		&& heap.finalMarkPending() && cpu.readFramePc(0) == writePc,
 		"NEWT enters pending Atomic, then the same accepted grant parks SETT before the first final slice");
 	const auto parked = captureRuntimeSaveState(runtime);

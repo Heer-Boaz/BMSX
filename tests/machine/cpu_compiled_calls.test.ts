@@ -5,7 +5,7 @@ import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { valueBool, valueFloatBits, valueInteger, valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
-import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
+import { writeLE32 } from '../../machine/ts/common/endian';
 import { DECODED_PAGE_WORDS } from '../../machine/ts/machine/cpu/execution_image';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
@@ -411,7 +411,7 @@ for (const wide of [false, true]) test(`generated CALL/RET preserve full state a
 });
 
 for (const editReturn of [false, true]) test(`CALL keeps its bound record when the suspended caller's ${editReturn ? 'return address' : 'call instruction'} is rewritten`, () => {
-	const recordAddress = 0x08005000;
+	const recordAddress = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE;
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.CLOSURE, 4, 0, 0);
@@ -432,27 +432,15 @@ for (const editReturn of [false, true]) test(`CALL keeps its bound record when t
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE);
 		const replacement = new Uint8Array(INSTRUCTION_BYTES);
 		writeInstruction(replacement, 0, OpCode.HALT, 0, 0, 0);
-		const source = { armed: false, writes: 0 };
 		const record = image.symbols.functionAddresses[1] - SYSTEM_ROM_BASE;
-		for (let offset = 0; offset <= BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET; offset += 4) {
-			memory.mapIoRead(recordAddress + offset, source, (source, address) => {
-				const offset = address - recordAddress;
-				if (source.armed && offset === BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET) {
-					source.armed = false;
-					++source.writes;
-					memory.writeBytes(DYNAMIC_RAM_BASE + 3 * INSTRUCTION_BYTES, replacement);
-				}
-				return readLE32(image.romBytes, record + offset);
-			});
-		}
+		memory.writeBytes(recordAddress, image.romBytes.subarray(record, record + BLUA32_FUNCTION_RECORD_SIZE));
 		assert.equal(cpu.runUntilDepth(0, 10001), RunResult.Yielded);
 		const page = cpu.rootThread.frameAtDepth(0).decodedPage!;
 		if (backend === CpuExecutionBackend.JavaScript) assert.equal(page.compiledBlocks!.entries[2]!.terminal.exit, CompiledBlockExit.Call);
 		cpu.runUntilDepth(1, 100);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES);
-		source.armed = true;
+		memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, image.image.functions[1].codeAddress + INSTRUCTION_BYTES);
 		assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
-		assert.equal(source.writes, 0, 'this call consumes a published prototype without repeating the construction bus read');
 		assert.equal(cpu.getFrameDepth(), 2);
 		const caller = cpu.rootThread.frameAtDepth(0), returnPc = DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES;
 		assert.equal(caller.pc, returnPc);
@@ -471,7 +459,6 @@ for (const editReturn of [false, true]) test(`CALL keeps its bound record when t
 		const ram = memory.captureSaveState();
 		memory.restoreSaveState(ram);
 		cpu.restoreRuntimeState(state);
-		assert.equal(source.writes, 0, 'restoring an I/O-backed closure must not sample its source again');
 		assert.deepEqual(cpu.captureRuntimeState(), state);
 		states.push(state);
 	}

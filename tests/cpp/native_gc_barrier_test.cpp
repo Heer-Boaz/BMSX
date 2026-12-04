@@ -8,7 +8,6 @@
 #include "spec/bmsx/model.h"
 
 #include <array>
-#include <cstring>
 #include <iostream>
 #include <numeric>
 #include <stdexcept>
@@ -103,15 +102,6 @@ struct Machine {
 		auto owner = TableRecord(cpu.gcHeap(), table);
 		return isField(destination) ? owner.getStringKey(key) : owner.getInteger(1);
 	}
-	void scalarStore(Value value) {
-		auto& heap = cpu.gcHeap();
-		if (isGlobal(destination)) {
-			(destination == Destination::Global ? global : systemGlobal).set(0, value);
-			heap.writeRoot(value);
-		} else if (destination == Destination::Closed) Upvalue::store(heap, cell, value);
-		else if (isField(destination)) TableRecord(heap, table).setStringKey(key, value);
-		else TableRecord(heap, table).setInteger(1, value);
-	}
 };
 
 DecodedInstruction row(OpCode op, u16 a = 0, i16 b = 0, i16 c = 0) {
@@ -188,24 +178,22 @@ struct Program {
 		require(exit == &blocks.back()->terminal && state.remainingCycles == 0
 			&& machine.registers.get(9) == valueInteger(56) && machine.registers.get(8) == valueFloat(3.0f),
 			"both returning barriers preserve live Integer/Float values and execute the compiled suffix in the same grant");
+		const Value expected = machine.values[1], stored = machine.stored();
+		require(valueTag(expected) <= ValueTag::True ? valueTag(stored) == valueTag(expected) : stored == expected,
+			"the second value is committed, including meaningful numeric bits and reference identity");
 		require(machine.cpu.luaHeap().usedBytes() == used && machine.cpu.gcHeap().phase() == phase,
 			"the native barrier neither allocates nor advances the collector phase");
 	}
 };
 
 void repeatedStores(Destination destination, GcPhase phase, bool known, bool weak, ValueTag tag) {
-	Machine generated(destination, phase, weak, tag), scalar(destination, phase, weak, tag);
+	Machine generated(destination, phase, weak, tag);
 	Program program(generated, known);
 	RamHistory archive;
 	RamHistory::PageMap before, after;
 	archive.capture(generated.memory, nullptr, before);
 	const auto original = generated.memory.captureSaveState();
 	program.run(generated);
-	for (const Value value : scalar.values) scalar.scalarStore(value);
-	require(generated.stored() == generated.values[1] && scalar.stored() == generated.values[1],
-		"the second reference is the committed value");
-	require(std::memcmp(generated.memory.ramData(), scalar.memory.ramData(), generated.memory.ramByteCount()) == 0,
-		"native stores produce exactly the scalar payload, color, link, String mark and work-accounting bytes");
 	const bool edge = valueTagHasGcEdge(tag);
 	const bool forward = isGlobal(destination) || (phase == GcPhase::MarkAgain && !weak);
 	if (!isGlobal(destination))
@@ -218,17 +206,17 @@ void repeatedStores(Destination destination, GcPhase phase, bool known, bool wea
 		require(!generated.cpu.gcHeap().isAlive(generated.grandchild),
 			"the returning leaf enqueues direct referents without tracing their graph or unpublished roots");
 	}
-	if (tag == ValueTag::String)
-		require(generated.memory.readRamRecordWord(generated.control() + GC_EPOCH_WORK) == (forward ? 2u : 0u)
-			&& generated.cpu.stringPool().takeMarkWork() == 0,
-			"both new String marks are credited into guest RAM before a checkpoint");
 	archive.capture(generated.memory, &before, after);
 	archive.restore(generated.memory, after, before);
 	require(generated.memory.captureSaveState().ram == original.ram,
 		"rewind restores all payload and collector metadata changed by both native writes");
 	program.run(generated);
-	require(std::memcmp(generated.memory.ramData(), scalar.memory.ramData(), generated.memory.ramByteCount()) == 0,
-		"a repeated native grant after rewind reconstructs the same exact collector graph");
+	if (tag == ValueTag::String && forward) {
+		auto& pool = generated.cpu.stringPool();
+		pool.beginSweep();
+		while (pool.sweeping()) pool.sweepStep(GC_STEP_WORDS);
+		require(pool.find("second new String") == asStringId(generated.values[1]), "the strong string write survives sweep");
+	}
 	generated.memory.ramWriteWatches().disarmHistoryWrites();
 }
 

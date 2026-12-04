@@ -213,27 +213,16 @@ void closedCellLivesInRam() {
 		"the freed capture has no live record header");
 }
 
-void sweepStopsVisitingReclaimedObjects() {
+void droppingClosurePreservesLiveLocal() {
 	Machine machine;
 	auto& cpu = machine.cpu;
-	auto& heap = cpu.gcHeap();
 	auto& frame = *cpu.rootThread()->currentFrame;
-	auto closure = asClosure(frame.registers.get(1), heap);
-	const u32 closureAddress = closure;
-	const u32 cellAddress = ClosureRecord::captureAddress(cpu.memory(), closure, 0);
-	const auto sweep = [&]() {
-		while (heap.phase() != GcPhase::Sweep)
-			heap.step(valueNil(), valueNil(), valueNil());
-		const auto work = heap.step(valueNil(), valueNil(), valueNil());
-		while (heap.active()) heap.step(valueNil(), valueNil(), valueNil());
-		return work;
-	};
-	const auto occupied = sweep();
-	frame.registers.set(1, valueNil());
-	require(sweep() == occupied, "reclaiming an object costs the same visit as retaining it");
-	require(heap.closureRecordAddress(closureAddress) == 0u, "the sweep retires the closure");
-	require(heap.openCellAddress(cellAddress) == cellAddress, "an open frame still roots the cell");
-	require(sweep() + 1 == occupied, "the next sweep does not visit the vacant record");
+	auto local = cpu.createTable(); local.setInteger(1, valueInteger(73));
+	frame.registers.set(0, valueTable(local.address())); frame.registers.set(1, valueNil());
+	cpu.collectHeap();
+	require(asTable(frame.registers.get(0), cpu.gcHeap()).getInteger(1) == valueInteger(73), "a still-live local outlives the discarded closure");
+	frame.registers.set(0, valueNil()); cpu.collectHeap();
+	require(!cpu.gcHeap().tableRecordAddress(local.address()), "the released local can be collected");
 }
 
 void sweepResumesAfterPublishingAndRestoring() {
@@ -281,7 +270,7 @@ void isolatedHeaps() {
 int main() {
 	try {
 		liveReferencesAndReclamation(); restoreRebindsWithoutRetainingDiscardedFutures(); incrementalRestore();
-		builtinIdentitiesStayOutsideTheGcHeap(); closedCellLivesInRam(); sweepStopsVisitingReclaimedObjects();
+		builtinIdentitiesStayOutsideTheGcHeap(); closedCellLivesInRam(); droppingClosurePreservesLiveLocal();
 		sweepResumesAfterPublishingAndRestoring(); isolatedHeaps();
 		std::cout << "heap reference tests passed\n";
 		return 0;

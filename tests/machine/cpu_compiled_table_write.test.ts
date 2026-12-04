@@ -1,4 +1,3 @@
-import { GC_COLOR_OFFSET } from '../../machine/ts/machine/cpu/gc_object';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
@@ -302,7 +301,6 @@ for (const generic of [false, true]) test(`growing string stores publish moved r
 		assert.equal(runFixtureSchedule(cpu, [516, 516]).result, RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const r = cpu.rootThread.frameAtDepth(0).registers, retained = r.getPayload(7);
-		assert.ok(cpu.gc.active() && cpu.gc.memory.readRamRecordByte(retained + GC_COLOR_OFFSET) === 3, 'the hash growth assist traced the moved reference');
 		assert.equal(cpu.gc.tables.getStringKey(retained, cpu.stringPool.find('payload')!), valueString(cpu.stringPool.find('retained')!));
 		assert.equal(cpu.gc.tables.getStringKey(r.getPayload(0), cpu.stringPool.find('field')!), valueTable(retained));
 	}

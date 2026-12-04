@@ -1,8 +1,9 @@
 import { GC_GRAY_INDEX_BITS, GC_RECORD_LINK } from './gc_object';
 import { ValueTag } from './value';
+import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { readLE32 } from '../../common/endian';
 import type { Memory, MemoryByteView } from '../memory/memory';
-import { readRomEntry, readPublishedPrototype, romFunctionVersionLane, type Blua32RomFunctionDirectory } from './execution_image';
+import { readFunctionEntry, readPublishedPrototype, romFunctionVersionLane, type Blua32RomFunctionDirectory } from './execution_image';
 import type { ExecutionDomainId } from '../../spec/blua32/execution_domain';
 import {
 	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
@@ -63,6 +64,12 @@ export function initializeRecord(memory: Memory, address: number, prototype: Rea
 	memory.writeRamRecordWord(address, ValueTag.Closure | (white << 8) | (flags << 16) | ((count >>> CLOSURE_COUNT_LOW_BITS) << 24));
 	memory.writeRamRecordWord(address + GC_RECORD_LINK, count << GC_GRAY_INDEX_BITS);
 	writePrototypeWords(memory, address, prototype, latched, count);
+	// Emergency collection may trace the closure before the last cell is bound.
+	if (count) {
+		const slots = (address + CLOSURE_CAPTURE_WORDS) & RAM_RECORD_WORD_MASK;
+		memory.ramData().fill(0, slots, slots + count * 4);
+		memory.invalidateRamWrite(slots, count * 4);
+	}
 }
 export function writeBinding(memory: Memory, address: number, prototype: Readonly<FunctionPrototype>): void {
 	const flags = memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS);
@@ -111,7 +118,7 @@ export function readBinding(memory: Memory, address: number, flags: number, dire
 		return;
 	}
 	const { bytes, byteOffset } = view;
-	readRomEntry(bytes, byteOffset, target);
+	readFunctionEntry(bytes, byteOffset, target);
 	target.upvalueTableAddress = readLE32(bytes, byteOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
 	target.recordUpvalueCount = readLE32(bytes, byteOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 }

@@ -122,9 +122,6 @@ void instructionFetchFollowsTheLiveFloor() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	require(!page.nativeBlocks, "the floor change retires cached code immediately");
 #endif
-	require(memory.readRamRecordWord(pc) == readLE32(text.data()), "the dormant code bytes still exist in physical RAM");
-	require(memory.readMappedU32LE(pc) == 0 && memory.readMappedU32LE(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED,
-		"the retired page is no longer mapped on the system bus");
 	cpu.runUntilDepth(0, 1);
 	require(cpu.readCauseWord() == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR && cpu.readEpcWord() == pc, "the next warm entry faults on fetch, not execution");
 

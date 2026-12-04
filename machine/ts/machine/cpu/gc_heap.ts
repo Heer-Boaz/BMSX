@@ -19,7 +19,6 @@ import { LUA_OUT_OF_MEMORY_SIGNAL } from './errors';
 import { ceilDiv4, toSignedWord } from '../common/numeric';
 import type { GcDiagnostics } from './gc_diagnostics';
 
-export const GC_WORK_WORD_CYCLES = 3;
 export const GC_TRACE_HEAD = 4;
 export const GC_CHANGED_HEAD = 8;
 // Head, tail and extent; the first two words start on a pair boundary.
@@ -66,12 +65,6 @@ const VISIT_LINK_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
 const VISIT_LINK_HIGH_MASK = GC_GRAY_INDEX_MASK >>> VISIT_LINK_LOW_BITS;
 export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
 export const enum GcRootBank { None, SystemGlobals, Globals, TraceConstants, SystemConstants, Cart0Constants, Cart1Constants, Completion, End }
-// Two unconnected selector inputs do not clock the collector.
-const GC_PHASE_SELECTOR = [GcPhase.Pause, GcPhase.Mark, GcPhase.MarkAgain, GcPhase.Atomic,
-	GcPhase.Sweep, GcPhase.Strings, GcPhase.Pause, GcPhase.Pause];
-export function decodeGcPhase(word: number): GcPhase {
-	return GC_PHASE_SELECTOR[word & 7];
-}
 // Incremental marking and reclamation price physical growth before a
 // reservation. Pause has no cycle and Atomic belongs to the stopped mutator.
 export function gcPacedPhase(phase: GcPhase): boolean {
@@ -84,9 +77,9 @@ export class GcHeap {
 	public onRecordRetirement: ((address: number | null) => void) | null = null;
 	private readonly controlOffset: number;
 	public phase(): GcPhase {
-		return decodeGcPhase(this.memory.readRamRecordByte(this.controlOffset));
+		return this.memory.readRamRecordByte(this.controlOffset);
 	}
-	public white(): number { return this.memory.readRamRecordByte(this.controlOffset + 1) & 1; }
+	public white(): number { return this.memory.readRamRecordByte(this.controlOffset + 1); }
 	private setPhase(phase: GcPhase): void { this.memory.writeRamRecordByte(this.controlOffset, phase); }
 	private readonly modeProbe: TableStringProbe & { work: number } = { node: -1, remaining: 0, slot: -1, value: valueNil(), work: 0 };
 	private readonly alive = (value: Value): boolean => {
@@ -144,10 +137,6 @@ export class GcHeap {
 	}
 	public closureRecordAddress(address: number): number {
 		return this.objectRecordAddress(address, ValueTag.Closure);
-	}
-	public openCellAddress(address: number): number {
-		const cell = this.cellRecordAddress(address);
-		return cell !== 0 && Upvalue.isOpen(this.memory, cell) ? cell : 0;
 	}
 	public threadRecordAddress(address: number): number {
 		return this.objectRecordAddress(address, THREAD_RECORD_KIND);
@@ -412,7 +401,7 @@ export class GcHeap {
 			// A capture word can discover a four-word cell and one String.
 			if (3 + 6 * count > limit) return this.traceCaptures(address, 0, count, 3, limit);
 			let work = 3 + count;
-			for (let index = 0; index < count; ++index) work += this.markCell(this.cellRecordAddress(Closure.captureAddress(this.memory, address, index)));
+			for (let index = 0; index < count; ++index) work += this.markCell(Closure.captureAddress(this.memory, address, index));
 			return work;
 		}
 		return this.traceThread(address, atomic, limit, 0, THREAD_TRACE_OPEN_HEAD, 0, false);
@@ -435,6 +424,9 @@ export class GcHeap {
 		// Only the logical indices survive this call; storage may grow while
 		// another CPU grant owns the Thread.
 		if (stage === ThreadTraceStage.Frames) {
+			// Only a cursor saved across mutator execution can have been closed.
+			// No cell is freed until sweep, after thread marking is complete.
+			if (open && open !== THREAD_TRACE_OPEN_HEAD && !Upvalue.isOpen(memory, open)) open = 0;
 			while (next < layout.depth && work < limit) {
 				if (open === THREAD_TRACE_OPEN_HEAD) {
 					const frame = this.threads.frameAddress(layout, next);
@@ -443,11 +435,9 @@ export class GcHeap {
 					work += FRAME_CONTROL_BYTES >>> 2;
 				}
 				while (open !== 0 && work < limit) {
-					const cell = this.openCellAddress(open);
-					// A returned frame's closed cell uses Next for a different queue.
-					if (cell === 0) { open = 0; break; }
+					const cell = open;
 					const slot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
-					if (slot < layout.capacity) captureTop = Math.max(captureTop, slot + 1);
+					captureTop = Math.max(captureTop, slot + 1);
 					open = memory.readRamRecordWord(cell + UPVALUE_NEXT);
 					work += Math.max(1, this.markCell(cell)) + strings.takeMarkWork();
 				}
@@ -514,7 +504,7 @@ export class GcHeap {
 	private traceCaptures(closure: number, next: number, count: number, work: number, limit: number): number {
 		const strings = this.cpu.stringPool;
 		while (next < count && work < limit) {
-			work += 1 + this.markCell(this.cellRecordAddress(Closure.captureAddress(this.memory, closure, next++)));
+			work += 1 + this.markCell(Closure.captureAddress(this.memory, closure, next++));
 			work += strings.takeMarkWork();
 		}
 		// The capture lanes do not move after construction. The saved position
@@ -902,7 +892,7 @@ export class GcHeap {
 			const runway = this.memory.readRamRecordWord(this.controlOffset + GC_PACE_RUNWAY);
 			allowance = Math.min(GC_STEP_WORDS, Math.trunc(work / runway) - paid);
 		}
-		this.cpu.assistAllocation(root0, root1, root2, growingThread, allowance);
+		this.step(root0, root1, root2, growingThread, false, allowance);
 	}
 
 	public step(t0: Value = valueNil(), t1: Value = valueNil(), t2: Value = valueNil(), growingThread = 0, compactThreads = false,
@@ -1001,15 +991,13 @@ export class GcHeap {
 		const continueCurrent = first && this.active();
 		if (first && this.diagnostics !== null) ++this.diagnostics.fullCollections;
 		// Recovery finishes just this epoch, without allocating to shrink live stacks.
-		do { this.cpu.chargeCollectionWork(this.step(t0, t1, t2, growingThread, false, GC_STEP_WORDS)); } while (this.active());
+		do { this.step(t0, t1, t2, growingThread, false, GC_STEP_WORDS); } while (this.active());
 		return continueCurrent ? LuaAllocationRecovery.Fresh : LuaAllocationRecovery.Exhausted;
 	}
 
-	public collect(t0: Value = valueNil(), t1: Value = valueNil(), t2: Value = valueNil(), growingThread = 0): number {
+	public collect(t0: Value = valueNil(), t1: Value = valueNil(), t2: Value = valueNil(), growingThread = 0): void {
 		if (this.diagnostics !== null) ++this.diagnostics.fullCollections;
-		let work = 0;
-		while (this.active()) work += this.step(t0, t1, t2, growingThread, true);
-		do { work += this.step(t0, t1, t2, growingThread, true); } while (this.active());
-		return work;
+		while (this.active()) this.step(t0, t1, t2, growingThread, true);
+		do { this.step(t0, t1, t2, growingThread, true); } while (this.active());
 	}
 }

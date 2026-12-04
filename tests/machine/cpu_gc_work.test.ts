@@ -5,13 +5,13 @@ import { test } from 'node:test';
 import { CpuExecutionBackend, COMPILED_BLOCK_THRESHOLD } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult, CPU, CpuRunKind } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
-import { GC_ASSIST_BYTES, GC_STEP_WORDS } from '../../machine/ts/machine/cpu/lua_heap';
+import { GC_STEP_WORDS } from '../../machine/ts/machine/cpu/lua_heap';
 import { GcDiagnostics } from '../../machine/ts/machine/cpu/gc_diagnostics';
-import { GcPhase, GC_LAST_EPOCH_WORK, GC_PACE_PAID, GC_TRACE_RECORD } from '../../machine/ts/machine/cpu/gc_heap';
+import { GcPhase, GC_PACE_PAID, GC_TRACE_RECORD } from '../../machine/ts/machine/cpu/gc_heap';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
-import { THREAD_HEAP_BYTES, THREAD_INITIAL_FRAMES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
+import { THREAD_INITIAL_FRAMES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
 import { ValueTag, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
@@ -46,28 +46,28 @@ function source(operation: OpCode = OpCode.HALT, wide = false) {
 		systemGlobalNames: ['system', 'system'], globalNames: ['global', 'global'] };
 }
 
-test('physical GC work counts canonical scans, reclamation and one global bank pass without a cycle debit', () => {
+test('strong frame roots survive collection and own restore without a guest debit', () => {
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source()));
 	const bootBytes = cpu.luaHeap.usedBytes();
 	cpu.instructionBudgetRemaining = 7;
-	const bootCollectionWork = cpu.gc.collect();
-	assert.ok(bootCollectionWork > 0);
+	cpu.gc.collect();
 	assert.equal(cpu.instructionBudgetRemaining, 7);
 	assert.equal(cpu.luaHeap.usedBytes(), bootBytes, 'read-only ROM Strings are not allocated');
 	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, cpu.createTable(2, 3)); //32+10+4×10=82 logical bytes.
-	frame.registers.setString(1, cpu.stringPool.intern(textToByteString('é😀'))); //6 canonical UTF8 bytes, not3 UTF16 units.
-	frame.top = 2;
-	assert.equal(cpu.luaHeap.usedBytes(), bootBytes + 82 + 22);
-	assert.equal(cpu.gc.collect(), bootCollectionWork + (9 + 2 + 8 + 1) + 2 + 2 * 3,
-		'trace the live Values, scan the Table, mark the String leaf and visit each record');
+	const table = cpu.createTable(2, 3);
+	cpu.gc.tables.setInteger(table, 1, valueInteger(73));
+	frame.registers.setTable(0, table);
+	const text = cpu.stringPool.intern(textToByteString('é😀'));
+	frame.registers.setString(1, text); frame.top = 2;
+	cpu.gc.collect();
+	assert.equal(cpu.gc.tables.getInteger(table, 1), valueInteger(73));
+	assert.equal(cpu.stringPool.toString(text), 'é😀');
 	assert.equal(cpu.instructionBudgetRemaining, 7);
-	assert.equal(cpu.luaHeap.usedBytes(), bootBytes + 82 + 22);
-	assert.equal(cpu.luaHeap.collectionTarget(), 1048576);
 	cpu.instructionBudgetRemaining = 123; cpu.collectTrackedHeapBytes();
 	assert.equal(cpu.instructionBudgetRemaining, 123, 'raw host collection is unbilled');
 	const state = cpu.captureRuntimeState(); cpu.restoreRuntimeState(state);
-	assert.equal(cpu.instructionBudgetRemaining, 123); assert.equal(cpu.luaHeap.usedBytes(), bootBytes + 82 + 22);
+	assert.equal(cpu.instructionBudgetRemaining, 123);
+	assert.equal(cpu.rootThread.currentFrame!.registers.get(0), valueTable(table));
 	cpu.reset();
 	assert.equal(cpu.instructionBudgetRemaining, 123, 'reset maintenance does not implicitly collect or bill the retained transient grant');
 });
@@ -315,77 +315,26 @@ test('allocation assist target is only restored by the RAM checkpoint', () => {
 });
 
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const wide of [false, true]) {
-	for (const grant of [1, BASE_CYCLES[OpCode.NEWT] + 192]) test(`NEWT sizes allocation work to grant ${grant} (${backend}, WIDE=${wide})`, () => {
+	test(`NEWT has the same guest tariff with and without collection pressure (${backend}, WIDE=${wide})`, () => {
 		const image = linkRawTestSystemBlua32(source(OpCode.NEWT, wide));
-		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, pc = frame.pc;
-		const bootBytes = cpu.luaHeap.usedBytes();
-		for (let warm = 0; warm < COMPILED_BLOCK_THRESHOLD + 2; ++warm) {
+		for (const pressure of [false, true]) {
+			const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, pc = frame.pc;
+			for (let warm = 0; warm < COMPILED_BLOCK_THRESHOLD + 2; ++warm) {
+				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+				cpu.runUntilDepth(0, 1);
+			}
+			if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			cpu.runUntilDepth(0, 1);
+			frame.registers.setNil(0); frame.registers.setNil(7); frame.top = 0;
+			cpu.gc.collect(); cpu.luaHeap.setCollectionTarget(pressure ? 0 : cpu.luaHeap.capacity());
+			const grant = BASE_CYCLES[OpCode.NEWT] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.HALT];
+			assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted);
+			assert.equal(cpu.instructionBudgetRemaining, 0);
+			assert.equal(frame.registers.getTag(0), ValueTag.Table);
+			assert.equal(frame.registers.get(7), valueInteger(37));
 		}
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
-		frame.registers.setNil(0); frame.top = 0;
-		cpu.instructionBudgetRemaining = 123; cpu.collectTrackedHeapBytes();
-		assert.equal(cpu.instructionBudgetRemaining, 123); assert.equal(cpu.luaHeap.usedBytes(), bootBytes);
-		cpu.luaHeap.setCollectionTarget(0);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc); frame.registers.setNil(7);
-		const paid = cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID;
-		const previous = cpu.memory.readRamRecordWord(paid);
-		assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
-		const funded = grant > BASE_CYCLES[OpCode.NEWT];
-		assert.equal(cpu.gc.active(), funded);
-		const work = funded ? cpu.memory.readRamRecordWord(paid) : 0;
-		if (funded) assert.ok(work >= 64 && work < 64 + THREAD_HEAP_BYTES / 4, `a Thread header can cross the grant: ${work}`);
-		else assert.equal(cpu.memory.readRamRecordWord(paid), previous);
-		assert.equal(cpu.instructionBudgetRemaining, grant - BASE_CYCLES[OpCode.NEWT] - 3 * work);
-		assert.equal(cpu.luaHeap.usedBytes(), bootBytes + 52, 'request52 is admitted after collection and excluded from B_pre');
-		assert.equal(frame.registers.getTag(0), ValueTag.Table); assert.equal(frame.registers.get(7), valueNil());
-		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.HALT]), RunResult.Halted);
-		assert.equal(cpu.instructionBudgetRemaining, 0, 'only the successor group is charged after allocation');
-		assert.equal(frame.registers.get(7), valueInteger(37));
 	});
 }
-
-test('an unfunded physical reservation leaves its scan debt for the next instruction', () => {
-	const image = linkRawTestSystemBlua32(source(OpCode.NEWT));
-	const { cpu, memory } = createTestSystemCpu(image);
-	const { gc, heapAllocator: arena, luaHeap: heap } = cpu;
-	const frame = cpu.rootThread.currentFrame!, pc = frame.pc;
-	const live = cpu.createTable(65536, 0); frame.registers.setTable(1, live); frame.top = 2;
-	gc.collect();
-	heap.setCollectionTarget(heap.capacity());
-	gc.step(valueNil(), valueNil(), valueNil(), 0, false, 256);
-	const control = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET;
-	assert.equal(memory.readRamRecordWord(control + GC_TRACE_RECORD), live);
-	assert.notEqual(arena.allocate(128 * 1024, true), 0);
-	const paid = memory.readRamRecordWord(control + GC_PACE_PAID);
-	for (const cycles of [2, 48]) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.runUntilDepth(0, BASE_CYCLES[OpCode.NEWT] + cycles);
-		assert.equal(memory.readRamRecordWord(control + GC_PACE_PAID), paid + Math.trunc(cycles / 3));
-		assert.equal(frame.registers.getTag(0), ValueTag.Table);
-		assert.equal(heap.collectionTarget(), heap.capacity());
-	}
-});
-
-test('an ordinary assist near capacity earns only the fraction of a quantum it performs', () => {
-	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(OpCode.NEWT)));
-	const heap = cpu.luaHeap, frame = cpu.rootThread.currentFrame!;
-	const capacity = heap.capacity(), edge = capacity - (capacity >>> 3);
-	heap.setCollectionTarget(capacity);
-	const slots = Math.trunc((edge - heap.usedBytes()) / 5);
-	frame.registers.setTable(1, cpu.createTable(slots, 0)); frame.top = 2;
-	const occupied = heap.usedBytes();
-	assert.ok(occupied > edge);
-	heap.setCollectionTarget(occupied);
-	const grant = BASE_CYCLES[OpCode.NEWT] + 3 * 128;
-	cpu.runUntilDepth(0, grant);
-	const work = cpu.memory.readRamRecordWord(cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID);
-	assert.ok(work >= 128 && work < GC_STEP_WORDS);
-	assert.equal(cpu.instructionBudgetRemaining, grant - BASE_CYCLES[OpCode.NEWT] - 3 * work);
-	assert.equal(heap.collectionTarget(), occupied + Math.trunc(work * GC_ASSIST_BYTES / GC_STEP_WORDS));
-	assert.equal(frame.registers.getTag(0), ValueTag.Table);
-});
 
 test('a physically refused WIDE table store faults at its issue PC without inserting', () => {
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(OpCode.SETT, true)));
@@ -428,18 +377,16 @@ test('scheduled SETT yields on a logical refusal before collecting the dead back
 	assert.equal(frame.registers.get(7), valueNil());
 });
 
-test('CONCAT pays for synchronous recovery of a refused String record before its successor', () => {
-	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32(source(OpCode.CONCAT)));
+test('CONCAT reclaims space for its String without charging the guest', () => {
+	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(OpCode.CONCAT)));
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setInteger(1, 12); frame.top = 2;
 	const garbage = cpu.createTable(2048, 0);
 	// Leave no extent for the String until sweep releases the unreachable Table.
 	for (const bytes of [4088, 32, 8]) while (cpu.heapAllocator.allocate(bytes, true)) {}
 	const issue = BASE_CYCLES[OpCode.CONCAT];
-	assert.equal(cpu.runUntilDepth(0, issue + 2), RunResult.Yielded);
-	const work = memory.readRamRecordWord(cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK);
-	assert.ok(work > 0);
-	assert.equal(cpu.instructionBudgetRemaining, 2 - 3 * work);
+	assert.equal(cpu.runUntilDepth(0, issue), RunResult.Yielded);
+	assert.equal(cpu.instructionBudgetRemaining, 0);
 	assert.equal(cpu.gc.tableRecordAddress(garbage), 0);
 	assert.equal(frame.registers.getTag(0), ValueTag.String);
 	assert.equal(frame.registers.get(7), valueNil());
@@ -488,24 +435,24 @@ test('fixed admission distinguishes an impossible size from a recoverable shorta
 });
 
 
-test('ROM constants need no collector visits even with multiple resident images', () => {
+test('globals from multiple resident images survive collection and own restore', () => {
 	const system = source();
 	const first = linkRawTestBlua32Pair(system, { ...source(), constants: [null, integerConstant(1), integerConstant(2), 'card0'], globalNames: ['global', 'card0', 'card0'] });
 	const second = linkRawTestBlua32Pair(system, { ...source(), constants: ['card1'], globalNames: ['global', 'card1'] });
 	const memory = new Memory({ systemRom: first.systemRomBytes, cartridgeSlots: cartridgeSlots(first.cartRomBytes, second.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory)); cpu.reset();
-	const bootBytes = cpu.luaHeap.usedBytes(), bootCollectionWork = cpu.gc.collect();
+	cpu.gc.collect();
 	cpu.writeFrameExecution(0, 0, first.cartSymbols.functionAddresses[0], first.cartImage.functions[0].codeAddress);
 	cpu.writeFrameExecution(0, 1, second.cartSymbols.functionAddresses[0], second.cartImage.functions[0].codeAddress);
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, first.systemSymbols.functionAddresses[0], first.systemImage.functions[0].codeAddress);
-	cpu.collectTrackedHeapBytes();
-	assert.equal(cpu.luaHeap.usedBytes(), bootBytes + (20 + 12) + (5 + 12) + 2 * 9, 'each card charges its constant bank, name-slot map and new unique global');
-	cpu.instructionBudgetRemaining = 5;
-	const work = bootCollectionWork + 3 * 2;
-	assert.equal(cpu.gc.collect(), work, 'only the registered namespace slots add root work');
-	assert.equal(cpu.instructionBudgetRemaining, 5);
+	const key = cpu.stringPool.find('card1')!, child = cpu.createTable();
+	cpu.gc.tables.setInteger(child, 1, valueInteger(73));
+	cpu.setGlobalByKey(key, valueTable(child)); cpu.instructionBudgetRemaining = 5;
+	cpu.gc.collect();
 	const state = cpu.captureRuntimeState(); cpu.restoreRuntimeState(state);
-	assert.equal(cpu.gc.collect(), work);
+	cpu.gc.collect();
+	assert.equal(cpu.getGlobalByKey(key), valueTable(child));
+	assert.equal(cpu.gc.tables.getInteger(child, 1), valueInteger(73));
 	assert.equal(cpu.instructionBudgetRemaining, 5);
 });
 
@@ -656,9 +603,10 @@ test('growing a fully traced strong table publishes just the inserted edges duri
 	assert.equal(tables.get(table, valueTable(key)), valueTable(value));
 });
 
-test('temporary roots survive unbilled admission; unreachable allocations only add physical reclamation work', () => {
+test('temporary roots survive admission and are reclaimed after release without guest cycles', () => {
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source()));
-	const bootBytes = cpu.luaHeap.usedBytes(), bootCollectionWork = cpu.gc.collect();
+	cpu.gc.collect();
+	const bootBytes = cpu.luaHeap.usedBytes();
 	const table = cpu.createTable(), id = cpu.stringPool.intern(textToByteString('é😀'));
 	const heap = [cpu.luaHeap.usedBytes(), cpu.luaHeap.collectionTarget()]; assert.equal(heap[0], bootBytes + 32 + 22);
 	cpu.luaHeap.setCollectionTarget(0); cpu.instructionBudgetRemaining = 1;
@@ -667,7 +615,8 @@ test('temporary roots survive unbilled admission; unreachable allocations only a
 	assert.equal(cpu.gc.isAlive(table), true, 'the first mark actually visited the temporary Table');
 	assert.equal(cpu.luaHeap.usedBytes(), bootBytes + 32 + 22); assert.equal(cpu.stringPool.toString(id), 'é😀');
 	while (cpu.gc.active()) cpu.gc.step(valueTable(table), valueString(id));
-	assert.equal(cpu.gc.collect(), bootCollectionWork + 2);
+	cpu.gc.collect();
+	assert.equal(cpu.gc.tableRecordAddress(table), 0);
 	assert.equal(cpu.instructionBudgetRemaining, 1);
 	assert.equal(cpu.luaHeap.usedBytes(), bootBytes);
 });

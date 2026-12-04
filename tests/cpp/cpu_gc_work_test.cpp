@@ -318,26 +318,25 @@ void canonicalPoolAndRootRanges() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	const auto bootBytes = cpu.luaHeap().usedBytes();
 	cpu.instructionBudgetRemaining = 7;
-	const auto bootCollectionWork = cpu.collectHeap();
-	require(bootCollectionWork > 0 && cpu.instructionBudgetRemaining == 7 && cpu.luaHeap().usedBytes() == bootBytes,
+	cpu.collectHeap();
+	require(cpu.instructionBudgetRemaining == 7 && cpu.luaHeap().usedBytes() == bootBytes,
 		"collecting the boot roots does not reclaim them or debit guest work");
 	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(cpu.createTable(2, 3).address())); //32+10+40=82 logical bytes.
-	frame.registers.set(1, valueString(cpu.stringPool().intern("é😀"))); //6 UTF8 bytes.
-	frame.writeControl(bmsx::FrameField::Top, 2);
-	require(cpu.luaHeap().usedBytes() == bootBytes + 82 + 22, "canonical reserved table capacity and UTF8 text bytes agree");
-	require(cpu.collectHeap() == bootCollectionWork + (9 + 2 + 8 + 1) + 2 + 2 * 3
-		&& cpu.instructionBudgetRemaining == 7 && cpu.luaHeap().usedBytes() == bootBytes + 82 + 22,
-		"table scans reserved slots; the String is marked and visited without reading its bytes");
-	const auto threshold = std::pair{cpu.luaHeap().usedBytes(), cpu.luaHeap().collectionTarget()};
-	require(threshold.second == 1048576, "the existing minimum collection threshold is unchanged");
+	auto table = cpu.createTable(2, 3);
+	table.setInteger(1, valueInteger(73));
+	frame.registers.set(0, valueTable(table.address()));
+	const auto text = cpu.stringPool().intern("é😀");
+	frame.registers.set(1, valueString(text)); frame.setTop(2);
+	cpu.collectHeap();
+	require(cpu.instructionBudgetRemaining == 7 && table.getInteger(1) == valueInteger(73) && cpu.stringPool().toString(text) == "é😀",
+		"frame roots and guest credit survive collection");
 	cpu.instructionBudgetRemaining = 123;
 	cpu.collectHeap();
 	require(cpu.instructionBudgetRemaining == 123, "host/reset raw collection does not bill guest work");
 	const auto state = cpu.captureRuntimeState();
 	cpu.restoreRuntimeState(state);
-	require(cpu.instructionBudgetRemaining == 123 && cpu.luaHeap().usedBytes() == bootBytes + 82 + 22,
-		"snapshot capture/restore does not collect or bill runtime work and preserves canonical accounting");
+	require(cpu.instructionBudgetRemaining == 123 && cpu.readFrameRegister(0, 0) == valueTable(table.address()),
+		"own restore preserves the live table and guest credit");
 	cpu.reset();
 	require(cpu.instructionBudgetRemaining == 123 && cpu.luaHeap().usedBytes() == bootBytes,
 		"reset installation and raw maintenance collection do not execute or bill guest work");
@@ -453,9 +452,8 @@ void concatRecoveryChargesIssuingInstruction() {
 		for (const auto bytes : {4088u, 32u, 8u}) while (m->cpu.heapAllocator().allocate(bytes, true)) {}
 	}
 	const int issue = BASE_CYCLES[static_cast<u8>(OpCode::CONCAT)];
-	require(test::runFixedOffer(generated.cpu, scalar.cpu, issue + 2) == RunResult::Yielded, "recovery exhausts the CONCAT grant");
-	const int work = generated.memory.readRamRecordWord(generated.cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK);
-	require(work > 0 && generated.cpu.instructionBudgetRemaining == 2 - 3 * work, "charge the recovered epoch exactly once");
+	require(test::runFixedOffer(generated.cpu, scalar.cpu, issue) == RunResult::Yielded, "CONCAT recovers space and completes at its ordinary tariff");
+	require(generated.cpu.instructionBudgetRemaining == 0 && scalar.cpu.instructionBudgetRemaining == 0, "internal collection is not guest work");
 	require(valueIsString(generated.cpu.readFrameRegister(0, 0)) && isNil(generated.cpu.readFrameRegister(0, 7)),
 		"CONCAT completes after reclamation but its successor has not issued");
 	const int successor = BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
@@ -467,25 +465,15 @@ void concatRecoveryChargesIssuingInstruction() {
 }
 
 void allocationCollectionAndFailure() {
-	for (bool wide : {false, true}) for (const int grant : {1, 24 + 192}) for (bool interpreter : {false, true}) {
+	for (bool wide : {false, true}) for (bool interpreter : {false, true}) for (bool pressure : {false, true}) {
 		Machine machine(image(OpCode::NEWT, wide), interpreter);
 		auto& cpu = machine.cpu;
-		const auto bootBytes = cpu.luaHeap().usedBytes();
-		cpu.luaHeap().setCollectionTarget(0);
-		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "NEWT exhausts the short grant");
-		const auto work = machine.memory.readRamRecordWord(cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID);
-		require(grant == 1 ? work == 0u : work >= 64u && work < 64u + THREAD_HEAP_BYTES / 4u,
-			"ordinary allocation requests only funded work up to an indivisible record header");
-		require(cpu.instructionBudgetRemaining == grant - 24 - 3 * static_cast<int>(work)
-			&& cpu.collecting() == (grant > 24),
-			"NEWT pays its base charge and actual allocation assist");
-		require(cpu.luaHeap().usedBytes() == bootBytes + 52 && valueIsTable(cpu.readFrameRegister(0, 0))
-			&& isNil(cpu.readFrameRegister(0, 7)), "request52 is admitted after collection");
-		require(cpu.runUntilDepth(0,
-			BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)]) == RunResult::Halted,
-			"the funded post-allocation successor reaches HALT");
-		require(cpu.instructionBudgetRemaining == 0 && cpu.readFrameRegister(0, 7) == valueInteger(37),
-			"allocation and GC are not replayed on the next grant");
+		cpu.luaHeap().setCollectionTarget(pressure ? 0u : cpu.luaHeap().capacity());
+		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)] + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
+		require(cpu.runUntilDepth(0, grant) == RunResult::Halted && cpu.instructionBudgetRemaining == 0,
+			"NEWT pays its opcode tariff regardless of collector pressure");
+		require(valueIsTable(cpu.readFrameRegister(0, 0)) && cpu.readFrameRegister(0, 7) == valueInteger(37),
+			"the table and its successor are published");
 	}
 	Machine failure(image()); auto& cpu = failure.cpu;
 	const auto bootBytes = cpu.luaHeap().usedBytes();
@@ -559,29 +547,24 @@ void allActivatedImagesAndUniqueGlobals() {
 	Memory memory(MemoryInit{system.bytes, test::cartridgeSlots(card0.bytes, card1.bytes)}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
 	cpu.reset();
-	const auto bootBytes = cpu.luaHeap().usedBytes();
-	const auto bootCollectionWork = cpu.collectHeap();
+	cpu.collectHeap();
 	cpu.writeFrameExecution(0, 0, card0.functionAddresses[0], card0.textAddress);
 	cpu.writeFrameExecution(0, 1, card1.functionAddresses[0], card1.textAddress);
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, system.functionAddresses[0], system.textAddress);
+	const auto key = *cpu.stringPool().find("card1");
+	auto child = cpu.createTable(); child.setInteger(1, valueInteger(73));
+	cpu.setGlobalByKey(key, valueTable(child.address())); cpu.instructionBudgetRemaining = 5;
 	cpu.collectHeap();
-	require(cpu.luaHeap().usedBytes() == bootBytes + (20 + 20) + (5 + 16) + 2 * 9,
-		"each card charges its constant bank, name-slot map and new unique global");
-	cpu.instructionBudgetRemaining = 5;
-	// Only the two new globals add work to the initial root pass.
-	const size_t work = bootCollectionWork + 3 * 2;
-	require(cpu.collectHeap() == work && cpu.instructionBudgetRemaining == 5,
-		"all resident images omit primitive and ROM-backed constants from the root passes");
-	const auto state = cpu.captureRuntimeState();
-	cpu.restoreRuntimeState(state);
-	require(cpu.collectHeap() == work && cpu.instructionBudgetRemaining == 5,
-		"restored residency and registered ranges reproduce the same physical work");
+	const auto state = cpu.captureRuntimeState(); cpu.restoreRuntimeState(state);
+	cpu.collectHeap();
+	require(cpu.instructionBudgetRemaining == 5 && cpu.getGlobalByKey(key) == valueTable(child.address())
+		&& child.getInteger(1) == valueInteger(73), "resident globals remain strong roots across own restore");
 }
 
 void temporaryRootsAndUnreachablePool() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	const auto bootBytes = cpu.luaHeap().usedBytes();
-	const auto bootCollectionWork = cpu.collectHeap();
+	cpu.collectHeap();
 	TableRecord table = cpu.createTable(); //32; retained only by the reserve temporary root.
 	const auto id = cpu.stringPool().intern("é😀"); //6; another temporary root.
 	const auto before = std::pair{cpu.luaHeap().usedBytes(), cpu.luaHeap().collectionTarget()};
@@ -593,9 +576,10 @@ void temporaryRootsAndUnreachablePool() {
 		&& cpu.gcHeap().isAlive(table.address()) && cpu.stringPool().toString(id) == "é😀",
 		"all reserve temporary roots survive the first unbilled incremental pass");
 	while (cpu.collecting()) cpu.stepHeap(valueTable(table.address()), valueString(id), valueNil());
-	require(cpu.collectHeap() == bootCollectionWork + 2 && cpu.instructionBudgetRemaining == 1
+	cpu.collectHeap();
+	require(cpu.gcHeap().tableRecordAddress(table.address()) == 0 && cpu.instructionBudgetRemaining == 1
 		&& cpu.luaHeap().usedBytes() == bootBytes,
-		"dead Table incurs one block visit, not another mark pass; its String incurs one visit, not a scan of its bytes");
+		"released temporary roots are reclaimed without guest work");
 }
 
 void incrementalStateAndBarriers() {
@@ -1388,7 +1372,7 @@ void automaticAssistDefersScopedRoots() {
 		};
 		assist();
 		require(memory.readRamRecordByte(publishedText + 1u) == oldEpoch, "the assist did not traverse the String scope");
-		cpu.luaHeap().collectRuntime();
+		cpu.gcHeap().collect();
 		deadName = strings.toString(temporaryText);
 		require(heap.tableRecordAddress(temporary) == temporary && strings.find(deadName) == temporaryText,
 			"a synchronous collection visits the active host scope");
@@ -1428,7 +1412,7 @@ void restoredFinalMarkSpansSteps() {
 
 void collectUnattachedThreadRecord() {
 	Machine machine(image()); auto& cpu = machine.cpu; auto& gc = cpu.gcHeap(); auto& memory = machine.memory;
-	const size_t baselineWork = gc.collect();
+	gc.collect();
 	const size_t baselineBytes = cpu.heapAllocator().occupiedBytes();
 	const u32 address = cpu.luaHeap().allocateThreadRecord(0u);
 	constexpr u32 capacity = 64u;
@@ -1452,27 +1436,20 @@ void collectUnattachedThreadRecord() {
 		"an issued raw Thread has its physical header and backing without an execution view");
 	require(arena.occupiedBytes() == baselineBytes + bytes + childBytes,
 		"the raw Thread and its sole table edge own only their guest allocations");
-	const size_t liveWork = gc.collect(valueThread(address), valueNil(), valueNil(), address);
-	const size_t threadWork = 3 * (20 + 14) + 2 * 2 + capacity * THREAD_STACK_SLOT_BYTES / sizeof(u32) + 2 + 1;
-	require(liveWork == baselineWork + threadWork + TableRecord::HEADER_BYTES / sizeof(u32) + 1,
-		"trace the active frame and live Value, clear the final tail, and sweep each record once");
+	gc.collect(valueThread(address), valueNil(), valueNil(), address);
 	require(gc.threadRecordAddress(address) == address && gc.tableRecordAddress(child) == child
 		&& memory.readRamRecordWord(block) == child,
 		"a raw Thread root retains its unviewed frame's table slot");
-	require(gc.collect(valueThread(address), valueNil(), valueNil(), address) == liveWork,
-		"repeated collection follows the same RAM frame and charges no host attachment work");
-	const size_t shrinkWork = gc.collect(valueThread(address));
+	gc.collect(valueThread(address));
 	const auto reduced = ThreadRecord::storageLayout(memory, address);
 	const size_t reducedBytes = bytes - stackBytes + arena.allocationBytes(reduced.block);
 	require(reduced.valueCapacity == capacity / 2 && reduced.block == block && reduced.frameBlock == layout.frameBlock
 		&& reduced.slots(memory).get(0) == valueTable(child)
 		&& memory.readRamRecordWord(reduced.frameAddress(0) + static_cast<u32>(FrameField::Top)) == 1u,
 		"shrinking retains the payload and frame addresses and moves the live tag");
-	require(shrinkWork == liveWork + 2 * (reduced.valueBytes() / sizeof(u32))
-		&& arena.occupiedBytes() == baselineBytes + reducedBytes + childBytes,
-		"compaction charges the retained extent and releases the unused suffix");
-	size_t deadWork = 0;
-	while (gc.phase() != GcPhase::Sweep) deadWork += gc.step(valueNil(), valueNil(), valueNil());
+	require(arena.occupiedBytes() == baselineBytes + reducedBytes + childBytes,
+		"compaction releases the unused suffix");
+	while (gc.phase() != GcPhase::Sweep) gc.step(valueNil(), valueNil(), valueNil());
 	const auto state = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	memory.restoreSaveState(ram);
@@ -1480,9 +1457,7 @@ void collectUnattachedThreadRecord() {
 	require(gc.threadRecordAddress(address) == address
 		&& ThreadRecord::storageLayout(memory, address).block == reduced.block,
 		"restore preserves the sweep victim's issued RAM record and owned backing");
-	while (gc.active()) deadWork += gc.step(valueNil(), valueNil(), valueNil());
-	require(deadWork == baselineWork + 2,
-		"removing the raw Thread root leaves a sweep visit for the Thread and for its table");
+	while (gc.active()) gc.step(valueNil(), valueNil(), valueNil());
 	require(gc.threadRecordAddress(address) == 0u && gc.tableRecordAddress(child) == 0u
 		&& memory.readRamRecordByte(address) == 0u && cpu.heapAllocator().occupiedBytes() == baselineBytes,
 		"reclamation releases the unviewed Thread header, its owned backing and its sole child");
@@ -1622,7 +1597,7 @@ void stackShrinkAndAdmission() {
 	cpu.collectHeap();
 	require(thread->stackCapacity == 512, "all caller windows participate in the shrink hysteresis");
 	thread->leaveFrame(); frame.writeControl(bmsx::FrameField::StackCapacity, 8); thread->setStackTop(8);
-	cpu.luaHeap().collectRuntime(valueNil(), valueNil(), valueNil(), thread->address);
+	cpu.gcHeap().collect(valueNil(), valueNil(), valueNil(), thread->address);
 	require(thread->stackCapacity == 512, "growth admission keeps the allocation being grown stable");
 	cpu.luaHeap().setCollectionTarget(0);
 	thread->resizeStack(2048);

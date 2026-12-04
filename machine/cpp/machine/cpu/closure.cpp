@@ -1,5 +1,7 @@
 #include "machine/cpu/closure.h"
 
+#include <cstring>
+
 #include "machine/cpu/execution_image.h"
 #include "machine/memory/memory.h"
 
@@ -22,6 +24,12 @@ void initialize(Memory& memory, u32 address, const FunctionPrototype& prototype,
 		| (flags << 16) | ((count >> CLOSURE_COUNT_LOW_BITS) << 24));
 	memory.writeRamRecordWord(address + GC_RECORD_LINK, count << GC_GRAY_INDEX_BITS);
 	memory.writeRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS, prototype.functionAddress);
+	// Emergency collection may trace the closure before the last cell is bound.
+	if (count) {
+		const u32 slots = captureWordAddress(address, 0) & RAM_RECORD_WORD_MASK;
+		std::memset(memory.ramData() + slots, 0, count * sizeof(u32));
+		memory.invalidateRamWrite(slots, count * sizeof(u32));
+	}
 	if (latched) {
 		const u32 tail = captureWordAddress(address, count);
 		memory.writeRamRecordWord(tail, prototype.entry.codeAddress);

@@ -1,20 +1,18 @@
 import { assertPublishedCpuState } from '../helpers/cpu_execution';
-import { GC_LAST_EPOCH_WORK, GC_WORK_WORD_CYCLES } from '../../machine/ts/machine/cpu/gc_heap';
-import { HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { valueFloat, valueFloatBits, valueInteger, valueNil, valueString, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { BLUA32_STRING_RECORD_HEADER_SIZE, BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
+import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { CLOSURE_ADDRESS_REGISTER_WIDE_C, INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
-import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { DYNAMIC_RAM_BASE, IO_BASE, MAIN_RAM_SIZE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
 
 function assertParity(js: CPU, ref: CPU): void {
@@ -131,12 +129,12 @@ for (const closure of [false, true]) test(`compiled allocation publishes moved r
 	writeInstruction(text, 1, OpCode.KNIL, 9, 0, 0);
 	if (closure) {
 		writeInstruction(text, 2, OpCode.WIDE, 0, 0, 0); writeInstruction(text, 3, OpCode.CLOSURE, 0, 0, 0);
-		writeInstruction(text, 4, OpCode.JMP, 0, 63, 59, 255);
+		writeInstruction(text, 4, OpCode.JMPIFNOT, 12, 63, 59, 255); writeInstruction(text, 5, OpCode.HALT, 0, 0, 0);
 	} else {
-		writeInstruction(text, 2, OpCode.CONCAT, 0, 1, 2); writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
+		writeInstruction(text, 2, OpCode.CONCAT, 0, 1, 2); writeInstruction(text, 3, OpCode.JMPIFNOT, 12, 63, 60, 255); writeInstruction(text, 4, OpCode.HALT, 0, 0, 0);
 	}
 	writeInstruction(text, 16, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: closure ? 5 : 4, maxStack: 16 },
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: closure ? 6 : 5, maxStack: 16 },
 		{ firstWord: 16, wordCount: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 7, immutable: false }] }],
 		closureRelocations: closure ? [{ wordIndex: 3, functionIndex: 1 }] : [] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
@@ -152,16 +150,15 @@ for (const closure of [false, true]) test(`compiled allocation publishes moved r
 		const root = cpu.rootThread.frameAtDepth(0), r = root.registers, table = cpu.createTable(1024, 1);
 		cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('payload'), valueString(cpu.stringPool.intern('retained')));
 		r.setTable(9, table); r.setString(1, cpu.stringPool.intern('fresh-')); r.setString(2, cpu.stringPool.intern('result'));
-		root.top = 0;
+		r.set(12, valueBool(true)); root.top = 0;
 		const trackedBytes = cpu.luaHeap.usedBytes();
 		cpu.luaHeap.setCollectionTarget(trackedBytes);
 	}
-	for (const cpu of [js, ref]) assert.equal(cpu.runUntilDepth(0, 516), RunResult.Yielded);
+	for (const cpu of [js, ref]) assert.equal(cpu.runUntilDepth(0, 516), RunResult.Halted);
 	assertParity(js, ref);
 	for (const cpu of [js, ref]) {
 		const root = cpu.rootThread.frameAtDepth(0), r = root.registers, retained = r.getPayload(7);
 		assert.equal(r.getTag(7), ValueTag.Table); assert.equal(r.get(9), valueNil()); assert.equal(root.top, 10);
-		assert.ok(cpu.gc.active(), 'allocation started the configured collection assist');
 		cpu.gc.collect();
 		assert.equal(cpu.gc.tables.getStringKey(retained, cpu.stringPool.find('payload')!), valueString(cpu.stringPool.find('retained')!));
 		if (closure) {
@@ -214,7 +211,8 @@ for (const descriptors of [false, true]) test(`hot register CLOSURE preserves it
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 257 },
 		{ firstWord: 16, wordCount: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 7, immutable: false }] }], globalNames: ['target'] });
 	const left = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), right = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-	const target = image.symbols.functionAddresses[1], bad = 0xdead0000;
+	const target = image.symbols.functionAddresses[1], bad = IO_BASE;
+	let deviceReads = 0;
 	for (const { cpu } of [left, right]) {
 		cpu.setGlobalByKey(cpu.stringPool.find('target')!, valueInteger(target)); cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.GETGL] + BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.JMP]));
 	}
@@ -222,6 +220,7 @@ for (const descriptors of [false, true]) test(`hot register CLOSURE preserves it
 	const entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	assert.equal(frame.decodedPage!.compiledBlocks!.entries[entry]!.terminal.exit, CompiledBlockExit.CreateClosure);
 	for (const { cpu, memory } of [left, right]) {
+		memory.mapIoRead(bad, null, () => { ++deviceReads; return 0; });
 		if (descriptors) {
 			const offset = target - SYSTEM_ROM_BASE;
 			memory.writeBytes(DYNAMIC_RAM_BASE, image.romBytes.subarray(offset, offset + BLUA32_FUNCTION_RECORD_SIZE));
@@ -240,6 +239,7 @@ for (const descriptors of [false, true]) test(`hot register CLOSURE preserves it
 		assert.equal(cpu.instructionBudgetRemaining, 6 - BASE_CYCLES[OpCode.K1] - BASE_CYCLES[OpCode.GETGL] - BASE_CYCLES[OpCode.CLOSURE],
 			'a metadata fault pays the issued instructions, including CLOSURE');
 	}
+	assert.equal(deviceReads, 0, 'CLOSURE must not perform an MMIO read');
 	assertParity(js, ref);
 });
 
@@ -298,8 +298,6 @@ test(`compiled concatenation retains the exact fault prefix (range=${range}, ope
 	for (const cpu of [js, ref]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		const root = cpu.rootThread.frameAtDepth(0);
-		const lastWorkAt = cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK;
-		const beforeWork = cpu.memory.readRamRecordWord(lastWorkAt);
 		const reads = 2 * bytes >= MAIN_RAM_SIZE ? t.mock.method(cpu.stringPool, 'copyBytes') : null;
 		assert.equal(cpu.runUntilDepth(0, range ? 5 : 4), RunResult.Yielded);
 		if (reads !== null) assert.equal(reads.mock.callCount(), 0, 'no payload reads before the size fault');
@@ -307,14 +305,7 @@ test(`compiled concatenation retains the exact fault prefix (range=${range}, ope
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
 		assert.equal(cpu.readEpcWord(), pc + INSTRUCTION_BYTES);
 		assert.equal(cpu.getFrameDepth(), 2);
-		const afterWork = cpu.memory.readRamRecordWord(lastWorkAt);
-		const recoverableSize = 2 * bytes + BLUA32_STRING_RECORD_HEADER_SIZE <= cpu.luaHeap.capacity();
-		const work = recoverableSize ? afterWork : 0;
-		if (recoverableSize) assert.ok(work > 0);
-		else assert.equal(afterWork, beforeWork, 'size fault does not run a recovery epoch');
-		assert.equal(cpu.instructionBudgetRemaining,
-			0 - GC_WORK_WORD_CYCLES * work,
-			'only separate GC work can add to the fixed price');
+		assert.equal(cpu.instructionBudgetRemaining, 0, 'OOM adds no collector debit');
 		assert.equal(root.registers.get(0), valueInteger(73)); assert.equal(root.top, 9);
 	}
 	assertParity(js, ref);

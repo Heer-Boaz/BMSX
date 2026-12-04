@@ -206,11 +206,9 @@ void rebuildWork(bool scalar) {
   }
   const Value key = r.get(1); machine.restart();
   const auto result = cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::SETT)]);
-  const int recoveryCost = scenario == "failed-growth" ? GC_WORK_WORD_CYCLES * static_cast<int>(
-   machine.memory.readRamRecordWord(cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK)) : 0;
-  if (result != RunResult::Yielded || cpu.instructionBudgetRemaining != -recoveryCost
+  if (result != RunResult::Yielded || cpu.instructionBudgetRemaining != 0
    || frame->readControl(bmsx::FrameField::Pc) != machine.rom.textAddress + (scenario == "failed-growth" ? 0u : INSTRUCTION_BYTES))
-   throw std::runtime_error("table rebuild charges its fixed semantic miss and emergency collection: " + scenario);
+   throw std::runtime_error("table rebuild pays SETT once, including on OOM: " + scenario);
   if (scenario == "failed-growth") {
    if (cpu.readLuaFaultReasonWord() != LUA_FAULT_REASON_OUT_OF_MEMORY || !isNil(table.get(key)) || table.get(valueFloat(0.5f)) != valueInteger(0))
     throw std::runtime_error("failed replacement does not mutate mappings");

@@ -893,7 +893,7 @@ test('allocation assists advance one graph step without debiting the pending req
 	assert.equal(cpu.instructionBudgetRemaining, 1);
 	assert.equal(cpu.luaHeap.usedBytes(), before + 32);
 	frame.registers.setTable(1, pending); frame.top = 2;
-	cpu.luaHeap.collectRuntime();
+	cpu.gc.collect();
 	assert.equal(frame.registers.getTag(1), ValueTag.Table);
 	assert.equal(cpu.luaHeap.usedBytes(), before + 32);
 });
@@ -991,7 +991,7 @@ test('allocation assists defer transient Value and String ranges until final own
 		};
 		assist();
 		assert.equal(memory.readRamRecordByte(publishedText + 1), oldEpoch, 'the assist did not walk the String scope');
-		cpu.luaHeap.collectRuntime();
+		cpu.gc.collect();
 		assert.equal(gc.tableRecordAddress(temporary), temporary, 'synchronous collection does traverse the active scope');
 		assert.equal(stringPool.find(stringPool.toString(temporaryText)), temporaryText);
 
@@ -1068,7 +1068,8 @@ test('a captured long final mark can finish in bounded host steps', () => {
 
 test('a rooted raw Thread frame retains its table edge and is collected without an execution view', () => {
 	const cpu = machine(), { gc, memory } = cpu;
-	const baselineWork = gc.collect(), baselineBytes = cpu.heapAllocator.occupiedBytes();
+	gc.collect();
+	const baselineBytes = cpu.heapAllocator.occupiedBytes();
 	const address = cpu.createThread(0);
 	memory.writeRamRecordWord(address + ThreadField.Status, ThreadStatus.Suspended);
 	const wide = 64;
@@ -1089,16 +1090,11 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	assert.equal(gc.threadRecordAddress(address), address);
 	assert.equal(gc.allocationBytes(address), bytes);
 	assert.equal(arena.occupiedBytes(), baselineBytes + bytes + childBytes);
-	const liveWork = gc.collect(valueThread(address), valueNil(), valueNil(), address);
-	const threadWork = 3 * (20 + 14) + 2 * 2 + ((wide * THREAD_STACK_SLOT_BYTES) >>> 2) + 2 + 1;
-	assert.equal(liveWork, baselineWork + threadWork + (TableRecords.HEADER_BYTES >>> 2) + 1,
-		'trace the active frame and live Value, visit both remark lists, clear the final tail and sweep each record once');
+	gc.collect(valueThread(address), valueNil(), valueNil(), address);
 	assert.equal(gc.threadRecordAddress(address), address);
 	assert.equal(gc.tableRecordAddress(child), child);
 	assert.equal(memory.readRamRecordWord(block), child);
-	assert.equal(gc.collect(valueThread(address), valueNil(), valueNil(), address), liveWork,
-		'repeated collection follows the RAM frame and charges no host attachment work');
-	const shrinkWork = gc.collect(valueThread(address));
+	gc.collect(valueThread(address));
 	const reduced = memory.readRamRecordWord(address + ThreadField.StackCapacity);
 	const reducedBlock = memory.readRamRecordWord(address + ThreadField.StackBlock);
 	assert.equal(reduced, wide / 2);
@@ -1107,18 +1103,13 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	assert.equal(memory.readRamRecordByte(reducedBlock + reduced * 4), ValueTag.Table);
 	assert.equal(memory.readRamRecordWord(address + ThreadField.FrameBlock), frame, 'shrinking values leaves the frame allocation in place');
 	assert.equal(memory.readRamRecordWord(frame + FrameField.Top), 1);
-	const reducedBytes = reduced * THREAD_STACK_SLOT_BYTES;
-	assert.equal(shrinkWork, liveWork + 2 * (reducedBytes >>> 2));
 	assert.equal(arena.occupiedBytes(), baselineBytes + controlBytes + arena.allocationBytes(reducedBlock) + childBytes);
-	let deadWork = 0;
-	while (gc.phase() !== GcPhase.Sweep) deadWork += gc.step();
+	while (gc.phase() !== GcPhase.Sweep) gc.step();
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
 	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
 	assert.equal(cpu.rootThread.address, state.rootThreadAddress, 'restore rebinds the root while the pending victim remains a raw record');
 	assert.equal(gc.threadRecordAddress(address), address, 'the allocator still owns it until sweep');
-	while (gc.active()) deadWork += gc.step();
-	assert.equal(deadWork, baselineWork + 2,
-		'removing the raw Thread root leaves a sweep visit for the Thread and for its table');
+	while (gc.active()) gc.step();
 	assert.equal(gc.threadRecordAddress(address), 0);
 	assert.equal(gc.tableRecordAddress(child), 0);
 	assert.equal(memory.readRamRecordByte(address), 0);
@@ -1195,7 +1186,7 @@ test('sweep shrinks cold stacks with hysteresis, preserves caller windows and re
 	frame.controlMemory.writeRamRecordWord(frame.controlOffset + FrameField.StackCapacity, parentCapacity);
 	const grown = 2048;
 	cpu.luaHeap.setCollectionTarget(0);
-	cpu.luaHeap.collectRuntime(valueNil(), valueNil(), valueNil(), thread.address);
+	cpu.gc.collect(valueNil(), valueNil(), valueNil(), thread.address);
 	assert.equal(thread.stackRegisters.capacity(), 512, 'growth admission keeps its old allocation size stable');
 	thread.resizeStack(grown);
 	assert.equal(frame.registers.getInteger(0), 456);

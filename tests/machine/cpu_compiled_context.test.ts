@@ -7,7 +7,7 @@ import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { asClosure, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, ValueTag, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
+import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_OBJECT_PREFIX, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
@@ -346,20 +346,35 @@ test('fixed operands fit the bound frame independently of its active top', () =>
 test('two descriptors for one local share assignments after the defining frame returns', () => {
 	const text = new Uint8Array(7 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.CLOSURE, 1, 0, 0);
-	writeInstruction(text, 2, OpCode.RET, 1, 2, 0);
-	writeInstruction(text, 3, OpCode.KSMI, 0, 0, 47);
+	writeInstruction(text, 1, OpCode.CLOSURE, 2, 0, 0);
+	writeInstruction(text, 2, OpCode.RET, 2, 2, 0);
+	writeInstruction(text, 3, OpCode.GETUP, 0, 2, 0);
 	writeInstruction(text, 4, OpCode.SETUP, 0, 0, 0);
 	writeInstruction(text, 5, OpCode.GETUP, 0, 1, 0);
 	writeInstruction(text, 6, OpCode.RET, 0, 2, 0);
 	const local = { inStack: true, index: 0, immutable: false };
 	const image = linkRawTestSystemBlua32({ text, functions: [
-		{ firstWord: 0, wordCount: 3, maxStack: 2 },
-		{ firstWord: 3, wordCount: 4, maxStack: 1, upvalueDescs: [local, local] },
+		{ firstWord: 0, wordCount: 3, maxStack: 3 },
+		{ firstWord: 3, wordCount: 4, maxStack: 1, upvalueDescs: [local, local, { ...local, index: 1 }] },
 	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
-	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const pressure of [false, true]) {
 		const { cpu } = createTestSystemCpu(image, backend);
+		const frame = cpu.rootThread.currentFrame!;
+		frame.registers.setInteger(0, 7); frame.registers.setInteger(1, 47); frame.top = 2;
+		let garbage = 0;
+		if (pressure) {
+			cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
+			garbage = cpu.createTable(2048);
+			const arena = cpu.heapAllocator, cellBytes = GC_OBJECT_PREFIX + Upvalue.UPVALUE_HEAP_BYTES;
+			const fn = arena.allocate(GC_OBJECT_PREFIX + ClosureRecord.closureRecordBytes(3), false);
+			const oneCell = arena.allocate(cellBytes, false);
+			// Leave room for a closure and one cell without prescribing their addresses or chunk sizes.
+			while (arena.allocate(4088, true)) {}
+			while (arena.allocate(cellBytes, false)) {}
+			arena.free(fn); arena.free(oneCell);
+		}
 		runGuestToHalt(cpu, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.RET]);
+		if (pressure) assert.equal(cpu.gc.tableRecordAddress(garbage), 0);
 		const [child] = materializeCpuCompletionValues(cpu);
 		runCompletionClosure(cpu, asClosure(child, cpu.gc), []);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(47)]);

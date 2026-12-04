@@ -754,7 +754,7 @@ void nativeCallsAndReturnsPublishFaultBoundaries() {
 }
 
 void nativeCallUsesItsClosureBoundFunctionRecord() {
-	constexpr u32 recordAddress = 0x08005000u;
+	constexpr u32 recordAddress = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE;
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
@@ -765,7 +765,9 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
 	writeInstruction(image.text, 6, static_cast<u8>(OpCode::K1), 0, 0, 0);
 	writeInstruction(image.text, 7, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 8}, {.firstWord = 6, .wordCount = 2}};
+	writeInstruction(image.text, 8, u8(OpCode::KSMI), 0, 0, 9);
+	writeInstruction(image.text, 9, u8(OpCode::RET), 0, 2, 0);
+	image.functions = {{.firstWord=0, .wordCount=6, .maxStack=8}, {.firstWord=6, .wordCount=2}, {.firstWord=8, .wordCount=2}};
 	image.closureRelocations = {{1, recordAddress}};
 	for (const bool instrumented : {false, true}) {
 		CpuMachine machine(image);
@@ -773,28 +775,7 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 		machine.memory.writeBytes(DYNAMIC_RAM_BASE,
 			machine.rom.bytes.data() + machine.rom.textAddress - SYSTEM_ROM_BASE, image.text.size());
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE);
-		struct RecordSource {
-			Memory& memory;
-			const u8* record;
-			std::vector<u8> replacement;
-			bool armed = false;
-			int writes = 0;
-		} source{machine.memory, machine.rom.bytes.data() + machine.rom.functionAddresses[1] - SYSTEM_ROM_BASE,
-			std::vector<u8>(INSTRUCTION_BYTES)};
-		writeInstruction(source.replacement, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		for (u32 offset = 0; offset <= BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET; offset += 4u) {
-			machine.memory.mapIoRead(recordAddress + offset, &source, [](void* context, u32 address, MappedBusSignals) {
-				auto& source = *static_cast<RecordSource*>(context);
-				const u32 offset = address - recordAddress;
-				if (source.armed && offset == BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET) {
-					source.armed = false;
-					++source.writes;
-					source.memory.writeBytes(DYNAMIC_RAM_BASE + 3u * INSTRUCTION_BYTES,
-						source.replacement.data(), source.replacement.size());
-				}
-				return readLE32(source.record + offset);
-			});
-		}
+		machine.memory.writeBytes(recordAddress, machine.rom.bytes.data() + machine.rom.functionAddresses[1] - SYSTEM_ROM_BASE, BLUA32_FUNCTION_RECORD_SIZE);
 		if (instrumented) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; },
 			nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -809,36 +790,13 @@ void nativeCallUsesItsClosureBoundFunctionRecord() {
 			"the source mutation test executes generated CALL code");
 		cpu.runUntilDepth(1, 100);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE + 2u * INSTRUCTION_BYTES);
-		source.armed = true;
-		require(cpu.runUntilDepth(0, 100) == RunResult::Yielded && source.writes == 0
-			&& source.armed && cpu.readFrameRegister(0, 6) == valueInteger(1),
-			"a call uses its closure-bound function record without rereading the mapped source");
-		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entry(2),
-			"no function-record reread means no source-write invalidation");
-		// Closure creation, unlike CALL, does read the record. Have that read
-		// replace the caller's next CALL while generated creation code is active.
-		source.armed = false;
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-		if (!instrumented) test::waitForFixtureWorkerRequests(cpu);
-#endif
-		for (int visit = 0; visit < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++visit) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE);
-			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "closure creation remains runnable while warming");
-		}
-		if (!instrumented) test::waitForNativeEntry(cpu, page, 0);
-		if (!instrumented) require(page.nativeBlocks && page.nativeBlocks->entry(0),
-			"the record read can retire generated closure creation code");
+		machine.memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, machine.rom.textAddress + 8u * INSTRUCTION_BYTES);
+		cpu.runUntilDepth(0, 100);
+		require(cpu.readFrameRegister(0, 6) == valueInteger(1), "the existing closure still calls its bound function");
+		cpu.runUntilDepth(1, 100);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], DYNAMIC_RAM_BASE);
-		source.armed = true;
-		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && source.writes == 1
-			&& cpu.readFramePc(0) == DYNAMIC_RAM_BASE + 4u * INSTRUCTION_BYTES,
-			"closure creation completes before its modified successor executes");
-		if (!instrumented && page.nativeBlocks) {
-			require(!page.nativeBlocks->entry(2), "the rewritten CALL owner is retired during closure creation");
-			const auto& creation = page.nativeBlocks->entry(0);
-			require(!creation || creation->sourceWords <= 3u,
-				"creation code survives only when it does not depend on the rewritten CALL");
-		}
+		cpu.runUntilDepth(0, 100);
+		require(cpu.readFrameRegister(0, 6) == valueInteger(9), "a new closure samples the changed RAM record");
 	}
 }
 #endif
@@ -1682,8 +1640,7 @@ void cachedInstructionBindingsFollowThePhysicalSelector() {
 }
 
 void closureCallAndReturnRespectFrameBoundaries() {
-	for (const bool instrumented : {false, true}) for (const int edgeKind : {0, 1, 2, 4, 5}) {
-		constexpr u32 mappedRecord = IO_GX_GPU_GP0 & ~(BLUA32_FUNCTION_ALIGNMENT - 1u);
+	for (const bool instrumented : {false, true}) for (const int edgeKind : {0, 2, 4, 5}) {
 		test::Blua32TestImage image;
 		image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
@@ -1698,25 +1655,11 @@ void closureCallAndReturnRespectFrameBoundaries() {
 		image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 4},
 			{.firstWord = 5, .wordCount = 2}, {.firstWord = 7, .wordCount = 2}};
 		image.irqFunctionIndex = image.exceptionFunctionIndex = 2;
-		image.closureRelocations = {{1, edgeKind == 1 ? mappedRecord : test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+		image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 		CpuMachine machine(image);
 		auto& cpu = machine.cpu;
 		const u32 calleePc = machine.rom.textAddress + 5 * INSTRUCTION_BYTES;
-		struct Edge { IrqController& irq; const u8* record; bool armed = false; int count = 0; }
-			edge{machine.irq, machine.rom.bytes.data() + machine.rom.functionAddresses[1]};
-		if (edgeKind == 1) {
-			for (u32 offset = 0; offset <= BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET; offset += 4) {
-				machine.memory.mapIoRead(mappedRecord + offset, &edge, [](void* context, u32 address, MappedBusSignals) {
-					auto& event = *static_cast<Edge*>(context);
-					const u32 offset = address - mappedRecord;
-					if (event.armed && offset == BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET) {
-						++event.count;
-						event.irq.raise(IRQ_GPU);
-					}
-					return readLE32(event.record + offset);
-				});
-			}
-		}
+		struct Edge { IrqController& irq; int count = 0; } edge{machine.irq};
 		if (instrumented) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 		cpu.activeThread()->frameAtDepth(0)->registers.set(2, valueInteger(99));
 		require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "closure setup consumes its own physical instruction");
@@ -1744,7 +1687,6 @@ void closureCallAndReturnRespectFrameBoundaries() {
 			};
 			cpu.setInstructionObserver(std::move(observer));
 		}
-		edge.armed = true;
 		machine.memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_GPU);
 		require(cpu.runUntilDepth(0, callAndValue) == RunResult::Yielded, "CALL and the next physical instruction exhaust their grant");
 		if (edgeKind == 2) {
@@ -1753,7 +1695,6 @@ void closureCallAndReturnRespectFrameBoundaries() {
 			require(isNil(cpu.activeThread()->frameAtDepth(1)->registers.get(0)) && cpu.activeThread()->frameAtDepth(2)->registers.get(0) == valueInteger(1), "IRQ, callee and caller retain separate register bases");
 			continue;
 		}
-		if (edgeKind == 1) require(edge.count == 0, "CALL does not reread the closure-bound record");
 		require(cpu.activeThread()->frameDepth() == 2 && cpu.readFramePc(1) == calleePc + INSTRUCTION_BYTES, "direct call rebinds the callee and stops before RET");
 		require(cpu.runUntilDepth(1, 20) == RunResult::Halted && cpu.instructionBudgetRemaining == 20 - BASE_CYCLES[static_cast<u8>(OpCode::RET)], "return stops at the requested depth with unused cycles retained");
 		require(cpu.readFrameRegister(0, 3) == valueInteger(1) && cpu.readFrameRegister(0, 2) == valueInteger(99), "return publishes results without executing the caller continuation");

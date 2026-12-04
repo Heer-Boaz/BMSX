@@ -295,11 +295,6 @@ u32 GcHeap::cellRecordAddress(u32 address) const {
 	return objectRecordAddress(address, UPVALUE_RECORD_KIND);
 }
 
-u32 GcHeap::openCellAddress(u32 address) const {
-	const u32 cell = cellRecordAddress(address);
-	return cell != 0u && Upvalue::isOpen(memory, cell) ? cell : 0u;
-}
-
 bool GcHeap::markTable(u32 address, u32 queue) {
 	return markRecord(address, tableRecordKind, queue);
 }
@@ -417,7 +412,7 @@ size_t GcHeap::trace(bool atomic, size_t limit) {
 		if (3u + 6u * count > limit) return traceCaptures(address, 0u, count, 3u, limit);
 		size_t work = 3u + count;
 		for (u32 index = 0; index < count; ++index)
-			work += markCell(cellRecordAddress(ClosureRecord::captureAddress(memory, address, index)));
+			work += markCell(ClosureRecord::captureAddress(memory, address, index));
 		return work;
 	}
 	return traceThread(address, atomic, limit, 0u, THREAD_TRACE_OPEN_HEAD, 0u, false);
@@ -440,6 +435,9 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 	// Rebind logical indices every time. The frame and value allocations can
 	// move between grants, but neither a span nor a frame pointer is saved.
 	if (stage == ThreadTraceStage::Frames) {
+		// Only a cursor saved across mutator execution can have been closed.
+		// No cell is freed until sweep, after thread marking is complete.
+		if (open && open != THREAD_TRACE_OPEN_HEAD && !Upvalue::isOpen(memory, open)) open = 0u;
 		while (next < depth && work < limit) {
 			if (open == THREAD_TRACE_OPEN_HEAD) {
 				const u32 frame = layout.frameAddress(next);
@@ -448,12 +446,9 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 				work += FRAME_CONTROL_BYTES / sizeof(u32);
 			}
 			while (open != 0u && work < limit) {
-				const u32 cell = openCellAddress(open);
-				// A returning frame may have closed the saved cell while the
-				// collector was paused. Its Next lane is no longer a stack link.
-				if (cell == 0u) { open = 0u; break; }
+				const u32 cell = open;
 				const u32 slot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
-				if (slot < layout.valueCapacity) captureTop = std::max(captureTop, slot + 1u);
+				captureTop = std::max(captureTop, slot + 1u);
 				open = memory.readRamRecordWord(cell + UPVALUE_NEXT);
 				work += std::max(size_t{1}, markCell(cell));
 				work += m_stringPool.takeMarkWork();
@@ -526,7 +521,7 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, u
 
 size_t GcHeap::traceCaptures(u32 closure, u32 next, u32 count, size_t work, size_t limit) {
 	while (next < count && work < limit) {
-		work += 1u + markCell(cellRecordAddress(ClosureRecord::captureAddress(memory, closure, next++)));
+		work += 1u + markCell(ClosureRecord::captureAddress(memory, closure, next++));
 		work += m_stringPool.takeMarkWork();
 	}
 	// The capture lanes do not move after construction. The saved position
@@ -971,7 +966,7 @@ void GcHeap::assistBeforeReservation(size_t requested, Value root0, Value root1,
 		const u32 runway = memory.readRamRecordWord(m_controlOffset + GC_PACE_RUNWAY);
 		allowance = std::min<u64>(GC_STEP_WORDS, work / runway - paid);
 	}
-	m_cpu.assistAllocation(root0, root1, root2, growingThread, allowance);
+	step(root0, root1, root2, growingThread, false, allowance);
 }
 
 size_t GcHeap::step(Value root0, Value root1, Value root2, u32 growingThread, bool compactThreads, size_t limit) {
@@ -1090,18 +1085,16 @@ LuaAllocationRecovery GcHeap::recoverAllocation(LuaAllocationRecovery next, Valu
 	if (first) ++m_cpu.m_diagnosticGcProfile.fullCollections;
 #endif
 	// Recovery finishes just this epoch, without allocating to shrink live stacks.
-	do { m_cpu.chargeCollectionWork(step(root0, root1, root2, growingThread, false, GC_STEP_WORDS)); } while (active());
+	do { step(root0, root1, root2, growingThread, false, GC_STEP_WORDS); } while (active());
 	return continueCurrent ? LuaAllocationRecovery::Fresh : LuaAllocationRecovery::Exhausted;
 }
 
-size_t GcHeap::collect(Value root0, Value root1, Value root2, u32 growingThread) {
+void GcHeap::collect(Value root0, Value root1, Value root2, u32 growingThread) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	++m_cpu.m_diagnosticGcProfile.fullCollections;
 #endif
-	size_t work = 0;
 	// An explicit/full collection also removes floating garbage from an active cycle.
-	while (active()) work += step(root0, root1, root2, growingThread, true);
-	do { work += step(root0, root1, root2, growingThread, true); } while (active());
-	return work;
+	while (active()) step(root0, root1, root2, growingThread, true);
+	do { step(root0, root1, root2, growingThread, true); } while (active());
 }
 } // namespace bmsx

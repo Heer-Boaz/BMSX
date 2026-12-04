@@ -846,10 +846,7 @@ void wideAllocationFailure() {
 		auto& cpu = machine->cpu;
 		const int grant = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
 		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the failed allocation exhausts its offer at the fault boundary");
-		const auto control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-		const int work = machine->memory.readRamRecordWord(control + GC_LAST_EPOCH_WORK);
-		require(work > 0 && cpu.instructionBudgetRemaining == -GC_WORK_WORD_CYCLES * work,
-			"each WIDE NEWT pays its own recovery epoch without charging absent initialization");
+		require(cpu.instructionBudgetRemaining == 0, "failed NEWT pays only its issue cost");
 		require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY
 			&& cpu.readEpcWord() == machine->rom.textAddress + INSTRUCTION_BYTES
 			&& cpu.readFrameRegister(0, 8) == valueInteger(73) && isNil(cpu.readFrameRegister(0, 9))
@@ -1008,8 +1005,9 @@ void stringStoreGrowthRoots(bool generic, bool full) {
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 7, 9, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::KNIL), 9, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(generic ? OpCode::SETT : OpCode::SETFIELD), 0, generic ? 1 : 0, 7);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
-	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 16}};
+	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMPIFNOT), 12, 63, 60, 255);
+	writeInstruction(image.text, 4, u8(OpCode::HALT), 0, 0, 0);
+	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 16}};
 	image.constants = {std::string("field")};
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
@@ -1032,7 +1030,7 @@ void stringStoreGrowthRoots(bool generic, bool full) {
 		retained.setStringKey(strings.intern("payload"), valueString(strings.intern("retained")));
 		auto receiver = m->cpu.createTable(0, full ? 1 : 0);
 		if (full) receiver.setStringKey(strings.intern("resident"), valueInteger(71));
-		r.set(0, valueTable(receiver.address())); r.set(9, valueTable(retained.address())); frame.writeControl(bmsx::FrameField::Top, 0);
+		r.set(0, valueTable(receiver.address())); r.set(9, valueTable(retained.address())); r.set(12, valueBool(true)); frame.writeControl(bmsx::FrameField::Top, 0);
 		const auto heap = std::pair{m->cpu.luaHeap().usedBytes(), m->cpu.luaHeap().collectionTarget()};
 		m->cpu.luaHeap().setCollectionTarget(heap.first);
 	}
@@ -1043,11 +1041,10 @@ void stringStoreGrowthRoots(bool generic, bool full) {
 			&& !machine.cpu.collecting(),
 			"an exhausted grant stops before the store and its possible collection");
 	}
-	test::runFixedOffer(native.cpu, scalar.cpu, 516); requireParity(native, scalar);
+	require(test::runFixedOffer(native.cpu, scalar.cpu, 516) == RunResult::Halted, "the store and its successor complete"); requireParity(native, scalar);
 	for (auto* m : {&native, &scalar}) {
 		auto& strings = m->cpu.stringPool();
 		auto& r = m->cpu.activeThread()->frameAtDepth(0)->registers; auto retained = asTable(r.get(7), m->cpu.gcHeap());
-		require(m->cpu.collecting() && m->memory.readRamRecordByte(retained.address() + GC_COLOR_OFFSET) == 3, "the hash growth assist traced the moved reference");
 		m->cpu.collectHeap();
 		require(retained.getStringKey(*strings.find("payload")) == valueString(*strings.find("retained")),
 			"growth sees all reference roots published by the completed native prefix");
@@ -2323,16 +2320,10 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	}
 	start(fullSlot, raw);
 	auto underPressure = asTable(cpu.readFrameRegister(0, fullSlot), cpu.gcHeap());
-	const auto beforePressure = cpu.luaHeap().usedBytes();
 	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
-		&& underPressure.hashSlots() == grownHash && underPressure.getStringKey(field) == raw
-		&& cpu.luaHeap().usedBytes() == beforePressure + charge && cpu.instructionBudgetRemaining < 0
-		&& cpu.readFramePc(0) == suffixPc && cpu.readFrameRegister(0, 9) == valueInteger(-9),
-		"the assisted store publishes once and exhausts the grant before its suffix");
-	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix - throughStore) == RunResult::Yielded
-		&& cpu.instructionBudgetRemaining == 0 && cpu.readFrameRegister(0, 9) == raw
-		&& cpu.readFrameRegister(0, 11) == valueInteger(39) && cpu.luaHeap().usedBytes() == beforePressure + charge,
-		"the next grant runs the two live moves without replaying the allocation");
+		&& underPressure.getStringKey(field) == raw && cpu.instructionBudgetRemaining == 0
+		&& cpu.readFrameRegister(0, 9) == raw && cpu.readFrameRegister(0, 11) == valueInteger(39),
+		"the store and its funded suffix retire once, independent of collection pressure");
 	requireParity(native, scalar);
 	if (extraHashSlots) {
 		for (auto* machine : {&native, &scalar}) {
@@ -2482,12 +2473,9 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 			registers.set(2, value);
 			registers.set(4, valueInteger(-4));
 		}
-		const int assistCycles = table == pressure ? GC_WORK_WORD_CYCLES : 0;
-		const int grant = throughStore + assistCycles + (suffix ? BASE_CYCLES[static_cast<u8>(OpCode::MOV)] : 0);
+		const int grant = throughStore + (suffix ? BASE_CYCLES[static_cast<u8>(OpCode::MOV)] : 0);
 		require(test::runFixedOffer(cpu, scalar.cpu, grant) == RunResult::Yielded, "dynamic store consumes its grant");
-		const int paid = table == pressure ? static_cast<int>(cpu.memory().readRamRecordWord(
-			cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID)) : 0;
-		require((table != pressure || paid > 0) && cpu.instructionBudgetRemaining == assistCycles - GC_WORK_WORD_CYCLES * paid
+		require(cpu.instructionBudgetRemaining == 0
 			&& cpu.readFramePc(0) == pc + (suffix ? 4u : 3u) * INSTRUCTION_BYTES
 			&& cpu.readCurrentInstructionPc() == pc + (suffix ? 3u : 1u) * INSTRUCTION_BYTES
 			&& cpu.lastPc == pc + (suffix ? 3u : 2u) * INSTRUCTION_BYTES

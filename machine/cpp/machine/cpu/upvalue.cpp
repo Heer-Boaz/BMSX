@@ -20,7 +20,7 @@ CapturePorts openCapturePorts(const Memory& memory, u32 cell, u32 slot) {
 }
 }
 
-u32 Upvalue::capture(GcHeap& heap, CallFrame& frame, u32 slot, bool immutable) {
+u32 Upvalue::capture(GcHeap& heap, CallFrame& frame, u32 slot, bool immutable, u32 closure) {
 	auto& memory = heap.memory;
 	u32 link = frame.controlOffset + static_cast<u32>(FrameField::OpenHead);
 	u32 next = memory.readRamRecordWord(link);
@@ -31,9 +31,7 @@ u32 Upvalue::capture(GcHeap& heap, CallFrame& frame, u32 slot, bool immutable) {
 		link = next + UPVALUE_NEXT;
 		next = memory.readRamRecordWord(link);
 	}
-	// The active frame owns this non-moving list. Allocation can run GC,
-	// not guest code that would close a cell or relocate the frame controls.
-	const u32 cell = heap.budget.allocateRecord(UPVALUE_HEAP_BYTES, true, 0, 0);
+	const u32 cell = heap.budget.allocateChildObject(UPVALUE_HEAP_BYTES, valueClosure(closure));
 	const u32 flags = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0u);
 	memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (u32(heap.white()) << 8) | (flags << 16), slot);
 	memory.writeRamRecordPair(cell + UPVALUE_OWNER, frame.thread->address, next);

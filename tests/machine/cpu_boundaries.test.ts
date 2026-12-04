@@ -18,7 +18,6 @@ import { readLE16, readLE32, writeLE32 } from '../../machine/ts/common/endian';
 import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { BASE_BX_BITS, INSTRUCTION_BYTES, MAX_BX_BITS, MAX_EXT_BX, MAX_LOW_OPERAND, MAX_OPERAND_BITS, MAX_SIGNED_BX, MIN_SIGNED_BX, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
@@ -527,9 +526,8 @@ test('writable code watches belong to the physical cartridge socket', () => {
 	}
 });
 
-test('closure call and return preserve grants, depth, register bases and call-side device/observer edges', () => {
-	for (const instrumented of [false, true]) for (const edgeKind of [0, 1, 2, 4, 5]) {
-		const mappedRecord = IO_GX_GPU_GP0 & ~(BLUA32_FUNCTION_ALIGNMENT - 1);
+test('closure call and return preserve grants, depth, register bases and call-side observer IRQs', () => {
+	for (const instrumented of [false, true]) for (const edgeKind of [0, 2, 4, 5]) {
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
 		writeInstruction(text, 1, OpCode.CLOSURE, 3, 0, 0);
@@ -543,22 +541,12 @@ test('closure call and return preserve grants, depth, register bases and call-si
 		const image = linkRawTestSystemBlua32({ text,
 			functions: [{ firstWord: 0, wordCount: 5, maxStack: 4 },
 				{ firstWord: 5, wordCount: 2 }, { firstWord: 7, wordCount: 2 }],
-			closureRelocations: [edgeKind === 1 ? { wordIndex: 1, functionAddress: mappedRecord } : { wordIndex: 1, functionIndex: 1 }], irqFunctionIndex: 2, exceptionFunctionIndex: 2 }, RAM_CODE_FIXTURE_BYTES);
+			closureRelocations: [{ wordIndex: 1, functionIndex: 1 }], irqFunctionIndex: 2, exceptionFunctionIndex: 2 }, RAM_CODE_FIXTURE_BYTES);
 		const memory = new Memory({ systemRom: image.romBytes, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 		const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory));
 		cpu.reset();
-		const record = image.symbols.functionAddresses[1];
 		const calleePc = image.image.functions[1].codeAddress;
-		let edges = 0, armed = false;
-		if (edgeKind === 1) {
-			for (let offset = 0; offset <= BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET; offset += 4) {
-				memory.mapIoRead(mappedRecord + offset, irq, (controller, address) => {
-					const offset = address - mappedRecord;
-					if (armed && offset === BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET) { edges += 1; controller.raise(IRQ_GPU); }
-					return readLE32(image.romBytes, record + offset);
-				});
-			}
-		}
+		let edges = 0;
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 99);
 		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
@@ -577,7 +565,6 @@ test('closure call and return preserve grants, depth, register bases and call-si
 		}
 		if (edgeKind === 2) cpu.setInstructionObserver({ points: [new Set([callPc]), new Set(), new Set()],
 			observe: () => { edges += 1; irq.raise(IRQ_GPU); } });
-		armed = true;
 		memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_GPU);
 		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CALL] + BASE_CYCLES[OpCode.K1]), RunResult.Yielded);
 		if (edgeKind === 2) {
@@ -589,7 +576,6 @@ test('closure call and return preserve grants, depth, register bases and call-si
 			assert.equal(cpu.activeThread.frameAtDepth(2).registers.getInteger(0), 1);
 			continue;
 		}
-		if (edgeKind === 1) assert.equal(edges, 0, 'CALL does not reread the mapped function record');
 		assert.equal(cpu.activeThread.frameDepth, 2);
 		assert.equal(cpu.readFramePc(1), calleePc + INSTRUCTION_BYTES);
 		assert.equal(cpu.runUntilDepth(1, 20), RunResult.Halted);

@@ -353,21 +353,19 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(cpu.rootThread.protectedDepth, 0);
 	});
 
-	test(`collection while admitting a callee preserves prepared identity and only active roots (${backend})`, () => {
+	test(`collection across CALL and RET retains the caller but not a retired callee (${backend})`, () => {
 		const { cpu } = createTestSystemCpu(callImage(1024, 1, 4), backend), thread = cpu.rootThread;
 		cpu.runUntilDepth(0, 1);
-		const caller = thread.currentFrame!, prepared = thread.acquireFrame();
+		const caller = thread.currentFrame!;
 		const live = cpu.stringPool.intern('caller-only-across-admission'); caller.registers.set(0, valueString(live));
 		const trackedBytes = cpu.luaHeap.usedBytes();
 		cpu.luaHeap.setCollectionTarget(trackedBytes);
-		cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CALL] + 6);
-		assert.ok(cpu.gc.active(), 'stack growth triggers an allocation assist');
-		assert.equal(thread.currentFrame, prepared); assert.equal(thread.firstFrame, caller); assert.equal(thread.frameDepth, 2);
+		cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CALL]);
+		assert.equal(thread.frameDepth, 2);
 		assert.equal(cpu.stringPool.find('caller-only-across-admission'), live);
-		prepared.registers.set(7, valueString(cpu.stringPool.intern('retired-frame-only')));
+		thread.currentFrame!.registers.set(7, valueString(cpu.stringPool.intern('retired-frame-only')));
 		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
-		assert.equal(thread.currentFrame, caller); assert.equal(caller.next, prepared);
-		assert.equal(prepared.executionImage, null); assert.equal(prepared.registers.capacity(), 0);
+		assert.equal(thread.frameDepth, 1);
 		cpu.collectTrackedHeapBytes();
 		assert.equal(cpu.stringPool.find('retired-frame-only'), undefined, 'unused retained frames and their old windows are not roots');
 		assert.equal(cpu.stringPool.find('caller-only-across-admission'), live);
@@ -381,7 +379,6 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const trackedBytes = cpu.luaHeap.usedBytes();
 		cpu.luaHeap.setCollectionTarget(trackedBytes);
 		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
-		assert.ok(cpu.gc.active(), 'caller window growth triggers an allocation assist');
 		assert.equal(cpu.stringPool.find('returning-frame-only'), result);
 		assert.equal(caller.registers.getStringId(0), result); assert.equal(caller.stackCapacity, 64); assert.equal(caller.top, 62);
 		for (let index = 1; index < 62; ++index) assert.equal(caller.registers.getTag(index), ValueTag.Nil);

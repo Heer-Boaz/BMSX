@@ -51,7 +51,6 @@ void NativeLowering::emitStoreBarrier(int source, NativeGcBarrier barrier, Store
 	sljit_jump* mutation;
 	if (global) {
 		sljit_emit_op1(c, SLJIT_MOV_U8, flags, 0, SLJIT_MEM0(), reinterpret_cast<sljit_sw>(m_bindings.gcPhase));
-		sljit_emit_op2(c, SLJIT_AND32, flags, 0, flags, 0, SLJIT_IMM, 7);
 		sljit_emit_op2(c, SLJIT_SUB32, flags, 0, flags, 0, SLJIT_IMM, static_cast<u8>(GcPhase::Mark));
 		mutation = sljit_emit_cmp(c, SLJIT_LESS_EQUAL | SLJIT_32, flags, 0,
 			SLJIT_IMM, static_cast<u8>(GcPhase::Atomic) - static_cast<u8>(GcPhase::Mark));

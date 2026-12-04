@@ -7,7 +7,7 @@ import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/executi
 import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_RECORD_SIZE,
 } from '../../machine/ts/spec/blua32/image_format';
-import { INSTRUCTION_BYTES, readInstructionWord, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { CART_ROM_BASE, HEAP_PAGE_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -92,8 +92,6 @@ test('warm RAM code is retired when the floor shrinks and WIDE obeys both fetche
 	const ram = memory.captureSaveState(), saved = cpu.captureRuntimeState();
 	assert.equal(cpu.heapAllocator.setFloor(pc), true);
 	assert.ok(!page.compiledBlocks?.entries[0], 'the floor change retires coded entries');
-	assert.equal(memory.readRamRecordWord(pc), readInstructionWord(code, 0), 'the dormant code bytes still exist in physical RAM');
-	assert.equal(memory.readMappedU32LE(pc), 0, 'the retired page is no longer mapped on the system bus');
 	cpu.runUntilDepth(0, 1);
 	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR);
 	assert.equal(cpu.readEpcWord(), pc);

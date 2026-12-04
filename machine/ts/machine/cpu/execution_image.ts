@@ -223,7 +223,7 @@ export function readPublishedPrototype(versions: Uint32Array, lane: number, targ
 	target.recordUpvalueCount = versions[lane + RomFunctionLane.UpvalueCount];
 }
 
-export function readRomEntry(bytes: Uint8Array, offset: number, target: FunctionEntry): void {
+export function readFunctionEntry(bytes: Uint8Array, offset: number, target: FunctionEntry): void {
 	target.codeAddress = readLE32(bytes, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	target.numParams = readLE32(bytes, offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
 	target.maxStack = readLE32(bytes, offset + BLUA32_FUNCTION_MAX_STACK_OFFSET);
@@ -249,7 +249,7 @@ export class RomCallBindings {
 			image.executionDomainId === 1 ? 1 : 0, view)) return UNDRIVEN_ENTRY;
 		if (entry === undefined) this.slots[index] = entry = { address, codeAddress: 0, numParams: 0, maxStack: 0, flags: 0 };
 		entry.address = address;
-		if (directory.mappedCode) readRomEntry(view.bytes, view.byteOffset, entry);
+		if (directory.mappedCode) readFunctionEntry(view.bytes, view.byteOffset, entry);
 		else readPublishedEntry(directory.versions, romFunctionVersionLane(directory, address), entry);
 		return entry;
 	}

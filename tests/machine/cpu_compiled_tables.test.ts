@@ -2,8 +2,6 @@ import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLE32 } from '../../machine/ts/common/endian';
-import { GC_LAST_EPOCH_WORK } from '../../machine/ts/machine/cpu/gc_heap';
-import { HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
 import { runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -478,9 +476,7 @@ test('compiled NEWT materializes allocation roots and leaves destination untouch
 	}
 	for (const cpu of [js, ref]) {
 		cpu.runUntilDepth(0, BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.NEWT]);
-		const work = cpu.memory.readRamRecordWord(cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK);
-		assert.ok(work > 0, 'the request performed collector work');
-		assert.equal(cpu.instructionBudgetRemaining, -3 * work, 'failed NEWT pays its own recovered epoch despite having no cycles for an ordinary assist');
+		assert.equal(cpu.instructionBudgetRemaining, 0, 'failed NEWT pays only its issue cost');
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		const root = cpu.rootThread.frameAtDepth(0);

@@ -272,9 +272,7 @@ public:
 	}
 	bool advanceAllocationRecovery();
 	void resumeAllocation();
-	size_t collectHeap(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
-	void chargeCollectionWork(size_t work);
-	size_t assistAllocation(Value root0, Value root1, Value root2, u32 growingThread, size_t words);
+	void collectHeap(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
 	size_t stepHeap(Value root0, Value root1, Value root2, u32 growingThread = 0u);
 	bool collecting() const { return m_heap.active(); }
 	class LocalRootsScope {
@@ -649,7 +647,6 @@ private:
 	std::vector<Value> m_localRoots;
 	int m_localRootScopeDepth = 0;
 
-	std::vector<u32> m_captureBindings;
 	GlobalBank m_systemGlobalBank;
 	GlobalBank m_globalBank;
 	Value m_stringIndexTable = valueNil();

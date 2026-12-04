@@ -1,6 +1,6 @@
 import { formatFloatLiteral } from '../../common/number_format';
 import { ValueMoveKind } from '../../spec/blua32/instruction_format';
-import { GcHeap, GcPhase, GcRootBank, GC_WORK_WORD_CYCLES } from './gc_heap';
+import { GcHeap, GcPhase, GcRootBank } from './gc_heap';
 import { ConcatBuffer } from './concat_buffer';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
@@ -69,11 +69,7 @@ import {
 	BLUA32_CONSTANT_PAYLOAD_OFFSET,
 	BLUA32_CONSTANT_RECORD_SIZE,
 	BLUA32_CONSTANT_TAG_OFFSET,
-	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_ALIGNMENT,
-	BLUA32_FUNCTION_FLAGS_OFFSET,
-	BLUA32_FUNCTION_MAX_STACK_OFFSET,
-	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
 	BLUA32_FUNCTION_STATIC,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
@@ -150,7 +146,7 @@ import {
 	decodedInstructionBaseCycles,
 	admitsFunctionPc,
 	isRomInstructionHead,
-	readPublishedPrototype,
+	readFunctionEntry, readPublishedPrototype,
 	romFunctionVersionLane,
 	RomCallBindings,
 	RomFunctionLane,
@@ -337,7 +333,6 @@ export class CPU implements MappedPageInvalidator {
 	private builtinResultsScratchIndex = 0;
 	private readonly localRoots: Value[] = [];
 	private localRootScopeDepth = 0;
-	private captureBindings = new Uint32Array(0);
 	private readonly tableLookupResult: TableLookupResult = {
 		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
 	};
@@ -1592,62 +1587,13 @@ export class CPU implements MappedPageInvalidator {
 			if (((address - SYSTEM_ROM_BASE) >>> 0) < SYSTEM_ROM_SIZE || ((address - CART_ROM_BASE) >>> 0) < CART_ROM_SIZE) return false;
 		}
 		const view = this.executionReadView;
-		if (this.memory.bindMappedReadView(address, BLUA32_FUNCTION_RECORD_SIZE, busSignals, view)) {
-			latch.romBacked = address < RAM_BASE || (address >= CART_ROM_BASE && address < CART_ROM_END);
-			const bytes = view.bytes;
-			const recordByteOffset = view.byteOffset;
-			latch.codeAddress = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
-			);
-			latch.numParams = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
-			);
-			latch.maxStack = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_MAX_STACK_OFFSET,
-			);
-			latch.flags = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_FLAGS_OFFSET,
-			);
-			latch.upvalueTableAddress = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-			);
-			latch.recordUpvalueCount = readLE32(
-				bytes,
-				recordByteOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-			);
-			return admitsFunctionPc(image.romFunctions, address, latch.codeAddress);
-		}
-		const faultSequence = this.memory.readBusFaultSequence();
-		latch.codeAddress = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET) >>> 0,
-			busSignals,
-		);
-		latch.numParams = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_NUM_PARAMS_OFFSET) >>> 0,
-			busSignals,
-		);
-		latch.maxStack = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_MAX_STACK_OFFSET) >>> 0,
-			busSignals,
-		);
-		latch.flags = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_FLAGS_OFFSET) >>> 0,
-			busSignals,
-		);
-		latch.upvalueTableAddress = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET) >>> 0,
-			busSignals,
-		);
-		latch.recordUpvalueCount = this.memory.readMappedBusU32LE(
-			(address + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET) >>> 0,
-			busSignals,
-		);
-		return this.memory.readBusFaultSequence() === faultSequence && admitsFunctionPc(image.romFunctions, address, latch.codeAddress);
+		if (!this.memory.bindMappedReadView(address, BLUA32_FUNCTION_RECORD_SIZE, busSignals, view)) return false;
+		latch.romBacked = address < RAM_BASE || (address >= CART_ROM_BASE && address < CART_ROM_END);
+		const { bytes, byteOffset } = view;
+		readFunctionEntry(bytes, byteOffset, latch);
+		latch.upvalueTableAddress = readLE32(bytes, byteOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
+		latch.recordUpvalueCount = readLE32(bytes, byteOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+		return admitsFunctionPc(image.romFunctions, address, latch.codeAddress);
 	}
 
 	private readFunctionRecordOnBus(
@@ -1716,7 +1662,7 @@ export class CPU implements MappedPageInvalidator {
 		if (this.heapAllocator.setFloor(staticEnd)) {
 			return true;
 		}
-		this.luaHeap.collectRuntime();
+		this.gc.collect();
 		return this.heapAllocator.setFloor(staticEnd);
 	}
 
@@ -3554,31 +3500,28 @@ export class CPU implements MappedPageInvalidator {
 		const record = this.functionRecordLatch, count = record.recordUpvalueCount;
 		if (count === 0 && (record.flags & BLUA32_FUNCTION_STATIC) !== 0) return this.staticClosureFromLatch();
 		const latched = !record.romBacked, bytes = Closure.closureRecordBytes(count, latched);
+		if (bytes > MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
+		const view = this.executionReadView;
+		if (count && !this.memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, record.busSignals, view)) {
+			this.hardHalt(); return 0;
+		}
+		const { bytes: descriptors, byteOffset } = view;
+		const closure = this.luaHeap.allocateRecord(bytes, true, 0, 0);
+		Closure.initializeRecord(this.memory, closure, record, false, this.gc.white(), count, latched);
+		this.gc.publishObject(closure);
 		if (count !== 0) {
-			if (bytes > MAIN_RAM_SIZE || bytes > this.luaHeap.capacity()) throw LUA_OUT_OF_MEMORY_SIGNAL;
-			if (this.captureBindings.length < count) this.captureBindings = new Uint32Array(count);
-			const bindings = this.captureBindings, view = this.executionReadView;
-			const direct = this.memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, record.busSignals, view);
-			const { bytes: descriptors, byteOffset } = view;
-			const fault = direct ? 0 : this.memory.readBusFaultSequence();
 			const parent = frame.closureAddress, inherited = Closure.captureCount(this.memory, parent);
 			const capacity = frame.registers.capacity(), base = frame.stackBase;
 			for (let i = 0; i < count; ++i) {
-				const offset = i * BLUA32_UPVALUE_RECORD_SIZE;
-				const word = direct ? readLE32(descriptors, byteOffset + offset) :
-					this.memory.readMappedBusU32LE((record.upvalueTableAddress + offset) >>> 0, record.busSignals);
-				if (!direct && this.memory.readBusFaultSequence() !== fault) { this.hardHalt(); return 0; }
+				const word = readLE32(descriptors, byteOffset + i * BLUA32_UPVALUE_RECORD_SIZE);
 				const index = word & BLUA32_UPVALUE_INDEX_MASK, local = (word & BLUA32_UPVALUE_IN_STACK_MASK) !== 0;
 				if (index >= (local ? capacity : inherited)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				bindings[i] = local
-					? Upvalue.capture(this.gc, frame, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) !== 0)
+				const cell = local
+					? Upvalue.capture(this.gc, frame, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) !== 0, closure)
 					: Closure.captureAddress(this.memory, parent, index);
+				Closure.setCaptureAddress(this.memory, closure, i, cell);
 			}
 		}
-		const closure = this.luaHeap.allocateRecord(bytes, true, 0, 0);
-		Closure.initializeRecord(this.memory, closure, record, false, this.gc.white(), count, latched);
-		for (let i = 0; i < count; ++i) Closure.setCaptureAddress(this.memory, closure, i, this.captureBindings[i]);
-		this.gc.publishObject(closure);
 		return closure;
 	}
 
@@ -4623,20 +4566,6 @@ export class CPU implements MappedPageInvalidator {
 				}
 			}
 		}
-	}
-
-	public chargeCollectionWork(work: number): void {
-		if (this.runKind !== CpuRunKind.Idle) this.charge(GC_WORK_WORD_CYCLES * work);
-	}
-
-	public assistAllocation(root0: Value, root1: Value, root2: Value, growingThread: number, words: number): number {
-		if (this.runKind !== CpuRunKind.Idle) {
-			if (this.instructionBudgetRemaining < GC_WORK_WORD_CYCLES) return 0;
-			words = Math.min(words, Math.trunc(this.instructionBudgetRemaining / GC_WORK_WORD_CYCLES));
-		}
-		const work = this.gc.step(root0, root1, root2, growingThread, false, words);
-		this.chargeCollectionWork(work);
-		return work;
 	}
 
 	public collectTrackedHeapBytes(root0: Value = valueNil(), root1: Value = valueNil(), root2: Value = valueNil()): number {

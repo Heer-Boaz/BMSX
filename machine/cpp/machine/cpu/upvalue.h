@@ -20,7 +20,7 @@ inline constexpr u32 UPVALUE_OWNER = 8;
 inline constexpr u32 UPVALUE_NEXT = 12;
 
 namespace Upvalue {
-u32 capture(GcHeap& heap, CallFrame& frame, u32 slot, bool immutable);
+u32 capture(GcHeap& heap, CallFrame& frame, u32 slot, bool immutable, u32 closure);
 bool isOpen(const Memory& memory, u32 address);
 void forgetImmutable(Memory& memory, u32 address);
 void close(GcHeap& heap, u32 address, Value captured);

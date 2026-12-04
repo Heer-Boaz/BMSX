@@ -179,22 +179,14 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	assert.equal(cpu.gc.cellRecordAddress(address), 0, 'a retired capture has no issued header');
 });
 
-test('reclaimed closures are not visited by the next sweep', () => {
-	const cpu = machine(), { gc } = cpu, frame = cpu.rootThread.currentFrame!;
-	const closure = frame.registers.getClosure(1, gc);
-	const cellAddress = ClosureRecord.captureAddress(cpu.memory, closure, 0);
-	const sweep = () => {
-		while (gc.phase() !== GcPhase.Sweep) gc.step();
-		const work = gc.step();
-		while (gc.active()) gc.step();
-		return work;
-	};
-	const occupied = sweep();
-	frame.registers.setNil(1);
-	assert.equal(sweep(), occupied, 'reclaiming an object costs the same visit as retaining it');
-	assert.equal(gc.closureRecordAddress(closure), 0);
-	assert.equal(gc.openCellAddress(cellAddress), cellAddress, 'an open frame still roots the cell');
-	assert.equal(sweep(), occupied - 1, 'only allocated records are visited');
+test('discarding the last closure does not lose a still-live local', () => {
+	const cpu = machine(), frame = cpu.rootThread.currentFrame!, gc = cpu.gc;
+	const local = cpu.createTable(); gc.tables.setInteger(local, 1, valueInteger(73));
+	frame.registers.setTable(0, local); frame.registers.setNil(1);
+	gc.collect();
+	assert.equal(gc.tables.getInteger(frame.registers.getPayload(0), 1), valueInteger(73));
+	frame.registers.setNil(0); gc.collect();
+	assert.equal(gc.tableRecordAddress(local), 0);
 });
 
 test('restoring a suspended sweep keeps its cursor when a new object is added', () => {

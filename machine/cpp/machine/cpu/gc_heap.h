@@ -12,7 +12,6 @@ namespace bmsx {
 class CPU;
 class TableRecord;
 // Collector work is measured in 32-bit pool words, not host time.
-inline constexpr int GC_WORK_WORD_CYCLES = 3;
 inline constexpr size_t GC_STEP_WORDS = 4096;
 inline constexpr size_t GC_ASSIST_BYTES = 256;
 enum class GcPhase : u32 { Pause, Mark, MarkAgain, Atomic, Sweep, Strings };
@@ -76,18 +75,11 @@ public:
 	u32 cellRecordAddress(u32 address) const;
 	u32 closureRecordAddress(u32 address) const;
 	u32 threadRecordAddress(u32 address) const;
-	u32 openCellAddress(u32 address) const;
-	static GcPhase decodePhase(u8 word) {
-		// Two unconnected selector inputs do not clock the collector.
-		constexpr std::array phases{GcPhase::Pause, GcPhase::Mark, GcPhase::MarkAgain, GcPhase::Atomic,
-			GcPhase::Sweep, GcPhase::Strings, GcPhase::Pause, GcPhase::Pause};
-		return phases[word & 7u];
-	}
 	// Incremental marking and reclamation price physical growth before a
 	// reservation. Pause has no cycle and Atomic belongs to the stopped mutator.
 	static bool pacedPhase(GcPhase phase) { return phase != GcPhase::Pause && phase != GcPhase::Atomic; }
-	GcPhase phase() const { return decodePhase(memory.readRamRecordByte(m_controlOffset)); }
-	u8 white() const { return memory.readRamRecordByte(m_controlOffset + 1u) & 1u; }
+	GcPhase phase() const { return static_cast<GcPhase>(memory.readRamRecordByte(m_controlOffset)); }
+	u8 white() const { return memory.readRamRecordByte(m_controlOffset + 1u); }
 	bool active() const { return phase() != GcPhase::Pause; }
 	bool nativeGrantAllowed() const {
 		// Returning native write barriers preserve incremental marking.
@@ -111,7 +103,7 @@ public:
 	// The owner retries its actual request after each recovered epoch.
 	LuaAllocationRecovery recoverAllocation(LuaAllocationRecovery next,
 		Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
-	size_t collect(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
+	void collect(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
 	void markString(StringId id) { m_stringPool.markReachable(id); }
 	bool markValue(Value value, u32 queue = GC_TRACE_HEAD);
 	bool markThread(u32 address, u32 queue = GC_TRACE_HEAD);

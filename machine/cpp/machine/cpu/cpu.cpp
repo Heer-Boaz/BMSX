@@ -797,56 +797,16 @@ bool CPU::readFunctionRecord(
 		if (address - SYSTEM_ROM_BASE < SYSTEM_ROM_SIZE || address - CART_ROM_BASE < CART_ROM_SIZE) return false;
 	}
 	Span<const u8> view;
-	if (m_memory.bindMappedReadView(address, BLUA32_FUNCTION_RECORD_SIZE, busSignals, view)) {
-		m_functionRecordLatch.romBacked = address < RAM_BASE || (address >= CART_ROM_BASE && address < CART_ROM_END);
-		const u8* record = view.data();
-		m_functionRecordLatch.codeAddress = readLE32(
-			record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET
-		);
-		m_functionRecordLatch.numParams = readLE32(
-			record + BLUA32_FUNCTION_NUM_PARAMS_OFFSET
-		);
-		m_functionRecordLatch.maxStack = readLE32(
-			record + BLUA32_FUNCTION_MAX_STACK_OFFSET
-		);
-		m_functionRecordLatch.flags = readLE32(
-			record + BLUA32_FUNCTION_FLAGS_OFFSET
-		);
-		m_functionRecordLatch.upvalueTableAddress = readLE32(
-			record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET
-		);
-		m_functionRecordLatch.upvalueCount = readLE32(
-			record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET
-		);
-		return image.admitsFunctionPc(address, m_functionRecordLatch.codeAddress);
-	}
-	const u32 faultSequence = m_memory.readBusFaultSequence();
-	m_functionRecordLatch.codeAddress = m_memory.readMappedBusU32LE(
-		address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
-		busSignals
-	);
-	m_functionRecordLatch.numParams = m_memory.readMappedBusU32LE(
-		address + BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
-		busSignals
-	);
-	m_functionRecordLatch.maxStack = m_memory.readMappedBusU32LE(
-		address + BLUA32_FUNCTION_MAX_STACK_OFFSET,
-		busSignals
-	);
-	m_functionRecordLatch.flags = m_memory.readMappedBusU32LE(
-		address + BLUA32_FUNCTION_FLAGS_OFFSET,
-		busSignals
-	);
-	m_functionRecordLatch.upvalueTableAddress = m_memory.readMappedBusU32LE(
-		address + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-		busSignals
-	);
-	m_functionRecordLatch.upvalueCount = m_memory.readMappedBusU32LE(
-		address + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-		busSignals
-	);
-	return m_memory.readBusFaultSequence() == faultSequence
-		&& image.admitsFunctionPc(address, m_functionRecordLatch.codeAddress);
+	if (!m_memory.bindMappedReadView(address, BLUA32_FUNCTION_RECORD_SIZE, busSignals, view)) return false;
+	m_functionRecordLatch.romBacked = address < RAM_BASE || (address >= CART_ROM_BASE && address < CART_ROM_END);
+	const auto* record = view.data();
+	m_functionRecordLatch.codeAddress = readLE32(record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	m_functionRecordLatch.numParams = readLE32(record + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
+	m_functionRecordLatch.maxStack = readLE32(record + BLUA32_FUNCTION_MAX_STACK_OFFSET);
+	m_functionRecordLatch.flags = readLE32(record + BLUA32_FUNCTION_FLAGS_OFFSET);
+	m_functionRecordLatch.upvalueTableAddress = readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
+	m_functionRecordLatch.upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+	return image.admitsFunctionPc(address, m_functionRecordLatch.codeAddress);
 }
 
 bool CPU::readFunctionRecordOnBus(
@@ -864,7 +824,7 @@ bool CPU::readFunctionRecordOnBus(
 
 bool CPU::setProgramHeapFloor(u32 staticEnd) {
 	if (m_heapAllocator.setFloor(staticEnd)) return true;
-	m_luaHeap.collectRuntime();
+	m_heap.collect();
 	return m_heapAllocator.setFloor(staticEnd);
 }
 
@@ -2600,22 +2560,8 @@ void CPU::unwindToDepth(int targetDepth) {
 	m_activeThread->setProtectedDepth(depth);
 }
 
-size_t CPU::collectHeap(Value root0, Value root1, Value root2, u32 growingThread) {
-	return m_heap.collect(root0, root1, root2, growingThread);
-}
-
-void CPU::chargeCollectionWork(size_t work) {
-	if (m_runKind != CpuRunKind::Idle) instructionBudgetRemaining -= GC_WORK_WORD_CYCLES * static_cast<int>(work);
-}
-
-size_t CPU::assistAllocation(Value root0, Value root1, Value root2, u32 growingThread, size_t words) {
-	if (m_runKind != CpuRunKind::Idle) {
-		if (instructionBudgetRemaining < GC_WORK_WORD_CYCLES) return 0;
-		words = std::min(words, static_cast<size_t>(instructionBudgetRemaining / GC_WORK_WORD_CYCLES));
-	}
-	const size_t work = m_heap.step(root0, root1, root2, growingThread, false, words);
-	chargeCollectionWork(work);
-	return work;
+void CPU::collectHeap(Value root0, Value root1, Value root2, u32 growingThread) {
+	m_heap.collect(root0, root1, root2, growingThread);
 }
 
 size_t CPU::stepHeap(Value root0, Value root1, Value root2, u32 growingThread) {
@@ -2800,32 +2746,26 @@ u32 CPU::createClosure(CallFrame& frame) {
 		return (record.flags & BLUA32_FUNCTION_STATIC) ? staticClosureForRecord(prototype) : allocateClosure(prototype, 0, false);
 	}
 	const bool latched = !record.romBacked;
-	if (count > maxClosureCaptures(latched) || closureRecordBytes(count, latched) > m_luaHeap.capacity())
+	if (count > maxClosureCaptures(latched))
 		throw LuaOutOfMemorySignal{};
 
-	// Mapped descriptors can be device reads. Consume each word once.
-	auto& bindings = m_captureBindings;
-	if (count > bindings.size()) bindings.resize(count);
 	Span<const u8> view;
-	const bool direct = m_memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, record.busSignals, view);
-	const u32 fault = direct ? 0u : m_memory.readBusFaultSequence();
+	if (!m_memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, record.busSignals, view)) {
+		hardHalt(); return 0u;
+	}
+	const u32 closure = allocateClosure(decodePrototype(record), count, false);
 	const u32 parent = frame.closureAddress(), base = frame.stackBase();
 	const u32 inherited = ClosureRecord::captureCount(m_memory, parent);
 	for (u32 i = 0; i < count; ++i) {
-		const u32 offset = i * BLUA32_UPVALUE_RECORD_SIZE;
-		const u32 word = direct ? readLE32(view.data() + offset) :
-			m_memory.readMappedBusU32LE(record.upvalueTableAddress + offset, record.busSignals);
-		if (!direct && m_memory.readBusFaultSequence() != fault) { hardHalt(); return 0u; }
+		const u32 word = readLE32(view.data() + i * BLUA32_UPVALUE_RECORD_SIZE);
 		const u32 index = word & BLUA32_UPVALUE_INDEX_MASK;
 		const bool local = (word & BLUA32_UPVALUE_IN_STACK_MASK) != 0u;
 		if (index >= (local ? frame.registers.size() : inherited)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		bindings[i] = local
-			? Upvalue::capture(m_heap, frame, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u)
+		const u32 cell = local
+			? Upvalue::capture(m_heap, frame, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u, closure)
 			: ClosureRecord::captureAddress(m_memory, parent, index);
+		ClosureRecord::setCaptureAddress(m_memory, closure, i, cell);
 	}
-	// Every cell is now rooted by the frame or its closure, even if allocation collects.
-	const u32 closure = allocateClosure(decodePrototype(record), count, false);
-	for (u32 i = 0; i < count; ++i) ClosureRecord::setCaptureAddress(m_memory, closure, i, bindings[i]);
 	return closure;
 }
 

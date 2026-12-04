@@ -38,6 +38,8 @@ public:
 	u32 allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, Value root0 = valueNil(), Value root1 = valueNil(),
 		Value root2 = valueNil(), std::optional<u32> recordCharge = {}, LuaAllocationMode mode = LuaAllocationMode::Direct,
 		u32 secondBytes = 0, u32 secondField = 0);
+	// The parent already took the ordinary GC check; collect only on refusal.
+	u32 allocateChildObject(u32 bytes, Value parent);
 	// Physical backing can reserve more bytes than the owner's logical increase.
 	// Admission does not commit occupancy; the owner publishes its replacement.
 	u32 reserveBacking(u32 bytes, u32 logicalBytes, Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
@@ -48,7 +50,6 @@ public:
 	void releaseObject(u32 address, u32 bytes);
 	void resizeRecordCharge(u32 oldBytes, u32 newBytes);
 	void replaceRecord(u32 oldAddress, u32 oldBytes, u32 newBytes);
-	void collectRuntime(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
 	void finishCollection();
 	size_t usedBytes() const;
 	u32 collectionTarget() const;

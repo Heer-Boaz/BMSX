@@ -282,24 +282,39 @@ void protectedNestedFrames() {
 void closureBindingAndClosingCycles() {
 	test::Blua32TestImage image; image.text.resize(9 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, u8(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, u8(OpCode::CLOSURE), 1, 0, 0);
+	writeInstruction(image.text, 1, u8(OpCode::CLOSURE), 2, 0, 0);
 	writeInstruction(image.text, 2, u8(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 3, u8(OpCode::CLOSURE), 2, 0, 0);
-	writeInstruction(image.text, 4, u8(OpCode::RET), 1, 3, 0);
-	writeInstruction(image.text, 5, u8(OpCode::KSMI), 0, 0, 47);
+	writeInstruction(image.text, 3, u8(OpCode::CLOSURE), 3, 0, 0);
+	writeInstruction(image.text, 4, u8(OpCode::RET), 2, 3, 0);
+	writeInstruction(image.text, 5, u8(OpCode::GETUP), 0, 2, 0);
 	writeInstruction(image.text, 6, u8(OpCode::SETUP), 0, 0, 0);
 	writeInstruction(image.text, 7, u8(OpCode::GETUP), 0, 1, 0);
 	writeInstruction(image.text, 8, u8(OpCode::RET), 0, 2, 0);
 	image.globalNames = {"sibling"};
-	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=3},
-		{.firstWord=5, .wordCount=4, .maxStack=1, .staticClosure=false, .upvalues={{true,0}, {true,0}}}};
+	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=4},
+		{.firstWord=5, .wordCount=4, .maxStack=1, .staticClosure=false, .upvalues={{true,0}, {true,0}, {true,1}}}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
 		{3, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-	for (bool scalar : {true,false}) {
+	for (bool scalar : {true,false}) for (bool pressure : {false,true}) {
 		CpuMachine m(image, scalar); auto& cpu = m.cpu;
+		auto& frame = *cpu.rootThread()->currentFrame;
+		frame.registers.set(0, valueInteger(7)); frame.registers.set(1, valueInteger(47)); frame.setTop(2);
+		u32 garbage = 0;
+		if (pressure) {
+			cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
+			garbage = cpu.createTable(2048).address();
+			auto& arena = cpu.heapAllocator(); constexpr u32 cellBytes = GC_OBJECT_PREFIX + UPVALUE_HEAP_BYTES;
+			const u32 fn = arena.allocate(GC_OBJECT_PREFIX + closureRecordBytes(3), false);
+			const u32 oneCell = arena.allocate(cellBytes, false);
+			// Leave room for a closure and one cell without prescribing their addresses or chunk sizes.
+			while (arena.allocate(4088u, true)) {}
+			while (arena.allocate(cellBytes, false)) {}
+			arena.free(fn); arena.free(oneCell);
+		}
 		const int price = 2 * BASE_CYCLES[u8(OpCode::CLOSURE)] + BASE_CYCLES[u8(OpCode::RET)];
 		require(cpu.runUntilDepth(0, price) == RunResult::Halted && cpu.instructionBudgetRemaining == 0,
 			"creating and sharing captures has the fixed CLOSURE price");
+		if (pressure) require(cpu.gcHeap().tableRecordAddress(garbage) == 0, "the capture survived real memory pressure");
 		const auto pair = cpu.readCompletionValues();
 		require(pair.size() == 2, "factory returns two siblings");
 		const u32 first = asClosure(pair.get(0), cpu.gcHeap()), second = asClosure(pair.get(1), cpu.gcHeap());
@@ -1857,9 +1872,6 @@ void crossPageCalls(bool open, u32 recordOffset) {
 	requireParity(native, scalar);
 	for (auto* machine : {&native, &scalar}) {
 		const auto capacity = machine->cpu.activeThread()->stackCapacity;
-		const auto* caller = machine->cpu.activeThread()->currentFrame;
-		const auto* spare = caller->next;
-		require(spare != nullptr, "warm calls have a reusable callee node");
 		machine->memory.writeBytes(largeRecord, machine->rom.bytes.data() + machine->rom.functionAddresses[1], BLUA32_FUNCTION_RECORD_SIZE);
 		machine->memory.writeMappedU32LE(largeRecord + BLUA32_FUNCTION_MAX_STACK_OFFSET, 1024);
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress + 16u * INSTRUCTION_BYTES);
@@ -1867,14 +1879,11 @@ void crossPageCalls(bool open, u32 recordOffset) {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress + 2u * INSTRUCTION_BYTES);
 		const auto heap = std::pair{machine->cpu.luaHeap().usedBytes(), machine->cpu.luaHeap().collectionTarget()};
 		machine->cpu.luaHeap().setCollectionTarget(heap.first);
-		require(machine->cpu.runUntilDepth(0, callPrefix + 6) == RunResult::Yielded && machine->cpu.activeThread()->frameDepth() == 2,
-			"the allocation assist completes CALL but not a callee instruction in its exhausted grant");
+		require(machine->cpu.runUntilDepth(0, callPrefix) == RunResult::Yielded && machine->cpu.activeThread()->frameDepth() == 2,
+			"stack growth leaves the CALL tariff unchanged");
 		require(machine->cpu.runUntilDepth(1, 50) == RunResult::Halted && machine->cpu.activeThread()->frameDepth() == 1
 			&& machine->cpu.activeThread()->stackCapacity > capacity && machine->cpu.readFrameRegister(0, 4) == valueInteger(7),
 			"a hot call relocates the stack before a hot callee and return use the new register bases");
-		require(machine->cpu.collecting(), "callee stack growth triggers an allocation assist");
-		require(machine->cpu.activeThread()->currentFrame == caller && caller->next == spare,
-			"collection during call preparation preserves the inactive callee and active caller identities");
 	}
 	requireParity(native, scalar);
 	for (auto* machine : {&native, &scalar}) {

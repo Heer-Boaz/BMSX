@@ -40,7 +40,7 @@ size_t LuaHeap::usedBytes() const {
 LuaHeap::LuaAllocationAssist LuaHeap::allocationAssist(size_t nextBytes) const noexcept {
 	if (nextBytes > capacity()) return LuaAllocationAssist::Limit;
 	if (nextBytes > collectionTarget()
-		&& GcHeap::decodePhase(m_cpu.memory().readRamRecordByte(m_gcControlAddress)) < GcPhase::Atomic)
+		&& static_cast<GcPhase>(m_cpu.memory().readRamRecordByte(m_gcControlAddress)) < GcPhase::Atomic)
 		return LuaAllocationAssist::Step;
 	return LuaAllocationAssist::None;
 }
@@ -65,7 +65,7 @@ bool LuaHeap::prepareAllocation(size_t byteCount, Value root0, Value root1, Valu
 		const size_t limit = capacity();
 		const size_t reserveEdge = limit - (limit >> COLLECTION_RESERVE_SHIFT);
 		if (nextBytes > reserveEdge) {
-			const size_t work = m_cpu.assistAllocation(root0, root1, root2, growingThread, GC_STEP_WORDS);
+			const size_t work = m_cpu.gcHeap().step(root0, root1, root2, growingThread, false, GC_STEP_WORDS);
 			if (work && m_cpu.collecting())
 				setCollectionTarget(usedBytes() + GC_ASSIST_BYTES * std::min(work, GC_STEP_WORDS) / GC_STEP_WORDS);
 		} else {
@@ -73,7 +73,7 @@ bool LuaHeap::prepareAllocation(size_t byteCount, Value root0, Value root1, Valu
 			// Two work bytes per allocation byte, four work bytes per word.
 			const size_t debt = nextBytes - collectionTarget();
 			const size_t words = std::min(GC_STEP_WORDS, std::max(GC_ASSIST_MIN_WORDS, (debt + 1u) >> 1u));
-			const size_t work = m_cpu.assistAllocation(root0, root1, root2, growingThread, words);
+			const size_t work = m_cpu.gcHeap().step(root0, root1, root2, growingThread, false, words);
 			if (work && m_cpu.collecting()) {
 				const size_t credited = usedBytes() + byteCount + 2u * work;
 				setCollectionTarget(static_cast<u32>(std::min(reserveEdge, credited > debt ? credited - debt : 0u)));
@@ -102,7 +102,7 @@ LuaAllocationRecovery LuaHeap::admit(size_t byteCount, Value root0, Value root1,
 void LuaHeap::assistBeforeReservation(size_t requested, Value root0, Value root1, Value root2, u32 growingThread) {
 	// BIOS string keys are created before the collector view is bound.
 	// The RAM phase latch already belongs to the initialized heap arena.
-	if (GcHeap::pacedPhase(GcHeap::decodePhase(m_cpu.memory().readRamRecordByte(m_gcControlAddress))))
+	if (GcHeap::pacedPhase(static_cast<GcPhase>(m_cpu.memory().readRamRecordByte(m_gcControlAddress))))
 		m_cpu.gcHeap().assistBeforeReservation(requested, root0, root1, root2, growingThread);
 }
 
@@ -146,6 +146,16 @@ u32 LuaHeap::allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backin
 	for (;;) {
 		if (const u32 address = reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField)) return address;
 		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1, root2);
+	}
+}
+
+u32 LuaHeap::allocateChildObject(u32 bytes, Value parent) {
+	auto recovery = LuaAllocationRecovery::CurrentOrFresh;
+	for (;;) {
+		if (usedBytes() + bytes <= capacity()) {
+			if (const u32 address = reserveRecord(bytes, true, 0, 0, bytes, 0, 0)) return address;
+		}
+		recovery = m_cpu.gcHeap().recoverAllocation(recovery, parent);
 	}
 }
 
@@ -224,10 +234,6 @@ void LuaHeap::reserveThreadFrameStorage(u32 address, u32 valueCapacity, u32 fram
 		}
 		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root, valueNil(), valueNil(), address);
 	}
-}
-
-void LuaHeap::collectRuntime(Value root0, Value root1, Value root2, u32 growingThread) {
-	m_cpu.chargeCollectionWork(m_cpu.collectHeap(root0, root1, root2, growingThread));
 }
 
 void LuaHeap::accountAllocation(u32 bytes) {

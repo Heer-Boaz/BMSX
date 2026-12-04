@@ -41,8 +41,8 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   objects under `"very"`. TS/C++ `GcHeap::probeTableMode` now scan only the
   String found in the raw metatable lookup, stopping at NUL, both letters, or
   the end. No record per table/string, copying, interning or interpreter/JIT
-  branch. Unlike the two reference collectors, a BMSX grant must not admit an
-  unbounded scan: at most four bytes per charged work word, even on ROM.
+  branch. The BMSX collector currently bounds host maintenance slices, processing
+  up to four bytes per internal work word even on ROM. These are not guest cycles.
   On suspension the existing metatable probe retains the immutable string ID,
   aligned offset and two mode bits instead of a hash node and remaining nodes;
   no additional checkpoint field. The cursor belongs to the single outstanding
@@ -257,7 +257,7 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   `table.copy` pays its existing tier of 2, not an additional
   `arrayCapacity + 2 * hashSlots`. There is no second read of the copied
   table's header just to compute that number. The copy itself still
-  allocates and copies the backing, with real GC work separately charged.
+  allocates and copies the backing; internal GC does not add to the guest tariff.
   LuaJIT `lj_tab.c:lj_tab_dup`, `vm_arm.dasc:BC_TDUP`,
   `lj_record.c:BC_TDUP` and `lj_asm.c:asm_tdup` duplicate **templates**;
   they do not specify a public shallow copy. BLua32 copies live entries,
@@ -356,7 +356,7 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   invoked builtin are BMSX decisions; LuaJIT has no fantasy-console clock.
   No transport debt, cursor or extra return phase. Scope exit, exception
   return and unwind still close live captures, without counting cells for
-  billing. Real allocation, GC and device work retain their own boundaries.
+  billing. Allocation failure and real device waits are distinct; GC uses host time, not guest credit.
 
   [LuaJIT ARM VM](../third_party/luajit/src/vm_arm.dasc): `BC_CALL[M]`
   sets base/argument extent; `BC_VARG` copies the selected extras and nil-fills
@@ -403,8 +403,8 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   end
   ```
 
-- **CLOSURE: share the variable; do not meter its descriptors.** No new
-  Lua 5.5 runtime machinery. In [LuaJIT's `func_finduv`](../third_party/luajit/src/lj_func.c)
+- **CLOSURE: share the variable; do not meter its descriptors.** Sharing
+  the variable needs no Lua 5.5-specific machinery. In [LuaJIT's `func_finduv`](../third_party/luajit/src/lj_func.c)
   the search retains the link in the descending open-slot chain. A hit returns
   that cell; a miss inserts a new cell at that link. `lj_func_newL_gc`
   uses the parent's existing reference for a non-local capture. See
@@ -424,18 +424,42 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   addresses. Native and JS generated closure exits use the same constructor
   as their respective interpreter; neither needs a new guard or continuation.
 
-  BMSX differences: the owning frame holds the chain; absolute slots survive
-  stack growth. Its non-moving cells and frame controls remain valid during
-  allocation. The incremental GC's **saved** traversal cursor, unlike this
-  synchronous search, can see a cell close between grants and still checks
-  it. A descriptor can be a mapped device read: read it once and report a
-  fault at the issuing prefix without publishing a destination. Each **new**
-  cell takes ordinary allocator admission (which can collect); an inherited
-  or already-open cell does not. LuaJIT instead checks GC before the loop.
-  BMSX keeps one reusable address word per descriptor, bounded by the closure
-  size the guest arena can hold, down from two plus a third word per counted
-  miss. While allocating the closure, its cells already have live owners;
-  no partially initialized closure needs tracing.
+  **What is actually required?** Success must bind the right shared variables;
+  failure need not preserve an unreturned closure. Neither outcome promises
+  private cell addresses. Like `lj_func_newL_gc`, both cores now take ordinary
+  allocator/GC checks when allocating the closure, search/insert on a local
+  miss and put the references straight in the final array. No host scratch
+  proportional to the capture count, second copy, ordinary assist per new
+  cell, or per-descriptor continuation. Records and descriptors must be
+  backed by ROM/RAM; an invalid mapping does not call an MMIO handler.
+  [BIOS linker](../machine/bios/compiler/linker.lua) emits actual RAM words
+  for [`load`](../machine/bios/compiler/load.lua); it never needed a device
+  to describe a lexical variable. Later CALLs keep the binding they captured.
+  Instruction fetch already rejects device addresses before the read handler;
+  ordinary data loads and stores still reach the device.
+
+  One allocation-policy difference matters here. LuaJIT keeps
+  `fn->l.nupvalues` zero until it finishes the loop. [Its allocator](../third_party/luajit/src/lj_gc.c)
+  (`lj_mem_newgco`, `lj_mem_realloc`) reports failure without a GC retry
+  there. BMSX keeps its fixed-arena policy: do not report OOM
+  if reclaiming garbage makes the refused allocation fit. Only on refusal can
+  collection run inside the binding loop. Its temporary root is the unfinished
+  closure; unused reference slots start empty, as in
+  [PUC `luaF_newLclosure`](https://www.lua.org/source/5.5/lfunc.c.html#luaF_newLclosure)
+  with [emergency allocation retry](https://www.lua.org/source/5.5/lmem.c.html#tryagain).
+  This costs one clear of the final reference array, not a second array.
+  The retry and the clear are **not** Lua language requirements. The small
+  pressure fixture leaves room for a closure and one cell; a second local
+  requires reclaiming an unreachable table. The returned child still reads
+  47 through the other binding to the same variable.
+
+  [LuaJIT `gc_traverse_func`](../third_party/luajit/src/lj_gc.c) follows the
+  actual upvalue references. BMSX now also marks closure edges directly.
+  A saved cursor in a thread's open list may have closed across mutator
+  execution; check list membership on reentry, not at every link. A newly
+  marked cell still needs its actual open/closed state. No cell is freed before
+  sweep, which follows marking. The inspector's address resolver is not the
+  collector's datapath.
 
   Same Lua on 32-bit PUC 5.5.1, the pinned LuaJIT and BMSX (TS interpreter,
   generated JS and native-enabled C++): make
@@ -451,7 +475,54 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   trace uses closed-upvalue guards and loads/stores. This is a tariff change
   and less search work on a miss, not a measured host or game speedup.
 
+- **No guest clock for the collector.** This is a BMSX clock decision, not a
+  change to Lua. Allocation, an unsuccessful store and a caught OOM pay the
+  issuing guest instruction(s), regardless of the GC's internal work. No
+  cycles per scanned word, no sizing an assist to the leftover guest grant,
+  no sum of full-collection work for an instruction to deduct. Host
+  maintenance of a parked operation still leaves clocks stopped until the
+  operation retires. Strong/weak reachability and real resource failure are
+  observable; raw heap addresses, phase and the timing of weak clearing are
+  not a guest API. The collector stores a phase byte, as in
+  [`gc_onestep`](../third_party/luajit/src/lj_gc.c), not a device selector:
+  no mask/table lookup in the host or AND-by-7 in the generated global barrier.
+
+  Comparison at 16,384 iterations of the sibling-closure factory above,
+  same O3 ROM, native x86-64, 20,000,000 offered, eight warmups. 32-bit
+  PUC 5.5.1, the pinned LuaJIT, both TS executors and native returned
+  **268,648,448**. The pre-change native warmups varied from **3,687,267 to
+  4,054,488** guest cycles and the measured invocation cost **4,054,506**;
+  now every native invocation costs **3,686,424** (both TS executors agree).
+  The 134/480/1,291-byte native regions still total **1,905 bytes**. The
+  factory region still stores locals and jumps through runtime exits;
+  LuaJIT aborts recording at FNEW here. In the host binary the ordinary
+  constructor no longer calls the mapped data bus or grows a vector. A new
+  cell still takes a logical limit check and an actual arena allocation;
+  only its cold refusal branch calls the collector. No host-time, FPS or
+  ARM32 speedup is inferred.
+
 ## Open decisions and remaining implementation costs
+
+- **Open-upvalue ownership.** LuaJIT uses a thread-wide sorted list;
+  `gc_traverse_thread` scans its stack, `gc_mark_uv` remarks reachable open
+  values and `gc_sweep` can remove a dead upvalue from the thread's list.
+  BMSX still uses frame lists and holds their cells strongly. A live Lua
+  variable must survive; its unused private cell need not. The test which
+  demanded cell survival and an exact sweep count has been replaced. Shared
+  argument slots and closing at frame return must be evaluated together
+  before changing the list owner; neither proves a frame list is necessary.
+  Likewise, a saved traversal cursor is a host-latency choice for large
+  records, **not** a required stop inside a guest instruction. The raw stress
+  fixtures use 3,000/9,000 descriptors. LuaJIT's compiler limits upvalues to
+  [60](../third_party/luajit/src/lj_def.h); PUC 5.5 limits them to
+  [255](https://www.lua.org/source/5.5/lfunc.h.html#MAXUPVAL). Neither
+  those fixtures nor those implementation limits specify a BMSX guest tariff.
+
+- **Heap pacing is still complex.** The logical collection target and the
+  physical allocator's estimate, runway and credit both drive host assists.
+  None is a guest clock. Before keeping both, separate the actual memory
+  capacity promise from the choice of when to collect; do not silently
+  change capacity or give a cart a way to depend on this pacing.
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
   `for i=first,limit,step do n=n+1; if n==4 then break end end`.

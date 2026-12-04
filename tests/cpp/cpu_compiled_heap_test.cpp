@@ -499,7 +499,6 @@ void allocationRoots(bool closure) {
 		require(m->cpu.readLuaFaultReasonWord() == 0, "the retained-root allocation succeeds");
 		auto& strings = m->cpu.stringPool();
 		auto r = m->cpu.activeThread()->frameAtDepth(0)->registers; TableRecord retained = asTable(r.get(7), m->cpu.gcHeap());
-		require(m->cpu.collecting(), "allocation started the configured collection assist");
 		m->cpu.collectHeap();
 		require(retained.getStringKey(*strings.find("payload")) == valueString(*strings.find("retained")), "a moved reference remains rooted across allocation");
 		if (closure) require(m->cpu.readClosureUpvalue(asClosure(r.get(0), m->cpu.gcHeap()), 0) == r.get(7), "capture observes the published reference value");
@@ -535,7 +534,7 @@ void canonicalImmediateClosure() {
 	require(native.cpu.readFrameRegister(0, 0) == native.cpu.readFrameRegister(0, 2), "STATIC creation preserves canonical function identity");
 }
 
-void closureBusFault(bool descriptors) {
+void closureRejectsDeviceMetadata(bool descriptors) {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 7, 0, 0); writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETGL), 0, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 4, 0, CLOSURE_ADDRESS_REGISTER_WIDE_C);
@@ -543,7 +542,7 @@ void closureBusFault(bool descriptors) {
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255); writeInstruction(image.text, 16, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 257},
 		{.firstWord = 16, .wordCount = 1, .staticClosure = false, .upvalues = {{true, 7}}}}; image.globalNames = {"target"};
-	CpuMachine native(image), scalar(image, true); constexpr u32 bad = 0xdead0000u;
+	CpuMachine native(image), scalar(image, true); constexpr u32 bad = IO_BASE; u32 deviceReads = 0;
 	for (auto* m : {&native, &scalar}) {
 		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(m->rom.functionAddresses[1]));
 	}
@@ -559,6 +558,9 @@ void closureBusFault(bool descriptors) {
 #endif
 	for (auto* m : {&native, &scalar}) {
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+		m->memory.mapIoRead(bad, &deviceReads, [](void* reads, u32, MappedBusSignals) -> u32 {
+			++*static_cast<u32*>(reads); return 0;
+		});
 		if (descriptors) {
 			const u32 offset = m->rom.functionAddresses[1] - SYSTEM_ROM_BASE;
 			m->memory.writeBytes(DYNAMIC_RAM_BASE, m->rom.bytes.data() + offset, BLUA32_FUNCTION_RECORD_SIZE);
@@ -567,7 +569,8 @@ void closureBusFault(bool descriptors) {
 		m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(descriptors ? DYNAMIC_RAM_BASE : bad));
 		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(256, valueInteger(73)); frame.writeControl(bmsx::FrameField::Top, 0);
 	}
-	require(test::runFixedOffer(native.cpu, scalar.cpu, 6) == RunResult::Halted, "a metadata bus fault hard-halts both paths"); requireParity(native, scalar);
+	require(test::runFixedOffer(native.cpu, scalar.cpu, 6) == RunResult::Halted, "device-backed function metadata is rejected"); requireParity(native, scalar);
+	require(deviceReads == 0, "CLOSURE must not perform an MMIO read");
 	require(native.cpu.captureRuntimeState().hardHalted && native.cpu.readFrameRegister(0, 256) == valueInteger(73)
 		&& static_cast<bmsx::i32>(native.cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Top)) == 8, "the failed instruction does not write or extend its destination");
 	require(native.cpu.readCurrentInstructionPc() == native.rom.textAddress + 2u * INSTRUCTION_BYTES
@@ -636,18 +639,11 @@ void concatAllocationFault(bool range, int bytes) {
 	require(block != nullptr, "the allocation fault fixture reached native compilation");
 #endif
 	for (auto* m : {&native, &scalar}) {
-		const auto lastWorkAt = m->cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_LAST_EPOCH_WORK;
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
-		const int beforeWork = m->memory.readRamRecordWord(lastWorkAt);
 		m->cpu.runUntilDepth(0, range ? 5 : 4);
 		require(m->cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_OUT_OF_MEMORY
 			&& m->cpu.readEpcWord() == m->rom.textAddress + INSTRUCTION_BYTES, "each allocation fault uses the completed prefix PC");
-		const int afterWork = m->memory.readRamRecordWord(lastWorkAt);
-		const bool fitsArena = 2 * bytes + BLUA32_STRING_RECORD_HEADER_SIZE <= m->cpu.luaHeap().capacity();
-		const int work = fitsArena ? afterWork : 0;
-		require(fitsArena ? work > 0 : afterWork == beforeWork, "only a record that could fit attempts its owner's recovery");
-		require(m->cpu.instructionBudgetRemaining == -GC_WORK_WORD_CYCLES * work,
-			"only separate GC work adds to the fixed issue cost");
+		require(m->cpu.instructionBudgetRemaining == 0, "OOM adds no collector debit");
 		require(m->cpu.readFrameRegister(0, 0) == valueInteger(73) && m->cpu.activeThread()->frameAtDepth(0)->readWindow(FrameField::Top) == 9,
 			"each failed allocation preserves its destination and published top");
 	}
@@ -683,7 +679,7 @@ int main() {
 #endif
 		for (int destination : {0, 1, 2}) concatKindsAndAliases(destination);
 		concatConstants(); for (int count : {0, 3, 513}) concatRange(count);
-		allocationRoots(false); allocationRoots(true); canonicalImmediateClosure(); closureBusFault(false); closureBusFault(true);
+		allocationRoots(false); allocationRoots(true); canonicalImmediateClosure(); closureRejectsDeviceMetadata(false); closureRejectsDeviceMetadata(true);
 		closureAddressAlias(0); closureAddressAlias(513); for (bool over : {false, true}) concatRangeAtMixedLengthBoundary(over);
 		for (int bytes : {3 << 19, (2 << 20) - 1, 2 << 20, (2 << 20) + 1}) for (bool range : {false, true}) concatAllocationFault(range, bytes);
 		std::cout << "Compiled CPU heap tests passed\n"; return 0;

@@ -147,15 +147,23 @@ sound. A violation must be corrected at its owner before integration.
   CALL, RET, VARARG and ITERN pay their fixed issue tariffs. Moving or
   nil-padding arguments/results and closing live captures have no slot tariff.
   CLOSURE pays its fixed issue tariff, not a fee per capture descriptor.
+  Function records and their capture descriptors come from contiguous mapped
+  ROM or ordinary RAM (including BIOS-loaded code), never from device reads.
   An invoked builtin still pays its own tariff.
-  Real guest calls, GC and device waits have their own boundaries.
+  Internal collection, including allocation assists and emergency reclamation,
+  costs no guest cycles. Pace host work independently; collecting must not
+  spend an instruction grant or advance a device clock. Actual guest calls,
+  device waits and allocation failure still have observable semantics.
   Host throughput or wall-clock measurements must not change guest tariffs or
   select a different guest execution budget. Account for native storage;
   admission precedes proportional allocation, and eviction preserves behavior.
 - The runtime heap is private storage above the ordinary RAM bus boundary.
-  Allocator metadata, free slots and inactive storage are not language-level
-  backend parity requirements. Compare published values, identity/aliasing,
-  reachable state and guest-visible effects instead of whole-heap bytes.
+  Guest code has no interface for inspecting or editing raw heap or collector
+  state. No addresses, layout, byte contents, GC phase or collection schedule
+  are promised by such an access. This does not open the RAM bus aperture or
+  weaken Lua reachability, weak references, or the machine's memory limits.
+  Compare published values, identity/aliasing, reachable state and guest-visible
+  effects instead of whole-heap bytes.
   Public RAM, device effects and numeric bits stay exact. `next`/ordinary
   `pairs` do not promise an iteration order; order-sensitive code owns an
   explicit sequence. Rewind and save/load restore the captured implementation state;
