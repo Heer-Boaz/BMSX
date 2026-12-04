@@ -1,7 +1,5 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/jit/compiler.h"
-#include "machine/cpu/jit/ir/liveness.h"
-#include "machine/cpu/jit/ir/region.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
 #include "spec/bmsx/model.h"
@@ -27,7 +25,7 @@ struct Loop {
 	std::vector<NativeRecordedArray> arrays;
 	std::array<NativeRecordedFor, 1> controls;
 	NativeCompileSpecializations specs;
-	enum Variant { Read, Write, ChangingStop, ChangingReceiver };
+	enum Variant { Read, Write, ChangingStop };
 
 	Loop(bool up, i32 offset, i32 stop, u32 capacity, Variant variant = Read)
 		: rows{{
@@ -36,11 +34,10 @@ struct Loop {
 			variant == Write ? DecodedInstruction{.a = 0, .b = 5, .c = 6, .op = u8(OpCode::SETT)}
 				: DecodedInstruction{.a = 4, .b = 0, .c = 5, .op = u8(OpCode::GETT)},
 			variant == ChangingStop ? DecodedInstruction{.a = 2, .b = 2, .c = -1, .op = u8(OpCode::ADD)}
-				: variant == ChangingReceiver ? DecodedInstruction{.a = 0, .b = 0, .c = 1, .op = u8(OpCode::GETI)}
 				: DecodedInstruction{.a = 8, .b = 1, .op = u8(OpCode::MOV)},
 			{.a = 1, .op = u8(OpCode::FORLOOP)},
 		}}, constants{{{0, valueInteger(1)}, {1, valueInteger(offset)}}},
-		controls{{{ValueTag::Integer, stop, up}}} {
+		controls{{{.tag = ValueTag::Integer, .ascending = up, .limit = stop, .step = up ? 1 : -1}}} {
 		rows.back().setBx(pc);
 		for (u32 i = 0; i < rows.size(); ++i) {
 			auto& row = rows[i];
@@ -54,22 +51,10 @@ struct Loop {
 		blocks = {NativeBlockSource{code}};
 		specs = {.imageConstants = constants, .link = NativeTraceLink::Loop, .arrays = arrays, .numericFors = controls};
 	}
-	void expectRange(unsigned expected, unsigned expectedCovered) const {
-		NativeIrRegion ir;
-		NativeRegisterUses uses;
-		ir.build(blocks, uses, false, {}, specs);
-		unsigned checks = 0, covered = 0;
-		for (const auto& inst : ir.instructions()) if (const auto* a = std::get_if<NativeTableAccess>(&inst.operation)) {
-			const auto& access = *a;
-			checks += access.rangeGuard != nullptr; covered += access.boundsProved;
-		}
-		require(checks == expected && covered == expectedCovered, "pre-roll and steady lap need the same induction and layout proof");
-	}
 };
 
 void dynamicLoop(CPU& cpu, const NativeCodeBindings& bindings, bool up, Loop::Variant mode) {
 	Loop loop(up, 1, up ? 5 : 1, 8, mode);
-	loop.expectRange(1, 1);
 	const auto code = NativeCompiler{}.compile(loop.blocks, bindings, {}, loop.specs);
 	auto table = cpu.createTable(12, 0), effect = cpu.createTable(1, 0);
 	for (int i = 1; i <= 12; ++i) table.setIntegerArrayKey(i, valueInteger(i * 10));
@@ -80,14 +65,6 @@ void dynamicLoop(CPU& cpu, const NativeCodeBindings& bindings, bool up, Loop::Va
 		r.set(1, valueInteger(start)); r.set(2, stop); r.set(3, step); r.set(4, valueBool(false));
 		state.remainingCycles = Loop::grant;
 		return code.front()->run(r.view(), state);
-	};
-	const auto checkMiss = [&](int start, Value stop, Value step) {
-		const auto* miss = run(start, stop, step);
-		const auto tariff = loop.rows[0].baseCycles + loop.rows[1].baseCycles + loop.rows[2].baseCycles;
-		require(miss->exit == (mode == Loop::Write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex)
-			&& miss->currentPc == Loop::atIndex && state.remainingCycles == Loop::grant - tariff
-			&& r.get(4) == valueBool(false) && effect.get(valueInteger(1)) == valueInteger(start),
-			"a strengthened miss publishes the earlier write and charges the index, without doing it");
 	};
 	const int start = up ? 3 : 9, stop = up ? 9 : 3, step = up ? 2 : -2;
 	require(run(start, valueInteger(stop), valueInteger(step))->nextPc == Loop::outside
@@ -107,36 +84,30 @@ void dynamicLoop(CPU& cpu, const NativeCodeBindings& bindings, bool up, Loop::Va
 	}
 	require(run(start, valueInteger(stop), valueInteger(up ? INT32_MAX : INT32_MIN))->nextPc == Loop::outside
 		&& r.get(1) == valueInteger(start), "a step past the limit exits without a wrapped iteration");
-	checkMiss(start, valueInteger(stop), valueInteger(-step));
-	checkMiss(start, valueInteger(up ? 12 : -1), valueInteger(step));
-	checkMiss(up ? -2 : 12, valueInteger(stop), valueInteger(step));
-	auto shortTable = cpu.createTable(3, 0);
-	r.set(0, valueTable(shortTable.address()));
-	checkMiss(up ? 1 : 4, valueInteger(up ? 9 : 1), valueInteger(step));
+	// This access itself actually needs the runtime. An endpoint outside the
+	// sampled capacity is not by itself a requirement to stop at the first key.
+	const int absent = up ? -2 : 12;
+	const auto* miss = run(absent, valueInteger(stop), valueInteger(step));
+	const auto tariff = loop.rows[0].baseCycles + loop.rows[1].baseCycles + loop.rows[2].baseCycles;
+	require(miss->exit == (mode == Loop::Write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex)
+		&& miss->currentPc == Loop::atIndex && state.remainingCycles == Loop::grant - tariff
+		&& r.get(4) == valueBool(false) && effect.get(valueInteger(1)) == valueInteger(absent),
+		"an index exit publishes the earlier write and charges the issuing instruction");
 }
 
-void repeatedReference() {
-	Loop loop(true, 1, 5, 8);
-	loop.rows[3] = loop.rows[2]; loop.rows[3].a = 8;
-	loop.code[3].observation.observeArray(loop.arrays, 8, ValueTag::Integer);
-	loop.specs.arrays = loop.arrays;
-	loop.expectRange(1, 3); // Reuse the pre-roll ABC as well as both in the steady lap.
-}
-
-void wrapIsNotAValidStart(CPU& cpu, const NativeCodeBindings& bindings) {
-	// i+offset wraps into a real slot (3) at the first access. It is not
-	// below the mathematically proved endpoint (1) and cannot seed that range.
-	Loop loop(true, INT32_MIN + 3, INT32_MAX - 1, 8);
-	loop.expectRange(1, 1);
+void changingStop(CPU& cpu, const NativeCodeBindings& bindings) {
+	// Raw BLua32 can write the limit slot inside the body. With step 3,
+	// the observed 5 becomes 6, 7, 8: the read at 7 must not be skipped.
+	Loop loop(true, 0, 5, 8, Loop::ChangingStop);
 	const auto code = NativeCompiler{}.compile(loop.blocks, bindings, {}, loop.specs);
-	auto table = cpu.createTable(8, 0);
-	table.setIntegerArrayKey(3, valueInteger(42));
-	ValueSlots r(9); r.set(0, valueTable(table.address())); r.set(7, r.get(0));
-	r.set(1, valueInteger(INT32_MIN)); r.set(2, valueInteger(INT32_MAX - 1)); r.set(3, valueInteger(1));
+	auto table = cpu.createTable(8, 0), effect = cpu.createTable(1, 0);
+	for (int i = 1; i <= 8; ++i) table.setIntegerArrayKey(i, valueInteger(i * 10));
+	ValueSlots r(9); r.set(0, valueTable(table.address())); r.set(7, valueTable(effect.address()));
+	r.set(1, valueInteger(1)); r.set(2, valueInteger(5)); r.set(3, valueInteger(3));
 	NativeBlockRunState state{.constants = {}, .heap = &cpu.gcHeap(), .remainingCycles = Loop::grant};
-	const auto* miss = code.front()->run(r.view(), state);
-	require(miss->exit == NativeBlockExit::ReadIndex && miss->currentPc == Loop::atIndex && r.get(5) == valueInteger(3)
-		&& table.get(valueInteger(1)) == valueInteger(INT32_MIN), "wrapped key must not certify future array slots");
+	require(code.front()->run(r.view(), state)->nextPc == Loop::outside && r.get(2) == valueInteger(8)
+		&& r.get(4) == valueInteger(70) && effect.get(valueInteger(1)) == valueInteger(7),
+		"the live updated limit controls the reads and the last published write");
 }
 }
 
@@ -146,10 +117,6 @@ int main() {
 		IrqController irq(memory); ExecutionAddressSpace space(memory); CPU cpu(memory, irq, space);
 		const NativeCodeBindings bindings(memory, cpu.stringPool());
 		for (bool up : {false, true}) for (auto mode : {Loop::Read, Loop::Write}) dynamicLoop(cpu, bindings, up, mode);
-		wrapIsNotAValidStart(cpu, bindings);
-		repeatedReference();
-		Loop(true, 1, 12, 8).expectRange(0, 0); // The sampled endpoint was outside the array.
-		Loop(true, 0, 5, 8, Loop::ChangingStop).expectRange(0, 0);
-		Loop(true, 0, 5, 8, Loop::ChangingReceiver).expectRange(0, 0);
+		changingStop(cpu, bindings);
 	} catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

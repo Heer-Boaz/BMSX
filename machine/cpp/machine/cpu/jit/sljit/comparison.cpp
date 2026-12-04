@@ -7,21 +7,52 @@ namespace bmsx {
 void NativeLowering::lowerOperation(const NativeForLoop& loop, const NativeInstruction& instruction) {
 	auto* c = m_compiler;
 	const int a = loop.base;
-	if (!loop.proved) fault(guardTag(a, loop.tag, SLJIT_R2), *sideExit(instruction.replay), m_cache.state());
+	auto* replay = sideExit(instruction.replay);
+	if (!loop.proved) fault(guardTag(a, loop.tag, SLJIT_R2), *replay, m_cache.state());
 	const bool integer = loop.tag == ValueTag::Integer, up = loop.recorded.ascending;
-	if (!loop.directionProved) {
+	const auto k = loop.lap == NativeForLoop::Single ? 0 : loop.recorded.initializers;
+	if (loop.lap != NativeForLoop::Steady && !(k & NativeRecordedFor::KStep)) {
 		const auto [step, arg] = m_cache.wordOperand(a + 2, SLJIT_R1);
 		fault(sljit_emit_cmp(c, (up ? SLJIT_SIG_LESS_EQUAL : SLJIT_SIG_GREATER) | SLJIT_32, step, arg, SLJIT_IMM, 0),
-			*sideExit(instruction.replay), m_cache.state());
+			*replay, m_cache.state());
 	}
 	sljit_jump *overflow = nullptr, *end;
 	if (integer) {
+		using Operand = std::pair<sljit_s32, sljit_sw>;
+		const auto control = [&](u8 literal, int slot, i32 bits, sljit_s32 scratch) -> Operand {
+			if (!(k & literal)) return m_cache.wordOperand(slot, scratch);
+			// A public entry may follow a debugger write or a jump over setup.
+			// Check once, before the edge which makes the value a loop invariant.
+			if (loop.lap == NativeForLoop::First) {
+				const auto [from, arg] = m_cache.wordOperand(slot, scratch);
+				fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, from, arg, SLJIT_IMM, bits), *replay, m_cache.state());
+			}
+			return {SLJIT_IMM, bits};
+		};
 		const auto [index, indexArg] = m_cache.wordOperand(a, SLJIT_R0);
-		const auto [step, stepArg] = m_cache.wordOperand(a + 2, SLJIT_R1);
-		sljit_emit_op2(c, SLJIT_ADD32 | SLJIT_SET_OVERFLOW, SLJIT_R0, 0, index, indexArg, step, stepArg);
-		overflow = sljit_emit_jump(c, SLJIT_OVERFLOW);
-		const auto [stop, stopArg] = m_cache.wordOperand(a + 1, SLJIT_R2);
+		const auto [step, stepArg] = control(NativeRecordedFor::KStep, a + 2, loop.recorded.step, SLJIT_R1);
+		const auto [stop, stopArg] = control(NativeRecordedFor::KLimit, a + 1, loop.recorded.limit, SLJIT_R2);
+		const bool check = loop.lap != NativeForLoop::Steady || !loop.rangeFits;
+		sljit_emit_op2(c, SLJIT_ADD32 | (check ? SLJIT_SET_OVERFLOW : 0), SLJIT_R0, 0, index, indexArg, step, stepArg);
+		if (check) overflow = sljit_emit_jump(c, SLJIT_OVERFLOW);
 		end = sljit_emit_cmp(c, (up ? SLJIT_SIG_GREATER : SLJIT_SIG_LESS) | SLJIT_32, SLJIT_R0, 0, stop, stopArg);
+		// rec_for_check: once the next index is in range, stop+step fitting
+		// proves every subsequent add fits, in *this* direction. Fold known
+		// operands; keep checked latches for an observed overflowing endpoint.
+		if (loop.lap == NativeForLoop::First && loop.rangeFits && k != (NativeRecordedFor::KLimit | NativeRecordedFor::KStep)) {
+			if (!k) {
+				sljit_emit_op2u(c, SLJIT_ADD32 | SLJIT_SET_OVERFLOW, stop, stopArg, step, stepArg);
+				fault(sljit_emit_jump(c, SLJIT_OVERFLOW), *replay, m_cache.state());
+			} else {
+				const bool fixedStep = k & NativeRecordedFor::KStep;
+				const auto constant = fixedStep ? loop.recorded.step : loop.recorded.limit;
+				if (up ? constant > 0 : constant < 0) {
+					const auto edge = (up ? INT32_MAX : INT32_MIN) - constant;
+					fault(sljit_emit_cmp(c, (up ? SLJIT_SIG_GREATER : SLJIT_SIG_LESS) | SLJIT_32,
+						fixedStep ? stop : step, fixedStep ? stopArg : stepArg, SLJIT_IMM, edge), *replay, m_cache.state());
+				}
+			}
+		}
 	} else {
 		const auto index = m_cache.read(a, ValueTag::Float), step = m_cache.read(a + 2, ValueTag::Float);
 		sljit_emit_fop2(c, SLJIT_ADD_F32, SLJIT_FR0, 0, index.reg, 0, step.reg, 0);

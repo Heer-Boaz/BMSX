@@ -55,7 +55,15 @@ struct NativeFieldLookup {
 // Samples choose whether rec_idx_abc would record the stronger guard. They
 // are not proofs and no sampled capacity or mutable limit enters native code.
 struct NativeRecordedArray { u32 capacity; ValueTag element; };
-struct NativeRecordedFor { ValueTag tag; i32 limit; bool ascending; };
+struct NativeRecordedFor {
+	ValueTag tag;
+	bool ascending;
+	// Only integer literal producers before the matching FORPREP can nominate
+	// an immediate. A matching sample is not a proof at another public entry.
+	static constexpr u8 KLimit = 1, KStep = 2;
+	u8 initializers = 0;
+	i32 limit = 0, step = 0;
+};
 
 struct NativeTraceObservation {
 	u16 index = 0; // 1-based in the opcode's arena.

@@ -42,7 +42,7 @@ struct NativeRowValues {
 // includes backedges, without materializing even one slot per transit block.
 // At a parameter site negative lanes denote incoming fields, not pool selectors.
 struct NativeBlockValues {
-	std::span<const NativeRowValues> rows{};
+	std::span<NativeRowValues> rows{};
 	std::span<const NativeSlotBoundary> writes{};
 	u16 parameterSite = 0, firstRow = 0;
 

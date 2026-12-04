@@ -325,9 +325,12 @@ struct NativeForLoop {
 	NativeSlot base;
 	NativeRecordedFor recorded{};
 	ValueTag tag = ValueTag::Integer;
-	bool proved = false, directionProved = false;
+	enum Lap : u8 { Single, First, Steady } lap = Single;
+	bool proved = false, rangeFits = false;
 	constexpr NativeSlotAccess slots() const {
-		return {{i16(base), i16(base + 1), i16(base + 2)}, {base, 1}};
+		const auto k = lap == Steady ? recorded.initializers : 0;
+		return {{i16(base), k & NativeRecordedFor::KLimit ? NATIVE_NO_OPERAND : i16(base + 1),
+			k & NativeRecordedFor::KStep ? NATIVE_NO_OPERAND : i16(base + 2)}, {base, 1}};
 	}
 };
 struct NativeTruthBranch {

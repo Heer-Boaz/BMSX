@@ -1,4 +1,5 @@
 #include "machine/cpu/upvalue.h"
+#include "machine/cpu/thread_record.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/compiler.h"
@@ -398,6 +399,46 @@ void hotUpvalueAlias() {
 }
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+void editedNumericLoopControls() {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	image.text.resize(9 * INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, u8(OpCode::K0), 0, 0, 0);
+	writeInstruction(image.text, 1, u8(OpCode::K1), 1, 0, 0);
+	writeInstruction(image.text, 2, u8(OpCode::KSMI), 2, 8, 0); // 512
+	writeInstruction(image.text, 3, u8(OpCode::K1), 3, 0, 0);
+	writeInstruction(image.text, 4, u8(OpCode::FORPREP), 1, 0, 2);
+	writeInstruction(image.text, 5, u8(OpCode::ADD), 0, 0, 1);
+	writeInstruction(image.text, 6, u8(OpCode::FORLOOP), 1, 63, 62, 255);
+	writeInstruction(image.text, 7, u8(OpCode::HALT), 0, 0, 0);
+	writeInstruction(image.text, 8, u8(OpCode::JMP), 0, 63, 55, 255);
+	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 4}};
+	CpuMachine machine(image);
+	auto& cpu = machine.cpu;
+	u32 head = machine.rom.textAddress + 5 * INSTRUCTION_BYTES;
+	require(cpu.runUntilDepth(0, 100000) == RunResult::Halted && cpu.readFrameRegister(0, 0) == valueInteger(131328),
+		"the numeric loop warms on its literal limit and default step");
+	cpu.clearHaltUntilIrq();
+	cpu.runUntilDepth(0, 0); // Publish pending native work without advancing the guest.
+	const auto& imageCode = cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup;
+	test::waitForNativePublication(cpu, [&] {
+		const auto* page = imageCode ? imageCode->find(head, 0) : nullptr;
+		return page && page->nativeBlocks && page->nativeBlocks->entry((head & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	});
+	for (const auto [slot, value, sum] : {std::array{2, 6, 21}, std::array{3, 2, 65536}}) {
+		cpu.setExecutionHook({[](void* at, ExecutionDomainId, u32 pc) { return pc == *static_cast<u32*>(at); },
+			&head, ALL_EXECUTION_DOMAINS_MASK, 0u});
+		require(cpu.runUntilDepth(0, 100000) == RunResult::ExecutionStopped, "stop after FORPREP");
+		BuiltinResults out;
+		const Value args[]{valueThread(cpu.activeThread()->address), valueInteger(0), valueInteger(slot), valueInteger(value)};
+		ThreadRecord::invokeDiagnostic(cpu.gcHeap(), BuiltinFunctionId::SetFrameRegister, {args, 4}, out);
+		cpu.setExecutionHook({});
+		require(cpu.runUntilDepth(0, 100000) == RunResult::Halted && cpu.readFrameRegister(0, 0) == valueInteger(sum),
+			"reentering native code uses the edited control without repeating the body's addition");
+		cpu.clearHaltUntilIrq();
+	}
+}
+
 void markingGlobalWritesForwardTheirWhiteChildren() {
 	test::Blua32TestImage image;
 	const std::array ops{OpCode::SETGL, OpCode::SETGL, OpCode::LOADNIL, OpCode::K1, OpCode::JMP};
@@ -697,6 +738,7 @@ int main() {
 		nativeGenericVarargCallRetiresPhysicalControl();
 		hotConstantTrap(); hotUpvalueAlias(); hotGlobalBanks();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		editedNumericLoopControls();
 		markingGlobalWritesForwardTheirWhiteChildren();
 		test::Blua32TestImage image; image.text.resize(INSTRUCTION_BYTES);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0); image.functions = {{.firstWord = 0, .wordCount = 1}};

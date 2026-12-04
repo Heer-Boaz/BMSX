@@ -57,6 +57,17 @@ const captureExits = readFileSync('tests/fixtures/lua_capture_exits.lua', 'utf8'
 
 const numericFor = readFileSync('tests/fixtures/lua_numeric_for.lua', 'utf8');
 
+const visitArray = `return function(t, start, stop, step, offset)
+  local total = 0
+  for i = start, stop, step do
+    local k = i + offset
+    t[k] = (t[k] or 0) + 1
+    total = total + t[k]
+    t = t.next
+  end
+  return total
+end`;
+
 export const frameEvaluationCases = {
 	numeric_for: `
 local function rom()
@@ -67,6 +78,27 @@ ${numericFor}
 ]=]))())
 local invalid = load('for i=1,3 do i=0 end')
 assert(invalid == nil)
+return true`,
+	numeric_for_arrays: `
+local function rom()
+${visitArray}
+end
+local function check(visit)
+  local a, b = {}, {}
+  for i = 1, 128 do a[i] = i end
+  a.next = a
+  assert(visit(a, 1, 128, 1, 0) == 8384)
+  a.next, b.next = b, a
+  assert(visit(a, 1, 5, 1, 0) == 17 and a[3] == 5 and b[2] == 1 and b[4] == 1)
+  -- The first key wraps to 3, the next is a negative hash key; the final
+  -- key 1 is not an upper bound on the earlier accesses.
+  local wrapped = {10, 0, 42}
+  wrapped.next = wrapped
+  assert(visit(wrapped, 0x80000000, 0x7ffffffe, 0x7fffffff, 0x80000003) == 55)
+  assert(wrapped[3] == 43 and wrapped[-2147483646] == 1 and wrapped[1] == 11)
+end
+check(rom())
+check(assert(load([=[${visitArray}]=]))())
 return true`,
 	capture_exits: `
 local function rom()

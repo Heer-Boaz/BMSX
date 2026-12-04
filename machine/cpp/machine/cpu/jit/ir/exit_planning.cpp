@@ -255,7 +255,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			auto& plan = *numeric;
 			if (plan.guardLeft || plan.guardRight)
 				appendExit(scalarReplay(before, std::exchange(plan.feedbackAssumption, {})), instruction.replay);
-		} else if (const auto* loop = std::get_if<NativeForLoop>(&instruction.operation); loop && (!loop->proved || !loop->directionProved)) {
+		} else if (const auto* loop = std::get_if<NativeForLoop>(&instruction.operation); loop && (!loop->proved || loop->lap != NativeForLoop::Steady)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation)) {
 			const auto* strategy = std::get_if<NativeComparisonStrategy>(&cmp->strategy);

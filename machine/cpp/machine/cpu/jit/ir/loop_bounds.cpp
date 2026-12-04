@@ -1,5 +1,4 @@
 #include "machine/cpu/jit/ir/region.h"
-#include "machine/cpu/jit/ir/liveness.h"
 
 namespace bmsx {
 namespace {
@@ -69,23 +68,38 @@ struct Lap {
 };
 }
 
-void NativeIrRegion::planNumericLoop(const NativeCompileSpecializations& specs, size_t indexed, NativeRegisterUses& uses) {
-	m_ranges.clear();
+std::optional<NativeIrRegion::NumericInduction> NativeIrRegion::planNumericLoop(const NativeCompileSpecializations& specs) {
 	const size_t n = m_blocks.size() / 2;
 	const Lap pre{std::span(m_blocks).first(n), m_instructions, specs}, body{std::span(m_blocks).last(n), m_instructions, specs};
+	const size_t c = n - 1;
+	auto& header = pre.blocks[c];
+	auto* counter = std::get_if<NativeForLoop>(&header.instructions.back().operation);
+	if (!counter || header.traceExit != 0 || body.blocks[c].traceExit != 0 || counter->target != pre.blocks.front().firstPc) return {};
+	const auto loop = body.induction(c), first = pre.induction(c);
+	if (!loop || !first || first->index.lane != loop->index.lane || first->step != loop->step || first->stop != loop->stop) return {};
+	auto& hot = body.blocks[c].instructions.back();
+	auto& latch = std::get<NativeForLoop>(hot.operation);
+	if (latch.tag != counter->tag || latch.tag != counter->recorded.tag) return {};
+	counter->lap = NativeForLoop::First;
+	latch.lap = NativeForLoop::Steady;
+	if (latch.tag == ValueTag::Integer) {
+		const i64 end = i64(latch.recorded.limit) + latch.recorded.step;
+		counter->rangeFits = latch.rangeFits = end >= INT32_MIN && end <= INT32_MAX;
+		hot.slots = latch.slots();
+		for (int i = 1; i < 3; ++i) if (hot.slots.reads[i] == NATIVE_NO_OPERAND) body.blocks[c].values.rows.back().inputs[i] = {};
+	}
+	return NumericInduction{{first->index, loop->index}, first->stop, first->step};
+}
+
+bool NativeIrRegion::planArrayRanges(const NativeCompileSpecializations& specs, size_t indexed, const NumericInduction& induction) {
+	const size_t n = m_blocks.size() / 2;
+	const Lap pre{std::span(m_blocks).first(n), m_instructions, specs}, body{std::span(m_blocks).last(n), m_instructions, specs};
+	const auto& counter = std::get<NativeForLoop>(pre.blocks.back().instructions.back().operation);
+	if (counter.tag != ValueTag::Integer) return false;
 	std::array<u16, NATIVE_TABLE_REF_HOMES> chain{};
 	bool extraReads = false;
-	const size_t c = n - 1;
-	const auto& header = pre.blocks[c];
-	const auto* counter = std::get_if<NativeForLoop>(&header.instructions.back().operation);
-	if (!counter || header.traceExit != 0 || body.blocks[c].traceExit != 0 || counter->target != pre.blocks.front().firstPc) return;
-	const auto loop = body.induction(c), first = pre.induction(c);
-	if (!loop || !first || first->index.lane != loop->index.lane || first->step != loop->step || first->stop != loop->stop) return;
-	// Both routes to the private lap carry the step checked in the pre-roll.
-	std::get<NativeForLoop>(body.blocks[c].instructions.back().operation).directionProved = true;
-	if (!indexed || counter->tag != ValueTag::Integer || counter->recorded.tag != ValueTag::Integer) return;
-	const bool up = counter->recorded.ascending;
-	const i32 stop = counter->recorded.limit;
+	const bool up = counter.recorded.ascending;
+	const i32 stop = counter.recorded.limit;
 	for (size_t b = 0; b < n; ++b) {
 		auto& block = pre.blocks[b];
 		for (size_t r = 0; r < block.instructions.size(); ++r) {
@@ -93,8 +107,8 @@ void NativeIrRegion::planNumericLoop(const NativeCompileSpecializations& specs, 
 			if (!a || a->keyKind != NativeTableKey::Value || !a->recordedArray || !a->arrayLayout || !a->arrayLayout->carried) continue;
 			auto* use = std::get_if<NativeTableAccess>(&body.blocks[b].instructions[r].operation);
 			if (!use || !use->arrayLayout || !use->arrayLayout->input || use->arrayLayout->size != a->arrayLayout->size) continue;
-			const auto k = pre.offset(pre.origin(b, block.values.rows[r].inputs[1]), first->index);
-			if (!k || body.offset(body.origin(b, body.blocks[b].values.rows[r].inputs[1]), loop->index) != k) continue;
+			const auto k = pre.offset(pre.origin(b, block.values.rows[r].inputs[1]), induction.index[0]);
+			if (!k || body.offset(body.origin(b, body.blocks[b].values.rows[r].inputs[1]), induction.index[1]) != k) continue;
 			const i64 end = i64(stop) + *k;
 			if (end < 1 || end > specs.arrays[a->recordedArray - 1].capacity) continue;
 			auto& head = chain[a->arrayLayout->size];
@@ -105,11 +119,11 @@ void NativeIrRegion::planNumericLoop(const NativeCompileSpecializations& specs, 
 				continue;
 			}
 			const bool checkProgress = m_ranges.empty();
-			if (!pre.available(first->stop, b, r) || (checkProgress && !pre.available(first->step, b, r))) continue;
+			if (!pre.available(induction.stop, b, r) || (checkProgress && !pre.available(induction.step, b, r))) continue;
 			// rec_idx_abc: guard the current range against the real array once.
 			// The carried FLOAD/PHI proof, not the sampled capacity, admits reuse.
 			if (checkProgress) m_ranges.reserve(indexed);
-			a->rangeGuard = &m_ranges.emplace_back(NativeArrayRange{{first->stop, first->step}, *k, head, up, checkProgress});
+			a->rangeGuard = &m_ranges.emplace_back(NativeArrayRange{{induction.stop, induction.step}, *k, head, up, checkProgress});
 			head = static_cast<u16>(m_ranges.size());
 			use->boundsProved = true;
 			for (auto arg : block.instructions[r].rangeInputs()) if (arg.slot >= 0) {
@@ -118,6 +132,6 @@ void NativeIrRegion::planNumericLoop(const NativeCompileSpecializations& specs, 
 			}
 		}
 	}
-	if (extraReads) uses.analyze(m_blocks, m_flow);
+	return extraReads;
 }
 } // namespace bmsx

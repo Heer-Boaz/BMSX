@@ -256,3 +256,29 @@ not host timings.
   emits a single result for that final list field; TS scalar/generated and
   C++ execute it as `1,7,nil`. The owner to review is
   `FunctionBuilder.compileTableConstructor`, not the scalar return tariff.
+
+### Numeric induction: test the accessed values, not the guard count
+
+Removed the exact 0/1/3 range-check and covered-access counts from
+`native_loop_bounds_test.cpp`. Some cases only built IR and never executed
+it. An endpoint outside the sampled capacity, or another valid step on a
+later entry, does not have to cause an exit at the first access. Retained
+the issuing tariff, prior store and destination checks at a real index
+exit. The raw instruction test now **executes** the body that changes the
+limit and observes the last read and store.
+
+The Lua replacement reads, writes and rereads the same key, changes to a
+different table and reaches a negative hash key after a wrapped index. Its
+expected table contents and sums also pass on 32-bit PUC Lua 5.5. Both
+the ROM and BIOS compilers compile the loop itself. Another test uses the
+actual debugger register-write operation after FORPREP and resumes the warm
+native entry with a changed limit or step. Nothing asserts how many guards
+or which registers a backend must use.
+
+**Separate BIOS frontend finding:** the ROM compiler and PUC accept
+`local a,b=1,2; return a+b` and `return {}`; BIOS `load` cannot parse
+either (single-name `parser.lua:parse_local_statement`; braces are not
+tokens in `compiler/lexer.lua` or constructors in `parse_primary_expression`).
+The table-loop probe supplies its inputs from the caller so it tests the
+same indexed operations in both compilers. This is a parsing gap, not an
+instruction or JIT requirement; it was not fixed in the induction change.

@@ -12,6 +12,47 @@
 
 namespace bmsx {
 
+// find_kinit, on the already fetched instruction heads of this ROM prototype.
+// FORPREP and WIDE can both straddle a page. Do not fetch new guest code for
+// a hint. The bounded straight-line search stops at the loop's index producer.
+static u8 forInitializers(const NativeTraceRecording& trace, const Blua32RomFunctionVersion& version,
+	const DecodedInstruction& latch, u32 after, i32 limit, i32 step) {
+	const auto& image = *trace.image;
+	if (image.romFunctions.mappedCode) return 0;
+	u32 pc = latch.bx();
+	const auto previous = [&]() -> const DecodedInstruction* {
+		if (pc == version.entry.codeAddress) return nullptr;
+		pc -= INSTRUCTION_BYTES;
+		if (!image.romFunctions.instructionHead(pc)) pc -= INSTRUCTION_BYTES;
+		const auto* page = image.decodedPages.find(mappedPageAddressKey(pc & ~MAPPED_PAGE_BYTE_MASK, trace.slot));
+		const auto word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+		return page && !(page->refreshState[word] & DECODED_REFRESH_DECODE) ? &page->words[word] : nullptr;
+	};
+	const auto* prep = previous();
+	if (!prep || prep->op != u8(OpCode::FORPREP) || prep->a != latch.a || prep->bx() != after) return 0;
+	u8 pending = NativeRecordedFor::KLimit | NativeRecordedFor::KStep, found = 0;
+	for (u32 n = 0; pending && n < NATIVE_BLOCK_MAX_INSTRUCTIONS; ++n) {
+		const auto* row = previous();
+		if (!row) break;
+		const auto op = translateNativeOperation(*row);
+		if (nativeOperationFlow(op) != NativeOperationFlow::Linear) break;
+		const auto writes = std::visit([](const auto& o) { return o.slots().writes; }, op);
+		if (writes.open || writes.count > 1) break;
+		if (!writes.count) continue;
+		if (writes.first == latch.a) break;
+		const u8 arg = writes.first == latch.a + 1u ? NativeRecordedFor::KLimit
+			: writes.first == latch.a + 2u ? NativeRecordedFor::KStep : 0;
+		if (!(pending & arg)) continue;
+		pending ^= arg; // Only the last writer can be its initializer.
+		const auto* k = std::get_if<NativeLiteral>(&op);
+		const auto* load = std::get_if<NativeConstantLoad>(&op);
+		if (!k && !load) continue;
+		const Value value = k ? k->value : image.constPool.get(load->index);
+		if (value == valueInteger(arg == NativeRecordedFor::KStep ? step : limit)) found |= arg;
+	}
+	return found;
+}
+
 void NativeTraceRecording::setFunctionRange(u32 first, u32 end, bool constant) {
 	const auto begin = std::ranges::lower_bound(functionSlots, first);
 	const auto last = std::lower_bound(begin, functionSlots.end(), end);
@@ -274,9 +315,16 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		}
 	} else if (row.op == u8(OpCode::FORLOOP)) {
 		const bool integer = frame.registers.tag(row.a) == ValueTag::Integer;
-		trace.numericFors.push_back({integer ? ValueTag::Integer : ValueTag::Float,
-			integer ? asInteger(frame.registers.get(row.a + 1)) : 0,
-			integer ? asInteger(frame.registers.get(row.a + 2)) > 0 : asFloat(frame.registers.get(row.a + 2)) > 0});
+		const auto stride = frame.registers.get(row.a + 2);
+		auto& loop = trace.numericFors.emplace_back();
+		loop.tag = integer ? ValueTag::Integer : ValueTag::Float;
+		loop.ascending = integer ? asInteger(stride) > 0 : asFloat(stride) > 0;
+		if (integer) {
+			loop.limit = asInteger(frame.registers.get(row.a + 1));
+			loop.step = asInteger(stride);
+			if (trace.anchor.loop() && trace.anchor.site == &row)
+				loop.initializers = forInitializers(trace, *version, row, trace.anchor.nextPc(), loop.limit, loop.step);
+		}
 		step.observation.index = static_cast<u16>(trace.numericFors.size());
 	}
 	trace.recordFunctionSlots(row, step);

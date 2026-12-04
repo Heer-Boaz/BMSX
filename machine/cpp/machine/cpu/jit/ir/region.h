@@ -171,7 +171,12 @@ private:
 	NativeRecordedHashes m_hashes;
 	NativeArrayLayouts m_arrays;
 	std::vector<NativeArrayRange> m_ranges;
-	void planNumericLoop(const NativeCompileSpecializations& specs, size_t indexed, NativeRegisterUses& uses);
+	struct NumericInduction {
+		std::array<NativeValueId, 2> index; // Pre-roll and private PHI.
+		NativeLoopInteger stop, step;
+	};
+	std::optional<NumericInduction> planNumericLoop(const NativeCompileSpecializations&);
+	bool planArrayRanges(const NativeCompileSpecializations&, size_t indexed, const NumericInduction&);
 	std::span<const NativeInlineFramePlan> m_inlineFrames;
 	std::vector<NativeInlineFramePlan> m_loopFrames;
 	bool unrollLoop(u16 inheritedFrames);

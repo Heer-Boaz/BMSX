@@ -689,12 +689,80 @@ for's first binding is also read-only; its other bindings are not.
   646 → 622 and 1173 → 1176 respectively. The field trace grew slightly.
   These are guest charges and code sizes, **not** host time or Mini FPS.
   The pinned LuaJIT traces were 150 and 332 bytes. Its scalar latch uses
-  immediate 1 and 512 (`find_kinit,fori_arg`); BMSX still uses carried
-  operands and an overflow branch there, and has grant/exit publication
+  immediate 1 and 512 (`find_kinit,fori_arg`); at 93637f925 BMSX still
+  used carried operands and an overflow branch, plus grant/exit publication
   and register shuffles. The compiler knowing this is a numeric loop is
   not proof that every dynamic step or limit is a literal. Propagating
-  actual constant initializers into native traces remains an optimization
-  opportunity, not a Lua-visible guarantee.
+  actual constant initializers into native traces is addressed below.
+
+### Numeric loop literals in the native trace
+
+LuaJIT [`find_kinit`, `fori_arg`, `rec_for_check`, `rec_for_loop`](../third_party/luajit/src/lj_record.c)
+looks for the **producer** of a loop control before FORI. It uses a literal
+when established, not the value of an arbitrary argument on its hot call.
+It guards dynamic direction and can check the limit plus step once instead
+of guarding overflow on every addition. Its
+[`lj_opt_narrow_forl`](../third_party/luajit/src/lj_opt_narrow.c) chooses
+integer IR only if the sampled inputs are integral and that endpoint fits;
+[`asm_add` and `asm_comp`](../third_party/luajit/src/lj_asm_arm.h) lower the
+resulting integer IR. The recording-time sample selects the strategy, not
+the correctness of the generated code on a later invocation.
+
+- BMSX's recorder walks back from the matching FORPREP through already
+  decoded ROM instruction heads (including WIDE), ending at the index
+  producer, a control boundary, or the existing 64-instruction source bound.
+  It does not fetch another page or build a map of the function. K0/K1,
+  KSMI and an integer LOADK can nominate the last writer; MOV, arguments,
+  numeric strings and nonliteral expressions do not become constants by
+  sampling them. Float addition and comparison keep floating-register inputs.
+- **BMSX difference and cost:** a published frame permits an actual
+  `SetFrameRegister` between grants. Even a literal store in immutable ROM
+  does not prove that the stopped frame still contains it. Instead of
+  scanning the entire preceding prototype for jumps and assuming unchanged
+  slots, the first lap checks each nominated word. Step equality replaces
+  the direction test. This also covers a branch bypassing the initializer.
+  A miss resumes at FORLOOP without reissuing earlier effects. Only the
+  private backedge can reuse the proof, and only if both laps' SSA names
+  agree on the induction and invariant operands. Removed inputs no longer
+  consume loop registers. There is no new guest-visible state or tariff.
+- **Overflow:** the first advancing index is still checked. Once it is
+  within the directional limit, a representable `limit + step` proves
+  the following additions safe. Two literals fold this check; one leaves
+  at most a comparison; two dynamic inputs use a checked sum on the first
+  taken edge. If the recorded endpoint could overflow, retain the checked
+  add in the loop. Never change a Lua integer into a float to avoid a guard.
+
+Matched O3 source from `tests/benchmarks/luajit_compare`, eight warmups,
+one measured invocation, checksum 1059840 for **each** engine and fixture.
+On x86-64 Release, comparing **93637f925 → this change**:
+
+| Fixture | BMSX emitted bytes | x86 instructions on one continuing steady lap¹ | BLua32 cycles (both) |
+|---|---:|---:|---:|
+| scalar_loop | 622 → 561 | 26 → 11 | 8,224 |
+| field_loop | 1,176 → 1,126 | 31 → 21 | 84,034 |
+
+¹ Disassembly from loop head through its ordinary backedge, no side exit.
+The scalar loop uses an increment by 1, comparison with immediate 512 and
+no per-lap overflow branch. The rest of the reduction is register traffic:
+constant controls need no carried registers and the latch no longer reserves
+all four scratch words. These are not elapsed times.
+
+The ARM32 comparison harness (QEMU Cortex-A7 + counting plugin) executed
+the current BMSX Thumb-2 and pinned LuaJIT A32 code. Each gave one valid
+measurement envelope with no compilation or eviction. For the entire call:
+
+| Fixture | ARM instructions, BMSX / LuaJIT | Data reads, BMSX / LuaJIT | Data writes, BMSX / LuaJIT |
+|---|---:|---:|---:|
+| scalar_loop | 8,406 / 9,209 | 978 / 651 | 536 / 387 |
+| field_loop | 14,980 / 11,260 | 1,668 / 1,174 | 2,626 / 2,421 |
+
+Both BMSX loops executed the immediate increment and `cmp.w …, #512` 511
+times in their private lap, with no BVS there. The first lap still checks
+overflow and BMSX still accounts for the guest grant. The scalar call
+executes fewer instructions but more memory transactions than LuaJIT;
+field access still costs more in all three counts. This ARM comparison
+is between engines **after** the change, not an ARM before/after or a Mini
+frame-time measurement.
 
 ## Open decisions and remaining implementation costs
 

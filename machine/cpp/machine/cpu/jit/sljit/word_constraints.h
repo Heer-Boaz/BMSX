@@ -24,6 +24,11 @@ struct NativeWordOperands {
 	unsigned operator()(const NativeInlineReturn&) const { return 0x6; }
 	unsigned operator()(const NativeJump&) const { return nativeEdgeWordUses; }
 	unsigned operator()(const NativeTruthBranch&) const { return 0x6; }
+	unsigned operator()(const NativeForLoop& op) const {
+		const bool integer = op.tag == ValueTag::Integer;
+		const bool stepWord = op.lap != NativeForLoop::Steady || (integer && !(op.recorded.initializers & NativeRecordedFor::KStep));
+		return nativeEdgeWordUses | unsigned(integer) | (unsigned(stepWord) << 1);
+	}
 	unsigned operator()(const auto&) const { return 0xf; }
 	unsigned operator()(const NativeLiteral&) const { return 0; }
 	unsigned operator()(const NativeNot& op) const { return op.sourceTruthy ? 0 : 3; }

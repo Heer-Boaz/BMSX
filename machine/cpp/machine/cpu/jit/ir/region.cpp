@@ -101,6 +101,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_sideExits.clear();
 	m_admissionReplays.clear();
 	m_records.clear();
+	m_ranges.clear();
 	m_ownFieldAddresses.clear();
 	const bool recorded = specializations.link != NativeTraceLink::NotRecorded;
 	size_t instructionCount = 0;
@@ -253,6 +254,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_flow.reset(m_blocks, [](const auto& b) { return b.successors; });
 	uses.analyze(m_blocks, m_flow);
 	m_types.specializeRegion(m_blocks, uses, m_entryTypes, specializations.imageConstants, options.observesArithmetic);
+	const auto induction = peeled && !specializations.numericFors.empty() ? planNumericLoop(specializations) : std::nullopt;
 	for (size_t i = 0; i < m_blocks.size(); ++i) {
 		auto& block = m_blocks[i];
 		auto& final = block.instructions.back();
@@ -335,7 +337,11 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			if (target != i + 1) m_blocks[target].entryAlignment = 0;
 		}
 	if (recorded && indexed && (peeled || indexed > 1)) m_arrays.plan(m_blocks, m_instructions, indexed * (peeled ? 2 : 1));
-	if (peeled && !specializations.numericFors.empty()) planNumericLoop(specializations, indexed, uses);
+	if (induction) {
+		const bool extraReads = indexed && planArrayRanges(specializations, indexed, *induction);
+		if (extraReads || std::get<NativeForLoop>(m_blocks.back().instructions.back().operation).recorded.initializers)
+			uses.analyze(m_blocks, m_flow);
+	}
 	if (!specializations.hashSlots.empty()) m_hashes.plan(m_blocks, specializations.hashSlots.size() * (peeled ? 2 : 1));
 	// Slot admission follows one activation, including the code *after*
 	// a call. SSA and liveness follow execution through the actual callee.
