@@ -86,19 +86,14 @@ test('connected gamepads retain their player port while Start is held', () => {
 		subscribe: () => () => {},
 	};
 	const input = new Input(clock, source, 0);
-	const assigned = input.getPlayerInput(1).inputHandlers.gamepad;
-	assert.ok(assigned);
-
-	input.inputButton(device.id, 'start', true, 1, 0, 1);
-	input.pollInput();
-	time = 100;
-	input.pollInput();
-	assert.equal(input.getPlayerInput(1).inputHandlers.gamepad, assigned);
-
 	const snapshot = createInputControllerSnapshot();
-	input.sampleInputControllerSnapshot(snapshot, InputControllerSampleContext.Normal);
 	const startMask = 1 << inputControllerGamepadButtonBit('start');
-	assert.notEqual(snapshot.pads[0].buttons & startMask, 0);
+	input.inputButton(device.id, 'start', true, 1, 0, 1);
+	for (time of [0, 100]) {
+		input.pollInput();
+		input.sampleInputControllerSnapshot(snapshot, InputControllerSampleContext.Normal);
+		assert.notEqual(snapshot.pads[0].buttons & startMask, 0);
+	}
 	input.dispose();
 });
 

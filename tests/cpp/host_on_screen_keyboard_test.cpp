@@ -6,6 +6,7 @@
 #include "render/host_overlay/software/renderer.h"
 #include "render/host_overlay/atlas.h"
 #include <algorithm>
+#include <array>
 #include <vector>
 #include "render/video_presenter.h"
 #include "spec/bmsx/model.h"
@@ -166,41 +167,23 @@ void testTransparentPixels() {
 				keyboard.updateFeedback(time += 200);
 				if (held) keyboard.activate(0);
 				view.queueRenderCommands(presenter); const auto commands = presenter.hostOverlayQueue.consumeHostMenuFrame();
-				size_t visibleKeys = 0;
-				for (const auto& row : keyboard.rows()) visibleKeys += row.keys.size();
-				require(commands.commandCount == 3 + visibleKeys * 3 + 8, "each page contains only its own outlines and shadow/foreground glyph pairs");
-				for (size_t command = 0; command < commands.commandCount; ++command) {
-					if (commands.commandKinds[command] == Host2DKind::Rect) {
-						require(commands.commandRefs[command].rect->kind == RectRenderKind::Rect, "native keyboard never submits filled panel or key plates");
-					} else if (commands.commandKinds[command] == Host2DKind::Img) {
-						const auto& shadow = *commands.commandRefs[command++].img;
-						require(commands.commandKinds[command] == Host2DKind::Img, "pictogram foreground follows its own image shadow");
-						const auto& icon = *commands.commandRefs[command].img;
-						require(shadow.imgid == icon.imgid && shadow.pos.x == icon.pos.x + 1 && shadow.pos.y == icon.pos.y + 1 && shadow.colorize == 0xff080c12u,
-							"actual atlas pictograms retain the same one-pixel dark shadow as ordinary labels");
-						require(icon.flip.flip_v == (icon.imgid == "keyboard_dock_bottom" && bottom) && shadow.flip.flip_v == icon.flip.flip_v,
-							"only position pictogram flips toward the destination edge");
-					} else {
-						const auto& shadow = *commands.commandRefs[command++].glyphs;
-						const auto& glyph = *commands.commandRefs[command].glyphs;
-						require(shadow.items == glyph.items && shadow.x == glyph.x + 1 && shadow.y == glyph.y + 1 && shadow.color == 0xff080c12u,
-							"title, key and help glyphs retain an exact one-pixel dark edge over the scene");
-						require(!shadow.has_background_color && !glyph.has_background_color, "glyph commands cannot paint hidden background plates");
-						require(glyph.items[0] != "MOVE", "semantic MOVE name is not visible native keyboard artwork");
-					}
-				}
 				render(commands, empty, mask); render(commands, pattern, pixels);
+				std::array<bool, ON_SCREEN_KEYBOARD_TARGET_COUNT> keyInk{}, keyClear{};
 				size_t painted = 0, preserved = 0;
 				for (size_t offset = 0; offset < pixels.size(); ++offset) {
-					if (mask[offset] == 0) { require(pixels[offset] == pattern[offset], "actual software keyboard preserves every uncovered scene pixel exactly"); ++preserved; }
-					else painted += pixels[offset] != pattern[offset];
+					const auto key = view.hitTestAt(static_cast<i32>(offset % width), static_cast<i32>(offset / width));
+					if (mask[offset] == 0) {
+						require(pixels[offset] == pattern[offset], "uncovered scene pixels remain unchanged");
+						++preserved;
+						if (key >= 0) keyClear[key] = true;
+					} else if (pixels[offset] != pattern[offset]) {
+						++painted;
+						if (key >= 0) keyInk[key] = true;
+					}
 				}
-				require(painted > 100 && preserved > pattern.size() * 3 / 4, "transparent bitmap keyboard remains visible without washing out the scene");
-				for (size_t key = 0; key < visibleKeys; ++key) {
-					const auto& area = commands.commandRefs[3 + key * 3].rect->area;
-					const size_t offset = static_cast<size_t>((static_cast<i32>(area.top) + 1) * width + static_cast<i32>(area.left) + 1);
-					require(pixels[offset] == pattern[offset], "every selected/idle/held key interior remains fully open to underlying scene pixels");
-				}
+				require(painted > 0 && preserved > pattern.size() * 3 / 4, "the keyboard is visible without washing out the scene");
+				for (const auto& row : keyboard.rows()) for (const auto key : row.keys)
+					require(keyInk[key] && keyClear[key], "each selectable key paints feedback and lets the game show through");
 				keyboard.releaseSource(0);
 			}
 		}

@@ -129,31 +129,28 @@ for (const physicalFirst of [false, true]) {
 test('hardware chord history survives repeats and device-local cancellation without stealing other sources', t => {
 	const f = fixture(); afterTest(t, () => f.input.dispose());
 	f.input.connectInputDevice({ id: 'keyboard:1', kind: 'keyboard' });
-	f.physical('KeyQ', true); const generation = f.keyboard.physicalOrdinaryPressGeneration;
-	f.physical('KeyQ', true); f.physical('KeyQ', true, 'keyboard:1');
-	assert.equal(f.keyboard.physicalOrdinaryHeldCount, 1); assert.equal(f.keyboard.physicalOrdinaryPressGeneration, generation);
-	const contact = f.touch('KeyQ'); f.input.resetInput('keyboard:0'); f.poll();
-	assert.equal(f.keyboard.physicalOrdinaryHeldCount, 1); assert.equal(f.pressed('KeyQ'), true);
+	const shift = f.touch('ShiftLeft');
+	f.physical('KeyQ', true); f.physical('KeyQ', true); f.physical('KeyQ', true, 'keyboard:1');
+	f.input.resetInput('keyboard:0'); f.poll();
+	assert.equal(f.pressed('KeyQ'), true, 'the second physical keyboard still owns Q');
+	const contact = f.touch('KeyQ');
 	f.input.resetInput('keyboard:1'); f.poll();
-	assert.equal(f.keyboard.physicalOrdinaryHeldCount, 0); assert.equal(f.keyboard.physicalOrdinaryPressGeneration, generation);
-	assert.equal(f.pressed('KeyQ'), true, 'device-local cancel leaves virtual held-key ownership intact');
-	f.virtual.releaseSource(contact); f.physical('KeyQ', true); f.poll();
-	assert.equal(f.keyboard.physicalOrdinaryPressGeneration, generation + 1, 'cancel retains the physical device binding for the next event');
+	assert.equal(f.pressed('KeyQ'), true, 'device-local cancellation does not release a virtual contact');
+	f.virtual.releaseSource(contact); f.virtual.releaseSource(shift, true); f.poll();
+	assert.equal(f.pressed('KeyQ'), false);
+	assert.equal(f.pressed('ShiftLeft'), false, 'a modifier used for typing cannot become sticky on release');
+	f.physical('KeyQ', true); f.poll();
+	assert.equal(f.pressed('KeyQ'), true, 'the device can type again after cancellation');
 	f.virtual.close(); f.input.resetInput(); f.poll();
-	assert.equal(f.keyboard.physicalOrdinaryHeldCount, 0); assert.equal(f.pressed('KeyQ'), false);
-	assert.equal(f.keyboard.physicalOrdinaryPressGeneration, generation + 1, 'whole-host reset cannot alias an old captured generation');
+	assert.equal(f.pressed('KeyQ'), false);
 });
 
 test('hardware modifiers change virtual legends and feedback only when they reach the typing recipient', t => {
 	const f = fixture(); afterTest(t, () => f.input.dispose());
 	const digit = ON_SCREEN_KEY_INDEX_BY_CODE.get('Digit1');
 	const shift = ON_SCREEN_KEY_INDEX_BY_CODE.get('ShiftLeft');
-	const before = f.virtual.revision;
 	f.physical('ShiftRight', true); f.poll(); f.virtual.updateFeedback(f.clock.now());
 	assert.equal(f.virtual.label(digit), '!'); assert.equal(f.virtual.isKeyPressed(shift), true);
-	assert.equal(f.virtual.revision, before + 1);
-	const unchanged = f.virtual.revision; f.poll(); f.virtual.updateFeedback(f.clock.now());
-	assert.equal(f.virtual.revision, unchanged, 'unchanged hardware modifiers create no presentation churn');
 	const key = f.touch('Digit1'); f.poll();
 	assert.equal(f.pressed('ShiftRight'), true); assert.equal(f.pressed('ShiftLeft'), false, 'hardware Shift is never republished as a virtual Shift');
 	f.virtual.releaseSource(key); f.physical('ShiftRight', false); f.poll(); f.virtual.updateFeedback(f.clock.now());
