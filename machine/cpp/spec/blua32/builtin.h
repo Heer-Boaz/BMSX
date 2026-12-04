@@ -47,9 +47,10 @@ enum class BuiltinFunctionId : uint8_t {
 	RandomDraw = 34,
 	RandomSeed = 35,
 	AsString = 36,
+	RawEqual = 37,
 };
 
-constexpr size_t BUILTIN_FUNCTION_COUNT = 37u;
+constexpr size_t BUILTIN_FUNCTION_COUNT = 38u;
 
 struct LuaBootPrimitive {
 	std::string_view name;
@@ -94,6 +95,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_randomdraw", BuiltinFunctionId::RandomDraw },
 	{ "__bmsx_randomseed", BuiltinFunctionId::RandomSeed },
 	{ "__bmsx_asstring", BuiltinFunctionId::AsString },
+	{ "__bmsx_rawequal", BuiltinFunctionId::RawEqual },
 }};
 
 } // namespace bmsx

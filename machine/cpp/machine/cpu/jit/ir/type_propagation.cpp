@@ -242,14 +242,16 @@ struct NativeTypePropagation::Transfer {
 	void operator()(NativeComparison& op) const {
 		const auto left = input(0), right = input(1);
 		if (op.operation == OpCode::EQ) {
-			const auto nonnumeric = [](const auto& fact) {
-				return fact && fact->tag != ValueTag::Integer && fact->tag != ValueTag::Float;
+			const auto rawTag = [](const auto& fact) {
+				return fact && fact->tag != ValueTag::Integer && fact->tag != ValueTag::Float && fact->tag != ValueTag::Table;
 			};
-			const bool knownLeft = nonnumeric(left);
-			if (knownLeft || nonnumeric(right)) {
+			const bool knownLeft = rawTag(left);
+			if (knownLeft || rawTag(right)) {
 				const auto& proof = knownLeft ? left : right;
 				facts.require(proof);
-				op.strategy = NativeTaggedEquality{proof->tag, knownLeft};
+				const bool same = left && right && left->tag == right->tag;
+				if (same) facts.require(right);
+				op.strategy = NativeTaggedEquality{proof->tag, knownLeft, same};
 				return;
 			}
 		}

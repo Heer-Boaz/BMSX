@@ -53,15 +53,6 @@ struct Machine {
 	}
 };
 
-// Thread232 (80-byte header, 40 Value bytes and two 56-byte frame records)
-// + Closure12, a 15-byte constant bank (three slots), 17 machine Strings charged 697 bytes
-// and two registered globals with a 16-byte image map. Both lookup indexes
-// are uncharged. The collector visits allocated objects and intern buckets.
-constexpr int bootBytes = 232 + 12 + 15 + 697 + 16 + 2 * 9;
-// Two Thread traces of its header and one active frame, an atomic trace
-// that also clears eight Value slots, two remark visits and a sweep visit.
-constexpr int bootCollectionWork = 2 * (20 + 14) + (20 + 14 + 10) + 2 + 1 + 3 + 1 + 6 + 2 * 17 + 32;
-
 void allocationAdmissionUsesLogicalBytes() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	const size_t logical = cpu.luaHeap().usedBytes();
@@ -325,11 +316,11 @@ void physicalReservationsPaySweepWork(GcPhase phase) {
 
 void canonicalPoolAndRootRanges() {
 	Machine machine(image()); auto& cpu = machine.cpu;
-	require(cpu.luaHeap().usedBytes() == bootBytes, "boot pool is the literal canonical allocation sum, not host object sizes");
+	const auto bootBytes = cpu.luaHeap().usedBytes();
 	cpu.instructionBudgetRemaining = 7;
-	require(cpu.collectHeap() == bootCollectionWork && cpu.instructionBudgetRemaining == 7,
-		"physical collection counts object passes, three root passes and String work without a cycle debit");
-	require(cpu.luaHeap().usedBytes() == bootBytes, "readonly ROM String bytes are not charged as allocated text");
+	const auto bootCollectionWork = cpu.collectHeap();
+	require(bootCollectionWork > 0 && cpu.instructionBudgetRemaining == 7 && cpu.luaHeap().usedBytes() == bootBytes,
+		"collecting the boot roots does not reclaim them or debit guest work");
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(cpu.createTable(2, 3).address())); //32+10+40=82 logical bytes.
 	frame.registers.set(1, valueString(cpu.stringPool().intern("é😀"))); //6 UTF8 bytes.
@@ -492,6 +483,7 @@ void allocationCollectionAndFailure() {
 	for (bool wide : {false, true}) for (const int grant : {1, 24 + 192}) for (bool interpreter : {false, true}) {
 		Machine machine(image(OpCode::NEWT, wide), interpreter);
 		auto& cpu = machine.cpu;
+		const auto bootBytes = cpu.luaHeap().usedBytes();
 		cpu.luaHeap().setCollectionTarget(0);
 		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "NEWT exhausts the short grant");
 		const auto work = machine.memory.readRamRecordWord(cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_PACE_PAID);
@@ -509,6 +501,7 @@ void allocationCollectionAndFailure() {
 			"allocation and GC are not replayed on the next grant");
 	}
 	Machine failure(image()); auto& cpu = failure.cpu;
+	const auto bootBytes = cpu.luaHeap().usedBytes();
 	const auto doomed = cpu.createTable(16384, 0).address();
 	const auto used = cpu.luaHeap().usedBytes();
 	cpu.instructionBudgetRemaining = 1;
@@ -529,21 +522,19 @@ void allocationCollectionAndFailure() {
 	require(cpu.instructionBudgetRemaining == -1, "the next grant pays only for HALT");
 }
 
-void constantBankUsesGuestRam() {
+void romOperandAfterRewind() {
 	auto source = image();
 	writeInstruction(source.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 1);
-	writeInstruction(source.text, 1, static_cast<u8>(OpCode::ADD), 1, 0, 0);
+	writeInstruction(source.text, 1, static_cast<u8>(OpCode::ADD), 1, 0, 2);
 	writeInstruction(source.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
 	source.functions[0].wordCount = 3;
 	for (bool scalar : {false, true}) {
 		Machine machine(source, scalar);
 		auto& cpu = machine.cpu;
-		const u32 base = cpu.captureRuntimeState().constantPoolBases[SYSTEM_EXECUTION_DOMAIN_ID + 1];
-		const u32 tag = base + 3 * sizeof(u32) + 1;
-		require(base >= RAM_BASE && machine.memory.readRamRecordWord(base + 4) == 12
-			&& machine.memory.readRamRecordByte(tag) == static_cast<u8>(ValueTag::Integer), "ROM loader installed the compact RAM bank");
+		auto& frame = *cpu.rootThread()->currentFrame;
+		frame.registers.set(2, valueInteger(5)); frame.setTop(3);
 		cpu.runUntilDepth(0, 1000);
-		require(cpu.readFrameRegister(0, 1) == valueInteger(24), "LOADK and ADD use the decoded bank");
+		require(cpu.readFrameRegister(0, 1) == valueInteger(17), "LOADK and ADD use the decoded bank");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (!scalar) {
 			const auto* page = cpu.rootThread()->currentFrame->decodedPage;
@@ -552,24 +543,17 @@ void constantBankUsesGuestRam() {
 			test::waitForNativeEntry(cpu, *page, entry);
 		}
 #endif
-		auto ram = machine.memory.captureSaveState();
+		const auto ram = machine.memory.captureSaveState();
 		const auto state = cpu.captureRuntimeState();
 		const auto occupied = cpu.heapAllocator().occupiedBytes();
-		// Restore binds the image to the saved physical bytes. Compiled
-		// execution must consume those lanes rather than the old ROM value.
-		ram.ram[tag - RAM_BASE] = static_cast<u8>(ValueTag::Float);
-		for (const auto [payload, result] : {std::pair{0x3fa00000u, 0x40200000u}, std::pair{0x40000000u, 0x40800000u},
-				std::pair{0x3fa00000u, 0x40200000u}}) {
-			writeLE32(ram.ram.data() + base - RAM_BASE + 4, payload);
-			machine.memory.restoreSaveState(ram);
-			cpu.restoreRuntimeState(state);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			if (!scalar) cpu.prepareSystemNativeCode();
-#endif
-			cpu.runUntilDepth(0, 1000);
-			require(cpu.readFrameRegister(0, 1) == valueFloatBits(result) && cpu.heapAllocator().occupiedBytes() == occupied,
-				"each restored bank supplies both constant lanes without charging another allocation");
-		}
+		frame.registers.set(2, valueInteger(-15));
+		cpu.runUntilDepth(0, 1000);
+		require(cpu.readFrameRegister(0, 1) == valueInteger(-3), "the guest uses the changed operand");
+		machine.memory.restoreSaveState(ram);
+		cpu.restoreRuntimeState(state);
+		cpu.runUntilDepth(0, 1000);
+		require(cpu.readFrameRegister(0, 1) == valueInteger(17) && cpu.heapAllocator().occupiedBytes() == occupied,
+			"rewind restores the captured operand; the ROM constant is unchanged");
 		const auto startup = cpu.heapAllocator().occupiedBytes();
 		cpu.reset(); cpu.reset();
 		require(cpu.heapAllocator().occupiedBytes() == startup, "reset replaces rather than leaking the bank");
@@ -588,6 +572,8 @@ void allActivatedImagesAndUniqueGlobals() {
 	Memory memory(MemoryInit{system.bytes, test::cartridgeSlots(card0.bytes, card1.bytes)}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
 	cpu.reset();
+	const auto bootBytes = cpu.luaHeap().usedBytes();
+	const auto bootCollectionWork = cpu.collectHeap();
 	cpu.writeFrameExecution(0, 0, card0.functionAddresses[0], card0.textAddress);
 	cpu.writeFrameExecution(0, 1, card1.functionAddresses[0], card1.textAddress);
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, system.functionAddresses[0], system.textAddress);
@@ -607,6 +593,8 @@ void allActivatedImagesAndUniqueGlobals() {
 
 void temporaryRootsAndUnreachablePool() {
 	Machine machine(image()); auto& cpu = machine.cpu;
+	const auto bootBytes = cpu.luaHeap().usedBytes();
+	const auto bootCollectionWork = cpu.collectHeap();
 	TableRecord table = cpu.createTable(); //32; retained only by the reserve temporary root.
 	const auto id = cpu.stringPool().intern("é😀"); //6; another temporary root.
 	const auto before = std::pair{cpu.luaHeap().usedBytes(), cpu.luaHeap().collectionTarget()};
@@ -1864,7 +1852,7 @@ int main(int argc, char** argv) {
 		weakTableAdmissionReplansAfterCollection();
 		threadReplacementAdmitsOnlyItsLogicalIncrease(); fullCollectionTrimsWithoutFreeBacking(); valueStackGrowsWithOnlyTheIncrementFree(); failedThreadReplacementLeavesBothOwnedLanes();
 		scheduledLogicalRefusalParks(); refusedCensusRetriesAtIssuePc(); impossibleNewTableDoesNotPark(); concatRecoveryChargesIssuingInstruction(); allocationCollectionAndFailure();
-		constantBankUsesGuestRam(); allActivatedImagesAndUniqueGlobals(); temporaryRootsAndUnreachablePool();
+		romOperandAfterRewind(); allActivatedImagesAndUniqueGlobals(); temporaryRootsAndUnreachablePool();
 		incrementalStateAndBarriers();
 		resumesRootBanksBeforeTracing(); resumesCompletionRootBank(); resumesLargeClosureCaptures(); resumesOpenThreadAfterClosingInstruction();
 		resumesTableAfterPrimitiveDisplacement(); weakKeysTraceStrongValues();

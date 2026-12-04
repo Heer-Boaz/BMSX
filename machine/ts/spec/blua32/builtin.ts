@@ -36,9 +36,10 @@ export const enum BuiltinFunctionId {
 	RandomDraw = 34,
 	RandomSeed = 35,
 	AsString = 36,
+	RawEqual = 37,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 37;
+export const BUILTIN_FUNCTION_COUNT = 38;
 
 export interface LuaBootPrimitive {
 	readonly name: string;
@@ -83,4 +84,5 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_randomdraw', id: BuiltinFunctionId.RandomDraw },
 	{ name: '__bmsx_randomseed', id: BuiltinFunctionId.RandomSeed },
 	{ name: '__bmsx_asstring', id: BuiltinFunctionId.AsString },
+	{ name: '__bmsx_rawequal', id: BuiltinFunctionId.RawEqual },
 ];

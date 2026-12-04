@@ -168,7 +168,10 @@ public:
 	void nextEntry(const Value& after, Value& key, Value& value) const;
 	[[nodiscard]] u32 nextStoredEntry(u32 position, Value& key, Value& value) const;
 	size_t trackedHeapBytes() const;
-	u32 metatableAddress() const { return readHeader(TableHeader::Metatable); }
+	static u32 metatableAddress(const u8* ram, u32 record) {
+		return readLE32(ram + (record & RAM_RECORD_WORD_MASK) + static_cast<u32>(TableHeader::Metatable));
+	}
+	u32 metatableAddress() const { return metatableAddress(m_memory->ramData(), m_address); }
 	void setMetatableAddress(u32 address);
 
 private:

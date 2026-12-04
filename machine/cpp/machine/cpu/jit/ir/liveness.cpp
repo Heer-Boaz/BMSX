@@ -247,7 +247,7 @@ NativeOperandDemand NativeRegisterUses::nextOperandDemand(size_t nextInstruction
 	}
 	if (const auto* cmp = std::get_if<NativeComparison>(&row.operation)) {
 		if (const auto* eq = std::get_if<NativeTaggedEquality>(&cmp->strategy)) {
-			const bool dynamic = guest == (eq->knownLeft ? cmp->right : cmp->left);
+			const bool dynamic = !eq->knownBoth && guest == (eq->knownLeft ? cmp->right : cmp->left);
 			if (eq->tag <= ValueTag::True) return dynamic ? NativeOperandDemand::Tag : NativeOperandDemand::None;
 			if (!dynamic) return NativeOperandDemand::Payload;
 		} else {

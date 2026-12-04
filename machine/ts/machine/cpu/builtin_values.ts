@@ -54,6 +54,7 @@ export const BUILTIN_FUNCTIONS: readonly BuiltinFunction[] = [
 	{ id: BuiltinFunctionId.RandomDraw, cost: BUILTIN_COST_TIER4 },
 	{ id: BuiltinFunctionId.RandomSeed, cost: { base: 16 * 4, perArg: 0, perRet: 0 } },
 	{ id: BuiltinFunctionId.AsString, cost: BUILTIN_COST_TIER1 },
+	{ id: BuiltinFunctionId.RawEqual, cost: BUILTIN_COST_TIER1 },
 ];
 
 // Borrowed argument windows and reusable return transport belong to builtin

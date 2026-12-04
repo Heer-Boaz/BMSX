@@ -255,9 +255,11 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			auto& plan = *numeric;
 			if (plan.guardLeft || plan.guardRight)
 				appendExit(scalarReplay(before, std::exchange(plan.feedbackAssumption, {})), instruction.replay);
-		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation); cmp && cmp->operation != OpCode::EQ
-				&& std::get<NativeComparisonStrategy>(cmp->strategy) == NativeComparisonStrategy::Kernel) {
-			appendExit(scalarReplay(before), instruction.replay);
+		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation)) {
+			const auto* strategy = std::get_if<NativeComparisonStrategy>(&cmp->strategy);
+			if (strategy && (*strategy == NativeComparisonStrategy::Kernel || (cmp->operation != OpCode::EQ
+				&& (*strategy == NativeComparisonStrategy::LeftInteger || *strategy == NativeComparisonStrategy::RightInteger))))
+				appendExit(scalarReplay(before), instruction.replay);
 		} else if (const auto* enter = std::get_if<NativeInlineEnter>(&instruction.operation);
 			(enter && !enter->constantCallee) || std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);

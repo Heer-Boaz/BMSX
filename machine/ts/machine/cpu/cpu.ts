@@ -162,7 +162,7 @@ import {
 	type Blua32FunctionRecordLatch,
 	type DecodedInstructionPage,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_HANDLER_BUILTIN, PROTECTED_CALL_PARENT, CALL_RESULT_EXTEND_TOP, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame } from './call_state';
+import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_HANDLER_BUILTIN, PROTECTED_CALL_PARENT, PREDICATE_RESULT_BASE, CALL_RESULT_EXTEND_TOP, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame } from './call_state';
 import { CompiledCodeLookup } from './compiled_code_lookup';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
@@ -289,6 +289,9 @@ export class CPU implements MappedPageInvalidator {
 	public readonly stringPool: StringPool;
 	private indexKey!: StringId;
 	private lengthKey!: StringId;
+	private equalKey!: StringId;
+	private lessKey!: StringId;
+	private lessEqualKey!: StringId;
 	private modeKey!: StringId;
 	private haltedUntilIrqFrameDepth = -1;
 	private haltedUntilIrqThread = 0;
@@ -410,6 +413,9 @@ export class CPU implements MappedPageInvalidator {
 		this.indexKey = this.stringPool.intern('__index');
 		const newIndexKey = this.stringPool.intern('__newindex');
 		this.lengthKey = this.stringPool.intern('__len');
+		this.equalKey = this.stringPool.intern('__eq');
+		this.lessKey = this.stringPool.intern('__lt');
+		this.lessEqualKey = this.stringPool.intern('__le');
 		this.modeKey = this.stringPool.intern('__mode');
 		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, newIndexKey);
 		this.systemGlobalBank = new GlobalBank(memory, this.gc);
@@ -736,6 +742,31 @@ export class CPU implements MappedPageInvalidator {
 		if (assignment.extraVisits === 0) page.tableCacheSlots[pageOffset] = slot;
 		return false;
 	}
+	private finishPredicate(frame: CallFrame, dest: number, truth: boolean): void {
+		if (truth !== ((dest & 1) !== 0)) {
+			this.resumeFrameBank(frame);
+			this.skipNextInstruction(frame);
+		}
+	}
+
+	private executeDeferredComparison(frame: CallFrame, op: OpCode, expected: boolean, left: Value, right: Value): void {
+		if (op !== OpCode.EQ && valueTag(left) === ValueTag.String && valueTag(right) === ValueTag.String) {
+			const a = valuePayload(left), b = valuePayload(right);
+			this.beginStringComparison(frame, a, b, this.stringPool.byteLength(a), this.stringPool.byteLength(b), op === OpCode.LE, expected);
+			return;
+		}
+		const key = op === OpCode.EQ ? this.equalKey : op === OpCode.LT ? this.lessKey : this.lessEqualKey;
+		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), key) : valueNil();
+		if (isNil(method) && left !== right && valueTag(right) === ValueTag.Table)
+			method = this.gc.tables.metafield(valuePayload(right), key);
+		if (!isNil(method)) {
+			this.invokeTableMetamethod(frame, method, PREDICATE_RESULT_BASE | +expected, SINGLE_CALL_RESULT, left, right);
+			return;
+		}
+		if (op !== OpCode.EQ) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		if (expected) this.skipNextInstruction(frame);
+	}
+
 	private executeLength(frame: CallFrame, destination: number, source: number): boolean {
 		const registers = frame.registers;
 		switch (registers.getTag(source)) {
@@ -1063,8 +1094,7 @@ export class CPU implements MappedPageInvalidator {
 		this.executionBusSignals = CPU.executionBusSignalsForDomain(domain);
 	}
 
-	private resumeFrameBank(): void {
-		const frame = this.activeThread.currentFrame;
+	private resumeFrameBank(frame = this.activeThread.currentFrame): void {
 		if (frame === null) return;
 		const domain = frame.savedExecutionBank;
 		if (domain === this.activeExecutionDomainId && frame.executionImage === this.activeExecutionImage) return;
@@ -3054,12 +3084,10 @@ export class CPU implements MappedPageInvalidator {
 				case CompiledBlockExit.Return:
 					redispatch = !this.executeReturn(frame, exit.exitA, exit.exitB);
 					break;
-				case CompiledBlockExit.StringOrder: {
-					const left = valuePayload(this.readRKValue(frame, exit.exitB)), right = valuePayload(this.readRKValue(frame, exit.exitC));
-					this.beginStringComparison(frame, left, right, this.stringPool.byteLength(left), this.stringPool.byteLength(right),
-						exit.page.ops[exit.exitWord] === OpCode.LE, exit.exitA !== 0);
-					redispatch = true; break;
-				}
+				case CompiledBlockExit.DeferredComparison:
+					this.executeDeferredComparison(frame, exit.page.ops[exit.exitWord], exit.exitA !== 0,
+						this.readRKValue(frame, exit.exitB), this.readRKValue(frame, exit.exitC));
+					return;
 				case CompiledBlockExit.SkipInstruction: this.skipNextInstruction(frame); redispatch = true; break;
 				case CompiledBlockExit.IterateTable:
 					if (this.stepTableIterator(frame, exit.exitA, exit.exitB, exit.exitC)) {
@@ -3407,29 +3435,35 @@ export class CPU implements MappedPageInvalidator {
 					return;
 				}
 				case OpCode.EQ: {
-					const rkB = page.b[pageOffset];
-					const rkC = page.c[pageOffset];
-					const eq = this.readRKEquals(frame, rkB, rkC);
-					if (eq !== (a !== 0)) {
-						this.skipNextInstruction(frame);
-					}
+					const left = this.readRKValue(frame, page.b[pageOffset]), right = this.readRKValue(frame, page.c[pageOffset]);
+					const eq = valuesEqual(left, right);
+					if (!eq && valueTag(left) === ValueTag.Table && valueTag(right) === ValueTag.Table
+						&& (this.gc.tables.metatableAddress(valuePayload(left)) || this.gc.tables.metatableAddress(valuePayload(right)))) {
+						this.executeDeferredComparison(frame, OpCode.EQ, a !== 0, left, right);
+					} else if (eq !== (a !== 0)) this.skipNextInstruction(frame);
 					return;
 				}
-				case OpCode.LT: {
+				case OpCode.LT: case OpCode.LE: {
+					const op = page.ops[pageOffset], inclusive = op === OpCode.LE;
 					const left = this.readRKValue(frame, page.b[pageOffset]), right = this.readRKValue(frame, page.c[pageOffset]);
-					let ok = false;
-					if (valueIsNumber(left) && valueIsNumber(right)) ok = compareNumbers(left, right) === NumericOrder.Less;
-					else if (valueTag(left) === ValueTag.String && valueTag(right) === ValueTag.String) {
-						const l = valuePayload(left), r = valuePayload(right);
-						const ln = this.stringPool.byteLength(l), rn = this.stringPool.byteLength(r), shared = Math.min(ln, rn);
+					let ok: boolean;
+					if (valueIsNumber(left) && valueIsNumber(right)) {
+						const order = compareNumbers(left, right);
+						ok = inclusive ? order <= NumericOrder.Equal : order === NumericOrder.Less;
+					} else if (valueTag(left) === ValueTag.String && valueTag(right) === ValueTag.String) {
+						const l = valuePayload(left), r = valuePayload(right), ln = this.stringPool.byteLength(l), rn = this.stringPool.byteLength(r);
+						const shared = Math.min(ln, rn);
 						if (shared > INLINE_STRING_COMPARE_BYTES) {
-							this.beginStringComparison(frame, l, r, ln, rn, false, a !== 0);
-							return;
+							this.beginStringComparison(frame, l, r, ln, rn, inclusive, a !== 0); return;
 						}
 						this.charge(shared);
-						ok = (this.stringPool.compareBytes(l, r, 0, shared) || ln - rn) < 0;
+						const order = this.stringPool.compareBytes(l, r, 0, shared) || ln - rn;
+						ok = inclusive ? order <= 0 : order < 0;
+					} else {
+						this.executeDeferredComparison(frame, op, a !== 0, left, right); return;
 					}
-					if (ok !== (a !== 0)) this.skipNextInstruction(frame); return;
+					if (ok !== (a !== 0)) this.skipNextInstruction(frame);
+					return;
 				}
 
 				case OpCode.MFC0: {
@@ -3478,23 +3512,6 @@ export class CPU implements MappedPageInvalidator {
 						constantIndex,
 					);
 					return;
-				}
-
-				case OpCode.LE: {
-					const left = this.readRKValue(frame, page.b[pageOffset]), right = this.readRKValue(frame, page.c[pageOffset]);
-					let ok = false;
-					if (valueIsNumber(left) && valueIsNumber(right)) ok = compareNumbers(left, right) <= NumericOrder.Equal;
-					else if (valueTag(left) === ValueTag.String && valueTag(right) === ValueTag.String) {
-						const l = valuePayload(left), r = valuePayload(right);
-						const ln = this.stringPool.byteLength(l), rn = this.stringPool.byteLength(r), shared = Math.min(ln, rn);
-						if (shared > INLINE_STRING_COMPARE_BYTES) {
-							this.beginStringComparison(frame, l, r, ln, rn, true, a !== 0);
-							return;
-						}
-						this.charge(shared);
-						ok = (this.stringPool.compareBytes(l, r, 0, shared) || ln - rn) <= 0;
-					}
-					if (ok !== (a !== 0)) this.skipNextInstruction(frame); return;
 				}
 
 				case OpCode.JMP: {
@@ -3706,6 +3723,10 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private writeReturnValuesFromRegisters(frame: CallFrame, base: number, count: number, source: ValueSlots, sourceBase: number, sourceCount: number): void {
+		if (base & PREDICATE_RESULT_BASE) {
+			this.finishPredicate(frame, base, sourceCount > 0 && source.isTruthy(sourceBase));
+			this.charge(1); return;
+		}
 		const targetCount = selectedCallResultCount(count, sourceCount);
 		if (targetCount > 0) {
 			const registers = this.ensureRegisterCapacity(frame, base + targetCount - 1);
@@ -3786,9 +3807,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 
-	private readRKEquals(frame: CallFrame, left: number, right: number): boolean {
-		return valuesEqual(this.readRKValue(frame, left), this.readRKValue(frame, right));
-	}
+
 	private readRKValue(frame: CallFrame, rk: number): Value {
 		return rk < 0 ? valueFromTag(frame.executionImage.constTags[-1 - rk], frame.executionImage.constWords[-1 - rk]) : frame.registers.get(rk);
 	}
@@ -3871,6 +3890,10 @@ export class CPU implements MappedPageInvalidator {
 				break;
 			case BuiltinFunctionId.StringChar:
 				this.runBuiltinStringChar(args, out);
+				break;
+			case BuiltinFunctionId.RawEqual:
+				if (args.length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				out.push(valueBool(valuesEqual(args.registers.get(args.base), args.registers.get(args.base + 1))));
 				break;
 			case BuiltinFunctionId.AsString:
 				out.push(args.length && args.registers.getTag(args.base) === ValueTag.String ? args.registers.get(args.base) : valueNil());
@@ -4012,7 +4035,8 @@ export class CPU implements MappedPageInvalidator {
 			const callBase = resumer.callBase;
 			const returnCount = resumer.returnCount;
 			const count = selectedCallResultCount(returnCount, sourceCount + 1);
-			if (count > 0) {
+			if (callBase & PREDICATE_RESULT_BASE) this.finishPredicate(caller, callBase, source !== null);
+			else if (count > 0) {
 				const registers = this.ensureRegisterCapacity(caller, callBase + count - 1);
 				registers.setBoolean(callBase, source !== null);
 				const copied = Math.min(sourceCount, count - 1);
@@ -4022,7 +4046,7 @@ export class CPU implements MappedPageInvalidator {
 					registers.clear(count - copied - 1, callBase + copied + 1);
 				}
 			}
-			caller.setCallResultTop(callBase + count, returnCount);
+			if (!(callBase & PREDICATE_RESULT_BASE)) caller.setCallResultTop(callBase + count, returnCount);
 			thread.resumer = 0;
 			this.threadSwitchRequested = true;
 			this.yieldRequested = true;
@@ -4231,6 +4255,10 @@ export class CPU implements MappedPageInvalidator {
 		const callBase = this.activeThread.protectedWord(continuationIndex, ProtectedField.Base) | 0;
 		const returnCount = this.activeThread.protectedWord(continuationIndex, ProtectedField.Wanted) | 0;
 		const resultCount = selectedCallResultCount(returnCount, sourceCount + 1);
+		if (callBase & PREDICATE_RESULT_BASE) {
+			this.finishPredicate(caller, callBase, true); this.charge(resultCount);
+			this.finishProtectedContinuation(continuationIndex, resultCount); return;
+		}
 		if (resultCount > 0) {
 			const registers = this.ensureRegisterCapacity(caller, callBase + resultCount - 1);
 			const copiedCount = Math.min(sourceCount, resultCount - 1);
@@ -4252,6 +4280,10 @@ export class CPU implements MappedPageInvalidator {
 		const callBase = this.activeThread.protectedWord(continuationIndex, ProtectedField.Base) | 0;
 		const returnCount = this.activeThread.protectedWord(continuationIndex, ProtectedField.Wanted) | 0;
 		const resultCount = selectedCallResultCount(returnCount, 2);
+		if (callBase & PREDICATE_RESULT_BASE) {
+			this.finishPredicate(caller, callBase, false); this.charge(resultCount);
+			this.finishProtectedContinuation(continuationIndex, resultCount); return;
+		}
 		if (resultCount > 0) {
 			const registers = this.ensureRegisterCapacity(caller, callBase + resultCount - 1);
 			registers.setBoolean(callBase, false);
@@ -4764,6 +4796,7 @@ export class CPU implements MappedPageInvalidator {
 		heap.markString(this.indexKey);
 		heap.markValue(this.gc.tables.newIndexKey);
 		heap.markString(this.lengthKey);
+		heap.markString(this.equalKey); heap.markString(this.lessKey); heap.markString(this.lessEqualKey);
 		heap.markString(this.errorInErrorHandlingStringId);
 		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i)
 			if (i !== LUA_FAULT_REASON_EXPLICIT_ERROR) heap.markString(this.luaFaultErrorStringIds[i]);

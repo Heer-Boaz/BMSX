@@ -78,21 +78,10 @@ test(`${backend}: numeric MOV kinds preserve payloads and reject reserved select
 	}
 });
 
-test(`${backend}: unary Float payloads and exact mixed comparisons survive real skip/jump paths`, { skip: !runner }, () => {
+test(`${backend}: unary arithmetic preserves BLua32 signed words and raw Float payloads`, { skip: !runner }, () => {
 	for (const value of [v.valueInteger(-2147483648),v.valueInteger(1),v.valueFloatBits(0x7fa12345),v.valueFloatBits(0xffc00000),v.valueFloatBits(0x80000000)]) {
 		const cpu=machine(OpCode.UNM);cpu.activeThread.currentFrame!.registers.set(0,value);cpu.runUntilDepth(0,100);
 		const results:v.Value[]=[];cpu.readCompletionValues(results);assert.equal(results[0],n.valueNegate(value));
-	}
-	const values=[v.valueInteger(16777217),v.valueFloat(16777216),v.valueInteger(2147483647),v.valueFloatBits(0x4f000000),v.valueFloatBits(0x7fa12345),v.valueFloatBits(0x80000000),v.valueInteger(0),v.valueFromTag(v.ValueTag.True,1),v.valueFromTag(v.ValueTag.True,2),v.valueNil()];
-	for (const op of [OpCode.EQ,OpCode.LT,OpCode.LE]) {
-		const cpu=machine(op), closure=cpu.activeThread.currentFrame!.closure;let first=true;
-		for(const a of values)for(const b of values) {
-			if(!first)cpu.beginCompletionCall(closure);first=false;
-			const regs=cpu.activeThread.currentFrame!.registers;regs.set(0,a);regs.set(1,b);cpu.runUntilDepth(0,100);
-			const both=v.valueIsNumber(a)&&v.valueIsNumber(b),order=both?v.compareNumbers(a,b):2;
-			const expected=op===OpCode.EQ?v.valuesEqual(a,b):both&&(op===OpCode.LT?order===-1:order<=0);
-			const results:v.Value[]=[];cpu.readCompletionValues(results);assert.equal(results[0],v.valueBool(expected));
-		}
 	}
 });
 test(`${backend}: scalar memory loads/stores retain raw words and charge the external F64 transfer`, { skip: !runner }, () => {

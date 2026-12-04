@@ -37,9 +37,7 @@ assert = function(condition, ...)
 end
 
 
-rawequal = function(left, right)
-	return left == right
-end
+rawequal = __bmsx_rawequal
 
 
 tostring = function(value)

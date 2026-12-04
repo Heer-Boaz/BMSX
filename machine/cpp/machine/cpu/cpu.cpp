@@ -488,20 +488,22 @@ void CPU::latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionIma
 }
 
 void CPU::resumeFrameBank() {
-	if (auto* frame = m_activeThread->currentFrame) {
-		const auto domain = frame->savedExecutionBank();
-		if (domain == m_activeExecutionDomainId && frame->executionImage == m_activeExecutionImage) return;
-		auto* image = executionImageForDomain(domain);
-		if (image != frame->executionImage) {
-			frame->executionImage = image;
-			frame->decodedPage = nullptr;
-			frame->compilationEntry = true;
+	if (auto* frame = m_activeThread->currentFrame) resumeFrameBank(*frame);
+}
+
+void CPU::resumeFrameBank(CallFrame& frame) {
+	const auto domain = frame.savedExecutionBank();
+	if (domain == m_activeExecutionDomainId && frame.executionImage == m_activeExecutionImage) return;
+	auto* image = executionImageForDomain(domain);
+	if (image != frame.executionImage) {
+		frame.executionImage = image;
+		frame.decodedPage = nullptr;
+		frame.compilationEntry = true;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			frame->nativeContinuationCells = {};
+		frame.nativeContinuationCells = {};
 #endif
-		}
-		latchActiveExecutionImage(domain, image);
 	}
+	latchActiveExecutionImage(domain, image);
 }
 
 void CPU::replaceExecutionImage(Blua32ExecutionBoot executionBoot) {
@@ -1211,6 +1213,10 @@ void CPU::callBuiltinFunction(BuiltinFunction& fn, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::StringChar:
 			runBuiltinStringChar(args, out);
 			break;
+		case BuiltinFunctionId::RawEqual:
+			if (args.size() < 2) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			out.push_back(valueBool(valuesEqual(args[0], args[1])));
+			break;
 		case BuiltinFunctionId::AsString: {
 			const auto v = args[0];
 			out.push_back(valueIsString(v) ? v : valueNil());
@@ -1349,14 +1355,15 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	CallFrame& caller = *resumer->currentFrame;
 	const auto result = resumer->transferResult();
 	const int count = result.selected(source.count + 1);
-	if (count > 0) {
+	if (result.isPredicate()) finishPredicate(caller, result, succeeded);
+	else if (count > 0) {
 		ensureRegisterCapacity(caller, result.base + count - 1);
 		const auto values = source.values();
 		caller.registers.set(result.base, valueBool(succeeded));
 		const int copied = std::min(source.count, count - 1);
 		values.placeInto(caller.registers, result.base + 1, copied, count - 1 - copied);
 	}
-	caller.placeResultTop(result, count);
+	if (!result.isPredicate()) caller.placeResultTop(result, count);
 	thread->setResumer(0u);
 	m_runSignals |= RunThreadSwitch | RunYield;
 	instructionBudgetRemaining -= count;
@@ -1522,6 +1529,12 @@ void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& sour
 	CallFrame& caller = protectedCaller(continuationIndex);
 	const auto result = m_activeThread->protectedResult(continuationIndex);
 	const int count = result.selected(source.count + 1);
+	if (result.isPredicate()) {
+		finishPredicate(caller, result, true);
+		instructionBudgetRemaining -= count;
+		finishProtectedContinuation(continuationIndex, count);
+		return;
+	}
 	if (count > 0) {
 		auto& registers = ensureRegisterCapacity(caller, result.base + count - 1);
 		const int copied = std::min(source.count, count - 1);
@@ -1542,6 +1555,12 @@ void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) 
 	const auto result = m_activeThread->protectedResult(continuationIndex);
 	const i32 callBase = result.base;
 	const int resultCount = result.selected(2);
+	if (result.isPredicate()) {
+		finishPredicate(caller, result, false);
+		instructionBudgetRemaining -= resultCount;
+		finishProtectedContinuation(continuationIndex, resultCount);
+		return;
+	}
 	if (resultCount > 0) {
 		ValueSpan& registers = ensureRegisterCapacity(caller, callBase + resultCount - 1);
 		registers.set(static_cast<size_t>(callBase), valueBool(false));
@@ -1878,7 +1897,7 @@ void CPU::resumeMemoryWrite(uint32_t address) {
 #include "machine/cpu/cpu_calls.inl"
 #include "machine/cpu/cpu_memory.inl"
 #include "machine/cpu/cpu_control.inl"
-#include "machine/cpu/cpu_strings.inl"
+#include "machine/cpu/cpu_comparison.inl"
 
 inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth, int remainingCycles) const {
 	const int depth = static_cast<int>(thread.frameDepth());
@@ -2974,6 +2993,11 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 }
 
 void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement result, const CallFrame& source, int sourceBase, int sourceCount) {
+	if (result.isPredicate()) {
+		finishPredicate(frame, result, sourceCount && isTruthy(source.registers.get(sourceBase)));
+		--instructionBudgetRemaining;
+		return;
+	}
 	const int base = result.base;
 	const auto placement = ValuePlacement::fit(sourceCount, result.selected(sourceCount));
 	if (placement.count() > 0) {
@@ -2986,6 +3010,11 @@ void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement r
 }
 
 void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, BuiltinArgsView values) {
+	if (result.isPredicate()) {
+		finishPredicate(frame, result, isTruthy(values[0]));
+		--instructionBudgetRemaining;
+		return;
+	}
 	const int base = result.base;
 	const int valueCount = static_cast<int>(values.size());
 	const int targetCount = result.selected(valueCount);
@@ -3075,6 +3104,7 @@ void CPU::markRootHead(GcHeap& heap) {
 	heap.markString(heap.indexKey);
 	heap.markString(heap.newIndexKey);
 	heap.markString(heap.lengthKey);
+	heap.markString(heap.equalKey); heap.markString(heap.lessKey); heap.markString(heap.lessEqualKey);
 	heap.markValue(m_errorInErrorHandlingValue);
 	for (const Value value : m_luaFaultErrorValues) heap.markValue(value);
 	heap.markValue(m_stringIndexTable);

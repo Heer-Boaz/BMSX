@@ -17,6 +17,7 @@ namespace bmsx {
 GcHeap::GcHeap(CPU& cpu, LuaHeap& budget, Memory& memory, HeapAllocator& arena, StringPool& strings)
 	: budget(budget), memory(memory), arena(arena)
 	, indexKey(strings.intern("__index")), newIndexKey(strings.intern("__newindex")), lengthKey(strings.intern("__len"))
+	, equalKey(strings.intern("__eq")), lessKey(strings.intern("__lt")), lessEqualKey(strings.intern("__le"))
 	, m_cpu(cpu), m_modeKey(strings.intern("__mode")), m_stringPool(strings)
 	, m_controlOffset(arena.managementOffset() + HEAP_GC_CONTROL_OFFSET) {}
 

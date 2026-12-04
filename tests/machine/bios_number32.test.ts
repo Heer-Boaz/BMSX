@@ -61,7 +61,7 @@ return tonumber('2147483647',10.0),tonumber('ffffffff',16.0),tonumber('429496729
 tonumber(''),tonumber('+'),tonumber('--1'),tonumber('0x'),tonumber('0x1p0'),tonumber('1..2'),tonumber('1e'),
 tonumber('nan'),tonumber('infinity'),tonumber('12x'),tonumber('  +.25e1  '),tonumber(false),tonumber(2.0)`;
 		assert.deepEqual(run(source,opt,backend).results,[v.valueInteger(2147483647),v.valueInteger(-1),v.valueInteger(1),v.valueInteger(-1),
-			...Array(10).fill(v.valueNil()),v.valueFloat(2.5),v.valueNil(),v.valueFloat(2)]);
+			...Array(4).fill(v.valueNil()),v.valueFloat(1),...Array(5).fill(v.valueNil()),v.valueFloat(2.5),v.valueNil(),v.valueFloat(2)]);
 	});
 }
 

@@ -1578,7 +1578,7 @@ void imageLiteralsProveNativeComparisonTypes() {
 	decoded[1].op = static_cast<u8>(OpCode::EQ);
 	decoded[1].baseCycles = BASE_CYCLES[decoded[1].op];
 	for (const auto tag : {ValueTag::Nil, ValueTag::False, ValueTag::True, ValueTag::String,
-			ValueTag::Table, ValueTag::Closure, ValueTag::BuiltinFunction, ValueTag::Thread}) {
+			ValueTag::Closure, ValueTag::BuiltinFunction, ValueTag::Thread}) {
 		for (bool knownLeft : {false, true}) {
 			const std::array constant{NativeImageConstant{knownLeft ? 23u : 0u, valueFromTag(tag, 0x1234)}};
 			NativeRegisterUses uses;

@@ -506,6 +506,7 @@ class ProgramBuilder {
 	private rodataByteCount = 0;
 	private rodataBytes = new Uint8Array(0);
 	private readonly protoIndexById = new Map<string, number>();
+	private readonly duplicateProtoOrdinals = new Map<string, number>();
 	private readonly registerLifetimesByFile = new WeakMap<FileSemanticData, FileRegisterLifetimes>();
 	private readonly protoSemantics = new Map<string, LuaSemanticFrontendFile>();
 	private readonly moduleProtoEntries: ProgramModuleProto[] = [];
@@ -550,17 +551,18 @@ class ProgramBuilder {
 		return facts;
 	}
 
-	public anonymousProtoId(parentId: string, range: SourceRange): string {
-		const previousId = this.captureLayout?.functionId(range);
+	public functionProtoId(parentId: string, range: SourceRange, hint: string | null): string {
+		const previousId = hint === null ? this.captureLayout?.functionId(range) : undefined;
 		if (previousId !== undefined) {
 			return previousId;
 		}
-		const baseId = buildProtoId(parentId, buildAnonymousHint(range));
+		const baseId = buildProtoId(parentId, hint ?? buildAnonymousHint(range));
 		let id = baseId;
-		let ordinal = 0;
-		while (this.captureLayout?.hasFunction(id) || this.protoIndexById.has(id)) {
-			ordinal += 1;
-			id = `${baseId}#${ordinal}`;
+		if (this.protoIndexById.has(id) || (hint === null && this.captureLayout?.hasFunction(id))) {
+			let ordinal = this.duplicateProtoOrdinals.get(baseId) ?? 1;
+			do { id = `${baseId}#${++ordinal}`; }
+			while (this.protoIndexById.has(id) || (hint === null && this.captureLayout?.hasFunction(id)));
+			this.duplicateProtoOrdinals.set(baseId, ordinal);
 		}
 		return id;
 	}
@@ -1303,7 +1305,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private reuseScopedRegisters = true;
 	private tempTop = 0;
 	private maxStack = 1;
-	private localFunctionCounters = new Map<string, number>();
 	private flowAnalysis: ValueKindFlowAnalyzer | null = null;
 	private currentFlowState: SymbolFlowState = EMPTY_SYMBOL_FLOW_STATE;
 	private exportRootSymbolHandleResolved = false;
@@ -3318,9 +3319,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		let closureProtoIndex: number | null = null;
 		this.withRange(this.semantics.locations.range(expression.span), () => {
 			if (expression.kind === LuaSyntaxKind.FunctionExpression) {
-				const protoId = protoIdHint === null
-					? this.program.anonymousProtoId(this.protoId, this.semantics.locations.range(expression.span))
-					: buildProtoId(this.protoId, protoIdHint);
+				const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(expression.span), protoIdHint);
 				const displayName = functionDisplayNameHint ?? `${this.functionDisplayName}.<anonymous>`;
 				closureProtoIndex = compileFunctionExpression(this.program, expression as LuaFunctionExpression, this, false, protoId, displayName, this.moduleId, this.semantics, this.frontend);
 				this.emitABx(OpCode.CLOSURE, target, closureProtoIndex);
@@ -3821,7 +3820,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const decl = getResolvedDeclaration(this.semantics, names[0]);
 			const name = decl.name;
 			const target = this.declareLocalFromDecl(decl, this.semantics.locations.range(names[0].span));
-			const hint = this.createLocalFunctionHint(name);
+			const hint = `local:${name}`;
 			const closureProtoIndex = this.compileExpressionWithStaticClosureProto(values[0], target, 1, hint, name);
 			(this.localBindings.get(decl.id) as LocalBinding).constClosureProtoIndex = closureProtoIndex;
 			if (closureProtoIndex || closureProtoIndex === 0) {
@@ -3860,7 +3859,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					: '';
 				const namedFunction = expr.kind === LuaSyntaxKind.FunctionExpression && i < names.length;
 				const hint = namedFunction
-					? this.createLocalFunctionHint(name)
+					? `local:${name}`
 					: null;
 				const closureProtoIndex = this.compileExpressionWithStaticClosureProto(
 					expr,
@@ -3906,7 +3905,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					const resultCount = wantsMulti ? remaining : 1;
 					const lastIsNamedFunction = lastExpr.kind === LuaSyntaxKind.FunctionExpression && lastHasName;
 					const lastHint = lastIsNamedFunction
-						? this.createLocalFunctionHint(lastName)
+						? `local:${lastName}`
 						: null;
 					const closureProtoIndex = this.compileExpressionWithStaticClosureProto(
 						lastExpr,
@@ -4646,8 +4645,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const decl = getResolvedDeclaration(this.semantics, statement.name);
 		const name = decl.name;
 		const reg = this.declareLocalFromDecl(decl, this.semantics.locations.range(statement.name.span));
-		const hint = this.createLocalFunctionHint(name);
-		const protoId = buildProtoId(this.protoId, hint);
+		const hint = `local:${name}`;
+		const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(statement.functionExpression.span), hint);
 		const protoIndex = compileFunctionExpression(this.program, statement.functionExpression, this, false, protoId, name, this.moduleId, this.semantics, this.frontend);
 		this.emitABx(OpCode.CLOSURE, reg, protoIndex);
 		if (statement.attribute === 'init') {
@@ -4666,7 +4665,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const target = classifyFunctionDeclarationTarget(this.semantics, statement);
 		const hint = buildDeclarationHint(identifiers, method);
-		const protoId = buildProtoId(this.protoId, hint);
+		const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(statement.functionExpression.span), hint);
 		const displayName = method === null
 			? buildNamePath(identifiers)
 			: `${buildNamePath(identifiers)}.${method.name}`;
@@ -4766,9 +4765,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					this.emitABC(OpCode.VARARG, target, resultCount === 0 ? 0 : encodeFixedValueCount(resultCount), 0);
 					return;
 				case LuaSyntaxKind.FunctionExpression: {
-					const protoId = protoIdHint === null
-						? this.program.anonymousProtoId(this.protoId, this.semantics.locations.range(expression.span))
-						: buildProtoId(this.protoId, protoIdHint);
+					const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(expression.span), protoIdHint);
 					const displayName = functionDisplayNameHint ?? `${this.functionDisplayName}.<anonymous>`;
 					const protoIndex = compileFunctionExpression(this.program, expression as LuaFunctionExpression, this, false, protoId, displayName, this.moduleId, this.semantics, this.frontend);
 					this.emitABx(OpCode.CLOSURE, target, protoIndex);
@@ -5891,14 +5888,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABC(OpCode.RET, 0, encodeFixedValueCount(0), 0);
 	}
 
-	private createLocalFunctionHint(name: string): string {
-		const count = (this.localFunctionCounters.get(name) ?? 0) + 1;
-		this.localFunctionCounters.set(name, count);
-		if (count === 1) {
-			return `local:${name}`;
-		}
-		return `local:${name}#${count}`;
-	}
+
 
 }
 

@@ -52,6 +52,13 @@ constexpr ExecutionDomainId frameExecutionBank(u32 flags) {
 struct CallResultPlacement {
 	i32 base;
 	u32 word;
+	// A predicate consumes the first result as a branch, never as a VM slot.
+	// These destinations are outside every possible register backing; the
+	// native register-return gate already hands them to semantic return.
+	static constexpr i32 predicateBase = 1 << 30;
+	static constexpr CallResultPlacement predicate(bool expected) { return single(predicateBase | expected); }
+	constexpr bool isPredicate() const { return (base & predicateBase) != 0; }
+	constexpr bool skipsFor(bool truth) const { return truth != ((base & 1) != 0); }
 	static constexpr u32 extendTopBit = 1u << 31;
 
 	static constexpr CallResultPlacement call(i32 base, i32 requested) {

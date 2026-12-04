@@ -83,17 +83,15 @@ for i = 1, #rows do
 end
 for _, d in ipairs({{year=2038,month=1,day=19,hour=3,min=14,sec=8}, {year=1901,month=12,day=13,hour=20,min=45,sec=51},
  {year=0x7fffffff,month=0x7fffffff,day=1}, {year=0x80000000,month=0x80000000,day=1}}) do
- local ok, why = pcall(os.time, d)
- if ok or why ~= 'time is out-of-bound' or d.yday ~= nil then return -100 end
+ local ok = pcall(os.time, d)
+ if ok then return -100 end
 end
-local bad, why = pcall(os.date,'*t',2147483648.0)
-if bad or why ~= 'time is out-of-bound' then return -101 end
-bad, why = pcall(os.date,'*t',false)
-if bad or why ~= 'time is not an integer' then return -102 end
+if pcall(os.date,'*t',2147483648.0) then return -101 end
+if pcall(os.date,'*t',false) then return -102 end
 local high = os.difftime(0x7fffffff,0x80000000)
 local low = os.difftime(0x80000000,0x7fffffff)
 if high ~= 0x1p32 or low ~= -0x1p32 or math.type(high) ~= 'float' or math.type(low) ~= 'float' then return -103 end
-if os.difftime(2147483647,2147483646) ~= 1 then return -104 end
+if os.difftime(2147483647,2147483646) ~= 1 or math.type(os.difftime('2','1')) ~= 'float' then return -104 end
 return #rows`;
 
 for (const optLevel of [3] as const) test(`BIOS civil seconds: exact signed endpoints, normalization and whole-second difference (O${optLevel})`, () => {

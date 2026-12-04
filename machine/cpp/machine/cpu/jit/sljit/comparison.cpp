@@ -18,14 +18,33 @@ void NativeLowering::lowerOperation(const NativeComparison& comparison, const Na
 	sljit_jump *matched, *integerMatch = nullptr, *integerMiss = nullptr, *typeMiss = nullptr;
 	if (const auto* eq = std::get_if<NativeTaggedEquality>(&comparison.strategy)) {
 		const int other = eq->knownLeft ? comparison.right : comparison.left;
-		emitTag(other, SLJIT_R0);
+		if (eq->knownBoth && eq->tag <= ValueTag::True) {
+			outcome(comparison.skipOnMatch, EdgePosition::Tail);
+			return;
+		}
+		const auto left = comparison.left < 0 ? nativeImageConstant(m_constants, -1 - comparison.left) : std::nullopt;
+		const auto right = comparison.right < 0 ? nativeImageConstant(m_constants, -1 - comparison.right) : std::nullopt;
+		if (left && right) {
+			outcome(valuesEqual(*left, *right) == comparison.skipOnMatch, EdgePosition::Tail);
+			return;
+		}
+		if (!eq->knownBoth) emitTag(other, SLJIT_R0);
 		if (eq->tag <= ValueTag::True) {
 			matched = sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, static_cast<u8>(eq->tag));
 		} else {
-			typeMiss = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, static_cast<u8>(eq->tag));
-			emitPayload(comparison.left, SLJIT_R0);
-			emitPayload(comparison.right, SLJIT_R1);
-			matched = sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_R1, 0);
+			if (!eq->knownBoth) typeMiss = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, static_cast<u8>(eq->tag));
+			const int first = left ? comparison.right : comparison.left;
+			sljit_s32 lhs = SLJIT_R0;
+			if (eq->knownBoth) lhs = readTyped(first, eq->tag, SLJIT_R0, SLJIT_FR0).reg;
+			else emitPayload(first, lhs);
+			if (left || right) {
+				matched = sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, lhs, 0, SLJIT_IMM, valuePayload(left ? *left : *right));
+			} else {
+				sljit_s32 rhs = SLJIT_R1;
+				if (eq->knownBoth) rhs = readTyped(comparison.right, eq->tag, SLJIT_R1, SLJIT_FR1).reg;
+				else emitPayload(comparison.right, rhs);
+				matched = sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, lhs, 0, rhs, 0);
+			}
 		}
 	} else switch (std::get<NativeComparisonStrategy>(comparison.strategy)) {
 	case NativeComparisonStrategy::Word: {
@@ -53,6 +72,10 @@ void NativeLowering::lowerOperation(const NativeComparison& comparison, const Na
 		sljit_set_label(notInteger, sljit_emit_label(c));
 		typeMiss = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
 			SLJIT_IMM, static_cast<u8>(ValueTag::Float));
+		if (op != OpCode::EQ) {
+			fault(typeMiss, *sideExit(instruction.replay), m_cache.state());
+			typeMiss = nullptr;
+		}
 		// Binary64 represents both the signed word and every binary32 number
 		// exactly. Never round an Integer to binary32 to compare it.
 		sljit_emit_fop1(c, SLJIT_CONV_F64_FROM_S32, SLJIT_FR0, 0, SLJIT_R0, 0);
@@ -69,29 +92,31 @@ void NativeLowering::lowerOperation(const NativeComparison& comparison, const Na
 		emitValueTransportStore(m_compiler, SLJIT_SP, args + sizeof(Value), SLJIT_R0, SLJIT_R1);
 		m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
 		sljit_get_local_base(m_compiler, SLJIT_R0, 0, args);
-		sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(m_bindings.strings));
 		constexpr auto kernelCredit = args + 2 * sizeof(Value);
-		if (op != OpCode::EQ)
+		if (op == OpCode::EQ) {
+			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R1, 0, NativeBlockAbi::ram, 0);
+			sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS2(32, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(testValueEquality));
+		} else {
+			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(m_bindings.strings));
 			sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), kernelCredit, NativeBlockAbi::credit, 0);
-		sljit_get_local_base(m_compiler, SLJIT_R2, 0, kernelCredit);
-		const auto kernel = op == OpCode::EQ ? &testValueComparison<OpCode::EQ>
-			: op == OpCode::LT ? &testValueComparison<OpCode::LT> : &testValueComparison<OpCode::LE>;
-		sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS3(32, P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(kernel));
-		m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
-		if (op != OpCode::EQ) {
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, NativeBlockAbi::credit, 0, SLJIT_MEM1(SLJIT_SP), kernelCredit);
-			fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, LONG_STRING_COMPARISON),
-				*sideExit(instruction.replay), m_cache.state());
+			sljit_get_local_base(m_compiler, SLJIT_R2, 0, kernelCredit);
+			const auto kernel = op == OpCode::LT ? &testValueOrder<OpCode::LT> : &testValueOrder<OpCode::LE>;
+			sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS3(32, P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(kernel));
 		}
+		m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
+		if (op != OpCode::EQ)
+			sljit_emit_op1(m_compiler, SLJIT_MOV32, NativeBlockAbi::credit, 0, SLJIT_MEM1(SLJIT_SP), kernelCredit);
+		fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, DEFERRED_COMPARISON),
+			*sideExit(instruction.replay), m_cache.state());
 		matched = sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0);
 		break;
 	}
 	default: BMSX_UNREACHABLE();
 	}
-	if (typeMiss) {
+	if (typeMiss || integerMiss) {
 		auto* miss = sljit_emit_label(m_compiler);
 		if (integerMiss) sljit_set_label(integerMiss, miss);
-		sljit_set_label(typeMiss, miss);
+		if (typeMiss) sljit_set_label(typeMiss, miss);
 	}
 	const auto state = m_cache.state();
 	outcome(!comparison.skipOnMatch, EdgePosition::BeforeAlternate);

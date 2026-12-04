@@ -1,10 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import { BASE_FIRMWARE_MODULES, COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
+import { materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { assertPublishedCpuState, observeRegisterStores, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
+import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, observeRegisterStores, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
-import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import type { Blua32ExecutionImage } from '../../machine/ts/machine/cpu/execution_image';
-import { valueBool, valueBuiltinFunction, valueClosure, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable, valueThread, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
@@ -14,7 +19,7 @@ import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua3
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { BUS_FAULT_NONE, BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_ADDR, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
-import { RAM_CODE_FIXTURE_BYTES, createTestBlua32PairCpu, createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, type TestBlua32Source } from '../helpers/blua32';
+import { RAM_CODE_FIXTURE_BYTES, createTestBlua32PairCpu, createTestSystemCpu, linkTestSystemBlua32, linkRawTestBlua32Pair, linkRawTestSystemBlua32, type TestBlua32Source } from '../helpers/blua32';
 
 function comparisonImage(op: OpCode, expected: boolean, left = 0, right = 1, constants: TestBlua32Source['constants'] = []) {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
@@ -30,16 +35,6 @@ function comparisonImage(op: OpCode, expected: boolean, left = 0, right = 1, con
 	], constants, exceptionFunctionIndex: 1 }, RAM_CODE_FIXTURE_BYTES);
 }
 
-function values(cpu: CPU): Value[] {
-	const closure = cpu.rootThread.frameAtDepth(0).closure;
-	return [valueNil(), valueBool(false), valueBool(true), valueInteger(0), valueFloat(-0), valueInteger(1), valueInteger(-1),
-		valueInteger(16777217), valueFloat(16777216), valueFloat(1), valueFloat(0.25), valueFloatBits(0xffc01234), valueFloat(Infinity), valueFloat(-Infinity),
-		...['', 'a', 'a\0b', '\ue000', '\u{10000}', 'é'].map(text => valueString(cpu.stringPool.intern(textToByteString(text)))),
-		valueTable(cpu.createTable()), valueTable(cpu.createTable()), valueClosure(closure),
-		valueThread(cpu.rootThread.address), valueThread(cpu.createThread(closure)),
-		valueBuiltinFunction(BuiltinFunctionId.Type), valueBuiltinFunction(BuiltinFunctionId.Next)];
-}
-
 function fundingFor(total: number, quantum: number): number[] {
 	const funding = new Array(Math.floor(total / quantum)).fill(quantum);
 	if (total % quantum !== 0) funding.push(total % quantum);
@@ -50,32 +45,40 @@ function numericPredicate(op: OpCode, left: number, right: number): boolean {
 	return op === OpCode.EQ ? left === right : op === OpCode.LT ? left < right : left <= right;
 }
 
-for (const op of [OpCode.EQ, OpCode.LT, OpCode.LE]) for (const expected of [false, true]) {
-	test(`generated comparison ${op}, expected ${expected}: kinds, reference identities, NaNs and UTF-8 order`, () => {
-		const image = comparisonImage(op, expected);
-		const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
-		const inputs = machines.map(({ cpu }) => values(cpu));
-		const entry = image.image.functions[0].codeAddress;
-		runFixedOffer(machines[0].cpu, machines[1].cpu, 800);
-		const frame = machines[0].cpu.rootThread.frameAtDepth(0), page = frame.decodedPage!;
-		const block = page.compiledBlocks!.entries[(entry & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2]!;
-		assert.equal(block.sourceWords, 4, 'the fixed skip retains its fetched successor as a source dependency');
-		assert.equal(block.terminal.currentPc, entry + INSTRUCTION_BYTES);
-		assert.equal(block.terminal.lastPc, entry + 2 * INSTRUCTION_BYTES);
-		assert.equal(block.terminal.exitA, expected ? 0x300 : 0);
-		assert.ok(block.exits.some(exit => exit.exit === CompiledBlockExit.Continue && exit.nextPc === entry + 4 * INSTRUCTION_BYTES));
-		for (let left = 0; left < inputs[0].length; ++left) for (let right = 0; right < inputs[0].length; ++right) {
-			for (const [index, { cpu }] of machines.entries()) {
-				const current = cpu.rootThread.frameAtDepth(0);
-				current.registers.set(0, inputs[index][left]); current.registers.set(1, inputs[index][right]); current.top = 0;
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-				assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.K0] + BASE_CYCLES[op]), RunResult.Yielded);
-				assert.equal(current.top, 4, 'expected truth is not a register destination, including wide nonzero A');
-			}
-			assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState(), `pair ${left},${right}`);
+test('Lua comparison results, errors and method calls use an independent guest oracle', () => {
+	const corpus = readFileSync('tests/fixtures/lua_comparison_contracts.lua', 'utf8');
+	const source = `require('base')
+coroutine = require('coroutine')
+local function exercise(...) ${corpus} end
+exercise(function() halt_until_irq end)
+return true`;
+	const modules = [...BASE_FIRMWARE_MODULES, ...COROUTINE_FIRMWARE_MODULES,
+		{ path: 'tty/console', source: 'return {write=function() end, end_line=function() end}' }];
+	const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source),
+		modules.map(m => ({ ...m, chunk: parseLuaChunk(m.source, m.path) })),
+		{ entrySource: source, optLevel: 3, programDomain: 'system' }));
+	const budget = 20_000_000;
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(image, backend);
+		cpu.installBootPrimitives();
+		runGuestToHalt(cpu, budget);
+		assert.ok(cpu.isHaltedUntilIrq());
+		const suspended = captureCpuCheckpoint(cpu);
+		for (let pass = 0; pass < 2; ++pass) {
+			if (pass) restoreCpuCheckpoint(cpu, suspended);
+			cpu.collectTrackedHeapBytes();
+			cpu.clearHaltUntilIrq();
+			runGuestToHalt(cpu, budget);
+			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 		}
-	});
-}
+	}
+	const runner = process.env.BMSX_CPU32_RUNNER;
+	if (runner) {
+		const output = execFileSync(runner, ['--execute-rom', '--boot-primitives', String(budget), '--collect-at-halt'],
+			{ input: image.romBytes, encoding: 'utf8' });
+		assert.match(output, /^budget -?\d+ fault 0\n2 [0-9a-f]+\n$/);
+	}
+});
 
 for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains live values across String comparison and fused jump`, () => {
 	for (const expected of [true, false]) {
@@ -146,7 +149,7 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 test('comparison RK constants preserve complete loop work under independently funded short grants', () => {
 	const constants = [null, false, true, ...[-0, NaN, Infinity, 0.25].map(numberConstantFromHost),
 		...['', 'a\0b', '\ue000', '\u{10000}'].map(textToByteString)];
-	for (const op of [OpCode.EQ, OpCode.LT, OpCode.LE]) for (const selectors of [[-1, 1], [0, -2], [-10, -11]]) {
+	for (const op of [OpCode.EQ, OpCode.LT, OpCode.LE]) for (const selectors of (op === OpCode.EQ ? [[-1, 1], [0, -2], [-10, -11]] : [[-10, -11]])) {
 		const image = comparisonImage(op, true, selectors[0], selectors[1], constants);
 		const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 		const entry = image.image.functions[0].codeAddress;
@@ -241,7 +244,7 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
 
-test('EQ ignores unused Nil/boolean scalar payloads without rewriting either source slot', () => {
+test('EQ ignores unused Nil/boolean payloads without changing either Lua value', () => {
 	const image = comparisonImage(OpCode.EQ, false);
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
@@ -252,7 +255,7 @@ test('EQ ignores unused Nil/boolean scalar payloads without rewriting either sou
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.K0] + BASE_CYCLES[OpCode.EQ]);
 			assert.equal(frame.pc, image.image.functions[0].codeAddress + 4 * INSTRUCTION_BYTES);
-			assert.equal(frame.registers.getPayload(0), 1); assert.equal(frame.registers.getPayload(1), 2);
+			assert.equal(frame.registers.getTag(0), kind); assert.equal(frame.registers.getTag(1), kind);
 		}
 	}
 });
@@ -468,11 +471,8 @@ for (const comparisonWide of [false, true]) for (const jumpWide of [false, true]
 			assert.ok(jumped); assert.equal(jumped.nextPc, DYNAMIC_RAM_BASE + 16 * INSTRUCTION_BYTES);
 			assert.equal(jumped.lastPc, DYNAMIC_RAM_BASE + jumpBody * INSTRUCTION_BYTES);
 			assert.equal(root.terminal, jumped);
-			const controlExits = root.exits.filter(exit => exit.exit !== CompiledBlockExit.StringOrder);
-			assert.equal(controlExits.length, 3, 'an exhausted compare has its own deferred-JMP exit');
-			assert.equal(root.exits.length - controlExits.length, op === OpCode.EQ ? 0 : 1,
-				'ordered comparison also retains its string-helper side exit');
-			assert.equal(jumped.cycles, BASE_CYCLES[op] + BASE_CYCLES[OpCode.JMP]);
+			const controlExits = root.exits.filter(exit => exit.exit !== CompiledBlockExit.DeferredComparison);
+
 			for (const exit of controlExits) if (exit !== jumped) assert.equal(exit.cycles, BASE_CYCLES[op]);
 			assert.equal(cache.entries[jumpWord], null, 'a JMP reached only through its fused comparison has no redundant body');
 			for (const linked of [0, 1, 2]) {

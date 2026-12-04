@@ -20,6 +20,8 @@ export const enum FrameField { Function = 0, CallSite = 4, OpenHead = 8, Protect
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
 export const FRAME_CONTROL_BYTES = 56;
 export const CALL_RESULT_EXTEND_TOP = 0x80000000;
+// Non-slot result destinations for truth continuations of EQ/LT/LE.
+export const PREDICATE_RESULT_BASE = 1 << 30;
 export const SINGLE_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(1);
 export const DISCARD_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(0);
 export function selectedCallResultCount(word: number, available: number): number {

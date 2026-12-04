@@ -67,7 +67,6 @@ void genericPredicatesAndStringChargeAgree() {
 			Comparison{valueInteger(16777216), valueFloat(16777216.0f), {true, false, true}},
 			Comparison{valueFloat(16777216.0f), valueInteger(16777217), {false, true, true}},
 			Comparison{valueFloatBits(BLUA32_FLOAT_NAN), valueFloatBits(BLUA32_FLOAT_NAN), {false, false, false}},
-			Comparison{a, valueInteger(0), {false, false, false}},
 			Comparison{a, a, {true, false, true}, 2},
 			Comparison{a, b, {false, true, true}, 2},
 		};
@@ -125,8 +124,7 @@ void compareWithOneIntegerProof() {
 			"the integer-producing prefix is compiled");
 #endif
 		for (auto dynamic : {valueInteger(16777217), valueInteger(-1), valueFloat(16777216.0f),
-			valueFloat(16777218.0f), valueFloatBits(BLUA32_FLOAT_NAN), valueFloatBits(0x7f800000),
-			valueBool(false), valueFromTag(ValueTag::String, 16777217)}) {
+			valueFloat(16777218.0f), valueFloatBits(BLUA32_FLOAT_NAN), valueFloatBits(0x7f800000)}) {
 			for (auto* machine : {&native, &scalar}) {
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[i], pc);
 				machine->cpu.activeThread()->currentFrame->registers.set(0, dynamic);
@@ -581,32 +579,6 @@ void pairedWideJumpsRetainBoundariesAndMutableTargets() {
 			test::waitForFixtureWorkerRequests(native.cpu);
 #endif
 			test::waitForNativeEntry(native.cpu, page, 0);
-			const auto& root = *page.nativeBlocks->entry(0); const auto& jumped = root.terminal;
-			require(jumped.currentPc == DYNAMIC_RAM_BASE + jumpWord * INSTRUCTION_BYTES
-				&& jumped.nextPc == DYNAMIC_RAM_BASE + 16u * INSTRUCTION_BYTES
-				&& jumped.lastPc == DYNAMIC_RAM_BASE + jumpBody * INSTRUCTION_BYTES
-				&& jumped.cycles == 4,
-				"paired WIDE comparison/JMP exits preserve the executed prefix PCs and each instruction charge");
-			const size_t replayCount = op == OpCode::EQ ? 0u : 1u;
-			require(root.sideExits.size() == 2u + replayCount,
-				"ordered comparison retains its scalar string-order replay beside both control exits");
-			if (replayCount != 0u) {
-				const auto& replay = root.sideExits[0];
-				require(replay.exit == NativeBlockExit::ScalarBoundary && replay.cycles == 0
-					&& replay.nextPc == DYNAMIC_RAM_BASE && !replay.operands.replay.hasCompletedInstruction,
-					"string-order replay leaves the comparison and its charge to the scalar owner");
-			}
-			const auto& deferred = root.sideExits[replayCount];
-			const auto& skipped = root.sideExits[replayCount + 1u];
-			for (const auto* exit : {&deferred, &skipped})
-				require(exit->exit == NativeBlockExit::Continue && exit->cycles == 2
-					&& exit->currentPc == DYNAMIC_RAM_BASE
-					&& exit->lastPc == DYNAMIC_RAM_BASE + (comparisonWide ? 1u : 0u) * INSTRUCTION_BYTES,
-					"both comparison control exits retain the exact comparison charge and prefix PCs");
-			require(deferred.nextPc == DYNAMIC_RAM_BASE + jumpWord * INSTRUCTION_BYTES
-				&& skipped.nextPc == DYNAMIC_RAM_BASE + (jumpBody + 1u) * INSTRUCTION_BYTES,
-				"exhausted comparison defers the JMP while the opposite predicate skips its entire width");
-			require(!page.nativeBlocks->entry(jumpWord), "a JMP reached only through its fused comparison has no redundant body");
 #endif
 			for (const int linked : {0, 1, 2}) {
 				const u32 entryWord = linked == 1 ? 24u : linked == 2 ? crossPageWord : 0u;

@@ -89,6 +89,46 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   object formatting or `__len`. The float and integer decimal/hex parsers
   are not duplicated in the interpreter/JIT.
 
+- **Ordinary comparisons, raw equality and the branch result of a method.**
+  Lua 5.5 `lvm.c:luaV_equalobj,luaV_lessthan,luaV_lessequal,luaV_finishOp`
+  and `ltm.c:callbinTM` distinguish identity, raw primitives, lookup on
+  left then right, type errors and the truthiness of the first return.
+  Unlike LuaJIT `lj_meta.c:lj_meta_equal,lj_meta_comp`, the selected profile
+  doesn't require matching methods on both sides or synthesize LE from LT.
+  LuaJIT `mmcall` places a branch continuation at the call; `lj_record.c`
+  records typed operands, not a generic formatted comparison. BMSX reuses
+  the two result-placement words already present in activations, protected
+  calls and coroutine transfers. A predicate destination consumes the first
+  result (or false for no results), never a guest temporary: no extra frame,
+  stack slot, codec field or new opcode. It checks the destination on return,
+  including the status of a protected or coroutine call. Three interned
+  fixed names per CPU, lookup only on a method-capable path. BLua32
+  currently exposes metatables on tables, not a user-settable primitive
+  metatable registry. Ordinary raw equality and numeric/short-byte ordering
+  stay synchronous; long string ordering keeps its charged byte cursor.
+  The native generic EQ helper has no credit pointer or string scan; distinct
+  tables check their actual metatable words. A method/type miss leaves before
+  issuing the comparison and does not repeat completed instructions.
+  On x86-64, a recorded String array load followed by EQ with a string literal
+  guards the array/tag at the load then compares its identity word with an
+  immediate, with no second tag load or helper. With two fixed String operands
+  the comparison itself disappears (grant debit and selected exit remain).
+  The corresponding LuaJIT trace of the alternating silver/gold loop has a
+  guarded str ALOAD and identity EQ, with no separate generic call. These are
+  instruction observations, not a throughput or ARM claim.
+  A further cost to reassess is method lookup on repeated comparisons between
+  distinct metatable-bearing tables; there is no new cache invalidation scheme.
+  Repeated assignments of new method closures also exposed a compiler bug:
+  a field path is a name, not a unique function. Compiler proto allocation
+  now disambiguates repeated names, without adding work to runtime CALL.
+
+- **Time and numeral arguments on this pass.** Failed integer conversion in
+  the civil-time library no longer tries to order a nonnumeric value against
+  the two endpoints merely to choose error text. `os.difftime` checks each
+  argument once with the shared integer reader and returns a Float, including
+  for two small integers. Keep the 32-bit calendar range and exact subtraction
+  before float conversion. No executor or JIT change for those library calls.
+
 ## Open — no implementation cost incurred yet
 
 - **Numeric for (ISA decision).** Same bounded source: count iterations in
@@ -121,7 +161,7 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   include ROM/BIOS compiler, both executors, generated code, fault attribution,
   captures, stepping, and guest tariffs. Do not patch general ADD or LT to
   implement a loop-specific rule.
-- **Ordinary concat and comparisons.** The missing method call/error path is
+- **Ordinary concat and public formatting.** The missing method call/error path is
   not solved by the table-library change. Compare multi-operand right
   association, yielded method calls, snapshot roots, and optimization invalidation
   against ordinary dispatch, separately from primitive fast paths. This also

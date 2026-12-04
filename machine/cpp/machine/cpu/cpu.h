@@ -429,6 +429,7 @@ private:
 	static MappedBusSignals executionBusSignalsForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
 	void resumeFrameBank();
+	void resumeFrameBank(CallFrame& frame);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	void clearNativeContinuationBindings();
 #endif
@@ -510,6 +511,8 @@ private:
 	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
 	bool storeTableIntegerIndex(CallFrame&, Value base, int index, Value value);
 	bool storeTableFieldIndexCached(CallFrame&, int& predictedSlot, Value base, StringId key, Value value, u8 extraHashSlots);
+	void finishPredicate(CallFrame& caller, CallResultPlacement result, bool truth);
+	void executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]);
 	bool executeLength(CallFrame& frame, int destination, Value operand);
 
 	void clearCallStack();

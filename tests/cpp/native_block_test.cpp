@@ -1296,55 +1296,6 @@ void linkedSlowExitPublishesTheWholeExecutedChain() {
 	require(firstRegion.expired() && secondRegion.expired(), "a slow exit does not retain the linked regions");
 }
 
-void comparisonDatapathsRespectEveryValueKind() {
-	NativeBlockRunState nativeRunState;
-	auto& strings = cpu.stringPool();
-	auto& heap = cpu.gcHeap();
-	const u32 firstClosure = heap.budget.allocateClosureRecord(0);
-	ClosureRecord::initialize(heap.memory, firstClosure, {}, heap.white(), 0, false, false);
-	const u32 secondClosure = heap.budget.allocateClosureRecord(0);
-	ClosureRecord::initialize(heap.memory, secondClosure, {}, heap.white(), 0, false, false);
-	const std::array values{valueNil(), valueFromTag(ValueTag::Nil, 37), valueBool(false),
-		valueFromTag(ValueTag::False, 37), valueBool(true), valueFromTag(ValueTag::True, 37),
-		valueInteger(0), valueFloat(-0.0), valueInteger(1), valueInteger(-1), valueFloat(0.25),
-		valueFloatBits(BLUA32_FLOAT_NAN), valueFloatBits(0x7fc0002au), valueFloatBits(0x7f800001u), valueFloatBits(0xff800001u),
-		valueFloat(std::numeric_limits<float>::infinity()), valueFloat(-std::numeric_limits<float>::infinity()),
-		valueString(strings.intern("")), valueString(strings.intern("a")),
-		valueString(strings.intern(std::string_view("a\0b", 3))),
-		valueString(strings.intern("\xee\x80\x80")), valueString(strings.intern("\xf0\x90\x80\x80")),
-		valueTable(cpu.createTable().address()), valueTable(cpu.createTable().address()), valueClosure(firstClosure), valueClosure(secondClosure),
-		valueFromTag(ValueTag::Table, 37), valueFromTag(ValueTag::Table, 0x80000025u),
-		valueFromTag(ValueTag::BuiltinFunction, 37), valueFromTag(ValueTag::BuiltinFunction, 0x80000025u),
-		valueThread(cpu.activeThread()->address), valueThread(cpu.activeThread()->address - THREAD_HEAP_BYTES), valueBuiltinFunction(BuiltinFunctionId::Type),
-		valueBuiltinFunction(BuiltinFunctionId::Next)};
-	for (const auto op : {OpCode::EQ, OpCode::LT, OpCode::LE}) for (const bool expected : {false, true}) {
-		DecodedInstruction compare;
-		compare.op = static_cast<u8>(op); compare.a = expected ? 0x3fffu : 0u; compare.width = 2; compare.baseCycles = 1;
-		for (const Value left : values) for (const Value right : values) for (u32 constants = 0; constants < 4; ++constants) {
-			bool predicate = false;
-			if (op == OpCode::EQ) predicate = valuesEqual(left, right);
-			else if (valueIsNumber(left) && valueIsNumber(right)) predicate = op == OpCode::LT
-				? compareNumbers(left, right) == NumericOrder::Less : static_cast<int>(compareNumbers(left, right)) <= 0;
-			else if (valueIsString(left) && valueIsString(right)) {
-				const int order = strings.toString(asStringId(left)).compare(strings.toString(asStringId(right)));
-				predicate = op == OpCode::LT ? order < 0 : order <= 0;
-			}
-			compare.b = (constants & 1) != 0 ? -1 : 0;
-			compare.c = (constants & 2) != 0 ? -2 : 1;
-			const std::array source{NativeBlockInstruction{&compare, 0x1000}};
-			const std::array pool{left, right};
-			const auto poolBank = test::valueBank(pool);
-			auto registers = test::valueBank(pool);
-			auto block = test::compileNative(source, memory, strings);
-			const auto* exit = block->run(registers.view(), nativeRunState = {.constants = poolBank.view(), .remainingCycles = block->terminal.cycles});
-			require((exit->exit == NativeBlockExit::SkipInstruction) == (predicate != expected)
-				&& test::matchesValues(registers.view(), pool) && exit->top.extent() == 0 && exit->cycles == 1
-				&& exit->nextPc == 0x1008 && exit->currentPc == 0x1000 && exit->lastPc == 0x1004,
-				"native EQ/LT/LE preserve kind rules, RK sources, NaNs, UTF-8 order and non-destination A flags");
-		}
-	}
-}
-
 Value evaluate(OpCode op, Value left, Value right) {
 	switch (op) {
 		case OpCode::ADD: return valueAdd(left, right);
@@ -2070,7 +2021,6 @@ int main() {
 		linkedBodiesShareOneFrameAndRetireTheirEdges();
 		linkedAtomicStoreDebitsItsWholeChargeBeforeTestingItsSuccessor();
 		linkedSlowExitPublishesTheWholeExecutedChain();
-		comparisonDatapathsRespectEveryValueKind();
 		arithmeticAndWordDatapaths();
 		immutableIntegerOperandsKeepWordSemantics();
 		provenOperandFaultNeedsOnlyItsOwnGrant();

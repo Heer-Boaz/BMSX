@@ -448,27 +448,23 @@ DISPATCH_LABEL(BNOT) {
 	DISPATCH_NEXT();
 }
 
-#define DISPATCH_COMPARISON(name) \
+#define DISPATCH_COMPARISON(name, test) \
 	DISPATCH_LABEL(name) { \
 		const Value operands[]{readRK(IMAGE, FRAME.registers, decoded->b), readRK(IMAGE, FRAME.registers, decoded->c)}; \
-		const auto predicate = testValueComparison<OpCode::name>(operands, m_stringPool, instructionBudgetRemaining); \
-		if constexpr (OpCode::name != OpCode::EQ) { \
-			if (predicate == LONG_STRING_COMPARISON) { \
-				PUBLISH_SCALAR_FRONTIER(); \
-				beginStringComparison(FRAME, asStringId(operands[0]), asStringId(operands[1]), OpCode::name == OpCode::LE, decoded->a != 0); \
-				DISPATCH_CONTINUE(); \
-			} \
+		const auto predicate = test; \
+		if (predicate == DEFERRED_COMPARISON) { \
+			PUBLISH_SCALAR_FRONTIER(); \
+			executeDeferredComparison(FRAME, OpCode::name, decoded->a != 0, operands); \
+			DISPATCH_CONTINUE(); \
 		} \
-		if (predicate != (decoded->a != 0)) { \
-			DISPATCH_SKIP_NEXT(); \
-		} \
+		if (predicate != (decoded->a != 0)) { DISPATCH_SKIP_NEXT(); } \
 		COMPARISON_FALLTHROUGH(); \
 		DISPATCH_NEXT(); \
 	}
 
-DISPATCH_COMPARISON(EQ)
-DISPATCH_COMPARISON(LT)
-DISPATCH_COMPARISON(LE)
+DISPATCH_COMPARISON(EQ, testValueEquality(operands, m_memory.ramData()))
+DISPATCH_COMPARISON(LT, testValueOrder<OpCode::LT>(operands, m_stringPool, instructionBudgetRemaining))
+DISPATCH_COMPARISON(LE, testValueOrder<OpCode::LE>(operands, m_stringPool, instructionBudgetRemaining))
 
 #undef DISPATCH_COMPARISON
 

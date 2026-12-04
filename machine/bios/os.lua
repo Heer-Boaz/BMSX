@@ -3,7 +3,7 @@
 
 local string<const> = require('string')
 local math<const> = require('math')
-local modf<const> = math.modf
+local check_time<const> = require('number/parse').checkinteger
 local os<const> = {}
 local time_ms<const>: *word = 0x08010228
 
@@ -11,7 +11,6 @@ local seconds_per_day<const> = 86400
 local mininteger<const> = 0x80000000
 local maxinteger<const> = 0x7fffffff
 local tointeger<const> = math.tointeger
-local number_type<const> = math.type
 local days_per_era<const> = 146097
 local weekdays_short<const> = { 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' }
 local weekdays_long<const> = { 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' }
@@ -30,15 +29,7 @@ local require_civil_field<const> = function(date_table, field, default_value)
 	end
 	local integer<const> = tointeger(value)
 	if integer ~= nil then return integer end
-	if value < mininteger or value > maxinteger then error("field '" .. field .. "' is out-of-bound") end
 	error("field '" .. field .. "' is not an integer")
-end
-
-local require_time_value<const> = function(value)
-	local integer<const> = tointeger(value)
-	if integer ~= nil then return integer end
-	if value < mininteger or value > maxinteger then error('time is out-of-bound') end
-	error('time is not an integer')
 end
 
 local days_from_civil<const> = function(year, month, day)
@@ -318,7 +309,7 @@ os.date = function(format, timestamp)
 	if string.sub(bmsx_format, 1, 1) == '!' then
 		bmsx_format = string.sub(bmsx_format, 2)
 	end
-	local time_value<const> = timestamp == nil and sampled_seconds() or require_time_value(timestamp)
+	local time_value<const> = timestamp == nil and sampled_seconds() or check_time(timestamp)
 	if bmsx_format == '*t' then
 		return set_date_table({}, time_value)
 	end
@@ -327,16 +318,11 @@ os.date = function(format, timestamp)
 end
 
 os.difftime = function(t2, t1)
-	if number_type(t2) == nil then error('os.difftime t2 must be an integer.') end
-	local t2_int<const> = modf(t2)
-	if t2_int ~= t2 then error('os.difftime t2 must be an integer.') end
-	if number_type(t1) == nil then error('os.difftime t1 must be an integer.') end
-	local t1_int<const> = modf(t1)
-	if t1_int ~= t1 then error('os.difftime t1 must be an integer.') end
+	local t2_int<const>, t1_int<const> = check_time(t2), check_time(t1)
 	local difference<const> = t2_int - t1_int
 	if t2_int >= 0 and t1_int < 0 and difference < 0 then return unsigned_float(difference) end
 	if t2_int < 0 and t1_int >= 0 and difference >= 0 then return -unsigned_float(-difference) end
-	return difference
+	return difference + 0.0
 end
 
 return os

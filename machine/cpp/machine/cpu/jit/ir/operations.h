@@ -330,7 +330,7 @@ struct NativeTruthBranch {
 enum class NativeComparisonStrategy : u8 { Word, Float, Kernel, LeftInteger, RightInteger };
 struct NativeTaggedEquality {
 	ValueTag tag;
-	bool knownLeft;
+	bool knownLeft, knownBoth = false;
 };
 struct NativeComparison {
 	NativeValueRef left, right;
