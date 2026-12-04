@@ -159,7 +159,7 @@ void completedOwnStringProbeKeepsLookupSemantics() {
 			requireParity(native, scalar);
 			const auto result = native.cpu.readFrameRegister(0, 4);
 			if (path == Path::NoMetatable || path == Path::EmptyMetatable || path == Path::IndexWordAlias) require(result == valueNil(), "an ordinary terminal miss commits nil");
-			if (path == Path::InheritedFalse) require(result == valueFromTag(ValueTag::False,37), "an inherited false is not absence");
+			if (path == Path::InheritedFalse) require(valueTag(result) == ValueTag::False, "an inherited false is not absence");
 			if (path == Path::Callable) require(result == valueString(*native.cpu.stringPool().find("table")), "the callable sees the original receiver after the own miss");
 			if (path == Path::BadForward) require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NON_TABLE && result == valueInteger(73),
 				"an invalid forwarded __index keeps its exact fault and unexecuted suffix");
@@ -202,7 +202,7 @@ void stringReadChainBoundaries() {
 			const auto before = std::pair{cpu.luaHeap().usedBytes(), cpu.luaHeap().collectionTarget()};
 			root.resolveStringIndex(key, scratch);
 			require((depth == 33 ? scratch.status == TableLookupStatus::ChainExhausted : scratch.status == TableLookupStatus::Resolved)
-				&& (depth == 1 ? isNil(scratch.value) : depth == 33 || scratch.value == valueFromTag(ValueTag::False, 37)),
+				&& (depth == 1 ? isNil(scratch.value) : depth == 33 || valueTag(scratch.value) == ValueTag::False),
 				"the table resolver preserves nil/false and the exact 32-table chain bound");
 			require(cpu.luaHeap().usedBytes() == before.first
 				&& cpu.luaHeap().collectionTarget() == before.second,
@@ -228,9 +228,9 @@ void stringReadChainBoundaries() {
 					&& cpu.readFrameRegister(0, 8) == valueInteger(73),
 					"chain exhaustion retains the fault PC, aliased destination and unexecuted suffix");
 			} else {
-				const Value expected = depth == 1 ? valueNil() : valueFromTag(ValueTag::False, 37);
-				require(cpu.readLuaFaultReasonWord() == 0 && cpu.readFrameRegister(0, 6) == expected
-					&& cpu.readFrameRegister(0, 8) == expected, "the read and suffix publish the exact raw result");
+				const ValueTag expected = depth == 1 ? ValueTag::Nil : ValueTag::False;
+				require(cpu.readLuaFaultReasonWord() == 0 && valueTag(cpu.readFrameRegister(0, 6)) == expected
+					&& valueTag(cpu.readFrameRegister(0, 8)) == expected, "the read and suffix distinguish false from nil");
 			}
 			if (op == OpCode::SELF) require(cpu.readFrameRegister(0, 7) == cpu.readFrameRegister(0, 9),
 				"SELF retains its original receiver across success and failure");
@@ -284,8 +284,9 @@ void genericArraysAndHashKeys() {
 		r.set(1, key); r.set(2, value); r.set(10, valueBool(true));
 		require(test::runFixtureSchedule(cpu, {1, 100000}).result == RunResult::Halted && cpu.readLuaFaultReasonWord() == 0,
 			"each generic table request completes independently");
-		require(r.get(3) == value && r.get(5) == valueInteger(1) && asTable(r.get(0), cpu.gcHeap()).get(key) == value,
-			"all raw values survive generic array/hash access and the pending store source stays live");
+		require(test::samePublishedValue(r.get(3), value) && r.get(5) == valueInteger(1)
+			&& test::samePublishedValue(asTable(r.get(0), cpu.gcHeap()).get(key), value),
+			"the published values survive generic array/hash access and the pending store source stays live");
 	}
 	for (auto* m : {&native, &scalar}) {
 		auto& cpu = m->cpu;

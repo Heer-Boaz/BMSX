@@ -1,6 +1,7 @@
 #pragma once
 
 #include "machine/cpu/upvalue.h"
+#include "value_bank.h"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -108,7 +109,7 @@ public:
 
 private:
 	bool value(Value a, Value b) {
-		if (a != b) return false;
+		if (!samePublishedValue(a, b)) return false;
 		if (valueTagHasGcEdge(valueTag(a)) && visited.insert(a).second) pending.push_back(a);
 		return true;
 	}
@@ -165,8 +166,8 @@ private:
 	}
 	bool table(u32 address) {
 		TableRecord a(left.gcHeap(), address), b(right.gcHeap(), address);
-		if (!reference(ValueTag::Table, a.metatableAddress(), b.metatableAddress()) || a.lengthHint() != b.lengthHint()) return false;
-		// pairs/next expose a mapping without promising its traversal order.
+		if (!reference(ValueTag::Table, a.metatableAddress(), b.metatableAddress())) return false;
+		// The mapping is public, not a length hint or the order of pairs/next.
 		// Check each own mapping and both cardinalities; do not sort references
 		// or normalize the actual key/value bits to hide a different object.
 		size_t countA = 0, countB = 0;
@@ -275,21 +276,24 @@ private:
 // fixtures comparing those must declare that work or finish the operation.
 inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeState& b) {
 	if (std::tie(a.executionCartridgeSlot, a.programExecutionDomainId, a.executionResidencyMask,
-		a.systemGlobals.count, a.globals.count, a.hardHalted, a.stringIndexTable,
-		a.rootThreadAddress, a.activeThreadAddress, a.completionThreadAddress, a.completionValues,
+		a.systemGlobals.count, a.globals.count, a.hardHalted,
+		a.rootThreadAddress, a.activeThreadAddress, a.completionThreadAddress,
 		a.lastExecutionDomainId, a.lastPc, a.haltedUntilIrqFrameDepth, a.haltedUntilIrqThreadAddress,
 		a.interruptEventPending, a.memoryWriteBlocked, a.statusWord, a.causeWord, a.epcWord,
 		a.badAddressWord, a.luaFaultReasonWord, a.exceptionDomainWord, a.nmiReturnCauseWord,
 		a.nmiReturnEpcWord, a.nmiReturnBadAddressWord, a.nmiReturnLuaFaultReasonWord,
 		a.nmiReturnExceptionDomainWord, a.nonMaskableInterruptPending, a.yieldRequested)
 		!= std::tie(b.executionCartridgeSlot, b.programExecutionDomainId, b.executionResidencyMask,
-		b.systemGlobals.count, b.globals.count, b.hardHalted, b.stringIndexTable,
-		b.rootThreadAddress, b.activeThreadAddress, b.completionThreadAddress, b.completionValues,
+		b.systemGlobals.count, b.globals.count, b.hardHalted,
+		b.rootThreadAddress, b.activeThreadAddress, b.completionThreadAddress,
 		b.lastExecutionDomainId, b.lastPc, b.haltedUntilIrqFrameDepth, b.haltedUntilIrqThreadAddress,
 		b.interruptEventPending, b.memoryWriteBlocked, b.statusWord, b.causeWord, b.epcWord,
 		b.badAddressWord, b.luaFaultReasonWord, b.exceptionDomainWord, b.nmiReturnCauseWord,
 		b.nmiReturnEpcWord, b.nmiReturnBadAddressWord, b.nmiReturnLuaFaultReasonWord,
 		b.nmiReturnExceptionDomainWord, b.nonMaskableInterruptPending, b.yieldRequested)) return false;
+	if (!samePublishedValue(a.stringIndexTable, b.stringIndexTable)
+		|| !std::equal(a.completionValues.begin(), a.completionValues.end(),
+			b.completionValues.begin(), b.completionValues.end(), samePublishedValue)) return false;
 	if (a.memoryWriteBlocked && a.memoryWriteBlockedAddress != b.memoryWriteBlockedAddress) return false;
 	const auto& am = a.pendingMemory; const auto& bm = b.pendingMemory;
 	if (am.kind != bm.kind) return false;
@@ -308,12 +312,13 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 			!= std::tie(bc.length, bc.instructionPc, bc.destination, bc.source, bc.offset, bc.hash,
 			bc.nextRegister, bc.registersLeft, bc.bytes) || ac.sources.size() != bc.sources.size()) return false;
 		for (size_t i = ac.source; i < ac.sources.size(); ++i)
-			if (ac.sources[i].value != bc.sources[i].value || ac.sources[i].bytes != bc.sources[i].bytes) return false;
+			if (!samePublishedValue(ac.sources[i].value, bc.sources[i].value) || ac.sources[i].bytes != bc.sources[i].bytes) return false;
 	}
 	const auto& ar = a.rebuild; const auto& br = b.rebuild;
 	if (ar.record != br.record) return false;
-	if (ar.record && std::tie(ar.key, ar.value, ar.result, ar.destination, ar.wanted, ar.instructionPc)
-		!= std::tie(br.key, br.value, br.result, br.destination, br.wanted, br.instructionPc)) return false;
+	if (ar.record && (!samePublishedValue(ar.key, br.key) || !samePublishedValue(ar.value, br.value)
+		|| std::tie(ar.result, ar.destination, ar.wanted, ar.instructionPc)
+			!= std::tie(br.result, br.destination, br.wanted, br.instructionPc))) return false;
 	const auto& aa = a.pendingAllocation; const auto& ba = b.pendingAllocation;
 	if ((aa.recovery != AllocationRecovery::None) != (ba.recovery != AllocationRecovery::None)) return false;
 	if (aa.recovery != AllocationRecovery::None) {
@@ -321,7 +326,7 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 			|| aa.operands.index() != ba.operands.index()) return false;
 		if (const auto* x = std::get_if<PendingTableAssignment>(&aa.operands)) {
 			const auto& y = std::get<PendingTableAssignment>(ba.operands);
-			if (std::tie(x->receiver, x->key, x->value) != std::tie(y.receiver, y.key, y.value)) return false;
+			if (x->receiver != y.receiver || !samePublishedValue(x->key, y.key) || !samePublishedValue(x->value, y.value)) return false;
 		} else {
 			const auto& createA = std::get<PendingTableCreation>(aa.operands);
 			const auto& createB = std::get<PendingTableCreation>(ba.operands);

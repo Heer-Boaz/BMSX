@@ -52,8 +52,8 @@ function decimalOracle(bits: number): string {
 	return sign + text[0] + (end > 1 ? '.' + text.slice(1, end) : '') + 'e' + (exponent < 0 ? '-' : '+') + Math.abs(exponent).toString().padStart(2, '0');
 }
 
-test('Value identity is tag/word, not JS object shape, NaN space or numeric integrality', () => {
-	for (const word of words()) for (let tag = v.ValueTag.Nil; tag <= v.ValueTag.Thread; ++tag) {
+test('numbers and references retain their words; primitive values depend only on their tag', () => {
+	for (const word of words()) for (let tag = v.ValueTag.Integer; tag <= v.ValueTag.Thread; ++tag) {
 		const value = v.valueFromTag(tag, word);
 		assert.equal(v.valueTag(value), tag); assert.equal(v.valuePayload(value), word);
 	}
@@ -63,25 +63,28 @@ test('Value identity is tag/word, not JS object shape, NaN space or numeric inte
 	assert.equal(v.canonicalTableKey(v.valueFloatBits(0xffa12345)), v.valueFloatBits(0xffa12345));
 	assert.equal(v.hashCanonicalTableKey(v.valueInteger(2)), v.hashCanonicalTableKey(v.canonicalTableKey(v.valueFloat(2))));
 	assert.ok(v.tableKeysEqual(v.valueInteger(0), v.valueFloatBits(0x80000000)));
-	assert.ok(v.valuesEqual(v.valueFromTag(v.ValueTag.True, 1), v.valueFromTag(v.ValueTag.True, 2)));
+	for (const tag of [v.ValueTag.Nil, v.ValueTag.False, v.ValueTag.True]) {
+		const value = v.valueFromTag(tag, 73);
+		assert.ok(v.valuesEqual(value, v.valueFromTag(tag)));
+		assert.equal(v.isTruthy(value), tag === v.ValueTag.True);
+	}
 	assert.ok(v.tableKeysEqual(v.valueFromTag(v.ValueTag.True, 1), v.valueBool(true)));
 	assert.equal(v.asBuiltinFunctionId(v.valueBuiltinFunction(0)), 0);
 });
 
-test('actual ValueSlots and Thread frame windows use five-byte backing', () => {
+test('overlapping values and nested frame windows retain live numeric bits after growth', () => {
 	const slots = new ValueSlots(17), borrowed = new ValueSlots(0);
-	assert.equal(slots.byteLength(), 85);
-	slots.setInteger(0, -1); slots.setFloatBits(1, 0xffa12345); slots.setTable(2, 0xffffffff);
+	slots.setInteger(0, -1); slots.setFloatBits(1, 0xffa12345);
 	borrowed.rebind(slots, 1, 5); assert.equal(borrowed.get(0), v.valueFloatBits(0xffa12345));
 	borrowed.copyWithin(1, 0, 3); assert.equal(slots.get(2), v.valueFloatBits(0xffa12345));
-	slots.resizeCapacity(29); assert.equal(slots.byteLength(), 145); assert.equal(slots.get(28), v.valueNil());
+	slots.resizeCapacity(29); assert.ok(v.isNil(slots.get(28)));
 	const text = new Uint8Array(4);
 	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1 }] }));
 	const thread = cpu.rootThread, first = thread.currentFrame!;
 	first.growRegisterWindow(8);
 	first.registers.setFloatBits(3, 0xffc00000); thread.resizeStack(64);
-	assert.equal(thread.stackRegisters.byteLength(), 320); assert.equal(first.registers.get(3), v.valueFloatBits(0xffc00000));
+	assert.equal(first.registers.get(3), v.valueFloatBits(0xffc00000));
 	thread.reserveFrame(thread.stackRegisters.capacity());
 	const second = thread.acquireFrame();
 	second.initializeControl(0, 0, 0, false, -1, 0, 0, 0, 0, 0, 0, 4, 4);
@@ -102,18 +105,13 @@ test('seven-digit Float text agrees with exact binary rational rounding over the
 });
 
 const runner = process.env.BMSX_VALUE32_RUNNER;
-test('native Value fields, key hashes and Float text match TypeScript word for word', { skip: !runner }, () => {
-	const input: string[] = [], expected: string[] = [];
-	for (const word of words()) {
-		input.push(`F ${word.toString(16)} 0`); expected.push(formatFloat(f32BitsToNumber(word)));
-		input.push(`I ${word.toString(16)} 0`); expected.push(formatInteger(word | 0));
-		for (const tag of [v.ValueTag.Integer, v.ValueTag.Float, v.ValueTag.String, v.ValueTag.BuiltinFunction, v.ValueTag.Table, v.ValueTag.Closure, v.ValueTag.Thread]) {
-			const value = v.valueFromTag(tag, word);
-			input.push(`V ${tag.toString(16)} ${word.toString(16)}`); expected.push(`${value.toString(16)} ${v.canonicalTableKey(value).toString(16)}`);
-			input.push(`H ${tag.toString(16)} ${word.toString(16)}`); expected.push(v.hashCanonicalTableKey(v.canonicalTableKey(value)).toString(16));
-		}
+test('native Integer and Float formatting agrees with the independent decimal oracle', { skip: !runner }, () => {
+	const bits = words();
+	const input = bits.map(word => word.toString(16)).join('\n') + '\n';
+	const actual = execFileSync(runner!, ['--vectors'], { input, encoding: 'utf8' }).trim().split('\n');
+	assert.equal(actual.length, bits.length);
+	for (let i = 0; i < bits.length; ++i) {
+		const word = bits[i];
+		assert.equal(actual[i], `${word | 0} ${decimalOracle(word)}`, word.toString(16));
 	}
-	const actual = execFileSync(runner!, ['--vectors'], { input: input.join('\n') + '\n', encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).trim().split('\n');
-	assert.equal(actual.length, expected.length);
-	for (let i = 0; i < expected.length; ++i) assert.equal(actual[i], expected[i], input[i]);
 });

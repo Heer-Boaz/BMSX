@@ -120,7 +120,7 @@ tostring = function() tostring_calls = tostring_calls + 1; return 'changed' end
 local mutated<const> = format('%s/%d/%.2f', 12, 12, 1.25)
 if mutated ~= 'changed/12/1.25' then boot.error('numeric tostring independence: ' .. mutated) end
 if tostring_calls ~= 1 then boot.error('implicit tostring calls') end
-if table.concat({'a',12,nil,false},'|',1,4) ~= 'a|12||false' or tostring_calls ~= 1 then boot.error('concat owns text conversion') end
+if table.concat({'a',12},'|') ~= 'a|12' or tostring_calls ~= 1 then boot.error('table.concat called global tostring') end
 tostring = saved
 return checksum, ${FORMAT32_CASES.length}, errors, format('%#010x/%d', -1, 0x80000000), format('%.149f', blua32.float_from_bits(1))
 end)

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { AllocationRecovery, CPU, PendingAllocationKind, RunResult, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
 import { PendingMemoryKind } from '../../machine/ts/machine/cpu/memory_operation';
+import { type Value, ValueTag, valueFromTag, valueTag } from '../../machine/ts/machine/cpu/value';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+
+/** Test observation, not a canonicalization of CPU registers or checkpoints. */
+export function publishedValue(value: Value): Value {
+	const tag = valueTag(value);
+	return tag <= ValueTag.True ? valueFromTag(tag) : value;
+}
 
 /** Read-only observation for fixtures sharing reference identities. Live bank
  * contents and reachable values remain the fixture's explicit assertions.
@@ -17,9 +24,9 @@ export function publishedCpuState(state: CpuRuntimeState) {
 		programExecutionDomainId: state.programExecutionDomainId,
 		executionResidencyMask: state.executionResidencyMask,
 		systemGlobalCount: state.systemGlobals.count, globalCount: state.globals.count,
-		hardHalted: state.hardHalted, stringIndexTable: state.stringIndexTable,
+		hardHalted: state.hardHalted, stringIndexTable: publishedValue(state.stringIndexTable),
 		rootThreadAddress: state.rootThreadAddress, activeThreadAddress: state.activeThreadAddress,
-		completionThreadAddress: state.completionThreadAddress, completionValues: state.completionValues,
+		completionThreadAddress: state.completionThreadAddress, completionValues: state.completionValues.map(publishedValue),
 		lastExecutionDomainId: state.lastExecutionDomainId, lastPc: state.lastPc,
 		haltedUntilIrqFrameDepth: state.haltedUntilIrqFrameDepth, haltedUntilIrqThreadAddress: state.haltedUntilIrqThreadAddress,
 		interruptEventPending: state.interruptEventPending, memoryWriteBlocked: state.memoryWriteBlocked,
@@ -30,16 +37,16 @@ export function publishedCpuState(state: CpuRuntimeState) {
 			length: concat.length, instructionPc: concat.instructionPc, destination: concat.destination,
 			source: concat.source, offset: concat.offset, hash: concat.hash,
 			nextRegister: concat.nextRegister, registersLeft: concat.registersLeft, bytes: concat.bytes,
-			sourceCount: concat.values.length, values: concat.values.slice(concat.source), lengths: concat.lengths.slice(concat.source),
+			sourceCount: concat.values.length, values: concat.values.slice(concat.source).map(publishedValue), lengths: concat.lengths.slice(concat.source),
 		},
 		rebuild: rebuild === null || rebuild.record === 0 ? null : {
-			record: rebuild.record, key: rebuild.key, value: rebuild.value, result: rebuild.result,
+			record: rebuild.record, key: publishedValue(rebuild.key), value: publishedValue(rebuild.value), result: rebuild.result,
 			destination: rebuild.destination, wanted: rebuild.wanted, instructionPc: rebuild.instructionPc,
 		},
 		pendingAllocation: allocation === null || allocation.recovery === AllocationRecovery.None ? null : {
 			instructionPc: allocation.instructionPc, lastPc: allocation.lastPc, nextPc: allocation.nextPc,
 			...(allocation.kind === PendingAllocationKind.TableAssignment ? {
-				kind: allocation.kind, receiver: allocation.receiver, key: allocation.key, value: allocation.value,
+				kind: allocation.kind, receiver: allocation.receiver, key: publishedValue(allocation.key), value: publishedValue(allocation.value),
 			} : {
 				kind: allocation.kind, destination: allocation.destination, arraySize: allocation.arraySize, hashSize: allocation.hashSize,
 			}),

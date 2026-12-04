@@ -536,8 +536,8 @@ void rawContextValues(CpuMachine& machine) {
 		NativeBlockRunState state{.globalValues = &ordinary, .systemGlobalValues = &system, .remainingCycles = 100};
 		const auto& exit = *globals.blocks.front()->run(registers.view(), state);
 		require(exit.exit == NativeBlockExit::Continue && exit.currentPc == globals.source.back().pc && exit.nextPc == 0
-			&& registers.get(0) == value && registers.get(1) == value
-			&& ordinary.get(1) == value && system.get(1) == value && ordinary.get(0) == valueInteger(1) && system.get(0) == valueNil()
+			&& test::samePublishedValue(registers.get(0), value) && test::samePublishedValue(registers.get(1), value)
+			&& test::samePublishedValue(ordinary.get(1), value) && test::samePublishedValue(system.get(1), value) && ordinary.get(0) == valueInteger(1) && isNil(system.get(0))
 			&& state.registerTop == 3, "raw global banks preserve every kind, cached definitions and namespace without a source-top write");
 	}
 	// Growth rebinds a bank descriptor without replacing the bank itself.
@@ -593,8 +593,8 @@ void rawContextValues(CpuMachine& machine) {
 		NativeBlockRunState grant{.frame = &frame, .remainingCycles = 1};
 		const auto* exit = captureLoop.blocks[0]->run(captureRegisters, grant);
 		require(exit == &captureLoop.blocks[0]->terminal && grant.remainingCycles == 1 - exit->cycles
-			&& captureRegisters.get(1) == bits && captureRegisters.get(2) == bits,
-			"a closed capture keeps both lanes and rebinds on the next grant");
+			&& test::samePublishedValue(captureRegisters.get(1), bits) && test::samePublishedValue(captureRegisters.get(2), bits),
+			"a closed capture retains its value and rebinds on the next grant");
 	}
 	ClosureRecord::setCaptureAddress(heap.memory, boundClosure, 0, open);
 	ContextBlock captures(machine, {{OpCode::K1, 0}, {OpCode::GETUP, 1}, {OpCode::KSMI, 2, 0, 0, ContextBlock::Payload::sbx(9)},
@@ -616,7 +616,7 @@ void rawContextValues(CpuMachine& machine) {
 		require(exit.exit == NativeBlockExit::Continue && exit.currentPc == outerRead.source.back().pc && exit.nextPc == 0
 			&& captureRegisters.get(0) == valueInteger(1)
 			&& captureRegisters.get(1) == valueInteger(1) && captureRegisters.get(3) == valueInteger(2)
-			&& captureRegisters.get(6) == value && Upvalue::load(machine.memory, closed) == value && state.registerTop == 7,
+			&& test::samePublishedValue(captureRegisters.get(6), value) && test::samePublishedValue(Upvalue::load(machine.memory, closed), value) && state.registerTop == 7,
 			"native outer and closed cells preserve raw values without invalidating unrelated register definitions");
 	}
 	machine.memory.writeRamRecordByte(closed + GC_COLOR_OFFSET, heap.white());
@@ -818,7 +818,7 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 			&& state.remainingCycles == 100 - BASE_CYCLES[static_cast<u8>(OpCode::VARARG)] - count,
 			"native fixed VARARG completes without a dispatch and charges the requested slots once");
 		for (int i = 0; i < count; ++i)
-			require(frame.registers.get(first + i) == (i < 2 ? stack.get(14 + i) : valueNil()), "fixed arguments truncate or nil-pad both planes");
+			require(test::samePublishedValue(frame.registers.get(first + i), i < 2 ? stack.get(14 + i) : valueNil()), "fixed arguments truncate or nil-pad both planes");
 	}
 	for (const int fixed : {0, 5}) {
 		constexpr u32 receivingPc = 0x2000u;
@@ -837,7 +837,7 @@ void varargAliasesAndSideExits(CpuMachine& machine) {
 			require(exit.exit == NativeBlockExit::InvalidConstant && exit.currentPc == second.source[1].pc
 				&& exit.nextPc == second.source[1].pc + INSTRUCTION_BYTES && state.registerTop == count,
 				"an invalid pool load after a linked open VARARG publishes its exact lowered top, not an earlier block maximum");
-			for (int i = 0; i < count; ++i) require(frame.registers.get(i) == values[i], "varargs preserve every raw value bit");
+			for (int i = 0; i < count; ++i) require(test::samePublishedValue(frame.registers.get(i), values[i]), "varargs preserve all published values");
 			require(frame.registers.get(15) == valueInteger(fixed == 0 && count == 8 ? -1 : -2),
 				"a word consumer sees the overwritten vararg kind, not a cached literal fact; fixed ranges retain untouched facts");
 		}

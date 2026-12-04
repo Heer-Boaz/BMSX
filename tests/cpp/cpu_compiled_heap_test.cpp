@@ -51,9 +51,7 @@ void publishedFixtureOracle() {
 	native.cpu.activeThread()->currentFrame->registers.set(0, valueTable(a.address()));
 	scalar.cpu.activeThread()->currentFrame->registers.set(0, valueTable(b.address()));
 	for (auto* machine : {&native, &scalar}) machine->cpu.activeThread()->currentFrame->extendTop(2);
-	std::array<Value, 2> keys{};
-	for (i32 candidate = -1, found = 0; found < 2; --candidate)
-		if ((hashCanonicalTableKey(valueInteger(candidate)) & 7u) == 0u) keys[found++] = valueInteger(candidate);
+	const std::array keys{valueInteger(-5), valueInteger(-17)};
 	for (auto table : {a, b}) {
 		table.set(keys[0], valueInteger(11)); table.set(keys[1], valueInteger(22));
 	}
@@ -84,6 +82,9 @@ void publishedFixtureOracle() {
 	native.memory.writeU32(ram, saved ^ 1u);
 	require(!test::sameLanguageRam(native.cpu, scalar.cpu), "public RAM differences remain exact");
 	native.memory.writeU32(ram, saved);
+	native.cpu.activeThread()->currentFrame->registers.set(1, valueFromTag(ValueTag::False, 93));
+	scalar.cpu.activeThread()->currentFrame->registers.set(1, valueBool(false));
+	require(test::sameLanguageRam(native.cpu, scalar.cpu), "false does not publish an unused word");
 	native.cpu.activeThread()->currentFrame->registers.set(1, valueFloatBits(0x7fc00001u));
 	scalar.cpu.activeThread()->currentFrame->registers.set(1, valueFloatBits(0x7fc00002u));
 	require(!test::sameLanguageRam(native.cpu, scalar.cpu), "live raw Float payloads are not normalized");
@@ -94,8 +95,7 @@ void publishedFixtureOracle() {
 	a.set(keys[0], valueInteger(12));
 	require(!test::sameLanguageRam(native.cpu, scalar.cpu), "reachable table values are checked");
 	a.set(keys[0], valueInteger(11));
-	// Rebuild the same mappings in opposite insertion orders. Colliding keys
-	// make their public next/pairs order differ without changing either map.
+	// Rebuild the same mappings in opposite insertion orders.
 	a.clear(); b.clear();
 	a.set(keys[0], valueInteger(11)); a.set(keys[1], valueInteger(22));
 	b.set(keys[1], valueInteger(22)); b.set(keys[0], valueInteger(11));

@@ -11,7 +11,7 @@ import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kin
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { IO_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { observeRegisterStores } from '../helpers/cpu_execution';
+import { observeRegisterStores, publishedValue } from '../helpers/cpu_execution';
 
 test('both open and closed upvalue paths define output-only region bindings', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
@@ -51,7 +51,7 @@ test('both open and closed upvalue paths define output-only region bindings', ()
 			const state = { remainingCycles: grant, registerTop: 3, memoryAddress: 0 };
 			block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state);
 			for (const register of grant === 1 ? [8, 20] : [8, 20, 21]) {
-				assert.equal(r.get(register), value, `${source} upvalue tag and payload R${register}`);
+				assert.equal(publishedValue(r.get(register)), publishedValue(value), `${source} upvalue R${register}`);
 			}
 			if (grant === 1) assert.equal(r.getInteger(21), 75, 'an unexecuted successor leaves its destination intact');
 		}

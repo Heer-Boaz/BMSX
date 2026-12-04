@@ -11,9 +11,14 @@ inline ValueSlots valueBank(std::span<const Value> seed) {
 	for (size_t i = 0; i < seed.size(); ++i) slots.set(i, seed[i]);
 	return slots;
 }
+// Published Lua values keep their numeric bits and reference identity. Only
+// nil and the two boolean tags have no language-visible payload.
+inline bool samePublishedValue(Value a, Value b) {
+	return valueTag(a) <= ValueTag::True ? valueTag(a) == valueTag(b) : a == b;
+}
 inline bool matchesValues(ConstValueSpan slots, std::span<const Value> reference) {
 	if (slots.size() != reference.size()) return false;
-	for (size_t i = 0; i < reference.size(); ++i) if (slots.get(i) != reference[i]) return false;
+	for (size_t i = 0; i < reference.size(); ++i) if (!samePublishedValue(slots.get(i), reference[i])) return false;
 	return true;
 }
 }
