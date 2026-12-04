@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { isNil, ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { INSTRUCTION_BYTES, packInstructionWord, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
@@ -31,9 +31,10 @@ test('next charges only the primitive even when traversal crosses vacant slots',
 			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 			assert.equal(cpu.instructionBudgetRemaining, 1 - 32 - 1);
 			assert.equal(frame.pc, pc + INSTRUCTION_BYTES);
-			assert.equal(frame.registers.get(0), after === valueNil() ? valueInteger(1) : valueNil());
-			assert.equal(frame.registers.get(1), after === valueNil() ? valueBool(false) : valueNil());
-			assert.equal(frame.registers.get(3), valueNil());
+			if (isNil(after)) assert.equal(frame.registers.get(0), valueInteger(1));
+			else assert.equal(frame.registers.getTag(0), ValueTag.Nil);
+			assert.equal(frame.registers.getTag(1), isNil(after) ? ValueTag.False : ValueTag.Nil);
+			assert.equal(frame.registers.getTag(3), ValueTag.Nil);
 		}
 	}
 });
@@ -64,7 +65,7 @@ for (const wide of [false, true]) test(`NEWT pays the base cycle charge and rese
 	assert.equal(runFixedOffer(generated, scalar, cycles), RunResult.Yielded);
 	assert.equal(generated.instructionBudgetRemaining, 0);
 	assert.equal(frame.pc, pc + successor * INSTRUCTION_BYTES);
-	assert.equal(frame.registers.get(1), valueNil());
+	assert.equal(frame.registers.getTag(1), ValueTag.Nil);
 	const table = frame.registers.getPayload(0), slots = wide ? 128 : 4;
 	assert.equal(generated.gc.tables.arrayCapacity(table), 2);
 	assert.equal(generated.gc.tables.hashSize(table), slots);
@@ -275,7 +276,7 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 for (const generic of [false, true]) test(`growing string stores publish moved roots before collection (generic=${generic})`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.MOV, 7, 9, 0);
-	writeInstruction(text, 1, OpCode.KNIL, 9, 0, 0);
+	writeInstruction(text, 1, OpCode.LOADNIL, 9, 1, 0);
 	writeInstruction(text, 2, generic ? OpCode.SETT : OpCode.SETFIELD, 0, generic ? 1 : 0, 7);
 	writeInstruction(text, 3, OpCode.JMPIFNOT, 12, 63, 60, 255);
 	writeInstruction(text, 4, OpCode.HALT, 0, 0, 0);

@@ -23,13 +23,18 @@ enum class ProtectedCallKind : uint8_t {
 	PCall,
 	XPCallBody,
 	XPCallHandler,
+	CloseJump,
+	CloseUnwind,
+	CloseThread,
+	CloseFailedThread,
+	ClosingSlot,
 };
 
-enum class ProtectedField : u32 { Flags = 0, Caller = 4, Base = 8, Wanted = 12, Handler = 16 };
+enum class ProtectedField : u32 { Flags = 0, Caller = 4, Base = 8, Wanted = 12, ValueWord = 16 };
 constexpr u32 PROTECTED_CALL_BYTES = 20;
 constexpr u32 PROTECTED_CALL_KIND_MASK = 0xffu;
 constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
-constexpr u32 PROTECTED_CALL_HANDLER_BUILTIN = 1u << 9;
+constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 
 enum class FrameField : u32 { Function = 0, CallSite = 4, Protected = 8, Flags = 12, Pc = 16, VarargBase = 20, VarargCount = 24, ReturnBase = 28, ReturnCount = 32, Top = 36, Closure = 40, StackBase = 44, StackCapacity = 48 };
 constexpr u32 FRAME_CONTROL_BYTES = 52;

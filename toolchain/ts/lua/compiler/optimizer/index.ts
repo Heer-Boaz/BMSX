@@ -1410,7 +1410,7 @@ const applyClosureTransferForInlining = (
 			clearRegisterRange(closures, instruction.b, instruction.c);
 			return;
 		case OpCode.LOADK:
-		case OpCode.KNIL:
+
 		case OpCode.KBOOL:
 		case OpCode.K0:
 		case OpCode.K1:
@@ -1714,7 +1714,7 @@ const buildInlineExpansion = (
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = mapRegister(mapped.b);
 				break;
-			case OpCode.KNIL:
+
 			case OpCode.KBOOL:
 			case OpCode.K0:
 			case OpCode.K1:
@@ -1852,6 +1852,7 @@ const buildInlineExpansion = (
 			}
 			case OpCode.SETLIST:
 			case OpCode.VARARG:
+			case OpCode.TBC:
 			case OpCode.CLOSURE:
 			case OpCode.RET:
 			case OpCode.RFE:

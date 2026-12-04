@@ -21,6 +21,17 @@ ${body}`;
 }
 
 export const tableIterationVectors = {
+	for_close_goto: `
+local log = ''
+local function one() return 1 end
+local function slot(name) return setmetatable({}, {__close = function() log = log .. name end}) end
+for i in one, nil, nil, slot('a') do
+ for j in one, nil, nil, slot('b') do goto done end
+end
+::done::
+assert(log == 'ba')
+return true`,
+	for_close: readFileSync('tests/fixtures/lua_generic_for_close.lua', 'utf8'),
 	pairs_contract: readFileSync('tests/fixtures/lua_pairs.lua', 'utf8'),
 	mixed_scalar_values: `
 local mixed<const> = {false, nil, 3.5, named = true}

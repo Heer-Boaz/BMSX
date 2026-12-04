@@ -48,7 +48,7 @@ export function compileFrameEvaluationTest(body: string, optLevel: 0 | 3, includ
 /** Run the physical scopes and firmware compiler in one installed image. */
 export function compileFrameEvaluationCaseRom(cases: readonly [string, string][], optLevel: 0 | 3) {
 	return compileFrameEvaluationProgram(systemCaseSource(cases.map(([name, body]) => [name,
-		`fixture_restore_scope = ${name === 'coroutine' || name === 'completion_injection'}
+		`fixture_restore_scope = ${name === 'coroutine' || name === 'completion_injection' || name === 'for_close_restore'}
 fixture_inject_completion = ${name === 'completion_injection'}
 ${body}`])), optLevel);
 }
@@ -57,6 +57,7 @@ const callArguments = readFileSync('tests/fixtures/lua_call_arguments.lua', 'utf
 const captureExits = readFileSync('tests/fixtures/lua_capture_exits.lua', 'utf8');
 
 const listResults = readFileSync('tests/fixtures/lua_list_results.lua', 'utf8');
+const genericFor = readFileSync('tests/fixtures/lua_generic_for_close.lua', 'utf8');
 const numericFor = readFileSync('tests/fixtures/lua_numeric_for.lua', 'utf8');
 
 const visitArray = `return function(t, start, stop, step, offset)
@@ -97,6 +98,34 @@ local indexed = setmetatable({}, {__index = table.pack})
 local args = indexed.missing
 assert(args.n == 2 and args[1] == indexed and args[2] == 'missing')
 assert(load('return {1 2}') == nil and load('return function() return ... end') == nil)
+return true`,
+	for_close_restore: `
+local err = {}
+local count = 0
+local function once() return 1 end
+local co = coroutine.create(function()
+ local ok, value = pcall(function()
+  for a in once, nil, nil, setmetatable({}, {__close=function(_, e) assert(e==err); count=count+1 end}) do
+   for b in once, nil, nil, setmetatable({}, {__close=function(_, e)
+    assert(e==err and count==0)
+    coroutine.yield(e)
+    count=count+1
+   end}) do error(err) end
+  end
+ end)
+ assert(not ok and value==err and count==2)
+end)
+local alive, value = coroutine.resume(co)
+assert(alive and value==err and count==0)
+halt_until_irq
+assert(coroutine.resume(co) and count==2 and coroutine.status(co)=='dead')
+return true`,
+	generic_for: `
+assert(assert(load([=[${genericFor}]=]))())
+local invalid = load('for k,v in next,{} do k = 1 end')
+assert(invalid == nil)
+local visit = assert(load('local s=0; for k,v in next,... do v=v+1; s=s+v end; return s'))
+assert(visit({2,3}) == 7)
 return true`,
 	numeric_for: `
 local function rom()

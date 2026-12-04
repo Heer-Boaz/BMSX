@@ -8,7 +8,7 @@ const std::array<const char*, OPCODE_COUNT> OPCODE_NAMES{
 	"LOADK",
 	"LOADNIL",
 	"LOAD_MEM_D",
-	"KNIL",
+	"TBC",
 	"KBOOL",
 	"SETLIST",
 	"K0",

@@ -44,7 +44,7 @@ export const loadKConstValueForOptimization = (instruction: Instruction, context
 
 export const readImmediateValue = (instruction: Instruction): ProgramConstant | undefined => {
 	switch (instruction.op) {
-		case OpCode.KNIL: return null;
+		case OpCode.LOADNIL: return instruction.b === 1 ? null : undefined;
 		case OpCode.KBOOL: return instruction.b !== 0;
 		case OpCode.K0: return integerConstant(0);
 		case OpCode.K1: return integerConstant(1);
@@ -91,9 +91,9 @@ export const replaceWithConst = (instruction: Instruction, target: number, value
 	const constant = constValueForOptimization(value, context.constIndex(value));
 	switch (constant.kind) {
 		case ConstValueKind.Nil:
-			instruction.op = OpCode.KNIL;
+			instruction.op = OpCode.LOADNIL;
 			instruction.a = target;
-			instruction.b = 0;
+			instruction.b = 1;
 			instruction.c = 0;
 			instruction.format = 'ABC';
 			return constant;

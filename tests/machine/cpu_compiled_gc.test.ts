@@ -154,11 +154,11 @@ for (const [phaseName, afterHelper] of [...markPasses, ['Atomic', GcPhase.Atomic
 	test(`an allocating compiled helper admits its generated continuation according to ${phaseName}`, () => {
 		const text = new Uint8Array(10 * INSTRUCTION_BYTES);
 		writeInstruction(text, 0, OpCode.MOV, 1, 9, 0);
-		writeInstruction(text, 1, OpCode.KNIL, 9, 0, 0);
+		writeInstruction(text, 1, OpCode.LOADNIL, 9, 1, 0);
 		writeInstruction(text, 2, OpCode.NEWT, 2, 0, 0);
 		writeInstruction(text, 3, OpCode.SETI, 0, 1, 1);
-		writeInstruction(text, 4, OpCode.KNIL, 1, 0, 0);
-		writeInstruction(text, 5, OpCode.KNIL, 2, 0, 0);
+		writeInstruction(text, 4, OpCode.LOADNIL, 1, 1, 0);
+		writeInstruction(text, 5, OpCode.LOADNIL, 2, 1, 0);
 		writeInstruction(text, 6, OpCode.K1, 4, 0, 0);
 		writeInstruction(text, 7, OpCode.JMPIF, 5, 0, 1);
 		writeInstruction(text, 8, OpCode.JMP, 0, 63, 55, 255);
@@ -167,7 +167,7 @@ for (const [phaseName, afterHelper] of [...markPasses, ['Atomic', GcPhase.Atomic
 		const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), gc = cpu.gc;
 		const frame = cpu.rootThread.currentFrame!, receiver = cpu.createTable(2);
 		frame.registers.setTable(0, receiver);
-		const cycles = BASE_CYCLES[OpCode.MOV] + 3 * BASE_CYCLES[OpCode.KNIL] + BASE_CYCLES[OpCode.NEWT]
+		const cycles = BASE_CYCLES[OpCode.MOV] + 3 * BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.NEWT]
 			+ BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMPIF] + BASE_CYCLES[OpCode.JMP];
 		for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
 			frame.registers.setInteger(9, 17);

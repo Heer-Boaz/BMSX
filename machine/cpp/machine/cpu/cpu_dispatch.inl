@@ -42,10 +42,12 @@ DISPATCH_LABEL(LOADNIL) {
 	DISPATCH_NEXT();
 }
 
-DISPATCH_LABEL(KNIL) {
-	const int a = decoded->a;
-	FRAME.registers.clear(a, 1);
-	EXTEND_TOP(a + 1);
+DISPATCH_LABEL(TBC) {
+	if (FRAME.registers.tag(decoded->a) > ValueTag::False) {
+		PUBLISH_SCALAR_FRONTIER();
+		registerClosingSlot(FRAME, decoded->a, REG(decoded->a));
+		DISPATCH_CONTINUE();
+	}
 	DISPATCH_NEXT();
 }
 
@@ -476,9 +478,18 @@ DISPATCH_LABEL(MTC0) {
 }
 
 DISPATCH_LABEL(JMP) {
-	if (decoded->a != 0) FRAME.thread->closeUpvalues(FRAME.stackBase() + decoded->a - 1u);
-	const uint32_t bx = decoded->bx();
-	SET_NEXT_PC(bx);
+	if (decoded->a != 0) {
+		const u32 level = FRAME.stackBase() + decoded->a - 1u;
+		FRAME.thread->closeUpvalues(level);
+		const int closing = FRAME.thread->closingIndex(decoded->a - 1u);
+		if (closing >= 0) {
+			SET_NEXT_PC(decoded->bx());
+			PUBLISH_SCALAR_FRONTIER();
+			closeJump(FRAME, closing, decoded->a - 1u);
+			DISPATCH_CONTINUE();
+		}
+	}
+	SET_NEXT_PC(decoded->bx());
 	DISPATCH_NEXT();
 }
 

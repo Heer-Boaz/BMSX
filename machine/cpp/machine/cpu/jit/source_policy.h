@@ -34,7 +34,6 @@ inline constexpr bool nativeBlockSupports(u8 op) {
 		case OpCode::GETUP:
 		case OpCode::SETUP:
 		case OpCode::VARARG:
-		case OpCode::KNIL:
 		case OpCode::KBOOL:
 		case OpCode::K0:
 		case OpCode::K1:

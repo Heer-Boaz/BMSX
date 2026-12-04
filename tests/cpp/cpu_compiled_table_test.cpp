@@ -1000,7 +1000,7 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 void stringStoreGrowthRoots(bool generic, bool full) {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 7, 9, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::KNIL), 9, 0, 0);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOADNIL), 9, 1, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(generic ? OpCode::SETT : OpCode::SETFIELD), 0, generic ? 1 : 0, 7);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMPIFNOT), 12, 63, 60, 255);
 	writeInstruction(image.text, 4, u8(OpCode::HALT), 0, 0, 0);
@@ -1540,7 +1540,7 @@ void warmTableStoresCompleteTheirEffects() {
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 4, 0, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETI), 0, 1, 4);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETI), 5, 0, 1);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::KNIL), 4, 0, 0);
+	writeInstruction(image.text, 3, static_cast<u8>(OpCode::LOADNIL), 4, 1, 0);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::SETT), 0, 2, 4);
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::GETI), 6, 0, 1);
 	writeInstruction(image.text, 6, static_cast<u8>(OpCode::SETI), 0, 1, 1);
@@ -1553,7 +1553,7 @@ void warmTableStoresCompleteTheirEffects() {
 	CpuMachine native(image), scalar(image, true);
 	const auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
 	const int grant = cycles(OpCode::K1) + 2 * cycles(OpCode::SETI) + 3 * cycles(OpCode::GETI)
-		+ cycles(OpCode::KNIL) + cycles(OpCode::SETT) + cycles(OpCode::SETFIELD) + cycles(OpCode::GETFIELD);
+		+ cycles(OpCode::LOADNIL) + cycles(OpCode::SETT) + cycles(OpCode::SETFIELD) + cycles(OpCode::GETFIELD);
 
 	for (auto* machine : {&native, &scalar}) {
 		auto& cpu = machine->cpu;
@@ -2094,7 +2094,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	writeInstruction(image.text, loop + 6, static_cast<u8>(OpCode::JMP), 0, 63, 57, 255);
 	writeInstruction(image.text, method, static_cast<u8>(OpCode::SETI), 0, 1, 2);
 	writeInstruction(image.text, method + 1, static_cast<u8>(OpCode::RET), 0, 1, 0);
-	writeInstruction(image.text, nilLoop, static_cast<u8>(OpCode::KNIL), 2, 0, 0);
+	writeInstruction(image.text, nilLoop, static_cast<u8>(OpCode::LOADNIL), 2, 1, 0);
 	writeInstruction(image.text, nilLoop + 1, static_cast<u8>(OpCode::WIDE), 1, 0, 0, extraHashSlots);
 	writeInstruction(image.text, nilLoop + 2, static_cast<u8>(OpCode::SETFIELD), 0, 0, 2);
 	writeInstruction(image.text, nilLoop + 3, static_cast<u8>(OpCode::MOV), 9, 2, 0);
@@ -2276,9 +2276,9 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		requireParity(native, scalar);
 	}
 
-	// A literal nil produced by KNIL is a different lowering than the live
+	// A literal nil produced by LOADNIL is a different lowering than the live
 	// input above. Warm it on a missing key before testing an owned deletion.
-	const int nilThroughSuffix = cycles(OpCode::KNIL) + cycles(OpCode::SETFIELD) + cycles(OpCode::MOV)
+	const int nilThroughSuffix = cycles(OpCode::LOADNIL) + cycles(OpCode::SETFIELD) + cycles(OpCode::MOV)
 		+ cycles(OpCode::JMP);
 	const u32 nilPc = native.rom.textAddress + nilLoop * INSTRUCTION_BYTES;
 	for (auto* machine : {&native, &scalar}) {
@@ -2433,7 +2433,7 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::SETT), 0, 1, 2);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::MOV), 4, 2, 0);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, nilEntry, static_cast<u8>(OpCode::KNIL), 2, 0, 0);
+	writeInstruction(image.text, nilEntry, static_cast<u8>(OpCode::LOADNIL), 2, 1, 0);
 	writeInstruction(image.text, nilEntry + 1, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
 	writeInstruction(image.text, nilEntry + 2, static_cast<u8>(OpCode::SETT), 0, 1, 2);
 	writeInstruction(image.text, nilEntry + 3, static_cast<u8>(OpCode::MOV), 4, 2, 0);
@@ -2515,7 +2515,7 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 		auto registers = lane.activeThread()->currentFrame->registers;
 		registers.set(1, valueString(growth));
 	}
-	const int nilGrant = BASE_CYCLES[static_cast<u8>(OpCode::KNIL)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
+	const int nilGrant = BASE_CYCLES[static_cast<u8>(OpCode::LOADNIL)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::MOV)];
 	const auto beforeDelete = cpu.luaHeap().usedBytes();
 	require(test::runFixedOffer(cpu, scalar.cpu, nilGrant) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0

@@ -369,5 +369,22 @@ runner executes both ROM and BIOS-loaded versions at O0/O3 in TS and C++.
   inherited hooks, false protection/keys, a real starting key, yield and
   four-result adjustment without assuming any iteration order. Passed on PUC
   5.5.1, O0/O3 in TS interpreter/JS, and the TS/C++ table-iteration runner.
-  The fourth value's **loop lifetime** remains open, not tested as a no-op;
-  see the [cost and scope notes](lua55-complexity-review.md#metatables-a-boot-binding-is-not-a-second-setter).
+- **Generic for no longer drops the fourth result.** The shared
+  [Lua program](../tests/fixtures/lua_generic_for_close.lua) checks empty
+  loops, per-iteration captures, callable iterators/events, early exits,
+  protected errors, yielding, and coroutine closure. Run unchanged in PUC
+  5.5.1, the ROM compiler and BIOS `load`; a separate ROM goto and a
+  checkpoint inside an actual closing method cover their own boundaries.
+  Assert effects, order of nested closes, error identity and actual argument
+  counts, not a bytecode shape or the location of a private record.
+  [Mechanism and measured costs](lua55-complexity-review.md#generic-for-pay-for-the-fourth-value-at-scope-entry-and-exit-not-per-lap).
+  Folding singleton nil into `LOADNIL` exposed further tests of stale
+  primitive payloads: compiled block, heap/GC, table store and replay tests
+  now compare the published nil/boolean. Numeric payloads remain exact.
+- **Separate error-library candidate, not a loop contract.** A standalone
+  `xpcall` whose message handler raises on its first call and returns 55
+  on its second gives `false,55` with two visits on PUC 5.5.1. BMSX
+  stops after the first handler error. `pcall(error,nil)` also exposes nil
+  on BMSX versus a string on PUC. Both were reproduced without a loop in
+  the TS runtime. Do not prescribe either BMSX outcome in a generic-for
+  test, or mistake it for a reason to run a handler per iteration.

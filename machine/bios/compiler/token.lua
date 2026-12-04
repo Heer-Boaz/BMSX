@@ -45,7 +45,7 @@ local token<const> = {
 	hash = 44,
 	colon = 45,
 	concat = 46,
-	left_brace = 47, right_brace = 48, dots = 49,
+	left_brace = 47, right_brace = 48, dots = 49, keyword_in = 50,
 }
 
 token.keyword_by_text = {
@@ -59,6 +59,7 @@ token.keyword_by_text = {
 	['for'] = token.keyword_for,
 	['function'] = token.keyword_function,
 	['if'] = token.keyword_if,
+	['in'] = token.keyword_in,
 	['nil'] = token.keyword_nil,
 	['local'] = token.keyword_local,
 	['not'] = token.keyword_not,
@@ -130,6 +131,7 @@ token.name = {
 	[token.keyword_for] = 'for',
 	[token.keyword_function] = 'function',
 	[token.keyword_if] = 'if',
+	[token.keyword_in] = 'in',
 	[token.keyword_nil] = 'nil',
 	[token.keyword_local] = 'local',
 	[token.keyword_not] = 'not',

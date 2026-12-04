@@ -113,6 +113,15 @@ export class JavaScriptRegisterCache {
 	}
 	public clearRange(first: number, count: number): string {
 		if (count === 0) return '';
+		if (count === 1) {
+			// A scalar nil is a literal: keep its tag in the trace, with no
+			// immediate RAM clear and no assignment to a meaningless payload.
+			this.discard(first);
+			this.locals.set(first, nilLocal);
+			if (!this.residents.has(first) && !this.outputs.has(first)) return '';
+			this.residents.set(first, true);
+			return `y${first}=${ValueTag.Nil};`;
+		}
 		const end = first + count;
 		this.discardRange(first, end);
 		let source = `r.clear(${count},${first});`;

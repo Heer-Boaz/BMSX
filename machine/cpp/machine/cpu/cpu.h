@@ -380,11 +380,11 @@ private:
 	void runBuiltinError(BuiltinArgsView args);
 	void startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&, bool returnsToProtectedParent);
 	void invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource&);
-	void finishProtectedCall(u32 continuationIndex, const CallValueSource& source);
+	void finishProtectedCall(u32 continuationIndex, const CallValueSource& source, bool inIssuer = false);
 	void finishProtectedCallWithError(u32 continuationIndex, Value errorValue);
-	bool finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded);
+	bool finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer = false);
 	CallFrame& protectedCaller(u32 continuationIndex);
-	void finishProtectedContinuation(u32 continuationIndex, int resultCount);
+	void finishProtectedContinuation(u32 continuationIndex, int resultCount, bool inIssuer = false);
 	bool handleProtectedCallError(Value errorValue);
 	void unwindToDepth(int targetDepth);
 	void decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddress, ValueSpan constants);
@@ -461,6 +461,8 @@ private:
 		return registers.get(static_cast<size_t>(rk));
 	}
 	u32 tableIndexAddress(Value base) const;
+	bool invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
+		int continuation, bool adjacent);
 	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
 	bool finishTableRead(CallFrame& frame, int destination, Value base, Value key, TableLookupResult& result);
 	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
@@ -619,7 +621,11 @@ private:
 	void runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement, const CallValueSource&);
 	void deliverLuaFault(u32 reason, Value error);
 	bool handleThreadError(Value error);
-	void closeThread(Thread& thread);
+	void registerClosingSlot(CallFrame& frame, int base, Value value);
+	void closeJump(CallFrame& frame, u32 index, u32 level);
+	bool invokeUnwindMethod(ProtectedCallKind kind, i32 target, Value saved, Value method, std::span<const Value> args);
+	void finishUnwindMethod(u32 index, ProtectedCallKind kind, Value result);
+	void unwindLuaScopes(i32 target, const Value* error);
 
 	ExecutionHookBinding m_executionHookBinding{nullptr, nullptr, 0u, 0u};
 	InstructionObserverBinding m_instructionObserver;

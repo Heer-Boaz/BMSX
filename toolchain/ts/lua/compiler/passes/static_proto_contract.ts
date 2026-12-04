@@ -29,6 +29,8 @@ export const staticLaneForbiddenOpcodeReason = (op: OpCode): string | null => {
 			return 'Lua object length';
 		case OpCode.CLOSURE:
 			return 'runtime closure allocation';
+		case OpCode.TBC:
+			return 'Lua scope closing method';
 		case OpCode.VARARG:
 			return 'vararg dispatch';
 		case OpCode.CONCAT:

@@ -1311,26 +1311,15 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			out.push_back(valueBool(m_activeThread == &m_rootView));
 			break;
 		case BuiltinFunctionId::CoroutineStatus:
-		case BuiltinFunctionId::CoroutineClose:
 		case BuiltinFunctionId::CoroutineIsYieldable: {
 			const u32 address = args.empty() && id == BuiltinFunctionId::CoroutineIsYieldable ? m_activeThread->address
 				: !args.empty() && valueIsThread(args[0]) ? asThread(args[0], m_heap) : 0u;
 			if (address == 0u) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			if (id == BuiltinFunctionId::CoroutineIsYieldable) out.push_back(valueBool(coroutineYieldable(address)));
-			else {
-				const auto status = static_cast<ThreadStatus>(ThreadRecord::read(m_memory, address, ThreadField::Status));
-				if (id == BuiltinFunctionId::CoroutineStatus) out.push_back(valueInteger(static_cast<int>(status)));
-				else {
-					const bool failed = status == ThreadStatus::Failed;
-					out.push_back(valueBool(!failed));
-					if (failed) out.push_back(ThreadRecord::error(m_memory, address));
-					Thread& view = bindThread(address);
-					closeThread(view);
-					view.setError(valueNil());
-				}
-			}
+			else out.push_back(valueInteger(ThreadRecord::read(m_memory, address, ThreadField::Status)));
 			break;
 		}
+		case BuiltinFunctionId::CoroutineClose:
 		case BuiltinFunctionId::CoroutineResume:
 		case BuiltinFunctionId::CoroutineYield:
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -1359,7 +1348,8 @@ bool CPU::coroutineYieldable(u32 address) const {
 	const u32 depth = ThreadRecord::count(m_memory, address, ThreadField::ProtectedDepth);
 	for (u32 i = 0; i < depth; ++i) {
 		const u32 flags = m_memory.readRamRecordWord(layout.protectedAddress(i) + static_cast<u32>(ProtectedField::Flags));
-		if ((flags & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler)) return false;
+		const auto kind = static_cast<ProtectedCallKind>(flags & PROTECTED_CALL_KIND_MASK);
+		if (kind == ProtectedCallKind::XPCallHandler || kind == ProtectedCallKind::CloseThread || kind == ProtectedCallKind::CloseFailedThread) return false;
 	}
 	return true;
 }
@@ -1398,10 +1388,30 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		return;
 	}
 	const Value targetValue = arguments.values()[0];
-	if (!valueIsThread(targetValue)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const u32 targetAddress = asThread(targetValue, m_heap);
+	const bool selfClose = id == BuiltinFunctionId::CoroutineClose && !arguments.count;
+	if (!selfClose && !valueIsThread(targetValue)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const u32 targetAddress = selfClose ? thread->address : asThread(targetValue, m_heap);
 	if (targetAddress == 0u) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto status = static_cast<ThreadStatus>(ThreadRecord::read(m_memory, targetAddress, ThreadField::Status));
+	if (id == BuiltinFunctionId::CoroutineClose) {
+		if (targetAddress == thread->address) {
+			if (thread == &m_rootView || readExceptionReturnFrameDepth() != -1) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			unwindLuaScopes(-1, nullptr);
+			return;
+		}
+		if (status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		Thread& target = bindThread(targetAddress);
+		thread->setTransferResult(result);
+		thread->setStatus(ThreadStatus::Normal);
+		target.setResumer(thread->address);
+		target.setStatus(ThreadStatus::Running);
+		m_activeThread = &target;
+		resumeFrameBank();
+		const Value error = target.error();
+		unwindLuaScopes(-1, status == ThreadStatus::Failed ? &error : nullptr);
+		m_runSignals |= RunThreadSwitch | RunYield;
+		return;
+	}
 	const bool exceptionActive = readExceptionReturnFrameDepth() != -1;
 	if (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended)) {
 		auto scratch = acquireBuiltinResultScratch();
@@ -1435,11 +1445,11 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 
 void CPU::deliverLuaFault(u32 reason, Value error) {
 	for (;;) {
-		if (!handleThreadError(error)) { enterLuaFaultException(reason, error); return; }
-		if (!m_returnedConcat.base) return;
-		// Completing the outer CAT after pcall or resume failed can itself
-		// fault. The enclosing protection, not the finished call, owns it.
-		try { finishConcatReturns(); return; }
+		try {
+			if (!handleThreadError(error)) { enterLuaFaultException(reason, error); return; }
+			if (m_returnedConcat.base) finishConcatReturns();
+			return;
+		}
 		catch (const LuaExecutionError& e) { reason = e.reason; error = m_luaFaultErrorValues[reason]; }
 		catch (const LuaThrownValueError& e) { reason = LUA_FAULT_REASON_EXPLICIT_ERROR; error = e.value; }
 		catch (const LuaOutOfMemorySignal&) { reason = LUA_FAULT_REASON_OUT_OF_MEMORY; error = m_luaFaultErrorValues[reason]; }
@@ -1461,25 +1471,13 @@ bool CPU::handleThreadError(Value error) {
 	return true;
 }
 
-void CPU::closeThread(Thread& thread) {
-	const ThreadStatus status = thread.status();
-	if (status == ThreadStatus::Running || status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	thread.closeUpvalues(0u);
-	while (thread.currentFrame) thread.leaveFrame();
-	thread.setProtectedDepth(0);
-	thread.stack.clear(0, thread.stackCapacity);
-	thread.setStackTop(0);
-	thread.setEntry(0u);
-	thread.setStatus(ThreadStatus::Dead);
-}
-
 bool CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
 	instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(id)];
 	if (id == BuiltinFunctionId::PCall || id == BuiltinFunctionId::XPCall) {
 		startProtectedCall(id, result, arguments, false);
 		return m_returnedConcat.base != 0;
 	}
-	if (id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield) {
+	if (id == BuiltinFunctionId::CoroutineResume || id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose) {
 		runCoroutineTransfer(id, frame, result, arguments);
 		return m_returnedConcat.base != 0;
 	}
@@ -1525,32 +1523,38 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 		instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(builtin)];
 		if (builtin == BuiltinFunctionId::PCall || builtin == BuiltinFunctionId::XPCall) {
 			const auto parent = m_activeThread->protectedResult(continuationIndex);
-			startProtectedCall(builtin, parent.extendsTop() ? CallResultPlacement::discard()
+			const bool implicit = parent.extendsTop() || (m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler);
+			startProtectedCall(builtin, implicit ? CallResultPlacement{static_cast<i32>(continuationIndex), CallResultPlacement::discard().word}
 				: CallResultPlacement::call(parent.base, -1), arguments, true);
 			return;
 		}
 		auto resultsScratch = acquireBuiltinResultScratch();
 		BuiltinResults& results = resultsScratch.get();
 		callBuiltinFunction(builtin, arguments.values(), results, -1);
-		finishProtectedCall(continuationIndex, {nullptr, results.data(), 0, static_cast<int>(results.size())});
+		finishProtectedCall(continuationIndex, {nullptr, results.data(), 0, static_cast<int>(results.size())}, true);
+		return;
+	}
+	if (valueIsTable(target)) {
+		invokeCallableTable(caller, {}, target, arguments, continuationIndex, false);
 		return;
 	}
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 
-void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& source) {
-	if ((m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK)
-		== static_cast<u32>(ProtectedCallKind::XPCallHandler)) {
-		finishProtectedCallWithError(continuationIndex, source.values()[0]);
+void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& source, bool inIssuer) {
+	const auto kind = static_cast<ProtectedCallKind>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK);
+	if (kind >= ProtectedCallKind::XPCallHandler) {
+		if (inIssuer && kind != ProtectedCallKind::XPCallHandler) { m_activeThread->setProtectedDepth(continuationIndex); return; }
+		finishUnwindMethod(continuationIndex, kind, kind == ProtectedCallKind::XPCallHandler ? source.values()[0] : valueNil());
 		return;
 	}
-	if (finishImplicitProtectedHandler(continuationIndex, true)) return;
+	if (finishImplicitProtectedHandler(continuationIndex, true, inIssuer)) return;
 	CallFrame& caller = protectedCaller(continuationIndex);
 	const auto result = m_activeThread->protectedResult(continuationIndex);
 	const int count = result.selected(source.count + 1);
 	if (result.isOperator()) {
 		finishOperatorResult(caller, result, valueBool(true));
-		finishProtectedContinuation(continuationIndex, count);
+		finishProtectedContinuation(continuationIndex, count, inIssuer);
 		return;
 	}
 	if (count > 0) {
@@ -1563,7 +1567,7 @@ void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& sour
 		registers.clear(result.base + 1 + copied, count - 1 - copied);
 	}
 	caller.placeResultTop(result, count);
-	finishProtectedContinuation(continuationIndex, count);
+	finishProtectedContinuation(continuationIndex, count, inIssuer);
 }
 
 void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) {
@@ -1572,6 +1576,9 @@ void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) 
 	const auto result = m_activeThread->protectedResult(continuationIndex);
 	const i32 callBase = result.base;
 	const int resultCount = result.selected(2);
+	m_activeThread->setProtectedDepth(continuationIndex);
+	auto roots = acquireLocalRoots();
+	trackLocalRoot(errorValue);
 	if (result.isOperator()) {
 		finishOperatorResult(caller, result, valueBool(false));
 		finishProtectedContinuation(continuationIndex, resultCount);
@@ -1589,7 +1596,7 @@ void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) 
 	finishProtectedContinuation(continuationIndex, resultCount);
 }
 
-bool CPU::finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded) {
+bool CPU::finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer) {
 	const u32 flags = m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags);
 	if ((flags & PROTECTED_CALL_PARENT) == 0u || !m_activeThread->protectedResult(continuationIndex).extendsTop()) return false;
 	// The enclosing implicit xpcall receives only its handler's first value.
@@ -1597,7 +1604,7 @@ bool CPU::finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded) 
 	// it in the caller's live operand window or charging a write not performed.
 	m_activeThread->setProtectedDepth(continuationIndex);
 	const Value status = valueBool(succeeded);
-	finishProtectedCall(continuationIndex - 1u, {nullptr, &status, 0, 1});
+	finishProtectedCall(m_activeThread->protectedResult(continuationIndex).base, {nullptr, &status, 0, 1}, inIssuer);
 	return true;
 }
 
@@ -1606,54 +1613,12 @@ CallFrame& CPU::protectedCaller(u32 continuationIndex) {
 	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 }
 
-void CPU::finishProtectedContinuation(u32 continuationIndex, int resultCount) {
+void CPU::finishProtectedContinuation(u32 continuationIndex, int resultCount, bool inIssuer) {
 	const u32 flags = m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags);
 	m_activeThread->setProtectedDepth(continuationIndex);
 	if ((flags & PROTECTED_CALL_PARENT) != 0) {
 		const i32 callBase = static_cast<i32>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Base));
-		finishProtectedCall(continuationIndex - 1, {&protectedCaller(continuationIndex), nullptr, callBase, resultCount});
-	}
-}
-
-bool CPU::handleProtectedCallError(Value errorValue) {
-	for (;;) {
-		const u32 depth = m_activeThread->protectedDepth();
-		if (depth == 0) return false;
-		const u32 continuationIndex = depth - 1;
-		const u32 callerIndex = m_activeThread->protectedWord(continuationIndex, ProtectedField::Caller);
-		if (callerIndex >= m_activeThread->frameDepth()) return false;
-		auto* frame = m_activeThread->currentFrame;
-		for (size_t at = m_activeThread->frameDepth() - 1; at > callerIndex; --at, frame = frame->previous) {
-			// Completion roots return to their latch, not the interrupted caller.
-			if (frame->hasControlFlag(FRAME_EXCEPTION | FRAME_COMPLETION)) return false;
-		}
-		unwindToDepth(callerIndex + 1);
-		const auto kind = static_cast<ProtectedCallKind>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags)
-			& PROTECTED_CALL_KIND_MASK);
-		if (kind != ProtectedCallKind::XPCallBody) {
-			const Value result = kind == ProtectedCallKind::XPCallHandler ? m_errorInErrorHandlingValue : errorValue;
-			finishProtectedCallWithError(continuationIndex, result);
-			return true;
-		}
-
-		m_activeThread->setProtectedKind(continuationIndex, ProtectedCallKind::XPCallHandler);
-		const auto result = m_activeThread->protectedResult(continuationIndex);
-		const Value handler = m_activeThread->protectedHandler(continuationIndex);
-		try {
-			if (result.extendsTop()) {
-				auto roots = acquireLocalRoots();
-				trackLocalRoot(errorValue);
-				invokeProtectedTarget(continuationIndex, handler, {nullptr, &errorValue, 0, 1});
-			} else {
-				setRegister(*frame, result.base, errorValue);
-				invokeProtectedTarget(continuationIndex, handler, {frame, nullptr, result.base, 1});
-			}
-			return true;
-		} catch (const LuaThrownValueError& handlerError) {
-			errorValue = handlerError.value;
-		} catch (const LuaExecutionError& handlerError) {
-			errorValue = m_luaFaultErrorValues[handlerError.reason];
-		}
+		finishProtectedCall(continuationIndex - 1, {&protectedCaller(continuationIndex), nullptr, callBase, resultCount}, inIssuer);
 	}
 }
 
@@ -2604,10 +2569,8 @@ void CPU::unwindToDepth(int targetDepth) {
 	const int count = static_cast<int>(m_activeThread->frameDepth()) - targetDepth;
 	if (count > 0) {
 		abortStalledMemoryWrite();
-		// Retiring a frame view does not move or clear its stack slots.
-		for (int n = count - 1; n; --n) m_activeThread->leaveFrame();
-		m_activeThread->closeUpvalues(m_activeThread->currentFrame->stackBase());
-		m_activeThread->leaveFrame();
+		m_activeThread->closeFrameUpvalues(targetDepth);
+		for (int n = count; n; --n) m_activeThread->leaveFrame();
 		resumeFrameBank();
 	}
 	u32 depth = m_activeThread->protectedDepth();
@@ -3001,7 +2964,7 @@ void CPU::markRootHead(GcHeap& heap) {
 	heap.markString(heap.indexKey);
 	heap.markString(heap.newIndexKey);
 	heap.markString(heap.lengthKey);
-	heap.markString(heap.concatKey); heap.markString(heap.equalKey); heap.markString(heap.lessKey); heap.markString(heap.lessEqualKey);
+	heap.markString(heap.callKey); heap.markString(heap.closeKey); heap.markString(heap.concatKey); heap.markString(heap.equalKey); heap.markString(heap.lessKey); heap.markString(heap.lessEqualKey);
 	heap.markString(heap.metatableKey); heap.markString(heap.toStringKey); heap.markString(heap.nameKey); heap.markString(heap.packCountKey);
 	heap.markValue(m_errorInErrorHandlingValue);
 	for (const Value value : m_luaFaultErrorValues) heap.markValue(value);

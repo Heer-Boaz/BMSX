@@ -458,7 +458,7 @@ void concatRange(int count) {
 void allocationRoots(bool closure) {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 7, 9, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::KNIL), 9, 0, 0);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOADNIL), 9, 1, 0);
 	if (closure) {
 		writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0); writeInstruction(image.text, 3, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
 		writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMPIFNOT), 12, 63, 59, 255);

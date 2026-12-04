@@ -3,7 +3,7 @@ import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { isNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { test } from 'node:test';
@@ -186,7 +186,7 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(code, 1, OpCode.CLOSURE, 0, 0, 0);
-	writeInstruction(code, 2, OpCode.KNIL, 0, 0, 0);
+	writeInstruction(code, 2, OpCode.LOADNIL, 0, 1, 0);
 	writeInstruction(code, 3, OpCode.NEWT, 0, 0, 0);
 	writeInstruction(code, 4, OpCode.RET, 0, 2, 0);
 	writeInstruction(code, 5, OpCode.RET, 0, 0, 0);
@@ -200,10 +200,10 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 	const entry = cpu.readFramePc(0), functionAddress = cpu.rootThread.frameAtDepth(0).functionAddress;
 	const cold = cpu.captureRuntimeState();
 	const coldRam = cpu.memory.captureSaveState();
-	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.KNIL]), RunResult.Yielded);
+	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.LOADNIL]), RunResult.Yielded);
 	const warm = cpu.captureRuntimeState();
 	const warmRam = cpu.memory.captureSaveState();
-	assert.equal(cpu.readFrameRegister(0, 0), valueNil());
+	assert.ok(isNil(cpu.readFrameRegister(0, 0)));
 	const closureAddress = allocatedObjectRecords(cpu).find(record =>
 		cpu.memory.readRamRecordByte(record) === ValueTag.Closure
 		&& cpu.memory.readRamRecordWord(record + CLOSURE_PROTOTYPE_ADDRESS) === address

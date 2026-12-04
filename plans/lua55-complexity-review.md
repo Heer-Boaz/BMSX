@@ -972,17 +972,102 @@ requesting four results. Existing Lua frames handle yields and adjustment:
 no pairs resume job, change to CALL/RET, or new loop opcode. This does not
 claim the existing per-lap ITERN guards are required.
 
-**Not implemented.** The public library returns the fourth value, but
-`compileForGeneric` still binds only three values. A nontrivial closing value
-is not closed on leaving a generic loop. In PUC `lparser.c:forlist` and
-`lvm.c:OP_TFORPREP` give it a to-be-closed slot; `lfunc.c:luaF_close`
-closes at scope exit, including unwind. Doing that on BMSX needs lexical
-lifetime, ordinary exit/break/return, error propagation and coroutine close,
-not a call attached to each ITERN or confused with closing captured upvalues.
-The ROM parser explicitly rejects `<close>`. Also distinct: strings currently
-use an installed index table, not a Lua-visible shared string metatable;
-ordinary CALL does not yet invoke a table's `__call`. The table-hook tests
-use real functions; they do not declare these other features implemented.
+### Generic for: pay for the fourth value at scope entry and exit, not per lap
+
+**What changed.** The ROM compiler and BIOS `load` adjust the expression list
+once, including side effects of discarded expressions. Iterator, state and
+control still run the loop. The [fourth result](https://www.lua.org/manual/5.5/manual.html#3.3.5)
+belongs to the enclosing scope, not the scope of each iteration's variables.
+If no fourth result is possible, or it is literally nil/false, the compiler
+emits no registration. An open call such as `pairs(t)` may return a genuine
+resource; it cannot be specialized by the name of the function.
+
+**Reference.** In [the pin's parser](../third_party/luajit/src/lj_parse.c)
+`parse_for_iter` adjusts to **three** results; `ISNEXT` admits a predicted
+next iterator and falls back on a mismatch. In
+[`rec_itern`](../third_party/luajit/src/lj_record.c) the recorder carries
+the table and private key-index through the trace. `BC_UCLO` in
+[`vm_arm.dasc`](../third_party/luajit/src/vm_arm.dasc) and
+[`lj_func_closeuv`](../third_party/luajit/src/lj_func.c) close **upvalues**,
+not resources. The same empty loop with a fourth table whose `__close`
+increments a counter gives **0** on the pin and **1** on PUC 5.5.1.
+The latter's [`forlist`](https://github.com/lua/lua/blob/v5.5.1/lparser.c),
+[`OP_TFORPREP`](https://github.com/lua/lua/blob/v5.5.1/lvm.c) and
+[`luaF_newtbcupval`, `luaF_close`, `prepcallclosemth`](https://github.com/lua/lua/blob/v5.5.1/lfunc.c)
+register a real value, pop it before calling the live method, and supply an
+error argument only when unwinding an error. BMSX follows that lifetime.
+
+**Actual interpreter/JIT cost.**
+- A possible fourth value costs one `TBC` at entry (fixed two-cycle issue).
+  Nil/false require only their tag: no metafield lookup, heap reservation or
+  continuation. A real resource costs an entry lookup and one **20-byte**
+  live entry in the thread's existing protected-control block (capacity grows
+  geometrically). It records the value, owning activation and lexical slot.
+  PUC has an intrusive link in stack values; BLua32 has separate packed
+  tag/word planes and writable debugger slots. This keeps private control
+  links out of those slots and does not widen all values or frame headers.
+  Two event names are rooted by the machine: `__close` and `__call`.
+- Ordinary `ITERN`, iterator calls and plain returns acquire **no per-lap
+  resource test**. Scope exits use the existing closing jump. A jump that
+  already closes captured locals now also checks the protected stack, even
+  on a loop backedge that closes a captured iteration variable. A real exit
+  looks up the current `__close`; the last normal call returns directly to
+  the jump target. Only further closes, unwinding or coroutine reset need
+  a return continuation. Synchronous builtin closes drain iteratively.
+  These are real guest calls, not resumptions of work split to fit a grant.
+  Protected returns can handle those continuations; ordinary RET is unchanged.
+- Both generated backends leave registration of a real/dynamic value to the
+  interpreter. Static absence needs no exit for registration. Replacing the
+  redundant scalar `KNIL` encoding freed the opcode: `LOADNIL r,1` is a
+  literal in native IR; JS can keep its tag in a register.
+- The [5.5 close rules](https://www.lua.org/manual/5.5/manual.html#3.3.8)
+  apply also on error and on closing a suspended/failed coroutine. Keep the
+  error and pending calls in the thread so a Lua handler can yield where
+  allowed, and rewinding does not redo effects. `xpcall` runs the message
+  handler **before** those calls, using its existing catch record; a failing
+  closer can replace the error. A plain yield from the body does not close
+  it. `coroutine.close` runs handlers on the original thread, non-yieldably.
+- Both the iterator and the event may be callable tables. LuaJIT
+  [`lj_meta_call`](../third_party/luajit/src/lj_meta.c) prepends the receiver
+  and requires the event to be a function. PUC [`tryfuncTM`](https://github.com/lua/lua/blob/v5.5.1/ldo.c)
+  also allows chained calls. BMSX can borrow the existing contiguous
+  `[callee,args...]` for an ordinary single event; detached or chained calls
+  place the receiver prefix once. Closures and builtins retain their direct
+  call paths. This does not add general per-type metatables or source
+  `local x <close>` declarations.
+
+**Measured separately from the semantic change.** Cortex-A7 QEMU,
+[ARM comparison harness](../tests/benchmarks/luajit_compare/README.md),
+compile the source with `compileTableIterationTest(source, 3)` for the
+actual BIOS `next`, eight warmups, one complete measured call, no compilation
+inside either envelope:
+
+```lua
+local t = {}
+for i=1,128 do t[i]=i end
+return function()
+  local sum=0
+  for k,v in next,t do sum=sum+v end
+  return sum
+end
+```
+
+| Warm invocation (checksum 8256) | Executed ARM instructions | Memory reads | Memory writes |
+|---|---:|---:|---:|
+| BMSX native Thumb-2 | 11,628 | 3,348 | 1,783 |
+| Pinned LuaJIT A32 | 5,839 | 1,576 | 763 |
+
+The measured BMSX function contains **no TBC or closing JMP**. In the 586-byte
+native region the iterator's tag and builtin id, table tag and cursor are
+checked; the shared [scan](../machine/cpp/machine/cpu/jit/sljit/table_access.cpp)
+reads table storage, and the [caller](../machine/cpp/machine/cpu/jit/sljit/table.cpp)
+writes the results and cursor to slots. There are also frame/grant checks.
+In the 144-byte LuaJIT trace the loop calls `lj_vm_next`, loads and guards
+the returned values, and adds in registers without rechecking the iterator
+function there. Counts include VM entry/exit and the called code; the body
+sizes exclude the shared helpers. The gap is **not** a fourth-value charge,
+a game frametime, or a measurement of one guard's cost. Hoisting iterator
+admission is a candidate, not an optimization delivered by this change.
 
 ## Open decisions and remaining implementation costs
 

@@ -76,9 +76,7 @@ u32 Thread::protectedWord(u32 index, ProtectedField field) const {
 	return heap.memory.readRamRecordWord(protectedAddress(index) + static_cast<u32>(field));
 }
 void Thread::setProtectedKind(u32 index, ProtectedCallKind kind) {
-	const u32 flags = protectedWord(index, ProtectedField::Flags);
-	heap.memory.writeRamRecordWord(protectedAddress(index) + static_cast<u32>(ProtectedField::Flags),
-		(flags & ~PROTECTED_CALL_KIND_MASK) | static_cast<u32>(kind));
+	heap.memory.writeRamRecordByte(protectedAddress(index) + static_cast<u32>(ProtectedField::Flags), static_cast<u8>(kind));
 }
 CallFrame* Thread::protectedCaller(u32 index) const {
 	const u32 depth = protectedWord(index, ProtectedField::Caller);
@@ -91,17 +89,24 @@ CallFrame* Thread::protectedCaller(u32 index) const {
 CallResultPlacement Thread::protectedResult(u32 index) const {
 	return {static_cast<i32>(protectedWord(index, ProtectedField::Base)), protectedWord(index, ProtectedField::Wanted)};
 }
-Value Thread::protectedHandler(u32 index) const {
-	const u32 payload = protectedWord(index, ProtectedField::Handler);
-	return (protectedWord(index, ProtectedField::Flags) & PROTECTED_CALL_HANDLER_BUILTIN) != 0u
-		? valueBuiltinFunction(static_cast<BuiltinFunctionId>(payload)) : valueClosure(payload);
+int Thread::closingIndex(u32 level) const {
+	const u32 depth = protectedDepth();
+	if (!depth) return -1;
+	const u32 index = depth - 1;
+	return (protectedWord(index, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::ClosingSlot)
+		&& protectedWord(index, ProtectedField::Caller) == frameDepth() - 1
+		&& protectedWord(index, ProtectedField::Base) >= level ? static_cast<int>(index) : -1;
 }
-u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPlacement result, Value handler) {
+Value Thread::protectedValue(u32 index) const {
+	const u32 payload = protectedWord(index, ProtectedField::ValueWord);
+	return valueFromTag(static_cast<ValueTag>(protectedWord(index, ProtectedField::Flags) >> PROTECTED_VALUE_TAG_SHIFT), payload);
+}
+u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value) {
 	const u32 index = protectedDepth();
 	const u32 reserved = protectedCapacity();
 	if (index == reserved) {
 		const u32 capacity = reserved == 0 ? 1 : reserved * 2;
-		const u32 block = heap.budget.reserveThreadControls(address, ThreadField::ProtectedBlock, capacity, reserved, handler);
+		const u32 block = heap.budget.reserveThreadControls(address, ThreadField::ProtectedBlock, capacity, reserved, value);
 		boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
 	}
 	const u32 addr = protectedAddress(index);
@@ -109,11 +114,11 @@ u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPla
 	auto* ram = memory.ramData();
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Flags),
 		static_cast<u32>(kind) | (parent ? PROTECTED_CALL_PARENT : 0u)
-		| (valueIsBuiltinFunction(handler) ? PROTECTED_CALL_HANDLER_BUILTIN : 0u));
+		| (static_cast<u32>(valueTag(value)) << PROTECTED_VALUE_TAG_SHIFT));
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), static_cast<u32>(frameDepth() - 1));
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Base), static_cast<u32>(result.base));
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Wanted), result.word);
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Handler), valuePayload(handler));
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::ValueWord), valuePayload(value));
 	memory.invalidateRamWrite(addr, PROTECTED_CALL_BYTES);
 	setProtectedDepth(index + 1);
 	return index;
@@ -262,6 +267,13 @@ void Thread::publishDepth(u32 depth) {
 	const u32 offset = (address + static_cast<u32>(ThreadField::FrameDepth)) & RAM_RECORD_WORD_MASK;
 	writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
 	heap.memory.invalidateRamWrite(offset, sizeof(u32));
+}
+
+void Thread::closeFrameUpvalues(u32 first) {
+	if (const u32 head = read(ThreadField::OpenHead)) {
+		const u32 base = first ? heap.memory.readRamRecordWord(frameControlAddress(first) + static_cast<u32>(FrameField::StackBase)) : 0u;
+		closeOpenPrefix(head, base);
+	}
 }
 
 void Thread::closeOpenPrefix(u32 head, u32 firstSlot) {

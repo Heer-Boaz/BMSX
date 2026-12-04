@@ -11,7 +11,7 @@ import {
 } from './table';
 import type { StringId } from './string_pool';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
-import { FRAME_CONTROL_BYTES, FrameField, PROTECTED_CALL_BYTES, PROTECTED_CALL_HANDLER_BUILTIN, PROTECTED_CALL_KIND_MASK, ProtectedCallKind, ProtectedField } from './call_state';
+import { FRAME_CONTROL_BYTES, FrameField, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
 import { ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
 import type { ValueSlots } from './value_slots';
 import { GC_STEP_WORDS, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
@@ -433,8 +433,7 @@ export class GcHeap {
 			while (next < layout.protectedDepth && work < limit) {
 				const continuation = layout.protectedOffset + next++ * PROTECTED_CALL_BYTES;
 				const flags = memory.readRamRecordWord(continuation + ProtectedField.Flags);
-				if ((flags & PROTECTED_CALL_KIND_MASK) !== ProtectedCallKind.PCall && (flags & PROTECTED_CALL_HANDLER_BUILTIN) === 0)
-					this.markClosure(memory.readRamRecordWord(continuation + ProtectedField.Handler));
+				this.markValue(valueFromTag(flags >>> PROTECTED_VALUE_TAG_SHIFT, memory.readRamRecordWord(continuation + ProtectedField.ValueWord)));
 				work += PROTECTED_CALL_BYTES >>> 2;
 			}
 			if (next >= layout.protectedDepth) { stage = ThreadTraceStage.Values; next = 0; }

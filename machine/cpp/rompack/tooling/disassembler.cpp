@@ -251,8 +251,8 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 		case OpCode::MOV:
 			return "MOV r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b)
 				+ (decoded.c == 0 ? "" : ", " + std::to_string(decoded.c));
-		case OpCode::KNIL:
-			return "KNIL r" + std::to_string(decoded.a);
+		case OpCode::TBC:
+			return "TBC r" + std::to_string(decoded.a);
 		case OpCode::KBOOL:
 			return "KBOOL r" + std::to_string(decoded.a) + (decoded.b ? ", true" : ", false");
 		case OpCode::SETLIST:
@@ -375,8 +375,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 	switch (decoded.op) {
 		case OpCode::MOV:
 			return {registerOperand("dst", decoded.a), registerOperand("src", decoded.b), plainOperand("move kind", formatInteger(decoded.c))};
-		case OpCode::KNIL:
-			return {registerOperand("dst", decoded.a)};
+		case OpCode::TBC:
+			return {registerOperand("closing value", decoded.a)};
 		case OpCode::KBOOL:
 			return {registerOperand("dst", decoded.a), plainOperand("value", decoded.b ? "true" : "false")};
 		case OpCode::SETLIST:

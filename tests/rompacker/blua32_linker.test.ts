@@ -265,7 +265,7 @@ test('BLua32 linker structurally interns word-aligned inline call-site chains', 
 	const { object, metadata } = makeSystemObject([
 		{ op: OpCode.K0, a: 0, b: 0, c: 0 },
 		{ op: OpCode.K1, a: 0, b: 0, c: 0 },
-		{ op: OpCode.KNIL, a: 0, b: 0, c: 0 },
+		{ op: OpCode.LOADNIL, a: 0, b: 1, c: 0 },
 		{ op: OpCode.RET, a: 0, b: 1, c: 0 },
 	]);
 	const callRange: SourceRange = {

@@ -307,6 +307,7 @@ type ScopeFrame = {
 	parent: ScopeFrame | undefined;
 	localTop: number;
 	firstCapture: number;
+	closingSlot?: number;
 	locals: LocalBinding[];
 	range: SourceRange;
 };
@@ -1616,7 +1617,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABC(OpCode.CALL, callReg, encodeFixedValueCount(0), encodeFixedValueCount(0));
 			this.emitStaticModuleInitializers(callReg);
 			if (clearBootPrimitives) {
-				this.emitABC(OpCode.KNIL, callReg, 0, 0);
+				this.emitLoadNil(callReg);
 				for (let index = 0; index < SYSTEM_ROM_BOOT_PRIMITIVE_NAMES.length; index += 1) {
 					this.emitABx(
 						OpCode.SETGL,
@@ -1650,7 +1651,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				);
 				this.emitABC(OpCode.CALL, callReg, encodeFixedValueCount(0), encodeFixedValueCount(0));
 			}
-			this.emitABC(OpCode.KNIL, callReg, 0, 0);
+			this.emitLoadNil(callReg);
 			this.emitABC(OpCode.RET, callReg, encodeFixedValueCount(1), 0);
 		});
 	}
@@ -1844,6 +1845,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		let reservation = this.program.optLevel > 0 ? Math.max(this.nextArgumentIndex, computeMaxRegister(this.code) + 1) : this.maxStack;
 		if (this.retainedCaptureSlots) for (const slot of this.retainedCaptureSlots) reservation = Math.max(reservation, slot + 1);
 		for (const instruction of this.code) {
+			if (instruction.op === OpCode.TBC) closesLocals = true;
 			if (instruction.op !== OpCode.CLOSURE) continue;
 			if (instruction.closureAddressRegister) {
 				closesLocals = true;
@@ -2209,6 +2211,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		let cutoff = jump.top;
 		let firstCapture = Infinity;
 		for (let scope: ScopeFrame | undefined = jump.scope; scope !== undefined && cutoff > targetTop; scope = scope.parent) {
+			if (scope.closingSlot !== undefined && scope.closingSlot >= targetTop && scope.closingSlot < cutoff)
+				firstCapture = Math.min(firstCapture, scope.closingSlot);
 			if (scope.firstCapture < cutoff) {
 				for (const local of scope.locals) {
 					if (local.capture && local.reg >= targetTop && local.reg < cutoff) {
@@ -3264,10 +3268,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private emitLoadNil(target: number, count = 1): void {
-		if (count === 1) {
-			this.emitABC(OpCode.KNIL, target, 0, 0);
-			return;
-		}
 		this.emitABC(OpCode.LOADNIL, target, count, 0);
 	}
 
@@ -3277,7 +3277,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private emitLoadConst(target: number, value: ProgramConstant): void {
 		if (value === null) {
-			this.emitABC(OpCode.KNIL, target, 0, 0);
+			this.emitLoadNil(target);
 			return;
 		}
 		if (typeof value === 'boolean') {
@@ -4530,7 +4530,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					&& statement.iterators[2].kind === LuaSyntaxKind.NilLiteralExpression)));
 		this.pushScope(bodyRange);
 		const valueTargets: Array<ReadonlyArray<string> | null> = new Array(statement.iterators.length).fill(null);
-		const iteratorValues = this.compileAssignmentValues(statement.iterators, 3, valueTargets);
+		const iteratorValues = this.compileAssignmentValues(statement.iterators, 4, valueTargets);
 		const iteratorReg = this.allocLocal();
 		const stateReg = this.allocLocal();
 		const controlReg = this.allocLocal();
@@ -4543,6 +4543,16 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			} else {
 				this.emitLoadNil(targetReg, 1);
 			}
+		}
+
+		const fourth = statement.iterators[3];
+		if (iteratorValues.length >= 4 && fourth?.kind !== LuaSyntaxKind.NilLiteralExpression
+			&& !(fourth?.kind === LuaSyntaxKind.BooleanLiteralExpression && !fourth.value)) {
+			const slot = this.allocLocal();
+			this.emitABC(OpCode.MOV, slot, iteratorValues[3], 0);
+			this.emitABC(OpCode.TBC, slot, 0, 0);
+			const scope = this.scopeStack[this.scopeStack.length - 1];
+			scope.firstCapture = scope.closingSlot = slot;
 		}
 
 		this.resetTemps();
@@ -4597,10 +4607,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.loopStack.pop();
 		this.emitAsBx(OpCode.JMP, body.firstCapture === Infinity ? 0 : body.firstCapture + 1, loopStart - (this.code.length + 1));
 		this.patchJump(jumpOut, this.code.length);
+		this.popScope();
 		for (let i = 0; i < ctx.breakJumps.length; i += 1) {
 			this.patchScopedJump(ctx.breakJumps[i], this.code.length, ctx.exitTop);
 		}
-		this.popScope(false);
 	}
 
 	private compileGoto(statement: LuaGotoStatement): void {

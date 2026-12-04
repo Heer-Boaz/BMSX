@@ -139,7 +139,7 @@ resolve_upvalue = function(state, key)
 		or parent.parameter_binding_by_key[key]
 	if binding ~= nil then
 		binding.captured = true
-		parent.captures_locals = true
+		parent.needs_close = true
 		return add_upvalue(state, binding, true, binding)
 	end
 	local parent_upvalue<const> = resolve_upvalue(parent, key)
@@ -358,6 +358,25 @@ local bind_numeric_for_statement<const> = function(state, statement)
 	if index_capture ~= nil then statement.block.first_capture_slot = index_capture end
 end
 
+local bind_generic_for_statement<const> = function(state, statement)
+	local exprs<const> = statement.expressions
+	bind_expressions(state, statement)
+	local fourth<const> = exprs[4]
+	statement.has_closing = (fourth and fourth.kind ~= syntax.nil_literal_expression
+		and not (fourth.kind == syntax.boolean_literal_expression and not fourth.value))
+		or (#exprs < 4 and exprs[#exprs].expands_results)
+	if statement.has_closing then state.needs_close = true end
+	statement.base_slot = reserve_local_slot(state)
+	for i = 1, 3 do reserve_local_slot(state) end
+	local scope<const> = begin_scope(state)
+	for i = 1, #statement.names do bind_local_identifier(state, statement.names[i], i == 1) end
+	state.loop_depth = state.loop_depth + 1
+	bind_block(state, statement.block)
+	state.loop_depth = state.loop_depth - 1
+	local captured<const> = end_scope(state, scope)
+	if captured ~= nil then statement.block.first_capture_slot = captured end
+end
+
 bind_statement = function(state, statement)
 	local kind<const> = statement.kind
 	if kind == syntax.assignment_statement then
@@ -378,6 +397,8 @@ bind_statement = function(state, statement)
 		bind_if_statement(state, statement)
 	elseif kind == syntax.while_statement then
 		bind_while_statement(state, statement)
+	elseif kind == syntax.generic_for_statement then
+		bind_generic_for_statement(state, statement)
 	elseif kind == syntax.numeric_for_statement then
 		bind_numeric_for_statement(state, statement)
 	elseif kind == syntax.break_statement then

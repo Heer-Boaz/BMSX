@@ -284,7 +284,7 @@ test('generated moves retain reference values, string ids, boolean kinds and con
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.MOV, 4, 0, 0);
 	writeInstruction(text, 1, OpCode.LOADK, 5, 0, 0);
-	writeInstruction(text, 2, OpCode.KNIL, 6, 0, 0);
+	writeInstruction(text, 2, OpCode.LOADNIL, 6, 1, 0);
 	writeInstruction(text, 3, OpCode.KBOOL, 7, 0, 0);
 	writeInstruction(text, 4, OpCode.KBOOL, 8, 1, 0);
 	writeInstruction(text, 5, OpCode.K0, 9, 0, 0);
@@ -450,7 +450,7 @@ test('generated RK constants preserve numeric kind checks and signed selectors',
 test('dependent generated instructions preserve return values, faults and total charges across funding schedules', () => {
 	const operations = [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, OpCode.FLOORDIV, OpCode.POW,
 		OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR, OpCode.UNM, OpCode.BNOT,
-		OpCode.MOV, OpCode.LOADK, OpCode.KNIL, OpCode.KBOOL,
+		OpCode.MOV, OpCode.LOADK, OpCode.LOADNIL, OpCode.KBOOL,
 		OpCode.K0, OpCode.K1, OpCode.KSMI, OpCode.NOT];
 	const floats = [-0, 0.25, -4294967296, Infinity, NaN];
 	const initialValues = [...floats.map(valueFloat), valueNil(), valueBool(false), valueBool(true)];
@@ -470,6 +470,7 @@ test('dependent generated instructions preserve return values, faults and total 
 			let b = word % 3 === 0 ? previous : next() & 7;
 			let c = word % 3 === 1 ? previous : next() & 7;
 			let ext = 0;
+			if (op === OpCode.LOADNIL) b = 1;
 			if (op >= OpCode.ADD && op <= OpCode.SHR) {
 				if ((next() & 3) === 0) b = -1 - next() % constants.length;
 				if ((next() & 3) === 0) c = -1 - next() % constants.length;

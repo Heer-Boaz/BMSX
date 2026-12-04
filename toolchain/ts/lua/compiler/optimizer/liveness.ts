@@ -135,6 +135,9 @@ export function visitInstructionUses<T>(
 		case OpCode.CONCATN:
 			visitRegisterRange(state, visitor, instruction.b, instruction.c);
 			break;
+		case OpCode.TBC:
+			visitRegister(state, visitor, instruction.a);
+			break;
 		case OpCode.FORLOOP:
 		case OpCode.FORPREP:
 		case OpCode.ITERN:
@@ -186,7 +189,7 @@ export function visitInstructionDefs<T>(
 ): void {
 	switch (instruction.op) {
 		case OpCode.MOV:
-		case OpCode.KNIL:
+
 		case OpCode.KBOOL:
 		case OpCode.K0:
 		case OpCode.K1:

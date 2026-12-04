@@ -340,8 +340,8 @@ const buildInstructionOperands = (
 	switch (op) {
 		case OpCode.MOV:
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'src', b), plainOperand('c', 'move kind', formatInteger(c))];
-		case OpCode.KNIL:
-			return [registerOperand('a', 'dst', a)];
+		case OpCode.TBC:
+			return [registerOperand('a', 'closing value', a)];
 		case OpCode.KBOOL:
 			return [registerOperand('a', 'dst', a), plainOperand('b', 'value', String(b !== 0))];
 		case OpCode.SETLIST:
@@ -535,8 +535,8 @@ const formatInstruction = (
 	switch (op) {
 		case OpCode.MOV:
 			return `MOV r${a}, r${b}${c === 0 ? "" : `, ${c}`}`;
-		case OpCode.KNIL:
-			return `KNIL r${a}`;
+		case OpCode.TBC:
+			return `TBC r${a}`;
 		case OpCode.KBOOL:
 			return `KBOOL r${a}, ${b !== 0}`;
 		case OpCode.SETLIST:

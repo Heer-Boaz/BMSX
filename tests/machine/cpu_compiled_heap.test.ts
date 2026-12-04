@@ -126,7 +126,7 @@ for (const count of [0, 3, 513]) test(`compiled WIDE CONCATN reads exactly its r
 for (const closure of [false, true]) test(`compiled allocation publishes moved reference roots before collection (closure=${closure})`, () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.MOV, 7, 9, 0);
-	writeInstruction(text, 1, OpCode.KNIL, 9, 0, 0);
+	writeInstruction(text, 1, OpCode.LOADNIL, 9, 1, 0);
 	if (closure) {
 		writeInstruction(text, 2, OpCode.WIDE, 0, 0, 0); writeInstruction(text, 3, OpCode.CLOSURE, 0, 0, 0);
 		writeInstruction(text, 4, OpCode.JMPIFNOT, 12, 63, 59, 255); writeInstruction(text, 5, OpCode.HALT, 0, 0, 0);
@@ -158,7 +158,7 @@ for (const closure of [false, true]) test(`compiled allocation publishes moved r
 	assertParity(js, ref);
 	for (const cpu of [js, ref]) {
 		const root = cpu.rootThread.frameAtDepth(0), r = root.registers, retained = r.getPayload(7);
-		assert.equal(r.getTag(7), ValueTag.Table); assert.equal(r.get(9), valueNil()); assert.equal(root.top, 10);
+		assert.equal(r.getTag(7), ValueTag.Table); assert.equal(r.getTag(9), ValueTag.Nil); assert.equal(root.top, 10);
 		cpu.gc.collect();
 		assert.equal(cpu.gc.tables.getStringKey(retained, cpu.stringPool.find('payload')!), valueString(cpu.stringPool.find('retained')!));
 		if (closure) {

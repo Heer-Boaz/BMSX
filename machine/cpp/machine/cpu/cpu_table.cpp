@@ -10,6 +10,44 @@ u32 CPU::tableIndexAddress(Value base) const {
 	throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
 }
 
+// The common f(...) table call already has f immediately before its arguments.
+// Since frame placement takes the closure separately, it can borrow [f,args]
+// without shifting a single value. Detached calls and chained __call events
+// prepend their receivers once, in reverse order (Lua 5.5 tryfuncTM).
+bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value target, const CallValueSource& arguments,
+	int continuation, bool adjacent) {
+	auto roots = acquireLocalRoots();
+	const size_t first = m_localRoots.size();
+	do {
+		if (m_localRoots.size() - first == 15) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
+		trackLocalRoot(target);
+		target = TableRecord(m_heap, valuePayload(target)).metatableField(m_heap.callKey);
+	} while (valueIsTable(target));
+	if (!valueIsClosure(target) && !valueIsBuiltinFunction(target)) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	const size_t depth = m_localRoots.size() - first;
+	trackLocalRoot(target);
+	const auto invoke = [&](const CallValueSource& source) {
+		if (continuation >= 0) { invokeProtectedTarget(continuation, target, source); return false; }
+		if (valueIsClosure(target)) {
+			const auto closure = asClosure(target, m_heap);
+			if (source.frame) return pushFrame(*source.frame, closure, source.base, source.count, result, m_currentInstructionPc) != nullptr;
+			return pushFrame(closure, source.values(), result, 0u, m_currentInstructionPc) != nullptr;
+		}
+		if (runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source)) finishConcatReturns();
+		return false;
+	};
+	if (arguments.frame && !arguments.frame->thread->stack.containsRange(arguments.frame->stackBase() + arguments.base, arguments.count))
+		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	if (adjacent && depth == 1) return invoke({&frame, nullptr, arguments.base - 1, arguments.count + 1});
+	auto scratch = acquireBuiltinResultScratch();
+	auto& args = scratch.get();
+	args.ensureCapacity(depth + arguments.count);
+	for (size_t i = depth; i; --i) args.push_back(m_localRoots[first + i - 1]);
+	const auto values = arguments.values();
+	for (const Value value : values) args.push_back(value);
+	return invoke({nullptr, args.data(), 0, static_cast<int>(args.size())});
+}
+
 bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value method, std::span<const Value> args) {
 	auto roots = acquireLocalRoots();
 	trackLocalRoot(method);
@@ -22,6 +60,9 @@ bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 	} else if (valueIsBuiltinFunction(method)) {
 		return runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,
 			{nullptr, args.data(), 0, static_cast<int>(args.size())});
+	} else if (valueIsTable(method)) {
+		invokeCallableTable(frame, placement, method, {nullptr, args.data(), 0, static_cast<int>(args.size())}, -1, false);
+		return false;
 	} else throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 

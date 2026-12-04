@@ -1079,7 +1079,7 @@ const isHoistableInstruction = (instruction: Instruction): boolean => {
 	if (instruction.op === OpCode.MOV && instruction.c !== ValueMoveKind.Copy) return false;
 	switch (instruction.op) {
 		case OpCode.MOV:
-		case OpCode.KNIL:
+
 		case OpCode.KBOOL:
 		case OpCode.K0:
 		case OpCode.K1:

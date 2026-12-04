@@ -27,8 +27,9 @@ test('next traverses all mappings when the guest deletes the current key', () =>
 	runGuestToHalt(cpu, 1_000_000);
 });
 
-for (const opt of [0, 3] as const) test(`pairs honours the evaluated iterator and returns four results (O${opt})`, () => {
-	const rom = compileTableIterationTest(tableIterationVectors.pairs_contract, opt);
+for (const contract of ['pairs_contract', 'for_close'] as const)
+for (const opt of [0, 3] as const) test(`${contract} (O${opt})`, () => {
+	const rom = compileTableIterationTest(tableIterationVectors[contract], opt);
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu(rom, backend);
 		cpu.installBootPrimitives();

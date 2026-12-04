@@ -17,7 +17,7 @@ namespace bmsx {
 GcHeap::GcHeap(CPU& cpu, LuaHeap& budget, Memory& memory, HeapAllocator& arena, StringPool& strings)
 	: budget(budget), memory(memory), arena(arena)
 	, indexKey(strings.intern("__index")), newIndexKey(strings.intern("__newindex")), lengthKey(strings.intern("__len"))
-	, concatKey(strings.intern("__concat")), equalKey(strings.intern("__eq")), lessKey(strings.intern("__lt")), lessEqualKey(strings.intern("__le"))
+	, callKey(strings.intern("__call")), closeKey(strings.intern("__close")), concatKey(strings.intern("__concat")), equalKey(strings.intern("__eq")), lessKey(strings.intern("__lt")), lessEqualKey(strings.intern("__le"))
 	, metatableKey(strings.intern("__metatable")), toStringKey(strings.intern("__tostring")), nameKey(strings.intern("__name")), packCountKey(strings.intern("n"))
 	, m_cpu(cpu), m_modeKey(strings.intern("__mode")), m_stringPool(strings)
 	, m_controlOffset(arena.managementOffset() + HEAP_GC_CONTROL_OFFSET) {}
@@ -445,10 +445,8 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 		while (next < depth && work < limit) {
 			const u32 continuation = layout.protectedAddress(next++);
 			const u32 flags = memory.readRamRecordWord(continuation + static_cast<u32>(ProtectedField::Flags));
-			if ((flags & PROTECTED_CALL_KIND_MASK) != static_cast<u32>(ProtectedCallKind::PCall)
-				&& (flags & PROTECTED_CALL_HANDLER_BUILTIN) == 0u) {
-				markClosure(memory.readRamRecordWord(continuation + static_cast<u32>(ProtectedField::Handler)));
-			}
+			markValue(valueFromTag(static_cast<ValueTag>(flags >> PROTECTED_VALUE_TAG_SHIFT),
+				memory.readRamRecordWord(continuation + static_cast<u32>(ProtectedField::ValueWord))));
 			work += PROTECTED_CALL_BYTES / sizeof(u32);
 		}
 		if (next >= depth) { stage = ThreadTraceStage::Values; next = 0u; }

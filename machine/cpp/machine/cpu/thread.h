@@ -23,6 +23,7 @@ struct Thread {
 	void closeUpvalues(u32 firstSlot) {
 		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(head, firstSlot);
 	}
+	void closeFrameUpvalues(u32 firstFrame);
 	void leaveFrame();
 	void detachFrameViews();
 	void bindFrameViews();
@@ -69,13 +70,14 @@ struct Thread {
 	}
 #endif
 	u32 protectedDepth() const;
+	int closingIndex(u32 level) const;
 	void setProtectedDepth(u32 depth);
 	u32 protectedWord(u32 index, ProtectedField field) const;
 	void setProtectedKind(u32 index, ProtectedCallKind kind);
 	CallFrame* protectedCaller(u32 index) const;
 	CallResultPlacement protectedResult(u32 index) const;
-	Value protectedHandler(u32 index) const;
-	u32 pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPlacement result, Value handler);
+	Value protectedValue(u32 index) const;
+	u32 pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value);
 
 	u32 address;
 	ThreadStatus status() const;

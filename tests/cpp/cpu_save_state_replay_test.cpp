@@ -255,7 +255,7 @@ void restoreUnrootedCanonicalClosure() {
 	std::span<bmsx::u8> code(image.text);
 	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 0, 0, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::KNIL), 0, 0, 0);
+	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::LOADNIL), 0, 1, 0);
 	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::NEWT), 0, 0, 0);
 	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
 	const auto address = bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u);
@@ -265,10 +265,10 @@ void restoreUnrootedCanonicalClosure() {
 	const auto cold = cpu.captureRuntimeState();
 	const auto coldRam = cpu.memory().captureSaveState();
 	cpu.runUntilDepth(0, bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE)]
-		+ bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::KNIL)]);
+		+ bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::LOADNIL)]);
 	const auto warm = cpu.captureRuntimeState();
 	const auto warmRam = cpu.memory().captureSaveState();
-	require(cpu.readFrameRegister(0, 0) == bmsx::valueNil(), "static closure is no longer a guest root");
+	require(bmsx::isNil(cpu.readFrameRegister(0, 0)), "static closure is no longer a guest root");
 	struct Probe { bmsx::Memory& memory; bmsx::u32 function; bmsx::u32 record = 0; } probe{cpu.memory(), address};
 	cpu.gcHeap().visitObjectRecords(&probe, [](void* context, bmsx::u32 record) {
 		auto& probe = *static_cast<Probe*>(context);

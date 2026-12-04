@@ -301,6 +301,7 @@ prepare_statement_operands = function(state, statement)
 	for index = 1, #expressions do
 		prepare_value_operands(state, expressions[index])
 	end
+	if kind == syntax.generic_for_statement then prepare_block_operands(state, statement.block) end
 end
 
 local materialize_statement_immediates
@@ -352,6 +353,7 @@ materialize_statement_immediates = function(state, statement)
 	for index = 1, #expressions do
 		materialize_wide_immediates(state, expressions[index])
 	end
+	if kind == syntax.generic_for_statement then materialize_block_immediates(state, statement.block) end
 end
 
 local prepare_codegen<const> = function(program, function_expression)
@@ -946,7 +948,7 @@ emit_value = function(
 		return target
 	end
 	if kind == syntax.nil_literal_expression then
-		bytecode.emit_abc(instruction_words, isa.op_knil, target, 0, 0)
+		bytecode.emit_abc(instruction_words, isa.op_loadnil, target, 1, 0)
 		return target
 	end
 	if kind == syntax.boolean_literal_expression then
@@ -1047,8 +1049,7 @@ local emit_adjusted<const> = function(state, words, expressions, wanted, base)
 		if temporaries then
 			for i = 1, missing do reserve_register(state) end
 		end
-		if missing == 1 then bytecode.emit_abc(words, isa.op_knil, base + supplied, 0, 0)
-		else bytecode.emit_abc(words, isa.op_loadnil, base + supplied, missing, 0) end
+		bytecode.emit_abc(words, isa.op_loadnil, base + supplied, missing, 0)
 	end
 end
 
@@ -1114,7 +1115,7 @@ local emit_assignment<const> = function(state, words, statement)
 end
 
 local emit_return<const> = function(state, words, base, results)
-	if state.function_expression.semantic_state.captures_locals then
+	if state.function_expression.semantic_state.needs_close then
 		bytecode.emit_signed_abx(words, isa.op_jmp, 1, 0)
 	end
 	bytecode.emit_abc(words, isa.op_ret, base, results, 0)
@@ -1438,6 +1439,52 @@ local emit_numeric_for_statement<const> = function(
 	patch_jumps(instruction_words, break_jumps)
 end
 
+local emit_generic_for_statement<const> = function(state, words, statement)
+	local base<const> = state.local_register_base + statement.base_slot
+	local key_nil<const> = base + 3
+	local variables<const> = identifier_register(state, statement.names[1])
+	local count<const> = #statement.names
+	emit_adjusted(state, words, statement.expressions, statement.has_closing and 4 or 3, base)
+	if statement.has_closing then bytecode.emit_abc(words, isa.op_tbc, key_nil, 0, 0) end
+	-- TBC owns the value now. Keep nil in the vacated slot for the exit test.
+	bytecode.emit_abc(words, isa.op_loadnil, key_nil, 1, 0)
+	state.free_register = state.temporary_register_base
+	local call<const> = state.free_register
+	for i = 1, count > 3 and count or 3 do reserve_register(state) end
+	local first<const> = statement.expressions[1]
+	local predict_next<const> = (#statement.expressions == 1 and first.kind == syntax.call_expression and not first.method_name
+		and first.callee.kind == syntax.identifier_expression and first.callee.name == 'pairs')
+		or (first.kind == syntax.identifier_expression and first.name == 'next' and #statement.expressions >= 2)
+	local entry<const> = predict_next and bytecode.emit_signed_abx(words, isa.op_jmp, 0, 0)
+	local slow<const> = #words + 1
+	for i = 0, 2 do bytecode.emit_abc(words, isa.op_mov, call + i, base + i, 0) end
+	bytecode.emit_abc(words, isa.op_call, call, 2 + isa.fixed_value_count_bias, count + isa.fixed_value_count_bias)
+	for i = 0, count - 1 do bytecode.emit_abc(words, isa.op_mov, variables + i, call + i, 0) end
+	bytecode.emit_abc(words, isa.op_mov, base + 2, variables, 0)
+	local step = slow
+	if predict_next then
+		local to_test<const> = bytecode.emit_signed_abx(words, isa.op_jmp, 0, 0)
+		bytecode.patch_branch(words, entry, #words - entry)
+		step = #words + 1
+		bytecode.emit_abc(words, isa.op_itern, base, variables, count)
+		-- The actual next/table/cursor falls directly into the exit test.
+		local fallback<const> = bytecode.emit_signed_abx(words, isa.op_jmp, 0, 0)
+		bytecode.patch_branch(words, fallback, slow - fallback - 1)
+		bytecode.patch_branch(words, to_test, #words - to_test)
+	end
+	bytecode.emit_abc(words, isa.op_eq, 1, variables, key_nil)
+	local close<const> = statement.has_closing and (key_nil + 1)
+	local done<const> = bytecode.emit_signed_abx(words, isa.op_jmp, close or 0, 0)
+	local breaks<const>, loops<const> = {}, state.loop_stack
+	loops[#loops + 1] = breaks
+	local body_close<const> = emit_block(state, words, statement.block, close)
+	loops[#loops] = nil
+	local back<const> = bytecode.emit_signed_abx(words, isa.op_jmp, body_close, 0)
+	bytecode.patch_branch(words, back, step - back - 1)
+	bytecode.patch_branch(words, done, #words - done)
+	patch_jumps(words, breaks)
+end
+
 local emit_break_statement<const> = function(state, instruction_words, break_level)
 	local loop_stack<const> = state.loop_stack
 	local break_jumps<const> = loop_stack[#loop_stack]
@@ -1469,6 +1516,8 @@ emit_statement = function(state, instruction_words, statement, break_level)
 		emit_if_statement(state, instruction_words, statement, break_level)
 	elseif kind == syntax.while_statement then
 		emit_while_statement(state, instruction_words, statement)
+	elseif kind == syntax.generic_for_statement then
+		emit_generic_for_statement(state, instruction_words, statement)
 	elseif kind == syntax.numeric_for_statement then
 		emit_numeric_for_statement(state, instruction_words, statement)
 	elseif kind == syntax.break_statement then

@@ -39,6 +39,7 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 			finishConcatReturns();
 		return false;
 	}
+	if (valueIsTable(callee)) return invokeCallableTable(frame, result, callee, {&frame, nullptr, a + 1, argCount}, -1, true);
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 
@@ -50,11 +51,26 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const u32 continuation = frame.readControl(FrameField::Protected);
 	if (static_cast<i32>(continuation) >= 0) {
 		const u32 flags = m_activeThread->protectedWord(continuation, ProtectedField::Flags);
+		const auto kind = static_cast<ProtectedCallKind>(flags & PROTECTED_CALL_KIND_MASK);
+		if (kind >= ProtectedCallKind::XPCallHandler) {
+			const bool first = kind == ProtectedCallKind::XPCallHandler && count;
+			admitResults(first ? 1 : 0);
+			const Value value = first ? frame.registers.get(a) : valueNil();
+			m_activeThread->leaveFrame();
+			resumeFrameBank();
+			finishUnwindMethod(continuation, kind, value);
+			finishConcatReturns();
+			return false;
+		}
 		const auto result = m_activeThread->protectedResult(continuation);
-		const int copied = (flags & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler)
-			? std::min(count, 1)
-			: (flags & PROTECTED_CALL_PARENT) != 0u && result.extendsTop() ? 0
-			: std::clamp(result.selected(count + 1) - 1, 0, count);
+		if ((flags & PROTECTED_CALL_PARENT) != 0u && result.extendsTop()) {
+			m_activeThread->leaveFrame();
+			resumeFrameBank();
+			finishImplicitProtectedHandler(continuation, true);
+			finishConcatReturns();
+			return false;
+		}
+		const int copied = std::clamp(result.selected(count + 1) - 1, 0, count);
 		admitResults(copied);
 		finishProtectedCall(continuation, {&frame, nullptr, a, count});
 		m_activeThread->leaveFrame();

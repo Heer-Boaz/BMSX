@@ -208,8 +208,7 @@ private:
 			const u32 ap = x.protectedAddress(i), bp = y.protectedAddress(i);
 			if (!words(ap, bp, PROTECTED_CALL_BYTES)) return false;
 			const u32 flags = a.readRamRecordWord(ap + static_cast<u32>(ProtectedField::Flags));
-			if ((flags & PROTECTED_CALL_KIND_MASK) != static_cast<u32>(ProtectedCallKind::PCall) && (flags & PROTECTED_CALL_HANDLER_BUILTIN) == 0u
-				&& !reference(ValueTag::Closure, a.readRamRecordWord(ap + static_cast<u32>(ProtectedField::Handler)), b.readRamRecordWord(bp + static_cast<u32>(ProtectedField::Handler)))) return false;
+			if (!reference(static_cast<ValueTag>(flags >> PROTECTED_VALUE_TAG_SHIFT), a.readRamRecordWord(ap + static_cast<u32>(ProtectedField::ValueWord)), b.readRamRecordWord(bp + static_cast<u32>(ProtectedField::ValueWord)))) return false;
 		}
 		return true;
 	}

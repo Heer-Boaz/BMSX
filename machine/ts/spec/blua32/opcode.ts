@@ -6,7 +6,7 @@ export const enum OpCode {
 	LOADK,
 	LOADNIL,
 	LOAD_MEM_D,
-	KNIL,
+	TBC,
 	KBOOL,
 	SETLIST,
 	K0,
@@ -127,7 +127,7 @@ export const REGISTER_OPERAND_A = 1;
 export const REGISTER_OPERAND_B = 2;
 export const REGISTER_OPERAND_C = 4;
 export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
-	0, 2, 0, 0, 2, 0, 0, 1,
+	0, 2, 0, 0, 2, 1, 0, 1,
 	0, 0, 1, 0, 3, 2, 6, 7,
 	0, 6, 6, 6, 6, 6, 6, 6,
 	6, 6, 6, 6, 6, 6, 0, 2,
@@ -137,7 +137,7 @@ export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	0, 1, 2, 5, 2, 5, 2, 0,
 ]);
 export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
-	0, 1, 1, 0, 1, 1, 1, 0,
+	0, 1, 1, 0, 1, 0, 1, 0,
 	1, 1, 0, 1, 0, 0, 1, 0,
 	1, 1, 1, 1, 1, 1, 1, 1,
 	1, 1, 1, 1, 1, 1, 1, 1,

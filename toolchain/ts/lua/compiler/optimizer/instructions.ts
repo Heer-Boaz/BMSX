@@ -72,7 +72,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 	for (const instruction of instructions) {
 		switch (instruction.op) {
 			case OpCode.SETLIST:
-			case OpCode.KNIL:
+
 			case OpCode.KBOOL:
 			case OpCode.K0:
 			case OpCode.K1:
@@ -176,6 +176,9 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				updateMax(instruction.b);
 				updateMax(lastRegisterInRange(instruction.b, instruction.c));
 				break;
+			case OpCode.TBC:
+				updateMax(instruction.a);
+				break;
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				updateMax(instruction.a + 2);
@@ -216,7 +219,7 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 	if (instruction.op === OpCode.MOV && instruction.c !== ValueMoveKind.Copy) return false;
 	switch (instruction.op) {
 		case OpCode.MOV:
-		case OpCode.KNIL:
+
 		case OpCode.KBOOL:
 		case OpCode.K0:
 		case OpCode.K1:

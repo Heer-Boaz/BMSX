@@ -4,7 +4,7 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'LOADK',
 	'LOADNIL',
 	'LOAD_MEM_D',
-	'KNIL',
+	'TBC',
 	'KBOOL',
 	'SETLIST',
 	'K0',

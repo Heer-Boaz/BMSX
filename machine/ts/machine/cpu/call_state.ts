@@ -15,6 +15,11 @@ export const enum ProtectedCallKind {
 	PCall,
 	XPCallBody,
 	XPCallHandler,
+	CloseJump,
+	CloseUnwind,
+	CloseThread,
+	CloseFailedThread,
+	ClosingSlot,
 }
 
 export const enum FrameField { Function = 0, CallSite = 4, Protected = 8, Flags = 12, Pc = 16, VarargBase = 20, VarargCount = 24, ReturnBase = 28, ReturnCount = 32, Top = 36, Closure = 40, StackBase = 44, StackCapacity = 48 }
@@ -148,8 +153,8 @@ export class CallFrame {
 	}
 }
 
-export const enum ProtectedField { Flags = 0, Caller = 4, Base = 8, Wanted = 12, Handler = 16 }
+export const enum ProtectedField { Flags = 0, Caller = 4, Base = 8, Wanted = 12, ValueWord = 16 }
 export const PROTECTED_CALL_BYTES = 20;
 export const PROTECTED_CALL_KIND_MASK = 0xff;
 export const PROTECTED_CALL_PARENT = 1 << 8;
-export const PROTECTED_CALL_HANDLER_BUILTIN = 1 << 9;
+export const PROTECTED_VALUE_TAG_SHIFT = 9;

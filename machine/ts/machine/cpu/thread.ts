@@ -1,8 +1,8 @@
 import { ThreadField, ThreadStatus, THREAD_INITIAL_FRAMES, THREAD_CONTROL_COUNT_MASK } from './thread_record';
 export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_INITIAL_FRAMES, THREAD_RECORD_KIND } from './thread_record';
-import { CallFrame, FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, PROTECTED_CALL_HANDLER_BUILTIN, ProtectedField, type ProtectedCallKind } from './call_state';
+import { CallFrame, FrameField, FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from './gc_heap';
-import { ValueTag, valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
+import { valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
 import { writeLE32 } from '../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueSlots } from './value_slots';
@@ -77,8 +77,7 @@ export class Thread {
 		return this.heap.memory.readRamRecordWord(this.protectedAddress(index) + field);
 	}
 	public setProtectedKind(index: number, kind: ProtectedCallKind): void {
-		const flags = this.protectedWord(index, ProtectedField.Flags);
-		this.heap.memory.writeRamRecordWord(this.protectedAddress(index) + ProtectedField.Flags, (flags & ~PROTECTED_CALL_KIND_MASK) | kind);
+		this.heap.memory.writeRamRecordByte(this.protectedAddress(index) + ProtectedField.Flags, kind);
 	}
 	public protectedCaller(index: number): CallFrame | null {
 		const depth = this.protectedWord(index, ProtectedField.Caller);
@@ -87,27 +86,33 @@ export class Thread {
 		for (let at = this.frameDepth - 1; at > depth; --at) frame = frame.previous!;
 		return frame;
 	}
-	public protectedHandler(index: number): Value {
-		const flags = this.protectedWord(index, ProtectedField.Flags);
-		const tag = (flags & PROTECTED_CALL_HANDLER_BUILTIN) !== 0 ? ValueTag.BuiltinFunction : ValueTag.Closure;
-		return valueFromTag(tag, this.protectedWord(index, ProtectedField.Handler));
+	public closingIndex(level: number): number {
+		const index = this.protectedDepth - 1;
+		return index >= 0 && (this.protectedWord(index, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK) === ProtectedCallKind.ClosingSlot
+			&& this.protectedWord(index, ProtectedField.Caller) === this.frameDepth - 1
+			&& this.protectedWord(index, ProtectedField.Base) >= level ? index : -1;
 	}
-	public pushProtectedCall(kind: ProtectedCallKind, parent: boolean, base: number, wanted: number, handler: Value): number {
+	public protectedValue(index: number): Value {
+		const flags = this.protectedWord(index, ProtectedField.Flags);
+		const tag = flags >>> PROTECTED_VALUE_TAG_SHIFT;
+		return valueFromTag(tag, this.protectedWord(index, ProtectedField.ValueWord));
+	}
+	public pushProtectedCall(kind: ProtectedCallKind, parent: boolean, base: number, wanted: number, value: Value): number {
 		const index = this.protectedDepth;
 		const reserved = this.protectedCapacity;
 		if (index === reserved) {
 			const capacity = reserved === 0 ? 1 : reserved * 2;
-			const block = this.heap.budget.reserveThreadControls(this.address, ThreadField.ProtectedBlock, capacity, reserved, handler);
+			const block = this.heap.budget.reserveThreadControls(this.address, ThreadField.ProtectedBlock, capacity, reserved, value);
 			this.boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
 		}
 		const address = this.protectedAddress(index);
 		const memory = this.heap.memory, ram = memory.ramData();
-		const handlerFlag = valueTag(handler) === ValueTag.BuiltinFunction ? PROTECTED_CALL_HANDLER_BUILTIN : 0;
-		writeLE32(ram, address + ProtectedField.Flags, kind | (parent ? PROTECTED_CALL_PARENT : 0) | handlerFlag);
+		const valueFlag = valueTag(value) << PROTECTED_VALUE_TAG_SHIFT;
+		writeLE32(ram, address + ProtectedField.Flags, kind | (parent ? PROTECTED_CALL_PARENT : 0) | valueFlag);
 		writeLE32(ram, address + ProtectedField.Caller, this.frameDepth - 1);
 		writeLE32(ram, address + ProtectedField.Base, base);
 		writeLE32(ram, address + ProtectedField.Wanted, wanted);
-		writeLE32(ram, address + ProtectedField.Handler, valuePayload(handler));
+		writeLE32(ram, address + ProtectedField.ValueWord, valuePayload(value));
 		memory.invalidateRamWrite(address, PROTECTED_CALL_BYTES);
 		this.protectedDepth = index + 1;
 		return index;
@@ -228,6 +233,13 @@ export class Thread {
 	public closeUpvalues(firstSlot: number): void {
 		const head = this.read(ThreadField.OpenHead);
 		if (head) this.closeOpenPrefix(head, firstSlot);
+	}
+	public closeFrameUpvalues(first: number): void {
+		const head = this.read(ThreadField.OpenHead);
+		if (head) {
+			const base = first ? this.heap.memory.readRamRecordWord(this.frameControlAddress(first) + FrameField.StackBase) : 0;
+			this.closeOpenPrefix(head, base);
+		}
 	}
 	private closeOpenPrefix(head: number, firstSlot: number): void {
 		const memory = this.heap.memory;
