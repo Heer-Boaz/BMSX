@@ -69,6 +69,25 @@ geom += program[0x1111A:0x11121]
 for team in (0x13, 0x06):
     ptr = struct.unpack_from('>I',program,0x300A0+team*4)[0]
     geom += bytes(offset >> 8 for offset in struct.unpack_from('>80H',program,ptr))
+# dca6: the opposite kickoff selects the other formation for BOTH sides.
+geom += bytes((-len(geom)) % 2)
+for addr in (0xE17E, 0xDFB0):
+    geom += struct.pack('<33H', *struct.unpack_from('>33H', program, addr))
+# 79cc/79d8 use a quarter-wave at 256 subangles (not 2038's direction table).
+(out/'ic_lens.bin').write_bytes(struct.pack('<256H', *struct.unpack_from('>256H', program, 0x77cc)))
+# Byte-pair pose sequences are read in place. Word programs are stored in the
+# native ROM order at their consuming boundary, not decoded during a field tick.
+programs = ((0x24954,0x24984),(0x2498a,0x249b4),(0x249b4,0x249cc),(0x249d2,0x249f2),
+            (0x24d90,0x24dc6),(0x24894,0x248ac),(0x247ac,0x247b6))
+poses = bytearray()
+offsets = []
+for begin,end in programs:
+    offsets.append(32+len(poses))
+    poses += program[begin:end]
+for begin,words in ((0x24eae,12),(0x24f0a,11),(0x25370,8),(0x25172,16)):
+    offsets.append(32+len(poses))
+    poses += struct.pack(f'<{words}H',*struct.unpack_from(f'>{words}H',program,begin))
+(out/'ic_scene.bin').write_bytes(struct.pack('<16H',*(offsets+[0]*(16-len(offsets))))+poses)
 (out / 'ic_geometry.bin').write_bytes(geom)
 
 # 11d04/12374 use the same seven-byte order record per direction. The
@@ -91,8 +110,21 @@ for slot in range(29,35):
     _, variant, x, y, _, _, proc = struct.unpack_from('>HHhhhhI',program,0x21ca6+16*slot)
     assert proc==(0x221E0 if slot in (29,32) else 0x2326E)
     sideline += struct.pack('<hhH',x,y,variant)
+# 22aea: sixteen pitchside objects opposite the near goal. The sign of
+# the variant selects an entirely different program; its low byte is a wait.
+for slot in range(35,51):
+    _, variant, x, y, _, _, proc = struct.unpack_from('>HHhhhhI',program,0x21ca6+16*slot)
+    assert proc==0x22aea
+    sideline += struct.pack('<hhH',x,y,variant)
 sideline += program[0x222F2:0x22308] + program[0x2330E:0x23328]
-(out / 'ic_touchline.bin').write_bytes(sideline)
+# Four coach programs (223be) and three goal-line programs (22bee,
+# 22c6a, 22cd2) share 22422 and 223f6. Keep byte branches as encoded.
+reactions=bytearray()
+for begin,end in ((0x2235f,0x22368),(0x2236d,0x22372),(0x22377,0x22385),(0x2238e,0x22397),
+                  (0x22bc4,0x22bcc),(0x22c60,0x22c6a),(0x22ca4,0x22cb0)):
+    sideline.append(55+len(reactions))
+    reactions+=program[begin:end]
+(out / 'ic_touchline.bin').write_bytes(sideline+reactions)
 
 # 81b0 ball spin lookup, followed by the two c7fa DBRA pose programs.
 animation = program[0x81B0:0x81D0]

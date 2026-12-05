@@ -2,6 +2,7 @@ local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 local plan<const> = require('game/keeper_plan')
 local save<const> = require('game/keeper_save')
+local rng<const> = require('game/random').advance
 local service<const> = require('game/keeper_service')
 local q<const>: *u16 = geo.cosine
 
@@ -115,4 +116,23 @@ local advance<const> = function(m,a)
 	local vx<const>,vy<const> = geo.vector(h,speed)
 	motion.move(a,vx,vy);a.gait=(a.gait+8)&65535;a.motion=sideways and 2 or 1;a.move_heading=h
 end
-return {new=new,advance=advance,publish=publish}
+-- 1324c: the conceding keeper has a different disappointment program
+-- from the ten field players. The camera leaving him ends the last pose;
+-- he is not part of the controller's formation-ready barrier at 1722a.
+local concede<const> = function(m,a)
+	local own<const> = m.owner==a
+	if own then m.tracking.lock=a;m.tracking.locked=true end
+	a.layer4=0;a.plain=0
+	stand(a,true)
+	for i=0,11+(rng(m)&31) do coroutine.yield() end
+	local base<const> = 0x108b+15*(a.facing>>5)
+	a.layer2=0;a.layer3=0
+	for i=15,0,-1 do a.graphic=base+(i>>3);coroutine.yield() end
+	a.graphic=base-1-(((m.tick+0x94e)>>2)&1)
+	if own then
+		for i=1,360 do coroutine.yield() end
+		m.restart.active=false
+	else repeat coroutine.yield() until not a.visible end
+	a.goal_task=nil;a.motion=4;stand(a,true)
+end
+return {new=new,advance=advance,publish=publish,concede=concede}

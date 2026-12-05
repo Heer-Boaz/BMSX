@@ -1,14 +1,14 @@
 return {kind='integration',tests={
-	us_scores_then_starts_a_new_exhibition=function(t)
+	french_kickoff_after_an_american_goal=function(t)
 		t:wait_until('players entering',function() return intcup94~=nil and intcup94.tick>160 end,500)
 		t:down('ArrowRight');t:down('ArrowUp')
-		t:wait_until('cut past the midfielders',function() return intcup94.tick>=258 end,240)
+		t:wait_until('cut past the midfielders',function() return intcup94.tick>=254 end,240)
 		t:up('ArrowUp')
-		t:wait_until('bend towards the box',function() return intcup94.tick>=322 end,240)
+		t:wait_until('bend towards the box',function() return intcup94.tick>=308 end,240)
 		t:down('ArrowDown')
-		t:wait_until('straight approach',function() return intcup94.tick>=338 end,160)
+		t:wait_until('straight approach',function() return intcup94.tick>=324 end,160)
 		t:up('ArrowDown')
-		t:wait_until('P1 in shooting range',function() return intcup94.selected.has_ball and intcup94.selected.x< -0x1500 end,460)
+		t:wait_until('P1 in shooting range',function() return intcup94.selected.has_ball and intcup94.selected.x< -0x1510 end,460)
 		t:down('ArrowUp');t:down('KeyX')
 		t:wait_until('shot leaves boot',function() return intcup94.ball.flags&0x8000==0 end,20)
 		t:up('KeyX');t:up('ArrowUp')
@@ -22,11 +22,17 @@ return {kind='integration',tests={
 		t:wait_until('one-nil on the sliding scoreboard',function()
 			return intcup94.score.large and intcup94.score.slide==0
 		end,300)
-		t:wait_until('end of score presentation',function() return intcup94.score.command==4 end,200)
-		t:down('AltRight')
-		t:wait_until('new formation',function() return intcup94.phase==0 and intcup94.ball.flags==0 end,80)
-		assert(intcup94.score.goals[0]==0 and intcup94.score.goals[1]==0,'Start is a new exhibition, not an arcade restart')
-		t:up('AltRight')
+		local game<const>,seconds<const>,minutes<const> = intcup94,intcup94.score.seconds,intcup94.score.minutes
+		t:wait_until('players ready for the conceding kickoff',function()
+			return game.score.command==5 and game.score.caption==2
+		end,2600)
+		assert(game.ball.x//65536==0 and game.ball.y//65536==0xe80 and game.score.seconds==seconds and game.score.minutes==minutes)
+		t:wait_until('France plays the first ball',function() return game.phase==1 and game.ball.flags&0x8000~=0 end,430)
+		assert(intcup94==game and game.owner.side==1 and game.owner.slot==0 and game.score.goals[0]==1 and game.score.goals[1]==0,
+			'wrong first touch after 1-0')
+		local tick<const> = game.tick
+		t:wait_until('live match and clock',function() return game.tick>=tick+56 end,220)
+		assert(game.score.seconds~=seconds,'clock did not resume')
 	end,
 	from_kickoff_to_touchline=function(t)
 		t:wait_until('kickoff',function() return intcup94~=nil and intcup94.phase==1 end,600)

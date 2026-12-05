@@ -2,7 +2,9 @@ local camera<const> = require('video/camera')
 local rng<const> = require('game/random').advance
 local s16<const> = require('game/words').signed16
 local records<const>: *u16 = require('cartlib/rom_dir').resource('ic_touchline').addr+120
-local frames<const>: *u8 = &records[18]
+local animation<const> = require('game/sideline_animation')
+local frames<const>: *u8 = animation.frames
+local start<const>,playing<const> = animation.start,animation.playing
 
 local new<const> = function()
 	local bench<const> = {}
@@ -16,26 +18,17 @@ local new<const> = function()
 	return bench
 end
 
--- 22422 / 223f6: the first pair lasts one extra call. A zero duration
--- ends this part of the program and leaves the cursor just after the pair.
-local start<const> = function(a,pc)
-	a.timer=frames[pc]
-	if a.timer~=0 then a.timer=a.timer+1 end
-	a.cell=frames[pc+1];a.pc=pc+2
-end
-local playing<const> = function(a)
-	if a.timer~=0 then
-		a.timer=a.timer-1
-		if a.timer==0 then
-			local p<const> = a.pc
-			a.cell=frames[p+1];a.timer=frames[p];a.pc=p+2
-		end
-	end
-	return a.timer~=0
-end
-
 local coach_pose<const> = function(m,a,far)
+	-- 2223a/2228e: a bench command is consumed only when this coach
+	-- is visible. The large screen portrait has a separate command.
+	local command<const> = m.score.bench_command[a.kit]
+	if command~=0 then
+		m.score.bench_command[a.kit]=0
+		if command==1 then a.stage=0
+		else start(a,frames[48+command-2]);a.stage=4 end
+	end
 	repeat
+		if a.stage==4 then playing(a);break end
 		if a.stage==0 then a.timer=90+(rng(m)&255);a.cell=a.kit*28;a.stage=1 end
 		if a.stage==1 then
 			a.timer=a.timer-1

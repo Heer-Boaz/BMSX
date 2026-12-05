@@ -4,16 +4,18 @@ local relations<const> = require('game/relations')
 local field_task<const> = require('game/field_task')
 local keeper<const> = require('game/keeper')
 local service<const> = require('game/keeper_service')
+local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
 local referee<const> = require('game/referee')
 local score<const> = require('game/score')
+local restart<const> = require('game/goal_restart')
 local net<const> = require('game/goal_net')
 local camera<const> = require('video/camera')
 
 local new<const> = function()
 	local m<const> = {tick=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,
 		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
-		bench=touchline.new(),ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1}
+		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1}
 	for side=0,1 do
 		for i=0,9 do
 			m.players[side*11+i+1]=player.new(side,i)
@@ -75,21 +77,10 @@ local possession<const> = function(m)
 end
 
 local advance<const> = function(m,keys)
-	if m.phase==3 or (m.phase==2 and m.score.command==4) then return false end
+	if m.phase==3 then return false end
 	score.flags(m.score)
+	if m.phase==2 then return restart.advance(m) end
 	local b<const> = m.ball
-	if m.phase==2 then
-		local scorer<const> = m.owner
-		local busy=false
-		if m.score.command==0 and scorer.slot~=10 then
-			busy=field_task.resume(m,scorer)
-			if busy then player.publish(scorer) end
-		end
-		-- 7abe inhibits possession, not flight. 2c6f2 is scheduled
-		-- after the ball and can change the next tick's vector.
-		ball.advance(b,m.tick);net.advance(m.net,b)
-		score.advance(m,busy);m.tick=m.tick+1;return true
-	end
 	local nibble<const> = (~keys)&15
 	-- 3be6..3c34 / 23d72: two opening presentation waits. On this
 	-- US-FRA route control and the normal camera task start together,
@@ -112,6 +103,7 @@ local advance<const> = function(m,keys)
 	end
 	local previous_phase<const> = m.phase
 	touchline.advance(m)
+	goal_line.advance(m)
 	referee.advance(m)
 	local t<const> = m.tick+0x94e -- phase of the 16-bit F3 field clock on entry
 	for i=1,22 do

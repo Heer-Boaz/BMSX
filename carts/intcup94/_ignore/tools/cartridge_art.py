@@ -22,6 +22,11 @@ def pack_players(program, regions, out):
     ids.update(range(0x1191, 0x11D9))  # 12726: run-up/shoot and held-ball overlays
     ids.update(range(0x2F, 0x40 + 17))
     ids.update(range(0x138F, 0x13DD))  # 21b30: full-size and distant advertising boards
+    # 24ac6, 251c6: goal runs, jumps and solo/team gestures. 140f is a
+    # large stand-alone object (not a field sprite with a second LOD).
+    ids.update(g+lod for g in range(0x6db,0x72f) for lod in (0,0x6e6))
+    ids.update(range(0x1620,0x162b))
+    ids.update(range(0x13dd,0x140f))  # 22b14 attendants: 25 near and 25 distant poses
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
     ids.update((0x11ED, 0x1472, 0x1473, 0x154C))  # P1 marker (da12), left/right posts (e2f4)
@@ -66,8 +71,11 @@ def pack_players(program, regions, out):
                 t = tiles[(cx if fx else cols - 1 - cx) * rows + (cy if fy else rows - 1 - cy)]
                 slot=tile(t,cache,'sprites',63)
                 if slot is not None:seq.extend(struct.pack('<BBH',cx,cy,slot))
-        banks_used.add(ctl&255)
-        record(graphic,left,top,ctl&255,flips,seq)
+        bank = ctl & 255
+        banks_used.update((bank + 2 * kit) & 255 for kit in (0, 1, 0x1C))
+        if 0x13DD <= graphic < 0x140F:  # 22b14: the third attendant kit
+            banks_used.add((bank + 4) & 255)
+        record(graphic,left,top,bank,flips,seq)
     pf_cache={}
     for ident,bank,w,h,tiles in score_shapes(program):
         # 22760 uses 1d3ba instead of 38fa: reverse tile order AND pen
@@ -108,9 +116,8 @@ def pack_players(program, regions, out):
             patch = (11, 12, 13, 14, 25, 26, 27)
             addr = 0x13F90 + patch.index(pos) * 2 if pos in patch else 0x15AB2 + 2 * pos
         table.append(packed_color(program, addr, levels))
-    banks = sorted({(bank + 2 * kit) & 255 for bank in banks_used for kit in (0, 1, 0x1C)})
     palettes=bytearray()
-    for bank in banks:
+    for bank in sorted(banks_used):
         palettes+=struct.pack('<I64H',bank,0,*[table[(bank<<4)|i] for i in range(1,64)])
     # PF banks C43C/C43E are overwritten by the team palettes at 22680.
     for i,base in enumerate((0x14bf2+64*0x13,0x14bf2+64*6,

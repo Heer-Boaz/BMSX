@@ -16,11 +16,14 @@ local events = {{1050,'coin',1},{1054,'coin',0},{1300,'start',1},{1310,'start',0
     {2100,'a',1},{2110,'a',0},{2400,'a',1},{2410,'a',0}}
 local route = os.getenv('IC94_ROUTE')
 local movement = route ~= 'idle'
-if route=='flank' then
+if route=='flank' or route=='flank-shot' then
     -- Physical USA run. France's keeper receives the ball in round one;
     -- nothing reads a position to choose or trigger this shot.
     for _,e in ipairs({{2840,'right',1},{2840,'down',1},{2880,'down',0},{2944,'up',1},
-        {2968,'up',0},{3795,'a',1},{3798,'a',0},{3798,'right',0}}) do events[#events+1]=e end
+        {2968,'up',0}}) do events[#events+1]=e end
+    local shot=route=='flank' and {{3795,'a',1},{3798,'a',0},{3798,'right',0}}
+        or {{3819,'up',1},{3820,'a',1},{3824,'a',0},{3824,'right',0},{3824,'up',0}}
+    for _,e in ipairs(shot) do events[#events+1]=e end
 elseif movement then
     events[#events+1]={2895,'right',1}
     if route=='shoot' or route=='pass' then
@@ -85,6 +88,11 @@ if ic94 and movement and os.getenv('IC94_TRACE')=='1' then
     duel=assert(io.open(out..'/duel.csv','w'))
     duel:write('tick,slot,x,y,z,facing,target,dist,ball_angle,selected,rng,ref_x,ref_y,ref_face\n')
 end
+local restart
+if os.getenv('IC94_RESTART')=='1' then
+    restart=assert(io.open(out..'/restart.csv','w'))
+    restart:write('tick,slot,x,y,z,facing,flags,task,selected,rng,tilt,focus,panx,pany,ball_x,ball_y,ball_flags,owner,kind,ready,aimx,aimy,screenx,screeny\n')
+end
 local attack = os.getenv('IC94_ATTACK')=='1'
 local goal, event, last, stop = nil, 1, 0, attack and 3730 or (movement and 3400 or 12000)
 if os.getenv('IC94_STOP') then stop=tonumber(os.getenv('IC94_STOP')) end
@@ -115,6 +123,18 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
             if not movement then stop=f+600 end
         end
     end
+    if restart and goal and f<=goal+1500 then
+        local selected=(ram:read_u32(0x410e90)-0x40f568)//256
+        for slot=0,21 do
+            local a=0x40f568+slot*256
+            restart:write(table.concat({tick,slot,ram:read_u16(a+8),ram:read_u16(a+10),ram:read_u16(a+12),
+                ram:read_u16(a+6),ram:read_u16(a),ram:read_u16(a+0x1e),selected,ram:read_u16(0x40e85c),
+                ram:read_u16(camera),ram:read_u16(camera+4),ram:read_u16(0x408144),ram:read_u16(0x40813c),
+                ram:read_u16(ball+8),ram:read_u16(ball+10),flags,ram:read_u32(owner),ram:read_u8(0x4127d1),
+                ram:read_u8(0x4127e2),ram:read_u16(0x4127dc),ram:read_u16(0x4127de),
+                ram:read_u16(a+0x38),ram:read_u16(a+0x3a)},','),'\n')
+        end
+    end
     last=flags
     if take[f] then picture(f); if f==2800 or f==2955 or f==goal then dump(f) end end
     local e=events[event]
@@ -123,7 +143,7 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
     end
     if f==stop then
         local done=assert(io.open(out..'/complete.csv','w')); done:write('mame,last_frame,first_goal_flag\n',emu.app_version(),',',f,',',goal or '', '\n');done:close()
-        inputs:close();frames:close();audio:close();if duel then duel:close() end;m:exit()
+        inputs:close();frames:close();audio:close();if duel then duel:close() end;if restart then restart:close() end;m:exit()
     end
 end)
 _G.intcup94_observation=handles

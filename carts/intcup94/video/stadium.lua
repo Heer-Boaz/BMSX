@@ -35,7 +35,7 @@ local posts<const> = function(m,batch)
 		if sc>0 and sx> -224 and sx<184 and sy<240 then
 			-- 689a uses Y foreshortening for the posts, unlike the players' 68ca.
 			local w<const> = 256-math.max(0,(0x40000-sc)//1024)
-			local h<const> = math.min(256,(((((sc>>4)*0x5a82)>>16)<<5)+1023)//1024)
+			local h<const> = math.min(256,(((((sc>>4)*m.tracking.sin)>>16)<<5)+1023)//1024)
 			art.draw(batch,0x1472+records[i+2],0,160-sx,240-sy,w,h)
 		end
 	end

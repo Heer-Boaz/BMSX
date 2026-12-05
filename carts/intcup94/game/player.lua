@@ -100,6 +100,11 @@ local animate<const> = function(a)
 		if a.gait>=((a.stride==0x281 or a.stride==0x259) and 0x28 or 0x50) then a.gait=0 end
 	else a.gait=1 end
 end
+-- c6ce publishes three composites for a stationary field player.
+local stand<const> = function(a,oct)
+	a.graphic=0xb1+oct;a.layer2=0xa9+oct;a.layer3=0xa1+oct
+end
+
 -- The F3 actor submits its composites before the next task can change
 -- possession or facing. Keep that draw, not a reconstruction after the hit.
 local publish<const> = function(a)
@@ -114,8 +119,6 @@ local publish<const> = function(a)
 		a.graphic=base+(gait&0x78)+oct
 		if a.overlay~=0 then a.layer2=a.overlay+oct end
 	elseif a.idle~=0 then a.graphic=a.idle+oct
-	else
-		a.graphic=0xb1+oct;a.layer2=0xa9+oct;a.layer3=0xa1+oct
-	end
+	else stand(a,oct) end
 end
-return {new=new,approach=approach,move=move,run=run,turn=turn,animate=animate,publish=publish,ready=ready}
+return {new=new,approach=approach,move=move,run=run,turn=turn,animate=animate,publish=publish,ready=ready,stand=stand}

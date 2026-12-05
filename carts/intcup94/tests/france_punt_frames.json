@@ -144,32 +144,32 @@
     }
   },
   {
-    "frame": 445,
+    "frame": 447,
     "capture": true,
     "description": "French keeper dives on the shot"
   },
   {
-    "frame": 490,
+    "frame": 495,
     "capture": true,
     "description": "France keeper has collected the ball"
   },
   {
-    "frame": 610,
+    "frame": 555,
     "capture": true,
     "description": "waiting with the ball; no player input"
   },
   {
-    "frame": 640,
+    "frame": 603,
     "capture": true,
     "description": "French keeper runs up to the drop"
   },
   {
-    "frame": 665,
+    "frame": 627,
     "capture": true,
     "description": "French punt in flight"
   },
   {
-    "frame": 700,
+    "frame": 663,
     "capture": true,
     "description": "1P is still a US outfielder while play continues"
   }

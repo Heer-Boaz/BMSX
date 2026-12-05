@@ -6,7 +6,7 @@ local skill<const>: *u8 = geo.keeper_skill
 -- 11fba / 12044. A touch is conditional on the ball's live box and
 -- vertical difference, not on completion of a jump or predicted arrival.
 local contact<const> = function(m,a,parry_only)
-	if a.touched or m.phase==4 then return end
+	if a.touched or m.phase==4 or m.phase==2 then return end
 	local b<const> = m.ball
 	if (((b.x//65536-a.x)+64)&65535)>128 or (((b.y//65536-a.y)+48)&65535)>96 or
 		((b.z//65536-a.z)&65535)>=(a.low_jump and 0x1c0 or 0x218) then return end

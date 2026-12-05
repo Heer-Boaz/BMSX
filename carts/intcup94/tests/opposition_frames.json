@@ -72,38 +72,58 @@
     }
   },
   {
-    "frame": 700,
+    "frame": 790,
     "capture": true,
-    "description": "France sends the ball upfield"
+    "description": "France advances towards the US penalty area"
   },
   {
-    "frame": 850,
+    "frame": 940,
     "capture": true,
-    "description": "the French attack reaches the penalty area"
+    "description": "France reaches the American box"
   },
   {
-    "frame": 1270,
+    "frame": 1000,
     "capture": true,
-    "description": "French attacker at the American goal"
+    "description": "the shot at the left goal"
   },
   {
-    "frame": 1300,
+    "frame": 1030,
     "capture": true,
-    "description": "France scores at the left goal"
+    "description": "France scores; GOAL expands"
   },
   {
-    "frame": 1390,
+    "frame": 1106,
     "capture": true,
     "description": "American and French coaches react"
   },
   {
-    "frame": 1480,
+    "frame": 1180,
     "capture": true,
     "description": "France leads zero-one"
   },
   {
-    "frame": 1545,
+    "frame": 1330,
     "capture": true,
-    "description": "end of the score presentation"
+    "description": "the French players line up for the celebration"
+  },
+  {
+    "frame": 1420,
+    "capture": true,
+    "description": "the line of French players salutes"
+  },
+  {
+    "frame": 1630,
+    "capture": true,
+    "description": "USA gathers at the centre spot"
+  },
+  {
+    "frame": 1780,
+    "capture": true,
+    "description": "neutral coach panels at the American kickoff; still 0-1"
+  },
+  {
+    "frame": 1930,
+    "capture": true,
+    "description": "open play after the US kickoff, still 0-1"
   }
 ]

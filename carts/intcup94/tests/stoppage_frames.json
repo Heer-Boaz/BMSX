@@ -36,14 +36,14 @@
     }
   },
   {
-    "frame": 254,
+    "frame": 251,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowDown",
       "down": false,
       "value": 0,
-      "timestamp": 5080,
+      "timestamp": 5020,
       "pressId": 3,
       "modifiers": {
         "ctrl": false,
@@ -54,14 +54,14 @@
     }
   },
   {
-    "frame": 308,
+    "frame": 305,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": true,
       "value": 1,
-      "timestamp": 6160,
+      "timestamp": 6100,
       "pressId": 4,
       "modifiers": {
         "ctrl": false,
@@ -72,14 +72,14 @@
     }
   },
   {
-    "frame": 324,
+    "frame": 321,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": false,
       "value": 0,
-      "timestamp": 6480,
+      "timestamp": 6420,
       "pressId": 5,
       "modifiers": {
         "ctrl": false,
@@ -113,6 +113,11 @@
     }
   },
   {
+    "frame": 436,
+    "capture": true,
+    "description": "P1 lines up the shot at the right goal"
+  },
+  {
     "frame": 437,
     "event": {
       "type": "button",
@@ -129,11 +134,6 @@
         "meta": false
       }
     }
-  },
-  {
-    "frame": 441,
-    "capture": true,
-    "description": "P1 shoots towards the right goal"
   },
   {
     "frame": 442,
@@ -172,14 +172,14 @@
     }
   },
   {
-    "frame": 454,
+    "frame": 460,
     "capture": true,
-    "description": "ball reaches the French net; USA leads"
+    "description": "USA scores; the ball rebounds in the net"
   },
   {
-    "frame": 527,
+    "frame": 532,
     "capture": true,
-    "description": "GOAL and coach panels fading in"
+    "description": "GOAL with both coach reactions"
   },
   {
     "frame": 548,
@@ -200,59 +200,33 @@
     }
   },
   {
-    "frame": 557,
+    "frame": 556,
     "capture": true,
-    "description": "both coach reactions to an American goal"
+    "description": "settled coach panels after the American goal"
   },
   {
-    "frame": 640,
+    "frame": 628,
     "capture": true,
     "description": "USA leads one-nil"
   },
   {
-    "frame": 721,
+    "frame": 724,
     "capture": true,
-    "description": "post-presentation manual exhibition restart"
+    "description": "American goal celebration on the touchline"
   },
   {
-    "frame": 728,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "AltRight",
-      "down": true,
-      "value": 1,
-      "timestamp": 14560,
-      "pressId": 12,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 734,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "AltRight",
-      "down": false,
-      "value": 0,
-      "timestamp": 14680,
-      "pressId": 12,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 790,
+    "frame": 868,
     "capture": true,
-    "description": "new match: zero-zero after Start"
+    "description": "France sets up at the centre spot"
+  },
+  {
+    "frame": 988,
+    "capture": true,
+    "description": "neutral coach panels at the French kickoff; still 1-0"
+  },
+  {
+    "frame": 1132,
+    "capture": true,
+    "description": "open play after the French kickoff, still 1-0"
   }
 ]

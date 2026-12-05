@@ -11,7 +11,7 @@ local new<const> = function()
 	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
 		flag=(-(flag_entry>>16))%3,flag_fraction=flag_entry&65535,
 		wait=0,command=0,age=0,zoom=-1,last_zoom=-1,slide=0,caption=1,large=false,
-		panels={[0]={action=0,step=0,left=0,frame=-1},{action=0,step=0,left=0,frame=-1}}}
+		bench_command={[0]=0,0},panels={[0]={action=0,step=0,left=0,frame=-1},{action=0,step=0,left=0,frame=-1}}}
 end
 
 local flags<const> = function(s)
@@ -58,6 +58,9 @@ local award<const> = function(m,tick)
 	end
 	b.flags=(b.flags|0x880)&0xfffd
 	m.net.zone=0x87;m.phase=2
+	m.restart={active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,
+		x=0,y=0,delay=-1,spotted=false,partner=nil,pair_ready=false,pair_wait=true,paired=false}
+	s.zoom=-1;s.last_zoom=-1;s.large=false
 end
 
 -- 17310/17348. Both panels have their OWN four-duration program
@@ -69,6 +72,7 @@ local panels<const> = function(s)
 		if side==s.side then p.action=d<=1 and 2 or 4
 		elseif d>0 or d< -2 then p.action=5
 		else p.action=d== -2 and 3 or 6 end
+		s.bench_command[side]=side==s.side and (d<=1 and 4 or 5) or (p.action==5 and 2 or 3)
 		p.step=3;p.left=1;p.frame=-1
 	end
 end
@@ -84,6 +88,16 @@ local animate_panels<const> = function(s)
 				p.left=programs[n];p.frame=programs[n+4]
 			end
 		end
+	end
+end
+
+-- 1725e/17282: both neutral coach panels and the signed KICK OFF
+-- use the existing overlay tasks, after every field player reports ready.
+local kickoff<const> = function(s)
+	s.command=5;s.age=0
+	for side=0,1 do
+		local p<const> = s.panels[side]
+		s.bench_command[side]=1;p.action=1;p.step=3;p.left=1;p.frame=-1
 	end
 end
 
@@ -121,7 +135,16 @@ local advance<const> = function(m,busy)
 			elseif age>=99 and age<131 then s.zoom=(age-99)*8
 			elseif age==131 then s.zoom=-1 end
 		end
+		if own and age==178 then s.bench_command[0],s.bench_command[1]=1,1 end
 		if age==stop+2 then s.command=3;s.age=0 end
+	elseif s.command==5 then
+		if age>=3 and age<124 then
+			s.caption=2;s.slide=(s.side==0 and 1 or -1)*slide(age-3)
+		end
+		if age>=34 and age<124 then animate_panels(s) end
+		if age==124 then
+			s.panels[0].frame=-1;s.panels[1].frame=-1;s.caption=0;s.command=6
+		end
 	elseif s.command==3 then
 		-- 23914 / 23ab0 / 23b00: enter over 40 ticks, hold for 40,
 		-- then leave on the opposite edge. Team 1 issues a negative command.
@@ -133,4 +156,4 @@ local advance<const> = function(m,busy)
 		elseif age==125 then s.large=false;s.command=4 end
 	end
 end
-return {new=new,flags=flags,clock=clock,opening=opening,award=award,advance=advance}
+return {new=new,flags=flags,clock=clock,opening=opening,award=award,advance=advance,kickoff=kickoff}

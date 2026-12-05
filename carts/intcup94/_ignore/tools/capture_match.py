@@ -9,7 +9,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--mame', required=True, type=Path)
 parser.add_argument('--rom-dir', required=True, type=Path)
 parser.add_argument('--game', choices=('pwrgoal', 'intcup94'), default='intcup94')
-parser.add_argument('--route', choices=('idle', 'right', 'shoot', 'pass', 'flank'), required=True)
+parser.add_argument('--route', choices=('idle', 'right', 'shoot', 'pass', 'flank', 'flank-shot'), required=True)
 parser.add_argument(
     '--trace-kickoff',
     action='store_true',
@@ -17,6 +17,9 @@ parser.add_argument(
 )
 parser.add_argument('--trace-attack', action='store_true',
                     help='Observe both 2.2O keepers and the ball during the open-play attack, through tick 0xd7f.')
+parser.add_argument('--celebration-variant',type=int,choices=range(1,8),
+                    help='Controlled comparison ONLY: replace the regular goal variant at 16fae.')
+parser.add_argument('--trace-restart', action='store_true', help='Record the first goal, actor paths, live camera and conceding kickoff.')
 parser.add_argument('--trace-goal', action='store_true',
                     help='Follow the first natural French goal through presentation and the next kickoff.')
 parser.add_argument('--trace-service', choices=('high', 'low', 'air', 'france'),
@@ -27,6 +30,8 @@ parser.add_argument('--captain-fixture', choices=('air','ground'),
                     help='Controlled comparison ONLY: set actor bit 9 at b352; ground also sets the entry facing at c028.')
 parser.add_argument('--out', required=True, type=Path)
 args = parser.parse_args()
+if args.celebration_variant:
+    assert args.trace_restart
 if args.trace_goal:
     assert args.game=='intcup94' and args.route=='right' and not (args.trace_attack or args.trace_kickoff or args.captain_fixture or args.trace_service)
 if args.trace_service:
@@ -133,6 +138,15 @@ if args.trace_attack:
 if args.trace_goal:
     env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_STOP='6550')
     script = Path(__file__).with_name('goal_trace.debug').resolve()
+    command.extend(['-debug','-debugger','qt','-debugscript',str(script),'-debuglog'])
+if args.trace_restart:
+    assert args.game=='intcup94' and not (args.trace_goal or args.trace_service or args.trace_kickoff or args.trace_attack)
+    env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_RESTART='1', IC94_STOP='6800')
+    script = Path(__file__).with_name('restart_trace.debug').resolve()
+    if args.celebration_variant:
+        content=script.read_text().replace('bpset 16fae,1,{',f'bpset 16fae,1,{{do b@4127d1={args.celebration_variant};')
+        script=out/'controlled-variant.debug'
+        script.write_text(content)
     command.extend(['-debug','-debugger','qt','-debugscript',str(script),'-debuglog'])
 if args.trace_service:
     from service_capture import observe

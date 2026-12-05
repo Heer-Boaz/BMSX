@@ -31,7 +31,7 @@ while true do
 		if input.is_action_pressed(1,clock.frame,actions[i]) then keys=keys|(1<<(i-1)) end
 	end
 	local redraw=false
-	if input.is_action_just_pressed(1,clock.frame,'start') then intcup94=match.new();redraw=true end
+	if intcup94.phase==3 and input.is_action_just_pressed(1,clock.frame,'start') then intcup94=match.new();redraw=true end
 	local now<const> = apu.sample_sequence()
 	while now-schedule.deadline>=0 do
 		if match.advance(intcup94,keys) then redraw=true end

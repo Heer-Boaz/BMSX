@@ -17,11 +17,12 @@ bss row_scales: word[53]
 bss row_lines: word[53]
 bss visible_bands: word[52]
 bss band_radius: word[52]
-local projected_y,band_count
+local projected_y,projected_lens,band_count
 
 local turf<const> = function(m)
-	if m.scroll_y~=projected_y then
-		projected_y=m.scroll_y;band_count=0
+	local lens<const> = m.tracking.projected_angle|(m.tracking.projected_focal<<8)
+	if m.scroll_y~=projected_y or lens~=projected_lens then
+		projected_y,projected_lens=m.scroll_y,lens;band_count=0
 		for j=0,52 do
 			local sc<const>,line<const> = camera.ground_row(m,j*8)
 			row_scales[j]=sc;row_lines[j]=line
@@ -66,7 +67,8 @@ local present<const> = function(m,target)
 	-- including the ball at ground depth even while its projected anchor rises.
 	local holder<const> = m.owner
 	local split<const> = holder and holder.slot==10 and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
-	for i=1,(m.net.graphic~=0 and 26 or (split and 25 or 24)) do
+	local staff<const> = m.goal_line
+	for i=1,26+staff.count do
 		local scale,sx,sy,y
 		if i<=22 then
 			local a<const> = m.players[i]
@@ -74,7 +76,12 @@ local present<const> = function(m,target)
 		elseif i==23 then
 			if b.parked then goto next_entity end
 			y=b.y//65536;scale,sx,sy=camera.project(m,b.x//65536,y,b.z//65536)
-		elseif i==26 then y=0xb00;scale,sx,sy=camera.project(m,m.net.draw_x,y,0)
+		elseif i>26 then
+			local a<const> = staff[staff.order[i-26]]
+			scale,sx,sy,y=a.scale,a.sx,a.sy,a.y
+		elseif i==26 then
+			if m.net.graphic==0 then goto next_entity end
+			y=0xb00;scale,sx,sy=camera.project(m,m.net.draw_x,y,0)
 		elseif i==25 then
 			if not split then goto next_entity end
 			scale,sx,sy,y=holder.scale,holder.screen_x,holder.screen_y,holder.y-1
@@ -96,9 +103,13 @@ local present<const> = function(m,target)
 		local lod=0
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
-		elseif i~=11 and i~=22 and i~=25 and sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		elseif i<27 and i~=11 and i~=22 and i~=25 and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
-		if i==24 then
+		if i>26 then
+			local a<const> = staff[staff.order[i-26]]
+			if a.double then art.draw(batch,a.pose+6,a.kit*2,x,y,unit,unit,a.mirror) end
+			art.draw(batch,a.pose,a.kit*2,a.double and x-a.offset or x,y,unit,unit,a.mirror)
+		elseif i==24 then
 			local r<const> = m.ref
 			local oct<const> = (r.facing+16)>>5&7
 			if r.mode==2 or r.mode==3 then
@@ -126,8 +137,9 @@ local present<const> = function(m,target)
 				art.draw(batch,0x154c,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end
 			local plain<const> = (i==11 or i==22) and a.plain or 0
-			if not split or a~=holder then art.draw(batch,a.graphic+lod,plain&1==0 and (a.kit<<1) or 0,x,y,unit,unit) end
+			if (not split or a~=holder) and a.graphic+lod<0x1721 then art.draw(batch,a.graphic+lod,plain&1==0 and (a.kit<<1) or 0,x,y,unit,unit) end
 			if a.layer2~=0 then art.draw(batch,a.layer2+lod,plain&2==0 and (a.kit<<1) or 0,x,y,unit,unit) end
+			if a.prop then art.draw(batch,a.prop,a.kit<<1,x,y,unit,unit,a.prop_mirror) end
 			if a.layer3~=0 then art.draw(batch,a.layer3+lod,plain&4==0 and (a.kit<<1) or 0,x,y,unit,unit) end
 			if (i==11 or i==22) and a.layer4~=0 then art.draw(batch,a.layer4,a.kit<<1,x,y,unit,unit) end
 		end
@@ -140,7 +152,7 @@ local present<const> = function(m,target)
 		art.draw(batch,0x11ed,0,160-sx,240-sy-lift,256,256)
 	end
 	scoreboard.draw(batch,m.score)
-	if m.phase==3 or (m.phase==2 and m.score.command==4) then stoppage.draw(batch,m.phase) end
+	if m.phase==3 then stoppage.draw(batch) end
 	art.submit(batch)
 end
 local init<const> = function()

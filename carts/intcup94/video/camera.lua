@@ -1,29 +1,36 @@
 local geo<const> = require('game/geometry')
 local words<const> = require('game/words')
 local s16<const> = words.signed16
--- 6e22 selects the regular kick-off angle/height. 68e4..6970 builds
--- the row slope from these coefficients and the stage focal distance.
-local sin<const>,cos<const>,height<const>,focal<const> = 0x5a82,0x59f3,120,344
-local product<const> = 2*cos*focal
-local factor<const> = product//65536
-local base<const> = (focal<<16)//height
-local slope<const> = words.divs((focal<<16)//(height+sin*1024//65536)-base,
-	product//((height<<7)+sin*2))
+local table_base<const>: *u16 = require('cartlib/rom_dir').resource('ic_lens').addr
+-- 68e4..6970: 79d8 indexes the reverse quarter-wave at 255-angle.
+-- Only a change of lens requires new projection coefficients.
+local latch<const> = function(c)
+	-- 68e4 runs after the actor tasks: 6760 sees the PREVIOUS line table
+	-- even when the camera task just changed the angle/focal registers.
+	local angle<const>,focal<const> = c.angle,c.focal
+	if c.projected_angle==angle and c.projected_focal==focal then return end
+	local sn<const>,cs<const> = table_base[angle],table_base[255-angle]
+	local product<const> = 2*cs*focal
+	c.projected_angle,c.projected_focal,c.sin,c.cos=angle,focal,sn,cs
+	c.factor=product//65536;c.base=(focal<<16)//120
+	c.slope=words.divs((focal<<16)//(120+sn*1024//65536)-c.base,product//((120<<7)+sn*2))
+end
 
 -- 6760 / 67d2. Unlike 2.5O, the flight path DOES NOT add z to zoom.
 -- The stage's actor/ground rows use the affine progression from 69b0.
 local project<const> = function(c,x,y,z)
 	local dx<const> = s16(x-(c.scroll_x<<4))
 	local dy<const> = s16(y-((c.scroll_y+16)<<4))
-	local div<const> = s16(height+(sin*dy)//0x80000)
+	local l<const> = c.tracking
+	local div<const> = s16(120+(l.sin*dy)//0x80000)
 	if div<=0 then return 0,dx,-256 end
 	local row,scale
 	if z==0 then
-		row=words.divs(factor*dy,div)//16
-		scale=base+s16(row)*slope
+		row=words.divs(l.factor*dy,div)//16
+		scale=l.base+s16(row)*l.slope
 	else
-		row=words.divs(s16((sin*(z&65535)+cos*dy)//0x80000)*focal,div)
-		scale=(focal<<16)//div
+		row=words.divs(s16((l.sin*(z&65535)+l.cos*dy)//0x80000)*l.focal,div)
+		scale=(l.focal<<16)//div
 	end
 	local lo<const> = dx*(scale&65535)
 	local hi<const> = dx*(scale//65536)+lo//65536
@@ -36,26 +43,29 @@ end
 local ground_row<const> = function(c,tex_y)
 	local y<const> = (416-tex_y)<<4
 	local dy<const> = y-((c.scroll_y+16)<<4)
-	local div<const> = height+sin*dy//0x80000
+	local l<const> = c.tracking
+	local div<const> = 120+l.sin*dy//0x80000
 	if div<=0 then return 0,0 end
-	local row<const> = words.divs(factor*dy,div)//16
-	return base+row*slope,224-row
+	local row<const> = words.divs(l.factor*dy,div)//16
+	return l.base+row*l.slope,224-row
 end
 -- 16b78..16e24: regular play follows the previous tick's holder or the
 -- loose ball. A new player heading must persist for 15 ticks before the
 -- camera looks ahead. Do not reverse a pan because of camera motion alone.
 local new<const> = function()
-	return {subject=nil,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0,offset_x=0,frac_x=0,frac_y=0}
+	local c<const> = {subject=nil,lock=nil,locked=false,offset_y=0,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0,offset_x=0,frac_x=0,frac_y=0}
+	c.angle,c.focal=128,344;latch(c);return c
 end
 
 local follow<const> = function(m)
 	local c<const>,b<const> = m.tracking,m.ball
 	local a,x,y
-	if b.flags&0x8000==0 then
-		a=b;x,y=b.x//65536,b.y//65536
+	if c.lock then a=c.lock elseif b.flags&0x8000==0 then a=b else a=m.owner end
+	if a==b then
+		x,y=b.x//65536,b.y//65536
 		c.lead=b.heading;c.heading=8 -- 16ba6 BFFFO on the zero command byte
 	else
-		a=m.owner;x,y=a.x,a.y
+		x,y=a.x,a.y
 		if c.heading~=a.facing then c.delay=14
 		else c.delay=s16(c.delay-1);if c.delay<0 then c.lead=a.facing end end
 		c.heading=a.facing
@@ -67,8 +77,8 @@ local follow<const> = function(m)
 		dx=(x//16>=m.scroll_x) and 28 or -28
 		dy=(y//16>=m.scroll_y) and 48 or -48
 	else
-		col=col+c.offset_x;row=row-96
-		local set<const> = c.offset_x~=0
+		col=col+c.offset_x;row=row-96+c.offset_y
+		local set<const> = c.locked or c.offset_x~=0
 		if not set and c.delay<0 then
 			local vx<const>,vy<const> = geo.vector(c.lead,64)
 			col=col+(vx+128)//65536
@@ -90,12 +100,12 @@ local follow<const> = function(m)
 			if dy==0 then c.last_dy=0 end
 		end
 	end
-	if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x+c.offset_x~=c.x or (c.offset_x~=0 and math.abs(col)>24)) then
+	if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x+c.offset_x~=c.x or ((c.locked or c.offset_x~=0) and math.abs(col)>24)) then
 		c.last_dx=dx;m.scroll_x=math.max(-400,math.min(400,m.scroll_x+dx))
 	end
-	if dy~=0 and (c.last_dy==0 or (dy~c.last_dy)>=0 or y~=c.y or (c.offset_x~=0 and math.abs(row)>24)) then
+	if dy~=0 and (c.last_dy==0 or (dy~c.last_dy)>=0 or y+c.offset_y~=c.y or ((c.locked or c.offset_x~=0) and math.abs(row)>24)) then
 		c.last_dy=dy;m.scroll_y=math.max(-16,math.min(368,m.scroll_y+dy))
 	end
-	c.x,c.y=x+c.offset_x,y
+	c.x,c.y=x+c.offset_x,y+c.offset_y
 end
-return {project=project,ground_row=ground_row,new=new,follow=follow}
+return {project=project,ground_row=ground_row,latch=latch,new=new,follow=follow}

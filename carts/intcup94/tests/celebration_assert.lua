@@ -1,0 +1,160 @@
+local match<const> = require('game/match')
+local score<const> = require('game/score')
+local ball<const> = require('game/ball')
+local net<const> = require('game/goal_net')
+
+-- Cold 2.2O inputs: registers at the goal plane, then the actor words,
+-- camera work area and RNG at the handoff to 24ac6. No subsequent state
+-- is supplied to the simulation. See _ignore/tools/restart_digests.py.
+local usa<const> = {
+	start=0xe40,goal=0xe21,scorer=2,selected=2,kind=7,
+	rng=0xa6f3,minutes=1,seconds=27,fraction=21,
+	ball={0xe5db5f26,0x10c4c014,0x624000,0x1000,63,108,0xffe60000},
+	camera={-400,185,-6697,4151,8,236,14,-2,0},actors={
+		{-3913,3013,128}, {-5558,3683,112}, {-5980,1588,64}, {-5101,4626,128},
+		{-3838,1875,96}, {-3878,2742,96}, {-2864,4013,128}, {-1908,2023,96},
+		{-1853,2897,128}, {-1582,5065,128}, {6088,3554,128}, {-1502,2656,128},
+		{-1650,4731,128}, {-2519,1733,96}, {-2519,5966,160}, {-3392,2427,96},
+		{-3427,4441,128}, {-5419,2229,96}, {-5221,3584,128}, {-5598,5528,160},
+		{-6131,2694,72}, {-6230,4029,84},
+	},staff={
+		{1,324,44,-1,2}, {2,198,0,8,20}, {3,344,14,7,2}, {4,198,0,10,20}, {5,344,42,4,2}, {6,198,0,3,20}, {7,344,32,5,2}, {8,198,0,6,20}
+	},bench={
+		{1,176,28,0,0,0}, {1,8,2,26,2,82}, {3,0,0,32,0,11},
+		{0,0,0,0,0,0}, {0,0,0,0,0,0}, {0,0,0,0,0,0}
+	}
+}
+local france<const> = {
+	start=0x13d7,goal=0x13b8,scorer=16,selected=10,kind=4,
+	rng=0x21c5,minutes=0,seconds=53,fraction=36,
+	ball={0x1a1e0a8c,0xcc3bd9a,0x185c000,0x5001,63,246,0x10e000},
+	camera={395,116,6644,3054,8,138,-8,-2,0},actors={
+		{1806,3063,0}, {1885,3865,0}, {2713,1694,0}, {2916,6019,224},
+		{3741,2998,0}, {4883,2714,0}, {1096,3395,0}, {5430,3074,128},
+		{5202,2814,0}, {6257,3610,216}, {6024,3422,139}, {6407,2578,32},
+		{5582,4009,224}, {4745,2983,0}, {4865,6065,224}, {6562,3374,216},
+		{4921,4520,224}, {1902,2599,0}, {1701,4057,0}, {1755,5876,224},
+		{-324,3891,0}, {-6105,3546,3},
+	},staff={
+		{1,344,18,0,2}, {2,198,0,6,20}, {3,344,9,0,2}, {5,344,11,7,2}, {6,198,0,10,20}, {7,344,46,16,2}, {8,198,0,19,20}, {9,344,41,6,1}, {10,198,0,7,19}
+	},bench={
+		{0,0,0,0,0,0}, {0,0,0,0,0,0}, {0,0,0,0,0,0},
+		{1,167,0,12,0,0}, {1,1,1,24,2,138}, {3,0,0,32,0,29}
+	}
+}
+
+-- Only kinds 7 and 4 were selected by an unmodified game. For the other
+-- five runs the debugger changed *only* 4127d1 at 16fae on the French goal.
+-- Each row: return, spot, kickoff caption command, live; explicit pose
+-- interval; hashes of scorer, poses, lens, pan, 64 centre steps, 20 homes,
+-- coach draws and goal-line draws (in original task order).
+local runs<const> = {
+	{0x14ef,0x152b,0x1645,0x16c1,0x13d7,0x14ee,0x94ecbf45,0xc1151fd0,0x240a1dc5,0xbea1b370,0xb7018edc,0x491ecced,0x36a0631f,0xcfe2a906},
+	{0x162d,0x1669,0x16d0,0x174c,0x14b7,0x162c,0x4c6c2a64,0x01a7bdd1,0xd00c8e45,0x63c8259d,0x8f0a37d5,0x491ecced,0xb0b2730c,0x3ea3ca7f},
+	{0x160d,0x1649,0x16b9,0x1735,0x14cf,0x160c,0xcfc749cf,0x1112f14b,0x85a02645,0xdb9968bf,0x7b5a121b,0x491ecced,0x86ad7dfb,0xf69bb04e},
+	{0x1671,0x16c2,0x1735,0x17b1,0x14fc,0x161e,0x26ee04b6,0xf18d38fc,0x3e9d9b45,0x0244ece0,0x2dcb5ce5,0x491ecced,0xc9aab2cd,0x2552b46f},
+	{0x16a5,0x16e1,0x178a,0x1806,0x15a1,0x16a4,0x196ce828,0x005f6b50,0xa2d53245,0xe0a953f3,0x08c1045b,0x491ecced,0xf5d4ec74,0x3aa2923e},
+	{0x16a7,0x16e3,0x178c,0x1808,0x15a3,0x16a6,0xdab2cb5e,0xe4cd2490,0xc39e11c5,0xdaa9da31,0x08c1045b,0x491ecced,0x55c57362,0x3aa2923e},
+	{0x1049,0x1085,0x116c,0x11e8,0xf83,0x1048,0x3f4c4f12,0xd4ef2911,0xb6404485,0x10a325e0,0x514f343b,0x184d7f2d,0x5147d5ad,0x60cfd498},
+}
+
+local compare<const> = function(t,f,kind)
+	local e<const> = runs[kind]
+	local m<const> = match.new()
+	local b<const>,s<const>,c<const> = m.ball,m.score,m.tracking
+	local owner<const> = m.players[f.scorer]
+	m.owner=owner;m.selected=m.players[f.selected]
+	local v<const> = f.ball
+	b.x,b.y,b.z,b.flags,b.speed,b.heading,b.vz=v[1],v[2],v[3],v[4],v[5],v[6],v[7]
+	s.minutes,s.seconds,s.fraction=f.minutes,f.seconds,f.fraction
+	score.award(m,f.goal)
+	assert(s.kind==f.kind)
+	if kind~=f.kind then s.kind=kind end
+	for i=f.goal+1,f.start-1 do
+		ball.advance(b,i);net.advance(m.net,b);score.advance(m,false)
+	end
+	assert(s.wait==-1)
+	local k<const> = f.camera
+	c.subject=b;m.scroll_x,m.scroll_y=k[1],k[2]
+	c.x,c.y,c.heading,c.lead,c.delay,c.last_dx,c.last_dy=k[3],k[4],k[5],k[6],k[7],k[8],k[9]
+	for i=1,22 do
+		local a<const>,r<const> = m.players[i],f.actors[i]
+		a.x,a.y,a.facing=r[1],r[2],r[3];a.approach=false
+	end
+	for i=1,6 do
+		local a<const>,r<const> = m.bench[i],f.bench[i]
+		a.stage,a.timer,a.cell,a.pc,a.repeat_count,a.delay=r[1],r[2],r[3],r[4],r[5],r[6]
+	end
+	for _,r in ipairs(f.staff) do
+		local a<const> = m.goal_line[r[1]]
+		a.stage,a.delay,a.hold,a.cell=r[2],r[3],r[4],r[5]
+	end
+	if f.scorer==16 then
+		-- Slot 7 is in c822 (c690 pose, next word c696), not ready
+		-- to accept 173d4 on the first dispatch. No wait is injected.
+		local a<const> = m.players[8];a.action=0x2d9;a.pose_pc=16;a.pose_wait=4
+	end
+	m.rng=f.rng;m.tick=f.start-0x94e
+	local run,pose,lens,pan,centre,homes=0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5
+	local active,spot,display=0,0,0
+	local bench,staff=0x811c9dc5,0x811c9dc5
+	for tick=f.start,e[4]+150 do
+		if (tick-f.start)%40==0 then t:wait_ticks(1) end
+		match.advance(m,0)
+		if tick<e[1] then
+			run=(run~(owner.x&65535))*16777619;run=(run~(owner.y&65535))*16777619;run=(run~owner.facing)*16777619
+			lens=(lens~c.angle)*16777619;lens=(lens~c.focal)*16777619
+			pan=(pan~(m.scroll_x&65535))*16777619;pan=(pan~(m.scroll_y&65535))*16777619
+		end
+		if tick>=e[5] and tick<=e[6] then pose=(pose~tick)*16777619;pose=(pose~owner.graphic)*16777619 end
+		if tick>=e[1] and tick<e[1]+64 then
+			centre=(centre~(b.x>>16))*16777619;centre=(centre~(b.y>>16))*16777619
+			centre=(centre~c.angle)*16777619;centre=(centre~c.focal)*16777619
+		end
+		local g<const> = m.restart
+		if g.back==63 then active=tick end
+		if g.spotted and spot==0 then spot=tick end
+		if s.command==5 and display==0 then display=tick end
+		for i=1,6,3 do
+			local coach<const> = m.bench[i]
+			if coach.visible then
+				bench=(bench~tick)*16777619;bench=(bench~(i-1))*16777619;bench=(bench~coach.pose)*16777619
+			end
+		end
+		for j=1,m.goal_line.count do
+			local i<const> = m.goal_line.order[j]
+			local a<const> = m.goal_line[i]
+			staff=(staff~tick)*16777619;staff=(staff~(i-1))*16777619;staff=(staff~a.pose)*16777619
+		end
+		if m.phase==1 then
+			for i=1,22 do
+				local a<const> = m.players[i]
+				if a.slot~=10 then homes=(homes~(a.x&65535))*16777619;homes=(homes~(a.y&65535))*16777619 end
+			end
+			assert(run==e[7] and pose==e[8],'scorer movement or gesture')
+			assert(lens==e[9] and pan==e[10],'camera tilt, focal distance or scroll')
+			assert(centre==e[11] and homes==e[12],'centre return or formation')
+			assert(active==e[1] and spot==e[2] and display==e[3] and tick==e[4],'restart timing')
+			assert(bench==e[13] and staff==e[14],'visible bench/goal-line actors')
+			assert(s.minutes==f.minutes and s.seconds==f.seconds and s.fraction==f.fraction,'clock ran during stoppage')
+			assert(s.goals[owner.side]==1 and s.goals[1-owner.side]==0 and owner.goals==1,'score lost during return')
+			match.advance(m,0)
+			local us_goal<const> = owner.side==0
+			assert(m.owner.side==1-owner.side and m.owner.slot==0 and b.flags==(us_goal and 0xc001 or 0x8000),'kickoff ownership')
+			assert(b.x//65536==(us_goal and 27 or -30) and b.y//65536==(us_goal and 3669 or 3727)
+				and b.heading==(us_goal and 248 or 112) and b.speed==26 and b.vz==684032,'first kick')
+			return
+		end
+	end
+	error('no kickoff')
+end
+return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=203212800,late_lead=203212800,slide=203212800,
+	solo=203212800,jumping_pair=203212800,running_pair=203212800},tests={
+	usa_row=function(t) compare(t,usa,7) end,
+	french_touchline=function(t) compare(t,france,4) end,
+	late_lead=function(t) compare(t,france,1) end,
+	slide=function(t) compare(t,france,2) end,
+	solo=function(t) compare(t,france,3) end,
+	jumping_pair=function(t) compare(t,france,5) end,
+	running_pair=function(t) compare(t,france,6) end,
+}}
