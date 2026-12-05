@@ -1,4 +1,4 @@
-import { valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -38,7 +38,7 @@ for (const optLevel of [3] as const) {
 		runGuestToHalt(cpu, 10000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);
 		for (const primitive of LUA_BOOT_PRIMITIVES) {
-			assert.equal(cpu.getSystemGlobalByKey(cpu.stringPool.find(primitive.name)!), valueNil());
+			assert.equal(valueTag(cpu.getSystemGlobalByKey(cpu.stringPool.find(primitive.name)!)), ValueTag.Nil);
 		}
 	});
 }

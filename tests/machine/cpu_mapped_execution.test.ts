@@ -1,11 +1,11 @@
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asClosure, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import {
@@ -247,7 +247,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`canonical RAM clo
 	assert.equal(cpu.gc.tables.getInteger(weak, 1), latest, 'a strong guest root preserves the weak referent identity');
 	assert.equal(instantiate(4), retained, 'overwriting the result drops the last strong reference to the tail');
 	cpu.collectTrackedHeapBytes();
-	assert.equal(cpu.gc.tables.getInteger(weak, 1), valueNil(), 'a canonical closure is collectible when reachable only through a weak table');
+	assert.equal(valueTag(cpu.gc.tables.getInteger(weak, 1)), ValueTag.Nil, 'a canonical closure is collectible when reachable only through a weak table');
 	assert.equal(countVersions(), 1, 'weak cache and weak value are pruned in the same collection');
 	assert.equal(instantiate(4), retained, 'retiring the moved entry leaves the remaining singleton reusable');
 	memory.writeMappedU32LE(RAM_FUNCTION_ADDRESS + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, 3);

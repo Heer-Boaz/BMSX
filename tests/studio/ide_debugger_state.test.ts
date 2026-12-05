@@ -1,3 +1,4 @@
+import { publishedValue } from '../helpers/cpu_execution';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import { test } from 'node:test';
@@ -25,7 +26,7 @@ import { CPU_STATUS_CART_ENTRY } from '../../machine/ts/spec/blua32/cop0';
 import { BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { IO_IRQ_ACK, IO_IRQ_MASK, IRQ_VBLANK } from '../../machine/ts/spec/bmsx/io';
 import { IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
-import { asClosure, asInteger, asStringId, valueBool, valueInteger, valueNil, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, asInteger, asStringId, valueBool, valueInteger, valueNil, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { prepareLuaLiteral } from '../../ide/runtime/lua_literal';
 import { RuntimeGuestCallPlan, scheduleRuntimeGuestCall } from '../../ide/runtime/guest_call';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
@@ -261,7 +262,7 @@ while true do counters[1] = counters[1] + 1 end
 			assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 		}
 		didExecuteRuntimeDebuggerPlan(state);
-		assert.equal(finished, true); assert.deepEqual(values, [valueInteger(42), valueNil(), valueBool(false)]);
+		assert.equal(finished, true); assert.deepEqual(values.map(publishedValue), [valueInteger(42), valueNil(), valueBool(false)]);
 		assert.equal(state.plans.controlActive, false);
 		assert.equal(cpu.activeThread.address, thread); assert.equal(cpu.getFrameDepth(), depth);
 		assert.equal(cpu.readFramePc(depth - 1), pc); assert.equal(cpu.readExceptionReturnFrameDepth(), exceptionDepth);
@@ -516,7 +517,7 @@ end
 			return { request: { domain: -1, closure: asClosure(guest.global('request_boundary'), cpu.gc), args: () => [] },
 				condition: values => {
 					const receipt = valuePayload(values[0]), key = cpu.stringPool.find('reached')!;
-					return () => cpu.gc.tables.getStringKey(receipt, key) === valueBool(true);
+					return () => valueTag(cpu.gc.tables.getStringKey(receipt, key)) === ValueTag.True;
 				} };
 		},
 		prepare: () => {
@@ -602,7 +603,7 @@ end
 		isCurrent: () => true,
 		boundary: () => ({ request: { domain: -1, closure: asClosure(guest.global('request_boundary'), cpu.gc), args: () => [] },
 			condition: values => { const receipt = valuePayload(values[0]), key = cpu.stringPool.find('reached')!;
-				return () => cpu.gc.tables.getStringKey(receipt, key) === valueBool(true); } }),
+				return () => valueTag(cpu.gc.tables.getStringKey(receipt, key)) === ValueTag.True; } }),
 		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [] }),
 	}, () => {}, ready => { completed = ready; cpu.readCompletionValues(values); }, assert.fail);
 	for (let phase = 0; phase < 3; phase++) {

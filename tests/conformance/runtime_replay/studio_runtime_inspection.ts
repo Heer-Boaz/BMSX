@@ -1,4 +1,4 @@
-import { valueInteger, valueBool, numberToHost } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valueInteger, numberToHost } from '../../../machine/ts/machine/cpu/value';
 import { RUNTIME_INSPECTION_CALLBACKS_SOURCE, RUNTIME_INSPECTION_CART_SOURCE } from '../../helpers/runtime_inspection_fixture';
 import { RUNTIME_INSPECTION_TREES_SOURCE } from '../../helpers/runtime_inspection_bt_fixture';
 import { getTextFileRuntimeSourceStatus } from '../../../ide/workbench/services/working_copy/runtime_source_status';
@@ -59,7 +59,7 @@ export async function runStudioRuntimeInspection(test: StudioFixture) {
 	await press('Escape');
 	harness.toggleLuaBreakpoint(model.resource.path, beforeInstances);
 	await press('F5');
-	await until(() => guest.global('inspection_fsm_ready') === valueBool(true), 'inspection: effect and FSM instances are attached');
+	await until(() => valueTag(guest.global('inspection_fsm_ready')) === ValueTag.True, 'inspection: effect and FSM instances are attached');
 	await press('ControlRight', 'ShiftRight');
 	await runMenuCommand('pause');
 

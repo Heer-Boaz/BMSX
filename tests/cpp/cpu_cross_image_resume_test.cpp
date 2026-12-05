@@ -385,7 +385,7 @@ void nativeCallAndStableReturn(const Images& images, u32 slot, bool returning, b
 	require(!busExit, "isolated cold transfers and RET continuations contain no general bus operation requiring the CPU owner");
 	if (run.error) std::rethrow_exception(run.error);
 	if (cold || exhausted || targetDepth == 1) {
-		require(m.global("cartMarker") == valueNil() && m.cpu.getFrameDepth() == (returning ? 1 : 2),
+		require(isNil(m.global("cartMarker")) && m.cpu.getFrameDepth() == (returning ? 1 : 2),
 			"cold/exhausted/depth-limited transitions commit once but cannot enter the receiving body");
 		if (exhausted) require(m.cpu.instructionBudgetRemaining == 0, "RET placement consumes the exact final grant");
 		if (cold) {

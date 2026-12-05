@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
 		if (mode == "pressure") {
 			exercisePressure(cpu, std::string_view(argv[2]) == "native");
 			const auto values = runtime.readCompletionValues();
-			require(cpu.readLuaFaultReasonWord() == 0 && values.size() == 1 && values.get(0) == bmsx::valueBool(true),
+			require(cpu.readLuaFaultReasonWord() == 0 && values.size() == 1 && bmsx::valueTag(values.get(0)) == bmsx::ValueTag::True,
 				"GC pressure fixture must complete without a fault");
 			return 0;
 		}
@@ -182,7 +182,7 @@ int main(int argc, char** argv) {
 		stressEnabled = false;
 		const auto values = runtime.readCompletionValues();
 		require(result == bmsx::RunResult::Halted && values.size() == 2
-			&& values.get(0) == bmsx::valueBool(true) && values.get(1) == bmsx::valueBool(true)
+			&& bmsx::valueTag(values.get(0)) == bmsx::ValueTag::True && bmsx::valueTag(values.get(1)) == bmsx::ValueTag::True
 			&& restored && appliedPressure, "GC stress fixture must complete after rewinding an active collection");
 		return 0;
 	} catch (const std::exception& error) {

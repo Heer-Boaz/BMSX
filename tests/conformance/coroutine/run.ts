@@ -1,4 +1,4 @@
-import { asClosure, valueBool } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure } from '../../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -57,7 +57,7 @@ try {
 			cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('probe')!), cpu.gc));
 			runGuestToHalt(cpu, 100_000, depth);
 			assert.equal(cpu.activeThread, cpu.rootThread);
-			assert.equal(cpu.getGlobalByKey(cpu.stringPool.find('entered')!), valueBool(true));
+			assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.find('entered')!)), ValueTag.True);
 			assert.ok(cpu.isHaltedUntilIrq() && cpu.getFrameDepth() === depth && cpu.readFramePc(depth - 1) === pc);
 			const bytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 			runtime.rebootSystem();
@@ -65,12 +65,12 @@ try {
 			assert.ok(cpu.isHaltedUntilIrq() && cpu.activeThread === cpu.rootThread);
 			cpu.clearHaltUntilIrq();
 			runGuestToHalt(cpu, 100_000);
-			assert.deepEqual(runtime.readCompletionValues(), [valueBool(true)]);
+			assert.deepEqual(runtime.readCompletionValues().map(valueTag), [ValueTag.True]);
 		} else {
 			let result = RunResult.Yielded, admitted = false;
 			const ready = cpu.stringPool.find('interrupt_ready')!;
 			for (let grant = 0; grant < 10000 && result === RunResult.Yielded; grant++) {
-				if (!admitted && cpu.activeThread !== cpu.rootThread && cpu.getGlobalByKey(ready) === valueBool(true)) {
+				if (!admitted && cpu.activeThread !== cpu.rootThread && valueTag(cpu.getGlobalByKey(ready)) === ValueTag.True) {
 					cpu.requestNonMaskableInterrupt();
 					assert.equal(cpu.enterPendingInterrupt(), true);
 					admitted = true;
@@ -79,7 +79,7 @@ try {
 				assert.equal(cpu.readLuaFaultReasonWord(), 0);
 			}
 			assert.ok(admitted && result === RunResult.Halted);
-			assert.deepEqual(runtime.readCompletionValues(), [valueBool(true)]);
+			assert.deepEqual(runtime.readCompletionValues().map(valueTag), [ValueTag.True]);
 		}
 	}
 	execFileSync(nativeRunner, ['suite', ...Object.keys(hostCases)].flatMap(name => [join(directory, `${name}.rom`), name]), { stdio: 'inherit' });

@@ -24,7 +24,7 @@ type RegionBody = (registers: ValueSlots, constants: Uint32Array, page: DecodedI
 function aliasGeneratedMethods(prototype: object, aliases: Readonly<Record<string, string>>): void {
 	for (const alias in aliases) Object.defineProperty(prototype, alias, { value: Reflect.get(prototype, aliases[alias]), writable: true, configurable: true });
 }
-aliasGeneratedMethods(ValueSlots.prototype, { t: 'getTag', p: 'getPayload', s: 'setEncoded' });
+aliasGeneratedMethods(ValueSlots.prototype, { t: 'getTag', p: 'getPayload', s: 'setEncoded', q: 'setPrimitive' });
 aliasGeneratedMethods(Memory.prototype, { rb: 'readRamRecordByte', rd: 'readRamRecordWord',
 	wb: 'writeRamRecordByte', wd: 'writeRamRecordWord' });
 

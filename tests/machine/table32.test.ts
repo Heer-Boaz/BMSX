@@ -48,7 +48,7 @@ test('all keys remain independent after copying and growing a full hash', () => 
 		assert.equal(tables.getInteger(copy, -key), v.valueInteger(key));
 	}
 	assert.ok(v.isNil(tables.getInteger(source, -129)));
-	assert.equal(tables.getInteger(copy, -129), v.valueBool(true));
+	assert.equal(v.valueTag(tables.getInteger(copy, -129)), v.ValueTag.True);
 });
 
 test('array growth keeps a full hash when none of its keys move into the array', () => {
@@ -69,7 +69,7 @@ test('only index one selects an array on the first integer insertion', () => {
 		tables.setInteger(table, key, v.valueBool(false));
 		assert.equal(tables.arrayCapacity(table), key === 1 ? 1 : 0);
 		assert.equal(tables.hashSize(table), key === 1 ? 0 : 1);
-		assert.equal(tables.getInteger(table, key), v.valueBool(false));
+		assert.equal(v.valueTag(tables.getInteger(table, key)), v.ValueTag.False);
 	}
 });
 
@@ -82,7 +82,7 @@ test('integer growth counts a partial array density band at the strict half boun
 		// At 17 exactly eight of the first sixteen are present; at 16 there are nine.
 		assert.equal(tables.arrayCapacity(table), added === 16 ? 16 : 8);
 		assert.equal(tables.hashSize(table), added === 16 ? 0 : 4);
-		for (const key of [1, 2, 3, 4, 5, 9, 10, 13]) assert.equal(tables.getInteger(table, key), v.valueBool(false));
+		for (const key of [1, 2, 3, 4, 5, 9, 10, 13]) assert.equal(v.valueTag(tables.getInteger(table, key)), v.ValueTag.False);
 		assert.equal(tables.getInteger(table, added), v.valueInteger(41));
 	}
 });
@@ -228,7 +228,7 @@ test('compact hash growth, string field updates and inherited reads use real hea
 	cpu.gc.tables.setStringKey(parent, key, v.valueBool(false));
 	const result = { value: v.valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0 };
 	cpu.gc.tables.resolveIndex(v.valueTable(table), v.valueString(key), result);
-	assert.equal(result.value, v.valueBool(false)); assert.equal(result.receiver, parent);
+	assert.equal(v.valueTag(result.value), v.ValueTag.False); assert.equal(result.receiver, parent);
 	for (let i = 1; i <= 512; ++i) { cpu.gc.tables.setInteger(table, i, v.valueInteger(i * -3)); cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('key' + i), v.valueInteger(i)); }
 	for (let i = 1; i <= 512; ++i) { assert.equal(cpu.gc.tables.getInteger(table, i), v.valueInteger(i * -3)); assert.equal(cpu.gc.tables.getStringKey(table, cpu.stringPool.find('key' + i)!), v.valueInteger(i)); }
 	const updated = cpu.stringPool.find('key123')!;

@@ -1,4 +1,4 @@
-import { asClosure, valueInteger, valueBool, valueNil, asStringId, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valueInteger, asStringId, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
@@ -58,16 +58,16 @@ end
 		cpu.gc.tables.forEachStoredEntry(data, () => rootFields++);
 		assert.equal(rootFields, 3, 'local reset must remove every undeclared field, including object keys');
 		assert.equal(cpu.gc.tables.getStringKey(data, cpu.stringPool.find('count')!), valueInteger(7));
-		assert.equal(cpu.gc.tables.getStringKey(data, cpu.stringPool.find('enabled')!), valueBool(false));
+		assert.equal(valueTag(cpu.gc.tables.getStringKey(data, cpu.stringPool.find('enabled')!)), ValueTag.False);
 		assert.equal(cpu.gc.tables.getStringKey(data, cpu.stringPool.find('object')!), defaultObject);
-		assert.notEqual(cpu.gc.tables.getStringKey(childData, cpu.stringPool.find('transient_16')!), valueNil(), 'local reset must preserve child data');
+		assert.notEqual(valueTag(cpu.gc.tables.getStringKey(childData, cpu.stringPool.find('transient_16')!)), ValueTag.Nil, 'local reset must preserve child data');
 		runCompletionClosure(cpu, resetTree, []);
 		let childFields = 0;
 		cpu.gc.tables.forEachStoredEntry(childData, () => childFields++);
 		assert.equal(childFields, 1, 'tree reset must remove every undeclared child field');
 		assert.equal(cpu.stringPool.toString(asStringId(cpu.gc.tables.getStringKey(childData, cpu.stringPool.find('status')!))), 'idle');
 		cpu.collectTrackedHeapBytes();
-		for (let index = 1; index <= 32; index++) assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil(), `stale data reference ${index} survived reset`);
-		assert.notEqual(cpu.gc.tables.getInteger(weak, 33), valueNil(), 'declared object defaults must retain their identity');
+		for (let index = 1; index <= 32; index++) assert.equal(valueTag(cpu.gc.tables.getInteger(weak, index)), ValueTag.Nil, `stale data reference ${index} survived reset`);
+		assert.notEqual(valueTag(cpu.gc.tables.getInteger(weak, 33)), ValueTag.Nil, 'declared object defaults must retain their identity');
 	}
 });

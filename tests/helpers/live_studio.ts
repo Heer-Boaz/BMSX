@@ -1,4 +1,4 @@
-import { valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import assert from 'node:assert/strict';
@@ -113,7 +113,7 @@ export async function createLiveStudioFixture(t: TestContext, { presentation = '
 	}
 	const boot = ide.boots.start(edits === undefined ? 'installed' : 'workspace').result!;
 	assert.equal(boot.status, 'reset', 'Studio admitted its initial authored sources');
-	await until(() => ide.guest.global('studio_test_ready') === valueBool(true) && (ready === undefined || ready(ide)));
+	await until(() => valueTag(ide.guest.global('studio_test_ready')) === ValueTag.True && (ready === undefined || ready(ide)));
 	ide.transport.pause();
 	display.workspace.layout(2400, 1080, 1);
 	editor.activate();

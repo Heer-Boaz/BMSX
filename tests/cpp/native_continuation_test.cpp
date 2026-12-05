@@ -348,7 +348,7 @@ void physicalCallerBankDeclinesOldContinuation() {
 	(*previous->nativeCode->cell(word)) = (*marker->nativeCode->cell(markerWord));
 	parent->writeControl(FrameField::Flags, frameBankWord(1));
 	machine.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::RET)] + BASE_CYCLES[static_cast<u8>(OpCode::SETGL)]);
-	require(machine.cpu.getGlobalByKey(machine.cpu.stringPool().intern("continuationResult")) == valueNil()
+	require(isNil(machine.cpu.getGlobalByKey(machine.cpu.stringPool().intern("continuationResult")))
 		&& (machine.cpu.readCauseWord() & CPU_CAUSE_CODE_MASK) == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR
 		&& machine.cpu.readExceptionDomainWord() == 1,
 		"native RET declines the warm old-bank cell and fetch faults in the missing physical socket");

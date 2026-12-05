@@ -7,7 +7,7 @@ import { findRuntimeActor, runtimeWorld } from '../../ide/workbench/contrib/acto
 import { SceneEditorInput } from '../../ide/workbench/contrib/scene_editor/editor_input';
 import { SceneEditorPane } from '../../ide/workbench/contrib/scene_editor/editor_pane';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
-import { asInteger, isNil, valueBool, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, asInteger, isNil, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { createLiveStudioFixture } from '../helpers/live_studio';
 
 async function fixture(t: TestContext, path = 'scenes/live.lua') {
@@ -96,7 +96,7 @@ test('repeated live instances are chosen by runtime identity; edits dismiss the 
 	f.editor.interaction.setActive(false); f.ide.transport.resumeHere();
 	// Ready can be visible during a BIOS interrupt. Capture the actor command
 	// from the cartridge execution bank, not from a suspended system frame.
-	await f.until(() => f.runtime.machine.cpu.activeCartridgeSlot() === 0 && f.ide.guest.global('studio_test_ready') === valueBool(true));
+	await f.until(() => f.runtime.machine.cpu.activeCartridgeSlot() === 0 && valueTag(f.ide.guest.global('studio_test_ready')) === ValueTag.True);
 	f.ide.transport.pause(); f.editor.interaction.setActive(true);
 	assert.equal(f.ide.sceneLive.isCurrent(old), false, 'a new heap cannot resurrect the old instance receipt');
 	const instances = f.ide.sceneLive.select(f.authoring);

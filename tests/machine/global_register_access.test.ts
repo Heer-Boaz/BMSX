@@ -1,4 +1,4 @@
-import { valuePayload as tableAddressPayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valuePayload as tableAddressPayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { valueBool, valueInteger, valueIsClosure, valueNil, valueTable } from '../../machine/ts/machine/cpu/value';
@@ -112,7 +112,7 @@ test('registered writes allocate no guest heap and missing reads create no regis
 	for (let index = 0; index < 10000; index++) {
 		cpu.setGlobalByKey(key, valueInteger(index));
 		assert.equal(cpu.getGlobalByKey(key), valueInteger(index));
-		assert.equal(cpu.getGlobalByKey(absent), valueNil());
+		assert.equal(valueTag(cpu.getGlobalByKey(absent)), ValueTag.Nil);
 	}
 	assert.equal(cpu.globalSlotCount, count);
 	assert.deepEqual([cpu.luaHeap.usedBytes(), cpu.luaHeap.collectionTarget()], heap);

@@ -1,4 +1,4 @@
-import { valueNil, valueInteger, valueBool } from '../../../machine/ts/machine/cpu/value';
+import { isNil, valueTag, ValueTag, valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName } from '../../../toolchain/ts/lua/module_path';
 import { openScene, editPosition } from './studio_scene_authoring';
 import { selectMember } from './studio_scene_source';
@@ -13,7 +13,7 @@ export async function runStudio2025Scenes(test: StudioFixture) {
 		return guest.readStringMember(guest.readStringMember(registry, '_entries_by_id'), id);
 	};
 	const director = () => registered('p3.director');
-	await until(() => director() !== valueNil() && !runtime.completionCallPending(), 'boot the actual 2025 story');
+	await until(() => !isNil(director()) && !runtime.completionCallPending(), 'boot the actual 2025 story');
 	const original = registered('p3.text.main');
 	await press('ControlRight', 'ShiftRight');
 	await runMenuCommand('pause');
@@ -24,7 +24,7 @@ export async function runStudio2025Scenes(test: StudioFixture) {
 	await test.capture?.('scene-editor');
 	await runMenuCommand('reboot');
 	await until(() => test.tasks.ready && test.harness.isCartActive()
-		&& director() !== valueNil() && registered('p3.text.main') !== original
+		&& !isNil(director()) && registered('p3.text.main') !== original
 		&& !runtime.completionCallPending(), 'saved scene sources boot a fresh story');
 	const text = registered('p3.text.main');
 	check(guest.readStringMember(text, 'y') === valueInteger(104)
@@ -40,7 +40,7 @@ export async function runStudio2025Scenes(test: StudioFixture) {
 	await test.capture?.('transition');
 	await until(() => guest.formatValue(guest.readStringMember(guest.readStringMember(director(), 'session'), 'node_id')) === 'klas',
 		'the real transition completes into dialogue');
-	await until(() => guest.readStringMember(text, '_has_visible_glyphs') === valueBool(true),
+	await until(() => valueTag(guest.readStringMember(text, '_has_visible_glyphs')) === ValueTag.True,
 		'ordinary story playback renders text at its edited position');
 	await test.capture?.('dialogue');
 	await press('ControlRight', 'ShiftRight');

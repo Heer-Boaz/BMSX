@@ -10,6 +10,7 @@ namespace bmsx {
 // For a snapshot, only dirty register lanes supersede backing storage.
 // Thus clean register allocation decisions never affect publication sharing.
 NativeRegisterCache::LaneOperand NativeRegisterCache::recoveryOperand(const State& state, Source src, bool tag, bool useClean) const {
+	if (src.kind == Source::NoPayload) return {SLJIT_IMM, 0}; // A consumer of an untyped transport word.
 	if (src.kind == Source::Immediate) return {SLJIT_IMM, toSignedWord(src.value)};
 	if (src.kind == Source::Frame) return {SLJIT_MEM1(SLJIT_SP), static_cast<sljit_sw>(src.value)};
 	const auto bank = src.kind == Source::Retained ? Bank::Retained : Bank::Guest;
@@ -51,6 +52,7 @@ void NativeRegisterCache::loadOperand(int destination, LaneOperand from, bool ta
 }
 
 void NativeRegisterCache::emitRecovery(const State& state, u32 lane, Source source) const {
+	if (source.kind == Source::NoPayload) return;
 	const bool tag = lane & 1;
 	const auto from = recoveryOperand(state, source, tag);
 	const int guest = lane >> 1;
@@ -64,6 +66,7 @@ void NativeRegisterCache::emitRecovery(const State& state, u32 lane, Source sour
 void NativeRegisterCache::appendSnapshot(const State& state, std::vector<u32>& words) const {
 	using Map = NativeSnapshotMap;
 	m_recipes.each(state.recovery, 0, NativeSlotRecovery::end, [&](u32 lane, Source source) {
+		if (source.kind == Source::NoPayload) return;
 		const auto op = recoveryOperand(state, source, lane & 1);
 		if (op.physical >= 0) Map::append(words, lane, Map::FrameWord, op.physical * sizeof(u32));
 		else if (op.kind == SLJIT_IMM) Map::append(words, lane, Map::Immediate, static_cast<u32>(op.arg));
@@ -155,6 +158,9 @@ void NativeRegisterCache::definePrimitives(int first, int count, ValueTag tag) {
 }
 
 void NativeRegisterCache::defineValue(int guest, Source word, Source tag) {
+	if (tag.kind == Source::Immediate && tag.value <= u8(ValueTag::True)) {
+		definePrimitives(guest, 1, ValueTag(tag.value)); return;
+	}
 	// Resolve a copy back to its own canonical lane before severing borrowers
 	// (e.g. b=a; a=b). A self lane keeps its physical binding and dirtiness.
 	const auto unchanged = [&](Source src, bool type) {
@@ -173,7 +179,6 @@ void NativeRegisterCache::defineValue(int guest, Source word, Source tag) {
 }
 
 void NativeRegisterCache::useRetained(int guest, u8 home, std::optional<ValueTag> tag) {
-	if (tag && *tag <= ValueTag::True) { definePrimitives(guest, 1, *tag); return; }
 	const Source value{Source::Retained, home};
 	defineValue(guest, value, tag ? Source{Source::Immediate, u8(*tag)} : value);
 }

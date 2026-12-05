@@ -2,7 +2,7 @@ import { publishedValue } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { hashCanonicalTableKey, ValueTag, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueTag, hashCanonicalTableKey, ValueTag, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueString, type Value } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { TableLookupStatus, type TableLookupResult } from '../../machine/ts/machine/cpu/table';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -128,21 +128,21 @@ test('known string lookup follows changing inherited fields and preserves false 
 	cpu.gc.tables.setMetatableAddress(child, metatable);
 	const result: TableLookupResult = { value: valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0 };
 	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result);
-	assert.equal(result.value, valueBool(false));
+	assert.equal(valueTag(result.value), ValueTag.False);
 	cpu.gc.tables.setStringKey(parent, key, valueNil());
 	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result);
-	assert.equal(result.value, valueNil());
+	assert.equal(valueTag(result.value), ValueTag.Nil);
 	cpu.gc.tables.setStringKey(parent, key, valueFloatBits(0x80000000));
 	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result);
 	assert.equal(result.value, valueFloatBits(0x80000000));
 	cpu.gc.tables.setStringKey(child, key, valueBool(false));
 	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result);
-	assert.equal(result.value, valueBool(false));
+	assert.equal(valueTag(result.value), ValueTag.False);
 
 	const other = cpu.stringPool.intern('field\0');
 	cpu.gc.tables.setStringKey(child, other, valueInteger(21));
 	assert.equal(cpu.gc.tables.getStringKey(child, other), valueInteger(21));
-	assert.equal(cpu.gc.tables.getStringKey(child, key), valueBool(false));
+	assert.equal(valueTag(cpu.gc.tables.getStringKey(child, key)), ValueTag.False);
 });
 
 
@@ -173,7 +173,7 @@ test('fixed string assignment respects false, deletion and forwarding at the ter
 	tables.resolveAssignment(valueTable(source), valueString(field), result, true);
 	assert.equal(result.status, TableLookupStatus.Store);
 	assert.equal(result.receiver, forwarded);
-	assert.equal(tables.getStringKey(forwarded, field), valueBool(false));
+	assert.equal(valueTag(tables.getStringKey(forwarded, field)), ValueTag.False);
 
 	tables.setMetatableAddress(forwarded, terminalMeta);
 	tables.setStringKey(terminalMeta, newIndex, valueBool(false));
@@ -183,7 +183,7 @@ test('fixed string assignment respects false, deletion and forwarding at the ter
 	assert.equal(publishedValue(tables.getStringKey(forwarded, field)), valueNil());
 	tables.resolveAssignment(valueTable(source), valueString(field), result, true);
 	assert.equal(result.status, TableLookupStatus.NonTable, 'a tombstone does not shadow a non-nil method');
-	assert.equal(result.value, valueBool(false));
+	assert.equal(valueTag(result.value), ValueTag.False);
 	tables.setStringKey(terminalMeta, newIndex, valueNil());
 	tables.resolveAssignment(valueTable(source), valueString(field), result, true);
 	tables.storeStringKey(result.receiver, field, ValueTag.Integer, 19, result.slot);

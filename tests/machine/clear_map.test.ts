@@ -1,4 +1,4 @@
-import { asClosure, numberToHost, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, numberToHost, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
@@ -72,7 +72,7 @@ function probe.clear() clear(map) end
 			runCompletionClosure(cpu, clear, []);
 			const heap = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu);
 			const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak')!));
-			for (let index = 1; index <= 64; index++) assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil());
+			for (let index = 1; index <= 64; index++) assert.equal(valueTag(cpu.gc.tables.getInteger(weak, index)), ValueTag.Nil);
 			const shape = { heap, hash: cpu.gc.tables.hashSize(mapRecord), array: cpu.gc.tables.arrayCapacity(mapRecord) };
 			if (shape.hash === previous.hash && shape.array === previous.array)
 				assert.equal(heap, previous.heap, 'historical keys must not grow retained clear storage');

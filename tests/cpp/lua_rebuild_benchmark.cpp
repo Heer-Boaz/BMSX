@@ -83,7 +83,7 @@ int main(int argc, char** argv) {
 			if (runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE) != 0) throw std::runtime_error("guest supervisor fault");
 		};
 		int bootSteps = 0;
-		while (cpu.getGlobalByKey(readyKey) != valueBool(true) || !cpu.isHaltedUntilIrq()) {
+		while (valueTag(cpu.getGlobalByKey(readyKey)) != ValueTag::True || !cpu.isHaltedUntilIrq()) {
 			if (++bootSteps > 1000) throw std::runtime_error("cart did not reach ready halt");
 			step();
 		}

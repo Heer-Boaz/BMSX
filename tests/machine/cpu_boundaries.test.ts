@@ -12,7 +12,7 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { createDecodedInstructionPage, DecodedDispatchOp, DECODED_PAGE_WORDS, DECODED_REFRESH_DECODE, type DecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 import { mappedBusSignalsForCartridgeSlot } from '../../machine/ts/machine/memory/bus_signals';
-import { asStringId, isNil, type Value, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueTag, asStringId, isNil, type Value, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { readLE16, readLE32, writeLE32 } from '../../machine/ts/common/endian';
 import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
@@ -292,7 +292,7 @@ test('builtin-owned result ranges survive destination growth with exact open/fix
 		const targetCount = requested === 0 ? kind : requested;
 		assert.equal(cpu.getFrameRegisterCount(0), 2 + targetCount);
 		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91));
-		assert.equal(cpu.readFrameRegister(0, 1), valueBool(true));
+		assert.equal(valueTag(cpu.readFrameRegister(0, 1)), ValueTag.True);
 		for (let i = 0; i < targetCount; ++i) assert.equal(publishedValue(cpu.readFrameRegister(0, 2 + i)), kind === 2 && i < 2 ? (i === 0 ? valueInteger(1) : result) : valueNil());
 	}
 });
@@ -445,7 +445,7 @@ test('partial code writes retain unrelated decoded starts and the page watch', (
 		assert.equal(cpu.runUntilDepth(0, 9 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(0));
-		assert.equal(cpu.readFrameRegister(0, 1), valueBool(false));
+		assert.equal(valueTag(cpu.readFrameRegister(0, 1)), ValueTag.False);
 	}
 });
 
@@ -523,7 +523,7 @@ test('writable code watches belong to the physical cartridge socket', () => {
 			memory.writeMappedU32LE(IO_CART_SELECT, slot);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, system.symbols.functionAddresses[0], CART_RAM_BASE);
 			assert.equal(cpu.runUntilDepth(0, 2), RunResult.Yielded);
-			assert.equal(cpu.readFrameRegister(0, 0), slot === 0 ? valueBool(false) : valueInteger(0));
+			assert.equal(publishedValue(cpu.readFrameRegister(0, 0)), slot === 0 ? valueBool(false) : valueInteger(0));
 		}
 	}
 });

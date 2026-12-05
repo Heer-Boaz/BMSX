@@ -11,7 +11,9 @@ namespace bmsx {
 // imports. A guest slot or retained field supplies its current SSA definition;
 // its borrowers end before the storage is rebound.
 struct NativeRecoverySource {
-	enum Kind : u32 { Backing, Immediate, Frame, Guest, Retained };
+	// A dynamically computed boolean has a real tag lane but no payload to
+	// copy, keep alive or reconstruct. Not a new machine or snapshot value.
+	enum Kind : u32 { Backing, Immediate, Frame, Guest, Retained, NoPayload };
 	Kind kind = Backing;
 	u32 value = 0;
 	static constexpr u32 retainedBase = 1u << 16;

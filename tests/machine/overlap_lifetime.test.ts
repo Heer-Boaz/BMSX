@@ -1,4 +1,4 @@
-import { asClosure, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -143,7 +143,7 @@ end
 		cpu.collectTrackedHeapBytes();
 		const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak')!));
 		for (let index = 1; index <= 65; index += 1) {
-			assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil(), `retired object/geometry owner ${index} remained reachable`);
+			assert.equal(valueTag(cpu.gc.tables.getInteger(weak, index)), ValueTag.Nil, `retired object/geometry owner ${index} remained reachable`);
 		}
 	});
 }

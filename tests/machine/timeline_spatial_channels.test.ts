@@ -1,4 +1,4 @@
-import { asClosure, asStringId, numberToHost, valueBool, valueInteger, valueString, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, asStringId, numberToHost, valueBool, valueInteger, valueString, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -76,8 +76,8 @@ end)
 test(`FSM state-created timeline receivers are admitted after entry and replaced on reentry (O${optLevel})`, () => {
 	const cpu = manualRom.run(stateReceivers);
 	const result = materializeCpuCompletionValues(cpu);
-	assert.equal(result[0], valueBool(true), result[0] === valueBool(true) ? undefined : cpu.stringPool.toString(asStringId(result[1])));
-	assert.equal(result[1], valueBool(true));
+	assert.equal(valueTag(result[0]), ValueTag.True, valueTag(result[0]) === ValueTag.True ? undefined : cpu.stringPool.toString(asStringId(result[1])));
+	assert.equal(valueTag(result[1]), ValueTag.True);
 });
 
 const constructorReceivers = manualRom.add(`
@@ -119,8 +119,8 @@ end)
 test(`FSM timeline admission uses the constructor-published component before autoplay (O${optLevel})`, () => {
 	const cpu = manualRom.run(constructorReceivers);
 	const result = materializeCpuCompletionValues(cpu);
-	assert.equal(result[0], valueBool(true), result[0] === valueBool(true) ? undefined : cpu.stringPool.toString(asStringId(result[1])));
-	assert.equal(result[1], valueBool(true));
+	assert.equal(valueTag(result[0]), ValueTag.True, valueTag(result[0]) === ValueTag.True ? undefined : cpu.stringPool.toString(asStringId(result[1])));
+	assert.equal(valueTag(result[1]), ValueTag.True);
 });
 
 manualRom.test(`grouped spatial sampling preserves real identities, interpolation and query boundaries (O${optLevel})`, `

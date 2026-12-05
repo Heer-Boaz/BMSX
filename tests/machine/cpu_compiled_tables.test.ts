@@ -5,7 +5,7 @@ import { readLE32 } from '../../machine/ts/common/endian';
 import { publishedValue, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit, COMPILED_BLOCK_THRESHOLD } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { isNil, valueTag, ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOpcode, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -307,8 +307,8 @@ for (const generic of [false, true]) test(`compiled array reads resolve inherite
 			const charge = loopCycles;
 			assert.deepEqual(runFixtureSchedule(cpu, [1, charge - 1]), { result: RunResult.Yielded, consumed: charge });
 			assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress);
-			assert.equal(cpu.readFrameRegister(0, 3), value === valueNil() ? valueInteger(73) : value);
-			assert.equal(cpu.readFrameRegister(0, 4), value === valueNil() ? valueInteger(73) : value);
+			assert.equal(cpu.readFrameRegister(0, 3), isNil(value) ? valueInteger(73) : value);
+			assert.equal(cpu.readFrameRegister(0, 4), isNil(value) ? valueInteger(73) : value);
 		}
 	}
 	const frame = js.rootThread.frameAtDepth(0), entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
@@ -346,9 +346,9 @@ test('compiled array stores retain hints and length searches preserve live regis
 			assert.deepEqual(runFixtureSchedule(cpu, [1, charge - 1]), { result: RunResult.Halted, consumed: charge });
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 			const boundary = registers.getInteger(3), table = registers.getPayload(0);
-			assert.ok(boundary === 0 || cpu.gc.tables.get(table, valueInteger(boundary)) !== valueNil());
-			assert.equal(cpu.gc.tables.get(table, valueInteger(boundary + 1)), valueNil());
-			if (value !== valueNil()) assert.equal(boundary, 5);
+			assert.ok(boundary === 0 || !isNil(cpu.gc.tables.get(table, valueInteger(boundary))));
+			assert.equal(valueTag(cpu.gc.tables.get(table, valueInteger(boundary + 1))), ValueTag.Nil);
+			if (!isNil(value)) assert.equal(boundary, 5);
 			assert.equal(registers.get(4), valueInteger(boundary + 1), 'the live native definition survives the length helper');
 		}
 	}

@@ -1,8 +1,9 @@
+import { publishedValue } from '../helpers/cpu_execution';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ValueTag, valueFloatBits, valueBool, valueBuiltinFunction, valueInteger, valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valueFloatBits, valueBool, valueBuiltinFunction, valueInteger, valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
@@ -163,8 +164,8 @@ test('a stack grows when only its increment fits and rewinds to the old tag plan
 	thread.resizeStack(1536);
 	assert.equal(memory.readRamRecordWord(thread.address + ThreadField.StackBlock), base);
 	assert.equal(thread.stackRegisters.get(1023), raw);
-	assert.equal(thread.stackRegisters.get(1024), valueNil());
-	assert.equal(thread.stackRegisters.get(1535), valueNil());
+	assert.equal(valueTag(thread.stackRegisters.get(1024)), ValueTag.Nil);
+	assert.equal(valueTag(thread.stackRegisters.get(1535)), ValueTag.Nil);
 	const expected = memory.captureSaveState().ram;
 	history.restore(memory, history.capture(memory, before), before);
 	cpu.restoreRuntimeState(state);
@@ -335,7 +336,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(cpu.rootThread.protectedDepth, 1, 'ordinary child return must not finish protection');
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 		const values: Value[] = []; cpu.readCompletionValues(values);
-		assert.deepEqual(values, [valueBool(true), valueInteger(7)]);
+		assert.deepEqual(values.map(publishedValue), [valueBool(true), valueInteger(7)]);
 		assert.equal(cpu.rootThread.protectedDepth, 0);
 		assert.equal(cpu.rootThread.protectedDepth, 0);
 

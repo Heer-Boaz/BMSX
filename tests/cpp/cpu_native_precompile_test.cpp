@@ -787,7 +787,7 @@ void coincidentFunctionAndLoopEvents() {
 	};
 	for (u32 i = 0; i <= NativeTraceHotCounts::Initial; ++i) {
 		enter(false);
-		require(cpu.runUntilDepth(1, 100) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueBool(false),
+		require(cpu.runUntilDepth(1, 100) == RunResult::Halted && valueTag(cpu.readCompletionValues().get(0)) == ValueTag::False,
 			"a function with an untaken self-loop returns normally");
 	}
 	cpu.runUntilDepth(0, 0);
@@ -797,7 +797,7 @@ void coincidentFunctionAndLoopEvents() {
 	enter(true);
 	require(cpu.runUntilDepth(1, 7) == RunResult::Yielded && cpu.readFramePc(1) == pc, "the taken guard spins in the same activation");
 	cpu.activeThread()->currentFrame->registers.set(0, valueBool(false));
-	require(cpu.runUntilDepth(1, 100) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueBool(false),
+	require(cpu.runUntilDepth(1, 100) == RunResult::Halted && valueTag(cpu.readCompletionValues().get(0)) == ValueTag::False,
 		"the conditional latch can leave on resumption");
 }
 

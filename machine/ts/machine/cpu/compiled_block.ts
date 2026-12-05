@@ -130,8 +130,15 @@ type StatementEmitter = (page: DecodedInstructionPage, word: number,
 const emitters: (StatementEmitter | undefined)[] = new Array(OPCODE_COUNT);
 emitters[OpCode.MOV] = (p, w, r) => r.copy(p.a[w], p.b[w]);
 emitters[OpCode.LOADK] = (p, w, r) => r.copy(p.a[w], -p.bx[w] - 1);
-emitters[OpCode.KBOOL] = (p, w, r) => r.writeEncoded(p.a[w], `${p.b[w] ? ValueTag.True : ValueTag.False}`, '0');
-emitters[OpCode.NOT] = (p, w, r) => r.writeEncoded(p.a[w], `${r.truthy(p.b[w])}?${ValueTag.False}:${ValueTag.True}`, '0');
+emitters[OpCode.KBOOL] = (p, w, r) => {
+	const tag = p.b[w] ? ValueTag.True : ValueTag.False;
+	return r.writeEncoded(p.a[w], `${tag}`, null, tag);
+};
+emitters[OpCode.NOT] = (p, w, r) => {
+	const source = p.b[w], tag = r.knownTag(source);
+	return r.writeEncoded(p.a[w], `${r.truthy(source)}?${ValueTag.False}:${ValueTag.True}`, null,
+		tag === undefined ? undefined : tag <= ValueTag.False ? ValueTag.True : ValueTag.False);
+};
 emitters[OpCode.K0] = (p, w, r) => r.writeInteger(p.a[w], '0');
 emitters[OpCode.K1] = (p, w, r) => r.writeInteger(p.a[w], '1');
 emitters[OpCode.KSMI] = (p, w, r) => r.writeInteger(p.a[w], `${p.sbx[w]}`);

@@ -162,10 +162,10 @@ void fieldJoinSelectsTheExecutedStore(CPU& cpu, Memory& memory) {
 			require(regs.get(0) == original && exit->exit == NativeBlockExit::Continue, "each arm observes the original lookup");
 			if (grant == 1) {
 				require(exit->nextPc == code[taken ? 4 : 2].pc && state.remainingCycles == grant - prefix
-					&& table.getStringKey(x) == original && regs.get(4) == valueNil(), "a branch exit precedes the chosen store");
+					&& table.getStringKey(x) == original && isNil(regs.get(4)), "a branch exit precedes the chosen store");
 			} else if (grant == prefix + 1) {
 				require(exit->nextPc == code[5].pc && state.remainingCycles == grant - prefix - arm
-					&& table.getStringKey(x) == expected && regs.get(4) == valueNil(), "an exit after the store sees the new heap but not the join");
+					&& table.getStringKey(x) == expected && isNil(regs.get(4)), "an exit after the store sees the new heap but not the join");
 			} else {
 				require(exit == &blocks[join]->terminal && state.remainingCycles == grant - prefix - arm - rows[5].baseCycles
 					&& regs.get(4) == expected && table.getStringKey(x) == expected, "the join carries the exact selected word and tag");
@@ -177,7 +177,7 @@ void fieldJoinSelectsTheExecutedStore(CPU& cpu, Memory& memory) {
 	state.remainingCycles = 100;
 	const auto* miss = blocks[0]->run(regs.view(), state);
 	require(miss->exit == NativeBlockExit::WriteField && miss->currentPc == code[4].pc
-		&& state.remainingCycles == 100 - prefix - rows[4].baseCycles && table.getStringKey(x) == original && regs.get(4) == valueNil(),
+		&& state.remainingCycles == 100 - prefix - rows[4].baseCycles && table.getStringKey(x) == original && isNil(regs.get(4)),
 		"deleting a proven field takes the semantic store exit before changing its node or publishing the join");
 
 	regs.set(6, valueTable(other.address()));
@@ -355,7 +355,7 @@ void recordedFieldRecurrencesRespectAliasesAndPartialLaps(CPU& cpu, Memory& memo
 				"the next iteration reads the latest must- or may-alias store, not the pre-roll value");
 			if (miss) {
 				require(exit->exit == NativeBlockExit::WriteField && exit->currentPc == instructions[5].pc
-					&& regs.get(6) == valueNil() && state.remainingCycles == 2 * lap - instructionCharge(std::span(rows).first(6)),
+					&& isNil(regs.get(6)) && state.remainingCycles == 2 * lap - instructionCharge(std::span(rows).first(6)),
 					"a nil-store exit on the second lap observes the completed first heap write and pays only its prefix");
 			} else require(exit->nextPc == pc && state.remainingCycles == 0 && q.getStringKey(key) == valueInteger(40),
 				"the paid backedge has completed both stores");
@@ -1156,14 +1156,14 @@ void tableFactsAreValidatedAtIndependentRegionEntries(CPU& cpu, Memory& memory) 
 			require(exit->exit == NativeBlockExit::ReadInteger && exit->currentPc == 0x300cu
 				&& state.remainingCycles == 100 - prefix - BASE_CYCLES[static_cast<u8>(OpCode::K1)]
 					- BASE_CYCLES[static_cast<u8>(OpCode::GETI)]
-				&& registers.get(0) == valueNil() && registers.get(5) == valueInteger(1),
+				&& isNil(registers.get(0)) && registers.get(5) == valueInteger(1),
 				"all unknown predecessors retain the receiver check at its actual consumer and preserve the completed prefix");
 		}
 	}
 	ValueSlots registers(7);
 	registers.set(6, valueTable(table.address()));
 	NativeBlockRunState state{.heap = &cpu.gcHeap(), .remainingCycles = 100};
-	require(entries[2]->run(registers.view(), state)->exit == NativeBlockExit::ReadInteger && registers.get(0) == valueNil(),
+	require(entries[2]->run(registers.view(), state)->exit == NativeBlockExit::ReadInteger && isNil(registers.get(0)),
 		"the first internal predecessor cannot reuse the second predecessor's table fact");
 	state.remainingCycles = 100;
 	const auto* exit = entries[3]->run(registers.view(), state);
@@ -1209,7 +1209,7 @@ void entryGuardsFollowConsumedTableFacts(CPU& cpu, Memory& memory) {
 		NativeBlockRunState state{.heap = &cpu.gcHeap(), .remainingCycles = 100};
 		const auto* exit = blocks[1]->run(registers.view(), state);
 		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == 0x5008u
-			&& !exit->operands.replay.hasCompletedInstruction && registers.get(5) == valueNil(),
+			&& !exit->operands.replay.hasCompletedInstruction && isNil(registers.get(5)),
 			"a copied receiver requires admission before its first downstream use");
 		auto table = cpu.createTable(2); table.setInteger(1, valueInteger(23));
 		registers.set(0, valueTable(table.address())); state.remainingCycles = 100;

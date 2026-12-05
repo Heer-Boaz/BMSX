@@ -128,7 +128,7 @@ void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views
 		&& thread.currentFrame->readWindow(FrameField::Top) == 1 && thread.currentFrame->registers.get(0) == valueInteger(1),
 		"an inlined exit restores the suspended caller's extent independently of the callee's first result");
 	else require(thread.stackCapacity == slots && frame.readWindow(FrameField::Top) == (linked ? std::max(incoming, 5) : incoming)
-		&& frame.registers.get(0) == frame.registers.get(7) && frame.registers.get(5) == valueNil(),
+		&& frame.registers.get(0) == frame.registers.get(7) && isNil(frame.registers.get(5)),
 		"a refused entry neither grows the backing nor executes a caller or callee store");
 	cpu.clearHaltUntilIrq();
 	require(cpu.runUntilDepth(0, 200) == RunResult::Halted && cpu.getFrameDepth() == 1

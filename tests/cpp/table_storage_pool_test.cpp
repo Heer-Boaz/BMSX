@@ -22,8 +22,8 @@ void denseArrayRetainsBacking(bmsx::CPU& cpu) {
 	table.setInteger(2, valueInteger(0x12345678));
 	require(table.arrayAddress() == storage, "two array slots fit the original backing");
 	table.setInteger(3, valueBool(true));
-	require(table.getInteger(1) == valueBool(false) && table.getInteger(2) == valueInteger(0x12345678)
-		&& table.getInteger(3) == valueBool(true) && isNil(table.getInteger(4)), "grow preserves and initializes typed slots");
+	require(valueTag(table.getInteger(1)) == ValueTag::False && table.getInteger(2) == valueInteger(0x12345678)
+		&& valueTag(table.getInteger(3)) == ValueTag::True && isNil(table.getInteger(4)), "grow preserves and initializes typed slots");
 	table.clear();
 }
 
@@ -37,7 +37,7 @@ void partialBandDensity(bmsx::CPU& cpu) {
 		table.setInteger(32769, valueInteger(73));
 		require(table.arrayCapacity() == (extra ? 16384u : 8192u),
 			"one live tag at the end of the partial density band breaks the half-full tie");
-		require(table.getInteger(16381) == valueBool(false) && table.getInteger(32769) == valueInteger(73),
+		require(valueTag(table.getInteger(16381)) == ValueTag::False && table.getInteger(32769) == valueInteger(73),
 			"the sparse tail survives either partition");
 		table.clear();
 	}
@@ -55,7 +55,7 @@ void mixedGrowthKeepsUnchangedStorage(bmsx::CPU& cpu) {
 	const u32 array = table.arrayAddress();
 	table.setInteger(-2, valueBool(true));
 	require(table.hashSlots() == 2 && table.hashAddress() != hash && table.arrayAddress() == array
-		&& table.getInteger(1) == valueBool(false) && table.getInteger(2) == valueInteger(42),
+		&& valueTag(table.getInteger(1)) == ValueTag::False && table.getInteger(2) == valueInteger(42),
 		"rebuilding the hash leaves typed array storage in place");
 	table.clear();
 }
@@ -66,7 +66,7 @@ void firstIntegerPlacement(bmsx::CPU& cpu) {
 		auto table = cpu.createTable();
 		table.setInteger(key, valueBool(false));
 		require(table.arrayCapacity() == (key == 1 ? 1u : 0u) && table.hashSlots() == (key == 1 ? 0u : 1u)
-			&& table.getInteger(key) == valueBool(false), "only index one starts an array by itself");
+			&& valueTag(table.getInteger(key)) == ValueTag::False, "only index one starts an array by itself");
 	}
 }
 
@@ -78,7 +78,7 @@ void partialArrayDensity(bmsx::CPU& cpu) {
 		table.setInteger(added, valueInteger(41));
 		require(table.arrayCapacity() == (added == 16 ? 16u : 8u) && table.hashSlots() == (added == 16 ? 0u : 4u),
 			"nine of sixteen select the array; exactly eight do not");
-		for (int key : {1, 2, 3, 4, 5, 9, 10, 13}) require(table.getInteger(key) == valueBool(false),
+		for (int key : {1, 2, 3, 4, 5, 9, 10, 13}) require(valueTag(table.getInteger(key)) == ValueTag::False,
 			"repartitioning preserves each false entry of the partial band");
 		require(table.getInteger(added) == valueInteger(41), "the triggering key remains reachable");
 	}
@@ -94,7 +94,7 @@ void fullByteChainsWidenOnRehash(bmsx::CPU& cpu) {
 	for (i32 key = 1; key <= 128; ++key)
 		require(source.getInteger(-key) == valueInteger(key) && copy.getInteger(-key) == valueInteger(key),
 			"widened collision chains retain every mapping");
-	require(isNil(source.getInteger(-129)) && copy.getInteger(-129) == valueBool(true), "growth leaves the source alone");
+	require(isNil(source.getInteger(-129)) && valueTag(copy.getInteger(-129)) == ValueTag::True, "growth leaves the source alone");
 	source.clear();
 	copy.clear();
 }
@@ -138,7 +138,7 @@ void rebuildingHashMarksAllDestinationPages(bmsx::CPU& cpu) {
 	watches.disarmHistoryWrites();
 	for (i32 i = 1; i <= capacity; ++i)
 		require(table.getInteger(-i) == valueInteger(i), "reinserted hash entries remain reachable through collisions");
-	require(table.getInteger(-capacity - 1) == valueBool(false), "the triggering assignment remains present");
+	require(valueTag(table.getInteger(-capacity - 1)) == ValueTag::False, "the triggering assignment remains present");
 	table.clear();
 }
 
@@ -225,8 +225,8 @@ void mixedArrayMigrationPreservesRawValues(bmsx::CPU& cpu) {
 	table.setInteger(7, tail);
 	require(table.arrayCapacity() == 8 && table.hashAddress() != smallBody,
 		"the dense tail grows and relocates the array");
-	require(table.getInteger(1) == valueBool(false) && isNil(table.getInteger(2))
-		&& table.getInteger(3) == prefix && table.getInteger(4) == valueBool(true)
+	require(valueTag(table.getInteger(1)) == ValueTag::False && isNil(table.getInteger(2))
+		&& table.getInteger(3) == prefix && valueTag(table.getInteger(4)) == ValueTag::True
 		&& table.getInteger(5) == valueInteger(50) && table.getInteger(6) == valueInteger(60)
 		&& table.getInteger(7) == tail && isNil(table.getInteger(8))
 		&& table.getInteger(-1) == valueInteger(11) && table.getInteger(-3) == valueInteger(33),
@@ -237,8 +237,8 @@ void mixedArrayMigrationPreservesRawValues(bmsx::CPU& cpu) {
 	table.setInteger(16, valueInteger(22));
 	require(table.arrayCapacity() == 4 && table.hashAddress() != largeBody,
 		"repartition shrinks and relocates the sparse array");
-	require(table.getInteger(1) == valueBool(false) && isNil(table.getInteger(2))
-		&& table.getInteger(3) == prefix && table.getInteger(4) == valueBool(true)
+	require(valueTag(table.getInteger(1)) == ValueTag::False && isNil(table.getInteger(2))
+		&& table.getInteger(3) == prefix && valueTag(table.getInteger(4)) == ValueTag::True
 		&& isNil(table.getInteger(5)) && isNil(table.getInteger(6)) && table.getInteger(7) == tail
 		&& table.getInteger(-1) == valueInteger(11) && table.getInteger(-3) == valueInteger(33)
 		&& table.getInteger(16) == valueInteger(22),

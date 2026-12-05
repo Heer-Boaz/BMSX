@@ -1,4 +1,4 @@
-import { valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OffscreenExecution } from '../../ide/workbench/services/execution/offscreen_execution';
@@ -48,9 +48,9 @@ ready = true
 while true do halt_until_irq end`, optLevel);
 		afterTest(t, () => target.dispose());
 		const cpu = target.runtime.machine.cpu, ready = cpu.stringPool.intern('ready'), interrupted = cpu.stringPool.intern('interrupted');
-		await target.runUntil(() => cpu.getGlobalByKey(ready) === valueBool(true));
+		await target.runUntil(() => valueTag(cpu.getGlobalByKey(ready)) === ValueTag.True);
 		cpu.requestNonMaskableInterrupt();
-		await target.runUntil(() => cpu.getGlobalByKey(interrupted) === valueBool(true));
-		assert.equal(cpu.getGlobalByKey(interrupted), valueBool(true));
+		await target.runUntil(() => valueTag(cpu.getGlobalByKey(interrupted)) === ValueTag.True);
+		assert.equal(valueTag(cpu.getGlobalByKey(interrupted)), ValueTag.True);
 	});
 }

@@ -72,7 +72,7 @@ import { FrameSchedulerState, LogicalTickResult } from '../../machine/ts/machine
 
 import { AllocationRecovery, PendingAllocationKind } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { ValueTag, valueTag, valueBool, valueBuiltinFunction, valueInteger, valueNil, valuePayload, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueTag, valueBuiltinFunction, valueInteger, valueNil, valuePayload, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
@@ -456,11 +456,11 @@ test('a WIDE NEWT with refused backing retires once before VBlank, including aft
 			assert.equal(scheduler.nowCycles, edge - 1 + cycles);
 			assert.equal(fs.lastTickCpuUsedCycles, cycles);
 			assert.equal(samples, 1);
-			assert.equal(tables.getStringKey(table, keyX), valueNil());
-			assert.equal(tables.getStringKey(table, keyY), valueNil());
+			assert.equal(valueTag(tables.getStringKey(table, keyX)), ValueTag.Nil);
+			assert.equal(valueTag(tables.getStringKey(table, keyY)), ValueTag.Nil);
 			cpu.runUntilDepth(0, 1);
 			assert.equal(tables.getStringKey(table, keyX), valueInteger(31));
-			assert.equal(tables.getStringKey(table, keyY), valueNil());
+			assert.equal(valueTag(tables.getStringKey(table, keyY)), ValueTag.Nil);
 			cpu.runUntilDepth(0, 1);
 			assert.equal(tables.getStringKey(table, keyY), valueInteger(57));
 			return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -569,7 +569,7 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 			assert.equal(runtime.frameLoop.frameState.cycleBudgetGranted, accepted);
 			assert.equal(runtime.frameLoop.frameState.activeCpuUsedCycles, 0);
 
-			assert.equal(tables.getInteger(owner, 513), valueNil());
+			assert.equal(valueTag(tables.getInteger(owner, 513)), ValueTag.Nil);
 		};
 		unchanged();
 		assert.equal(fs.runDevicesToNextLogicalTick(0), false);
@@ -796,7 +796,7 @@ test('parked WIDE SETT resumes the fresh epoch and faults once through pcall', (
 		assert.equal(scheduler.nowCycles, clock);
 		assert.equal(runtime.frameLoop.frameState.cycleBudgetRemaining, 1);
 
-		assert.equal(tables.getInteger(owner, 513), valueNil());
+		assert.equal(valueTag(tables.getInteger(owner, 513)), ValueTag.Nil);
 	};
 	drain();
 	assert.equal(cpu.captureRuntimeState().pendingAllocation?.recovery, AllocationRecovery.RetryCurrent);
@@ -813,9 +813,9 @@ test('parked WIDE SETT resumes the fresh epoch and faults once through pcall', (
 		assert.equal(cpu.rootThread.protectedDepth, 0);
 		assert.equal(cpu.readFramePc(0), callerPc);
 		assert.equal(cpu.lastPc, writePc + INSTRUCTION_BYTES);
-		assert.equal(tables.getInteger(owner, 513), valueNil());
+		assert.equal(valueTag(tables.getInteger(owner, 513)), ValueTag.Nil);
 		const regs = cpu.rootThread.currentFrame!.registers;
-		assert.equal(regs.get(0), valueBool(false));
+		assert.equal(valueTag(regs.get(0)), ValueTag.False);
 		assert.equal(cpu.stringPool.toString(valuePayload(regs.get(1))), 'Out of memory.');
 		assert.equal(scheduler.nowCycles, clock + charge);
 		assert.equal(runtime.frameLoop.frameState.cycleBudgetRemaining, 1 - charge);

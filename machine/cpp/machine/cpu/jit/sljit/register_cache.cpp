@@ -362,13 +362,27 @@ NativeRegisterCache::RawResult NativeRegisterCache::writeRaw(int index, NativeOp
 		}
 	}
 	if (demand == NativeOperandDemand::Payload || demand == NativeOperandDemand::None) return result;
+	const auto [tag, offset] = allocateTagLane(index, bank, optionalUntil);
+	result.tag = tag; result.tagOffset = offset;
+	return result;
+}
+
+std::pair<sljit_s32, sljit_sw> NativeRegisterCache::allocateTagLane(int index, Bank bank, int optionalUntil) {
 	const int type = allocate(index, std::nullopt, false, bank, optionalUntil);
 	if (type >= 0) {
 		m_state.registers[type].tagLane = m_state.registers[type].dirty = true;
-		result.tag = host(type).reg;
-		result.tagOffset = 0;
+		return {host(type).reg, 0};
 	}
-	return result;
+	if (bank == Bank::Guest) return {SLJIT_MEM1(m_tags), index};
+	return {SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedTags + index};
+}
+
+std::pair<sljit_s32, sljit_sw> NativeRegisterCache::writePrimitiveTag(int index, NativeOperandDemand demand) {
+	discardRange(index, index + 1);
+	m_state.recovery = m_recipes.bind(m_state.recovery, NativeSlotRecovery::lane(index, false), {Source::NoPayload});
+	if (demand == NativeOperandDemand::None || demand == NativeOperandDemand::Payload) return {SLJIT_MEM1(m_tags), index};
+	beginInstruction();
+	return allocateTagLane(index, Bank::Guest, -1);
 }
 
 // HSTORE consumes its value; it does not produce a second copy of it.

@@ -1,6 +1,6 @@
-import { ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
-import { asClosure, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -244,7 +244,7 @@ for (const optLevel of [3] as const) {
 			assert.equal(cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch')!), scratch);
 			assert.equal(cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch_capacity')!), scratchSlots);
 			const retired = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('retired')!));
-			for (let index = 1; index <= 2; index += 1) assert.equal(cpu.gc.tables.getInteger(retired, index), valueNil());
+			for (let index = 1; index <= 2; index += 1) assert.equal(valueTag(cpu.gc.tables.getInteger(retired, index)), ValueTag.Nil);
 			runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), cpu.gc), []);
 			measurements.push({ ...profile, collectedRetained: retained });
 		}

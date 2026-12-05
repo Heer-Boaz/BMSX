@@ -1981,6 +1981,49 @@ game-frame or physical Mini speedup measured.
   work; native-enabled is slower by instruction count than its interpreter
   on this input. These are not game frame times or physical Mini measurements.
 
+### Boolean registers: publish the tag, not a zero payload
+
+The [language rule for `not`](https://www.lua.org/manual/5.5/manual.html#3.4.5)
+needs just the distinction between false/nil and everything else. In the
+pinned [ARM interpreter](../third_party/luajit/src/vm_arm.dasc), `BC_NOT`
+reads and writes the type word, and `BC_KPRI` only writes it. An untyped
+`BC_MOV` still copies a full value. [`sload` / `BC_NOT`](../third_party/luajit/src/lj_record.c)
+guard an imported slot's observed type once, use constant IR references for
+primitive tags and fold the negation. [`asm_ahustore`](../third_party/luajit/src/lj_asm_arm.h)
+omits the primitive payload register; [`snap_restoreval`](../third_party/luajit/src/lj_snap.c)
+uses `setpriV` rather than reconstructing an old word.
+
+BMSX's separate byte-tag plane allows the same interpreter store. Both
+interpreters also write only the status tag into a caller's register for
+protected/coroutine returns; rewind tracks the byte that was actually written.
+The JS emitter and native lowering keep the tag, not an invented zero word,
+through known primitive definitions, copies and exits. A previous integer,
+float or reference copied elsewhere must still survive that overwrite. On a
+generic native path `NOT` has a computed boolean tag: the existing compile-time
+slot map can mark its word absent. That is not another guest tag, checkpoint
+field, guard, or cycle tariff. Neither backend tests every untyped move for
+primitiveness. Full transports and joins without a type proof can still
+carry an arbitrary word.
+
+**Measured** on the [same Lua loop](../tests/benchmarks/luajit_compare/fixtures/boolean_slots.lua),
+512 toggles, eight warmups, one counted invocation under Cortex-A7 QEMU.
+Dynamic ARM instructions / memory reads / writes; baseline `dd0c90b87`.
+
+| Backend | BMSX before | BMSX after | Pinned LuaJIT |
+|---|---:|---:|---:|
+| Interpreter | 204,908 / 70,513 / 18,260 | 200,290 / 69,488 / 17,234 | 28,838 / 9,313 / 2,003 |
+| JIT enabled | 24,756 / 4,501 / 2,070 | 22,676 / 4,498 / 1,811 | 4,250 / 623 / 376 |
+
+Same BMSX ROM and 5,150 guest cycles; checksum 65,792 on all engines. The
+two native regions shrink from 664 to 640 bytes. Inspection shows a byte
+load/compare and a conditional select directly into the destination tag
+register, no zero-word definition beside it. In generated JS the loop tests
+`y0>1` and publishes its boolean temporary with a tag-only store. Public
+entry and untyped merge paths still transport full values. LuaJIT's
+108-byte trace guards the incoming flag, advances by two iterations and has
+no negation left in its inner loop. BMSX has **not** closed that recorder
+gap. No game timing or physical Mini speedup follows from these counts.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

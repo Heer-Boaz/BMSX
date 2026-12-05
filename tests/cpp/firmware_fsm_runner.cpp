@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
 			if (phase != 8) require(cpu.getGlobalByKey(*cpu.stringPool().find("fsm_phase")) == valueInteger(phase), "wrong firmware FSM phase");
 			if (phase == 8) {
 				const auto values = runtime.readCompletionValues();
-				require(values.size() == 2 && values.get(0) == valueBool(true) && values.get(1) == valueBool(true),
+				require(values.size() == 2 && valueTag(values.get(0)) == ValueTag::True && valueTag(values.get(1)) == ValueTag::True,
 					"firmware FSM guest assertions failed");
 			}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

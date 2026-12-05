@@ -1,4 +1,4 @@
-import { valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
@@ -49,5 +49,5 @@ assert(current.members.nested ~= nil)
 fixture_passed = true
 `, { optLevel, modules: WORLD_CPU_MODULES });
 	runGuestToHalt(cpu, 10_000_000);
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.find('fixture_passed')!), valueBool(true));
+	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.find('fixture_passed')!)), ValueTag.True);
 });

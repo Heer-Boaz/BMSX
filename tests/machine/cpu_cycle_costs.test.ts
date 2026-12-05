@@ -9,7 +9,7 @@ import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { valueBool, valueBuiltinFunction, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueTag, valueBool, valueBuiltinFunction, ValueTag } from '../../machine/ts/machine/cpu/value';
 
 test('all nominal opcode prices include instruction issue, while WIDE remains free', () => {
 	const expected = [
@@ -125,7 +125,7 @@ test('a table copy pays the same fixed call price for sparse and compact backing
 		cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
 		assert.equal(cpu.runUntilDepth(0, 512), RunResult.Halted);
 		assert.equal(frame.registers.getTag(0), ValueTag.Table);
-		assert.equal(cpu.gc.tables.getInteger(frame.registers.getPayload(0), 1), valueBool(false));
+		assert.equal(valueTag(cpu.gc.tables.getInteger(frame.registers.getPayload(0), 1)), ValueTag.False);
 		assert.equal(512 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.CALL] + BUILTIN_CYCLES[BuiltinFunctionId.TableCopy] + BASE_CYCLES[OpCode.HALT]);
 	}
 });

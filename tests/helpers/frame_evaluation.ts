@@ -58,6 +58,7 @@ const callArguments = readFileSync('tests/fixtures/lua_call_arguments.lua', 'utf
 const captureExits = readFileSync('tests/fixtures/lua_capture_exits.lua', 'utf8');
 
 const floatDisplay = readFileSync('tests/fixtures/lua_float_display.lua', 'utf8');
+const booleanSlots = readFileSync('tests/fixtures/lua_boolean_slots.lua', 'utf8');
 const tableJoin = readFileSync('tests/fixtures/lua_table_join.lua', 'utf8');
 const listResults = readFileSync('tests/fixtures/lua_list_results.lua', 'utf8');
 const genericFor = readFileSync('tests/fixtures/lua_generic_for_close.lua', 'utf8');
@@ -100,6 +101,13 @@ ${floatDisplay}
 end
 assert(rom())
 assert(assert(load([=[${floatDisplay}]=]))())
+return true`,
+	boolean_slots: `
+local function rom()
+${booleanSlots}
+end
+assert(rom())
+assert(assert(load([=[${booleanSlots}]=]))())
 return true`,
 	table_join: `
 local function rom()

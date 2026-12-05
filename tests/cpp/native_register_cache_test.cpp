@@ -1,7 +1,7 @@
 #include "machine/cpu/jit/sljit/register_cache.h"
 #include "machine/cpu/jit/sljit/parent_snapshot.h"
 #include "machine/cpu/jit/sljit/word_constraints.h"
-#include "machine/cpu/value_slots.h"
+#include "support/value_bank.h"
 
 #include <algorithm>
 #include <array>
@@ -233,12 +233,12 @@ void wordsFloatsAndReferences() {
 	cache.publish();code.result(0);code.finish();
 	for (u32 word:{0u,0x80000000u,1u,0x007fffffu,0x00800000u,0x7f800000u,0xff800000u,0x7fa12345u,0xffa12345u,0xffc00000u}) {
 		ValueSlots slots(8);slots.set(0,valueInteger(INT32_MAX));slots.set(2,valueFloatBits(word));
-		slots.set(4,valueFromTag(ValueTag::Table,0xfedcba98u));slots.set(7,valueBool(true));
+		slots.set(4,valueFromTag(ValueTag::Table,0xfedcba98u));slots.set(7,valueInteger(-713));
 		require(code.run(slots)==0,"native cache returns");
 		require(slots.get(0)==valueInteger(0x80000002u)&&slots.get(1)==valueInteger(-1),"Integer payloads stay exact and wrap in core registers");
 		require(slots.get(2)==valueFloatBits(word)&&slots.get(3)==valueFloatBits(word),"single-lane copies retain raw signaling NaN, subnormal and zero words");
 		require(slots.get(5)==slots.get(4),"reference payload is an unchanged word, not a host pointer conversion");
-		require(slots.get(7)==valueBool(true),"adjacent compact tags remain untouched");
+		require(slots.get(7)==valueInteger(-713),"adjacent compact tags remain untouched");
 	}
 }
 
@@ -257,12 +257,12 @@ void arithmeticAndBitMoves() {
 	sljit_emit_fop1(code.compiler,SLJIT_NEG_F32,negative.reg,0,nan.reg,0);
 	cache.publish();code.result(0);code.finish();
 	ValueSlots slots(12);slots.set(0,valueInteger(16777217));slots.set(1,valueFloatBits(0x33800000));slots.set(2,valueFloat(1.0f));
-	slots.set(6,valueFloatBits(0xffa12345));slots.set(9,valueInteger(0xffa12345));slots.set(11,valueBool(true));
+	slots.set(6,valueFloatBits(0xffa12345));slots.set(9,valueInteger(0xffa12345));slots.set(11,valueInteger(-713));
 	require(code.run(slots)==0,"native int32/f32 operations return");
 	require(slots.get(4)==valueInteger(16777218),"Integer arithmetic never rounds through a float register");
 	require(slots.get(5)==valueFloat(1.0f)&&slots.get(8)==valueInteger(0x3f800000),"single-precision arithmetic rounds before raw word extraction");
 	require(slots.get(7)==valueFloatBits(0x7fa12345)&&slots.get(10)==valueFloatBits(0xffa12345),"negation and raw bit moves never box or canonicalize a Float payload");
-	require(slots.get(11)==valueBool(true),"arithmetic retains compact plane boundaries");
+	require(slots.get(11)==valueInteger(-713),"arithmetic retains compact plane boundaries");
 }
 
 void futureUseAndPublication() {
@@ -283,11 +283,11 @@ void futureUseAndPublication() {
 	cache.beginInstruction();const auto reloaded=cache.read(0,ValueTag::Integer),destination=cache.write(3,ValueTag::Integer);
 	sljit_emit_op1(code.compiler,SLJIT_MOV32,destination.reg,0,reloaded.reg,0);
 	cache.publish();code.result(0);code.finish();
-	ValueSlots slots(7);slots.set(0,valueInteger(1));slots.set(1,valueInteger(2));slots.set(2,valueInteger(3));slots.set(6,valueBool(true));
+	ValueSlots slots(7);slots.set(0,valueInteger(1));slots.set(1,valueInteger(2));slots.set(2,valueInteger(3));slots.set(6,valueInteger(-713));
 	require(code.run(slots)==0,"farthest-use allocation returns");
 	require(slots.get(4)==valueInteger(1)&&slots.get(5)==valueInteger(12),"farthest future use, not LRU, selects the dirty payload to publish");
 	require(slots.get(0)==valueInteger(11)&&slots.get(3)==valueInteger(11),"range publication and invalidation reload the current word");
-	require(slots.get(6)==valueBool(true),"range publication stays inside its register interval");
+	require(slots.get(6)==valueInteger(-713),"range publication stays inside its register interval");
 }
 
 void aliasEvictionAndRetagging() {
@@ -354,10 +354,10 @@ void preciseGuardSnapshots() {
 	cache.publish();code.result(0);
 	sljit_set_label(miss,sljit_emit_label(code.compiler));cache.emitState(snapshot);code.result(1);code.finish();
 	for (bool fail:{false,true}) {
-		ValueSlots slots(4);slots.set(0,valueInteger(7));slots.set(2,fail?valueBool(true):valueFloatBits(0xffa12345));
+		ValueSlots slots(4);slots.set(0,valueInteger(7));slots.set(2,fail?valueInteger(-713):valueFloatBits(0xffa12345));
 		require(code.run(slots)==static_cast<u32>(fail),"type admission branches before the following definition");
 		require(slots.get(0)==valueInteger(fail?8:18),"cold exit materializes its exact prefix, not a later register map");
-		require(slots.get(2)==(fail?valueBool(true):valueInteger(23)),"failed guard leaves the destination and subtype untouched");
+		require(slots.get(2)==valueInteger(fail?-713:23),"failed guard leaves the destination and subtype untouched");
 	}
 }
 
@@ -390,12 +390,12 @@ void selectiveCallSpills(NativeRegisterCache::FrameSlots frameSlots) {
 	for (int guest=0;guest<5;++guest) {cache.beginInstruction();cache.write(guest,guest<3?ValueTag::Integer:ValueTag::Float);}
 	cache.publish();code.result(0);code.finish();
 	ValueSlots slots(7);for (int guest=0;guest<3;++guest)slots.set(guest,valueInteger(0x1234567+guest));
-	slots.set(3,valueFloatBits(0xffa12345));slots.set(4,valueFloatBits(1));slots.set(5,valueInteger(0));slots.set(6,valueBool(true));
+	slots.set(3,valueFloatBits(0xffa12345));slots.set(4,valueFloatBits(1));slots.set(5,valueInteger(0));slots.set(6,valueInteger(-713));
 	require(code.run(slots)==0,"native code resumes after an ABI-clobbering call");
 	for (int guest=0;guest<3;++guest) require(slots.get(guest)==valueInteger(0x1234567+guest),"integer caches survive selective call spills");
 	require(slots.get(3)==valueFloatBits(0xffa12345)&&slots.get(4)==valueFloatBits(0x7fa12345),"callee-saved and volatile F32 lanes retain every payload bit");
 	require(slots.get(5)==valueInteger(frameSlots==NativeRegisterCache::FrameSlots::Unchanged ? 37 : 0x1234569),"an unchanged frame supplies the clean payload without a stack spill");
-	require(slots.get(6)==valueBool(true),"helper spill area is not guest storage");
+	require(slots.get(6)==valueInteger(-713),"helper spill area is not guest storage");
 }
 
 void hashVectorsAreNativePointers() {
@@ -498,13 +498,13 @@ void parallelTransfers() {
 		cache.publish();code.result(0);code.finish();
 		for (bool fail:{false,true}) {
 			ValueSlots slots(9);for(int guest=0;guest<5;++guest)slots.set(guest,valueInteger(1));
-			slots.set(5,fail?valueFloat(9.0f):valueInteger(9));slots.set(8,valueBool(true));
+			slots.set(5,fail?valueFloat(9.0f):valueInteger(9));slots.set(8,valueInteger(-713));
 			const bool expectedFailure=missing&&fail;
 			require(code.run(slots)==static_cast<u32>(expectedFailure),"transfer admits missing tags before moving any register");
 			for(int guest=0;guest<3;++guest)require(slots.get(guest)==valueInteger(100+guest),"integer cycles, retained dirty values and departed bindings are exact");
 			for(int guest=3;guest<5;++guest)require(slots.get(guest)==valueFloatBits(0xffa12345u+guest),"Float permutation retains raw words");
 			if(!expectedFailure)require(slots.get(7)==valueInteger(missing&&permutation[2]==0?100:1),"retained dirty payloads bypass guest memory during register transfer");
-			require(slots.get(8)==valueBool(true),"parallel transfer writes only its guest bindings");
+			require(slots.get(8)==valueInteger(-713),"parallel transfer writes only its guest bindings");
 		}
 	} }while(std::next_permutation(permutation.begin(),permutation.end()));
 }
@@ -569,7 +569,7 @@ void dynamicValueAcrossEdge() {
 		slots.set(0, value);
 		slots.set(1, valueBool(false));
 		require(code.run(slots) == (valueTag(value) != ValueTag::Float), "guard follows the transferred tag");
-		require(slots.get(1) == value && slots.get(2) == valueBool(false),
+		require(test::samePublishedValue(slots.get(1), value) && valueTag(slots.get(2)) == ValueTag::False,
 			"both planes bypass stale guest storage and publish exactly on the selected exit");
 	}
 }
@@ -619,7 +619,7 @@ void tagUseWithRecoverableWord() {
 		ValueSlots slots(2);
 		slots.set(0, input);
 		slots.set(1, valueBool(true));
-		require(code.run(slots) == (input != valueNil()) && slots.get(1) == input,
+		require(code.run(slots) == !isNil(input) && test::samePublishedValue(slots.get(1), input),
 			"one available word register suffices for a nil comparison and exact recovery on either exit");
 	}
 }
@@ -765,10 +765,10 @@ void loopEdges() {
 	sljit_set_label(sljit_emit_jump(code.compiler,SLJIT_JUMP),loop);
 	code.finish();
 	for (int count:{1,2,3,17,1000}) {
-		ValueSlots slots(3);slots.set(0,valueInteger(count));slots.set(1,valueInteger(0));slots.set(2,valueBool(true));
+		ValueSlots slots(3);slots.set(0,valueInteger(count));slots.set(1,valueInteger(0));slots.set(2,valueInteger(-713));
 		require(code.run(slots)==0,"native Integer loop returns through typed branch maps");
 		require(slots.get(0)==valueInteger(0)&&slots.get(1)==valueInteger(count*(count+1)/2),"loop-carried unboxed payloads survive both permutations");
-		require(slots.get(2)==valueBool(true),"loop does not touch neighboring guest slots");
+		require(slots.get(2)==valueInteger(-713),"loop does not touch neighboring guest slots");
 	}
 }
 }

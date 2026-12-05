@@ -274,7 +274,7 @@ void protectedNestedFrames() {
 		require(machine.cpu.runUntilDepth(0, 100) == RunResult::Halted && thread->protectedDepth() == 0,
 			"only the protected target completes its continuation");
 		const auto values = machine.cpu.readCompletionValues();
-		require(values.size() == 2 && values.get(0) == valueBool(true) && values.get(1) == valueInteger(7), "protected result prefix remains exact");
+		require(values.size() == 2 && valueTag(values.get(0)) == ValueTag::True && values.get(1) == valueInteger(7), "protected result prefix remains exact");
 		require(thread->protectedDepth() == 0, "the retired target leaves no pending obligation");
 	}
 }
@@ -455,14 +455,14 @@ void nativeCallRouting(int params, int args, bool vararg, bool open, bool coldTa
 	require(machine.cpu.runUntilDepth(0, grant) == RunResult::Yielded, "CALL placements and its first callee instruction retain grant accounting");
 	if (grant <= callPrefix) {
 		require(machine.cpu.instructionBudgetRemaining == grant - callPrefix
-			&& machine.cpu.getGlobalByKey(marker) == valueBool(false)
+			&& valueTag(machine.cpu.getGlobalByKey(marker)) == ValueTag::False
 			&& thread->currentFrame == spare && spare->readControl(bmsx::FrameField::Pc) == calleePc,
 			"an exhausting CALL completes placement once without entering its raw callee body");
 		return;
 	}
 	if (coldTarget) {
 		const auto result = args == 0 ? valueNil() : payloads.front();
-		require(machine.cpu.getGlobalByKey(marker) == valueBool(false) && thread->currentFrame == caller
+		require(valueTag(machine.cpu.getGlobalByKey(marker)) == ValueTag::False && thread->currentFrame == caller
 			&& caller->registers.get(base) == result,
 			"the admitted cold call enters the interpreter and returns the first formal to the caller");
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -739,7 +739,7 @@ void recordedReturnLinksItsPhysicalCaller() {
 	require(target->region->traceLink == NativeTraceLink::Loop && head->terminal.activation && head->region != target->region,
 		"the call owns an inline activation; the continuation has its own public loop head");
 	for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i)
-		require(run(root, true) == RunResult::Halted && frame.registers.get(0) == valueBool(true), "warm the other callee RET");
+		require(run(root, true) == RunResult::Halted && valueTag(frame.registers.get(0)) == ValueTag::True, "warm the other callee RET");
 	poll();
 	test::waitForNativePublication(cpu, [&] { return !head->region->sideTraces().empty(); });
 	const auto& side = *head->region->sideTraces().front();
@@ -751,11 +751,11 @@ void recordedReturnLinksItsPhysicalCaller() {
 	const int debit = BASE_CYCLES[u8(OpCode::CALL)] + BASE_CYCLES[u8(OpCode::JMPIF)] + BASE_CYCLES[u8(OpCode::RET)];
 	require(run(root, true, debit) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0 && cpu.getFrameDepth() == 1
 		&& cpu.readFramePc(0) == pc(continuation) && frame.readWindow(FrameField::Top) == 1
-		&& frame.registers.get(0) == valueBool(true) && isNil(frame.registers.get(3)),
+		&& valueTag(frame.registers.get(0)) == ValueTag::True && isNil(frame.registers.get(3)),
 		"an exhausted linked RET places and pays for one result without entering the caller marker");
 	const auto targetRegion = target->region;
 	targetRegion->retire(NativeRetirement::Capacity);
-	require(!tail.link.target && run(root, true) == RunResult::Halted && frame.registers.get(0) == valueBool(true)
+	require(!tail.link.target && run(root, true) == RunResult::Halted && valueTag(frame.registers.get(0)) == ValueTag::True
 		&& frame.registers.get(3) == valueInteger(1), "withdrawal unlinks the tail without losing the returned value or continuation");
 }
 

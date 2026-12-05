@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asThread, valueBool, valueNil, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, asThread, valueBool, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
 import { THREAD_RECORD_KIND, ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { createTestSystemCpu } from '../helpers/blua32';
@@ -30,5 +30,5 @@ test('a dead coroutine is collected after its last stack roots return', () => {
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	cpu.collectTrackedHeapBytes();
 	const weak = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak_threads')!));
-	assert.equal(cpu.gc.tables.getInteger(weak, 1), valueNil());
+	assert.equal(valueTag(cpu.gc.tables.getInteger(weak, 1)), ValueTag.Nil);
 });

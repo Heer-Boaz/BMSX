@@ -365,7 +365,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		throw std::runtime_error("Arithmetic calls must execute the complete callee body and return its result.");
 	}
 	if (workload == Workload::Globals && (cpu.readFrameRegister(0, 4) != valueInteger(11)
-		|| cpu.readFrameRegister(0, 6) != valueNil() || cpu.readFrameRegister(0, 7) != valueNil())) {
+		|| !isNil(cpu.readFrameRegister(0, 6)) || !isNil(cpu.readFrameRegister(0, 7)))) {
 		throw std::runtime_error("Context workloads must perform dynamic constant reads and range fills.");
 	}
 	if ((workload == Workload::TableChurn || workload == Workload::TableChurnLive)

@@ -1,3 +1,4 @@
+import { publishedValue } from '../helpers/cpu_execution';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
@@ -144,7 +145,7 @@ return read(), a, b, c, d
 		assert.equal(result, RunResult.Halted);
 		const values: Value[] = [];
 		cpu.readCompletionValues(values);
-		assert.deepEqual(values, [valueInteger(17), valueInteger(23), valueInteger(17), valueBool(false), valueFloat(-0)]);
+		assert.deepEqual(values.map(publishedValue), [valueInteger(17), valueInteger(23), valueInteger(17), valueBool(false), valueFloat(-0)]);
 	});
 
 	test(`zero results are not one nil (${backend}, O${optLevel})`, () => {

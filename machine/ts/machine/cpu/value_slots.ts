@@ -131,7 +131,7 @@ export class ValueSlots implements ValueWriteTarget {
 	public getBuiltinFunctionId(index: number): BuiltinFunctionId { return this.getPayload(index); }
 	public getClosure(index: number, heap: GcHeap): number { return heap.closureRecordAddress(this.getPayload(index))!; }
 	public getThread(index: number, heap: GcHeap): number { return heap.threadRecordAddress(this.getPayload(index)); }
-	public isTruthy(index: number): boolean { const tag = this.getTag(index); return tag !== ValueTag.Nil && tag !== ValueTag.False; }
+	public isTruthy(index: number): boolean { return this.getTag(index) > ValueTag.False; }
 	public get(index: number): Value { return valueFromTag(this.getTag(index), this.getPayload(index)); }
 	public set(index: number, value: Value): void { this.setEncoded(index, valueTag(value), valuePayload(value)); }
 	public setEncoded(index: number, tag: ValueTag, word: number): void {
@@ -139,13 +139,14 @@ export class ValueSlots implements ValueWriteTarget {
 		this.words[wordIndex] = word; this.tags[tagIndex] = tag;
 		this.reportWrite(index, 1);
 	}
-	public setNil(index: number): void {
+	public setPrimitive(index: number, type: ValueTag): void {
 		const tag = this.tagBase + index;
-		this.tags[tag] = ValueTag.Nil;
+		this.tags[tag] = type;
 		const watches = this.ram?.ramWriteWatches();
 		if (watches && (watches.historyEpoch() & 1)) watches.consumeHistoryWrites(tag, 1);
 	}
-	public setBoolean(index: number, value: boolean): void { this.setEncoded(index, value ? ValueTag.True : ValueTag.False, 0); }
+	public setNil(index: number): void { this.setPrimitive(index, ValueTag.Nil); }
+	public setBoolean(index: number, value: boolean): void { this.setPrimitive(index, value ? ValueTag.True : ValueTag.False); }
 	public setInteger(index: number, value: number): void { this.setEncoded(index, ValueTag.Integer, value >>> 0); }
 	public setFloat(index: number, value: number): void { this.setFloatBits(index, luaFloatResultBits(value)); }
 	public setFloatBits(index: number, bits: number): void { this.setEncoded(index, ValueTag.Float, bits); }

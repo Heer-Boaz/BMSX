@@ -63,7 +63,7 @@ void liveElements(CPU& cpu, const NativeCodeBindings& bindings) {
 		regs.set(1, valueInteger(2)); regs.set(2, valueTable(table.address())); regs.set(4, valueBool(false));
 		const auto* miss = run();
 		require(miss->exit == NativeBlockExit::ReadInteger && miss->currentPc == code[3].pc && state.remainingCycles == 0
-			&& regs.get(3) == after && regs.get(4) == valueBool(false) && table.get(valueInteger(2)) == regs.get(2),
+			&& regs.get(3) == after && valueTag(regs.get(4)) == ValueTag::False && table.get(valueInteger(2)) == regs.get(2),
 			"a changed element takes its typed load exit after the store, not before it");
 		for (int k = 1; k <= 32; ++k) table.set(valueInteger(k), before);
 		require(table.arrayCapacity() >= 32, "dense growth supplies a wider array part");

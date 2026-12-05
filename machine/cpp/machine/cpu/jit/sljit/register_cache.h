@@ -65,6 +65,7 @@ public:
 	sljit_jump* guard(int guest, ValueTag tag, sljit_s32 scratch) const;
 	struct RawResult { sljit_s32 word, tag; sljit_sw wordOffset, tagOffset; };
 	RawResult writeRaw(int index, NativeOperandDemand demand, Bank bank = Bank::Guest, int optionalUntil = -1);
+	std::pair<sljit_s32, sljit_sw> writePrimitiveTag(int index, NativeOperandDemand demand);
 	void definePrimitives(int first, int count, ValueTag tag);
 	void defineValue(int guest, NativeRecoverySource word, NativeRecoverySource tag);
 	void useRetained(int guest, u8 home, std::optional<ValueTag> tag);
@@ -127,6 +128,7 @@ public:
 	void transferTo(const State& target, sljit_s32 integerScratch, sljit_s32 floatScratch, unsigned retained = 0, unsigned retainedTags = 0, unsigned nodes = 0);
 
 private:
+	std::pair<sljit_s32, sljit_sw> allocateTagLane(int index, Bank bank, int optionalUntil);
 	using Source = NativeRecoverySource;
 	struct LaneOperand { sljit_s32 kind; sljit_sw arg; bool fp = false; int physical = -1; };
 	LaneOperand recoveryOperand(const State& state, Source source, bool tag, bool useClean = false) const;

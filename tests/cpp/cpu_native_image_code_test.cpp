@@ -256,7 +256,7 @@ void preparedCodeRecordsNumericFieldFeedback() {
 		// changed tag declines before K1 or the field read can mutate state.
 		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == root
 			&& grant.remainingCycles == prefixCycles + compareGrant && frame.registers.get(2) == valueInteger(73)
-			&& frame.registers.get(3) == valueInteger(99) && frame.registers.get(4) == valueBool(false),
+			&& frame.registers.get(3) == valueInteger(99) && valueTag(frame.registers.get(4)) == ValueTag::False,
 			"a changed loop invariant declines admission without retiring or publishing any body instruction");
 	}
 }
@@ -385,7 +385,7 @@ void recordConstructorPublishesBoundedGroups() {
 			prepared.memory.restoreSaveState(ram);
 			prepared.cpu.restoreRuntimeState(runtime);
 			require(iteratedKeys(table(prepared)) == keys
-				&& table(prepared).getStringKey(prepared.cpu.stringPool().intern("castle")) == valueBool(false)
+				&& valueTag(table(prepared).getStringKey(prepared.cpu.stringPool().intern("castle"))) == ValueTag::False
 				&& table(prepared).getStringKey(prepared.cpu.stringPool().intern("player")) == prepared.cpu.readFrameRegister(0, 3)
 				&& prepared.cpu.readFramePc(0) == start + 7 * INSTRUCTION_BYTES,
 				"save/load preserves the completed group, shared object identity and visible order");

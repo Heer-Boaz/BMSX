@@ -1,4 +1,4 @@
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ import { PlayInput } from '../../ide/workbench/services/play/input';
 import { PlayRuntimeSession } from '../../ide/workbench/play_runtime';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
 
-import { asInteger, ValueTag, valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { asInteger, ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -250,7 +250,7 @@ test('Play history reconstructs privately, publishes the selected boundary and t
 	assert.ok(runtime.history.latestCycles < end, 'explicit resume branches at the inspected point');
 	const restored = f.game();
 	f.session.stop(); await f.settle(() => f.session.state === 'stopped');
-	assert.equal(runtime.machine.cpu.gc.tables.getStringKey(restored, runtime.machine.cpu.stringPool.intern('closed')), valueBool(true));
+	assert.equal(valueTag(runtime.machine.cpu.gc.tables.getStringKey(restored, runtime.machine.cpu.stringPool.intern('closed'))), ValueTag.True);
 	assert.equal(f.session.evidence.logs.length, 1);
 	assert.equal(f.session.evidence.logs.at(0).text, 'cleanup');
 });
@@ -266,7 +266,7 @@ test('Play quarantines original host failures and physical faults without fabric
 	assert.equal((await step.completion).status, 'failed', 'finite target operations cannot hang behind a host fault');
 	f.session.stop(); f.session.advance(1000);
 	assert.deepEqual(captureRuntimeMachineState(f.target.runtime), before);
-	assert.equal(f.field('closed'), valueNil()); assert.equal(f.logs.length, 0);
+	assert.equal(valueTag(f.field('closed')), ValueTag.Nil); assert.equal(f.logs.length, 0);
 	const second = await fixture(t);
 	// Producer-side stimulus for an already published fault, not a guest write to a read-only register.
 	second.target.runtime.machine.memory.writeIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE, 1);
@@ -274,7 +274,7 @@ test('Play quarantines original host failures and physical faults without fabric
 	second.session.advance(1000);
 	assert.equal(second.session.failure!.kind, 'machine');
 	assert.equal(second.target.runtime.machine.scheduler.currentNowCycles(), cycles, 'a latched physical fault blocks the next CPU grant');
-	assert.equal(second.field('closed'), valueNil());
+	assert.equal(valueTag(second.field('closed')), ValueTag.Nil);
 });
 
 test('Play source stops bind to its immutable compiled image, never the authoring debugger or a synthetic test case', async t => {
@@ -301,7 +301,7 @@ test('Play source stops bind to its immutable compiled image, never the authorin
 	assert.equal(frames.result!.status, 'completed'); assert.equal(frames.result!.completedFrames, 3);
 	assert.deepEqual(captureRuntimeMachineState(f.authoring.runtime), primary);
 	f.session.stop(); await f.settle(() => f.session.state === 'stopped');
-	assert.equal(f.field('closed'), valueBool(true));
+	assert.equal(valueTag(f.field('closed')), ValueTag.True);
 });
 
 for (const optLevel of [3] as const) test(`O${optLevel}: recorded review cannot be trapped by live source breakpoints`, async t => {

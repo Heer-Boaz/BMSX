@@ -1,3 +1,4 @@
+import { publishedValue } from '../helpers/cpu_execution';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ import { LuaAllocationMode } from '../../machine/ts/machine/cpu/lua_heap';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import {
-	hashCanonicalTableKey, valueBuiltinFunction, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueClosure, valueThread,
+	isNil, hashCanonicalTableKey, valueBuiltinFunction, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueClosure, valueThread,
 	valueString,
 	ValueTag,
 	valueIsTable,
@@ -92,8 +93,8 @@ for (const route of ['generic', 'float', 'encoded', 'integer', 'integer-array'] 
 					break;
 			}
 			const boundary = cpu.gc.tables.length(table);
-			assert.ok(boundary === 0 || cpu.gc.tables.get(table, valueInteger(boundary)) !== valueNil());
-			assert.equal(cpu.gc.tables.get(table, valueInteger(boundary + 1)), valueNil());
+			assert.ok(boundary === 0 || !isNil(cpu.gc.tables.get(table, valueInteger(boundary))));
+			assert.equal(valueTag(cpu.gc.tables.get(table, valueInteger(boundary + 1))), ValueTag.Nil);
 			assert.equal(cpu.gc.tables.getInteger(table, 7), valueInteger(70));
 
 			switch (route) {
@@ -114,7 +115,7 @@ for (const route of ['generic', 'float', 'encoded', 'integer', 'integer-array'] 
 					break;
 			}
 			assert.equal(cpu.gc.tables.length(table), 7);
-			assert.equal(cpu.gc.tables.get(table, valueInteger(key)), valueBool(false));
+			assert.equal(valueTag(cpu.gc.tables.get(table, valueInteger(key))), ValueTag.False);
 			assert.equal(cpu.gc.tables.getTrackedHeapBytes(table), heapBytes);
 		}
 
@@ -157,9 +158,9 @@ test('sparse length returns an Integer border even with a larger Float key', () 
 		tables.setInteger(table, 0x7fffffff, terminal);
 		const border = tables.length(table);
 		assert.ok(border > 0 && border <= 0x7fffffff);
-		assert.notEqual(tables.getInteger(table, border), valueNil());
-		if (border !== 0x7fffffff) assert.equal(tables.getInteger(table, border + 1), valueNil());
-		assert.equal(tables.get(table, valueFloat(2 ** 31)), valueBool(true));
+		assert.notEqual(valueTag(tables.getInteger(table, border)), ValueTag.Nil);
+		if (border !== 0x7fffffff) assert.equal(valueTag(tables.getInteger(table, border + 1)), ValueTag.Nil);
+		assert.equal(valueTag(tables.get(table, valueFloat(2 ** 31))), ValueTag.True);
 	}
 });
 
@@ -181,7 +182,7 @@ test('mixed table migration preserves a sparse raw array prefix and hash overflo
 	tables.setInteger(table, 7, tail);
 	assert.equal(tables.arrayCapacity(table), 8);
 	assert.notEqual(tables.hashAddress(table), smallBody);
-	assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, -1, -3].map(key => tables.getInteger(table, key)),
+	assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, -1, -3].map(key => tables.getInteger(table, key)).map(publishedValue),
 		[valueBool(false), valueNil(), prefix, valueBool(true), valueInteger(50), valueInteger(60), tail, valueNil(), valueInteger(11), valueInteger(33)]);
 
 	const largeBody = tables.hashAddress(table);
@@ -192,7 +193,7 @@ test('mixed table migration preserves a sparse raw array prefix and hash overflo
 	tables.setInteger(table, 9, valueInteger(90));
 	assert.equal(tables.arrayCapacity(table), 4);
 	assert.notEqual(tables.hashAddress(table), largeBody);
-	assert.deepEqual([1, 2, 3, 4, 5, 6, 7, -1, -3, 9].map(key => tables.getInteger(table, key)),
+	assert.deepEqual([1, 2, 3, 4, 5, 6, 7, -1, -3, 9].map(key => tables.getInteger(table, key)).map(publishedValue),
 		[valueBool(false), valueNil(), prefix, valueBool(true), valueNil(), valueNil(), tail, valueInteger(11), valueInteger(33), valueInteger(90)]);
 });
 
@@ -216,7 +217,7 @@ test('a full collision chain compacts and grows across both link widths', () => 
 		for (let i = 0; i <= capacity + 1; ++i) {
 			assert.equal(tables.getInteger(table, keys[i]), i === 1 ? valueNil() : valueInteger(i));
 		}
-		assert.equal(tables.getInteger(table, 1), valueBool(false));
+		assert.equal(valueTag(tables.getInteger(table, 1)), ValueTag.False);
 	}
 });
 
@@ -234,9 +235,9 @@ test('a copy retains resurrected keys but not weakly retired mappings', () => {
 	collectWeakValues(cpu, table);
 	const copy = tables.copyOwn(table);
 	tables.setInteger(copy, keys[128], valueBool(false));
-	assert.equal(tables.getInteger(copy, keys[1]), valueBool(true));
-	assert.equal(tables.getInteger(copy, keys[31]), valueNil());
-	assert.equal(tables.getInteger(copy, keys[128]), valueBool(false));
+	assert.equal(valueTag(tables.getInteger(copy, keys[1])), ValueTag.True);
+	assert.equal(valueTag(tables.getInteger(copy, keys[31])), ValueTag.Nil);
+	assert.equal(valueTag(tables.getInteger(copy, keys[128])), ValueTag.False);
 });
 
 test('resurrecting a weak integer key in a copy leaves the source unchanged', () => {
@@ -248,8 +249,8 @@ test('resurrecting a weak integer key in a copy leaves the source unchanged', ()
 	const copy = tables.copyOwn(t);
 	tables.setInteger(copy, 512, valueBool(false)); tables.setInteger(copy, 512, valueBool(true));
 	for (const table of [t, copy]) tables.setInteger(table, 513, valueInteger(71));
-	assert.equal(tables.getInteger(t, 512), valueNil());
-	assert.equal(tables.getInteger(copy, 512), valueBool(true));
+	assert.equal(valueTag(tables.getInteger(t, 512)), ValueTag.Nil);
+	assert.equal(valueTag(tables.getInteger(copy, 512)), ValueTag.True);
 	for (const table of [t, copy]) assert.equal(tables.getInteger(table, 513), valueInteger(71));
 });
 
@@ -259,8 +260,8 @@ test('negative Integer keys survive hash growth and signed zeros name one entry'
 	const table = cpu.createTable(), tables = cpu.gc.tables;
 	for (let key = -1; key >= -1024; --key) tables.setInteger(table, key, valueInteger(key));
 	for (let key = -1; key >= -1024; --key) assert.equal(tables.getInteger(table, key), valueInteger(key));
-	tables.set(table, valueFloat(-0), valueBool(true)); assert.equal(tables.getInteger(table, 0), valueBool(true));
-	tables.setInteger(table, 0, valueBool(false)); assert.equal(tables.get(table, valueFloat(-0)), valueBool(false));
+	tables.set(table, valueFloat(-0), valueBool(true)); assert.equal(valueTag(tables.getInteger(table, 0)), ValueTag.True);
+	tables.setInteger(table, 0, valueBool(false)); assert.equal(valueTag(tables.get(table, valueFloat(-0))), ValueTag.False);
 });
 
 test('Table hashes runtime object keys from value-owned identity', () => {
@@ -317,9 +318,9 @@ test('dense array growth reuses a fitting backing and preserves the tagged prefi
 	tables.set(table, valueInteger(2), valueInteger(0x12345678));
 	assert.equal(tables.arrayAddress(table), first);
 	tables.set(table, valueInteger(3), valueBool(true));
-	assert.equal(tables.get(table, valueInteger(1)), valueBool(false));
+	assert.equal(valueTag(tables.get(table, valueInteger(1))), ValueTag.False);
 	assert.equal(tables.get(table, valueInteger(2)), valueInteger(0x12345678));
-	assert.equal(tables.get(table, valueInteger(3)), valueBool(true));
+	assert.equal(valueTag(tables.get(table, valueInteger(3))), ValueTag.True);
 	assert.equal(valueTag(tables.get(table, valueInteger(4))), ValueTag.Nil);
 });
 
@@ -357,7 +358,7 @@ test('a live tag at the end of a partial array band breaks the half-full tie', (
 		if (extra) tables.setInteger(table, 16383, valueBool(true));
 		tables.setInteger(table, 32769, valueInteger(73));
 		assert.equal(tables.arrayCapacity(table), extra ? 16384 : 8192);
-		assert.equal(tables.getInteger(table, 16381), valueBool(false));
+		assert.equal(valueTag(tables.getInteger(table, 16381)), ValueTag.False);
 		assert.equal(tables.getInteger(table, 32769), valueInteger(73));
 	}
 });

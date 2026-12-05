@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { isNil, ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueTag, isNil, ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { INSTRUCTION_BYTES, packInstructionWord, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
@@ -118,7 +118,7 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 			assert.equal(tables.hashSize(table), expected);
 			assert.equal(tables.getStringKey(table, oldKey), valueInteger(9));
 			assert.equal(tables.getStringKey(table, key), value === null ? valueNil() : valueInteger(value));
-			if (throughMetatable) assert.equal(tables.getStringKey(source, key), valueNil());
+			if (throughMetatable) assert.equal(valueTag(tables.getStringKey(source, key)), ValueTag.Nil);
 		}
 	};
 	assign(2, 73, false, 2, 2); // No growth.
@@ -161,7 +161,7 @@ for (const pressure of ['fragmented', 'exhausted']) test(`hinted SETFIELD under 
 		return;
 	}
 	assert.equal(result, RunResult.ParkedAllocation);
-	assert.equal(tables.getStringKey(table, field), valueNil());
+	assert.equal(valueTag(tables.getStringKey(table, field)), ValueTag.Nil);
 	const checkpoint = captureCpuCheckpoint(cpu);
 	for (let replay = 0; replay < 2; ++replay) {
 		for (let work = 0; work < 512 && !cpu.allocationReady(); ++work) cpu.advanceAllocationRecovery();
@@ -268,8 +268,8 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 		const state = { remainingCycles: 24, registerTop: frame.top, memoryAddress: 0 };
 		const exit = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state)];
 		assert.equal(exit.exit, generic ? CompiledBlockExit.WriteIndex : CompiledBlockExit.WriteField);
-		assert.equal(cpu.gc.tables.storedSlotCount(empty), 0); assert.equal(cpu.gc.tables.getStringKey(empty, key), valueNil());
-		assert.equal(r.get(8), values[3]); assert.equal(r.get(2), values[3]); assert.equal(r.get(9), valueNil());
+		assert.equal(cpu.gc.tables.storedSlotCount(empty), 0); assert.equal(valueTag(cpu.gc.tables.getStringKey(empty, key)), ValueTag.Nil);
+		assert.equal(r.get(8), values[3]); assert.equal(r.get(2), values[3]); assert.equal(valueTag(r.get(9)), ValueTag.Nil);
 	});
 }
 

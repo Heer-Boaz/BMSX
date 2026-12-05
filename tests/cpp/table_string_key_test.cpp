@@ -61,7 +61,7 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 	require(assignment.status == TableLookupStatus::Store && table.setStringKey(incoming, valueBool(false), assignment.slot) == slot
 		&& table.getStringKey(collided) == valueInteger(22),
 		"a displaced write does not overwrite a different key");
-	require(table.getStringKey(incoming) == valueBool(false),
+	require(valueTag(table.getStringKey(incoming)) == ValueTag::False,
 		"false is an own value");
 	const auto absent = keys[1][1];
 	TableLookupResult absentResult;
@@ -74,7 +74,7 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 		"absence with a metatable uses the shared miss resolution");
 	require(table.getStringKey(collided) == valueInteger(22),
 		"a cold own field on a metatable-backed receiver resolves without traversing __index");
-	require(table.getStringKey(resident) == valueInteger(11) && table.getStringKey(incoming) == valueBool(false),
+	require(table.getStringKey(resident) == valueInteger(11) && valueTag(table.getStringKey(incoming)) == ValueTag::False,
 		"displacement preserves each full String identity");
 	table.setStringKey(collided, valueNil());
 	for (const auto key : {collided, absent}) {
@@ -296,13 +296,13 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 	require(!target.tryAssignIntegerArrayKey(1, valueInteger(38)) && isNil(target.getInteger(1)),
 		"a live non-nil __newindex declines an empty array slot before mutation");
 	target.resolveStringAssignment(field, assignment);
-	require(assignment.status == TableLookupStatus::NonTable && assignment.value == valueBool(false),
+	require(assignment.status == TableLookupStatus::NonTable && valueTag(assignment.value) == ValueTag::False,
 		"bulk construction must not hide a non-nil false method");
 	auto copy = meta.copyOwn();
 	target.setMetatableAddress(copy.address());
 	meta.clear();
 	target.resolveStringAssignment(field, assignment);
-	require(assignment.status == TableLookupStatus::NonTable && assignment.value == valueBool(false),
+	require(assignment.status == TableLookupStatus::NonTable && valueTag(assignment.value) == ValueTag::False,
 		"the copy owns its copied method after the original is cleared");
 	target.setMetatableAddress(meta.address());
 	target.resolveStringAssignment(field, assignment);
@@ -346,7 +346,7 @@ void rebuildFullCollisionChain(CPU& cpu) {
 		require(table.hashSlots() == static_cast<u32>(2 * capacity), "grow a full chain");
 		for (int i = 0; i <= capacity + 1; ++i)
 			require(test::samePublishedValue(table.getInteger(keys[i]), i == 1 ? valueNil() : valueInteger(i)), "retain every live collision");
-		require(table.getInteger(1) == valueBool(false), "preserve the independent array");
+		require(valueTag(table.getInteger(1)) == ValueTag::False, "preserve the independent array");
 	}
 }
 
@@ -370,8 +370,8 @@ void compactCopiedWeakHash(CPU& cpu) {
 	collectWeakValues(cpu, source);
 	auto copy = source.copyOwn();
 	copy.setInteger(keys[128], valueBool(false));
-	require(copy.getInteger(keys[1]) == valueBool(true) && isNil(copy.getInteger(keys[31]))
-		&& copy.getInteger(keys[128]) == valueBool(false), "retain the restored key, not the weakly removed entry");
+	require(valueTag(copy.getInteger(keys[1])) == ValueTag::True && isNil(copy.getInteger(keys[31]))
+		&& valueTag(copy.getInteger(keys[128])) == ValueTag::False, "retain the restored key, not the weakly removed entry");
 }
 
 void copiedIntegerPartition(CPU& cpu) {
@@ -382,7 +382,7 @@ void copiedIntegerPartition(CPU& cpu) {
 	auto copy = table.copyOwn();
 	copy.setInteger(512, valueBool(false)); copy.setInteger(512, valueBool(true));
 	table.setInteger(513, valueInteger(71)); copy.setInteger(513, valueInteger(71));
-	require(isNil(table.getInteger(512)) && copy.getInteger(512) == valueBool(true)
+	require(isNil(table.getInteger(512)) && valueTag(copy.getInteger(512)) == ValueTag::True
 		&& table.getInteger(513) == valueInteger(71) && copy.getInteger(513) == valueInteger(71),
 		"the new integer can land in different backings without changing its value");
 }
@@ -421,7 +421,7 @@ void inheritedAndDistinctKeys(CPU& cpu) {
 	child.setMetatableAddress(metatable.address());
 	TableLookupResult result;
 	TableRecord::resolveIndex(cpu.gcHeap(), valueTable(child.address()), valueString(key), result);
-	require(result.value == valueBool(false), "inherited false is present");
+	require(valueTag(result.value) == ValueTag::False, "inherited false is present");
 	parent.setStringKey(key, valueNil());
 	TableRecord::resolveIndex(cpu.gcHeap(), valueTable(child.address()), valueString(key), result);
 	require(isNil(result.value), "deletion removes the inherited mapping");
@@ -430,7 +430,7 @@ void inheritedAndDistinctKeys(CPU& cpu) {
 	require(result.value == valueFloatBits(0x80000000u), "reinsertion preserves negative zero");
 	child.setStringKey(key, valueBool(false));
 	TableRecord::resolveIndex(cpu.gcHeap(), valueTable(child.address()), valueString(key), result);
-	require(result.value == valueBool(false), "own false shadows an inherited field");
+	require(valueTag(result.value) == ValueTag::False, "own false shadows an inherited field");
 
 	auto raw = cpu.createTable(0, 8);
 	const Value integerKey = valueInteger(BLUA32_FLOAT_NAN);

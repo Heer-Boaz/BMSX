@@ -112,7 +112,7 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 
 	const oldActor = v.valuePayload(actor), saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	tree.release();
-	assert.equal(root.value, null); assert.equal(root.key, v.valueNil());
+	assert.equal(root.value, null); assert.equal(v.valueTag(root.key), v.ValueTag.Nil);
 	runCompletionClosure(cpu, v.asClosure(guest.readStringMember(world, 'mutate'), cpu.gc), [world]);
 	tree.update(sources, guest, 0, findRuntimeActor(sources, guest, 0, actorHash));
 	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);

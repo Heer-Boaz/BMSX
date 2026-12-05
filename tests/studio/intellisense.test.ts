@@ -1,5 +1,5 @@
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { asClosure, numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createPathModuleProjectFixture, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
@@ -878,7 +878,7 @@ return table
 		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
 			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['table'], 4, 8);
 		assert.equal(result.kind, 'value');
-		if (result.kind === 'value') assert.equal(result.value, valueNil());
+		if (result.kind === 'value') assert.equal(valueTag(result.value), ValueTag.Nil);
 	});
 
 	test(`suspended inspection selects the written local rather than the innermost same name at O${optLevel}`, () => {

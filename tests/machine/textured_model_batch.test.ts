@@ -1,4 +1,4 @@
-import { valueNil, asClosure, valueInteger, asStringId, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, isNil, asClosure, valueInteger, asStringId, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -89,7 +89,7 @@ return failed
 	const { cpu } = createCartlibProgramHarness(source, { optLevel, modules });
 	runGuestToHalt(cpu, 20_000_000);
 	const [failure] = materializeCpuCompletionValues(cpu);
-	assert.equal(failure, valueNil(), failure === valueNil() ? undefined : cpu.stringPool.toString(asStringId(failure)));
+	assert.equal(valueTag(failure), ValueTag.Nil, isNil(failure) ? undefined : cpu.stringPool.toString(asStringId(failure)));
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')));
 	const profile = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('steady')), cpu.gc), 128);
 	assert.equal(profile.reservations, 0, 'warm clipping/order/residency paths allocate no guest heap');

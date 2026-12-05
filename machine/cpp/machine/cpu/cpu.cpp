@@ -260,13 +260,13 @@ void CPU::decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddre
 			readLE32(record + BLUA32_CONSTANT_TAG_OFFSET)
 		)) {
 			case Blua32ConstantTag::Nil:
-				constPool.set(index, valueNil());
+				constPool.setPrimitive(index, ValueTag::Nil);
 				break;
 			case Blua32ConstantTag::False:
-				constPool.set(index, valueBool(false));
+				constPool.setPrimitive(index, ValueTag::False);
 				break;
 			case Blua32ConstantTag::True:
-				constPool.set(index, valueBool(true));
+				constPool.setPrimitive(index, ValueTag::True);
 				break;
 			case Blua32ConstantTag::Integer:
 				constPool.set(index, valueInteger(static_cast<i32>(readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET))));
@@ -1361,7 +1361,7 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	else if (count > 0) {
 		ensureRegisterCapacity(caller, result.base + count - 1);
 		const auto values = source.values();
-		caller.registers.set(result.base, valueBool(succeeded));
+		caller.registers.setPrimitive(result.base, succeeded ? ValueTag::True : ValueTag::False);
 		const int copied = std::min(source.count, count - 1);
 		values.placeInto(caller.registers, result.base + 1, copied, count - 1 - copied);
 	}
@@ -1571,7 +1571,7 @@ void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read,
 		// A nested continuation may consume the caller's own result window.
 		// Move it before publishing the status over the first source slot.
 		read().placeInto(registers, result.base + 1, copied, 0);
-		registers.set(result.base, valueBool(true));
+		registers.setPrimitive(result.base, ValueTag::True);
 		registers.clear(result.base + 1 + copied, count - 1 - copied);
 	}
 	caller.placeResultTop(result, count);
@@ -1594,7 +1594,7 @@ void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) 
 	}
 	if (resultCount > 0) {
 		ValueSpan& registers = ensureRegisterCapacity(caller, callBase + resultCount - 1);
-		registers.set(static_cast<size_t>(callBase), valueBool(false));
+		registers.setPrimitive(callBase, ValueTag::False);
 		if (resultCount > 1) {
 			registers.set(static_cast<size_t>(callBase + 1), errorValue);
 			registers.clear(callBase + 2, resultCount - 2);

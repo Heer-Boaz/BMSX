@@ -10,7 +10,7 @@ import {
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG,
 } from '../../machine/ts/spec/blua32/image_format';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { ValueTag, valuePayload, valueNil, valueInteger, valueTable, valueString } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valuePayload, valueNil, valueInteger, valueTable, valueString } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -388,7 +388,7 @@ test('reusing an unreachable deleted string-key ID cannot resurrect its old mapp
 	cpu.collectTrackedHeapBytes();
 	assert.equal(pool.find('removed key'), undefined);
 	const replacement = pool.intern('replacement key');
-	assert.equal(cpu.gc.tables.getStringKey(table, replacement), valueNil());
+	assert.equal(valueTag(cpu.gc.tables.getStringKey(table, replacement)), ValueTag.Nil);
 	cpu.gc.tables.setStringKey(table, replacement, valueInteger(29));
 	assert.equal(cpu.gc.tables.get(table, valueString(replacement)), valueInteger(29));
 	assert.equal(cpu.gc.tables.getStringKey(table, retained), valueInteger(23));

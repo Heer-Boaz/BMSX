@@ -9,7 +9,7 @@ import { GcDiagnostics } from '../../machine/ts/machine/cpu/gc_diagnostics';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { MAPPED_BUS_MASTER_CPU } from '../../machine/ts/machine/memory/bus_signals';
 import { MAPPED_PAGE_BYTE_MASK, type MappedPageBinding } from '../../machine/ts/machine/memory/mapped_page';
-import { valueBool, valuePayload, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valuePayload, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
 
 /** Real allocation admission: no forced-major stress hook or artificial debt. */
 export const gcPressureBody = `
@@ -149,5 +149,5 @@ export function exerciseGcPressure(cpu: CPU, compiled = false): void {
 	assert.equal(cpu.runUntilDepth(0, 2048), RunResult.Halted);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	const result: Value[] = []; cpu.readCompletionValues(result);
-	assert.deepEqual(result, [valueBool(true)]);
+	assert.deepEqual(result.map(valueTag), [ValueTag.True]);
 }

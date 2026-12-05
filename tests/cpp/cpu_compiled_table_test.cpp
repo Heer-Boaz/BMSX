@@ -877,7 +877,7 @@ void observedArithmeticResumesAtItsOwnInstruction() {
 		auto& cpu = native.cpu;
 		const auto table = asTable(cpu.readFrameRegister(0, 6), cpu.gcHeap());
 		const auto x = table.getStringKey(*cpu.stringPool().find("x"));
-		if (step == valueBool(false)) {
+		if (valueTag(step) == ValueTag::False) {
 			require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
 				&& cpu.readEpcWord() == native.rom.textAddress + 2u * INSTRUCTION_BYTES
 				&& cpu.readFrameRegister(0, 8) == valueInteger(73) && x == valueInteger(10),
@@ -2270,7 +2270,7 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 		"nil to a different absent key is a no-op with a metatable but no __newindex");
 	const auto raw = valueFloatBits(0x7fc01234u);
 	run(ordinary, growth, raw);
-	require(table.getStringKey(growth) == raw && table.getStringKey(resident) == valueBool(false)
+	require(table.getStringKey(growth) == raw && valueTag(table.getStringKey(resident)) == ValueTag::False
 		&& table.hashSlots() == 2 && table.hashAddress() != storage && table.getInteger(1) == valueInteger(61)
 		&& cpu.luaHeap().usedBytes() == bytes + TableRecord::allocationCharge(0, 1),
 		"the changed dynamic key grows full own storage and preserves both earlier mappings");
@@ -2298,7 +2298,7 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 		machine->cpu.luaHeap().setCollectionTarget(static_cast<u32>(machine->cpu.luaHeap().usedBytes()));
 	run(pressure, growth, raw);
 	auto pressured = asTable(cpu.readFrameRegister(0, pressure), cpu.gcHeap());
-	require(pressured.hashSlots() == 2 && pressured.getStringKey(growth) == raw && pressured.getStringKey(resident) == valueBool(false),
+	require(pressured.hashSlots() == 2 && pressured.getStringKey(growth) == raw && valueTag(pressured.getStringKey(resident)) == ValueTag::False,
 		"allocation under pressure completes the same logical store once through its semantic owner");
 	require(page.nativeBlocks->entry(word).get() == installed, "changing runtime keys does not retire the native body");
 #endif

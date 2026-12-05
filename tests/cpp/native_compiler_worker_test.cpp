@@ -518,13 +518,13 @@ void imageReplacementRetiresBorrowedConstants() {
 			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
 			require(executed.result == RunResult::Yielded && executed.consumed == 8 * loopCycles
 				&& machine->cpu.readFramePc(0) == replacement.textAddress && machine->cpu.getFrameRegisterCount(0) == 2
-				&& frame.registers.get(1) == valueBool(true),
+				&& valueTag(frame.registers.get(1)) == ValueTag::True,
 				"the replacement String constant completes eight independently funded true paths at the authored tariff");
 		}
 		requireLoopObservation(generated, reference,
 			"replacement constant type is specialized only against the new image");
 	}
-	require(generated.cpu.activeThread()->currentFrame->registers.get(1) == valueBool(true),
+	require(valueTag(generated.cpu.activeThread()->currentFrame->registers.get(1)) == ValueTag::True,
 		"new string constant is not the retired numeric constant at the same index");
 }
 

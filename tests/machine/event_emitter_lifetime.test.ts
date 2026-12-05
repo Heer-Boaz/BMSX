@@ -1,4 +1,4 @@
-import { asClosure, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -24,11 +24,11 @@ probe[1], probe[2] = owner, owner.events
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 	cpu.collectTrackedHeapBytes();
-	assert.notEqual(cpu.gc.tables.getInteger(probe, 2), valueNil());
+	assert.notEqual(valueTag(cpu.gc.tables.getInteger(probe, 2)), ValueTag.Nil);
 	cpu.setGlobalByKey(cpu.stringPool.find('owner')!, valueNil());
 	cpu.collectTrackedHeapBytes();
-	assert.equal(cpu.gc.tables.getInteger(probe, 1), valueNil());
-	assert.equal(cpu.gc.tables.getInteger(probe, 2), valueNil());
+	assert.equal(valueTag(cpu.gc.tables.getInteger(probe, 1)), ValueTag.Nil);
+	assert.equal(valueTag(cpu.gc.tables.getInteger(probe, 2)), ValueTag.Nil);
 });
 
 const recoveryVectors = {
@@ -269,7 +269,7 @@ return true`, { optLevel });
 			}
 			assert.equal(result, RunResult.Halted);
 			const retained = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu);
-			for (let index = 1; index <= 64; index++) assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil());
+			for (let index = 1; index <= 64; index++) assert.equal(valueTag(cpu.gc.tables.getInteger(weak, index)), ValueTag.Nil);
 			if (batch === 0) first = retained;
 			assert.equal(retained, first, 'handled failures grew retained listener storage after warmup');
 		}
@@ -306,7 +306,7 @@ return true`, { optLevel });
 		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
 		cpu.collectTrackedHeapBytes();
 		const weak = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak')!));
-		for (let index = 1; index <= 3; index++) assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil(),
+		for (let index = 1; index <= 3; index++) assert.equal(valueTag(cpu.gc.tables.getInteger(weak, index)), ValueTag.Nil,
 			'retired traversal nodes do not own subscribers or handler captures');
 		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('finish_traversal')!), cpu.gc));
 		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);

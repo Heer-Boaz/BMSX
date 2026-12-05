@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { readFileSync } from 'node:fs';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -32,7 +32,7 @@ end
 observed_ok,observed_error=pcall(verify)
 `, {optLevel});
 		assert.equal(cpu.runUntilDepth(0, 20_000_000), RunResult.Halted);
-		assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('observed_ok')), valueBool(true));
+		assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('observed_ok'))), ValueTag.True);
 	});
 	test('Lua lists, numeric select and print preserve their results and errors', () => {
 		const { cpu } = createCartlibProgramHarness(readFileSync('tests/fixtures/lua_library_contracts.lua', 'utf8'), {optLevel});

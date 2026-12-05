@@ -659,7 +659,7 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 			&& cpu.lastPc == writePc + INSTRUCTION_BYTES && isNil(owner.getInteger(513)),
 			"pcall restores the original caller at the original fault frontier, without a store");
 		const auto regs = cpu.rootThread()->currentFrame->registers;
-		require(regs.get(0) == valueBool(false) && cpu.stringPool().toString(asStringId(regs.get(1))) == "Out of memory.",
+		require(valueTag(regs.get(0)) == ValueTag::False && cpu.stringPool().toString(asStringId(regs.get(1))) == "Out of memory.",
 			"the real protected call observes a single ordinary Lua memory fault");
 		require(runtime.machine.scheduler.nowCycles() == clock + charge
 			&& runtime.frameLoop.frameState.cycleBudgetRemaining == 1 - charge

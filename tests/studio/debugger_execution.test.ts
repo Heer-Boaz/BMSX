@@ -14,7 +14,7 @@ import { WorkspaceRuntimeTools } from '../../ide/workbench/services/assistant/ru
 import { DebuggerSourceContext } from '../../ide/workbench/services/assistant/debugger_sources';
 import { decodeDebuggerToolRequest } from '../../ide/workbench/services/assistant/debugger_tool_protocol';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, asThread, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, asThread, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { RuntimeDebuggerStopReason } from '../../ide/runtime/source_debugger';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
@@ -300,7 +300,7 @@ root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		assert.equal((await operation.completion).reason, 'thread-completed');
 		assert.equal(f.cpu.readThreadStatus(child), failure ? ThreadStatus.Failed : ThreadStatus.Dead);
 		assert.equal(f.cpu.activeThread, f.cpu.rootThread);
-		assert.equal(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('root_value')), valueNil(), 'the operation never runs its resumer');
+		assert.equal(valueTag(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('root_value'))), ValueTag.Nil, 'the operation never runs its resumer');
 		assert.equal(runtimeDebuggerExecutionRequested(f.state), false);
 	});
 	test(`O${optLevel}: a selected-thread step still honors other coroutine breakpoints`, async t => {

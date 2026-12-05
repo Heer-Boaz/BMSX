@@ -7,7 +7,7 @@ import { compileJavaScriptRegion, type CompiledRegion } from '../../machine/ts/m
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { ValueTag, valueInteger, valueFloatBits, valueBool, valueTable, valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueFromTag, valueInteger, valueFloatBits, valueBool, valueTable, valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
@@ -273,8 +273,8 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 
 	const loopCycles = BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMPIF]
 		+ BASE_CYCLES[OpCode.UNM] + BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
-	const runLoops = (flag: Value, iterations: number, funding: readonly number[], subtract = false) => {
-		const taken = flag !== valueBool(false), initial = 2;
+	const runLoops = (flag: Value, taken: boolean, iterations: number, funding: readonly number[], subtract = false) => {
+		const initial = 2;
 		const expected = taken ? iterations >= 31 ? 0 : initial << iterations : iterations % 2 === 0 ? initial : -initial;
 		for (const { cpu } of machines) {
 			const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
@@ -287,18 +287,19 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		}
 	};
-	for (const flag of [valueBool(true), valueBool(false), valueInteger(0), valueFloatBits(0x7fc00000)])
-		for (let grant = 1; grant <= 8 * loopCycles; ++grant) runLoops(flag, 8, [grant, 8 * loopCycles - grant]);
+	for (const [flag, taken] of [[valueFromTag(ValueTag.True, 57), true], [valueFromTag(ValueTag.False, 93), false],
+		[valueFromTag(ValueTag.Nil, 72), false], [valueInteger(0), true], [valueFloatBits(0x7fc00000), true]] as const)
+		for (let grant = 1; grant <= 8 * loopCycles; ++grant) runLoops(flag, taken, 8, [grant, 8 * loopCycles - grant]);
 	const replacement = new Uint8Array(INSTRUCTION_BYTES);
 	writeInstruction(replacement, 0, OpCode.SUB, 4, 0, 8);
 	for (const { memory } of machines) memory.writeBytes(DYNAMIC_RAM_BASE + 7 * INSTRUCTION_BYTES, replacement);
 	assert.ok(cache.entries[0] === null && cache.entries[2] === null && cache.entries[4] === null,
 		'a source write retires the function containing its internal branch targets');
-	runLoops(valueBool(true), 64, [64 * loopCycles], true);
+	runLoops(valueBool(true), true, 64, [64 * loopCycles], true);
 	assert.ok(cache.entries[0] !== null && cache.entries[4]?.region === cache.entries[0].region,
 		'the changed target and source regenerate in one function');
 	// Fifty thousand complete rounds exercise bounded JS stack use.
-	runLoops(valueBool(true), 50000, [50000 * loopCycles], true);
+	runLoops(valueBool(true), true, 50000, [50000 * loopCycles], true);
 	machines[0].cpu.reset();
 	assert.equal(taken.linkedBlock, null); assert.equal(root.terminal.linkedBlock, null);
 });

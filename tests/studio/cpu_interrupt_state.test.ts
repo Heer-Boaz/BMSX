@@ -12,7 +12,7 @@ import { BASE_CYCLES, encodeFixedValueCount, OpCode } from '../../machine/ts/spe
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, asStringId, valueIsString, valueTable, valueClosure, valueBool, valueInteger, valueFloat, isNil, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, asStringId, valueIsString, valueTable, valueClosure, valueInteger, valueFloat, isNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import {
 	INSTRUCTION_BYTES,
 	writeInstruction,
@@ -736,28 +736,28 @@ nested_outer, nested_inner, nested_a, nested_b = pcall(pcall, succeed)
 	}
 
 	assert.equal(restoredProtectedCall, true);
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('success')), valueBool(true));
+	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('success'))), ValueTag.True);
 	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('success_a')), valueInteger(3));
 	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('success_b')), valueInteger(4));
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('failure')), valueBool(false));
+	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('failure'))), ValueTag.False);
 	assert.equal(
 		cpu.getGlobalByKey(cpu.stringPool.intern('handled')),
 		cpu.getGlobalByKey(cpu.stringPool.intern('marker')),
 	);
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('invalid_handler_success')), valueBool(false));
+	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('invalid_handler_success'))), ValueTag.False);
 	assert.ok(valueIsString(cpu.getGlobalByKey(cpu.stringPool.intern('invalid_handler_error'))));
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('multiple_failure')), valueBool(false));
+	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('multiple_failure'))), ValueTag.False);
 	assert.equal(
 		cpu.getGlobalByKey(cpu.stringPool.intern('multiple_handled')),
 		cpu.getGlobalByKey(cpu.stringPool.intern('marker')),
 	);
 	assert.ok(isNil(cpu.getGlobalByKey(cpu.stringPool.intern('multiple_extra'))));
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('handler_failure')), valueBool(false));
+	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('handler_failure'))), ValueTag.False);
 	const handlerFailureError = cpu.getGlobalByKey(cpu.stringPool.intern('handler_failure_error'));
 	assert.ok(valueIsString(handlerFailureError));
 	assert.equal(cpu.stringPool.toString(asStringId(handlerFailureError)), 'error in error handling');
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('nested_outer')), valueBool(true));
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('nested_inner')), valueBool(true));
+	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('nested_outer'))), ValueTag.True);
+	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('nested_inner'))), ValueTag.True);
 	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('nested_a')), valueInteger(3));
 	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('nested_b')), valueInteger(4));
 	assert.equal(cpu.rootThread.protectedDepth, 0);

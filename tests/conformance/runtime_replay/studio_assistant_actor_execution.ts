@@ -4,7 +4,7 @@ import { ActorRuntimeInspection } from '../../../ide/workbench/contrib/actor_lab
 import { resolveActorPath } from '../../../ide/workbench/contrib/actor_lab/target';
 import { ActorRuntimeTree, findRuntimeActor } from '../../../ide/workbench/contrib/actor_lab/runtime';
 import type { ActorChoice } from '../../../ide/workbench/contrib/actor_lab/projection';
-import { asInteger, isNil, numberToHost, valueBool, ValueTag } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, asInteger, isNil, numberToHost, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { ACTOR_EXECUTION_SOURCE } from '../../helpers/actor_tools_fixture';
 import { check, createStudioFixture } from './studio_fixture';
 import { createStudioRenderer, type StudioRendererKind } from './studio_renderer';
@@ -21,7 +21,7 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	source.pushEditOperations([{ offset: 0, deleteLength: source.buffer.length, text: ACTOR_EXECUTION_SOURCE }]);
 	await runPaletteCommand('Run: Reboot'); await press('Enter');
 	await test.tasks.join();
-	await until(() => test.runtime.machine.cpu.activeCartridgeSlot() === 0 && guest.global('actor_tool_ready') === valueBool(true) && test.tasks.ready,
+	await until(() => test.runtime.machine.cpu.activeCartridgeSlot() === 0 && valueTag(guest.global('actor_tool_ready')) === ValueTag.True && test.tasks.ready,
 		'Actor execution: actual fixture constructs and resumes in the cartridge bank');
 	await press('ControlRight', 'ShiftRight'); await test.runMenuCommand('pause');
 	source.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- live tools must not install this dirty source\n' }]);
@@ -48,7 +48,7 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	check(service.active!.invoked && service.active!.result === undefined, 'a breakpoint retains the actual Actor call');
 	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cart.lua' }, []);
 	await until(() => conversation.state === 'ready', 'Actor execution: model continues and reads live state');
-	check(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_first'), 'tags'), 'inspected') === valueBool(true)
+	check(valueTag(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_first'), 'tags'), 'inspected')) === ValueTag.True
 		&& isNil(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_second'), 'tags'), 'inspected')),
 		'only the actual requested actor received the tag');
 	check(asInteger(guest.readStringMember(guest.global('actor_tool_first'), 'probe_count')) === 3, 'stored method receives the selected object as self');
@@ -94,7 +94,7 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	await press('ControlLeft', 'KeyA'); await test.clipboard.writeText("'manual-tag'"); await press('ControlLeft', 'KeyV'); await press('Enter');
 	await until(() => service.active === undefined && test.tasks.ready && !ide.debugger.plans.mutationActive, 'Actor execution: ordinary action returns');
 	await frame();
-	check(guest.readStringMember(guest.readStringMember(lab.runtime.roots[0].value, 'tags'), 'manual-tag') === valueBool(true)
+	check(valueTag(guest.readStringMember(guest.readStringMember(lab.runtime.roots[0].value, 'tags'), 'manual-tag')) === ValueTag.True
 		&& isNil(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_first'), 'tags'), 'manual-tag')), 'ordinary action picker executes the shared catalog on its own target');
 	const eventLine = ACTOR_EXECUTION_SOURCE.split('\n').findIndex(line => line.includes('on_probe = function')) + 1;
 	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cart.lua' }, [eventLine]);

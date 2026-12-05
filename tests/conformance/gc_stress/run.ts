@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
-import { valueBool } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
@@ -60,7 +60,7 @@ try {
 			}
 		}
 		assert.equal(result, RunResult.Halted);
-		assert.deepEqual(runtime.readCompletionValues(), [valueBool(true), valueBool(true)]);
+		assert.deepEqual(runtime.readCompletionValues().map(valueTag), [ValueTag.True, ValueTag.True]);
 		assert.ok(restored && counter.allocations > 0, 'stress reached real allocation boundaries and rewound a live collection');
 		execFileSync(nativeRunner, [path, compiled ? 'native' : 'scalar', 'stress'], { stdio: 'inherit' });
 	}

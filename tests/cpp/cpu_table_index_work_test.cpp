@@ -165,7 +165,7 @@ void integerStoreTariff() {
 		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		auto table = asTable(generated.cpu.readFrameRegister(0, 0), generated.cpu.gcHeap());
 		require(3 - generated.cpu.instructionBudgetRemaining == BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)], "array growth has the store tariff");
-		require(table.getInteger(capacity+1) == valueBool(false) && generated.cpu.readFrameRegister(0, 8) == valueInteger(91),
+		require(valueTag(table.getInteger(capacity+1)) == ValueTag::False && generated.cpu.readFrameRegister(0, 8) == valueInteger(91),
 			"the store is published without issuing the suffix");
 	}
 }
@@ -269,7 +269,7 @@ void growingStringHitCharges() {
 		}
 		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		require(3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(op)]
-			&& generated.cpu.readFrameRegister(0, 6) == valueBool(false),
+			&& valueTag(generated.cpu.readFrameRegister(0, 6)) == ValueTag::False,
 			"a deleted mapping can resolve on another table at the normal read tariff");
 	}
 }
@@ -543,7 +543,7 @@ void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
 	test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 	const auto* frame = generated.cpu.activeThread()->currentFrame;
 	require(generated.cpu.readCauseWord() == 0 && generated.cpu.activeThread()->protectedDepth() == 0
-		&& frame->registers.get(6) == valueBool(false) && frame->registers.get(7) == valueInteger(44)
+		&& valueTag(frame->registers.get(6)) == ValueTag::False && frame->registers.get(7) == valueInteger(44)
 		&& frame->registers.get(8) == valueInteger(57) && frame->readControl(FrameField::Top) == 11u,
 		"the nested protected result is adjusted to one without clobbering adjacent slots or leaving a continuation");
 	require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
@@ -592,7 +592,7 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 		require(test::runFixtureSchedule(cpu, {1, 1000}).result == RunResult::Halted
 			&& cpu.activeThread()->address == rootThread && cpu.readFramePc(0) == m->rom.textAddress + 6 * INSTRUCTION_BYTES,
 			"the caller reaches its declared suspension checkpoint");
-		require(cpu.readFrameRegister(0, 3) == valueBool(true)
+		require(valueTag(cpu.readFrameRegister(0, 3)) == ValueTag::True
 			&& cpu.readFrameRegister(0, 4) == cpu.readFrameRegister(0, 13)
 			&& cpu.readFrameRegister(0, 5) == keyFor(cpu, KeyKind::String),
 			"coroutine.yield as __index returns the original receiver and key through ordinary resume");
@@ -612,7 +612,7 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 				"resume fills only the suspended index result without truncating its live guest window");
 			cpu.clearHaltUntilIrq();
 			require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.activeThread()->address == rootThread
-				&& cpu.readLuaFaultReasonWord() == 0 && cpu.readFrameRegister(0, 3) == valueBool(true)
+				&& cpu.readLuaFaultReasonWord() == 0 && valueTag(cpu.readFrameRegister(0, 3)) == ValueTag::True
 				&& cpu.readFrameRegister(0, 4) == valueInteger(1),
 				"the coroutine completes the ordinary read using the supplied result");
 			if (replay) {

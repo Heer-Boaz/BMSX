@@ -1,5 +1,5 @@
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { asClosure, asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -80,7 +80,7 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), cpu.gc), [valueInteger(target.codeAddress)]);
 		runGuestToHalt(cpu, 100_000);
 		const [complete, locationAddress, sourceAddress] = materializeCpuCompletionValues(cpu);
-		assert.equal(complete, valueBool(true));
+		assert.equal(valueTag(complete), ValueTag.True);
 		const rows = [locationAddress, sourceAddress].map(address => String.fromCharCode(...Array.from({ length: 128 },
 			(_, index) => memory.readU8(asInteger(address) + index * 2))).replace(/\0+$/, ''));
 		assert.match(rows[0], /^diagnostic_probe\.lua:\d+:\d+$/);

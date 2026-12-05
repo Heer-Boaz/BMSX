@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
-import { asClosure, valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure } from '../../machine/ts/machine/cpu/value';
 
 /** Host completion roots interrupt retained Lua execution but do not become its callee. */
 export const completionBoundaryVectors = {
@@ -57,6 +57,6 @@ export function exerciseCompletionBoundary(cpu: CPU, name: string): void {
 		assert.equal(cpu.completionCallPending(), false);
 		assert.equal(cpu.getFrameDepth(), depth);
 		const values = []; cpu.readCompletionValues(values);
-		assert.deepEqual(values, [valueBool(true)], 'protected calls and child coroutines within a completion root still work');
+		assert.deepEqual(values.map(valueTag), [ValueTag.True], 'protected calls and child coroutines within a completion root still work');
 	}
 }

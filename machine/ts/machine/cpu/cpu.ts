@@ -907,15 +907,12 @@ export class CPU implements MappedPageInvalidator {
 			switch (readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_TAG_OFFSET)) {
 				case Blua32ConstantTag.Nil:
 					constTags[index] = ValueTag.Nil;
-					constWords[index] = 0;
 					break;
 				case Blua32ConstantTag.False:
 					constTags[index] = ValueTag.False;
-					constWords[index] = 0;
 					break;
 				case Blua32ConstantTag.True:
 					constTags[index] = ValueTag.True;
-					constWords[index] = 0;
 					break;
 				case Blua32ConstantTag.Integer:
 					constTags[index] = ValueTag.Integer;

@@ -5,7 +5,7 @@ import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { ProtectedField } from '../../machine/ts/machine/cpu/call_state';
 
-import { hashCanonicalTableKey, valueBuiltinFunction, valueBool, valueFloat, valueInteger, valueNil, valueTable, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { isNil, valueTag, ValueTag, hashCanonicalTableKey, valueBuiltinFunction, valueBool, valueFloat, valueInteger, valueNil, valueTable, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE, MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
@@ -108,20 +108,20 @@ return true`, 0);
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.installBootPrimitives();
 		const targetKey = cpu.stringPool.intern('lookup_target');
-		for (let attempts = 0; attempts < 2048 && cpu.getGlobalByKey(targetKey) === valueNil(); ++attempts) {
+		for (let attempts = 0; attempts < 2048 && isNil(cpu.getGlobalByKey(targetKey)); ++attempts) {
 			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		}
 		const target = cpu.getGlobalByKey(targetKey);
-		assert.notEqual(target, valueNil());
+		assert.notEqual(valueTag(target), ValueTag.Nil);
 		cpu.gc.tables.setStringKey(cpu.gc.tables.metatableAddress(valuePayload(target)), cpu.stringPool.intern('__index'),
 			valueBuiltinFunction(BuiltinFunctionId.CoroutineYield));
 		const waitKey = cpu.stringPool.intern('waiting_to_resume');
-		for (let attempts = 0; attempts < 2048 && cpu.getGlobalByKey(waitKey) !== valueBool(true); ++attempts) {
+		for (let attempts = 0; attempts < 2048 && valueTag(cpu.getGlobalByKey(waitKey)) !== ValueTag.True; ++attempts) {
 			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		}
-		assert.equal(cpu.getGlobalByKey(waitKey), valueBool(true));
+		assert.equal(valueTag(cpu.getGlobalByKey(waitKey)), ValueTag.True);
 		const saved = captureCpuCheckpoint(cpu);
 		let expected: ReturnType<typeof captureCpuCheckpoint>;
 		for (let replay = 0; replay < 2; ++replay) {
@@ -234,7 +234,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 			cpu.runUntilDepth(0, 6 + BASE_CYCLES[op]);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
-			assert.equal(frame.registers.get(8), valueBool(false));
+			assert.equal(valueTag(frame.registers.get(8)), ValueTag.False);
 		}
 	});
 
@@ -258,7 +258,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.setInteger(8, 91);
 			assert.equal(cpu.runUntilDepth(0, total + 4), RunResult.Yielded);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
-			assert.equal(frame.registers.get(6), valueNil()); assert.equal(frame.registers.get(8), valueNil());
+			assert.equal(valueTag(frame.registers.get(6)), ValueTag.Nil); assert.equal(valueTag(frame.registers.get(8)), ValueTag.Nil);
 			const meta = cpu.createTable(0, 1);
 			cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(root));
 			cpu.gc.tables.setMetatableAddress(root, meta);
@@ -373,7 +373,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 		cpu.runUntilDepth(0, 22);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
-		assert.equal(frame.registers.get(6), valueNil(), 'missing terminal mapping is resolved nil, not a fault');
+		assert.equal(valueTag(frame.registers.get(6)), ValueTag.Nil, 'missing terminal mapping is resolved nil, not a fault');
 	});
 }
 
@@ -397,7 +397,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 			assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
 			assert.equal(3 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETT]);
-			assert.equal(tables.getInteger(table, capacity + 1), valueBool(false));
+			assert.equal(valueTag(tables.getInteger(table, capacity + 1)), ValueTag.False);
 			assert.equal(r.get(8), valueInteger(91));
 		}
 	});

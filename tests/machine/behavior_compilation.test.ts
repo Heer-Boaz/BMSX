@@ -1,6 +1,6 @@
 import { logicalThreadBytes } from '../helpers/guest_kernel';
 import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
-import { valueNil, asClosure, valueInteger, valueBool, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, isNil, asClosure, valueInteger, valueBool, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -38,13 +38,13 @@ probe.drop_definition()
 	cpu.collectTrackedHeapBytes();
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 	const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak_inputs')!));
-	assert.equal(cpu.gc.tables.getInteger(weak, 1), valueNil(), 'capture does not retain the mutable declaration');
-	assert.equal(cpu.gc.tables.getInteger(weak, 2), valueNil(), 'declaration identity map dies with the compilation layout');
+	assert.equal(valueTag(cpu.gc.tables.getInteger(weak, 1)), ValueTag.Nil, 'capture does not retain the mutable declaration');
+	assert.equal(valueTag(cpu.gc.tables.getInteger(weak, 2)), ValueTag.Nil, 'declaration identity map dies with the compilation layout');
 	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check_replaced')!), cpu.gc), []);
 	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), cpu.gc), []);
 	cpu.collectTrackedHeapBytes();
 	const displaced = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('displaced')!));
-	for (let index = 1; index <= 3; index += 1) assert.equal(cpu.gc.tables.getInteger(displaced, index), valueNil());
+	for (let index = 1; index <= 3; index += 1) assert.equal(valueTag(cpu.gc.tables.getInteger(displaced, index)), ValueTag.Nil);
 	const retained = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu);
 	for (let replacement = 0; replacement < 32; replacement += 1) {
 		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check_replaced')!), cpu.gc), []);
@@ -215,17 +215,17 @@ function probe.drop_first() probe.first = nil end
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 	for (const name of ['old', 'unused']) {
 		const references = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!));
-		assert.notEqual(cpu.gc.tables.getInteger(references, 1), valueNil(), name);
-		assert.notEqual(cpu.gc.tables.getInteger(references, 2), valueNil(), name);
+		assert.notEqual(valueTag(cpu.gc.tables.getInteger(references, 1)), ValueTag.Nil, name);
+		assert.notEqual(valueTag(cpu.gc.tables.getInteger(references, 2)), ValueTag.Nil, name);
 	}
 	for (const [name, count] of [['cycle', 3], ['abandoned', 2]] as const) {
 		const references = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!));
-		for (let index = 1; index <= count; index += 1) assert.equal(cpu.gc.tables.getInteger(references, index), valueNil(), name);
+		for (let index = 1; index <= count; index += 1) assert.equal(valueTag(cpu.gc.tables.getInteger(references, index)), ValueTag.Nil, name);
 	}
 	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('drop_first')!), cpu.gc), []);
 	cpu.collectTrackedHeapBytes();
 	const old = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('old')!));
-	for (let index = 1; index <= 3; index += 1) assert.equal(cpu.gc.tables.getInteger(old, index), valueNil());
+	for (let index = 1; index <= 3; index += 1) assert.equal(valueTag(cpu.gc.tables.getInteger(old, index)), ValueTag.Nil);
 });
 
 observed.test('BT completion records distinguish nested, failed and detached rebinds from current field state', `
@@ -324,7 +324,7 @@ test('BT capture costs are cold; retained aliases are not a compiled definition 
 			const retained = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu) - beforeRetained;
 			const objects = allocatedObjectRecords(cpu).length - beforeObjects;
 			const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak_inputs')!));
-			assert.equal(cpu.gc.tables.getInteger(weak, 1) === valueNil(), mode !== 'retained');
+			assert.equal(isNil(cpu.gc.tables.getInteger(weak, 1)), mode !== 'retained');
 			const run = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!), cpu.gc);
 			runCompletionClosure(cpu, run, [valueInteger(384)]);
 			const warmBytes = cpu.luaHeap.usedBytes();

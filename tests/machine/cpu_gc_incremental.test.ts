@@ -1,7 +1,7 @@
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
-import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
+import { publishedValue, allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
@@ -364,7 +364,7 @@ return weak[1] == nil and weak[2] == read() and read()[1] == 73`, 3);
 		cpu.clearHaltUntilIrq();
 		runGuestToHalt(cpu, 100000);
 		const results: Value[] = []; cpu.readCompletionValues(results);
-		assert.deepEqual(results, [valueBool(true)]);
+		assert.deepEqual(results.map(valueTag), [ValueTag.True]);
 	}
 });
 
@@ -469,7 +469,7 @@ test('sweeping a suspended coroutine withdraws its borrowed view and rebinds onl
 	assert.equal(observation.maxDepth, depth);
 	const bank = observation.bank!;
 	assert.equal(bank.address, address);
-	assert.deepEqual([registers.get(2), registers.get(3)], [valueBool(true), valueInteger(37)]);
+	assert.deepEqual([registers.get(2), registers.get(3)].map(publishedValue), [valueBool(true), valueInteger(37)]);
 	registers.setNil(0);
 	do { cpu.gc.step(); } while (cpu.gc.active());
 	assert.equal(cpu.gc.threadRecordAddress(address), 0);
@@ -479,7 +479,7 @@ test('sweeping a suspended coroutine withdraws its borrowed view and rebinds onl
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.symbols.functionAddresses[0], rom.image.functions[0].codeAddress);
 	run();
 	assert.equal(observation.maxDepth, depth);
-	assert.deepEqual([registers.get(2), registers.get(3)], [valueBool(true), valueInteger(37)]);
+	assert.deepEqual([registers.get(2), registers.get(3)].map(publishedValue), [valueBool(true), valueInteger(37)]);
 	cpu.reset();
 	assert.deepEqual([bank.address, bank.firstFrame], [0, null], 'reset also withdraws cached transfers before replacing images');
 });

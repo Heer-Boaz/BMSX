@@ -616,7 +616,7 @@ void nativeTerminalAtPageBoundaryTracksItsBody() {
 	require(!head.nativeBlocks, "changing a generated terminal body retires the preceding page's native entry");
 	cpu.clearHaltUntilIrq();
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], pc);
-	require(cpu.runUntilDepth(0, 1) == RunResult::Yielded && cpu.readFrameRegister(0, 0) == valueBool(false),
+	require(cpu.runUntilDepth(0, 1) == RunResult::Yielded && valueTag(cpu.readFrameRegister(0, 0)) == ValueTag::False,
 		"the rewritten WIDE body replaces the generated HALT semantics");
 }
 
@@ -1159,7 +1159,7 @@ void builtinReturnRangesSurviveDestinationGrowth() {
 		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && cpu.readCauseWord() == 0u, "builtin result transfer finishes without a machine fault");
 		const int targetCount = requested == 0 ? kind : requested;
 		require(cpu.getFrameRegisterCount(0) == 2 + targetCount, "builtin results set exact top after open and fixed calls");
-		require(cpu.readFrameRegister(0, 0) == valueInteger(91) && cpu.readFrameRegister(0, 1) == valueBool(true), "builtin result growth preserves preceding slots");
+		require(cpu.readFrameRegister(0, 0) == valueInteger(91) && valueTag(cpu.readFrameRegister(0, 1)) == ValueTag::True, "builtin result growth preserves preceding slots");
 		for (int i = 0; i < targetCount; ++i) {
 			const Value expected = kind == 2 && i < 2 ? (i == 0 ? valueInteger(1) : text) : valueNil();
 			require(test::samePublishedValue(cpu.readFrameRegister(0, 2 + i), expected), "builtin-owned results survive growth, truncate and nil-pad");
@@ -1467,7 +1467,7 @@ void partialCodeWritesRetainOtherDecodedStarts() {
 		require(page.refreshState[8] == DECODED_REFRESH_DECODE && page.refreshState[4] == 0u, "a second write before re-decode still invalidates its independent cached instruction");
 		require(page.refreshState[5] == 0u && page.refreshState[6] == 0u && page.refreshState[7] == 0u, "ordinary predecessors do not consume the rewritten instruction's source words");
 		require(cpu.runUntilDepth(0, loopCycles) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0, "partial code writes preserve exact guest charges");
-		require(cpu.readFrameRegister(0, 0) == valueInteger(0) && cpu.readFrameRegister(0, 1) == valueBool(false), "both changed instructions execute, without losing the retained watch");
+		require(cpu.readFrameRegister(0, 0) == valueInteger(0) && valueTag(cpu.readFrameRegister(0, 1)) == ValueTag::False, "both changed instructions execute, without losing the retained watch");
 	}
 }
 
@@ -1597,7 +1597,7 @@ void writableCodeWatchesBelongToTheirPhysicalSocket() {
 		for (u32 slot = 0; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
 			memory.writeMappedU32LE(IO_CART_SELECT, slot);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, system.functionAddresses[0], CART_RAM_BASE);
-			require(cpu.runUntilDepth(0, 2) == RunResult::Yielded && cpu.readFrameRegister(0, 0) == (slot == 0u ? valueBool(false) : valueInteger(0)), "both physical sockets execute their changed instructions");
+			require(cpu.runUntilDepth(0, 2) == RunResult::Yielded && test::samePublishedValue(cpu.readFrameRegister(0, 0), slot == 0u ? valueBool(false) : valueInteger(0)), "both physical sockets execute their changed instructions");
 		}
 	}
 }

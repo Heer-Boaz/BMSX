@@ -1,5 +1,5 @@
 import { logicalThreadBytes } from '../helpers/guest_kernel';
-import { valueNil, asClosure, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -43,7 +43,7 @@ end
 		runCompletionClosure(cpu, churn, [valueInteger(128)]);
 		const heap = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu);
 		const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak')!));
-		for (let index = 1; index <= 128; index++) assert.equal(cpu.gc.tables.getInteger(weak, index), valueNil());
+		for (let index = 1; index <= 128; index++) assert.equal(valueTag(cpu.gc.tables.getInteger(weak, index)), ValueTag.Nil);
 		if (cycle === 0) warmed = heap;
 		else assert.ok(heap <= warmed, `retired identities must not retain more heap: ${heap} > ${warmed}`);
 	}

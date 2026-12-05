@@ -154,7 +154,7 @@ void everyGrant() {
 			r=m->cpu.activeThread()->currentFrame->registers;r.set(0, valueBool(true));r.set(8, valueNil());
 			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);m->cpu.runUntilDepth(0,5);
 			require(m->cpu.instructionBudgetRemaining==-2&&(m->cpu.readCauseWord()&0x7c)==CPU_CAUSE_CODE_TRAP
-				&&m->cpu.readFrameRegister(0,6)==valueBool(true)&&isNil(m->cpu.readFrameRegister(0,8)),
+				&&valueTag(m->cpu.readFrameRegister(0,6)) == ValueTag::True&&isNil(m->cpu.readFrameRegister(0,8)),
 				"invalid LEN preserves its aliased destination and charges only the attempted instruction");
 		}
 	}

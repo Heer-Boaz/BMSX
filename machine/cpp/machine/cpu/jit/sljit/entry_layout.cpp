@@ -75,6 +75,7 @@ void NativeLowering::planEntries(std::span<const NativeInstruction> instructions
 			if (static_cast<u32>(guest) >= block.requiredSlots) return;
 			const auto found = std::ranges::lower_bound(block.entryTypes, guest, {}, &NativeSlotType::slot);
 			const auto tag = found != block.entryTypes.end() && found->slot == guest ? std::optional(found->tag) : std::nullopt;
+			if (tag && *tag <= ValueTag::True) return; // The entry proof already supplies the whole value.
 			offer({.slot = guest, .tag = tag, .dirty = true}, block.peeledLoopHeader ? m_uses.loopGuest(guest)
 				: NativeRegisterUses::LoopUse{false, m_uses.guestUse(0, guest).distance});
 		});

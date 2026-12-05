@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { valueBool } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, RuntimeRestoreOrigin } from '../../../machine/ts/machine/runtime/save_state';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';
@@ -43,7 +43,7 @@ export function exerciseNestedHistory(runtime: Runtime): void {
 		assert.equal(result, RunResult.Halted);
 		assert.equal(cpu.activeThread.address, root);
 		assert.equal(cpu.getFrameDepth(), 0);
-		assert.deepEqual(runtime.readCompletionValues(), [valueBool(true)]);
+		assert.deepEqual(runtime.readCompletionValues().map(valueTag), [ValueTag.True]);
 	};
 	finish();
 	const remaining = cpu.instructionBudgetRemaining;

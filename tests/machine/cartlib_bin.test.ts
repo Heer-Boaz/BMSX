@@ -66,7 +66,7 @@ end, fixture_bytes`;
 	const set = v.valuePayload(read(encodeBinary(new Set([3, 'set value', false]))));
 	assert.equal(cpu.gc.tables.getInteger(set, 1), v.valueInteger(3));
 	assert.equal(cpu.stringPool.toString(v.asStringId(cpu.gc.tables.getInteger(set, 2))), 'set value');
-	assert.equal(cpu.gc.tables.getInteger(set, 3), v.valueBool(false));
+	assert.equal(v.valueTag(cpu.gc.tables.getInteger(set, 3)), v.ValueTag.False);
 	const mixedRoot = v.valuePayload(read(encodeBinary({
 		values: [0, -1, 63, -64, 64, -65, false, 3, null, -4, [5, 8192, -6], 7,
 			'雪🙂', -8, { value: 9 }, 10, 0.25, -11, 0x7fffffff, -0x80000000, 12],
@@ -78,7 +78,7 @@ end, fixture_bytes`;
 		[20, -0x80000000], [21, 12]] as const) {
 		assert.equal(cpu.gc.tables.getInteger(mixed, index), v.valueInteger(value));
 	}
-	assert.equal(cpu.gc.tables.getInteger(mixed, 7), v.valueBool(false));
+	assert.equal(v.valueTag(cpu.gc.tables.getInteger(mixed, 7)), v.ValueTag.False);
 	assert.ok(v.isNil(cpu.gc.tables.getInteger(mixed, 9)));
 	assert.equal(cpu.gc.tables.getInteger(mixed, 17), v.valueFloat(0.25));
 	assert.deepEqual([1, 2, 3].map(index => cpu.gc.tables.getInteger(v.valuePayload(cpu.gc.tables.getInteger(mixed, 11)), index)), [5, 8192, -6].map(v.valueInteger));
@@ -101,7 +101,7 @@ end, fixture_bytes`;
 	const object = v.valuePayload(cpu.gc.tables.getStringKey(root, cpu.stringPool.intern(textToByteString(key))));
 	assert.equal(cpu.gc.tables.getStringKey(object, cpu.stringPool.intern('count')), v.valueInteger(0x7fffffff));
 	const nested = v.valuePayload(cpu.gc.tables.getStringKey(object, cpu.stringPool.intern('nested')));
-	assert.equal(cpu.gc.tables.getInteger(nested, 1), v.valueBool(true));
+	assert.equal(v.valueTag(cpu.gc.tables.getInteger(nested, 1)), v.ValueTag.True);
 	assert.equal(cpu.stringPool.toString(v.asStringId(cpu.gc.tables.getInteger(nested, 2))), 'name');
 	assert.equal(cpu.gc.tables.getStringKey(v.valuePayload(cpu.gc.tables.getInteger(nested, 3)), cpu.stringPool.intern('r')), v.valueInteger(128));
 });

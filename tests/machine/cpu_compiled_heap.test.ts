@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueString, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
@@ -328,6 +328,6 @@ for (const over of [false, true]) test(`CONCATN faults on an unallocatable mixed
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
-		assert.equal(frame.registers.get(0), valueNil()); assert.equal(frame.top, 0);
+		assert.equal(valueTag(frame.registers.get(0)), ValueTag.Nil); assert.equal(frame.top, 0);
 	}
 });

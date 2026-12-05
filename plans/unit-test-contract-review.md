@@ -659,3 +659,20 @@ of inherited behavior to verify; none was fixed at that checkpoint.
 Coverage here is the two numeric TS suites, native value test and BIOS number-text
 conformance case, not the whole inventory. String arithmetic and `gmatch(init)`
 remain separate open findings.
+
+### Private primitive words at test and debugger boundaries
+
+| Old expectation | Required observation and replacement |
+|---|---|
+| A returned/inspected `true`, `false` or `nil` compares bit-for-bit with a newly constructed host value. Even the shared case runner rejected a successful `return true,true` when its slots had held numbers. | Compare the primitive tags **and result count**; keep every numeric bit and reference identity. This applies to test results and Studio readiness checks, not to the CPU's actual stack or its own rewind. To detect corruption of a neighbouring payload, put an integer there. The [Lua fixture](../tests/fixtures/lua_boolean_slots.lua) observes truthiness, boolean keys, copies of overwritten values, captures and protected results. [Implementation and ARM evidence](lua55-complexity-review.md#boolean-registers-publish-the-tag-not-a-zero-payload). |
+| A Studio behavior-tree test explicitly required the trailing builder call to contribute only one child. Studio literal submission also had to reject `1e40`. | The [final list expression](https://www.lua.org/manual/5.5/manual.html#3.4.9) contributes both results: this fixture runs five children, in order 1,2,1,2,1. The debugger and cart compiler both read positive/negative overflow as binary32 infinity, as did 32-bit PUC. Both production owners already produced those results; changed the incorrect expectations. |
+| Hot Resume found an `xpcall` handler through a particular private record offset. That field no longer exists. | Identify the real closure passed by the guest and remove other roots. After collection, an edit deleting its function must be refused; continuing the unedited call must return the handler's captured result. No test access to protected-record layout. |
+
+Coverage: a targeted sweep of direct primitive comparisons and expected tuples
+across machine, C++, conformance, platform, ROM packer and Studio tests. The
+initial TS search found 68 operator comparisons, 168 scalar and 147 array
+assertions; these are candidates, not 383 errors. Some already compare
+published values or legitimately check a separate transport. Real guest
+code ran in PUC 5.5.1, the pinned LuaJIT, both BMSX interpreters and both
+generated backends, through both BMSX frontends at O0/O3. This is not a
+claim that every assertion in those suites or every Studio scenario ran.

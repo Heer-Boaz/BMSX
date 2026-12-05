@@ -250,7 +250,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 	require(own.getStringKey(field) == negativeZero
 		&& isNil(holder.getStringKey(field)), "a present false field never forwards");
 	assign(valueBool(false));
-	require(own.getStringKey(field) == valueBool(false),
+	require(valueTag(own.getStringKey(field)) == ValueTag::False,
 		"the warmed own slot accepts the next exact tagged value");
 
 	for (auto* m : {&generated, &scalar})
@@ -262,7 +262,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 	require(isNil(holder.getStringKey(field)) && holder.getInteger(1) == valueInteger(61),
 		"the terminal delete writes nil without disturbing the holder's array");
 	assign(valueBool(false));
-	require(holder.getStringKey(field) == valueBool(false),
+	require(valueTag(holder.getStringKey(field)) == ValueTag::False,
 		"the next forwarded write restores the terminal tombstone");
 
 	for (auto* m : {&generated, &scalar}) {
@@ -316,7 +316,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 		&& cpu.readFrameRegister(0, 8) == valueInteger(57) && cpu.readFrameRegister(0, 10) == valueInteger(1),
 		"cold hinted insertion retires WIDE and publishes the preceding live top, not the unexecuted suffix");
 	require(root.hashSlots() == TableRecord::hashCapacity(1 + extraHashSlots)
-		&& root.getStringKey(field) == valueBool(false) && root.getInteger(1) == valueInteger(17),
+		&& valueTag(root.getStringKey(field)) == ValueTag::False && root.getInteger(1) == valueInteger(17),
 		"the first own insertion reserves its requested hash storage without touching the array");
 	const u32 storage = root.hashAddress();
 	auto meta = cpu.createTable(0, 1);

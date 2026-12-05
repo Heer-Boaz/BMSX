@@ -284,7 +284,7 @@ void numericRkComparisonsBelongToTheirExecutionImage() {
 		machine->cpu.activeThread()->currentFrame->registers.set(0, valueString(machine->cpu.stringPool().intern("same-slot")));
 	}
 	test::runFixedOffer(native.cpu, scalar.cpu, 4);
-	require(native.cpu.activeThread()->currentFrame->registers.get(1) == valueBool(false),
+	require(valueTag(native.cpu.activeThread()->currentFrame->registers.get(1)) == ValueTag::False,
 		"replacing raw ROM bytes does not mutate an already activated numeric constant pool");
 	for (auto* machine : {&native, &scalar}) {
 		machine->cpu.replaceExecutionImage(machine->addresses.resolveSystemDomain());
@@ -293,7 +293,7 @@ void numericRkComparisonsBelongToTheirExecutionImage() {
 		machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, replacement.functionAddresses[0], DYNAMIC_RAM_BASE);
 	}
 	test::runFixedOffer(native.cpu, scalar.cpu, 1024);
-	require(native.cpu.activeThread()->currentFrame->registers.get(1) == valueBool(true),
+	require(valueTag(native.cpu.activeThread()->currentFrame->registers.get(1)) == ValueTag::True,
 		"image replacement recompiles the same RK index as String rather than retaining numeric specialization");
 	const auto a = native.cpu.captureRuntimeState(), b = scalar.cpu.captureRuntimeState();
 	require((test::samePublishedCpuState(a, b) && test::sameLanguageRam(native.cpu, scalar.cpu)), "the relocated replacement preserves full scalar state");

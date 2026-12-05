@@ -91,7 +91,7 @@ void dynamicLoop(CPU& cpu, const NativeCodeBindings& bindings, bool up, Loop::Va
 	const auto tariff = loop.rows[0].baseCycles + loop.rows[1].baseCycles + loop.rows[2].baseCycles;
 	require(miss->exit == (mode == Loop::Write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex)
 		&& miss->currentPc == Loop::atIndex && state.remainingCycles == Loop::grant - tariff
-		&& r.get(4) == valueBool(false) && effect.get(valueInteger(1)) == valueInteger(absent),
+		&& valueTag(r.get(4)) == ValueTag::False && effect.get(valueInteger(1)) == valueInteger(absent),
 		"an index exit publishes the earlier write and charges the issuing instruction");
 }
 

@@ -13,7 +13,7 @@ import { PlayFixture, DEFAULT_PLAY_FIXTURE_BUDGETS } from '../../ide/testing/pla
 import type { FixtureOutput } from '../../ide/testing/fixture_operations';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
-import { asInteger, valueBool, valueInteger, valueToString, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asInteger, valueInteger, valueToString, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
 import { Input } from '../../hosts/common/input/manager';
 import { InputChannel } from '../../hosts/common/input/channel';
@@ -232,7 +232,7 @@ return {kind='integration',
 		assert.equal(cpu.gc.tables.getStringKey(restoredGame, marker), valueInteger(12));
 		f.play.stop(); f.drain();
 		assert.equal(f.play.state, 'stopped'); assert.deepEqual(f.logs, ['cleanup']);
-		assert.equal(cpu.gc.tables.getStringKey(restoredGame, closed), valueBool(true));
+		assert.equal(valueTag(cpu.gc.tables.getStringKey(restoredGame, closed)), ValueTag.True);
 		assert.equal(cpu.gc.tables.getStringKey(restoredGame, marker), valueInteger(12), 'teardown used the restored branch, not the discarded marker');
 	});
 

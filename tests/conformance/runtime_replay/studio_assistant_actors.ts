@@ -1,4 +1,4 @@
-import { asInteger, valueBool, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asInteger, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { AssistantHttpConnection } from '../../../ide/browser/assistant_connection';
 import { StudioHttpSession } from '../../../ide/browser/http_session';
 import { ActorRuntimeInspection } from '../../../ide/workbench/contrib/actor_lab/runtime_inspection';
@@ -22,7 +22,7 @@ export async function runAssistantActors(kind: StudioRendererKind, canvas: HTMLC
 	const source = harness.getActiveEditorDocument().model;
 	source.pushEditOperations([{ offset: 0, deleteLength: source.buffer.length, text: ACTOR_TOOLS_SOURCE }]);
 	await runPaletteCommand('Run: Reboot'); await press('Enter');
-	await until(() => guest.global('actor_tool_ready') === valueBool(true) && test.tasks.ready, 'actor tools: actual World constructs both actors and their behaviors');
+	await until(() => valueTag(guest.global('actor_tool_ready')) === ValueTag.True && test.tasks.ready, 'actor tools: actual World constructs both actors and their behaviors');
 	const readyTick = runtime.frameScheduler.lastTickSequence;
 	await until(() => runtime.frameScheduler.lastTickSequence >= readyTick + 4 && test.tasks.ready, 'actor tools: retain post-construction history boundaries');
 	await press('ControlRight', 'ShiftRight');

@@ -17,6 +17,7 @@
 #include <iostream>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -190,7 +191,7 @@ void grantsAndTargetRetirement(bool inRam) {
 		const auto* exit = page.nativeBlocks->entry(base + start)->run(slots.view(), run);
 		require((expectedExit ? exit == expectedExit : exit->exit == NativeBlockExit::ScalarBoundary) && run.remainingCycles == remaining && run.registerTop == top,
 			"one native entry traverses both branches, a WIDE merge and a backedge without a CPU dispatcher or intermediate frame");
-		require(test::matchesValues(slots.view(), expected), "raw linked execution preserves every word and tag");
+		require(test::matchesValues(slots.view(), expected), "linked execution preserves all live register values");
 	}
 	}
 
@@ -205,13 +206,14 @@ void grantsAndTargetRetirement(bool inRam) {
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], startPc);
 		}
 	};
-	for (const Value flag : {valueBool(true), valueBool(false), valueInteger(0), valueFloatBits(0x7fc00000u)}) for (int grant = 1; grant <= 96; ++grant) {
+	const std::pair<Value, bool> flags[] = {{valueFromTag(ValueTag::True, 57), true}, {valueFromTag(ValueTag::False, 93), false},
+		{valueFromTag(ValueTag::Nil, 72), false}, {valueInteger(0), true}, {valueFloatBits(0x7fc00000u), true}};
+	for (const auto [flag, truthy] : flags) for (int grant = 1; grant <= 96; ++grant) {
 		restart(flag);
 		const auto funding = fundingFor(8 * loopCycles, grant);
 		for (auto* machine : {&native, &scalar}) {
 			const auto executed = test::runFixtureSchedule(machine->cpu, funding);
 			const auto& frame = *machine->cpu.activeThread()->currentFrame;
-			const bool truthy = flag != valueBool(false);
 			require(executed.result == RunResult::Yielded && executed.consumed == 8 * loopCycles
 				&& frame.readControl(FrameField::Pc) == startPc && frame.readWindow(FrameField::Top) == 9 && frame.registers.get(8) == valueInteger(8)
 				&& frame.registers.get(0) == valueInteger(truthy ? 512 : 2)

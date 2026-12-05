@@ -46,7 +46,7 @@ import { decodeBlua32BootHeader } from '../../toolchain/ts/rompack/blua32_image'
 import { OpCode, encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { asClosure, valueInteger, valueNil, valueTable, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valueInteger, valueTable, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -582,7 +582,7 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	assert.notEqual(slot1Closure, slot0Closure, 'different execution domains own distinct canonical closures');
 	assert.equal(cpu.captureClosureBinding(asClosure(slot1Closure, cpu.gc)).functionAddress, cpu.captureClosureBinding(slot0Object).functionAddress, 'both slots use the same mapped address');
 	assert.equal(cpu.gc.tables.get(closureTable, slot0Closure), valueInteger(77));
-	assert.equal(cpu.gc.tables.get(closureTable, slot1Closure), valueNil());
+	assert.equal(valueTag(cpu.gc.tables.get(closureTable, slot1Closure)), ValueTag.Nil);
 	assert.deepEqual(guest.linkedFunctionLocation(slot1Closure), { domain: 1, address: cpu.captureClosureBinding(asClosure(slot1Closure, cpu.gc)).functionAddress });
 	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(222));
 	assert.deepEqual(runtime.callClosure(slot0Object), [valueInteger(111)], 'a slot 0 closure still executes slot 0 while slot 1 is active');
@@ -627,7 +627,7 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	assert.equal(cpu.gc.tables.get(restoredTable, restoredClosure), valueInteger(77));
 	const restoredPublishedClosure = cpu.getGlobalByKey(selectedClosureName);
 	assert.notEqual(restoredPublishedClosure, restoredClosure);
-	assert.equal(cpu.gc.tables.get(restoredTable, restoredPublishedClosure), valueNil());
+	assert.equal(valueTag(cpu.gc.tables.get(restoredTable, restoredPublishedClosure)), ValueTag.Nil);
 	assert.equal(cpu.activeCartridgeSlot(), 1);
 	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(222));
 	assert.equal(guest.linkedFunctionLocation(restoredClosure)!.domain, 0, 'wire restore retains the closure-bound domain');

@@ -36,7 +36,7 @@ static void exerciseCompletionBoundary(bmsx::CPU& cpu, bool fault) {
 	} else {
 		const auto values = cpu.readCompletionValues();
 		if (cpu.readExceptionReturnFrameDepth() != -1 || cpu.completionCallPending() || cpu.getFrameDepth() != depth
-			|| values.size() != 1 || values.get(0) != bmsx::valueBool(true)) throw std::runtime_error("nested completion pcall/coroutine failed");
+			|| values.size() != 1 || bmsx::valueTag(values.get(0)) != bmsx::ValueTag::True) throw std::runtime_error("nested completion pcall/coroutine failed");
 	}
 }
 
@@ -87,7 +87,7 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 		while (result == RunResult::Yielded) result = step();
 		const auto values = runtime.readCompletionValues();
 		if (result != RunResult::Halted || cpu.activeThread()->address != root || cpu.activeThread()->status() != ThreadStatus::Running
-			|| cpu.getFrameDepth() != 0 || values.size() != 1 || values.get(0) != valueBool(true))
+			|| cpu.getFrameDepth() != 0 || values.size() != 1 || valueTag(values.get(0)) != ValueTag::True)
 			throw std::runtime_error("nested history must finish in the root thread");
 	};
 	finish();
@@ -145,7 +145,7 @@ int main(int argc, char** argv) {
 				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(*cpu.stringPool().find("probe")), cpu.gcHeap()));
 				if (cpu.runUntilDepth(depth, 100000) != RunResult::Halted || cpu.readLuaFaultReasonWord() != 0
 					|| !cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread() || cpu.getFrameDepth() != depth
-					|| cpu.readFramePc(depth - 1) != pc || cpu.getGlobalByKey(*cpu.stringPool().find("entered")) != valueBool(true))
+					|| cpu.readFramePc(depth - 1) != pc || valueTag(cpu.getGlobalByKey(*cpu.stringPool().find("entered"))) != ValueTag::True)
 					throw std::runtime_error("tooling must not consume the root HALT");
 				const auto bytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 				runtime.rebootSystem();
@@ -158,7 +158,7 @@ int main(int argc, char** argv) {
 				bool admitted = false;
 				const auto ready = *cpu.stringPool().find("interrupt_ready");
 				for (int grant = 0; grant < 10000 && result == RunResult::Yielded; ++grant) {
-					if (!admitted && cpu.activeThread() != cpu.rootThread() && cpu.getGlobalByKey(ready) == valueBool(true)) {
+					if (!admitted && cpu.activeThread() != cpu.rootThread() && valueTag(cpu.getGlobalByKey(ready)) == ValueTag::True) {
 						cpu.requestNonMaskableInterrupt();
 						if (!cpu.enterPendingInterrupt()) throw std::runtime_error("NMI was not admitted");
 						admitted = true;
@@ -179,7 +179,7 @@ int main(int argc, char** argv) {
 			const auto values = runtime.readCompletionValues();
 			const bool suite = mode == "suite";
 			if (result != RunResult::Halted || cpu.readLuaFaultReasonWord() != 0 || cpu.getFrameDepth() != 0
-				|| values.size() != (suite ? 2u : 1u) || values.get(0) != valueBool(true) || (suite && values.get(1) != valueBool(true)))
+				|| values.size() != (suite ? 2u : 1u) || valueTag(values.get(0)) != ValueTag::True || (suite && valueTag(values.get(1)) != ValueTag::True))
 				throw std::runtime_error("coroutine assertion failed");
 			if (suite) {
 				const auto value = cpu.getGlobalByKey(*cpu.stringPool().find("failed_thread"));

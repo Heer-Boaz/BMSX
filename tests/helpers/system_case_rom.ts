@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
@@ -30,7 +30,7 @@ export function runSystemCaseRom(rom: Uint8Array, onSuspend: (runtime: Runtime) 
 		if (result === RunResult.Yielded) continue;
 		assert.equal(result, RunResult.Halted);
 		if (!cpu.isHaltedUntilIrq()) {
-			assert.deepEqual(runtime.readCompletionValues(), [valueBool(true), valueBool(true)]);
+			assert.deepEqual(runtime.readCompletionValues().map(valueTag), [ValueTag.True, ValueTag.True]);
 			return suspensions;
 		}
 		onSuspend(runtime);

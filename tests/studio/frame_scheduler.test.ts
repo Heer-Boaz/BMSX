@@ -10,7 +10,7 @@ import type {
 	InputControllerInputSource,
 	InputControllerSnapshot,
 } from '../../machine/ts/machine/devices/input/contracts';
-import { valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { LogicalTickResult } from '../../machine/ts/machine/scheduler/frame';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -394,7 +394,7 @@ test('final collection advances the heap without accepting a new machine grant',
 			assert.equal(scheduler.advanceLogicalTick(500), LogicalTickResult.Maintenance);
 		}
 		assert.equal(gc.finalMarkPending(), false);
-		assert.equal(gc.tables.getInteger(weak, slots), valueNil());
+		assert.equal(valueTag(gc.tables.getInteger(weak, slots)), ValueTag.Nil);
 		assert.deepEqual([clock.nowCycles, clock.nextDeadline(), cpu.readFramePc(0), cpu.instructionBudgetRemaining], before);
 		assert.equal(runtime.frameLoop.frameActive, true);
 		assert.equal(runtime.frameLoop.frameState.cycleBudgetGranted, 127);

@@ -166,7 +166,7 @@ test('restore retains weak referents until the original allocation-triggered col
 		assert.ok(valueIsTable(cpu.gc.tables.getInteger(current, 1)));
 		for (let count = 1; count < 4096; count += 1) {
 			cpu.createTable(256, 0);
-			if (cpu.gc.tables.getInteger(current, 1) === valueNil()) return count;
+			if (isNil(cpu.gc.tables.getInteger(current, 1))) return count;
 		}
 		assert.fail('allocation did not reach the guest collection threshold');
 	};

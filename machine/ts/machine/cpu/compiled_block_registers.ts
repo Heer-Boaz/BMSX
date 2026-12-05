@@ -2,8 +2,8 @@ import { f32BitsToNumber } from '../../common/float32';
 import type { Blua32ExecutionImage } from './execution_image';
 import { ValueTag } from './value';
 
-type LocalValue = { readonly tag: string; readonly word: string; readonly knownTag?: ValueTag };
-const nilLocal: LocalValue = { tag: `${ValueTag.Nil}`, word: '0', knownTag: ValueTag.Nil };
+type LocalValue = { readonly tag: string; readonly word: string | null; readonly knownTag?: ValueTag };
+const nilLocal: LocalValue = { tag: `${ValueTag.Nil}`, word: null, knownTag: ValueTag.Nil };
 
 /**
  * Region exits store their dirty registers once, after the region loop. Every
@@ -36,7 +36,7 @@ export class CompiledExitWriteBacks {
 	}
 }
 
-/** Locals carry the same tag/word pair as storage, never decoded host objects. */
+/** Locals keep the machine tag and, when meaningful, its word. */
 export class JavaScriptRegisterCache {
 	private readonly locals = new Map<number, LocalValue>();
 	private readonly published = new Set<number>();
@@ -69,7 +69,9 @@ export class JavaScriptRegisterCache {
 	}
 	public wordOperand(selector: number): string {
 		if (selector < 0) return `${this.constants.constWords[-selector - 1]}`;
-		return this.locals.get(selector)?.word ?? (this.residents.has(selector) ? `z${selector}` : `r.p(${selector})`);
+		const local = this.locals.get(selector);
+		// Only a consumer of a complete transport value needs an arbitrary word.
+		return local ? local.word ?? '0' : this.residents.has(selector) ? `z${selector}` : `r.p(${selector})`;
 	}
 	/** Exact int/f32 value for comparisons; arithmetic rounds Integer inputs separately. */
 	public numberOperand(selector: number): string {
@@ -83,8 +85,7 @@ export class JavaScriptRegisterCache {
 		return `(${tag}===${ValueTag.Integer}?(${word}|0):bf(${word}))`;
 	}
 	public truthy(register: number): string {
-		const tag = this.tagOperand(register);
-		return `(${tag}!==${ValueTag.Nil}&&${tag}!==${ValueTag.False})`;
+		return `(${this.tagOperand(register)}>${ValueTag.False})`;
 	}
 	public writeInteger(register: number, expression: string): string {
 		return this.writeEncoded(register, `${ValueTag.Integer}`, `(${expression})>>>0`, ValueTag.Integer);
@@ -92,19 +93,30 @@ export class JavaScriptRegisterCache {
 	public writeFloatBits(register: number, expression: string): string {
 		return this.writeEncoded(register, `${ValueTag.Float}`, expression, ValueTag.Float);
 	}
-	public writeEncoded(register: number, tag: string, word: string, knownTag?: ValueTag): string {
-		const local = this.localCount++, t = `t${local}`, w = `w${local}`;
-		// Snapshot both sources before changing a resident: MOV/SELF and loads
-		// can alias a source with the destination's tag or payload.
+	public writeEncoded(register: number, tag: string, word: string | null, knownTag?: ValueTag): string {
+		const index = this.localCount;
+		if (knownTag === undefined || word !== null) ++this.localCount;
+		const t = knownTag === undefined ? `t${index}` : `${knownTag}`, w = word === null ? null : `w${index}`;
+		// Read both inputs before overwriting either resident (MOV/SELF can alias).
+		let code = (knownTag === undefined ? `${t}=${tag};` : '') + (w === null ? '' : `${w}=${word};`);
 		this.discard(register);
 		this.locals.set(register, { tag: t, word: w, knownTag });
-		if (this.residents.has(register) || this.outputs.has(register)) this.residents.set(register, true);
-		return `${t}=${tag};${w}=${word};${this.residents.has(register) ? `y${register}=${t};z${register}=${w};` : ''}`;
+		const resident = this.residents.has(register);
+		if (resident || this.outputs.has(register)) {
+			this.residents.set(register, true);
+			code += `y${register}=${t};`;
+			// A later block can consume this as an untyped JS Value.
+			// An existing resident already has a machine word.
+			if (w !== null || !resident) code += `z${register}=${w ?? '0'};`;
+		}
+		return code;
 	}
 	public copy(register: number, source: number): string {
 		if (register === source) return '';
 		const identity = this.valueIdentity(source);
-		const code = this.writeEncoded(register, this.tagOperand(source), this.wordOperand(source), this.knownTag(source));
+		const tag = this.knownTag(source);
+		const primitive = (tag !== undefined && tag <= ValueTag.True) || this.locals.get(source)?.word === null;
+		const code = this.writeEncoded(register, this.tagOperand(source), primitive ? null : this.wordOperand(source), tag);
 		this.identities.set(register, identity);
 		return code;
 	}
@@ -113,15 +125,7 @@ export class JavaScriptRegisterCache {
 	}
 	public clearRange(first: number, count: number): string {
 		if (count === 0) return '';
-		if (count === 1) {
-			// A scalar nil is a literal: keep its tag in the trace, with no
-			// immediate RAM clear and no assignment to a meaningless payload.
-			this.discard(first);
-			this.locals.set(first, nilLocal);
-			if (!this.residents.has(first) && !this.outputs.has(first)) return '';
-			this.residents.set(first, true);
-			return `y${first}=${ValueTag.Nil};`;
-		}
+		if (count === 1) return this.writeEncoded(first, nilLocal.tag, null, ValueTag.Nil);
 		const end = first + count;
 		this.discardRange(first, end);
 		let source = `r.clear(${count},${first});`;
@@ -141,17 +145,23 @@ export class JavaScriptRegisterCache {
 		}
 		return source;
 	}
+	private storeSlot(register: number, resident: boolean): string {
+		const local = this.locals.get(register);
+		const tag = resident ? `y${register}` : local!.tag;
+		return local?.word === null ? `r.q(${register},${tag});`
+			: `r.s(${register},${tag},${resident ? `z${register}` : local!.word});`;
+	}
 	public writeResidents(): string {
 		let source = '';
 		for (const [register, written] of this.residents) if (written && !this.published.has(register))
-			source += `r.s(${register},y${register},z${register});`;
+			source += this.storeSlot(register, true);
 		return source;
 	}
 	/** Retain common locals; only departing dirty bindings return to the bank. */
 	public transferResidents(target: ReadonlyMap<number, boolean>): string {
 		let source = '';
 		for (const [register, written] of this.residents) if (written && target.get(register) !== true && !this.published.has(register))
-			source += `r.s(${register},y${register},z${register});`;
+			source += this.storeSlot(register, true);
 		for (const register of target.keys()) if (!this.residents.has(register))
 			source += `y${register}=r.t(${register});z${register}=r.p(${register});`;
 		return source;
@@ -164,10 +174,10 @@ export class JavaScriptRegisterCache {
 	public prepareDynamicOverwrite(first: number, count: string): string {
 		let source = '';
 		for (const [register, written] of this.residents) if (written && register >= first && !this.published.has(register))
-			source += `if(${count}<=${register - first}) r.s(${register},y${register},z${register});`;
-		for (const [register, local] of this.locals) {
+			source += `if(${count}<=${register - first}) ${this.storeSlot(register, true)}`;
+		for (const register of this.locals.keys()) {
 			if (register < first) continue;
-			if (!this.residents.has(register) && !this.published.has(register)) source += `if(${count}<=${register - first}) r.s(${register},${local.tag},${local.word});`;
+			if (!this.residents.has(register) && !this.published.has(register)) source += `if(${count}<=${register - first}) ${this.storeSlot(register, false)}`;
 			this.discard(register);
 		}
 		for (const register of this.identities.keys()) if (register >= first) this.identities.delete(register);
@@ -175,20 +185,20 @@ export class JavaScriptRegisterCache {
 	}
 	public writeBack(includeResidents = false): string {
 		let source = '';
-		for (const [register, local] of this.locals) if (!this.residents.has(register) && !this.published.has(register))
-			source += `r.s(${register},${local.tag},${local.word});`;
+		for (const register of this.locals.keys()) if (!this.residents.has(register) && !this.published.has(register))
+			source += this.storeSlot(register, false);
 		return source + (includeResidents ? this.writeResidents() : '');
 	}
 	public publishRange(first: number, end: number): string {
 		let source = '';
-		for (const [register, local] of this.locals) {
+		for (const register of this.locals.keys()) {
 			if (register < first || register >= end || this.residents.has(register) || this.published.has(register)) continue;
-			source += `r.s(${register},${local.tag},${local.word});`;
+			source += this.storeSlot(register, false);
 			this.published.add(register);
 		}
 		for (const [register, written] of this.residents) {
 			if (!written || register < first || register >= end || this.published.has(register)) continue;
-			source += `r.s(${register},y${register},z${register});`;
+			source += this.storeSlot(register, true);
 			this.published.add(register);
 		}
 		return source;

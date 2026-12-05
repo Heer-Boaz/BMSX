@@ -37,7 +37,7 @@ struct NativeWordOperands {
 	}
 	unsigned operator()(const auto&) const { return 0xf; }
 	unsigned operator()(const NativeLiteral&) const { return 0; }
-	unsigned operator()(const NativeNot& op) const { return op.sourceTruthy ? 0 : 3; }
+	unsigned operator()(const NativeNot& op) const { return op.sourceTruthy ? 0 : 1u << 1; }
 	unsigned operator()(const NativeConstantLoad&) const { return 3; }
 	unsigned operator()(const NativePoolRead&) const { return 0x7; }
 	unsigned operator()(const NativeForwardedLoad&) const { return 0; }

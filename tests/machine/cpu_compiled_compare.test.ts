@@ -9,7 +9,7 @@ import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, ob
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import type { Blua32ExecutionImage } from '../../machine/ts/machine/cpu/execution_image';
-import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
@@ -201,7 +201,7 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 		}
 		runFixedOffer(machines[0].cpu, machines[1].cpu, 1024);
 		const frame = machines[0].cpu.rootThread.frameAtDepth(0);
-		assert.equal(frame.registers.get(1), valueBool(domain === 0),
+		assert.equal(valueTag(frame.registers.get(1)), (domain === 0 ? ValueTag.True : ValueTag.False),
 			'the same physical RAM instruction and RK index consume the activation-owned Number or String pool');
 		assert.equal(frame.pc, DYNAMIC_RAM_BASE);
 		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
@@ -223,7 +223,7 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 	}
 	runFixedOffer(machines[0].cpu, machines[1].cpu,
 		BASE_CYCLES[OpCode.EQ] + BASE_CYCLES[OpCode.KBOOL] + 2 * BASE_CYCLES[OpCode.JMP]);
-	assert.equal(machines[0].cpu.rootThread.frameAtDepth(0).registers.get(1), valueBool(false),
+	assert.equal(valueTag(machines[0].cpu.rootThread.frameAtDepth(0).registers.get(1)), ValueTag.False,
 		'replacing ROM bytes does not mutate an activated Number constant pool');
 	assert.equal(systemPage.compiledBlocks!.entries[0], systemBlock);
 	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
@@ -237,7 +237,7 @@ test('warmed RK comparisons at one RAM PC belong to each execution image and ret
 	runFixedOffer(machines[0].cpu, machines[1].cpu, 1024);
 	const frame = machines[0].cpu.rootThread.frameAtDepth(0);
 	assert.notEqual(frame.executionImage, systemOwner);
-	assert.equal(frame.registers.get(1), valueBool(true), 'the recompiled comparison consumes String K0 rather than the old numeric specialization');
+	assert.equal(valueTag(frame.registers.get(1)), ValueTag.True, 'the recompiled comparison consumes String K0 rather than the old numeric specialization');
 	assert.ok(frame.decodedPage!.compiledBlocks!.entries[0]);
 	assert.equal(cartPage.compiledBlocks!.entries[0], cartBlock, 'the unrelated image retains its warmed RAM code');
 	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());

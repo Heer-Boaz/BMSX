@@ -6,7 +6,7 @@ import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_BLOCK_MAX_INSTRUCTIONS, COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { COP0_EPC, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
-import { ValueTag, valueBool, valueFloat, valueFloatBits, valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { isNil, valueTag, ValueTag, valueBool, valueFloat, valueFloatBits, valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
@@ -749,7 +749,7 @@ for (const op of [OpCode.JMPIF, OpCode.JMPIFNOT]) test(`generated conditional ${
 				registers.set(0, value);
 				registers.set(63, value);
 			}
-			const truthy = value !== valueNil() && value !== valueBool(false);
+			const truthy = !isNil(value) && valueTag(value) !== ValueTag.False;
 			const taken = op === OpCode.JMPIF ? truthy : !truthy;
 			const loopCharge = BASE_CYCLES[OpCode.NOT] + BASE_CYCLES[op] + BASE_CYCLES[OpCode.KSMI]
 				+ BASE_CYCLES[OpCode.JMP] * (taken ? 1 : 2);
@@ -758,7 +758,7 @@ for (const op of [OpCode.JMPIF, OpCode.JMPIFNOT]) test(`generated conditional ${
 				assert.deepEqual(runFixtureSchedule(cpu, [grant, total - grant]), { result: RunResult.Yielded, consumed: total });
 				assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress);
 				assert.equal(cpu.instructionBudgetRemaining, 0);
-				assert.equal(cpu.readFrameRegister(0, 2), valueBool(!truthy));
+				assert.equal(valueTag(cpu.readFrameRegister(0, 2)), (!truthy ? ValueTag.True : ValueTag.False));
 				assert.equal(cpu.readFrameRegister(0, 3), valueInteger(taken ? -1 : 1));
 			}
 		}
@@ -840,7 +840,7 @@ test('a generated terminal WIDE instruction can straddle pages and retires when 
 	cpu.clearHaltUntilIrq();
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 	assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
-	assert.equal(cpu.readFrameRegister(0, 0), valueBool(false));
+	assert.equal(valueTag(cpu.readFrameRegister(0, 0)), ValueTag.False);
 });
 
 test('source writes retire overlapping blocks without discarding independent code on the same page', () => {

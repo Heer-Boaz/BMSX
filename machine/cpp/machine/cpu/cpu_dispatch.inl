@@ -52,7 +52,8 @@ DISPATCH_LABEL(TBC) {
 }
 
 DISPATCH_LABEL(KBOOL) {
-	SET_REGISTER_FAST(decoded->a, valueBool(decoded->b != 0));
+	FRAME.registers.setPrimitive(decoded->a, decoded->b ? ValueTag::True : ValueTag::False);
+	EXTEND_TOP(decoded->a + 1);
 	DISPATCH_NEXT();
 }
 
@@ -416,7 +417,8 @@ DISPATCH_LABEL(UNM) {
 DISPATCH_LABEL(NOT) {
 	const int a = decoded->a;
 	const int b = decoded->b;
-	SET_REGISTER_FAST(a, valueBool(!isTruthy(REG(b))));
+	FRAME.registers.setPrimitive(a, FRAME.registers.tag(b) <= ValueTag::False ? ValueTag::True : ValueTag::False);
+	EXTEND_TOP(a + 1);
 	DISPATCH_NEXT();
 }
 
@@ -508,7 +510,7 @@ DISPATCH_LABEL(FORLOOP) {
 DISPATCH_LABEL(JMPIF) {
 	const int a = decoded->a;
 	const uint32_t bx = decoded->bx();
-	if (isTruthy(REG(a))) {
+	if (FRAME.registers.tag(a) > ValueTag::False) {
 		SET_NEXT_PC(bx);
 	}
 	DISPATCH_NEXT();
@@ -517,7 +519,7 @@ DISPATCH_LABEL(JMPIF) {
 DISPATCH_LABEL(JMPIFNOT) {
 	const int a = decoded->a;
 	const uint32_t bx = decoded->bx();
-	if (!isTruthy(REG(a))) {
+	if (FRAME.registers.tag(a) <= ValueTag::False) {
 		SET_NEXT_PC(bx);
 	}
 	DISPATCH_NEXT();

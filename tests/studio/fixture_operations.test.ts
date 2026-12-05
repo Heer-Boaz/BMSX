@@ -3,7 +3,7 @@ import test from 'node:test';
 import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
 import { FixtureOperations, type FixtureOutput } from '../../ide/testing/fixture_operations';
 import { TestInput } from '../../ide/testing/input';
-import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -49,7 +49,7 @@ test('fixture publication follows the current receipt key after string collectio
 	assert.equal(operations.shouldStopAtPublication(), true);
 	const args: Value[] = [];
 	assert.equal(operations.advance(args, 0), true);
-	assert.equal(args[1], valueBool(true), 'the actual reached result is returned to the compiled fixture');
+	assert.equal(valueTag(args[1]), ValueTag.True, 'the actual reached result is returned to the compiled fixture');
 	assert.equal(operations.waiting, false);
 	assert.equal(bindingChanges, 2, 'entering and retiring the boundary update its execution-hook admission');
 });

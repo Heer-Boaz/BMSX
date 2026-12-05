@@ -1,4 +1,4 @@
-import { valueNil, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { isNil, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName } from '../../../toolchain/ts/lua/module_path';
 import { check, type StudioFixture } from './studio_fixture';
 
@@ -32,7 +32,7 @@ export async function reachNemesisTitle(test: StudioFixture) {
 			await releaseGuestKey('Space');
 		}
 	}
-	await until(() => space() === 'title' && guest.readStringMember(nemesisTitle(test), 'presentation') !== valueNil(),
+	await until(() => space() === 'title' && !isNil(guest.readStringMember(nemesisTitle(test), 'presentation')),
 		'normal game input reaches title scene');
 	check(nemesisTitleState(test) === 'idle', 'title waits for a separate gameplay confirmation');
 }

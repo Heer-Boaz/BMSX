@@ -81,7 +81,7 @@ void refillArrayHashPrefix(bmsx::CPU& cpu) {
 				case 3: require(table.setIntegerArrayKey(key, bmsx::valueBool(false)), "integer fast refill reaches an array slot"); break;
 			}
 			require(bmsx::TableRecord::length(&table) == 7, "all setters refill through the array/hash boundary");
-			require(table.getInteger(key) == bmsx::valueBool(false), "false is present in the prefix");
+			require(bmsx::valueTag(table.getInteger(key)) == bmsx::ValueTag::False, "false is present in the prefix");
 			require(table.trackedHeapBytes() == heapBytes, "refilling an existing array slot does not allocate storage");
 		}
 
@@ -103,14 +103,14 @@ void sparseLengthAndNumericKeys(bmsx::CPU& cpu) {
 		const auto border = TableRecord::length(&sparse);
 		require(border > 0 && !isNil(sparse.getInteger(border)) &&
 			(border == INT32_MAX || isNil(sparse.getInteger(border + 1))), "length selects an Integer border");
-		require(sparse.get(valueFloat(2147483648.0f)) == valueBool(true), "the larger Float remains a distinct key");
+		require(valueTag(sparse.get(valueFloat(2147483648.0f))) == ValueTag::True, "the larger Float remains a distinct key");
 	}
 	auto table = cpu.createTable();
 	for (int key = -1; key >= -1024; --key) table.setInteger(key, valueInteger(key));
 	for (int key = -1; key >= -1024; --key)
 		require(table.getInteger(key) == valueInteger(key), "negative Integer keys survive growth");
 	table.set(valueFloatBits(0x80000000u), valueBool(true));
-	require(table.getInteger(0) == valueBool(true), "signed zeros name one entry");
+	require(valueTag(table.getInteger(0)) == ValueTag::True, "signed zeros name one entry");
 }
 
 } // namespace

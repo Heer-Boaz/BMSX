@@ -645,7 +645,7 @@ void divisionBudget(bool skip) {
 						"a skipped division has no execution charge, including WIDE");
 					require(frame->readControl(bmsx::FrameField::Pc) == machine->rom.textAddress + skippedBoundaries[completed] * INSTRUCTION_BYTES,
 						"a comparison skips the complete division instruction");
-					require(frame->registers.get(quotient) == valueNil() && frame->registers.get(floor) == valueNil(),
+					require(isNil(frame->registers.get(quotient)) && isNil(frame->registers.get(floor)),
 						"skipped divisions do not write destinations");
 				} else {
 					int remaining = grant, completed = 0;
@@ -748,7 +748,7 @@ void exactGrantSweep(bool scalarControl) {
 			require(test::allocatedObjectRecords(cpu) - startCount == allocations,
 				"each completed NEWT creates one table");
 			const auto table = frame.registers.get(3);
-			require(allocations == 0 ? table == valueNil() : valueIsTable(table),
+			require(allocations == 0 ? isNil(table) : valueIsTable(table),
 				"the latest admitted allocation is a table");
 			if (allocations != 0) asTable(table, cpu.gcHeap()).forEachEntry([](Value, Value) {
 				throw std::runtime_error("a new table must have no mappings");

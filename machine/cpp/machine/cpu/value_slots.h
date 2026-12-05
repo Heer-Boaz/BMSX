@@ -53,6 +53,11 @@ public:
 	ValueTag tag(size_t index) const {
 		return static_cast<ValueTag>(m_tags[index]);
 	}
+	void setPrimitive(size_t index, ValueTag tag) requires (!Constant) {
+		m_tags[index] = static_cast<u8>(tag);
+		if (m_ram && m_ram->ramWriteWatches().historyWritesArmed())
+			m_ram->ramWriteWatches().consumeHistoryWrites(tagAddress() + index, 1);
+	}
 	uint32_t payload(size_t index) const {
 		return linearPayload(index);
 	}

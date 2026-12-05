@@ -6,7 +6,7 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
 
-import { canonicalTableKey, isNil, valuesEqual, valueBool, valueInteger, valueFloat, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, canonicalTableKey, isNil, valuesEqual, valueBool, valueInteger, valueFloat, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -92,7 +92,7 @@ return true`, 3);
   assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
   const values: Value[] = [];
   cpu.readCompletionValues(values);
-  assert.deepEqual(values, [valueBool(true)]);
+  assert.deepEqual(values.map(valueTag), [ValueTag.True]);
  });
 
  for (const [array, hash] of [[0, 0], [63, 0], [0, 63], [9, 33]]) {
@@ -286,8 +286,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
     assert.equal(cpu.gc.tables.get(table, key), valueInteger(73));
     if (scenario === 'weak-collection') {
      assert.equal(cpu.gc.finalMarkPending(), true, 'the store does not enter the pending final collection');
-     assert.notEqual(cpu.gc.tables.get(table, field), valueNil());
-     assert.notEqual(cpu.gc.tables.get(table, other), valueNil());
+     assert.notEqual(valueTag(cpu.gc.tables.get(table, field)), ValueTag.Nil);
+     assert.notEqual(valueTag(cpu.gc.tables.get(table, other)), ValueTag.Nil);
      cpu.gc.finishFinalMark();
      assert.equal(cpu.instructionBudgetRemaining, 0, 'final work uses no guest grant');
      assert.ok(isNil(cpu.gc.tables.get(table, field)));

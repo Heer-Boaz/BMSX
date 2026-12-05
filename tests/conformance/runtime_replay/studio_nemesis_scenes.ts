@@ -1,5 +1,5 @@
-import { valuePayload as tableAddressPayload } from '../../../machine/ts/machine/cpu/value';
-import { valueInteger, valueNil, numberToHost } from '../../../machine/ts/machine/cpu/value';
+import { isNil, valuePayload as tableAddressPayload } from '../../../machine/ts/machine/cpu/value';
+import { valueInteger, numberToHost } from '../../../machine/ts/machine/cpu/value';
 import { openScene, editPosition } from './studio_scene_authoring';
 import { buildModuleExportSlotName } from '../../../toolchain/ts/lua/module_path';
 import { selectMember } from './studio_scene_source';
@@ -59,7 +59,7 @@ export async function runStudioNemesisScenes(test: StudioFixture) {
 	// Stage actors are authored by the YAML map, not scene-library registrations.
 	await test.capture?.('gameplay-editor');
 	await runMenuCommand('reboot');
-	await until(() => tasks.ready && harness.isCartActive() && world() !== valueNil()
+	await until(() => tasks.ready && harness.isCartActive() && !isNil(world())
 		&& guest.cpu.gc.tables.length(tableAddressPayload(guest.readStringMember(world(), '_objects'))) >= 4
 		&& !runtime.completionCallPending(), 'Reboot installs the saved scene sources and publishes the root composition');
 	check(nemesisTitle(test) !== oldTitle, 'cold reboot created a fresh controller');
@@ -68,7 +68,7 @@ export async function runStudioNemesisScenes(test: StudioFixture) {
 		'rebooted intro consumes the separately authored logo placement');
 	await press('Space');
 	await until(() => space() === 'story'
-		&& guest.readStringMember(registered('nemesis_s.story'), 'presentation') !== valueNil()
+		&& !isNil(guest.readStringMember(registered('nemesis_s.story'), 'presentation'))
 		&& !runtime.completionCallPending(), 'normal confirm admits the edited story composition');
 	const story = guest.readStringMember(registered('nemesis_s.story'), 'presentation');
 	check(guest.readStringMember(guest.readStringMember(guest.readStringMember(story, 'members'), 'primary_caption'), 'y') === valueInteger(148),
@@ -78,7 +78,7 @@ export async function runStudioNemesisScenes(test: StudioFixture) {
 		'the actual rebooted title consumes the edited scene, not the old placement');
 	await test.capture?.('title-after');
 	await press('Space');
-	await until(() => presentation() !== valueNil() && member('ship') !== valueNil(), 'confirmation naturally enters the hangar scene');
+	await until(() => !isNil(presentation()) && !isNil(member('ship')), 'confirmation naturally enters the hangar scene');
 	check(guest.readStringMember(member('ship'), 'x') === valueInteger(56)
 		&& guest.readStringMember(member('ship'), 'start_y') === valueInteger(125),
 		'the actual takeoff uses both edited ship coordinates');
@@ -94,7 +94,7 @@ export async function runStudioNemesisScenes(test: StudioFixture) {
 	await runMenuCommand('pause');
 	check(!ide.editor.isActive, 'Run Resume returns directly to gameplay');
 	await until(() => space() === 'main', 'takeoff completes into gameplay');
-	check(presentation() === valueNil(), 'gameplay releases the presentation scene');
+	check(isNil(presentation()), 'gameplay releases the presentation scene');
 	const player = registered('nemesis_s.player.1');
 	check(guest.readStringMember(guest.readStringMember(player, 'start_point'), 'x') === valueInteger(88),
 		'player admission and respawn share the edited scene start point');

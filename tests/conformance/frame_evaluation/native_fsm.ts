@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { asClosure, valueBool, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import type { CompiledRegion } from '../../../machine/ts/machine/cpu/compiled_region';
@@ -87,7 +87,7 @@ for (const optLevel of [0, 3] as const) {
 			assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 			assert.equal(cpu.isHaltedUntilIrq(), phase !== 8);
 			if (phase !== 8) assert.equal(cpu.getGlobalByKey(cpu.stringPool.find('fsm_phase')!), valueInteger(phase));
-			else assert.deepEqual(runtime.readCompletionValues(), [valueBool(true), valueBool(true)]);
+			else assert.deepEqual(runtime.readCompletionValues().map(valueTag), [ValueTag.True, ValueTag.True]);
 			const reference = observations[0][phase];
 			assert.equal(activeCycles, reference.activeCycles, `${name} O${optLevel} ${phases[phase]}: exact guest cycles`);
 			assert.equal(cpu.instructionBudgetRemaining, reference.remainingCycles, `${name} O${optLevel} ${phases[phase]}: HALT budget`);

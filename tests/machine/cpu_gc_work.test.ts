@@ -14,7 +14,7 @@ import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { THREAD_INITIAL_FRAMES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
-import { ValueTag, isNil, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, isNil, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -188,7 +188,7 @@ test('table growth retries its actual physical reserve before starting a fresh G
 			assert.throws(() => tables.setInteger(table, 513, valueInteger(73)), e => e === LUA_OUT_OF_MEMORY_SIGNAL);
 			assert.equal(gc.white(), white, 'an impossible reserve retries once after a fresh epoch');
 			assert.equal(tables.arrayCapacity(table), 512);
-			assert.equal(tables.getInteger(table, 513), valueNil(), 'no insertion publishes on failure');
+			assert.equal(valueTag(tables.getInteger(table, 513)), ValueTag.Nil, 'no insertion publishes on failure');
 		} else {
 			tables.setInteger(table, 513, valueInteger(73));
 			assert.equal(gc.white(), pressure === 'reclaimable' ? white ^ 1 : white,
@@ -352,7 +352,7 @@ test('a physically refused WIDE table store faults at its issue PC without inser
 		if (cpu.allocationReady()) cpu.resumeAllocation(); else cpu.advanceAllocationRecovery();
 	}
 	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY); assert.equal(cpu.readEpcWord(), issuePc);
-	assert.equal(cpu.gc.tables.getInteger(table, 1025), valueNil());
+	assert.equal(valueTag(cpu.gc.tables.getInteger(table, 1025)), ValueTag.Nil);
 });
 
 test('scheduled SETT yields on a logical refusal before collecting the dead backing', () => {
@@ -366,7 +366,7 @@ test('scheduled SETT yields on a logical refusal before collecting the dead back
 	assert.ok(!gc.active() && budget.usedBytes() + 5 * slots > budget.capacity());
 	assert.equal(cpu.runUntilDepth(0, 1, rootThread.address, CpuRunKind.Scheduled), RunResult.ParkedAllocation);
 	assert.ok(!gc.active() && gc.tableRecordAddress(garbage) !== 0, 'issue performs no recovery');
-	assert.equal(gc.tables.getInteger(owner, slots + 1), valueNil());
+	assert.equal(valueTag(gc.tables.getInteger(owner, slots + 1)), ValueTag.Nil);
 	for (let pulses = 0; !cpu.allocationReady(); ++pulses) {
 		assert.ok(pulses < 64); cpu.advanceAllocationRecovery();
 	}
@@ -374,7 +374,7 @@ test('scheduled SETT yields on a logical refusal before collecting the dead back
 	assert.ok(!cpu.allocationParked());
 	assert.equal(gc.tableRecordAddress(garbage), 0);
 	assert.equal(gc.tables.getInteger(owner, slots + 1), valueInteger(slots + 1));
-	assert.equal(frame.registers.get(7), valueNil());
+	assert.equal(valueTag(frame.registers.get(7)), ValueTag.Nil);
 });
 
 test('CONCAT reclaims space for its String without charging the guest', () => {
@@ -389,7 +389,7 @@ test('CONCAT reclaims space for its String without charging the guest', () => {
 	assert.equal(cpu.instructionBudgetRemaining, 0);
 	assert.equal(cpu.gc.tableRecordAddress(garbage), 0);
 	assert.equal(frame.registers.getTag(0), ValueTag.String);
-	assert.equal(frame.registers.get(7), valueNil());
+	assert.equal(valueTag(frame.registers.get(7)), ValueTag.Nil);
 	assert.equal(cpu.runUntilDepth(0, 2), RunResult.Yielded);
 	assert.equal(frame.registers.get(7), valueInteger(37));
 });

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { TableHeader } from '../../machine/ts/machine/cpu/table';
-import { ValueTag, isNil, valueBool, valueBuiltinFunction, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, isNil, valueBool, valueBuiltinFunction, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { LUA_FAULT_REASON_ASSIGN_NON_TABLE, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL,
@@ -149,7 +149,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.setInteger(3, 17);
 			cpu.runUntilDepth(0, 1);
 			assert.equal(1 - cpu.instructionBudgetRemaining, cycles);
-			assert.equal(frame.registers.get(3), valueNil());
+			assert.equal(valueTag(frame.registers.get(3)), ValueTag.Nil);
 		}
 		tables.set(record, field, valueNil());
 		tables.setStringKey(meta, indexKey, forwarded);
@@ -159,7 +159,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		frame.registers.set(1, field);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(1 - cpu.instructionBudgetRemaining, cycles);
-		assert.equal(frame.registers.get(3), valueBool(false));
+		assert.equal(valueTag(frame.registers.get(3)), ValueTag.False);
 
 		tables.setStringKey(stringMeta, indexKey, valueBuiltinFunction(BuiltinFunctionId.Type));
 		tables.setMetatableAddress(stringIndex, stringMeta);
@@ -215,14 +215,14 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		frame.registers.setInteger(1, 31);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(tables.getInteger(source, 1), valueInteger(31), 'an own entry is assigned without looking at the hook');
-		assert.equal(tables.getInteger(forwarded, 1), valueNil());
+		assert.equal(valueTag(tables.getInteger(forwarded, 1)), ValueTag.Nil);
 		tables.setInteger(source, 1, valueNil());
 		const copy = tables.copyOwn(meta);
 		tables.setMetatableAddress(source, copy);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.SETI]);
-		assert.equal(tables.getInteger(source, 1), valueNil());
+		assert.equal(valueTag(tables.getInteger(source, 1)), ValueTag.Nil);
 		assert.equal(tables.getInteger(forwarded, 1), valueInteger(31), 'the copied own method still handles assignments');
 		tables.setMetatableAddress(source, meta);
 		tables.setStringKey(meta, newIndex, valueNil());
@@ -231,7 +231,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_ASSIGN_NON_TABLE);
-		assert.equal(tables.getInteger(source, 1), valueNil());
+		assert.equal(valueTag(tables.getInteger(source, 1)), ValueTag.Nil);
 
 		restoreCpuCheckpoint(cpu, checkpoint);
 		assert.equal(memory.readRamRecordByte(meta + TableHeader.NewIndexAbsent), 1);

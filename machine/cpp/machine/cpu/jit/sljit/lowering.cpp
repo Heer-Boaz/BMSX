@@ -204,6 +204,10 @@ void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeI
 			emitRawStore(instruction.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, instruction.result));
 			return;
 		}
+		if (*instruction.copyTag <= ValueTag::True) {
+			m_cache.definePrimitives(instruction.result, 1, *instruction.copyTag);
+			return;
+		}
 		const auto source = readTyped(instruction.source, *instruction.copyTag);
 		const auto target = m_cache.write(instruction.result, source.tag);
 		if (source.reg != target.reg) {
@@ -227,15 +231,12 @@ void NativeLowering::lowerOperation(const NativeNot& instruction, const NativeIn
 		emitConstant(instruction.result, valueBool(!*instruction.sourceTruthy));
 	else {
 		emitTag(instruction.source, SLJIT_R1);
-		auto* falsey = sljit_emit_cmp(
-			m_compiler, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::False));
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::False));
-		auto* done = sljit_emit_jump(m_compiler, SLJIT_JUMP);
-		sljit_set_label(falsey, sljit_emit_label(m_compiler));
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::True));
-		sljit_set_label(done, sljit_emit_label(m_compiler));
-		sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, 0);
-		emitRawStore(instruction.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, instruction.result));
+		const auto [tag, offset] = m_cache.writePrimitiveTag(instruction.result, m_uses.nextOperandDemand(m_instruction, instruction.result));
+		const auto result = SLJIT_IS_REG(tag) ? tag : SLJIT_R1;
+		sljit_emit_op2u(m_compiler, SLJIT_SUB32 | SLJIT_SET_LESS, SLJIT_R1, 0, SLJIT_IMM, u8(ValueTag::True));
+		sljit_emit_op1(m_compiler, SLJIT_MOV32, result, 0, SLJIT_IMM, u8(ValueTag::False));
+		sljit_emit_select(m_compiler, SLJIT_LESS | SLJIT_32, result, SLJIT_IMM, u8(ValueTag::True), result);
+		if (!SLJIT_IS_REG(tag)) sljit_emit_op1(m_compiler, SLJIT_MOV_U8, tag, offset, result, 0);
 	}
 }
 

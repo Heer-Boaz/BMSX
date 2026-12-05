@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { asClosure, valueBool, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valueBool, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
@@ -131,8 +131,8 @@ admit()
 `, { modules });
 	runGuestToHalt(cpu, 20_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	assert.notEqual(cpu.gc.tables.getInteger(probe, 1), valueNil());
+	assert.notEqual(valueTag(cpu.gc.tables.getInteger(probe, 1)), ValueTag.Nil);
 	cpu.collectTrackedHeapBytes();
-	assert.equal(cpu.gc.tables.getInteger(probe, 1), valueNil());
-	assert.equal(cpu.gc.tables.getInteger(probe, 2), valueNil());
+	assert.equal(valueTag(cpu.gc.tables.getInteger(probe, 1)), ValueTag.Nil);
+	assert.equal(valueTag(cpu.gc.tables.getInteger(probe, 2)), ValueTag.Nil);
 });

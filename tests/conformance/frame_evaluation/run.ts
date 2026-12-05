@@ -1,9 +1,10 @@
+import { publishedValue } from '../../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { asClosure, valueBool, valueInteger, valueNil } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valueBool, valueInteger, valueNil } from '../../../machine/ts/machine/cpu/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
@@ -29,7 +30,7 @@ try {
 		runSystemCaseRom(romBytes, runtime => {
 			const cpu = runtime.machine.cpu;
 			cpu.collectTrackedHeapBytes();
-			if (cpu.getGlobalByKey(cpu.stringPool.find('fixture_restore_scope')!) !== valueBool(true)) return;
+			if (valueTag(cpu.getGlobalByKey(cpu.stringPool.find('fixture_restore_scope')!)) !== ValueTag.True) return;
 			++restores;
 			const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 			const bytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -38,10 +39,10 @@ try {
 			assert.ok(cpu.isHaltedUntilIrq(), 'restore recovers the original parked activation');
 			assert.equal(cpu.getFrameDepth(), depth);
 			assert.equal(cpu.readFramePc(depth - 1), pc);
-			if (cpu.getGlobalByKey(cpu.stringPool.find('fixture_inject_completion')!) === valueBool(true)) {
+			if (valueTag(cpu.getGlobalByKey(cpu.stringPool.find('fixture_inject_completion')!)) === ValueTag.True) {
 				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('stopped_probe')!), cpu.gc), [valueInteger(depth - 1)]);
 				runGuestToHalt(cpu, 1_000_000, depth);
-				assert.deepEqual(runtime.readCompletionValues(), [valueBool(true), valueInteger(43), valueNil(), valueBool(false)]);
+				assert.deepEqual(runtime.readCompletionValues().map(publishedValue), [valueBool(true), valueInteger(43), valueNil(), valueBool(false)]);
 				assert.equal(cpu.getFrameDepth(), depth);
 				assert.equal(cpu.readFramePc(depth - 1), pc);
 				assert.ok(cpu.isHaltedUntilIrq(), 'completion evaluates a parked scope without resuming it');

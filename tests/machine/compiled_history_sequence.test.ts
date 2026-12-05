@@ -5,7 +5,7 @@ import { compileJavaScriptRegion } from '../../machine/ts/machine/cpu/compiled_r
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 import { HASH_NODE_SHIFT, HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG } from '../../machine/ts/machine/cpu/table';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -58,14 +58,14 @@ test('rewind restores repeated field writes through a copied or rebound receiver
 	assert.equal(f.tables.getStringKey(table, f.key), valueInteger(29));
 	const prefix = archive.capture(f.memory, before);
 	assert.equal(f.run(f.compile(2)).exit, CompiledBlockExit.Continue);
-	assert.equal(f.tables.getStringKey(table, f.key), valueBool(false));
+	assert.equal(valueTag(f.tables.getStringKey(table, f.key)), ValueTag.False);
 	const resumed = archive.capture(f.memory, prefix);
 	archive.restore(f.memory, resumed, prefix);
 	assert.equal(f.tables.getStringKey(table, f.key), valueInteger(29));
 	archive.restore(f.memory, prefix, before);
 	f.registers.setTable(0, other);
 	assert.equal(f.run(region).exit, CompiledBlockExit.Continue);
-	assert.equal(f.tables.getStringKey(other, f.key), valueBool(false));
+	assert.equal(valueTag(f.tables.getStringKey(other, f.key)), ValueTag.False);
 	const rebound = archive.capture(f.memory, before);
 	archive.restore(f.memory, rebound, before);
 	assert.equal(f.tables.getStringKey(other, f.key), valueInteger(17));
@@ -101,7 +101,7 @@ test('rewind restores array writes including a changed dynamic key', () => {
 	for (const i of [1, 2, 2049]) assert.equal(f.tables.getInteger(table, i), valueInteger(41));
 	archive.restore(f.memory, after, before);
 	assert.equal(f.tables.length(table), 0);
-	for (const i of [1, 2, 2049]) assert.equal(f.tables.getInteger(table, i), valueNil());
+	for (const i of [1, 2, 2049]) assert.equal(valueTag(f.tables.getInteger(table, i)), ValueTag.Nil);
 	archive.restore(f.memory, before, after);
 	for (const i of [1, 2, 2049]) assert.equal(f.tables.getInteger(table, i), valueInteger(41));
 });

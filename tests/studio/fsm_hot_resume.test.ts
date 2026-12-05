@@ -4,7 +4,7 @@ import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { asClosure, asStringId, valueBool, valueInteger, valueNil, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, asStringId, valueBool, valueInteger, valueNil, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { FSM_PATH_CASES, FSM_SCOPE_SOURCE } from '../helpers/fsm_source_fixture';
@@ -390,13 +390,13 @@ test('BT source membership fixture executes its opaque builders and ordered chil
 local program<const> = require('cartlib/behaviour_tree/program').compile('oracle', { root = sequence })
 local target<const> = { order = 0 }
 local execution<const> = { _execution_state = program.create_execution_state() }
-assert(#sequence_children == 4, 'BLua table fields consume one result, including a last builder call')
+assert(#sequence_children == 5 and sequence_children[5] == leaf, 'only the trailing list call contributes all its results')
 assert(sequence_children[3] == nested and #nested.children == 1, 'nested builder owns its own child list')
 local status<const> = program.evaluate(target, execution, program.operand)
 return status == result.success, target.order
 `);
 	runGuestToHalt(cpu, 10_000_000);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueInteger(1212)]);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueInteger(12121)]);
 });
 
 test('source-owned BT moves change actual compiled task order and keep choice weights attached to their children', () => {
@@ -663,12 +663,12 @@ test('FSM transition recorder publishes ordered fixed-capacity facts without ste
 	const committed = valuePayload(cpu.gc.tables.getInteger(records, 2));
 	const nested = valuePayload(cpu.gc.tables.getInteger(records, 3));
 	assert.equal(cpu.gc.tables.getInteger(rejected, 1), valueInteger(1));
-	assert.equal(cpu.gc.tables.getInteger(rejected, 6), valueBool(false));
+	assert.equal(valueTag(cpu.gc.tables.getInteger(rejected, 6)), ValueTag.False);
 	assert.equal(text(cpu.gc.tables.getInteger(rejected, 3)), 'trace_machine');
 	assert.equal(text(cpu.gc.tables.getInteger(rejected, 4)), 'trace_machine:/idle');
 	assert.equal(text(cpu.gc.tables.getInteger(rejected, 5)), 'trace_machine:/active');
 	assert.equal(cpu.gc.tables.getInteger(committed, 1), valueInteger(2));
-	assert.equal(cpu.gc.tables.getInteger(committed, 6), valueBool(true));
+	assert.equal(valueTag(cpu.gc.tables.getInteger(committed, 6)), ValueTag.True);
 	assert.equal(cpu.gc.tables.getInteger(nested, 1), valueInteger(3));
 	assert.equal(text(cpu.gc.tables.getInteger(nested, 4)), 'trace_machine:/active');
 	assert.equal(text(cpu.gc.tables.getInteger(nested, 5)), 'trace_machine:/done');

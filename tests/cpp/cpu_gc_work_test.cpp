@@ -1431,7 +1431,7 @@ void sweepUnselectsSuspendedTransferFrames() {
 	auto& registers = cpu.rootThread()->currentFrame->registers;
 	const auto address = valuePayload(registers.get(0));
 	require(observation.maxDepth == depth && observation.bank->address == address
-		&& registers.get(2) == valueBool(true) && registers.get(3) == valueInteger(37), "a selected deep coroutine is genuinely suspended");
+		&& valueTag(registers.get(2)) == ValueTag::True && registers.get(3) == valueInteger(37), "a selected deep coroutine is genuinely suspended");
 	registers.set(0, valueNil());
 	do { cpu.gcHeap().step(valueNil(), valueNil(), valueNil()); } while (cpu.collecting());
 	require(cpu.gcHeap().threadRecordAddress(address) == 0u && observation.bank->address == 0u
@@ -1442,7 +1442,7 @@ void sweepUnselectsSuspendedTransferFrames() {
 	cpu.clearHaltUntilIrq();
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
 	run();
-	require(observation.maxDepth == depth && registers.get(2) == valueBool(true) && registers.get(3) == valueInteger(37),
+	require(observation.maxDepth == depth && valueTag(registers.get(2)) == ValueTag::True && registers.get(3) == valueInteger(37),
 		"the cached nodes rebind to the new physical call chain and yield normally");
 	cpu.reset();
 	require(observation.bank->address == 0u && !observation.bank->firstFrame, "reset also withdraws cached transfers before replacing images");
@@ -1606,7 +1606,7 @@ void valueStackGrowsWithOnlyTheIncrementFree() {
 	thread.stack.set(1023, raw);
 	thread.resizeStack(1536);
 	require(ThreadRecord::read(cpu.memory(), thread.address, ThreadField::StackBlock) == base
-		&& thread.stack.get(1023) == raw && thread.stack.get(1024) == valueNil() && thread.stack.get(1535) == valueNil(),
+		&& thread.stack.get(1023) == raw && isNil(thread.stack.get(1024)) && isNil(thread.stack.get(1535)),
 		"growth consumes only adjacent space, moves retained tags, and clears the extension");
 }
 
