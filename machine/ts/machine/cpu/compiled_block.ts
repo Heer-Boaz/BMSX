@@ -24,6 +24,7 @@ export const enum CpuExecutionBackend {
 }
 
 export const COMPILED_BLOCK_THRESHOLD = 8;
+export const COMPILED_SIDE_EXIT_THRESHOLD = 10, COMPILED_SIDE_EXIT_TRIES = 4;
 /** Fixed source bound for one admitted execution group, independent of host speed. */
 export const COMPILED_BLOCK_MAX_INSTRUCTIONS = 64;
 

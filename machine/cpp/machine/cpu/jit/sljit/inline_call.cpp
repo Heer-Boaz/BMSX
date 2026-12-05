@@ -1,3 +1,4 @@
+#include <climits>
 #include "machine/cpu/jit/sljit/lowering.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/runtime/execution.h"

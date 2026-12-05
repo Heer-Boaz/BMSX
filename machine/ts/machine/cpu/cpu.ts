@@ -167,7 +167,7 @@ import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_
 import { LuaAllocationMode, LuaHeap } from './lua_heap';
 import { HeapAllocator } from './heap_allocator';
 import {
-	CpuExecutionBackend, CompiledBlockExit, COMPILED_BLOCK_THRESHOLD,
+	CpuExecutionBackend, CompiledBlockExit, COMPILED_BLOCK_THRESHOLD, COMPILED_SIDE_EXIT_THRESHOLD, COMPILED_SIDE_EXIT_TRIES,
 	compiledBlockEndsBlock, compiledBlockComparison, compiledBlockHasContinuation, compiledBlockAdmits,
 	type CompiledBlockExitSite,
 } from './compiled_block';
@@ -2715,7 +2715,7 @@ export class CPU implements MappedPageInvalidator {
 		else this.continueWordStores(frame, address, registerIndex, wordCount);
 	}
 
-	private prepareCompiledRegion(frame: CallFrame, page: DecodedInstructionPage, word: number, pc: number, stitch = false): void {
+	private prepareCompiledRegion(frame: CallFrame, page: DecodedInstructionPage, word: number, pc: number, continuation = false): void {
 		const image = frame.executionImage;
 		const pagePc = (pc & ~MAPPED_PAGE_BYTE_MASK) >>> 0;
 		const slot = this.memory.cartridgeController.selectedSlot(this.executionBusSignals);
@@ -2724,7 +2724,7 @@ export class CPU implements MappedPageInvalidator {
 		const version = romFunctionVersionLane(directory, frame.functionAddress);
 		const selectedImage = domain === SYSTEM_EXECUTION_DOMAIN_ID || domain === slot;
 		const verified = version >= 0 && !directory.mappedCode;
-		if (stitch && (!verified || !selectedImage)) return;
+		if (continuation && (!verified || !selectedImage)) return;
 		if (verified && page.compiledBlocks?.oversized?.has(word)) return;
 		const pages = [page];
 		let basePc = pagePc, firstWord = 0, endWord = DECODED_PAGE_WORDS;
@@ -2735,6 +2735,7 @@ export class CPU implements MappedPageInvalidator {
 			const firstPage = (start & ~MAPPED_PAGE_BYTE_MASK) >>> 0;
 			const bodyPages = ((((end - 1) & ~MAPPED_PAGE_BYTE_MASK) >>> 0) - firstPage) / MAPPED_PAGE_BYTE_SIZE + 1;
 			if (verified && (pc < start || pc >= end || !isRomInstructionHead(directory, pc))) return;
+			if (continuation) ++page.continuationVisits![word];
 			if (verified || (pc >= start && pc < end && bodyPages > 1 && bodyPages <= COMPILED_VERSION_MAX_PAGES
 				&& this.memory.bindRomByteView(end - INSTRUCTION_BYTES, INSTRUCTION_BYTES, slot, romView))) {
 				bounded = true;
@@ -3009,6 +3010,10 @@ export class CPU implements MappedPageInvalidator {
 				const target = this.decodedPageForFrame(frame, pc);
 				if (!target.cacheable || target.writeWatches !== null
 					|| this.instructionObserver?.points[receiving.executionDomainId + 1].has(pc)) return;
+				// Do not compile every one-off transition through cold code.
+				const heat = target.continuationVisits ??= new Uint8Array(DECODED_PAGE_WORDS);
+				if (heat[index] < COMPILED_SIDE_EXIT_THRESHOLD - 1) { ++heat[index]; return; }
+				if (heat[index] >= COMPILED_SIDE_EXIT_THRESHOLD - 1 + COMPILED_SIDE_EXIT_TRIES) return;
 				this.prepareCompiledRegion(frame, target, index, pc, true);
 				next = target.compiledBlocks?.entries[index];
 				if (!next) return;

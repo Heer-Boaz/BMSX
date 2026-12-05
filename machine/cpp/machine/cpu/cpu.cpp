@@ -2103,12 +2103,14 @@ dispatch_bound_page:
 					} else if (atTarget && m_nativeTrace.phase != NativeTraceRecording::Recording
 						&& !image->romFunctions.mappedCode && !decodedPage->mapping.writeWatch.groups
 						&& decodedPage->mapping.cacheable && m_heap.nativeGrantAllowed()) {
-						// Like cont_stitch: no parent register map and no second
-						// hot-loop threshold. The receiving PC is already committed.
-						auto& tries = decodedPage->nativeVisits[word];
-						if (tries < NATIVE_SIDE_EXIT_TRIES) {
+						// A materialized continuation has no parent register map.
+						// Like trace_hotside, observe actual exits before recording;
+						// one traversal through cold startup code is not a trace.
+						auto& heat = decodedPage->nativeVisits[word];
+						if (heat < NATIVE_SIDE_EXIT_THRESHOLD - 1) ++heat;
+						else if (heat < NATIVE_SIDE_EXIT_THRESHOLD + NATIVE_SIDE_EXIT_TRIES - 1) {
 							hotNativeRoot(*frame, {.pc = pc});
-							if (m_nativeTrace.phase == NativeTraceRecording::Recording) ++tries;
+							if (m_nativeTrace.phase == NativeTraceRecording::Recording) ++heat;
 						}
 					}
 				}

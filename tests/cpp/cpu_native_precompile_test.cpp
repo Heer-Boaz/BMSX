@@ -586,7 +586,7 @@ void verifiedSinglePagePreparationSharesTheColdBatch() {
 	require(!entryAt(warmed, sibling), "adaptive preparation does not absorb the neighboring function");
 }
 
-void committedReturnsStitchTheirActualCaller() {
+void repeatedReturnsWarmTheirActualCaller() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
@@ -609,7 +609,7 @@ void committedReturnsStitchTheirActualCaller() {
 	const auto call = [&](u32 func, int expected) {
 		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[func]);
 		require(cpu.runUntilDepth(1, 256) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(expected),
-			"a native RET must place its value before stitching the selected caller");
+			"a native RET must place its value before continuing in the selected caller");
 	};
 	const auto published = [&](u32 word) {
 		const u32 pc = machine.rom.textAddress + word * INSTRUCTION_BYTES;
@@ -619,9 +619,13 @@ void committedReturnsStitchTheirActualCaller() {
 	};
 	for (u32 visit = 0; visit <= NativeTraceHotCounts::Initial; ++visit) call(2, 1);
 	published(12);
-	call(0, 2); published(3);
-	require(!entryAt(cpu, machine.rom.textAddress + 9 * INSTRUCTION_BYTES), "an untaken return PC is not a stitch");
-	call(1, 1); published(9);
+	call(0, 2);
+	require(!entryAt(cpu, machine.rom.textAddress + 3 * INSTRUCTION_BYTES), "one cold return must not start a compilation");
+	for (u32 i = 1; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) call(0, 2);
+	published(3);
+	require(!entryAt(cpu, machine.rom.textAddress + 9 * INSTRUCTION_BYTES), "an untaken return PC has no heat");
+	for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) call(1, 1);
+	published(9);
 	call(0, 2);
 }
 
@@ -797,7 +801,7 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 	const auto page = [&](u32 word) { return pages.find(pc(word) & ~MAPPED_PAGE_BYTE_MASK); };
 	// Publish the independently reached RET continuation and callee side
 	// before warming the caller. Worker speed is not a guest input.
-	call(false);
+	for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) call(false);
 	cpu.runUntilDepth(0, 0);
 	test::waitForNativeEntry(cpu, *page(caller + 1), (pc(caller + 1) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) call(true);
@@ -1109,7 +1113,7 @@ int main() {
 		crossPageWideDependenciesRemainOwned();
 		coldPreparationPublishesBoundedResumeEntries();
 		verifiedSinglePagePreparationSharesTheColdBatch();
-		committedReturnsStitchTheirActualCaller();
+		repeatedReturnsWarmTheirActualCaller();
 		recordedResultPlacement();
 		adaptiveBranchSelectsExecutedDestinations(false);
 		adaptiveBranchSelectsExecutedDestinations(true);

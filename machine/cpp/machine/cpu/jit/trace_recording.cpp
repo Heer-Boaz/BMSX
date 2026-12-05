@@ -136,7 +136,7 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 	trace.setPhase(NativeTraceRecording::Recording);
 	BMSX_TRACE_ONLY(m_recordingWitnessPc = pc; m_recordingWitnessReason = nullptr;)
 	BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->recording("start", pc, pc, trace.origin.exit ? trace.origin.parent->traceStartPc : 0,
-		0, trace.origin.exit ? "side" : !anchor.site ? "stitch" : anchor.loop() ? "loop" : "call");)
+		0, trace.origin.exit ? "side" : !anchor.site ? "hot-continuation" : anchor.loop() ? "loop" : "call");)
 }
 
 void CPU::submitNativeRecording() {
@@ -465,7 +465,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			// rec_loop_interp: let the inner loop become a root first.
 			// Only repeatedly short inner loops may unroll in another root.
 			// Root-only inner-loop policy in rec_loop_interp requires BOTH
-			// parent == 0 and exitno == 0. A stitch has an invoking exit.
+			// parent == 0 and exitno == 0. Continuations originate at exits.
 			const bool root = trace.anchor.site != nullptr;
 			if (root && row.bx() != pc && !m_nativeHotCounts.repeatedlyLeft(row)) {
 				BMSX_TRACE_ONLY(m_recordingWitnessReason = "wait-for-inner-root";)
