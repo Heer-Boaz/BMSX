@@ -21,9 +21,7 @@ inline constexpr u32 DECODED_DEPENDENCY_PREDECESSOR_WORDS = 3u;
 enum class DecodedDispatchOp : uint8_t {
 	LastGuestOpcode = OPCODE_COUNT - 1u,
 #define OP(name) name,
-#define TIER(name) name,
 #include "machine/cpu/decoded_dispatch_list.inl"
-#undef TIER
 #undef OP
 	Count
 };

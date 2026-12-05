@@ -346,7 +346,7 @@ private:
 	GrantAdmission admitGrant(const Thread&, int targetDepth, int remainingCycles) const;
 	static RunResult runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBudget);
 	static RunResult runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget);
-	template <bool RootBoundary, bool Instrumented>
+	template <bool Instrumented>
 	RunResult runLoop(
 		int targetDepth,
 		int instructionBudget

@@ -123,7 +123,7 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 	trace.thread = m_activeThread->address; trace.depth = m_activeThread->frameDepth() - trace.inheritedFrames; trace.slot = slot;
 	trace.stopPc.reset();
 	trace.privateWords = 0; trace.frame = trace.inheritedFrames; trace.lastCall = nullptr;
-	trace.phase = NativeTraceRecording::Recording;
+	trace.setPhase(NativeTraceRecording::Recording);
 }
 
 void CPU::submitNativeRecording() {
@@ -145,7 +145,7 @@ void CPU::finishNativeRecording(NativeTraceLink link) {
 	auto& trace = m_nativeTrace;
 	if (trace.steps.empty()) { trace.cancel(); return; }
 	trace.link = link;
-	trace.phase = NativeTraceRecording::Ready;
+	trace.setPhase(NativeTraceRecording::Ready);
 	submitNativeRecording();
 }
 

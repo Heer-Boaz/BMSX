@@ -19,9 +19,23 @@ struct NativeTracePoint {
 // this occurrence of a call, not the callee prototype or a sampled branch PC.
 struct NativeTraceRecording {
 	enum Phase : u8 { Idle, Recording, Ready } phase = Idle;
+#if defined(__GNUC__) && !defined(_MSC_VER)
+	using Handler = const void*;
+#else
+	using Handler = u8;
+#endif
+	using Dispatch = std::array<Handler, DECODED_DISPATCH_OP_COUNT>;
+	// The scalar loop owns two immutable rows: normal selectors, then record.
+	// Mode changes select a row; ordinary instructions never poll the recorder.
+	const Dispatch* ordinary = nullptr;
+	const Dispatch* dispatch = nullptr;
+	void setPhase(Phase next) {
+		phase = next;
+		dispatch = next == Recording ? ordinary + 1 : ordinary;
+	}
 	Blua32ExecutionImage* image;
 	u32 rootPc, prototype, thread, depth, slot;
-	void cancel() { phase = Idle; constants.reset(); origin = {}; }
+	void cancel() { setPhase(Idle); constants.reset(); origin = {}; }
 	std::unique_ptr<NativeTraceConstants> constants;
 	NativeSideOrigin origin;
 	NativeTraceAnchor anchor; // Empty for a guard-owned side trace.

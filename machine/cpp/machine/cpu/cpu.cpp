@@ -1884,7 +1884,7 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth
 	return GrantAdmission::Admitted;
 }
 
-template <bool RootBoundary, bool Instrumented>
+template <bool Instrumented>
 RunResult CPU::runLoop(
 	int targetDepth,
 	int instructionBudget
@@ -1925,6 +1925,38 @@ RunResult CPU::runLoop(
 } while (0)
 	bool canReuseFrame = false;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	if constexpr (!Instrumented) {
+#if defined(__GNUC__) && !defined(_MSC_VER)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+#define GUEST_TARGET(name) &&op_##name
+#define INTERNAL_TARGET(name) &&op_##name
+#else
+#define GUEST_TARGET(name) u8(OpCode::name)
+#define INTERNAL_TARGET(name) u8(DecodedDispatchOp::name)
+#endif
+		static constinit const NativeTraceRecording::Dispatch targets[] = {
+			{
+#define OP(name) GUEST_TARGET(name),
+#include "spec/blua32/opcode_list.inl"
+#undef OP
+#define OP(name) INTERNAL_TARGET(name),
+#include "machine/cpu/decoded_dispatch_list.inl"
+#undef OP
+			},
+			[](NativeTraceRecording::Handler record) constexpr {
+				NativeTraceRecording::Dispatch row{};
+				row.fill(record);
+				return row;
+			}(INTERNAL_TARGET(NativeRecord))
+		};
+#undef INTERNAL_TARGET
+#undef GUEST_TARGET
+#if defined(__GNUC__) && !defined(_MSC_VER)
+#pragma GCC diagnostic pop
+#endif
+		if (!m_nativeTrace.ordinary) m_nativeTrace.dispatch = m_nativeTrace.ordinary = targets;
+	}
 	const NativeBlock* nativeBlock = nullptr;
 	int nativeFirstDispatchCycles = 0;
 	NativeCpuRunState nativeState(*this, targetDepth);
@@ -1945,10 +1977,10 @@ RunResult CPU::runLoop(
 #endif
 	for (;;) {
 		try {
-			auto admission = admitGrant(thread, RootBoundary ? 0 : targetDepth, instructionBudgetRemaining);
+			auto admission = admitGrant(thread, targetDepth, instructionBudgetRemaining);
 			if (admission == GrantAdmission::Admitted && m_pendingMemory.kind != PendingMemoryKind::None) {
 				resumePendingMemoryOperation();
-				admission = admitGrant(thread, RootBoundary ? 0 : targetDepth, instructionBudgetRemaining);
+				admission = admitGrant(thread, targetDepth, instructionBudgetRemaining);
 			}
 			switch (admission) {
 				case GrantAdmission::Admitted: break;
@@ -2174,30 +2206,71 @@ dispatch_instruction:
 #undef DISPATCH_INTERNAL
 				}
 			} else {
+#if defined(__GNUC__) && !defined(_MSC_VER)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				// Warmth selects an execution tier for the admitted instruction.
-				// It is not a guest opcode: dispatch the selected operation once.
-				if (m_nativeTrace.phase == NativeTraceRecording::Recording) {
+				goto *(*m_nativeTrace.dispatch)[dispatchOp];
+dispatch_static:
+				goto *(*m_nativeTrace.ordinary)[dispatchOp];
+#else
+				static void* const targets[] = {
+#define OP(name) &&op_##name,
+#include "spec/blua32/opcode_list.inl"
+#include "machine/cpu/decoded_dispatch_list.inl"
+#undef OP
+				};
+				static_assert(std::size(targets) == DECODED_DISPATCH_OP_COUNT);
+				goto *targets[dispatchOp];
+#endif
+#pragma GCC diagnostic pop
+#undef DISPATCH_LABEL
+#define DISPATCH_LABEL(name) op_##name:
+#define DISPATCH_INTERNAL(name) op_##name:
+				{
+#else
+#define DISPATCH_INTERNAL(name) case static_cast<u8>(DecodedDispatchOp::name):
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+				u8 handler = (*m_nativeTrace.dispatch)[dispatchOp];
+				goto dispatch_switch;
+dispatch_static:
+				handler = dispatchOp;
+dispatch_switch:
+				switch (handler) {
+#else
+				switch (dispatchOp) {
+#endif
+#endif
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+				DISPATCH_INTERNAL(NativeRecord)
+dispatch_record:
 					dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, dispatchOp);
-				} else if (nativeTraceDispatch(dispatchOp)) {
+					goto dispatch_static;
+				DISPATCH_INTERNAL(NativeHotCall)
+				DISPATCH_INTERNAL(NativeHotCallLoop)
+				DISPATCH_INTERNAL(NativeHotLoop) {
 					if (dispatchOp != u8(DecodedDispatchOp::NativeHotLoop) && FRAME.nativeCallEntry) {
 						FRAME.nativeCallEntry = false;
-						if (m_nativeHotCounts.tick(pc, NativeTraceEvent::Call))
+						if (m_nativeHotCounts.tick(pc, NativeTraceEvent::Call)) {
 							hotNativeRoot(FRAME, {decoded, pc, NativeTraceEvent::Call});
+							if (m_nativeTrace.phase == NativeTraceRecording::Recording) {
+								dispatchOp = decoded->dispatchOp;
+								goto dispatch_record;
+							}
+						}
 					}
-					if (m_nativeTrace.phase == NativeTraceRecording::Recording) {
-						dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, decoded->dispatchOp);
-					} else {
-						// A co-located function entry and backward branch are two
-						// events. The triggering latch is not part of the new lap.
-						if (dispatchOp != u8(DecodedDispatchOp::NativeHotCall) && m_nativeHotCounts.tick(nextPc, NativeTraceEvent::Loop))
-							hotNativeRoot(FRAME, {decoded, pc, NativeTraceEvent::Loop});
-						dispatchOp = decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock) ? decoded->dispatchOp : decoded->op;
-					}
-				} else if (dispatchOp == u8(DecodedDispatchOp::NativeNoTrace)) {
+					// The latch that starts a loop recording precedes its first lap.
+					if (dispatchOp != u8(DecodedDispatchOp::NativeHotCall) && m_nativeHotCounts.tick(nextPc, NativeTraceEvent::Loop))
+						hotNativeRoot(FRAME, {decoded, pc, NativeTraceEvent::Loop});
+					dispatchOp = decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock) ? decoded->dispatchOp : decoded->op;
+					goto dispatch_static;
+				}
+				DISPATCH_INTERNAL(NativeNoTrace)
 					FRAME.nativeCallEntry = false;
 					dispatchOp = decoded->op;
-				} else if (isNativeWarmDispatch(dispatchOp)) {
+					goto dispatch_static;
+				DISPATCH_INTERNAL(NativeWarm)
+				DISPATCH_INTERNAL(NativeWarmBoundary) {
 					// Writable or unverified mapped code retains physical-word admission.
 					const bool entry = FRAME.compilationEntry;
 					FRAME.compilationEntry = rewritten || dispatchOp == u8(DecodedDispatchOp::NativeWarmBoundary);
@@ -2209,34 +2282,8 @@ dispatch_instruction:
 						prepareNativeBlock(FRAME, *decodedPage, pc, m_executionBusSignals);
 						if (decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock)) dispatchOp = decoded->dispatchOp;
 					}
+					goto dispatch_static;
 				}
-#endif
-				// All selectors here are issued by decode or native publication.
-				// Keep one handler per selector; only the branch mechanism differs.
-#if defined(__GNUC__) && !defined(_MSC_VER)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wpedantic"
-				static void* const targets[] = {
-#define OP(name) &&op_##name,
-#include "spec/blua32/opcode_list.inl"
-// Warm selectors resolve above and are never indexed here.
-#define TIER(name) nullptr,
-#include "machine/cpu/decoded_dispatch_list.inl"
-#undef TIER
-#undef OP
-				};
-				static_assert(std::size(targets) == DECODED_DISPATCH_OP_COUNT);
-				goto *targets[dispatchOp];
-#pragma GCC diagnostic pop
-#undef DISPATCH_LABEL
-#define DISPATCH_LABEL(name) op_##name:
-#define DISPATCH_INTERNAL(name) op_##name:
-				{
-#else
-#define DISPATCH_INTERNAL(name) case static_cast<u8>(DecodedDispatchOp::name):
-				switch (dispatchOp) {
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 				DISPATCH_INTERNAL(NativeBlock) {
 					// The CPU thread owns code publication and source writes. With no
 					// intervening guest instruction, this is the same published entry;
@@ -2249,7 +2296,7 @@ dispatch_instruction:
 					if (replay || std::endian::native == std::endian::big || !m_heap.nativeGrantAllowed()) {
 						FRAME.compilationEntry = rewritten || nativeBlockEndsBlock(decoded->op, decoded->b);
 						dispatchOp = decoded->op;
-						goto dispatch_instruction;
+						goto dispatch_static;
 					}
 					nativeBlock = decodedPage->nativeBlocks->entry(pageOffset).get();
 					// The first instruction was admitted and charged with positive
@@ -2397,11 +2444,7 @@ dispatch_native_block: {
 dispatch_rebind_frame:
 			if constexpr (Instrumented) goto dispatch_continue;
 			if (canReuseFrame && instructionBudgetRemaining > 0) {
-				if constexpr (RootBoundary) {
-					if (thread.frameDepth() == 0) return RunResult::Halted;
-				} else {
-					if (static_cast<int>(thread.frameDepth()) <= targetDepth) return RunResult::Halted;
-				}
+				if (static_cast<int>(thread.frameDepth()) <= targetDepth) return RunResult::Halted;
 				// A pure frame transition can activate the depth-sensitive HALT latch.
 				if (m_haltedUntilIrqThreadAddress == m_activeThread->address
 					&& m_haltedUntilIrqFrameDepth == static_cast<int>(thread.frameDepth())) return RunResult::Halted;
@@ -2519,20 +2562,14 @@ RunResult CPU::runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBud
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	cpu.serviceNativeDemand();
 #endif
-	if (targetDepth == 0) {
-		return cpu.runLoop<true, false>(targetDepth, instructionBudget);
-	}
-	return cpu.runLoop<false, false>(targetDepth, instructionBudget);
+	return cpu.runLoop<false>(targetDepth, instructionBudget);
 }
 
 RunResult CPU::runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (cpu.m_nativeTrace.phase == NativeTraceRecording::Recording) cpu.m_nativeTrace.cancel();
 #endif
-	if (targetDepth == 0) {
-		return cpu.runLoop<true, true>(targetDepth, instructionBudget);
-	}
-	return cpu.runLoop<false, true>(targetDepth, instructionBudget);
+	return cpu.runLoop<true>(targetDepth, instructionBudget);
 }
 
 void CPU::setInstructionObserver(InstructionObserverBinding binding) {
