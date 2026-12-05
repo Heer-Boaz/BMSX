@@ -27,7 +27,10 @@ NativeValueId NativeBlockValues::before(std::span<const NativeInstruction> instr
 	const auto& instruction = instructions[producer];
 	const auto& range = instruction.slots.writes;
 	const auto& values = rows[producer];
-	if (range.count == 1 || std::holds_alternative<NativeClearSlots>(instruction.operation))
+	if (const auto* ret = std::get_if<NativeInlineReturn>(&instruction.operation); ret && slot - range.first < ret->copied())
+		return before(instructions, producer, ret->first + slot - range.first);
+	if (range.count == 1 || std::holds_alternative<NativeClearSlots>(instruction.operation)
+		|| std::holds_alternative<NativeInlineEnter>(instruction.operation))
 		return values.result;
 	if (const auto* access = std::get_if<NativeTableAccess>(&instruction.operation); access && access->mode == NativeTableMode::ReadMethod)
 		return slot == range.first ? values.result : values.inputs[0];

@@ -6,7 +6,7 @@ import { ValueTag, valueInteger, type Value } from '../../machine/ts/machine/cpu
 import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
+import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { CompiledCodeLookup } from '../../machine/ts/machine/cpu/compiled_code_lookup';
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
@@ -58,6 +58,44 @@ function machine(systemRom: Uint8Array, slots: CartridgeSocketMediaPair, backend
 	cpu.reset();
 	return { cpu, memory, addresses };
 }
+
+test('a compiled RET stitches a cold caller only after the actual transfer', () => {
+	const text = new Uint8Array(14 * 4);
+	for (const first of [0, 6]) {
+		writeInstruction(text, first, OpCode.WIDE, 0, 0, 0);
+		writeInstruction(text, first + 1, OpCode.CLOSURE, 0, 0, 0);
+		writeInstruction(text, first + 2, OpCode.CALL, 0, 1, 2);
+		writeInstruction(text, first + 3, first ? OpCode.K0 : OpCode.K1, 1, 0, 0);
+		writeInstruction(text, first + 4, OpCode.ADD, 0, 0, 1);
+		writeInstruction(text, first + 5, OpCode.RET, 0, 2, 0);
+	}
+	writeInstruction(text, 12, OpCode.K1, 0, 0, 0);
+	writeInstruction(text, 13, OpCode.RET, 0, 2, 0);
+	const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
+		functions: [{ firstWord: 0, wordCount: 6, maxStack: 2 }, { firstWord: 6, wordCount: 6, maxStack: 2 },
+			{ firstWord: 12, wordCount: 2, maxStack: 1 }],
+		closureRelocations: [{ wordIndex: 1, functionIndex: 2 }, { wordIndex: 7, functionIndex: 2 }] });
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = machine(image.romBytes, cartridgeSlots(), backend);
+		const call = (func: number, expected: number) => {
+			cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[func]);
+			assert.equal(cpu.runUntilDepth(1, 256), RunResult.Halted);
+			const values: Value[] = [];
+			cpu.readCompletionValues(values);
+			assert.deepEqual(values, [valueInteger(expected)]);
+		};
+		const entry = (word: number) => {
+			const pc = image.image.header.textAddress + word * 4;
+			return cpu.rootThread.frameAtDepth(0).executionImage.compiledCodeLookup?.find(pc, 0)?.compiledBlocks?.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2];
+		};
+		for (let i = 0; i <= COMPILED_BLOCK_THRESHOLD; ++i) call(2, 1);
+		call(0, 2);
+		if (backend === CpuExecutionBackend.JavaScript) { assert.ok(entry(3)); assert.ok(!entry(9)); }
+		call(1, 1);
+		if (backend === CpuExecutionBackend.JavaScript) assert.ok(entry(9));
+		call(0, 2);
+	}
+});
 
 test('a retained closure samples the replaced ROM entry on its next CALL', () => {
 	const image = linkRawTestSystemBlua32(loadSource(MemoryAccessKind.Word), RAM_CODE_FIXTURE_BYTES);

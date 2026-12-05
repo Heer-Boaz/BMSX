@@ -27,6 +27,7 @@ void NativeLowering::emitSideEntry() {
 	const bool checkSlots = slots > (depth ? 0u : m_parentSnapshot->slots);
 	auto checked = m_parentSnapshot->checkedStack;
 	checked.slots = std::max(checked.slots, slots);
+	checked.rootResults = std::max(checked.rootResults, static_cast<u16>(std::min<u32>(slots, UINT16_MAX)));
 	const bool checkStack = !checked.covers(first.checkedStack);
 	if (captures[depth] <= m_parentSnapshot->captures) captures[depth] = 0;
 	for (auto* f = leaf; f; f = f->parent) if (f->closure.address) {

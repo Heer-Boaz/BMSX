@@ -586,6 +586,101 @@ void verifiedSinglePagePreparationSharesTheColdBatch() {
 	require(!entryAt(warmed, sibling), "adaptive preparation does not absorb the neighboring function");
 }
 
+void committedReturnsStitchTheirActualCaller() {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
+	image.text.resize(14 * INSTRUCTION_BYTES);
+	for (u32 base : {0u, 6u}) {
+		writeInstruction(image.text, base, u8(OpCode::WIDE), 0, 0, 0);
+		writeInstruction(image.text, base + 1, u8(OpCode::CLOSURE), 0, 0, 0);
+		writeInstruction(image.text, base + 2, u8(OpCode::CALL), 0, 1, 2);
+		writeInstruction(image.text, base + 3, u8(base ? OpCode::K0 : OpCode::K1), 1, 0, 0);
+		writeInstruction(image.text, base + 4, u8(OpCode::ADD), 0, 0, 1);
+		writeInstruction(image.text, base + 5, u8(OpCode::RET), 0, 2, 0);
+		image.closureRelocations.push_back({base + 1, test::blua32TestFunctionAddress(RomImageDomain::System, 2)});
+	}
+	writeInstruction(image.text, 12, u8(OpCode::K1), 0, 0, 0);
+	writeInstruction(image.text, 13, u8(OpCode::RET), 0, 2, 0);
+	image.functions = {{.firstWord=0,.wordCount=6,.maxStack=2},{.firstWord=6,.wordCount=6,.maxStack=2},
+		{.firstWord=12,.wordCount=2}};
+	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
+	auto& cpu = machine.runtime.machine.cpu;
+	const auto call = [&](u32 func, int expected) {
+		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[func]);
+		require(cpu.runUntilDepth(1, 256) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(expected),
+			"a native RET must place its value before stitching the selected caller");
+	};
+	const auto published = [&](u32 word) {
+		const u32 pc = machine.rom.textAddress + word * INSTRUCTION_BYTES;
+		auto* page = cpu.rootThread()->firstFrame->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
+		cpu.runUntilDepth(0, 0);
+		test::waitForNativeEntry(cpu, *page, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	};
+	for (u32 visit = 0; visit <= NativeTraceHotCounts::Initial; ++visit) call(2, 1);
+	published(12);
+	call(0, 2); published(3);
+	require(!entryAt(cpu, machine.rom.textAddress + 9 * INSTRUCTION_BYTES), "an untaken return PC is not a stitch");
+	call(1, 1); published(9);
+	call(0, 2);
+}
+
+void recordedResultPlacement() {
+	test::Blua32TestImage image;
+	image.mappedCode = false;
+	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
+	image.text.resize(8 * INSTRUCTION_BYTES);
+	// A factory keeps the same callee identity across all shapes; the two
+	// callers choose MULTRES and a nil-padded four-result window respectively.
+	writeInstruction(image.text, 0, u8(OpCode::WIDE), 0, 0, 0);
+	writeInstruction(image.text, 1, u8(OpCode::CLOSURE), 0, 0, 0);
+	writeInstruction(image.text, 2, u8(OpCode::RET), 0, 2, 0);
+	writeInstruction(image.text, 3, u8(OpCode::CALL), 0, 0, 0);
+	writeInstruction(image.text, 4, u8(OpCode::RET), 0, 0, 0);
+	writeInstruction(image.text, 5, u8(OpCode::CALL), 0, 0, 5);
+	writeInstruction(image.text, 6, u8(OpCode::RET), 0, 0, 0);
+	writeInstruction(image.text, 7, u8(OpCode::RET), 0, 0, 0);
+	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 3)}};
+	image.functions = {{.firstWord=0,.wordCount=3},{.firstWord=3,.wordCount=2,.maxStack=7},
+		{.firstWord=5,.wordCount=2,.maxStack=7},{.firstWord=7,.wordCount=1,.numParams=3,.maxStack=5}};
+	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
+	auto& cpu = machine.runtime.machine.cpu;
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0]);
+	require(cpu.runUntilDepth(1, 200) == RunResult::Halted, "factory returns closure");
+	auto* root = cpu.rootThread()->firstFrame;
+	const Value closure = cpu.readCompletionValues().get(0);
+	root->registers.set(0, closure); root->setTop(1);
+	const auto call = [&](u32 func, int supplied, int offer) {
+		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[func]);
+		auto& frame = *cpu.activeThread()->currentFrame;
+		frame.registers.set(0, closure);
+		for (int i = 0; i < 6; ++i) frame.registers.set(i + 1, valueInteger(17 + i));
+		frame.setTop(1 + supplied);
+		int work = 0;
+		RunResult stop{};
+		for (int i = 0; i < 4; ++i) {
+			stop = cpu.runUntilDepth(1, offer);
+			work += offer - cpu.instructionBudgetRemaining;
+			if (stop == RunResult::Halted) break;
+		}
+		require(stop == RunResult::Halted && work == BASE_CYCLES[u8(OpCode::CALL)] + 2 * BASE_CYCLES[u8(OpCode::RET)],
+			"argument and result placement have no independent tariff or repeated CALL");
+		const auto result = cpu.readCompletionValues();
+		require(result.size() == (func == 1 ? 3u : 4u), "RET restores the selected top, not the argument count");
+		for (size_t i = 0; i < result.size(); ++i)
+			require(i < 3 && int(i) < supplied ? result.get(i) == valueInteger(17 + i) : isNil(result.get(i)),
+				"overlapping returns preserve all results and pad absent arguments/results with nil");
+	};
+	for (u32 func : {1u,2u}) {
+		for (u32 visit = 0; visit <= NativeTraceHotCounts::Initial * 2; ++visit) call(func, 2, 256);
+		const u32 pc = machine.rom.textAddress + (func == 1 ? 3 : 5) * INSTRUCTION_BYTES;
+		auto* page = root->executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
+		cpu.runUntilDepth(0, 0);
+		test::waitForNativeEntry(cpu, *page, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+		for (int supplied : {0, 1, 2, 3, 5}) for (int grant : {1, 256}) call(func, supplied, grant);
+	}
+}
+
 void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
@@ -697,11 +792,19 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 		require(cpu.runUntilDepth(1, 100) == RunResult::Halted
 			&& cpu.readCompletionValues().get(0) == valueInteger(flag), "both callee arms return through the actual caller");
 	};
-	for (int i = 0; i <= NativeTraceHotCounts::Initial; ++i) call(i & 1);
-	cpu.runUntilDepth(0, 0);
 	const auto& pages = cpu.rootThread()->currentFrame->executionImage->decodedPages;
 	const auto pc = [&](u32 word) { return machine.rom.textAddress + word * INSTRUCTION_BYTES; };
 	const auto page = [&](u32 word) { return pages.find(pc(word) & ~MAPPED_PAGE_BYTE_MASK); };
+	// Publish the independently reached RET continuation and callee side
+	// before warming the caller. Worker speed is not a guest input.
+	call(false);
+	cpu.runUntilDepth(0, 0);
+	test::waitForNativeEntry(cpu, *page(caller + 1), (pc(caller + 1) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	for (u32 i = 0; i < NATIVE_SIDE_EXIT_THRESHOLD; ++i) call(true);
+	cpu.runUntilDepth(0, 0);
+	test::waitForNativePublication(cpu, [&] { return !independent->region->sideTraces().empty(); });
+	for (int i = 0; i <= NativeTraceHotCounts::Initial; ++i) call(true);
+	cpu.runUntilDepth(0, 0);
 	test::waitForNativeEntry(cpu, *page(caller), (pc(caller) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
 	const auto* root = entryAt(cpu, pc(caller));
 	require(root->terminal.activation && root->terminal.activation->target.prototype == machine.rom.functionAddresses[2],
@@ -1006,6 +1109,8 @@ int main() {
 		crossPageWideDependenciesRemainOwned();
 		coldPreparationPublishesBoundedResumeEntries();
 		verifiedSinglePagePreparationSharesTheColdBatch();
+		committedReturnsStitchTheirActualCaller();
+		recordedResultPlacement();
 		adaptiveBranchSelectsExecutedDestinations(false);
 		adaptiveBranchSelectsExecutedDestinations(true);
 		recordedCallDoesNotCloneAnAvailableCallee();

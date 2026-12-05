@@ -14,7 +14,9 @@
 namespace bmsx::diagnostics {
 constexpr const char* routes[] = {"gate", "transfer", "builtin"};
 constexpr const char* reasons[] = {"semantic", "no-page", "no-entry", "credit", "collector", "guard-replay", "hot-side",
-	"device", "parked", "signal", "depth", "halted", "no-frame", "no-image", "unaligned", "no-directory", "fault"};
+	"device", "parked", "signal", "depth", "halted", "no-frame", "no-image", "unaligned", "no-directory", "fault",
+	"entry-window", "entry-result-window", "thread-stack", "retained-frame-depth", "halt-depth",
+	"entry-captures", "entry-tag", "entry-alignment"};
 constexpr const char* returns[] = {"-", "credit", "bank", "no-caller", "image", "protected", "completion", "depth", "window"};
 constexpr const char* selectors[] = {
 #define OP(name) #name,

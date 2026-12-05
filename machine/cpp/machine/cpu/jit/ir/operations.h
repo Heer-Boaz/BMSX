@@ -417,7 +417,7 @@ struct NativeCallSite : NativeExitOperands::Call {
 struct NativeInlineEnter {
 	u16 child;
 	NativeExitOperands::Call call;
-	u16 copied; // Named argument lanes which enter the virtual frame.
+	u16 copied, padded; // Aliased arguments and missing nil formals.
 	u16 continuation = 0; // Block in the caller, resolved with the region CFG.
 	u32 closure = 0; // Exact KGC operand, or specialize on the prototype.
 	// A nonnegative slot is the callee's SSA name at this block's entry.
@@ -425,15 +425,18 @@ struct NativeInlineEnter {
 	NativeValueRef guardSlot = AtCall;
 	constexpr NativeSlotAccess slots() const {
 		return {.reads = {static_cast<i16>(call.callee), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND},
-			.readsRange = {u32{call.callee} + 1u, static_cast<u16>(call.supplied)}};
+			.writes = {u32{call.callee} + 1u + copied, padded},
+			.readsRange = {u32{call.callee} + 1u, copied}};
 	}
 };
 struct NativeInlineReturn {
 	NativeSlot result, first;
-	u16 produced, requested;
+	u16 produced, received;
+	bool open = false, takesAll = false;
+	constexpr u16 copied() const { return std::min(produced, received); }
 	constexpr NativeSlotAccess slots() const {
-		return {.reads = {requested && produced ? static_cast<i16>(first) : NATIVE_NO_OPERAND,
-			NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, .writes = {result, requested}};
+		return {.reads = {copied() ? static_cast<i16>(first) : NATIVE_NO_OPERAND, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND},
+			.writes = {result, received}, .readsRange = {first, copied()}};
 	}
 };
 

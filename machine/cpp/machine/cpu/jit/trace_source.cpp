@@ -77,7 +77,7 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 		// rec_loop_interp limits growth between two unrolled backedges of
 		// a root to 24 emitted IR instructions. Not a bytecode/PC distance:
 		// an issued paired JMP above adds no instruction to this IR.
-		if (!trace.origin.exit && unroll < trace.unrollCount && j == trace.unrollEnds[unroll]) {
+		if (trace.anchor.site && unroll < trace.unrollCount && j == trace.unrollEnds[unroll]) {
 			if (unroll && instructions.size() - loopRef > 24) {
 				abortNativeRecording(NativeTraceHotCounts::Limit);
 				return 0;

@@ -1,5 +1,15 @@
 #pragma once
 
+#include "common/primitives.h"
+
+namespace bmsx {
+enum class NativeStopReason : u8 {
+	Semantic, NoPage, NoEntry, Credit, Collector, GuardReplay, HotSide, Device,
+	Parked, Signal, Depth, Halted, NoFrame, NoImage, Unaligned, NoDirectory, Fault,
+	EntryWindow, EntryResultWindow, ThreadStack, RetainedDepth, HaltDepth, EntryCaptures, EntryTag, EntryAlignment,
+};
+}
+
 // No counters, calls, state or generated instructions in an ordinary core.
 #ifdef BMSX_NATIVE_EXIT_TRACE
 #include "machine/cpu/jit/exit_contract.h"
@@ -8,10 +18,6 @@ namespace bmsx {
 
 enum class NativeTraceTier : u8 { Frontier, Scalar, Native };
 enum class NativeExitRoute : u8 { Gate, Transfer, Builtin };
-enum class NativeStopReason : u8 {
-	Semantic, NoPage, NoEntry, Credit, Collector, GuardReplay, HotSide, Device,
-	Parked, Signal, Depth, Halted, NoFrame, NoImage, Unaligned, NoDirectory, Fault,
-};
 enum class NativeReturnCheck : u8 { None, Credit, Bank, NoCaller, Image, Protected, Completion, Depth, Window };
 struct NativeExitWitness {
 	NativeBlockExit kind = NativeBlockExit::Continue;

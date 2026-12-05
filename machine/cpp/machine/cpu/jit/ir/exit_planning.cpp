@@ -31,7 +31,7 @@ struct NativeCheckedExit {
 	}
 	NativeExitPlan operator()(const NativeInlineEnter& op) const { return {NativeBlockExit::Call, {.call = op.call}}; }
 	NativeExitPlan operator()(const NativeInlineReturn& op) const {
-		return {NativeBlockExit::Return, {.returned = {op.first, static_cast<i16>(op.produced)}}};
+		return {NativeBlockExit::Return, {.returned = {op.first, static_cast<i16>(op.open ? -1 : op.produced)}}};
 	}
 	NativeExitPlan operator()(const NativeMove& move) const {
 		return move.conversion != ValueMoveKind::Copy && move.conversionCheck == NativeTagCheck::Dynamic
@@ -188,7 +188,9 @@ void NativeIrRegion::buildBlock(std::span<NativeInstruction> operations, bool cp
 	const auto& final = last.operation;
 	const bool reachesEnd = nativeOperationFlow(final) != NativeOperationFlow::LeavesNative;
 	const auto* call = std::get_if<NativeCallSite>(&final);
-	block.inlineBuiltin = reachesEnd && cpuOwned && call
+	// A non-inlined call in a virtual activation first publishes that
+	// activation. The shared CALL gate then has the correct live frame.
+	block.inlineBuiltin = !block.frame && reachesEnd && cpuOwned && call
 		&& static_cast<unsigned>(call->supplied) <= 2u && call->requested <= 1;
 	if (std::holds_alternative<NativeComparison>(final) && skipped) {
 		block.skippedWidth = skipped->width;

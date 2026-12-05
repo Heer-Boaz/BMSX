@@ -2279,7 +2279,7 @@ dispatch_switch:
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 				DISPATCH_INTERNAL(NativeRecord)
 dispatch_record:
-					dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, dispatchOp);
+					dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, dispatchOp, registerTop);
 					goto dispatch_static;
 				DISPATCH_INTERNAL(NativeHotCall)
 				DISPATCH_INTERNAL(NativeHotCallLoop)

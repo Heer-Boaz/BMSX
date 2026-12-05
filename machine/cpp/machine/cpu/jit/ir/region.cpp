@@ -60,6 +60,11 @@ struct NativeWindowExtent {
 	u32 operator()(const NativeTableAllocation& table) const {
 		return table.record ? table.record->requiredSlots : slots.fixedExtent();
 	}
+	u32 operator()(const NativeInlineEnter& op) const {
+		// Copied argument slots belong to the caller; missing formals are
+		// in the child extent admitted by the trace stack check.
+		return u32{op.call.callee} + 1u + op.copied;
+	}
 	u32 operator()(const NativeReturnSite&) const { return 0; } // Only the receiving placement selects a source.
 	u32 operator()(const NativeClosure&) const { return 0; } // CLOSURE admits its optional Bx register in the owner.
 	u32 operator()(const NativeTableIterator& op) const { return op.ownsSkip() || cpuOwned ? slots.fixedExtent() : 0; }
@@ -363,11 +368,11 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0, specializations.imageConstants, recorded);
 		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {
 			block.terminal.frame = enter->child;
-			block.terminal.top = NativeFrameTop::placed(enter->copied);
+			block.terminal.top = NativeFrameTop::placed(enter->copied + enter->padded);
 		} else if (const auto* ret = std::get_if<NativeInlineReturn>(&block.instructions.back().operation)) {
 			block.terminal.frame = specializations.inlineFrames[block.frame - 1].parent;
 			const int callerBase = block.terminal.frame ? specializations.inlineFrames[block.terminal.frame - 1].base : 0;
-			block.terminal.top = NativeFrameTop::placed(ret->result - callerBase + ret->requested);
+			block.terminal.top = NativeFrameTop::placed(ret->result - callerBase + ret->received);
 		}
 		planNativeHistoryWrites(block);
 		// An independent entry reconstructs an incoming field from its table.

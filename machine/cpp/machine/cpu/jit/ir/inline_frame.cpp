@@ -7,9 +7,9 @@ namespace bmsx {
 // window do not name caller SSA values, even when their bits still exist.
 int nativeFrameSlotLimit(const NativeOperation& op) {
 	if (const auto* enter = std::get_if<NativeInlineEnter>(&op))
-		return enter->call.callee + 1 + enter->copied;
+		return enter->call.callee + 1 + enter->copied + enter->padded;
 	if (const auto* ret = std::get_if<NativeInlineReturn>(&op))
-		return ret->result + ret->requested;
+		return ret->result + ret->received;
 	return std::numeric_limits<int>::max();
 }
 
@@ -28,7 +28,7 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 		const auto& call = std::get<NativeCallSite>(op);
 		return NativeInlineEnter{.child = child,
 			.call = {static_cast<u16>(base + call.callee), call.supplied, call.requested},
-			.copied = static_cast<u16>(callee.target.copied), .closure = callee.closure.address};
+			.copied = static_cast<u16>(callee.target.copied), .padded = static_cast<u16>(callee.target.padded), .closure = callee.closure.address};
 	}
 	if (!frame) return op;
 	const auto& activation = frames[frame - 1];
@@ -36,8 +36,26 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 	return std::visit([&](auto o) -> NativeOperation {
 		using T = decltype(o);
 		if constexpr (std::is_same_v<T, NativeReturnSite>) {
-			if (o.produced < 0 || (activation.requested && o.produced && o.first >= activation.target.capacity)) return NativeReplay{};
-			return NativeInlineReturn{static_cast<u16>(base - 1), static_cast<u16>(base + o.first), static_cast<u16>(o.produced), activation.requested};
+			const bool open = o.produced < 0;
+			if (open && !row.observation.index) { o.first += base; return o; }
+			const auto produced = static_cast<u16>(open ? row.observation.index - 1 : o.produced);
+			const auto received = activation.requested < 0 ? produced : static_cast<u16>(activation.requested);
+			const u32 copied = std::min(received, produced);
+			const u32 end = u32{base} - 1u + received;
+			// Limit virtual copies, not guest results. A larger RET is one
+			// ordinary span placement instead of proportional generated code.
+			if ((copied && o.first + copied > activation.target.capacity) || copied > NATIVE_TRACE_MAX_RESULT_REFS
+				|| end > INT16_MAX || (activation.parent && end > frames[activation.parent - 1].base + frames[activation.parent - 1].target.capacity)) {
+				o.first += base; return o; // Materialize the child; the RET gate owns the full placement.
+			}
+			return NativeInlineReturn{static_cast<u16>(base - 1), static_cast<u16>(base + o.first), produced, received, open, activation.requested < 0};
+		} else if constexpr (std::is_same_v<T, NativeCallSite>) o.callee += base;
+		else if constexpr (std::is_same_v<T, NativeConcat>) { o.result += base; ref(o.left); ref(o.right); }
+		else if constexpr (std::is_same_v<T, NativeConcatRange>) { o.result += base; o.first += base; }
+		else if constexpr (std::is_same_v<T, NativeSetList>) o.table += base;
+		else if constexpr (std::is_same_v<T, NativeClosure>) {
+			o.result += base;
+			if (o.flags & CLOSURE_ADDRESS_REGISTER_FLAG) o.address += base;
 		} else if constexpr (std::is_same_v<T, NativeLiteral> || std::is_same_v<T, NativeConstantLoad> || std::is_same_v<T, NativeTableAllocation>) o.result += base;
 		else if constexpr (std::is_same_v<T, NativeMove> || std::is_same_v<T, NativeNot>) { o.result += base; ref(o.source); }
 		else if constexpr (std::is_same_v<T, NativeArithmetic>) { o.result += base; ref(o.left); ref(o.right); }
@@ -62,7 +80,8 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 		} else if constexpr (std::is_same_v<T, NativeClearSlots>) o.first += base;
 		else if constexpr (std::is_same_v<T, NativeClosingSlot>) o.slot += base;
 		else if constexpr (std::is_same_v<T, NativeJump>) { if (o.close) o.close += base; }
-		else if constexpr (!std::is_same_v<T, NativeMachineTrap>) return NativeReplay{};
+		else if constexpr (!std::is_same_v<T, NativeMachineTrap> && !std::is_same_v<T, NativeHalt>
+			&& !std::is_same_v<T, NativeExceptionReturn> && !std::is_same_v<T, NativeInvalidOperand>) return NativeReplay{};
 		return o;
 	}, op);
 }

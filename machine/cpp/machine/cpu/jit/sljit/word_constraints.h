@@ -24,9 +24,9 @@ struct NativeWordOperands {
 
 	unsigned operator()(const NativeInlineEnter& op) const {
 		if (op.guardSlot == NativeInlineEnter::AtCall) return op.closure ? 0x7 : 0xf;
-		return op.closure || op.guardSlot == NativeInlineEnter::Retained ? 0x6 : 0x7;
+		return op.padded > nativeVirtualNilSlots ? 0x7 : op.closure || op.guardSlot == NativeInlineEnter::Retained ? 0x6 : 0x7;
 	}
-	unsigned operator()(const NativeInlineReturn&) const { return 0x6; }
+	unsigned operator()(const NativeInlineReturn& op) const { return op.received - op.copied() > int(nativeVirtualNilSlots) ? 0x7 : 0x6; }
 	unsigned operator()(const NativeTableAllocation&) const { return 0x7; }
 	unsigned operator()(const NativeJump& jump) const { return jump.close ? 0x6 : nativeEdgeWordUses; }
 	unsigned operator()(const NativeClosingSlot&) const { return 0x2; }

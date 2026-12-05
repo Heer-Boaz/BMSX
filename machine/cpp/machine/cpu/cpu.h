@@ -554,7 +554,7 @@ private:
 	NativeSourceWorkspace m_nativeSourceWorkspace;
 	NativeTraceRecording m_nativeTrace;
 	NativeTraceHotCounts m_nativeHotCounts;
-	u8 recordNativeInstruction(CallFrame&, DecodedInstructionPage&, u32 pc, u8 dispatch);
+	u8 recordNativeInstruction(CallFrame&, DecodedInstructionPage&, u32 pc, u8 dispatch, int liveTop);
 	void finishNativeRecording(NativeTraceLink = NativeTraceLink::Interpreter);
 	void submitNativeRecording();
 	bool m_nativeHistoryWrites = false;

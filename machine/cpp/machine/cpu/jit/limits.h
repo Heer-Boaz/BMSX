@@ -34,6 +34,7 @@ static_assert(NATIVE_TABLE_REF_HOMES <= 16); // NativeIrBlock's edge masks.
 // Charge inlined instruction heads actually issued, not prototype lengths.
 inline constexpr u16 NATIVE_INLINE_REGION_WORDS = 4 * NATIVE_BLOCK_MAX_INSTRUCTIONS;
 inline constexpr u16 NATIVE_INLINE_DEPTH = 4;
+inline constexpr u16 NATIVE_TRACE_MAX_RESULT_REFS = 250; // LJ_MAX_JSLOTS: bounded virtual result references.
 inline constexpr u32 NATIVE_IMAGE_WARMUP_MAX_PAGES = 32u;
 inline constexpr u32 NATIVE_VERSION_REGION_MAX_PAGES = 4u;
 // The preparation window, including immutable functions, bounds both input

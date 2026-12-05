@@ -444,6 +444,7 @@ struct NativeTypePropagation::Transfer {
 		if (inlineBuiltin) op.calleeCheck = check(0, ValueTag::BuiltinFunction);
 	}
 
+	void operator()(const NativeInlineEnter& op) const { if (op.padded) result(ValueTag::Nil); }
 	void operator()(const NativeClearSlots&) const {
 		if (values.result.site != 0) result(ValueTag::Nil);
 	}

@@ -183,7 +183,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		cpu.instructionBudgetRemaining = state.remainingCycles;
 		run->publishActivation(exit->nextPc);
-		BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::GuardReplay;)
+		BMSX_TRACE_ONLY(run->witness.reason = std::exchange(state.coldCheck, NativeStopReason::GuardReplay);)
 		run->replay = NativeCpuRunState::Replay{exit->nextPc, exit->operands.replay.arithmetic};
 
 #if defined(BMSX_NATIVE_GATE_PROFILE)

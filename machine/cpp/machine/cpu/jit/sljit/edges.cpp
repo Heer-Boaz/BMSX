@@ -43,22 +43,22 @@ void NativeLowering::emitPublicEntry(size_t index) {
 		fault(sljit_emit_cmp(m_compiler, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R2),
 			offsetof(NativeBlockRunState, closure), SLJIT_IMM, m_rootClosure.address), m_admissionReplays[*ir.closureReplay], m_cache.state());
 	if (ir.requiredSlots != 0)
-		fault(sljit_emit_cmp(m_compiler, SLJIT_LESS, SLJIT_MEM1(SLJIT_R2),
-			offsetof(NativeBlockRunState, registerCapacity), SLJIT_IMM, ir.requiredSlots), replay, m_cache.state());
-	emitTraceStackCheck(ir.checkedStack, {ir.requiredSlots, 0}, replay);
+		entryCheck<NativeStopReason::EntryWindow>(sljit_emit_cmp(m_compiler, SLJIT_LESS, SLJIT_MEM1(SLJIT_R2),
+			offsetof(NativeBlockRunState, registerCapacity), SLJIT_IMM, ir.requiredSlots), replay);
+	emitTraceStackCheck(ir.checkedStack, {ir.requiredSlots, 0, static_cast<u16>(std::min<u32>(ir.requiredSlots, UINT16_MAX))}, replay);
 	if (m_rootClosure.address) {
-		if (ir.requiredCaptures > m_rootClosure.captures) fault(sljit_emit_jump(m_compiler, SLJIT_JUMP), replay, m_cache.state());
+		if (ir.requiredCaptures > m_rootClosure.captures) entryCheck<NativeStopReason::EntryCaptures>(sljit_emit_jump(m_compiler, SLJIT_JUMP), replay);
 	} else if (ir.requiredCaptures != 0) {
 		auto* c = m_compiler;
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, closure));
 		NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R2);
 		emitClosureCaptureCount(c, SLJIT_R2, SLJIT_R0);
-		fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, ir.requiredCaptures), replay, m_cache.state());
+		entryCheck<NativeStopReason::EntryCaptures>(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, ir.requiredCaptures), replay);
 	}
 	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM,
 		0);
-	fault(shortGrant, replay, m_cache.state());
+	entryCheck<NativeStopReason::Credit>(shortGrant, replay);
 	if (ir.fieldParams.nodesIn) {
 		unsigned scratch = 0x7; // HREFK: header, key and tag.
 		for (unsigned live = ir.fieldParams.valuesIn | ir.fieldParams.nodesIn; live; live &= live - 1) {
@@ -78,14 +78,14 @@ void NativeLowering::emitEntryProofs(size_t index) {
 	emitLoopImports(ir.loop, replay);
 	emitFieldParameters(ir.fieldParams, replay);
 	for (const auto type : ir.entryTypes)
-		fault(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay, m_cache.state());
+		entryCheck<NativeStopReason::EntryTag>(m_cache.guard(type.slot, type.tag, SLJIT_R2), replay);
 	if (ir.entryAlignment) {
 		const auto& access = std::get<NativeMemoryAccess>(ir.instructions.front().operation);
 		emitPayload(access.address, SLJIT_R2);
 		if (access.displacement != 0)
 			sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, access.displacement);
 		sljit_emit_op2u(m_compiler, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R2, 0, SLJIT_IMM, ir.entryAlignment);
-		fault(sljit_emit_jump(m_compiler, SLJIT_NOT_ZERO), replay, m_cache.state());
+		entryCheck<NativeStopReason::EntryAlignment>(sljit_emit_jump(m_compiler, SLJIT_NOT_ZERO), replay);
 	}
 }
 
