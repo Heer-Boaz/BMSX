@@ -19,27 +19,36 @@
 namespace bmsx {
 
 namespace {
-void captureImageConstants(std::span<const NativeBlockSource> sources, size_t rowCount, ConstValueSpan pool,
+void captureImageConstants(std::span<const NativeBlockSource> sources, size_t rowCount, ConstValueSpan pool, const StringPool& strings,
 	std::vector<NativeImageConstant>& constants) {
-	const auto add = [&](u32 index) {
+	constexpr i16 captureByte = -2;
+	const auto add = [&](u32 index, bool byte = false) {
 		if (constants.empty()) constants.reserve(rowCount);
-		constants.push_back({index, {}});
+		constants.emplace_back(index, Value{}, byte ? captureByte : -1);
 	};
 	for (const auto& source : sources) for (const auto& instruction : source.instructions) {
 		const auto& decoded = *instruction.decoded;
+		const bool byte = source.stringRange && &instruction > &source.instructions[source.stringRange - 1];
 		const u8 rk = OPCODE_RK_OPERANDS[decoded.op];
-		if ((rk & RK_OPERAND_B) && decoded.b < 0) add(-1 - decoded.b);
-		if ((rk & RK_OPERAND_C) && decoded.c < 0) add(-1 - decoded.c);
+		if ((rk & RK_OPERAND_B) && decoded.b < 0) add(-1 - decoded.b, byte);
+		if ((rk & RK_OPERAND_C) && decoded.c < 0) add(-1 - decoded.c, byte);
 		switch (static_cast<OpCode>(decoded.op)) {
-		case OpCode::LOADK: add(decoded.bx()); break;
+		case OpCode::LOADK: add(decoded.bx(), byte); break;
 		case OpCode::GETFIELD: case OpCode::SELF: add(decoded.c); break;
 		case OpCode::SETFIELD: add(decoded.b); break;
 		default: break;
 		}
 	}
-	std::ranges::sort(constants, {}, &NativeImageConstant::index);
+	// Merge repeated K operands; keep a request for its byte ahead of ordinary uses.
+	std::ranges::sort(constants, {}, [](const auto& k) { return std::pair{k.index, k.byte}; });
 	constants.erase(std::ranges::unique(constants, {}, &NativeImageConstant::index).begin(), constants.end());
-	for (auto& constant : constants) constant.value = pool.get(constant.index);
+	for (auto& constant : constants) {
+		constant.value = pool.get(constant.index);
+		if (constant.byte == captureByte) {
+			const auto id = asStringId(constant.value);
+			constant.byte = valueIsString(constant.value) && strings.byteLength(id) == 1 ? i16(strings.byteAt(id, 0)) : -1;
+		}
+	}
 }
 
 // Compilation may return early or raise while decoding/generating. This scope
@@ -267,7 +276,7 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, NativeSourceInput in
 	if (!codePageCount) return;
 	for (const auto& source : std::span(codePages).first(codePageCount))
 		source.page->fieldProofFeedback.appendSnapshot(source.pc, specializations.rejectedFieldProofs);
-	captureImageConstants(sources, instructions.size(), image.constPool, specializations.imageConstants);
+	captureImageConstants(sources, instructions.size(), image.constPool, m_stringPool, specializations.imageConstants);
 	auto& growth = specializations.fieldGrowth;
 	std::ranges::sort(growth, {}, &NativeFieldGrowth::pc);
 	if (recording) growth.erase(std::ranges::unique(growth, {}, &NativeFieldGrowth::pc).begin(), growth.end());

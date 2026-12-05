@@ -22,6 +22,27 @@ export const UPVALUE_WORD_REF = 8;
 export const UPVALUE_TAG_REF = 12;
 export const UPVALUE_PREV_LINK_BEFORE = GC_OBJECT_PREFIX;
 
+/** Cold image replacement/restore. Descending frames can overlap: a fixed
+ * callee borrows caller slots, including cells encountered in a younger frame. */
+export class OpenCaptureWindows {
+	private lowest = 0xffffffff;
+	private highestTop = 0;
+	public constructor(private next: number, private readonly stackOffset: number) {}
+	public prefix(memory: Memory, base: number, capacity: number): number {
+		const end = base + capacity;
+		let top = this.lowest < end ? Math.min(end, this.highestTop) : base;
+		while (this.next) {
+			const slot = (memory.readRamRecordWord(this.next + UPVALUE_WORD_REF) - this.stackOffset) / 4;
+			if (slot < base) break;
+			this.highestTop = Math.max(this.highestTop, slot + 1);
+			if (slot < end && top === base) top = slot + 1;
+			this.lowest = slot;
+			this.next = memory.readRamRecordWord(this.next + UPVALUE_NEXT);
+		}
+		return top - base;
+	}
+}
+
 export function capture(heap: GcHeap, thread: number, slot: number, immutable: boolean, closure: number): number {
 	const memory = heap.memory;
 	let recovery = LuaAllocationRecovery.CurrentOrFresh;

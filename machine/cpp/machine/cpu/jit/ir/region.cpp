@@ -57,6 +57,10 @@ struct NativeWindowExtent {
 	u32 operator()(const NativeClosure&) const { return 0; } // CLOSURE admits its optional Bx register in the owner.
 	u32 operator()(const NativeTableIterator& op) const { return op.ownsSkip() || cpuOwned ? slots.fixedExtent() : 0; }
 	u32 operator()(const NativeVararg&) const { return 0; } // Placement admits its own range.
+	u32 operator()(const NativeComparison& op) const {
+		if (const auto* slice = std::get_if<NativeStringSliceEquality>(&op.strategy)) return slice->required;
+		return slots.fixedExtent();
+	}
 	u32 operator()(const NativeControlAccess& op) const {
 		return op.mode == NativeControlMode::WriteSemantic ? 0 : slots.fixedExtent();
 	}
@@ -113,6 +117,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	bool stackCapture = false;
 	for (size_t i = 0; i < sources.size(); ++i) {
 		const auto& source = sources[i];
+		const size_t first = m_instructions.size();
 		const u16 child = i + 1 < sources.size() && sources[i + 1].frame > source.frame ? sources[i + 1].frame : 0;
 		for (const auto& inst : source.instructions) {
 			auto operation = specializations.inlineFrames.empty() ? translateNativeOperation(*inst.decoded)
@@ -123,7 +128,9 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 						if (observed & NativeTraceObservation::Prototype) {
 							if (nativeImageConstant(specializations.imageConstants, field->key)) {
 								field->prototype = observed & ~NativeTraceObservation::Prototype;
-								field->resultTag = specializations.prototypeProbes[field->prototype - 1].tag;
+								const auto& probe = specializations.prototypeProbes[field->prototype - 1];
+								field->resultTag = probe.tag;
+								field->receiverTag = probe.receiverTag;
 							}
 						} else {
 							field->hash = specializations.hashSlots[observed - 1];
@@ -161,14 +168,24 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				if (const auto constant = nativeImageConstant(specializations.imageConstants, load->index))
 					operation = NativeLiteral{load->result, *constant};
 			}
-			m_instructions.emplace_back(std::move(operation));
+			auto& row = m_instructions.emplace_back(std::move(operation));
+			row.pc = inst.pc;
+			row.width = inst.decoded->width;
+			row.baseCycles = inst.decoded->baseCycles;
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
+			switch (static_cast<OpCode>(inst.decoded->op)) {
+			case OpCode::NEWT: row.attempt = NativeAttempt::NewTable; break;
+			case OpCode::CALL: row.attempt = NativeAttempt::Call; break;
+			case OpCode::SETFIELD: row.attempt = NativeAttempt::AssignField; break;
+			case OpCode::CONCAT: row.attempt = NativeAttempt::Concat; break;
+			case OpCode::CONCATN: row.attempt = NativeAttempt::ConcatRange; break;
+			default: break;
+			}
+#endif
 		}
-	}
-	size_t first = 0;
-	for (const auto& source : sources) {
-		const size_t count = source.instructions.size();
-		auto operations = std::span(m_instructions).subspan(first, count);
-		first += count;
+		if (source.stringRange) foldStringRange(first, source, specializations);
+		auto operations = std::span(m_instructions).subspan(first);
+		const size_t count = operations.size();
 
 		const size_t firstEntry = m_blocks.size();
 		size_t segment = 0;
@@ -176,10 +193,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			const bool last = index + 1 == count;
 			if (!last && nativeOperationFlow(operations[index].operation) == NativeOperationFlow::Linear) continue;
 			const size_t length = index - segment + 1;
-			const NativeBlockSource slice{source.instructions.subspan(segment, length),
-				last ? source.skippedInstruction : nullptr, source.frame, last ? source.jump : NativePairedJump::Decoded,
-				last ? source.deadAfter : NativeDeadSlots{}};
-			buildBlock(slice, operations.subspan(segment, length), cpuOwned);
+			buildBlock(operations.subspan(segment, length), cpuOwned, source.frame, last ? &source : nullptr);
 			segment = index + 1;
 		}
 		u16 coveredWords = 0;
@@ -314,7 +328,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				break;
 			}
 		}
-		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0, specializations.imageConstants);
+		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0, specializations.imageConstants, recorded);
 		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {
 			block.terminal.frame = enter->child;
 			block.terminal.top = NativeFrameTop::placed(enter->copied);

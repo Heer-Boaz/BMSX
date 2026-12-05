@@ -73,7 +73,10 @@ void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
 	for (size_t b = 0; b < m_blocks.size(); ++b) {
 		auto& block = m_blocks[b];
 		const size_t cost = block.instructions.size() + block.hasFusedJump;
-		const bool fixed = fixedTraceRun(block);
+		// A successful STRREF/XLOAD cannot rebind the loop's closures, but
+		// the original CALL still has a separate credit/observer boundary.
+		const auto* cmp = std::get_if<NativeComparison>(&block.instructions.back().operation);
+		const bool fixed = fixedTraceRun(block) && !(cmp && std::holds_alternative<NativeStringSliceEquality>(cmp->strategy));
 		// If the first operation itself fails its guard, it did not issue.
 		// A private entry knows which instruction (including its WIDE word)
 		// completed before it, even when that instruction used another grant.
@@ -85,7 +88,10 @@ void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
 				replay.currentPc = predecessor.currentPc;
 				replay.lastPc = predecessor.lastPc;
 			};
-			complete(block.instructions.front().replay);
+			const auto& head = block.instructions.front();
+			complete(head.replay);
+			if (head.slow && head.slow != head.replay && m_sideExits[block.firstSideExit + *head.slow].exit == NativeBlockExit::ScalarBoundary)
+				complete(head.slow);
 			const auto& last = block.instructions.back();
 			if (const auto* enter = std::get_if<NativeInlineEnter>(&last.operation); enter && enter->guardSlot >= 0) complete(last.replay);
 		};

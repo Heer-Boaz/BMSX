@@ -6,6 +6,7 @@
 #include <optional>
 #include <variant>
 
+#include "machine/cpu/string_id.h"
 #include "machine/cpu/jit/compilation_input.h"
 #include "machine/cpu/jit/ir/numeric_plan.h"
 #include "machine/cpu/jit/record_recipe.h"
@@ -287,6 +288,7 @@ struct NativeTableAccess {
 	NativeTableKey keyKind;
 	std::optional<ValueTag> resultTag;
 	NativeTagCheck receiverCheck = NativeTagCheck::Dynamic;
+	ValueTag receiverTag = ValueTag::Table;
 	NativeStorePlan store{};
 	std::optional<NativeOwnFieldAddressId> ownFieldAddress{};
 	NativeTableIndexType indexType = NativeTableIndexType::Dynamic;
@@ -365,12 +367,25 @@ struct NativeTaggedEquality {
 	ValueTag tag;
 	bool knownLeft, knownBoth = false;
 };
+// A recorded SNEW(STRREF(text, index), 1) consumed only by equality.
+// The load is read-only. Source geometry and tariffs belong to NativeInstruction.
+struct NativeStringSliceEquality {
+	u16 callee, required, top;
+	u8 byte, compareWords, precedingCycles;
+	StringBacking backing;
+};
 struct NativeComparison {
 	NativeValueRef left, right;
 	OpCode operation;
 	bool skipOnMatch;
-	std::variant<NativeComparisonStrategy, NativeTaggedEquality> strategy{NativeComparisonStrategy::Kernel};
-	constexpr NativeSlotAccess slots() const { return {.reads = {left, right, NATIVE_NO_OPERAND}}; }
+	std::variant<NativeComparisonStrategy, NativeTaggedEquality, NativeStringSliceEquality> strategy{NativeComparisonStrategy::Kernel};
+	constexpr NativeSlotAccess slots() const {
+		if (const auto* slice = std::get_if<NativeStringSliceEquality>(&strategy)) {
+			const i16 base = slice->callee;
+			return {.reads = {base, i16(base + 1), i16(base + 2)}, .readsRange = {u32(base + 3), 1}};
+		}
+		return {.reads = {left, right, NATIVE_NO_OPERAND}};
+	}
 };
 
 struct NativeCallSite : NativeExitOperands::Call {

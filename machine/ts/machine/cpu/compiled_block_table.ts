@@ -72,9 +72,13 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	// the region, carrying the real lookup so the CPU needn't walk it again.
 	if (op === OpCode.GETFIELD || op === OpCode.SELF) {
 		return `${receiver}{const BT=${r.tagOperand(base)},BW=${r.wordOperand(base)},K=k[${key}];let VT,VW;
-			H:{M:{if(BT!==${ValueTag.Table})break M;const A=BW&${RAM_RECORD_WORD_MASK};
-			${emitStringHit(true,'K','{break M;}',false)}break H;}
-			const Q=tb.lookup;tb.finishIndex(tv(BT,BW),tv(${ValueTag.String},K),Q);
+			let O=BW,depth=0;
+			H:{M:{if(BT!==${ValueTag.Table}){if(BT!==${ValueTag.String})break M;
+			const root=h.stringIndexTable;if(vt(root)!==${ValueTag.Table})break M;O=root>>>0;depth=1;}
+			const A=O&${RAM_RECORD_WORD_MASK},N=tb.stringNode(A,K);
+			if(N){VT=m.getUint8(N+${HASH_NODE_VALUE_TAG});if(VT!==${ValueTag.Nil}){VW=m.getUint32(N+${HASH_NODE_VALUE_WORD},true);break H;}}
+			if(m.getUint32(A+${TableHeader.Metatable},true)===0){VT=${ValueTag.Nil};VW=0;break H;}}
+			const Q=tb.lookup;tb.finishIndex(tv(depth?${ValueTag.Table}:BT,O),tv(${ValueTag.String},K),Q,depth);
 			if(Q.status!==${TableLookupStatus.Resolved}) ${failure}
 			VT=vt(Q.value);VW=Q.value>>>0;}${r.writeEncoded(a,'VT','VW')}}`;
 	}

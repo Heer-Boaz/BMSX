@@ -164,6 +164,8 @@ struct OperationPlan {
 		out << " op=" << unsigned(op.operation) << " strategy=";
 		if (const auto* eq = std::get_if<NativeTaggedEquality>(&op.strategy))
 			out << "tagged-equality " << (eq->knownLeft ? "left=" : "right=") << unsigned(eq->tag);
+		else if (const auto* slice = std::get_if<NativeStringSliceEquality>(&op.strategy))
+			out << "strref-u8 byte=" << unsigned(slice->byte) << " callee=R" << slice->callee;
 		else out << strategies[unsigned(std::get<NativeComparisonStrategy>(op.strategy))];
 		out << (op.skipOnMatch ? " skip-on-match" : " skip-on-miss");
 	}

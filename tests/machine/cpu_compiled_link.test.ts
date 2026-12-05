@@ -583,8 +583,7 @@ test('generated-source capacity admits whole replacements without flushing unrel
 			return { page, firstWord, endWord: firstWord + 1, pc: DYNAMIC_RAM_BASE + firstWord * INSTRUCTION_BYTES,
 				skippedInstructionWidth: 0, fallthrough: false };
 		});
-		return compileJavaScriptRegion(plans, cpu.rootThread.currentFrame!.executionImage, memory,
-			cpu.stringPool, globals, globals, cop0, cpu.gc);
+		return compileJavaScriptRegion(plans, cpu.rootThread.currentFrame!.executionImage, cpu, globals, globals, cop0, -1);
 	};
 	const a = compile(31), b = compile(63), c = compile(95), b2 = compile(63);
 	const cache = new CompiledCodeCache(a.sourceUnits + b.sourceUnits);

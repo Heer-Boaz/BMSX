@@ -88,8 +88,8 @@ void recordedFieldOperands(CPU& cpu, Memory& memory) {
 	for (Value other : {valueNil(), valueTable(small.address())}) {
 		regs.set(6, other); state.remainingCycles = 19;
 		const auto* exit = atB.front()->run(regs.view(), state);
-		require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == code[3].pc && state.remainingCycles == 19 - rows[3].baseCycles,
-			"an independent B takes the ordinary field miss for a non-table or changed extent");
+		require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == code[3].pc && state.remainingCycles == 19,
+			"an independent B resumes the untouched lookup for another receiver or hash extent");
 	}
 
 	// Equal extent is NOT a shape proof. A nil old value must still take
@@ -98,9 +98,9 @@ void recordedFieldOperands(CPU& cpu, Memory& memory) {
 	a.setStringKey(keys[1], valueInteger(17)); regs.set(3, valueBool(false));
 	state.remainingCycles = charge;
 	const auto* exit = blocks[0]->run(regs.view(), state);
-	require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == code[3].pc
+	require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == code[3].pc
 		&& a.getStringKey(keys[1]) == stored && valueTag(regs.get(3)) == ValueTag::False
-		&& state.remainingCycles == charge - prefix - rows[3].baseCycles, "missing field restores the correct committed prefix");
+		&& state.remainingCycles == charge - prefix, "missing field restores the correct committed prefix");
 
 	// An unrelated non-nil key at an in-bounds recorded offset fails HREFK
 	// itself, even though its value would satisfy the result guard.
@@ -113,7 +113,7 @@ void recordedFieldOperands(CPU& cpu, Memory& memory) {
 	require(u32(wrong.setStringKey(occupant, valueInteger(102))) == nodes[2].slot, "same slot occupied by a different key");
 	regs.set(6, valueTable(wrong.address())); state.remainingCycles = charge;
 	exit = atB.front()->run(regs.view(), state);
-	require(exit->exit == NativeBlockExit::ReadField && exit->currentPc == code[3].pc && valueTag(regs.get(3)) == ValueTag::False,
+	require(exit->exit == NativeBlockExit::ScalarBoundary && exit->nextPc == code[3].pc && valueTag(regs.get(3)) == ValueTag::False,
 		"the live node must contain the selected key, not just a present value");
 }
 

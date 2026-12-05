@@ -24,7 +24,6 @@ void NativeLowering::beginBlock(size_t index) {
 	auto& entry = m_workspace.entries[index];
 	entry.planned = true;
 	const auto& ir = m_ir[index];
-	m_decodedPage = m_bindings.decodedPageFor(ir.firstPc);
 	if (ir.entry == NativeIrBlock::ParentSnapshot) emitSideEntry();
 	else if (entry.fallthrough || ir.entry == NativeIrBlock::Local) m_cache.enterBlock(entry.state);
 	else emitPublicEntry(index);

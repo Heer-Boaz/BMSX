@@ -32,6 +32,7 @@ struct NativeIrExit {
 	u32 currentPc = 0;
 	u32 lastPc = 0;
 	u16 frame = 0;
+	bool hot = false; // A speculative load guarding this pre-instruction snapshot (trace_hotside).
 };
 
 // Rows can have distinct semantic and scalar exits. The remaining
@@ -180,8 +181,9 @@ private:
 	std::vector<NativeInlineFramePlan> m_loopFrames;
 	bool unrollLoop(u16 inheritedFrames);
 	void planLoopBindings();
-	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
-	void finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants);
+	void foldStringRange(size_t first, const NativeBlockSource& source, NativeCompileSpecializations specs);
+	void buildBlock(std::span<NativeInstruction> operations, bool cpuOwned, u16 frame, const NativeBlockSource* tail);
+	void finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants, bool recorded);
 	const NativeIrExit& completedEdge(const NativeIrBlock& block, size_t edge) const;
 	void planAdmissionReplays(NativeCompileSpecializations specs);
 	void planTraceStack(NativeCompileSpecializations);

@@ -170,23 +170,31 @@ static NativeRecordedHashSlot recordedHashSlot(const GcHeap& heap, const TableRe
 	return {table.hashSlots(), static_cast<u32>(node - vector) >> HASH_NODE_SHIFT};
 }
 
-static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, std::vector<NativePrototypeProbe>& probes) {
+static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, ValueTag receiver, const u8* own,
+	std::vector<NativePrototypeProbe>& probes) {
 	const size_t first = probes.size();
 	constexpr size_t maxChain = 100; // LJ_MAX_IDXCHAIN, recording only.
 	const size_t end = std::min(first + maxChain, NATIVE_REGION_MAX_INSTRUCTIONS);
-	while (probes.size() + 1 < end) {
+	while (probes.size() < end) {
+		if (own && own[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
+			probes.push_back({recordedHashSlot(heap, table, own), static_cast<u16>(probes.size() - first),
+				static_cast<ValueTag>(own[u32(HashNodeField::ValueTag)]), false, receiver});
+			return NativeTraceObservation::Prototype | static_cast<u16>(probes.size());
+		}
 		const auto meta = table.metatableAddress();
-		if (!meta) break;
+		if (!meta) {
+			// rec_idx_key + lj_record_mm_lookup: no value and no __index.
+			// A later insertion or metatable install must fail this proof.
+			probes.push_back({{}, static_cast<u16>(probes.size() - first), ValueTag::Nil, !table.hashSlots(), receiver});
+			return NativeTraceObservation::Prototype | static_cast<u16>(probes.size());
+		}
+		if (probes.size() + 1 == end) break;
 		const TableRecord methods(heap, meta);
 		const auto* method = methods.stringNode(heap.indexKey);
 		if (!method || method[u32(HashNodeField::ValueTag)] != u8(ValueTag::Table)) break;
 		probes.push_back({.hit = recordedHashSlot(heap, methods, method), .emptyReceiver = !table.hashSlots()});
 		table = TableRecord(heap, readLE32(method + u32(HashNodeField::ValueWord)));
-		const auto* own = table.stringNode(key);
-		if (own && own[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
-			probes.push_back({recordedHashSlot(heap, table, own), static_cast<u16>(probes.size() - first), static_cast<ValueTag>(own[u32(HashNodeField::ValueTag)])});
-			return NativeTraceObservation::Prototype | static_cast<u16>(probes.size());
-		}
+		own = table.stringNode(key);
 	}
 	probes.resize(first); // No terminal raw hit to record.
 	return 0;
@@ -344,14 +352,16 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 	const bool store = row.op == u8(OpCode::SETFIELD);
 	if (store || row.op == u8(OpCode::GETFIELD) || row.op == u8(OpCode::SELF)) {
 		const Value base = frame.registers.get(store ? row.a : row.b);
-		if (valueIsTable(base)) {
+		const bool string = !store && valueIsString(base);
+		const Value lookup = string ? m_heap.stringIndexTable : base;
+		if (valueIsTable(lookup)) {
 			const auto key = asStringId(trace.image->constPool.get(store ? row.b : row.c));
-			const TableRecord table(m_heap, valuePayload(base));
+			const TableRecord table(m_heap, valuePayload(lookup));
 			const auto* node = table.stringNode(key);
-			if (node && node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
+			if (!string && node && node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
 				trace.hashSlots.push_back(recordedHashSlot(m_heap, table, node));
 				step.observation.index = static_cast<u16>(trace.hashSlots.size());
-			} else if (!store) step.observation.index = recordPrototypeField(m_heap, table, key, trace.prototypeProbes);
+			} else if (!store) step.observation.index = recordPrototypeField(m_heap, table, key, valueTag(base), node, trace.prototypeProbes);
 		}
 	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI) || row.op == u8(OpCode::SETT)) {
 		const bool write = row.op == u8(OpCode::SETT);
@@ -366,6 +376,18 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 				if (const u32 size = TableRecord(m_heap, valuePayload(base)).getIntegerArrayKey(asInteger(key), element))
 					step.observation.observeArray(trace.arrays, size, valueTag(element));
 			}
+		}
+	} else if (row.op == u8(OpCode::CALL) && decodeValueCount(row.b, -1) == 3 && decodeValueCount(row.c, -1) == 1
+		&& frame.registers.containsRange(row.a, 4)
+		&& frame.registers.get(row.a) == valueBuiltinFunction(BuiltinFunctionId::StringSub)) {
+		const auto& slots = frame.registers;
+		const Value text = slots.get(row.a + 1), start = slots.get(row.a + 2);
+		if (valueIsString(text) && valueIsInteger(start) && start == slots.get(row.a + 3)) {
+			const StringId id = asStringId(text);
+			// recff_string_range: record the one-byte, in-range arm. Never
+			// specialize to the character we happened to see.
+			if (valuePayload(start) - 1u < u32(m_stringPool.byteLength(id)))
+				step.observation.index = u16(stringIdBacking(id));
 		}
 	} else if (row.op == u8(OpCode::FORLOOP)) {
 		const bool integer = frame.registers.tag(row.a) == ValueTag::Integer;

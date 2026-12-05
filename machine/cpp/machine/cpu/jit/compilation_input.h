@@ -20,7 +20,9 @@ struct NativeRejectedFieldProof {
 
 struct NativeImageConstant {
 	u32 index;
+	i16 byte; // Frozen only for a one-byte string literal consumed by a recorded range comparison.
 	Value value;
+	constexpr NativeImageConstant(u32 k = 0, Value v = {}, i16 b = -1) : index(k), byte(b), value(v) {}
 };
 
 struct NativeFieldGrowth {
@@ -45,13 +47,14 @@ struct NativeRecordedHashSlot {
 	u32 count = 0, slot = 0;
 };
 
-// One trace-owned chain of live probes, ending in an own field. No table,
+// One trace-owned chain of live probes, ending in a raw result (possibly absent). No table,
 // metatable, node address or method value is retained by the trace.
 struct NativePrototypeProbe {
-	NativeRecordedHashSlot hit; // Intermediate: __index slot in the metatable. Terminal: field slot.
+	NativeRecordedHashSlot hit; // Link: __index slot. Leaf: field slot, or no slot for a nil result.
 	u16 links = 0; // Terminal names its preceding links by extent, not by pointers.
 	ValueTag tag = ValueTag::Table;
 	bool emptyReceiver = false;
+	ValueTag receiverTag = ValueTag::Table; // Terminal: a String starts lookup at the live string index root.
 };
 
 struct NativeFieldLookup {
@@ -183,6 +186,7 @@ struct NativeBlockSource {
 	u16 frame = 0;
 	NativePairedJump jump = NativePairedJump::Decoded;
 	NativeDeadSlots deadAfter{};
+	u8 stringRange = 0; // 1-based position of a recorded string.sub feeding this comparison.
 };
 
 } // namespace bmsx

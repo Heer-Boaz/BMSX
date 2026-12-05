@@ -382,22 +382,25 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	const bool arrayInput = access.arrayLayout && access.arrayLayout->input;
 	const bool guardReceiver = !arrayInput && !access.hashInput && access.receiverCheck == NativeTagCheck::Dynamic;
 	const bool method = access.mode == NativeTableMode::ReadMethod;
-	if (method) {
+	const bool stageSelf = method && exit.exit == NativeBlockExit::ScalarBoundary;
+	// Acquire the optional vector register before the first guard. A single
+	// HREFK snapshot then has a single parent register map on every miss.
+	const auto [storage, resident] = recorded ? m_cache.hashBase(access.hashRef, access.nextHashUse) : std::pair{SLJIT_R1, false};
+	if (method && !stageSelf) {
 		emitRawLoad(base, SLJIT_R0, SLJIT_R1);
 		emitRawStore(value + 1, SLJIT_R0, SLJIT_R1);
 		if (guardReceiver)
 			fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0,
-				SLJIT_IMM, static_cast<u8>(ValueTag::Table)), exit, m_cache.state());
-	} else if (guardReceiver) fault(guardTag(base, ValueTag::Table, SLJIT_R1), exit, m_cache.state());
+				SLJIT_IMM, static_cast<u8>(access.receiverTag)), exit, m_cache.state());
+	} else if (guardReceiver) fault(guardTag(base, access.receiverTag, SLJIT_R1), exit, m_cache.state());
 	if (access.receiverCheck == NativeTagCheck::Rejected) {
 		emitLeave(exit, Charge::Pending);
 		return;
 	}
-	const auto [storage, resident] = recorded ? m_cache.hashBase(access.hashRef, access.nextHashUse) : std::pair{SLJIT_R1, false};
 	const bool needsHeader = arrayInput ? !load || !access.resultTag || access.resultTag == ValueTag::Nil
 		: !access.hashInput || !resident || (!load && access.store.barrier != NativeGcBarrier::None);
-	if (needsHeader) {
-		if (!method) emitPayload(base, SLJIT_R0);
+	if (needsHeader && access.receiverTag == ValueTag::Table) {
+		if (!method || stageSelf) emitPayload(base, SLJIT_R0);
 		NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 		if (!load && access.keyKind != NativeTableKey::Field)
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), receiver, SLJIT_R0, 0);
@@ -407,7 +410,17 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	if (access.prototype) {
 		const auto symbol = asStringId(*nativeImageConstant(m_constants, key));
 		emitPrototypeReceiver(access.prototype, symbol, exit);
-		const auto hash = m_prototypes[access.prototype - 1].hit;
+		const auto& leaf = m_prototypes[access.prototype - 1];
+		if (leaf.tag == ValueTag::Nil) {
+			if (stageSelf) m_cache.copyValue(value + 1, base, access.receiverTag);
+			if (access.retainValue) {
+				sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, u8(ValueTag::Nil));
+				retainFieldValue(*access.retainValue, SLJIT_R0, SLJIT_R0);
+			}
+			emitConstant(value, valueNil());
+			return;
+		}
+		const auto hash = leaf.hit;
 		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::Hash),
 			SLJIT_IMM, hash.count), exit, m_cache.state());
 		emitHashVector(c, SLJIT_R0, SLJIT_R1);
@@ -476,6 +489,7 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	case NativeTableKey::Field:
 		emitStringSlot(load, value, exit, static_cast<u16>(key), access.resultTag, access.store, ref ? std::optional{ref->home} : std::nullopt, access.retainValue, node);
 		if (load) {
+			if (stageSelf) m_cache.copyValue(value + 1, base, access.receiverTag);
 			if (access.definesRetainedResult())
 				m_cache.useRetained(value, access.retainValue->home, access.resultTag);
 			else emitTableReadResult(value, access.resultTag, SLJIT_R0, node.value_or(NativeHashNode{}));
