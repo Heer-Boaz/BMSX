@@ -1982,6 +1982,7 @@ RunResult CPU::runLoop(
 	const NativeBlock* nativeBlock = nullptr;
 	int nativeFirstDispatchCycles = 0;
 	NativeCpuRunState nativeState(*this, targetDepth);
+	BMSX_TRACE_ONLY(nativeState.state.traceGrant = &traceGrant;)
 #define OBSERVE_SCALAR_ARITHMETIC(left, right) do { \
 	if constexpr (!Instrumented) { \
 		if (nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic) { \
@@ -2044,7 +2045,7 @@ RunResult CPU::runLoop(
 					// The next instruction belongs to the interrupt handler; retry admission
 					// for the suspended instruction after RFE instead.
 					nativeState.replay.reset();
-					nativeState.hotSidePc.reset();
+					nativeState.resumeTracePc.reset();
 					nativeState.hotGuard = {};
 #endif
 					enterPendingInterrupt();
@@ -2077,16 +2078,24 @@ dispatch_fetch:
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 dispatch_bound_page:
 			if constexpr (!Instrumented) {
-				if (nativeState.hotSidePc) {
-					const bool atTarget = *nativeState.hotSidePc == pc;
-					nativeState.hotSidePc.reset();
+				if (nativeState.resumeTracePc) {
+					const bool atTarget = *nativeState.resumeTracePc == pc;
+					nativeState.resumeTracePc.reset();
 					const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 					if (auto origin = std::exchange(nativeState.hotGuard, {}); origin.exit) {
 						if (atTarget && origin.parent->m_cache && m_nativeTrace.phase == NativeTraceRecording::Idle)
 							startNativeRecording(*frame, pc, nativeState.cartridgeSlot, std::move(origin), {});
-					} else if (atTarget && !decodedPage->refreshState[word]
-						&& isNativeWarmDispatch(decodedPage->words[word].dispatchOp))
-						prepareNativeBlock(*frame, *decodedPage, pc, m_executionBusSignals);
+					} else if (atTarget && m_nativeTrace.phase != NativeTraceRecording::Recording
+						&& !image->romFunctions.mappedCode && !decodedPage->mapping.writeWatch.groups
+						&& decodedPage->mapping.cacheable && m_heap.nativeGrantAllowed()) {
+						// Like cont_stitch: no parent register map and no second
+						// hot-loop threshold. The receiving PC is already committed.
+						auto& tries = decodedPage->nativeVisits[word];
+						if (tries < NATIVE_SIDE_EXIT_TRIES) {
+							hotNativeRoot(*frame, {.pc = pc});
+							if (m_nativeTrace.phase == NativeTraceRecording::Recording) ++tries;
+						}
+					}
 				}
 			}
 #endif

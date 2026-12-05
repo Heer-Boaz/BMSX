@@ -104,7 +104,8 @@ void NativeCodeRegion::retire(NativeRetirement reason) {
 			member = block->m_nextPageEntry;
 			*page->nativeCode->cell(entry) = nullptr;
 			page->words[entry].dispatchOp = block->m_scalarDispatch;
-			page->nativeVisits[entry] = reason == NativeRetirement::Feedback ? NATIVE_BLOCK_COMPILATION_THRESHOLD : 0u;
+			page->nativeVisits[entry] = reason == NativeRetirement::Feedback && isNativeWarmDispatch(block->m_scalarDispatch)
+				? NATIVE_BLOCK_COMPILATION_THRESHOLD : 0u;
 			page->nativeBlocks->erase(entry);
 		}
 		if (page->nativeBlocks->blocks().size() == 0u) page->nativeBlocks.reset();

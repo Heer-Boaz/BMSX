@@ -139,6 +139,7 @@ void* CPU::resumeScalarAfterNativeTransfer(NativeCpuRunState& run, const NativeB
 	cpu.m_lastExecutionDomainId = cpu.m_activeExecutionDomainId;
 	cpu.instructionBudgetRemaining = run.state.remainingCycles;
 	run.publishActivation(pc);
+	run.resumeTracePc = pc;
 	// The transfer is committed. Null instead declines it and runs the
 	// original CALL or RET in the semantic dispatcher.
 	return nativeBlockGate().complete;

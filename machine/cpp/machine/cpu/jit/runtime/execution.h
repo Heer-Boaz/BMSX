@@ -61,7 +61,7 @@ struct NativeCpuRunState {
 	void publishActivation(u32 pc) noexcept;
 	std::exception_ptr error;
 	std::optional<Replay> replay{};
-	std::optional<u32> hotSidePc{};
+	std::optional<u32> resumeTracePc{};
 	NativeSideOrigin hotGuard;
 };
 
