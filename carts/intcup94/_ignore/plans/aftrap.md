@@ -117,7 +117,14 @@ npm run test:exec -- env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
   --input-timeline "$O/input.json" --max-frames 1200
 ```
 
-## Eerstvolgende spelroute
+## Vervolg op deze meting
+
+De hieronder beschreven eerste drie ingangen horen bij deze aftrapmeting.
+**De eerste Franse onderschepping is inmiddels geport en gemeten**; zie
+[onderschepping.md](onderschepping.md) voor de actuele stand, het
+126-ticksbewijs, de speelbare omloop naar doel en de volgende spelroute.
+
+### Ingangen na de oorspronkelijke aftrapmeting
 
 1. **Franse onderschepping**, niet een verzonnen generieke AI: de eerste
    Franse veldspeler (`410068`) zet op tick `a57` zijn eerste stap via
