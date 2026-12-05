@@ -1884,6 +1884,16 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth
 	return GrantAdmission::Admitted;
 }
 
+// Keep the cold frame/history writes out of each opcode's boundary path.
+// Pass the resident state by value: ordinary dispatch need not spill it for a callee.
+BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 issuedEnd, u32 nextPc,
+	int top, int publishedTop) {
+	m_currentInstructionPc = pc;
+	lastPc = issuedEnd - INSTRUCTION_BYTES;
+	frame.writeControl(FrameField::Pc, nextPc);
+	if (top != publishedTop) frame.setTop(top);
+}
+
 template <bool Instrumented>
 RunResult CPU::runLoop(
 	int targetDepth,
@@ -1902,16 +1912,16 @@ RunResult CPU::runLoop(
 	u32 pageAddress = 0;
 	u32 pc = 0;
 	u32 nextPc = 0;
+	u32 issuedEnd = 0;
 	int registerTop = 0;
 	int publishedTop = 0;
 	CallFrame* scalarFrame = nullptr;
-	// Preserve the local PC/top across ordinary dispatch. Like the dispatch
-	// macros below, these transitions must not pass the locals by address.
+	// Keep the issuing prefix and its encoded end distinct from a taken branch.
+	// Helpers, faults, observers and grant exits see a published frontier.
 #define PUBLISH_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		if (scalarFrame) { \
-			scalarFrame->writeControl(FrameField::Pc, nextPc); \
-			if (registerTop != publishedTop) scalarFrame->setTop(registerTop); \
+			publishScalarFrontier(*scalarFrame, pc, issuedEnd, nextPc, registerTop, publishedTop); \
 			scalarFrame = nullptr; \
 		} \
 	} \
@@ -2070,6 +2080,7 @@ dispatch_bound_page:
 #endif
 			u32 pageOffset;
 			u8 refresh;
+			nextPc = pc;
 			pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
 			refresh = decodedPage->refreshState[pageOffset];
 			// A failing decode has not issued an instruction in this domain.
@@ -2078,7 +2089,7 @@ dispatch_bound_page:
 			goto dispatch_admit_word;
 
 [[maybe_unused]] dispatch_decode:
-			pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
+			pageOffset = (nextPc & MAPPED_PAGE_BYTE_MASK) >> 2;
 			refresh = decodedPage->refreshState[pageOffset];
 dispatch_admit_word:
 			decoded = &decodedPage->words[pageOffset];
@@ -2091,18 +2102,21 @@ dispatch_admit_word:
 				rewritten = (refresh & DECODED_REFRESH_DECODE) && decoded->width != 0u;
 #endif
 				PUBLISH_SCALAR_FRONTIER();
-				if (!decodeInstruction(*frame, *decodedPage, pageOffset, pc, !Instrumented)) continue;
+				if (!decodeInstruction(*frame, *decodedPage, pageOffset, nextPc, !Instrumented)) continue;
 				m_lastExecutionDomainId = image->executionDomainId;
 				if constexpr (!Instrumented) {
 					canReuseFrame = !(decodedPage->refreshState[pageOffset] & DECODED_REFRESH_DECODE);
 					publishedTop = registerTop = frame->readWindow(FrameField::Top);
 				}
 			}
-			m_currentInstructionPc = pc;
-			nextPc = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
-			if constexpr (Instrumented) frame->writeControl(FrameField::Pc, nextPc);
-			else scalarFrame = frame;
-			lastPc = nextPc - INSTRUCTION_BYTES;
+			pc = nextPc;
+			issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
+			nextPc = issuedEnd;
+			if constexpr (Instrumented) {
+				m_currentInstructionPc = pc;
+				lastPc = issuedEnd - INSTRUCTION_BYTES;
+				frame->writeControl(FrameField::Pc, nextPc);
+			} else scalarFrame = frame;
 			uint8_t dispatchOp;
 			if constexpr (Instrumented) {
 				dispatchOp = decoded->dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)
@@ -2164,8 +2178,7 @@ dispatch_admit_word:
 #define DISPATCH_NEXT() do { \
 	if constexpr (!Instrumented) { \
 		if (canReuseFrame && instructionBudgetRemaining > 0) { \
-			pc = nextPc; \
-			if ((pc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress) goto dispatch_decode; \
+			if ((nextPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress) goto dispatch_decode; \
 			PUBLISH_SCALAR_FRONTIER(); \
 			goto dispatch_fetch; \
 		} \
@@ -2344,11 +2357,10 @@ dispatch_record:
 						}
 					}
 					decoded = &successorPage.words[successorOffset];
-					m_currentInstructionPc = successorPc;
-					nextPc = successorPc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
+					pc = successorPc;
+					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
+					nextPc = issuedEnd;
 					scalarFrame = frame;
-					lastPc = successorPc
-						+ ((static_cast<u32>(decoded->width) - 1u) * INSTRUCTION_BYTES);
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& xorLeftValue = readRK(IMAGE, frame->registers, decoded->b);
@@ -2391,11 +2403,10 @@ dispatch_record:
 						}
 					}
 					decoded = &successorPage.words[successorOffset];
-					m_currentInstructionPc = successorPc;
-					nextPc = successorPc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
+					pc = successorPc;
+					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
+					nextPc = issuedEnd;
 					scalarFrame = frame;
-					lastPc = successorPc
-						+ ((static_cast<u32>(decoded->width) - 1u) * INSTRUCTION_BYTES);
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& shiftLeftValue = readRK(IMAGE, frame->registers, decoded->b);

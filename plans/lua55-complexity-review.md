@@ -1128,6 +1128,68 @@ new opcode, frame field or JIT path. The shared generic-for fixture checks
 that shadowing `next` with the builtin `rawget` is local to the block and
 that closures from successive visits retain distinct values.
 
+### Ordinary ARM interpreter: dispatch, private stores and publication
+
+These are not Lua 5.5 costs. The reference is
+[`lj_dispatch.c:lj_dispatch_update`](../third_party/luajit/src/lj_dispatch.c):
+select the recording or normal instruction handlers when the mode changes.
+[`vm_arm.dasc:ins_NEXT1..3, hotloop, hotcall, vm_record, vmeta_tgetv`](../third_party/luajit/src/vm_arm.dasc)
+shows the division of work: index the active dispatch table with the opcode,
+count at loop/call sites, and publish the resident PC/base when entering a
+runtime operation that needs them.
+
+- BMSX's normal C++ handler now dispatches through the active row, without
+  testing recording, heat and warm-up on each ordinary word. The recorder
+  executes the already charged bytecode once through the static row. Writable
+  instruction sources still have their own admission and invalidation. The
+  JIT-enabled ARM build has 624 bytes of shared selector tables (was 616) and
+  two row pointers per CPU. One normal loop and one debug loop serve both
+  root and nested execution instead of four copies. The cold capture hits
+  the same four Thumb instructions 362 times: load active row, indexed
+  handler load, set the Thumb bit, indirect branch. LuaJIT keeps its
+  dispatch base in an ARM register.
+- An old test put an instruction watch on invented register backing in public
+  RAM. Real register, global and table slots belong to the private heap; a
+  slot write cannot change executable code. Interpreter and native stores
+  retain rewind tracking for the actual tag/word pages, not instruction
+  invalidation. Public RAM code writes, a changed bank binding, aliasing and
+  exact own rewind are tested separately.
+- On the normal path the issuing prefix and end of the encoding stay local
+  until an exit, fault, observer or helper needs published state. The resume PC
+  can differ from both on a taken branch; a failed fetch did not issue its
+  candidate word. Tests inspect these distinctions, including WIDE inside an
+  observer. Keeping publication out of line matters on ARM: in the JIT-disabled
+  build the inlined version made the ordinary loop 36,964 bytes; the chosen
+  version is 27,288 bytes plus a shared 112-byte routine (27,764 before).
+
+Same [field-loop source and marker harness](../tests/benchmarks/luajit_compare/README.md),
+Cortex-A7 QEMU, BMSX GCC 15.2 Thumb-2 vs pinned LuaJIT A32. Counts are
+executed host instructions for the **whole call including helpers**. Short
+input: change only the loop bound to 16, one warm-up, checksum 1376, 2690
+BMSX guest cycles. Full input: 512 iterations, eight warm-ups, checksum
+1059840, 84034 guest cycles. No hooks or new compilation in the measurement.
+
+| Input and mode | BMSX before | BMSX after | LuaJIT |
+|---|---:|---:|---:|
+| 16, normal JIT settings, zero regions/traces | 53,354 (`a694d67d1`) | 47,117 | 8,326 |
+| 16, interpreters only | 44,771 (`11c1ed5cb`) | 43,482 | 8,335 |
+| 512, interpreters only | 1,367,603 (`11c1ed5cb`) | 1,326,634 | 226,575 |
+| 512, one warmed region/trace | 14,928 (`a694d67d1`) | 14,807 | 11,260 |
+
+`11c1ed5cb` already contains the private-write and dispatch changes: the two
+interpreter-only deltas isolate publication. On the full interpreter call
+reads/writes went from 509,743/152,464 to 460,565/120,702. With the trace hot,
+publication increased the intermediate 14,797 to 14,807; this is not a Mini
+frame-time result.
+
+The residual cost is actionable. Both interpreters read the captured table
+4098 times on the full input. LuaJIT's `BC_UGET` loads the cell's value
+pointer and copies the TValue directly. BMSX's measured `GETUP` executes
+53,274 ARM instructions **inside `ClosureRecord::captureCount` alone**;
+`Upvalue::load` and `Upvalue::isOpen` are also called 4098 times each.
+This identifies repeated work, not permission to lose open captures or to
+silently change the error contract of writable bytecode.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

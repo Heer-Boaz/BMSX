@@ -932,14 +932,19 @@ void invalidImageOperandsTrapAtExecution() {
 		auto& frame = *cpu.activeThread()->frameAtDepth(0);
 		frame.registers.set(0, valueInteger(97));
 		const u32 pc = frame.readControl(FrameField::Pc);
-		int observations = 0;
+		struct Observation { CPU& cpu; u32 bytes; int calls = 0; } observation{cpu, width * INSTRUCTION_BYTES};
 		if (dispatch == Dispatch::Instrumented) {
 			cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 		} else if (dispatch == Dispatch::Observed) {
 			InstructionObserverBinding observer;
 			observer.points[0].insert(pc);
-			observer.context = &observations;
-			observer.observe = [](void* context, ExecutionDomainId, u32, ConstValueSpan) { ++*static_cast<int*>(context); };
+			observer.context = &observation;
+			observer.observe = [](void* context, ExecutionDomainId, u32 prefix, ConstValueSpan) {
+				auto& obs = *static_cast<Observation*>(context);
+				++obs.calls;
+				require(obs.cpu.readCurrentInstructionPc() == prefix && obs.cpu.lastPc == prefix + obs.bytes - INSTRUCTION_BYTES
+					&& obs.cpu.readFramePc(0) == prefix + obs.bytes, "observer sees issuing prefix, final word and next PC before the fault");
+			};
 			cpu.setInstructionObserver(std::move(observer));
 		}
 		require(cpu.runUntilDepth(0, 1) == RunResult::Yielded, "the failed operation consumes the short grant");
@@ -950,7 +955,7 @@ void invalidImageOperandsTrapAtExecution() {
 			&& frame.readControl(FrameField::Pc) == pc
 			&& cpu.lastPc == pc + (width - 1u) * INSTRUCTION_BYTES,
 			"operand rejection keeps the original width and charge, then rewinds to the faulting head");
-		require(observations == (dispatch == Dispatch::Observed ? 1 : 0), "observation precedes the reached operand fault exactly once");
+		require(observation.calls == (dispatch == Dispatch::Observed ? 1 : 0), "observation precedes the reached operand fault exactly once");
 	}
 }
 
