@@ -13,7 +13,7 @@ class CPU;
 struct Thread;
 enum class ThreadField : u32;
 enum class LuaAllocationRecovery { CurrentOrFresh, Fresh, Exhausted };
-enum class LuaAllocationMode { Direct, Scheduled, Retry };
+enum class LuaAllocationMode { Direct, Scheduled, Retry, Unassisted };
 
 class LuaHeap {
 public:

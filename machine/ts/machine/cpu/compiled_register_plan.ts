@@ -22,7 +22,7 @@ function generatedRegisterReads(op: OpCode, b: number): number {
 
 export function fixedRegisterWrites(op: OpCode, b: number): number {
 	switch (op) {
-		case OpCode.FORLOOP: return 1;
+		case OpCode.NEWT: case OpCode.FORLOOP: return 1;
 		case OpCode.LOADNIL: return b;
 		case OpCode.VARARG: return b === 0 ? 0 : b - 1;
 		case OpCode.SELF: return 2;
@@ -53,6 +53,9 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 		if (op === OpCode.GETUP || op === OpCode.SETUP) requiredCaptures = Math.max(requiredCaptures, b + 1);
 	}
 	for (const slot of candidates) requiredSlots = Math.max(requiredSlots, slot + 1);
+	for (const plan of plans) if (plan.record) for (const r of plan.record.operands) if (r >= 0) {
+		candidates.add(r); requiredSlots = Math.max(requiredSlots, r + 1);
+	}
 	const entries = new Map(plans.map((plan, index) => [plan.pc, index]));
 	const uses = plans.map(() => new Set<number>()), defs = plans.map(() => new Set<number>());
 	const lastWords: number[] = [];
@@ -74,6 +77,7 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 			if (op === OpCode.STORE_MEM_WORDS && c !== 0)
 				for (const register of candidates) if (register >= a && register < a + c) read(register);
 			if (op === OpCode.ISNEXT) define(a + 2);
+			if (op === OpCode.NEWT && plan.record) for (const r of plan.record.operands) read(r);
 			const writes = fixedRegisterWrites(op, b);
 			if (writes === 1) define(a);
 			else if (writes !== 0) for (const register of candidates)
@@ -85,10 +89,10 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 			const target = entries.get(pc);
 			if (target !== undefined) successors[index].add(target);
 		};
-		const nextPc = (plan.pc + (plan.endWord - plan.firstWord) * INSTRUCTION_BYTES) >>> 0;
+		const nextPc = (plan.pc + ((plan.record?.end ?? plan.endWord) - plan.firstWord) * INSTRUCTION_BYTES) >>> 0;
 		if (plan.fallthrough) successors[index].add(index + 1);
 		else switch (page.ops[finalWord]) {
-			case OpCode.HALT: case OpCode.CALL: case OpCode.RET: case OpCode.NEWT:
+			case OpCode.HALT: case OpCode.CALL: case OpCode.RET:
 			case OpCode.CLOSURE: case OpCode.CONCAT: case OpCode.CONCATN: case OpCode.RFE: case OpCode.ITERN: break;
 			case OpCode.MTC0:
 				if (page.b[finalWord] !== COP0_EXEC && page.b[finalWord] !== COP0_STATUS) addSuccessor(nextPc);

@@ -1,5 +1,4 @@
 #include "machine/cpu/jit/worker.h"
-#include "machine/cpu/jit/runtime/record_constructor.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/devices/irq/controller.h"
@@ -225,12 +224,16 @@ void recordPlanIsReadyBeforePublication() {
 	constants.set(1, valueInteger(7));
 	worker.wait();
 	auto blocks = worker.take();
-	const auto* recipe = blocks.front()->terminal.recordConstructor;
-	require(recipe && recipe->count == 2 && recipe->nextPc == page + 3 * INSTRUCTION_BYTES
-		&& recipe->keys[0] == keys[0] && recipe->keys[1] == keys[1] && recipe->layout.homes != 0,
-		"the worker freezes the constructor keys and layout before publication without rereading the source pool");
-	require(recipe->continuation[0] == nullptr && recipe->continuation[1] == nullptr,
-		"publication alone binds the CPU-owned continuation directory");
+	ValueSlots registers(3);
+	registers.set(1, valueInteger(71));
+	registers.set(2, valueBool(false));
+	NativeBlockRunState state{.heap = &cpu.gcHeap(), .remainingCycles = 1};
+	const auto* exit = blocks.front()->run(registers.view(), state);
+	require(exit->exit == NativeBlockExit::Continue && exit->nextPc == page + 3 * INSTRUCTION_BYTES,
+		"the worker emits a returning constructor, not a publication-time completion gate");
+	const auto table = asTable(registers.get(0), cpu.gcHeap());
+	require(table.getStringKey(keys[0]) == valueInteger(71) && table.getStringKey(keys[1]) == valueBool(false),
+		"generated code constructs the frozen keys without rereading the replaced source pool");
 }
 
 struct CpuMachine {

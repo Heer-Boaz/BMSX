@@ -153,8 +153,8 @@ void simpleExits() {
 		if (operation == OpCode::ADD) require(row(generated, NativeBlockExit::ScalarBoundary).entries == 0
 			&& generated.cpu.readFrameRegister(0, 0) == valueInteger(6) && generated.cpu.readFrameRegister(0, 4) == valueInteger(6),
 			"the admitted arithmetic group completes without a synthetic scalar boundary");
-		if (operation == OpCode::NEWT) require(row(generated, NativeBlockExit::AllocateTable).entries == 1
-			&& row(generated, NativeBlockExit::AllocateTable).resumes == 1, "a real allocating helper resumes its installed native successor");
+		if (operation == OpCode::NEWT) require(row(generated, NativeBlockExit::AllocateTable).entries == 0,
+			"an admitted allocation reaches its successor without semantic dispatch");
 		if (operation == OpCode::LOADKR) require(row(generated, NativeBlockExit::InvalidConstant).entries == 1
 			&& row(generated, NativeBlockExit::InvalidConstant).exceptions == 1
 			&& row(generated, NativeBlockExit::InvalidConstant).returns == 1, "a thrown dispatch exception is a counted null outcome");
@@ -172,9 +172,8 @@ void simpleExits() {
 			"each observed successor receives the allocated table and its published top");
 	}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
-	require(row(generated, NativeBlockExit::AllocateTable).entries == 1
-		&& row(generated, NativeBlockExit::AllocateTable).returns == 1
-		&& row(generated, NativeBlockExit::AllocateTable).resumes == 0, "a missing installed successor is a null return, not a resume");
+	require(row(generated, NativeBlockExit::AllocateTable).entries == 0,
+		"even an observed successor does not send an admitted allocation to the semantic gate");
 #endif
 }
 

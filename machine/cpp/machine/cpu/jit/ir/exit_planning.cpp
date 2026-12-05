@@ -45,6 +45,7 @@ struct NativeCheckedExit {
 		BMSX_UNREACHABLE();
 	}
 	NativeExitPlan operator()(const NativePoolRead&) const { return {NativeBlockExit::InvalidConstant}; }
+	NativeExitPlan operator()(const NativeTableAllocation& table) const { return {NativeBlockExit::AllocateTable, {.allocation = table}}; }
 	NativeExitPlan operator()(const NativeLength& length) const { return {NativeBlockExit::Length, {.length = {length.result, length.source}}}; }
 
 	NativeExitPlan operator()(const NativeVararg& placement) const {
@@ -114,7 +115,6 @@ struct NativeTerminalExit {
 			NativeExitPlan{iterator.terminalExit, {.iterator = iterator}};
 	}
 	NativeExitPlan operator()(const NativeReturnSite& ret) const { return {ret.terminalExit, {.returned = ret}}; }
-	NativeExitPlan operator()(const NativeTableAllocation& table) const { return {table.terminalExit, {.allocation = table}}; }
 	NativeExitPlan operator()(const NativeConcat& concat) const { return {concat.terminalExit, {.concat = concat}}; }
 	NativeExitPlan operator()(const NativeSetList& list) const { return {list.terminalExit, {.setList = list}}; }
 	NativeExitPlan operator()(const NativeConcatRange& concat) const { return {concat.terminalExit, {.concatRange = concat}}; }
@@ -238,6 +238,15 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;
 			exit.operands = operands;
+			if (const auto* allocation = std::get_if<NativeTableAllocation>(&instruction.operation); allocation && allocation->record) {
+				const auto& plan = *allocation->record;
+				// The cold allocator issues only NEWT. Its ordinary successor
+				// owns the field stores, whether allocation succeeds or parks.
+				exit.cycles -= plan.count * BASE_CYCLES[u8(OpCode::SETFIELD)];
+				exit.nextPc = pc + allocation->issueWords * INSTRUCTION_BYTES;
+				exit.lastPc = exit.nextPc - INSTRUCTION_BYTES;
+				state.currentPc = plan.lastInstructionPc;
+			}
 		}
 		auto* arithmetic = std::get_if<NativeArithmetic>(&instruction.operation);
 		auto* numeric = arithmetic ? &std::get<NativeNumericPlan>(arithmetic->strategy) : nullptr;

@@ -335,7 +335,7 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 				writeSlotRange(out, readsRange);
 			}
 			if (const auto* allocation = std::get_if<NativeTableAllocation>(&inst.operation); allocation && allocation->record)
-				writeRecord(out, region.recordPlans()[*allocation->record]);
+				writeRecord(out, *allocation->record);
 			std::visit(OperationPlan{out}, inst.operation);
 			if (row + 1 == block.instructions.size()) {
 				if (block.taken) out << " taken=e" << unsigned(*block.taken);

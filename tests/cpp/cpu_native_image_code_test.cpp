@@ -2,7 +2,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/execution_image.h"
-#include "machine/cpu/jit/runtime/record_constructor.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
 #include "spec/blua32/image_format.h"
@@ -286,7 +285,7 @@ void refusedRecordConstructorRetiresOnlyAllocation() {
 	prepared.enterBody();
 	const u32 start = prepared.rom.textAddress + INSTRUCTION_BYTES;
 	const auto* entry = entryAt(cpu, start);
-	require(entry && entry->terminal.recordConstructor, "this real native NEWT has a fused field recipe");
+	require(entry && entry->terminal.nextPc == start + 7 * INSTRUCTION_BYTES, "this real native NEWT has a fused field recipe");
 	auto& frame = *cpu.activeThread()->frameAtDepth(0);
 	frame.registers.set(0, valueInteger(73));
 	frame.registers.set(1, valueInteger(31));
@@ -343,11 +342,6 @@ void recordConstructorPublishesBoundedGroups() {
 			frame.registers.set(5, valueInteger(11));
 			frame.setTop(6);
 		}
-		auto* plan = entryAt(prepared.cpu, start)->terminal.recordConstructor;
-		require(plan && plan->count == 5
-			&& plan->keys[4] == asStringId(prepared.cpu.activeThread()->currentFrame->executionImage->constPool.get(1u << BASE_OPERAND_BC_BITS))
-			&& plan->layout.homes != 0,
-			"native preparation already binds the image keys and layout, including the extended WIDE constant");
 		const size_t before = prepared.cpu.luaHeap().usedBytes();
 		if (grant == 0) {
 			require(prepared.cpu.runUntilDepth(0, 0) == RunResult::Yielded
@@ -416,10 +410,6 @@ void recordConstructorPublishesBoundedGroups() {
 		prepared.cpu.prepareSystemNativeCode();
 		prepared.enterBody();
 		scalar.enterBody();
-		const u32 start = prepared.rom.textAddress + INSTRUCTION_BYTES;
-		const auto* recipe = entryAt(prepared.cpu, start)->terminal.recordConstructor;
-		require(recipe && recipe->count == 5,
-			"publication retains the complete constructor recipe");
 		const int fullGrant = allocateCycles + 5 * fieldCycles + BASE_CYCLES[static_cast<u8>(OpCode::HALT)] + 1;
 		for (auto* machine : {&prepared, &scalar}) {
 			require(machine->cpu.runUntilDepth(0, fullGrant) == RunResult::Halted
@@ -453,7 +443,7 @@ void recordConstructorPublishesBoundedGroups() {
 		if (lateObserver) {
 			observed.cpu.prepareSystemNativeCode();
 			observed.enterBody();
-			require(entryAt(observed.cpu, start)->terminal.recordConstructor,
+			require(entryAt(observed.cpu, start)->terminal.nextPc == start + 7 * INSTRUCTION_BYTES,
 				"the recipe is installed before replacing the observer");
 		}
 		int storesObserved = 0;
@@ -469,7 +459,7 @@ void recordConstructorPublishesBoundedGroups() {
 		else {
 			observed.cpu.prepareSystemNativeCode();
 			observed.enterBody();
-			require(!entryAt(observed.cpu, start)->terminal.recordConstructor,
+			require(entryAt(observed.cpu, start)->terminal.nextPc == start + INSTRUCTION_BYTES,
 				"constructor preparation cannot cross an observed guest instruction");
 		}
 		observed.cpu.runUntilDepth(0, allocateCycles + 5 * fieldCycles);
@@ -492,10 +482,6 @@ void recordConstructorsRespectTheGroupBound() {
 		Machine machine(image);
 		machine.cpu.prepareSystemNativeCode();
 		machine.enterBody();
-		const u32 start = machine.rom.textAddress + INSTRUCTION_BYTES;
-		const auto* entry = entryAt(machine.cpu, start);
-		require(entry && (entry->terminal.recordConstructor != nullptr) == fits,
-			"constructor fusion includes its entering prefix in the static group bound");
 		auto& frame = *machine.cpu.activeThread()->frameAtDepth(0);
 		for (u32 field = 1; field <= fields; ++field) frame.registers.set(field, valueInteger(field));
 		frame.setTop(7);
@@ -527,9 +513,6 @@ void recordConstructorUsesItsImageKeys() {
 			frame.setTop(6);
 		}
 		const bool duplicate = std::string_view(key) == "room";
-		const auto* recipe = entryAt(prepared.cpu, prepared.rom.textAddress + INSTRUCTION_BYTES)->terminal.recordConstructor;
-		require((recipe != nullptr) == !duplicate,
-			"duplicate image keys select ordinary ordered stores before any constructor executes");
 		const int charge = grant + BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 		for (auto* machine : {&prepared, &scalar})
 			require(machine->cpu.runUntilDepth(0, charge) == RunResult::Halted && machine->cpu.instructionBudgetRemaining == 0,
@@ -571,9 +554,6 @@ void recordTemplatesFollowImageLifetime() {
 			require(!entryAt(cpu, start), "restore retires image-owned constructor templates with their execution image");
 			cpu.prepareSystemNativeCode();
 		}
-		const auto* recipe = entryAt(cpu, start)->terminal.recordConstructor;
-		require(recipe && recipe->keys[0] == cpu.stringPool().intern("castle") && recipe->layout.homes != 0,
-			"each installed image owns a fully bound template before construction starts");
 		require(cpu.runUntilDepth(0, charge) == RunResult::Halted && cpu.instructionBudgetRemaining == 0,
 			"construction before and after restore independently pays its full fixed charge");
 		const auto table = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());
@@ -592,8 +572,6 @@ void recordTemplatesFollowImageLifetime() {
 	cpu.prepareSystemNativeCode();
 	machine.enterBody();
 	initializeValues();
-	require(!entryAt(cpu, replacement.textAddress + INSTRUCTION_BYTES)->terminal.recordConstructor,
-		"replacement validates its own key identities and rejects the obsolete unique-key template");
 	require(cpu.runUntilDepth(0, charge) == RunResult::Halted
 		&& cpu.instructionBudgetRemaining == 0,
 		"the replacement executes and charges its two ordered writes to the same field");

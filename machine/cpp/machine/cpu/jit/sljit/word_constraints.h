@@ -27,6 +27,7 @@ struct NativeWordOperands {
 		return op.closure || op.guardSlot == NativeInlineEnter::Retained ? 0x6 : 0x7;
 	}
 	unsigned operator()(const NativeInlineReturn&) const { return 0x6; }
+	unsigned operator()(const NativeTableAllocation&) const { return 0x7; }
 	unsigned operator()(const NativeJump&) const { return nativeEdgeWordUses; }
 	unsigned operator()(const NativeIsNext&) const { return nativeEdgeWordUses; }
 	unsigned operator()(const NativeTruthBranch&) const { return 0x6; }

@@ -301,7 +301,7 @@ void fixedHelperContinuation(OpCode operation) {
 	test::waitForNativeEntry(native.cpu, *sourcePage, sourceWord);
 	test::waitForNativeEntry(native.cpu, *targetPage, 0);
 	auto* source = sourcePage->nativeBlocks->entry(sourceWord).get();
-	const auto& exit = operation == OpCode::NEWT ? source->terminal : source->sideExits.front();
+	const auto& exit = source->sideExits.front();
 	const auto cell = exit.continuationCells[0];
 	require(exit.exit == (operation == OpCode::NEWT ? NativeBlockExit::AllocateTable : NativeBlockExit::ReadInteger) && cell
 		&& cell == exit.continuationCells[1] && *cell == (*targetPage->nativeCode->cell(0)),
@@ -320,6 +320,7 @@ void fixedHelperContinuation(OpCode operation) {
 	test::waitForNativeEntry(native.cpu, *targetPage, 0);
 	require(exit.continuationCells[0] == cell && *cell == (*targetPage->nativeCode->cell(0))
 		&& native.cpu.readFrameRegister(0, 1) == valueInteger(13), "publication reuses the withdrawn continuation cell");
+	if (operation == OpCode::NEWT) return; // A successful allocation uses the direct native edge.
 	// Redirect only the raw code cell, leaving the ordinary target descriptor
 	// intact. Generic C++ lookup would execute 13, not the marker's 29.
 	// This fixture is disposable and never resumes the redirected cache.

@@ -275,6 +275,7 @@ struct NativeTypePropagation::Transfer {
 	}
 
 	void operator()(const NativeLiteral& op) const { result(valueTag(op.value)); }
+	void operator()(const NativeTableAllocation&) const { result(ValueTag::Table); }
 	void operator()(const NativeLength&) const { result(ValueTag::Integer); }
 
 	NativeTagCheck check(size_t operand, ValueTag expected) const {

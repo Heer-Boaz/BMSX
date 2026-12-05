@@ -1371,7 +1371,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 		readonly.build(sources, uses, true, {.immutableSource = true}, {.imageConstants = constants});
 		const auto& entry = readonly.blocks().back();
 		const auto& allocation = std::get<NativeTableAllocation>(entry.instructions.back().operation);
-		const auto* recipe = allocation.record ? &readonly.recordPlans()[*allocation.record] : nullptr;
+		const auto* recipe = allocation.record;
 		if (start != page) {
 			require(!recipe, "a WIDE body must also belong to the captured immutable page");
 			continue;
@@ -1385,7 +1385,7 @@ void recordPlanUsesTypedEntriesAndFullRomWords() {
 			"the ordinary field sequence retains each semantic instruction and its precise exit");
 		std::ostringstream report;
 		dumpNativeIr(report, readonly);
-		require(report.str().find("allocate-record {S4096=K0, S4112=R70}") != std::string::npos,
+		require(report.str().find("{S4096=K0, S4112=R70}") != std::string::npos,
 			"the fused constructor recipe is visible in the IR beside ordinary field entries");
 	}
 }

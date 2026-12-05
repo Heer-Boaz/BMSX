@@ -38,7 +38,7 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 		if constexpr (std::is_same_v<T, NativeReturnSite>) {
 			if (o.produced < 0 || (activation.requested && o.produced && o.first >= activation.target.capacity)) return NativeReplay{};
 			return NativeInlineReturn{static_cast<u16>(base - 1), static_cast<u16>(base + o.first), static_cast<u16>(o.produced), activation.requested};
-		} else if constexpr (std::is_same_v<T, NativeLiteral> || std::is_same_v<T, NativeConstantLoad>) o.result += base;
+		} else if constexpr (std::is_same_v<T, NativeLiteral> || std::is_same_v<T, NativeConstantLoad> || std::is_same_v<T, NativeTableAllocation>) o.result += base;
 		else if constexpr (std::is_same_v<T, NativeMove> || std::is_same_v<T, NativeNot>) { o.result += base; ref(o.source); }
 		else if constexpr (std::is_same_v<T, NativeArithmetic>) { o.result += base; ref(o.left); ref(o.right); }
 		else if constexpr (std::is_same_v<T, NativeComparison>) { ref(o.left); ref(o.right); }

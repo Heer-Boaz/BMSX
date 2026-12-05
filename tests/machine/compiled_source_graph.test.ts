@@ -8,6 +8,7 @@ import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execu
 test('long linear sources form bounded groups, respect semantic roots and reset for a new compilation window', () => {
 	const page = createDecodedInstructionPage({ key: 0, cacheable: true, readBytes: null, readByteOffset: 0,
 		writeWatches: null, writeWatchIndex: 0 });
+	const image = { constTags: new Uint8Array(), constWords: new Uint32Array() };
 	page.widths.fill(1);
 	page.ops.fill(OpCode.K1);
 	const graph = new CompiledSourceGraph(), start = 31, split = start + 64, end = split + 3;
@@ -17,10 +18,10 @@ test('long linear sources form bounded groups, respect semantic roots and reset 
 		graph.flags[word] |= SourceWord.Available;
 	}
 	graph.skipWidths[end - 1] = 2;
-	assert.deepEqual(graph.plan([page]).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth, p.fallthrough]),
+	assert.deepEqual(graph.plan([page], image).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth, p.fallthrough]),
 		[[start, split, 0, true], [split, end, 2, false]]);
 	graph.enqueue(split * INSTRUCTION_BYTES, true);
-	assert.deepEqual(graph.plan([page]).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth, p.fallthrough]),
+	assert.deepEqual(graph.plan([page], image).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth, p.fallthrough]),
 		[[start, split, 0, false], [split, end, 2, false]]);
 
 	graph.begin(0, split - 1, end);
@@ -28,6 +29,6 @@ test('long linear sources form bounded groups, respect semantic roots and reset 
 		graph.enqueue(word * INSTRUCTION_BYTES, word === split - 1);
 		graph.flags[word] |= SourceWord.Available;
 	}
-	assert.deepEqual(graph.plan([page]).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth]),
+	assert.deepEqual(graph.plan([page], image).map(p => [p.firstWord, p.endWord, p.skippedInstructionWidth]),
 		[[split - 1, end, 0]]);
 });

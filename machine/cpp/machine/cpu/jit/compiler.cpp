@@ -10,7 +10,7 @@
 #include "machine/cpu/jit/ir/liveness.h"
 #include "machine/cpu/jit/sljit/lowering.h"
 #include "machine/cpu/jit/sljit/parent_snapshot.h"
-#include "machine/cpu/jit/runtime/record_constructor.h"
+#include "machine/cpu/jit/record_recipe.h"
 
 namespace bmsx {
 
@@ -42,6 +42,7 @@ NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const Na
 			local(op.table.value); local(op.table.receiver);
 			if (site.exit == NativeBlockExit::ReadIndex || site.exit == NativeBlockExit::WriteIndex) local(op.table.key);
 			break;
+		case NativeBlockExit::AllocateTable: op.allocation.result -= base; break;
 		case NativeBlockExit::Call: op.call.callee -= base; break;
 		case NativeBlockExit::Return: op.returned.first -= base; break;
 		case NativeBlockExit::ReadUpvalue: op.upvalue.slot -= base; break;
@@ -51,7 +52,6 @@ NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const Na
 		default: break;
 		}
 	}
-	if (exit.exit == NativeBlockExit::AllocateTable) site.recordConstructor = nullptr;
 	return site;
 }
 
@@ -136,7 +136,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	}
 	region->m_guards.reserve(guardCount);
 	region->m_constructors.reserve(ir.recordPlans().size());
-	for (const auto& record : ir.recordPlans()) region->m_constructors.emplace_back(record);
+	for (const auto& record : ir.recordPlans()) region->m_constructors.push_back(record);
 	const auto& gate = nativeBlockGate();
 	std::vector<std::unique_ptr<NativeBlock>> entries;
 	entries.reserve(plans.size());
@@ -175,13 +175,11 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		if (enter && last.replay) guard = &block->sideExits[*last.replay];
 		else if (plan.traceExit) guard = *plan.traceExit ? &block->sideExits[*plan.taken] : &block->terminal;
 		if (guard) attachGuard(*guard, !enter || guard->operands.replay.hasCompletedInstruction);
-		if (const auto* allocation = std::get_if<NativeTableAllocation>(&last.operation); allocation && allocation->record)
-			block->terminal.recordConstructor = &region->m_constructors[*allocation->record];
 		if (enter) frames[enter->child - 1].call = &block->sideExits[*last.slow];
 		entries.push_back(std::move(block));
 	}
 	lowering.prepare(entries);
-	NativeLowering compiler(lowering, entries, bindings, ir, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
+	NativeLowering compiler(lowering, entries, bindings, ir, region->m_constructors, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
 	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
 	const size_t firstPrivate = recorded ? 1 : plans.size();
 	region->m_privateBlocks.reserve(entries.size() - firstPrivate);

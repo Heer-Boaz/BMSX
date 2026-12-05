@@ -42,7 +42,15 @@ function hashSlotTag(nodes: number, hash: number, slot: number): number {
 	return slot < hash ? nodes + (slot << HASH_NODE_SHIFT) + HASH_NODE_KEY_TAG
 		: nodes + ((slot - hash) << HASH_NODE_SHIFT) + HASH_NODE_VALUE_TAG;
 }
+export const TABLE_RECORD_FIELDS_MAX = 8;
+export type TableRecordTemplate = {
+	readonly keys: Uint32Array; readonly fields: Int8Array; readonly next: Int8Array; readonly homes: number;
+};
+
 export class TableRecords {
+	// Returning allocation never calls the guest or collector. Only the
+	// synchronous fill reads this heap-local scratch; it is not a root.
+	public readonly constructorFields = new Array<Value>(TABLE_RECORD_FIELDS_MAX);
 	public readonly lookup: TableLookupResult = {
 		value: valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0,
 	};
@@ -89,6 +97,55 @@ export class TableRecords {
 		this.heap.memory.ramData().copyWithin(target, start, start + bytes);
 		this.heap.memory.invalidateRamWrite(target, bytes);
 	}
+	public static planStringRecord(keys: Uint32Array): TableRecordTemplate {
+		const capacity = TableRecords.hashCapacity(keys.length);
+		const fields = new Int8Array(capacity).fill(-1), next = new Int8Array(capacity).fill(-1);
+		const home = new Uint8Array(keys.length);
+		let homes = 0;
+		for (let i = 0; i < keys.length; ++i) {
+			home[i] = hashCanonicalTableKey(valueString(keys[i])) & (capacity - 1);
+			homes |= 1 << home[i];
+		}
+		let available = ((1 << capacity) - 1) & ~homes;
+		for (let i = 0; i < keys.length; ++i) {
+			const h = home[i];
+			if (fields[h] < 0) fields[h] = i;
+			else {
+				const slot = 31 - Math.clz32(available & -available);
+				available &= available - 1;
+				fields[slot] = i; next[slot] = next[h]; next[h] = slot;
+			}
+		}
+		return { keys, fields, next, homes };
+	}
+
+	public fillStringRecord(record: number, layout: TableRecordTemplate): void {
+		const m = this.heap.memory, ram = m.ramData(), words = m.ramWords;
+		const nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK;
+		let present = false;
+		for (let homes = layout.homes; homes; homes &= homes - 1) {
+			const home = 31 - Math.clz32(homes & -homes);
+			let previous = -1;
+			for (let source = home; source >= 0; source = layout.next[source]) {
+				const field = layout.fields[source], v = this.constructorFields[field];
+				if (isNil(v)) continue;
+				const slot = previous < 0 ? home : source, node = nodes + (slot << HASH_NODE_SHIFT);
+				if (previous >= 0) words[(nodes + (previous << HASH_NODE_SHIFT) + HASH_NODE_LINK) >>> 2] = slot;
+				const key = layout.keys[field];
+				ram[node + HASH_NODE_KEY_TAG] = ValueTag.String;
+				words[(node + HASH_NODE_KEY_WORD) >>> 2] = key;
+				ram[node + HASH_NODE_VALUE_TAG] = valueTag(v);
+				words[(node + HASH_NODE_VALUE_WORD) >>> 2] = valuePayload(v);
+				if (valueString(key) === this.newIndexKey) m.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
+				previous = slot; present = true;
+			}
+		}
+		if (present) {
+			m.invalidateRamWrite(nodes, TableRecords.hashStorageBytes(layout.fields.length));
+			this.heap.writeBarrier(record, GC_RECORD_LINK);
+		}
+	}
+
 	public static hashCapacity(size: number): number { return size > 0 ? nextPowerOfTwo(size) : 0; }
 	public static hashStorageBytes(count: number): number { return count << HASH_NODE_SHIFT; }
 	private hashNext(nodes: number, node: number): number {

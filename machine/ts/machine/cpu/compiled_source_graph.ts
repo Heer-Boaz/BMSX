@@ -1,3 +1,8 @@
+import { OpCode } from '../../spec/blua32/opcode';
+import { TableRecords, TABLE_RECORD_FIELDS_MAX } from './table';
+import { ValueTag } from './value';
+import type { CompiledRecord } from './compiled_block';
+import type { Blua32ExecutionImage } from './execution_image';
 import { nextSetBit } from '../../common/bitset';
 import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
 import { COMPILED_BLOCK_MAX_INSTRUCTIONS, compiledBlockEndsBlock, compiledBlockHasContinuation, type CompiledBlockSource } from './compiled_block';
@@ -54,7 +59,30 @@ export class CompiledSourceGraph {
 		}
 	}
 
-	public plan(pages: readonly DecodedInstructionPage[]): CompiledBlockSource[] {
+	private record(page: DecodedInstructionPage, base: number, word: number, instructions: number, image: Pick<Blua32ExecutionImage, 'constTags' | 'constWords'>): CompiledRecord | undefined {
+		const count = page.c[word], destination = page.a[word];
+		if (page.writeWatches !== null || page.b[word] !== 0 || count < 2 || count > TABLE_RECORD_FIELDS_MAX
+			|| instructions + count > COMPILED_BLOCK_MAX_INSTRUCTIONS) return;
+		const keys = new Uint32Array(count), operands = new Int16Array(count);
+		let end = word + page.widths[word], last = word;
+		for (let i = 0; i < count; ++i) {
+			if (end >= DECODED_PAGE_WORDS || base + end >= this.end || !(this.flags[base + end] & SourceWord.Available)
+				|| page.ops[end] !== OpCode.SETFIELD || page.a[end] !== destination || page.c[end] === destination) return;
+			const k = page.b[end], key = image.constWords[k];
+			if (image.constTags[k] !== ValueTag.String) return;
+			for (let j = 0; j < i; ++j) if (keys[j] === key) return;
+			keys[i] = key; operands[i] = page.c[end];
+			last = end; end += page.widths[end];
+		}
+		if (end > DECODED_PAGE_WORDS || base + end > this.end) return;
+		// The unfused stores keep their own entries. Split their straight
+		// sequence at the actual consumer of the allocated table (often RET).
+		const target = base + end;
+		if (target < this.end) this.leaders[target >>> 5] |= 1 << (target & 31);
+		return { template: TableRecords.planStringRecord(keys), operands, end, last };
+	}
+
+	public plan(pages: readonly DecodedInstructionPage[], image: Pick<Blua32ExecutionImage, 'constTags' | 'constWords'>): CompiledBlockSource[] {
 		const plans: CompiledBlockSource[] = [];
 		for (let head = nextSetBit(this.leaders, this.first, this.end); head < this.end;
 			head = nextSetBit(this.leaders, head + 1, this.end)) {
@@ -77,7 +105,8 @@ export class CompiledSourceGraph {
 				if (!final && instructions < COMPILED_BLOCK_MAX_INSTRUCTIONS
 					&& !compiledBlockHasContinuation(page.ops[word], page.b[word])) continue;
 				plans.push({ page, firstWord: segment, endWord: next, pc: (this.basePc + (base + segment) * INSTRUCTION_BYTES) >>> 0,
-					skippedInstructionWidth: final ? this.skipWidths[base + cursor] : 0, fallthrough: !final });
+					skippedInstructionWidth: final ? this.skipWidths[base + cursor] : 0, fallthrough: !final,
+					record: page.ops[word] === OpCode.NEWT ? this.record(page, base, word, instructions, image) : undefined });
 				segment = next;
 				instructions = 0;
 			}
