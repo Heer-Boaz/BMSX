@@ -4,6 +4,16 @@ assert(not pcall(select, -2147483648, 1))
 assert(not pcall(function() select(0, "discarded") end))
 assert(select("#", select(3, 10, 20)) == 0)
 assert(select("#", select(-2, nil, 20)) == 2 and select(-1, nil, 20) == 20)
+local n, hole, last = select(" 0x2 ", 10, 20, nil, 40)
+assert(n == 20 and hole == nil and last == 40)
+assert(select("#", select("-1e0", 10, nil)) == 1)
+assert(not pcall(function() select("1.5", "discarded") end))
+assert(not pcall(select, "") and not pcall(select, "1\0"))
+assert(not pcall(math.tointeger) and select("#", math.tointeger(nil)) == 1)
+assert(math.tointeger(nil) == nil and math.tointeger(" -0x2.8p1 ") == -5)
+local coercions = 0
+local not_a_numeral = setmetatable({}, {__tostring=function() coercions=coercions+1; return "1" end})
+assert(not pcall(select, not_a_numeral, "x") and math.tointeger(not_a_numeral) == nil and coercions == 0)
 
 local source = {[-2] = "left", [0] = "zero", 10, 20}
 assert(select("#", table.unpack(source, 1, 0)) == 0)

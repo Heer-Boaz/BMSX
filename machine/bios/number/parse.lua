@@ -1,7 +1,6 @@
 local byte<const> = __bmsx_string_byte
 local parse<const> = {}
 local integer_value<const> = __bmsx_tointeger
-local string_value<const> = __bmsx_asstring
 local fail<const> = __bmsx_error
 
 local is_space<const> = function(code)
@@ -47,18 +46,8 @@ end
 -- The scanner shared with FORPREP reads guest string bytes directly.
 parse.number = __bmsx_parsenumber
 
--- Only a String enters the numeral scanner. Never call __len, __tostring or
--- the mutable global tonumber to recognize an arbitrary library argument.
-function parse.tointeger(value)
-	local n<const> = integer_value(value)
-	if n ~= nil then return n end
-	local text<const> = string_value(value)
-	if text ~= nil then return integer_value(parse.number(text)) end
-	return nil
-end
-
 function parse.checkinteger(value)
-	local n<const> = parse.tointeger(value)
+	local n<const> = integer_value(value)
 	if n == nil then fail('integer expected') end
 	return n
 end

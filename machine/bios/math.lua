@@ -317,7 +317,7 @@ return {
 	sin = trig.sin,
 	sqrt = sqrt,
 	tan = trig.tan,
-	tointeger = require('number/parse').tointeger,
+	tointeger = tointeger,
 	type = type_name,
 	ult = ult,
 }

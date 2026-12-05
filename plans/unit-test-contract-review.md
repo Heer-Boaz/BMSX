@@ -456,3 +456,15 @@ are not signed off by these probes.
   variable after an actual table write and call distinct counters at one
   depth. PUC Lua supplies the independent results, not a second BMSX backend.
   [Mechanism, ARM captures and remaining costs](lua55-complexity-review.md#open-capture-follow-up-the-call-guard-belongs-to-a-snapshot-not-an-opcode).
+
+### A numeric string is not an invalid select index
+
+The previous invalid-selector tests checked a nonnumeric string, but never a
+valid numeral. Both engines rejected `select("2",10,20)`. The independent
+[library fixture](../tests/fixtures/lua_library_contracts.lua) now checks an
+actual suffix with a nil hole, an empty or embedded-NUL numeral, rejection of
+a fractional index even without result consumers, and the difference between
+`math.tointeger()` and `math.tointeger(nil)`. The C++ range test uses a real
+string selector as well. A table with `__tostring` must not be coerced.
+The fixes are in the TS/C++ builtin owners and their BIOS binding, not a
+new string-index opcode or library wrapper.

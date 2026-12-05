@@ -1,6 +1,7 @@
 #include "machine/cpu/cpu.h"
 
 #include "machine/common/numeric.h"
+#include "machine/cpu/numeral.h"
 
 namespace bmsx {
 
@@ -15,8 +16,11 @@ bool CPU::executeBuiltinLeaf(BuiltinFunctionId id, BuiltinArgsView args, Value& 
 		return true;
 	}
 	case BuiltinFunctionId::ToInteger: {
+		if (args.empty()) return false;
+		const Value v = args[0];
 		i32 integer;
-		result = valueToInteger(args[0], integer) ? valueInteger(integer) : valueNil();
+		result = valueToInteger(valueIsString(v) ? scanNumeral(m_stringPool.bytes(asStringId(v))) : v, integer)
+			? valueInteger(integer) : valueNil();
 		return true;
 	}
 	case BuiltinFunctionId::GetMetatable: {

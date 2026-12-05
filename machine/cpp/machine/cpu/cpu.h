@@ -375,7 +375,7 @@ private:
 	bool stepTableIterator(ValueSpan& registers, int base, int destination, int count);
 	bool executeBuiltinLeaf(BuiltinFunctionId id, BuiltinArgsView args, Value& result) noexcept;
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
-	std::optional<int> selectArgumentStart(Value selector, int count) const;
+	std::optional<int> selectArgumentStart(Value selector, int count, bool scanStrings) const;
 	void runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int resultLimit);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinError(BuiltinArgsView args);

@@ -59,7 +59,9 @@ NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState
 	const auto id = static_cast<BuiltinFunctionId>(builtinWord);
 	if (id == BuiltinFunctionId::Select) {
 		if (!count) return NativeBuiltinCallOutcome::Declined;
-		const auto start = cpu->selectArgumentStart(args.get(0), count - 1);
+		// A declined leaf reissues CALL. Leave numeral scanning to the
+		// non-speculative call, so a long or invalid string is parsed once.
+		const auto start = cpu->selectArgumentStart(args.get(0), count - 1, false);
 		if (!start) return NativeBuiltinCallOutcome::Declined;
 		const int produced = *start ? count - *start : 1;
 		receiving = CallResultPlacement::call(base, call.requested).selected(produced);

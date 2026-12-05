@@ -83,7 +83,7 @@ void selectAndChar(bool scalar) {
 			for (const int selector : {-32, -1, 1, 32, 33}) {
 				auto& frame = machine.restart();
 				frame.registers.set(0, machine.cpu.createBuiltinFunction(builtin));
-				frame.registers.set(1, valueInteger(selector));
+				frame.registers.set(1, selector == -32 ? valueString(machine.cpu.stringPool().intern(" -0x20 ")) : valueInteger(selector));
 				for (int i = 1; i <= 32; ++i) frame.registers.set(i + 1, valueInteger(i));
 				machine.cpu.runUntilDepth(0, 1);
 				const auto expected = selector == 33 ? valueNil() : valueInteger(selector == -1 || selector == 32 ? 32 : 1);

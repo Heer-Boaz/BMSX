@@ -84,9 +84,8 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   BLua still pays a BIOS call and variable projection for bounded draws.
   The independent stream oracle is the unchanged public fixture run with
   PUC 5.5.1 LUA_32BITS, including rejection, full-word draws and float bits.
-  Library integer coercion now shares the firmware numeral scanner; an
-  exact numeric conversion miss tests the actual String tag, without any
-  object formatting or `__len`. The float and integer decimal/hex parsers
+  Library integer coercion shares FORPREP's numeral scanner. Only actual
+  strings enter it, without any object formatting or `__len`. The decimal/hex parsers
   are not duplicated in the interpreter/JIT.
 
 - **Ordinary comparisons, raw equality and the branch result of a method.**
@@ -1375,6 +1374,41 @@ at all three call sites on each lap in this case. PUC 5.5.1, pinned LuaJIT,
 both BMSX interpreters and both JITs give the same result; BIOS `load` was
 also exercised in both TS execution modes.
 
+### Library integer arguments: reuse the numeral scanner, not a BIOS call chain
+
+The previous open question about `select("2",10,20)` now has an owner:
+the same byte-range scanner already used by FORPREP. PUC 5.5
+`lbaselib.c:luaB_select` uses `luaL_checkinteger`; `lmathlib.c:math_toint`
+uses `lua_tointegerx` plus an argument-presence check. Both reach
+`lvm.c:luaV_tointeger`. The latter parses a string, then requires an
+exact representable integer. LuaJIT [`lj_cf_select`](../third_party/luajit/src/lib_base.c)
+uses [`lj_lib_checkint`](../third_party/luajit/src/lj_lib.c); its older
+fractional conversion is not the 5.5 language rule.
+
+- A numeric selector or the documented `"#"` does not parse a numeral.
+  Other strings are converted at the builtin, without calling guest
+  `tonumber`. An invalid selector still faults if results are discarded.
+  The speculative native leaf handles numbers and the count selector; it
+  declines other strings **before** scanning, since an ordinary CALL would
+  otherwise parse a declined argument again. This is native call plumbing,
+  not a second guest tariff or a resumable string primitive.
+- BIOS exports the actual `math.tointeger` builtin. Its presence check
+  distinguishes no argument (error) from an explicit nil (one nil).
+  Removed the guest adapter that called the integer primitive, a string
+  probe, the parser and the integer primitive again. Raw numeric equality
+  and integer-key recognition still use the noncoercing value operation.
+- On the same Lua loop selecting from `22,13,nil,7` with selectors cycling
+  through `" 0x2 "`, `"-1e0"` and `2`, the result was 1,280 on PUC 5.5.1,
+  pinned LuaJIT and all four BMSX execution modes. BMSX retained the
+  argument hole and spent 18,508 guest cycles. In the ARM capture the 128
+  numeric-string selections entered the parser exactly 128 times. The
+  current native code still ends at a CALL and enters the ordinary builtin;
+  LuaJIT's [`recff_select`](../third_party/luajit/src/lj_ffrecord.c) can use
+  SSA slots for a constant selection, but its dynamic case here also
+  stitches to the runtime. Whole-call totals: 499,754 BMSX vs 96,241
+  LuaJIT ARM instructions. This fixes a **rejected** valid program; it is
+  not a measured speedup over the old fault.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -1403,10 +1437,14 @@ also exercised in both TS execution modes.
   keep its own otherwise-dead key. The regular stress suite now uses a real
   external root; that is **not** evidence that ephemeron cycles already work.
 
-- **String-to-integer argument coercion.** `select("2",10,20)` still faults
-  on BMSX but returns 20 on PUC 5.5.1 and LuaJIT. This is separate from the
-  corrected numeric range and result placement. PUC calls `luaL_checkinteger`;
-  LuaJIT `lj_ffrecord.c:recff_select` can specialize count and constant suffixes.
-  BMSX already has a numeral parser in firmware. Decide its shared owner
-  rather than writing another parser just for this native builtin. The cost
-  to evaluate is cold coercion; numeric suffix copies should need no extra frame.
+- **String library byte ranges and byte arguments.** Confirmed separately,
+  not fixed by accepting numerals in `select`. BMSX accepts fractional byte
+  positions and char codes, reads only one position, returns one nil on an
+  empty range, and doesn't resolve negative positions relative to the end.
+  The native continuity test explicitly expects `2.9` to read byte 2.
+  PUC 5.5.1 `lstrlib.c:str_byte,str_char` rejects those fractions and places
+  zero or more bytes. Probe on BMSX/PUC, respectively: count of
+  `string.byte("abc",4)`: 1/0; `string.byte("abc",-1)`: nil/99; count for
+  1 through 2: 1/2. LuaJIT `lib_string.c:lj_ffh_string_byte` has the
+  variable-result range even though its numeric coercion differs. The
+  fixed single-result native leaf isn't the library contract.

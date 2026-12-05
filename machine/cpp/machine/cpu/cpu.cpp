@@ -1656,11 +1656,12 @@ void CPU::runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out) {
 }
 
 // Return 0 for the "#" selector; a numeric zero is not a valid index.
-std::optional<int> CPU::selectArgumentStart(Value selector, int count) const {
+std::optional<int> CPU::selectArgumentStart(Value selector, int count, bool scanStrings) const {
 	if (valueIsString(selector)) {
-		const auto id = asStringId(selector);
-		if (m_stringPool.byteLength(id) == 1 && m_stringPool.byteAt(id, 0) == '#') return 0;
-		return std::nullopt;
+		const auto text = m_stringPool.bytes(asStringId(selector));
+		if (text == "#") return 0;
+		if (!scanStrings) return std::nullopt;
+		selector = scanNumeral(text);
 	}
 	int start;
 	if (!valueToInteger(selector, start)) return std::nullopt;
@@ -1671,7 +1672,7 @@ std::optional<int> CPU::selectArgumentStart(Value selector, int count) const {
 
 void CPU::runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int resultLimit) {
 	const int count = static_cast<int>(args.size()) - 1;
-	const auto start = selectArgumentStart(args[0], count);
+	const auto start = selectArgumentStart(args[0], count, true);
 	if (!start) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	if (*start == 0) {
 		out.push_back(valueInteger(count));

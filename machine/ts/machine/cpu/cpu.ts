@@ -3576,7 +3576,9 @@ export class CPU implements MappedPageInvalidator {
 				break;
 			}
 			case BuiltinFunctionId.ToInteger: {
-				const integer = valueToInteger(args.length > 0 ? args.registers.get(args.base) : valueNil());
+				if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const v = args.registers.get(args.base);
+				const integer = valueToInteger(valueTag(v) === ValueTag.String ? this.stringPool.number(valuePayload(v)) : v);
 				out.push(integer === null ? valueNil() : valueInteger(integer));
 				break;
 			}
@@ -4270,10 +4272,13 @@ export class CPU implements MappedPageInvalidator {
 		const registers = args.registers;
 		const base = args.base;
 		const count = args.length - 1;
-		const selector = args.length > 0 ? registers.get(base) : valueNil();
-		if (valueTag(selector) === ValueTag.String && this.stringPool.byteLength(valuePayload(selector)) === 1
-			&& this.stringPool.byteAt(valuePayload(selector), 0) === 35) {
-			out.push(valueInteger(count)); return;
+		let selector = args.length > 0 ? registers.get(base) : valueNil();
+		if (valueTag(selector) === ValueTag.String) {
+			const id = valuePayload(selector), length = this.stringPool.byteLength(id);
+			if (length === 1 && this.stringPool.byteAt(id, 0) === 35) {
+				out.push(valueInteger(count)); return;
+			}
+			selector = this.stringPool.number(id, length);
 		}
 		const startSelector = integerOperand(selector);
 		const start = startSelector < 0 ? count + startSelector + 1 : startSelector;
