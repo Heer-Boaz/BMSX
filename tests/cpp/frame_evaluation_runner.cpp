@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -53,7 +54,8 @@ void restoreSuspended(Runtime& runtime, bool inspectFrame) {
 
 int main(int argc, char** argv) {
 	try {
-		require(argc == 3, "expected system case ROM and run/frame/table mode");
+		require(argc == 4, "expected system case ROM, run/frame/table mode, and grant allowance");
+		const int maxGrants = std::atoi(argv[3]);
 		const std::string_view mode = argv[2];
 		require(mode == "run" || mode == "frame" || mode == "table", "invalid system case mode");
 		std::ifstream file(argv[1], std::ios::binary);
@@ -64,7 +66,7 @@ int main(int argc, char** argv) {
 		runtime.boot();
 		auto& cpu = runtime.machine.cpu;
 		int suspensions = 0;
-		for (int grant = 0; grant < (mode == "table" ? 200 : 32); ++grant) {
+		for (int grant = 0; grant < maxGrants; ++grant) {
 			const auto result = cpu.runUntilDepth(0, 1000000);
 			require(cpu.readLuaFaultReasonWord() == 0 && cpu.readExceptionReturnFrameDepth() == -1,
 				"guest case faulted");

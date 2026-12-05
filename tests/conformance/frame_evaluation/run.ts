@@ -11,7 +11,7 @@ import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileFrameEvaluationCaseRom, frameEvaluationCases, suspendedScopeCases } from '../../helpers/frame_evaluation';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 import { runGuestToHalt } from '../../helpers/cpu_test_harness';
-import { runSystemCaseRom } from '../../helpers/system_case_rom';
+import { runSystemCaseRom, SINGLE_SYSTEM_CASE_GRANTS } from '../../helpers/system_case_rom';
 
 const args = process.argv.slice(2);
 assert.ok(args.length === 0 || (args.length === 2 && args[0] === '--case'), 'Expected no arguments or --case <name>');
@@ -21,6 +21,7 @@ assert.ok(cases.length !== 0, 'The selected frame-evaluation case exists');
 const nativeRunner = nativeConformanceRunner('bmsx_frame_evaluation_runner', { parallel: '2' });
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-frame-evaluation-'));
 try {
+	const maxGrants = SINGLE_SYSTEM_CASE_GRANTS * cases.length;
 	const expectedRestores = cases.filter(([name]) => suspendedScopeCases.has(name)).length;
 	for (const optLevel of [0, 3] as const) {
 		const { romBytes } = compileFrameEvaluationCaseRom(cases, optLevel);
@@ -47,9 +48,9 @@ try {
 				assert.equal(cpu.readFramePc(depth - 1), pc);
 				assert.ok(cpu.isHaltedUntilIrq(), 'completion evaluates a parked scope without resuming it');
 			}
-		});
+		}, undefined, maxGrants);
 		assert.equal(restores, expectedRestores);
-		const result = execFileSync(nativeRunner, [path, 'frame'], { encoding: 'utf8' });
+		const result = execFileSync(nativeRunner, [path, 'frame', String(maxGrants)], { encoding: 'utf8' });
 		assert.equal(result.trim(), String(expectedRestores), 'native restored the same suspended cases');
 	}
 	rmSync(directory, { recursive: true });

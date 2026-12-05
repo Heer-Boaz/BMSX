@@ -10,7 +10,7 @@ import { linkTestSystemBlua32 } from '../../helpers/blua32';
 import { buildPublicBiosFixture, PUBLIC_BIOS_PROBE_SOURCE } from '../../helpers/bios_linkage';
 import { parseLuaChunk } from '../../helpers/cpu_test_harness';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
-import { runSystemCaseRom } from '../../helpers/system_case_rom';
+import { runSystemCaseRom, SINGLE_SYSTEM_CASE_GRANTS } from '../../helpers/system_case_rom';
 
 const nativeRunner = nativeConformanceRunner('bmsx_frame_evaluation_runner', { parallel: '2' });
 
@@ -118,7 +118,7 @@ try {
 			const path = join(directory, `${name}-O${optLevel}.rom`);
 			writeFileSync(path, rom);
 			assert.equal(runSystemCaseRom(rom, () => assert.fail(name + ': unexpected suspension')), 0);
-			assert.equal(execFileSync(nativeRunner, [path, 'run'], { encoding: 'utf8' }).trim(), '0');
+			assert.equal(execFileSync(nativeRunner, [path, 'run', String(SINGLE_SYSTEM_CASE_GRANTS)], { encoding: 'utf8' }).trim(), '0');
 		}
 	}
 	rmSync(directory, { recursive: true });

@@ -16,7 +16,10 @@ ${body}
 end`).join('\n') + '\nreturn true, true';
 }
 
-export function runSystemCaseRom(rom: Uint8Array, onSuspend: (runtime: Runtime) => void, cpuExecutionBackend?: CpuExecutionBackend, maxGrants = 32): number {
+// Host watchdog, not the price of an instruction or a promise to stop at a particular PC.
+export const SINGLE_SYSTEM_CASE_GRANTS = 32;
+
+export function runSystemCaseRom(rom: Uint8Array, onSuspend: (runtime: Runtime) => void, cpuExecutionBackend?: CpuExecutionBackend, maxGrants = SINGLE_SYSTEM_CASE_GRANTS): number {
 	const runtime = new Runtime({ systemRomBytes: rom, cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},
 	});

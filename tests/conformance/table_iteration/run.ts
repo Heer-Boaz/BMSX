@@ -18,6 +18,7 @@ try {
 	const { romBytes } = compileTableIterationTest(systemCaseSource(cases), 3);
 	const path = join(directory, 'table-iteration.rom');
 	writeFileSync(path, romBytes);
+	const maxGrants = 200;
 	let restores = 0;
 	const stops = runSystemCaseRom(romBytes, runtime => {
 		const cpu = runtime.machine.cpu;
@@ -31,10 +32,10 @@ try {
 		const table = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('checkpoint_table')!));
 		const key = cpu.getGlobalByKey(cpu.stringPool.find('checkpoint_key')!);
 		assert.ok(isNil(cpu.gc.tables.get(table, key)), 'restore must not revive a deleted mapping');
-	}, undefined, 200);
+	}, undefined, maxGrants);
 	assert.equal(stops, 24 + 1 + 4 * (32 + 1) + 1);
 	assert.equal(restores, 1, 'restore exactly one suspended iterator');
-	assert.equal(execFileSync(nativeRunner, [path, 'table'], { encoding: 'utf8' }).trim(), '1');
+	assert.equal(execFileSync(nativeRunner, [path, 'table', String(maxGrants)], { encoding: 'utf8' }).trim(), '1');
 	rmSync(directory, { recursive: true });
 	console.log(`TABLE-ITERATION-PARITY:PASS (${cases.length} guest cases, including continuation after real restore)`);
 } catch (error) {
