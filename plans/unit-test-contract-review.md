@@ -13,7 +13,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | GC stress differential runner | Force collection/rewind and check the agreed guest results. Reject missing pressure or unfinished runs, not differences in the number of internal allocation attempts. |
 | GEO with one cycle of credit | Test a genuine bounded instruction with a known debit and check the resulting device debt/deadline. No requirement for native code to stop in the middle of a larger group. |
 | Frame top, bases and extents | These are private slot indices/counts, not flag carriers. Normal calls, varargs, result placement and own restore exercise them. Remove fabricated closures and out-of-backing vararg windows from the frame-chain tests. Keep real Flags, including result-top extension, and the public bus contract. |
-| Weak table modes | Probe observable key/value reachability and real rewind, not the spelling of a whitelist. Exercise long modes and non-strings. Lua 5.5 ephemerons, not LuaJIT self-retention: see the shared cycle/chain case and the measured collector cost below. |
+| Weak table modes | Probe observable reachability and own rewind using the three documented modes. Noncanonical spellings and nonstring modes have no general conformance oracle. Lua 5.5 ephemerons, not LuaJIT self-retention: see the shared cycle/chain case and the measured collector cost below. |
 | Captures and constants at rewind | Resize a real defining stack, close its capture, write its cell through the upvalue owner and restore. Run the same ROM after perturbing a live register; never splice a different tag or constant into a private checkpoint. |
 | Table borders, numeric keys, empty strings, freed objects | Assert a legal border (including the BLua32 max integer), presence, lookup after growth, signed-zero key aliasing, reclaimed space and re-interned contents. Delete fixture-forged backing/key words, exact bucket/hint/reuse-address requirements and the demand to collect the empty string. |
 | Guarded native array reads; register-cache and snapshot transfers | A table lookup returns nil/false/true by tag; it need not preserve an arbitrary word. Use Integer and raw Float bits when proving independent value lanes or rewind. A nil read with a metatable must still take the method-capable exit; a stored false must not. |
@@ -625,3 +625,14 @@ Cortex-A7 results](lua55-complexity-review.md#string-fields-the-instruction-does
 for the scalar improvement and regression. Coverage here is confined to the
 field, history, lowering and run-boundary assertions affected; the 1,125-file
 inventory above is not a completed review.
+
+### What the table contract says, not everything the reference happens to do
+
+| Previous expectation | Actual requirement | Owner and replacement evidence |
+|---|---|---|
+| `"keys"`, `"very weak"`, two letters separated by 8,192 bytes and a nonstring must each produce a prescribed reachability result. | Lua 5.5 defines only `k`, `v` and `kv`; no field means an ordinary strong table. A later change may take a collection to settle. | Removed the invalid-input stress vector and its text-scanning continuation in TS/C++. The [shared probe](../tests/fixtures/lua_weak_modes.lua) distinguishes all three modes with real roots; the separate ephemeron and own-rewind tests remain. No rejection or promised interpretation of other values. |
+| `table.unpack` over a virtual list must log precisely three `__index` calls, in an asserted order. A proposed `table.concat` oracle would prescribe an intermediate mutation's visibility. | [§6.7](https://www.lua.org/manual/5.5/manual.html#6.7) specifies the ordered results, bounds and defaults, not a log of internal reads for a changing list. | The [list fixture](../tests/fixtures/lua_library_contracts.lua) checks the result tuple including a trailing nil, and the bytes returned by a nested join on independent input. PUC's traversal and up-front length check are observations about its implementation. No interpreter state is needed just to satisfy these tests. |
+
+Coverage: affected weak-mode and collision assertions in both GC suites,
+the stress vectors, and the BIOS list test, not all GC or library behavior.
+[Measured costs and remaining join work](lua55-complexity-review.md#weak-mode-spellings-versus-collector-work).

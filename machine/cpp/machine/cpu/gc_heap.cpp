@@ -7,7 +7,6 @@
 #include "spec/blua32/image_format.h"
 #include <algorithm>
 #include <limits>
-#include <utility>
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 #include <chrono>
 #endif
@@ -161,7 +160,7 @@ void GcHeap::tableEntriesMoved(u32 address) {
 	// An unvisited entry may now be behind the cursor. Revisit the record in
 	// the next pass rather than retrying it indefinitely under the mutator.
 	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
-	memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, 0u, 0u);
+	memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, 0u);
 	if (markColor(table) == 3u) enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 }
 
@@ -278,55 +277,6 @@ size_t GcHeap::allocationBytes(u32 threadAddress) const {
 		+ arena.allocationBytes(layout.block) + arena.allocationBytes(layout.frameBlock)
 		+ (layout.protectedBlock != 0u ? arena.allocationBytes(layout.protectedBlock) : 0u);
 }
-std::pair<int, size_t> GcHeap::probeTableMode(const TableRecord& table, size_t limit) {
-	const u32 address = tableRecordAddress(table.metatableAddress());
-	const u32 current = memory.readRamRecordWord(m_controlOffset + GC_MODE_META);
-	u32 offset = 0, mode = 0;
-	StringId text = 0;
-	size_t work = 0;
-	if (address != 0u) {
-		const i32 node = address == current ? static_cast<i32>(memory.readRamRecordWord(m_controlOffset + GC_MODE_NODE)) : 0;
-		if (node < 0) {
-			offset = ~static_cast<u32>(node) & ~3u;
-			mode = ~static_cast<u32>(node) & 3u;
-			text = memory.readRamRecordWord(m_controlOffset + GC_MODE_TEXT);
-		} else {
-			const TableRecord meta(*this, address);
-			auto probe = address == current
-				? TableStringProbe{node}
-				: meta.beginStringProbe(m_modeKey);
-			work = meta.advanceStringProbe(m_modeKey, probe, limit);
-			if (probe.node >= 0) {
-				memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, address, static_cast<u32>(probe.node));
-				return {-1, work};
-			}
-			if (valueIsString(probe.value)) text = asStringId(probe.value);
-		}
-	}
-	if (text != 0u) {
-		const u32 length = static_cast<u32>(m_stringPool.byteLength(text));
-		while (offset < length) {
-			if (work == limit) {
-				// One work word covers four bytes. At a yield the low two offset
-				// bits are free for k/v; a negative node selects this continuation.
-				memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, address, ~(offset | mode));
-				memory.writeRamRecordWord(m_controlOffset + GC_MODE_TEXT, text);
-				return {-1, work};
-			}
-			++work;
-			const u32 end = std::min(length, offset + 4u);
-			do {
-				const u32 c = m_stringPool.byteAt(text, offset++);
-				if (c == 'k') mode |= kTableWeakKeys;
-				if (c == 'v') mode |= kTableWeakValues;
-				if (c == 0u || mode == (kTableWeakKeys | kTableWeakValues)) { offset = length; break; }
-			} while (offset < end);
-		}
-	}
-	if (current != 0u) memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, 0u);
-	return {static_cast<int>(mode), work};
-}
-
 size_t GcHeap::trace(u32 address, bool atomic, size_t limit) {
 	const u8 kind = memory.readRamRecordByte(address);
 	// Only closed cells use their former open-list link for a barrier.
@@ -448,7 +398,7 @@ size_t GcHeap::resumeTrace(u32 record, bool atomic, size_t limit) {
 	const u32 cursor = memory.readRamRecordWord(m_controlOffset + GC_TRACE_CURSOR);
 	switch (memory.readRamRecordByte(record)) {
 	case tableRecordKind: {
-		if (cursor == TABLE_MODE_PENDING) return traceTable(record, limit, true);
+		if ((cursor & ~TRACE_CURSOR_MASK) == TABLE_MODE_PENDING) return traceTable(record, limit, cursor & TRACE_CURSOR_MASK);
 		const TableRecord table(*this, record);
 		return traceTableEntries(table, static_cast<u8>(cursor >> TRACE_CURSOR_BITS),
 			cursor & TRACE_CURSOR_MASK, 0u, limit);
@@ -474,22 +424,32 @@ size_t GcHeap::traceQuantum(bool atomic, size_t limit, size_t work) {
 	return work;
 }
 
-size_t GcHeap::traceTable(u32 address, size_t limit, bool resumingMode) {
+size_t GcHeap::traceTable(u32 address, size_t limit, i32 modeNode) {
 	const TableRecord table(*this, address);
 	const u32 meta = table.metatableAddress();
-	if (meta != 0u && !resumingMode) markTable(meta);
+	const bool resumingMode = modeNode >= 0;
 	size_t work = resumingMode ? 0u : TableRecord::HEADER_BYTES / sizeof(u32);
-	int mode = 0;
-	if (meta != 0u || resumingMode) {
-		const auto [resolved, inspected] = probeTableMode(table, work < limit ? limit - work : 0u);
-		mode = resolved;
-		work += inspected;
+	u8 weakMode = 0;
+	if (meta) {
+		const TableRecord metatable(*this, meta);
+		const bool sameProbe = resumingMode && memory.readRamRecordWord(m_controlOffset + GC_MODE_META) == meta;
+		if (!sameProbe) markTable(meta);
+		auto probe = sameProbe ? TableStringProbe{modeNode} : metatable.beginStringProbe(m_modeKey);
+		work += metatable.advanceStringProbe(m_modeKey, probe, work < limit ? limit - work : 0u);
+		if (probe.node >= 0) {
+			memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, meta);
+			memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING | static_cast<u32>(probe.node));
+			return work;
+		}
+		if (valueIsString(probe.value)) {
+			// Lua 5.5 defines k, v and kv. No mode text needs a saved cursor.
+			for (char c : m_stringPool.bytes(asStringId(probe.value)).substr(0, 2)) {
+				if (c == 'k') weakMode |= kTableWeakKeys;
+				else if (c == 'v') weakMode |= kTableWeakValues;
+			}
+		}
 	}
-	if (mode < 0) {
-		memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING);
-		return work;
-	}
-	const auto weakMode = static_cast<u8>(mode);
+	if (resumingMode) memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, 0u);
 	if (weakMode != 0u) linkVisit(GC_WEAK_VISITS, address, weakMode & kTableWeakValues ? GC_VISIT_WEAK_VALUES : 0u);
 	if (weakMode == (kTableWeakKeys | kTableWeakValues)) {
 		if (resumingMode) memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);

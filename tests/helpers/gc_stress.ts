@@ -199,41 +199,10 @@ ${readFileSync('tests/fixtures/lua_weak_key_ephemerons.lua', 'utf8')}
 end)()
 return exercise(function() halt_until_irq end)`,
 	weak_keys_and_values: `
-local key = {}
-local entries = setmetatable({}, { __mode = 'keys' })
-local both = setmetatable({}, { __mode = 'very weak' })
-local weak = setmetatable({}, { __mode = 'very' })
-local function install()
-  local drop = {}
-  entries[key] = { own_key = key }
-  entries[drop] = 17
-  both[drop] = { own_key = drop }
-  both[key] = {}
-  weak[1], weak[2] = key, drop
-end
-assert(pcall(install))
-halt_until_irq
-assert(weak[1] == key and entries[key].own_key == key)
-assert(weak[2] == nil and next(both) == nil)
-assert(next(entries) == key and next(entries, key) == nil)
-weak[3] = 'value-like:' .. 42
-halt_until_irq
-assert(weak[3] == 'value-like:42')
-return true`,
-	long_and_nonstring_modes: `
-local padding = 'x'
-for i = 1, 13 do padding = padding .. padding end
-local function one(mode)
-  return setmetatable({[1] = {}}, { __mode = mode })
-end
-local weak, strong, nonstring = one(padding .. 'v'), one(padding), one(true)
-local key = {}
-local both = setmetatable({}, {__mode = 'k' .. padding .. 'v'})
-assert(pcall(function() both[key] = {} end))
-halt_until_irq
-assert(weak[1] == nil and both[key] == nil)
-assert(strong[1] ~= nil and nonstring[1] ~= nil)
-return true`,
+local exercise = (function()
+${readFileSync('tests/fixtures/lua_weak_modes.lua', 'utf8')}
+end)()
+return exercise(function() halt_until_irq end)`,
 	closure_lifetime: `
 local weak = setmetatable({}, { __mode = 'v' })
 local worker = coroutine.create(function()

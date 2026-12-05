@@ -32,9 +32,7 @@ const GC_OPEN_REMARK_CELL = GC_OPEN_REMARK_LINK + 4;
 export const GC_REMARK_VISIT_INDEX = GC_OPEN_REMARK_CELL + 4;
 const GC_REMARK_STAGE = GC_REMARK_VISIT_INDEX + 4;
 export const GC_MODE_META = GC_REMARK_STAGE + 4;
-export const GC_MODE_NODE = GC_MODE_META + 4;
-const GC_MODE_TEXT = GC_MODE_NODE + 4;
-export const GC_ROOT_CURSOR = GC_MODE_TEXT + 4;
+export const GC_ROOT_CURSOR = GC_MODE_META + 4;
 const GC_EPOCH_WORK = GC_ROOT_CURSOR + 4;
 export const GC_LAST_EPOCH_WORK = GC_EPOCH_WORK + 4;
 const GC_PHYSICAL_OCCUPIED_AT_TICK = GC_LAST_EPOCH_WORK + 4;
@@ -84,7 +82,7 @@ export class GcHeap {
 	}
 	public white(): number { return this.memory.readRamRecordByte(this.controlOffset + 1); }
 	private setPhase(phase: GcPhase): void { this.memory.writeRamRecordByte(this.controlOffset, phase); }
-	private readonly modeProbe: TableStringProbe & { work: number } = { node: -1, value: valueNil(), work: 0 };
+	private readonly modeProbe: TableStringProbe = { node: -1, value: valueNil() };
 	// Strings have value semantics, even when held by a weak table.
 	public mayClear(value: Value): boolean {
 		switch (valueTag(value)) {
@@ -217,7 +215,7 @@ export class GcHeap {
 		// An unvisited entry may now be behind the cursor. Resume on the
 		// next pass rather than retrying this Table under the mutator.
 		this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, 0, 0);
-		this.memory.writeRamRecordPair(this.controlOffset + GC_MODE_META, 0, 0);
+		this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, 0);
 		if (this.markColor(table) === 3) this.enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 	}
 	private linkVisit(list: number, address: number, flags = 0): void {
@@ -289,53 +287,6 @@ export class GcHeap {
 	public markSlot(slots: ValueSlots, index: number): void { this.markValue(slots.get(index)); }
 	public allocationBytes(address: number): number {
 		return this.threads.allocationBytes(address);
-	}
-	private probeTableMode(table: number, limit: number): number {
-		const address = this.tableRecordAddress(this.tables.metatableAddress(table));
-		const current = this.memory.readRamRecordWord(this.controlOffset + GC_MODE_META);
-		const probe = this.modeProbe;
-		let offset = 0, mode = 0, text: StringId = 0;
-		probe.work = 0;
-		if (address !== 0) {
-			const node = address === current ? this.memory.readRamRecordWord(this.controlOffset + GC_MODE_NODE) | 0 : 0;
-			if (node < 0) {
-				offset = ~node & ~3;
-				mode = ~node & 3;
-				text = this.memory.readRamRecordWord(this.controlOffset + GC_MODE_TEXT);
-			} else {
-				if (address === current) {
-					probe.node = node;
-					probe.value = valueNil();
-				} else this.tables.beginStringProbe(address, this.modeKey, probe);
-				probe.work = this.tables.advanceStringProbe(address, this.modeKey, probe, limit);
-				if (probe.node >= 0) {
-					this.memory.writeRamRecordPair(this.controlOffset + GC_MODE_META, address, probe.node);
-					return -1;
-				}
-				if (valueTag(probe.value) === ValueTag.String) text = valuePayload(probe.value);
-			}
-		}
-		if (text !== 0) {
-			const pool = this.cpu.stringPool, length = pool.byteLength(text);
-			while (offset < length) {
-				if (probe.work === limit) {
-					// At a work-word boundary the low two offset bits hold k/v.
-					this.memory.writeRamRecordPair(this.controlOffset + GC_MODE_META, address, ~(offset | mode));
-					this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_TEXT, text);
-					return -1;
-				}
-				++probe.work;
-				const end = Math.min(length, offset + 4);
-				do {
-					const c = pool.byteAt(text, offset++);
-					if (c === 107) mode |= 1; // k
-					if (c === 118) mode |= 2; // v
-					if (c === 0 || mode === 3) { offset = length; break; }
-				} while (offset < end);
-			}
-		}
-		if (current !== 0) this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, 0);
-		return mode;
 	}
 	private trace(address: number, atomic: boolean, limit: number): number {
 		const kind = this.memory.readRamRecordByte(address);
@@ -450,7 +401,7 @@ export class GcHeap {
 	private resumeTrace(record: number, atomic: boolean, limit: number): number {
 		const cursor = this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_CURSOR);
 		switch (this.memory.readRamRecordByte(record)) {
-			case ValueTag.Table: return cursor === TABLE_MODE_PENDING ? this.traceTable(record, limit, true)
+			case ValueTag.Table: return (cursor & ~TRACE_CURSOR_MASK) === TABLE_MODE_PENDING ? this.traceTable(record, limit, cursor & TRACE_CURSOR_MASK)
 				: this.traceTableEntries(record, cursor >>> TRACE_CURSOR_BITS, cursor & TRACE_CURSOR_MASK, 0, limit);
 			case THREAD_RECORD_KIND: return this.traceThread(record, atomic, limit, cursor, true);
 			default: return this.traceCaptures(record, cursor, Closure.captureCount(this.memory, record), 0, limit);
@@ -469,19 +420,36 @@ export class GcHeap {
 		}
 		return work;
 	}
-	private traceTable(address: number, limit: number, resumingMode = false): number {
-		const meta = this.tables.metatableAddress(address);
-		if (meta !== 0 && !resumingMode) this.markTable(meta);
+	private traceTable(address: number, limit: number, modeNode = -1): number {
+		const meta = this.tables.metatableAddress(address), resumingMode = modeNode >= 0;
 		let work = resumingMode ? 0 : TableRecords.HEADER_BYTES >>> 2;
 		let mode = 0;
-		if (meta !== 0 || resumingMode) {
-			mode = this.probeTableMode(address, Math.max(0, limit - work));
-			work += this.modeProbe.work;
+		if (meta) {
+			const probe = this.modeProbe;
+			if (resumingMode && this.memory.readRamRecordWord(this.controlOffset + GC_MODE_META) === meta) {
+				probe.node = modeNode;
+				probe.value = valueNil();
+			} else {
+				this.markTable(meta);
+				this.tables.beginStringProbe(meta, this.modeKey, probe);
+			}
+			work += this.tables.advanceStringProbe(meta, this.modeKey, probe, Math.max(0, limit - work));
+			if (probe.node >= 0) {
+				this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, meta);
+				this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING | probe.node);
+				return work;
+			}
+			if (valueTag(probe.value) === ValueTag.String) {
+				// Lua 5.5 defines k, v and kv. No mode text needs a saved cursor.
+				const pool = this.cpu.stringPool, text = valuePayload(probe.value), n = Math.min(2, pool.byteLength(text));
+				for (let i = 0; i < n; ++i) {
+					const c = pool.byteAt(text, i);
+					if (c === 107) mode |= 1; // k
+					else if (c === 118) mode |= 2; // v
+				}
+			}
 		}
-		if (mode < 0) {
-			this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING);
-			return work;
-		}
+		if (resumingMode) this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, 0);
 		if (mode !== 0) this.linkVisit(GC_WEAK_VISITS, address, mode & 2 ? GC_VISIT_WEAK_VALUES : 0);
 		// Fully weak tables have no marking scan. Weak values leave only
 		// hash keys to trace; array keys are implicit Integers.

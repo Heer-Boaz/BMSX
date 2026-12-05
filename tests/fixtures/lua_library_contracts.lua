@@ -23,17 +23,22 @@ assert(select("#", table.unpack(source, 1, nil)) == 2)
 assert(not pcall(table.unpack, source, -1.5, 2))
 assert(not pcall(table.unpack, 42, 1, 2))
 
-local reads = {}
 local indexed = setmetatable({[2] = 99}, {
   __len = function() return 4 end,
   __index = function(_, k)
-    reads[#reads + 1] = k
     if k ~= 4 then return k end
   end,
 })
 values = table.pack(table.unpack(indexed))
 assert(values.n == 4 and values[1] == 1 and values[2] == 99 and values[3] == 3 and values[4] == nil)
-assert(#reads == 3 and reads[1] == 1 and reads[2] == 3 and reads[3] == 4)
+
+-- Check element order in the result, not a particular order of implementation reads.
+local joined = setmetatable({[2] = "middle"}, {
+  __len = function() return 3 end,
+  __index = function(_, k) return table.concat({k, "inner"}, ":") end,
+})
+assert(table.concat(joined, "|") == "1:inner|middle|3:inner")
+assert(table.concat(joined, "|", 2, 3) == "middle|3:inner")
 
 local big = 2147483647
 source[big - 1], source[big] = 11, 22

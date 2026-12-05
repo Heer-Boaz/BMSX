@@ -1,7 +1,5 @@
 #pragma once
 
-#include <utility>
-
 #include "common/compiler.h"
 #include "machine/cpu/heap_allocator.h"
 #include "machine/cpu/thread.h"
@@ -31,9 +29,7 @@ inline constexpr u32 GC_OPEN_REMARK_CELL = GC_OPEN_REMARK_LINK + sizeof(u32);
 inline constexpr u32 GC_REMARK_VISIT_INDEX = GC_OPEN_REMARK_CELL + sizeof(u32);
 inline constexpr u32 GC_REMARK_STAGE = GC_REMARK_VISIT_INDEX + sizeof(u32);
 inline constexpr u32 GC_MODE_META = GC_REMARK_STAGE + sizeof(u32);
-inline constexpr u32 GC_MODE_NODE = GC_MODE_META + sizeof(u32);
-inline constexpr u32 GC_MODE_TEXT = GC_MODE_NODE + sizeof(u32);
-inline constexpr u32 GC_ROOT_CURSOR = GC_MODE_TEXT + sizeof(u32);
+inline constexpr u32 GC_ROOT_CURSOR = GC_MODE_META + sizeof(u32);
 inline constexpr u32 GC_EPOCH_WORK = GC_ROOT_CURSOR + sizeof(u32);
 inline constexpr u32 GC_LAST_EPOCH_WORK = GC_EPOCH_WORK + sizeof(u32);
 inline constexpr u32 GC_PHYSICAL_OCCUPIED_AT_TICK = GC_LAST_EPOCH_WORK + sizeof(u32);
@@ -145,9 +141,8 @@ private:
 	}
 	bool markClosure(u32 address, u32 queue = GC_TRACE_HEAD);
 	void creditBarrierMarks();
-	std::pair<int, size_t> probeTableMode(const TableRecord&, size_t limit);
 	bool markTable(u32 address, u32 queue = GC_TRACE_HEAD);
-	size_t traceTable(u32 address, size_t limit, bool resumingMode = false);
+	size_t traceTable(u32 address, size_t limit, i32 modeNode = -1);
 	size_t convergeEphemerons(size_t work, size_t limit);
 	void traceTableEdges(const TableRecord&, u8 mode, u32 first = 0u, u32 end = UINT32_MAX);
 	size_t traceTableEntries(const TableRecord&, u8 mode, u32 next, size_t work, size_t limit);

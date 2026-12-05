@@ -15,7 +15,7 @@ import { HEAP_LOGICAL_OCCUPIED_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../mach
 import { THREAD_INITIAL_VALUES, THREAD_STACK_SLOT_BYTES, ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
-import { GcPhase, GC_MODE_META, GC_MODE_NODE, GC_REMARK_VISIT_INDEX, GC_ROOT_CURSOR, GC_TRACE_RECORD, GC_TRACE_CURSOR } from '../../machine/ts/machine/cpu/gc_heap';
+import { GcPhase, GC_MODE_META, GC_REMARK_VISIT_INDEX, GC_ROOT_CURSOR, GC_TRACE_RECORD, GC_TRACE_CURSOR } from '../../machine/ts/machine/cpu/gc_heap';
 import { GC_ASSIST_BYTES, GC_STEP_WORDS } from '../../machine/ts/machine/cpu/lua_heap';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -608,7 +608,7 @@ test('weak values skip marking storage that has no strong edges', () => {
 	}
 });
 
-test('remark resumes a real metatable collision chain and withdraws its cursor on a shape change', () => {
+test('a colliding weak-mode lookup survives rewind and a changed metatable', () => {
 	const cpu = machine(), { gc, memory } = cpu;
 	const capacity = 2 * GC_STEP_WORDS, mode = cpu.stringPool.intern('__mode');
 	const home = hashCanonicalTableKey(valueString(mode)) & (capacity - 1);
@@ -624,23 +624,21 @@ test('remark resumes a real metatable collision chain and withdraws its cursor o
 	const watched = cpu.createTable();
 	gc.tables.setInteger(target, 1, valueTable(watched));
 	const control = cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET;
-	let work = 0;
-	for (let step = 0; memory.readRamRecordWord(control + GC_MODE_META) === 0 && step < 20; ++step) work = gc.step();
-	assert.equal(work, GC_STEP_WORDS, 'the suspended metatable probe reports its physical work');
-	assert.equal(memory.readRamRecordWord(control + GC_MODE_META), meta);
-	assert.equal(memory.readRamRecordWord(control + GC_TRACE_RECORD), target);
-	assert.notEqual(memory.readRamRecordWord(control + GC_MODE_NODE), home);
-	assert.equal(gc.isAlive(watched), false);
+	for (let step = 0; memory.readRamRecordWord(control + GC_MODE_META) === 0 && step < 20; ++step) gc.step();
+	assert.equal(memory.readRamRecordWord(control + GC_MODE_META), meta, 'checkpoint during the colliding lookup');
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
 	const finish = (move: boolean) => {
-		if (move) {
-			gc.tables.clear(meta);
-			assert.equal(memory.readRamRecordWord(control + GC_MODE_META), 0);
-			assert.equal(memory.readRamRecordWord(control + GC_TRACE_RECORD), 0);
-		}
+		if (move) gc.tables.clear(meta);
 		for (let step = 0; gc.active() && step < 50; ++step) gc.step();
 		assert.equal(gc.phase(), GcPhase.Pause);
-		assert.equal(gc.tableRecordAddress(watched), move ? watched : 0);
+		if (move) {
+			// A mode change need not protect a formerly weak value in the same cycle.
+			const live = cpu.createTable();
+			gc.tables.setInteger(target, 1, valueTable(live));
+			cpu.collectTrackedHeapBytes();
+			assert.equal(gc.tables.getInteger(target, 1), valueTable(live));
+			assert.equal(gc.tableRecordAddress(live), live);
+		} else assert.ok(isNil(gc.tables.getInteger(target, 1)));
 		return memory.captureSaveState();
 	};
 	const finishWeak = finish(false);
@@ -656,12 +654,10 @@ test('final mark rewinds a partly cleared weak Table without retiring unvisited 
 	const weak = cpu.createTable(slots, 0), strong = cpu.createTable(1, 0);
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, weak); frame.registers.setTable(1, strong); frame.top = 2;
-	const weakMeta = cpu.createTable(0, 1), strongMeta = cpu.createTable(0, 1);
+	const weakMeta = cpu.createTable(0, 1);
 	const mode = cpu.stringPool.intern('__mode');
-	gc.tables.setStringKey(weakMeta, mode, valueString(cpu.stringPool.intern('very')));
-	gc.tables.setStringKey(strongMeta, mode, valueString(cpu.stringPool.intern('strong')));
+	gc.tables.setStringKey(weakMeta, mode, valueString(cpu.stringPool.intern('v')));
 	gc.tables.setMetatableAddress(weak, weakMeta);
-	gc.tables.setMetatableAddress(strong, strongMeta);
 	const onlyStrong = cpu.createTable(), first = cpu.createTable(), last = cpu.createTable();
 	gc.tables.setInteger(strong, 1, valueTable(onlyStrong));
 	gc.tables.setInteger(weak, 1, valueTable(first));
@@ -686,7 +682,7 @@ test('final mark rewinds a partly cleared weak Table without retiring unvisited 
 		assert.equal(gc.phase(), GcPhase.Pause);
 		assert.equal(gc.tableRecordAddress(first), 0);
 		assert.equal(gc.tableRecordAddress(last), 0);
-		assert.equal(gc.tableRecordAddress(onlyStrong), onlyStrong, 'a mode without k or v retains its values');
+		assert.equal(gc.tableRecordAddress(onlyStrong), onlyStrong, 'an ordinary table retains its values');
 		return memory.captureSaveState();
 	};
 	const expected = finish();

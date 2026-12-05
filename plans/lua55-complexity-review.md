@@ -20,14 +20,16 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   measured speedup. The pre-existing balanced join still builds intermediate
   strings; this is not a claim that it is as cheap as PUC's single buffer.
   At review, compare against a single buffered library procedure including
-  calls, allocation and the ordered, potentially effectful `__index` reads required by Lua 5.5.
+  calls, allocation and ordinary indexing (including a virtual list supplied by `__index`).
+  Element order in the result is not a trace of intermediate reads.
 - **Table indices and list mutations.** Literal integer indices; nonintegral
   arguments fault rather than silently rounding. The shared BIOS check uses
   the existing exact numeric conversion and tries the BIOS numeric-string
   conversion only on a miss. No interpreter/JIT branch added to arithmetic.
   PUC 5.5.1 `ltablib.c:tconcat,tunpack` both call `aux_getn` before selecting
   the explicit end. This can call `__len`; the earlier suggestion to always skip
-  length with explicit bounds is not the 5.5.1 implementation. Indexed
+  length with explicit bounds is not the 5.5.1 implementation. The
+  manual specifies the length as a default, not the time at which PUC checks it. Indexed
   reads remain ordinary reads, not raw reads. LuaJIT `src/lib_base.c:unpack`,
   `src/lib_table.c:table_concat`, `src/lj_lib.c:lj_lib_checkint` and
   `src/lj_buf.c:lj_buf_puttab` instead use optional length, numeric truncation
@@ -35,24 +37,18 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   `table.insert/remove` validate the public position before any shift or erase.
   `print` returning no results removes a BIOS result; no executor change.
 
-- **Parsing weak-table modes (GC only).** LuaJIT `src/lj_gc.c:gc_traverse_tab`
-  scans the mode bytes for k/v. PUC 5.5.1 `lgc.c:getmode` searches for both
-  letters up to the first NUL. The 5.5 manual specifies `k`, `v` and `kv`;
-  other spellings here characterize the references, not a portable Lua promise.
-  The old exact one-/two-byte check retained
-  objects under `"very"`. TS/C++ `GcHeap::probeTableMode` now scan only the
-  String found in the raw metatable lookup, stopping at NUL, both letters, or
-  the end. No record per table/string, copying, interning or interpreter/JIT
-  branch. The BMSX collector currently bounds host maintenance slices, processing
-  up to four bytes per internal work word even on ROM. These are not guest cycles.
-  On suspension the existing metatable probe retains the immutable string ID,
-  aligned offset and two mode bits instead of the next hash node;
-  no additional checkpoint field. The cursor belongs to the single outstanding
-  GC trace, before string sweeping. Long shared modes can still be scanned once
-  per marked table and again at final remark. Clearing no longer looks them up.
-  There is no instruction on every table access. A cache on **all** strings would tax unrelated strings.
-  Cross-runtime probes cover 8192 neutral bytes, letters at opposite ends,
-  non-string modes and ordinary weak keys/values; no timing claim.
+- **Weak-table modes: correction to A4.** [Lua 5.5 §2.5.4](https://www.lua.org/manual/5.5/manual.html#2.5.4)
+  defines `k`, `v` and `kv`. [PUC 5.5.1 `lgc.c:getmode`](https://www.lua.org/source/5.5/lgc.c.html#getmode)
+  uses `gfasttm` and searches for the two letters with `strchr`; the pinned
+  [LuaJIT `lj_gc.c:gc_traverse_tab`](../third_party/luajit/src/lj_gc.c)
+  uses a raw metatable access via `lj_meta_fastg` and ORs the flags while
+  reading bytes up to NUL. Both accept more inputs than the specification.
+  Requiring their result for `"very"`, nonstrings or an 8,193-byte mode
+  was a BMSX test mistake, **not** a Lua 5.5 requirement.
+  TS/C++ inspect at most two bytes of the actual String during marking.
+  There is no new error, spelling whitelist, atom table, per-String cache or
+  promise about an invalid field. Real hash collisions can outlast a host
+  work slice; scanning a legal mode cannot. See [the paired run below](#weak-mode-spellings-versus-collector-work).
 
 - **Integer selectors.** In both BMSX dispatchers the old lower clamp made
   `select(0,"x")` and `select(-3,10,20)` return values. Once a negative
@@ -1726,8 +1722,8 @@ after LOOP. `vm_arm.dasc:BC_TGETS`, `lj_tab.c:lj_tab_getstr` and
 - **Both interpreters:** an ordinary string lookup follows next links. It
   does not decrement remaining table capacity per node or publish a cursor.
   The host-paced GC can stop while probing a metatable; it saves the next
-  node, not an additional capacity countdown. The string ID is only needed
-  when scanning the weak mode text. None of this is a guest tariff.
+  node, not an additional capacity countdown. At that checkpoint the string ID was needed
+  while scanning arbitrary weak-mode text; the text continuation is now gone. None of this is a guest tariff.
 - **BIOS compiler:** the shared receiver proof exposed a real independent
   discrepancy: ROM accepted `function ns.t:m(x, ...) ... end`; BIOS `load`
   tried to parse an anonymous function and rejected its name. In
@@ -1823,6 +1819,47 @@ the chain; 820 → 820 for own fields. No game or physical Mini measurement.
 There is **no additional Lua 5.5 runtime requirement** here: it is the
 current mapping, not a predicted storage position, that matters.
 
+### Weak-mode spellings versus collector work
+
+The active trace already names the table and has a cursor large enough
+for a hash-node index (bounded by the guest arena's 16-byte nodes). When
+the **hash search** for `__mode` suspends, it saves that index there and
+retains the metatable identity so a replacement or a moved backing cannot
+reuse the wrong chain. Once the value is found, the collector takes the
+k/v flags in one visit. There is no saved string, byte offset or partial
+mode, no negative-node continuation and no second node word. The private
+control block is two words smaller in both runtimes. The metatable address
+already loaded by the tracer is the one it probes. No instruction/trace
+guard, guest debit or format version was added.
+
+A [shared Lua probe](../tests/fixtures/lua_weak_modes.lua) keeps independent
+key and value roots to distinguish all three modes. A table with no mode
+retains its value. This passes on PUC and the pinned LuaJIT; ephemerons with
+value-to-key cycles remain a **separate** Lua 5.5 test. The internal
+collision/rewind test still interrupts a real search. It no longer fixes
+the saved node, exact work, or the fate of an old weak entry during a mode
+change: it tests that a value added after the strong mode settles survives.
+
+[Matched workload](../tests/benchmarks/luajit_compare/fixtures/weak_mode_pressure.lua):
+96 weak tables, 32,768 ordinary allocations and a rooted ring of 16 survivors.
+Same source, eight warmups, one marker-delimited call on Cortex-A7 QEMU,
+baseline `cd340da16`. All results 33,440; both BMSX builds debited
+2,888,652 guest cycles. ARM instructions / memory reads / writes:
+
+| Backend | BMSX before | BMSX after | Pinned LuaJIT |
+|---|---:|---:|---:|
+| Interpreter | 99,839,667 / 32,727,138 / 18,117,387 | 99,799,993 / 32,713,079 / 18,112,374 | 17,511,021 / 5,395,857 / 3,364,193 |
+| JIT | 105,534,534 / 35,353,403 / 20,299,566 | 105,495,026 / 35,339,494 / 20,294,701 | 12,202,281 / 3,596,046 / 2,898,788 |
+
+This is a small whole-workload difference (about 0.04%), not a game-speed
+claim. Unlike a shorter calibration with no measured mark, the scalar call
+ran the old `probeTableMode` (35,899 instructions in that symbol) and
+`StringPool::byteAt` (15,867). The new Thumb path reads the string view and
+compares at most two bytes. It still pays `readBytes` (12,513) and the real
+hash search. LuaJIT recorded TNEW and array stores for the allocating loop;
+BMSX emitted the same 2,952 native bytes before/after, in three regions.
+The change is in the host collector, not in either compiler's guest loop.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -1835,7 +1872,12 @@ current mapping, not a predicted storage position, that matters.
   `concat_range`: recursive joins create and intern intermediate strings.
   LuaJIT `lib_table.c:table_concat -> lj_buf.c:lj_buf_puttab` uses one
   growing buffer with raw integer reads. Lua 5.5 `ltablib.c:tconcat,addfield`
-  instead uses ordered potentially effectful index reads and a single buffer.
-  The latter is the target for the library; do not substitute the operator's
-  metamethods, read elements twice, or skip a required `__len`. The current
-  native operator exit also does not record/fold buffer IR as LuaJIT does.
+  calls `aux_getn` up front even for an explicit end, then does ascending
+  ordinary indexed reads into one buffer. [Lua 5.5 §6.7](https://www.lua.org/manual/5.5/manual.html#pdf-table.concat)
+  specifies the result's element order and the default end, not a read-event
+  log for a list which mutates itself during the join. Keep ordinary indexing
+  and independent nested results; do not substitute `__concat` for element
+  conversion or build a new suspension protocol just to reproduce PUC's
+  callback schedule. A yield across PUC's non-yieldable C call is also not a
+  calling-convention requirement stated by §6.7. The recursive BIOS join
+  and native operator's missing buffer lowering remain open.
