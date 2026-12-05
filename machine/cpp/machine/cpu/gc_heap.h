@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/compiler.h"
+#include "machine/cpu/string_pool.h"
 #include "machine/cpu/heap_allocator.h"
 #include "machine/cpu/thread.h"
 #include "machine/cpu/closure.h"
@@ -92,7 +93,7 @@ public:
 	bool mayClear(Value value) {
 		switch (valueTag(value)) {
 		case ValueTag::String: markString(asStringId(value)); return false;
-		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: return !isAlive(valuePayload(value));
+		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: case ValueTag::Buffer: return !isAlive(valuePayload(value));
 		default: return false;
 		}
 	}

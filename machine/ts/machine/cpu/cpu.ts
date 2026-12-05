@@ -9,6 +9,7 @@ import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, 
 import { numberToF32Bits } from '../../common/float32';
 import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { libraryString, libraryInteger, libraryToInteger, StringRange } from './string_library';
+import { putTable } from './join_buffer';
 import { isRamStringId, StringPool, type StringId } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
@@ -3587,6 +3588,8 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.RawSet:
 				this.runBuiltinRawSet(args, out);
 				break;
+			case BuiltinFunctionId.TableJoin:
+				putTable(this.gc, this.stringPool, this.concatBuffer, args, out); break;
 			case BuiltinFunctionId.TablePack: {
 				const n = args.length, tables = this.gc.tables, record = this.createTable(n, 1);
 				// Fresh, current-white and sized for the complete argument list.

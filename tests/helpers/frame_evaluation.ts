@@ -49,7 +49,7 @@ export function compileFrameEvaluationTest(body: string, optLevel: 0 | 3, includ
 /** Run the physical scopes and firmware compiler in one installed image. */
 export function compileFrameEvaluationCaseRom(cases: readonly [string, string][], optLevel: 0 | 3) {
 	return compileFrameEvaluationProgram(systemCaseSource(cases.map(([name, body]) => [name,
-		`fixture_restore_scope = ${name === 'coroutine' || name === 'completion_injection' || name === 'for_close_restore'}
+		`fixture_restore_scope = ${name === 'coroutine' || name === 'completion_injection' || name === 'for_close_restore' || name === 'table_join'}
 fixture_inject_completion = ${name === 'completion_injection'}
 ${body}`])), optLevel);
 }
@@ -57,6 +57,7 @@ ${body}`])), optLevel);
 const callArguments = readFileSync('tests/fixtures/lua_call_arguments.lua', 'utf8');
 const captureExits = readFileSync('tests/fixtures/lua_capture_exits.lua', 'utf8');
 
+const tableJoin = readFileSync('tests/fixtures/lua_table_join.lua', 'utf8');
 const listResults = readFileSync('tests/fixtures/lua_list_results.lua', 'utf8');
 const genericFor = readFileSync('tests/fixtures/lua_generic_for_close.lua', 'utf8');
 const numericFor = readFileSync('tests/fixtures/lua_numeric_for.lua', 'utf8');
@@ -91,6 +92,13 @@ ${callArguments}
 end
 assert(rom())
 assert(assert(load([=[${callArguments}]=]))())
+return true`,
+	table_join: `
+local function rom()
+${tableJoin}
+end
+assert(rom()(function() halt_until_irq end))
+assert(assert(load([=[${tableJoin}]=]))()(function() end))
 return true`,
 	list_results: `
 local function rom()

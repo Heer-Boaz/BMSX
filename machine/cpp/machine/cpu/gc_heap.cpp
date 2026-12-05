@@ -1,5 +1,6 @@
 #include "machine/cpu/gc_heap.h"
 #include "machine/cpu/table.h"
+#include "machine/cpu/join_buffer.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/upvalue.h"
@@ -89,7 +90,8 @@ bool GcHeap::markValue(Value v, u32 queue) {
 			return markTable(valuePayload(v), queue);
 		case ValueTag::Closure:
 			return markClosure(valuePayload(v), queue);
-		case ValueTag::BuiltinFunction:
+		case ValueTag::Buffer:
+			if (markColor(valuePayload(v)) == white()) { color(valuePayload(v), 3u); return true; }
 			return false;
 		case ValueTag::String:
 			markString(asStringId(v));
@@ -836,6 +838,11 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 		const u32 retained = ThreadRecord::shrinkStack(*this, address, layout);
 		if (retained != 0u) m_cpu.rebindRelocatedThread(address);
 		return 1 + 2 * ceilDiv4(retained);
+	}
+	if (kind == static_cast<u8>(ValueTag::Buffer)) {
+		JoinBuffer::release(*this, address);
+		budget.releaseObject(address, JoinBuffer::HeaderBytes);
+		return 1;
 	}
 	if (kind == tableRecordKind) {
 		TableRecord(*this, address).freeRecord();

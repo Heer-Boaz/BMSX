@@ -6,13 +6,12 @@
 #include <string_view>
 #include <vector>
 
-#include "common/primitives.h"
+#include "machine/cpu/value.h"
 #include "spec/blua32/execution_domain.h"
 #include "spec/bmsx/memory_map.h"
 
 namespace bmsx {
 
-using StringId = u32;
 inline constexpr bool isRamStringId(StringId address) { return address >= RAM_BASE && address < CART_ROM_BASE; }
 inline constexpr u8 STRING_GC_EPOCH_MASK = 1u;
 class HeapAllocator;
@@ -25,6 +24,8 @@ class StringPool {
 public:
 	StringPool(LuaHeap& heap, Memory& memory, HeapAllocator& arena);
 	StringId intern(std::string_view value);
+	// On success the pool consumes the owned, header-prefixed backing.
+	StringId internBuffer(u32 record, u32 length, u32 capacity, Value owner);
 	// Intern the admitted byte range while rooting its source during allocation.
 	StringId internSlice(StringId id, size_t offset, size_t count);
 	std::optional<StringId> find(std::string_view value) const;
@@ -63,6 +64,8 @@ private:
 	u32 lookupRom(u32 directory, u32 hash, std::string_view bytes) const;
 	u32 lookup(u32 hash, std::string_view bytes) const;
 	StringId insert(std::string_view bytes, u32 hash, StringId source = 0);
+	void prepareInsert(Value root);
+	StringId publish(u32 id, u32 hash, u32 length);
 	size_t rehashStep(u32 oldCount, u32 nextBase, size_t allowance);
 	size_t shrinkStep(u32 oldCount, size_t allowance);
 	bool mark(StringId id);

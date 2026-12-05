@@ -65,7 +65,7 @@ export class GuestValueSnapshot {
 			}
 			case ValueTag.Closure: return { kind: 'function', id: values.getPayload(index) };
 			case ValueTag.Thread: return { kind: 'thread', id: values.getPayload(index) };
-			case ValueTag.KeyIndex: return { kind: 'userdata', id: values.getPayload(index) };
+			case ValueTag.Buffer: case ValueTag.KeyIndex: return { kind: 'userdata', id: values.getPayload(index) };
 			case ValueTag.BuiltinFunction: return { kind: 'builtin', id: values.getBuiltinFunctionId(index) };
 		}
 		const id = values.getPayload(index);

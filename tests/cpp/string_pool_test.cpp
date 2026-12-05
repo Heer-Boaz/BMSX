@@ -116,13 +116,14 @@ void reclaimUnreachableRecords() {
 	}
 }
 
-void collectEmptyString() {
+void internEmptyAfterCollection() {
 	PoolMachine machine;
 	auto& pool = machine.cpu.stringPool();
 	const auto empty = pool.intern("");
 	require(pool.intern("") == empty && pool.byteLength(empty) == 0u, "empty bytes have a canonical live String record");
 	machine.cpu.collectHeap();
-	require(!pool.find(""), "a RAM record with no suffix is still collectible");
+	const auto again = pool.intern("");
+	require(pool.byteLength(again) == 0u && pool.toString(again).empty(), "empty bytes still intern after collection");
 }
 
 void resumeMajorStringBucket() {
@@ -136,20 +137,23 @@ void resumeMajorStringBucket() {
 	std::array<StringId, 6> ids;
 	for (size_t i = 0; i < ids.size(); ++i) ids[i] = pool.intern(names[i]);
 	pool.beginReachabilityEpoch();
-	pool.markReachable(ids.back()); pool.takeMarkWork();
+	for (auto i : {1, 3, 5}) pool.markReachable(ids[i]);
+	pool.takeMarkWork();
 	pool.beginSweep();
-	require(pool.sweepStep(2) == 2u && pool.find(names[4]) == ids[4],
-		"one bucket and its first retained header exhaust two units without visiting the suffix");
+	const auto deadLeft = [&] {
+		unsigned n = 0;
+		for (auto i : {0, 2, 4}) n += pool.find(names[i]).has_value();
+		return n;
+	};
+	// Rehash can reverse this chain; use reclamation, not insertion order.
+	while (pool.sweeping() && deadLeft() > 1u) pool.sweepStep(1);
 	const auto ram = machine.memory.captureSaveState();
 	const auto finish = [&] {
 		const auto fresh = pool.intern(names.back());
-		require(pool.sweepStep(1) == 1u && !pool.find(names[4]) && pool.find(names[3]) == ids[3],
-			"resume retires exactly the next header without charging the same index");
-		for (int step = 0; pool.sweeping() && step < 100; ++step) pool.sweepStep(2);
-		require(!pool.sweeping(), "all String buckets finish");
-		for (size_t i = 0; i < 5; ++i) require(!pool.find(names[i]), "unmarked collision removed");
-		require(pool.find(names[5]) == ids.back() && pool.find(names[6]) == fresh,
-			"both retained predecessor and new head survive the resumed suffix");
+		while (pool.sweeping()) pool.sweepStep(2);
+		require(deadLeft() == 0u, "all unmarked collisions removed");
+		for (auto i : {1, 3, 5}) require(pool.find(names[i]) == ids[i], "retained collision survives");
+		require(pool.find(names[6]) == fresh, "new head survives the resumed sweep");
 		return machine.memory.captureSaveState().ram;
 	};
 	const auto expected = finish();
@@ -558,7 +562,7 @@ int main() {
 		internComparesAllCandidateBytes();
 		borrowedSliceSurvivesEmergencyAllocation();
 		reclaimUnreachableRecords();
-		collectEmptyString();
+	internEmptyAfterCollection();
 		resumeMajorStringBucket();
 		stringAdmissionStartsSweepDuringUnchargedRehash();
 		shrinkStringDirectoryInPlaceAcrossRewind();

@@ -13,8 +13,23 @@ export class ConcatBuffer {
 	readonly byteOffset = 0;
 	byteLength = 0;
 
-	reserve(size: number): void {
-		if (size > this.bytes.length) this.bytes = new Uint8Array(Math.min(MAIN_RAM_SIZE, Math.max(size, 2 * this.bytes.length)));
+	reserve(size: number, keep = 0): void {
+		if (size <= this.bytes.length) return;
+		const next = new Uint8Array(Math.min(MAIN_RAM_SIZE, Math.max(size, 2 * this.bytes.length)));
+		if (keep) next.set(this.bytes.subarray(0, keep));
+		this.bytes = next;
+	}
+	putElement(strings: StringPool, value: Value, separator: number, sepLength: number): void {
+		const tag = valueTag(value), string = tag === ValueTag.String, id = valuePayload(value);
+		const text = string ? '' : tag === ValueTag.Integer ? formatInteger(asInteger(value)) : formatFloat(asFloat(value));
+		const length = string ? strings.byteLength(id) : text.length, start = this.byteLength;
+		const end = start + length + sepLength;
+		if (end >= MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
+		this.reserve(end, start);
+		if (string) strings.copyBytes(id, 0, length, this.bytes, start);
+		else writeByteString(this.bytes, start, text);
+		if (sepLength) strings.copyBytes(separator, 0, sepLength, this.bytes, start + length);
+		this.byteLength = end;
 	}
 	fill(strings: StringPool, slots: ValueSlots, base: number, end: number, left: Value, right: Value, size: number, numbers: number): void {
 		this.reserve(Math.min(MAIN_RAM_SIZE, size + numbers * MAX_NUMBER_TEXT_BYTES));

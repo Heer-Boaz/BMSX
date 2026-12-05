@@ -319,8 +319,8 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			if (load && (flags & UPVALUE_IMMUTABLE) && (known || (!id && version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES))) {
 				const Value value = Upvalue::load(m_memory, cell);
 				const auto tag = valueTag(value);
-				// rec_upvalue_constify: do not pin a table or thread graph.
-				if (tag != ValueTag::Table && tag != ValueTag::Thread) {
+				// rec_upvalue_constify: do not pin a graph or a userdata's backing.
+				if (tag != ValueTag::Table && tag != ValueTag::Thread && tag != ValueTag::Buffer) {
 					if (!known) {
 						trace.rootClosure = {frame.closureAddress(), frame.captureCount()};
 						m_nativeTraceRoots.intern(trace.constants, m_heap, valueClosure(trace.rootClosure.address));

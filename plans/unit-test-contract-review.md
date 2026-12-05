@@ -636,3 +636,15 @@ inventory above is not a completed review.
 Coverage: affected weak-mode and collision assertions in both GC suites,
 the stress vectors, and the BIOS list test, not all GC or library behavior.
 [Measured costs and remaining join work](lua55-complexity-review.md#weak-mode-spellings-versus-collector-work).
+
+### String join, sweep order and empty-string lifetime
+
+| Old promise or assumption | Guest requirement | Correction and proof |
+|---|---|---|
+| A recursive BIOS join interns both halves; a virtual list might appear to require an accessor event log. | The ordered bytes or Lua error, including for virtual list elements. Neither an allocation tree nor a callback schedule is public. | Replaced the BIOS recursion at its TS/C++ byte-buffer owners. A [shared Lua test](../tests/fixtures/lua_table_join.lua) checks independent nested results, binary prefixes, error identity and reclamation under pressure; BMSX also restores its own suspended activation. [Reference, extra cost and ARM evidence](lua55-complexity-review.md#table-join-one-pass-no-recursive-intermediate-strings). |
+| The very next swept string has a particular name after exactly one more unit of work. The native test also required that collection retire the empty string. | Rehash can reverse a collision chain. Reachable colliding strings and a new insertion survive; unreachable nonempty strings are reclaimable; an empty string still interns as empty. | TS and C++ now take the checkpoint on actual sweep progress and compare the completed own replay, not the name retired by the next step. Native empty-string coverage permits both a permanent empty string (LuaJIT `lj_str_new`) and a collectible one. The additional boot name crossed the directory-growth threshold and exposed the old ordering oracle without any change to the sweep algorithm. |
+
+The Lua 5.4/5.5 release lists are cross-checks, not an instruction to copy
+PUC's storage layout or implement its C API. In particular keep Float32
+print/read-back, `gmatch`'s optional start and string arithmetic on the list
+of inherited behavior to verify; none was fixed or counted as coverage here.

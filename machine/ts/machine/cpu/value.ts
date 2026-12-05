@@ -8,6 +8,7 @@ import type { GcHeap } from './gc_heap';
 
 export const enum ValueTag {
 	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
+	Buffer, // Library-owned bytes live across a real Lua call.
 	KeyIndex, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
 }
 declare const valueBrand: unique symbol;
@@ -18,7 +19,7 @@ const TAG_SCALE = 0x1_0000_0000;
 export const EMPTY_CALL_ARGS: ReadonlyArray<Value> = [];
 export function valueFromTag(tag: ValueTag, word = 0): Value { return (tag * TAG_SCALE + word) as Value; }
 export function valueTagHasGcEdge(tag: ValueTag): boolean {
-	return tag >= ValueTag.String && tag <= ValueTag.Thread && tag !== ValueTag.BuiltinFunction;
+	return tag >= ValueTag.String && tag <= ValueTag.Buffer && tag !== ValueTag.BuiltinFunction;
 }
 export function valueTag(value: Value): ValueTag { return (value / TAG_SCALE) | 0; }
 export function valuePayload(value: Value): number { return value >>> 0; }
@@ -107,7 +108,7 @@ export function hashCanonicalTableKey(value: Value): number {
 			bits = Math.imul(bits ^ ((bits << 14) | (bits >>> 18)), 0x85ebca6b) >>> 0;
 			return (bits ^ (bits >>> 13)) >>> 0;
 		}
-		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return hashTableIdentity(valuePayload(value));
+		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Buffer: case ValueTag.Thread: return hashTableIdentity(valuePayload(value));
 		case ValueTag.Nil: return 0x27d4eb2d;
 		case ValueTag.False: return 0x85ebca6b;
 		case ValueTag.True: return 0x9e3779b9;
@@ -125,7 +126,7 @@ export function valueTypeNameForLuaTag(tag: ValueTag): string {
 		case ValueTag.String: return 'string';
 		case ValueTag.Table: return 'table';
 		case ValueTag.Thread: return 'thread';
-		case ValueTag.KeyIndex: return 'userdata';
+		case ValueTag.Buffer: case ValueTag.KeyIndex: return 'userdata';
 		case ValueTag.Closure: case ValueTag.BuiltinFunction: return 'function';
 		default: throw new Error('Internal table metadata is not a language value.');
 	}
@@ -147,7 +148,7 @@ export function valueToByteString(value: Value, strings: StringPool): string {
 		case ValueTag.String: return strings.bytes(asStringId(value));
 		case ValueTag.Table: return 'table';
 		case ValueTag.Thread: return 'thread';
-		case ValueTag.KeyIndex: return 'userdata';
+		case ValueTag.Buffer: case ValueTag.KeyIndex: return 'userdata';
 		case ValueTag.Closure: case ValueTag.BuiltinFunction: return 'function';
 		default: throw new Error('Internal table metadata is not a language value.');
 	}

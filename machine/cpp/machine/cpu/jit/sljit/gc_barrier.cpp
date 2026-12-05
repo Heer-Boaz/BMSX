@@ -50,7 +50,7 @@ void NativeLowering::emitStoreBarrier(int source, NativeGcBarrier barrier, Store
 		sljit_emit_op2(c, SLJIT_SUB32, flags, 0, flags, 0, SLJIT_IMM, first);
 		scalar = {
 			sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, flags, 0,
-				SLJIT_IMM, static_cast<u8>(ValueTag::Thread) - first),
+				SLJIT_IMM, static_cast<u8>(ValueTag::Buffer) - first),
 			sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, flags, 0,
 				SLJIT_IMM, static_cast<u8>(ValueTag::BuiltinFunction) - first),
 		};

@@ -1,3 +1,4 @@
+import { JOIN_BUFFER_BYTES, releaseJoinBuffer } from './join_buffer';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../spec/bmsx/memory_map';
 import type { CPU } from './cpu';
 import type { Memory } from '../memory/memory';
@@ -87,7 +88,7 @@ export class GcHeap {
 	public mayClear(value: Value): boolean {
 		switch (valueTag(value)) {
 			case ValueTag.String: this.markString(valuePayload(value)); return false;
-			case ValueTag.Thread: case ValueTag.Table: case ValueTag.Closure: return !this.isAlive(valuePayload(value));
+			case ValueTag.Buffer: case ValueTag.Thread: case ValueTag.Table: case ValueTag.Closure: return !this.isAlive(valuePayload(value));
 			default: return false;
 		}
 	}
@@ -171,6 +172,10 @@ export class GcHeap {
 	public writeRoot(tag: ValueTag, word: number): void {
 		const phase = this.phase();
 		if (phase < GcPhase.Mark || phase > GcPhase.Atomic) return;
+		if (tag === ValueTag.Buffer) {
+			this.markBuffer(word);
+			return;
+		}
 		if (tag === ValueTag.String) {
 			this.markString(word);
 			this.creditBarrierMarks();
@@ -275,8 +280,13 @@ export class GcHeap {
 	public markClosure(address: number): boolean {
 		return this.markRecord(address, ValueTag.Closure);
 	}
+	private markBuffer(address: number): boolean {
+		if (this.markColor(address) !== this.white()) return false;
+		this.setColor(address, 3); return true; // Leaf: no edges to enqueue.
+	}
 	public markValue(value: Value): boolean {
 		switch (valueTag(value)) {
+			case ValueTag.Buffer: return this.markBuffer(valuePayload(value));
 			case ValueTag.Table: return this.markTable(valuePayload(value));
 			case ValueTag.Closure: return this.markClosure(valuePayload(value));
 			case ValueTag.Thread: return this.markThread(valuePayload(value));
@@ -799,6 +809,11 @@ export class GcHeap {
 			// Rebind the tag plane and reservations. Sweep charges retained extents, not host copies.
 			if (retained !== 0) this.cpu.rebindRelocatedThread(address);
 			return 1 + 2 * ceilDiv4(retained);
+		}
+		if (kind === ValueTag.Buffer) {
+			releaseJoinBuffer(this, address); this.budget.releaseObject(address, JOIN_BUFFER_BYTES);
+			this.onRecordRetirement?.(address);
+			return 1;
 		}
 		if (kind === ValueTag.Table) {
 			this.tables.freeRecord(address);

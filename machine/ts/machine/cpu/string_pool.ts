@@ -331,16 +331,25 @@ export class StringPool {
 		return this.internSource(hashBytes(source, start, count), source, start, count, id);
 	}
 
-	private internSource(hash: number, source: InternSource, start: number, length: number, sourceId: StringId = 0): StringId {
-		const existing = this.lookup(hash, source, start, length);
-		if (existing !== 0) return this.retain(existing);
-		// Preserve the borrowed bytes in the active sweep epoch and in any
-		// new collection triggered by bucket or record admission.
-		let root = valueNil();
-		if (sourceId !== 0) {
-			this.mark(sourceId);
-			root = valueString(sourceId);
+	// On success the intern table consumes this header-prefixed backing, even
+	// when there is already an equal string in ROM or RAM.
+	public internBuffer(record: number, length: number, capacity: number, owner: Value): StringId {
+		const ram = this.memory.ramData(), start = storageOffset(record) + BLUA32_STRING_RECORD_HEADER_SIZE;
+		const hash = hashBytes(ram, start, length), match = this.lookup(hash, ram, start, length);
+		if (match) {
+			this.heap.releaseRecord(record, capacity);
+			return this.retain(match);
 		}
+		this.prepareInsert(owner);
+		const size = BLUA32_STRING_RECORD_HEADER_SIZE + length;
+		if (size !== capacity) {
+			this.arena.shrinkBacking(record, size);
+			this.heap.resizeRecordCharge(capacity, size);
+		}
+		return this.publish(record, hash, length);
+	}
+
+	private prepareInsert(root: Value): void {
 		const control = this.metadata(CAPACITY), count = control & RAM_BUCKET_EXTENT_MASK;
 		const memory = this.memory;
 		if (count === 0) {
@@ -363,8 +372,38 @@ export class StringPool {
 				}
 			}
 		}
+	}
+
+	private internSource(hash: number, source: InternSource, start: number, length: number, sourceId: StringId = 0): StringId {
+		const existing = this.lookup(hash, source, start, length);
+		if (existing !== 0) return this.retain(existing);
+		// Preserve the borrowed bytes in the active sweep epoch and in any
+		// new collection triggered by bucket or record admission.
+		let root = valueNil();
+		if (sourceId !== 0) {
+			this.mark(sourceId);
+			root = valueString(sourceId);
+		}
+		this.prepareInsert(root);
+		const memory = this.memory;
 		// An unrepresentable length requests the full bank and fails fixed admission.
 		const id = this.heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + Math.min(length, MAIN_RAM_SIZE), false, 0, 0, root);
+		if (length !== 0) {
+			const offset = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE;
+			const ram = memory.ramData();
+			if (typeof source === 'string') writeByteString(ram, offset, source);
+			else if (source === ram) {
+				ram.copyWithin(offset, start, start + length);
+			} else {
+				ram.set(start === 0 && length === source.length ? source : source.subarray(start, start + length), offset);
+			}
+			memory.invalidateRamWrite(offset, length);
+		}
+		return this.publish(id, hash, length);
+	}
+
+	private publish(id: StringId, hash: number, length: number): StringId {
+		const memory = this.memory;
 		const currentControl = this.metadata(CAPACITY), current = currentControl & RAM_BUCKET_EXTENT_MASK;
 		let index = hash & (current - 1), base = this.metadata(BUCKETS);
 		if ((currentControl & (RAM_BUCKET_REHASH | RAM_BUCKET_SHRINK)) !== 0) {
@@ -384,17 +423,6 @@ export class StringPool {
 		memory.writeRamRecordWord(id + BLUA32_STRING_HASH_OFFSET, hash);
 		memory.writeRamRecordWord(id + BLUA32_STRING_LENGTH_OFFSET, length);
 		memory.writeRamRecordWord(id + BLUA32_STRING_NEXT_OFFSET, memory.readRamRecordWord(bucket));
-		if (length !== 0) {
-			const offset = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE;
-			const ram = memory.ramData();
-			if (typeof source === 'string') writeByteString(ram, offset, source);
-			else if (source === ram) {
-				ram.copyWithin(offset, start, start + length);
-			} else {
-				ram.set(start === 0 && length === source.length ? source : source.subarray(start, start + length), offset);
-			}
-			memory.invalidateRamWrite(offset, length);
-		}
 		memory.writeRamRecordWord(bucket, id);
 		this.writeMetadata(USED, this.metadata(USED) + 1);
 		return this.retain(id);

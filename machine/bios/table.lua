@@ -43,26 +43,16 @@ table.remove = function(target, position_arg)
 end
 
 
-local check_string<const> = __bmsx_checkstring
-local concat_range
-concat_range = function(target, separator, first, last)
-	if first == last then
-		return check_string(target[first])
+-- Only a real __index function leaves the byte builder. Run that function
+-- in an ordinary Lua frame, so nested calls need no resumable CPU opcode.
+local put_table<const> = __bmsx_table_join
+table.concat = function(target, separator, first, last)
+	if last == nil then last = #target end
+	local result, method, receiver, index = put_table(target, separator, first, last)
+	while method do
+		result, method, receiver, index = put_table(target, separator, index, last, result, (method(receiver, index)))
 	end
-	local midpoint<const> = first + ((last - first) >> 1)
-	return concat_range(target, separator, first, midpoint) .. separator .. concat_range(target, separator, midpoint + 1, last)
-end
-
-
-table.concat = function(target, separator_arg, start_arg, end_arg)
-	local length<const> = check_integer(#target)
-	local separator<const> = separator_arg == nil and '' or check_string(separator_arg)
-	local start_index<const> = start_arg == nil and 1 or check_integer(start_arg)
-	local end_index<const> = end_arg == nil and length or check_integer(end_arg)
-	if end_index < start_index then
-		return ''
-	end
-	return concat_range(target, separator, start_index, end_index)
+	return result
 end
 
 

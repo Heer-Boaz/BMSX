@@ -1,4 +1,5 @@
 #include "machine/cpu/value.h"
+#include "machine/cpu/string_pool.h"
 #include "common/number_format.h"
 
 namespace bmsx {
@@ -12,7 +13,7 @@ std::string valueToString(Value value, const StringPool& strings) {
 		case ValueTag::String: return strings.toString(asStringId(value));
 		case ValueTag::Table: return "table";
 		case ValueTag::Thread: return "thread";
-		case ValueTag::KeyIndex: return "userdata";
+		case ValueTag::Buffer: case ValueTag::KeyIndex: return "userdata";
 		case ValueTag::Closure: case ValueTag::BuiltinFunction: return "function";
 		default: BMSX_UNREACHABLE();
 	}
@@ -25,7 +26,7 @@ const char* valueTypeName(Value value) {
 		case ValueTag::Float: return "float";
 		case ValueTag::String: return "string";
 		case ValueTag::Thread: return "thread";
-		case ValueTag::KeyIndex: return "userdata";
+		case ValueTag::Buffer: case ValueTag::KeyIndex: return "userdata";
 		case ValueTag::Table: return "table";
 		case ValueTag::Closure: return "closure";
 		case ValueTag::BuiltinFunction: return "builtin_function";

@@ -1860,6 +1860,78 @@ hash search. LuaJIT recorded TNEW and array stores for the allocating loop;
 BMSX emitted the same 2,952 native bytes before/after, in three regions.
 The change is in the host collector, not in either compiler's guest loop.
 
+### Table join: one pass, no recursive intermediate strings
+
+- **Contract.** [Lua 5.5 `table.concat`](https://www.lua.org/manual/5.5/manual.html#pdf-table.concat)
+  joins strings and numbers at the indicated integer keys. The default end is
+  `#list`. This is not `__concat` or `tostring`. No guarantee that the
+  implementation logs a particular sequence of reads on a self-mutating list.
+- **Reference and normal path.** [LuaJIT `table_concat`](../third_party/luajit/src/lib_table.c)
+  resets a scratch buffer. [`lj_buf_puttab`](../third_party/luajit/src/lj_buf.c)
+  reads integer keys, rejects an unusable element, writes strings, numeric
+  text and separators, then the caller interns the result. The old BIOS
+  `concat_range` instead constructed and interned both halves of a tree.
+  TS and C++ now borrow the current list's array view, use its hash part for
+  other integer keys and build one result in the CPU's reusable byte buffer.
+  There is no input copy, intermediate guest string per number, size prepass,
+  per-byte debit, or private continuation on an ordinary list.
+- **Where Lua 5.5 actually costs more.** LuaJIT reads raw keys; PUC's
+  [`addfield` and `tconcat`](https://www.lua.org/source/5.5/ltablib.c.html#tconcat)
+  use ordinary indexing. BMSX follows a forwarded table on a miss. If the
+  lookup actually calls Lua, sharing scratch across that call would destroy
+  a nested result. BIOS runs the method on its actual receiver in an ordinary
+  Lua frame. Only already-produced nonempty bytes must survive: a stack-rooted
+  16-byte leaf record plus its backing (and ordinary allocator/GC overhead).
+  Growth is geometric; there is no reference array, list copy, suspended
+  hash, custom return instruction, or save-state cursor. Abandoned buffers
+  are collectible. With a saved prefix the string pool consumes its backing,
+  transferring it on a miss or releasing it on an intern hit; it does not
+  allocate a second complete guest result. Compare PUC's
+  [`newbox`, `prepbuffsize`, `luaL_pushresult`](https://www.lua.org/source/5.5/lauxlib.c.html#luaL_pushresult).
+  The opaque value needs GC/barrier and debugger classification, but adds no
+  new branch to the generated general GC-edge range check. As in LuaJIT's
+  `rec_upvalue_constify`, native immutable capture folding does not pin a
+  userdata's backing. This is library-call lifetime, **not** suspension
+  inside a primitive on a small grant.
+- **Independent proof.** [One Lua source](../tests/fixtures/lua_table_join.lua)
+  checks byte strings, real signed keys, numeric conversion, independent
+  nested results, a thrown object, and enough abandoned prefixes to exceed
+  RAM cumulatively without exhausting it. It runs on PUC 5.5.1 and through
+  the ROM and BIOS compilers. Both TS modes and scalar/native C++ (QEMU
+  Cortex-A7) complete at O0/O3, including collection, machine save/reboot
+  and restore inside a nested lookup with *both* prefixes live. This tests
+  our own rewind, not yieldability or PUC's incidental callback schedule.
+
+**ARM cost.** [Fixed-input fixture](../tests/benchmarks/luajit_compare/fixtures/table_join.lua),
+64 fields, 32 joins with one changing integer, 8 warm-ups then one
+marker-delimited call. Compile it at O3 with the comparison harness's
+`bmsx_compile.ts SOURCE OUT 3 --bios-libs` (the real base, table and string
+modules, no console I/O). Same input on the pinned LuaJIT; checksum 13,879 on
+all six runs. For BMSX, paired baseline BIOS/ELFs from `0b7737195` and
+the changed owners, same compiler workload and library setup. Dynamic ARM
+instructions / memory read events / write events, including all callees:
+
+| QEMU Cortex-A7 | BMSX before | BMSX after | Pinned LuaJIT |
+|---|---:|---:|---:|
+| Interpreter | 13,554,520 / 4,853,813 / 2,004,181 | 699,672 / 194,928 / 82,064 | 202,935 / 40,233 / 12,812 |
+| JIT | 11,938,848 / 4,339,029 / 2,039,947 | 692,273 / 193,557 / 83,530 | 186,852 / 34,750 / 11,209 |
+
+The old native capture executed two recursive `concat_range` regions
+(106,848 and 200,608 instructions in those bodies alone). Neither exists
+now. The two remaining BMSX regions total 1,416 emitted bytes versus 3,038
+before. The executed 414-byte `table.concat` region still returns through
+the gate; BMSX does **not** record the byte loop. In the native-enabled run
+the host join body accounts for 214,390 instructions, `StringPool::readBytes`
+for 68,480 and `StringPool::intern` for 61,779 (symbol bodies, not inclusive
+costs). The static Thumb-2 join body, including inlined slow paths, is 5,456
+bytes; this is not a free addition to the interpreter. In the actual LuaJIT
+IR, [`recff_table_concat`](../third_party/luajit/src/lj_ffrecord.c) records
+`BUFHDR → CALLL lj_buf_puttab → BUFSTR` with a failure guard. LuaJIT still
+executes fewer instructions in both modes. BMSX guest debit changed from
+394,428 to 6,588 because the recursive BIOS instructions disappeared; this
+is neither a host timing measurement nor a new per-element tariff. No
+game-frame or physical Mini speedup measured.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -1868,16 +1940,8 @@ The change is in the host collector, not in either compiler's guest loop.
   capacity promise from the choice of when to collect; do not silently
   change capacity or give a cart a way to depend on this pacing.
 
-- **Library join and generated concat.** BIOS `table.concat` still calls
-  `concat_range`: recursive joins create and intern intermediate strings.
-  LuaJIT `lib_table.c:table_concat -> lj_buf.c:lj_buf_puttab` uses one
-  growing buffer with raw integer reads. Lua 5.5 `ltablib.c:tconcat,addfield`
-  calls `aux_getn` up front even for an explicit end, then does ascending
-  ordinary indexed reads into one buffer. [Lua 5.5 §6.7](https://www.lua.org/manual/5.5/manual.html#pdf-table.concat)
-  specifies the result's element order and the default end, not a read-event
-  log for a list which mutates itself during the join. Keep ordinary indexing
-  and independent nested results; do not substitute `__concat` for element
-  conversion or build a new suspension protocol just to reproduce PUC's
-  callback schedule. A yield across PUC's non-yieldable C call is also not a
-  calling-convention requirement stated by §6.7. The recursive BIOS join
-  and native operator's missing buffer lowering remain open.
+- **Generated string operations.** The library join no longer recursively
+  invokes `..`. The native call still goes through the BIOS/builtin boundary;
+  it is not LuaJIT's recorded buffer call. The native `..` operator itself
+  still lacks buffer lowering. Neither gap requires reviving byte tariffs or
+  suspending midway through a primitive for credit.

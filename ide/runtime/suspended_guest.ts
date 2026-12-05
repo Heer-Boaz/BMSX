@@ -130,7 +130,7 @@ export class SuspendedGuestSession {
 			case ValueTag.Integer: return asInteger(value);
 			case ValueTag.Float: case ValueTag.BuiltinFunction: case ValueTag.KeyIndex: return valuePayload(value);
 			case ValueTag.String: return this.stringPool.bytes(asStringId(value));
-			case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return valuePayload(value);
+			case ValueTag.Buffer: case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return valuePayload(value);
 			default: throw new Error('Internal table metadata is not a language value.');
 		}
 	}
@@ -140,7 +140,7 @@ export class SuspendedGuestSession {
 	public observedIdentityScalar(value: Value, tag: ValueTag): number | string;
 	public observedIdentityScalar(value: Value, tag: ValueTag): number | string {
 		switch (tag) {
-			case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return observedRecordLifetime(this.cpu.gc, valuePayload(value));
+			case ValueTag.Buffer: case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return observedRecordLifetime(this.cpu.gc, valuePayload(value));
 			default: return this.identityScalar(value, tag);
 		}
 	}
@@ -169,7 +169,7 @@ export class SuspendedGuestSession {
 				return SuspendedGuestValueKind.String;
 			case ValueTag.Thread:
 				return SuspendedGuestValueKind.Thread;
-			case ValueTag.KeyIndex:
+			case ValueTag.Buffer: case ValueTag.KeyIndex:
 				return SuspendedGuestValueKind.Userdata;
 			case ValueTag.Table:
 				return SuspendedGuestValueKind.Table;

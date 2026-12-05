@@ -135,13 +135,13 @@ export class LuaHeap {
 	}
 
 	/** Admit the owner's logical increase, then reserve backing without committing occupancy. */
-	public reserveBacking(bytes: number, logicalBytes: number, root0 = valueNil(), root1 = valueNil(), root2 = valueNil(), growingThread = 0): number {
-		let recovery = logicalBytes !== 0 ? this.admit(logicalBytes, root0, root1, root2, growingThread) : LuaAllocationRecovery.CurrentOrFresh;
-		this.assistBeforeReservation(bytes, root0, root1, root2, growingThread);
+	public reserveBacking(bytes: number, logicalBytes: number, root0 = valueNil(), root1 = valueNil(), root2 = valueNil(), previous = 0): number {
+		let recovery = logicalBytes !== 0 ? this.admit(logicalBytes, root0, root1, root2) : LuaAllocationRecovery.CurrentOrFresh;
+		this.assistBeforeReservation(bytes, root0, root1, root2);
 		for (;;) {
-			const block = this.cpu.heapAllocator.allocate(bytes, true);
+			const block = previous ? this.cpu.heapAllocator.resizeBacking(previous, bytes) : this.cpu.heapAllocator.allocate(bytes, true);
 			if (block !== 0) return block;
-			recovery = this.cpu.gc.recoverAllocation(recovery, root0, root1, root2, growingThread);
+			recovery = this.cpu.gc.recoverAllocation(recovery, root0, root1, root2);
 		}
 	}
 

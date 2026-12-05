@@ -377,6 +377,7 @@ private:
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
 	std::optional<int> selectArgumentStart(Value selector, int count, bool scanStrings) const;
 	void runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int resultLimit);
+	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinError(BuiltinArgsView args);
 	void startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&, bool returnsToProtectedParent);

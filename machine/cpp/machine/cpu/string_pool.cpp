@@ -282,11 +282,23 @@ StringId StringPool::internSlice(StringId id, size_t offset, size_t count) {
 	return insert(bytes, hash, id);
 }
 
-StringId StringPool::insert(std::string_view bytes, u32 hash, StringId source) {
-	// Only slices borrow a guest record across admission. Concatenation
-	// hands the pool one contiguous range in its own assembly buffer.
-	if (source) mark(source);
-	const Value root = source ? valueString(source) : valueNil();
+StringId StringPool::internBuffer(u32 record, u32 length, u32 capacity, Value owner) {
+	const auto bytes = readBytes(record, 0, length);
+	const u32 hash = fnv1a32(bytes);
+	if (const auto match = lookup(hash, bytes)) {
+		m_heap.releaseRecord(record, capacity);
+		return retain(match);
+	}
+	prepareInsert(owner);
+	const u32 size = BLUA32_STRING_RECORD_HEADER_SIZE + length;
+	if (size != capacity) {
+		m_arena.shrinkBacking(record, size);
+		m_heap.resizeRecordCharge(capacity, size);
+	}
+	return publish(record, hash, length);
+}
+
+void StringPool::prepareInsert(Value root) {
 	const u32 control = metadata(CAPACITY), count = control & RAM_BUCKET_EXTENT_MASK;
 	if (count == 0u) {
 		const u32 base = m_heap.reserveBacking(4u * INITIAL_BUCKETS, 0u, root);
@@ -307,9 +319,25 @@ StringId StringPool::insert(std::string_view bytes, u32 hash, StringId source) {
 			}
 		}
 	}
+}
+
+StringId StringPool::insert(std::string_view bytes, u32 hash, StringId source) {
+	if (source) mark(source);
+	const Value root = source ? valueString(source) : valueNil();
+	prepareInsert(root);
 	// An unrepresentable length requests the full bank and fails fixed admission.
 	const u32 size = static_cast<u32>(std::min(bytes.size(), size_t(MAIN_RAM_SIZE)));
 	const u32 id = m_heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + size, false, 0, 0, root);
+	if (size != 0) {
+		const u32 offset = id - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE;
+		u8* const target = m_memory.ramData() + offset;
+		std::memcpy(target, bytes.data(), size);
+		m_memory.invalidateRamWrite(offset, size);
+	}
+	return publish(id, hash, size);
+}
+
+StringId StringPool::publish(u32 id, u32 hash, u32 size) {
 	const u32 currentControl = metadata(CAPACITY), current = currentControl & RAM_BUCKET_EXTENT_MASK;
 	u32 index = hash & (current - 1u);
 	u32 base = metadata(BUCKETS);
@@ -332,12 +360,6 @@ StringId StringPool::insert(std::string_view bytes, u32 hash, StringId source) {
 	m_memory.writeRamRecordWord(id + BLUA32_STRING_HASH_OFFSET, hash);
 	m_memory.writeRamRecordWord(id + BLUA32_STRING_LENGTH_OFFSET, size);
 	m_memory.writeRamRecordWord(id + BLUA32_STRING_NEXT_OFFSET, m_memory.readRamRecordWord(bucket));
-	if (size != 0) {
-		const u32 offset = id - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE;
-		u8* const target = m_memory.ramData() + offset;
-		std::memcpy(target, bytes.data(), size);
-		m_memory.invalidateRamWrite(offset, size);
-	}
 	m_memory.writeRamRecordWord(bucket, id);
 	writeMetadata(USED, metadata(USED) + 1u);
 	return retain(id);

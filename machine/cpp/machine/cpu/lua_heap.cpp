@@ -153,12 +153,12 @@ u32 LuaHeap::tryAllocateChildObject(u32 bytes, u32 charge) {
 	return usedBytes() + charge <= capacity() ? reserveRecord(bytes, true, 0, 0, charge, 0, 0) : 0u;
 }
 
-u32 LuaHeap::reserveBacking(u32 bytes, u32 logicalBytes, Value root0, Value root1, Value root2, u32 growingThread) {
-	auto recovery = logicalBytes != 0u ? admit(logicalBytes, root0, root1, root2, growingThread) : LuaAllocationRecovery::CurrentOrFresh;
-	assistBeforeReservation(bytes, root0, root1, root2, growingThread);
+u32 LuaHeap::reserveBacking(u32 bytes, u32 logicalBytes, Value root0, Value root1, Value root2, u32 previous) {
+	auto recovery = logicalBytes != 0u ? admit(logicalBytes, root0, root1, root2) : LuaAllocationRecovery::CurrentOrFresh;
+	assistBeforeReservation(bytes, root0, root1, root2);
 	for (;;) {
-		if (const u32 block = m_cpu.heapAllocator().allocate(bytes, true)) return block;
-		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1, root2, growingThread);
+		if (const u32 block = previous ? m_cpu.heapAllocator().resizeBacking(previous, bytes) : m_cpu.heapAllocator().allocate(bytes, true)) return block;
+		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1, root2);
 	}
 }
 

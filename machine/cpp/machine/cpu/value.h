@@ -6,12 +6,14 @@
 #include <string>
 #include "common/compiler.h"
 #include "common/float32.h"
-#include "machine/cpu/string_pool.h"
+#include "common/primitives.h"
 #include "spec/blua32/builtin.h"
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/numeric.h"
 
 namespace bmsx {
+using StringId = u32;
+class StringPool;
 class GcHeap;
 struct Thread;
 
@@ -20,6 +22,7 @@ struct Thread;
 using Value = uint64_t;
 enum class ValueTag : uint8_t {
 	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
+	Buffer, // Library-owned bytes live across a real Lua call.
 	KeyIndex, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
 };
 inline constexpr unsigned VALUE_HEADER_SHIFT = 32;
@@ -45,7 +48,7 @@ inline constexpr Value valueBuiltinFunction(BuiltinFunctionId id) {
 	return valueFromTag(ValueTag::BuiltinFunction, static_cast<uint32_t>(id));
 }
 inline constexpr bool valueTagHasGcEdge(ValueTag tag) {
-	return tag >= ValueTag::String && tag <= ValueTag::Thread && tag != ValueTag::BuiltinFunction;
+	return tag >= ValueTag::String && tag <= ValueTag::Buffer && tag != ValueTag::BuiltinFunction;
 }
 inline constexpr bool valueIsInteger(Value value) { return valueTag(value) == ValueTag::Integer; }
 inline constexpr bool valueIsFloat(Value value) { return valueTag(value) == ValueTag::Float; }
@@ -130,7 +133,7 @@ inline uint32_t hashCanonicalTableKey(Value value) {
 			bits ^= std::rotl(bits, TABLE_HASH_ROTATE); bits *= TABLE_HASH_MULTIPLIER; bits ^= bits >> TABLE_HASH_SHIFT;
 			return bits;
 		}
-		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: return hashTableIdentity(valuePayload(value));
+		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Buffer: case ValueTag::Thread: return hashTableIdentity(valuePayload(value));
 		case ValueTag::Nil: return 0x27d4eb2du;
 		case ValueTag::False: return 0x85ebca6bu;
 		case ValueTag::True: return 0x9e3779b9u;

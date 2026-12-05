@@ -655,7 +655,7 @@ export class TableRecords {
 		this.heap.budget.replaceRecord(keepHash ? 0 : oldWords, previous, requested);
 		return slot;
 	}
-	// Borrowed until the next bulk table write. The admitted capacity locates the tag plane.
+	// Borrowed until the next bulk table access. The admitted capacity locates the tag plane.
 	public values(record: number, capacity: number): ValueSlots {
 		this.bulkArray.bindRam(this.heap.memory, this.arrayAddress(record) & RAM_RECORD_WORD_MASK, capacity);
 		return this.bulkArray;
