@@ -3,6 +3,7 @@
 #include <bit>
 #include <limits>
 #include "machine/cpu/cpu.h"
+#include "machine/cpu/jit/runtime/execution.h"
 #include "machine/memory/mapped_page.h"
 #include "machine/memory/memory.h"
 #include "spec/blua32/memory_access_kind.h"
@@ -12,8 +13,18 @@
 namespace bmsx {
 namespace {
 u32 SLJIT_FUNC writeLocalIoWord(Memory* memory, u32 address, u32 value) {
-	return memory->tryWriteLocalIoWord(address, value);
+	const bool written = memory->tryWriteLocalIoWord(address, value);
+	BMSX_TRACE_ONLY(if (written && address == IO_SYS_PRINT_FLUSH) return 2;)
+	return written;
 }
+#ifdef BMSX_NATIVE_EXIT_TRACE
+// A device-local write can continue past a marker within the same native
+// grant. Split the diagnostic debit here, without forcing a VM exit.
+u32 SLJIT_FUNC accountLocalFlush(NativeBlockRunState* state, int remaining) {
+	if (state->traceGrant) state->traceGrant->at(NativeTraceTier::Native, 0, 0, remaining);
+	return 1;
+}
+#endif
 } // namespace
 
 void NativeLowering::emitRamRecordWriteWatch(sljit_s32 address, sljit_sw addressArg,
@@ -94,6 +105,13 @@ void NativeLowering::emitLocalIoWrites() {
 		m_cache.spillCall(false, 0, NativeRegisterCache::FrameSlots::Unchanged);
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&m_bindings.cpu->memory()));
 		sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS3(32, P, 32, 32), SLJIT_IMM, SLJIT_FUNC_ADDR(&writeLocalIoWord));
+#ifdef BMSX_NATIVE_EXIT_TRACE
+		auto* ordinary = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 2);
+		NativeBlockAbi::loadState(c, SLJIT_R0);
+		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R1, 0, NativeBlockAbi::credit, 0, SLJIT_IMM, store.bus->cycles);
+		sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS2(32, P, 32), SLJIT_IMM, SLJIT_FUNC_ADDR(&accountLocalFlush));
+		sljit_set_label(ordinary, sljit_emit_label(c));
+#endif
 		m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
 		fault(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0), *store.bus, store.registers);
 		sljit_set_label(sljit_emit_jump(c, SLJIT_JUMP), store.resume);

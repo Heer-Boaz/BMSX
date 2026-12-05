@@ -27,6 +27,8 @@ export class CompiledBlockPage {
 	public readonly entries = new Array<CompiledBlock | null>(DECODED_PAGE_WORDS).fill(null);
 	public readonly visits = new Uint8Array(DECODED_PAGE_WORDS);
 	public readonly occupied = new Uint32Array(DECODED_PAGE_WORDS >>> 5);
+	// Immutable entrances whose generated body alone exceeds the cache.
+	public oversized: Set<number> | null = null;
 	public entryCount = 0;
 	// Each translation is charged only on the page of its first entry.
 	public sourceUnits = 0;

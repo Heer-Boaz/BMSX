@@ -1,18 +1,20 @@
 # Native exit census
 
-With the release ROMs in `dist/`, from the checkout:
+Pass the cartridge build target as the positional argument. With its release
+ROM in `dist/` and the BIOS in `dist/system/`, from the checkout:
 
 ```sh
-npm run test:trace:pietious
+npm run trace:jit-exits -- nemesis_s
+npm run trace:jit-exits -- pietious --ticks 73 --press 60 --release 63 --mask 0x8000000 --until pietious.room.populate.end
 ```
 
-This builds a **separate diagnostic C++ core**, without the compiler worker. It boots
-the BIOS and Pietious, supplies the same controller input on ticks 60–62, stops
-the measurement on the print of `pietious.room.populate.end`, and writes
-`~/.cache/bmsx/native-trace/pietious-room/report.md` and TSVs (honors XDG_CACHE_HOME).
-A missing marker or a mismatched program is an error. For other windows, ROMs,
-build/output directories, or a separately built runner use `-- --help`.
-Keep two measurements with `-- --output DIR`.
+The first command captures 120 logical ticks from boot, without controller input
+or a game-specific marker. The second reproduces the measured Pietious first-room
+workload. Both use the same diagnostic C++ core with the compiler worker off.
+Reports go to `${XDG_CACHE_HOME:-$HOME/.cache}/bmsx/native-trace/captures/<cart>/report.md`.
+Use `--output DIR` to keep distinct captures of a cart for comparison. Use
+`--rom PATH` for another build of the named cart, and `--help` for all options.
+A requested but missing marker or a mismatched program is an error.
 
 ```sh
 npm run test:exec -- python3 tests/benchmarks/native_trace/report.py report DIR --site collect_event_list

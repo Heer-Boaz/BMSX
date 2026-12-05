@@ -38,7 +38,7 @@ struct NativeTraceRecording {
 	void cancel() { setPhase(Idle); constants.reset(); origin = {}; }
 	std::unique_ptr<NativeTraceConstants> constants;
 	NativeSideOrigin origin;
-	NativeTraceAnchor anchor; // Empty for a guard-owned side trace.
+	NativeTraceAnchor anchor; // Only ordinary loop/call roots have a bytecode heat site.
 	// LuaJIT loopunroll: all inner loops share this budget. Record end
 	// positions to check their actual IR growth when paired jumps are folded.
 	std::array<u16, 15> unrollEnds;

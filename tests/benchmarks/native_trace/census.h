@@ -51,7 +51,7 @@ struct Census : NativeTraceObserver {
 			std::fprintf(output, "M\t%d\t%s\n", tick, line.c_str());
 			const auto name = line.substr(0, line.find_first_of("\t "));
 			if (!active && !done && name == from) { active = true; entered = false; }
-			if (active && name == until) { done = true; active = false; }
+			if (active && !until.empty() && name == until) { done = true; active = false; }
 		}
 	}
 	void debit(NativeTraceTier tier, u32 pc, u8 op, int cost, u8 dispatch, bool recording, bool warmEntry, bool emittable) override {

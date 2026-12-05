@@ -2708,7 +2708,7 @@ export class CPU implements MappedPageInvalidator {
 		else this.continueWordStores(frame, address, registerIndex, wordCount);
 	}
 
-	private prepareCompiledRegion(frame: CallFrame, page: DecodedInstructionPage, word: number, pc: number): void {
+	private prepareCompiledRegion(frame: CallFrame, page: DecodedInstructionPage, word: number, pc: number, stitch = false): void {
 		const image = frame.executionImage;
 		const pagePc = (pc & ~MAPPED_PAGE_BYTE_MASK) >>> 0;
 		const slot = this.memory.cartridgeController.selectedSlot(this.executionBusSignals);
@@ -2717,6 +2717,8 @@ export class CPU implements MappedPageInvalidator {
 		const version = romFunctionVersionLane(directory, frame.functionAddress);
 		const selectedImage = domain === SYSTEM_EXECUTION_DOMAIN_ID || domain === slot;
 		const verified = version >= 0 && !directory.mappedCode;
+		if (stitch && (!verified || !selectedImage)) return;
+		if (verified && page.compiledBlocks?.oversized?.has(word)) return;
 		const pages = [page];
 		let basePc = pagePc, firstWord = 0, endWord = DECODED_PAGE_WORDS;
 		let bounded = false, finalWordStartsInstruction = false;
@@ -2815,6 +2817,10 @@ export class CPU implements MappedPageInvalidator {
 		const region = compileJavaScriptRegion(plans, image, this,
 			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words, verified ? version : -1);
 		if (!this.compiledCodeCache.install(region, merged)) {
+			if (verified) {
+				const owner = page.compiledBlocks ??= new CompiledBlockPage();
+				(owner.oversized ??= new Set()).add(word);
+			}
 			page.dispatchOps[word] = page.ops[word];
 			return;
 		}
@@ -2897,11 +2903,11 @@ export class CPU implements MappedPageInvalidator {
 				case CompiledBlockExit.CreateClosure:
 					this.executeClosure(frame, exit.exitA, exit.exitBx, exit.exitC); redispatch = true; break;
 				case CompiledBlockExit.Concat:
-					if (this.executeConcat(frame, exit.exitA, exit.exitB, exit.exitC)) return; break;
+					redispatch = this.executeConcat(frame, exit.exitA, exit.exitB, exit.exitC); break;
 				case CompiledBlockExit.SetList:
 					this.executeSetList(frame, exit.exitA, exit.exitBx); break;
 				case CompiledBlockExit.ConcatRange:
-					if (this.executeConcatRange(frame, exit.exitA, exit.exitB, exit.exitC)) return; break;
+					redispatch = this.executeConcatRange(frame, exit.exitA, exit.exitB, exit.exitC); break;
 				case CompiledBlockExit.Call:
 					redispatch = !this.executeCall(frame, exit.exitA, exit.exitB, exit.exitC);
 					break;
@@ -2926,7 +2932,7 @@ export class CPU implements MappedPageInvalidator {
 				case CompiledBlockExit.InvalidOperand:
 				case CompiledBlockExit.InvalidConstant: throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				case CompiledBlockExit.Length:
-					if (this.executeLength(frame, exit.exitA, exit.exitB)) return;
+					redispatch = this.executeLength(frame, exit.exitA, exit.exitB);
 					break;
 				case CompiledBlockExit.AllocateTable:
 					if (!this.executeNewTable(frame, exit.exitA, exit.exitB, exit.exitC)) return ALLOCATION_PARKED;
@@ -2941,13 +2947,13 @@ export class CPU implements MappedPageInvalidator {
 					redispatch = true; break;
 				}
 				case CompiledBlockExit.ReadField:
-					if (this.finishTableRead(frame, exit.exitA, valueString(image.constWords[exit.exitC]), this.gc.tables.lookup)) return;
+					redispatch = this.finishTableRead(frame, exit.exitA, valueString(image.constWords[exit.exitC]), this.gc.tables.lookup);
 					break;
 				case CompiledBlockExit.ReadInteger:
 				case CompiledBlockExit.ReadIndex: {
 					const base = registers.get(exit.exitB);
 					const key = exit.exit === CompiledBlockExit.ReadInteger ? valueInteger(exit.exitC) : this.readRKValue(frame, exit.exitC);
-					if (this.loadTableIndex(base, key, frame, exit.exitA)) return;
+					redispatch = this.loadTableIndex(base, key, frame, exit.exitA);
 					break;
 				}
 				case CompiledBlockExit.WriteField:
@@ -2959,7 +2965,8 @@ export class CPU implements MappedPageInvalidator {
 					const invoked = valueTag(key) === ValueTag.String
 						? this.storeTableFieldIndex(frame, base, valuePayload(key), value, exit.exit === CompiledBlockExit.WriteField ? exit.page.operandByte[exit.exitWord] : 0)
 						: this.storeTableIndex(frame, base, key, value);
-					if (invoked) return this.pendingAllocation !== null ? ALLOCATION_PARKED : undefined;
+					if (this.pendingAllocation !== null) return ALLOCATION_PARKED;
+					redispatch = invoked;
 					break;
 				}
 			}
@@ -2973,28 +2980,38 @@ export class CPU implements MappedPageInvalidator {
 				|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === thread.frameDepth)) return;
 			frame = thread.currentFrame!;
 			const pc = frame.pc;
-			if (exit.resumesFrame && pc === exit.nextPc && exit.linkedBlock !== null) {
+			if (!redispatch && exit.resumesFrame && pc === exit.nextPc && exit.linkedBlock !== null) {
 				// Pure same-frame helpers retain the image and socket selection.
 				// Target retirement already withdraws this intrusive cache link.
 				block = exit.linkedBlock;
 				if (!compiledBlockAdmits(block, frame, remaining)) return;
 				continue;
 			}
-			if (frame.executionImage !== image) return;
-			if ((pc & (INSTRUCTION_BYTES - 1)) !== 0) return;
-			const lookup = frame.executionImage.compiledCodeLookup;
-			if (lookup === null) return;
-			const nextPage = lookup.find(pc, this.memory.cartridgeController.selectedSlot(this.executionBusSignals));
-			if (nextPage === null) return;
-			const nextCache = nextPage.compiledBlocks;
-			if (nextCache === null) return;
-			const next = nextCache.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
-			if (next === null) return;
+			const receiving = frame.executionImage;
+			if (receiving === null || (pc & (INSTRUCTION_BYTES - 1)) !== 0) return;
+			if (receiving !== this.activeExecutionImage) this.latchActiveExecutionImage(receiving.executionDomainId, receiving);
+			const slot = this.memory.cartridgeController.selectedSlot(this.executionBusSignals);
+			const index = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+			const resident = receiving.compiledCodeLookup?.find(pc, slot)?.compiledBlocks;
+			let next = resident?.entries[index];
+			if (!next) {
+				// This is an executed operation's receiving window, not a guard
+				// replay. The JS backend emits its static graph from the same
+				// demanded head where the C++ backend starts a recording.
+				if (receiving.romFunctions.mappedCode) return;
+				const target = this.decodedPageForFrame(frame, pc);
+				if (!target.cacheable || target.writeWatches !== null
+					|| this.instructionObserver?.points[receiving.executionDomainId + 1].has(pc)) return;
+				this.prepareCompiledRegion(frame, target, index, pc, true);
+				next = target.compiledBlocks?.entries[index];
+				if (!next) return;
+			}
 			if (!compiledBlockAdmits(next, frame, remaining)) return;
 			// Only shared-memory system code entering the selectable cartridge
 			// window needs a fresh chip-select lookup on each traversal.
-			if (pc === exit.nextPc && (exit.resumesFrame || exit.exit === CompiledBlockExit.Continue) && exit.linkedBlock === null
-				&& (frame.executionImage.executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID
+			if (!redispatch && receiving === image && pc === exit.nextPc && (exit.resumesFrame || exit.exit === CompiledBlockExit.Continue) && exit.linkedBlock === null
+				&& current.page.compiledBlocks!.entries[current.firstWord] === current
+				&& (receiving.executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID
 					|| pc < CART_ROM_BASE || exit.currentPc >= CART_ROM_BASE)) linkCompiledBlock(exit, next);
 			block = next;
 		}

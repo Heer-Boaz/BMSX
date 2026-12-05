@@ -53,6 +53,7 @@ struct NativeBlockLink {
 	NativeBlockLink* next = nullptr;
 };
 
+class NativeTraceGrant;
 struct NativeBlockRunState {
 	ConstValueSpan constants;
 	CallFrame* frame = nullptr;
@@ -72,6 +73,9 @@ struct NativeBlockRunState {
 	size_t registerCapacity = 0;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	DiagnosticNativeOpcodeCounts diagnosticOpcodes;
+#endif
+#if defined(BMSX_NATIVE_EXIT_TRACE)
+	NativeTraceGrant* traceGrant = nullptr;
 #endif
 };
 
@@ -111,7 +115,6 @@ struct NativeInlineActivation {
 
 struct NativeBlockExitSite {
 	NativeBlockExit exit = NativeBlockExit::Continue;
-	mutable std::array<u8, CARTRIDGE_SLOT_COUNT> sideExitVisits{};
 	mutable NativeCallStrategy callStrategy = NativeCallStrategy::Generic;
 	NativeExitOperands operands{};
 	int cycles = 0;
