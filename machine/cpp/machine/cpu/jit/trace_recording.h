@@ -45,7 +45,7 @@ struct NativeTraceRecording {
 	u8 unrollCount;
 	u16 inheritedFrames, frame;
 	const DecodedInstruction* lastCall;
-	bool constantCall;
+	bool constantCall, extraLoop;
 	// KFUNC slots of the virtual stack, not all registers of the guest frame.
 	// Needed at recording time: a known function remains exact even at a
 	// polymorphic call site. The worker folds the corresponding SSA equality.

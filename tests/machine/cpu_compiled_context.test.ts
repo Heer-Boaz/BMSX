@@ -20,16 +20,19 @@ import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 
-test('one closure prototype can write a live local and then a different, closed variable', () => {
-	const source = readFileSync('tests/fixtures/lua_open_capture_binding.lua', 'utf8');
-	const image = linkTestSystemBlua32(compileLuaSource(source, 'capture-binding', 3));
+for (const [description, fixture, expected] of [
+	['one closure prototype can write a live local and then a different, closed variable', 'lua_open_capture_binding', 140328],
+	['several calls at the same depth keep separate captures even when the last callee changes each lap', 'lua_loop_closure_calls', 229056],
+] as const) test(description, () => {
+	const source = readFileSync(`tests/fixtures/${fixture}.lua`, 'utf8');
+	const image = linkTestSystemBlua32(compileLuaSource(source, fixture, 3));
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu(image, backend);
 		runGuestToHalt(cpu, 100000);
 		const entry = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
 		for (let n = 0; n < 8; ++n) {
 			runCompletionClosure(cpu, entry, []);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(140328)]);
+			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(expected)]);
 		}
 	}
 });

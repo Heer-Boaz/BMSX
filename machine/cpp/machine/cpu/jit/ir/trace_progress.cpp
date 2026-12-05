@@ -21,6 +21,51 @@ bool fixedTraceRun(const NativeIrBlock& block) {
 
 } // namespace
 
+// loop_unroll copy-substitutes the pre-roll's proofs. An identical
+// prototype sample is not enough: the *value* supplying the callee must
+// be the same incoming slot on entry and on both backedges.
+void NativeIrRegion::planLoopBindings() {
+	const size_t n = m_blocks.size() / 2;
+	const auto pre = std::span(m_blocks).first(n), body = std::span(m_blocks).last(n);
+	std::array<unsigned, NATIVE_INLINE_DEPTH + 1> dynamicCalls{};
+	for (const auto& block : pre) {
+		if (!fixedTraceRun(block)) return; // A callback or stack change invalidates a prior binding.
+		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation); enter && !enter->closure)
+			++dynamicCalls[m_inlineFrames[enter->child - 1].depth];
+	}
+	const auto carried = [](std::span<const NativeIrBlock> lap, size_t b) -> NativeValueRef {
+		const auto id = nativeTraceOrigin(lap, b, 0, lap[b].values.rows.back().inputs[0]);
+		if (id.site == lap.front().values.parameterSite && id.lane >= 0) {
+			const auto back = lap.back().outgoingValue(id.lane);
+			if (back && nativeTraceOrigin(lap, lap.size() - 1, 0, *back) == id) return id.lane;
+		}
+		return NATIVE_NO_OPERAND;
+	};
+	// Inherited activations stay live. Each virtual CALL below replaces the
+	// proof at its own depth; a returning callback is not a fixed trace run.
+	std::array<bool, NATIVE_INLINE_DEPTH + 1> sameClosure;
+	sameClosure.fill(true);
+	for (size_t b = 0; b < n; ++b) {
+		auto& block = body[b];
+		const auto depth = block.frame ? m_inlineFrames[block.frame - 1].depth : 0;
+		if (sameClosure[depth]) {
+			for (auto& row : block.instructions)
+				if (auto* move = std::get_if<NativeMove>(&row.operation); move && move->capture) move->capture->guard = false;
+		}
+		if (auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {
+			const auto slot = carried(pre, b);
+			const bool invariant = slot != NATIVE_NO_OPERAND && carried(body, b) == slot;
+			const auto childDepth = m_inlineFrames[enter->child - 1].depth;
+			if (invariant) {
+				// Exact calls use constants. A sole dynamic writer at this depth
+				// left the very same closure in its snapshot home on the first lap.
+				enter->guardSlot = !enter->closure && dynamicCalls[childDepth] == 1 ? NativeInlineEnter::Retained : NativeInlineEnter::Proved;
+			}
+			sameClosure[childDepth] = invariant || enter->closure != 0;
+		}
+	}
+}
+
 // Only a bounded, single-entry sequence can defer the issued guest tariff.
 // Starting a new grant group does not reset the virtual frame extent.
 void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
@@ -33,12 +78,16 @@ void NativeIrRegion::planTraceProgress(NativeCompileSpecializations specs) {
 		// A private entry knows which instruction (including its WIDE word)
 		// completed before it, even when that instruction used another grant.
 		const auto replayAfter = [&](const auto& predecessor) {
-			if (auto id = block.instructions.front().replay) {
+			const auto complete = [&](NativeIrSideExit id) {
+				if (!id) return;
 				auto& replay = m_sideExits[block.firstSideExit + *id];
 				replay.operands.replay.hasCompletedInstruction = true;
 				replay.currentPc = predecessor.currentPc;
 				replay.lastPc = predecessor.lastPc;
-			}
+			};
+			complete(block.instructions.front().replay);
+			const auto& last = block.instructions.back();
+			if (const auto* enter = std::get_if<NativeInlineEnter>(&last.operation); enter && enter->guardSlot >= 0) complete(last.replay);
 		};
 		if (block.entry == NativeIrBlock::ParentSnapshot) {
 			if (specs.parentSnapshot->hasCompletedInstruction) replayAfter(*specs.parentSnapshot);

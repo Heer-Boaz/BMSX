@@ -180,6 +180,7 @@ private:
 	std::span<const NativeInlineFramePlan> m_inlineFrames;
 	std::vector<NativeInlineFramePlan> m_loopFrames;
 	bool unrollLoop(u16 inheritedFrames);
+	void planLoopBindings();
 	void buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations, bool cpuOwned);
 	void finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants);
 	const NativeIrExit& completedEdge(const NativeIrBlock& block, size_t edge) const;

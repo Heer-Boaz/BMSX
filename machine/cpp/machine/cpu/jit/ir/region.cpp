@@ -110,6 +110,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_instructions.reserve(instructionCount);
 	m_blocks.reserve(sources.size());
 	size_t fixedReads = 0, fixedStores = 0, indexed = 0;
+	bool stackCapture = false;
 	for (size_t i = 0; i < sources.size(); ++i) {
 		const auto& source = sources[i];
 		const u16 child = i + 1 < sources.size() && sources[i + 1].frame > source.frame ? sources[i + 1].frame : 0;
@@ -130,6 +131,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 					loop->tag = loop->recorded.tag;
 				} else if (auto* up = std::get_if<NativeUpvalueAccess>(&operation)) {
 					if (const auto slot = inst.observation.openSlot()) {
+						stackCapture = true;
 						const bool store = up->access == NativeAccess::Write;
 						operation = NativeMove{.result = store ? *slot : up->slot, .source = static_cast<NativeValueRef>(store ? up->slot : *slot),
 							.conversion = ValueMoveKind::Copy, .capture = NativeMove::Capture{up->capture, store}};
@@ -253,6 +255,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	const size_t fieldSites = (fixedReads + fixedStores) * (peeled ? 2 : 1);
 	m_ownFieldAddresses.reserve(fieldSites);
 	m_values.build(m_blocks, m_instructions.size(), specializations.imageConstants, fieldSites, inherited, peeled);
+	if (peeled && (stackCapture || !m_inlineFrames.empty())) planLoopBindings();
 	// Only the self-linked trace has a real pre-roll to define its field
 	// arguments. Independent CFG entries still import their closed fields.
 	if (!peeled) m_loops.bindFields(m_blocks, specializations.imageConstants, fixedReads);
@@ -279,9 +282,19 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			block.provesSuccessorTypes = {proven, false};
 			block.fieldParams.edgeTagGuards = {block.fieldParams.edgeTagGuards[taken], 0};
 		}
-		if (auto* enter = std::get_if<NativeInlineEnter>(&final.operation); enter && enter->closure) {
-			enter->constantCallee = block.values.literal(m_instructions,
-				block.values.rows[block.instructions.size() - 1].inputs[0]) == valueClosure(enter->closure);
+		if (auto* enter = std::get_if<NativeInlineEnter>(&final.operation); enter && enter->guardSlot == NativeInlineEnter::AtCall) {
+			const auto callee = block.values.rows.back().inputs[0];
+			if (enter->closure && block.values.literal(m_instructions, callee) == valueClosure(enter->closure))
+				enter->guardSlot = NativeInlineEnter::Proved;
+			else if (block.instructions.size() > 1 && callee.site == block.values.parameterSite && callee.lane >= 0
+				&& std::ranges::all_of(block.instructions.first(block.instructions.size() - 1), [](const auto& row) {
+					// Argument preparation has not committed a heap/device effect.
+					return nativeHeapEffect(row.operation) == NativeHeapEffect::None
+						&& !std::holds_alternative<NativeMemoryAccess>(row.operation) && !std::holds_alternative<NativeControlAccess>(row.operation);
+				})) {
+				enter->guardSlot = callee.lane;
+				block.requiredSlots = std::max(block.requiredSlots, u32(callee.lane) + 1u);
+			}
 		}
 		if (block.entry == NativeIrBlock::ParentSnapshot) block.entryTop = specializations.parentSnapshot->top;
 		else if (block.entry == NativeIrBlock::Local) {

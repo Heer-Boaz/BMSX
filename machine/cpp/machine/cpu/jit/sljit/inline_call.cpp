@@ -30,54 +30,62 @@ void NativeLowering::emitTraceStackCheck(NativeTraceStack need, NativeTraceStack
 	}
 }
 
-void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const NativeInstruction& row) {
+// rec_call_specialize: on success R0 holds the physical closure offset for
+// a prototype guard. The miss snapshot belongs to the point of the check.
+void NativeLowering::emitCallSpecialization(const NativeInlineEnter& enter, NativeSlot slot,
+		NativeBlockExitSite& changed, NativeBlockExitSite& insufficient) {
 	auto* c = m_compiler;
-	auto& block = *m_blocks[m_current];
-	const auto& child = *block.terminal.activation;
-	auto& slow = *sideExit(row.slow);
 	const auto prefix = m_cache.state();
-	const auto miss = [&](sljit_jump* cmp) { fault(cmp, slow, prefix); };
-	auto* changedCallee = sideExit(row.replay);
-	const int base = enter.call.callee;
-	const auto& layout = child.target;
-	const auto& callee = m_ir[m_ir[m_current].successors[0]];
-	const bool carries = m_ir[m_current].groupEdge == 0;
-	if (!carries) miss(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM, slow.cycles));
-	if (!enter.constantCallee) fault(guardTag(base, ValueTag::Closure, SLJIT_R0), *changedCallee, prefix);
+	fault(guardTag(slot, ValueTag::Closure, SLJIT_R0), changed, prefix);
 	if (enter.closure) {
-		if (!enter.constantCallee) {
-			const auto ref = m_workspace.recipes.get(prefix.recovery, NativeSlotRecovery::lane(base, false));
-			if (ref.kind == NativeRecoverySource::Immediate) {
-				if (((ref.value ^ enter.closure) & GC_RECORD_MASK) != 0) fault(sljit_emit_jump(c, SLJIT_JUMP), *changedCallee, prefix);
-			} else {
-				emitPayload(base, SLJIT_R0);
-				NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
-				fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM,
-					enter.closure & GC_RECORD_MASK), *changedCallee, prefix);
-			}
+		const auto ref = m_workspace.recipes.get(prefix.recovery, NativeSlotRecovery::lane(slot, false));
+		if (ref.kind == NativeRecoverySource::Immediate) {
+			if (((ref.value ^ enter.closure) & GC_RECORD_MASK) != 0) fault(sljit_emit_jump(c, SLJIT_JUMP), changed, prefix);
+		} else {
+			emitPayload(slot, SLJIT_R0);
+			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
+			fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, enter.closure & GC_RECORD_MASK), changed, prefix);
 		}
-		if (callee.requiredCaptures > child.closure.captures) miss(sljit_emit_jump(c, SLJIT_JUMP));
-		// The guarded identity itself is the snapshot operand, as in rec_call_setup.
-		emitExit(block.terminal, 0, EdgePosition::Tail, nullptr, true);
 		return;
 	}
-	emitPayload(base, SLJIT_R0);
+	const auto& child = *m_blocks[m_current]->terminal.activation;
+	emitPayload(slot, SLJIT_R0);
 	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
 	NativeBlockAbi::loadState(c, SLJIT_R3);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R1, SLJIT_R0);
 	emitClosureBinding(c, SLJIT_R1, SLJIT_R2);
 	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3),
-		offsetof(NativeCpuRunState, closureDomain)), *changedCallee, prefix);
+		offsetof(NativeCpuRunState, closureDomain)), changed, prefix);
 	emitClosurePrototype(c, SLJIT_R0, SLJIT_R2);
-	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, layout.prototype), *changedCallee, prefix);
-	if (callee.requiredCaptures) {
+	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, child.target.prototype), changed, prefix);
+	const auto captures = m_ir[m_ir[m_current].successors[0]].requiredCaptures;
+	if (captures) {
 		emitClosureCaptureCount(c, SLJIT_R1, SLJIT_R2);
-		miss(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, callee.requiredCaptures));
+		fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, captures), insufficient, prefix);
 	}
+}
 
-	// The guarded closure is dynamic; both frame extents are snapshot operands.
-	sljit_emit_op2(c, SLJIT_OR32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::closureOffset + (child.depth - 1u) * sizeof(u32),
-		SLJIT_R0, 0, SLJIT_IMM, RAM_BASE);
+void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const NativeInstruction& row) {
+	auto* c = m_compiler;
+	auto& block = *m_blocks[m_current];
+	const auto& child = *block.terminal.activation;
+	auto& slow = *sideExit(row.slow);
+	if (m_ir[m_current].groupEdge != 0) fault(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32,
+		NativeBlockAbi::credit, 0, SLJIT_IMM, slow.cycles), slow, m_cache.state());
+	if (enter.guardSlot == NativeInlineEnter::AtCall)
+		emitCallSpecialization(enter, enter.call.callee, *sideExit(row.replay), slow);
+	if (enter.closure) {
+		if (m_ir[m_ir[m_current].successors[0]].requiredCaptures > child.closure.captures)
+			fault(sljit_emit_jump(c, SLJIT_JUMP), slow, m_cache.state());
+	} else if (enter.guardSlot != NativeInlineEnter::Retained) {
+		// The guarded closure, not just its prototype, is a snapshot operand.
+		if (enter.guardSlot != NativeInlineEnter::AtCall) {
+			emitPayload(enter.call.callee, SLJIT_R0);
+			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
+		}
+		sljit_emit_op2(c, SLJIT_OR32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::closureOffset + (child.depth - 1u) * sizeof(u32),
+			SLJIT_R0, 0, SLJIT_IMM, RAM_BASE);
+	}
 	emitExit(block.terminal, 0, EdgePosition::Tail, nullptr, true);
 }
 

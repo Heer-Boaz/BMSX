@@ -282,6 +282,13 @@ void NativeLowering::lower(const NativeInstruction& source) {
 	const auto first = m_nextPhi;
 	while (m_nextPhi < phis.size() && phis[m_nextPhi].row == row) ++m_nextPhi;
 	m_cache.applyConstraints(m_constraints[m_instruction - 1], phis.subspan(first, m_nextPhi - first));
+	if (m_instruction == 1) {
+		const auto& last = m_ir[m_current].instructions.back();
+		if (const auto* enter = std::get_if<NativeInlineEnter>(&last.operation); enter && enter->guardSlot >= 0) {
+			auto& replay = *sideExit(last.replay);
+			emitCallSpecialization(*enter, enter->guardSlot, replay, replay);
+		}
+	}
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	// The translator selects the events; here only emit the actual counter.
 	constexpr std::array<sljit_sw, 6> counters{

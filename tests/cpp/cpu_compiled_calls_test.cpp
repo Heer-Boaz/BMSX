@@ -910,8 +910,7 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 		const auto guard = std::ranges::find_if(block.sideExits, [](const auto& site) {
 			return site.exit == NativeBlockExit::ScalarBoundary && site.link.guard;
 		});
-		require(guard != block.sideExits.end() && guard->nextPc == callPc && guard->link.guard->snapshot.hasCompletedInstruction == prefix,
-			"an identity miss describes the issued prefix, without inventing a PC when CALL is first");
+		require(guard != block.sideExits.end(), "the trace can leave its specialized call path");
 		const auto runClosure = [&](int selected, int expected) {
 			restart(selected);
 			require(test::runFixedOffer(generated.cpu, scalar.cpu, 100) == RunResult::Halted
@@ -939,18 +938,23 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 			test::runFixedOffer(generated.cpu, scalar.cpu, 0);
 			test::waitForNativePublication(generated.cpu, [&] { return guard->link.target; });
 			const auto* child = guard->link.target;
-			require(child->firstPc == callPc && child->terminal.activation
+			require(child->firstPc == guard->nextPc && child->terminal.activation
 				&& child->terminal.activation->closure.address == valuePayload(generated.cpu.readFrameRegister(0, 2)),
-				"the hot side starts at the unissued CALL and specializes on the other closure of the same prototype");
+				"the linked side resumes its snapshot with the other closure of the same prototype");
 			restart(2);
 			for (auto* machine : {&generated, &scalar}) {
 				auto& cpu = machine->cpu;
-				require(cpu.runUntilDepth(0, prefixCycles) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
-					&& cpu.getFrameDepth() == 1 && cpu.lastPc == pc && cpu.readFramePc(0) == callPc
-					&& cpu.readFrameRegister(0, 9) == valueInteger(1),
-					"an exhausted identity miss publishes the completed prefix, not the linked callee");
-				require(cpu.runUntilDepth(0, 100) == RunResult::Halted && cpu.readFrameRegister(0, 4) == valueInteger(27),
-					"the next grant issues the real call exactly once");
+				auto result = cpu.runUntilDepth(0, prefixCycles);
+				int spent = prefixCycles - cpu.instructionBudgetRemaining;
+				if (result == RunResult::Yielded) {
+					result = cpu.runUntilDepth(0, 100);
+					spent += 100 - cpu.instructionBudgetRemaining;
+				}
+				require(result == RunResult::Halted && cpu.readFrameRegister(0, 9) == valueInteger(1)
+					&& cpu.readFrameRegister(0, 4) == valueInteger(27)
+					&& spent == prefixCycles + BASE_CYCLES[u8(OpCode::CALL)] + BASE_CYCLES[u8(OpCode::GETUP)]
+						+ BASE_CYCLES[u8(OpCode::RET)] + BASE_CYCLES[u8(OpCode::HALT)],
+					"the prefix and selected call return their values and are charged once across the offers");
 			}
 			requireParity(generated, scalar);
 			runClosure(2, 27); runClosure(1, 71);

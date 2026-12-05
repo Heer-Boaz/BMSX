@@ -1323,6 +1323,58 @@ the number of guards. PUC Lua 5.5, pinned ARM LuaJIT, C++ scalar/native
 and TS scalar/generated JS agree. Both the offline and BIOS `load` compiler
 produced the expected result in the TS runtimes.
 
+### Open capture follow-up: the call guard belongs to a snapshot, not an opcode
+
+The two identity misses per lap above were **not** a Lua requirement.
+In the pinned [`rec_call_specialize`, `lj_record_setup`, `rec_loop_jit`](../third_party/luajit/src/lj_record.c)
+the recorder guards the function identity or its prototype. An empty first
+snapshot can start a side which self-links on returning to that loop in the
+same frame. [`loop_unroll`](../third_party/luajit/src/lj_opt_loop.c) substitutes
+SSA values into the second lap. In the actual ARM dump for `open_capture`,
+SNAP #0 precedes the MOV preparing CALL; the function and open-slot guards
+are before LOOP in all three traces. Neither guard occurs in the steady loop.
+
+BMSX now checks an incoming callee before pure argument preparation, with
+the PC, live values and debit **of that point**. It does not undo a write,
+or restart after an effect with an earlier PC. A side can form an extra
+loop only from the empty head in the same activation. On a fixed recorded
+path the instruction planner follows the callee's SSA name through both
+incoming edges of the private loop. A different closure with the same
+prototype is not this proof. A successful first lap also proves the cell
+binding for the same activation: no successful operation on that lap can
+close or relocate the cell behind the compiler's back.
+
+LuaJIT [restores virtual frames from snapshot operands](../third_party/luajit/src/lj_snap.c).
+BMSX already uses one spill word per inline depth for a dynamic closure;
+closed-capture reads and actual exits consume it. A sole writer at that
+depth leaves the same proven value there on both edges. Multiple dynamic
+callees at one depth must still supply the actual closure. This proof uses
+a fixed depth-sized array **at compilation**, not a runtime cache or a new
+guest guarantee. Neither compiler nor scalar interpreter needs to track it;
+the JS backend has no cross-call loop trace. No additional Lua 5.5 runtime
+complexity or guest tariff here.
+
+| Same open-capture invocation, QEMU Cortex-A7 | Before | After | Pinned LuaJIT |
+|---|---:|---:|---:|
+| Executed ARM instructions | 75,683 | 14,452 | 7,141 |
+| Data reads / writes | 19,039 / 7,073 | 2,696 / 2,989 | 819 / 519 |
+
+Same 134,919 result, 33,324 guest cycles and eight warm-ups. Generated BMSX
+code **grew** from 1,708 to 1,728 bytes. Each old identity misses once per
+invocation, not 512 times. The final Thumb-2 body has neither a closure
+check nor the five instructions that re-saved its address; the remaining
+stack traffic includes `vstr; ldr; str; ldr` for the inline return/add and
+the loop still checks guest credit. The field-loop control stayed at
+14,734 instructions. These are whole-invocation counts, not frame times.
+
+On the alternate-binding fixture the pre-roll guard still misses on the 12
+switched calls **after** the table write. The [same-depth probe](../tests/fixtures/lua_loop_closure_calls.lua)
+alternates two counters of one prototype: each must reach its own 193rd
+value, and the sum must be 229,056. The native body assigns the closure home
+at all three call sites on each lap in this case. PUC 5.5.1, pinned LuaJIT,
+both BMSX interpreters and both JITs give the same result; BIOS `load` was
+also exercised in both TS execution modes.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

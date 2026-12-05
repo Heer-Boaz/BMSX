@@ -268,8 +268,9 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			if (strategy && (*strategy == NativeComparisonStrategy::Kernel || (cmp->operation != OpCode::EQ
 				&& (*strategy == NativeComparisonStrategy::LeftInteger || *strategy == NativeComparisonStrategy::RightInteger))))
 				appendExit(scalarReplay(before), instruction.replay);
-		} else if (const auto* enter = std::get_if<NativeInlineEnter>(&instruction.operation);
-			(enter && !enter->constantCallee) || std::holds_alternative<NativeReplay>(instruction.operation)) {
+		} else if (const auto* enter = std::get_if<NativeInlineEnter>(&instruction.operation); enter && enter->guardSlot >= NativeInlineEnter::AtCall) {
+			appendExit(scalarReplay(enter->guardSlot < 0 ? before : NativeResumePoint{block.firstPc, 0, block.entryTop}), instruction.replay);
+		} else if (std::holds_alternative<NativeReplay>(instruction.operation)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		}
 		// A completed memory transfer pays for its words. Register writes have no slot tariff.

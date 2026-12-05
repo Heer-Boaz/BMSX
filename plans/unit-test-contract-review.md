@@ -438,3 +438,21 @@ are not signed off by these probes.
   the closing JMP before returning the escaping closure. It now issues the
   same explicit lexical close as both compilers and the C++ fixture. Bare
   RET did not acquire an implicit stack scan.
+
+### A closure identity miss need not occur at CALL
+
+- **Old oracle:** `nativeCallProfileKeepsCaptures` required a snapshot at
+  the CALL PC, after K1, and exactly that scalar prefix after a small grant.
+  A guard on the unchanged incoming function before K1 failed the test.
+- **Observation:** the two closures must read different captured values;
+  each issued instruction takes its tariff once. Only a genuinely completed
+  prefix is published. A different landing PC *at the guard* is not a
+  language error. The native lifetime test still checks creation and release
+  of roots retained by a real installed trace.
+- **Owner and proof:** the recorder/IR choose a safe snapshot and reuse
+  invariant callee and binding proofs on a peeled loop. The C++ test now
+  checks the values after predetermined offers and the complete guest debit,
+  not matching intermediate PCs. The guest probes switch to a closed
+  variable after an actual table write and call distinct counters at one
+  depth. PUC Lua supplies the independent results, not a second BMSX backend.
+  [Mechanism, ARM captures and remaining costs](lua55-complexity-review.md#open-capture-follow-up-the-call-guard-belongs-to-a-snapshot-not-an-opcode).

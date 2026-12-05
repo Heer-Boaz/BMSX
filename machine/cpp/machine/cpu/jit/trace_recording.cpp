@@ -115,6 +115,10 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 	if (trace.rootClosure.address) m_nativeTraceRoots.intern(trace.constants, m_heap, valueClosure(trace.rootClosure.address));
 	const auto* activation = trace.origin.exit ? trace.origin.exit->site->activation : nullptr;
 	trace.inheritedFrames = activation ? activation->depth : 0;
+	// lj_record_setup admits an extra loop only from the empty first snapshot.
+	trace.extraLoop = trace.origin.exit && !activation && !trace.origin.exit->snapshot.map
+		&& !trace.origin.exit->snapshot.hasCompletedInstruction && trace.origin.parent->traceLink == NativeTraceLink::Loop
+		&& pc == trace.origin.parent->traceStartPc;
 	trace.frames.resize(trace.inheritedFrames);
 	for (auto* f = activation; f; f = f->parent) {
 		const auto& call = *f->call;
@@ -211,6 +215,10 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		}
 		if (compiledHead && (!depth || (link != Link::NotRecorded && link != Link::Return))) {
 			trace.stopPc = pc;
+			// rec_loop_jit / lj_record_setup: a side from the empty head
+			// snapshot that returns to the same compiled loop is itself a loop.
+			if (trace.extraLoop && link == Link::Loop && !depth && pc == trace.rootPc)
+				return stop(Link::Loop);
 			return stop(Link::Root);
 		}
 		frame.compilationEntry = nativeBlockEndsBlock(row.op, row.b);
@@ -334,8 +342,8 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		if (integer) {
 			loop.limit = asInteger(frame.registers.get(row.a + 1));
 			loop.step = asInteger(stride);
-			if (trace.anchor.loop() && trace.anchor.site == &row)
-				loop.initializers = forInitializers(trace, *version, row, trace.anchor.nextPc(), loop.limit, loop.step);
+			if ((trace.anchor.loop() && trace.anchor.site == &row) || (trace.extraLoop && !id && row.bx() == trace.rootPc))
+				loop.initializers = forInitializers(trace, *version, row, pc + row.width * INSTRUCTION_BYTES, loop.limit, loop.step);
 		}
 		step.observation.index = static_cast<u16>(trace.numericFors.size());
 	}

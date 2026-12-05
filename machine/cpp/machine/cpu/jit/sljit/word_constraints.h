@@ -22,7 +22,10 @@ struct NativeWordOperands {
 	bool watches;
 	bool poolLoad(int selector) const { return selector < 0 && !nativeImageConstant(constants, -1 - selector); }
 
-	unsigned operator()(const NativeInlineEnter& op) const { return op.constantCallee ? 0x6 : op.closure ? 0x7 : 0xf; }
+	unsigned operator()(const NativeInlineEnter& op) const {
+		if (op.guardSlot == NativeInlineEnter::AtCall) return op.closure ? 0x7 : 0xf;
+		return op.closure || op.guardSlot == NativeInlineEnter::Retained ? 0x6 : 0x7;
+	}
 	unsigned operator()(const NativeInlineReturn&) const { return 0x6; }
 	unsigned operator()(const NativeJump&) const { return nativeEdgeWordUses; }
 	unsigned operator()(const NativeIsNext&) const { return nativeEdgeWordUses; }
@@ -94,6 +97,10 @@ inline void planWordConstraints(const NativeIrBlock& block, std::span<NativeWord
 	for (unsigned r = 0; r < distance.size(); ++r) distance[r] = !(edgeUses & (1u << r));
 	for (size_t i = rows.size(); i-- > 0;) {
 		unsigned fixed = std::visit(NativeWordOperands{block, i, constants, watches}, rows[i].operation);
+		if (i == 0) {
+			const auto* enter = std::get_if<NativeInlineEnter>(&rows.back().operation);
+			if (enter && enter->guardSlot >= 0) fixed |= enter->closure ? 1u : 0xfu;
+		}
 		// A terminator may lower both arms itself. Preserve its import
 		// scratch for either outcome before taking the branch snapshot.
 		if (i + 1 == rows.size()) fixed |= edgeUses & ~nativeEdgeWordUses;

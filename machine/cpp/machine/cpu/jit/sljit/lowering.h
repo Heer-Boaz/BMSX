@@ -61,6 +61,7 @@ private:
 	void lowerOperation(const NativeIsNext&, const NativeInstruction&);
 	void lowerOperation(const NativeTableIterator&, const NativeInstruction&);
 	void lowerOperation(const NativeInlineEnter&, const NativeInstruction&);
+	void emitCallSpecialization(const NativeInlineEnter&, NativeSlot, NativeBlockExitSite& changed, NativeBlockExitSite& insufficient);
 	void lowerOperation(const NativeInlineReturn&, const NativeInstruction&);
 	void lowerOperation(const NativeCallSite&, const NativeInstruction&);
 	void lowerOperation(const NativeTableAccess&, const NativeInstruction&);
