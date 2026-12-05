@@ -31,6 +31,7 @@ typedef struct BmsxFrameTimingOutlier {
 
 typedef struct BmsxSlowFrameSample {
 	uint64_t host_frame;
+	BmsxGuestProgressInterval guest;
 	uint64_t host_run_start_monotonic_ns;
 	uint64_t retro_run_ns;
 	uint64_t host_main_thread_cpu_ns;

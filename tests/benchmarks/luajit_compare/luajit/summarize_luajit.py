@@ -73,6 +73,10 @@ def summarize(prefix):
     result["warmup_abort_count"] = len(re.findall(r"^---- TRACE \d+ abort", prefix.with_suffix(".warmup.dump").read_text(), re.M))
     counts = prefix.with_suffix(".counts.tsv")
     if counts.exists():
+        # Only a stable trace set can be joined to the final executable bytes.
+        stable = not any(result["measured_compile_events"].values())
+        code = {t["id"]: (prefix.parent / Path(t["binary"]).name).read_bytes() for t in traces} if stable else {}
+        visited = set()
         totals, native, outside = empty(), empty(), empty()
         by_trace = {t["id"]: empty() for t in traces}
         with counts.open(newline="") as handle:
@@ -82,10 +86,17 @@ def summarize(prefix):
                 match = next((t for t in traces if t["address"] <= pc < t["address"] + t["bytes"]), None)
                 add(native if match else outside, row["disassembly"], executions, row)
                 if match:
+                    if stable:
+                        offset = pc - match["address"]
+                        if code[match["id"]][offset:offset+4] != bytes.fromhex(row["bytes"]):
+                            raise ValueError(f"{prefix}: mismatched LuaJIT machine code at {pc:x}")
+                        visited.add(pc)
                     add(by_trace[match["id"]], row["disassembly"], executions, row)
         observer = json.loads(Path(str(counts) + ".summary.json").read_text())
         assert observer["valid_single_envelope"]
         assert observer["instruction_executions"] == totals["instructions"]
+        if stable:
+            result["trace_visited_bytes"] = 4 * len(visited)
         result.update(dynamic_total=totals, dynamic_native=native, dynamic_outside_traces=outside,
                       dynamic_by_trace=by_trace, observer=observer)
     return result

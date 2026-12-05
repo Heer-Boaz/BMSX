@@ -174,6 +174,13 @@ void bmsx_frame_timing_record(BmsxFrameTimingReport* report,
 	if (gx_upload != NULL) report->slow_frames[index].gx_upload = *gx_upload;
 	if (native_compilation != NULL) report->slow_frames[index].native_compilation = *native_compilation;
 	if (execution != NULL) report->slow_frames[index].execution = *execution;
+	if (guest != NULL) report->slow_frames[index].guest = *guest;
+}
+
+static void print_guest_positions(const BmsxGuestProgressInterval* guest) {
+	fprintf(stderr, " tick_before=%lld tick_after=%lld cycle_before=%lld cycle_after=%lld",
+		(long long)guest->before.tick_sequence, (long long)guest->after.tick_sequence,
+		(long long)guest->before.scheduler_cycles, (long long)guest->after.scheduler_cycles);
 }
 
 void bmsx_frame_timing_record_gx_upload(
@@ -236,11 +243,7 @@ void bmsx_frame_timing_print(
 				(unsigned long long)sample->core_without_present_ns, (unsigned long long)sample->period_ns,
 				(unsigned)sample->missed_deadline,
 				(unsigned long long)sample->final_blit_ns, (unsigned long long)sample->swap_ns);
-			if (report->guest_progress_runs != 0u) {
-				fprintf(stderr, " tick_before=%lld tick_after=%lld cycle_before=%lld cycle_after=%lld",
-					(long long)sample->guest.before.tick_sequence, (long long)sample->guest.after.tick_sequence,
-					(long long)sample->guest.before.scheduler_cycles, (long long)sample->guest.after.scheduler_cycles);
-			}
+			if (report->guest_progress_runs != 0u) print_guest_positions(&sample->guest);
 			if (sample->has_gx_upload) print_gx_upload_fields(&sample->gx_upload);
 			fputc('\n', stderr);
 		}
@@ -261,6 +264,7 @@ void bmsx_frame_timing_print(
 			(unsigned long long)sample->native_compilation.counters.merged_regions,
 			(unsigned long long)sample->native_compilation.counters.code_bytes,
 			(unsigned)sample->has_execution, sample->has_native_compilation ? native_profile_version : 0u);
+		if (report->guest_progress_runs != 0u) print_guest_positions(&sample->guest);
 		if (sample->has_gx_upload) print_gx_upload_fields(&sample->gx_upload);
 		if (sample->has_native_compilation)
 			bmsx_native_compilation_profile_print_versioned_fields(stderr, native_profile_version, &sample->native_compilation);

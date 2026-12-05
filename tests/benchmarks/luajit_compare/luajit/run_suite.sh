@@ -20,6 +20,8 @@ output_dir=$(cd "$output_dir" && pwd)
 if (($# == 0)); then
   set -- empty scalar_loop field_loop actor_update_inline actor_update_calls record_construction
 fi
+jit_options=()
+if [[ ${LUAJIT_COMPARE_INTERPRETER:-0} == 1 ]]; then jit_options=(-joff); fi
 for fixture in "$@"; do
   if [[ -v LUAJIT_COMPARE_WARMUPS ]]; then
     warmups=$LUAJIT_COMPARE_WARMUPS
@@ -34,7 +36,7 @@ for fixture in "$@"; do
   fi
   env "LUA_PATH=$luajit_source/src/?.lua" \
     "$qemu_binary" -cpu cortex-a7 -L "$runtime_sysroot" "${plugin_options[@]}" \
-    "$luajit_binary" "$script_dir/run_fixture.lua" "$fixture_dir/$fixture.lua" \
+    "$luajit_binary" "${jit_options[@]}" "$script_dir/run_fixture.lua" "$fixture_dir/$fixture.lua" \
     "$output_dir/$fixture" "$warmups"
   if [[ "${LUAJIT_COMPARE_EXITS:-0}" == 1 ]]; then
     env "LUA_PATH=$luajit_source/src/?.lua" \

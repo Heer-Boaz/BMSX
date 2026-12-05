@@ -2097,7 +2097,9 @@ dispatch_bound_page:
 					const bool atTarget = *nativeState.resumeTracePc == pc;
 					nativeState.resumeTracePc.reset();
 					const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
+					BMSX_TRACE_ONLY(const char* decision;)
 					if (auto origin = std::exchange(nativeState.hotGuard, {}); origin.exit) {
+						BMSX_TRACE_ONLY(decision = "private-snapshot";)
 						if (atTarget && origin.parent->m_cache && m_nativeTrace.phase == NativeTraceRecording::Idle)
 							startNativeRecording(*frame, pc, nativeState.cartridgeSlot, std::move(origin), {});
 					} else if (atTarget && m_nativeTrace.phase != NativeTraceRecording::Recording
@@ -2107,12 +2109,24 @@ dispatch_bound_page:
 						// Like trace_hotside, observe actual exits before recording;
 						// one traversal through cold startup code is not a trace.
 						auto& heat = decodedPage->nativeVisits[word];
-						if (heat < NATIVE_SIDE_EXIT_THRESHOLD - 1) ++heat;
-						else if (heat < NATIVE_SIDE_EXIT_THRESHOLD + NATIVE_SIDE_EXIT_TRIES - 1) {
+						BMSX_TRACE_ONLY(decision = "attempts-spent";)
+						if (heat < NATIVE_SIDE_EXIT_THRESHOLD - 1) {
+							++heat;
+							BMSX_TRACE_ONLY(decision = "cold-receiver";)
+						} else if (heat < NATIVE_SIDE_EXIT_THRESHOLD + NATIVE_SIDE_EXIT_TRIES - 1) {
 							hotNativeRoot(*frame, {.pc = pc});
-							if (m_nativeTrace.phase == NativeTraceRecording::Recording) ++heat;
+							BMSX_TRACE_ONLY(decision = "hot-not-started";)
+							if (m_nativeTrace.phase == NativeTraceRecording::Recording) {
+								++heat;
+								BMSX_TRACE_ONLY(decision = "started-recording";)
+							}
 						}
 					}
+					BMSX_TRACE_ONLY(else decision = !atTarget ? "changed-pc"
+						: m_nativeTrace.phase == NativeTraceRecording::Recording ? "recorder-busy"
+						: image->romFunctions.mappedCode ? "mapped-code" : decodedPage->mapping.writeWatch.groups ? "write-watched"
+						: !decodedPage->mapping.cacheable ? "uncacheable" : "collector";
+						if (m_traceObserver) m_traceObserver->continuation(decision);)
 				}
 			}
 #endif

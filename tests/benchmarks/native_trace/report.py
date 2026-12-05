@@ -2,7 +2,6 @@
 import argparse
 import bisect
 import csv
-import hashlib
 from functools import cache
 import itertools
 import json
@@ -11,13 +10,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[3]
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "bmsx/native-trace"
-
-
-def digest(path):
-    with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+from output import CACHE, ROOT, digest, save_table, table
+from host_peak import read_peak
 
 
 class Symbols:
@@ -60,9 +54,11 @@ class Census:
         self.paths = Counter()
         self.dispatch = Counter()        # context at each issue, not just at the initial exit
         self.sides = defaultdict(Counter)  # private snapshot state at the actual stop
+        self.public = defaultdict(Counter) # actual recording decision at the materialized receiver
         self.records = Counter()
         self.published = Counter()
         self.markers = []
+        self.clocks = {}
         self.total = None
         with path.open() as stream:
             self._consume(csv.reader(stream, delimiter="\t", quoting=csv.QUOTE_NONE))
@@ -79,6 +75,12 @@ class Census:
             by_episode[initial, edge, first] += counts["cycles"]
         if by_stop != by_episode:
             raise ValueError("exit-to-work attribution differs from actual scalar episodes")
+        if self.public:
+            observed = Counter()
+            for (initial, edge, first, decision), row in self.public.items():
+                observed[initial, edge, first] += row["cycles"]
+            if observed != by_stop:
+                raise ValueError("public recording decisions differ from scalar episodes at the receiving PC")
         attributed = Counter()
         for (initial, edge, first), cost in by_stop.items():
             attributed[initial, edge] += cost
@@ -100,7 +102,7 @@ class Census:
         phase = "start"
         for a in records:
             tag = a[0]
-            if tag in ("T", "E", "O", "W", "D", "S"):
+            if tag in ("T", "E", "O", "W", "D", "S", "U"):
                 i = 1 if tag == "E" else 2
                 edge = (*[int(x, 16) for x in a[i:i+3]], *a[i+3:i+7], int(a[i+7]))
                 if tag == "E":
@@ -114,6 +116,10 @@ class Census:
                     row = self.sides[int(a[1]), edge, a[10]]
                     row["stops"] += int(a[11])
                     row["cycles"] += int(a[12])
+                elif tag == "U":
+                    row = self.public[int(a[1]), edge, int(a[10], 16), a[11]]
+                    row["episodes"] += int(a[12])
+                    row["cycles"] += int(a[13])
                 elif tag == "W":
                     pc, op, cost = int(a[11], 16), a[12], int(a[14])
                     self.own[pc, op] += cost
@@ -130,6 +136,8 @@ class Census:
             elif tag == "M":
                 self.markers.append(a[1:])
                 phase = a[2]
+            elif tag == "Q":
+                self.clocks[a[1]] = tuple(map(int, a[2:4]))
             elif tag == "R":
                 self.records[a[2], int(a[3], 16), int(a[4], 16), int(a[5], 16), a[7]] += 1
             elif tag == "P":
@@ -148,18 +156,6 @@ class Census:
         return result
 
 
-def table(title, cols, rows):
-    return [f"\n## {title}\n", "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols),
-            *["| " + " | ".join(str(x).replace("|", "\\|") for x in row) + " |" for row in rows]]
-
-
-def save_table(path, cols, rows):
-    with path.open("w") as f:
-        w = csv.writer(f, delimiter="\t", lineterminator="\n")
-        w.writerow(cols)
-        w.writerows(rows)
-
-
 def read_run(run):
     meta = json.loads((run / "capture.json").read_text())
     return meta, Symbols(run / "symbols.json", meta["rom_sha256"]), Census(run / "raw.tsv")
@@ -175,6 +171,17 @@ def report(run, limit, site=None):
              f"Input ROM SHA-256: {' / '.join(meta['rom_sha256'])}.",
              "Self cost and cost after a stop are **two partitions of the same scalar work**, not additive. "
              "A tail is not a predicted saving. Funded means credit at the observed stop, not uninterrupted eligibility."]
+    if "begin" in c.clocks:
+        lines += ["", f"Begins at absolute guest tick / machine clock {c.clocks['begin']}"
+                  + (f", ends at {c.clocks['end']}." if "end" in c.clocks else " and ends at the requested serial marker.")]
+    if (peak := meta.get("host_peak")):
+        lines += [f"Host maximum: **{peak['run_ns']/1e6:.3f} ms**, host frame {peak['host_frame']}, "
+                  f"ticks {peak['tick_before']} → {peak['tick_after']}, machine clock {peak['cycle_before']} → {peak['cycle_after']}. "
+                  f"Across {peak['measured_calls']} measured host calls: p99 bucket {peak['p99_ms']} ms, "
+                  f"{peak['over_period']} over period, {peak['missed_deadlines']} missed deadlines. "
+                  "The census measures the corresponding complete logical ticks, not the host duration or worker schedule."]
+    if "input-origin" in c.clocks:
+        lines.append(f"Cartridge input frame zero at absolute guest tick / machine clock {c.clocks['input-origin']}.")
     supported = sum(v for (admitted, op), v in c.issuable.items() if admitted)
     lines += ["", f"Of the exclusive scalar debit, **{weight(supported)}** was at instructions the compiler "
               f"can emit with these operands; {weight(scalar-supported)} was at unsupported instructions. "
@@ -271,6 +278,20 @@ def report(run, limit, site=None):
     lines += ["", f"**Funded missing entrances{' matching ' + site if site else ''}: {weight(missing.total())}** of scalar work followed "
               "a no-page/no-entry stop with credit and the first scalar PC equal to its intended receiver. "
               + "; ".join(f"{kind}: {debit:,}" for kind, debit in missing.most_common(5)) + "."]
+    if c.public:
+        decisions = defaultdict(Counter)
+        details = []
+        for (initial,e,first,decision), v in sorted(c.public.items(), key=lambda item: -item[1]["cycles"]):
+            if initial or e[5] not in ("no-page", "no-entry") or not e[7] or first != e[1]:
+                continue
+            if not (found(e[0]) or found(first) or found(e[2])):
+                continue
+            decisions[decision].update(v)
+            details.append([sym.location(e[0]), sym.location(first), e[3], decision, v["episodes"], v["cycles"]])
+        lines += table("What the VM actually did about those missing entrances", ["Recording decision", "Scalar episodes", "Ensuing scalar"],
+                       ([decision, v["episodes"], weight(v["cycles"])] for decision,v in sorted(decisions.items(), key=lambda item: -item[1]["cycles"])))
+        if site is None:
+            save_table(run / "continuations.tsv", ["exit_site", "actual_receiver", "exit", "public_decision", "episodes", "scalar_cycles"], details)
     lines += table("Funded missing entrances: what actually ran there", ["Exit", "Receiver opcode", "Decoded dispatch",
         "Recording", "Source emittable", "Distinct PCs", "Ever published at that PC (public)", "Episodes", "Ensuing scalar"],
         ([*k, len(pcsets[k]), sum(c.published[pc, "public"] > 0 for pc in pcsets[k]), v["episodes"], weight(v["cycles"])]
@@ -305,7 +326,7 @@ def report(run, limit, site=None):
     lines += table("Recorder stops and aborts (not runtime exits)", ["Event", "Root", "Trigger instruction", "Reason / link", "Times"], (
         [ev, sym.location(rt), sym.location(pc), out, n] for (ev, rt, pc, par, out), n in
         itertools.islice(((k, v) for k, v in c.records.most_common() if k[0] != "start" and (found(k[1]) or found(k[2]))), limit)))
-    lines += ["", "Trace-body publication counts are historical, **not** a claim of residency at an exit. "
+    lines += ["", "Recorder and trace-body publication histories include the run-up to the selected window, **not** a claim of residency at an exit. "
               "Raw P rows distinguish public, private and side entry; raw E includes zero-work stops. "
               "Self includes VM tariffs, not host cycles. No per-instruction logging in a normal core."]
     result = "\n".join(lines) + "\n"
@@ -353,16 +374,29 @@ def capture(args):
     workload = dict(ticks=args.ticks, start=args.start, until=args.until, press=args.press, release=args.release, mask=args.mask)
     out = (args.output or CACHE/"captures"/args.cart).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    if args.first_tick is not None:
+        workload["first_tick"] = args.first_tick
+    timeline = ""
+    if args.input_timeline:
+        timeline = out / "input.words"
+        subprocess.run(["node", "--import", "tsx", ROOT/"tests/benchmarks/native_trace/controller_timeline.ts",
+                        args.input_timeline.resolve(), timeline], cwd=ROOT, check=True)
+        workload["cartridge_input_sha256"] = digest(timeline)
     symbols = out/"symbols.json"
     if not symbols.is_file() or json.loads(symbols.read_text())["sha256"] != sha:
         subprocess.run(["node", "--import", "tsx", ROOT/"tests/benchmarks/native_trace/symbols.ts", args.cart, bios, cart, symbols, str(args.opt)], cwd=ROOT, check=True)
     # Write a complete capture before replacing a previous result.
     raw = out/"capture.partial"
     with raw.open("w") as f:
-        subprocess.run([target, bios, cart, str(args.ticks), args.start, args.until, str(args.press), str(args.release), hex(args.mask)], stdout=f, check=True)
+        subprocess.run([target, bios, cart, str(args.ticks), args.start, args.until,
+                        str(args.first_tick if args.first_tick is not None else -1), timeline,
+                        str(args.press), str(args.release), hex(args.mask)], stdout=f, check=True)
     Census(raw)
     raw.replace(out/"raw.tsv")
-    (out/"capture.json").write_text(json.dumps(dict(rom_sha256=sha, workload=workload, replay_sha256=digest(target)), indent=2))
+    meta = dict(rom_sha256=sha, workload=workload, replay_sha256=digest(target))
+    if args.peak:
+        meta["host_peak"] = args.peak
+    (out/"capture.json").write_text(json.dumps(meta, indent=2))
     report(out, args.limit)
     print(f"Capture: {out}/report.md")
 
@@ -371,20 +405,32 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     run = sub.add_parser("capture", help="capture native JIT exits and interpreter work for a cartridge")
-    run.add_argument("--bios", type=Path, default=ROOT/"dist/system/bmsx-bios.rom")
-    run.add_argument("cart", metavar="CART", help="cartridge build target (reads dist/CART.rom)")
-    run.add_argument("--rom", type=Path, help="measure this ROM instead, using CART for source symbols")
+    cold = sub.add_parser("arm-cost", help="count observer-free ARM work from reset through fixed cartridge ticks")
+    cold.add_argument("--runner", type=Path, required=True, help="observer-free ARM bmsx_trace_tick_cost binary")
+    cold.add_argument("--baseline-runner", type=Path, help="earlier ARM bmsx_trace_tick_cost binary")
+    cold.add_argument("--qemu", default="qemu-arm", help="plugin-capable QEMU ARM user emulator")
+    cold.add_argument("--addr2line", default="arm-linux-gnueabihf-addr2line")
+    cold.add_argument("--sysroot", default=os.environ.get("ARM_RUNTIME_SYSROOT", "/usr/arm-linux-gnueabihf"))
+    cold.add_argument("--plugin", type=Path, default=os.environ.get("LUAJIT_COMPARE_PLUGIN", ROOT/"tests/benchmarks/luajit_compare/luajit/count_plugin.so"))
+    for cart in (run, cold):
+        cart.add_argument("--bios", type=Path, default=ROOT/"dist/system/bmsx-bios.rom")
+        cart.add_argument("cart", metavar="CART", help="cartridge build target (reads dist/CART.rom)")
+        cart.add_argument("--rom", type=Path, help="measure this ROM instead, using CART for source symbols")
+        cart.add_argument("--output", type=Path, help="report directory (default: under the native-trace cache)")
+        cart.add_argument("--ticks", type=int, help="logical tick limit (default: 120)")
+        cart.add_argument("--press", type=int, default=0, help="first tick of the controller input interval")
+        cart.add_argument("--release", type=int, default=0, help="first tick after the controller input interval")
+        cart.add_argument("--mask", type=lambda x:int(x,0), default=0, help="controller bits held in [press, release); default: no input")
     run.add_argument("--opt", type=int, default=3, help="compiler level used when reconstructing stripped symbols")
-    run.add_argument("--output", type=Path, help="report directory (default: native-trace/captures/CART in the BMSX cache)")
     run.add_argument("--build-dir", type=Path, default=CACHE/"build")
     run.add_argument("--replay", type=Path, help="use this prebuilt diagnostic runner instead of building")
     run.add_argument("--jobs", type=int, default=4)
-    run.add_argument("--ticks", type=int, default=120, help="maximum logical ticks (default: 120)")
-    run.add_argument("--start", default="", help="begin at this output marker (default: boot)")
+    window = run.add_mutually_exclusive_group()
+    window.add_argument("--start", default="", help="begin at this output marker (default: boot)")
+    window.add_argument("--first-tick", type=int, help="first included absolute guest tick, as in the host's tick_before (default: boot)")
+    window.add_argument("--peak-from", type=Path, help="select the maximum-duration call in this paced guest-tick timing log, not a percentile")
+    run.add_argument("--input-timeline", type=Path, help="cartridge-relative frame-indexed keyboard input, on the paced host's guest-tick clock")
     run.add_argument("--until", default="", help="stop at this output marker instead of the tick limit")
-    run.add_argument("--press", type=int, default=0, help="first tick of the controller input interval")
-    run.add_argument("--release", type=int, default=0, help="first tick after the controller input interval")
-    run.add_argument("--mask", type=lambda x:int(x,0), default=0, help="controller bits held in [press, release); default: no input")
     show = sub.add_parser("report")
     show.add_argument("run",type=Path)
     show.add_argument("--site",help="match PC in hex, source path/line or function id, at source, receiver or guard")
@@ -395,7 +441,24 @@ def main():
         p.add_argument("--limit",type=int,default=12)
     args = parser.parse_args()
     if args.action == "capture":
+        args.peak = None
+        if args.peak_from:
+            if args.ticks is not None or args.until:
+                parser.error("--peak-from selects both ends of the window")
+            args.peak = read_peak(args.peak_from)
+            args.first_tick, args.ticks = args.peak["tick_before"], args.peak["tick_after"]
+        if args.ticks is None:
+            args.ticks = 120
+        if args.first_tick is not None and not 0 <= args.first_tick < args.ticks:
+            parser.error("--first-tick must be in [0, --ticks)")
+        if args.input_timeline and (args.press or args.release or args.mask):
+            parser.error("choose either --input-timeline or an absolute --press/--release/--mask interval")
         capture(args)
+    elif args.action == "arm-cost":
+        from arm_cost import cartridge_cost
+        if args.ticks is None:
+            args.ticks = 120
+        cartridge_cost(args)
     elif args.action == "report":
         report(args.run, args.limit, args.site)
     else:

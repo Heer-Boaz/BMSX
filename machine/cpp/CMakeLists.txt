@@ -1256,11 +1256,16 @@ if(BMSX_BUILD_TESTS)
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/firmware_fsm_runner.cpp
 	)
 	target_link_libraries(bmsx_firmware_fsm_runner PRIVATE bmsx_core)
-	if(BMSX_NATIVE_EXIT_TRACE)
-		add_executable(bmsx_trace_replay ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/benchmarks/native_trace/replay.cpp
+	if(BMSX_NATIVE_EXIT_TRACE OR (BMSX_ENABLE_NATIVE_BLOCKS AND CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+		if(BMSX_NATIVE_EXIT_TRACE)
+			set(trace_runner bmsx_trace_replay)
+		else()
+			set(trace_runner bmsx_trace_tick_cost)
+		endif()
+		add_executable(${trace_runner} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/benchmarks/native_trace/replay.cpp
 			${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp ${BMSX_LIBRETRO_DIR}/cartridge_media.cpp)
-		target_include_directories(bmsx_trace_replay PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_libraries(bmsx_trace_replay PRIVATE bmsx_host_support bmsx_rom_image)
+		target_include_directories(${trace_runner} PRIVATE ${BMSX_LIBRETRO_DIR})
+		target_link_libraries(${trace_runner} PRIVATE bmsx_host_support bmsx_rom_image)
 	endif()
 	if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (NOT BMSX_ENABLE_NATIVE_BLOCKS OR (BMSX_NATIVE_PERF_MAP AND NOT BMSX_NATIVE_COMPILER_WORKER)))
 		add_executable(bmsx_luajit_compare_runner
