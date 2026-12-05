@@ -1,0 +1,13 @@
+focus maincpu
+g
+bpset 7dbe,w@408114>=13a0 && w@408114<1880,{printf "NET %X %X %X %X %X\n",w@408114,d2,d3,d4,d@411ab4;g}
+bpset 1ac50,w@408114>=13a0 && w@408114<1880,{printf "STOP %X %X %X %X\n",w@408114,d0,d@sp,d@411ab4;g}
+bpset 1ac92,w@408114>=13a0 && w@408114<1880,{printf "DISPATCH %X %X %X\n",w@408114,w@411d5a,a0;g}
+bpset 1acaa,w@408114>=13a0 && w@408114<1880,{printf "SCENE %X %X\n",w@408114,d0;g}
+bpset 17a6c,w@408114>=13a0 && w@408114<1880,{printf "RESUME %X %X %X\n",w@408114,w@411d5a,w@410b68;g}
+bpset 8578,w@408114>=16a0 && w@408114<1860,{printf "RECEIVE %X %X %X %X\n",w@408114,a2,d@sp,w@410b68;g}
+bpset 852a,w@408114>=16a0 && w@408114<1860,{printf "KICK %X %X %X\n",w@408114,a2,d@sp;g}
+bpset 846a,w@408114>=16a0 && w@408114<1860,{printf "PASS %X %X %X\n",w@408114,a2,d@sp;g}
+bpset 2f7a,(w@408114==13d6 || w@408114==13f4 || w@408114==1412 || w@408114==1430),{printf "DRAW %X %X %X %X %X %X %X\n",w@408114,d0,d@sp,a2,d2,d3,d4;g}
+g
+quit

@@ -17,6 +17,8 @@ parser.add_argument(
 )
 parser.add_argument('--trace-attack', action='store_true',
                     help='Observe both 2.2O keepers and the ball during the open-play attack, through tick 0xd7f.')
+parser.add_argument('--trace-goal', action='store_true',
+                    help='Follow the first natural French goal through presentation and the next kickoff.')
 parser.add_argument('--trace-service', choices=('high', 'low', 'air', 'france'),
                     help='High/low: two US catches; france: French keeper catches a US shot; air: controlled catch-roll on a French volley.')
 parser.add_argument('--service-release', choices=('timeout','throw','kick'), default='timeout')
@@ -25,6 +27,8 @@ parser.add_argument('--captain-fixture', choices=('air','ground'),
                     help='Controlled comparison ONLY: set actor bit 9 at b352; ground also sets the entry facing at c028.')
 parser.add_argument('--out', required=True, type=Path)
 args = parser.parse_args()
+if args.trace_goal:
+    assert args.game=='intcup94' and args.route=='right' and not (args.trace_attack or args.trace_kickoff or args.captain_fixture or args.trace_service)
 if args.trace_service:
     assert args.game=='intcup94' and args.route==('flank' if args.trace_service=='france' else 'right') and not (args.trace_attack or args.trace_kickoff or args.captain_fixture)
 if args.trace_attack:
@@ -126,6 +130,10 @@ if args.trace_attack:
         'bpset 7ca8,w@408114==d80','g','bpclear','g','quit']
     (out / 'probe.debug').write_text('\n'.join(commands)+'\n')
     command += ['-debug','-debugger','qt','-debugscript',str(out/'probe.debug'),'-debuglog']
+if args.trace_goal:
+    env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_STOP='6550')
+    script = Path(__file__).with_name('goal_trace.debug').resolve()
+    command.extend(['-debug','-debugger','qt','-debugscript',str(script),'-debuglog'])
 if args.trace_service:
     from service_capture import observe
     observe(args.trace_service, args.service_release, args.service_aim, out, env, command)

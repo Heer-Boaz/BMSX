@@ -87,7 +87,7 @@ if ic94 and movement and os.getenv('IC94_TRACE')=='1' then
 end
 local attack = os.getenv('IC94_ATTACK')=='1'
 local goal, event, last, stop = nil, 1, 0, attack and 3730 or (movement and 3400 or 12000)
-if service then stop=tonumber(os.getenv('IC94_STOP')) end
+if os.getenv('IC94_STOP') then stop=tonumber(os.getenv('IC94_STOP')) end
 handles[#handles+1]=emu.add_machine_frame_notifier(function()
     local f=screen:frame_number()
     if f==1000 and os.getenv('IC94_TRACE')=='1' then m.debugger.visible_cpu=m.devices[':maincpu'];m.debugger.execution_state='stop' end
