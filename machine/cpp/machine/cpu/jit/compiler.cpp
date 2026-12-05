@@ -42,6 +42,8 @@ NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const Na
 			local(op.table.value); local(op.table.receiver);
 			if (site.exit == NativeBlockExit::ReadIndex || site.exit == NativeBlockExit::WriteIndex) local(op.table.key);
 			break;
+		case NativeBlockExit::RegisterClosingSlot: case NativeBlockExit::CloseJump: op.scope.slot -= base; break;
+		case NativeBlockExit::PrepareFor: op.numericFor.base -= base; break;
 		case NativeBlockExit::AllocateTable: op.allocation.result -= base; break;
 		case NativeBlockExit::Call: op.call.callee -= base; break;
 		case NativeBlockExit::Return: op.returned.first -= base; break;

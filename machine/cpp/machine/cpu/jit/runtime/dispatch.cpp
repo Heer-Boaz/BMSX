@@ -1,5 +1,6 @@
 #include "machine/cpu/string_library.h"
 #include "machine/cpu/cpu.h"
+#include "machine/cpu/numeric_for.h"
 #include "machine/cpu/frame_placement.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/runtime/execution.h"
@@ -270,6 +271,31 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				? NativeBlockTransition::RebindFrame : NativeBlockTransition::Redispatch;
 			break;
 		}
+		case NativeBlockExit::RegisterClosingSlot: {
+			const auto slot = exit->operands.scope.slot;
+			cpu.registerClosingSlot(*frame, slot, frame->registers.get(slot));
+			break;
+		}
+		case NativeBlockExit::CloseJump: {
+			const auto level = exit->operands.scope.slot;
+			frame->thread->closeUpvalues(frame->stackBase() + level);
+			const int closing = frame->thread->closingIndex(level);
+			if (closing >= 0) { cpu.closeJump(*frame, closing, level); transition = NativeBlockTransition::Redispatch; }
+			break;
+		}
+		case NativeBlockExit::PrepareFor: {
+			const auto control = exit->operands.numericFor;
+			if (!prepareNumericFor(frame->registers, control.base, cpu.m_stringPool)) frame->writeControl(FrameField::Pc, control.target);
+			break;
+		}
+		case NativeBlockExit::ReservedInstruction:
+			cpu.enterSynchronousException(*frame, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
+			transition = NativeBlockTransition::Redispatch;
+			break;
+		case NativeBlockExit::HardHalt:
+			cpu.hardHalt();
+			transition = NativeBlockTransition::Redispatch;
+			break;
 		case NativeBlockExit::Halt:
 			cpu.haltUntilIrq();
 			transition = NativeBlockTransition::Redispatch;

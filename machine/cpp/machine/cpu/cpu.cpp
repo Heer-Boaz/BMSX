@@ -2137,7 +2137,7 @@ dispatch_admit_word:
 				dispatchOp = decoded->dispatchOp;
 			}
 			BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, canCompileNativeInstruction(*decoded));)
+				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
 			instructionBudgetRemaining -= decoded->baseCycles;
 
 #define FRAME (*frame)
@@ -2221,7 +2221,7 @@ dispatch_instruction:
 			}
 			if constexpr (Instrumented) {
 				switch (dispatchOp) {
-				case static_cast<u8>(DecodedDispatchOp::ReservedMemory):
+				case static_cast<u8>(DecodedDispatchOp::ReservedInstruction):
 					PUBLISH_SCALAR_FRONTIER();
 					enterSynchronousException(FRAME, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 					DISPATCH_CONTINUE();
@@ -2333,7 +2333,7 @@ dispatch_record:
 					goto dispatch_native_block;
 				}
 #endif
-				DISPATCH_INTERNAL(ReservedMemory)
+				DISPATCH_INTERNAL(ReservedInstruction)
 					PUBLISH_SCALAR_FRONTIER();
 					enterSynchronousException(FRAME, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 					DISPATCH_CONTINUE();
@@ -2377,7 +2377,7 @@ dispatch_record:
 					nextPc = issuedEnd;
 					scalarFrame = frame;
 					BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, canCompileNativeInstruction(*decoded));)
+				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& xorLeftValue = readRK(IMAGE, frame->registers, decoded->b);
@@ -2425,7 +2425,7 @@ dispatch_record:
 					nextPc = issuedEnd;
 					scalarFrame = frame;
 					BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, canCompileNativeInstruction(*decoded));)
+				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& shiftLeftValue = readRK(IMAGE, frame->registers, decoded->b);
@@ -2523,7 +2523,7 @@ dispatch_observe:
 			RESUME_SCALAR_FRONTIER();
 			dispatchOp = decoded->op;
 			BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, canCompileNativeInstruction(*decoded));)
+				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
 			instructionBudgetRemaining -= decoded->baseCycles;
 			goto dispatch_instruction;
 

@@ -36,6 +36,9 @@ private:
 		return id ? &m_blocks[m_current]->sideExits[*id] : nullptr;
 	}
 	void lowerOperation(const NativeReplay&, const NativeInstruction&);
+	void lowerOperation(const NativeClosingSlot&, const NativeInstruction&);
+	void lowerOperation(const NativeForControl&, const NativeInstruction&);
+	void lowerOperation(const NativeMachineTrap&, const NativeInstruction&);
 	void lowerOperation(const NativeJump&, const NativeInstruction&);
 	void lowerOperation(const auto& op, const NativeInstruction&)
 		requires requires { op.terminalExit; }

@@ -9,14 +9,13 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	const auto op = static_cast<OpCode>(instruction.op);
 	const auto a = instruction.a;
 	const auto b = instruction.b, c = instruction.c;
+	if (instruction.op == u8(DecodedDispatchOp::ReservedInstruction)) return NativeMachineTrap{NativeBlockExit::ReservedInstruction};
+	if (instruction.op == u8(DecodedDispatchOp::InvalidImageOperand)) return NativeMachineTrap{NativeBlockExit::InvalidOperand};
 	switch (op) {
-	case OpCode::MOV:
-		switch (static_cast<ValueMoveKind>(c)) {
-		case ValueMoveKind::Copy: case ValueMoveKind::FloatBits: case ValueMoveKind::FloatFromBits:
-			return NativeMove{a, b, static_cast<ValueMoveKind>(c)};
-		}
-		return NativeReplay{};
-
+	case OpCode::WIDE: return NativeMachineTrap{NativeBlockExit::HardHalt}; // WIDE as its own body, not a prefix.
+	case OpCode::TBC: return NativeClosingSlot{a};
+	case OpCode::FORPREP: return NativeForControl{instruction.bx(), a, true};
+	case OpCode::MOV: return NativeMove{a, b, static_cast<ValueMoveKind>(c)};
 	case OpCode::FORLOOP: return NativeForLoop{instruction.bx(), a};
 	case OpCode::NOT: return NativeNot{a, b};
 	case OpCode::LOADNIL:
@@ -81,7 +80,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::BAND: case OpCode::BOR: case OpCode::BXOR: case OpCode::SHL: case OpCode::SHR:
 	case OpCode::UNM: case OpCode::BNOT:
 		return NativeArithmetic{a, b, c, op, NativeArithmeticHint{}};
-	case OpCode::JMP: return NativeJump{instruction.bx()};
+	case OpCode::JMP: return NativeJump{instruction.bx(), a};
 	case OpCode::JMPIF: case OpCode::JMPIFNOT:
 		return NativeTruthBranch{instruction.bx(), static_cast<i16>(a), op == OpCode::JMPIF};
 	case OpCode::EQ: case OpCode::LT: case OpCode::LE:
@@ -96,9 +95,8 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::CONCATN: return NativeConcatRange{{a, static_cast<u16>(b), static_cast<u16>(c)}};
 	case OpCode::CLOSURE: return NativeClosure{{instruction.bx(), a, static_cast<u16>(c)}};
 	case OpCode::RFE: return NativeExceptionReturn{};
-	default:
-		return NativeReplay{};
 	}
+	BMSX_UNREACHABLE();
 }
 
 } // namespace bmsx

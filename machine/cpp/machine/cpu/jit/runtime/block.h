@@ -84,6 +84,7 @@ inline constexpr bool nativeBlockExitResumesFrame(NativeBlockExit exit) {
 	case NativeBlockExit::ReadInteger: case NativeBlockExit::WriteInteger:
 	case NativeBlockExit::Length:
 	case NativeBlockExit::ReadUpvalue: case NativeBlockExit::WriteUpvalue: case NativeBlockExit::Vararg:
+	case NativeBlockExit::RegisterClosingSlot: case NativeBlockExit::CloseJump:
 	case NativeBlockExit::AllocateTable: case NativeBlockExit::SetList: case NativeBlockExit::Concat: case NativeBlockExit::ConcatRange:
 		return true;
 	default:

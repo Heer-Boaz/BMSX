@@ -20,7 +20,7 @@ int nativeFrameSlotLimit(const NativeOperation& op) {
 NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 frame, std::span<const NativeInlineFramePlan> frames, u16 child) {
 	const auto& d = *row.decoded;
 	const u16 base = frame ? frames[frame - 1].base : 0;
-	if (frame && (!nativeSourceCanEmit(d) || d.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)
+	if (frame && (d.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)
 		|| d.requiredSlots > frames[frame - 1].target.capacity)) return NativeReplay{};
 	auto op = translateNativeOperation(d);
 	if (child) {
@@ -52,7 +52,7 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 		} else if constexpr (std::is_same_v<T, NativeLength>) { o.result += base; o.source += base; }
 		else if constexpr (std::is_same_v<T, NativePoolRead>) { o.result += base; o.index += base; }
 		else if constexpr (std::is_same_v<T, NativeGlobalAccess>) o.slot += base;
-		else if constexpr (std::is_same_v<T, NativeForLoop> || std::is_same_v<T, NativeIsNext>) o.base += base;
+		else if constexpr (std::is_same_v<T, NativeForControl> || std::is_same_v<T, NativeForLoop> || std::is_same_v<T, NativeIsNext>) o.base += base;
 		else if constexpr (std::is_same_v<T, NativeTruthBranch>) ref(o.condition);
 		else if constexpr (std::is_same_v<T, NativeTableAccess>) {
 			ref(o.value); ref(o.receiver); if (o.keyKind == NativeTableKey::Value) ref(o.key);
@@ -60,7 +60,9 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 			if (o.access != NativeAccess::Read && !row.observation.openSlot()) return NativeReplay{};
 			o.slot += base;
 		} else if constexpr (std::is_same_v<T, NativeClearSlots>) o.first += base;
-		else if constexpr (!std::is_same_v<T, NativeJump>) return NativeReplay{};
+		else if constexpr (std::is_same_v<T, NativeClosingSlot>) o.slot += base;
+		else if constexpr (std::is_same_v<T, NativeJump>) { if (o.close) o.close += base; }
+		else if constexpr (!std::is_same_v<T, NativeMachineTrap>) return NativeReplay{};
 		return o;
 	}, op);
 }

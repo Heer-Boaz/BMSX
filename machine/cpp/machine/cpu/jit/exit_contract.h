@@ -91,6 +91,7 @@ enum class NativeBlockExit : u8 {
 	WriteControl,
 	ReadUpvalue,
 	IterateTable,
+	RegisterClosingSlot, CloseJump, PrepareFor, ReservedInstruction, HardHalt,
 	Count,
 };
 
@@ -111,6 +112,8 @@ struct NativeArithmeticFeedback {
 // are actual counts; -1 selects the open window. Guest frame words retain
 // the instruction encoding at the frame-control boundary.
 union NativeExitOperands {
+	struct Scope { u16 slot; } scope;
+	struct NumericFor { u32 target; u16 base; } numericFor;
 	struct Replay {
 		bool hasCompletedInstruction;
 		std::optional<NativeArithmeticFeedback> arithmetic{};

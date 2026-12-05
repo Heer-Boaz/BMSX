@@ -8,6 +8,25 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
 
 ## Implemented
 
+- **Fourth generic-for result / generated scope exit (implemented).** PUC Lua
+  5.5 `luaF_newtbcupval` ignores nil/false; only a real value needs closing
+  registration. On ARM32 the native empty TBC is a byte tag load, compare and
+  branch; the JavaScript backend checks the same tag. A closing JMP checks the
+  existing thread open-head and protected-depth record, not a second shadow
+  stack. A possible close leaves via the owning activation; it closes captures
+  and runs the existing pending-close/metamethod machinery, including faults.
+  These cold calls are real costs, not work charged on every empty iteration.
+  LuaJIT's recorder rejects BC_UCLO and has no Lua 5.5 iterator closing value:
+  its rejection is not the BLua32 opcode contract. No added guest tariff.
+  [Matched control and workload evidence](pietious-native-exit-census.md).
+
+- **Numeric for (generated public entry).** An observed loop keeps its
+  LuaJIT-style direction/range proof. With no observation, two direct numeric
+  paths suffice for normalized Integer/F32 controls; integer overflow and
+  unordered float comparisons are branch outcomes, not interpreter resumes.
+  Mixed/string argument conversion and zero-step errors at FORPREP reuse the
+  existing Lua-aware normalization. No per-iteration conversion or new tariff.
+
 - **Table-library string arguments, including separators.** Lua accepts strings
   and numbers, not data formatted by arbitrary `tostring` or `__concat` calls.
   One BIOS-only boot primitive (`CheckString`, both CPU dispatchers) consumes

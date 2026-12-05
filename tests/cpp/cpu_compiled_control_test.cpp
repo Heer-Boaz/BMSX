@@ -69,6 +69,150 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	}
 }
 
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+void nativeTrapsRetainTheIssuingBoundary() {
+	test::Blua32TestImage image; image.text.resize(INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, u8(OpCode::HALT), 0, 0, 0);
+	image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 2}};
+	CpuMachine machine(image);
+	auto& r = machine.cpu.activeThread()->currentFrame->registers;
+	struct Trap { u8 op; OpCode encoded; NativeBlockExit kind; };
+	for (const auto& t : std::array{
+		Trap{u8(OpCode::WIDE), OpCode::WIDE, NativeBlockExit::HardHalt},
+		Trap{u8(DecodedDispatchOp::ReservedInstruction), OpCode::MOV, NativeBlockExit::ReservedInstruction},
+		Trap{u8(DecodedDispatchOp::ReservedInstruction), OpCode::STORE_MEM_D, NativeBlockExit::ReservedInstruction},
+		Trap{u8(DecodedDispatchOp::InvalidImageOperand), OpCode::LOADK, NativeBlockExit::InvalidOperand},
+	}) {
+		DecodedInstruction row{}; row.op = t.op; row.c = 63; row.width = 2; row.baseCycles = BASE_CYCLES[u8(t.encoded)];
+		const std::array code{NativeBlockInstruction{&row, 0x1000}};
+		auto body = test::compileNative(code, machine.memory, machine.cpu.stringPool());
+		r.set(0, valueInteger(98));
+		NativeBlockRunState state{.remainingCycles = 1, .registerTop = 1};
+		const auto* exit = body->run(r, state);
+		require(exit->exit == t.kind && exit->currentPc == 0x1000 && exit->lastPc == 0x1004 && exit->nextPc == 0x1008
+			&& state.remainingCycles == 1 - row.baseCycles && r.get(0) == valueInteger(98),
+			"a decoded trap issues in native code at the WIDE prefix, without replay or a destination write");
+	}
+	// 256 has the same low byte as Copy. Classify the full selector in
+	// the decoder, before accesses to what would have been MOV operands.
+	test::Blua32TestImage raw; raw.text.resize(4 * INSTRUCTION_BYTES);
+	writeInstruction(raw.text, 0, u8(OpCode::WIDE), 1, 0, 0);
+	writeInstruction(raw.text, 1, u8(OpCode::MOV), 63, 63, 0, 4);
+	writeInstruction(raw.text, 2, u8(OpCode::HALT), 0, 0, 0);
+	writeInstruction(raw.text, 3, u8(OpCode::HALT), 0, 0, 0);
+	raw.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 1}, {.firstWord = 3, .wordCount = 1}};
+	raw.exceptionFunctionIndex = 1;
+	CpuMachine native(raw), scalar(raw, true);
+	test::runFixedOffer(native.cpu, scalar.cpu, BASE_CYCLES[u8(OpCode::MOV)]);
+	requireParity(native, scalar);
+	require(native.cpu.readCauseWord() == CPU_CAUSE_CODE_RESERVED_INSTRUCTION && native.cpu.readEpcWord() == native.rom.textAddress
+		&& native.cpu.lastPc == native.rom.textAddress + INSTRUCTION_BYTES, "reserved MOV takes precedence over any fixed-slot requirement");
+}
+
+void unrecordedNumericEdgesExecuteInGeneratedCode() {
+	test::Blua32TestImage image; image.text.resize(INSTRUCTION_BYTES);
+	writeInstruction(image.text, 0, u8(OpCode::HALT), 0, 0, 0);
+	image.functions = {{.firstWord=0,.wordCount=1,.maxStack=4}};
+	CpuMachine machine(image);
+	auto& r = machine.cpu.activeThread()->currentFrame->registers;
+	const Value nan = valueFloatBits(0x7fc078abu);
+	struct Case { Value index, limit, step, after; bool enters, next; };
+	for (const auto op : {OpCode::FORPREP, OpCode::FORLOOP}) {
+		DecodedInstruction d{}; d.op = u8(op); d.width = 2; d.baseCycles = BASE_CYCLES[d.op]; d.setBx(0x2000);
+		const std::array code{NativeBlockInstruction{&d, 0x1000}};
+		auto body = test::compileNative(code, machine.memory, machine.cpu.stringPool());
+		for (const auto& test : std::array{
+			Case{valueInteger(3),valueInteger(0),valueInteger(-1),valueInteger(2),true,true},
+			Case{valueInteger(INT32_MAX),valueInteger(INT32_MAX),valueInteger(1),valueInteger(INT32_MAX),true,false},
+			Case{valueFloat(2.5f),valueFloat(1),valueFloat(-0.5f),valueFloat(2),true,true},
+			Case{valueFloat(1),valueFloat(0),valueFloat(1),valueFloat(1),false,false},
+			Case{valueFloat(1),nan,valueFloat(1),valueFloat(1),true,false},
+			Case{valueFloat(1),valueFloat(2),nan,valueFloat(1),false,false},
+		}) {
+			r.set(0,test.index); r.set(1,test.limit); r.set(2,test.step);
+			NativeBlockRunState state{.remainingCycles = 1, .registerTop = 3};
+			const auto* exit = body->run(r, state);
+			require(exit->exit == NativeBlockExit::Continue && exit->nextPc == ((op == OpCode::FORPREP ? !test.enters : test.next) ? 0x2000u : 0x1008u),
+				"an unrecorded normalized numeric loop decides its WIDE branch without replay or a helper");
+			require(r.get(0) == (op == OpCode::FORPREP ? test.index : test.after) && state.remainingCycles == 1-d.baseCycles,
+				"only a taken lap places an index, preserving NaN/overflow and the complete issue price");
+		}
+		if (op == OpCode::FORLOOP) {
+			// A public branch may enter without FORPREP. The non-integer
+			// register lanes feed the F32 datapath, as in nextNumericFor.
+			r.set(0, valueBool(true)); r.set(1, valueFloat(1)); r.set(2, valueFloat(1));
+			NativeBlockRunState state{.remainingCycles = 1, .registerTop = 3};
+			const auto* exit = body->run(r, state);
+			require(exit->nextPc == 0x2000 && r.get(0) == valueFloat(1), "a taken F32 edge writes a Float tag");
+		}
+	}
+}
+
+void nativeScopeAndNumericLoop() {
+	// Warm a single mapped function on *empty* loops. No FORLOOP observation
+	// is available before subsequent invocations, including a different direction.
+	test::Blua32TestImage image;
+	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
+	for (u32 i = 0; i < 3; ++i) writeInstruction(image.text, i, u8(OpCode::MOV), i, i+8, 0);
+	writeInstruction(image.text, 3, u8(OpCode::TBC), 7, 0, 0);
+	writeInstruction(image.text, 4, u8(OpCode::FORPREP), 0, 0, 2);
+	writeInstruction(image.text, 5, u8(OpCode::ADD), 3, 3, 0);
+	writeInstruction(image.text, 6, u8(OpCode::FORLOOP), 0, 63, 62, 255);
+	writeInstruction(image.text, 7, u8(OpCode::JMP), 5, 0, 0);
+	writeInstruction(image.text, 8, u8(OpCode::JMPIF), 12, 63, 55, 255);
+	writeInstruction(image.text, 9, u8(OpCode::HALT), 0, 0, 0);
+	writeInstruction(image.text, 16, u8(OpCode::HALT), 0, 0, 0);
+	image.functions = {{.firstWord=0,.wordCount=10,.maxStack=13}, {.firstWord=16,.wordCount=1,.maxStack=1}};
+	image.exceptionFunctionIndex = 1;
+	const int lap = 3*BASE_CYCLES[u8(OpCode::MOV)] + BASE_CYCLES[u8(OpCode::TBC)] + BASE_CYCLES[u8(OpCode::FORPREP)]
+		+ BASE_CYCLES[u8(OpCode::JMP)] + BASE_CYCLES[u8(OpCode::JMPIF)];
+	for (int scenario = 0; scenario < 6; ++scenario) {
+		CpuMachine native(image), scalar(image, true);
+		for (auto* machine : {&native, &scalar}) {
+			auto& cpu = machine->cpu;
+			auto& frame = *cpu.activeThread()->currentFrame;
+			auto& r = frame.registers;
+			r.set(7, valueNil()); r.set(8, valueInteger(2)); r.set(9, valueInteger(1)); r.set(10, valueInteger(1)); r.set(12, valueBool(true));
+			frame.writeControl(FrameField::Top, 13);
+			cpu.runUntilDepth(0, lap * 96);
+			require(frame.readControl(FrameField::Pc) == machine->rom.textAddress && !cpu.instructionBudgetRemaining, "warmup completes exact empty laps");
+			if (machine == &native) {
+				const auto& page = *frame.decodedPage;
+				const auto entry = (machine->rom.textAddress & MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES;
+				test::waitForNativeEntry(cpu, page, entry);
+				require(page.nativeBlocks->entry(entry) != nullptr, "measured invocation has a resident native root");
+			}
+			r.set(12,valueBool(false)); r.set(3,valueInteger(0));
+			if (scenario == 0 || scenario == 1) {
+				r.set(8,valueInteger(3)); r.set(9,valueInteger(1)); r.set(10,valueInteger(-1));
+				if (scenario == 0) r.set(7,valueBool(false));
+				else {
+					auto object = cpu.createTable(), meta = cpu.createTable(0,1);
+					meta.setStringKey(cpu.gcHeap().closeKey,valueBuiltinFunction(BuiltinFunctionId::Type));
+					object.setMetatableAddress(meta.address()); r.set(7,valueTable(object.address()));
+				}
+			} else if (scenario == 2) {
+				r.set(8,valueInteger(1)); r.set(9,valueString(cpu.stringPool().intern("3"))); r.set(10,valueInteger(1));
+			} else if (scenario == 3) {
+				r.set(8,valueFloat(2.5f)); r.set(9,valueInteger(1)); r.set(10,valueFloat(-0.5f));
+			} else if (scenario == 4) r.set(7,valueInteger(9));
+			else r.set(10,valueInteger(0));
+			require(cpu.runUntilDepth(0, 2048) == RunResult::Halted, "completion or exception handler reached");
+			if (scenario >= 4) {
+				require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
+					&& cpu.readEpcWord() == machine->rom.textAddress + (scenario == 4 ? 3 : 4)*INSTRUCTION_BYTES,
+					"non-closable value and zero stride fault at issuing instruction");
+			} else {
+				require(r.get(3) == (scenario == 3 ? valueFloat(7.0f) : valueInteger(6)), "placed index and limit yield the expected sum");
+				require(cpu.activeThread()->protectedDepth() == 0 && !cpu.readLuaFaultReasonWord(), "real close discharges scope without a fault");
+			}
+		}
+		require(native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining, "identical completed work tariffs");
+	}
+}
+
+#endif
+
 void rawReadsRetainFullWords() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 8, 0, 0);
@@ -420,7 +564,8 @@ void nmiReturnsRetainedWordsAndUsesActiveEpc() {
 int main() {
 	try {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		rawNativeControlWrites();
+		rawNativeControlWrites(); nativeTrapsRetainTheIssuingBoundary();
+		unrecordedNumericEdgesExecuteInGeneratedCode(); nativeScopeAndNumericLoop();
 #endif
 		rawReadsRetainFullWords(); writesConvertWithoutChangingSources(); statusWriteRechecksInterrupts();
 		unknownFieldStillFaultsAfterAnEarlierGuard();

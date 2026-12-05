@@ -21,6 +21,9 @@ namespace {
 struct OperationName {
 	const char* operator()(const NativeReplay&) const { return "replay"; }
 	const char* operator()(const NativeJump&) const { return "jump"; }
+	const char* operator()(const NativeClosingSlot&) const { return "to-be-closed"; }
+	const char* operator()(const NativeMachineTrap&) const { return "machine-trap"; }
+	const char* operator()(const NativeForControl& op) const { return op.prepare ? "for-prep" : "generic-for-loop"; }
 	const char* operator()(const NativeHalt&) const { return "halt"; }
 	const char* operator()(const NativeInvalidOperand&) const { return "invalid-operand"; }
 	const char* operator()(const NativeExceptionReturn&) const { return "exception-return"; }

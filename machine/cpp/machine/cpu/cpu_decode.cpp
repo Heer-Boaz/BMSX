@@ -28,9 +28,6 @@ u16 fixedRegisterExtent(const DecodedInstruction& row) {
 		case OpCode::STORE_MEM_WORDS:
 			// Source values belong to the admitted bus operation, after readiness.
 			return static_cast<u16>(std::max(0, row.b + 1));
-		case OpCode::MOV:
-			if (row.c > static_cast<i16>(ValueMoveKind::FloatFromBits)) return 0;
-			break;
 		default: break;
 	}
 	const u8 reads = OPCODE_SCALAR_REGISTER_READS[row.op];
@@ -172,12 +169,12 @@ void CPU::decodeInstructionWords(
 				decoded.setBx(usesDisp ? ext : decodedBx);
 				break;
 		}
-		if (rawC > static_cast<u32>(MemoryAccessKind::F64LE)
+		if ((op == u8(OpCode::MOV) && rawC > u32(ValueMoveKind::FloatFromBits)) || (rawC > static_cast<u32>(MemoryAccessKind::F64LE)
 			&& (static_cast<OpCode>(op) == OpCode::LOAD_MEM
 				|| static_cast<OpCode>(op) == OpCode::STORE_MEM
 				|| static_cast<OpCode>(op) == OpCode::LOAD_MEM_D
-				|| static_cast<OpCode>(op) == OpCode::STORE_MEM_D)) {
-			decoded.op = static_cast<u8>(DecodedDispatchOp::ReservedMemory);
+				|| static_cast<OpCode>(op) == OpCode::STORE_MEM_D))) {
+			decoded.op = static_cast<u8>(DecodedDispatchOp::ReservedInstruction);
 		} else if (invalidImageOperand) {
 			// Fault only on dispatch, retaining the original width and charge.
 			decoded.op = static_cast<u8>(DecodedDispatchOp::InvalidImageOperand);
@@ -203,8 +200,7 @@ void CPU::decodeInstructionWords(
 		return;
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (instructionCacheable && nativeBlockSupports(decoded.op)
-		&& (decoded.op != static_cast<u8>(OpCode::JMP) || decoded.a == 0)) {
+	if (instructionCacheable) {
 		const auto* v = !image.romFunctions.mappedCode && !page.mapping.writeWatch.groups ? image.romFunctions.atPc(pc) : nullptr;
 		if (!v) {
 			decoded.dispatchOp = nativeWarmDispatch(decoded);

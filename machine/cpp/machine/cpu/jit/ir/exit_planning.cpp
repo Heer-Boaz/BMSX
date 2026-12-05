@@ -22,6 +22,13 @@ struct NativeCheckedExit {
 
 	NativeExitPlan operator()(const auto&) const { return {}; }
 
+	NativeExitPlan operator()(const NativeJump& op) const {
+		return op.close ? NativeExitPlan{NativeBlockExit::CloseJump, {.scope = {u16(op.close - 1)}}} : NativeExitPlan{};
+	}
+	NativeExitPlan operator()(const NativeClosingSlot& op) const { return {NativeBlockExit::RegisterClosingSlot, {.scope = {op.slot}}}; }
+	NativeExitPlan operator()(const NativeForControl& op) const {
+		return op.prepare ? NativeExitPlan{NativeBlockExit::PrepareFor, {.numericFor = {op.target, op.base}}} : NativeExitPlan{};
+	}
 	NativeExitPlan operator()(const NativeInlineEnter& op) const { return {NativeBlockExit::Call, {.call = op.call}}; }
 	NativeExitPlan operator()(const NativeInlineReturn& op) const {
 		return {NativeBlockExit::Return, {.returned = {op.first, static_cast<i16>(op.produced)}}};
@@ -106,6 +113,7 @@ struct NativeCheckedExit {
 };
 
 struct NativeTerminalExit {
+	NativeExitPlan operator()(const NativeMachineTrap& op) const { return {op.kind}; }
 	NativeExitPlan operator()(const auto&) const { return {}; }
 	NativeExitPlan operator()(const NativeHalt&) const { return {NativeHalt::terminalExit}; }
 	NativeExitPlan operator()(const NativeExceptionReturn&) const { return {NativeExceptionReturn::terminalExit}; }
@@ -238,6 +246,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;
 			exit.operands = operands;
+			if (const auto* jump = std::get_if<NativeJump>(&instruction.operation)) exit.nextPc = jump->target;
 			if (const auto* allocation = std::get_if<NativeTableAllocation>(&instruction.operation); allocation && allocation->record) {
 				const auto& plan = *allocation->record;
 				// The cold allocator issues only NEWT. Its ordinary successor
@@ -316,6 +325,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		}
 	} else if (const auto* entry = std::get_if<NativeIsNext>(&final)) {
 		appendExit(state, block.taken).nextPc = entry->target;
+	} else if (const auto* control = std::get_if<NativeForControl>(&final)) {
+		appendExit(state, block.taken).nextPc = control->target;
 	} else if (const auto* loop = std::get_if<NativeForLoop>(&final)) {
 		appendExit(state, block.taken).nextPc = loop->target;
 	} else if (const auto* branch = std::get_if<NativeTruthBranch>(&final)) {

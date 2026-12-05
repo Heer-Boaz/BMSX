@@ -206,6 +206,12 @@ def report(run, limit, site=None):
             k2 = (kind, op, dispatch, rec, emittable)
             receiving[k2].update(v)
             pcsets[k2].add(first)
+    missing = Counter()
+    for (kind, *_), counts in receiving.items():
+        missing[kind] += counts["cycles"]
+    lines += ["", f"**Funded missing entrances{' matching ' + site if site else ''}: {weight(missing.total())}** of scalar work followed "
+              "a no-page/no-entry stop with credit and the first scalar PC equal to its intended receiver. "
+              + "; ".join(f"{kind}: {debit:,}" for kind, debit in missing.most_common(5)) + "."]
     lines += table("Funded missing entrances: what actually ran there", ["Exit", "Receiver opcode", "Decoded dispatch",
         "Recording", "Source emittable", "Distinct PCs", "Ever published at that PC (public)", "Episodes", "Ensuing scalar"],
         ([*k, len(pcsets[k]), sum(c.published[pc, "public"] > 0 for pc in pcsets[k]), v["episodes"], weight(v["cycles"])]

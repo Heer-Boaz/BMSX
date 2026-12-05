@@ -12,15 +12,11 @@ DISPATCH_LABEL(MOV) {
 	const int b = decoded->b;
 	const auto kind = static_cast<ValueMoveKind>(decoded->c);
 	if (kind == ValueMoveKind::Copy) { SET_REGISTER_FAST(a, REG(b)); }
-	else if (kind == ValueMoveKind::FloatBits || kind == ValueMoveKind::FloatFromBits) {
+	else {
 		const Value value = REG(b);
 		const ValueTag source = kind == ValueMoveKind::FloatBits ? ValueTag::Float : ValueTag::Integer;
 		if (valueTag(value) != source) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		SET_REGISTER_FAST(a, valueFromTag(kind == ValueMoveKind::FloatBits ? ValueTag::Integer : ValueTag::Float, valuePayload(value)));
-	} else {
-		PUBLISH_SCALAR_FRONTIER();
-		enterSynchronousException(FRAME, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-		DISPATCH_CONTINUE();
 	}
 	DISPATCH_NEXT();
 }

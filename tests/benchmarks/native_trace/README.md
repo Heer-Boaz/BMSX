@@ -32,7 +32,9 @@ npm run test:exec -- python3 tests/benchmarks/native_trace/report_test.py
   trace body and a guard replay are not interchangeable. Publication is historical,
   not proof that a body was still resident at the instant of an exit.
 * **Recorder**: start, stop, empty recording and abort, with root, actual triggering
-  instruction, row count and reason. These are not counts of taken runtime exits.
+  instruction, row count and reason. For example, an open result count, padded parameters,
+  an inner compiled loop and running out of code pages are different stop
+  reasons. These are not counts of taken runtime exits.
 * **A/B** refuses different ROM hashes, control input/window, complete output/marker
   stream including ticks, or total guest cycles. It ranks the signed change in
   *exclusive* work per function. It never uses an attributed tail as an A/B result.

@@ -22,6 +22,9 @@ struct OperationFlow {
 	Flow operator()(const NativeInlineReturn&) const { return Flow::Terminal; }
 	Flow operator()(const NativeJump&) const { return Flow::Terminal; }
 	Flow operator()(const NativeIsNext&) const { return Flow::Terminal; }
+	Flow operator()(const NativeClosingSlot&) const { return Flow::Checkpoint; }
+	Flow operator()(const NativeMachineTrap&) const { return Flow::Terminal; }
+	Flow operator()(const NativeForControl&) const { return Flow::Terminal; }
 	Flow operator()(const NativeForLoop&) const { return Flow::Terminal; }
 	Flow operator()(const NativeTruthBranch&) const { return Flow::Terminal; }
 	Flow operator()(const NativeComparison&) const { return Flow::Terminal; }
@@ -168,7 +171,9 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 					} else if (const auto* value = inst.observation.literal(specializations.literals)) operation = NativeLiteral{up->slot, *value};
 					else up->closedCell = specializations.closedCells[observed - 1];
 				}
-			} else if (std::holds_alternative<NativeForLoop>(operation)) operation = NativeReplay{};
+			} else if (const auto* loop = std::get_if<NativeForLoop>(&operation)) {
+				operation = NativeForControl{loop->target, loop->base, false};
+			}
 			if (auto* field = std::get_if<NativeTableAccess>(&operation)) {
 				if (field->keyKind != NativeTableKey::Field) ++indexed;
 				else if (field->readsFixedField()) ++fixedReads;
@@ -274,11 +279,12 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		}
 		const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);
 		const auto* loop = std::get_if<NativeForLoop>(&final.operation);
+		const auto* control = std::get_if<NativeForControl>(&final.operation);
 		const auto* isNext = std::get_if<NativeIsNext>(&final.operation);
-		const u32 target = branch ? branch->target : loop ? loop->target : isNext ? isNext->target : block.terminal.nextPc;
+		const u32 target = branch ? branch->target : loop ? loop->target : control ? control->target : isNext ? isNext->target : block.terminal.nextPc;
 		size_t alternate = m_blocks.size();
 		if (block.nativeSuccessor) {
-			if (branch || loop || isNext) alternate = successor(block.frame, target);
+			if (branch || loop || control || isNext) alternate = successor(block.frame, target);
 			else if (block.skippedWidth) alternate = successor(block.frame, final.pc + (u32{final.width} + block.skippedWidth) * INSTRUCTION_BYTES);
 		}
 		block.successors = {
