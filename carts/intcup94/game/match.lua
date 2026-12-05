@@ -1,12 +1,7 @@
 local player<const> = require('game/player')
-local geometry<const> = require('game/geometry')
 local ball<const> = require('game/ball')
-local kick<const> = require('game/kick')
-local poses<const> = require('game/poses')
 local relations<const> = require('game/relations')
-local outfield<const> = require('game/outfield')
-local challenge<const> = require('game/challenge')
-local reaction<const> = require('game/reaction')
+local field_task<const> = require('game/field_task')
 local keeper<const> = require('game/keeper')
 local touchline<const> = require('game/touchline')
 local referee<const> = require('game/referee')
@@ -14,7 +9,7 @@ local camera<const> = require('video/camera')
 
 local new<const> = function()
 	local m<const> = {tick=0,players={},ball=ball.new(),owner=nil,selected=nil,phase=0,
-		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},
+		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
 		bench=touchline.new(),ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1}
 	for side=0,1 do
 		for i=0,9 do
@@ -57,9 +52,10 @@ local possession<const> = function(m)
 	else a=contact(m,1,11) end
 	if a then
 		local held<const> = (b.flags&0x8000)~=0
+		m.history=((m.history<<1)|a.side)&65535;a.new_turn=true
 		if m.owner then m.owner.has_ball=false end
 		m.owner=a;a.has_ball=true
-		b.flags=(b.flags&0x27fe)|0x8000|(a.side<<14)|a.side
+		b.flags=(b.flags&(held and 0x27fe or 0x07fe))|0x8000|(a.side<<14)|a.side
 		if not held then b.heading,b.vz=a.facing,0 end
 		b.radius,b.inner=0xe0,0x58
 	end
@@ -95,42 +91,7 @@ local advance<const> = function(m,keys)
 		local busy
 		if a.slot==10 then keeper.advance(m,a)
 		else
-			a.idle=0;a.stride=0;a.overlay=0;a.moving=false
-			busy=false
-			if a.reaction then busy=reaction.advance(a)
-			elseif a.sliding then busy=challenge.resume(m,a)
-			elseif a.pivot_left~=0 then busy=challenge.pivot_step(a)
-			elseif a.turn_graphic~=0 then busy=challenge.turn_step(a)
-			elseif a.action~=0 then poses.advance(a);busy=a.action~=0 end
-			if not busy then
-				if m.phase==0 then player.approach(a,b)
-				elseif a==m.selected then
-					a.boost=0
-					local before<const> = a.facing
-					local x<const>,y<const>,moving<const> = player.move(a,nibble)
-					a.moving=moving
-					if a.has_ball then
-						relations.scan(m,a,x,y)
-						if keys&16~=0 and nibble~=15 then kick.shoot(a,b,t)
-						elseif keys&32~=0 then kick.pass(a,b,nibble,x,y)
-						elseif moving then challenge.carry(m,a,x,y,before)
-						else relations.scan(m,a,x,y);a.x,a.y=x,y;b.radius,b.inner=0xe0,0x58 end
-					else
-						relations.scan(m,a,x,y)
-						if keys&16~=0 and a.last_command&16~=0 and nibble~=15 and a.mark_dist>=0x14400
-							and (b.flags&0x8000~=0 or b.z//65536<0x100 or (a.distance>=0x200 and a.mark_dist<0xc4000)) then
-							challenge.slide(a);challenge.drift(a)
-						elseif moving then challenge.shadow(a,x,y)
-						else
-							a.x,a.y=x,y
-							if a.mark_dist<0xc4000 and a.mark.has_ball then
-								a.target=geometry.polar(a.mark.x-x,a.mark.y-y)
-								player.turn(a,a.target);player.ready(a)
-							end
-						end
-					end
-				else outfield.advance(m,a,t) end
-			end
+			busy=field_task.advance(m,a,keys,t)
 		end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.
@@ -145,7 +106,8 @@ local advance<const> = function(m,keys)
 		end
 	end
 	-- No decision reads these records before the end of the opening wait.
-	if m.tick>=241 then relations.rank(m) end
+	if m.tick>=241 then relations.rank(m,m.ranks,b.x//65536,b.y//65536,true) end
+	if b.flags&0xa000==0x2000 then b.land_ticks=b.land_ticks-1 end
 	possession(m)
 	ball.advance(b,m.tick)
 	-- 7d12..7dcc, the ball centre enters a 0x100-deep end plane.

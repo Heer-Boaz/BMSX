@@ -61,7 +61,12 @@ for addr, count in ((0x1182e,12),(0x11850,15)):
     geom += struct.pack('<iiH', vz,gravity,n)
     geom += struct.pack(f'<{count}H',*struct.unpack_from(f'>{count}H',program,addr+10))
     if len(geom) % 4: geom += bytes(4-len(geom)%4)
-geom += program[0x11119+1:0x11119+8]
+geom += program[0x1111A:0x11121]
+# 2f7fc / 2e8ec: ten roles x eight pass choices. Store slot indices,
+# not 68020 byte offsets or pointers to the original team record.
+for team in (0x13, 0x06):
+    ptr = struct.unpack_from('>I',program,0x300A0+team*4)[0]
+    geom += bytes(offset >> 8 for offset in struct.unpack_from('>80H',program,ptr))
 (out / 'ic_geometry.bin').write_bytes(geom)
 
 # Sideline scene from 21b9e: 18 advertising panels and the two goals.
@@ -82,6 +87,10 @@ sideline += program[0x222F2:0x22308] + program[0x2330E:0x23328]
 # 81b0 ball spin lookup, followed by the two c7fa DBRA pose programs.
 animation = program[0x81B0:0x81D0]
 for address, words in ((0xA69E, 5), (0xA9CA, 4), (0xC688, 10), (0xB3D4, 12),
-                       (0x2157A, 7), (0x215CE, 5), (0x21100, 8), (0x21110, 11), (0xC0A4, 27)):
+                       (0x2157A, 7), (0x215CE, 5), (0x21100, 8), (0x21110, 11), (0xC0A4, 27),
+                       (0xAE98, 7), (0xA716, 6), (0xA64C, 15),
+                       (0xAEF0,9), (0xAD98,10), (0xAE3A,10), (0xAE36,2),
+                       (0xAF6A,16), (0xB014,44), (0xB100,11), (0xB18E,6),
+                       (0xB19A,9), (0xB288,15)):
     animation += struct.pack(f'<{words}H', *struct.unpack_from(f'>{words}H', program, address))
 (out / 'ic_animation.bin').write_bytes(animation)

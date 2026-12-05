@@ -6,6 +6,15 @@ local s16<const> = require('game/words').signed16
 
 -- a2a8, a722, a9d2, acbc: a close opponent changes the *boot* as
 -- well as the pose. Use the proposed step before committing it.
+-- a780 is the four-cell heel turn. a7a0 is also called directly by CPU
+-- passes/shots, including a half-turn, with the joystick released.
+local pivot<const> = function(a,before,heel)
+	a.pivot_face=a.target;a.facing=a.target
+	if heel then a.pivot_base=0x251;a.pivot_frames=4;a.pivot_hold=1
+	else a.pivot_base=((before-a.target)&255)<128 and 0x219 or 0x229;a.pivot_frames=1;a.pivot_hold=4 end
+	a.pivot_left=a.pivot_hold+1
+	a.turn_graphic=a.pivot_base-8*a.pivot_frames+(((a.facing+16)&255)>>5)
+end
 local carry<const> = function(m,a,x,y,before)
 	local mark<const> = a.mark
 	a.x,a.y=x,y
@@ -13,11 +22,7 @@ local carry<const> = function(m,a,x,y,before)
 	if a.mark_dist>=0x40000 and delta>32 and delta<224 then
 		-- a780/a7a0: the new stick octant is published immediately,
 		-- but the dribble task has not returned during the pivot.
-		a.pivot_face=a.target;a.facing=a.target
-		if delta==128 then a.pivot_base=0x251;a.pivot_frames=4;a.pivot_hold=1
-		else a.pivot_base=((before-a.target)&255)<128 and 0x219 or 0x229;a.pivot_frames=1;a.pivot_hold=4 end
-		a.pivot_left=a.pivot_hold+1
-		a.turn_graphic=a.pivot_base-8*a.pivot_frames+(((a.facing+16)&255)>>5)
+		pivot(a,before,delta==128)
 		return
 	end
 	if a.mark_dist<0x40000 and (x>mark.x)==(a.side==0) then
@@ -106,6 +111,7 @@ local resume<const> = function(m,a)
 				other.hit_flags=a.captain and 5 or 8;other.hit_step=0;other.attacker=a
 				other.reaction=true;other.action=0;other.turn_graphic=0;other.task=0;other.remaining=0
 				other.has_ball=false;a.has_ball=true;m.owner=a
+				m.history=((m.history<<1)|1)&65535;a.new_turn=true
 				local b<const> = m.ball
 				b.flags=(b.flags&0x37fe)|0x8000|(a.side<<14)|a.side
 			end
@@ -126,4 +132,4 @@ local resume<const> = function(m,a)
 	return true
 end
 
-return {pivot_step=pivot_step,carry=carry,shadow=shadow,turn_step=turn_step,slide=slide,drift=drift,resume=resume}
+return {pivot=pivot,pivot_step=pivot_step,carry=carry,shadow=shadow,turn_step=turn_step,slide=slide,drift=drift,resume=resume}

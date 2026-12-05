@@ -1,6 +1,7 @@
 local geo<const> = require('game/geometry')
 local player<const> = require('game/player')
 local scan<const> = require('game/relations').scan
+local attack<const> = require('game/attack')
 local challenge<const> = require('game/challenge')
 local s16<const> = require('game/words').signed16
 local intercept<const>: *u8 = geo.intercept
@@ -19,11 +20,9 @@ local stand<const> = function(m,a)
 end
 
 -- 2e672/2e7d2: positioning runs and ball pursuit are different tasks.
-local position<const> = function(m,a,x,y)
-	local sx<const> = a.screen_x
-	a.boost=bonus[a.side*2+(a.defending and 1 or 0)]+((sx< -232 or sx>=232) and 10 or 0)
+local position<const> = function(m,a,x,y,stop)
 	local h<const>,d<const> = geo.polar(x-a.x,y-a.y)
-	if d<=32 then stand(m,a);return end
+	if d<=stop then stand(m,a);return end
 	a.boost=a.boost+(math.min(d,640)-640)//64
 	if ((h-a.target+3)&255)>6 then a.target=h end
 	a.x,a.y=player.run(a)
@@ -55,7 +54,9 @@ local formation<const> = function(m,a)
 		if a.defending then a.aim_x=a.aim_x+(a.side==0 and 512 or -512) end
 		a.aim_y=((lane&0x70)<<6)+(((r>>8)~128)-128)*2+0x300+(row>=3 and 0x400 or 0)
 	end
-	position(m,a,a.aim_x,a.aim_y)
+	local sx<const> = a.screen_x
+	a.boost=bonus[a.side*2+(a.defending and 1 or 0)]+((sx< -232 or sx>=232) and 10 or 0)
+	position(m,a,a.aim_x,a.aim_y,32)
 end
 
 local wait_ball<const>,chase<const>,rest<const>,carry<const>,cover_wait<const>,cover<const> = 1,2,3,4,5,6
@@ -71,7 +72,9 @@ end
 -- 2f964 / 2ec14, first-round carrier. The nearest opponent influences
 -- the chosen direction via the ROM's signed octant adjustment.
 local start_carry<const> = function(m,a,t)
-	local h=a.side==0 and 0 or 128
+	a.last_receiver=-1
+	local r<const> = a.receiver
+	local h=(r and r.distance<=0xe00 and a.role>3) and (r.bearing+16)&0xe0 or (a.side==0 and 0 or 128)
 	local opp<const> = m.ranks[1-a.side][1]
 	if not opp.reaction and opp.distance<=0x600+8*(m.difficulty+m.skill) then
 		local sector<const> = (((opp.bearing+16)&0xe0)-h)&255
@@ -94,6 +97,7 @@ end
 
 local advance<const> = function(m,a,t)
 	local b<const> = m.ball
+	if a.play~=0 and attack.resume(m,a) then return end
 	local defending<const> = a.side~=(b.flags&1)
 	a.boost=0
 	if a.defending~=defending then
@@ -104,8 +108,10 @@ local advance<const> = function(m,a,t)
 		elseif a.task~=wait_ball and a.task~=rest then a.remaining=0;a.task=0 end
 		a.pursuing=false;a.defending=defending
 	end
+	::dispatch::
 	if a.remaining==0 then
 		if a.has_ball then
+			if attack.decide(m,a,t) then return end
 			start_carry(m,a,t)
 		elseif a.task==wait_ball and defending then
 			begin_chase(m,a,t)
@@ -159,6 +165,17 @@ local advance<const> = function(m,a,t)
 					begin_chase(m,a,t)
 				end
 			else a.task=0 end
+		elseif not defending and b.flags&0xa000==0x2000 and b.land_ticks>0 and
+			(m.landing[a.side][1]==a or m.landing[a.side][2]==a) then
+			a.aim_x=math.max(-0x1980,math.min(0x1980,b.land_x));a.aim_y=math.max(0x180,math.min(0x1880,b.land_y))
+			a.pursuing=true;a.task=0
+			if m.landing[a.side][1]==a then a.boost=4;position(m,a,a.aim_x,a.aim_y,32)
+			else
+				local h<const> = geo.polar(b.x//65536-a.aim_x,b.y//65536-a.aim_y)
+				local dx<const>,dy<const> = geo.vector(h,768)
+				a.boost=2;position(m,a,a.aim_x+dx//65536,a.aim_y+dy//65536,64)
+			end
+			return
 		elseif a.pursuing then
 			a.pursuing=false;a.task=rest;a.remaining=12-(m.difficulty>>3)
 		elseif not defending and (b.flags&0x8000)~=0 and a.distance<=512 then
@@ -167,7 +184,9 @@ local advance<const> = function(m,a,t)
 				local dx<const>,dy<const> = geo.vector(h,1280)
 				a.aim_x=math.max(-0x1980,math.min(0x1980,m.owner.x+dx//65536))
 				a.aim_y=math.max(0x180,math.min(0x1880,m.owner.y+dy//65536))
-				a.task=0;position(m,a,a.aim_x,a.aim_y);return
+				local sx<const> = a.screen_x
+				a.boost=bonus[a.side*2]+((sx< -232 or sx>=232) and 10 or 0)
+				a.task=0;position(m,a,a.aim_x,a.aim_y,32);return
 			end
 			a.task=rest;a.remaining=13
 		else a.task=0 end
@@ -176,7 +195,7 @@ local advance<const> = function(m,a,t)
 		-- 2ee44: support the goal from the midpoint to the live ball.
 		local bx<const>,by<const> = b.x//65536,b.y//65536
 		local h<const>,d<const> = geo.polar(bx+((0x1900-bx)//2)-a.x,by+((0xe80-by)//2)-a.y)
-		if d<=64 then a.task=0;stand(m,a)
+		if d<=64 then a.task=0;a.remaining=0;goto dispatch
 		else
 			a.target=h
 			local x<const>,y<const> = player.run(a)
@@ -198,7 +217,7 @@ local advance<const> = function(m,a,t)
 		local before<const> = a.facing
 		local x<const>,y<const> = player.run(a)
 		a.moving=true;scan(m,a,x,y)
-		if a.has_ball then challenge.carry(m,a,x,y,before) else challenge.shadow(a,x,y) end
+		if a.has_ball then a.held_ticks=a.held_ticks+1;challenge.carry(m,a,x,y,before) else challenge.shadow(a,x,y) end
 	else formation(m,a);return end
 	a.remaining=a.remaining-1
 end

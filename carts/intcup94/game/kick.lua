@@ -1,6 +1,14 @@
 local pose<const> = require('game/poses').start
 local geo<const> = require('game/geometry')
+local rank<const> = require('game/relations').rank
 local s16<const> = require('game/words').signed16
+
+-- 8520. Both teams publish the same kick to the ball and both keepers.
+local launch<const> = function(a,b,h,speed,lift)
+	b.flags=(b.flags&0x57ff)|0x1000
+	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
+	a.has_ball=false
+end
 
 -- cf10..cffa, human shot toward the negative-X goal. The program aims
 -- inside the posts only in its approach zone; midfield keeps stick heading.
@@ -16,17 +24,13 @@ local shoot<const> = function(a,b,tick)
 	end
 	-- a66a..a696 / 8520. The contact flag blocks re-capture by the shooter.
 	a.target,a.facing=h,h
-	b.flags=((b.flags & 0x5fff) & 0xf7ff)|0x1000
-	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,63,0x220000
-	b.z=b.z&65535
-	a.has_ball=false;pose(a,0x171,0)
+	b.z=b.z&65535;launch(a,b,h,63,0x220000);pose(a,0x171,0)
 end
 
 -- a91a..a9be and 8460. A pass has a target point, not constant gravity
 -- plus a hardwired trajectory. The number of flight ticks sets its lift.
-local pass<const> = function(a,b,nibble,x,y)
-	local speed,reach=35,0x1500
-	if nibble==15 then speed,reach=32,0x800 end
+local pass<const> = function(m,a,x,y,speed,reach)
+	local b<const> = m.ball
 	local dx<const>,dy<const> = geo.vector(a.target,reach)
 	local tx<const>,ty<const> = s16(x+dx//0x20000),s16(y+dy//0x20000)
 	local ex<const>,ey<const> = s16(b.x//65536-x),s16(b.y//65536-y)
@@ -37,8 +41,10 @@ local pass<const> = function(a,b,nibble,x,y)
 	end
 	local angle<const>,distance<const> = geo.polar(tx-b.x//65536,ty-b.y//65536)
 	b.flags=(b.flags & 0x77ff)|0x3000
-	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=angle,speed,((distance//speed)*0xd0)<<8
+	b.land_x,b.land_y,b.land_ticks=tx,ty,distance//speed
+	rank(m,m.landing,tx,ty,false)
+	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=angle,speed,(b.land_ticks*0xd0)<<8
 	b.z=b.z&65535
-	a.facing=a.target;a.has_ball=false;pose(a,0x159,5)
+	a.facing=a.target;a.has_ball=false
 end
-return {shoot=shoot,pass=pass}
+return {launch=launch,shoot=shoot,pass=pass}

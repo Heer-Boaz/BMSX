@@ -1,0 +1,54 @@
+local player<const> = require('game/player')
+local geometry<const> = require('game/geometry')
+local kick<const> = require('game/kick')
+local poses<const> = require('game/poses')
+local relations<const> = require('game/relations')
+local outfield<const> = require('game/outfield')
+local aerial<const> = require('game/aerial')
+local challenge<const> = require('game/challenge')
+local reaction<const> = require('game/reaction')
+-- One original field-player task resumes exactly once in slot order.
+-- The CPU and human controller share the same ongoing move and animation.
+local advance<const> = function(m,a,keys,t)
+	local b<const>,nibble<const> = m.ball,m.nibble
+	a.idle=0;a.stride=0;a.overlay=0;a.moving=false
+	local busy=false
+	if a.reaction then busy=reaction.advance(a)
+	elseif a.sliding then busy=challenge.resume(m,a)
+	elseif a.aerial~=0 then busy=aerial.advance(m,a)
+	elseif a.pivot_left~=0 then busy=challenge.pivot_step(a)
+	elseif a.turn_graphic~=0 then busy=challenge.turn_step(a)
+	elseif a.action~=0 then poses.advance(a);busy=a.action~=0 end
+	if not busy then
+		if m.phase==0 then player.approach(a,b)
+		elseif a==m.selected then
+			a.boost=0
+			local before<const> = a.facing
+			local x<const>,y<const>,moving<const> = player.move(a,nibble)
+			a.moving=moving
+			if a.has_ball then
+				relations.scan(m,a,x,y)
+				if keys&16~=0 and nibble~=15 then kick.shoot(a,b,t)
+				elseif keys&32~=0 then
+					kick.pass(m,a,x,y,nibble==15 and 32 or 35,nibble==15 and 0x800 or 0x1500);poses.start(a,0x159,5)
+				elseif moving then challenge.carry(m,a,x,y,before)
+				else relations.scan(m,a,x,y);a.x,a.y=x,y;b.radius,b.inner=0xe0,0x58 end
+			else
+				relations.scan(m,a,x,y)
+				if keys&16~=0 and a.last_command&16~=0 and nibble~=15 and a.mark_dist>=0x14400
+					and (b.flags&0x8000~=0 or b.z//65536<0x100 or (a.distance>=0x200 and a.mark_dist<0xc4000)) then
+					challenge.slide(a);challenge.drift(a)
+				elseif moving then challenge.shadow(a,x,y)
+				else
+					a.x,a.y=x,y
+					if a.mark_dist<0xc4000 and a.mark.has_ball then
+						a.target=geometry.polar(a.mark.x-x,a.mark.y-y)
+						player.turn(a,a.target);player.ready(a)
+					end
+				end
+			end
+		else outfield.advance(m,a,t) end
+	end
+	return busy
+end
+return {advance=advance}

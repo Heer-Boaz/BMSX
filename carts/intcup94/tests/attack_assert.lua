@@ -1,0 +1,71 @@
+local match<const> = require('game/match')
+local task<const> = require('game/field_task')
+local ball<const> = require('game/ball')
+local player<const> = require('game/player')
+
+-- Start at 2f810 with independently observed positions, the nominated
+-- teammate and the live ball. Neither a pass, its target, a shot, the
+-- release tick nor the action poses are chosen by the test.
+local compare<const> = function(t,last,s,f,poses)
+	local m<const> = match.new()
+	local a<const>,r<const>,k<const>,b<const> = m.players[s[1]+1],m.players[s[7]+1],m.players[11],m.ball
+	m.phase=1;m.owner=a;a.has_ball=true
+	a.x,a.y,a.facing,a.target,a.held_ticks=s[2],s[3],s[4],s[5],s[6]
+	a.new_turn=false;a.receiver=r;r.bearing,r.distance=s[8],s[9]
+	m.rng,m.history=s[10],s[11];k.x,k.y=s[12],s[13];k.mode=s[14]&0x8000~=0 and 4 or 0
+	a.visible=true;a.screen_x=0;b.last_x,b.last_y=a.x,a.y
+	b.x,b.y,b.z,b.vz,b.speed,b.heading,b.flags=f[1],f[2],f[3],f[4],f[5],f[6],f[7]
+	local hb,hp=0x811c9dc5,0x811c9dc5
+	for i=t,last do
+		m.tick=i-0x94e
+		local busy<const> = task.advance(m,a,0,i)
+		if not busy then player.animate(a) end
+		player.publish(a)
+		if b.flags&0x8800==0x8000 then ball.foot(b,a) end
+		ball.advance(b,m.tick)
+		hp=(hp~a.graphic)*16777619;hb=(hb~b.x)*16777619;hb=(hb~b.y)*16777619
+		hb=(hb~b.z)*16777619;hb=(hb~b.vz)*16777619;hb=(hb~b.speed)*16777619
+		hb=(hb~b.heading)*16777619;hb=(hb~b.flags)*16777619
+	end
+	assert(b.kicks==1 and not a.has_ball,'no release')
+	assert(hb==f[8],'attack: ball '..hb)
+	assert(hp==poses,'attacking composites '..hp)
+end
+return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tests={
+	from_kickoff_to_intercepted_pass=function()
+		local m<const> = match.new()
+		m.rng=0x908e
+		local h=0x811c9dc5
+		for i=0x94e,0xb42 do
+			match.advance(m,i>=0xa65 and i<0xaa1 and 8 or 0)
+			if i>=0xa40 then
+				local b<const>,o<const> = m.ball,m.owner
+				h=(h~b.x)*16777619;h=(h~b.y)*16777619;h=(h~b.z)*16777619;h=(h~b.vz)*16777619
+				h=(h~b.speed)*16777619;h=(h~b.heading)*16777619;h=(h~b.flags)*16777619
+				h=(h~(o.side*11+o.slot))*16777619
+			end
+		end
+		assert(m.ball.kicks==1 and m.owner==m.players[5],'first French pass not intercepted by USA')
+		assert(h==0xdd647843,'uninterrupted ball trajectory: '..h)
+	end,
+	pass_into_the_box=function()
+		compare(0xbc0,0xbca,{11,0x1246,0xb27,0,0,0x36,14,0xbf,0x776,0x8ca8,5,0x17e8,0xce8,0x21},
+			{0x12c1e660,0xb27afb2,0xf4000,0x6b000,26,0,0xc001,0x0fa375d5},0x6acb3ac8)
+	end,
+	cross_back_across_goal=function()
+		compare(0xc1c,0xc26,{14,0x13aa,0x13f3,32,32,0x13,12,0x2b,0x386,0x34a,11,0x1858,0x102d,0x21},
+			{0x1402fcb0,0x144c42fe,0x174000,0xffff3000,26,32,0xc001,0x38993559},0x8fda3324)
+	end,
+	first_time_shot=function()
+		compare(0xc49,0xc51,{12,0x1395,0x1007,0xf0,0xf0,0,11,0xac,0x1b5,0xc94f,0x17,0x1839,0xebb,0x21},
+			{0x13fba7b0,0xfdc385e,0x170000,0x2f000,0,0xf0,0xc001,0x8ecda821},0xc0b28cfe)
+	end,
+	angled_rebound=function()
+		compare(0xd13,0xd1b,{11,0x1650,0x10cc,0,0,0,12,0xa,0x325,0xc14b,0xbd,0x183b,0x100f,0x21},
+			{0x16c540a4,0x10cc13e2,0,0,0,0,0xc001,0xaf753084},0xcbf66805)
+	end,
+	high_return_against_committed_keeper=function()
+		compare(0xd47,0xd53,{12,0x14b7,0xd82,8,8,0,13,0x4a,0x567,0xeeb6,0x17b,0x16ac,0xe6c,0x8021},
+			{0x152fa9e2,0xd9a8ce0,0x57d000,0xffe58000,0,8,0xc001,0xacc79ed4},0x8b87067a)
+	end,
+}}

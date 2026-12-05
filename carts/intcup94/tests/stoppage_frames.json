@@ -36,14 +36,14 @@
     }
   },
   {
-    "frame": 240,
+    "frame": 238,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowDown",
       "down": false,
       "value": 0,
-      "timestamp": 4800,
+      "timestamp": 4760,
       "pressId": 3,
       "modifiers": {
         "ctrl": false,
@@ -54,14 +54,14 @@
     }
   },
   {
-    "frame": 294,
+    "frame": 292,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": true,
       "value": 1,
-      "timestamp": 5880,
+      "timestamp": 5840,
       "pressId": 4,
       "modifiers": {
         "ctrl": false,
@@ -72,14 +72,14 @@
     }
   },
   {
-    "frame": 321,
+    "frame": 319,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": false,
       "value": 0,
-      "timestamp": 6420,
+      "timestamp": 6380,
       "pressId": 5,
       "modifiers": {
         "ctrl": false,
@@ -95,14 +95,14 @@
     "description": "break towards the box"
   },
   {
-    "frame": 378,
+    "frame": 383,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": true,
       "value": 1,
-      "timestamp": 7560,
+      "timestamp": 7660,
       "pressId": 6,
       "modifiers": {
         "ctrl": false,
@@ -113,14 +113,14 @@
     }
   },
   {
-    "frame": 383,
+    "frame": 388,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": false,
       "value": 0,
-      "timestamp": 7660,
+      "timestamp": 7760,
       "pressId": 7,
       "modifiers": {
         "ctrl": false,
@@ -131,7 +131,7 @@
     }
   },
   {
-    "frame": 383,
+    "frame": 388,
     "capture": true,
     "description": "shot in the attacking half"
   },

@@ -3,7 +3,7 @@ local s16<const> = require('game/words').signed16
 -- x/y/z are signed 16.16; these are the live registers, not the truncated
 -- actor-record words. Their integer half is exposed by the original stores.
 local new<const> = function()
-	return {kicks=0,x=0,y=0xe80<<16,z=0,vx=0,vy=0,vz=0,speed=0,heading=0xc0,flags=0,
+	return {kicks=0,land_x=0,land_y=0,land_ticks=0,x=0,y=0xe80<<16,z=0,vx=0,vy=0,vz=0,speed=0,heading=0xc0,flags=0,
 		old_speed=0,old_heading=0xc0,last_x=0,last_y=0,radius=0xe0,inner=0x58,spin=0}
 end
 

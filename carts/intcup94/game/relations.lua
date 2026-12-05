@@ -3,20 +3,21 @@ local s16<const> = require('game/words').signed16
 
 -- 80d0..81aa. Rank from the previous ball publication, after the actor
 -- task writes. Equal distances keep slot order. Keepers do not enter.
-local rank<const> = function(m)
-	local bx<const>,by<const> = m.ball.x//65536,m.ball.y//65536
+local rank<const> = function(m,orders,bx,by,publish)
 	for side=0,1 do
-		local order<const> = m.ranks[side]
+		local order<const> = orders[side]
+		local ds<const> = m.rank_dist
 		local count=0
 		for i=side*11+1,side*11+10 do
 			local a<const> = m.players[i]
-			a.bearing,a.distance=geo.polar(bx-a.x,by-a.y)
+			local h<const>,d<const> = geo.polar(bx-a.x,by-a.y)
+			if publish then a.bearing,a.distance=h,d end
 			local j=count
-			while j>0 and order[j].distance>a.distance do
-				if j<4 then order[j+1]=order[j] end
+			while j>0 and ds[j]>d do
+				if j<4 then order[j+1],ds[j+1]=order[j],ds[j] end
 				j=j-1
 			end
-			if j<4 and a.distance<65535 then order[j+1]=a;if count<4 then count=count+1 end end
+			if j<4 and d<65535 then order[j+1],ds[j+1]=a,d;if count<4 then count=count+1 end end
 		end
 	end
 end

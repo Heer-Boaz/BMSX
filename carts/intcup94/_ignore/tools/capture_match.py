@@ -107,6 +107,16 @@ if args.trace_attack:
         f'bpset 2f7a,({span}) && {k},{{printf "IC_KEEPER_DRAW %X %X %X\\n",w@408114,a2,d0&ffff;g}}',
         f'bpset 7cac,{span},{{printf "IC_FLIGHT %X %X %X %X %X\\n",w@408114,d2,d3,d4,d@410b80;g}}',
         f'bpset 11fba,{span},{{printf "IC_TOUCH %X %X %X %X\\n",w@408114,a2,w@40e85c,w@(a2+28);g}}',
+        # At 2f80c A0 has not yet been loaded. Use the actual receiver
+        # pointer in the actor record, not A0 left by the preceding task.
+        'bpset 2f810,w@408114>=b00 && w@408114<d80 && a0!=ffffffff,'
+        '{printf "IC_CARRIER %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\\n",'
+        'w@408114,a2,w@(a2+8),w@(a2+a),w@(a2+6),w@(a2+42),w@(a2+44),w@(a2+84),w@(a2+88),a0,w@(a0+80),w@(a0+82),w@(a0+84),'
+        'w@40e85c,w@411aba,w@40ff70,w@40ff72,w@40ff68,w@410b84,w@410b86,w@410b8c,w@410b8e,w@(a2+86);g}',
+        'bpset 8520,w@408114>=b00 && w@408114<d80,{printf "IC_SHOT %X %X %X %X %X\\n",w@408114,a2,d0,d1,d@sp;g}',
+        'bpset 8460,w@408114>=b00 && w@408114<d80,{printf "IC_PASS %X %X %X %X %X\\n",w@408114,a2,d0,d1,d@sp;g}',
+        'bpset 2f7a,w@408114>=bbf && w@408114<d7e && (a2==410068 || a2==410368 || a2==410168),'
+        '{printf "IC_ATTACK_DRAW %X %X %X\\n",w@408114,a2,d0&ffff;g}',
         'bpset 7ca8,w@408114==d80','g','bpclear','g','quit']
     (out / 'probe.debug').write_text('\n'.join(commands)+'\n')
     command += ['-debug','-debugger','qt','-debugscript',str(out/'probe.debug'),'-debuglog']

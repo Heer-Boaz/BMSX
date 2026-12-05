@@ -1,0 +1,63 @@
+[
+  {
+    "frame": 243,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 4860,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 250,
+    "capture": true,
+    "description": "France challenges for the ball"
+  },
+  {
+    "frame": 295,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 5900,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 515,
+    "capture": true,
+    "description": "France advances towards the US goal"
+  },
+  {
+    "frame": 840,
+    "capture": true,
+    "description": "attack inside the US penalty area"
+  },
+  {
+    "frame": 850,
+    "capture": true,
+    "description": "the goalkeeper faces the French shot"
+  },
+  {
+    "frame": 875,
+    "capture": true,
+    "description": "finish of the attack"
+  }
+]
