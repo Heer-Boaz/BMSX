@@ -92,6 +92,17 @@ PID namespaces would otherwise write the same perf-map filename.
 See [the LuaJIT build notes](luajit/BUILD.md) for the corresponding ARM32
 reference build, the 32-bit host generators, and the counting-plugin build.
 
+## Compare the interpreters
+
+Use the same Linux ARM configuration and runner as above, but set
+`BMSX_ENABLE_NATIVE_BLOCKS=OFF` and `BMSX_NATIVE_PERF_MAP=OFF` in the
+interpreter build. Run the same ROM, warm-up count and measured call. Its
+`result.json` reports `backend: "interpreter"`; there is no native capture.
+For LuaJIT run the same `luajit/run_fixture.lua` command with `-joff` before
+the script name. Check the checksum, a single marker envelope, and zero traces.
+Do not install an execution hook just to disable compilation: that measures
+the debugger's dispatch, not the ordinary interpreter.
+
 ## Compile a source fixture
 
 Install the checkout's Node dependencies (`npm ci`), set an absolute output

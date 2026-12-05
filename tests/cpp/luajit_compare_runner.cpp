@@ -1,9 +1,11 @@
 #include "machine/cpu/execution_image.h"
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/jit/runtime/gate_profile.h"
 #include "machine/cpu/jit/runtime/compilation_profile.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/abi.h"
+#endif
 #include "machine/runtime/runtime.h"
 #include "spec/bmsx/model.h"
 
@@ -23,13 +25,6 @@
 #include <vector>
 #include <unistd.h>
 
-#if !defined(BMSX_ENABLE_NATIVE_BLOCKS) || !defined(BMSX_NATIVE_PERF_MAP)
-#error The comparison runner requires native blocks and perf-map publication.
-#endif
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-#error The comparison runner requires synchronous native compilation.
-#endif
-
 namespace {
 using namespace bmsx;
 namespace fs = std::filesystem;
@@ -45,6 +40,21 @@ void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
 }
 
+const char* architecture() {
+#if SLJIT_CONFIG_ARM_THUMB2 || (!defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(__thumb2__))
+	return "arm-thumb2";
+#elif SLJIT_CONFIG_ARM_32 || (!defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(__arm__))
+	return "arm32";
+#elif SLJIT_CONFIG_X86_64 || (!defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(__x86_64__))
+	return "x86_64";
+#elif SLJIT_CONFIG_ARM_64 || (!defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(__aarch64__))
+	return "aarch64";
+#else
+	return "other";
+#endif
+}
+
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 struct PerfRange {
 	std::uintptr_t start = 0;
 	size_t bytes = 0;
@@ -75,20 +85,6 @@ std::uintptr_t instructionAddress(void* entry) {
 	address &= ~std::uintptr_t{1};
 #endif
 	return address;
-}
-
-const char* architecture() {
-#if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
-	return "arm-thumb2";
-#elif defined(SLJIT_CONFIG_ARM_32) && SLJIT_CONFIG_ARM_32
-	return "arm32";
-#elif defined(SLJIT_CONFIG_X86_64) && SLJIT_CONFIG_X86_64
-	return "x86_64";
-#elif defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64
-	return "aarch64";
-#else
-	return "other";
-#endif
 }
 
 void writeExit(std::ostream& out, const NativeBlockExitSite& site) {
@@ -217,6 +213,16 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 	}
 }
 
+void writeProfile(std::ostream& out, const NativeCompilationProfile& profile) {
+	out << "{\"prepareRequests\":" << profile.prepareRequests << ",\"regionsPublished\":" << profile.regionsPublished
+		<< ",\"entriesPublished\":" << profile.entriesPublished << ",\"sourceInstructions\":" << profile.sourceInstructions
+		<< ",\"emittedCodeBytes\":" << profile.emittedCodeBytes << ",\"liveCodeBytes\":" << profile.codeBytes
+		<< ",\"peakCodeBytes\":" << profile.peakCodeBytes << ",\"mergedRegions\":" << profile.mergedRegions
+		<< ",\"capacityEvictedRegions\":" << profile.capacityEvictedRegions << '}';
+}
+
+#endif
+
 void requireCompletion(CPU& cpu, RunResult result) {
 	require(result == RunResult::Halted && cpu.getFrameDepth() == 0 && !cpu.isHaltedUntilIrq(),
 		"benchmark did not complete within its fixed cycle grant");
@@ -233,14 +239,6 @@ Value checksum(CPU& cpu) {
 void marker(std::string_view text) {
 	require(write(STDERR_FILENO, text.data(), text.size()) == static_cast<ssize_t>(text.size()),
 		"cannot write measurement marker");
-}
-
-void writeProfile(std::ostream& out, const NativeCompilationProfile& profile) {
-	out << "{\"prepareRequests\":" << profile.prepareRequests << ",\"regionsPublished\":" << profile.regionsPublished
-		<< ",\"entriesPublished\":" << profile.entriesPublished << ",\"sourceInstructions\":" << profile.sourceInstructions
-		<< ",\"emittedCodeBytes\":" << profile.emittedCodeBytes << ",\"liveCodeBytes\":" << profile.codeBytes
-		<< ",\"peakCodeBytes\":" << profile.peakCodeBytes << ",\"mergedRegions\":" << profile.mergedRegions
-		<< ",\"capacityEvictedRegions\":" << profile.capacityEvictedRegions << '}';
 }
 
 void captureElfModules(const fs::path& directory, const char* executable) {
@@ -286,10 +284,14 @@ int main(int argc, char** argv) {
 		BenchmarkInput input;
 		Runtime runtime({rom, {}, PSX_MACHINE_SPEC}, input);
 		auto& cpu = runtime.machine.cpu;
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		cpu.setNativeCompilationProfiling(true);
+#endif
 		runtime.boot();
 		require(runtime.history.mode == HistoryMode::Disabled, "comparison must run with history disabled");
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto* image = cpu.rootThread()->currentFrame->executionImage;
+#endif
 		requireCompletion(cpu, cpu.runUntilDepth(0, grant));
 		const auto setupCycles = static_cast<i64>(grant) - cpu.instructionBudgetRemaining;
 		const auto returned = cpu.readCompletionValues();
@@ -310,8 +312,10 @@ int main(int argc, char** argv) {
 			if (warmup == 0) expected = value;
 			else require(valuesEqual(expected, value), "warmup checksum changed; fixture must reset mutable state");
 		}
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto before = cpu.readNativeCompilationProfile();
 		captureCode(*image, directory / "before");
+#endif
 		// The QEMU plugin counts all instructions between these host writes,
 		// including the native gate, C++ helpers, interpreter and call boundary.
 		marker("BMSX_COMPARE_BEGIN\n");
@@ -322,8 +326,6 @@ int main(int argc, char** argv) {
 		requireCompletion(cpu, result);
 		const auto actual = checksum(cpu);
 		require(valuesEqual(expected, actual), "measured checksum differs from warmup");
-		const auto after = cpu.readNativeCompilationProfile();
-		captureCode(*image, directory);
 		captureElfModules(directory, argv[0]);
 		std::ostringstream report;
 		report << std::setprecision(17) << "{\"architecture\":\"" << architecture()
@@ -336,12 +338,20 @@ int main(int argc, char** argv) {
 			if (warmup) report << ',';
 			report << warmupCycles[warmup];
 		}
-		report << "],\"measuredGuestCycles\":" << measuredCycles << ",\"beforeMeasurement\":";
+		report << "],\"measuredGuestCycles\":" << measuredCycles;
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		const auto after = cpu.readNativeCompilationProfile();
+		captureCode(*image, directory);
+		report << ",\"backend\":\"native-enabled\",\"beforeMeasurement\":";
 		writeProfile(report, before);
 		report << ",\"afterMeasurement\":";
 		writeProfile(report, after);
 		report << ",\"measurementPublishedRegions\":" << after.regionsPublished - before.regionsPublished
-			<< ",\"measurementEvictedRegions\":" << after.capacityEvictedRegions - before.capacityEvictedRegions << "}\n";
+			<< ",\"measurementEvictedRegions\":" << after.capacityEvictedRegions - before.capacityEvictedRegions;
+#else
+		report << ",\"backend\":\"interpreter\"";
+#endif
+		report << "}\n";
 		std::ofstream output(directory / "result.json");
 		output << report.str();
 		require(output.good(), "cannot write comparison result");
