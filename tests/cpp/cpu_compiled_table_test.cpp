@@ -1588,8 +1588,8 @@ void warmTableStoresCompleteTheirEffects() {
 		cpu.setGlobalByKey(cpu.stringPool().intern("mark pressure"), valueTable(pressure.address()));
 		cpu.stepHeap(valueNil(), valueNil(), valueNil());
 		require(cpu.gcHeap().phase() == GcPhase::Mark
-			&& (machine->memory.readRamRecordByte(table.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 3u
-			&& (machine->memory.readRamRecordByte(fields.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 3u,
+			&& machine->memory.readRamRecordByte(table.address() + GC_COLOR_OFFSET) == 3u
+			&& machine->memory.readRamRecordByte(fields.address() + GC_COLOR_OFFSET) == 3u,
 			"the receivers have both been visited before adding the new edges");
 		registers.set(1, valueTable(cpu.createTable().address()));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
@@ -1604,10 +1604,10 @@ void warmTableStoresCompleteTheirEffects() {
 	const Value child = registers.get(1);
 	require(registers.get(5) == valueInteger(1) && isNil(registers.get(6)) && registers.get(7) == child
 		&& table.lengthHint() == 1 && table.getInteger(1) == child
-		&& (native.memory.readRamRecordByte(table.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 2u,
+		&& native.memory.readRamRecordByte(table.address() + GC_COLOR_OFFSET) == 2u,
 		"the stores append, retreat, then append and requeue the black owner for its new edge");
 	require(registers.get(9) == child && fields.getStringKey(*native.cpu.stringPool().find("retained")) == child
-		&& (native.memory.readRamRecordByte(fields.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 2u,
+		&& native.memory.readRamRecordByte(fields.address() + GC_COLOR_OFFSET) == 2u,
 		"the predicted own field uses the same native collector effect");
 	requireParity(native, scalar);
 	for (auto* machine : {&native, &scalar}) {

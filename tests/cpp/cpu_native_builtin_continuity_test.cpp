@@ -235,7 +235,7 @@ void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
 		frame.setTop(10);
 		if (wanted != GcPhase::Mark) {
 			const auto black = [&] {
-				return (machine.memory.readRamRecordByte(receiver.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 3u;
+				return machine.memory.readRamRecordByte(receiver.address() + GC_COLOR_OFFSET) == 3u;
 			};
 			for (unsigned n = 0; n != 4096 && (heap.phase() != GcPhase::MarkAgain || !black()); ++n)
 				heap.step(valueNil(), valueNil(), valueNil(), 0u, false, 1);

@@ -141,7 +141,7 @@ void directGate(BuiltinFunctionId id, int results, int grant, bool cold = false,
 	if (id == BuiltinFunctionId::SetMetatable) {
 		const u32 address = machine.target->address();
 		require(machine.marker() == 0 && machine.target->metatableAddress() == 0u
-			&& (machine.memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 2u
+			&& machine.memory.readRamRecordByte(address + GC_COLOR_OFFSET) == 2u
 			&& machine.memory.readRamRecordWord(machine.cpu.gcHeap().changedHeadOffset())
 				== (address & GC_RECORD_MASK) >> GC_RECORD_SHIFT,
 			"SetMetatable uses ordinary CALL to mutate the header and enqueue the black owner without taking a native leaf continuation");

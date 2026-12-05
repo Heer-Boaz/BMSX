@@ -176,67 +176,33 @@ void GcHeap::tableEntriesMoved(u32 address) {
 static constexpr u32 VISIT_LINK_LOW_BITS = 32u - GC_GRAY_INDEX_BITS;
 static constexpr u8 VISIT_LINK_HIGH_MASK = GC_GRAY_INDEX_MASK >> VISIT_LINK_LOW_BITS;
 
-void GcHeap::setVisitLink(u32 address, u8 meta, u32 index) {
-	const u32 gray = memory.readRamRecordWord(address + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK;
-	memory.writeRamRecordWord(address + GC_RECORD_LINK, gray | (index << GC_GRAY_INDEX_BITS));
-	memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE,
-		(meta & ~VISIT_LINK_HIGH_MASK) | (index >> VISIT_LINK_LOW_BITS));
-}
-
-void GcHeap::appendVisit(u32 list, u32 address, u8 flags) {
+void GcHeap::linkVisit(u32 list, u32 address, u8 flags) {
 	const u8 meta = memory.readRamRecordByte(address + GC_VISIT_HEADER_BYTE);
 	if (meta & GC_VISIT_MEMBER) {
 		if ((meta & GC_VISIT_WEAK_VALUES) != flags)
 			memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, (meta & ~GC_VISIT_WEAK_VALUES) | flags);
 		return;
 	}
-	const u32 index = (address & GC_RECORD_MASK) >> GC_RECORD_SHIFT;
-	const u32 tail = indexWord(list + GC_VISIT_TAIL);
-	setVisitLink(address, flags | GC_VISIT_MEMBER, 0u);
-	if (tail != 0u) {
-		const u32 last = tail << GC_RECORD_SHIFT;
-		setVisitLink(last, memory.readRamRecordByte(last + GC_VISIT_HEADER_BYTE), index);
-	} else {
-		memory.writeRamRecordWord(m_controlOffset + list, index);
-	}
-	memory.writeRamRecordWord(m_controlOffset + list + GC_VISIT_TAIL, index);
-	const u32 count = indexWord(list + GC_VISIT_COUNT);
-	memory.writeRamRecordWord(m_controlOffset + list + GC_VISIT_COUNT, (count + 1u) & GC_GRAY_INDEX_MASK);
+	const u32 head = indexWord(list), gray = memory.readRamRecordWord(address + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK;
+	memory.writeRamRecordWord(address + GC_RECORD_LINK, gray | (head << GC_GRAY_INDEX_BITS));
+	memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, flags | GC_VISIT_MEMBER | (head >> VISIT_LINK_LOW_BITS));
+	memory.writeRamRecordWord(m_controlOffset + list, (address & GC_RECORD_MASK) >> GC_RECORD_SHIFT);
 }
 
-template<u8 Kind, bool Drain, class Visitor>
-size_t GcHeap::visitList(u32 list, Visitor&& visitor, size_t allowance, RemarkStage stage) {
-	const bool resumeWeak = stage == RemarkStage::Weak;
-	u32 index = indexWord(resumeWeak ? GC_REMARK_VISIT_INDEX : list);
-	u32 remaining = indexWord(resumeWeak ? GC_REMARK_VISIT_STATE : list + GC_VISIT_COUNT);
+template<bool Drain, class Visitor>
+size_t GcHeap::visitList(u32 cursor, Visitor&& visitor, size_t allowance) {
+	u32 index = indexWord(cursor);
 	size_t visits = 0;
-	while (index != 0u && remaining != 0u && visits < allowance) {
+	while (index && visits < allowance) {
 		const u32 address = RAM_BASE + (index << GC_RECORD_SHIFT);
 		const u8 meta = memory.readRamRecordByte(address + GC_VISIT_HEADER_BYTE);
-		// Only the matching, linked record clocks the list port.
-		if (!(meta & GC_VISIT_MEMBER)) { index = 0u; break; }
-		if constexpr (Kind == tableRecordKind) {
-			if (tableRecordAddress(address) != address) { index = 0u; break; }
-		} else {
-			static_assert(Kind == THREAD_RECORD_KIND);
-			if (threadRecordAddress(address) == 0u) { index = 0u; break; }
-		}
-		--remaining;
-		++visits;
-		const u32 low = memory.readRamRecordWord(address + GC_RECORD_LINK) >> GC_GRAY_INDEX_BITS;
-		index = low | ((meta & VISIT_LINK_HIGH_MASK) << VISIT_LINK_LOW_BITS);
-		if constexpr (Drain) setVisitLink(address, meta & ~GC_VISIT_MEMBER, 0u);
+		index = (memory.readRamRecordWord(address + GC_RECORD_LINK) >> GC_GRAY_INDEX_BITS)
+			| ((meta & VISIT_LINK_HIGH_MASK) << VISIT_LINK_LOW_BITS);
+		if constexpr (Drain) memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, 0u);
 		visitor(address, meta);
+		++visits;
 	}
-	if (index == 0u || remaining == 0u) index = remaining = 0u;
-	if constexpr (Drain) {
-		if (index == 0u) memory.writeRamRecordPair(m_controlOffset + list, 0u, 0u);
-		else memory.writeRamRecordWord(m_controlOffset + list, index);
-		memory.writeRamRecordWord(m_controlOffset + list + GC_VISIT_COUNT, remaining);
-	} else if (resumeWeak) {
-		memory.writeRamRecordPair(m_controlOffset + GC_REMARK_VISIT_INDEX,
-			index, (static_cast<u32>(stage) << GC_GRAY_INDEX_BITS) | remaining);
-	}
+	memory.writeRamRecordWord(m_controlOffset + cursor, index);
 	return visits;
 }
 
@@ -271,7 +237,7 @@ u32 GcHeap::objectRecordAddress(u32 address, u8 kind) const {
 bool GcHeap::markRecord(u32 address, u8 kind, u32 queue) {
 	const u32 offset = address & GC_RECORD_MASK;
 	const u32 header = memory.readRamRecordWord(offset);
-	if (static_cast<u8>(header) != kind || !unmarked(static_cast<u8>(header >> 8u))) return false;
+	if (static_cast<u8>(header) != kind || static_cast<u8>(header >> 8u) != white()) return false;
 	if (!arena.issuedObjectStart(offset - GC_OBJECT_PREFIX)) return false;
 	enqueue(RAM_BASE + offset, GC_RECORD_LINK, queue);
 	return true;
@@ -306,7 +272,7 @@ bool GcHeap::markTable(u32 address, u32 queue) {
 }
 
 size_t GcHeap::markCell(u32 cell) {
-	if (cell == 0u || !unmarked(memory.readRamRecordByte(cell + GC_COLOR_OFFSET))) return 0;
+	if (cell == 0u || markColor(cell) != white()) return 0;
 	color(cell, 3);
 	markValue(Upvalue::load(memory, cell));
 	return UPVALUE_RECORD_BYTES / sizeof(u32);
@@ -368,31 +334,18 @@ std::pair<int, size_t> GcHeap::probeTableMode(const TableRecord& table, size_t l
 	return {static_cast<int>(mode), work};
 }
 
-size_t GcHeap::trace(bool atomic, size_t limit) {
-	const u32 index = indexWord(GC_TRACE_HEAD);
-	const u32 offset = index << GC_RECORD_SHIFT, address = RAM_BASE + offset;
-	const u8 kind = arena.issuedObjectStart(offset - GC_OBJECT_PREFIX) ? memory.readRamRecordByte(address) : 0u;
-	const bool table = kind == tableRecordKind;
-	const bool cell = kind == UPVALUE_RECORD_KIND && !Upvalue::isOpen(memory, address);
-	const bool closure = kind == static_cast<u8>(ValueTag::Closure);
-	const bool thread = kind == THREAD_RECORD_KIND;
-	// A link is clocked only by a queued record. Consuming its color bounds
-	// malformed cycles as well as preventing a duplicate scan.
-	if ((!table && !cell && !closure && !thread) || markColor(address) != 2u) {
-		memory.writeRamRecordWord(m_controlOffset + GC_TRACE_HEAD, 0u);
-		return 0;
-	}
-	const u32 link = address + (cell ? UPVALUE_NEXT : GC_RECORD_LINK);
-	const u32 packed = memory.readRamRecordWord(link);
-	memory.writeRamRecordWord(m_controlOffset + GC_TRACE_HEAD, packed & GC_GRAY_INDEX_MASK);
-	memory.writeRamRecordWord(link, cell ? 0u : packed & ~GC_GRAY_INDEX_MASK);
+size_t GcHeap::trace(u32 address, bool atomic, size_t limit) {
+	const u8 kind = memory.readRamRecordByte(address);
+	// Only closed cells use their former open-list link for a barrier.
+	const u32 link = kind == UPVALUE_RECORD_KIND ? UPVALUE_NEXT : GC_RECORD_LINK;
+	memory.writeRamRecordWord(m_controlOffset + GC_TRACE_HEAD, memory.readRamRecordWord(address + link) & GC_GRAY_INDEX_MASK);
 	color(address, 3);
-	if (table) return traceTable(address, limit);
-	if (cell) {
+	if (kind == tableRecordKind) return traceTable(address, limit);
+	if (kind == UPVALUE_RECORD_KIND) {
 		markValue(Upvalue::load(memory, address));
 		return UPVALUE_RECORD_BYTES / sizeof(u32);
 	}
-	if (closure) {
+	if (kind == static_cast<u8>(ValueTag::Closure)) {
 		const u32 count = ClosureRecord::captureCount(memory, address);
 		// A capture word can discover a cell and one String.
 		if (3u + (2u + UPVALUE_RECORD_BYTES / sizeof(u32)) * count > limit) return traceCaptures(address, 0u, count, 3u, limit);
@@ -407,7 +360,7 @@ size_t GcHeap::trace(bool atomic, size_t limit) {
 size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, bool resumed) {
 	size_t work = 0;
 	if (!resumed) {
-		if (!atomic) appendVisit(GC_THREAD_VISITS, address);
+		if (!atomic) linkVisit(GC_THREAD_VISITS, address);
 		else if (ThreadRecord::read(memory, address, ThreadField::OpenHead)) trackOpenThread(address);
 		markThread(ThreadRecord::read(memory, address, ThreadField::Resumer));
 		markClosure(ThreadRecord::read(memory, address, ThreadField::Entry));
@@ -519,8 +472,10 @@ size_t GcHeap::traceQuantum(bool atomic, size_t limit, size_t work) {
 		work += resumeTrace(record, atomic, limit - work);
 		if (memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD) != 0u) return work;
 	}
-	while (indexWord(GC_TRACE_HEAD) != 0u && work < limit) {
-		work += trace(atomic, limit - work);
+	while (work < limit) {
+		const u32 index = indexWord(GC_TRACE_HEAD);
+		if (!index) break;
+		work += trace(RAM_BASE + (index << GC_RECORD_SHIFT), atomic, limit - work);
 		work += m_stringPool.takeMarkWork();
 	}
 	return work;
@@ -542,7 +497,7 @@ size_t GcHeap::traceTable(u32 address, size_t limit, bool resumingMode) {
 		return work;
 	}
 	const auto weakMode = static_cast<u8>(mode);
-	if (weakMode != 0u) appendVisit(GC_WEAK_VISITS, address, weakMode & kTableWeakValues ? GC_VISIT_WEAK_VALUES : 0u);
+	if (weakMode != 0u) linkVisit(GC_WEAK_VISITS, address, weakMode & kTableWeakValues ? GC_VISIT_WEAK_VALUES : 0u);
 	if (weakMode == (kTableWeakKeys | kTableWeakValues)) {
 		if (resumingMode) memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
 		return work;
@@ -696,14 +651,14 @@ size_t GcHeap::remarkVisits(size_t allowance) {
 	auto stage = remarkStage();
 	size_t visits = 0;
 	if (stage == RemarkStage::Threads) {
-		visits = visitList<THREAD_RECORD_KIND, true>(GC_THREAD_VISITS, requeue, allowance, stage);
+		visits = visitList<true>(GC_THREAD_VISITS, requeue, allowance);
 		if (indexWord(GC_THREAD_VISITS) != 0u) return visits;
 		stage = RemarkStage::Weak;
 		memory.writeRamRecordPair(m_controlOffset + GC_REMARK_VISIT_INDEX, indexWord(GC_WEAK_VISITS),
-			(static_cast<u32>(stage) << GC_GRAY_INDEX_BITS) | indexWord(GC_WEAK_VISITS + GC_VISIT_COUNT));
+			static_cast<u32>(stage));
 	}
 	if (stage == RemarkStage::Weak) {
-		visits += visitList<tableRecordKind, false>(GC_WEAK_VISITS, requeue, allowance - visits, stage);
+		visits += visitList<false>(GC_REMARK_VISIT_INDEX, requeue, allowance - visits);
 		if (indexWord(GC_REMARK_VISIT_INDEX) != 0u || visits == allowance) return visits;
 		// Transfer only after all visits. During the visit slices mutator
 		// barriers still publish to Changed, and no allocation can sweep.
@@ -856,7 +811,7 @@ size_t GcHeap::clearWeakQuantum(size_t limit) {
 		u32 record = memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD);
 		if (record == 0u) {
 			if (indexWord(GC_WEAK_VISITS) == 0u) break;
-			work += visitList<tableRecordKind, true>(GC_WEAK_VISITS, [&](u32 address, u8 flags) {
+			work += visitList<true>(GC_WEAK_VISITS, [&](u32 address, u8 flags) {
 				record = address;
 				// Strong hash edges have already been marked; only weak values require an array scan.
 				const u32 first = flags & GC_VISIT_WEAK_VALUES ? 0u : TableRecord(*this, address).arrayCapacity();
@@ -895,7 +850,7 @@ size_t GcHeap::sweepObjects(size_t allowance, u32 growingThread, bool compactThr
 		const u32 nextLink = address - GC_OBJECT_LINK_BEFORE;
 		const u32 next = memory.readRamRecordWord(nextLink);
 		const u32 header = memory.readRamRecordWord(address);
-		const bool garbage = ((header >> 8u) & GC_COLOR_MASK) == (currentWhite ^ 1u);
+		const bool garbage = static_cast<u8>(header >> 8u) == (currentWhite ^ 1u);
 		if (garbage) {
 			memory.writeRamRecordWord(link, next);
 			++removed;

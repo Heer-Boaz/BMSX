@@ -8,7 +8,7 @@ import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { asClosure, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valuePayload, ValueTag, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
+import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
@@ -489,7 +489,7 @@ function get_captured() return captured[1], captured end
 		gc.tables.setInteger(child, 1, valueInteger(73));
 		do {
 			gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
-		} while (gc.active() && (gc.phase() !== phase || (memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK) !== 3));
+		} while (gc.active() && (gc.phase() !== phase || memory.readRamRecordByte(cell + GC_COLOR_OFFSET) !== 3));
 		assert.equal(gc.phase(), phase);
 		assert.equal(gc.isAlive(child), false);
 		runCompletionClosure(cpu, setter, [valueTable(first), valueTable(child)], 1000);

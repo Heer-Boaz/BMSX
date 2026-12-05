@@ -503,9 +503,18 @@ assertions still require review.
 | Deleting a mapping, growing a dense array, or reading a tombstone returns the very same nil payload | Only the nil tag denotes absence. Numeric payloads, references, inherited lookup and unrelated registers still matter | Retirement writes a private tag only. Fixed the nil comparisons in table32/string-key, compiled GC/table reads and writes, length/storage, copy and rewind assertions. Differential observations keep exact numeric bits. |
 
 [Mechanism, measured cost and ARM comparison](lua55-complexity-review.md#weak-keys-a-value-is-not-a-root-for-its-own-key).
-The single regression workload is not an exhaustive audit. In particular,
-the incrementality test that injects a self-linked private gray list is not
-a Lua contract; producer ownership and the ordinary graph-cycle tests must be
-checked before retaining the corresponding runtime queue guards. The generic
-JIT table-identity key exit was actually taken on each of 192 iterations;
-neither this checkpoint nor a passing GC test removes it.
+The generic JIT table-identity key exit was actually taken on each of 192
+iterations; neither this checkpoint nor a passing GC test removes it.
+
+### Collector-owned links and the write barrier
+
+| Old assertion | Required observation | Owner and replacement evidence |
+| --- | --- | --- |
+| Rewrite the pending gray link to itself; require pop to truncate the queue | A strongly reachable Lua object cycle survives, including after a root write; dropping the last independent root allows collection | TS/C++ gray-list pop follows the established producer link. The shared Lua fixture observes a real cycle through weak references; the separate barrier tests exercise black-parent writes. |
+| Require tail/count, exact revisit order, or adoption of a shared mode at a particular remark | Correct eventual weak/strong reachability, and faithful rewind of the implementation's own interrupted scan | Intrusive head lists and a saved cursor at the collector. The shared fixture switches the mode in both directions. Incremental tests retain large weak-table and root-mutation cases, including bounded host slices and own replay. |
+| Treat a private color byte as a packed machine flag word | The black-parent barrier must retain a newly stored collectable child | TS/C++ read the actual color byte. Scalar, generated JS and native table and closed-upvalue tests exercise the barrier. No extra emitter mask or fake high bits. |
+
+[Producer audit and actual RAM/ARM costs](lua55-complexity-review.md#collector-owned-links-not-a-guest-editable-queue).
+This accounts for the gray/visit assertions in `cpu_gc_incremental.test.ts`
+and `cpu_gc_work_test.cpp` and the color/barrier uses in compiled table,
+context, GC and builtin tests, not every assertion in those suites.

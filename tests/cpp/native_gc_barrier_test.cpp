@@ -94,7 +94,7 @@ struct Machine {
 	}
 
 	u32 control() const { return cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET; }
-	u8 color(u32 address) const { return memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK; }
+	u8 color(u32 address) const { return memory.readRamRecordByte(address + GC_COLOR_OFFSET); }
 	u32 owner() const { return destination == Destination::Closed ? cell : table; }
 	Value stored() {
 		if (isGlobal(destination)) return (destination == Destination::Global ? global : systemGlobal).get(0);

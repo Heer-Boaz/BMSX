@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
+import { GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
 import { ValueTag, isNil, valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
@@ -15,7 +15,7 @@ import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32'
 const markPasses = [['Mark', GcPhase.Mark], ['MarkAgain', GcPhase.MarkAgain]] as const;
 
 function color(cpu: CPU, record: number): number {
-	return cpu.memory.readRamRecordByte(record + GC_COLOR_OFFSET) & GC_COLOR_MASK;
+	return cpu.memory.readRamRecordByte(record + GC_COLOR_OFFSET);
 }
 
 function reachBlackOwner(cpu: CPU, record: number, phase: GcPhase): void {
@@ -214,6 +214,6 @@ for (const [phaseName, afterHelper] of [...markPasses, ['Atomic', GcPhase.Atomic
 		finishCollection(cpu);
 		assert.equal(gc.tableRecordAddress(child), child);
 		assert.equal(gc.tableRecordAddress(descendant), descendant, 'the published helper roots and later table barrier preserve the moved value');
-		assert.equal(memory.readRamRecordByte(receiver + GC_COLOR_OFFSET) & GC_COLOR_MASK, gc.white());
+		assert.equal(memory.readRamRecordByte(receiver + GC_COLOR_OFFSET), gc.white());
 	});
 }

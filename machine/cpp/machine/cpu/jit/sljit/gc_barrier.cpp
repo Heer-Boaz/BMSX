@@ -56,7 +56,6 @@ void NativeLowering::emitStoreBarrier(int source, NativeGcBarrier barrier, Store
 			SLJIT_IMM, static_cast<u8>(GcPhase::Atomic) - static_cast<u8>(GcPhase::Mark));
 	} else {
 		sljit_emit_op1(c, SLJIT_MOV_U8, flags, 0, SLJIT_MEM1(cell ? SLJIT_R2 : SLJIT_R0), GC_COLOR_OFFSET);
-		sljit_emit_op2(c, SLJIT_AND32, flags, 0, flags, 0, SLJIT_IMM, GC_COLOR_MASK);
 		mutation = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, flags, 0, SLJIT_IMM, 3);
 	}
 	auto* resume = sljit_emit_label(c);

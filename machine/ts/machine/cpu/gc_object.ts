@@ -1,7 +1,6 @@
 import { MAIN_RAM_SIZE } from '../../spec/bmsx/memory_map';
 
 export const GC_COLOR_OFFSET = 1;
-export const GC_COLOR_MASK = 0x03;
 export const GC_RECORD_SHIFT = 3;
 export const GC_RECORD_ALIGNMENT = 1 << GC_RECORD_SHIFT;
 export const GC_RECORD_MASK = MAIN_RAM_SIZE - GC_RECORD_ALIGNMENT;

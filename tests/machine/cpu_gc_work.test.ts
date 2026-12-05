@@ -8,7 +8,7 @@ import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { GC_STEP_WORDS } from '../../machine/ts/machine/cpu/lua_heap';
 import { GcDiagnostics } from '../../machine/ts/machine/cpu/gc_diagnostics';
 import { GcPhase, GC_PACE_PAID, GC_TRACE_RECORD } from '../../machine/ts/machine/cpu/gc_heap';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
+import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { THREAD_INITIAL_FRAMES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
@@ -576,7 +576,7 @@ test('growing a fully traced strong table publishes just the inserted edges duri
 	frame.registers.setTable(1, pending);
 	frame.top = 2;
 	const cursor = cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD;
-	const color = (address: number) => memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK;
+	const color = (address: number) => memory.readRamRecordByte(address + GC_COLOR_OFFSET);
 	const step = () => gc.step(valueNil(), valueNil(), valueNil(), 0, false, 256);
 	for (let i = 0; i < 256 && (color(pending) !== 3 || memory.readRamRecordWord(cursor) === pending); ++i) step();
 	assert.equal(gc.phase(), GcPhase.Mark);

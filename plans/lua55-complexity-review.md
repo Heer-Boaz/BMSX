@@ -1504,7 +1504,7 @@ BIOS, compiler, or JIT change for ephemeron reachability.
 unanchored cycle, final-mark allowance 31. Against `fbd81ce4c`: 18 → 209
 final-mark slices, 587 → 6,656 internal work units, max 45 → 33 in one
 slice, including indivisible fixed work. The corrected pass revisited 2,816
-hash slots; mode probes in final mark **fell from four to two**. Debit of
+hash slots at checkpoint `5075f5413`; mode probes in final mark **fell from four to two**. Debit of
 guest cycles: zero in both. The old result retained the cycle. Adversarial
 chains can cost a scan per newly unlocked key, even though each individual
 host slice is bounded. This is a real cost of choosing the 5.5 semantics.
@@ -1542,6 +1542,63 @@ it there are two `HSTORE`s, the addition and the induction. ARM
 `asm_href/asm_ahustore` lowers that reference and a nil store needs no
 payload register. BMSX needs its own slot-layout and GC barriers, not an
 unconditional exit because an ordinary Lua table is used as a key.
+
+### Collector-owned links, not a guest-editable queue
+
+**Wrong promise.** The TS/C++ incrementality tests rewrote a private gray
+link to point to itself and required tracing to repair it. Others prescribed
+a FIFO head/tail/count and the exact remark in which a mode change took
+effect. A cycle of *Lua objects* is valid; a raw cycle forged in the
+collector's work list is not a guest operation. What must survive is a
+reachable object, including one reached via a changed edge, and our own
+checkpoint of an unfinished traversal.
+
+**Mechanism.** In vendored `lj_gc.c:gc_mark,propagatemark`, marking puts
+newly gray objects on the head; propagation follows the link and changes the
+color. Its gray assertion is not a release bailout that discards the rest of
+the list. `gc_traverse_tab/gc_clearweak` link weak tables at the head and
+walk that list. TS/C++ now follow those mechanisms: no repeated allocator,
+kind-validity, color or open-bit check on pop, no clearing the popped link,
+and no tail or count on either revisit list. The work still dispatches on
+the actual object kind. Only a **closed** upvalue can enter the gray list
+via its write barrier; marking a captured cell directly still reads its real
+open/closed value location. The saved weak-remark cursor walks the suffix
+that existed on entry; later head insertions cannot extend that suffix.
+Draining drops membership. The low gray link stays independent of the high
+visit link. Removing the two tails, counts and their layout gaps moves the
+end of the private controls down 32 bytes; it does not change guest capacity.
+No new Lua 5.5 interpreter or JIT state is needed for this change.
+
+**Hot barrier.** LuaJIT `lj_obj.h` packs color and other flags together;
+ARM `lj_asm_arm.h:asm_tbar` therefore tests bits. BMSX byte 1 is *only*
+the color; its open/immutable or lookup flags are in other bytes. Both JITs
+compare the loaded byte with black directly. The TS color writer no longer
+reads the previous byte to preserve fictitious bits. A black table/closed
+cell still takes the real barrier when receiving a collectable value.
+
+**Evidence.** In the same ephemeron chain, comparing `5075f5413` with
+these list changes, final-mark allocator start checks fell 130 → 61.
+Instrumented private RAM word reads/writes were 10,754/781 → 10,671/709;
+byte reads 7,898 → 7,672. Both gave the correct graph, 209 host slices,
+6,656 accounting units, 2,816 retry slots, two mode probes and zero guest
+debit. Peak units in one slice **rose** 33 → 43 with the changed traversal
+order. These are counts from this fixture, not timings or whole-machine
+memory traffic. The shared Lua fixture now also tests a strong cycle with
+and without an external root, and eventual adoption of a shared weak mode.
+It passes PUC 5.5.1 and the four BMSX GC-stress configurations. The ARM
+LuaJIT run passes these cases before failing the separate ephemeron case.
+
+**Generated-code comparison.** Same Lua closure on all engines: 192 times
+set an existing `object.field=first`, add `object.field[1]` to the sum,
+then set `object.field=second` (two rooted tables). Eight warmups, one
+Cortex-A7 QEMU measurement. Checksum 1,344; BMSX guest debit 14,812
+before and after. Executed ARM instructions: native-enabled 15,150 →
+14,767, LuaJIT 3,659. BMSX's one published region shrank 1,200 → 1,184
+bytes: `ldrb; and #3; cmp #3` became `ldrb; cmp #3`. Both actual JS
+store sites in the entered generated body also compare the byte directly.
+LuaJIT's trace resolves the field and executes its table barrier before the
+loop; the loop reuses that reference for both stores. BMSX still does more
+work. This is not a Mini or game-frametime measurement.
 
 ## Open decisions and remaining implementation costs
 

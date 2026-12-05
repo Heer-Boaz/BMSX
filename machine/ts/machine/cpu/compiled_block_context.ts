@@ -3,7 +3,7 @@ import { UPVALUE_ADDRESS_MASK, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_TAG_REF, UPV
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueTag } from './value';
 import { OpCode } from '../../spec/blua32/opcode';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET } from './gc_object';
+import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';
 import type { DecodedInstructionPage } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
@@ -48,7 +48,7 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 			const failure = registers.exit(exit);
 			const tag = registers.tagOperand(a), word = registers.wordOperand(a);
 			const barrier = emitGcEdgeWrite('t', registers.knownTag(a),
-				`if(!(m.rb(c+${UPVALUE_FLAGS})&${UPVALUE_OPEN})&&(m.rb(c+${GC_COLOR_OFFSET})&${GC_COLOR_MASK})===3)h.writeBlackClosedValue(c,t,v);`);
+				`if(!(m.rb(c+${UPVALUE_FLAGS})&${UPVALUE_OPEN})&&m.rb(c+${GC_COLOR_OFFSET})===3)h.writeBlackClosedValue(c,t,v);`);
 			return `{${base}
 				if(${aliasesFrame}) ${failure}
 				const t=${tag},v=${word},b=m.rd(c+${UPVALUE_TAG_REF});

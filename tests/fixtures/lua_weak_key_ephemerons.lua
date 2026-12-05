@@ -1,5 +1,33 @@
 -- The caller requests collection outside the program; BMSX has no guest GC controls.
 return function(collect)
+    -- Real object cycles, not cycles forged in collector bookkeeping.
+    local seen = setmetatable({}, {__mode="v"})
+    local function use_cycle()
+        local a, b = {}, {}
+        a[1], b[1] = b, a
+        seen[1], seen[2] = a, b
+        collect()
+        assert(a[1][1] == a and seen[1] == a and seen[2] == b)
+    end
+    use_cycle()
+    collect()
+    assert(next(seen) == nil)
+
+    -- Changes may settle only on the next cycle. Both owners share the
+    -- mode; neither the adoption time nor the visit order is prescribed.
+    local shared = {__mode = "v"}
+    local left, right = setmetatable({}, shared), setmetatable({}, shared)
+    local function fill() left[1], right[1] = {41}, {42} end
+    shared.__mode = nil
+    collect()
+    fill()
+    collect()
+    assert(left[1][1] == 41 and right[1][1] == 42)
+    shared.__mode = "v"
+    collect()
+    collect()
+    assert(next(left) == nil and next(right) == nil)
+
     local mode = {__mode = "k"}
     local entries, both = setmetatable({}, mode), setmetatable({}, {__mode = "kv"})
     local function install()

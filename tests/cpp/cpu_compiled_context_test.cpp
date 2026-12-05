@@ -621,7 +621,7 @@ void remarkKeepsClosedCaptureReachable() {
 	const Value child = valueTable(object.address());
 	do {
 		heap.step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
-	} while (heap.active() && (heap.phase() != GcPhase::MarkAgain || (memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK) != 3u));
+	} while (heap.active() && (heap.phase() != GcPhase::MarkAgain || memory.readRamRecordByte(cell + GC_COLOR_OFFSET) != 3u));
 	require(heap.phase() == GcPhase::MarkAgain && !heap.isAlive(object.address()), "exercise a new edge from an already traced cell");
 	frame.registers.set(0, child);
 	require(heap.nativeGrantAllowed() && cpu.runUntilDepth(0, grant) == RunResult::Yielded

@@ -689,7 +689,7 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 			cpu.runUntilDepth(0, iteration);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 			const u32 control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-			const auto color = [&](u32 address) { return machine->memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK; };
+			const auto color = [&](u32 address) { return machine->memory.readRamRecordByte(address + GC_COLOR_OFFSET); };
 			const auto step = [&] { gc.step(valueNil(), valueNil(), valueNil(), 0u, false, 256u); };
 			for (unsigned n = 0; n < 512 && (color(pending.address()) != 3u
 				|| machine->memory.readRamRecordWord(control + GC_TRACE_RECORD) == pending.address()); ++n) step();

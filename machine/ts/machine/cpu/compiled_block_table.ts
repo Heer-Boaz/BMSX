@@ -1,7 +1,7 @@
 import { OpCode } from '../../spec/blua32/opcode';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueTag } from './value';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET } from './gc_object';
+import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';
 import { TableHeader, HASH_NODE_SHIFT, HASH_NODE_KEY_WORD, HASH_NODE_KEY_TAG, HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG } from './table';
 import type { DecodedInstructionPage } from './execution_image';
@@ -82,6 +82,6 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	// History admits the storage lanes once; every new reference still owns its
 	// collector edge, including repeated writes to the same black MarkAgain owner.
 	const result = load ? r.writeEncoded(a, 'VT', 'VW') : emitGcEdgeWrite('VT', r.knownTag(c),
-		`if((m.getUint8(A+${GC_COLOR_OFFSET})&${GC_COLOR_MASK})===3)h.writeBlackTableValue(A,VT,VW);`);
+		`if(m.getUint8(A+${GC_COLOR_OFFSET})===3)h.writeBlackTableValue(A,VT,VW);`);
 	return source + result + '}';
 }

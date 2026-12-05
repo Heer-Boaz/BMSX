@@ -2,7 +2,7 @@ import { MAIN_RAM_SIZE, RAM_BASE } from '../../spec/bmsx/memory_map';
 import type { CPU } from './cpu';
 import type { Memory } from '../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
-import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_COLOR_MASK, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from './gc_object';
+import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from './gc_object';
 import * as Closure from './closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from './upvalue';
 import * as Upvalue from './upvalue';
@@ -21,20 +21,17 @@ import type { GcDiagnostics } from './gc_diagnostics';
 
 export const GC_TRACE_HEAD = 4;
 export const GC_CHANGED_HEAD = 8;
-// Head, tail and extent; the first two words start on a pair boundary.
-export const GC_THREAD_VISITS = 12;
-export const GC_WEAK_VISITS = 28;
-export const GC_VISIT_TAIL = 4;
-export const GC_VISIT_COUNT = 8;
-// The major trace owns one suspended record ahead of the gray queue.
-export const GC_TRACE_RECORD = 0x34;
+// The visit lists are GC-owned, head-inserted chains. A remark keeps its own cursor.
+const GC_THREAD_VISITS = 12;
+const GC_WEAK_VISITS = GC_THREAD_VISITS + 4;
+export const GC_TRACE_RECORD = GC_WEAK_VISITS + 4;
 export const GC_TRACE_CURSOR = GC_TRACE_RECORD + 4;
 const GC_OPEN_REMARK_LINK = GC_TRACE_CURSOR + 4;
 const GC_OPEN_REMARK_CELL = GC_OPEN_REMARK_LINK + 4;
 // Remark revisits the weak list without consuming its head.
 export const GC_REMARK_VISIT_INDEX = GC_OPEN_REMARK_CELL + 4;
-export const GC_REMARK_VISIT_STATE = GC_REMARK_VISIT_INDEX + 4;
-export const GC_MODE_META = GC_REMARK_VISIT_STATE + 4;
+const GC_REMARK_STAGE = GC_REMARK_VISIT_INDEX + 4;
+export const GC_MODE_META = GC_REMARK_STAGE + 4;
 export const GC_MODE_NODE = GC_MODE_META + 4;
 const GC_MODE_REMAINING = GC_MODE_NODE + 4;
 export const GC_ROOT_CURSOR = GC_MODE_REMAINING + 4;
@@ -144,12 +141,10 @@ export class GcHeap {
 		return this.phase() !== GcPhase.Atomic;
 	}
 	public finalMarkPending(): boolean { return this.phase() === GcPhase.Atomic; }
-	public isAlive(address: number): boolean { return address !== 0 && !this.unmarked(this.memory.readRamRecordByte(address + GC_COLOR_OFFSET)); }
-	private markColor(address: number): number { return this.memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK; }
-	private unmarked(flags: number): boolean { return (flags & GC_COLOR_MASK) === this.white(); }
+	public isAlive(address: number): boolean { return this.markColor(address) !== this.white(); }
+	private markColor(address: number): number { return this.memory.readRamRecordByte(address + GC_COLOR_OFFSET); }
 	private setColor(address: number, color: number): void {
-		const lane = address + GC_COLOR_OFFSET;
-		this.memory.writeRamRecordByte(lane, (this.memory.readRamRecordByte(lane) & ~GC_COLOR_MASK) | color);
+		this.memory.writeRamRecordByte(address + GC_COLOR_OFFSET, color);
 	}
 	public markString(id: number): void { this.cpu.stringPool.markReachable(id); }
 	public sweepGarbage(address: number): boolean {
@@ -225,61 +220,30 @@ export class GcHeap {
 		this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_REMAINING, 0);
 		if (this.markColor(table) === 3) this.enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 	}
-	private setVisitLink(address: number, meta: number, index: number): void {
-		const gray = this.memory.readRamRecordWord(address + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK;
-		this.memory.writeRamRecordWord(address + GC_RECORD_LINK, gray | (index << GC_GRAY_INDEX_BITS));
-		this.memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE,
-			(meta & ~VISIT_LINK_HIGH_MASK) | (index >>> VISIT_LINK_LOW_BITS));
-	}
-	private appendVisit(list: number, address: number, flags = 0): void {
+	private linkVisit(list: number, address: number, flags = 0): void {
 		const meta = this.memory.readRamRecordByte(address + GC_VISIT_HEADER_BYTE);
 		if ((meta & GC_VISIT_MEMBER) !== 0) {
 			if ((meta & GC_VISIT_WEAK_VALUES) !== flags)
 				this.memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, (meta & ~GC_VISIT_WEAK_VALUES) | flags);
 			return;
 		}
-		const index = (address & GC_RECORD_MASK) >>> GC_RECORD_SHIFT;
-		const tail = this.indexWord(list + GC_VISIT_TAIL);
-		this.setVisitLink(address, flags | GC_VISIT_MEMBER, 0);
-		if (tail !== 0) {
-			const last = tail << GC_RECORD_SHIFT;
-			this.setVisitLink(last, this.memory.readRamRecordByte(last + GC_VISIT_HEADER_BYTE), index);
-		} else {
-			this.memory.writeRamRecordWord(this.controlOffset + list, index);
-		}
-		this.memory.writeRamRecordWord(this.controlOffset + list + GC_VISIT_TAIL, index);
-		const count = this.indexWord(list + GC_VISIT_COUNT);
-		this.memory.writeRamRecordWord(this.controlOffset + list + GC_VISIT_COUNT, (count + 1) & GC_GRAY_INDEX_MASK);
+		const head = this.indexWord(list), gray = this.memory.readRamRecordWord(address + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK;
+		this.memory.writeRamRecordWord(address + GC_RECORD_LINK, gray | (head << GC_GRAY_INDEX_BITS));
+		this.memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, flags | GC_VISIT_MEMBER | (head >>> VISIT_LINK_LOW_BITS));
+		this.memory.writeRamRecordWord(this.controlOffset + list, (address & GC_RECORD_MASK) >>> GC_RECORD_SHIFT);
 	}
-	private visitList(list: number, kind: ValueTag.Table | typeof THREAD_RECORD_KIND, drain: boolean,
-		visitor: (address: number, flags: number) => void, allowance: number, stage = RemarkStage.None): number {
-		const resumeWeak = stage === RemarkStage.Weak;
-		let index = this.indexWord(resumeWeak ? GC_REMARK_VISIT_INDEX : list);
-		let remaining = this.indexWord(resumeWeak ? GC_REMARK_VISIT_STATE : list + GC_VISIT_COUNT);
-		let visits = 0;
-		while (index !== 0 && remaining !== 0 && visits < allowance) {
+	private visitList(cursor: number, drain: boolean, visitor: (address: number, flags: number) => void, allowance: number): number {
+		let index = this.indexWord(cursor), visits = 0;
+		while (index && visits < allowance) {
 			const address = RAM_BASE + (index << GC_RECORD_SHIFT);
 			const meta = this.memory.readRamRecordByte(address + GC_VISIT_HEADER_BYTE);
-			// Only the matching, linked record clocks the list port.
-			if ((meta & GC_VISIT_MEMBER) === 0
-				|| (kind === ValueTag.Table ? this.tableRecordAddress(address) !== address : this.threadRecordAddress(address) !== address)) {
-				index = 0; break;
-			}
-			--remaining;
-			++visits;
-			const low = this.memory.readRamRecordWord(address + GC_RECORD_LINK) >>> GC_GRAY_INDEX_BITS;
-			index = low | ((meta & VISIT_LINK_HIGH_MASK) << VISIT_LINK_LOW_BITS);
-			if (drain) this.setVisitLink(address, meta & ~GC_VISIT_MEMBER, 0);
+			index = (this.memory.readRamRecordWord(address + GC_RECORD_LINK) >>> GC_GRAY_INDEX_BITS)
+				| ((meta & VISIT_LINK_HIGH_MASK) << VISIT_LINK_LOW_BITS);
+			if (drain) this.memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, 0);
 			visitor(address, meta);
+			++visits;
 		}
-		if (index === 0 || remaining === 0) index = remaining = 0;
-		if (drain) {
-			if (index === 0) this.memory.writeRamRecordPair(this.controlOffset + list, 0, 0);
-			else this.memory.writeRamRecordWord(this.controlOffset + list, index);
-			this.memory.writeRamRecordWord(this.controlOffset + list + GC_VISIT_COUNT, remaining);
-		} else if (resumeWeak) {
-			this.memory.writeRamRecordPair(this.controlOffset + GC_REMARK_VISIT_INDEX, index, (stage << GC_GRAY_INDEX_BITS) | remaining);
-		}
+		this.memory.writeRamRecordWord(this.controlOffset + cursor, index);
 		return visits;
 	}
 	private readonly remarkRecord = (address: number): void => {
@@ -299,13 +263,13 @@ export class GcHeap {
 	private markRecord(address: number, kind: number, queue = GC_TRACE_HEAD): boolean {
 		const offset = address & GC_RECORD_MASK;
 		const header = this.memory.readRamRecordWord(offset);
-		if ((header & 0xff) !== kind || !this.unmarked(header >>> 8)) return false;
+		if ((header & 0xff) !== kind || ((header >>> 8) & 0xff) !== this.white()) return false;
 		if (!this.arena.issuedObjectStart(offset - GC_OBJECT_PREFIX)) return false;
 		this.enqueue(RAM_BASE + offset, GC_RECORD_LINK, queue);
 		return true;
 	}
 	private markCell(cell: number): number {
-		if (cell === 0 || !this.unmarked(this.memory.readRamRecordByte(cell + GC_COLOR_OFFSET))) return 0;
+		if (cell === 0 || this.markColor(cell) !== this.white()) return 0;
 		this.setColor(cell, 3);
 		this.markValue(Upvalue.load(this.memory, cell));
 		return UPVALUE_RECORD_BYTES >>> 2;
@@ -374,30 +338,18 @@ export class GcHeap {
 		if (current !== 0) this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, 0);
 		return mode;
 	}
-	private trace(atomic: boolean, limit: number): number {
-		const index = this.indexWord(GC_TRACE_HEAD), offset = index << GC_RECORD_SHIFT, address = RAM_BASE + offset;
-		const kind = offset < this.arena.managementOffset() ? this.memory.readRamRecordByte(address) : 0;
-		const table = kind === ValueTag.Table;
-		const cell = kind === UPVALUE_RECORD_KIND && !Upvalue.isOpen(this.memory, address);
-		const closure = kind === ValueTag.Closure;
-		const thread = kind === THREAD_RECORD_KIND;
-		// Only a queued color clocks the link, even for malformed cycles.
-		if ((!table && !cell && !closure && !thread) || this.markColor(address) !== 2
-			|| !this.arena.issuedObjectStart(offset - GC_OBJECT_PREFIX)) {
-			this.memory.writeRamRecordWord(this.controlOffset + GC_TRACE_HEAD, 0);
-			return 0;
-		}
-		const link = address + (cell ? UPVALUE_NEXT : GC_RECORD_LINK);
-		const packed = this.memory.readRamRecordWord(link);
-		this.memory.writeRamRecordWord(this.controlOffset + GC_TRACE_HEAD, packed & GC_GRAY_INDEX_MASK);
-		this.memory.writeRamRecordWord(link, cell ? 0 : packed & ~GC_GRAY_INDEX_MASK);
+	private trace(address: number, atomic: boolean, limit: number): number {
+		const kind = this.memory.readRamRecordByte(address);
+		// Only closed cells use their former open-list link for a barrier.
+		const link = kind === UPVALUE_RECORD_KIND ? UPVALUE_NEXT : GC_RECORD_LINK;
+		this.memory.writeRamRecordWord(this.controlOffset + GC_TRACE_HEAD, this.memory.readRamRecordWord(address + link) & GC_GRAY_INDEX_MASK);
 		this.setColor(address, 3);
-		if (table) return this.traceTable(address, limit);
-		if (cell) {
+		if (kind === ValueTag.Table) return this.traceTable(address, limit);
+		if (kind === UPVALUE_RECORD_KIND) {
 			this.markValue(Upvalue.load(this.memory, address));
 			return UPVALUE_RECORD_BYTES >>> 2;
 		}
-		if (closure) {
+		if (kind === ValueTag.Closure) {
 			const count = Closure.captureCount(this.memory, address);
 			// A capture word can discover a cell and one String.
 			if (3 + (2 + (UPVALUE_RECORD_BYTES >>> 2)) * count > limit) return this.traceCaptures(address, 0, count, 3, limit);
@@ -412,7 +364,7 @@ export class GcHeap {
 		const memory = this.memory, strings = this.cpu.stringPool;
 		let work = 0;
 		if (!resumed) {
-			if (!atomic) this.appendVisit(GC_THREAD_VISITS, address);
+			if (!atomic) this.linkVisit(GC_THREAD_VISITS, address);
 			else if (memory.readRamRecordWord(address + ThreadField.OpenHead)) this.trackOpenThread(address);
 			this.markThread(memory.readRamRecordWord(address + ThreadField.Resumer));
 			this.markClosure(memory.readRamRecordWord(address + ThreadField.Entry));
@@ -511,8 +463,11 @@ export class GcHeap {
 			work += this.resumeTrace(record, atomic, limit - work);
 			if (this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_RECORD) !== 0) return work;
 		}
-		while (this.indexWord(GC_TRACE_HEAD) !== 0 && work < limit)
-			work += this.trace(atomic, limit - work) + this.cpu.stringPool.takeMarkWork();
+		while (work < limit) {
+			const index = this.indexWord(GC_TRACE_HEAD);
+			if (!index) break;
+			work += this.trace(RAM_BASE + (index << GC_RECORD_SHIFT), atomic, limit - work) + this.cpu.stringPool.takeMarkWork();
+		}
 		return work;
 	}
 	private traceTable(address: number, limit: number, resumingMode = false): number {
@@ -528,7 +483,7 @@ export class GcHeap {
 			this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING);
 			return work;
 		}
-		if (mode !== 0) this.appendVisit(GC_WEAK_VISITS, address, mode & 2 ? GC_VISIT_WEAK_VALUES : 0);
+		if (mode !== 0) this.linkVisit(GC_WEAK_VISITS, address, mode & 2 ? GC_VISIT_WEAK_VALUES : 0);
 		// Fully weak tables have no marking scan. Weak values leave only
 		// hash keys to trace; array keys are implicit Integers.
 		if (mode === 3) {
@@ -656,23 +611,23 @@ export class GcHeap {
 		return work;
 	}
 	private remarkStage(): RemarkStage {
-		return this.memory.readRamRecordWord(this.controlOffset + GC_REMARK_VISIT_STATE) >>> GC_GRAY_INDEX_BITS;
+		return this.memory.readRamRecordWord(this.controlOffset + GC_REMARK_STAGE);
 	}
 	private setRemarkStage(stage: RemarkStage): void {
-		this.memory.writeRamRecordWord(this.controlOffset + GC_REMARK_VISIT_STATE, stage << GC_GRAY_INDEX_BITS);
+		this.memory.writeRamRecordWord(this.controlOffset + GC_REMARK_STAGE, stage);
 	}
 	private remarkVisits(allowance: number): number {
 		this.diagnostics?.phase('rootsNanoseconds');
 		let stage = this.remarkStage(), visits = 0;
 		if (stage === RemarkStage.Threads) {
-			visits = this.visitList(GC_THREAD_VISITS, THREAD_RECORD_KIND, true, this.remarkRecord, allowance, stage);
+			visits = this.visitList(GC_THREAD_VISITS, true, this.remarkRecord, allowance);
 			if (this.indexWord(GC_THREAD_VISITS) !== 0) return visits;
 			stage = RemarkStage.Weak;
 			this.memory.writeRamRecordPair(this.controlOffset + GC_REMARK_VISIT_INDEX, this.indexWord(GC_WEAK_VISITS),
-				(stage << GC_GRAY_INDEX_BITS) | this.indexWord(GC_WEAK_VISITS + GC_VISIT_COUNT));
+				stage);
 		}
 		if (stage === RemarkStage.Weak) {
-			visits += this.visitList(GC_WEAK_VISITS, ValueTag.Table, false, this.remarkRecord, allowance - visits, stage);
+			visits += this.visitList(GC_REMARK_VISIT_INDEX, false, this.remarkRecord, allowance - visits);
 			if (this.indexWord(GC_REMARK_VISIT_INDEX) !== 0 || visits === allowance) return visits;
 			// Transfer only after the visits: writes keep publishing to Changed
 			// while no allocation can progress to the sweep.
@@ -809,7 +764,7 @@ export class GcHeap {
 			let record = this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_RECORD);
 			if (record === 0) {
 				if (this.indexWord(GC_WEAK_VISITS) === 0) break;
-				work += this.visitList(GC_WEAK_VISITS, ValueTag.Table, true, this.startWeakClear, 1);
+				work += this.visitList(GC_WEAK_VISITS, true, this.startWeakClear, 1);
 				record = this.memory.readRamRecordWord(this.controlOffset + GC_TRACE_RECORD);
 				if (record === 0 || work === limit) break;
 			}
@@ -843,7 +798,7 @@ export class GcHeap {
 			const nextLink = address - GC_OBJECT_LINK_BEFORE;
 			const next = memory.readRamRecordWord(nextLink);
 			const header = memory.readRamRecordWord(address);
-			const garbage = ((header >>> 8) & GC_COLOR_MASK) === (white ^ 1);
+			const garbage = ((header >>> 8) & 0xff) === (white ^ 1);
 			if (garbage) {
 				memory.writeRamRecordWord(link, next);
 				++removed;

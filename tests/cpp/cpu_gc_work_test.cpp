@@ -597,10 +597,10 @@ void incrementalStateAndBarriers() {
 	for (int i = 0; i < 4200; ++i) cpu.stringPool().intern("dead-" + std::to_string(i) + std::string(16, 'x'));
 	auto target = asTable(roots.getInteger(1000), cpu.gcHeap());
 	require(cpu.stepHeap(valueNil(), valueNil(), valueNil()) >= GC_STEP_WORDS
-		&& cpu.gcHeap().phase() == GcPhase::Mark && (machine.memory.readRamRecordByte(target.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 3,
+		&& cpu.gcHeap().phase() == GcPhase::Mark && machine.memory.readRamRecordByte(target.address() + GC_COLOR_OFFSET) == 3,
 		"mutations target a black allocation while marking is incomplete");
 	target.setStringKey(field, valueInteger(1));
-	require((machine.memory.readRamRecordByte(target.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 3
+	require(machine.memory.readRamRecordByte(target.address() + GC_COLOR_OFFSET) == 3
 		&& machine.memory.readRamRecordWord(cpu.gcHeap().changedHeadOffset()) == 0,
 		"scalar replacement does not enqueue a black table");
 	auto child = cpu.createTable();
@@ -953,55 +953,6 @@ void weakValuesSkipMarkingStorageWithoutStrongEdges() {
 	}
 }
 
-void incrementalSharedWeakMode() {
-	Machine machine(image());
-	auto& cpu = machine.cpu;
-	auto roots = cpu.createTable(1024, 0);
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(roots.address()));
-	frame.writeControl(bmsx::FrameField::Top, 1);
-	for (int i = 1; i <= 1000; ++i) roots.setInteger(i, valueTable(cpu.createTable().address()));
-	const auto modeKey = cpu.stringPool().intern("__mode");
-	auto metatable = cpu.createTable(0, 1);
-	metatable.setStringKey(modeKey, valueString(cpu.stringPool().intern("v")));
-	auto weak = asTable(roots.getInteger(1000), cpu.gcHeap());
-	auto following = asTable(roots.getInteger(999), cpu.gcHeap());
-	weak.setMetatableAddress(metatable.address());
-	following.setMetatableAddress(metatable.address());
-	auto child = cpu.createTable();
-	const Value childValue = valueTable(child.address());
-	weak.setInteger(1, childValue);
-	cpu.stepHeap(valueNil(), valueNil(), valueNil());
-	const auto index = [](u32 address) { return (address & GC_RECORD_MASK) >> GC_RECORD_SHIFT; };
-	const u32 control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-	require(cpu.gcHeap().phase() == GcPhase::Mark && (machine.memory.readRamRecordByte(weak.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 3
-		&& (machine.memory.readRamRecordByte(child.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == cpu.gcHeap().white()
-		&& machine.memory.readRamRecordWord(control + GC_WEAK_VISITS) == index(weak.address())
-		&& machine.memory.readRamRecordWord(control + GC_WEAK_VISITS + GC_VISIT_TAIL) == index(following.address())
-		&& machine.memory.readRamRecordWord(control + GC_WEAK_VISITS + GC_VISIT_COUNT) == 2,
-		"the weak visit list records the two Tables in discovery order without keeping the weak value alive");
-	require(machine.memory.readRamRecordWord(control + GC_THREAD_VISITS) == index(cpu.rootThread()->address)
-		&& machine.memory.readRamRecordWord(control + GC_THREAD_VISITS + GC_VISIT_COUNT) == 1,
-		"the scanned Thread is pending its next remark");
-	const u32 weakAddress = weak.address(), metaAddress = metatable.address();
-	const auto saved = cpu.captureRuntimeState();
-	const auto ram = machine.memory.captureSaveState();
-	machine.memory.restoreSaveState(ram);
-	cpu.restoreRuntimeState(saved);
-	require(machine.memory.captureSaveState().ram == ram.ram, "RAM restores both pending visit lists without rewriting them");
-	require(cpu.gcHeap().tableRecordAddress(metaAddress) == metatable.address()
-		&& cpu.gcHeap().tableRecordAddress(weakAddress) == weak.address(), "restore preserves both live physical table records");
-	metatable.setStringKey(modeKey, valueNil());
-	while (cpu.collecting()) cpu.stepHeap(valueNil(), valueNil(), valueNil());
-	require(weak.getInteger(1) == childValue && cpu.gcHeap().tableRecordAddress(valuePayload(childValue)),
-		"atomic remark observes the shared metatable change after restore");
-	require(machine.memory.readRamRecordWord(control + GC_WEAK_VISITS + GC_VISIT_COUNT) == 0
-		&& machine.memory.readRamRecordWord(control + GC_THREAD_VISITS + GC_VISIT_COUNT) == 0,
-		"both physical lists are empty after collection");
-	cpu.collectHeap();
-	require(weak.getInteger(1) == childValue, "the newly strong entry retains its child in the next cycle");
-}
-
 void resumesMetatableModeProbe() {
 	Machine machine(image(), true);
 	auto& cpu = machine.cpu;
@@ -1129,56 +1080,32 @@ void resumesWeakTableRemark() {
 	const u32 control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 	const auto read = [&](u32 field) { return memory.readRamRecordWord(control + field); };
 	const auto advance = [&] { return cpu.stepHeap(valueNil(), valueNil(), valueNil()); };
-	const u32 head = (watcher.address() & GC_RECORD_MASK) >> GC_RECORD_SHIFT;
-	size_t visited = 0;
-	for (int step = 0; read(GC_REMARK_VISIT_INDEX) == 0u && step < 100; ++step) visited = advance();
-	const auto cursor = read(GC_REMARK_VISIT_INDEX);
-	require(cursor != 0u && cursor != head && read(GC_REMARK_VISIT_STATE) != 0u
-		&& read(GC_WEAK_VISITS) == head && read(GC_WEAK_VISITS + GC_VISIT_COUNT) == count
-		&& heap.phase() == GcPhase::Mark && !heap.isAlive(watched.address()) && visited == GC_STEP_WORDS,
-		"a partially clocked weak-table remark spends its quantum and retains the original list");
+	// Select a suspended traversal without prescribing which table is next.
+	for (int step = 0; read(GC_REMARK_VISIT_INDEX) == 0u && step < 100; ++step) advance();
+	require(read(GC_REMARK_VISIT_INDEX) != 0u, "the remark spans host slices");
 	const auto state = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	const auto finish = [&] {
-		require(read(GC_REMARK_VISIT_INDEX) == cursor, "remark resumes from the saved visit");
 		auto late = cpu.createTable();
 		changed.setInteger(1, valueTable(late.address()));
 		meta.setStringKey(modeKey, valueNil());
-		require(!heap.isAlive(late.address()), "the intervening write is not marked eagerly");
 		auto global = cpu.createTable(1, 0), child = cpu.createTable();
 		global.setInteger(1, valueTable(child.address()));
 		cpu.setGlobalByKey(globalKey, valueTable(global.address()));
-		require(heap.isAlive(global.address()) && !heap.isAlive(child.address()), "the global queues its new parent during visits");
 		for (int step = 0; heap.active() && step < 100; ++step) advance();
-		require(!heap.active() && read(GC_REMARK_VISIT_STATE) == 0u
-			&& heap.tableRecordAddress(watched.address()) == watched.address()
-			&& heap.tableRecordAddress(late.address()) == late.address()
-			&& heap.tableRecordAddress(child.address()) == child.address(),
-			"remark uses the current weak mode and retains intervening writes");
-		return memory.captureSaveState().ram;
+		const auto observed = watcher.getInteger(1);
+		require(!heap.active() && (isNil(observed) || observed == valueTable(watched.address()))
+			&& changed.getInteger(1) == valueTable(late.address()) && global.getInteger(1) == valueTable(child.address()),
+			"intervening strong writes survive; an earlier weak edge may already have been cleared");
+		watcher.setInteger(1, valueTable(late.address())); changed.setInteger(1, valueNil());
+		cpu.collectHeap();
+		require(watcher.getInteger(1) == valueTable(late.address()), "a settled strong mode retains its new value");
+		return isNil(observed);
 	};
 	const auto expected = finish();
 	memory.restoreSaveState(ram);
 	cpu.restoreRuntimeState(state);
-	require(finish() == expected, "partially visited weak list replays to identical RAM");
-}
-
-void consumesSelfLinkedGrayEdge() {
-	Machine machine(image()); auto& cpu = machine.cpu; auto& gc = cpu.gcHeap();
-	auto rooted = cpu.createTable();
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(rooted.address()));
-	frame.writeControl(FrameField::Top, 1);
-	const u32 index = (rooted.address() & GC_RECORD_MASK) >> GC_RECORD_SHIFT;
-	machine.memory.writeRamRecordByte(rooted.address() + GC_COLOR_OFFSET, 2);
-	machine.memory.writeRamRecordWord(rooted.address() + GC_RECORD_LINK, index);
-	machine.memory.writeRamRecordWord(gc.changedHeadOffset(), index);
-	gc.step(valueNil(), valueNil(), valueNil());
-	require(gc.phase() == GcPhase::Atomic && (machine.memory.readRamRecordByte(rooted.address() + GC_COLOR_OFFSET) & GC_COLOR_MASK) == 3
-		&& machine.memory.readRamRecordWord(rooted.address() + GC_RECORD_LINK) == 0,
-		"consuming the mark and link terminates a circular physical queue");
-	while (gc.active()) gc.step(valueNil(), valueNil(), valueNil());
-	require(gc.tableRecordAddress(rooted.address()) == rooted.address(), "the already visited Table remains reachable");
+	require(finish() == expected, "replay from a partially visited weak list gives the same mappings");
 }
 
 void secondMarkPassAndCredit() {
@@ -1236,7 +1163,7 @@ void strongWritesLeaveLargeTablesOutOfFinalRemark(bool grows) {
 	frame.setTop(2);
 	const u32 control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 	const auto phase = [&](u32 offset) { return memory.readRamRecordWord(control + offset); };
-	const auto color = [&](u32 record) { return memory.readRamRecordByte(record + GC_COLOR_OFFSET) & GC_COLOR_MASK; };
+	const auto color = [&](u32 record) { return memory.readRamRecordByte(record + GC_COLOR_OFFSET); };
 	const auto step = [&] { return heap.step(valueNil(), valueNil(), valueNil(), 0u, false, 256u); };
 	// Revisit one large table in the second pass so that there is a live
 	// mutator interval with another large table already completely scanned.
@@ -1748,8 +1675,8 @@ int main(int argc, char** argv) {
 		incrementalStateAndBarriers();
 		resumesRootBanksBeforeTracing(); resumesCompletionRootBank(); resumesLargeClosureCaptures(); resumesOpenThreadAfterClosingInstruction();
 		resumesTableAfterPrimitiveDisplacement();
-		weakValuesSkipMarkingStorageWithoutStrongEdges(); incrementalSharedWeakMode();
-		resumesFinalWeakCleanup(); resumesMetatableModeProbe(); resumesWeakTableRemark(); consumesSelfLinkedGrayEdge();
+		weakValuesSkipMarkingStorageWithoutStrongEdges();
+		resumesFinalWeakCleanup(); resumesMetatableModeProbe(); resumesWeakTableRemark();
 		secondMarkPassAndCredit(); strongWritesLeaveLargeTablesOutOfFinalRemark(false); strongWritesLeaveLargeTablesOutOfFinalRemark(true);
 		automaticAssistDefersScopedRoots(); restoredFinalMarkSpansSteps();
 		collectUnattachedThreadRecord(); sweepCoroutineRecord(); sweepUnselectsSuspendedTransferFrames(); stackShrinkAndAdmission(); highRetainedPacing();

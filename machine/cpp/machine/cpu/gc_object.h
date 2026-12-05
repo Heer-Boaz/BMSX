@@ -4,7 +4,6 @@
 
 namespace bmsx {
 inline constexpr uint32_t GC_COLOR_OFFSET = 1;
-inline constexpr uint8_t GC_COLOR_MASK = 0x03;
 inline constexpr uint32_t GC_RECORD_SHIFT = 3;
 inline constexpr uint32_t GC_RECORD_ALIGNMENT = 1u << GC_RECORD_SHIFT;
 inline constexpr uint32_t GC_RECORD_MASK = MAIN_RAM_SIZE - GC_RECORD_ALIGNMENT;
