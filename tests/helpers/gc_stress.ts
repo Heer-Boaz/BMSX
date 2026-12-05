@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 
 /** Apply allocation pressure before the shared admission decision, including
@@ -187,6 +188,11 @@ for i = 1, 24 do
   assert(coroutine.status(thread) == 'dead')
 end
 return true`,
+	weak_key_ephemerons: `
+local exercise = (function()
+${readFileSync('tests/fixtures/lua_weak_key_ephemerons.lua', 'utf8')}
+end)()
+return exercise(function() halt_until_irq end)`,
 	weak_keys_and_values: `
 local key = {}
 local entries = setmetatable({}, { __mode = 'keys' })

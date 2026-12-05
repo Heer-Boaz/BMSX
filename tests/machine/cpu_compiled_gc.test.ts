@@ -4,7 +4,7 @@ import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
-import { ValueTag, valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, isNil, valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -131,13 +131,13 @@ for (const [phaseName, phase] of markPasses) for (const array of [false, true]) 
 		assert.equal(color(cpu, receiver), 2, 'metatabled owners keep the backward barrier');
 		assert.equal(gc.isAlive(first), false); assert.equal(gc.isAlive(last), false);
 		finishCollection(cpu);
-		assert.equal(f.read(), valueNil(), 'weak values are cleared after generated sources cease to be roots');
+		assert.ok(isNil(f.read()), 'weak values are cleared after generated sources cease to be roots');
 		assert.equal(gc.tableRecordAddress(first), 0); assert.equal(gc.tableRecordAddress(last), 0);
 	});
 }
 
 test('a repeated generated string write credits each MarkAgain edge before the history boundary', () => {
-	const f = tableWriter(false, false), { cpu, gc, frame, receiver } = f;
+	const f = tableWriter(false, false), { cpu, frame, receiver } = f;
 	const first = cpu.stringPool.intern('first late generated string'), last = cpu.stringPool.intern('second late generated string');
 	reachBlackOwner(cpu, receiver, GcPhase.MarkAgain);
 	frame.registers.setString(1, first); frame.registers.setString(2, last);

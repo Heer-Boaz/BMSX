@@ -12,7 +12,7 @@ import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
+import { publishedValue, captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 
 test('next charges only the primitive even when traversal crosses vacant slots', () => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
@@ -247,9 +247,9 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 				cpu.runUntilDepth(0, 24);
-				assert.equal(cpu.gc.tables.getStringKey(table, key), constant ? valueBool(false) : value);
+				assert.equal(publishedValue(cpu.gc.tables.getStringKey(table, key)), publishedValue(written));
 				assert.equal(cpu.gc.tables.getTrackedHeapBytes(table), before);
-				assert.equal(r.get(8), values[n]); assert.equal(r.get(9), values[n]); assert.equal(r.get(2), value);
+				assert.equal(publishedValue(r.get(8)), publishedValue(values[n])); assert.equal(publishedValue(r.get(9)), publishedValue(values[n])); assert.equal(publishedValue(r.get(2)), publishedValue(value));
 				assert.equal(cpu.gc.tables.getStringKey(parent, key), valueInteger(71), 'writes shadow inheritance instead of modifying its source');
 				assert.equal(cpu.instructionBudgetRemaining, 0);
 				assert.equal(frame.pc, pc, 'the successor executes after a complete semantic or inline store');

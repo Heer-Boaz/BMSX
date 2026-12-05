@@ -1,3 +1,4 @@
+import { publishedValue } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -46,10 +47,10 @@ test('aligned String identities distribute home slots and preserve displaced col
 		assert.equal(tables.advanceStringProbe(table, key, probe, 1), 1);
 		assert.deepEqual([probe.node, probe.remaining], [displaced, 7]);
 		assert.equal(tables.advanceStringProbe(table, key, probe, 1), 1);
-		assert.deepEqual([probe.node, probe.remaining, probe.value, probe.slot],
+		assert.deepEqual([probe.node, probe.remaining, publishedValue(probe.value), probe.slot],
 			[-1, 6, valueNil(), key === collided ? displaced : -1]);
 		tables.getStringKeyCached(table, key, -1, probe);
-		assert.equal(probe.value, valueNil());
+		assert.equal(publishedValue(probe.value), valueNil());
 		assert.equal(probe.slot, -1, 'neither nil result publishes a prediction');
 	}
 });
@@ -79,13 +80,13 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 	const compare = () => {
 		const bytes = cpu.gc.tables.getTrackedHeapBytes(strings);
 		for (const key of keys) {
-			const expected = cpu.gc.tables.get(generic, valueString(key));
-			assert.equal(cpu.gc.tables.getStringKey(strings, key), expected);
+			const expected = publishedValue(cpu.gc.tables.get(generic, valueString(key)));
+			assert.equal(publishedValue(cpu.gc.tables.getStringKey(strings, key)), expected);
 			cpu.gc.tables.loadStringKey(strings, key, slots, 0);
-			assert.equal(slots.get(0), expected);
+			assert.equal(publishedValue(slots.get(0)), expected);
 			cpu.gc.tables.getStringKeyCached(strings, key, prediction, cached);
 			prediction = cached.slot;
-			assert.equal(cached.value, expected);
+			assert.equal(publishedValue(cached.value), expected);
 		}
 		assert.equal(cpu.gc.tables.getTrackedHeapBytes(strings), bytes, 'lookups reserve no guest storage');
 		// next/pairs enumerate mappings; physical order and empty slots are
@@ -125,7 +126,7 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 		'a tombstoned home must not hide a live colliding key');
 	assert.equal(tables.storeStringKey(chain, keys[2], ValueTag.Integer, 44), head);
 	assert.equal(tables.getStringKey(chain, keys[1]), valueInteger(33), 'reusing the home keeps its live link');
-	assert.equal(tables.getStringKey(chain, keys[0]), valueNil());
+	assert.equal(publishedValue(tables.getStringKey(chain, keys[0])), valueNil());
 });
 
 test('known string lookup follows changing inherited fields and preserves false and signed zero', () => {
@@ -196,7 +197,7 @@ test('fixed string assignment respects false, deletion and forwarding at the ter
 	tables.resolveAssignment(source, valueString(field), result, true);
 	assert.equal(result.status, TableLookupStatus.Store, 'false is a present field: __newindex must not run');
 	tables.storeStringKey(result.receiver, field, ValueTag.Nil, 0, result.slot);
-	assert.equal(tables.getStringKey(forwarded, field), valueNil());
+	assert.equal(publishedValue(tables.getStringKey(forwarded, field)), valueNil());
 	tables.resolveAssignment(source, valueString(field), result, true);
 	assert.equal(result.status, TableLookupStatus.Forward, 'a tombstone does not shadow a non-nil method');
 	assert.equal(result.value, valueBool(false));
@@ -209,8 +210,8 @@ test('fixed string assignment respects false, deletion and forwarding at the ter
 	assert.equal(result.status, TableLookupStatus.Store);
 	assert.equal(result.receiver, forwarded);
 	tables.storeStringKey(result.receiver, absent, ValueTag.Nil, 0, result.slot);
-	assert.equal(tables.getStringKey(forwarded, absent), valueNil());
-	assert.equal(tables.getStringKey(source, field), valueNil());
+	assert.equal(publishedValue(tables.getStringKey(forwarded, absent)), valueNil());
+	assert.equal(publishedValue(tables.getStringKey(source, field)), valueNil());
 });
 
 test('a periodic __index path respects its chain bound', () => {

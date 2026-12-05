@@ -135,30 +135,7 @@ public:
 			if (!isNil(value)) fn(slots.get(i - array), value);
 		}
 	}
-	template <typename ValueIsAlive>
-	void clearWeakEntries(bool weakKeys, bool weakValues, ValueIsAlive&& valueIsAlive,
-		u32 first = 0u, u32 end = UINT32_MAX) {
-		const u32 array = arrayCapacity(), hash = hashSlots();
-		auto slots = values(array);
-		for (u32 slot = first; slot < std::min(array, end); ++slot) {
-			const Value value = slots.get(slot);
-			if (isNil(value)) continue;
-			if (weakValues && !valueIsAlive(value)) slots.set(slot, valueNil());
-			else if (valueIsString(value)) m_heap->markString(asStringId(value));
-		}
-		const auto nodes = hashBody(hash).slots;
-		for (u32 slot = std::max(first, array); slot < std::min(array + hash, end); ++slot) {
-			const Value value = nodes.get(slot - array + hash);
-			if (isNil(value)) continue;
-			const Value key = nodes.get(slot - array);
-			if ((weakKeys && !valueIsAlive(key)) || (weakValues && !valueIsAlive(value))) {
-				markHashNodeDead(slot - array);
-			} else {
-				if (valueIsString(key)) m_heap->markString(asStringId(key));
-				if (valueIsString(value)) m_heap->markString(asStringId(value));
-			}
-		}
-	}
+	void clearWeakEntries(u32 first, u32 end);
 	// A nil output key denotes exhaustion.
 	void nextEntry(const Value& after, Value& key, Value& value) const;
 	[[nodiscard]] u32 nextStoredEntry(u32 position, Value& key, Value& value) const;
@@ -268,7 +245,7 @@ private:
 	void publishHashInsertion(Value key, Value value);
 	u32 newIndexMetatable() const;
 	void removeFromHash(const Value& key, int slot);
-	void markHashNodeDead(size_t index);
+	void markHashNodeDead(u32 storage, u32 index, Value key);
 	Value getCanonical(const Value& key) const;
 	Value getHash(const Value& key) const;
 	template <bool Assignment = false, typename Lookup>

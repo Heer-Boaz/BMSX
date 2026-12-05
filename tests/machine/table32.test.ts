@@ -1,3 +1,4 @@
+import { publishedValue } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -46,7 +47,7 @@ test('all keys remain independent after copying and growing a full hash', () => 
 		assert.equal(tables.getInteger(source, -key), v.valueInteger(key));
 		assert.equal(tables.getInteger(copy, -key), v.valueInteger(key));
 	}
-	assert.equal(tables.getInteger(source, -129), v.valueNil());
+	assert.ok(v.isNil(tables.getInteger(source, -129)));
 	assert.equal(tables.getInteger(copy, -129), v.valueBool(true));
 });
 
@@ -135,7 +136,7 @@ test('tombstone-driven rebuild returns only retired capacity and preserves live 
 	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 40);
 	const ram = cpu.memory.captureSaveState();
 	tables.setInteger(table, keys[0], v.valueNil());
-	assert.equal(tables.getInteger(table, keys[0]), v.valueNil());
+	assert.ok(v.isNil(tables.getInteger(table, keys[0])));
 	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 40);
 	cpu.memory.restoreSaveState(ram);
 	assert.equal(tables.getInteger(table, keys[0]), v.valueInteger(29));
@@ -193,7 +194,7 @@ test('Table keys normalize Integer/Float identity without changing stored value 
 	cpu.gc.tables.set(table, v.valueFloatBits(0x80000000), v.valueInteger(19));
 	assert.equal(cpu.gc.tables.get(table, v.valueInteger(0)), v.valueInteger(19));
 	cpu.gc.tables.set(table, v.valueInteger(0x7fc00000), v.valueInteger(23));
-	assert.equal(cpu.gc.tables.get(table, v.valueFloatBits(0xffc54321)), v.valueNil());
+	assert.ok(v.isNil(cpu.gc.tables.get(table, v.valueFloatBits(0xffc54321))));
 	assert.equal(cpu.gc.tables.get(table, v.valueInteger(0x7fc00000)), v.valueInteger(23));
 	cpu.gc.tables.set(table, v.valueInteger(16777217), v.valueInteger(21));
 	cpu.gc.tables.set(table, v.valueFloat(16777216), v.valueInteger(22));
@@ -210,7 +211,7 @@ test('raw nil and NaN keys miss and cannot mutate a Table even with a nil value'
 	cpu.gc.tables.setInteger(table, 1, v.valueInteger(91));
 	for (const [key, reason] of [[v.valueNil(), LUA_FAULT_REASON_INDEX_NIL],
 		[v.valueFloatBits(0x7fa12345), LUA_FAULT_REASON_INDEX_NAN], [v.valueFloatBits(0xffc54321), LUA_FAULT_REASON_INDEX_NAN]] as const) {
-		assert.equal(cpu.gc.tables.get(table, key), v.valueNil());
+		assert.ok(v.isNil(cpu.gc.tables.get(table, key)));
 		assert.throws(() => cpu.gc.tables.set(table, key, v.valueInteger(7)), { reason });
 		assert.throws(() => cpu.gc.tables.set(table, key, v.valueNil()), { reason });
 	}
@@ -255,10 +256,10 @@ test('compact Tables participate in incremental tracing, weak clearing and refer
 	cpu.gc.tables.setInteger(weak, 1, v.valueTable(deadReference));
 	cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('weak'), v.valueTable(weak));
 	cpu.gc.collect(root);
-	assert.equal(cpu.gc.tables.getInteger(weak, 1), v.valueNil());
+	assert.ok(v.isNil(cpu.gc.tables.getInteger(weak, 1)));
 	const replacement = cpu.createTable();
 	assert.equal(replacement, deadReference);
-	assert.equal(cpu.gc.tables.getInteger(weak, 1), v.valueNil());
+	assert.ok(v.isNil(cpu.gc.tables.getInteger(weak, 1)));
 });
 
 test('a full array-only border respects false and the actual last-slot occupancy', () => {
@@ -288,7 +289,7 @@ test('length candidates are bounded to signed-32 keys', () => {
 	assert.equal(cpu.gc.tables.length(table), 4096);
 });
 
-test('Table mutation streams preserve raw words through collisions, growth and deletions', () => {
+test('Table mutation streams preserve numeric bits and mappings through collisions, growth and deletions', () => {
 	const cpu = machine(), table = cpu.createTable(), oracle = new Map<v.Value, v.Value>();
 	const keys: v.Value[] = [v.valueBool(false), v.valueBool(true), v.valueFloat(Infinity), v.valueFloat(-Infinity), v.valueFloatBits(0x80000000), v.valueInteger(0), v.valueInteger(-2147483648), v.valueInteger(2147483647)];
 	for (let i = 1; i <= 48; ++i) keys.push(v.valueInteger(i), v.valueFloat(i), v.valueFloat(i + 0.5), v.valueString(cpu.stringPool.intern('field' + i)), v.valueTable(cpu.createTable()));
@@ -299,11 +300,11 @@ test('Table mutation streams preserve raw words through collisions, growth and d
 		const value = (word & 7) === 0 ? v.valueNil() : (word & 1) === 0 ? v.valueInteger(word | 0) : v.valueFloatBits(word);
 		cpu.gc.tables.set(table, key, value); const canonical = v.canonicalTableKey(key);
 		if (v.isNil(value)) oracle.delete(canonical); else oracle.set(canonical, value);
-		assert.equal(cpu.gc.tables.get(table, key), value);
+		assert.equal(publishedValue(cpu.gc.tables.get(table, key)), value);
 		if ((i & 255) === 0) {
 			const observed = new Map<v.Value, v.Value>(); cpu.gc.tables.forEachStoredEntry(table, (k, val) => observed.set(k, val));
 			assert.deepEqual(observed, oracle);
-			for (const k of keys) assert.equal(cpu.gc.tables.get(table, k), oracle.get(v.canonicalTableKey(k)) ?? v.valueNil());
+			for (const k of keys) assert.equal(publishedValue(cpu.gc.tables.get(table, k)), oracle.get(v.canonicalTableKey(k)) ?? v.valueNil());
 		}
 	}
 });
@@ -351,5 +352,5 @@ test('failed array growth releases the provisional hash without changing the liv
 	assert.equal(arena.occupiedBytes(), occupied);
 	assert.equal(cpu.luaHeap.usedBytes(), used);
 	for (const key of [1, 3, 4, -1, -3, 5, 6]) assert.equal(tables.getInteger(table, key), v.valueInteger(key));
-	assert.equal(tables.getInteger(table, 7), v.valueNil());
+	assert.ok(v.isNil(tables.getInteger(table, 7)));
 });

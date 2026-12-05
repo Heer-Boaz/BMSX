@@ -38,7 +38,12 @@ function makeTable(cpu: CPU, kind: typeof cases[number][0]): number {
 		const value = kind === 'stale' ? valueTable(cpu.createTable()) : valueBool(false);
 		for (let k = 4096; k >= 1; k--) cpu.gc.tables.setInteger(table, k, value);
 	}
-	if (kind === 'stale') cpu.gc.tables.clearWeakEntries(table, false, true, () => false);
+	if (kind === 'stale') {
+		const meta = cpu.createTable(0, 1);
+		cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+		cpu.gc.tables.setMetatableAddress(table, meta);
+		cpu.gc.collect(valueTable(table));
+	}
 	if (kind === 'sparse' || kind === 'terminal') for (let bit = 30; bit >= 0; bit--) cpu.gc.tables.setInteger(table, 2 ** bit, valueBool(false));
 	if (kind === 'terminal') cpu.gc.tables.setInteger(table, 0x7fffffff, valueBool(false));
 	return table;

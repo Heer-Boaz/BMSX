@@ -37,7 +37,9 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
 
 - **Parsing weak-table modes (GC only).** LuaJIT `src/lj_gc.c:gc_traverse_tab`
   scans the mode bytes for k/v. PUC 5.5.1 `lgc.c:getmode` searches for both
-  letters up to the first NUL. The old exact one-/two-byte check retained
+  letters up to the first NUL. The 5.5 manual specifies `k`, `v` and `kv`;
+  other spellings here characterize the references, not a portable Lua promise.
+  The old exact one-/two-byte check retained
   objects under `"very"`. TS/C++ `GcHeap::probeTableMode` now scan only the
   String found in the raw metatable lookup, stopping at NUL, both letters, or
   the end. No record per table/string, copying, interning or interpreter/JIT
@@ -46,9 +48,9 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   On suspension the existing metatable probe retains the immutable string ID,
   aligned offset and two mode bits instead of a hash node and remaining nodes;
   no additional checkpoint field. The cursor belongs to the single outstanding
-  GC trace, before string sweeping. The cost to reconsider is repeated scanning
-  of long shared modes during marking/clearing, not an instruction on every
-  table access. A cache on **all** strings would tax unrelated strings.
+  GC trace, before string sweeping. Long shared modes can still be scanned once
+  per marked table and again at final remark. Clearing no longer looks them up.
+  There is no instruction on every table access. A cache on **all** strings would tax unrelated strings.
   Cross-runtime probes cover 8192 neutral bytes, letters at opposite ends,
   non-string modes and ordinary weak keys/values; no timing claim.
 
@@ -1461,6 +1463,86 @@ one result slot is supposed to turn an empty sequence into nil.
   operation became a recorded string load. This is a concrete remaining
   recorder/exit cost, not a reason to require single-result Lua calls.
 
+## Weak keys: a value is not a root for its own key
+
+**Wrong promise.** The TS and C++ GC tests and the allocation-pressure cart
+required `map[key] = {key}` to keep an otherwise unreachable key alive.
+Some clearing tests also required an orphan string to disappear from the
+intern pool during that very collection. Neither is the guest observation.
+After a host collection the unanchored pair disappears; an independently
+reachable key retains its value, transitively. Strings have value semantics.
+See [Lua 5.5 §2.5.4](https://www.lua.org/manual/5.5/manual.html#2.5.4).
+
+**Owner and exception to the LuaJIT rule.** Vendored
+`lj_gc.c:gc_traverse_tab` marks every non-nil hash value unless values are
+weak. Running the self-cycle on that ARM build returns a nonempty table;
+PUC 5.5.1 returns an empty table. This is a semantic difference, not an
+excuse to add guards to a table instruction. TS/C++ now follow
+[PUC's `traverseephemeron`, `convergeephemerons` and `atomic`](https://www.lua.org/source/5.5/lgc.c.html#convergeephemerons):
+mark array values normally (implicit integer keys); mark hash values behind
+reachable keys; retain only tables with unresolved key/value object pairs on
+the retry list. Propagate newly enabled ordinary edges and alternate hash
+scan direction between rounds until nothing new becomes reachable.
+Only the stopped mutator's collector needs the list. Weak strings cannot
+unlock object identity, and a stable array never needs a second scan.
+
+BMSX spreads host maintenance across slices and must restore its own in-flight
+state. Two words in the existing GC control area hold the pending head and
+current pass (head, direction, progress). A pending table reuses its gray
+link. Bounded scans reuse the normal saved record/cursor; no host collection,
+extra field per node or input-sized scratch allocation. Clearing follows
+LuaJIT `gc_clearweak/gc_mayclear`: strong edges have already been marked,
+so a white key **or** value retires the hash mapping. The spare weak-values
+bit on the existing visit link selects whether to scan the array. No repeat
+of the metatable lookup or mode-string scan while the guest is stopped.
+Retiring a mapping writes its nil tag, not a zero payload. Marking a string
+does not promise when its pool record will disappear. No guest-cycle, opcode,
+BIOS, compiler, or JIT change for ephemeron reachability.
+
+**Observed host cost (not a tariff or a target).** Same TS collector driver,
+24 successive keys via strong intermediary tables, 128 hash slots, one
+unanchored cycle, final-mark allowance 31. Against `fbd81ce4c`: 18 → 209
+final-mark slices, 587 → 6,656 internal work units, max 45 → 33 in one
+slice, including indivisible fixed work. The corrected pass revisited 2,816
+hash slots; mode probes in final mark **fell from four to two**. Debit of
+guest cycles: zero in both. The old result retained the cycle. Adversarial
+chains can cost a scan per newly unlocked key, even though each individual
+host slice is bounded. This is a real cost of choosing the 5.5 semantics.
+
+**Independent checks.** `tests/fixtures/lua_weak_key_ephemerons.lua` checks
+cycles with no external key, anchored chains in either order, releasing the
+root, and value-like scalar/string keys. Same body passed PUC and BMSX
+scalar/JS/native via the GC-stress runner; LuaJIT fails precisely the first
+dead-cycle assertion. BMSX supplies collection from the host at a halt;
+there is no guest GC API. A TS own-rewind case seeks back and reexecutes
+*every* small final-mark boundary before observing the live chain and the
+empty weak slot. The pressure ROM checks both outcomes under ordinary
+allocation pressure and replay, not just under forced full collections.
+
+**Separate ARM check of ordinary table writes, not a GC timing.** An anchored
+table key and `value={7}`, in `map=setmetatable({}, {__mode="k"})`:
+`for i=1,192 do map[key]=value; sum=sum+map[key][1]; map[key]=nil end`.
+Identical input, eight warmups, one measurement on Cortex-A7 QEMU.
+Checksum 1,344 in all cases. With the previous and rebuilt executables,
+BMSX scalar: 493,289 → 488,873 ARM instructions; native-enabled:
+588,571 → 584,155. Both BMSX modes debit the same 15,964 guest cycles.
+LuaJIT: 3,689 ARM instructions. No claim about game frametimes or the Mini.
+
+The observed BMSX Thumb region still occupies 2,212 bytes: the key-tag
+tests accept string/integer, not this table identity. The first store takes
+the `WriteIndex` exit; 192 snapshot restores and 192 returns to C++ in
+the measured call. `dispatchNativeExit` calls `storeTableIndex`; the
+interpreter also runs the suffix. Of the 584,155 instructions, 215,439
+are in the interpreter loop and 25,920 in snapshot restore alone. This is
+**not** the cost of the new collector. LuaJIT `lj_record.c:rec_idx_key,
+lj_record_idx` records the real hash reference; `lj_opt_mem.c:fwd_ahload`
+can forward the store into the subsequent load. In the actual trace, `HREF`,
+the absent `__newindex` check and the array load precede the loop; inside
+it there are two `HSTORE`s, the addition and the induction. ARM
+`asm_href/asm_ahustore` lowers that reference and a nil store needs no
+payload register. BMSX needs its own slot-layout and GC barriers, not an
+unconditional exit because an ordinary Lua table is used as a key.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -1477,14 +1559,3 @@ one result slot is supposed to turn an empty sequence into nil.
   The latter is the target for the library; do not substitute the operator's
   metamethods, read elements twice, or skip a required `__len`. The current
   native operator exit also does not record/fold buffer IR as LuaJIT does.
-- **Weak keys.** In Lua 5.5 they are ephemerons, not LuaJIT's unconditional
-  strong value traversal. Before changing the collector measure and account
-  for convergence and incremental suspension, independently of parsing mode
-  strings. Do not charge a full repeated scan to a single bounded GC step.
-
-  Minimal decision case (force a full collection from the host at the marked
-  point on BMSX): `local t=setmetatable({}, {__mode='k'}); local function f()
-  local k={}; t[k]={k} end; f(); collectgarbage('collect'); return next(t)==nil`.
-  Lua 5.5: true; the previous stress assertion demanded that the value should
-  keep its own otherwise-dead key. The regular stress suite now uses a real
-  external root; that is **not** evidence that ephemeron cycles already work.

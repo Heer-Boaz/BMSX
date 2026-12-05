@@ -25,7 +25,6 @@ export const enum TableLookupStatus { Resolved, ChainExhausted, Invoke, Forward,
 type TableLookupSlot = { value: Value; slot: number };
 export type TableLookupResult = TableLookupSlot & { extraVisits: number; status: TableLookupStatus; receiver: number };
 type StoredEntryVisitor = (key: Value, value: Value) => void;
-type StoredValuePredicate = (value: Value) => boolean;
 export interface TableStringProbe extends TableLookupSlot { node: number; remaining: number }
 
 export const enum TableHeader {
@@ -551,18 +550,18 @@ export class TableRecords {
 		const home = hashCanonicalTableKey(key) & (hash - 1);
 		return this.insertHashWithoutGrowth(record, home, key, value, hash, words, true);
 	}
-	private markHashNodeDead(record: number, index: number): void {
-		const words = this.hashAddress(record), hash = this.hashSize(record);
+	private markHashNodeDead(record: number, node: number, key: Value): void {
+		// Only the value tag retires the mapping. next can still use the key.
 		const memory = this.heap.memory;
-		const tag = memory.readRamRecordByte(hashSlotTag(words, hash, index));
-		// A nil value removes the mapping and its GC edges. The raw key remains available to next.
-		this.writeHashSlot(words, hash, index + hash, ValueTag.Nil, 0);
-		if (tag === ValueTag.String && memory.readRamRecordWord(hashSlotWord(words, hash, index)) === valuePayload(this.newIndexKey))
-			memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 1);
+		memory.writeRamRecordByte(node + HASH_NODE_VALUE_TAG, ValueTag.Nil);
+		if (key === this.newIndexKey) memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 1);
 	}
 	private removeFromHash(record: number, key: Value, resolved: number): void {
 		const index = resolved === TABLE_HASH_UNPROBED ? this.findNodeIndex(record, key) : resolved;
-		if (index >= 0 && this.tagAt(record, this.hashValueSlot(record, index)) !== ValueTag.Nil) this.markHashNodeDead(record, index);
+		if (index < 0) return;
+		const node = this.hashAddress(record) + (index << HASH_NODE_SHIFT);
+		if (this.heap.memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG) !== ValueTag.Nil)
+			this.markHashNodeDead(record, node, key);
 	}
 	// Same power-of-two census as lj_tab.c:rehashtab, with key 1 at slot 0.
 	private planRehash(record: number, key: Value): void {
@@ -788,8 +787,7 @@ export class TableRecords {
 				valueFromTag(valueTag, memory.readRamRecordWord(hashSlotWord(words, hash, value))));
 		}
 	}
-	public clearWeakEntries(record: number, weakKeys: boolean, weakValues: boolean, isAlive: StoredValuePredicate,
-		first = 0, end = this.storedSlotCount(record)): void {
+	public clearWeakEntries(record: number, first: number, end: number): void {
 		const memory = this.heap.memory;
 		const array = this.arrayCapacity(record), hash = this.hashSize(record);
 		const base = this.arrayAddress(record), arrayTags = base + array * 4;
@@ -797,22 +795,16 @@ export class TableRecords {
 			const tag = memory.readRamRecordByte(arrayTags + slot);
 			if (tag === ValueTag.Nil) continue;
 			const word = memory.readRamRecordWord(base + slot * 4);
-			if (weakValues && !isAlive(valueFromTag(tag, word))) {
-				this.writeSlot(base, arrayTags, slot, ValueTag.Nil, 0);
-			} else if (tag === ValueTag.String) this.heap.markString(word);
+			if (this.heap.mayClear(valueFromTag(tag, word))) memory.writeRamRecordByte(arrayTags + slot, ValueTag.Nil);
 		}
 		const words = this.hashAddress(record);
-		for (let key = Math.max(first - array, 0); key < Math.min(hash, end - array); ++key) {
-			const value = key + hash;
-			const kt = memory.readRamRecordByte(hashSlotTag(words, hash, key)), vt = memory.readRamRecordByte(hashSlotTag(words, hash, value));
-			if (vt === ValueTag.Nil) continue;
-			const kw = memory.readRamRecordWord(hashSlotWord(words, hash, key)), vw = memory.readRamRecordWord(hashSlotWord(words, hash, value));
-			if ((weakKeys && !isAlive(valueFromTag(kt, kw))) || (weakValues && !isAlive(valueFromTag(vt, vw)))) {
-				this.markHashNodeDead(record, key);
-			} else {
-				if (kt === ValueTag.String) this.heap.markString(kw);
-				if (vt === ValueTag.String) this.heap.markString(vw);
-			}
+		for (let i = Math.max(first - array, 0); i < Math.min(hash, end - array); ++i) {
+			const node = words + (i << HASH_NODE_SHIFT);
+			const tag = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG);
+			if (tag === ValueTag.Nil) continue;
+			const key = valueFromTag(memory.readRamRecordByte(node + HASH_NODE_KEY_TAG), memory.readRamRecordWord(node + HASH_NODE_KEY_WORD));
+			if (this.heap.mayClear(key) || this.heap.mayClear(valueFromTag(tag, memory.readRamRecordWord(node + HASH_NODE_VALUE_WORD))))
+				this.markHashNodeDead(record, node, key);
 		}
 	}
 	public next(record: number, rawAfter: Value, target: ValueWriteTarget, destination: number): void {

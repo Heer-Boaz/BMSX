@@ -13,7 +13,7 @@ an implementation test, but its result must not become cross-backend semantics.
 | GC stress differential runner | Force collection/rewind and check the agreed guest results. Reject missing pressure or unfinished runs, not differences in the number of internal allocation attempts. |
 | GEO with one cycle of credit | Test a genuine bounded instruction with a known debit and check the resulting device debt/deadline. No requirement for native code to stop in the middle of a larger group. |
 | Frame top, bases and extents | These are private slot indices/counts, not flag carriers. Normal calls, varargs, result placement and own restore exercise them. Remove fabricated closures and out-of-backing vararg windows from the frame-chain tests. Keep real Flags, including result-top extension, and the public bus contract. |
-| Weak table modes | Probe observable key/value reachability and real rewind, not the spelling of a whitelist. Exercise long modes and non-strings. Do not treat LuaJIT weak-key cycles as a 5.5 oracle; the outstanding ephemeron case is in the cost log. |
+| Weak table modes | Probe observable key/value reachability and real rewind, not the spelling of a whitelist. Exercise long modes and non-strings. Lua 5.5 ephemerons, not LuaJIT self-retention: see the shared cycle/chain case and the measured collector cost below. |
 | Captures and constants at rewind | Resize a real defining stack, close its capture, write its cell through the upvalue owner and restore. Run the same ROM after perturbing a live register; never splice a different tag or constant into a private checkpoint. |
 | Table borders, numeric keys, empty strings, freed objects | Assert a legal border (including the BLua32 max integer), presence, lookup after growth, signed-zero key aliasing, reclaimed space and re-interned contents. Delete fixture-forged backing/key words, exact bucket/hint/reuse-address requirements and the demand to collect the empty string. |
 | Guarded native array reads; register-cache and snapshot transfers | A table lookup returns nil/false/true by tag; it need not preserve an arbitrary word. Use Integer and raw Float bits when proving independent value lanes or rewind. A nil read with a metatable must still take the method-capable exit; a stored false must not. |
@@ -125,7 +125,7 @@ loop passed on PUC 5.5.1 (`LUA_32BITS`), vendored LuaJIT, TS (two modes), and
 the C++ native-enabled runner.
 
 **Open:** a one-buffer library table join, specialization of generated concat,
-remaining format conversions, weak keys, nil iterator cursors versus
+remaining format conversions, nil iterator cursors versus
 unused primitive payload bits, logical versus physical
 heap quotas. The opcode set and the hardware
 model are in scope; see the [temporary cost log](lua55-complexity-review.md)
@@ -493,3 +493,19 @@ and gate profile, and the two named Studio cases. Current tracked test-file
 inventory: 1,125 by the filter above; the new shared Lua fixture isn't a
 test-file certification. Other GC, string-library, compiler and Studio
 assertions still require review.
+
+### Weak-key reachability and deletion
+
+| Old assertion | Required observation | Owner and replacement evidence |
+| --- | --- | --- |
+| A weak-key value keeps its otherwise dead key; even the orphan's reclamation cycle is prescribed | Unanchored pairs vanish, anchored values and their transitive descendants survive; weak strings are value-like | TS/C++ GC marks edges conditionally, converges before clearing. Shared ordinary-Lua fixture `lua_weak_key_ephemerons.lua`, GC stress and pressure in four backend configurations, and TS rewind through every bounded final-mark slice. |
+| A fake `clearWeakEntries(predicate)` may declare arbitrary values dead | Length and copies reflect deletion by a real collection | TS table and length tests and their C++ length/string-key counterparts now construct a genuine weak table, root it and collect. Table cleanup asks the collector directly. |
+| Deleting a mapping, growing a dense array, or reading a tombstone returns the very same nil payload | Only the nil tag denotes absence. Numeric payloads, references, inherited lookup and unrelated registers still matter | Retirement writes a private tag only. Fixed the nil comparisons in table32/string-key, compiled GC/table reads and writes, length/storage, copy and rewind assertions. Differential observations keep exact numeric bits. |
+
+[Mechanism, measured cost and ARM comparison](lua55-complexity-review.md#weak-keys-a-value-is-not-a-root-for-its-own-key).
+The single regression workload is not an exhaustive audit. In particular,
+the incrementality test that injects a self-linked private gray list is not
+a Lua contract; producer ownership and the ordinary graph-cycle tests must be
+checked before retaining the corresponding runtime queue guards. The generic
+JIT table-identity key exit was actually taken on each of 192 iterations;
+neither this checkpoint nor a passing GC test removes it.

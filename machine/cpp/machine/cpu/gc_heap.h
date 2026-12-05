@@ -52,13 +52,15 @@ inline constexpr u32 GC_PACE_RUNWAY = GC_PACE_ESTIMATE + sizeof(u32);
 inline constexpr u32 GC_PACE_PAID = GC_PACE_RUNWAY + sizeof(u32);
 inline constexpr u32 GC_PACE_PAY_AT = GC_PACE_PAID + sizeof(u32);
 inline constexpr u32 GC_OPEN_THREADS = GC_PACE_PAY_AT + sizeof(u32);
-static_assert(HEAP_GC_CONTROL_OFFSET + GC_OPEN_THREADS + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
+inline constexpr u32 GC_EPHEMERON_HEAD = GC_OPEN_THREADS + sizeof(u32);
+inline constexpr u32 GC_EPHEMERON_PASS = GC_EPHEMERON_HEAD + sizeof(u32);
+static_assert(HEAP_GC_CONTROL_OFFSET + GC_EPHEMERON_PASS + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_OPEN_REMARK_LINK) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_REMARK_VISIT_INDEX) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_EPOCH_WORK) % (2 * sizeof(u32)) == 0u);
 inline constexpr u32 GC_VISIT_HEADER_BYTE = 3u;
-inline constexpr u8 GC_VISIT_MEMBER = 0x40u;
+inline constexpr u8 GC_VISIT_MEMBER = 0x40u, GC_VISIT_WEAK_VALUES = 0x80u;
 
 class GcHeap {
 public:
@@ -93,6 +95,14 @@ public:
 		return phase() == GcPhase::Sweep && markColor(address) == (white() ^ 1u);
 	}
 	bool isAlive(u32 address) const { return !unmarked(memory.readRamRecordByte(address + GC_COLOR_OFFSET)); }
+	// Lua strings are values, not weak identities. Keep their pool bytes when encountered.
+	bool mayClear(Value value) {
+		switch (valueTag(value)) {
+		case ValueTag::String: markString(asStringId(value)); return false;
+		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: return !isAlive(valuePayload(value));
+		default: return false;
+		}
+	}
 	size_t allocationBytes(u32 threadAddress) const;
 	size_t step(Value root0, Value root1, Value root2, u32 growingThread = 0u, bool compactThreads = false,
 		size_t limit = GC_STEP_WORDS);
@@ -130,7 +140,7 @@ public:
 	void tableEntriesMoved(u32 address);
 	u32 changedHeadOffset() const { return m_controlOffset + GC_CHANGED_HEAD; }
 private:
-	enum class RemarkStage : u32 { None, Threads, Weak, Roots, OpenValues, Trace, ClearWeak };
+	enum class RemarkStage : u32 { None, Threads, Weak, Roots, OpenValues, Trace, Ephemerons, ClearWeak };
 	u8 markColor(u32 address) const { return memory.readRamRecordByte(address + GC_COLOR_OFFSET) & GC_COLOR_MASK; }
 	bool unmarked(u8 flags) const { return (flags & GC_COLOR_MASK) == white(); }
 	void color(u32 address, u8 mark) {
@@ -142,12 +152,12 @@ private:
 	std::pair<int, size_t> probeTableMode(const TableRecord&, size_t limit);
 	bool markTable(u32 address, u32 queue = GC_TRACE_HEAD);
 	size_t traceTable(u32 address, size_t limit, bool resumingMode = false);
+	size_t convergeEphemerons(size_t work, size_t limit);
 	void traceTableEdges(const TableRecord&, u8 mode, u32 first = 0u, u32 end = UINT32_MAX);
 	size_t traceTableEntries(const TableRecord&, u8 mode, u32 next, size_t work, size_t limit);
-	bool valueIsAlive(Value value) const;
 	u32 indexWord(u32 queue) const { return memory.readRamRecordWord(m_controlOffset + queue) & GC_GRAY_INDEX_MASK; }
 	void enqueue(u32 address, u32 link, u32 queue);
-	void appendVisit(u32 list, u32 address);
+	void appendVisit(u32 list, u32 address, u8 flags = 0u);
 	void setVisitLink(u32 address, u8 meta, u32 index);
 	template<u8 Kind, bool Drain, class Visitor>
 	size_t visitList(u32 list, Visitor&& visitor, size_t allowance = SIZE_MAX, RemarkStage stage = RemarkStage::None);

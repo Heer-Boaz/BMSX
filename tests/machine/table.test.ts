@@ -126,6 +126,13 @@ for (const route of ['generic', 'float', 'encoded', 'integer', 'integer-array'] 
 	});
 }
 
+function collectWeakValues(cpu: CPU, table: number): void {
+	const meta = cpu.createTable(0, 1);
+	cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+	cpu.gc.tables.setMetatableAddress(table, meta);
+	cpu.gc.collect(valueTable(table));
+}
+
 test('length reflects a refilled sequence and then weak clearing', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
@@ -136,7 +143,7 @@ test('length reflects a refilled sequence and then weak clearing', () => {
 	tables.setInteger(table, 2048, valueNil());
 	tables.setInteger(table, 2048, child);
 	assert.equal(tables.length(table), 4096);
-	tables.clearWeakEntries(table, false, true, value => value !== child);
+	collectWeakValues(cpu, table);
 	assert.equal(tables.length(table), 0);
 });
 
@@ -224,7 +231,7 @@ test('a copy retains resurrected keys but not weakly retired mappings', () => {
 	tables.setInteger(table, keys[1], valueNil());
 	tables.setInteger(table, keys[1], valueBool(false));
 	tables.setInteger(table, keys[1], valueBool(true));
-	tables.clearWeakEntries(table, false, true, value => value !== weak);
+	collectWeakValues(cpu, table);
 	const copy = tables.copyOwn(table);
 	tables.setInteger(copy, keys[128], valueBool(false));
 	assert.equal(tables.getInteger(copy, keys[1]), valueBool(true));
@@ -237,7 +244,7 @@ test('resurrecting a weak integer key in a copy leaves the source unchanged', ()
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, t = cpu.createTable(0, 1024), weak = valueTable(cpu.createTable());
 	for (let k = 1; k <= 1024; ++k) tables.setInteger(t, k <= 512 ? k : -k, k === 512 ? weak : valueInteger(k));
-	tables.clearWeakEntries(t, false, true, value => value !== weak);
+	collectWeakValues(cpu, t);
 	const copy = tables.copyOwn(t);
 	tables.setInteger(copy, 512, valueBool(false)); tables.setInteger(copy, 512, valueBool(true));
 	for (const table of [t, copy]) tables.setInteger(table, 513, valueInteger(71));
@@ -313,7 +320,7 @@ test('dense array growth reuses a fitting backing and preserves the tagged prefi
 	assert.equal(tables.get(table, valueInteger(1)), valueBool(false));
 	assert.equal(tables.get(table, valueInteger(2)), valueInteger(0x12345678));
 	assert.equal(tables.get(table, valueInteger(3)), valueBool(true));
-	assert.equal(tables.get(table, valueInteger(4)), valueNil());
+	assert.equal(valueTag(tables.get(table, valueInteger(4))), ValueTag.Nil);
 });
 
 test('record admission charges both storage blocks together and frees unissued allocations on OOM', () => {

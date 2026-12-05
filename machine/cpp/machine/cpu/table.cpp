@@ -436,17 +436,16 @@ void TableRecord::fillStringRecord(const TableConstructorLayout& layout, std::sp
 
 void TableRecord::removeFromHash(const Value& key, int slot) {
 	const int existingIndex = slot == TABLE_HASH_UNPROBED ? findNodeIndex(key) : slot;
-	if (existingIndex < 0 || hashBody(hashSlots()).slots.tag(static_cast<u32>(hashValueSlot(existingIndex))) == ValueTag::Nil) {
-		return;
-	}
-	markHashNodeDead(static_cast<size_t>(existingIndex));
+	if (existingIndex < 0) return;
+	const auto body = hashBody(hashSlots());
+	if (body.slots.tag(existingIndex + body.count) != ValueTag::Nil)
+		markHashNodeDead(body.storage, existingIndex, key);
 }
 
-void TableRecord::markHashNodeDead(size_t index) {
-	const auto body = hashBody(hashSlots());
-	const Value key = body.slots.get(index);
-	// A nil value removes the mapping and its GC edges. The raw key remains available to next.
-	body.slots.set(index + body.count, valueNil());
+void TableRecord::markHashNodeDead(u32 storage, u32 index, Value key) {
+	// Only the value tag retires the mapping. next can still use the key.
+	m_memory->writeRamRecordByte(storage + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::ValueTag),
+		static_cast<u8>(ValueTag::Nil));
 	if (key == valueString(m_heap->newIndexKey)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 1u);
 }
 
@@ -797,6 +796,22 @@ bool TableRecord::loadStoredEntry(size_t slot, Value& key, Value& value) const {
 	key = valueInteger(static_cast<i32>(slot + 1));
 	value = valueFromTag(tag, elements.payload(slot));
 	return true;
+}
+
+void TableRecord::clearWeakEntries(u32 first, u32 end) {
+	const u32 array = arrayCapacity(), hash = hashSlots();
+	auto slots = values(array);
+	for (u32 slot = first; slot < std::min(array, end); ++slot) {
+		const Value value = slots.get(slot);
+		if (m_heap->mayClear(value)) slots.clear(slot, 1);
+	}
+	const auto body = hashBody(hash);
+	for (u32 slot = std::max(first, array); slot < std::min(array + hash, end); ++slot) {
+		const Value value = body.slots.get(slot - array + hash);
+		if (isNil(value)) continue;
+		const Value key = body.slots.get(slot - array);
+		if (m_heap->mayClear(key) || m_heap->mayClear(value)) markHashNodeDead(body.storage, slot - array, key);
+	}
 }
 
 void TableRecord::nextEntry(const Value& rawAfter, Value& key, Value& value) const {

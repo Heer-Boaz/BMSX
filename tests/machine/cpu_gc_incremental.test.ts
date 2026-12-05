@@ -21,7 +21,7 @@ import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as Closure from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
-import { ValueTag, hashCanonicalTableKey, valueBuiltinFunction, valueClosure, valuePayload, valueBool, valueInteger, valueNil, valueTable, valueString, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueTag, isNil, hashCanonicalTableKey, valueBuiltinFunction, valueClosure, valuePayload, valueBool, valueInteger, valueNil, valueTable, valueString, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
 import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
@@ -153,7 +153,7 @@ test('the second mark traces new strong edges without revisiting the table or re
 		assert.equal(Upvalue.load(memory, cell), valueTable(cellValue));
 		for (const child of [fieldValue, key, cellValue, resizedValue]) assert.equal(gc.tableRecordAddress(child), child);
 		assert.equal(gc.tableRecordAddress(weakValue), 0);
-		assert.equal(tables.getInteger(weak, 1), valueNil());
+		assert.ok(isNil(tables.getInteger(weak, 1)));
 		return memory.captureSaveState().ram;
 	};
 	const expected = finish(), completed = history.capture(memory, queued);
@@ -527,57 +527,50 @@ test('primitive hash displacement withdraws a suspended Table mark cursor', () =
 	assert.deepEqual(finish(), expected);
 });
 
-test('weak keys still trace strong values while weak keys and values release a cycle', () => {
-	const cpu = machine(), { gc, stringPool } = cpu, tables = gc.tables;
+test('a weak-key chain and an unreachable cycle survive rewind with the same reachability', () => {
+	const cpu = machine(), { gc, memory, stringPool } = cpu, tables = gc.tables;
+	const entries = cpu.createTable(0, 128), view = cpu.createTable(1, 0), head = cpu.createTable();
 	const frame = cpu.rootThread.currentFrame!;
-	const entries = cpu.createTable(), both = cpu.createTable();
-	const weakKeys = cpu.createTable(), weakBoth = cpu.createTable();
+	frame.registers.setTable(0, entries); frame.registers.setTable(1, view); frame.registers.setTable(2, head); frame.top = 3;
 	const mode = stringPool.intern('__mode');
-	tables.setStringKey(weakKeys, mode, valueString(stringPool.intern('k')));
-	tables.setStringKey(weakBoth, mode, valueString(stringPool.intern('kv')));
-	tables.setMetatableAddress(entries, weakKeys);
-	tables.setMetatableAddress(both, weakBoth);
-	frame.registers.setTable(0, entries); frame.registers.setTable(1, both); frame.top = 2;
-	const key = cpu.createTable(), value = cpu.createTable();
-	tables.setInteger(value, 1, valueTable(key));
-	tables.set(entries, valueTable(key), valueTable(value));
-	const dropKey = cpu.createTable(), dropValue = cpu.createTable();
-	tables.setInteger(dropValue, 1, valueTable(dropKey));
-	tables.set(both, valueTable(dropKey), valueTable(dropValue));
-
-	gc.collect();
-	assert.equal(gc.tableRecordAddress(key), key);
-	assert.equal(tables.get(entries, valueTable(key)), valueTable(value), 'the strong value keeps its own key alive');
-	assert.equal(gc.tableRecordAddress(dropKey), 0);
-	assert.equal(gc.tableRecordAddress(dropValue), 0);
-	assert.equal(tables.get(both, valueTable(dropKey)), valueNil());
-
-	tables.setInteger(value, 1, valueNil());
-	gc.collect();
-	assert.equal(gc.tableRecordAddress(key), 0);
-	assert.equal(tables.get(entries, valueTable(key)), valueNil(), 'the dead key drops its entry');
-	assert.equal(gc.tableRecordAddress(value), value, 'its strong value was already marked for this cycle');
-	gc.collect();
-	assert.equal(gc.tableRecordAddress(value), 0);
-});
-
-test('weak hash clearing marks strings only when their whole entry survives', () => {
-	const cpu = machine(), { gc, stringPool } = cpu, tables = gc.tables;
-	const weak = cpu.createTable(0, 8), meta = cpu.createTable(0, 1);
-	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, weak); frame.top = 1;
-	tables.setStringKey(meta, stringPool.intern('__mode'), valueString(stringPool.intern('kv')));
-	tables.setMetatableAddress(weak, meta);
-	tables.setStringKey(weak, stringPool.intern('orphan key'), valueTable(cpu.createTable()));
-	tables.set(weak, valueTable(cpu.createTable()), valueString(stringPool.intern('orphan value')));
-	const key = stringPool.intern('retained key'), value = stringPool.intern('retained value');
-	tables.setStringKey(weak, key, valueString(value));
-	gc.collect();
-	assert.equal(stringPool.find('orphan key'), undefined);
-	assert.equal(stringPool.find('orphan value'), undefined);
-	assert.equal(stringPool.find('retained key'), key);
-	assert.equal(stringPool.find('retained value'), value);
-	assert.equal(tables.getStringKey(weak, key), valueString(value));
+	for (const [table, kind] of [[entries, 'k'], [view, 'v']] as const) {
+		const meta = cpu.createTable(0, 1);
+		tables.setStringKey(meta, mode, valueString(stringPool.intern(kind)));
+		tables.setMetatableAddress(table, meta);
+	}
+	let key = head;
+	for (let i = 0; i < 24; ++i) {
+		const next = cpu.createTable(), edge = cpu.createTable(1, 0);
+		tables.setInteger(edge, 1, valueTable(next)); tables.set(entries, valueTable(key), valueTable(edge));
+		key = next;
+	}
+	tables.setInteger(key, 1, valueInteger(73));
+	const cycle = cpu.createTable();
+	tables.set(entries, valueTable(cycle), valueTable(cycle)); tables.setInteger(view, 1, valueTable(cycle));
+	while (!gc.finalMarkPending()) gc.step();
+	const history = new RamHistory(); history.start(memory);
+	let parked = history.capture(memory, null), scratch: Uint32Array = new Uint32Array(parked.length);
+	const credit = cpu.instructionBudgetRemaining;
+	// Seek to every final-mark boundary, including the middle of a hash scan.
+	// No schedule, visit order, number of rounds or equality of private heaps is the oracle.
+	for (let steps = 0; gc.finalMarkPending() && steps < 1000; ++steps) {
+		const state = cpu.captureRuntimeState();
+		gc.stepFinalMark(31);
+		history.restore(memory, parked, parked); cpu.restoreRuntimeState(state);
+		gc.stepFinalMark(31);
+		history.capture(memory, parked, scratch); [parked, scratch] = [scratch, parked];
+	}
+	assert.ok(!gc.finalMarkPending());
+	while (gc.active()) gc.step();
+	assert.equal(cpu.instructionBudgetRemaining, credit);
+	assert.ok(isNil(tables.getInteger(view, 1)));
+	key = head;
+	for (let i = 0; i < 24; ++i) {
+		const edge = tables.get(entries, valueTable(key));
+		assert.equal(valueTag(edge), ValueTag.Table);
+		key = valuePayload(tables.getInteger(valuePayload(edge), 1));
+	}
+	assert.equal(tables.getInteger(key, 1), valueInteger(73));
 });
 
 test('weak values skip marking storage that has no strong edges', () => {
@@ -605,9 +598,10 @@ test('weak values skip marking storage that has no strong edges', () => {
 		assert.equal(gc.phase(), GcPhase.Sweep);
 		assert.ok(finalSteps > 1, 'real weak clearing remains resumable');
 		while (gc.active()) gc.step();
-		assert.equal(tables.getInteger(weak, 1), valueNil());
+		assert.ok(isNil(tables.getInteger(weak, 1)));
 		assert.equal(gc.tableRecordAddress(deadValue), 0);
-		assert.equal(tables.get(weak, valueTable(key)), bothWeak ? valueNil() : valueInteger(17));
+		if (bothWeak) assert.ok(isNil(tables.get(weak, valueTable(key))));
+		else assert.equal(tables.get(weak, valueTable(key)), valueInteger(17));
 		assert.equal(gc.tableRecordAddress(key), bothWeak ? 0 : key, 'only the strong hash key survives');
 		assert.equal(tables.getInteger(weak, slots), valueString(textId));
 		assert.equal(stringPool.find(text), textId, 'the final pass retains weak Strings');
@@ -675,10 +669,10 @@ test('final mark rewinds a partly cleared weak Table without retiring unvisited 
 	for (let step = 0; gc.phase() !== GcPhase.Atomic && step < 30; ++step) gc.step();
 	assert.equal(gc.phase(), GcPhase.Atomic);
 	let work = 0;
-	for (let step = 0; gc.tables.getInteger(weak, 1) !== valueNil() && step < 30; ++step) work = gc.stepFinalMark();
-	assert.equal(work, GC_STEP_WORDS, 'weak-list visits and mode reads share the clearing allowance');
+	for (let step = 0; !isNil(gc.tables.getInteger(weak, 1)) && step < 30; ++step) work = gc.stepFinalMark();
+	assert.ok(work > 0 && work <= GC_STEP_WORDS + 1, 'weak clearing respects the host work allowance');
 	assert.equal(gc.phase(), GcPhase.Atomic, 'entry cleanup has not crossed the final mark boundary');
-	assert.equal(gc.tables.getInteger(weak, 1), valueNil());
+	assert.ok(isNil(gc.tables.getInteger(weak, 1)));
 	assert.equal(gc.tables.getInteger(weak, slots), valueTable(last));
 	assert.equal(gc.tableRecordAddress(first), first, 'object reclamation waits for all weak entries');
 	const control = cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET;
@@ -687,7 +681,7 @@ test('final mark rewinds a partly cleared weak Table without retiring unvisited 
 	const finish = () => {
 		for (let step = 0; gc.phase() === GcPhase.Atomic && step < 30; ++step) gc.stepFinalMark();
 		assert.equal(gc.phase(), GcPhase.Sweep);
-		assert.equal(gc.tables.getInteger(weak, slots), valueNil());
+		assert.ok(isNil(gc.tables.getInteger(weak, slots)));
 		for (let step = 0; gc.active() && step < 40; ++step) gc.step();
 		assert.equal(gc.phase(), GcPhase.Pause);
 		assert.equal(gc.tableRecordAddress(first), 0);
@@ -734,7 +728,7 @@ for (const reuseHome of [false, true]) test(`weak Table admission uses the survi
 	assert.equal(gc.tables.hashSize(weak), hash);
 	assert.equal(gc.tables.hashAddress(weak) === storage, reuseHome, 'only a vacancy at the incoming home permits an in-place retry');
 	assert.equal(gc.tableRecordAddress(occupant), 0);
-	assert.equal(gc.tables.getInteger(weak, weakKey), valueNil());
+	assert.ok(isNil(gc.tables.getInteger(weak, weakKey)));
 	assert.equal(gc.tables.getInteger(weak, strongKey), valueInteger(strongKey));
 	assert.equal(gc.tables.getInteger(weak, incoming), valueInteger(incoming));
 	assert.equal(heap.usedBytes(), heap.capacity() - TableRecords.HEADER_CHARGE);

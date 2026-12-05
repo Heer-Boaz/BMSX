@@ -77,6 +77,9 @@ constexpr u32 ROOT_CURSOR_BITS = 28;
 constexpr u32 ROOT_CURSOR_MASK = (1u << ROOT_CURSOR_BITS) - 1u;
 static_assert(static_cast<u32>(GcRootBank::End) < (1u << (32 - ROOT_CURSOR_BITS)));
 constexpr u32 TABLE_MODE_PENDING = 4u << TRACE_CURSOR_BITS;
+// Only a retry reverses the hash scan; its cursor is saved by ordinary table tracing.
+constexpr u8 kEphemeronReverse = 5;
+constexpr u32 EPHEMERON_REVERSE = 1u << GC_GRAY_INDEX_BITS, EPHEMERON_MARKED = EPHEMERON_REVERSE << 1;
 enum class ThreadTraceStage : u32 { Frames, Protected, Values, Clear };
 }
 bool GcHeap::markValue(Value v, u32 queue) {
@@ -180,12 +183,16 @@ void GcHeap::setVisitLink(u32 address, u8 meta, u32 index) {
 		(meta & ~VISIT_LINK_HIGH_MASK) | (index >> VISIT_LINK_LOW_BITS));
 }
 
-void GcHeap::appendVisit(u32 list, u32 address) {
+void GcHeap::appendVisit(u32 list, u32 address, u8 flags) {
 	const u8 meta = memory.readRamRecordByte(address + GC_VISIT_HEADER_BYTE);
-	if (meta & GC_VISIT_MEMBER) return;
+	if (meta & GC_VISIT_MEMBER) {
+		if ((meta & GC_VISIT_WEAK_VALUES) != flags)
+			memory.writeRamRecordByte(address + GC_VISIT_HEADER_BYTE, (meta & ~GC_VISIT_WEAK_VALUES) | flags);
+		return;
+	}
 	const u32 index = (address & GC_RECORD_MASK) >> GC_RECORD_SHIFT;
 	const u32 tail = indexWord(list + GC_VISIT_TAIL);
-	setVisitLink(address, meta | GC_VISIT_MEMBER, 0u);
+	setVisitLink(address, flags | GC_VISIT_MEMBER, 0u);
 	if (tail != 0u) {
 		const u32 last = tail << GC_RECORD_SHIFT;
 		setVisitLink(last, memory.readRamRecordByte(last + GC_VISIT_HEADER_BYTE), index);
@@ -219,7 +226,7 @@ size_t GcHeap::visitList(u32 list, Visitor&& visitor, size_t allowance, RemarkSt
 		const u32 low = memory.readRamRecordWord(address + GC_RECORD_LINK) >> GC_GRAY_INDEX_BITS;
 		index = low | ((meta & VISIT_LINK_HIGH_MASK) << VISIT_LINK_LOW_BITS);
 		if constexpr (Drain) setVisitLink(address, meta & ~GC_VISIT_MEMBER, 0u);
-		visitor(address);
+		visitor(address, meta);
 	}
 	if (index == 0u || remaining == 0u) index = remaining = 0u;
 	if constexpr (Drain) {
@@ -359,25 +366,6 @@ std::pair<int, size_t> GcHeap::probeTableMode(const TableRecord& table, size_t l
 	}
 	if (current != 0u) memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, 0u);
 	return {static_cast<int>(mode), work};
-}
-
-bool GcHeap::valueIsAlive(Value value) const {
-	switch (valueTag(value)) {
-		case ValueTag::Thread: {
-			const u32 address = threadRecordAddress(valuePayload(value));
-			return address != 0u && isAlive(address);
-		}
-		case ValueTag::Table: {
-			const u32 address = tableRecordAddress(valuePayload(value));
-			return address != 0u && isAlive(address);
-		}
-		case ValueTag::Closure: {
-			const u32 closure = asClosure(value, *this);
-			return closure != 0u && isAlive(closure);
-		}
-		default:
-			return true;
-	}
 }
 
 size_t GcHeap::trace(bool atomic, size_t limit) {
@@ -554,7 +542,7 @@ size_t GcHeap::traceTable(u32 address, size_t limit, bool resumingMode) {
 		return work;
 	}
 	const auto weakMode = static_cast<u8>(mode);
-	if (weakMode != 0u) appendVisit(GC_WEAK_VISITS, address);
+	if (weakMode != 0u) appendVisit(GC_WEAK_VISITS, address, weakMode & kTableWeakValues ? GC_VISIT_WEAK_VALUES : 0u);
 	if (weakMode == (kTableWeakKeys | kTableWeakValues)) {
 		if (resumingMode) memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
 		return work;
@@ -569,9 +557,7 @@ size_t GcHeap::traceTable(u32 address, size_t limit, bool resumingMode) {
 }
 
 void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 end) {
-	const bool keys = mode == 0u || mode == kTableWeakValues;
-	const bool values = mode == 0u || mode == kTableWeakKeys;
-	if (!keys && !values) return;
+	const bool values = mode != kTableWeakValues;
 	const u32 array = table.arrayCapacity(), hash = table.hashSlots();
 	const u8* arrayWords = memory.ramData() + (table.arrayAddress() & RAM_RECORD_WORD_MASK);
 	const u8* arrayTags = arrayWords + 4u * array;
@@ -582,12 +568,32 @@ void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 e
 		if (valueTagHasGcEdge(tag)) markValue(valueFromTag(tag, readLE32(arrayWords + slot * 4u)));
 	}
 	const u8* nodes = memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
-	for (u32 slot = std::max(first, array); slot < std::min(array + hash, end); ++slot) {
+	const u32 start = std::max(first, array), last = std::min(array + hash, end);
+	if (mode == kTableWeakKeys || mode == kEphemeronReverse) {
+		bool unresolved = false;
+		for (u32 i = start; i < last; ++i) {
+			const u32 slot = mode == kEphemeronReverse ? array + hash - 1u - i : i - array;
+			const u8* node = nodes + (slot << HASH_NODE_SHIFT);
+			const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
+			if (!valueTagHasGcEdge(tag)) continue;
+			const auto keyTag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::KeyTag)]);
+			const Value key = valueFromTag(keyTag, readLE32(node + static_cast<u32>(HashNodeField::KeyWord)));
+			const Value value = valueFromTag(tag, readLE32(node + static_cast<u32>(HashNodeField::ValueWord)));
+			if (!mayClear(key)) markValue(value);
+			else if (tag != ValueTag::String && !isAlive(valuePayload(value))) unresolved = true;
+		}
+		// During atomic the gray link is free once a table has been popped.
+		// Its independent weak-visit link remains available for final clearing.
+		if (unresolved && phase() == GcPhase::Atomic && markColor(table.address()) == 3u)
+			enqueue(table.address(), GC_RECORD_LINK, GC_EPHEMERON_HEAD);
+		return;
+	}
+	for (u32 slot = start; slot < last; ++slot) {
 		const u8* node = nodes + ((slot - array) << HASH_NODE_SHIFT);
 		const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
 		if (tag == ValueTag::Nil) continue;
 		const auto keyTag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::KeyTag)]);
-		if (keys && valueTagHasGcEdge(keyTag))
+		if (valueTagHasGcEdge(keyTag))
 			markValue(valueFromTag(keyTag, readLE32(node + static_cast<u32>(HashNodeField::KeyWord))));
 		if (values && valueTagHasGcEdge(tag))
 			markValue(valueFromTag(tag, readLE32(node + static_cast<u32>(HashNodeField::ValueWord))));
@@ -608,6 +614,44 @@ size_t GcHeap::traceTableEntries(const TableRecord& table, u8 mode, u32 next, si
 	}
 	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, next < end ? table.address() : 0u,
 		next < end ? (u32{mode} << TRACE_CURSOR_BITS) | next : 0u);
+	return work;
+}
+
+// Lua 5.5 convergeephemerons: propagate newly enabled values, then retry
+// only tables that still had a white key -> white value. The mutator is stopped.
+size_t GcHeap::convergeEphemerons(size_t work, size_t limit) {
+#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
+	GcPhaseMeasurement traceTime(m_cpu.m_diagnosticGcProfile.traceNanoseconds);
+#endif
+	u32 pass = memory.readRamRecordWord(m_controlOffset + GC_EPHEMERON_PASS);
+	while (work < limit) {
+		const u32 record = memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD);
+		if (record != 0u) {
+			work += resumeTrace(record, true, limit - work);
+			if (work >= limit || memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD) != 0u) break;
+		}
+		if (indexWord(GC_TRACE_HEAD) != 0u) {
+			pass |= EPHEMERON_MARKED;
+			work = traceQuantum(true, limit, work);
+			continue;
+		}
+		if (!(pass & GC_GRAY_INDEX_MASK)) {
+			const u32 pending = indexWord(GC_EPHEMERON_HEAD);
+			memory.writeRamRecordWord(m_controlOffset + GC_EPHEMERON_HEAD, 0u);
+			if (!pending || !(pass & EPHEMERON_MARKED)) {
+				setRemarkStage(RemarkStage::ClearWeak);
+				break;
+			}
+			pass = pending | ((pass ^ EPHEMERON_REVERSE) & EPHEMERON_REVERSE);
+		}
+		const u32 address = RAM_BASE + ((pass & GC_GRAY_INDEX_MASK) << GC_RECORD_SHIFT);
+		pass = (pass & ~GC_GRAY_INDEX_MASK) | (memory.readRamRecordWord(address + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK);
+		color(address, 3);
+		const TableRecord table(*this, address);
+		work = traceTableEntries(table, pass & EPHEMERON_REVERSE ? kEphemeronReverse : kTableWeakKeys,
+			table.arrayCapacity(), work + 1, limit);
+	}
+	memory.writeRamRecordWord(m_controlOffset + GC_EPHEMERON_PASS, pass);
 	return work;
 }
 
@@ -648,7 +692,7 @@ size_t GcHeap::remarkVisits(size_t allowance) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	GcPhaseMeasurement measurement(m_cpu.m_diagnosticGcProfile.rootsNanoseconds);
 #endif
-	const auto requeue = [this](u32 address) { requeueVisited(address); };
+	const auto requeue = [this](u32 address, u8) { requeueVisited(address); };
 	auto stage = remarkStage();
 	size_t visits = 0;
 	if (stage == RemarkStage::Threads) {
@@ -747,8 +791,16 @@ size_t GcHeap::finalMarkWork(Value root0, Value root1, Value root2, bool scopedR
 		work = traceQuantum(true, limit, work);
 		if (memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD) != 0u || indexWord(GC_TRACE_HEAD) != 0u)
 			return work;
-		setRemarkStage(RemarkStage::ClearWeak);
+		if (const u32 pending = indexWord(GC_EPHEMERON_HEAD)) {
+			memory.writeRamRecordWord(m_controlOffset + GC_EPHEMERON_HEAD, 0u);
+			memory.writeRamRecordWord(m_controlOffset + GC_EPHEMERON_PASS, pending);
+			setRemarkStage(RemarkStage::Ephemerons);
+		} else setRemarkStage(RemarkStage::ClearWeak);
 		if (work >= limit) return work;
+	}
+	if (remarkStage() == RemarkStage::Ephemerons) {
+		work = convergeEphemerons(work, limit);
+		if (remarkStage() != RemarkStage::ClearWeak || work >= limit) return work;
 	}
 	work += clearWeakQuantum(limit - work);
 	if (memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD) != 0u || indexWord(GC_WEAK_VISITS) != 0u) return work;
@@ -804,34 +856,27 @@ size_t GcHeap::clearWeakQuantum(size_t limit) {
 		u32 record = memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD);
 		if (record == 0u) {
 			if (indexWord(GC_WEAK_VISITS) == 0u) break;
-			work += visitList<tableRecordKind, true>(GC_WEAK_VISITS, [&](u32 address) {
+			work += visitList<tableRecordKind, true>(GC_WEAK_VISITS, [&](u32 address, u8 flags) {
 				record = address;
-				memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING);
+				// Strong hash edges have already been marked; only weak values require an array scan.
+				const u32 first = flags & GC_VISIT_WEAK_VALUES ? 0u : TableRecord(*this, address).arrayCapacity();
+				memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, address, first);
 			}, 1u);
 			if (record == 0u || work == limit) break;
 		}
 		TableRecord table(*this, record);
-		u32 cursor = memory.readRamRecordWord(m_controlOffset + GC_TRACE_CURSOR);
-		if (cursor == TABLE_MODE_PENDING) {
-			const auto [mode, inspected] = probeTableMode(table, limit - work);
-			work += inspected;
-			if (mode < 0) break;
-			cursor = static_cast<u32>(mode) << TRACE_CURSOR_BITS;
-		}
-		const u8 mode = static_cast<u8>(cursor >> TRACE_CURSOR_BITS);
 		const u32 array = table.arrayCapacity(), end = static_cast<u32>(table.storedSlotCount());
-		u32 next = cursor & TRACE_CURSOR_MASK;
+		u32 next = memory.readRamRecordWord(m_controlOffset + GC_TRACE_CURSOR);
 		while (next < end && work < limit) {
 			const u32 entryWords = next < array ? 1u : 2u;
 			const u32 stop = std::min(next < array ? array : end,
 				next + static_cast<u32>(std::max(size_t{1}, (limit - work) / (2u * entryWords))));
-			table.clearWeakEntries((mode & kTableWeakKeys) != 0u, (mode & kTableWeakValues) != 0u,
-				[this](Value value) { return valueIsAlive(value); }, next, stop);
+			table.clearWeakEntries(next, stop);
 			work += (stop - next) * entryWords + m_stringPool.takeMarkWork();
 			next = stop;
 		}
 		memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, next < end ? record : 0u,
-			next < end ? (u32{mode} << TRACE_CURSOR_BITS) | next : 0u);
+			next < end ? next : 0u);
 	}
 	return work;
 }

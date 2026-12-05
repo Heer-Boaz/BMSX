@@ -1,3 +1,4 @@
+#include "support/value_bank.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/execution_address_space.h"
@@ -123,8 +124,8 @@ void collisionAndMutationParity(CPU& cpu) {
 		const auto bytes = strings.trackedHeapBytes();
 		for (const auto key : keys) {
 			const Value expected = generic.get(valueString(key));
-			require(strings.getStringKey(key) == expected, "known string search matches general value search");
-			require(strings.getStringKeyCached(key, prediction) == expected, "stale slot predictions cannot change lookup");
+			require(test::samePublishedValue(strings.getStringKey(key), expected), "known string search matches general value search");
+			require(test::samePublishedValue(strings.getStringKeyCached(key, prediction), expected), "stale slot predictions cannot change lookup");
 		}
 		require(strings.trackedHeapBytes() == bytes, "lookups allocate no guest storage");
 		// next/pairs enumerate mappings; physical order and empty slots are
@@ -362,9 +363,16 @@ void rebuildFullCollisionChain(CPU& cpu) {
 		table.setInteger(keys.back(), valueInteger(capacity + 1));
 		require(table.hashSlots() == static_cast<u32>(2 * capacity), "grow a full chain");
 		for (int i = 0; i <= capacity + 1; ++i)
-			require(table.getInteger(keys[i]) == (i == 1 ? valueNil() : valueInteger(i)), "retain every live collision");
+			require(test::samePublishedValue(table.getInteger(keys[i]), i == 1 ? valueNil() : valueInteger(i)), "retain every live collision");
 		require(table.getInteger(1) == valueBool(false), "preserve the independent array");
 	}
+}
+
+void collectWeakValues(CPU& cpu, TableRecord& table) {
+	auto meta = cpu.createTable(0, 1);
+	meta.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	table.setMetatableAddress(meta.address());
+	cpu.collectHeap(valueTable(table.address()));
 }
 
 void compactCopiedWeakHash(CPU& cpu) {
@@ -377,7 +385,7 @@ void compactCopiedWeakHash(CPU& cpu) {
 	source.setInteger(keys[1], valueNil());
 	source.setInteger(keys[1], valueBool(false));
 	source.setInteger(keys[1], valueBool(true));
-	source.clearWeakEntries(false, true, [weak](Value value) { return value != weak; });
+	collectWeakValues(cpu, source);
 	auto copy = source.copyOwn();
 	copy.setInteger(keys[128], valueBool(false));
 	require(copy.getInteger(keys[1]) == valueBool(true) && isNil(copy.getInteger(keys[31]))
@@ -388,7 +396,7 @@ void copiedIntegerPartition(CPU& cpu) {
 	auto table = cpu.createTable(0, 1024);
 	const auto weak = valueTable(cpu.createTable().address());
 	for (int k = 1; k <= 1024; ++k) table.setInteger(k <= 512 ? k : -k, k == 512 ? weak : valueInteger(k));
-	table.clearWeakEntries(false, true, [weak](Value value) { return value != weak; });
+	collectWeakValues(cpu, table);
 	auto copy = table.copyOwn();
 	copy.setInteger(512, valueBool(false)); copy.setInteger(512, valueBool(true));
 	table.setInteger(513, valueInteger(71)); copy.setInteger(513, valueInteger(71));

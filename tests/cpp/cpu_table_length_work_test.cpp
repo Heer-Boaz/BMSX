@@ -61,7 +61,12 @@ TableRecord makeTable(CPU& cpu,Kind kind) {
 		const Value value=kind==Kind::Stale?valueTable(cpu.createTable().address()):valueBool(false);
 		for (int k=4096;k>=1;--k) table.setInteger(k,value);
 	}
-	if (kind==Kind::Stale) table.clearWeakEntries(false,true,[](Value){return false;});
+	if (kind == Kind::Stale) {
+		auto meta = cpu.createTable(0, 1);
+		meta.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+		table.setMetatableAddress(meta.address());
+		cpu.collectHeap(valueTable(table.address()));
+	}
 	if (kind==Kind::Sparse||kind==Kind::Terminal) for (int bit=30;bit>=0;--bit) table.setInteger(1 << bit,valueBool(false));
 	if (kind==Kind::Terminal) table.setInteger(INT32_MAX,valueBool(false));
 	return table;

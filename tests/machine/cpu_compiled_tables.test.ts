@@ -2,7 +2,7 @@ import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLE32 } from '../../machine/ts/common/endian';
-import { runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
+import { publishedValue, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit, COMPILED_BLOCK_THRESHOLD } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
@@ -234,8 +234,8 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 				assert.equal(runFixtureSchedule(cpu, [1, 100_000]).result, RunResult.Halted);
 				assert.equal(cpu.readLuaFaultReasonWord(), 0);
 				assert.equal(cpu.readFramePc(0), pc + 8 * INSTRUCTION_BYTES);
-				assert.equal(r.get(3), r.get(2), `generic key ${key}, value ${value}`);
-				assert.equal(cpu.gc.tables.get(r.getPayload(0), r.get(1)), r.get(2));
+				assert.equal(publishedValue(r.get(3)), publishedValue(r.get(2)), `generic key ${key}, value ${value}`);
+				assert.equal(publishedValue(cpu.gc.tables.get(r.getPayload(0), r.get(1))), publishedValue(r.get(2)));
 				assert.equal(r.getInteger(5), 1, 'the array store forwards its pending numeric source');
 			}
 		}

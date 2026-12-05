@@ -9,7 +9,7 @@ import { GcDiagnostics } from '../../machine/ts/machine/cpu/gc_diagnostics';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { MAPPED_BUS_MASTER_CPU } from '../../machine/ts/machine/memory/bus_signals';
 import { MAPPED_PAGE_BYTE_MASK, type MappedPageBinding } from '../../machine/ts/machine/memory/mapped_page';
-import { valueBool, valueNil, valuePayload, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valuePayload, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
 
 /** Real allocation admission: no forced-major stress hook or artificial debt. */
 export const gcPressureBody = `
@@ -65,9 +65,8 @@ assert(read().answer == 75, 'reachable closed-cell child')
 assert(weak[1] == owner.child, 'live weak value')
 assert(weak[2] == nil, 'dead weak value')
 assert(weak[3] == 'pressure-weak-string:é😀:' .. nonce, 'surviving weak String entries remain value-like')
-assert(weak[4] == entries[head].next and entries[weak[4]].answer == 91, 'strong values of weak-key maps')
-local retained = weak[5]
-assert(retained ~= nil and entries[retained].self == retained, 'a strong value can retain its own weak key')
+assert(weak[4] == entries[head].next and entries[weak[4]].answer == 91, 'a reachable key enables the entire ephemeron chain')
+assert(weak[5] == nil, 'a value cannot keep its own weak key reachable')
 assert(owner.text == 'pressure-live:é😀:' .. nonce and old_text == 'old-live:' .. nonce, 'canonical live String bytes')
 return true`;
 

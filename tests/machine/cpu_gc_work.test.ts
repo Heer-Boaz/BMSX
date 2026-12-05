@@ -14,7 +14,7 @@ import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { THREAD_INITIAL_FRAMES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
-import { ValueTag, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, isNil, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -116,8 +116,8 @@ test('table copy observes weak clearing of __newindex during physical allocation
 
 	const copy = tables.copyOwn(input);
 	assert.equal(cpu.gc.tableRecordAddress(input), input, 'the initial request roots the borrowed input');
-	assert.equal(tables.getStringKey(input, key), valueNil(), 'failed physical admission cleared the weak source entry');
-	assert.equal(tables.getStringKey(copy, key), valueNil(), 'only entries after the collection are copied');
+	assert.ok(isNil(tables.getStringKey(input, key)), 'failed physical admission cleared the weak source entry');
+	assert.ok(isNil(tables.getStringKey(copy, key)), 'only entries after the collection are copied');
 	assert.equal(tables.getInteger(copy, 1024), valueInteger(64));
 });
 
