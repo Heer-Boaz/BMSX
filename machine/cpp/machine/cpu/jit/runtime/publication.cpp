@@ -243,25 +243,26 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 		for (const auto& block : blocks) m_traceObserver->body(root, block->firstPc, block->sourceWords, origin.exit ? "side" : "public");
 	})
 	const auto bindBlock = [&](NativeBlock& block) {
-		const auto& source = sourceFor(block.firstPc);
-		auto& page = *source.page;
 		auto& exit = block.terminal;
 		bindContinuation(exit);
-		if (exit.exit == NativeBlockExit::Call && exit.operands.call.supplied >= 0 && source.immutable
+		if (exit.exit == NativeBlockExit::Call && exit.operands.call.supplied >= 0
 			&& Blua32RomFunctionDirectory::ownsAddress(image.executionDomainId, exit.currentPc)) {
-			// Only the CPU reads live call feedback. A worker may have emitted
-			// this body before the first observation, or before a contradiction.
-			auto& decoded = page.words[(exit.currentPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
-			const auto prototype = decoded.nativeCallTarget();
-			if (prototype == DecodedInstruction::CALL_TARGET_UNSEEN) {
-				exit.observingCall = &decoded;
-				exit.callStrategy = NativeCallStrategy::Observe;
-			} else if (prototype != DecodedInstruction::CALL_TARGET_DISABLED) {
-				if (const auto plan = captureNativeFixedCall(image, prototype, exit.operands.call.supplied)) {
-					std::construct_at(&exit.fixedCall, NativeFixedCallBinding{*plan, {}});
-					for (u32 bank = firstBank; bank < endBank; ++bank)
-						exit.fixedCall.entryCells[bank] = lookup->entrySlot(plan->entryPc, bank);
-					exit.callStrategy = NativeCallStrategy::Fixed;
+			// A recorded body can cross a page. Feedback belongs to the CALL,
+			// not to the word at the same offset on the block entry page.
+			const auto& source = sourceFor(exit.currentPc);
+			if (source.immutable) {
+				auto& decoded = source.page->words[(exit.currentPc - source.pc) / INSTRUCTION_BYTES];
+				const auto prototype = decoded.nativeCallTarget();
+				if (prototype == DecodedInstruction::CALL_TARGET_UNSEEN) {
+					exit.observingCall = &decoded;
+					exit.callStrategy = NativeCallStrategy::Observe;
+				} else if (prototype != DecodedInstruction::CALL_TARGET_DISABLED) {
+					if (const auto plan = captureNativeFixedCall(image, prototype, exit.operands.call.supplied)) {
+						std::construct_at(&exit.fixedCall, NativeFixedCallBinding{*plan, {}});
+						for (u32 bank = firstBank; bank < endBank; ++bank)
+							exit.fixedCall.entryCells[bank] = lookup->entrySlot(plan->entryPc, bank);
+						exit.callStrategy = NativeCallStrategy::Fixed;
+					}
 				}
 			}
 		}
