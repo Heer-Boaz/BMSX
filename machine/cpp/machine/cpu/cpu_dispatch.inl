@@ -43,7 +43,10 @@ DISPATCH_LABEL(LOADNIL) {
 }
 
 DISPATCH_LABEL(TBC) {
-	if (FRAME.registers.tag(decoded->a) > ValueTag::False) {
+	const auto closingTag = FRAME.registers.tag(decoded->a);
+	BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(pc, closingTag == ValueTag::Nil ? "TBC:nil"
+		: closingTag == ValueTag::False ? "TBC:false" : "TBC:register");)
+	if (closingTag > ValueTag::False) {
 		PUBLISH_SCALAR_FRONTIER();
 		registerClosingSlot(FRAME, decoded->a, REG(decoded->a));
 		DISPATCH_CONTINUE();
@@ -486,6 +489,7 @@ DISPATCH_LABEL(JMP) {
 		const u32 level = FRAME.stackBase() + decoded->a - 1u;
 		FRAME.thread->closeUpvalues(level);
 		const int closing = FRAME.thread->closingIndex(decoded->a - 1u);
+		BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(pc, closing < 0 ? "JMP:no-closing-slot" : "JMP:run-close");)
 		if (closing >= 0) {
 			SET_NEXT_PC(decoded->bx());
 			PUBLISH_SCALAR_FRONTIER();

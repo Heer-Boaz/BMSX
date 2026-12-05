@@ -134,6 +134,10 @@ void* CPU::tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExit
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 	++cpu.m_nativeGateProfile.builtinStops;
 #endif
+	BMSX_TRACE_ONLY(run->witness = {.kind = exit->exit, .route = NativeExitRoute::Builtin,
+		.reason = completion == NativeBuiltinCallOutcome::CompletedResume ? NativeStopReason::NoEntry :
+			state.remainingCycles <= 0 ? NativeStopReason::Credit : NativeStopReason::Semantic,
+		.site = exit->currentPc, .target = exit->nextPc, .credit = state.remainingCycles};)
 	return nativeBlockGate().complete;
 }
 
@@ -147,6 +151,11 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	CallFrame* frame = state.frame;
 	const auto kind = exit->exit;
 	const bool continuing = kind == NativeBlockExit::Continue;
+	BMSX_TRACE_ONLY(run->witness = {.kind = kind, .returnCheck = kind == NativeBlockExit::Return ? run->returnCheck : NativeReturnCheck::None,
+		.site = kind == NativeBlockExit::ScalarBoundary ? exit->nextPc : exit->currentPc,
+		.target = exit->nextPc, .credit = state.remainingCycles};
+		if ((continuing || kind == NativeBlockExit::ScalarBoundary) && exit->link.guard)
+			run->witness.guardRoot = exit->link.guard->parent->traceStartPc;)
 	if ((continuing || kind == NativeBlockExit::ScalarBoundary) && state.remainingCycles > 0) {
 		// trace_hotside counts this particular snapshot, even when the
 		// resume PC already has independent code. Never link the parent
@@ -172,6 +181,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		cpu.instructionBudgetRemaining = state.remainingCycles;
 		run->publishActivation(exit->nextPc);
+		BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::GuardReplay;)
 		run->replay = NativeCpuRunState::Replay{exit->nextPc, exit->operands.replay.arithmetic};
 
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -185,6 +195,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	cpu.lastPc = exit->lastPc;
 	if (continuing && state.remainingCycles > 0 && (exit->nextPc & (INSTRUCTION_BYTES - 1u)) == 0u) {
 		if (run->hotGuard.exit) {
+			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::HotSide;)
 			cpu.instructionBudgetRemaining = state.remainingCycles;
 			run->publishActivation(exit->nextPc);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -196,6 +207,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		// A pure edge cannot rebind the activation or bank. Keep the native
 		// grant and top live unless we actually leave compiled execution.
 		auto* page = NativeCodeLookup::findInRoot(run->codeRoot, exit->nextPc);
+		BMSX_TRACE_ONLY(run->witness.reason = page && page->nativeBlocks ? NativeStopReason::NoEntry : NativeStopReason::NoPage;)
 		if (page && page->nativeBlocks) {
 			auto* target = page->nativeBlocks->entry((exit->nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 			// Like the already-linked edge, this cannot change the admitted
@@ -229,6 +241,8 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		run->publishActivation(exit->nextPc);
 	}
 	if (continuing) {
+		BMSX_TRACE_ONLY(if (state.remainingCycles <= 0) run->witness.reason = NativeStopReason::Credit;
+			else if (exit->nextPc & (INSTRUCTION_BYTES - 1)) run->witness.reason = NativeStopReason::Unaligned;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		++gateProfile.returns;
 #endif
@@ -309,6 +323,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				run->publishActivation(continuationPc);
 				liveFrontier = false;
 				cpu.skipNextInstruction(*frame);
+				BMSX_TRACE_ONLY(run->witness.target = frame->readControl(FrameField::Pc); run->witness.reason = NativeStopReason::NoEntry;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 				++gateProfile.returns;
 #endif
@@ -328,6 +343,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			}
 			cpu.instructionBudgetRemaining = state.remainingCycles;
 			run->publishActivation(continuationPc);
+				BMSX_TRACE_ONLY(run->witness.reason = state.remainingCycles > 0 ? NativeStopReason::NoEntry : NativeStopReason::Credit;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
@@ -388,6 +404,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				}
 				cpu.instructionBudgetRemaining = state.remainingCycles;
 				run->publishActivation(continuationPc);
+				BMSX_TRACE_ONLY(run->witness.reason = state.remainingCycles > 0 ? NativeStopReason::NoEntry : NativeStopReason::Credit;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 				++gateProfile.returns;
 #endif
@@ -439,6 +456,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				cpu.executeMemoryStore(*frame, access.slot, access.format, address);
 			else
 				cpu.executeWordStores(*frame, address, access.slot, access.wordCount);
+			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::Device;)
 			// The gate already returned to the host before general bus work.
 			// Ordinary CPU dispatch now owns the next grant and binding; do
 			// not resolve a native target here only to look it up again there.
@@ -465,12 +483,15 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		if (transition == NativeBlockTransition::Redispatch
 			&& (cpu.allocationParked() || cpu.m_runSignals || cpu.canAcceptMaskableInterruptLine())) {
+			BMSX_TRACE_ONLY(run->witness.reason = cpu.allocationParked() ? NativeStopReason::Parked : NativeStopReason::Signal;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
 			return nullptr;
 		}
 		if (cpu.instructionBudgetRemaining <= 0 || !cpu.m_heap.nativeGrantAllowed()) {
+			BMSX_TRACE_ONLY(run->witness.reason = cpu.instructionBudgetRemaining <= 0 ? NativeStopReason::Credit : NativeStopReason::Collector;
+				run->witness.credit = cpu.instructionBudgetRemaining;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
@@ -482,6 +503,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			const auto depth = static_cast<int>(thread.frameDepth());
 			if (depth <= run->targetDepth
 				|| cpu.retargetsHaltedFrame(thread, depth)) {
+				BMSX_TRACE_ONLY(run->witness.reason = depth <= run->targetDepth ? NativeStopReason::Depth : NativeStopReason::Halted;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 				++gateProfile.returns;
 #endif
@@ -499,10 +521,12 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		// helpers can relocate it but leave the image, bank and globals bound.
 		const bool sameFrame = sameWindow || transition == NativeBlockTransition::NextInstruction;
 		const u32 pc = frame->readControl(FrameField::Pc);
+		BMSX_TRACE_ONLY(run->witness.target = pc; run->witness.credit = cpu.instructionBudgetRemaining;)
 		// A record write can change the physical frame's PC. A cached cell
 		// is an optimization of the sequential continuation, not its owner.
 		if (sameFrame && continuation && continuationPc == pc) {
 			void* target = *continuation;
+			BMSX_TRACE_ONLY(if (!target) run->witness.reason = NativeStopReason::NoEntry;)
 			if (target) {
 				state.remainingCycles = cpu.instructionBudgetRemaining;
 				state.registerTop = frame->readWindow(FrameField::Top);
@@ -516,6 +540,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		// CALL/RET have already committed the real activation. Rebind its image
 		// and instruction chip-select before looking up a warm receiving body.
 		if (!frame->executionImage) {
+			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::NoImage;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
@@ -524,6 +549,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		if (frame->executionImage != cpu.m_activeExecutionImage)
 			cpu.latchActiveExecutionImage(frame->executionImage->executionDomainId, frame->executionImage);
 		if ((pc & (INSTRUCTION_BYTES - 1u)) != 0u) {
+			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::Unaligned;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
@@ -531,6 +557,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		const auto& lookup = frame->executionImage->nativeCodeLookup;
 		if (!lookup) {
+			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::NoDirectory;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
@@ -539,6 +566,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		const u32 slot = cpu.m_memory.cartridgeController().selectedSlot(cpu.m_executionBusSignals);
 		auto* page = lookup->find(pc, slot);
 		if (!page || !page->nativeBlocks) {
+			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::NoPage;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
@@ -546,6 +574,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		auto* target = page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
 		if (!target) {
+			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::NoEntry;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
@@ -569,6 +598,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 		return target->m_body;
 	} catch (...) {
+		BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::Fault;)
 		if (liveFrontier) {
 			cpu.instructionBudgetRemaining = state.remainingCycles;
 			run->publishActivation(continuationPc);

@@ -1911,6 +1911,7 @@ RunResult CPU::runLoop(
 	int instructionBudget
 ) {
 	instructionBudgetRemaining = instructionBudget;
+	BMSX_TRACE_ONLY(NativeTraceGrant traceGrant(m_traceObserver, instructionBudgetRemaining);)
 	Thread& thread = *m_activeThread;
 	ExecutionHookBinding hookBinding;
 	if constexpr (Instrumented) {
@@ -2135,6 +2136,8 @@ dispatch_admit_word:
 			} else {
 				dispatchOp = decoded->dispatchOp;
 			}
+			BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
+				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, canCompileNativeInstruction(*decoded));)
 			instructionBudgetRemaining -= decoded->baseCycles;
 
 #define FRAME (*frame)
@@ -2303,6 +2306,8 @@ dispatch_record:
 					if (entry && visits == NATIVE_BLOCK_COMPILATION_THRESHOLD
 						&& !(nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic)) {
 						prepareNativeBlock(FRAME, *decodedPage, pc, m_executionBusSignals);
+						BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(pc,
+							decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock) ? "warm:published" : "warm:not-resident");)
 						if (decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock)) dispatchOp = decoded->dispatchOp;
 					}
 					goto dispatch_static;
@@ -2371,6 +2376,8 @@ dispatch_record:
 					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					nextPc = issuedEnd;
 					scalarFrame = frame;
+					BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
+				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, canCompileNativeInstruction(*decoded));)
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& xorLeftValue = readRK(IMAGE, frame->registers, decoded->b);
@@ -2417,6 +2424,8 @@ dispatch_record:
 					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					nextPc = issuedEnd;
 					scalarFrame = frame;
+					BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
+				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, canCompileNativeInstruction(*decoded));)
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& shiftLeftValue = readRK(IMAGE, frame->registers, decoded->b);
@@ -2438,6 +2447,8 @@ dispatch_record:
 dispatch_native_block: {
 				frame->nativeCallEntry = false;
 				PUBLISH_SCALAR_FRONTIER();
+				BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Native, pc, 0, instructionBudgetRemaining + nativeFirstDispatchCycles);
+					nativeState.witness = {};)
 				nativeState.enterFrame(*frame, instructionBudgetRemaining + nativeFirstDispatchCycles);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 				const int nativeStartBudget = nativeState.state.remainingCycles;
@@ -2456,6 +2467,8 @@ dispatch_native_block: {
 				total.concat += counts.concat;
 				total.concatn += counts.concatn;
 #endif
+				BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Frontier, 0, 0, instructionBudgetRemaining);
+					if (m_traceObserver) m_traceObserver->stopped(nativeState.witness);)
 				if (nativeState.error) std::rethrow_exception(std::exchange(nativeState.error, {}));
 				if (allocationParked()) return RunResult::ParkedAllocation;
 				DISPATCH_CONTINUE();
@@ -2509,6 +2522,8 @@ dispatch_observe:
 			m_instructionObserver.observe(m_instructionObserver.context, image->executionDomainId, pc, frame->registers);
 			RESUME_SCALAR_FRONTIER();
 			dispatchOp = decoded->op;
+			BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
+				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, canCompileNativeInstruction(*decoded));)
 			instructionBudgetRemaining -= decoded->baseCycles;
 			goto dispatch_instruction;
 

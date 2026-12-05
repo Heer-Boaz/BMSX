@@ -8,7 +8,7 @@ import {
 } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { compileAudioEventResources } from './audioeventcompiler';
-import type { CartRomBlua32Tail } from './rombuilder';
+import type { CartRomBlua32Tail, LinkedImageObserver } from './rombuilder';
 import { buildRomAssetSymbolModuleSourceFromSymbols, collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import {
 	BLUA32_FIRMWARE_MODULE_PATH,
@@ -25,7 +25,7 @@ import { buildScenarioTestSourceAssets } from './scenario_test_sources';
 import { getRomManifest } from './build_inputs';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 
-export async function compileSystem(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter): Promise<readonly RomBuildOutput[]> {
+export async function compileSystem(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<readonly RomBuildOutput[]> {
 	const { inputs, sourceFiles, recipe: { debug, optLevel, projectRoot: virtualRoot } } = prepared;
 	const { buildRomBlua32Tail, createTextureAtlases, finalizeRompack, generateRomAssets,
 		getResMetaList, getResourcesList } = await import('./rombuilder');
@@ -55,6 +55,7 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 	const BIOSRomAssets = await generateRomAssets(BIOSResources, progress);
 	progress({ type: 'phase', message: 'Compile system Lua' });
 	const BIOSBlua32 = buildRomBlua32Tail(BIOSRomAssets, {
+		observeLinked,
 		generatedLuaModules: [
 			{
 				path: BLUA32_FIRMWARE_MODULE_PATH,
@@ -81,7 +82,7 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 	return finalizeRompack(SYSTEM_ROM_NAME, { projectRootPath: virtualRoot, status: progress, debug, blua32: BIOSBlua32, outputDirectory });
 }
 
-export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter): Promise<readonly RomBuildOutput[]> {
+export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<readonly RomBuildOutput[]> {
 	const { inputs, sourceFiles: cartSourceFiles, librarySourceFiles, testLibraryFiles, scenarioSourceFiles,
 		recipe: { debug, optLevel, projectRoot: virtualRoot } } = prepared;
 	const allLibraryFiles = prepared.allLibraryFiles;
@@ -127,6 +128,7 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 		const assetSymbolModuleSource = buildRomAssetSymbolModuleSourceFromSymbols(assetSymbols);
 		progress({ type: 'phase', message: 'Compile cartridge Lua' });
 		blua32 = buildRomBlua32Tail(romAssets, {
+			observeLinked,
 			includeDiagnostics: debug,
 			includeSymbols: debug,
 			optLevel,

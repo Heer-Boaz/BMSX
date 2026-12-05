@@ -36,4 +36,9 @@ for fixture in "$@"; do
     "$qemu_binary" -cpu cortex-a7 -L "$runtime_sysroot" "${plugin_options[@]}" \
     "$luajit_binary" "$script_dir/run_fixture.lua" "$fixture_dir/$fixture.lua" \
     "$output_dir/$fixture" "$warmups"
+  if [[ "${LUAJIT_COMPARE_EXITS:-0}" == 1 ]]; then
+    env "LUA_PATH=$luajit_source/src/?.lua" \
+      "$qemu_binary" -cpu cortex-a7 -L "$runtime_sysroot" "$luajit_binary" \
+      "$script_dir/trace_exits.lua" "$fixture_dir/$fixture.lua" "$output_dir/$fixture" "$warmups"
+  fi
 done

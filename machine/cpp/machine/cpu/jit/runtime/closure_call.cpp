@@ -129,6 +129,8 @@ void CPU::observeNativeCallTarget(CallFrame& frame, DecodedInstructionPage& page
 }
 
 void* CPU::resumeScalarAfterNativeTransfer(NativeCpuRunState& run, const NativeBlockExitSite& exit, u32 pc) noexcept {
+	BMSX_TRACE_ONLY(run.witness = {.kind = exit.exit, .route = NativeExitRoute::Transfer, .reason = NativeStopReason::NoEntry,
+		.site = exit.currentPc, .target = pc, .credit = run.state.remainingCycles};)
 	auto& cpu = *run.cpu;
 	cpu.m_currentInstructionPc = exit.currentPc;
 	cpu.lastPc = exit.lastPc;

@@ -43,7 +43,7 @@ import { encodeDirect16GxUpload } from '../../toolchain/ts/rompack/gp0_encode';
 import { encodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
 import { layoutRomPrefix, type RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { buildRelocatableRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
-import { applyBlua32LinkValues } from '../../toolchain/ts/rompack/blua32_linker';
+import { applyBlua32LinkValues, type LinkedBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { SYSTEM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_SOURCE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
 import {
@@ -885,7 +885,10 @@ export async function generateRomAssets(
 	return romAssets;
 }
 
+export type LinkedImageObserver = (image: LinkedBlua32Image) => void;
+
 type BuildRomBlua32TailOptions = {
+	observeLinked?: LinkedImageObserver;
 	generatedLuaModules: GeneratedLuaModule[];
 	traceStatements?: TraceStatementSelection;
 	preloadModules?: readonly string[];
@@ -967,6 +970,7 @@ export function buildRomBlua32Tail(
 		const publicAssets = layoutRomPrefix(assetList, options.includeSources, null, alignRomAssetOffset(imageEndOffset));
 		const finalAssetModule = buildRelocatableRomAssetSymbolModule(publicAssets.entries, 'system', imageOffset);
 		applyBlua32LinkValues(linked, built.object.link.constValueRelocs, SYSTEM_ASSET_SYMBOL_MODULE_PATH, finalAssetModule.linkValues);
+		options.observeLinked?.(linked);
 		const diagnosticSources = options.includeDiagnostics ? new Map(built.diagnosticSources) : null;
 		if (diagnosticSources !== null)
 			diagnosticSources.set(SYSTEM_ASSET_SYMBOL_MODULE_PATH, { displayPath: SYSTEM_ASSET_SYMBOL_SOURCE_PATH, source: finalAssetModule.source });
@@ -1034,6 +1038,7 @@ export function buildRomBlua32Tail(
 		biosImports: options.biosImports,
 	});
 	const linked = built.linked;
+	options.observeLinked?.(linked);
 	const executableAssets: RomAsset[] = [{
 		resid: BLUA32_IMAGE_ID,
 		type: 'code',

@@ -134,6 +134,9 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 	trace.stopPc.reset();
 	trace.privateWords = 0; trace.frame = trace.inheritedFrames; trace.lastCall = nullptr;
 	trace.setPhase(NativeTraceRecording::Recording);
+	BMSX_TRACE_ONLY(m_recordingWitnessPc = pc; m_recordingWitnessReason = nullptr;)
+	BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->recording("start", pc, pc, trace.origin.exit ? trace.origin.parent->traceStartPc : 0,
+		0, trace.origin.exit ? "side" : anchor.loop() ? "loop" : "call");)
 }
 
 void CPU::submitNativeRecording() {
@@ -147,13 +150,28 @@ void CPU::submitNativeRecording() {
 }
 
 void CPU::abortNativeRecording(NativeTraceHotCounts::Abort reason) {
+	BMSX_TRACE_ONLY(if (m_traceObserver) {
+		const auto& t = m_nativeTrace;
+		constexpr const char* causes[] = {"leave", "inner", "limit", "unsupported"};
+		m_traceObserver->recording("abort", t.rootPc, m_recordingWitnessPc,
+			t.origin.exit ? t.origin.parent->traceStartPc : 0, t.steps.size(), m_recordingWitnessReason ? m_recordingWitnessReason : causes[reason]);
+	})
 	if (m_nativeTrace.anchor.site) m_nativeHotCounts.penalize(m_nativeTrace.anchor, reason);
 	m_nativeTrace.cancel();
 }
 
 void CPU::finishNativeRecording(NativeTraceLink link) {
 	auto& trace = m_nativeTrace;
-	if (trace.steps.empty()) { trace.cancel(); return; }
+	if (trace.steps.empty()) {
+		BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->recording("empty", trace.rootPc, m_recordingWitnessPc,
+			trace.origin.exit ? trace.origin.parent->traceStartPc : 0, 0, m_recordingWitnessReason ? m_recordingWitnessReason : "no-rows");)
+		trace.cancel(); return;
+	}
+	BMSX_TRACE_ONLY(if (m_traceObserver) {
+		constexpr const char* links[] = {"baseline", "interpreter", "return", "loop", "root"};
+		m_traceObserver->recording("stop", trace.rootPc, m_recordingWitnessPc,
+			trace.origin.exit ? trace.origin.parent->traceStartPc : 0, trace.steps.size(), m_recordingWitnessReason ? m_recordingWitnessReason : links[u8(link)]);
+	})
 	trace.link = link;
 	trace.setPhase(NativeTraceRecording::Ready);
 	submitNativeRecording();
@@ -209,6 +227,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 	// While recording, dispatch individual bytecodes instead of collecting
 	// more heat or issuing a two-instruction scalar fusion.
 	const u8 selector = dispatch;
+	BMSX_TRACE_ONLY(m_recordingWitnessPc = pc; m_recordingWitnessReason = nullptr;)
 	if (dispatch != u8(DecodedDispatchOp::NativeBlock) && dispatch != u8(DecodedDispatchOp::Observe)) dispatch = row.op;
 	const bool callEntry = std::exchange(frame.nativeCallEntry, false);
 	const auto stop = [&](NativeTraceLink link = NativeTraceLink::Interpreter) {
@@ -222,6 +241,9 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 	if (trace.image != frame.executionImage || trace.thread != m_activeThread->address
 		|| trace.slot != m_memory.cartridgeController().selectedSlot(m_executionBusSignals)
 		|| !version || !version->contains(pc) || page.mapping.writeWatch.groups) {
+		BMSX_TRACE_ONLY(m_recordingWitnessReason = trace.image != frame.executionImage ? "cross-image"
+			: trace.thread != m_activeThread->address ? "changed-thread" : trace.slot != m_memory.cartridgeController().selectedSlot(m_executionBusSignals)
+			? "changed-slot" : !version ? "unverified-function" : !version->contains(pc) ? "outside-function" : "writable-code";)
 		return stop();
 	}
 	if (depth > NATIVE_INLINE_DEPTH || trace.steps.size() == NATIVE_REGION_MAX_INSTRUCTIONS) {
@@ -264,7 +286,10 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 	} else if (dispatch == static_cast<u8>(DecodedDispatchOp::Observe)) {
 		return stop();
 	}
-	if (!canCompileNativeInstruction(row)) return stop();
+	if (!canCompileNativeInstruction(row)) {
+		BMSX_TRACE_ONLY(m_recordingWitnessReason = "unsupported-opcode";)
+		return stop();
+	}
 
 	const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
 	if (std::ranges::find(trace.pages, pagePc, &NativeTraceRecording::Page::pc) == trace.pages.end()) {

@@ -11,6 +11,7 @@ import { collectScenarioTestSourceFiles } from './scenario_test_sources';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { LuaError } from '../../toolchain/ts/lua/errors';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
+import type { LinkedImageObserver } from './rombuilder';
 import type { FileAccess } from '../lib/file_access';
 
 export type MediaBuildOptions = { debug: boolean; optLevel: 0 | 1 | 2 | 3; force: boolean; respath?: string; systemRoot?: string;
@@ -22,7 +23,7 @@ export type PreparedUnit = {
 };
 
 /** Capture both domains before compiling either. The cart links to this build's system ROM. */
-export async function prepareMediaBuild(options: MediaBuildOptions, store: RomArtifactStore, stage: string, progress: BuildReporter): Promise<PreparedRomArtifact> {
+export async function prepareMediaBuild(options: MediaBuildOptions, store: RomArtifactStore, stage: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<PreparedRomArtifact> {
 	progress({ type: 'phase', message: 'Capture inputs' });
 	const systemDirectory = join(stage, 'system');
 	const toolchain = romToolchainIdentity(options.inputAccess);
@@ -47,7 +48,7 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 			sourceFiles, librarySourceFiles, testLibraryFiles, allLibraryFiles, scenarioSourceFiles };
 	}
 	const systemKey = romBuildKey({ name: SYSTEM_ROM_NAME, recipe: system.recipe, inputs: system.inputs.identity });
-	const cachedSystem = options.force ? undefined : await store.find(systemKey);
+	const cachedSystem = options.force || observeLinked ? undefined : await store.find(systemKey);
 	if (cart === undefined && cachedSystem !== undefined && cachedSystem.cart === undefined) {
 		progress({ type: 'phase', message: 'Unchanged inputs and recipe' }); return { artifact: cachedSystem, reused: true };
 	}
@@ -55,14 +56,14 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 	if (cachedSystem !== undefined) systemUnit = cachedSystem.system;
 	else {
 		const { compileSystem } = await import('./compile');
-		const outputs = await compileWithDiagnostics(system, () => compileSystem(system, systemDirectory, progress));
+		const outputs = await compileWithDiagnostics(system, () => compileSystem(system, systemDirectory, progress, observeLinked));
 		systemUnit = { key: systemKey, name: SYSTEM_ROM_NAME, recipe: system.recipe, inputs: system.inputs.identity,
 			outputs: outputs.map(output => ({ file: `system/${output.file}`, digest: output.digest })) };
 	}
 	// Link identity includes the selected system's actual output bytes, not just its intended recipe.
 	const cartKey = cart === undefined ? undefined : romBuildKey({ name: target, recipe: cart.recipe,
 		inputs: cart.inputs.identity, system: systemKey, systemOutputs: systemUnit.outputs });
-	if (cart !== undefined && !options.force) {
+	if (cart !== undefined && !options.force && !observeLinked) {
 		const cached = await store.find(cartKey!);
 		if (cached !== undefined) { progress({ type: 'phase', message: 'Unchanged inputs and recipe' }); return { artifact: cached, reused: true }; }
 	}
@@ -75,7 +76,7 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 		const { compileCart } = await import('./compile');
 		const systemRom = await readFile(join(systemDirectory, `${SYSTEM_ROM_NAME}${options.debug ? '.debug' : ''}.rom`));
 		cartUnit = { key: cartKey!, name: target, recipe: cart.recipe, inputs: cart.inputs.identity,
-			outputs: await compileWithDiagnostics(cart, () => compileCart(cart, stage, target, systemRom, progress)) };
+			outputs: await compileWithDiagnostics(cart, () => compileCart(cart, stage, target, systemRom, progress, observeLinked)) };
 	}
 	const contents = { target, system: systemUnit, cart: cartUnit };
 	const artifact: RomArtifact = { id: romBuildKey(contents), ...contents };
