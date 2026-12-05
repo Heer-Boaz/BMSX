@@ -14,10 +14,11 @@ De opstelling, de twee teams (ROM-IDs 2 en 27), bal, klok en stand worden door d
 
 ## Actuele hervatting
 
-1. Bouw de privé-assets uit de gecontroleerde regio's met `npm run test:exec -- .bmsx/powergoal/tools/bin/python carts/powergoal/_ignore/tools/prepare_cart.py`; de ROM en regio's blijven lokaal. De BIOS komt uit de **huidige** checkout. Bouw met `npm run build:toolchain:cart -- powergoal`. Speel `dist/powergoal.rom`.
+1. Bouw de privé-assets uit de gecontroleerde regio's met `npm run test:exec -- .bmsx/powergoal/tools/bin/python carts/powergoal/_ignore/tools/prepare_cart.py`; de ROM en regio's blijven lokaal. De BIOS komt uit de **huidige** checkout. Bouw met `npm run build:toolchain:cart -- powergoal`. Speel `dist/powergoal.rom`. In deze worktree: `npm run run:libretro-host:wsl:sdl -- ./dist/powergoal.rom` (zonder invoerscript).
 2. Houd het brede invoerpad intact bij verdere reconstructie. `tests/boot_assert.lua` speelt vanaf aftrap door tot een eigen doelpunt en aftrap van de tegenpartij, uitsluitend met toetsen; een tweede case passt. `match_frames.json` doet dit in de gewone player. `regulation_frames.json` speelt buiten de korte Scenario Lab-ticklimiet een hele wedstrijd en drukt pas na de eindstand op Start.
 3. Volgende directe omzetting: snelle balaanname `2aa74 → 168d6 → 16994` (inclusief plaatsing, de oorspronkelijke tien waits en hervatten in hetzelfde spelersslot); geen extra sim-tick en niet simpelweg het bezit omschakelen. Daarna de volledige bestaande bezits-/verdedigingsbeslissingen, keeperin-/uitgangen en de besliste routes van de wedstrijdtaak. Vergelijk ook langere segmenten met gematchte MAME-invoer, niet alleen losse functies.
-4. De eerdere M19-grenzen `dd90` en `15cce` blijven open (details onderaan). Een score, gewonnen wedstrijd of goede animatietest bewijst de overige routes niet.
+4. Laatste controle: 14/14 gasttests via CLI én Studio; de release speelde door tot doelpunt, eindsignaal en rematch in de gewone player en de WSL-libretrocore. Details en gemeten grenzen staan in de meetbon.
+5. De eerdere M19-grenzen `dd90` en `15cce` blijven open (details onderaan). Een score, gewonnen wedstrijd of goede animatietest bewijst de overige routes niet.
 
 ---
 
