@@ -73,35 +73,25 @@ int main() {
 
 	constexpr u32 page = MAPPED_PAGE_BYTE_SIZE;
 	constexpr u32 boundary = MAIN_RAM_SIZE - 8u * page, slots = 2u * page / sizeof(u32);
-	constexpr u32 publicWord = boundary - page;
 	const auto dirty = [&](u32 offset) {
 		const auto index = offset >> MAPPED_PAGE_BYTE_SHIFT;
 		return watches.historyPageDirty(index, index + 1u);
 	};
 	memory.setRamBusEnd(RAM_BASE + boundary);
-	watches.armCodeRange(publicWord, 8);
-	watches.armHistoryWrites();
-	ValueSpan mixed(memory, publicWord, boundary + page, slots);
-	mixed.set(0, valueInteger(73));
-	require(counter.code == 3 && !watches.anyWatched(publicWord, 4) && watches.anyWatched(publicWord + 4u, 4),
-		"the public plane retires exactly its watched word");
-	require(dirty(publicWord) && dirty(boundary + page) && !dirty(boundary),
-		"mixed planes dirty their own history pages, not the gap");
-	watches.armHistoryWrites();
+	archive.capture(memory, nullptr, first);
 	ValueSpan privateValues(memory, boundary, boundary + 2u * page, slots);
 	privateValues.set(0, valueFloatBits(0x80000000u));
-	require(memory.readRamRecordWord(boundary) == 0x80000000u && counter.code == 3,
+	require(memory.readRamRecordWord(boundary) == 0x80000000u && counter.code == 2,
 		"private payload bits do not cause code invalidations");
 	require(dirty(boundary) && !dirty(boundary + page) && dirty(boundary + 2u * page),
 		"both private planes dirty their exact pages");
 
-	watches.armHistoryWrites();
-	constexpr u32 privateWord = boundary + 3u * page;
-	// The tag aliases one byte of the adjacent watched public instruction.
-	ValueSpan tagAlias(memory, privateWord, publicWord + 5u, slots);
-	tagAlias.copyFrom(privateValues, 0, 0, 1);
-	require(tagAlias.get(0) == valueFloatBits(0x80000000u) && counter.code == 4 && !watches.anyWatched(publicWord + 4u, 4u),
-		"a one-slot copy preserves raw float bits and consumes the tag's public word watch");
-	require(dirty(privateWord) && dirty(publicWord) && !dirty(boundary + 2u * page),
-		"copying consumes only the destination history pages");
+	constexpr u32 copy = boundary + 3u * page;
+	ValueSpan copied(memory, copy, copy + 2u * page, slots);
+	copied.copyFrom(privateValues, 0, 0, 1);
+	archive.capture(memory, &first, second);
+	archive.restore(memory, second, first);
+	require(isNil(copied.get(0)), "rewind restores the original tag");
+	archive.restore(memory, first, second);
+	require(copied.get(0) == valueFloatBits(0x80000000u), "redo restores both copied lanes");
 }

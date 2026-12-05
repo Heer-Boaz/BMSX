@@ -2,14 +2,14 @@ import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
 import type { StringId } from './string_pool';
-import { hashCanonicalTableKey, valueFromTag, valueInteger, valueNil, valuePayload, valueString, valueTag, valueTagHasGcEdge, ValueTag, type Value } from './value';
+import { hashCanonicalTableKey, valueInteger, valueNil, valuePayload, valueString, valueTag, valueTagHasGcEdge, ValueTag, type Value } from './value';
 import { ValueSlots } from './value_slots';
 
 export type GlobalBankState = { base: number; capacity: number; count: number };
 const GLOBAL_NAME_BUDGET_BYTES = 9;
 
 // A CPU-owned namespace. Ordinals are stable even when the bank moves.
-// Guest bytes are name words, two hash buckets per slot, payloads, then tags.
+// Private storage: name words, two hash buckets per slot, payloads, then tags.
 export class GlobalBank {
 	private base = 0;
 	private capacity = 0;
@@ -18,14 +18,11 @@ export class GlobalBank {
 
 	public constructor(private readonly memory: Memory, private readonly gc: GcHeap) {}
 	public readSlot(slot: number): Value {
-		const word = this.memory.readRamRecordWord(this.base + 12 * this.capacity + 4 * slot);
-		const tag = this.memory.readRamRecordByte(this.base + 16 * this.capacity + slot);
-		return valueFromTag(tag, word);
+		return this.slots.get(slot);
 	}
 	public writeSlot(slot: number, value: Value): void {
 		const tag = valueTag(value), word = valuePayload(value);
-		this.memory.writeRamRecordWord(this.base + 12 * this.capacity + 4 * slot, word);
-		this.memory.writeRamRecordByte(this.base + 16 * this.capacity + slot, tag);
+		this.slots.setEncoded(slot, tag, word);
 		if (valueTagHasGcEdge(tag)) this.gc.writeRoot(tag, word);
 	}
 	public name(slot: number): StringId { return this.memory.readRamRecordWord(this.base + 4 * slot); }

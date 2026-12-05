@@ -321,13 +321,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		case NativeBlockExit::Vararg:
 			cpu.executeVararg(*frame, exit->operands.vararg.first, exit->operands.vararg.requested);
 			break;
-		case NativeBlockExit::WriteGlobal:
-		case NativeBlockExit::WriteSystemGlobal: {
-			auto& bank = exit->exit == NativeBlockExit::WriteGlobal ? cpu.m_globalBank : cpu.m_systemGlobalBank;
-			bank.writeSlot(exit->operands.global.index, frame->registers.get(exit->operands.global.slot));
-			transition = NativeBlockTransition::Redispatch;
-			break;
-		}
 		case NativeBlockExit::ReadUpvalue: {
 			const auto access = exit->operands.upvalue;
 			frame->registers.set(access.slot, Upvalue::load(cpu.m_memory, frame->captureAddress(access.capture)));

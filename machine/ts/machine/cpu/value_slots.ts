@@ -30,10 +30,6 @@ export class ValueSlots implements ValueWriteTarget {
 	public capacity(): number { return this.size; }
 	public byteLength(): number { return this.size * 5; }
 	public ramOffset(): number { return this.wordBase * 4; }
-	public writeWatched(index: number): boolean {
-		const watches = this.ram!.ramWriteWatches();
-		return watches.anyWatched((this.wordBase + index) * 4, 4) || watches.anyWatched(this.tagBase + index, 1);
-	}
 	public bindRam(memory: Memory, offset: number, size: number, relocate = false): void {
 		const wordBase = offset >>> 2;
 		const tagBase = offset + size * 4;
@@ -44,7 +40,8 @@ export class ValueSlots implements ValueWriteTarget {
 			for (let i = 0; i < kept; ++i) { words[wordBase + i] = this.getPayload(i); tags[tagBase + i] = this.getTag(i); }
 			words.fill(0, wordBase + kept, wordBase + size);
 			tags.fill(0, tagBase + kept, tagBase + size);
-			memory.invalidateRamWrite(offset, size * 5);
+			const watches = memory.ramWriteWatches();
+			if (watches.historyEpoch() & 1) watches.consumeHistoryWrites(offset, size * 5);
 		}
 		this.words = words; this.tags = tags; this.floats = memory.ramFloats;
 		this.storage = null; this.ram = memory; this.size = size;
@@ -52,7 +49,7 @@ export class ValueSlots implements ValueWriteTarget {
 	}
 	private reportWrite(first: number, count: number): void {
 		if (this.ram === null) return;
-		this.ram.invalidateRamValueSlots((this.wordBase + first) * 4, this.tagBase + first, count);
+		this.ram.ramWriteWatches().recordPrivateValueWrites((this.wordBase + first) * 4, this.tagBase + first, count);
 	}
 	public rebind(source: ValueSlots, base: number, size: number): void {
 		this.storage = null; this.ram = source.ram;
@@ -68,7 +65,8 @@ export class ValueSlots implements ValueWriteTarget {
 		if (count === 0) return;
 		const tag = this.tagBase + offset;
 		this.tags.fill(ValueTag.Nil, tag, tag + count);
-		if (this.ram) this.ram.invalidateRamWrite(tag, count);
+		const watches = this.ram?.ramWriteWatches();
+		if (watches && (watches.historyEpoch() & 1)) watches.consumeHistoryWrites(tag, count);
 	}
 	public reserveCapacity(capacity: number): void {
 		if (capacity > this.size) this.resizeCapacity(Math.max(capacity, this.size * 2, 8));
@@ -109,7 +107,7 @@ export class ValueSlots implements ValueWriteTarget {
 		if (padded !== 0) {
 			this.tags.fill(ValueTag.Nil, dstTag + count, dstTag + extent);
 		}
-		if (this.ram) this.ram.invalidateRamValueSlots(dstWord * 4, dstTag, count, extent);
+		if (this.ram) this.ram.ramWriteWatches().recordPrivateValueWrites(dstWord * 4, dstTag, count, extent);
 	}
 	public copyWithin(destination: number, source: number, count: number): void {
 		this.copyRangeFrom(this, destination, source, count);
@@ -137,7 +135,8 @@ export class ValueSlots implements ValueWriteTarget {
 	public setNil(index: number): void {
 		const tag = this.tagBase + index;
 		this.tags[tag] = ValueTag.Nil;
-		if (this.ram) this.ram.invalidateRamWrite(tag, 1);
+		const watches = this.ram?.ramWriteWatches();
+		if (watches && (watches.historyEpoch() & 1)) watches.consumeHistoryWrites(tag, 1);
 	}
 	public setBoolean(index: number, value: boolean): void { this.setEncoded(index, value ? ValueTag.True : ValueTag.False, 0); }
 	public setInteger(index: number, value: number): void { this.setEncoded(index, ValueTag.Integer, value >>> 0); }

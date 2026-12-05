@@ -31,8 +31,7 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 		case OpCode.SETGL: {
 			const bank = b ? 'sy' : 'gl', slot = page.bx[word];
 			const barrier = emitGcEdgeWrite('t', registers.knownTag(a), 'h.writeRoot(t,v);');
-			return `{if(${bank}.writeWatched(${slot})) ${registers.exit(exit)}
-				const t=${registers.tagOperand(a)},v=${registers.wordOperand(a)};
+			return `{const t=${registers.tagOperand(a)},v=${registers.wordOperand(a)};
 				${bank}.s(${slot},t,v);${barrier}}`;
 		}
 		case OpCode.GETUP:

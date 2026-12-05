@@ -9,26 +9,25 @@
 #include "machine/cpu/thread.h"
 
 namespace bmsx {
-void NativeLowering::lowerOperation(const NativeGlobalAccess& access, const NativeInstruction& instruction) {
-	auto* watched = sideExit(instruction.slow);
+void NativeLowering::lowerOperation(const NativeGlobalAccess& access, const NativeInstruction&) {
 	auto* c = m_compiler;
 	const auto bank = access.bank == NativeGlobalBank::System ? offsetof(NativeBlockRunState, systemGlobalValues)
 		: offsetof(NativeBlockRunState, globalValues);
 	const sljit_sw words = ValueSpan::wordsOffset(), tags = ValueSpan::tagsOffset();
 	const sljit_sw wordOffset = access.index * sizeof(u32), tagOffset = access.index;
 	if (access.access == NativeAccess::Write) {
-		// Both lanes must pass the global bank's public-port watch before either store.
 		NativeBlockAbi::loadState(c, SLJIT_R3);
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), bank);
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), words);
-		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R0, 0, SLJIT_R2, 0, NativeBlockAbi::ram, 0);
-		// A register operand carries no displacement: form the slot's RAM offset.
-		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, wordOffset);
-		emitRamWordWriteWatch(*watched, SLJIT_R0, 0, SLJIT_R1, SLJIT_R0);
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), tags);
-		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R0, 0, SLJIT_R3, 0, NativeBlockAbi::ram, 0);
-		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, tagOffset);
-		emitRamWordWriteWatch(*watched, SLJIT_R0, 0, SLJIT_R1, SLJIT_R0);
+		if (m_bindings.historyWriteWatches) {
+			sljit_emit_op2(c, SLJIT_SUB, SLJIT_R0, 0, SLJIT_R2, 0, NativeBlockAbi::ram, 0);
+			sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, wordOffset);
+			emitRamRecordWriteWatch(SLJIT_R0, 0, SLJIT_R0, SLJIT_R1);
+			sljit_emit_op2(c, SLJIT_SUB, SLJIT_R0, 0, SLJIT_R3, 0, NativeBlockAbi::ram, 0);
+			sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, tagOffset);
+			emitRamRecordWriteWatch(SLJIT_R0, 0, SLJIT_R0, SLJIT_R1);
+		}
 		emitTag(access.slot, SLJIT_R1);
 		emitPayload(access.slot, SLJIT_R0);
 		if constexpr (std::endian::native == std::endian::big)

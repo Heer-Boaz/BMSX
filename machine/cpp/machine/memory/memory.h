@@ -96,15 +96,14 @@ public:
 		else if (m_ramPageWriteWatches.historyEpoch() & 1u)
 			m_ramPageWriteWatches.consumeHistoryWrites(offset, byteLength);
 	}
-	// A linear value slot writes one aligned payload word and one tag byte.
-	// Only marked pages need the exact port/aperture and word-watch handling.
-	void invalidateRamValueSlot(const void* payload, const u8* tag) {
+	// Stack, global and table values live in allocator-owned storage, never
+	// in executable bus RAM. Only rewind observes writes to their planes.
+	void recordPrivateValueWrite(const void* payload, const u8* tag) {
+		if (!m_ramPageWriteWatches.historyWritesArmed()) return;
 		const auto* base = m_ram.data();
-		const auto word = static_cast<u32>(reinterpret_cast<const u8*>(payload) - base);
-		const auto byte = static_cast<u32>(tag - base);
-		const auto* groups = m_ramPageWriteWatches.groupData();
-		if ((groups[word >> MAPPED_PAGE_BYTE_SHIFT] | groups[byte >> MAPPED_PAGE_BYTE_SHIFT]) != 0u)
-			invalidateWatchedRamValueSlot(word, byte);
+		auto* pages = m_ramPageWriteWatches.groupData();
+		pages[(reinterpret_cast<const u8*>(payload) - base) >> MAPPED_PAGE_BYTE_SHIFT] &= MAPPED_WATCH_GROUP_MASK;
+		pages[(tag - base) >> MAPPED_PAGE_BYTE_SHIFT] &= MAPPED_WATCH_GROUP_MASK;
 	}
 	const Span<const u8>& systemRomStorage() const { return m_systemRom; }
 	void installSystemRom(std::span<const u8> rom);
@@ -220,7 +219,6 @@ private:
 	// Keep aperture dispatch and code/history handling out of unmarked stores
 	// even in the LTO ARM core.
 	BMSX_NOINLINE void invalidateWatchedRamRecordWrite(u32 offset, u32 bytes);
-	BMSX_NOINLINE void invalidateWatchedRamValueSlot(u32 word, u32 byte);
 	mutable uint32_t m_busFaultCode = BUS_FAULT_NONE;
 	mutable uint32_t m_busFaultAddr = 0;
 	mutable uint32_t m_busFaultAccess = 0;

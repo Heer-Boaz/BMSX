@@ -47,7 +47,7 @@ public:
 			else *word = payload;
 		} else *word = payload;
 		*byte = static_cast<u8>(tag);
-		if (m_ram) m_ram->invalidateRamValueSlot(word, byte);
+		if (m_ram) m_ram->recordPrivateValueWrite(word, byte);
 	}
 	ValueTag tag(size_t index) const {
 		return static_cast<ValueTag>(m_tags[index]);
@@ -58,7 +58,8 @@ public:
 	void clear(size_t first, size_t count) requires (!Constant) {
 		if (count == 0) return;
 		clearLinear(first, count);
-		if (m_ram) m_ram->invalidateRamWrite(tagAddress() + first, count);
+		if (m_ram && m_ram->ramWriteWatches().historyWritesArmed())
+			m_ram->ramWriteWatches().consumeHistoryWrites(tagAddress() + first, count);
 	}
 	void copyFrom(BasicValueSpan<true> source, size_t destination, size_t first, size_t count, size_t padded = 0) requires (!Constant) {
 		const size_t extent = count + padded;
@@ -76,7 +77,7 @@ public:
 		copyLinearFrom(destination, source, first, count);
 		if (padded) clearLinear(destination + count, padded);
 		if (extent == 1) {
-			if (m_ram) m_ram->invalidateRamValueSlot(m_words + destination, m_tags + destination);
+			if (m_ram) m_ram->recordPrivateValueWrite(m_words + destination, m_tags + destination);
 			return;
 		}
 		reportWrite(destination, count, extent);
@@ -127,10 +128,10 @@ private:
 		return m_words[index];
 	}
 	void reportWrite(size_t first, size_t copied, size_t extent) {
-		if (!m_ram) return; // Runtime scratch and constants have no RAM address.
+		if (!m_ram || !m_ram->ramWriteWatches().historyWritesArmed()) return;
 		const auto word = wordAddress() + first * sizeof(u32), byte = tagAddress() + first;
-		m_ram->invalidateRamWrite(word, copied * sizeof(u32));
-		m_ram->invalidateRamWrite(byte, extent);
+		m_ram->ramWriteWatches().consumeHistoryWrites(word, copied * sizeof(u32));
+		m_ram->ramWriteWatches().consumeHistoryWrites(byte, extent);
 	}
 	Word* m_words = nullptr;
 	Tag* m_tags = nullptr;

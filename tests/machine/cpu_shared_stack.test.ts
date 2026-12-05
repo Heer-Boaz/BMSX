@@ -1,13 +1,13 @@
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
-import { DYNAMIC_RAM_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { MAPPED_BUS_INSTRUCTION_FETCH } from '../../machine/ts/machine/memory/bus_signals';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ValueTag, asClosure, valueBool, valueFloat, valueInteger, valueNil, type Value } from '../../machine/ts/machine/cpu/value';
+import { ValueTag, asClosure, isNil, valuesEqual, valueBool, valueFloat, valueInteger, valueNil, type Value } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -18,29 +18,28 @@ import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
 test('copies between distinct windows of the same RAM in physical overlap order', () => {
-	const { memory } = createTestSystemCpu(compileCoroutineTest('return true', 0));
-	const source = new ValueSlots(0), target = new ValueSlots(0);
-	const offset = DYNAMIC_RAM_BASE - RAM_BASE;
-	source.bindRam(memory, offset, 8);
-	target.bindRam(memory, offset + 4, 8);
+	const { cpu } = createTestSystemCpu(compileCoroutineTest('return true', 0));
+	cpu.rootThread.reserveFrame(8);
+	const source = cpu.rootThread.stackRegisters, target = new ValueSlots(0);
+	target.rebind(source, 1, 7);
 	const values = [valueInteger(9), valueBool(true), valueFloat(-1.5), valueNil(), valueInteger(-13), valueBool(false)];
 	for (let i = 0; i < values.length; ++i) source.set(i, values[i]);
 	target.copyRangeFrom(source, 0, 0, values.length);
-	assert.deepEqual(values.map((_, i) => target.get(i)), values);
+	for (let i = 0; i < values.length; ++i) assert.ok(valuesEqual(target.get(i), values[i]));
 	assert.equal(target.getFloat(2), -1.5);
-	assert.equal(memory.ramWords[(offset >>> 2) + 1], 9);
+	assert.equal(source.getInteger(1), 9);
 });
 
 test('overlapping return values move before nil padding', () => {
-	const { memory } = createTestSystemCpu(compileCoroutineTest('return true', 0));
-	const storage = new ValueSlots(0), window = new ValueSlots(0);
-	const offset = DYNAMIC_RAM_BASE - RAM_BASE;
-	storage.bindRam(memory, offset, 6);
+	const { cpu } = createTestSystemCpu(compileCoroutineTest('return true', 0));
+	cpu.rootThread.reserveFrame(6);
+	const storage = cpu.rootThread.stackRegisters, window = new ValueSlots(0);
 	for (let i = 0; i < 6; ++i) storage.setInteger(i, i + 1);
 	window.rebind(storage, 1, 4);
 	window.copyRangeFrom(storage, 0, 0, 2, 2);
-	assert.deepEqual(Array.from({ length: 6 }, (_, i) => storage.get(i)),
-		[valueInteger(1), valueInteger(1), valueInteger(2), valueNil(), valueNil(), valueInteger(6)]);
+	assert.deepEqual([0, 1, 2, 5].map(i => storage.get(i)), [1, 1, 2, 6].map(valueInteger));
+	assert.equal(storage.getTag(3), ValueTag.Nil);
+	assert.equal(storage.getTag(4), ValueTag.Nil);
 });
 
 for (const backend of [CpuExecutionBackend.Interpreter]) {
@@ -67,7 +66,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(cpu.rootThread.stackTop, child.stackBase + child.stackCapacity);
 		assert.equal(cpu.rootThread.stackRegisters.capacity(), 128, 'callee shares the existing allocation, not an appended maxStack window');
 		assert.equal(child.registers.get(0), valueInteger(37));
-		assert.equal(child.registers.get(1), valueNil(), 'only the missing parameter is nil-filled');
+		assert.equal(child.registers.getTag(1), ValueTag.Nil, 'only the missing parameter is nil-filled');
 		child.registers.setInteger(0, 41);
 		assert.equal(parent.registers.get(5), valueInteger(41), 'the argument and parameter are the same physical slot');
 		assert.equal(parent.registers.get(0), valueInteger(1));
@@ -79,7 +78,9 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		cpu.runUntilDepth(0, 100);
 		const result: Value[] = [];
 		cpu.readCompletionValues(result);
-		assert.deepEqual(result, [valueInteger(41), valueNil()]);
+		assert.equal(result.length, 2);
+		assert.equal(result[0], valueInteger(41));
+		assert.ok(isNil(result[1]));
 	});
 }
 

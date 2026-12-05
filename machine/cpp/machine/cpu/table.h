@@ -218,7 +218,7 @@ private:
 			u8* tag = tagByte(static_cast<u32>(index));
 			writeLE32(word, valuePayload(value));
 			*tag = static_cast<u8>(valueTag(value));
-			if constexpr (!BulkWrite) memory->invalidateRamValueSlot(word, tag);
+			if constexpr (!BulkWrite) memory->recordPrivateValueWrite(word, tag);
 		}
 	};
 	template<bool BulkWrite> struct HashStorage {

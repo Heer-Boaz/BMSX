@@ -3054,13 +3054,6 @@ export class CPU implements MappedPageInvalidator {
 					}
 					break;
 				case CompiledBlockExit.Vararg: this.executeVararg(frame, exit.exitA, exit.exitB); break;
-				case CompiledBlockExit.WriteGlobal:
-				case CompiledBlockExit.WriteSystemGlobal: {
-					const bank = exit.exit === CompiledBlockExit.WriteGlobal ? this.globalBank : this.systemGlobalBank;
-					bank.writeSlot(exit.exitBx, registers.get(exit.exitA));
-					redispatch = true;
-					break;
-				}
 				case CompiledBlockExit.ReadUpvalue:
 					this.copyUpvalueToRegister(frame, registers, exit.exitA, frame.captureAddress(exit.exitB)); break;
 				case CompiledBlockExit.WriteUpvalue:

@@ -72,12 +72,6 @@ struct NativeCheckedExit {
 			{.upvalue = {access.slot, access.capture}}};
 	}
 
-	NativeExitPlan operator()(const NativeGlobalAccess& access) const {
-		if (access.access == NativeAccess::Read) return {};
-		return {access.bank == NativeGlobalBank::System ? NativeBlockExit::WriteSystemGlobal : NativeBlockExit::WriteGlobal,
-			{.global = {access.index, access.slot}}};
-	}
-
 	NativeExitPlan operator()(const NativeTableAccess& access) const {
 		const bool write = access.mode == NativeTableMode::Write;
 		// Once the exact node is admitted, only a new key-selector check,

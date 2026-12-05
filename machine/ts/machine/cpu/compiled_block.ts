@@ -55,8 +55,6 @@ export const enum CompiledBlockExit {
 	CreateClosure,
 	WriteWords,
 	InvalidOperand,
-	WriteGlobal,
-	WriteSystemGlobal,
 	IterateTable,
 	DeferredComparison,
 }
@@ -75,7 +73,6 @@ for (const [op, exit] of [
 	[OpCode.VARARG, CompiledBlockExit.Vararg], [OpCode.SETUP, CompiledBlockExit.WriteUpvalue],
 	[OpCode.GETUP, CompiledBlockExit.ReadUpvalue],
 	[OpCode.LOADKR, CompiledBlockExit.InvalidConstant],
-	[OpCode.SETGL, CompiledBlockExit.WriteGlobal],
 ] as const) sideExitKinds[op] = exit;
 
 function compiledBlockExitResumesFrame(exit: CompiledBlockExit): boolean {
@@ -276,7 +273,7 @@ export function emitJavaScriptBlock(
 		if (op === OpCode.SELF) registerTop = Math.max(registerTop, page.a[word] + 2);
 		const control = compiledControlSupports(op);
 		const sideExit = (control && controlAccess && cop0FieldImplemented(page.b[word])) || (op === OpCode.VARARG && page.b[word] !== 0)
-			? undefined : op === OpCode.SETGL && page.b[word] ? CompiledBlockExit.WriteSystemGlobal : sideExitKinds[op];
+			? undefined : sideExitKinds[op];
 		if (sideExit === CompiledBlockExit.DeferredComparison) comparisonExit = exitIndex;
 		if (sideExit !== undefined) {
 			exits.push({ exit: sideExit, resumesFrame: compiledBlockExitResumesFrame(sideExit),

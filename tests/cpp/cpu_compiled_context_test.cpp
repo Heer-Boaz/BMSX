@@ -536,9 +536,15 @@ void rawContextValues(CpuMachine& machine) {
 		{OpCode::SETGL, 0, 1, 0, ContextBlock::Payload::bx(1)}, {OpCode::GETGL, 1, 1, 0, ContextBlock::Payload::bx(1)}, {OpCode::K1, 2},
 		{OpCode::SETGL, 2}, {OpCode::LOADNIL, 15, 0}, {OpCode::JMP}});
 	ValueSlots registers(16);
-	ValueSpan ordinary(machine.memory, 0x1000u, 0x1008u, 2), system(machine.memory, 0x1040u, 0x1048u, 2);
+	GlobalBank ordinaryBank(machine.memory, cpu.gcHeap()), systemBank(machine.memory, cpu.gcHeap());
+	for (const auto name : {"first", "second"}) {
+		const auto key = cpu.stringPool().intern(name);
+		ordinaryBank.registerName(key); systemBank.registerName(key);
+	}
+	const auto& ordinary = ordinaryBank.values();
+	const auto& system = systemBank.values();
 	for (const auto value : values) {
-		registers.clear(0, registers.capacity()); ordinary.clear(0, ordinary.size()); system.clear(0, system.size()); registers.set(12, value);
+		registers.clear(0, registers.capacity()); ordinaryBank.writeSlot(0, valueNil()); systemBank.writeSlot(0, valueNil()); registers.set(12, value);
 		NativeBlockRunState state{.globalValues = &ordinary, .systemGlobalValues = &system, .remainingCycles = 100};
 		const auto& exit = *globals.blocks.front()->run(registers.view(), state);
 		require(exit.exit == NativeBlockExit::Continue && exit.currentPc == globals.source.back().pc && exit.nextPc == 0
@@ -549,24 +555,20 @@ void rawContextValues(CpuMachine& machine) {
 	// Growth rebinds a bank descriptor without replacing the bank itself.
 	// A retained grant must use the new lanes, even for an already emitted body.
 	NativeBlockRunState retained{.globalValues = &ordinary, .systemGlobalValues = &system, .remainingCycles = 100};
-	const auto oldOrdinary = ordinary;
-	ordinary = ValueSpan(machine.memory, 0x1080u, 0x1088u, 2);
+	for (int i = 0; i < 32; ++i) ordinaryBank.registerName(cpu.stringPool().intern(std::to_string(i)));
 	registers.set(12, valueInteger(73));
+	auto& watches = machine.memory.ramWriteWatches();
+	watches.armHistoryWrites();
 	globals.blocks.front()->run(registers.view(), retained);
-	require(ordinary.get(1) == valueInteger(73) && system.get(1) == valueInteger(73)
-		&& oldOrdinary.get(1) == values.back(), "a retained grant follows bank relocation without touching the old lanes");
-	ordinary = oldOrdinary;
-	// A global bank's mirrored/public port preserves code invalidation.
-	// Both lanes must be admitted before a tag-only watch can observe a write.
-	registers.set(12, valueFloatBits(0xffa12345));
-	ordinary.set(1, valueInteger(99));
-	machine.memory.ramWriteWatches().armCodeRange(0x1008u, 4u);
-	NativeBlockRunState watchedGlobal{.globalValues = &ordinary, .systemGlobalValues = &system, .remainingCycles = 100};
-	const auto& globalExit = *globals.blocks.front()->run(registers.view(), watchedGlobal);
-	require(globalExit.exit == NativeBlockExit::WriteGlobal && globalExit.currentPc == globals.source[0].pc
-		&& globalExit.nextPc == globals.source[1].pc && watchedGlobal.remainingCycles == 100 - BASE_CYCLES[static_cast<u8>(OpCode::SETGL)]
-		&& ordinary.get(1) == valueInteger(99), "native watched global store leaves before changing either lane");
-	machine.memory.ramWriteWatches().clearCodeRange(0x1008u, 4u);
+	require(ordinaryBank.readSlot(1) == valueInteger(73) && systemBank.readSlot(1) == valueInteger(73),
+		"a retained grant writes the live bank after growth");
+	for (const auto& bank : {ordinary, system}) {
+		for (auto offset : {bank.wordAddress() + 4u, bank.tagAddress() + 1u}) {
+			const auto page = offset >> MAPPED_PAGE_BYTE_SHIFT;
+			require(watches.historyPageDirty(page, page + 1), "native global writes are visible to rewind");
+		}
+	}
+	watches.disarmHistoryWrites();
 	const std::array literals{valueNil(), valueBool(false), valueBool(true), values[6], valueFloat(-0.f), valueFloatBits(0xffa12345), valueInteger(11)};
 	ValueSlots constants(literals.size());
 	for (size_t i = 0; i < literals.size(); ++i) constants.set(i, literals[i]);

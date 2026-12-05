@@ -14,19 +14,14 @@ struct GlobalBankState {
 };
 
 // A CPU-owned namespace. Ordinals are stable even when the bank moves.
-// Guest bytes are name words, two hash buckets per slot, payloads, then tags.
+// Private storage: name words, two hash buckets per slot, payloads, then tags.
 class GlobalBank {
 public:
 	GlobalBank(Memory& memory, GcHeap& heap) : m_memory(memory), m_heap(heap) {}
 
-	Value readSlot(u32 slot) const {
-		const u32 word = m_memory.readRamRecordWord(m_state.base + 12u * m_state.capacity + 4u * slot);
-		const auto tag = static_cast<ValueTag>(m_memory.readRamRecordByte(m_state.base + 16u * m_state.capacity + slot));
-		return valueFromTag(tag, word);
-	}
+	Value readSlot(u32 slot) const { return m_values.get(slot); }
 	void writeSlot(u32 slot, Value value) {
-		m_memory.writeRamRecordWord(m_state.base + 12u * m_state.capacity + 4u * slot, valuePayload(value));
-		m_memory.writeRamRecordByte(m_state.base + 16u * m_state.capacity + slot, static_cast<u8>(valueTag(value)));
+		m_values.set(slot, value);
 		if (valueTagHasGcEdge(valueTag(value))) m_heap.writeRoot(value);
 	}
 	u32 capacity() const { return m_state.capacity; }
