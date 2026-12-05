@@ -64,10 +64,28 @@ local function dump(f)
     local file=assert(io.open(string.format('%s/%05d-workram.bin',out,f),'wb'))
     file:write(ram:read_range(0x400000,0x41ffff,8));file:close()
 end
+-- Separate observables, private analysis only. The cartridge neither
+-- imports these records nor loads a match snapshot.
+local duel
+if ic94 and movement and os.getenv('IC94_TRACE')=='1' then
+    duel=assert(io.open(out..'/duel.csv','w'))
+    duel:write('tick,slot,x,y,z,facing,target,dist,ball_angle,selected,rng,ref_x,ref_y,ref_face\n')
+end
 local goal, event, last, stop = nil, 1, 0, movement and 3400 or 12000
 handles[#handles+1]=emu.add_machine_frame_notifier(function()
     local f=screen:frame_number()
     if f==1000 and os.getenv('IC94_TRACE')=='1' then m.debugger.visible_cpu=m.devices[':maincpu'];m.debugger.execution_state='stop' end
+    local tick=ram:read_u16(0x408114)
+    if duel and (tick==0x94d or (tick>=0xa40 and tick<=0xac0)) then
+        local selected=(ram:read_u32(0x410e90)-0x40f568)//256
+        for slot=0,21 do
+            local a=0x40f568+slot*256
+            duel:write(string.format('%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n',tick,slot,
+                ram:read_u16(a+8),ram:read_u16(a+10),ram:read_u16(a+12),ram:read_u16(a+6),ram:read_u16(a+0x42),
+                ram:read_u16(a+0x82),ram:read_u16(a+0x80),selected,ram:read_u16(0x40e85c),
+                ram:read_u16(0x410c70),ram:read_u16(0x410c72),ram:read_u16(0x410c6e)))
+        end
+    end
     local flags=ram:read_u16(ball)
     if f>=(ic94 and 2500 or 2300) then
         frames:write(string.format('%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n',f,ram:read_u16(0x408114),flags,
@@ -87,7 +105,7 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
     if e and f==e[1] then fields[e[2]]:set_value(e[3]);inputs:write(table.concat(e,',')..'\n');event=event+1 end
     if f==stop then
         local done=assert(io.open(out..'/complete.csv','w')); done:write('mame,last_frame,first_goal_flag\n',emu.app_version(),',',f,',',goal or '', '\n');done:close()
-        inputs:close();frames:close();audio:close();m:exit()
+        inputs:close();frames:close();audio:close();if duel then duel:close() end;m:exit()
     end
 end)
 _G.intcup94_observation=handles

@@ -1,0 +1,75 @@
+local geo<const> = require('game/geometry')
+local next_word<const> = require('game/random').advance
+local steps<const>: *word = geo.ref_step
+local scripts<const>: *u16 = require('game/poses').program+62
+
+-- Referee task 20bc8/20bee. This US-FRA field entry already has the
+-- official facing the centre. The presentation releases him before P1.
+local new<const> = function()
+	return {x=0,y=0x1000<<16,facing=192,aim=192,mode=0,remaining=0,pc=0,pose=0,cycle=0,vx=0}
+end
+
+local advance<const> = function(m)
+	local r<const> = m.ref
+	if m.tick<118 then return end -- 9c4: opening whistle task is signalled
+	if m.tick==118 then r.remaining=79;r.mode=1 end
+	if r.mode==1 then
+		if r.remaining>0 then r.remaining=r.remaining-1;return end
+		r.pc=0;r.remaining=scripts[0];r.pose=scripts[1];r.mode=2
+	end
+	-- 21588, 215d8 and 21082 share the referee's pair programs (2169a),
+	-- not the players' DBRA records. A zero duration ends the program.
+	if r.mode>=2 and r.mode<=5 then
+		if r.remaining==0 then
+			r.pc=r.pc+2;r.remaining=scripts[r.pc]
+			if r.remaining==0 then
+				if r.mode==4 then r.mode=6
+				else r.mode=0;r.pose=0 end
+			else r.pose=scripts[r.pc+1]
+				if r.mode==5 and r.pose==0x1255 then
+					r.x=r.x+((r.facing==0 and 0x90 or -0x90)<<16)
+				end
+			end
+		end
+		if r.remaining~=0 then
+			r.remaining=r.remaining-1
+			if r.mode==4 then r.x=r.x+(r.vx<<16) end
+			return
+		end
+	end
+	if r.mode==6 then
+		local delta<const> = r.vx//8
+		if delta==0 then r.mode=5;r.pc=20;r.pose=scripts[21];r.remaining=scripts[20]-1
+		else r.vx=r.vx-delta;r.x=r.x+(r.vx<<16) end
+		return
+	end
+	-- 20c1a..20ce6 samples a direction every seven ticks. A referee
+	-- watching the ball is a real consumer of the same word as the teams.
+	if r.remaining==0 then
+		local dx<const>,dy<const> = m.ball.x//65536-r.x//65536,m.ball.y//65536-r.y//65536
+		local h<const> = geo.polar(dx,dy)
+		r.aim=h&0xf0;r.remaining=7
+		local oct<const> = (r.aim+16)&0xe0
+		if oct~=((r.facing+16)&0xe0) then r.mode=7
+		elseif (oct&127)==64 and next_word(m)<255 then
+			r.mode=3;r.facing=r.facing<128 and 64 or 192
+			r.pc=7;r.remaining=scripts[7]-1;r.pose=scripts[8];return
+		elseif dx>=-1152 and dx<1152 and dy>=-1152 and dy<1152 then
+			r.mode=0;r.facing=oct;r.cycle=0
+		elseif (oct&127)==0 and next_word(m)<192 then
+			r.mode=4;r.pc=12;r.remaining=scripts[12]-1;r.pose=scripts[13]
+			r.facing=((r.facing+64)&128);r.vx=r.facing==0 and 13 or -13
+			r.x=r.x+(r.vx<<16);return
+		else r.mode=8 end
+	end
+	r.remaining=r.remaining-1
+	if r.mode~=0 then
+		local d<const> = ((r.aim-r.facing+128)&255)-128
+		r.facing=(r.facing+math.max(-4,math.min(4,d)))&255
+		if r.mode==8 then
+			local oct<const> = r.facing>>4
+			r.x=r.x+steps[oct];r.y=r.y+steps[(oct+12)&15];r.cycle=(r.cycle+1)&31
+		end
+	end
+end
+return {new=new,advance=advance}

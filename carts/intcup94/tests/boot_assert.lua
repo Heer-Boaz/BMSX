@@ -8,4 +8,15 @@ return {kind='integration',tests={
 		t:wait_until('released shot',function() return intcup94.ball.flags&0x8000==0 and intcup94.ball.speed==63 end,40)
 		t:up('KeyX');t:up('ArrowRight')
 	end,
+	defender_wins_the_ball=function(t)
+		t:wait_until('approaching defender',function() return intcup94~=nil and intcup94.tick>=277 end,600)
+		t:down('ArrowRight')
+		t:wait_until('French tackle',function()
+			return intcup94.players[1].reaction and intcup94.owner==intcup94.players[12]
+		end,70)
+		t:wait_until('1P moves to teammate',function() return intcup94.selected==intcup94.players[2] end,20)
+		local x<const> = intcup94.selected.x
+		t:wait_until('replacement responds',function() return intcup94.selected.x<x end,20)
+		t:up('ArrowRight')
+	end,
 }}

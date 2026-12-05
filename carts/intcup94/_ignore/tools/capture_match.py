@@ -74,7 +74,11 @@ if args.trace_kickoff:
     commands.append(
         'wpset 410070,4,w,w@408114>=a40 && w@408114<a76,{printf "IC_FRA_XY %04X %06X %06X %06X %04X %04X\\n",w@408114,pc,d@sp,d@(sp+4),d2&ffff,d3&ffff;g}'
     )
-    commands += ['bpset 7ca8,w@408114==a76', 'g', 'bpclear', 'wpclear', 'g', 'quit']
+    commands.append(
+        'bpset 2f7a,w@408114>=a65 && w@408114<a98 && (a2==40f568 || a2==410068),'
+        '{printf "IC_DUEL_DRAW %04X %06X %04X\\n",w@408114,a2,d0&ffff;g}'
+    )
+    commands += ['bpset 7ca8,w@408114==a98', 'g', 'bpclear', 'wpclear', 'g', 'quit']
     (out / 'probe.debug').write_text('\n'.join(commands) + '\n')
     command += ['-debug', '-debugger', 'qt', '-debugscript', str(out / 'probe.debug'), '-debuglog']
 with (out / 'mame.log').open('w') as log:

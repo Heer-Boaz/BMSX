@@ -36,4 +36,5 @@ local polar<const> = function(dx,dy)
 	if d < -32768 or d>32767 then return angle,0x7fff end
 	return angle,d & 65535
 end
-return {vector=vector,polar=polar,formation=address+580}
+return {vector=vector,polar=polar,formation=address+580,lanes=address+712,lane_x=address+952,
+	position_bonus=address+1000,evade=address+1008,team_stats=address+1136,ref_step=address+1152,intercept=address+1216}

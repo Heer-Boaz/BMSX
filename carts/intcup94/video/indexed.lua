@@ -75,7 +75,7 @@ local ground<const> = function(batch,page,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1)
 	quad(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,grass_bank,field_modes[page])
 end
 
-local draw<const> = function(batch,graphic,kit,x,y,unit,height)
+local draw<const> = function(batch,graphic,kit,x,y,unit,height,mirror)
 	local poses<const>: *ic_pose = directory
 	local pose<const>: *ic_pose = &poses[graphic]
 	local parts<const>: *ic_cell = cells
@@ -83,7 +83,8 @@ local draw<const> = function(batch,graphic,kit,x,y,unit,height)
 	local clut<const> = banks[(pose->bank+kit*2)&255]
 	for n=pose->first,pose->first+pose->count-1 do
 		local cell<const>: *ic_cell = &parts[n]
-		local dx<const>,dy<const> = left+(cell->x<<4),top+(cell->y<<4)
+		local dx,dy<const> = left+(cell->x<<4),top+(cell->y<<4)
+		if mirror then dx=-dx-16 end
 		local x0<const>,x1<const> = x+(dx*unit)//256,x+((dx+16)*unit)//256
 		local y0<const>,y1<const> = y+(dy*height)//256,y+((dy+16)*height)//256
 		if x1>0 and x0<320 and y1>0 and y0<224 then
@@ -100,7 +101,7 @@ local draw<const> = function(batch,graphic,kit,x,y,unit,height)
 				tile_tags[slot]=tile+1
 			end
 			local u0,u1,v0,v1=u,u+15,v,v+15
-			if pose->flips&1~=0 then u0,u1=u1,u0 end
+			if (pose->flips&1~=0)~=(not not mirror) then u0,u1=u1,u0 end
 			if pose->flips&2~=0 then v0,v1=v1,v0 end
 			quad(batch,x0,x1,y0,x0,x1,y1,u0,u1,v0,v1,clut,tile_modes[page])
 			queued_tile[slot]=generation

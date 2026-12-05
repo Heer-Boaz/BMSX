@@ -63,11 +63,16 @@ local present<const> = function(m,target)
 	local count=0
 	-- 2f7a's painter order: far actors first. Sort the visible set in place,
 	-- including the ball at ground depth even while its projected anchor rises.
-	for i=1,23 do
-		local x,y,z
-		if i==23 then x,y,z=b.x//65536,b.y//65536,b.z//65536
-		else local a<const> = m.players[i];x,y,z=a.x,a.y,a.z end
-		local scale<const>,sx<const>,sy<const> = camera.project(m,x,y,z)
+	for i=1,24 do
+		local scale,sx,sy,y
+		if i<=22 then
+			local a<const> = m.players[i]
+			scale,sx,sy,y=a.scale,a.screen_x,a.screen_y,a.y
+		elseif i==23 then
+			y=b.y//65536;scale,sx,sy=camera.project(m,b.x//65536,y,b.z//65536)
+		else
+			y=m.ref.y//65536;scale,sx,sy=camera.project(m,m.ref.x//65536,y,0)
+		end
 		if scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256 then
 			xs[i],ys[i],scales[i],depth[i]=160-sx,240-sy,scale,y
 			local j=count+1
@@ -80,30 +85,38 @@ local present<const> = function(m,target)
 		local sc=scales[i]
 		local x<const>,y<const> = xs[i],ys[i]
 		local lod=0
-		if sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		if i==24 then
+			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
+		elseif sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
-		if i==23 then
+		if i==24 then
+			local r<const> = m.ref
+			local oct<const> = (r.facing+16)>>5&7
+			if r.mode==2 or r.mode==3 then
+				local n<const> = r.mode==2 and oct or (r.facing==192 and 3 or 0)
+				art.draw(batch,(r.mode==2 and 0x1209 or 0x12ae)+n+lod,0,x,y,unit,unit)
+				art.draw(batch,r.pose+n+lod,0,x,y,unit,unit)
+			elseif r.mode>=4 and r.mode<=6 then art.draw(batch,r.pose+lod,0,x,y,unit,unit,r.facing==128)
+			elseif r.mode==8 then art.draw(batch,0x1211+((r.cycle>>2)<<3)+oct+lod,0,x,y,unit,unit)
+			else
+				art.draw(batch,0x1209+oct+lod,0,x,y,unit,unit)
+				art.draw(batch,0x1201+oct+lod,0,x,y,unit,unit)
+				art.draw(batch,0x11f9+oct+lod,0,x,y,unit,unit)
+			end
+		elseif i==23 then
 			local frame<const> = ((b.heading>>3)&28)+((b.spin>>4)&3)
 			local base<const> = (lod~=0 and 0x2f or 0x40)
 			art.draw(batch,base+ball_spin[frame],0,x,y,unit,unit)
 		else
 			local a<const> = m.players[i]
-			local oct<const> = ((a.facing+16)&255)>>5
-			if a.action~=0 then
-				art.draw(batch,a.action+oct+lod,a.kit,x,y,unit,unit)
-			elseif a.moving then
-				local base<const> = a.has_ball and 0x109 or 0xb9
-				art.draw(batch,base+(a.gait&0x78)+oct+lod,a.kit,x,y,unit,unit)
-			elseif a.has_ball then
-				art.draw(batch,0xb1+oct+lod,a.kit,x,y,unit,unit)
-				art.draw(batch,0xa9+oct+lod,a.kit,x,y,unit,unit)
-				art.draw(batch,0xa1+oct+lod,a.kit,x,y,unit,unit)
-			else art.draw(batch,0x633+oct+lod,a.kit,x,y,unit,unit) end
+			art.draw(batch,a.graphic+lod,a.kit,x,y,unit,unit)
+			if a.layer2~=0 then art.draw(batch,a.layer2+lod,a.kit,x,y,unit,unit) end
+			if a.layer3~=0 then art.draw(batch,a.layer3+lod,a.kit,x,y,unit,unit) end
 		end
 	end
 	-- d730..da34: screen-space 1P marker, anchored to the selected player.
 	local a<const> = m.selected
-	local sc<const>,sx<const>,sy<const> = camera.project(m,a.x,a.y,a.z)
+	local sc<const>,sx<const>,sy<const> = a.scale,a.screen_x,a.screen_y
 	if sc>0 and m.phase~=0 then
 		local lift<const> = ((sc>>3)*0xc0)>>16
 		art.draw(batch,0x11ed,0,160-sx,240-sy-lift,256,256)

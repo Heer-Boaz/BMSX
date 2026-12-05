@@ -1,0 +1,73 @@
+local geo<const> = require('game/geometry')
+local s16<const> = require('game/words').signed16
+
+-- 80d0..81aa. Rank from the previous ball publication, after the actor
+-- task writes. Equal distances keep slot order. Keepers do not enter.
+local rank<const> = function(m)
+	local bx<const>,by<const> = m.ball.x//65536,m.ball.y//65536
+	for side=0,1 do
+		local order<const> = m.ranks[side]
+		local count=0
+		for i=side*11+1,side*11+10 do
+			local a<const> = m.players[i]
+			a.bearing,a.distance=geo.polar(bx-a.x,by-a.y)
+			local j=count
+			while j>0 and order[j].distance>a.distance do
+				if j<4 then order[j+1]=order[j] end
+				j=j-1
+			end
+			if j<4 and a.distance<65535 then order[j+1]=a;if count<4 then count=count+1 end end
+		end
+	end
+end
+
+-- be58 uses one opponent per call, NOT the closest actor this frame.
+-- Its published result and the minimum of the sweep in progress overlap.
+local scan<const> = function(m,a,x,y)
+	local first<const> = (1-a.side)*11+1
+	a.scan_left=a.scan_left-1
+	if a.scan_left==0 then
+		a.scan_left=10;a.mark_dist,a.mark=a.work_dist,a.work_mark
+		a.work_dist=a.work_dist|0xff000000;a.work_mark=m.players[first]
+	end
+	local other<const> = m.players[first+10-a.scan_left]
+	if not other.reaction then
+		local dx<const>,dy<const> = s16(other.x-x),s16(other.y-y)
+		local d<const> = dx*dx+dy*dy
+		if (d~0x80000000)<(a.work_dist~0x80000000) then a.work_dist,a.work_mark=d,other end
+		if (d~0x80000000)<(a.mark_dist~0x80000000) then a.mark_dist,a.mark=d,other end
+	end
+end
+-- d4ca: the marker's joystick-to-angle table also accepts a straight
+-- axis in some opposing-direction nibbles (unlike bcf4's movement table).
+rodata selection_heading: u16[] = {65535,192,64,65535,128,160,96,128,0,224,32,0,65535,192,64,65535}
+
+-- d754..d7ae / d4ea..d5da. At most one ranked record per tick;
+-- the captain keeps his special kit regardless of who receives 1P.
+local select<const> = function(m,nibble)
+	local old<const> = m.selected
+	if old.has_ball then return end
+	local a
+	if m.owner and m.owner.has_ball and m.owner.side==0 then a=m.owner
+	else
+		a=m.ranks[0][m.select_rank]
+		if a.reaction then m.select_rank=(m.select_rank&3)+1;return end
+		if old==a then m.select_rank=1;return end
+		if old.reaction then
+			if a.distance>=0x400 then m.select_rank=1;return end
+		else
+			if old.distance<0x330 or (a.x<= -0x1200 and (m.ball.flags&1)==0) then m.select_rank=1;return end
+			if old.distance>=0x680 then
+				if old.distance-a.distance<0x100 then m.select_rank=1;return end
+			else
+				local h<const> = selection_heading[nibble]
+				if h==65535 then m.select_rank=1;return end
+				if ((h-a.bearing+40)&255)>80 then m.select_rank=(m.select_rank&3)+1;return end
+			end
+		end
+	end
+	m.select_rank=1;m.selected=a;old.command=63
+	old.switch_wait=(m.owner and m.owner.side~=0) and 0x22 or 0
+	a.boost=0;a.task=0;a.remaining=0;a.pursuing=false
+end
+return {rank=rank,scan=scan,select=select}

@@ -1,14 +1,26 @@
 local player<const> = require('game/player')
+local geometry<const> = require('game/geometry')
 local ball<const> = require('game/ball')
 local kick<const> = require('game/kick')
+local poses<const> = require('game/poses')
+local relations<const> = require('game/relations')
+local outfield<const> = require('game/outfield')
+local challenge<const> = require('game/challenge')
+local referee<const> = require('game/referee')
 local camera<const> = require('video/camera')
 
 local new<const> = function()
 	local m<const> = {tick=0,players={},ball=ball.new(),owner=nil,selected=nil,phase=0,
-		scroll_x=0,scroll_y=160,tracking=camera.new()}
+		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},
+		ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1}
 	for side=0,1 do for i=0,10 do
 		m.players[side*11+i+1]=player.new(side,i)
 	end end
+	for i=1,22 do
+		local a<const> = m.players[i]
+		a.work_mark=m.players[(1-a.side)*11+1]
+		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,0)
+	end
 	m.selected=m.players[1];m.selected.kit=0x1c
 	return m
 end
@@ -23,7 +35,7 @@ local contact<const> = function(m,first,count)
 	local x<const>,y<const>,z<const> = b.x//65536,b.y//65536,b.z//65536
 	for index=first,first+count-1 do
 		local a<const> = m.players[index]
-		if a.slot~=10 and a.action==0 and ((z-a.z)&65535)<0x1c0
+		if a.slot~=10 and not a.reaction and a.action==0 and ((z-a.z)&65535)<0x1c0
 			and ((x-a.x+hx)&65535)<hx*2+1 and ((y-a.y+hy)&65535)<hy*2+1
 			and (a~=m.owner or b.flags&0x1000==0) then
 			return a
@@ -44,7 +56,6 @@ local possession<const> = function(m)
 		b.flags=(b.flags&0x27fe)|0x8000|(a.side<<14)|a.side
 		if not held then b.heading,b.vz=a.facing,0 end
 		b.radius,b.inner=0xe0,0x58
-		if a.side==0 then m.selected.kit=0;m.selected=a;a.kit=0x1c end
 	end
 	if b.flags&0x8800==0x8000 then ball.foot(b,m.owner) end
 end
@@ -56,22 +67,65 @@ local advance<const> = function(m,keys)
 	-- 3be6..3c34 / 23d72: two opening presentation waits. On this
 	-- US-FRA route control and the normal camera task start together,
 	-- 242 game ticks after the original field-player entry.
-	if m.tick==242 then m.phase=1 end
-	if m.phase==1 then camera.follow(m) end
+	if m.tick==242 then
+		m.phase=1
+		for i=1,22 do
+			local a<const> = m.players[i]
+			a.target=a.facing;a.last_face=a.facing
+		end
+	end
+	referee.advance(m)
+	m.nibble=nibble
+	if m.phase==1 then
+		camera.follow(m)
+		relations.select(m,nibble)
+		m.selected.command=(~keys)&63
+	end
+	local t<const> = m.tick+0x94e -- phase of the 16-bit F3 field clock on entry
 	for i=1,22 do
 		local a<const> = m.players[i]
-		if a.action~=0 then kick.advance_pose(a) end
-		if m.phase==0 then
-			player.approach(a,b)
-		elseif a.action==0 and a==m.selected then
-			local x<const>,y<const>,moving<const> = player.move(a,nibble)
-			a.moving=moving
-			if a.has_ball and keys&16~=0 and nibble~=15 then kick.shoot(a,b,m.tick)
-			elseif a.has_ball and keys&32~=0 then kick.pass(a,b,nibble,x,y)
-			else a.x,a.y=x,y end
-		else a.moving=false end
-		player.animate(a)
+		a.idle=0;a.stride=0;a.overlay=0;a.moving=false
+		local busy=false
+		if a.reaction then busy=challenge.down(a)
+		elseif a.sliding then busy=challenge.resume(m,a)
+		elseif a.turn_graphic~=0 then busy=challenge.turn_step(a)
+		elseif a.action~=0 then poses.advance(a);busy=a.action~=0 end
+		if not busy then
+			if m.phase==0 then player.approach(a,b)
+			elseif a==m.selected then
+				a.boost=0
+				local x<const>,y<const>,moving<const> = player.move(a,nibble)
+				a.moving=moving
+				if a.has_ball then
+					relations.scan(m,a,x,y)
+					if keys&16~=0 and nibble~=15 then kick.shoot(a,b,t)
+					elseif keys&32~=0 then kick.pass(a,b,nibble,x,y)
+					elseif moving then challenge.carry(m,a,x,y)
+					else relations.scan(m,a,x,y);a.x,a.y=x,y;b.radius,b.inner=0xe0,0x58 end
+				elseif keys&16~=0 and nibble~=15 and a.mark_dist>=0x14400 and b.z//65536<0x100 then
+					challenge.slide(a);challenge.drift(a)
+				else
+					relations.scan(m,a,x,y)
+					if moving then challenge.shadow(a,x,y)
+					else
+						a.x,a.y=x,y
+						if a.mark_dist<0xc4000 and a.mark.has_ball then
+							a.target=geometry.polar(a.mark.x-x,a.mark.y-y)
+							player.turn(a,a.target);player.ready(a)
+						end
+					end
+				end
+			elseif a.slot~=10 then outfield.advance(m,a,t) end
+		end
+		-- 6760/c73e: projected X feeds the next positioning decision.
+		-- cd46 slides draw on the ground even while their contact Z is 1.
+		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,0)
+		a.visible=a.scale>0 and a.screen_x>=-224 and a.screen_x<224 and a.screen_y>=-128 and a.screen_y<256
+		if not busy then player.animate(a) end
+		player.publish(a)
 	end
+	-- No decision reads these records before the end of the opening wait.
+	if m.tick>=241 then relations.rank(m) end
 	possession(m)
 	ball.advance(b,m.tick)
 	-- 7d12..7dcc, the ball centre enters a 0x100-deep end plane.

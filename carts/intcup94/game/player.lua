@@ -4,6 +4,8 @@ local s16<const> = require('game/words').signed16
 -- Word deltas and quarter-speed diagonals at bcf4. Indexed by the F3's
 -- active-low UDLR nibble; incompatible opposite pairs dispatch to bd64.
 rodata directions: u16[] = {65535,65535,65535,65535,65535,160,96,128,65535,224,32,0,65535,192,64,65534}
+-- be50: the CPU writes the simulated joystick before it yields.
+rodata cpu_keys: u8[] = {59,58,62,54,55,53,61,57}
 local turn<const> = function(a,heading)
 	local target<const> = heading & 0xf8
 	local old<const> = a.facing
@@ -38,14 +40,26 @@ local new<const> = function(side,slot)
 	local idx<const> = (side*11+slot)*3
 	-- dc54 selects the ROM starting eleven, mirroring the X word for team 2.
 	local x<const> = s16(side==0 and rows[idx+1] or -rows[idx+1])
-	local walk<const> = (slot==10 and 23 or 28)+side
-	local a<const> = {slot=slot,side=side,x=x,y=rows[idx+2],z=0,home_x=x,home_y=rows[idx+2],
-		facing=0,target=0,walk=walk,dribble=walk-3,boost=0,has_ball=false,
-		gait=0,moving=false,action=0,pose_pc=0,pose_wait=0,kit=side,approach=false}
+	local stats<const>: *u8 = geometry.team_stats+side*7
+	local walk<const> = stats[2]-(slot==10 and 5 or 0)
+	local a<const> = {slot=slot,role=rows[idx],side=side,x=x,y=rows[idx+2],z=0,home_x=x,home_y=rows[idx+2],
+		facing=0,target=0,walk=walk,dribble=stats[3]-(slot==10 and 5 or 0),challenge_skill=stats[4],captain=side==0 and slot==0,boost=0,has_ball=false,
+		gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=0x633,layer2=0,layer3=0,moving=false,action=0,pose_pc=0,pose_wait=0,kit=side,approach=false,
+		bearing=0,distance=0,scan_left=1,work_dist=0xff000000,mark_dist=0xff000000,
+		work_mark=nil,mark=nil,lane=0,aim_x=0,aim_y=0,turn_sign=0,last_face=0,
+		command=63,turn_graphic=0,turn_hold=0,turn_command=0,task=0,remaining=0,switch_wait=0,pursuing=false,defending=false,slide_speed=0,sliding=false,reaction=false}
 	-- 9d2c..9d7e: the players nearest the spot walk in, not a loaded frame.
 	if slot<10 and x>=0 and x<0x600 then a.x=x+0x600;a.target=128;a.approach=true
 	elseif slot<10 and x<0 and x > -0x600 then a.x=x-0x600;a.target=0;a.approach=true end
 	return a
+end
+
+-- bc60: seven entry frames aim at the ball before the ready stance.
+-- Movement and the sidestep keep distinct ROM animation cursors.
+local ready<const> = function(a)
+	if a.gait~=0 then a.gait=0;a.side_gait=0 end
+	if a.side_gait<7 then a.side_gait=a.side_gait+1;a.idle=0x62b
+	else a.idle=0x633 end
 end
 
 local approach<const> = function(a,b)
@@ -59,14 +73,48 @@ local approach<const> = function(a,b)
 		a.x=a.home_x
 		a.target=geometry.polar((b.x//65536)-a.x,(b.y//65536)-a.y)
 		turn(a,a.target)
-		a.moving=false
+		a.moving=false;ready(a)
 	end
 end
 
+-- bdfe returns candidate coordinates; an action can still discard them.
+local run<const> = function(a)
+	local dx<const>,dy<const> = geometry.vector(a.target,(a.has_ball and a.dribble or a.walk)+a.boost)
+	a.command=cpu_keys[a.target>>5];turn(a,a.target)
+	return s16(a.x+dx//65536),s16(a.y+dy//65536)
+end
+
 local animate<const> = function(a)
+	if a.action~=0 or a.idle~=0 then return end
+	if a.stride==0x633 then
+		if a.visible then
+			a.side_gait=a.side_gait+((a.walk+a.boost)>>3)
+			if a.side_gait>=0x30 then a.side_gait=0 end
+		end
+		a.gait=0
+		return
+	end
 	if a.moving then
+		if not a.visible then return end
 		a.gait=a.gait+((a.walk+a.boost)>>3)
-		if a.gait>=0x50 then a.gait=0 end
+		if a.gait>=((a.stride==0x281 or a.stride==0x259) and 0x28 or 0x50) then a.gait=0 end
 	else a.gait=1 end
 end
-return {new=new,approach=approach,move=move,turn=turn,animate=animate}
+-- The F3 actor submits its composites before the next task can change
+-- possession or facing. Keep that draw, not a reconstruction after the hit.
+local publish<const> = function(a)
+	local oct<const> = ((a.facing+16)&255)>>5
+	a.layer2=0;a.layer3=0
+	if a.turn_graphic~=0 then a.graphic=a.turn_graphic
+	elseif a.action~=0 then a.graphic=a.action+oct
+	elseif a.moving then
+		local base<const> = a.stride~=0 and a.stride or (a.has_ball and 0x109 or 0xb9)
+		local gait<const> = base==0x633 and a.side_gait or a.gait
+		a.graphic=base+(gait&0x78)+oct
+		if a.overlay~=0 then a.layer2=a.overlay+oct end
+	elseif a.idle~=0 then a.graphic=a.idle+oct
+	else
+		a.graphic=0xb1+oct;a.layer2=0xa9+oct;a.layer3=0xa1+oct
+	end
+end
+return {new=new,approach=approach,move=move,run=run,turn=turn,animate=animate,publish=publish,ready=ready}

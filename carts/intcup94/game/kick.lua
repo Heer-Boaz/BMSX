@@ -1,20 +1,6 @@
-local rom<const> = require('cartlib/rom_dir')
-local durations<const>: *u16 = rom.resource('ic_animation').addr+32
+local pose<const> = require('game/poses').start
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
-
--- c7fa..c834 keeps a word program counter and a DBRA hold count. The
--- active composite is also the pose the renderer sees; no second clock.
-local pose<const> = function(a,graphic,pc)
-	a.action=graphic;a.pose_pc=pc+1;a.pose_wait=durations[pc]
-end
-local advance_pose<const> = function(a)
-	if a.pose_wait==0 then
-		local cycles<const> = durations[a.pose_pc]
-		if cycles==65535 then a.action=0
-		else a.action=a.action+8;a.pose_pc=a.pose_pc+1;a.pose_wait=cycles end
-	else a.pose_wait=a.pose_wait-1 end
-end
 
 -- cf10..cffa, human shot toward the negative-X goal. The program aims
 -- inside the posts only in its approach zone; midfield keeps stick heading.
@@ -55,4 +41,4 @@ local pass<const> = function(a,b,nibble,x,y)
 	b.z=b.z&65535
 	a.facing=a.target;a.has_ball=false;pose(a,0x159,5)
 end
-return {shoot=shoot,pass=pass,advance_pose=advance_pose}
+return {shoot=shoot,pass=pass}
