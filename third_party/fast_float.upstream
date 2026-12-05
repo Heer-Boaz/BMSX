@@ -1,0 +1,4 @@
+# Unmodified public headers and license files; used for decimal binary32 input.
+upstream=https://github.com/fastfloat/fast_float.git
+tag=v8.4.0
+commit=517e6b8e008341fc4ebf80cc709d8b51610a888e
