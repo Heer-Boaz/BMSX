@@ -31,8 +31,13 @@ def rom_tables(program, seed):
         exports.append(name)
     for name, pos, count in [('cosine',0x228a,256),('fall_counts',0x16d90,7),
                              ('rise_counts',0x16b48,4),('fall_base',0x16cf6,4),
-                             ('lying_base',0x16c06,4),('rise_base',0x16c0e,4)]:
+                             ('lying_base',0x16c06,4),('rise_base',0x16c0e,4),
+                             ('special_counts',0x15ec8,7),('special_base',0x15d9c,4),
+                             ('possession_offsets',0x15da4,32)]:
         table(name,program,pos,count,'H','u16')
+    # Nonzero BYTE selectors read raw PC-relative words; only the first three
+    # are the authored jump table. Preserve adjacent ROM reads as data too.
+    table('special_relative',program,0x14c3e,255,'H','u16')
     # The camera owns these 224 row scales. This scenario starts with the
     # camera from the checkpoint; no subsequent actor position is stored.
     table('captured_row_scales',seed,0xf820,224,'I','word')
@@ -43,7 +48,7 @@ def rom_tables(program, seed):
 
 def sprites(rom):
     ids = {0x3d5}
-    for table, count in [(0x16cf6,12),(0x16c06,8),(0x16c0e,24)]:
+    for table, count in [(0x16cf6,12),(0x16c06,8),(0x16c0e,24),(0x15d9c,48)]:
         for base in struct.unpack_from('>4H',rom,table):
             ids.update(range(base,base+count))
     records, lists, tiles = bytearray(), bytearray(), bytearray()
@@ -88,14 +93,15 @@ def main():
     rom_tables(rom,seed)
     print('graphic records, distinct tiles, list words, sprite ROM bytes:',sprites(rom))
     catalog=json.loads((REF/'data/rebuild/audio-assets.json').read_text())
-    record,=[r for r in catalog['waveforms'] if 0x6d in r['controlled_sound_ids']]
     with (REGIONS/'taito_en_ensoniq.bin').open('rb') as src, mmap.mmap(src.fileno(),0,access=mmap.ACCESS_READ) as region:
-        pcm=source_pcm(region,record['bank'],record['first_word'],record['last_word_inclusive'])
-    assert hashlib.sha256(pcm).hexdigest()==record['source_pcm_sha256']
-    with wave.open(str(GEN/'pg_landing.wav'),'wb') as wav:
-        wav.setparams((1,2,record['wav_header_rate'],len(pcm)//2,'NONE','not compressed'))
-        wav.writeframes(pcm)
-    print('landing PCM frames, Hz:',record['sample_count'],record['wav_header_rate'])
+        for command,asset in [(0x6d,'pg_landing'),(0x7f,'pg_sfx7f'),(0x89,'pg_sfx89'),(0x74,'pg_sfx74')]:
+            record,=[r for r in catalog['waveforms'] if command in r['controlled_sound_ids']]
+            pcm=source_pcm(region,record['bank'],record['first_word'],record['last_word_inclusive'])
+            assert hashlib.sha256(pcm).hexdigest()==record['source_pcm_sha256']
+            with wave.open(str(GEN/(asset+'.wav')),'wb') as wav:
+                wav.setparams((1,2,record['wav_header_rate'],len(pcm)//2,'NONE','not compressed'))
+                wav.writeframes(pcm)
+            print(hex(command),'source PCM frames, Hz:',record['sample_count'],record['wav_header_rate'])
 
 
 if __name__ == '__main__': main()

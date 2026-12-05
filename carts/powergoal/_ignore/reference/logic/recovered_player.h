@@ -30,6 +30,20 @@ typedef struct {
     powergoal_ball_effect effect;
 } powergoal_player_events;
 
+/* Human BSR14c0c, relative selector14c26 and possession action15dc4.
+ * pc is the actual action entry, wait return, or caller return (14c10).
+ * next_count is A4's ROM byte address; height/D6 use only their low word.
+ * Render and sound requests stop at the same callee boundary as player events. */
+typedef struct {
+    uint32_t pc,next_count;
+    uint16_t height,remaining;
+} powergoal_special_state;
+uint32_t powergoal_player_select_special(uint8_t ram[POWERGOAL_WORKRAM_BYTES],
+    uint32_t actor_address,const uint8_t *program);
+powergoal_player_events powergoal_player_special_tick(uint8_t ram[POWERGOAL_WORKRAM_BYTES],
+    uint32_t actor_address,powergoal_special_state *state,const uint8_t *program,
+    const int16_t cosine_q14[256]);
+
 /* Actor/controller addresses must reference valid complete Work RAM records.
  * ROM 0x2c1bc: input latch after the original selector has chosen the actor.
  * This function does not reconstruct the automatic actor-selection algorithm. */

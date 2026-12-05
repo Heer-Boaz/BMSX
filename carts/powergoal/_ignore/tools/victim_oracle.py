@@ -11,16 +11,14 @@ from pathlib import Path
 import struct
 import sys
 
-from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN, UC_HOOK_CODE
-from unicorn import m68k_const as k
+from unicorn import UC_HOOK_CODE
+from reference_cpu import ActorMachine, RAM, SIZE, REF, ROM, checkpoints
 
-REF = Path(__file__).resolve().parents[1] / 'reference'
 sys.path.insert(0, str(REF / 'scripts'))
 from validate_player_reaction import State, Events
 
-RAM, SIZE, ACTOR, BALL, STACK = 0x400000, 0x20000, 0x412cc8, 0x413b48, 0x500800
+ACTOR, BALL = 0x412cc8, 0x413b48
 SEED = REF / 'captures/native-m19-boundaries/neutral-at-boundary-workram.bin'
-ROM = REF / 'build/pwrgoal/regions/maincpu.bin'
 # Tick observation fields are deliberately domain values, never host addresses.
 FIELDS = ('flags', 'x', 'y', 'height', 'speed', 'moved_speed', 'heading', 'facing',
           'phase', 'impulse', 'rise_pose', 'pending', 'ball_flags', 'ball_age', 'curve',
@@ -47,27 +45,10 @@ def source_case(name):
 
 def run_case(rom, name, library=None):
     raw = source_case(name)
-    u = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
-    u.ctl_set_cpu_model(k.UC_CPU_M68K_M68020)
-    u.mem_map(0, len(rom))
-    u.mem_write(0, rom)
-    u.mem_map(RAM, SIZE)
-    u.mem_write(RAM, bytes(raw))
-    u.mem_map(STACK & ~0xfff, 0x1000)
-    def reg(name): return u.reg_read(getattr(k, 'UC_M68K_REG_' + name))
-    def put(name, value): u.reg_write(getattr(k, 'UC_M68K_REG_' + name), value)
-    def w(addr): return int.from_bytes(u.mem_read(addr, 2), 'big')
-    def l(addr): return int.from_bytes(u.mem_read(addr, 4), 'big')
-    def call_return():
-        sp = reg('A7')
-        put('A7', sp + 4)
-        return l(sp)
-
-    put('SR', 0x2000)
-    for i in range(8):
-        put(f'D{i}', 0xadba1234)
+    m = ActorMachine(rom, raw, ACTOR)
+    u, reg, put, w, l = m.cpu, m.reg, m.put, m.word, m.long
+    call_return = m.pop_return_pc
     put('D1', 3)
-    put('A2', ACTOR); put('A5', 0x410000); put('A7', STACK)
     # Start at the original call instruction sequence; do not repeat already-
     # applied dispatcher RAM writes on this at-boundary fixture.
     pc = 0x1693e
@@ -147,16 +128,6 @@ def run_case(rom, name, library=None):
             assert l(reg('A7')) == 0x16948
             return trace
     raise AssertionError('Actor did not reach player initialization')
-
-
-def checkpoints(rows):
-    digest=0x811c9dc5
-    checks=[]
-    for tick,row in enumerate(rows,1):
-        for value in row:
-            digest=((digest^value)*0x1000193)&0xffffffff
-        if tick%16==0 or tick==len(rows): checks.append([tick,digest])
-    return checks
 
 
 def main():

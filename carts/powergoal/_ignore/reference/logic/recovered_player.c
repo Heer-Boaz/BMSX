@@ -329,6 +329,64 @@ static void idle_render(uint8_t *a,powergoal_player_events *out) {
     render_event(out,a,table,pose,r16(a+6),r16(a+8),r16(a+0x5e));
 }
 
+uint32_t powergoal_player_select_special(uint8_t ram[POWERGOAL_WORKRAM_BYTES],
+    uint32_t address,const uint8_t *rom)
+{
+    uint8_t *a=actor_at(ram,address);
+    const uint16_t index=(uint16_t)(a[0x61]-1u);
+    w16(a+0x60,0);
+    return (uint32_t)(0x14c3e + s16(r16(rom + 0x14c3e + 2*s16(index))));
+}
+
+powergoal_player_events powergoal_player_special_tick(uint8_t ram[POWERGOAL_WORKRAM_BYTES],
+    uint32_t address,powergoal_special_state *s,const uint8_t *rom,const int16_t q14[256])
+{
+    uint8_t *a=actor_at(ram,address),*ball=ram+0x13b48;
+    powergoal_player_events out={0};
+    if(s->pc==0x15dc4u){
+        out.sound_commands[0]=0x7f;out.sound_commands[1]=0x89;out.sound_count=2;
+        a[0]|=0x80u;ball[0]|=8u;
+        w16(a+0x9a,40);w16(a+0x9c,58);w16(ball+10,1);
+        s->height=1;w16(a+0x58,0);w16(a+0x5e,r16(a+0x5c));
+        s->remaining=r16(rom+0x15ec8);s->next_count=0x15eca;
+    }else{
+        /*15eb4..15ec4: DBRA consumes the inclusive count before the next
+         * table entry is fetched. The sentinel branches directly to16042. */
+        s->remaining=(uint16_t)(s->remaining-1u);
+        if(s->remaining==0xffffu){
+            w16(a+0x58,(uint16_t)(r16(a+0x58)+1u));
+            s->remaining=r16(rom+s->next_count);s->next_count+=2;
+            if(s->remaining&0x8000u){
+                w16(ball+10,0);ball[0]&=0xf7u;a[0]&=0x7fu;
+                w16(a+10,0);w16(a+0x60,0);w16(a+0x90,0);w16(a+0x94,0);
+                s->pc=0x14c10;return out;
+            }
+        }
+    }
+    const uint16_t ball_dz=(uint16_t)(r16(a+0x9c)-3u);
+    w16(a+0x9c,ball_dz);
+    if(ball[0]&0x80u){
+        const uint16_t z=(uint16_t)(r16(ball+10)+ball_dz);
+        w16(ball+10,(z&0x8000u)?0:z);
+    }
+    const uint16_t phase=r16(a+0x58);
+    if(s16(phase)>=2 && s->height){
+        s->height=(uint16_t)(s->height+r16(a+0x9a));
+        if(s->height&0x8000u){s->height=0;out.sound_commands[out.sound_count++]=0x74;}
+        else w16(a+0x9a,(uint16_t)(r16(a+0x9a)-3u));
+    }
+    w16(a+0x88,24);powergoal_move_and_turn_player(ram,address,q14);
+    const uint16_t x=r16(a+6),y=r16(a+8),facing=r16(a+0x5e);
+    if(ball[0]&0x80u){
+        const unsigned dir=(((facing&0xff00u)|(uint8_t)(facing+16u))>>5)&15u;
+        const uint8_t *delta=rom+0x15da4+dir*4;
+        w16(ball+6,(uint16_t)(x+r16(delta)));w16(ball+8,(uint16_t)(y+r16(delta+2)));
+    }
+    w16(a+10,s->height);
+    render_event(&out,a,0x15d9c,(uint16_t)(phase*8u),x,y,facing);
+    s->pc=0x15eb4;return out;
+}
+
 static powergoal_player_events player_tick(uint8_t ram[POWERGOAL_WORKRAM_BYTES],uint32_t address,
     const powergoal_input_state *input,powergoal_player_state *state,
     const int16_t q14[256],const uint8_t atan_table[513],int stop_at_dispatch) {

@@ -15,6 +15,7 @@ typedef struct {
     powergoal_aerial_state aerial;
     powergoal_ground_action_state ground;
     powergoal_player_reaction_state reaction;
+    powergoal_special_state special;
     powergoal_contact_action_state contact_action;
     powergoal_high_ball_state high_ball;
     powergoal_field_action_state field_action;
@@ -151,7 +152,7 @@ static team_actor *team_begin_reaction(uint32_t address)
     if(!h)return 0;
     h->receiving=1;h->action_active=0;h->aerial_active=0;h->aerial_caller=0;
     h->ground_active=0;h->ground_caller=0;
-    h->reaction_active=0;
+    h->reaction_active=0;h->special.pc=0;
     h->contact_active=0;h->contact_caller=0;
     h->high_ball_active=0;h->high_ball_caller=0;
     h->field_action_active=0;h->field_action_caller=0;
@@ -231,7 +232,7 @@ static int team_reset_actor(team_actor *h)
     for(unsigned i=0;i<r.count;i++)if(r.events[i].kind==POWERGOAL_MATCH_REGISTER)
         h->callback_entry=r.events[i].arg0;
     memset(&h->control,0,sizeof(h->control));h->ai_started=0;h->action_active=0;h->aerial_active=0;h->aerial_caller=0;
-    h->ground_active=0;h->ground_caller=0;h->reaction_active=0;h->dispatch=1;
+    h->ground_active=0;h->ground_caller=0;h->reaction_active=0;h->special.pc=0;h->dispatch=1;
     h->contact_active=0;h->contact_caller=0;
     h->high_ball_active=0;h->high_ball_caller=0;
     h->field_action_active=0;h->field_action_caller=0;
@@ -542,6 +543,18 @@ static void team_fielder_step(team_actor *h)
             /*AI2fab0 JMP17aa4 returns to its outer attack/defense loop.
              * No reset_choices or additional yield occurs on that path. */
         }
+        if(h->special.pc){
+            h->phase=1;
+            powergoal_player_events e=powergoal_player_special_tick(ram,h->address,&h->special,program,q14);
+            if(h->special.pc==0x15eb4u){
+                for(unsigned i=0;i<e.sound_count;i++)sound_request(e.sound_commands[i]);
+                team_table_render(h,e.render_table,e.pose_offset,e.render_facing,e.render_x,e.render_y,r16(a+10));
+                h->shadow=0x3d5;h->shadow_x=e.render_x;h->shadow_y=e.render_y;
+                return;
+            }
+            /*16060 RTS to14c10, then BRA14bf0: transfer, not another wait. */
+            h->special.pc=0;memset(&h->control,0,sizeof(h->control));h->dispatch=1;continue;
+        }
         if(h->reaction_active){
             h->phase=8;
             powergoal_player_reaction_events e=powergoal_player_reaction_tick(ram,h->address,&h->reaction,program,q14);
@@ -717,6 +730,11 @@ static void team_fielder_step(team_actor *h)
             powergoal_player_events e=powergoal_player_tick_to_dispatch(ram,h->address,&current,&h->control,q14,program+0x2bcc2);
             team_player_events(h,e);
             if(e.external_entry==0x14ba8u){if(!team_reset_actor(h))return;continue;}
+            if(e.external_entry==0x14c26u){
+                const uint32_t target=powergoal_player_select_special(ram,h->address,program);
+                if(target!=0x15dc4u){team_stop(h,target,1);return;}
+                h->special.pc=target;continue;
+            }
             if(e.external_entry==0x14bf0u){memset(&h->control,0,sizeof(h->control));h->dispatch=1;continue;}
             if(e.external_entry==0x50f0u || e.external_entry==0x17ac0u || e.external_entry==0x17ad4u){
                 uint16_t selector=e.external_entry==0x50f0u?powergoal_ai_contact(ram,h->address,q14):0;
