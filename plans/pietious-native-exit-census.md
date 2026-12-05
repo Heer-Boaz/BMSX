@@ -115,7 +115,7 @@ aanroepframe of machine-effect kan nog steeds een snapshot of de runtime nodig h
 
 ## Het voortaan terugvinden
 
-`npm run test:trace:pietious` maakt in één opdracht de [exitcensus](../tests/benchmarks/native_trace/README.md).
+`npm run trace:jit-exits -- <cart>` maakt in één opdracht de [exitcensus](../tests/benchmarks/native_trace/README.md).
 De gewone core heeft geen per-instructieprobe of stdout-logging. De diagnosecore
 telt in RAM per tick; de grootte volgt het aantal verschillende (exit, eerste PC,
 belaste PC)-combinaties, niet het aantal uitgevoerde instructies. De reporter
@@ -124,8 +124,8 @@ voor niet-gemeten scalar werk. De volledige gelinkte BIOS-/cartcode wordt
 gecontroleerd vóór offline symbolisatie van een gestripte ROM.
 
 ```sh
-D=${XDG_CACHE_HOME:-$HOME/.cache}/bmsx/native-trace/pietious-room
-npm run test:trace:pietious
+D=${XDG_CACHE_HOME:-$HOME/.cache}/bmsx/native-trace/captures/pietious
+npm run trace:jit-exits -- pietious --ticks 73 --press 60 --release 63 --mask 0x8000000 --until pietious.room.populate.end
 npm run test:exec -- python3 tests/benchmarks/native_trace/report.py report "$D" --site emit_path
 npm run test:exec -- python3 tests/benchmarks/native_trace/report.py compare "$D" /pad/naar/kandidaat
 ```

@@ -279,6 +279,9 @@ def compare(base, candidate, limit):
 
 
 def capture(args):
+    bios = args.bios.resolve()
+    cart = (args.rom or ROOT/"dist"/f"{args.cart}.rom").resolve()
+    sha = [digest(p) for p in (bios, cart)]
     build = args.build_dir.resolve()
     target = build / "bmsx_trace_replay"
     if args.replay:
@@ -288,14 +291,12 @@ def capture(args):
                         "-DCMAKE_BUILD_TYPE=Release", "-DBMSX_BUILD_TESTS=ON", "-DBMSX_BUILD_LIBRETRO=OFF",
                         "-DBMSX_NATIVE_COMPILER_WORKER=OFF", "-DBMSX_NATIVE_EXIT_TRACE=ON"], check=True)
         subprocess.run(["cmake", "--build", build, "--target", "bmsx_trace_replay", "-j", str(args.jobs)], check=True)
-    bios, cart = args.bios.resolve(), (args.cart or ROOT/f"dist/{args.game}.rom").resolve()
     workload = dict(ticks=args.ticks, start=args.start, until=args.until, press=args.press, release=args.release, mask=args.mask)
-    sha = [digest(p) for p in (bios, cart)]
-    out = args.output.resolve()
+    out = (args.output or CACHE/"captures"/args.cart).resolve()
     out.mkdir(parents=True, exist_ok=True)
     symbols = out/"symbols.json"
     if not symbols.is_file() or json.loads(symbols.read_text())["sha256"] != sha:
-        subprocess.run(["node", "--import", "tsx", ROOT/"tests/benchmarks/native_trace/symbols.ts", args.game, bios, cart, symbols, str(args.opt)], cwd=ROOT, check=True)
+        subprocess.run(["node", "--import", "tsx", ROOT/"tests/benchmarks/native_trace/symbols.ts", args.cart, bios, cart, symbols, str(args.opt)], cwd=ROOT, check=True)
     # Write a complete capture before replacing a previous result.
     raw = out/"capture.partial"
     with raw.open("w") as f:
@@ -310,21 +311,21 @@ def capture(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    run = sub.add_parser("capture", help="default: Pietious boot through first room, key held over ticks [60,63)")
+    run = sub.add_parser("capture", help="capture native JIT exits and interpreter work for a cartridge")
     run.add_argument("--bios", type=Path, default=ROOT/"dist/system/bmsx-bios.rom")
-    run.add_argument("--cart", type=Path)
-    run.add_argument("--game", default="pietious")
+    run.add_argument("cart", metavar="CART", help="cartridge build target (reads dist/CART.rom)")
+    run.add_argument("--rom", type=Path, help="measure this ROM instead, using CART for source symbols")
     run.add_argument("--opt", type=int, default=3, help="compiler level used when reconstructing stripped symbols")
-    run.add_argument("--output", type=Path, default=CACHE/"pietious-room")
+    run.add_argument("--output", type=Path, help="report directory (default: native-trace/captures/CART in the BMSX cache)")
     run.add_argument("--build-dir", type=Path, default=CACHE/"build")
     run.add_argument("--replay", type=Path, help="use this prebuilt diagnostic runner instead of building")
     run.add_argument("--jobs", type=int, default=4)
-    run.add_argument("--ticks", type=int, default=73)
-    run.add_argument("--start", default="")
-    run.add_argument("--until", default="pietious.room.populate.end")
-    run.add_argument("--press", type=int, default=60)
-    run.add_argument("--release", type=int, default=63)
-    run.add_argument("--mask", type=lambda x:int(x,0), default=1<<27)
+    run.add_argument("--ticks", type=int, default=120, help="maximum logical ticks (default: 120)")
+    run.add_argument("--start", default="", help="begin at this output marker (default: boot)")
+    run.add_argument("--until", default="", help="stop at this output marker instead of the tick limit")
+    run.add_argument("--press", type=int, default=0, help="first tick of the controller input interval")
+    run.add_argument("--release", type=int, default=0, help="first tick after the controller input interval")
+    run.add_argument("--mask", type=lambda x:int(x,0), default=0, help="controller bits held in [press, release); default: no input")
     show = sub.add_parser("report")
     show.add_argument("run",type=Path)
     show.add_argument("--site",help="match PC in hex, source path/line or function id, at source, receiver or guard")
