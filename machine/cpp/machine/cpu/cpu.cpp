@@ -187,7 +187,7 @@ void CPU::reset() {
 	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
 	clearCallStack();
 	for (auto& view : m_transferViews) view.select(0u);
-	m_stringIndexTable = valueNil();
+	m_heap.stringIndexTable = valueNil();
 	m_haltedUntilIrqFrameDepth = -1;
 	m_haltedUntilIrqThreadAddress = 0u;
 	m_interruptEventPending = false;
@@ -951,7 +951,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	for (size_t i = 0; i < m_completionValueCount; ++i)
 		completionStorage[i] = m_completionValues.get(i);
 	state.completionValues = std::move(completionStorage);
-	state.stringIndexTable = m_stringIndexTable;
+	state.stringIndexTable = m_heap.stringIndexTable;
 	for (size_t index = 0; index < m_executionImagesByDomain.size(); ++index) {
 		if (m_executionImagesByDomain[index]) {
 			state.executionResidencyMask |= 1u << index;
@@ -1061,7 +1061,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	if (auto* current = m_activeThread->currentFrame) current->executionImage = m_activeExecutionImage;
 	m_completionThreadAddress = state.completionThreadAddress;
 
-	m_stringIndexTable = state.stringIndexTable;
+	m_heap.stringIndexTable = state.stringIndexTable;
 	m_completionValues.reserveCapacity(state.completionValues.size());
 	for (Value value : state.completionValues) m_completionValues.set(m_completionValueCount++, value);
 	m_programExecutionDomainId = state.programExecutionDomainId;
@@ -1284,7 +1284,8 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (!valueIsTable(args[0])) {
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			}
-			m_stringIndexTable = args[0];
+			m_heap.writeRoot(args[0]);
+			m_heap.stringIndexTable = args[0];
 			break;
 		case BuiltinFunctionId::CoroutineCreate: {
 			u32 closure = !args.empty() && valueIsClosure(args[0]) ? asClosure(args[0], m_heap) : 0u;
@@ -3015,7 +3016,7 @@ void CPU::markRootHead(GcHeap& heap) {
 	heap.markString(heap.metatableKey); heap.markString(heap.toStringKey); heap.markString(heap.nameKey); heap.markString(heap.packCountKey);
 	heap.markValue(m_errorInErrorHandlingValue);
 	for (const Value value : m_luaFaultErrorValues) heap.markValue(value);
-	heap.markValue(m_stringIndexTable);
+	heap.markValue(m_heap.stringIndexTable);
 	if (allocationParked()) markPendingAllocationRoots(heap);
 }
 

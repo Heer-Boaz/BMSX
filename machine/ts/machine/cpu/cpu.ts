@@ -126,7 +126,7 @@ import {
 	type Value,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import { TableRecords, TableHeader, HASH_NODE_SHIFT, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_WORD, HASH_NODE_KEY_TAG, HASH_NODE_VALUE_TAG, TABLE_HASH_UNPROBED, TABLE_INDEX_CHAIN_LIMIT, HASH_STORE_DECLINED, TableLookupStatus, type TableLookupResult } from './table';
+import { TableRecords, TableHeader, HASH_NODE_SHIFT, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_WORD, HASH_NODE_KEY_TAG, HASH_NODE_VALUE_TAG, TABLE_HASH_UNPROBED, HASH_STORE_DECLINED, TableLookupStatus, type TableLookupResult } from './table';
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS, sameFunctionPrototype, type FunctionPrototype } from './closure';
 import { StaticClosureIndex } from './static_closure_index';
@@ -278,7 +278,6 @@ export class CPU implements MappedPageInvalidator {
 	public readonly gc: GcHeap;
 	public readonly stringPool: StringPool;
 	private readonly stringRange: StringRange;
-	private indexKey!: StringId;
 	private lengthKey!: StringId;
 	private concatKey!: StringId;
 	private closeKey!: StringId;
@@ -339,7 +338,7 @@ export class CPU implements MappedPageInvalidator {
 	private readonly localRoots: Value[] = [];
 	private localRootScopeDepth = 0;
 	private readonly tableLookupResult: TableLookupResult = {
-		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
+		value: valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0,
 	};
 
 	private readonly executionImagesByDomain: Array<Blua32ExecutionImage | null> =
@@ -383,7 +382,6 @@ export class CPU implements MappedPageInvalidator {
 	private readonly latchedCallEntry: Closure.FunctionEntry = { codeAddress: 0, numParams: 0, maxStack: 0, flags: 0 };
 	private readonly canonicalBinding: FunctionPrototype = { functionAddress: 0, codeAddress: 0, numParams: 0, maxStack: 0, flags: 0, upvalueTableAddress: 0, recordUpvalueCount: 0, executionDomainId: SYSTEM_EXECUTION_DOMAIN_ID };
 	private readonly staticClosures = new StaticClosureIndex();
-	private stringIndexTable: Value = valueNil();
 	private readonly systemGlobalBank: GlobalBank;
 	private readonly globalBank: GlobalBank;
 	private completionValueSlots = new ValueSlots(8);
@@ -405,7 +403,7 @@ export class CPU implements MappedPageInvalidator {
 		this.luaHeap = new LuaHeap(this);
 		this.stringPool = new StringPool(this.luaHeap, this.memory, this.heapAllocator);
 		this.stringRange = new StringRange(this.stringPool);
-		this.indexKey = this.stringPool.intern('__index');
+		const indexKey = this.stringPool.intern('__index');
 		const newIndexKey = this.stringPool.intern('__newindex');
 		this.lengthKey = this.stringPool.intern('__len');
 		this.concatKey = this.stringPool.intern('__concat');
@@ -419,7 +417,7 @@ export class CPU implements MappedPageInvalidator {
 		this.nameKey = this.stringPool.intern('__name');
 		this.packCountKey = this.stringPool.intern('n');
 		this.modeKey = this.stringPool.intern('__mode');
-		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, newIndexKey);
+		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, indexKey, newIndexKey);
 		this.systemGlobalBank = new GlobalBank(memory, this.gc);
 		this.globalBank = new GlobalBank(memory, this.gc);
 		this.errorInErrorHandlingStringId = this.stringPool.intern('error in error handling');
@@ -526,34 +524,15 @@ export class CPU implements MappedPageInvalidator {
 		this.builtinResultsScratchIndex -= 1;
 	}
 
-	private tableIndexAddress(base: Value): number {
-		switch (valueTag(base)) {
-			case ValueTag.Table: return valuePayload(base);
-			case ValueTag.String:
-				if (!isNil(this.stringIndexTable)) return valuePayload(this.stringIndexTable);
-				break;
-		}
-		throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
-	}
-	private finishTableRead(frame: CallFrame, destination: number, base: Value, key: Value, result: TableLookupResult): boolean {
-		let remaining = TABLE_INDEX_CHAIN_LIMIT;
-		while (result.status === TableLookupStatus.Forward) {
-			remaining -= result.extraVisits + 1;
-			base = result.value;
-			const record = this.tableIndexAddress(base);
-			if (remaining === 0) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-			this.gc.tables.resolveIndex(record, this.indexKey, key, result, remaining);
-		}
+	private finishTableRead(frame: CallFrame, destination: number, key: Value, result: TableLookupResult): boolean {
+		if (result.status === TableLookupStatus.NonTable) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
 		if (result.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 		if (result.status === TableLookupStatus.Resolved) {
 			frame.registers.set(destination, result.value);
 			this.bumpRegisterTop(frame, destination);
 			return false;
 		}
-		// A forwarded lookup passes the reached table. The String-index table
-		// is an implementation of the initial String receiver, not its value.
-		const receiver = result.extraVisits === 0 ? base : valueTable(result.receiver);
-		if (this.invokeImplicit(frame, result.value, destination, SINGLE_CALL_RESULT, receiver, key)) this.finishConcatReturns();
+		if (this.invokeImplicit(frame, result.value, destination, SINGLE_CALL_RESULT, valueTable(result.receiver), key)) this.finishConcatReturns();
 		return true;
 	}
 	private registerClosingSlot(frame: CallFrame, a: number): void {
@@ -634,13 +613,13 @@ export class CPU implements MappedPageInvalidator {
 	}
 	private loadTableIndex(base: Value, key: Value, frame: CallFrame, targetIndex: number): boolean {
 		const result = this.tableLookupResult;
-		this.gc.tables.resolveIndex(this.tableIndexAddress(base), this.indexKey, key, result);
-		return this.finishTableRead(frame, targetIndex, base, key, result);
+		this.gc.tables.resolveIndex(base, key, result);
+		return this.finishTableRead(frame, targetIndex, key, result);
 	}
 	private resolveTableFieldIndexCached(base: Value, page: DecodedInstructionPage, pageOffset: number, key: StringId): TableLookupResult {
 		const result = this.tableLookupResult;
-		this.gc.tables.resolveStringIndexCached(this.tableIndexAddress(base), this.indexKey, key, -1, result);
-		if (valueTag(base) === ValueTag.Table && result.extraVisits === 0 && result.slot >= 0) page.tableCacheSlots[pageOffset] = result.slot;
+		this.gc.tables.resolveIndex(base, valueString(key), result);
+		if (valueTag(base) === ValueTag.Table && result.receiver === valuePayload(base) && result.slot >= 0) page.tableCacheSlots[pageOffset] = result.slot;
 		return result;
 	}
 	private storeTableIndex(frame: CallFrame, base: Value, key: Value, value: Value): boolean {
@@ -649,7 +628,7 @@ export class CPU implements MappedPageInvalidator {
 		const integerKey = valueToInteger(key);
 		if (integerKey !== null && tables.storeIntegerArrayKey(valuePayload(base), integerKey, valueTag(value), valuePayload(value))) return false;
 		const assignment = this.tableLookupResult;
-		tables.resolveAssignment(valuePayload(base), key, assignment);
+		tables.resolveAssignment(base, key, assignment);
 		if (this.finishTableAssignment(frame, key, value, assignment)) return true;
 		const receiver = assignment.receiver;
 		if (this.runKind === CpuRunKind.Scheduled) {
@@ -752,7 +731,7 @@ export class CPU implements MappedPageInvalidator {
 	private finishTableAssignment(frame: CallFrame, key: Value, value: Value, assignment: TableLookupResult): boolean {
 		if (assignment.status === TableLookupStatus.Store) return false;
 		if (assignment.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-		if (assignment.status === TableLookupStatus.Forward) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+		if (assignment.status === TableLookupStatus.NonTable) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 		if (this.invokeImplicit(frame, assignment.value, 0, DISCARD_CALL_RESULT, valueTable(assignment.receiver), key, value)) this.finishConcatReturns();
 		return true;
 	}
@@ -761,14 +740,14 @@ export class CPU implements MappedPageInvalidator {
 		const tables = this.gc.tables, record = valuePayload(base);
 		const tag = valueTag(value), word = valuePayload(value);
 		const assignment = this.tableLookupResult, field = valueString(key);
-		tables.resolveAssignment(record, field, assignment, true);
+		tables.resolveAssignment(base, field, assignment, true);
 		if (this.finishTableAssignment(frame, field, value, assignment)) return true;
-		const extraHashSlots = assignment.extraVisits === 0 ? page.operandByte[pageOffset] : 0;
+		const extraHashSlots = assignment.receiver === record ? page.operandByte[pageOffset] : 0;
 		const slot = this.runKind === CpuRunKind.Scheduled
 			? tables.assignScheduled(assignment.receiver, field, value, assignment.slot, extraHashSlots)
 			: tables.storeStringKey(assignment.receiver, key, tag, word, assignment.slot, extraHashSlots);
 		if (slot === HASH_STORE_DECLINED) return this.parkTableWrite(frame, assignment.receiver, field, value, extraHashSlots);
-		if (assignment.extraVisits === 0) page.tableCacheSlots[pageOffset] = slot;
+		if (assignment.receiver === record) page.tableCacheSlots[pageOffset] = slot;
 		return false;
 	}
 	private finishOperatorResult(frame: CallFrame, dest: number, word: number, first: Value): void {
@@ -848,7 +827,7 @@ export class CPU implements MappedPageInvalidator {
 		this.clearCompletionValues();
 		this.clearCallStack();
 		for (let index = 1; index < this.threadBanks.length; ++index) this.threadBanks[index].bindAddress(0);
-		this.stringIndexTable = valueNil();
+		this.gc.stringIndexTable = valueNil();
 		this.haltedUntilIrqFrameDepth = -1;
 		this.haltedUntilIrqThread = 0;
 		this.interruptEventPending = false;
@@ -2947,7 +2926,7 @@ export class CPU implements MappedPageInvalidator {
 						: exit.exit === CompiledBlockExit.ReadInteger ? valueInteger(exit.exitC) : this.readRKValue(frame, exit.exitC);
 					if (valueTag(key) === ValueTag.String) {
 						const result = this.resolveTableFieldIndexCached(base, exit.page, exit.exitWord, valuePayload(key));
-						if (this.finishTableRead(frame, exit.exitA, base, key, result)) return;
+						if (this.finishTableRead(frame, exit.exitA, key, result)) return;
 					} else if (this.loadTableIndex(base, key, frame, exit.exitA)) return;
 					break;
 				}
@@ -3168,7 +3147,7 @@ export class CPU implements MappedPageInvalidator {
 							}
 						}
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc, top, publishedTop); pending = false;
-						if (valueTag(key) === ValueTag.String) this.finishTableRead(frame, a, base, key, this.resolveTableFieldIndexCached(base, page, pageOffset, valuePayload(key)));
+						if (valueTag(key) === ValueTag.String) this.finishTableRead(frame, a, key, this.resolveTableFieldIndexCached(base, page, pageOffset, valuePayload(key)));
 						else this.loadTableIndex(base, key, frame, a);
 						return;
 					}
@@ -3243,7 +3222,7 @@ export class CPU implements MappedPageInvalidator {
 							registers.set(a, result.value); top = Math.max(top, a + 1); break;
 						}
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc, top, publishedTop); pending = false;
-						this.finishTableRead(frame, a, base, valueString(key), result);
+						this.finishTableRead(frame, a, valueString(key), result);
 						return;
 					}
 					case OpCode.SETFIELD: {
@@ -3764,7 +3743,8 @@ export class CPU implements MappedPageInvalidator {
 				if (args.length === 0 || args.registers.getTag(args.base) !== ValueTag.Table) {
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				}
-				this.stringIndexTable = args.registers.get(args.base);
+				this.gc.stringIndexTable = args.registers.get(args.base);
+				this.gc.writeRoot(ValueTag.Table, valuePayload(this.gc.stringIndexTable));
 				break;
 			case BuiltinFunctionId.CoroutineCreate: {
 				const closure = args.length !== 0 && args.registers.getTag(args.base) === ValueTag.Closure
@@ -4349,7 +4329,7 @@ export class CPU implements MappedPageInvalidator {
 			executionResidencyMask,
 			constantPoolBases, globalMapBases,
 			hardHalted: this.hardHalted,
-			stringIndexTable: this.stringIndexTable,
+			stringIndexTable: this.gc.stringIndexTable,
 			rootThreadAddress: this.rootThread.address,
 			activeThreadAddress: this.activeThread.address,
 			completionThreadAddress: this.completionThread,
@@ -4410,7 +4390,7 @@ export class CPU implements MappedPageInvalidator {
 		if (this.activeThread.currentFrame !== null) this.activeThread.currentFrame.executionImage = this.activeExecutionImage;
 		this.completionThread = state.completionThreadAddress;
 		this.threadSwitchRequested = false;
-		this.stringIndexTable = state.stringIndexTable;
+		this.gc.stringIndexTable = state.stringIndexTable;
 		if (state.completionValues.length > this.completionValueSlots.capacity()) {
 			this.completionValueSlots.resizeCapacity(state.completionValues.length);
 		}
@@ -4463,7 +4443,7 @@ export class CPU implements MappedPageInvalidator {
 		addSlots(this.systemGlobalBank.slots, this.systemGlobalBank.count);
 		addSlots(this.globalBank.slots, this.globalBank.count);
 		addSlots(this.completionValueSlots, this.completionValueCount);
-		add(this.stringIndexTable);
+		add(this.gc.stringIndexTable);
 		objects.push(this.rootThread.address, this.activeThread.address);
 		if (this.completionThread !== 0) objects.push(this.completionThread);
 		if (this.haltedUntilIrqThread !== 0) objects.push(this.haltedUntilIrqThread);
@@ -4533,7 +4513,7 @@ export class CPU implements MappedPageInvalidator {
 
 	public markRootHead(heap: GcHeap): void {
 		heap.markString(this.modeKey);
-		heap.markString(this.indexKey);
+		heap.markString(heap.indexKey);
 		heap.markValue(this.gc.tables.newIndexKey);
 		heap.markString(this.lengthKey);
 		heap.markString(this.callKey); heap.markString(this.closeKey); heap.markString(this.concatKey); heap.markString(this.equalKey); heap.markString(this.lessKey); heap.markString(this.lessEqualKey);
@@ -4541,7 +4521,7 @@ export class CPU implements MappedPageInvalidator {
 		heap.markString(this.errorInErrorHandlingStringId);
 		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i)
 			if (i !== LUA_FAULT_REASON_EXPLICIT_ERROR) heap.markString(this.luaFaultErrorStringIds[i]);
-		heap.markValue(this.stringIndexTable);
+		heap.markValue(this.gc.stringIndexTable);
 		if (this.pendingAllocation !== null) this.markPendingAllocationRoots(heap, this.pendingAllocation);
 	}
 

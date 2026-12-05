@@ -64,6 +64,7 @@ public:
 	LuaHeap& budget;
 	Memory& memory;
 	HeapAllocator& arena;
+	Value stringIndexTable = valueNil();
 	const StringId indexKey;
 	const StringId newIndexKey;
 	const StringId lengthKey, callKey, closeKey, concatKey, equalKey, lessKey, lessEqualKey, metatableKey, toStringKey, nameKey, packCountKey;

@@ -1630,7 +1630,8 @@ instead revisited, never unconditionally marked strong.
 Same tapped Cortex-A7 input as the weak-key measurement above, eight warmups:
 all checksums **1,344**, BMSX **15,964 guest cycles**. Native-enabled at
 `47a7f2b36` executed **583,964** ARM instructions; now **34,907**. Snapshot
-restores and returns to C++ each fell **192 → 1**. The previously captured
+restores and returns to C++ each fell **192 → 1**; the region shrank
+from 2,196 to 1,736 bytes. The previously captured
 scalar binary from the weak-key checkpoint executed **488,873**, the rebuilt
 interpreter **336,605**; this comparison spans the intervening GC change too.
 LuaJIT executed **3,696** on this run. The actual entered JS bodies contain
@@ -1643,6 +1644,50 @@ trace moves HREF, the method check and TBAR above the loop. The disassembly
 has two HSTOREs in the loop. Removing the BMSX exit is not the same as
 having eliminated those redundant probes. No numeric speedup target is a
 unit-test assertion.
+
+### Prototype chains: follow the reached operand
+
+Lua 5.5 [§2.4](https://www.lua.org/manual/5.5/manual.html#2.4) repeats an
+indexing operation on a non-function event value; it does not always pass
+the original object to a later function. In particular a string's installed
+`__index` is the string **library**. If the library's own metatable has a
+function, that function receives the library, for both direct and forwarded
+string reads. A non-table operand with no applicable event faults.
+
+Pinned `lj_meta.c:lj_meta_tget,lj_meta_tset` retains the current operand
+and follows a bounded chain until a raw hit, a function call, absence or
+failure; it does not compute a guest tariff or synthetic number of visits.
+[PUC 5.5.1 `luaV_finishget, luaV_finishset`](https://www.lua.org/source/5.5/lvm.c.html#luaV_finishget)
+uses the same mechanism, but its implementation bound is 2,000 metamethod
+dispatches instead of LuaJIT's `LJ_MAX_IDXCHAIN` (100). We use the Lua 5.5
+bound: the identical finite **128**-link example succeeds on PUC and errors
+on the pinned LuaJIT; both accept 64. This is not a new promise about private
+hash probes or about how quickly cycles must be diagnosed. A genuine cycle
+can now cost more **host** work than the old early cycle detection. There
+is no per-hop guest debit, scratch allocation, or continuation on the path.
+
+TS and C++ return the reached receiver, not a hop count for the CPU/JIT
+to infer it from. The single semantic search handles primitive forwarding
+as well as tables. The installed string library is rooted at the heap owner;
+the builtin publishes that root, while the existing snapshot restores it.
+Debugger reads may look through stored entries, but never execute a method.
+Do not apply the indexing rule mechanically to **calls**: PUC 5.5.1
+`ldo.c:tryfuncTM`, `lstate.h:MAX_CCMT` stores a four-bit count of prepended
+receivers. A separate PUC probe accepted 15 nested `__call` receivers and
+rejected 16. The similar-looking BMSX call bound is not the obsolete
+32-table indexing contract.
+
+**Remaining generated-code cost.** Same Lua source: 32 reads of
+`root.answer` through 64 table prototypes, eight warmups, checksum **224**.
+Cortex-A7 QEMU executed **312,669** instructions in the BMSX interpreter
+and **330,102** native-enabled (both debit **828 guest cycles**), versus
+**3,186** for the pinned LuaJIT. The BMSX native run actually entered the
+region and restored/exited 32 times: the method search runs again on each
+read. The entered JS code also uses the slow exit for the inherited field.
+LuaJIT's recorded chain guards the metatables and their `__index` fields
+before the loop; the loop IR contains the sum, induction and bounds guard,
+not the chain walk. This is a **remaining optimization**, not a speedup
+from making a previously failing program run. No physical Mini timing.
 
 ## Open decisions and remaining implementation costs
 

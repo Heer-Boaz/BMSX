@@ -462,11 +462,10 @@ private:
 		}
 		return registers.get(static_cast<size_t>(rk));
 	}
-	u32 tableIndexAddress(Value base) const;
 	bool invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
 		int continuation, bool adjacent);
 	bool invokeImplicit(CallFrame& frame, CallResultPlacement, Value method, std::span<const Value> args);
-	bool finishTableRead(CallFrame& frame, int destination, Value base, Value key, TableLookupResult& result);
+	bool finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
 	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
 	bool finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result);
 	bool parkTableWrite(CallFrame&, u32 receiver, Value key, Value value, u8 extraHashSlots = 0);
@@ -657,7 +656,6 @@ private:
 
 	GlobalBank m_systemGlobalBank;
 	GlobalBank m_globalBank;
-	Value m_stringIndexTable = valueNil();
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	DiagnosticGcProfile m_diagnosticGcProfile;
 #endif

@@ -66,11 +66,11 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 		"a false field repairs the prediction too");
 	const auto absent = keys[1][1];
 	TableLookupResult absentResult;
-	table.resolveStringIndexCached(absent, prediction, absentResult);
+	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(table.address()), absent, prediction, absentResult);
 	require(isNil(absentResult.value) && absentResult.slot == -1 && prediction == slot,
 		"plain absence resolves to nil without poisoning the prediction");
 	table.setMetatableAddress(cpu.createTable().address());
-	table.resolveStringIndexCached(absent, prediction, absentResult);
+	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(table.address()), absent, prediction, absentResult);
 	require(isNil(absentResult.value) && prediction == slot,
 		"absence with a metatable uses the shared miss resolution");
 	require(table.getStringKeyCached(collided, prediction) == valueInteger(22) && prediction != slot,
@@ -96,7 +96,7 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 			"the sliced result distinguishes a retained nil key from an exhausted search");
 		int hint = -1;
 		TableLookupResult miss;
-		table.resolveStringIndexCached(key, hint, miss);
+		TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(table.address()), key, hint, miss);
 		require(isNil(miss.value) && isNil(table.getStringKeyCached(key, hint)) && hint == -1,
 			"both a deleted mapping and an absent key read as nil");
 	}
@@ -182,8 +182,7 @@ void collisionAndMutationParity(CPU& cpu) {
 
 	TableLookupResult assignment;
 	source.resolveStringAssignment(keys[0], assignment);
-	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
-		&& assignment.extraVisits == 1,
+	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address(),
 		"a terminal with no method reports the probed own absence");
 	const int holderSlot = holder.setStringKey(keys[0], valueBool(false), assignment.slot);
 	require(holderSlot >= 0 && holderSlot != sourceSlot && holder.hashSlots() == 2
@@ -193,7 +192,7 @@ void collisionAndMutationParity(CPU& cpu) {
 	holderMeta.setStringKey(newIndex, valueTable(source.address()));
 	source.resolveStringAssignment(keys[0], assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == holder.address()
-		&& assignment.extraVisits == 1 && assignment.slot == holderSlot,
+		&& assignment.slot == holderSlot,
 		"the live false terminal slot wins before its own forwarding method");
 	require(holder.setStringKey(keys[0], valueFloatBits(0x80000000u), assignment.slot) == holderSlot
 		&& holder.getStringKey(keys[0]) == valueFloatBits(0x80000000u),
@@ -313,13 +312,13 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 	require(!target.tryAssignIntegerArrayKey(1, valueInteger(38)) && isNil(target.getInteger(1)),
 		"a live non-nil __newindex declines an empty array slot before mutation");
 	target.resolveStringAssignment(field, assignment);
-	require(assignment.status == TableLookupStatus::Forward && assignment.value == valueBool(false),
+	require(assignment.status == TableLookupStatus::NonTable && assignment.value == valueBool(false),
 		"bulk construction must not hide a non-nil false method");
 	auto copy = meta.copyOwn();
 	target.setMetatableAddress(copy.address());
 	meta.clear();
 	target.resolveStringAssignment(field, assignment);
-	require(assignment.status == TableLookupStatus::Forward && assignment.value == valueBool(false),
+	require(assignment.status == TableLookupStatus::NonTable && assignment.value == valueBool(false),
 		"the copy owns its copied method after the original is cleared");
 	target.setMetatableAddress(meta.address());
 	target.resolveStringAssignment(field, assignment);
@@ -327,7 +326,7 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 		"clearing the metatable removes the method");
 	target.setMetatableAddress(copy.address());
 	copy.setStringKey(newIndex, valueNil());
-	target.resolveIntegerAssignment(1, assignment);
+	target.resolveAssignment(valueInteger(1), assignment);
 	require(assignment.status == TableLookupStatus::Store && assignment.receiver == target.address(),
 		"raw nil deletion removes the method for integer assignments as well");
 
@@ -337,12 +336,11 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 	auto forwarding = cpu.createTable();
 	copy.set(valueString(newIndex), valueTable(forwarding.address()));
 	target.resolveAssignment(valueString(field), assignment);
-	require(assignment.status == TableLookupStatus::Store && assignment.receiver == forwarding.address()
-		&& assignment.extraVisits == 1, "reactivation forwards through the inserted weak value");
+	require(assignment.status == TableLookupStatus::Store && assignment.receiver == forwarding.address(), "reactivation forwards through the inserted weak value");
 	cpu.gcHeap().collect(valueTable(target.address()));
 	target.resolveAssignment(valueString(field), assignment);
 	require(isNil(copy.getStringKey(newIndex)) && assignment.status == TableLookupStatus::Store
-		&& assignment.receiver == target.address() && assignment.extraVisits == 0,
+		&& assignment.receiver == target.address(),
 		"collector deletion clears the forwarding method without changing the receiver's metatable");
 	require(target.tryAssignIntegerArrayKey(1, valueInteger(39)) && target.getInteger(1) == valueInteger(39),
 		"collector deletion restores direct array admission without a spurious field miss");
@@ -438,17 +436,17 @@ void inheritedAndDistinctKeys(CPU& cpu) {
 	auto child = cpu.createTable();
 	child.setMetatableAddress(metatable.address());
 	TableLookupResult result;
-	child.resolveStringIndexCached(key, -1, result);
+	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(child.address()), key, -1, result);
 	require(result.value == valueBool(false), "inherited false is present");
 	const int hint = result.slot;
 	parent.setStringKey(key, valueNil());
-	child.resolveStringIndexCached(key, hint, result);
+	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(child.address()), key, hint, result);
 	require(isNil(result.value), "deletion invalidates inherited predictions");
 	parent.setStringKey(key, valueFloatBits(0x80000000u));
-	child.resolveStringIndex(key, result);
+	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(child.address()), key, -1, result);
 	require(result.value == valueFloatBits(0x80000000u), "reinsertion preserves negative zero");
 	child.setStringKey(key, valueBool(false));
-	child.resolveStringIndexCached(key, hint, result);
+	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(child.address()), key, hint, result);
 	require(result.value == valueBool(false), "own false shadows an inherited field");
 
 	auto raw = cpu.createTable(0, 8);

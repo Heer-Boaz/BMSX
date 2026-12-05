@@ -4,12 +4,6 @@
 
 namespace bmsx {
 
-u32 CPU::tableIndexAddress(Value base) const {
-	if (valueIsTable(base)) return valuePayload(base);
-	if (valueIsString(base) && !isNil(m_stringIndexTable)) return valuePayload(m_stringIndexTable);
-	throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
-}
-
 // The common f(...) table call already has f immediately before its arguments.
 // Since frame placement takes the closure separately, it can borrow [f,args]
 // without shifting a single value. Detached calls and chained __call events
@@ -66,18 +60,11 @@ bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 	} else throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 
-bool CPU::finishTableRead(CallFrame& frame, int destination, Value base, Value key, TableLookupResult& result) {
-	u32 carried = 0;
-	while (result.status == TableLookupStatus::Forward) {
-		carried += result.extraVisits;
-		base = result.value;
-		const u32 receiver = tableIndexAddress(base);
-		if (++carried == TABLE_INDEX_CHAIN_LIMIT) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-		TableRecord(m_heap, receiver).resolveIndex(key, result, TABLE_INDEX_CHAIN_LIMIT - carried);
-	}
+bool CPU::finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result) {
+	if (result.status == TableLookupStatus::NonTable) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
 	if (result.status == TableLookupStatus::ChainExhausted) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	if (result.status == TableLookupStatus::Invoke) {
-		const std::array args{result.extraVisits == 0u ? base : valueTable(result.receiver), key};
+		const std::array args{valueTable(result.receiver), key};
 		if (invokeImplicit(frame, CallResultPlacement::single(destination), result.value, args)) finishConcatReturns();
 		return true;
 	}
@@ -88,15 +75,15 @@ bool CPU::finishTableRead(CallFrame& frame, int destination, Value base, Value k
 
 bool CPU::loadTableIndex(CallFrame& frame, int destination, Value base, Value key) {
 	TableLookupResult result;
-	TableRecord(m_heap, tableIndexAddress(base)).resolveIndex(key, result);
-	return finishTableRead(frame, destination, base, key, result);
+	TableRecord::resolveIndex(m_heap, base, key, result);
+	return finishTableRead(frame, destination, key, result);
 }
 
 bool CPU::finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result) {
 	switch (result.status) {
 	case TableLookupStatus::Store: return false;
 	case TableLookupStatus::ChainExhausted: throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-	case TableLookupStatus::Forward: throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+	case TableLookupStatus::NonTable: throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	case TableLookupStatus::Invoke: {
 		const std::array args{valueTable(result.receiver), key, value};
 		if (invokeImplicit(frame, CallResultPlacement::discard(), result.value, args)) finishConcatReturns();
@@ -230,7 +217,7 @@ bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) 
 bool CPU::storeTableIntegerIndex(CallFrame& frame, Value base, int index, Value value) {
 	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	TableLookupResult result;
-	TableRecord(m_heap, valuePayload(base)).resolveIntegerAssignment(index, result);
+	TableRecord(m_heap, valuePayload(base)).resolveAssignment(valueInteger(index), result);
 	if (finishTableAssignment(frame, valueInteger(index), value, result)) return true;
 	TableRecord table(m_heap, result.receiver);
 	if (m_runKind != CpuRunKind::Scheduled) table.set(valueInteger(index), value);
@@ -244,14 +231,14 @@ bool CPU::storeTableFieldIndexCached(CallFrame& frame, int& predictedSlot, Value
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveStringAssignment(key, result);
 	if (finishTableAssignment(frame, valueString(key), value, result)) return true;
-	if (result.extraVisits != 0u) extraHashSlots = 0;
+	if (result.receiver != valuePayload(base)) extraHashSlots = 0;
 	TableRecord table(m_heap, result.receiver);
 	const int slot = m_runKind == CpuRunKind::Scheduled
 		? table.assignScheduled(valueString(key), value, result.slot, extraHashSlots)
 		: table.setStringKey(key, value, result.slot, extraHashSlots);
 	if (slot == TableRecord::HASH_STORE_DECLINED)
 		return parkTableWrite(frame, result.receiver, valueString(key), value, extraHashSlots);
-	if (result.extraVisits == 0) predictedSlot = slot;
+	if (result.receiver == valuePayload(base)) predictedSlot = slot;
 	return false;
 }
 

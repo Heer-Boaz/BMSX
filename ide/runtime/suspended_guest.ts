@@ -8,7 +8,7 @@ import {
 	type TableLookupResult,
 } from '../../machine/ts/machine/cpu/table';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { EMPTY_CALL_ARGS, type Value, asInteger, asStringId, asClosure, isTruthy, valueNil, valuePayload, valueIsTable, valueToString, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { EMPTY_CALL_ARGS, type Value, asInteger, asStringId, asClosure, isTruthy, valueNil, valueString, valuePayload, valueIsTable, valueToString, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { observedRecordLifetime, retireObservedRecordLifetimes } from './record_lifetimes';
@@ -61,7 +61,7 @@ export class SuspendedGuestSession {
 	public readonly cpu: CPU;
 	private readonly stringPool: StringPool;
 	private readonly lookupResult: TableLookupResult = {
-		value: valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0,
+		value: valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0,
 	};
 	private readonly entryScratch = new ScratchBuffer<ValueSlots>(() => new ValueSlots(2));
 	private readonly previewParts = new ScratchBuffer<string[]>(() => []);
@@ -70,14 +70,12 @@ export class SuspendedGuestSession {
 	private readonly formatStoredEntry = (key: Value, entry: Value): void => {
 		this.storedParts.push(`${this.formatValue(key)}: ${this.previewValue(entry, 1, STORED_ENTRIES_PREVIEW_LIMIT)}`);
 	};
-	private readonly indexKey: StringId;
 	private readonly invalidationListeners = new Set<(reason: GuestInvalidationReason) => void>();
 	private readonly historyReviewEndListeners = new Set<() => void>();
 
 	public constructor(private readonly runtime: Runtime) {
 		this.cpu = runtime.machine.cpu;
 		this.stringPool = this.cpu.stringPool;
-		this.indexKey = this.stringPool.find('__index')!;
 	}
 
 	public global(name: string): SuspendedGuestValue {
@@ -225,8 +223,7 @@ export class SuspendedGuestSession {
 		if (key == null) {
 			return valueNil();
 		}
-		const table = valuePayload(value);
-		this.cpu.gc.tables.resolveStringIndex(table, this.indexKey, key, this.lookupResult);
+		this.cpu.gc.tables.resolveIndex(value, valueString(key), this.lookupResult);
 		if (this.lookupResult.status === TableLookupStatus.ChainExhausted) {
 			throw new Error(METATABLE_LOOP_MESSAGE);
 		}
@@ -268,14 +265,17 @@ export class SuspendedGuestSession {
 				visitor(this.stringPool.toString(id), entry);
 			}
 		};
-		let current = valuePayload(value);
-		for (let depth = 0; depth < TABLE_INDEX_CHAIN_LIMIT; depth += 1) {
-			this.cpu.gc.tables.forEachStoredEntry(current, visitEntry);
-			const next = this.cpu.gc.tables.metafield(current, this.indexKey);
-			if (valueTag(next) !== ValueTag.Table) {
-				return;
-			}
-			current = valuePayload(next);
+		let current = value;
+		for (let depth = 0;; ++depth) {
+			if (valueIsTable(current)) {
+				const record = valuePayload(current);
+				this.cpu.gc.tables.forEachStoredEntry(record, visitEntry);
+				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
+				current = this.cpu.gc.tables.metafield(record, this.cpu.gc.indexKey);
+			} else if (valueTag(current) === ValueTag.String) {
+				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
+				current = this.cpu.gc.stringIndexTable;
+			} else return;  // Enumeration never invokes a guest function.
 		}
 		throw new Error(METATABLE_LOOP_MESSAGE);
 	}

@@ -123,7 +123,7 @@ void rawBuiltinsDistinguishExplicitKeysFromMissingArguments() {
 	}
 }
 
-void stringForwardingUsesLiveStringReceiverAndVisitBound() {
+void stringForwardingUsesTheLibraryAndStopsOnCycles() {
 	constexpr u32 install = 72;
 	Program program(OpCode::GETT, false);
 	program.put(install, OpCode::CALL, 12, 2, 1);
@@ -147,9 +147,9 @@ void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 	}
 	parity(generated, scalar, 1);
 	const auto result = generated.cpu.readFrameRegister(0, 0);
-	require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "string"
+	require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "table"
 		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - 1,
-		"a String forwarding target enters its installed Table but passes the String itself to its function");
+		"a method on the string library receives the library as the reached table");
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
 		auto r = cpu.activeThread()->currentFrame->registers;
@@ -161,7 +161,7 @@ void stringForwardingUsesLiveStringReceiverAndVisitBound() {
 	require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
 		&& generated.cpu.readEpcWord() == generated.rom.textAddress
 		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT),
-		"Table-to-String forwarding cannot reset the 32-visit chain bound");
+		"a cyclic table-to-string lookup fails at the issuing read");
 }
 
 void tableValuedNewIndexAndOwnOverwrite() {
@@ -421,7 +421,7 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 int main() {
 	try {
 		rawKeysAndReadForwarding(); rawBuiltinsDistinguishExplicitKeysFromMissingArguments();
-		stringForwardingUsesLiveStringReceiverAndVisitBound(); tableValuedNewIndexAndOwnOverwrite();
+		stringForwardingUsesTheLibraryAndStopsOnCycles(); tableValuedNewIndexAndOwnOverwrite();
 		fixedFieldAssignmentReusesTheTerminalProof();
 		coldFieldAssignmentPublishesItsFrontierOnce();
 		callableNewIndexDiscardsAllResults(); tableLengthAllowsOrdinaryMetamethodResult();

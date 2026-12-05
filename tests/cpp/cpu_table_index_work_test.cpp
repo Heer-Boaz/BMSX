@@ -327,49 +327,12 @@ void directIndexMemberWork() {
 	}
 }
 
-void periodicIndexChainKeepsThePartialTail() {
-	Program program(OpCode::GETFIELD, false);
-	Machine generated(program.image, false), scalar(program.image, true);
-	constexpr std::array next{1, 2, 3, 4, 2};
-	for (auto* m : {&generated, &scalar}) {
-		auto& cpu = m->cpu;
-		const std::array roots{cpu.createTable(), cpu.createTable(), cpu.createTable(), cpu.createTable(), cpu.createTable()};
-		const auto method = valueString(cpu.stringPool().intern("__index")), key = keyFor(cpu, KeyKind::String);
-		const u32 home = hashCanonicalTableKey(method) & 127u;
-		for (size_t i = 0; i < roots.size(); ++i) {
-			auto meta = cpu.createTable(0, 128);
-			auto receiver = roots[i];
-			receiver.setMetatableAddress(meta.address());
-			for (int j = 0, n = 0; j < 65 + static_cast<int>(i); ++j) {
-				if (j == 1) meta.set(method, valueTable(roots[next[i]].address()));
-				else {
-					Value other;
-					do other = valueInteger(n++); while ((hashCanonicalTableKey(other) & 127u) != home);
-					meta.set(other, valueBool(false));
-				}
-			}
-		}
-		TableLookupResult result;
-		for (u32 limit = 1; limit <= TABLE_INDEX_CHAIN_LIMIT; ++limit) {
-			roots[0].resolveIndex(key, result, limit);
-			require(result.extraVisits == limit - 1
-				&& result.status == TableLookupStatus::ChainExhausted,
-				"a periodic metatable chain has one fixed fault cost");
-		}
-		cpu.activeThread()->currentFrame->registers.set(0, valueTable(roots[0].address()));
-	}
-	test::runFixedOffer(generated.cpu, scalar.cpu, 3);
-	require(3 - generated.cpu.instructionBudgetRemaining == 2 + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]
-		&& generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP,
-		"the generated read publishes the same complete periodic fault as the scalar path");
-}
-
 void faultsOnce() {
-	for (bool wide : {false, true}) for (const auto [op, kind] : forms) for (bool cyclic : {false, true}) {
+	for (bool wide : {false, true}) for (const auto [op, kind] : forms) {
 		Program program(op, wide); Machine generated(program.image, false), scalar(program.image, true);
 		for (auto* m : {&generated, &scalar}) {
 			auto root = m->cpu.createTable(2, 2); const auto key = keyFor(m->cpu, kind);
-			if (cyclic) cycle(m->cpu, root); else makeChain(m->cpu, root, 33, key, valueInteger(73));
+			cycle(m->cpu, root);
 			auto r = m->cpu.activeThread()->currentFrame->registers; r.set(0, valueTable(root.address())); r.set(1, key); r.set(8, valueInteger(57));
 		}
 		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
@@ -759,7 +722,7 @@ void stringReceiver() {
 } // namespace
 int main() {
 	try {
-		fieldWritesDuringMarkingRetainTheirReferents(); grantsAndRestore(); integerStoreTariff(); exhaustedStringChainCharges(); growingStringHitCharges(); directIndexMemberWork(); periodicIndexChainKeepsThePartialTail(); faultsOnce(); warmedOneHopUsesLiveMappings();
+		fieldWritesDuringMarkingRetainTheirReferents(); grantsAndRestore(); integerStoreTariff(); exhaustedStringChainCharges(); growingStringHitCharges(); directIndexMemberWork(); faultsOnce(); warmedOneHopUsesLiveMappings();
 		callableIndexUsesARealDetachedActivation(); builtinIndexPreservesResultAndFaultBoundaries();
 		protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries(); yieldingBuiltinIndexRestoresItsPlacement(); stringReceiver();
 	}

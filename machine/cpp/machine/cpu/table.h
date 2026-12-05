@@ -19,7 +19,6 @@
 
 namespace bmsx {
 
-inline constexpr int TABLE_INDEX_CHAIN_LIMIT = 32;
 
 enum class TableHeader : u32 {
 	Kind = 0, Gray = 4, Metatable = 8, HashStorage = 12, Array = 16, Hash = 20, Length = 24, Free = 28, ArrayStorage = 32,
@@ -108,11 +107,9 @@ public:
 	Value getStringKeyCached(StringId key, int& predictedSlot) const;
 	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
 	Value metatableField(StringId key) const;
-	void resolveIndex(const Value& key, TableLookupResult& result, u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
-	void resolveStringIndex(StringId key, TableLookupResult& result) const;
-	void resolveStringIndexCached(StringId key, int predictedSlot, TableLookupResult& result, u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
+	static void resolveIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
+	static void resolveStringIndex(GcHeap& heap, Value receiver, StringId key, int slot, TableLookupResult& result);
 	void resolveAssignment(Value key, TableLookupResult& result) const;
-	void resolveIntegerAssignment(int key, TableLookupResult& result) const;
 	void resolveStringAssignment(StringId key, TableLookupResult& result) const;
 	// Find a boundary and remember it after a search.
 	static i32 length(TableRecord* table) noexcept;
@@ -250,8 +247,7 @@ private:
 	void markHashNodeDead(u32 storage, u32 index, Value key);
 	Value getCanonical(const Value& key) const;
 	template <bool Assignment = false, typename Lookup>
-	void resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup,
-		u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;
+	static void resolveIndexChain(GcHeap& heap, Value receiver, int slot, TableLookupResult& result, Lookup&& lookup);
 
 	ValueSpan values() const { return values(arrayCapacity()); }
 

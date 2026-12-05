@@ -365,19 +365,18 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				: kind == NativeBlockExit::ReadField ? frame->executionImage->constPool.get(access.key)
 				: readRK(*frame->executionImage, frame->registers, access.key);
 			const bool stringKey = kind == NativeBlockExit::ReadField || valueIsString(key);
-			const TableRecord table(cpu.m_heap, cpu.tableIndexAddress(base));
 			TableLookupResult result;
 			if (stringKey) {
 				auto& slot = *exit->tableRead.decoded;
-				table.resolveStringIndexCached(asStringId(key), slot, result);
-				if (valueIsTable(base) && result.extraVisits == 0u && result.slot >= 0) slot = result.slot;
-			} else table.resolveIndex(key, result);
+				TableRecord::resolveStringIndex(cpu.m_heap, base, asStringId(key), slot, result);
+				if (valueIsTable(base) && result.receiver == valuePayload(base) && result.slot >= 0) slot = result.slot;
+			} else TableRecord::resolveIndex(cpu.m_heap, base, key, result);
 
 			// An inherited result (or a result from the String library) is
 			// not evidence about the receiver's own slot.
 			const bool resolved = result.status == TableLookupStatus::Resolved;
 			const bool contradicts = resolved && stringKey && access.resultProof
-				&& result.extraVisits == 0u && result.slot >= 0 && valueIsTable(base)
+				&& result.receiver == valuePayload(base) && result.slot >= 0 && valueIsTable(base)
 				&& valueTag(result.value) != *access.resultProof;
 			if (resolved && !contradicts) {
 				frame->registers.setAdmitted(access.value, result.value);
@@ -404,7 +403,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			cpu.instructionBudgetRemaining = state.remainingCycles;
 			run->publishActivation(continuationPc);
 			liveFrontier = false;
-			const bool invoked = cpu.finishTableRead(*frame, access.value, base, key, result);
+			const bool invoked = cpu.finishTableRead(*frame, access.value, key, result);
 			if (contradicts) {
 				auto& page = *NativeCodeLookup::findInRoot(run->codeRoot, cpu.m_currentInstructionPc);
 				const u32 word = (cpu.m_currentInstructionPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;

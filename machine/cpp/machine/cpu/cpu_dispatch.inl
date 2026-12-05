@@ -167,14 +167,14 @@ DISPATCH_LABEL(SELF) {
 		}
 	}
 	TableLookupResult result;
-	TableRecord(m_heap, tableIndexAddress(base)).resolveStringIndexCached(key, -1, result);
-	if (valueIsTable(base) && result.extraVisits == 0u && result.slot >= 0) predicted = result.slot;
+	TableRecord::resolveStringIndex(m_heap, base, key, -1, result);
+	if (valueIsTable(base) && result.receiver == valuePayload(base) && result.slot >= 0) predicted = result.slot;
 	if (result.status == TableLookupStatus::Resolved) {
 		SET_REGISTER_FAST(a, result.value);
 		DISPATCH_NEXT();
 	}
 	PUBLISH_SCALAR_FRONTIER();
-	if (finishTableRead(FRAME, a, base, valueString(key), result)) DISPATCH_CONTINUE();
+	if (finishTableRead(FRAME, a, valueString(key), result)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -250,9 +250,9 @@ DISPATCH_LABEL(GETT) {
 	if (valueIsString(key)) {
 		TableLookupResult result;
 		int& predicted = TABLE_CACHE_SLOT();
-		TableRecord(m_heap, tableIndexAddress(tableValue)).resolveStringIndexCached(asStringId(key), predicted, result);
-		if (valueIsTable(tableValue) && result.extraVisits == 0u && result.slot >= 0) predicted = result.slot;
-		if (finishTableRead(FRAME, a, tableValue, key, result)) DISPATCH_CONTINUE();
+		TableRecord::resolveStringIndex(m_heap, tableValue, asStringId(key), predicted, result);
+		if (valueIsTable(tableValue) && result.receiver == valuePayload(tableValue) && result.slot >= 0) predicted = result.slot;
+		if (finishTableRead(FRAME, a, key, result)) DISPATCH_CONTINUE();
 	} else if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();

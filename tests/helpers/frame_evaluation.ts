@@ -13,7 +13,8 @@ function compileFrameEvaluationProgram(execution: string, optLevel: 0 | 3, inclu
 	].map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
 	modules.push({ path: 'bmsx/blua32', source: BLUA32_FIRMWARE_MODULE_SOURCE },
 		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
-		{ path: 'frame_test/primitives', source: `frame_count = __bmsx_frame_count
+		{ path: 'frame_test/primitives', source: `__bmsx_set_string_index(require('string/base'))
+frame_count = __bmsx_frame_count
 running_thread = __bmsx_coroutine_running
 frame_header = __bmsx_frame_header
 get_frame_register = __bmsx_get_frame_register
@@ -71,7 +72,19 @@ const visitArray = `return function(t, start, stop, step, offset)
   return total
 end`;
 
+const indexChains = readFileSync('tests/fixtures/lua_index_chains.lua', 'utf8');
+
 export const frameEvaluationCases = {
+	index_chains: `
+local function rom()
+${indexChains}
+end
+assert(rom()(64, string))
+local loaded = assert(load([=[
+${indexChains}
+]=]))
+assert(loaded()(128, string))
+return true`,
 	call_arguments: `
 local function rom()
 ${callArguments}

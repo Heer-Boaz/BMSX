@@ -226,9 +226,9 @@ test('compact hash growth, cached string access and inherited reads use real hea
 	const inherited = v.valueTable(parent);
 	cpu.gc.tables.setStringKey(meta, index, inherited); cpu.gc.tables.setMetatableAddress(table, meta);
 	cpu.gc.tables.setStringKey(parent, key, v.valueBool(false));
-	const result = { value: v.valueNil(), slot: -1, extraVisits: 0, status: TableLookupStatus.Resolved, receiver: 0 };
-	cpu.gc.tables.resolveStringIndexCached(table, index, key, -1, result);
-	assert.equal(result.value, v.valueBool(false)); assert.equal(result.extraVisits, 1);
+	const result = { value: v.valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0 };
+	cpu.gc.tables.resolveIndex(v.valueTable(table), v.valueString(key), result);
+	assert.equal(result.value, v.valueBool(false)); assert.equal(result.receiver, parent);
 	for (let i = 1; i <= 512; ++i) { cpu.gc.tables.setInteger(table, i, v.valueInteger(i * -3)); cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('key' + i), v.valueInteger(i)); }
 	for (let i = 1; i <= 512; ++i) { assert.equal(cpu.gc.tables.getInteger(table, i), v.valueInteger(i * -3)); assert.equal(cpu.gc.tables.getStringKey(table, cpu.stringPool.find('key' + i)!), v.valueInteger(i)); }
 	const cachedKey = cpu.stringPool.find('key123')!;

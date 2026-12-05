@@ -659,84 +659,83 @@ u32 TableRecord::newIndexMetatable() const {
 }
 
 template <bool Assignment, typename Lookup>
-void TableRecord::resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup, u32 visitLimit) const {
-	TableRecord current = *this;
-	u32 anchor = 0, anchorDepth = 0;
-	for (u32 depth = 0; depth < visitLimit; ++depth) {
-		const u32 receiver = current.address();
-		u32 metatable;
-		if constexpr (Assignment) {
-			metatable = current.newIndexMetatable();
-			if (!metatable) {
-				result = {valueNil(), TABLE_HASH_UNPROBED, depth, TableLookupStatus::Store, receiver};
-				return;
+void TableRecord::resolveIndexChain(GcHeap& heap, Value receiver, int slot, TableLookupResult& result, Lookup&& lookup) {
+	// luaV_finishget/finishset: an own hit on the last forwarded receiver
+	// still succeeds. The cap bounds metamethod dispatches, not hash probes.
+	constexpr unsigned maxTagLoop = 2000;
+	for (unsigned depth = 0;; ++depth) {
+		Value method;
+		const u32 address = valuePayload(receiver);
+		if (valueIsTable(receiver)) {
+			const TableRecord table(heap, address);
+			if constexpr (Assignment) {
+				const u32 meta = table.newIndexMetatable();
+				if (!meta && depth < maxTagLoop) {
+					result = {valueNil(), TABLE_HASH_UNPROBED, TableLookupStatus::Store, address};
+					return;
+				}
+				if (lookup(table, slot)) {
+					result = {valueNil(), slot, TableLookupStatus::Store, address};
+					return;
+				}
+				if (depth == maxTagLoop) break;
+				method = TableRecord(heap, meta).getStringKey(heap.newIndexKey);
+			} else {
+				const Value own = lookup(table, slot);
+				if (!isNil(own)) {
+					result = {own, slot, TableLookupStatus::Resolved, address};
+					return;
+				}
+				if (depth == maxTagLoop) break;
+				method = table.metatableField(heap.indexKey);
 			}
-			if (lookup(current, slot)) {
-				result = {valueNil(), slot, depth, TableLookupStatus::Store, receiver};
+			if (isNil(method)) {
+				result = {valueNil(), Assignment ? slot : -1, Assignment ? TableLookupStatus::Store : TableLookupStatus::Resolved, address};
 				return;
 			}
 		} else {
-			const Value own = lookup(current, slot);
-			if (!isNil(own)) {
-				result = {own, slot, depth, TableLookupStatus::Resolved, receiver};
-				return;
-			}
-			metatable = current.metatableAddress();
-			if (!metatable) {
-				result = {valueNil(), -1, depth, TableLookupStatus::Resolved, receiver};
+			if (depth == maxTagLoop) break;
+			// BLua32 installs the string library as the string type's __index.
+			if (!Assignment && valueIsString(receiver) && !isNil(heap.stringIndexTable)) method = heap.stringIndexTable;
+			else {
+				result = {receiver, -1, TableLookupStatus::NonTable};
 				return;
 			}
 		}
-		current.m_address = metatable;
-		const Value parent = current.getStringKey(Assignment ? m_heap->newIndexKey : m_heap->indexKey);
-		if (!valueIsTable(parent)) {
-			if (valueIsClosure(parent) || valueIsBuiltinFunction(parent))
-				result = {parent, -1, depth, TableLookupStatus::Invoke, receiver};
-			else if (!isNil(parent)) result = {parent, -1, depth, TableLookupStatus::Forward};
-			else result = {valueNil(), Assignment ? slot : -1, depth, Assignment ? TableLookupStatus::Store : TableLookupStatus::Resolved, receiver};
+		if (valueIsClosure(method) || valueIsBuiltinFunction(method)) {
+			result = {method, -1, TableLookupStatus::Invoke, address};
 			return;
 		}
-		current.m_address = valuePayload(parent);
-		const u32 nextDepth = depth + 1u;
-		if (anchorDepth && current.m_address == anchor) break;
-		if (std::has_single_bit(nextDepth)) { anchor = current.m_address; anchorDepth = nextDepth; }
+		receiver = method;
 		slot = -1;
 	}
-	result = {valueNil(), -1, visitLimit - 1, TableLookupStatus::ChainExhausted};
+	result = {valueNil(), -1, TableLookupStatus::ChainExhausted};
 }
 
-void TableRecord::resolveIndex(const Value& rawKey, TableLookupResult& result, u32 visitLimit) const {
-	if (valueIsString(rawKey)) return resolveStringIndexCached(asStringId(rawKey), -1, result, visitLimit);
+void TableRecord::resolveIndex(GcHeap& heap, Value receiver, Value rawKey, TableLookupResult& result) {
+	if (valueIsString(rawKey)) return resolveStringIndex(heap, receiver, asStringId(rawKey), -1, result);
 	const Value key = canonicalTableKey(rawKey);
 	const bool miss = isNil(key) || valueIsNaN(key);
-	resolveIndexChain(-1, result, [key, miss](const TableRecord& table, int&) {
+	resolveIndexChain(heap, receiver, -1, result, [key, miss](const TableRecord& table, int&) {
 		return miss ? valueNil() : table.getCanonical(key);
-	}, visitLimit);
+	});
 }
 
-void TableRecord::resolveStringIndex(StringId key, TableLookupResult& result) const {
-	resolveStringIndexCached(key, -1, result);
-}
-
-void TableRecord::resolveStringIndexCached(StringId key, int predictedSlot, TableLookupResult& result, u32 visitLimit) const {
-	resolveIndexChain(predictedSlot, result, [key](const TableRecord& table, int& slot) { return table.getStringKeyCached(key, slot); }, visitLimit);
+void TableRecord::resolveStringIndex(GcHeap& heap, Value receiver, StringId key, int predictedSlot, TableLookupResult& result) {
+	resolveIndexChain(heap, receiver, predictedSlot, result, [key](const TableRecord& table, int& slot) { return table.getStringKeyCached(key, slot); });
 }
 
 void TableRecord::resolveAssignment(Value rawKey, TableLookupResult& result) const {
 	if (valueIsString(rawKey)) { resolveStringAssignment(asStringId(rawKey), result); return; }
 	const Value key = canonicalTableKey(rawKey);
 	const bool miss = isNil(key) || valueIsNaN(key);
-	resolveIndexChain<true>(-1, result, [key, miss](const TableRecord& table, int&) {
+	resolveIndexChain<true>(*m_heap, valueTable(m_address), -1, result, [key, miss](const TableRecord& table, int&) {
 		return !miss && !isNil(table.getCanonical(key));
 	});
 }
 
-void TableRecord::resolveIntegerAssignment(int key, TableLookupResult& result) const {
-	resolveAssignment(valueInteger(key), result);
-}
-
 void TableRecord::resolveStringAssignment(StringId key, TableLookupResult& result) const {
-	resolveIndexChain<true>(-1, result, [key](const TableRecord& table, int& slot) {
+	resolveIndexChain<true>(*m_heap, valueTable(m_address), -1, result, [key](const TableRecord& table, int& slot) {
 		const u32 count = table.hashSlots();
 		if (count == 0u) { slot = -1; return false; }
 		const auto body = table.hashBody(count);

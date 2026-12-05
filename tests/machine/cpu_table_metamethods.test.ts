@@ -167,7 +167,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		frame.registers.set(1, valueFloatBits(0xffc12345));
 		cpu.runUntilDepth(0, 1);
 		assert.equal(1 - cpu.instructionBudgetRemaining, cycles + 1);
-		assert.equal(frame.registers.get(3), valueString(cpu.stringPool.find('string')!));
+		assert.equal(frame.registers.get(3), valueString(cpu.stringPool.find('table')!));
 
 		tables.setStringKey(meta, indexKey, valueBool(false));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);

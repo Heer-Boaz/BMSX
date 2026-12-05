@@ -562,3 +562,25 @@ both new edges survive a real collection and restore. The IR unit check
 still tests a type proof, not an observable deoptimization point.
 
 [Actual generated code and remaining redundant searches](lua55-complexity-review.md#identity-keys-an-own-mapping-does-not-require-an-interpreter-exit).
+
+### A finite prototype chain is not a loop; the reached receiver is the argument
+
+| Old promise | Guest observation | Change at the owner and evidence |
+| --- | --- | --- |
+| The 33rd table faults, a cycle reports exactly the allowed number of visits, and a forwarded lookup requires a specific native exit/hint and recycled holder address | A finite chain reaches its current member (including false). An actual cycle errors at the issuing read/write, without committing the following instruction. A replacement method takes effect immediately. | Removed the artificial 32-table cutoff, synthetic visit report and partial-tail cycle bookkeeping from the TS/C++ resolver. Cache a slot only for its actual receiver. Removed the native test that simulated its own resolver/required a reused address. Retained the real WIDE/SELF fault and own replay tests. |
+| A function on the string library's metatable receives the intermediate string | Both direct string indexing and table → string → library indexing call the method with the **library table** | A single lookup follows the actual Lua operands. The TS interpreter/JS exit, C++ interpreter/native exit and read-only Studio inspector use that lookup. Their publication and fault handling remain separate. Changed the explicit incorrect assertions in both CPU metamethod suites. |
+| A missing dynamic native hash read must copy the exact raw nil into the destination and suffix, and the same compiled region must stay installed | Both result consumers observe nil/false; integers, NaN and signed-zero bits remain exact. Continued execution need not retain the same region. | The compiled-table tests keep noncanonical boolean inputs for field reads and table growth but compare published values, not nil/boolean payloads. The dynamic read no longer requires cache identity. No runtime normalization. |
+
+[Shared Lua proof](../tests/fixtures/lua_index_chains.lua): 64 forwarding
+tables, two keys, function receivers, shadowing/replacement, a write on the
+reached table, two real cycles and an invalid target. It runs on PUC 5.5.1
+and the pinned LuaJIT. The firmware suite runs it from ROM (64 links) and
+via BIOS `load` (128 links) in O0/O3 images. Only PUC is the oracle for
+128: the vendored LuaJIT explicitly stops earlier. The debugger test also
+uses a string prototype installed through the real boot primitive; listing
+members leaves clocks and guest state unchanged.
+
+Reviewed: chain, receiver, cache and primitive-value assertions in the
+compiled-table, table-index-work, table-string-key, table-metamethod and
+native-block-write tests, plus the suspended-guest read/enumeration case;
+not a new full-file certification. [Code paths and measured remaining cost](lua55-complexity-review.md#prototype-chains-follow-the-reached-operand).

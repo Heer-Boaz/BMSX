@@ -94,11 +94,12 @@ export class GcHeap {
 		}
 	}
 	public constructor(private readonly cpu: CPU, public readonly budget: LuaHeap, public readonly memory: Memory,
-		public readonly arena: HeapAllocator, private readonly modeKey: StringId, newIndexKey: StringId) {
+		public readonly arena: HeapAllocator, private readonly modeKey: StringId, public readonly indexKey: StringId, newIndexKey: StringId) {
 		this.controlOffset = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET;
 		this.threads = new ThreadRecords(memory, arena, budget);
 		this.tables = new TableRecords(this, newIndexKey);
 	}
+	public stringIndexTable: Value = valueNil();
 	public readonly tables: TableRecords;
 	public readonly threads: ThreadRecords;
 	private readonly threadLayout = new ThreadLayout();

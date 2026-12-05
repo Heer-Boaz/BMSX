@@ -4,14 +4,16 @@ import { SuspendedGuestSession, SuspendedGuestValueKind } from '../../ide/runtim
 import { InspectionValues } from '../../ide/runtime/inspection_values';
 import * as v from '../../machine/ts/machine/cpu/value';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { createTestRuntime } from '../helpers/runtime_sources';
 
 test('suspended member reads consume lookup results without executing or charging guest work', () => {
-	const text = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1, maxStack: 4 }] });
+	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.CALL, 0, 2, 1);
+	writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 4 }] });
 	const runtime = createTestRuntime(image.romBytes), cpu = runtime.machine.cpu;
 	cpu.reset();
 	const guest = new SuspendedGuestSession(runtime), key = cpu.stringPool.intern('member');
@@ -19,12 +21,16 @@ test('suspended member reads consume lookup results without executing or chargin
 	const parent = cpu.createTable(0, 1), child = cpu.createTable(0, 1), meta = cpu.createTable(0, 1);
 	const parentValue = v.valueTable(parent), childValue = v.valueTable(child);
 	cpu.gc.tables.setStringKey(parent, key, v.valueInteger(41));
-	cpu.gc.tables.setStringKey(meta, index, parentValue); cpu.gc.tables.setMetatableAddress(child, meta);
+	cpu.gc.tables.setStringKey(meta, index, v.valueString(cpu.stringPool.intern('prototype'))); cpu.gc.tables.setMetatableAddress(child, meta);
 	const loop = cpu.createTable(0, 1), loopMeta = cpu.createTable(0, 1);
 	const loopValue = v.valueTable(loop);
 	cpu.gc.tables.setStringKey(loopMeta, index, loopValue); cpu.gc.tables.setMetatableAddress(loop, loopMeta);
 	cpu.setGlobalByKey(cpu.stringPool.intern('child'), childValue);
 	cpu.setGlobalByKey(cpu.stringPool.intern('loop'), loopValue);
+	const frame = cpu.rootThread.currentFrame!;
+	frame.registers.setBuiltinFunction(0, BuiltinFunctionId.SetStringIndex);
+	frame.registers.set(1, parentValue); frame.top = 2;
+	cpu.runUntilDepth(0, 100);
 	cpu.instructionBudgetRemaining = 123;
 	const before = cpu.captureRuntimeState(), cycle = runtime.machine.scheduler.nowCycles;
 	for (let repeat = 0; repeat < 3; ++repeat) {
@@ -36,7 +42,7 @@ test('suspended member reads consume lookup results without executing or chargin
 	const members = new Map<string, v.Value>();
 	guest.visitTableStringMembers(childValue, (name, value) => members.set(name, value));
 	assert.deepEqual(members, new Map([['member', v.valueInteger(41)]]));
-	assert.throws(() => guest.visitTableStringMembers(loopValue, () => {}), /Metatable __index loop/);
+	assert.throws(() => guest.visitTableStringMembers(loopValue, () => {}));
 	assert.equal(cpu.instructionBudgetRemaining, 123);
 	assert.equal(runtime.machine.scheduler.nowCycles, cycle);
 	assert.deepEqual(cpu.captureRuntimeState(), before, 'inspection preserves the guest graph, PC, seed and allocation state');
