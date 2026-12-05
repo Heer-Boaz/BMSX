@@ -105,6 +105,10 @@ carts/pietious/res/_ignore/**
 # !carts/pietious/res/_ignore/c++/**.cpp
 # !carts/pietious/res/_ignore/c++/gameinteractions.cpp
 # !carts/pietious/res/_ignore/**.py
+# Local ROM inputs and derived Power Goal media (research sources are tracked).
+/carts/powergoal/_ignore/generated/
+/carts/powergoal/_ignore/reference/roms/
+/carts/powergoal/_ignore/reference/powergoal-tools/
 # Workspace artifact/job store, independent of dist exports
 /.bmsx/
 
