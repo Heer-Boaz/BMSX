@@ -345,9 +345,9 @@ private:
 	friend class GcHeap;
 	friend class LuaHeap;
 	using RunUntilDepthEntry = RunResult (*)(CPU&, int, int);
-	enum class GrantAdmission : u8 { Admitted, Halted, RequestedYield, OutOfCycles };
+	enum class GrantAdmission : u8 { Admitted, Halted, RequestedYield, Yielded };
 
-	GrantAdmission admitGrant(const Thread&, int targetDepth, int remainingCycles) const;
+	GrantAdmission admitGrant(const Thread&, int targetDepth, int remainingCycles);
 	static RunResult runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBudget);
 	static RunResult runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget);
 	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 issuedEnd, u32 nextPc, int top, int publishedTop);
@@ -554,7 +554,7 @@ private:
 	NativeSourceWorkspace m_nativeSourceWorkspace;
 	NativeTraceRecording m_nativeTrace;
 	NativeTraceHotCounts m_nativeHotCounts;
-	u8 recordNativeInstruction(CallFrame&, DecodedInstructionPage&, u32 pc, u8 dispatch);
+	u8 recordNativeInstruction(CallFrame&, DecodedInstructionPage&, u32 pc, u8 dispatch, int liveTop);
 	void finishNativeRecording(NativeTraceLink = NativeTraceLink::Interpreter);
 	void submitNativeRecording();
 	bool m_nativeHistoryWrites = false;

@@ -46,6 +46,13 @@ NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const Na
 		case NativeBlockExit::PrepareFor: op.numericFor.base -= base; break;
 		case NativeBlockExit::AllocateTable: op.allocation.result -= base; break;
 		case NativeBlockExit::Call: op.call.callee -= base; break;
+		case NativeBlockExit::Concat: op.concat.result -= base; local(op.concat.left); local(op.concat.right); break;
+		case NativeBlockExit::ConcatRange: op.concatRange.result -= base; op.concatRange.first -= base; break;
+		case NativeBlockExit::SetList: op.setList.table -= base; break;
+		case NativeBlockExit::CreateClosure:
+			op.closure.result -= base;
+			if (op.closure.flags & CLOSURE_ADDRESS_REGISTER_FLAG) op.closure.address -= base;
+			break;
 		case NativeBlockExit::Return: op.returned.first -= base; break;
 		case NativeBlockExit::ReadUpvalue: op.upvalue.slot -= base; break;
 		case NativeBlockExit::ReadMemory: case NativeBlockExit::WriteMemory: case NativeBlockExit::WriteWords:

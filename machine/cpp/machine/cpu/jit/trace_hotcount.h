@@ -40,6 +40,7 @@ public:
 		count = hot ? Initial + 1 : count - cost;
 		return hot;
 	}
+	void retry(NativeTraceAnchor anchor) { counter(anchor.counterPc()) = 0; }
 	void penalize(NativeTraceAnchor, Abort);
 	bool repeatedlyLeft(const DecodedInstruction&) const;
 private:

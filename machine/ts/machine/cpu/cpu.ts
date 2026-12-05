@@ -2041,6 +2041,14 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
+	private admitMutatorGrant(): boolean {
+		if (this.instructionBudgetRemaining <= 0) return false;
+		if (!this.gc.finalMarkPending()) return true;
+		if (this.runKind === CpuRunKind.Scheduled) return false;
+		this.gc.finishFinalMark();
+		return true;
+	}
+
 	private runUntilDepthNormal(targetDepth: number, instructionBudget: number): RunResult {
 		this.instructionBudgetRemaining = instructionBudget;
 		const thread = this.activeThread;
@@ -2048,7 +2056,7 @@ export class CPU implements MappedPageInvalidator {
 			try {
 				if (this.hardHalted || this.isHaltedUntilIrq() || this.memoryWriteBlocked) return RunResult.Halted;
 				if (this.yieldRequested) { this.yieldRequested = false; return RunResult.Yielded; }
-				if (this.instructionBudgetRemaining <= 0) return RunResult.Yielded;
+				if (!this.admitMutatorGrant()) return RunResult.Yielded;
 				if (this.pendingMemory.kind !== PendingMemoryKind.None) {
 					this.resumePendingMemoryOperation();
 					continue;
@@ -2092,11 +2100,6 @@ export class CPU implements MappedPageInvalidator {
 			this.preMaskableInterruptExecutionHookDomainMask;
 		while (thread.frameDepth > targetDepth) {
 			try {
-				if (this.instructionBudgetRemaining > 0 && !this.memoryWriteBlocked && !this.hardHalted
-					&& !this.yieldRequested && !this.isHaltedUntilIrq()) {
-					this.resumePendingMemoryOperation();
-
-				}
 				while (thread.frameDepth > targetDepth) {
 					if (this.hardHalted
 						|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === thread.frameDepth)
@@ -2107,8 +2110,12 @@ export class CPU implements MappedPageInvalidator {
 						this.yieldRequested = false;
 						return RunResult.Yielded;
 					}
-					if (this.instructionBudgetRemaining <= 0) {
+					if (!this.admitMutatorGrant()) {
 						return RunResult.Yielded;
+					}
+					if (this.pendingMemory.kind !== PendingMemoryKind.None) {
+						this.resumePendingMemoryOperation();
+						continue;
 					}
 					const frame = thread.currentFrame!;
 					const image = frame.executionImage;

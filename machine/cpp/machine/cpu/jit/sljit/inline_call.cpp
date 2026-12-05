@@ -12,21 +12,22 @@ void NativeLowering::emitTraceStackCheck(NativeTraceStack need, NativeTraceStack
 	if (checked.covers(need)) return;
 	auto* c = m_compiler;
 	constexpr auto state = SLJIT_MEM1(SLJIT_R2);
-	const auto miss = [&](sljit_jump* cmp) { fault(cmp, replay, m_cache.state()); };
 	// Standalone block execution has no CPU activation bank past the ABI prefix.
-	if (!checked.depth) miss(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, state, offsetof(NativeBlockRunState, exitCode),
-		SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().dispatch)));
+	if (!checked.depth) fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, state, offsetof(NativeBlockRunState, exitCode),
+		SLJIT_IMM, reinterpret_cast<sljit_sw>(nativeBlockGate().dispatch)), replay, m_cache.state());
+	if (need.rootResults > checked.rootResults)
+		entryCheck<NativeStopReason::EntryResultWindow>(sljit_emit_cmp(c, SLJIT_LESS, state, offsetof(NativeBlockRunState, registerCapacity), SLJIT_IMM, need.rootResults), replay);
 	if (need.slots > checked.slots) {
 		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, state, offsetof(NativeBlockRunState, stackBase), SLJIT_IMM, need.slots);
-		miss(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, nativeStackCapacity)));
+		entryCheck<NativeStopReason::ThreadStack>(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, nativeStackCapacity)), replay);
 	}
 	if (need.depth > checked.depth) {
 		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, state, offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, need.depth);
-		miss(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, retainedFrameDepth)));
+		entryCheck<NativeStopReason::RetainedDepth>(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, retainedFrameDepth)), replay);
 		// Only a latch in [root, root+depth] can be crossed. A latch below
 		// this root (e.g. in an IRQ handler), or -1, is outside that interval.
 		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R0, 0, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, haltedCallDepth));
-		miss(sljit_emit_cmp(c, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, need.depth));
+		entryCheck<NativeStopReason::HaltDepth>(sljit_emit_cmp(c, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, need.depth), replay);
 	}
 }
 
@@ -65,6 +66,30 @@ void NativeLowering::emitCallSpecialization(const NativeInlineEnter& enter, Nati
 	}
 }
 
+// BLua's MULTRES lives in the frame top. A preceding placement usually
+// proves the range at compile time. Only an unresolved incoming top needs
+// a load/guard; a mismatch issues the original CALL/RET exactly once.
+void NativeLowering::guardFrameTop(NativeBlockExitSite& slow, int min, int max) {
+	const auto top = slow.top;
+	const int floor = top.extent();
+	auto* c = m_compiler;
+	if (floor > max || (top.exact() && floor < min)) {
+		fault(sljit_emit_jump(c, SLJIT_JUMP), slow, m_cache.state());
+		return;
+	}
+	if (top.exact() || (floor >= min && max == INT_MAX)) return;
+	NativeBlockAbi::loadState(c, SLJIT_R2);
+	const auto check = [&](sljit_s32 condition, int limit) {
+		fault(sljit_emit_cmp(c, condition | SLJIT_32, SLJIT_MEM1(SLJIT_R2),
+			offsetof(NativeBlockRunState, registerTop), SLJIT_IMM, limit), slow, m_cache.state());
+	};
+	if (min == max && floor < min) check(SLJIT_NOT_EQUAL, min);
+	else {
+		if (floor < min) check(SLJIT_SIG_LESS, min);
+		if (max < INT_MAX) check(SLJIT_SIG_GREATER, max);
+	}
+}
+
 void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const NativeInstruction& row) {
 	auto* c = m_compiler;
 	auto& block = *m_blocks[m_current];
@@ -72,6 +97,10 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	auto& slow = *sideExit(row.slow);
 	if (m_ir[m_current].groupEdge != 0) fault(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32,
 		NativeBlockAbi::credit, 0, SLJIT_IMM, slow.cycles), slow, m_cache.state());
+	if (enter.call.supplied < 0) {
+		const int end = slow.operands.call.callee + 1 + enter.copied;
+		guardFrameTop(slow, enter.copied ? end : 0, enter.padded ? end : INT_MAX);
+	}
 	if (enter.guardSlot == NativeInlineEnter::AtCall)
 		emitCallSpecialization(enter, enter.call.callee, *sideExit(row.replay), slow);
 	if (enter.closure) {
@@ -86,6 +115,8 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 		sljit_emit_op2(c, SLJIT_OR32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::closureOffset + (child.depth - 1u) * sizeof(u32),
 			SLJIT_R0, 0, SLJIT_IMM, RAM_BASE);
 	}
+	if (enter.padded)
+		lowerOperation(NativeClearSlots{static_cast<u16>(enter.call.callee + 1 + enter.copied), enter.padded}, row);
 	emitExit(block.terminal, 0, EdgePosition::Tail, nullptr, true);
 }
 
@@ -95,11 +126,16 @@ void NativeLowering::lowerOperation(const NativeInlineReturn& ret, const NativeI
 	const int debit = m_blocks[m_current]->terminal.cycles;
 	if (m_ir[m_current].groupEdge != 0) fault(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0,
 		SLJIT_IMM, debit), slow, m_cache.state());
-	if (ret.requested) {
-		if (ret.produced) {
-			m_cache.copyValue(ret.result, ret.first);
-		} else emitConstant(ret.result, valueNil());
+	if (ret.open) {
+		const int end = slow.operands.returned.first + ret.produced;
+		guardFrameTop(slow, ret.produced ? end : 0, ret.takesAll || ret.produced < ret.received ? end : INT_MAX);
 	}
+	// lj_record_ret: move result references down (overlap is legal),
+	// then nil-extend fixed requests. MULTRES selected the produced count.
+	const u16 copied = ret.copied();
+	for (u16 i = 0; i < copied; ++i) m_cache.copyValue(ret.result + i, ret.first + i);
+	if (ret.received > copied)
+		lowerOperation(NativeClearSlots{static_cast<u16>(ret.result + copied), static_cast<u16>(ret.received - copied)}, row);
 	emitExit(m_blocks[m_current]->terminal, 0, EdgePosition::Tail, nullptr, true);
 }
 

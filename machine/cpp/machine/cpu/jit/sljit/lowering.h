@@ -67,6 +67,7 @@ private:
 	void lowerOperation(const NativeIsNext&, const NativeInstruction&);
 	void lowerOperation(const NativeTableIterator&, const NativeInstruction&);
 	void lowerOperation(const NativeInlineEnter&, const NativeInstruction&);
+	void guardFrameTop(NativeBlockExitSite&, int min, int max);
 	void emitCallSpecialization(const NativeInlineEnter&, NativeSlot, NativeBlockExitSite& changed, NativeBlockExitSite& insufficient);
 	void lowerOperation(const NativeInlineReturn&, const NativeInstruction&);
 	void lowerOperation(const NativeCallSite&, const NativeInstruction&);
@@ -109,7 +110,14 @@ private:
 		Charge charge;
 		bool operator==(const SemanticExit&) const = default;
 	};
-	void fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge = Charge::Pending);
+	void fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge = Charge::Pending
+		BMSX_TRACE_ONLY(, NativeStopReason check = NativeStopReason::GuardReplay));
+	// Identify the branch that failed, not a reconstruction from its PC.
+	// An ordinary build emits the same shared cold exit as any other guard.
+	template<NativeStopReason Check>
+	void entryCheck(sljit_jump* jump, NativeBlockExitSite& replay) {
+		fault(jump, replay, m_cache.state() BMSX_TRACE_ONLY(, Charge::Pending, Check));
+	}
 	void emitLeave(NativeBlockExitSite& exit, Charge charge);
 	void emitPublishedLeave(NativeBlockExitSite& exit, Charge charge);
 	void callNumericKernel(const NativeArithmetic&, NativeBlockExitSite& invalid, DecodedInstruction* sampleSource);
@@ -194,6 +202,7 @@ private:
 		sljit_label* label = nullptr;
 		std::optional<size_t> map{}, hints{};
 		sljit_jump* guard = nullptr;
+		BMSX_TRACE_ONLY(NativeStopReason check = NativeStopReason::GuardReplay;)
 	};
 	struct LocalIoWrite {
 		sljit_jump* io;

@@ -157,20 +157,24 @@ void NativeLowering::emitConstant(int guest, Value value) {
 	if (tag <= ValueTag::True) m_cache.definePrimitives(guest, 1, tag);
 	else m_cache.defineValue(guest, {NativeRecoverySource::Immediate, valuePayload(value)}, {NativeRecoverySource::Immediate, u8(tag)});
 }
-void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge) {
+void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge BMSX_TRACE_ONLY(, NativeStopReason check)) {
 	// Several guards of one guest operation can publish the same state.
 	if (!jump) return;
 	const SemanticExit target{&site, charge};
+	// Guard-owned sides have one patch address and one inherited snapshot.
+	// Do not split their machine ABI to get a diagnostic classification.
+	BMSX_TRACE_ONLY(if (site.exit == NativeBlockExit::ScalarBoundary && site.link.guard) check = NativeStopReason::GuardReplay;)
 	for (size_t i = m_workspace.coldExits.size(); i != 0;) {
 		const auto& exit = m_workspace.coldExits[--i];
 		if (exit.target != target) break;
+		BMSX_TRACE_ONLY(if (exit.check != check) continue;)
 		if (m_cache.samePublication(exit.state, state)) {
 			m_workspace.coldBranches.push_back({jump, i});
 			return;
 		}
 	}
 	m_workspace.coldBranches.push_back({jump, m_workspace.coldExits.size()});
-	m_workspace.coldExits.push_back({target, state});
+	m_workspace.coldExits.push_back({.target = target, .state = state BMSX_TRACE_ONLY(, .check = check)});
 }
 void NativeLowering::lowerOperation(const NativeForwardedLoad& read, const NativeInstruction&) {
 	if (read.lastUse && m_cache.takeRetained(read.home, read.result, read.tag)) return;
@@ -411,6 +415,11 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 				SLJIT_IMM, reinterpret_cast<sljit_sw>(snapshotMaps.data() + *exit.map));
 			m_workspace.snapshotCalls.push_back(sljit_emit_jump(m_compiler, SLJIT_FAST_CALL));
 		}
+		BMSX_TRACE_ONLY(if (exit.check != NativeStopReason::GuardReplay) {
+			NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
+			sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, coldCheck),
+				SLJIT_IMM, u8(exit.check));
+		})
 		emitPublishedLeave(*exit.target.site, charge);
 	}
 	const auto& gate = nativeBlockGate();

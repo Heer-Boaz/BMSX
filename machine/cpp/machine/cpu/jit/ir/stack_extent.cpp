@@ -12,6 +12,9 @@ void NativeIrRegion::planTraceStack(NativeCompileSpecializations specs) {
 	auto checked = specs.parentSnapshot ? specs.parentSnapshot->checkedStack : NativeTraceStack{};
 	for (const auto& block : m_blocks) {
 		if (!block.frame) checked.slots = std::max(checked.slots, block.requiredSlots);
+		if (const auto* ret = std::get_if<NativeInlineReturn>(&block.instructions.back().operation);
+			ret && !specs.inlineFrames[block.frame - 1].parent && ret->received)
+			checked.rootResults = std::max(checked.rootResults, static_cast<u16>(ret->result + ret->received));
 		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {
 			const auto& frame = specs.inlineFrames[enter->child - 1];
 			checked.include({std::max(frame.base + frame.target.capacity, m_blocks[block.successors[0]].requiredSlots), frame.depth});

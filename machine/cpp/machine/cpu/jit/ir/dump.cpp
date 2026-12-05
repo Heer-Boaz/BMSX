@@ -126,7 +126,7 @@ struct OperationPlan {
 		if (op.guardSlot >= 0) out << " entry-slot=" << op.guardSlot;
 	}
 	void operator()(const NativeInlineReturn& op) const {
-		out << " first=R" << op.first << " produced=" << op.produced << " requested=" << op.requested;
+		out << " first=R" << op.first << " produced=" << op.produced << " received=" << op.received;
 	}
 	void operator()(const NativeArithmetic& op) const { writeNumericPlan(out, op); }
 	void operator()(const NativeJump& op) const { out << " target=" << op.target; }

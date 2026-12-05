@@ -121,7 +121,14 @@ void CPU::hotNativeRoot(CallFrame& frame, NativeTraceAnchor anchor) {
 	if (job.pageCount && !job.invalidated && job.image == &image && job.rootPc == head && job.slot == slot) return;
 	if (!m_nativeCompilerWorker) m_nativeCompilerWorker = std::make_unique<NativeCompilerWorker>();
 #endif
-	if (m_nativeTrace.phase != NativeTraceRecording::Idle) return;
+	if (m_nativeTrace.phase != NativeTraceRecording::Idle) {
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+		// A full capture waiting for the worker is not a recording failure.
+		// Retry on the next real invocation/lap, never on a saved frame.
+		if (anchor.site && m_nativeTrace.phase == NativeTraceRecording::Ready) m_nativeHotCounts.retry(anchor);
+#endif
+		return;
+	}
 	if (image.nativeCodeLookup) {
 		const auto cell = NativeCodeLookup::findEntryCellInRoot(image.nativeCodeLookup->root(slot), head);
 		if (cell && *cell) return;

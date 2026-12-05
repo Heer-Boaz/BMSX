@@ -112,29 +112,31 @@ void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views
 		require(callee.size() == 1, "an independently called root publishes only its observed entry");
 	}
 
-	constexpr int grant = 100;
+	int prefixCycles = 0, bodyCycles = 0;
+	if (linked) for (const auto& r : std::span(prefix).first(5)) prefixCycles += r.decoded->baseCycles;
+	for (const auto& r : body) bodyCycles += r.decoded->baseCycles;
+	const int grant = prefixCycles + bodyCycles;
 	NativeCpuRunState run(cpu, 0);
 	run.enterFrame(frame, grant);
 	auto* entry = (linked ? parent : callee).front()->entryAddress();
 	const auto* bus = reinterpret_cast<NativeBlockGate::Entry>(nativeBlockGate().entry)(&run.state, entry, &frame.registers);
 	if (run.error) std::rethrow_exception(run.error);
 	const bool fits = slots >= stackEnd && views == Views::Retained && haltDepth != 1 && haltDepth != 2;
-	require(!bus && run.replay && run.replay->pc == pc(fits ? child + 4 : root + 6),
-		"a miss restarts before the caller's K1; an exact fit runs to the first physical callee operation");
-	int paid = 0;
-	if (linked) for (const auto& r : std::span(prefix).first(5)) paid += r.decoded->baseCycles;
-	if (fits) for (const auto& r : std::span(body).first(body.size() - 1)) paid += r.decoded->baseCycles;
-	require(cpu.instructionBudgetRemaining == grant - paid && table.getInteger(1) == valueInteger(linked ? 18 : 17),
+	require(!bus && (fits ? !run.replay : run.replay && run.replay->pc == pc(root + 6)),
+		"a miss restarts before the caller's K1; an exact fit issues the physical SETLIST once");
+	require(cpu.instructionBudgetRemaining == (fits ? 0 : bodyCycles) && table.getInteger(1) == valueInteger(linked ? 18 : 17),
 		"admission consumes no credit, repeats no prior heap effect and never charges an unissued call");
-	require(thread.frameDepth() == (fits ? 2 : 1) && thread.currentFrame->readControl(FrameField::Pc) == run.replay->pc,
-		"only an issued activation is materialized at its first unissued PC");
-	if (fits) require(frame.readControl(FrameField::Pc) == pc(root + 8) && frame.readWindow(FrameField::Top) == std::max(incoming, 6)
-		&& thread.currentFrame->readWindow(FrameField::Top) == capacity && thread.currentFrame->registers.get(0) == valueInteger(1)
-		&& valueIsTable(thread.currentFrame->registers.get(1))
-		&& thread.currentFrame->registers.get(capacity - 1) == valueInteger(91)
-		&& thread.currentFrame->registers.get(capacity - 2) == valueInteger(rom.bytes[1]),
-		"inlined GETGL and bus byte load write the callee, not the caller, beside a live freshly allocated table before SETLIST materializes both windows");
-	else require(thread.stackCapacity == slots && frame.readWindow(FrameField::Top) == (linked ? std::max(incoming, 5) : incoming)
+	require(thread.frameDepth() == (fits ? 2 : 1) && thread.currentFrame->readControl(FrameField::Pc) == pc(fits ? child + 5 : root + 6),
+		"only an issued activation is materialized and its PC names the next unissued operation");
+	if (fits) {
+		const auto result = thread.currentFrame->registers.get(1);
+		require(valueIsTable(result), "the callee owns the new array");
+		const TableRecord array(cpu.gcHeap(), valuePayload(result));
+		require(frame.readControl(FrameField::Pc) == pc(root + 8) && frame.readWindow(FrameField::Top) == std::max(incoming, 6)
+			&& thread.currentFrame->readWindow(FrameField::Top) == 2 && thread.currentFrame->registers.get(0) == valueInteger(1)
+			&& array.getInteger(capacity - 2) == valueInteger(91) && array.getInteger(capacity - 3) == valueInteger(rom.bytes[1]),
+			"SETLIST copies the virtual callee's global and bus load from its own window, then narrows its live top");
+	} else require(thread.stackCapacity == slots && frame.readWindow(FrameField::Top) == (linked ? std::max(incoming, 5) : incoming)
 		&& frame.registers.get(0) == frame.registers.get(7) && isNil(frame.registers.get(5)),
 		"a refused entry neither grows the backing nor executes a caller or callee store");
 	cpu.clearHaltUntilIrq();

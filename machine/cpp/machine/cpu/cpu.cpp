@@ -1885,13 +1885,20 @@ void CPU::resumeMemoryWrite(uint32_t address) {
 #include "machine/cpu/cpu_control.inl"
 #include "machine/cpu/cpu_comparison.inl"
 
-inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth, int remainingCycles) const {
+inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth, int remainingCycles) {
 	const int depth = static_cast<int>(thread.frameDepth());
 	if (depth <= targetDepth || (m_runSignals & (RunHardHalted | RunMemoryBlocked)) != 0u
 		|| (m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth))
 		return GrantAdmission::Halted;
 	if ((m_runSignals & RunYield) != 0u) return GrantAdmission::RequestedYield;
-	if (remainingCycles <= 0) return GrantAdmission::OutOfCycles;
+	if (remainingCycles <= 0) return GrantAdmission::Yielded;
+	if (m_heap.finalMarkPending()) {
+		// lj_trace_exit drives atomic collection with a published stack. A
+		// scheduled BMSX grant hands it to bounded host pulses; direct calls
+		// have no scheduler, so finish the remark here, at zero guest cost.
+		if (m_runKind == CpuRunKind::Scheduled) return GrantAdmission::Yielded;
+		m_heap.finishFinalMark();
+	}
 	return GrantAdmission::Admitted;
 }
 
@@ -1943,6 +1950,7 @@ RunResult CPU::runLoop(
 		nextPc = frame->readControl(FrameField::Pc); \
 		publishedTop = registerTop = frame->readWindow(FrameField::Top); \
 		scalarFrame = frame; \
+		canReuseFrame = canReuseFrame && !m_heap.finalMarkPending(); \
 	} \
 } while (0)
 	bool canReuseFrame = false;
@@ -1982,7 +1990,14 @@ RunResult CPU::runLoop(
 	const NativeBlock* nativeBlock = nullptr;
 	int nativeFirstDispatchCycles = 0;
 	NativeCpuRunState nativeState(*this, targetDepth);
-	BMSX_TRACE_ONLY(nativeState.state.traceGrant = &traceGrant;)
+	BMSX_TRACE_ONLY(nativeState.state.traceGrant = &traceGrant;
+		const auto traceScalarIssue = [&] {
+			const u8 context = (m_nativeTrace.phase == NativeTraceRecording::Recording ? ScalarRecording : 0)
+				| (m_heap.finalMarkPending() ? ScalarAtomic : 0) | (Instrumented ? ScalarHook : 0)
+				| (nativeState.replay && nativeState.replay->pending && nativeState.replay->pc == pc ? ScalarRestart : 0);
+			traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
+				decoded->dispatchOp, context, frame->compilationEntry, nativeSourceOpcode(decoded->op));
+		};)
 #define OBSERVE_SCALAR_ARITHMETIC(left, right) do { \
 	if constexpr (!Instrumented) { \
 		if (nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic) { \
@@ -2011,7 +2026,7 @@ RunResult CPU::runLoop(
 				case GrantAdmission::RequestedYield:
 					m_runSignals &= ~RunYield;
 					return RunResult::Yielded;
-				case GrantAdmission::OutOfCycles: return RunResult::Yielded;
+				case GrantAdmission::Yielded: return RunResult::Yielded;
 			}
 			frame = thread.currentFrame;
 			image = frame->executionImage;
@@ -2145,8 +2160,7 @@ dispatch_admit_word:
 			} else {
 				dispatchOp = decoded->dispatchOp;
 			}
-			BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
+			BMSX_TRACE_ONLY(traceScalarIssue();)
 			instructionBudgetRemaining -= decoded->baseCycles;
 
 #define FRAME (*frame)
@@ -2279,7 +2293,7 @@ dispatch_switch:
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 				DISPATCH_INTERNAL(NativeRecord)
 dispatch_record:
-					dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, dispatchOp);
+					dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, dispatchOp, registerTop);
 					goto dispatch_static;
 				DISPATCH_INTERNAL(NativeHotCall)
 				DISPATCH_INTERNAL(NativeHotCallLoop)
@@ -2385,8 +2399,7 @@ dispatch_record:
 					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					nextPc = issuedEnd;
 					scalarFrame = frame;
-					BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
+					BMSX_TRACE_ONLY(traceScalarIssue();)
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& xorLeftValue = readRK(IMAGE, frame->registers, decoded->b);
@@ -2433,8 +2446,7 @@ dispatch_record:
 					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					nextPc = issuedEnd;
 					scalarFrame = frame;
-					BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
+					BMSX_TRACE_ONLY(traceScalarIssue();)
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& shiftLeftValue = readRK(IMAGE, frame->registers, decoded->b);
@@ -2486,7 +2498,7 @@ dispatch_native_block: {
 
 dispatch_rebind_frame:
 			if constexpr (Instrumented) goto dispatch_continue;
-			if (canReuseFrame && instructionBudgetRemaining > 0) {
+			if (canReuseFrame && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
 				if (static_cast<int>(thread.frameDepth()) <= targetDepth) return RunResult::Halted;
 				// A pure frame transition can activate the depth-sensitive HALT latch.
 				if (m_haltedUntilIrqThreadAddress == m_activeThread->address
@@ -2505,7 +2517,7 @@ dispatch_rebind_frame:
 					decodedPage = &decodedPageForFrame(FRAME, pc);
 					if (decodedPage->nativeBlocks && m_nativeTrace.phase != NativeTraceRecording::Recording) {
 						nativeBlock = decodedPage->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
-						if (nativeBlock && std::endian::native == std::endian::little && m_heap.nativeGrantAllowed()) {
+						if (nativeBlock && std::endian::native == std::endian::little) {
 							nativeFirstDispatchCycles = 0;
 							goto dispatch_native_block;
 						}
@@ -2531,8 +2543,7 @@ dispatch_observe:
 			m_instructionObserver.observe(m_instructionObserver.context, image->executionDomainId, pc, frame->registers);
 			RESUME_SCALAR_FRONTIER();
 			dispatchOp = decoded->op;
-			BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
+			BMSX_TRACE_ONLY(traceScalarIssue();)
 			instructionBudgetRemaining -= decoded->baseCycles;
 			goto dispatch_instruction;
 

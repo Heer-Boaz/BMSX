@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { type CPU, CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
 import { ValueTag, isNil, valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
@@ -150,7 +150,9 @@ test('a repeated generated string write credits each MarkAgain edge before the h
 	assert.equal(f.read(), valueString(last));
 });
 
-for (const [phaseName, afterHelper] of [...markPasses, ['Atomic', GcPhase.Atomic]] as const) {
+const allocatingCases: readonly (readonly [string, GcPhase, boolean?, boolean?])[] = [...markPasses, ['Atomic', GcPhase.Atomic],
+	['scheduled Atomic', GcPhase.Atomic, true], ['scalar scheduled Atomic', GcPhase.Atomic, true, true]];
+for (const [phaseName, afterHelper, scheduled, interpreted] of allocatingCases) {
 	test(`an allocating compiled helper admits its generated continuation according to ${phaseName}`, () => {
 		const text = new Uint8Array(10 * INSTRUCTION_BYTES);
 		writeInstruction(text, 0, OpCode.MOV, 1, 9, 0);
@@ -164,7 +166,7 @@ for (const [phaseName, afterHelper] of [...markPasses, ['Atomic', GcPhase.Atomic
 		writeInstruction(text, 8, OpCode.JMP, 0, 63, 55, 255);
 		writeInstruction(text, 9, OpCode.HALT, 0, 0, 0);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 10, maxStack: 12 }] });
-		const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), gc = cpu.gc;
+		const { cpu, memory } = createTestSystemCpu(image, interpreted ? CpuExecutionBackend.Interpreter : CpuExecutionBackend.JavaScript), gc = cpu.gc;
 		const frame = cpu.rootThread.currentFrame!, receiver = cpu.createTable(2);
 		frame.registers.setTable(0, receiver);
 		const cycles = BASE_CYCLES[OpCode.MOV] + 3 * BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.NEWT]
@@ -175,7 +177,7 @@ for (const [phaseName, afterHelper] of [...markPasses, ['Atomic', GcPhase.Atomic
 		}
 		const page = frame.decodedPage!;
 		const calls: { phase: GcPhase; exit: CompiledBlockExit }[] = [];
-		for (const region of new Set(page.compiledBlocks!.entries.flatMap(block => block === null ? [] : [block.region]))) {
+		if (!interpreted) for (const region of new Set(page.compiledBlocks!.entries.flatMap(block => block === null ? [] : [block.region]))) {
 			const execute = region.execute;
 			Object.defineProperty(region, 'execute', { value: (...args: Parameters<typeof execute>) => {
 				const phase = gc.phase(), result = execute(...args);
@@ -196,16 +198,26 @@ for (const [phaseName, afterHelper] of [...markPasses, ['Atomic', GcPhase.Atomic
 		frame.registers.set(5, valueBool(true));
 		frame.registers.setNil(4);
 		cpu.luaHeap.setCollectionTarget(cpu.luaHeap.usedBytes());
-		assert.equal(cpu.runUntilDepth(0, 10_000), RunResult.Halted);
+		assert.equal(cpu.runUntilDepth(0, 10_000, cpu.rootThread.address, scheduled ? CpuRunKind.Scheduled : CpuRunKind.Direct),
+			scheduled ? RunResult.Yielded : RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
-		assert.equal(gc.phase(), afterHelper, 'the real allocation assist reaches the intended collector frontier');
-		assert.equal(calls[0]?.exit, CompiledBlockExit.AllocateTable, 'the dirty prefix reaches the shared allocating helper');
-		if (afterHelper === GcPhase.Atomic) {
-			assert.equal(calls.length, 1, 'Atomic blocks generated reentry after the published helper boundary');
+		const publishedPhase = afterHelper === GcPhase.Atomic && !scheduled ? GcPhase.Sweep : afterHelper;
+		assert.equal(gc.phase(), publishedPhase, 'direct calls finish pending remark before continuing; scheduled grants publish it');
+		if (!interpreted) assert.equal(calls[0].exit, CompiledBlockExit.AllocateTable, 'the dirty prefix reaches the shared allocating helper');
+		if (scheduled) {
+			assert.equal(calls.length, interpreted ? 0 : 1, 'Atomic blocks generated reentry after the published helper boundary');
 			assert.equal(gc.nativeGrantAllowed(), false);
 		} else {
-			assert.ok(calls.slice(1).some(call => call.phase === afterHelper), 'the warm suffix resumes in generated code after the assist');
+			assert.ok(calls.slice(1).some(call => call.phase === publishedPhase), 'the warm suffix resumes in generated code after the assist');
 			assert.equal(gc.nativeGrantAllowed(), true);
+		}
+		if (scheduled) {
+			const credit = 10_000 - BASE_CYCLES[OpCode.MOV] - BASE_CYCLES[OpCode.LOADNIL] - BASE_CYCLES[OpCode.NEWT];
+			assert.equal(frame.pc, image.image.header.textAddress + 3 * INSTRUCTION_BYTES);
+			assert.equal(frame.registers.getTag(4), ValueTag.Nil);
+			while (gc.finalMarkPending()) gc.stepFinalMark();
+			assert.equal(cpu.instructionBudgetRemaining, credit, 'maintenance spends no guest credit');
+			assert.equal(cpu.runUntilDepth(0, credit, cpu.rootThread.address, CpuRunKind.Scheduled), RunResult.Halted);
 		}
 		assert.equal(frame.registers.get(4), valueInteger(1));
 		for (const slot of [1, 2, 9]) assert.equal(frame.registers.getTag(slot), ValueTag.Nil);

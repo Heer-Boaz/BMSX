@@ -29,11 +29,12 @@ struct NativeFrameTop {
 // Lua register top: a call can use the whole prototype window on a side exit.
 struct NativeTraceStack {
 	u32 slots = 0;
-	u16 depth = 0;
-	bool covers(NativeTraceStack need) const { return slots >= need.slots && depth >= need.depth; }
+	u16 depth = 0, rootResults = 0;
+	bool covers(NativeTraceStack need) const { return slots >= need.slots && depth >= need.depth && rootResults >= need.rootResults; }
 	void include(NativeTraceStack other) {
 		slots = std::max(slots, other.slots);
 		depth = std::max(depth, other.depth);
+		rootResults = std::max(rootResults, other.rootResults);
 	}
 };
 

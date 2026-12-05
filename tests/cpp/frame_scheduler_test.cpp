@@ -301,8 +301,11 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 		require(page != nullptr, "native NEWT has an eligible source");
 		test::waitForNativeEntry(cpu, *page, slot);
 		const auto& block = page->nativeBlocks->entry(slot);
-		require(block->terminal.exit == NativeBlockExit::AllocateTable,
-			"native NEWT owns the allocation exit with a positive grant");
+		const auto issuesNewTable = [&](const NativeBlockExitSite& exit) {
+			return exit.exit == NativeBlockExit::AllocateTable && exit.currentPc == entry && exit.nextPc == entry + 2 * INSTRUCTION_BYTES;
+		};
+		require(issuesNewTable(block->terminal) || std::ranges::any_of(block->sideExits, issuesNewTable),
+			"the native NEWT has a physical allocation frontier, including when the success path stays in a constructor");
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entry);
 	}
 #endif
@@ -671,7 +674,7 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	finish();
 }
 
-void testParkedWriteRootsEnterAfterTheAtomicQueueTransfer() {
+void testUnissuedWriteResolvesAfterFinalRemark() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
 	image.text.resize(3u * INSTRUCTION_BYTES);
@@ -720,25 +723,26 @@ void testParkedWriteRootsEnterAfterTheAtomicQueueTransfer() {
 		"the weak __newindex receiver and its only child remain white");
 	budget.setCollectionTarget(0);
 	const u32 writePc = cpu.readFramePc(0) + INSTRUCTION_BYTES;
-	require(!scheduler.runCyclesToNextLogicalTick(runtime, BASE_CYCLES[static_cast<u8>(OpCode::NEWT)] + BASE_CYCLES[static_cast<u8>(OpCode::SETT)]) && cpu.allocationParked()
-		&& heap.finalMarkPending() && cpu.readFramePc(0) == writePc,
-		"NEWT enters pending Atomic, then the same accepted grant parks SETT before the first final slice");
-	const auto parked = captureRuntimeSaveState(runtime);
+	require(!scheduler.runCyclesToNextLogicalTick(runtime, BASE_CYCLES[u8(OpCode::NEWT)] + BASE_CYCLES[u8(OpCode::SETT)])
+		&& heap.finalMarkPending() && !cpu.allocationParked() && cpu.readFramePc(0) == writePc,
+		"NEWT publishes once; SETT has not resolved a receiver or parked a write during final remark");
+	const auto stopped = captureRuntimeSaveState(runtime);
+	const auto clock = runtime.machine.scheduler.nowCycles();
 	const auto finish = [&] {
-		for (int step = 0; !cpu.allocationReady() && step < 80; ++step)
-			require(scheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::Maintenance, "the parked writer stops guest execution");
-		require(cpu.allocationReady() && heap.tableRecordAddress(child.address()) == child.address()
-			&& owner.getInteger(1) == valueTable(child.address()) && child.getInteger(1) == valueInteger(73),
-			"the parked receiver is traced from the final root head, not lost with its descendants");
-		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed
-			&& owner.getInteger(513) == valueInteger(23), "retry retires the original store into the preserved receiver");
+		while (heap.finalMarkPending())
+			require(scheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::Maintenance, "each quantum belongs to the stopped collector");
+		require(runtime.machine.scheduler.nowCycles() == clock && cpu.readFramePc(0) == writePc
+			&& isNil(forwarding.getStringKey(cpu.stringPool().intern("__newindex"))),
+			"before SETT issues, final remark clears the weak target and no guest time elapses");
+		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed && !cpu.allocationParked()
+			&& receiver.getInteger(513) == valueInteger(23), "the first real store resolves the receiver after final remark");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
 	finish();
-	applyRuntimeSaveState(runtime, parked);
+	applyRuntimeSaveState(runtime, stopped);
 	const auto expected = finish();
-	applyRuntimeSaveState(runtime, parked);
-	require(finish() == expected, "restoring the parked operation repeats its final mark and original store");
+	applyRuntimeSaveState(runtime, stopped);
+	require(finish() == expected, "restoring before the unissued write repeats collection and its observable store");
 }
 
 void testFinalCollectionRetainsTheMachineGrant() {
@@ -2219,7 +2223,7 @@ int main() {
 	testParkedNewTableRetiresBeforeVblank(true);
 	testParkedTableWriteRetiresBeforeVblank(true);
 #endif
-	testParkedWriteRootsEnterAfterTheAtomicQueueTransfer();
+	testUnissuedWriteResolvesAfterFinalRemark();
 	testFinalCollectionRetainsTheMachineGrant();
 	testPhysicalCollectionUsesCompletedVblank();
 	testRuntimeRestoreRearmsCpuGp0Wait();

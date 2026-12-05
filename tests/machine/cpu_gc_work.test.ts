@@ -343,7 +343,11 @@ test('a physically refused WIDE table store faults at its issue PC without inser
 	const table = cpu.createTable(1024, 0);
 	for (let i = 1; i <= 1024; ++i) cpu.gc.tables.setInteger(table, i, valueInteger(i));
 	frame.registers.setTable(0, table); frame.registers.setInteger(1, 1025); frame.top = 2;
-	cpu.gc.step(); assert.ok(cpu.gc.active());
+	cpu.gc.step(); assert.ok(cpu.gc.finalMarkPending());
+	assert.equal(cpu.runUntilDepth(0, 1, cpu.rootThread.address, CpuRunKind.Scheduled), RunResult.Yielded);
+	assert.equal(cpu.instructionBudgetRemaining, 1);
+	assert.equal(frame.pc, issuePc);
+	while (cpu.gc.finalMarkPending()) cpu.gc.stepFinalMark();
 	while (cpu.heapAllocator.allocate(4088, true)) {}
 	const grant = (n: number) => cpu.runUntilDepth(0, n, cpu.rootThread.address, CpuRunKind.Scheduled);
 	assert.equal(grant(1), RunResult.ParkedAllocation);

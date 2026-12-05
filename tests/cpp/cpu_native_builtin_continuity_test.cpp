@@ -61,13 +61,13 @@ struct Machine {
 	std::optional<TableRecord> target;
 	std::optional<TableRecord> meta;
 	Value expected = valueNil();
-	Machine(const test::Blua32TestRom& r, bool scalar) : rom(r),
+	Machine(const test::Blua32TestRom& r, bool scalar, bool prepare = true) : rom(r),
 		memory(MemoryInit{r.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes),
 		irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0});
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		else cpu.prepareSystemNativeCode();
+		else if (prepare) cpu.prepareSystemNativeCode();
 #endif
 	}
 	void seed(BuiltinFunctionId id, int mode = 0, float position = 3) {
@@ -208,7 +208,9 @@ void completedDebtDoesNotRunTheSuccessor() {
 }
 
 void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
-	for (const auto wanted : {GcPhase::Mark, GcPhase::MarkAgain, GcPhase::Atomic}) {
+	enum class Route { Gate, ScheduledNative, ScheduledScalar };
+	for (const auto [wanted, route] : {std::pair{GcPhase::Mark, Route::Gate}, {GcPhase::MarkAgain, Route::Gate},
+		{GcPhase::Atomic, Route::Gate}, {GcPhase::Atomic, Route::ScheduledNative}, {GcPhase::Atomic, Route::ScheduledScalar}}) {
 		test::Blua32TestImage source;
 		source.text.resize(MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(source.text, 0, static_cast<u8>(OpCode::MOV), 1, 9, 0);
@@ -218,9 +220,10 @@ void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
 		writeInstruction(source.text, 4, static_cast<u8>(OpCode::LOADNIL), 1, 2, 0);
 		writeInstruction(source.text, 5, static_cast<u8>(OpCode::K1), 4, 0, 0);
 		writeInstruction(source.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		source.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 16}};
+		writeInstruction(source.text, 7, static_cast<u8>(OpCode::RET), 0, 1, 0);
+		source.functions = {{.firstWord = 0, .wordCount = 8, .maxStack = 16}};
 		const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, source);
-		Machine machine(rom, false);
+		Machine machine(rom, false, route != Route::ScheduledScalar);
 		auto& cpu = machine.cpu;
 		auto& heap = cpu.gcHeap();
 		cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
@@ -247,20 +250,31 @@ void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
 		frame.registers.set(4, valueNil());
 		cpu.luaHeap().setCollectionTarget(cpu.luaHeap().usedBytes());
 		require(heap.nativeGrantAllowed(), "the pre-allocation grant is natively admissible");
-		auto* page = frame.executionImage->nativeCodeLookup->find(rom.textAddress, 0);
+		const auto& lookup = frame.executionImage->nativeCodeLookup;
+		auto* page = lookup ? lookup->find(rom.textAddress, 0) : nullptr;
 		const u32 word = (rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(page && page->nativeCode && *page->nativeCode->cell(word), "the actual allocating region is published");
-		NativeCpuRunState run(cpu, 0);
-		run.enterFrame(frame, 10000);
-		const auto* bus = reinterpret_cast<NativeBlockGate::Entry>(nativeBlockGate().entry)(
-			&run.state, *page->nativeCode->cell(word), &frame.registers);
-		if (run.error) std::rethrow_exception(run.error);
-		require(!bus && heap.phase() == wanted && cpu.instructionBudgetRemaining > 0,
-			"a real allocation assist reaches the requested phase with a live positive grant");
+		require(bool(page && page->nativeCode && *page->nativeCode->cell(word)) == (route != Route::ScheduledScalar),
+			"the same allocating instruction starts from a real compiled entry or genuinely cold bytecode");
+		if (route == Route::Gate) {
+			NativeCpuRunState run(cpu, 0);
+			run.enterFrame(frame, 10000);
+			const auto* bus = reinterpret_cast<NativeBlockGate::Entry>(nativeBlockGate().entry)(
+				&run.state, *page->nativeCode->cell(word), &frame.registers);
+			if (run.error) std::rethrow_exception(run.error);
+			require(!bus, "allocation returns at a published frontier");
+		} else require(cpu.runUntilDepth(0, 10000, 0, CpuRunKind::Scheduled) == RunResult::Yielded,
+			"the scheduled mutator returns its positive grant at Atomic, even on a scalar fallthrough");
+		require(heap.phase() == wanted && cpu.instructionBudgetRemaining > 0, "the real allocation assist reached the requested phase");
 		if (wanted == GcPhase::Atomic) {
 			require(isNil(frame.registers.get(4)) && frame.registers.get(1) == valueTable(child.address())
 				&& frame.readControl(FrameField::Pc) == rom.textAddress + 3 * INSTRUCTION_BYTES,
 				"Atomic returns to the CPU before the generated suffix; the dirty child was published before collection");
+			if (route != Route::Gate) {
+				const int credit = 10000 - BASE_CYCLES[u8(OpCode::MOV)] - BASE_CYCLES[u8(OpCode::LOADNIL)] - BASE_CYCLES[u8(OpCode::NEWT)];
+				while (heap.finalMarkPending()) heap.stepFinalMark();
+				require(cpu.instructionBudgetRemaining == credit && isNil(frame.registers.get(4)),
+					"only the issuing prefix is paid; bounded maintenance advances neither guest nor successor");
+			}
 			cpu.runUntilDepth(0, cpu.instructionBudgetRemaining);
 		} else {
 			require(frame.registers.get(4) == valueInteger(1),

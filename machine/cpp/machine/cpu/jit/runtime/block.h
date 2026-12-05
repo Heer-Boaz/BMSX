@@ -10,6 +10,7 @@
 #include "common/primitives.h"
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/jit/exit_contract.h"
+#include "machine/cpu/jit/runtime/exit_trace.h"
 #include "machine/cpu/jit/limits.h"
 #include "machine/cpu/jit/runtime/trace_constants.h"
 #include "machine/cpu/table_lookup.h"
@@ -76,6 +77,7 @@ struct NativeBlockRunState {
 #endif
 #if defined(BMSX_NATIVE_EXIT_TRACE)
 	NativeTraceGrant* traceGrant = nullptr;
+	NativeStopReason coldCheck = NativeStopReason::GuardReplay;
 #endif
 };
 

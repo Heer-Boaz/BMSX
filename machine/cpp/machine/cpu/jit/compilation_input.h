@@ -36,7 +36,8 @@ struct NativeFieldGrowth {
 struct NativeInlineFramePlan {
 	NativeFixedCallPlan target;
 	u32 callPc, nextPc;
-	u16 parent, base, depth, requested;
+	u16 parent, base, depth;
+	i16 requested; // -1 takes all produced results.
 	NativeFrameTop callerTop{}; // Inherited suspended frame on a side trace.
 	NativeClosureIdentity closure{};
 };
