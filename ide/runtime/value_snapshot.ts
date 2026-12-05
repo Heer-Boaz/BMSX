@@ -1,7 +1,6 @@
 import type { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import type { GcHeap } from '../../machine/ts/machine/cpu/gc_heap';
-import { f32BitsToNumber } from '../../machine/ts/common/float32';
-import { formatInteger, formatFloat } from '../../machine/ts/common/number_format';
+import { formatInteger, formatFloatBits } from '../../machine/ts/common/number_format';
 import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import type { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
@@ -96,7 +95,7 @@ export function formatValueSnapshot(value: ValueSnapshot): string {
 		case 'nil': return 'nil';
 		case 'boolean': return String(value.value);
 		case 'integer': return formatInteger(value.value);
-		case 'float': return formatFloat(f32BitsToNumber(value.bits));
+		case 'float': return formatFloatBits(value.bits);
 		case 'string': return JSON.stringify(value.value);
 		default: return `${value.kind} #${value.id}`;
 	}

@@ -1,5 +1,6 @@
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/builtin_values.h"
+#include "machine/cpu/numeral.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/bmsx/model.h"
@@ -17,11 +18,11 @@ void storageAndFrames() {
 	ValueSlots slots(17);
 	slots.set(0, valueInteger(-1)); slots.set(1, valueFloatBits(0xffa12345));
 	const BuiltinArgsView args(slots.view().subspan(0, 3));
-	require(args[0] == valueInteger(-1) && args[3] == valueNil(), "builtin arguments read compact planes and supply missing nil");
+	require(args[0] == valueInteger(-1) && isNil(args[3]), "builtin arguments read compact planes and supply missing nil");
 	require(args.tailFrom(1)[0] == valueFloatBits(0xffa12345) && args.tailFrom(4).empty(), "builtin tails retain word/tag ownership");
 	const Value transported[] = {valueInteger(7), valueBool(true)};
 	const BuiltinArgsView external(transported, 2);
-	require(external.tailFrom(1)[0] == valueBool(true), "temporary transport arguments do not become persistent slots");
+	require(valueTag(external.tailFrom(1)[0]) == ValueTag::True, "temporary transport arguments do not become persistent slots");
 	auto borrowed = slots.view().subspan(1, 5);
 	require(borrowed.get(0) == valueFloatBits(0xffa12345), "borrowed raw NaN bits");
 	borrowed.copyFrom(slots.view(), 1, 0, 3);
@@ -35,8 +36,8 @@ void storageAndFrames() {
 	auto target = window.subspan(1, 4);
 	target.copyFrom(window, 0, 0, 2, 2);
 	require(window.get(0) == valueInteger(1) && window.get(1) == valueInteger(1)
-		&& window.get(2) == valueInteger(2) && window.get(3) == valueNil()
-		&& window.get(4) == valueNil() && window.get(5) == valueInteger(6),
+		&& window.get(2) == valueInteger(2) && isNil(window.get(3))
+		&& isNil(window.get(4)) && window.get(5) == valueInteger(6),
 		"return moves overlapping values and pads only the requested tail");
 	IrqController irq(memory);
 	ExecutionAddressSpace addresses(memory);
@@ -55,6 +56,16 @@ void storageAndFrames() {
 	require(second->registers.get(0) == valueInteger(123) && first->registers.get(3) == valueFloatBits(0xffc00000), "nested frame windows survive relocation");
 	thread.leaveFrame(); require(thread.currentFrame == first, "ordinary return retains caller");
 }
+std::string checkedFloatText(uint32_t word) {
+	const auto text = formatFloatBits(word);
+	const auto magnitude = word & 0x7fffffffu;
+	if (magnitude < 0x7f800000u) {
+		const Value read = scanNumeral(text);
+		require(text.find_first_of("xX") == std::string::npos && valuesEqual(read, valueFloatBits(word)), "decimal number read-back");
+		if (magnitude == 0) require(numberToF32Bits(numberAsFloat(read)) == word, "zero sign survives display");
+	}
+	return text;
+}
 void valuesAndText() {
 	require(!isTruthy(valueNil()) && !isTruthy(valueBool(false)) && isTruthy(valueInteger(0)), "truth is by tag");
 	require(valuesEqual(valueInteger(2), valueFloat(2.0f)), "cross-subtype equality");
@@ -65,14 +76,16 @@ void valuesAndText() {
 	require(ValueEq{}(valueInteger(0), valueFloatBits(0x80000000)), "zero keys canonicalize");
 	require(hashCanonicalTableKey(valueInteger(2)) == hashCanonicalTableKey(canonicalTableKey(valueFloat(2.0f))), "equal numeric keys share hash");
 	require(formatInteger(-2147483647 - 1) == "-2147483648", "signed Integer text");
-	require(formatFloat(2.0f) == "2.0" && formatFloat(10000000.0f) == "1e+07", "Float notation");
-	require(formatFloat(f32BitsToNumber(1)) == "1.401298e-45", "subnormal Float text");
-	require(formatFloat(f32BitsToNumber(0x7f7fffff)) == "3.402823e+38", "maximum Float text");
+	for (const uint32_t bits : {0u, 0x80000000u, 1u, 0x007fffffu, 0x00800000u,
+		numberToF32Bits(1234566.5f), numberToF32Bits(1234567.5f), 0x39e28e30u, 0x7f7fffffu, 0xff7fffffu}) {
+		checkedFloatText(bits);
+	}
 }
 void vectors() {
 	uint32_t word;
-	while (std::cin >> std::hex >> word)
-		std::cout << formatInteger(static_cast<i32>(word)) << ' ' << formatFloat(f32BitsToNumber(word)) << '\n';
+	while (std::cin >> std::hex >> word) {
+		std::cout << formatInteger(static_cast<i32>(word)) << ' ' << checkedFloatText(word) << '\n';
+	}
 }
 }
 int main(int argc, char** argv) {

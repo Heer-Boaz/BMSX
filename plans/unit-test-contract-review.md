@@ -647,4 +647,15 @@ the stress vectors, and the BIOS list test, not all GC or library behavior.
 The Lua 5.4/5.5 release lists are cross-checks, not an instruction to copy
 PUC's storage layout or implement its C API. In particular keep Float32
 print/read-back, `gmatch`'s optional start and string arithmetic on the list
-of inherited behavior to verify; none was fixed or counted as coverage here.
+of inherited behavior to verify; none was fixed at that checkpoint.
+
+### Numeric text and return padding
+
+| Old expectation | Required observation | Owner and replacement proof |
+|---|---|---|
+| Exactly seven significant digits, even when the displayed value changes. Static memory dimensions were checked against those same hard-coded strings. | Reading finite decimal display back recovers the number, including the sign of zero. Folded and live strings agree as keys, and a static dimension is the actual byte length. | Fixed the shared TS/C++ binary32 conversion, including ROM constants and both CPU consumers. Replaced the independent implementation of seven-digit rounding in the TS test with numeric read-back. The [guest test](../tests/fixtures/lua_float_display.lua) also runs through BIOS `load` and on binary32 PUC. [Costs and target validation](lua55-complexity-review.md#decimal-display-recover-the-value-not-seven-significant-digits). |
+| The native value-window test seeded occupied slots, padded an overlapping return with nil, then compared the *entire* two padded values with raw zero. | The requested positions are nil; the moved integers and the adjacent untouched slots retain their values. | The existing slot owner already clears just the tags. Fixed the failing oracle in `tests/cpp/value32_test.cpp`, including the primitive checks for missing builtin arguments and transported true. No payload write added. |
+
+Coverage here is the two numeric TS suites, native value test and BIOS number-text
+conformance case, not the whole inventory. String arithmetic and `gmatch(init)`
+remain separate open findings.

@@ -1206,8 +1206,10 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			const auto v = args[0];
 			if (valueIsString(v)) { out.push_back(v); break; }
 			if (valueTag(v) < ValueTag::String) {
-				const auto text = valueToString(v, m_stringPool);
-				out.push_back(valueString(m_stringPool.intern(text)));
+				if (valueIsNumber(v)) {
+					char text[MAX_NUMBER_TEXT_BYTES];
+					out.push_back(valueString(m_stringPool.intern(writeNumberText(text, v))));
+				} else out.push_back(valueString(m_stringPool.intern(valueToString(v, m_stringPool))));
 				break;
 			}
 			Value name = valueNil();

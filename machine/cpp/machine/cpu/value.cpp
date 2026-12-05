@@ -3,10 +3,15 @@
 #include "common/number_format.h"
 
 namespace bmsx {
+std::string_view writeNumberText(char* out, Value number) {
+	const char* end = valueIsInteger(number) ? writeInteger(out, asInteger(number)) : writeFloatBits(out, valuePayload(number));
+	return {out, static_cast<size_t>(end - out)};
+}
+
 std::string valueToString(Value value, const StringPool& strings) {
 	switch (valueTag(value)) {
 		case ValueTag::Integer: return formatInteger(asInteger(value));
-		case ValueTag::Float: return formatFloat(asFloat(value));
+		case ValueTag::Float: return formatFloatBits(valuePayload(value));
 		case ValueTag::Nil: return "nil";
 		case ValueTag::False: return "false";
 		case ValueTag::True: return "true";

@@ -73,7 +73,7 @@ std::string formatConstValue(const Blua32ImageLayout& image, int index) {
 	} else if (const i32* number = std::get_if<i32>(&value)) {
 		text << formatInteger(*number);
 	} else if (const auto* number = std::get_if<Blua32FloatConstant>(&value)) {
-		text << formatFloat(f32BitsToNumber(number->bits));
+		text << formatFloatBits(number->bits);
 	} else {
 		text << std::quoted(std::get<std::string>(value));
 	}

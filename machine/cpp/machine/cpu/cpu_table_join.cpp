@@ -47,9 +47,9 @@ void CPU::runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out) {
 			bytes.append(part);
 		};
 		if (valueIsString(v)) append(m_stringPool.bytes(asStringId(v)));
-		else if (valueIsInteger(v)) append(formatInteger(asInteger(v)));
-		else if (valueIsFloat(v)) append(formatFloat(asFloat(v)));
-		else throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		else if (valueIsNumber(v)) {
+			char number[MAX_NUMBER_TEXT_BYTES]; append(writeNumberText(number, v));
+		} else throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		if (i == last) break;
 		bytes.append(sep); ++i;
 	}

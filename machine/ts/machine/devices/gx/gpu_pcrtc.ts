@@ -1,4 +1,4 @@
-import { multiplyHighU32 } from '../../common/numeric';
+import { multiplyHighU32 } from '../../../common/uint32';
 import {
 	GX_GPU_PCRTC_BGCOLOR_HIGH,
 	GX_GPU_PCRTC_BGCOLOR_LOW,

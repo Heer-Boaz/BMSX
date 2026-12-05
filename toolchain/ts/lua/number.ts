@@ -1,5 +1,5 @@
 import { f32BitsToNumber, numberToF32Bits } from '../../../machine/ts/common/float32';
-import { formatFloat, formatInteger } from '../../../machine/ts/common/number_format';
+import { formatFloatBits, formatInteger } from '../../../machine/ts/common/number_format';
 import { scanNumeral } from '../../../machine/ts/machine/cpu/numeral';
 import { valueIsInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import {
@@ -20,7 +20,7 @@ export function numberConstantFromHost(value: number): NumberConstant {
 /** Exact map identity; numerically equal Integer/Float constants remain distinct. */
 export function numberConstantKey(value: NumberConstant): number { return value.word + (value.kind === 'float' ? 0x1_0000_0000 : 0); }
 export function numberConstantValue(value: NumberConstant): number { return value.kind === 'integer' ? value.word | 0 : f32BitsToNumber(value.word); }
-export function numberConstantText(value: NumberConstant): string { return value.kind === 'integer' ? formatInteger(value.word | 0) : formatFloat(f32BitsToNumber(value.word)); }
+export function numberConstantText(value: NumberConstant): string { return value.kind === 'integer' ? formatInteger(value.word | 0) : formatFloatBits(value.word); }
 export function numberConstantInteger(value: NumberConstant): number | null { return value.kind === 'integer' ? value.word | 0 : luaFloatToInteger(value.word); }
 
 /** The lexer admits the spelling. Float conversion rounds to binary32, including infinity. */

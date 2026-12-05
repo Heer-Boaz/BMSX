@@ -28,7 +28,8 @@ bool CPU::concatOperands(CallFrame& frame, int dest, int base, int end, Value le
 			auto append = [&](Value v) {
 				if (valueIsString(v)) m_stringPool.appendBytes(bytes, asStringId(v));
 				else {
-					const auto text = valueIsInteger(v) ? formatInteger(asInteger(v)) : formatFloat(asFloat(v));
+					char number[MAX_NUMBER_TEXT_BYTES];
+					const auto text = writeNumberText(number, v);
 					size += text.size();
 					if (size >= MAIN_RAM_SIZE) throw LuaOutOfMemorySignal{};
 					bytes.append(text);

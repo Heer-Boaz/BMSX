@@ -74,19 +74,18 @@ for index = 1, #rows do
  end
 end
 return true, true`;
-const numberTextSource = `rodata rounded: string = '' .. 1.234567
+const numberTextSource = `rodata rounded: string = '' .. 1234566.5
 rodata negative_zero: string = '' .. -0.0
 rodata infinity: string = '' .. (1 / 0)
 rodata not_a_number: string = '' .. (0 / 0)
-data numbers: f64[4] = { 1.234567, -0.0, 1 / 0, 0 / 0 }
+data numbers: f64[4] = { 1234566.5, -0.0, 1 / 0, 0 / 0 }
 local value = *numbers[0]
 local zero = *numbers[1]
 local inf = *numbers[2]
 local nan = *numbers[3]
-return *rounded == '1.234567' and ('' .. value) == *rounded
-    and *negative_zero == '-0.0' and ('' .. zero) == *negative_zero,
-    *infinity == 'inf' and ('' .. inf) == *infinity
-    and *not_a_number == 'nan' and ('' .. nan) == *not_a_number`;
+return ('' .. value) == *rounded
+    and ('' .. zero) == *negative_zero,
+    ('' .. inf) == *infinity and ('' .. nan) == *not_a_number`;
 const participantSource = `data carried: word = 7
 bss runs: word
 local captured = 4

@@ -1,9 +1,9 @@
 import { writeByteString } from '../../common/byte_string';
-import { formatInteger, formatFloat } from '../../common/number_format';
+import { MAX_NUMBER_TEXT_BYTES, formatInteger, formatFloatBits } from '../../common/number_format';
 import { MAIN_RAM_SIZE } from '../../spec/bmsx/memory_map';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from './errors';
 import type { StringPool } from './string_pool';
-import { MAX_NUMBER_TEXT_BYTES, asFloat, asInteger, ValueTag, valueTag, valuePayload, type Value } from './value';
+import { asInteger, ValueTag, valueTag, valuePayload, type Value } from './value';
 import type { ValueSlots } from './value_slots';
 
 // One host scratch buffer for a complete primitive run. It is not guest
@@ -21,7 +21,7 @@ export class ConcatBuffer {
 	}
 	putElement(strings: StringPool, value: Value, separator: number, sepLength: number): void {
 		const tag = valueTag(value), string = tag === ValueTag.String, id = valuePayload(value);
-		const text = string ? '' : tag === ValueTag.Integer ? formatInteger(asInteger(value)) : formatFloat(asFloat(value));
+		const text = string ? '' : tag === ValueTag.Integer ? formatInteger(asInteger(value)) : formatFloatBits(id);
 		const length = string ? strings.byteLength(id) : text.length, start = this.byteLength;
 		const end = start + length + sepLength;
 		if (end >= MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
@@ -40,7 +40,7 @@ export class ConcatBuffer {
 				const id = valuePayload(v), n = strings.byteLength(id);
 				strings.copyBytes(id, 0, n, this.bytes, cursor); cursor += n;
 			} else {
-				const text = valueTag(v) === ValueTag.Integer ? formatInteger(asInteger(v)) : formatFloat(asFloat(v));
+				const text = valueTag(v) === ValueTag.Integer ? formatInteger(asInteger(v)) : formatFloatBits(valuePayload(v));
 				size += text.length;
 				if (size >= MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
 				writeByteString(this.bytes, cursor, text); cursor += text.length;

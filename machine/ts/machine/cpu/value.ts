@@ -1,4 +1,4 @@
-import { formatInteger, formatFloat } from '../../common/number_format';
+import { formatInteger, formatFloatBits } from '../../common/number_format';
 import { f32BitsToNumber } from '../../common/float32';
 import { luaCompareIntegerFloat, luaFloatResultBits, luaFloatToInteger, luaFloatToWord, NumericOrder } from '../../spec/blua32/numeric';
 import { BuiltinFunctionId } from '../../spec/blua32/builtin';
@@ -135,16 +135,13 @@ export function valueToString(value: Value, strings: StringPool): string {
 	return valueIsString(value) ? strings.toString(asStringId(value)) : valueToByteString(value, strings);
 }
 
-// Longest number spelling: a signed seven-digit Float such as -1.234567e-30.
-export const MAX_NUMBER_TEXT_BYTES = 13;
-
 export function valueToByteString(value: Value, strings: StringPool): string {
 	switch (valueTag(value)) {
 		case ValueTag.Nil: return 'nil';
 		case ValueTag.False: return 'false';
 		case ValueTag.True: return 'true';
 		case ValueTag.Integer: return formatInteger(asInteger(value));
-		case ValueTag.Float: return formatFloat(asFloat(value));
+		case ValueTag.Float: return formatFloatBits(valuePayload(value));
 		case ValueTag.String: return strings.bytes(asStringId(value));
 		case ValueTag.Table: return 'table';
 		case ValueTag.Thread: return 'thread';

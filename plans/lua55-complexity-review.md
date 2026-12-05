@@ -1932,6 +1932,55 @@ executes fewer instructions in both modes. BMSX guest debit changed from
 is neither a host timing measurement nor a new per-element tariff. No
 game-frame or physical Mini speedup measured.
 
+### Decimal display: recover the value, not seven significant digits
+
+- **Contract.** `1234566.5` is exactly representable in binary32; the old
+  compiled-concatenation test required `"1234566.0"`. The [Lua 5.5 change](https://www.lua.org/manual/5.5/readme.html#changes)
+  is decimal read-back for finite floats, not a particular spelling
+  ([§3.4.3](https://www.lua.org/manual/5.5/manual.html#3.4.3)). PUC's
+  [`tostringbuffFloat`](https://www.lua.org/source/5.5/lobject.c.html#tostringbuffFloat)
+  tries seven significant digits in its binary32 build, parses, then
+  retries with nine if necessary. Neither that retry nor *shortest* output
+  is an oracle. Explicit format precision and the `%q` literal are separate.
+- **Mechanism and cost.** In the pinned LuaJIT, `lj_strfmt.c:lj_strfmt_number`
+  dispatches on the actual numeric type. `lj_strfmt_num.c:lj_strfmt_num`
+  writes into bounded stack storage and interns once; `lj_strfmt_putnum`
+  writes into an existing string buffer via `lj_strfmt_putfnum`.
+  Its `STRFMT_G14` is for binary64, not BLua32. Our TS/C++ owners now
+  take the Float word directly. The Mini SDK has integer but not floating
+  `std::to_chars`. With [binary32 Schubfach (`ToDecimal32`, `RoundToOdd`)](https://github.com/abolz/Drachennest/blob/e6714a39ad331b4489d0b6aaf3968635bff4eb5e/src/schubfach_32.cc),
+  the two rounding boundaries determine the digits without a parse or a
+  second conversion. This replaces five-limb arithmetic with word products
+  (including `umull`/`umlal` on ARM) and 616 bytes of read-only powers,
+  formerly 340. C++ joins append from at most 15 caller-owned bytes, not a
+  temporary string object. TS formats the same word for live values, ROM
+  folding and static dimensions; BIOS-loaded code uses the ordinary CPU
+  operation. No new interpreter/JIT state, opcode or guest debit.
+- **Proof.** [The guest probe](../tests/fixtures/lua_float_display.lua) checks
+  `tostring`, `..`, and `table.concat` against `tonumber`, including the sign
+  of zero, on PUC 5.5.1 (binary32) and both BMSX compilers at O0/O3.
+  TS interpreted/JS and C++ scalar/native-enabled runs completed. Separately,
+  the Mini SDK build under QEMU recovered all 996,077 finite inputs in a
+  million-word sample with its libc `strtof`; longest output observed: 15 bytes.
+- **Measured ARM work.** [Identical Lua input](../tests/benchmarks/luajit_compare/fixtures/float_text.lua),
+  128 fractional values, O3 with BIOS libraries, eight warmups and one
+  measured invocation. Dynamic instructions / read events / write events:
+
+  | QEMU Cortex-A7 | Before (`eecb81ebc`) | After | Pinned LuaJIT |
+  |---|---:|---:|---:|
+  | Interpreter | 495,890 / 160,150 / 65,582 | 449,999 / 151,871 / 60,078 | 160,811 / 41,181 / 19,971 |
+  | JIT enabled | 521,597 / 173,244 / 79,501 | 476,861 / 165,478 / 74,510 | 83,428 / 18,648 / 11,550 |
+
+  Checksum 7,626 throughout; BMSX used byte-identical ROMs and 10,396 guest
+  cycles before and after. Its 1,014-byte region ends at `ConcatRange`;
+  5,376 dynamic instructions ran inside it. The native-enabled run spent
+  16,989 in `writeFloatBits` and 16,260 in `decimalText` (exclusive counts,
+  not the total). LuaJIT's `lj_asm.c:asm_bufput` combines `BUFPUT` with
+  `TOSTR NUM`: captured ARM calls `lj_buf_putchar`, `lj_strfmt_putnum`,
+  `lj_buf_putchar` before interning the final string. BMSX still does more
+  work; native-enabled is slower by instruction count than its interpreter
+  on this input. These are not game frame times or physical Mini measurements.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
