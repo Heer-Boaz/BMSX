@@ -1528,7 +1528,7 @@ BMSX scalar: 493,289 → 488,873 ARM instructions; native-enabled:
 588,571 → 584,155. Both BMSX modes debit the same 15,964 guest cycles.
 LuaJIT: 3,689 ARM instructions. No claim about game frametimes or the Mini.
 
-The observed BMSX Thumb region still occupies 2,212 bytes: the key-tag
+At the weak-key checkpoint the observed BMSX Thumb region occupied 2,212 bytes: the key-tag
 tests accept string/integer, not this table identity. The first store takes
 the `WriteIndex` exit; 192 snapshot restores and 192 returns to C++ in
 the measured call. `dispatchNativeExit` calls `storeTableIndex`; the
@@ -1599,6 +1599,50 @@ store sites in the entered generated body also compare the byte directly.
 LuaJIT's trace resolves the field and executes its table barrier before the
 loop; the loop reuses that reference for both stores. BMSX still does more
 work. This is not a Mini or game-frametime measurement.
+
+### Identity keys: an own mapping does not require an interpreter exit
+
+[Lua 5.5 §2.1](https://www.lua.org/manual/5.5/manual.html#2.1) uses raw
+key equality: comparing table keys does not call `__eq`. There is no new
+5.5 cost here. In the pinned LuaJIT, `lj_tab.h:hashgcref,hashrot` and
+`lj_tab.c:lj_tab_get,lj_tab_newkey` select the key's home and walk its
+collision chain. `lj_record.c:rec_idx_key,lj_record_idx` specializes the
+key's type, distinguishing a missing node from an own nil value;
+`lj_asm_arm.h:asm_href,asm_ahustore` lowers the hash reference and writes
+the value. The search needs neither a whole-table scan nor a hop counter.
+`lj_meta.c:lj_meta_tget,lj_meta_tset` handles what the own slot cannot.
+
+BLua32 hashes a Table/Closure/Thread's stable 32-bit identity with LuaJIT's
+32-bit GC-reference mixer. The scalar table owners compare **tag and word**
+and follow the node links. The native recorder retains only the key tag,
+never the sample object's identity. Typed HREF walks inline; polymorphic
+sites share one generated search in the existing native frame. A write to
+a matched nil checks the metatable's current `__newindex` absence just like
+an empty array element. Genuine insertion or method dispatch can still
+leave. The JS JIT calls the table owner directly, without spilling to the
+interpreter on an own hit. Both source compilers already emit `GETT/SETT`;
+there is no new opcode or compiler ritual. Unlike LuaJIT's exclusively
+backward table barrier, a **plain** black BMSX table in its second mark pass
+publishes the new edges directly so that final marking need not rescan a
+large table. On revival these are the **key and value**. A weak owner is
+instead revisited, never unconditionally marked strong.
+
+Same tapped Cortex-A7 input as the weak-key measurement above, eight warmups:
+all checksums **1,344**, BMSX **15,964 guest cycles**. Native-enabled at
+`47a7f2b36` executed **583,964** ARM instructions; now **34,907**. Snapshot
+restores and returns to C++ each fell **192 → 1**. The previously captured
+scalar binary from the weak-key checkpoint executed **488,873**, the rebuilt
+interpreter **336,605**; this comparison spans the intervening GC change too.
+LuaJIT executed **3,696** on this run. The actual entered JS bodies contain
+two identity stores and one identity read. This is operation evidence, not
+a game benchmark or physical Mini speedup.
+
+**Remaining gap:** BMSX still hashes the same key at three sites inside the
+loop. LuaJIT's `lj_opt_mem.c:fwd_ahload` forwards the stored value and its
+trace moves HREF, the method check and TBAR above the loop. The disassembly
+has two HSTOREs in the loop. Removing the BMSX exit is not the same as
+having eliminated those redundant probes. No numeric speedup target is a
+unit-test assertion.
 
 ## Open decisions and remaining implementation costs
 

@@ -70,18 +70,22 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	const receiver = op === OpCode.SELF ? r.copy(a + 1, b) : '';
 	const failure = r.exit(exit);
 	const value = load ? 'let VT,VW;' : `const VT=${r.tagOperand(c)},VW=${r.wordOperand(c)};`;
-	let access: string;
-	if (op === OpCode.GETI || op === OpCode.SETI) access = emitArrayHit(load, `${key}`, failure, admitted);
-	else if (op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF)
-		access = emitStringHit(load, `k[${key}]`, `${tableCache}[${word}]`, failure, admitted);
-	else access = `const KT=${r.tagOperand(key)},KW=${r.wordOperand(key)};
-		if(KT===${ValueTag.Integer}||KT===${ValueTag.Float}){const i=KT===${ValueTag.Integer}?KW|0:fi(KW);if(i===null) ${failure}${emitArrayHit(load, 'i', failure, admitted)}}
-		else if(KT!==${ValueTag.String}) ${failure}
-		else{${emitStringHit(load, 'KW', `${tableCache}[${word}]`, failure, admitted)}}`;
-	const source = `${receiver}if(${r.tagOperand(base)}!==${ValueTag.Table}) ${failure}{const A=${r.wordOperand(base)}&${RAM_RECORD_WORD_MASK};${value}${access}`;
-	// History admits the storage lanes once; every new reference still owns its
-	// collector edge, including repeated writes to the same black MarkAgain owner.
-	const result = load ? r.writeEncoded(a, 'VT', 'VW') : emitGcEdgeWrite('VT', r.knownTag(c),
+	// A stored value is an edge even if a previous write admitted its history lanes.
+	const barrier = load ? '' : emitGcEdgeWrite('VT', r.knownTag(c),
 		`if(m.getUint8(A+${GC_COLOR_OFFSET})===3)h.writeBlackTableValue(A,VT,VW);`);
-	return source + result + '}';
+	let access: string;
+	if (op === OpCode.GETI || op === OpCode.SETI) access = emitArrayHit(load, `${key}`, failure, admitted) + barrier;
+	else if (op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF)
+		access = emitStringHit(load, `k[${key}]`, `${tableCache}[${word}]`, failure, admitted) + barrier;
+	else {
+		const identity = load
+			? `const V=tb.getHash(A,tv(KT,KW));VT=vt(V);VW=V>>>0;if(VT===${ValueTag.Nil}&&m.getUint32(A+${TableHeader.Metatable},true)!==0) ${failure}`
+			: `if(!tb.tryAssignIdentity(A,tv(KT,KW),tv(VT,VW))) ${failure}`;
+		access = `const KT=${r.tagOperand(key)},KW=${r.wordOperand(key)};` +
+			`if(KT===${ValueTag.Integer}||KT===${ValueTag.Float}){const i=KT===${ValueTag.Integer}?KW|0:fi(KW);if(i===null) ${failure}${emitArrayHit(load,'i',failure,admitted)}${barrier}}` +
+			`else if(KT===${ValueTag.String}){${emitStringHit(load,'KW',`${tableCache}[${word}]`,failure,admitted)}${barrier}}` +
+			`else if(KT===${ValueTag.Table}||KT===${ValueTag.Closure}||KT===${ValueTag.Thread}){${identity}}else ${failure}`;
+	}
+	return `${receiver}if(${r.tagOperand(base)}!==${ValueTag.Table}) ${failure}{const A=${r.wordOperand(base)}&${RAM_RECORD_WORD_MASK};${value}${access}` +
+		(load ? r.writeEncoded(a, 'VT', 'VW') : '') + '}';
 }

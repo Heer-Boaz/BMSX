@@ -109,7 +109,7 @@ int TableRecord::HashStorage<BulkWrite>::findNode(const Value& key, u32 home) co
 	const auto tag = valueTag(key);
 	const u32 payload = valuePayload(key);
 	int index = static_cast<int>(home);
-	for (u32 remaining = count; index >= 0 && remaining != 0u; --remaining) {
+	while (index >= 0) {
 		const u32 slot = static_cast<u32>(index);
 		if (slots.tag(slot) == tag && slots.word(slot) == payload) return index;
 		index = next(slot);
@@ -467,6 +467,24 @@ Value TableRecord::getHash(const Value& key) const {
 	const auto body = hashBody(count);
 	const int index = body.findNode(key, hashCanonicalTableKey(key) & (count - 1u));
 	return index < 0 ? valueNil() : body.slots.get(count + static_cast<u32>(index));
+}
+
+bool TableRecord::tryAssignIdentity(Value key, Value value) {
+	const u32 count = hashSlots();
+	if (!count) return isNil(value) && newIndexMetatable() == 0u;
+	const auto body = hashBody(count);
+	const int slot = body.findNode(key, hashCanonicalTableKey(key) & (count - 1u));
+	if (slot < 0) return isNil(value) && newIndexMetatable() == 0u;
+	const u32 n = body.storage + (u32(slot) << HASH_NODE_SHIFT);
+	const bool absent = body.slots.tag(slot + count) == ValueTag::Nil;
+	if (absent && newIndexMetatable()) return false;
+	if (!isNil(value)) {
+		if (absent) m_heap->writeTableEntry(m_address, key, value);
+		else m_heap->writeTableValue(m_address, value);
+		m_memory->writeRamRecordWord(n + u32(HashNodeField::ValueWord), valuePayload(value));
+	}
+	m_memory->writeRamRecordByte(n + u32(HashNodeField::ValueTag), static_cast<u8>(valueTag(value)));
+	return true;
 }
 
 void TableRecord::set(const Value& key, const Value& value) {

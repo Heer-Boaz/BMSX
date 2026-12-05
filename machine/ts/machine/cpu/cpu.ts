@@ -120,7 +120,7 @@ import {
 	EMPTY_CALL_ARGS,
 	ValueTag,
 	valueTable, valueClosure, valueNil, valueInteger, valuePayload, valueFromTag, valueToByteString, isConcatOperand,
-	canonicalTableKey, valueIsInteger, valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool, valueThread, asThread,
+	canonicalTableKey, valueIsInteger, valueIsFloat, valueIsNumber, tableKeyIsGcIdentity, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool, valueThread, asThread,
 	isNil, isTruthy, valueTag, valueToInteger,
 	valueTypeNameForLuaTag,
 	type Value,
@@ -3161,6 +3161,12 @@ export class CPU implements MappedPageInvalidator {
 						if (integer !== null && valueTag(base) === ValueTag.Table && this.gc.tables.loadIntegerArrayKey(valuePayload(base), integer, registers, a)) {
 							top = Math.max(top, a + 1); break;
 						}
+						if (op === OpCode.GETT && tableKeyIsGcIdentity(valueTag(key)) && valueTag(base) === ValueTag.Table) {
+							const record = valuePayload(base), own = this.gc.tables.getHash(record, key);
+							if (!isNil(own) || this.gc.tables.metatableAddress(record) === 0) {
+								registers.set(a, own); top = Math.max(top, a + 1); break;
+							}
+						}
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc, top, publishedTop); pending = false;
 						if (valueTag(key) === ValueTag.String) this.finishTableRead(frame, a, base, key, this.resolveTableFieldIndexCached(base, page, pageOffset, valuePayload(key)));
 						else this.loadTableIndex(base, key, frame, a);
@@ -3172,6 +3178,8 @@ export class CPU implements MappedPageInvalidator {
 						const integer = op === OpCode.SETI ? page.b[pageOffset] : valueToInteger(key);
 						if (integer !== null && valueTag(base) === ValueTag.Table
 							&& this.gc.tables.storeIntegerArrayKey(valuePayload(base), integer, valueTag(value), valuePayload(value))) break;
+						if (op === OpCode.SETT && tableKeyIsGcIdentity(valueTag(key)) && valueTag(base) === ValueTag.Table
+							&& this.gc.tables.tryAssignIdentity(valuePayload(base), key, value)) break;
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc, top, publishedTop); pending = false;
 						const changed = valueTag(key) === ValueTag.String
 							? this.storeTableFieldIndexCached(frame, base, page, pageOffset, valuePayload(key), value)

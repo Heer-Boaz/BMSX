@@ -206,6 +206,7 @@ NativeBlockGate::NativeBlockGate() {
 	sljit_set_label(sljit_emit_jump(compiler, SLJIT_JUMP), deliver);
 	auto* lengthProbe = emitTableLengthProbe(compiler);
 	auto* iteratorScan = emitTableIteratorScan(compiler);
+	auto* hashProbe = emitDynamicIdentityProbe(compiler);
 	auto* snapshotRestore = emitNativeSnapshotRestore(compiler);
 	entry = sljit_generate_code(compiler, 0, nullptr);
 	if (!entry)
@@ -224,6 +225,7 @@ NativeBlockGate::NativeBlockGate() {
 	tableLengthProbe = reinterpret_cast<void*>(sljit_get_label_addr(lengthProbe));
 	restoreSnapshot = reinterpret_cast<void*>(sljit_get_label_addr(snapshotRestore));
 	tableIteratorScan = reinterpret_cast<void*>(sljit_get_label_addr(iteratorScan));
+	identityProbe = reinterpret_cast<void*>(sljit_get_label_addr(hashProbe));
 #if defined(BMSX_NATIVE_PERF_MAP)
 	auto start = static_cast<sljit_uw>(SLJIT_FUNC_ADDR(entry));
 #if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
@@ -235,7 +237,7 @@ NativeBlockGate::NativeBlockGate() {
 		sljit_get_label_abs_addr(retEntry), sljit_get_label_abs_addr(nativeReturn), sljit_get_label_abs_addr(fixedResidentCall),
 		sljit_get_label_abs_addr(publish), sljit_get_label_abs_addr(leave),
 		sljit_get_label_abs_addr(inlinePublish), sljit_get_label_abs_addr(inlineLeave),
-		sljit_get_label_abs_addr(lengthProbe), sljit_get_label_abs_addr(iteratorScan), sljit_get_label_abs_addr(snapshotRestore),
+		sljit_get_label_abs_addr(lengthProbe), sljit_get_label_abs_addr(iteratorScan), sljit_get_label_abs_addr(hashProbe), sljit_get_label_abs_addr(snapshotRestore),
 		start + sljit_get_generated_code_size(compiler)
 	};
 	constexpr std::array names{
@@ -243,7 +245,7 @@ NativeBlockGate::NativeBlockGate() {
 		"bmsx_native_gate_cold_dispatch", "bmsx_native_gate_declined", "bmsx_native_gate_call",
 		"bmsx_native_gate_ret", "bmsx_native_gate_native_return", "bmsx_native_gate_fixed_resident_call",
 		"bmsx_native_gate_publish", "bmsx_native_gate_leave", "bmsx_native_gate_publish_inline", "bmsx_native_gate_leave_inline",
-		"bmsx_native_table_length_probe", "bmsx_native_table_iterator_scan", "bmsx_native_gate_restore_snapshot"
+		"bmsx_native_table_length_probe", "bmsx_native_table_iterator_scan", "bmsx_native_table_identity_probe", "bmsx_native_gate_restore_snapshot"
 	};
 	static_assert(boundaries.size() == names.size() + 1);
 	std::array<NativePerfMapRange, names.size()> ranges;

@@ -110,15 +110,27 @@ struct ValueEq {
 // A table operation normalizes its key before selecting the array or hash.
 inline constexpr int TABLE_HASH_ROTATE = 14, TABLE_HASH_SHIFT = 13;
 inline constexpr u32 TABLE_HASH_MULTIPLIER = 0x85ebca6bu;
+// LuaJIT lj_tab.h:hashgcref for a 32-bit GC identity, not a host pointer.
+inline constexpr u32 TABLE_REF_HASH_BIAS = 0u - 0x04c11db7u;
+inline constexpr int TABLE_REF_ROT1 = 14, TABLE_REF_ROT12 = 19, TABLE_REF_ROT3 = 13;
+inline constexpr bool tableKeyIsGcIdentity(ValueTag tag) {
+	return tag == ValueTag::Table || tag == ValueTag::Closure || tag == ValueTag::Thread;
+}
+inline u32 hashTableIdentity(u32 word) {
+	const u32 hi = word + TABLE_REF_HASH_BIAS;
+	const u32 lo = (word ^ hi) - std::rotl(hi, TABLE_REF_ROT1);
+	return (lo ^ std::rotl(hi, TABLE_REF_ROT12)) - std::rotl(lo, TABLE_REF_ROT3);
+}
 inline uint32_t hashCanonicalTableKey(Value value) {
 	switch (valueTag(value)) {
 		case ValueTag::Integer:
 		case ValueTag::Float:
-		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: case ValueTag::KeyIndex: {
+		case ValueTag::KeyIndex: {
 			uint32_t bits = valuePayload(value);
 			bits ^= std::rotl(bits, TABLE_HASH_ROTATE); bits *= TABLE_HASH_MULTIPLIER; bits ^= bits >> TABLE_HASH_SHIFT;
 			return bits;
 		}
+		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: return hashTableIdentity(valuePayload(value));
 		case ValueTag::Nil: return 0x27d4eb2du;
 		case ValueTag::False: return 0x85ebca6bu;
 		case ValueTag::True: return 0x9e3779b9u;

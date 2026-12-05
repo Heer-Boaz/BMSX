@@ -428,16 +428,22 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 			emitStringSlot(load, value, exit, std::nullopt, std::nullopt, access.store);
 			break;
 		}
-		if (access.indexType == NativeTableIndexType::Table) {
-			emitLeave(exit, Charge::Pending);
-			return;
+		if (access.identityTag) {
+			if (access.indexType == NativeTableIndexType::GuardIdentity)
+				fault(guardTag(key, *access.identityTag, SLJIT_R2), exit, m_cache.state());
+			emitPayload(key, SLJIT_R3);
+			emitIdentityAccess(access, exit);
+			break;
 		}
 		const bool dynamic = access.indexType == NativeTableIndexType::Dynamic;
-		sljit_jump* string = nullptr;
+		sljit_jump *string = nullptr, *identity = nullptr, *closure = nullptr, *thread = nullptr;
 		if (dynamic) {
 			emitRawLoad(key, SLJIT_R3, SLJIT_R2);
 			string = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0,
 				SLJIT_IMM, static_cast<u8>(ValueTag::String));
+			identity = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::Table));
+			closure = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::Closure));
+			thread = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::Thread));
 			fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
 				SLJIT_IMM, static_cast<u8>(ValueTag::Integer)), exit, m_cache.state());
 		} else {
@@ -455,7 +461,12 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 			auto* joined = sljit_emit_jump(c, SLJIT_JUMP);
 			sljit_set_label(string, sljit_emit_label(c));
 			emitStringSlot(load, value, exit, std::nullopt, std::nullopt, access.store);
-			sljit_set_label(joined, sljit_emit_label(c));
+			auto* stringDone = sljit_emit_jump(c, SLJIT_JUMP);
+			auto* object = sljit_emit_label(c);
+			for (auto* j : {identity, closure, thread}) sljit_set_label(j, object);
+			emitIdentityAccess(access, exit);
+			auto* end = sljit_emit_label(c);
+			sljit_set_label(joined, end); sljit_set_label(stringDone, end);
 		}
 		break;
 	}

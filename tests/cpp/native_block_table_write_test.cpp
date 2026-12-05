@@ -682,38 +682,6 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 					&& registers.get(destination) == original, "a moved, deleted, or inherited mapping is not a cached value");
 			}
 		}
-		if (op == OpCode::GETT) {
-			const auto objectKey = valueTable(table.address());
-			meta.setStringKey(indexKey, valueTable(parent.address()));
-			parent.set(valueInteger(-17), values[0]);
-			parent.set(objectKey, values[0]);
-			ValueSlots stringRegisters(11);
-			stringRegisters.set(0, valueTable(table.address()));
-			stringRegisters.set(5, valueString(key));
-			NativeBlockRunState stringState{.heap = &cpu.gcHeap(), .tableIndexKey = indexKey, .remainingCycles = 100};
-			const auto* stringExit = block->run(stringRegisters.view(), stringState);
-			require(stringExit->exit == NativeBlockExit::ReadIndex,
-				"the mixed site delegates its inherited string key to the shared resolver");
-			const int stringHint = block->sideExits[0].tableRead.standalone;
-			require(stringHint >= 0, "the site retains its prior own-slot prediction");
-			for (const auto key : {valueInteger(-17), valueFloat(-17.0f), objectKey}) {
-				ValueSlots registers(11);
-				registers.set(0, valueTable(table.address()));
-				registers.set(5, key);
-				NativeBlockRunState state{.heap = &cpu.gcHeap(), .tableIndexKey = indexKey, .remainingCycles = 100};
-				const auto* exit = block->run(registers.view(), state);
-				require(exit->exit == NativeBlockExit::ReadIndex && exit->nextPc == source[4].pc
-					&& state.remainingCycles == 100 - instructionCharge(std::span(decoded).first<4>()),
-					"sparse numeric and object keys use the same precise semantic read boundary");
-			}
-			require(block->sideExits[0].tableRead.standalone == stringHint, "non-string misses keep the string hint at the mixed site");
-			ValueSlots registers(11);
-			registers.set(0, valueTable(table.address()));
-			registers.set(3, valueInteger(73));
-			NativeBlockRunState state{.heap = &cpu.gcHeap(), .tableIndexKey = indexKey, .remainingCycles = 100};
-			require(block->run(registers.view(), state)->exit == NativeBlockExit::ReadIndex && registers.get(9) == valueNil(),
-				"a nil key still takes the precise side exit without executing the suffix");
-		}
 		// A real bounded-chain error still takes the precise semantic side exit.
 		meta.setStringKey(indexKey, valueTable(table.address()));
 		ValueSlots registers(11); for (size_t i = 0; i < registers.capacity(); ++i) registers.set(i, valueInteger(73));

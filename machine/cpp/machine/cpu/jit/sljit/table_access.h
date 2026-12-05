@@ -11,10 +11,12 @@ private:
 		u32 receiver;
 		union { u32 keyWord, arrayLength; };
 		u32 wordOffset, tagOffset;
+		sljit_sw returnAddress;
 	};
 	static constexpr auto begin = NativeBlockAbi::helperResultOffset;
 	static_assert(begin + sizeof(Layout) <= NativeBlockAbi::stackBytes);
 public:
+	static constexpr auto returnAddress = begin + offsetof(Layout, returnAddress);
 	static constexpr auto receiver = begin + offsetof(Layout, receiver);
 	static constexpr auto keyWord = begin + offsetof(Layout, keyWord);
 	static constexpr auto arrayLength = begin + offsetof(Layout, arrayLength);
@@ -32,6 +34,9 @@ void emitHashVector(sljit_compiler*, sljit_s32 header, sljit_s32 storage);
 void emitHashNodeAddress(sljit_compiler*, sljit_s32 header, sljit_s32 storage);
 std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler*, std::optional<StringId> fixedKey, NativeHashNode node = {},
 	sljit_s32 scratch = SLJIT_R2);
+
+// Polymorphic HREF leaf: R0 header, R2 key tag, R3 key word; R1 node or null.
+sljit_label* emitDynamicIdentityProbe(sljit_compiler*);
 
 // Address of an element in a word or node vector. The destination may be the index, not the base.
 void emitVectorIndex(sljit_compiler*, sljit_s32 dest, sljit_s32 base, sljit_s32 index, int shift);

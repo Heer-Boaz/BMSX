@@ -503,8 +503,8 @@ assertions still require review.
 | Deleting a mapping, growing a dense array, or reading a tombstone returns the very same nil payload | Only the nil tag denotes absence. Numeric payloads, references, inherited lookup and unrelated registers still matter | Retirement writes a private tag only. Fixed the nil comparisons in table32/string-key, compiled GC/table reads and writes, length/storage, copy and rewind assertions. Differential observations keep exact numeric bits. |
 
 [Mechanism, measured cost and ARM comparison](lua55-complexity-review.md#weak-keys-a-value-is-not-a-root-for-its-own-key).
-The generic JIT table-identity key exit was actually taken on each of 192
-iterations; neither this checkpoint nor a passing GC test removes it.
+At the weak-key checkpoint the generic JIT table-key exit was taken on each
+of 192 iterations. The identity-key review below follows that measured path.
 
 ### Collector-owned links and the write barrier
 
@@ -535,3 +535,30 @@ in scalar in the measured run; no particular positive count, PC or cache
 lifetime is an expectation. Both TS modes matched the independent C++ trace,
 including the input branch. Host rewind and libretro restore also passed.
 This changes no production code, tariffs, or Lua 5.5 complexity.
+
+### Table, function and thread keys: result, not a required JIT exit
+
+The mixed-key case in `native_block_table_write_test.cpp` required a
+`ReadIndex` exit at a particular instruction and an unchanged private
+string-slot prediction. An inherited result must be right whether the JIT
+produces it or calls the interpreter. It is not required to exit even for
+an **own** entry merely because its key is a table, closure or thread.
+
+Both interpreters now probe the owning table before publishing a frame.
+Generated JS uses the same nonallocating probe/assignment. The native
+recorder records the **type**, not a particular key address or node: an
+own hash hit runs as generated code. A retired node's nil triggers method
+resolution, not a blind assignment. Its key is a fresh GC edge on revival.
+
+[One ordinary Lua program](../tests/fixtures/lua_table_identity_keys.lua)
+checks distinct identity despite `__eq`, false vs nil, two closures,
+a thread, live metatable replacement, growth, deletion and actual strong
+and weak reachability. It releases the last temporary in a returned
+frame, not by requiring a particular register-clear schedule. The same
+program passed PUC 5.5.1, the pinned LuaJIT, and both TS/C++ backend pairs
+under allocation stress and own rewind. The C++ GC work test also exercises
+a generated store reviving a tombstone on an already scanned strong table;
+both new edges survive a real collection and restore. The IR unit check
+still tests a type proof, not an observable deoptimization point.
+
+[Actual generated code and remaining redundant searches](lua55-complexity-review.md#identity-keys-an-own-mapping-does-not-require-an-interpreter-exit).

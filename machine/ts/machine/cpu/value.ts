@@ -90,14 +90,24 @@ export function canonicalTableKey(value: Value): Value {
 }
 export function tableKeysEqual(left: Value, right: Value): boolean { return canonicalTableKey(left) === canonicalTableKey(right); }
 // A table operation normalizes its key before selecting the array or hash.
+// LuaJIT lj_tab.h:hashgcref on a BLua32 object identity.
+export function tableKeyIsGcIdentity(tag: ValueTag): boolean {
+	return tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread;
+}
+function hashTableIdentity(word: number): number {
+	const hi = (word - 0x04c11db7) | 0;
+	const lo = ((word ^ hi) - ((hi << 14) | (hi >>> 18))) | 0;
+	return ((lo ^ ((hi << 19) | (hi >>> 13))) - ((lo << 13) | (lo >>> 19))) >>> 0;
+}
 export function hashCanonicalTableKey(value: Value): number {
 	switch (valueTag(value)) {
 		case ValueTag.Integer: case ValueTag.Float:
-		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: case ValueTag.KeyIndex: {
+		case ValueTag.KeyIndex: {
 			let bits = valuePayload(value);
 			bits = Math.imul(bits ^ ((bits << 14) | (bits >>> 18)), 0x85ebca6b) >>> 0;
 			return (bits ^ (bits >>> 13)) >>> 0;
 		}
+		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return hashTableIdentity(valuePayload(value));
 		case ValueTag.Nil: return 0x27d4eb2d;
 		case ValueTag.False: return 0x85ebca6b;
 		case ValueTag.True: return 0x9e3779b9;

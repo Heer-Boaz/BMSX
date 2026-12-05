@@ -65,6 +65,8 @@ public:
 
 	Value get(const Value& key) const;
 	void set(const Value& key, const Value& value);
+	Value getHash(const Value& canonicalKey) const;
+	bool tryAssignIdentity(Value key, Value value);
 	// A resolved opcode write may suspend only if the logical quota or physical allocator refuses growth.
 	int assignScheduled(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
 	bool resumeAssignment(Value key, Value value, u8 extraHashSlots);
@@ -247,7 +249,6 @@ private:
 	void removeFromHash(const Value& key, int slot);
 	void markHashNodeDead(u32 storage, u32 index, Value key);
 	Value getCanonical(const Value& key) const;
-	Value getHash(const Value& key) const;
 	template <bool Assignment = false, typename Lookup>
 	void resolveIndexChain(int slot, TableLookupResult& result, Lookup&& lookup,
 		u32 visitLimit = TABLE_INDEX_CHAIN_LIMIT) const;

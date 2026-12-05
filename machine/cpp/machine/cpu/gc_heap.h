@@ -131,7 +131,7 @@ public:
 			writeBlackClosedValue(cell, value);
 	}
 	// Native stores already checked the color and the presence of an edge.
-	void writeBlackTableValue(u32 table, Value value);
+	void writeBlackTableValue(u32 table, Value value, Value key = valueNil());
 	void writeBlackClosedValue(u32 cell, Value value);
 	void tableEntriesMoved(u32 address);
 	u32 changedHeadOffset() const { return m_controlOffset + GC_CHANGED_HEAD; }

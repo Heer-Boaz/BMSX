@@ -8,6 +8,9 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+#include "support/native_region_fixture.h"
+#endif
 
 #include <array>
 #include <iostream>
@@ -1147,7 +1150,7 @@ void secondMarkPassAndCredit() {
 	require(target.getInteger(2) == valueTable(late.address()), "final remark retains writes after the second pass");
 }
 
-void strongWritesLeaveLargeTablesOutOfFinalRemark(bool grows) {
+void strongWritesLeaveLargeTablesOutOfFinalRemark(bool grows, bool revive = false) {
 	Machine machine(image());
 	auto& cpu = machine.cpu;
 	auto& heap = cpu.gcHeap();
@@ -1156,6 +1159,10 @@ void strongWritesLeaveLargeTablesOutOfFinalRemark(bool grows) {
 	auto table = cpu.createTable(slots, grows ? 0 : 16);
 	auto pending = cpu.createTable(slots);
 	const u32 key = cpu.createTable().address(), value = cpu.createTable().address();
+	if (revive) {
+		table.set(valueTable(key), valueBool(false));
+		table.set(valueTable(key), valueNil());
+	}
 	const auto text = cpu.stringPool().intern("forward mark across a checkpoint");
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(table.address()));
@@ -1177,7 +1184,21 @@ void strongWritesLeaveLargeTablesOutOfFinalRemark(bool grows) {
 
 	const u32 changed = phase(GC_CHANGED_HEAD), work = phase(GC_EPOCH_WORK);
 	const u32 backing = table.hashAddress();
-	table.set(valueTable(key), valueTable(value));
+	if (revive) {
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+		DecodedInstruction store{.payload = DecodedInstruction::Payload::tableSlot(-1),
+			.b = 1, .c = 2, .op = u8(OpCode::SETT)};
+		store.width = 1; store.baseCycles = BASE_CYCLES[store.op];
+		const std::array source{NativeBlockInstruction{&store, machine.rom.textAddress}};
+		auto block = test::compileNative(source, memory, cpu.stringPool());
+		ValueSlots operands(3);
+		operands.set(0, valueTable(table.address())); operands.set(1, valueTable(key)); operands.set(2, valueTable(value));
+		NativeBlockRunState run{.constants = {}, .heap = &heap, .remainingCycles = store.baseCycles};
+		require(block->run(operands.view(), run) == &block->terminal, "the native hash store published both edges");
+#else
+		require(table.tryAssignIdentity(valueTable(key), valueTable(value)), "the own hash node was reused");
+#endif
+	} else table.set(valueTable(key), valueTable(value));
 	require((table.hashAddress() != backing) == grows,
 		"the insertion exercises the intended storage placement path");
 	table.setInteger(1, valueString(text));
@@ -1678,6 +1699,7 @@ int main(int argc, char** argv) {
 		weakValuesSkipMarkingStorageWithoutStrongEdges();
 		resumesFinalWeakCleanup(); resumesMetatableModeProbe(); resumesWeakTableRemark();
 		secondMarkPassAndCredit(); strongWritesLeaveLargeTablesOutOfFinalRemark(false); strongWritesLeaveLargeTablesOutOfFinalRemark(true);
+		strongWritesLeaveLargeTablesOutOfFinalRemark(false, true);
 		automaticAssistDefersScopedRoots(); restoredFinalMarkSpansSteps();
 		collectUnattachedThreadRecord(); sweepCoroutineRecord(); sweepUnselectsSuspendedTransferFrames(); stackShrinkAndAdmission(); highRetainedPacing();
 		std::cout << "guest GC work tests passed\n";

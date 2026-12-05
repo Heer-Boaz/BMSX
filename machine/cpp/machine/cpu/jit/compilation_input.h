@@ -67,8 +67,8 @@ struct NativeRecordedFor {
 
 struct NativeTraceObservation {
 	u16 index = 0; // 1-based in the opcode's arena, or an inline root-relative stack slot.
-	static constexpr u16 Literal = 0x4000, OpenSlot = 0x8000;
-	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Literal);
+	static constexpr u16 IdentityKey = 0x2000, Literal = 0x4000, OpenSlot = 0x8000;
+	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < IdentityKey);
 	void observeArray(std::vector<NativeRecordedArray>& arena, u32 capacity, ValueTag tag) {
 		arena.push_back({capacity, tag});
 		index = static_cast<u16>(arena.size());

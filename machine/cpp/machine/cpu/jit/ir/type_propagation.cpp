@@ -388,11 +388,22 @@ struct NativeTypePropagation::Transfer {
 				op.indexType = NativeTableIndexType::GuardInteger;
 				facts.define(values.inputs[1], ValueTag::Integer);
 			}
+		} else if (op.identityTag) {
+			if (key && key->tag == *op.identityTag) {
+				facts.require(key);
+				op.indexType = NativeTableIndexType::Identity;
+			} else {
+				op.indexType = NativeTableIndexType::GuardIdentity;
+				facts.define(values.inputs[1], *op.identityTag);
+			}
 		} else if (key) {
 			switch (key->tag) {
 			case ValueTag::Integer: op.indexType = NativeTableIndexType::Integer; break;
 			case ValueTag::String: op.indexType = NativeTableIndexType::String; break;
-			case ValueTag::Table: op.indexType = NativeTableIndexType::Table; break;
+			case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread:
+				op.indexType = NativeTableIndexType::Identity;
+				op.identityTag = key->tag;
+				break;
 			default: break;
 			}
 			if (op.indexType != NativeTableIndexType::Dynamic) facts.require(key);

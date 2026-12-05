@@ -169,17 +169,17 @@ export class TableRecords {
 		if (hash === 0) return -1;
 		const words = this.hashAddress(record);
 		const home = hashCanonicalTableKey(key) & (hash - 1);
-		return this.probeHash(key, home, hash, words);
+		return this.probeHash(key, home, words);
 	}
-	private probeHash(key: Value, home: number, hash: number, words: number): number {
-		const memory = this.heap.memory;
-		const tag = valueTag(key), payload = valuePayload(key);
+	private probeHash(key: Value, home: number, nodes: number): number {
+		const memory = this.heap.memory, bytes = memory.ramData(), words = memory.ramWords;
+		const base = nodes & RAM_RECORD_WORD_MASK, tag = valueTag(key), payload = valuePayload(key);
 		let index = home;
-		for (let remaining = hash; index >= 0 && remaining !== 0; --remaining) {
-			if (memory.readRamRecordByte(hashSlotTag(words, hash, index)) === tag
-				&& memory.readRamRecordWord(hashSlotWord(words, hash, index)) === payload) return index;
-			index = this.hashNext(words, index);
-		}
+		do {
+			const n = base + (index << HASH_NODE_SHIFT);
+			if (bytes[n + HASH_NODE_KEY_TAG] === tag && words[(n + HASH_NODE_KEY_WORD) >>> 2] === payload) return index;
+			index = words[(n + HASH_NODE_LINK) >>> 2] | 0;
+		} while (index >= 0);
 		return -1;
 	}
 	private findStringNodeIndex(key: StringId, home: number, hash: number, words: number): number {
@@ -197,14 +197,33 @@ export class TableRecords {
 		return this.getCanonical(record, key, this.getArrayIndex(key));
 	}
 	private getCanonical(record: number, key: Value, arrayIndex: number): Value {
-		const array = this.arrayCapacity(record), hash = this.hashSize(record);
-		if (arrayIndex >= 0 && arrayIndex < array) return this.arrayValue(record, arrayIndex);
+		if (arrayIndex >= 0 && arrayIndex < this.arrayCapacity(record)) return this.arrayValue(record, arrayIndex);
+		return this.getHash(record, key);
+	}
+	public getHash(record: number, key: Value): Value {
+		const hash = this.hashSize(record);
 		if (!hash) return valueNil();
 		const words = this.hashAddress(record);
-		const index = this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), hash, words);
+		const index = this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), words);
 		if (index < 0) return valueNil();
 		const slot = hash + index;
 		return valueFromTag(this.heap.memory.readRamRecordByte(hashSlotTag(words, hash, slot)), this.heap.memory.readRamRecordWord(hashSlotWord(words, hash, slot)));
+	}
+	// No new node, allocation, method call or frame publication on this path.
+	public tryAssignIdentity(record: number, key: Value, value: Value): boolean {
+		const index = this.findNodeIndex(record, key);
+		if (index < 0) return isNil(value) && this.newIndexMetatable(record) === 0;
+		const node = this.hashAddress(record) + (index << HASH_NODE_SHIFT), memory = this.heap.memory;
+		const absent = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG) === ValueTag.Nil;
+		if (absent && this.newIndexMetatable(record) !== 0) return false;
+		const tag = valueTag(value);
+		if (tag !== ValueTag.Nil) {
+			const word = valuePayload(value);
+			this.heap.writeTableAssignment(record, tag, word, absent ? key : undefined);
+			memory.writeRamRecordWord(node + HASH_NODE_VALUE_WORD, word);
+		}
+		memory.writeRamRecordByte(node + HASH_NODE_VALUE_TAG, tag);
+		return true;
 	}
 	private arrayValue(record: number, slot: number): Value {
 		const words = this.arrayAddress(record), memory = this.heap.memory;
@@ -462,7 +481,7 @@ export class TableRecords {
 		if (index === TABLE_HASH_UNPROBED) {
 			index = hash === 0 ? -1 : keyTag === ValueTag.String
 				? this.findStringNodeIndex(keyWord, home, hash, words)
-				: this.probeHash(key, home, hash, words);
+				: this.probeHash(key, home, words);
 		}
 		if (index >= 0) {
 			const valueSlot = index + hash, prior = memory.readRamRecordByte(hashSlotTag(words, hash, valueSlot));

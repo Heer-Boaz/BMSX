@@ -178,7 +178,7 @@ struct OperationPlan {
 		if (op.retainValue) out << " retain=" << unsigned(op.retainValue->home);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
 		if (op.keyKind == NativeTableKey::Value) {
-			constexpr std::array indexTypes{"dynamic", "integer", "string", "table", "guard-integer"};
+			constexpr std::array indexTypes{"dynamic", "integer", "string", "identity", "guard-integer", "guard-identity"};
 			out << " index=" << indexTypes[unsigned(op.indexType)];
 		}
 		if (op.rangeGuard) {

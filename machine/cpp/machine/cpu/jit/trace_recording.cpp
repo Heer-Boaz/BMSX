@@ -322,12 +322,15 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 				step.observation.index = static_cast<u16>(trace.hashSlots.size());
 			}
 		}
-	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI) || (trace.anchor.loop() && row.op == u8(OpCode::SETT))) {
+	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI) || row.op == u8(OpCode::SETT)) {
 		const bool write = row.op == u8(OpCode::SETT);
 		const Value base = frame.registers.get(write ? row.a : row.b);
 		if (valueIsTable(base)) {
 			const Value key = row.op == u8(OpCode::GETI) ? valueInteger(row.c) : readRK(*trace.image, frame.registers, write ? row.b : row.c);
-			if (valueIsInteger(key)) {
+			if (tableKeyIsGcIdentity(valueTag(key))) {
+				// Record a type, not a particular object or hash slot.
+				step.observation.index = NativeTraceObservation::IdentityKey | u8(valueTag(key));
+			} else if (valueIsInteger(key) && (!write || trace.anchor.loop())) {
 				Value element;
 				if (const u32 size = TableRecord(m_heap, valuePayload(base)).getIntegerArrayKey(asInteger(key), element))
 					step.observation.observeArray(trace.arrays, size, valueTag(element));

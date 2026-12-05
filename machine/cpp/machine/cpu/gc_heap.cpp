@@ -130,8 +130,9 @@ void GcHeap::writeRoot(Value reference) {
 	markValue(reference, beforeDetach ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
 }
 
-void GcHeap::writeBlackTableValue(u32 table, Value value) {
+void GcHeap::writeBlackTableValue(u32 table, Value value, Value key) {
 	if (phase() == GcPhase::MarkAgain && TableRecord(*this, table).metatableAddress() == 0u) {
+		if (!isNil(key)) markValue(key);
 		markValue(value);
 		creditBarrierMarks();
 	} else {
@@ -142,13 +143,7 @@ void GcHeap::writeBlackTableValue(u32 table, Value value) {
 void GcHeap::writeTableEntry(u32 table, Value key, Value value) {
 	if ((!valueTagHasGcEdge(valueTag(key)) && !valueTagHasGcEdge(valueTag(value))) || markColor(table) != 3u)
 		return;
-	if (phase() == GcPhase::MarkAgain && TableRecord(*this, table).metatableAddress() == 0u) {
-		markValue(key);
-		markValue(value);
-		creditBarrierMarks();
-	} else {
-		enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
-	}
+	writeBlackTableValue(table, value, key);
 }
 
 void GcHeap::writeBlackClosedValue(u32 cell, Value value) {

@@ -264,7 +264,7 @@ enum class NativeTableMode : u8 { Read, Write, ReadMethod };
 enum class NativeTableKey : u8 { Value, Integer, Field };
 // A Value key remains a selector in the bytecode and in its semantic exit.
 // Its proved representation selects only the reachable lowering arms.
-enum class NativeTableIndexType : u8 { Dynamic, Integer, String, Table, GuardInteger };
+enum class NativeTableIndexType : u8 { Dynamic, Integer, String, Identity, GuardInteger, GuardIdentity };
 using NativeOwnFieldAddressId = u8;
 // A dynamic bound names its actual SSA operand in the pre-roll frame;
 // only an immutable integer is materialized as an immediate.
@@ -291,6 +291,7 @@ struct NativeTableAccess {
 	NativeStorePlan store{};
 	std::optional<NativeOwnFieldAddressId> ownFieldAddress{};
 	NativeTableIndexType indexType = NativeTableIndexType::Dynamic;
+	std::optional<ValueTag> identityTag{};
 	u8 extraHashSlots = 0;
 	std::optional<NativeRetainedValue> retainValue{};
 	std::optional<u8> loopField{};

@@ -1140,7 +1140,7 @@ void tableIndexProofsFollowTheKeyAcrossEntries() {
 	const std::array cases{
 		Case{OpCode::K1, NativeTableIndexType::Integer, ValueTag::Integer},
 		Case{OpCode::LOADK, NativeTableIndexType::String, ValueTag::String},
-		Case{OpCode::GETI, NativeTableIndexType::Table, ValueTag::Table},
+		Case{OpCode::GETI, NativeTableIndexType::Identity, ValueTag::Table},
 		Case{OpCode::MOV, NativeTableIndexType::Dynamic, {}},
 	};
 	const std::array constants{NativeImageConstant{0, valueString(12)}, NativeImageConstant{1, valueNil()}};

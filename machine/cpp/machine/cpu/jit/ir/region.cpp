@@ -122,6 +122,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 					if (field->keyKind == NativeTableKey::Field) {
 						field->hash = specializations.hashSlots[observed - 1];
 						field->predictedSlot = static_cast<i32>(field->hash.slot);
+					} else if (observed & NativeTraceObservation::IdentityKey) {
+						field->identityTag = static_cast<ValueTag>(observed & ~NativeTraceObservation::IdentityKey);
 					} else {
 						field->recordedArray = observed;
 						if (field->mode != NativeTableMode::Write) field->resultTag = specializations.arrays[observed - 1].element;

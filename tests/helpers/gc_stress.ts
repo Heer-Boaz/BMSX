@@ -188,6 +188,11 @@ for i = 1, 24 do
   assert(coroutine.status(thread) == 'dead')
 end
 return true`,
+	table_identity_keys: `
+local exercise = (function()
+${readFileSync('tests/fixtures/lua_table_identity_keys.lua', 'utf8')}
+end)()
+return exercise(function() halt_until_irq end)`,
 	weak_key_ephemerons: `
 local exercise = (function()
 ${readFileSync('tests/fixtures/lua_weak_key_ephemerons.lua', 'utf8')}

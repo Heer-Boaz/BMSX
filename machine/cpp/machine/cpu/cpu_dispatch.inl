@@ -238,6 +238,14 @@ DISPATCH_LABEL(GETT) {
 			DISPATCH_NEXT();
 		}
 	}
+	if (tableKeyIsGcIdentity(valueTag(key)) && valueIsTable(tableValue)) {
+		const TableRecord table(m_heap, valuePayload(tableValue));
+		const Value own = table.getHash(key);
+		if (!isNil(own) || !table.metatableAddress()) {
+			SET_REGISTER_FAST(a, own);
+			DISPATCH_NEXT();
+		}
+	}
 	PUBLISH_SCALAR_FRONTIER();
 	if (valueIsString(key)) {
 		TableLookupResult result;
@@ -261,6 +269,10 @@ DISPATCH_LABEL(SETT) {
 	if (valueIsTable(tableValue)
 		&& valueToInteger(key, integerKey)
 		&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIntegerArrayKey(integerKey, value)) {
+		DISPATCH_NEXT();
+	}
+	if (tableKeyIsGcIdentity(valueTag(key)) && valueIsTable(tableValue)
+		&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIdentity(key, value)) {
 		DISPATCH_NEXT();
 	}
 	PUBLISH_SCALAR_FRONTIER();

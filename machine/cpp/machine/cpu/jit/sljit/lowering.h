@@ -116,6 +116,7 @@ private:
 	void emitWordOperand(int selector, NativeWordSource source, NativeBlockExitSite& invalid);
 	std::pair<sljit_s32, sljit_sw> emitArrayEndpoint(const NativeArrayRange&, NativeBlockExitSite&);
 	sljit_s32 emitArrayReference(const NativeTableAccess&, NativeBlockExitSite&);
+	void emitIdentityAccess(const NativeTableAccess&, NativeBlockExitSite&);
 	void emitArrayRead(const NativeTableAccess&, NativeBlockExitSite&);
 	void emitArrayStore(const NativeTableAccess&, NativeBlockExitSite&);
 	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
@@ -130,7 +131,7 @@ private:
 	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3, NativeHashNode node = {});
 	void admitTableValueWrite();
 	void emitTableValueWrite(int value);
-	enum class StoreBarrierRecord : u8 { Table, TableField, ClosedUpvalue, Global };
+	enum class StoreBarrierRecord : u8 { Table, TableField, HashEntry, ClosedUpvalue, Global };
 	void emitStoreBarrier(int source, NativeGcBarrier barrier, StoreBarrierRecord record);
 	void emitStoreBarriers();
 	void emitRamWordWriteWatch(NativeBlockExitSite&, sljit_s32 address, sljit_sw addressArg,

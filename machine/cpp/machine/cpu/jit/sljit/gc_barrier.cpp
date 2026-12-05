@@ -2,12 +2,19 @@
 
 #include "machine/cpu/gc_heap.h"
 #include "machine/cpu/upvalue.h"
+#include "machine/cpu/table.h"
 
 namespace bmsx {
 namespace {
 
 void SLJIT_FUNC writeNativeTableReference(GcHeap* heap, u32 owner, u32 word, u32 tag) {
 	heap->writeBlackTableValue(owner, valueFromTag(static_cast<ValueTag>(tag), word));
+}
+
+void SLJIT_FUNC writeNativeHashEntry(GcHeap* heap, u32 owner, const u8* node) {
+	heap->writeBlackTableValue(owner,
+		valueFromTag(static_cast<ValueTag>(node[u32(HashNodeField::ValueTag)]), readLE32(node + u32(HashNodeField::ValueWord))),
+		valueFromTag(static_cast<ValueTag>(node[u32(HashNodeField::KeyTag)]), readLE32(node + u32(HashNodeField::KeyWord))));
 }
 
 void SLJIT_FUNC writeNativeClosedReference(GcHeap* heap, u32 owner, u32 word, u32 tag) {
@@ -70,11 +77,12 @@ void NativeLowering::emitStoreBarriers() {
 		m_cache.setState(barrier.registers);
 		const bool global = barrier.record == StoreBarrierRecord::Global;
 		const bool cell = barrier.record == StoreBarrierRecord::ClosedUpvalue;
-		const bool field = barrier.record == StoreBarrierRecord::TableField;
+		const bool entry = barrier.record == StoreBarrierRecord::HashEntry;
+		const bool field = entry || barrier.record == StoreBarrierRecord::TableField;
 		const auto owner = cell ? SLJIT_R2 : SLJIT_R0;
 		if (!global) sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), savedOwner, owner, 0);
 		if (field) sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), savedField, SLJIT_R1, 0);
-		emitRawLoad(barrier.source, global ? SLJIT_R1 : SLJIT_R2, global ? SLJIT_R2 : SLJIT_R3);
+		if (!entry) emitRawLoad(barrier.source, global ? SLJIT_R1 : SLJIT_R2, global ? SLJIT_R2 : SLJIT_R3);
 		// These leaves only mark/enqueue this exact edge. They neither trace
 		// roots nor allocate, step the collector or inspect live activations.
 		// Preserve caller-clobbered cache lanes, without publishing VM frames.
@@ -85,7 +93,10 @@ void NativeLowering::emitStoreBarriers() {
 			sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS3V(P, 32, 32), SLJIT_IMM, SLJIT_FUNC_ADDR(&markNativeGlobalReference));
 		} else {
 			sljit_emit_op2(c, SLJIT_SUB, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), savedOwner, NativeBlockAbi::ram, 0);
-			sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS4V(P, 32, 32, 32), SLJIT_IMM,
+			if (entry) {
+				sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_SP), savedField);
+				sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS3V(P, 32, P), SLJIT_IMM, SLJIT_FUNC_ADDR(&writeNativeHashEntry));
+			} else sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS4V(P, 32, 32, 32), SLJIT_IMM,
 				cell ? SLJIT_FUNC_ADDR(&writeNativeClosedReference) : SLJIT_FUNC_ADDR(&writeNativeTableReference));
 		}
 		m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
