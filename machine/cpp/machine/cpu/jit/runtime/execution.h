@@ -1,5 +1,6 @@
 #pragma once
 
+#include "machine/cpu/jit/runtime/exit_trace.h"
 #include <exception>
 #include <optional>
 #include <type_traits>
@@ -42,6 +43,7 @@ struct NativeCpuRunState {
 		bool pending = true;
 	};
 	NativeBlockRunState state;
+	BMSX_TRACE_ONLY(NativeExitWitness witness; NativeReturnCheck returnCheck = NativeReturnCheck::None;)
 	CPU* cpu;
 	int targetDepth;
 	NativeCodeLookup::Group* const* codeRoot = nullptr;

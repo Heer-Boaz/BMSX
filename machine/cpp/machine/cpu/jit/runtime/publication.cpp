@@ -8,7 +8,6 @@
 #include "machine/cpu/jit/source_policy.h"
 #include "machine/memory/memory.h"
 #include "machine/cpu/jit/runtime/block.h"
-#include "machine/cpu/jit/runtime/record_constructor.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 #include "machine/cpu/jit/worker.h"
 #endif
@@ -237,6 +236,11 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 	};
 	// Private side runs can allocate a record or perform an ordinary CALL
 	// too. Bind all continuation cells before making any entrance reachable.
+	BMSX_TRACE_ONLY(if (m_traceObserver) {
+		const u32 root = blocks.front()->firstPc;
+		for (const auto& block : region.m_privateBlocks) m_traceObserver->body(root, block->firstPc, block->sourceWords, "private");
+		for (const auto& block : blocks) m_traceObserver->body(root, block->firstPc, block->sourceWords, origin.exit ? "side" : "public");
+	})
 	const auto bindBlock = [&](NativeBlock& block) {
 		const auto& source = sourceFor(block.firstPc);
 		auto& page = *source.page;

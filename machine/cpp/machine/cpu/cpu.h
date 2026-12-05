@@ -1,5 +1,7 @@
 #pragma once
 
+#include "machine/cpu/jit/runtime/exit_trace.h"
+
 #include "machine/cpu/gc_heap.h"
 #include "machine/cpu/builtin_values.h"
 
@@ -190,6 +192,7 @@ public:
 	);
 	~CPU() override;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	BMSX_TRACE_ONLY(void observeNativeTrace(NativeTraceObserver* observer) { m_traceObserver = observer; })
 	void setNativeCompilationProfiling(bool enabled);
 	NativeCompilationProfile readNativeCompilationProfile() const;
 	// Host-only preparation after boot/reset and before guest execution.
@@ -490,6 +493,7 @@ private:
 	BuiltinResultsScratchScope acquireBuiltinResultScratch();
 	void releaseLocalRoots(size_t base);
 	void trackLocalRoot(Value value);
+	BMSX_TRACE_ONLY(NativeTraceObserver* m_traceObserver = nullptr; u32 m_recordingWitnessPc = 0; const char* m_recordingWitnessReason = nullptr;)
 
 	void skipNextInstruction(CallFrame& frame);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

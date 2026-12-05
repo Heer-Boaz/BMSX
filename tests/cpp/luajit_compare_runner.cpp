@@ -1,3 +1,6 @@
+#if defined(BMSX_NATIVE_EXIT_TRACE)
+#include "../benchmarks/native_trace/census.h"
+#endif
 #include "machine/cpu/execution_image.h"
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #include "machine/cpu/jit/runtime/block.h"
@@ -284,6 +287,13 @@ int main(int argc, char** argv) {
 		BenchmarkInput input;
 		Runtime runtime({rom, {}, PSX_MACHINE_SPEC}, input);
 		auto& cpu = runtime.machine.cpu;
+#if defined(BMSX_NATIVE_EXIT_TRACE)
+		std::unique_ptr<FILE, decltype(&std::fclose)> traceFile(std::fopen((directory / "raw.tsv").c_str(), "w"), &std::fclose);
+		require(traceFile != nullptr, "cannot create exit census");
+		diagnostics::Census census(traceFile.get(), nullptr, "", "");
+		census.active = false;
+		cpu.observeNativeTrace(&census);
+#endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		cpu.setNativeCompilationProfiling(true);
 #endif
@@ -318,10 +328,16 @@ int main(int argc, char** argv) {
 #endif
 		// The QEMU plugin counts all instructions between these host writes,
 		// including the native gate, C++ helpers, interpreter and call boundary.
+#if defined(BMSX_NATIVE_EXIT_TRACE)
+		census.active = true; census.initial = true; census.entered = false; census.edge = {};
+#endif
 		marker("BMSX_COMPARE_BEGIN\n");
 		cpu.beginCompletionCall(closure);
 		const auto result = cpu.runUntilDepth(0, grant);
 		marker("BMSX_COMPARE_END\n");
+#if defined(BMSX_NATIVE_EXIT_TRACE)
+		census.finish(); cpu.observeNativeTrace(nullptr);
+#endif
 		const auto measuredCycles = static_cast<i64>(grant) - cpu.instructionBudgetRemaining;
 		requireCompletion(cpu, result);
 		const auto actual = checksum(cpu);

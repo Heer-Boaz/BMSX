@@ -9,27 +9,37 @@ namespace bmsx {
 
 void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite* exit) noexcept {
 	auto& state = run->state;
-	if (state.remainingCycles <= 0) return nullptr;
+	BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::None;)
+	if (state.remainingCycles <= 0) { BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Credit;) return nullptr; }
 	auto& leaving = *state.frame;
 	auto* caller = leaving.previous;
 	const auto* pending = leaving.pendingNativeCall;
 	u32 flags = 0;
 	if (pending) {
-		if (!caller->pendingNativeCall && (caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank)
+		if (!caller->pendingNativeCall && (caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank) {
+			BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Bank;)
 			return nullptr;
+		}
 	} else {
 		flags = leaving.readAdmittedControl(FrameField::Flags);
 		if (!caller || caller->executionImage != leaving.executionImage
 			|| (caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank
 			|| static_cast<i32>(leaving.readAdmittedControl(FrameField::Protected)) >= 0
-			|| (flags & FRAME_COMPLETION) != 0)
+			|| (flags & FRAME_COMPLETION) != 0) {
+			BMSX_TRACE_ONLY(run->returnCheck = !caller ? NativeReturnCheck::NoCaller :
+				caller->executionImage != leaving.executionImage ? NativeReturnCheck::Image :
+				(caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank ? NativeReturnCheck::Bank :
+				static_cast<i32>(leaving.readAdmittedControl(FrameField::Protected)) >= 0 ? NativeReturnCheck::Protected : NativeReturnCheck::Completion;)
 			return nullptr;
+		}
 	}
 
 	auto& thread = *leaving.thread;
 	const u32 receivingDepth = state.frameDepth - 1u;
-	if (static_cast<int>(receivingDepth) <= run->targetDepth || run->cpu->retargetsHaltedFrame(thread, static_cast<int>(receivingDepth)))
+	if (static_cast<int>(receivingDepth) <= run->targetDepth || run->cpu->retargetsHaltedFrame(thread, static_cast<int>(receivingDepth))) {
+		BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Depth;)
 		return nullptr;
+	}
 
 	const auto& returned = exit->operands.returned;
 	const int source = returned.first;
@@ -42,8 +52,10 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	const int count = placement.count();
 	const int extent = result.base + count;
 	if ((count != 0 && static_cast<size_t>(extent) > caller->registers.size())
-		|| !leaving.registers.containsRange(source, placement.copied))
+		|| !leaving.registers.containsRange(source, placement.copied)) {
+		BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Window;)
 		return nullptr;
+	}
 
 	const u32 pc = pending ? pending->nextPc : caller->readAdmittedControl(FrameField::Pc);
 	auto cell = pending ? pending->continuationCells[run->cartridgeSlot] : caller->nativeContinuationCells[run->cartridgeSlot];

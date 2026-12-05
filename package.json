@@ -47,6 +47,7 @@
 	"scripts": {
 		"test": "bash scripts/test.sh bash scripts/test_node_areas.sh selected",
 		"test:exec": "bash scripts/test.sh",
+		"test:trace:pietious": "bash scripts/test.sh python3 tests/benchmarks/native_trace/report.py capture",
 		"test:suite": "bash scripts/test.sh bash scripts/test_suite.sh",
 		"test:platform": "bash scripts/test.sh node scripts/test_platform.mjs",
 		"test:headless": "bash scripts/test.sh node scripts/test_headless.mjs",
