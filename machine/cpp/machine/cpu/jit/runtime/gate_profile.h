@@ -30,6 +30,7 @@ inline constexpr auto NATIVE_GATE_EXIT_NAMES = std::to_array<const char*>({
 	"ReadInteger", "WriteInteger", "Length", "AllocateTable", "SetList", "ControlFault",
 	"ControlBoundary", "ExceptionReturn", "Concat", "ConcatRange",
 	"CreateClosure", "WriteWords", "WriteControl", "ReadUpvalue", "IterateTable",
+	"RegisterClosingSlot", "CloseJump", "PrepareFor", "ReservedInstruction", "HardHalt",
 });
 static_assert(NATIVE_GATE_EXIT_NAMES.size() == static_cast<size_t>(NativeBlockExit::Count));
 

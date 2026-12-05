@@ -232,6 +232,7 @@ export class Thread {
 		this.bindStack();
 	}
 
+	public hasScopeExitWork(): boolean { return (this.read(ThreadField.OpenHead) | this.protectedDepth) !== 0; }
 	public closeUpvalues(firstSlot: number): void {
 		const head = this.read(ThreadField.OpenHead);
 		if (head) this.closeOpenPrefix(head, firstSlot);

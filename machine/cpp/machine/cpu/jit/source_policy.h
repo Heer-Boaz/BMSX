@@ -9,73 +9,10 @@
 namespace bmsx {
 
 // Guest control-flow and opcode admission for instruction-source discovery.
-inline constexpr bool nativeBlockSupports(u8 op) {
-	switch (static_cast<OpCode>(op)) {
-		case OpCode::MOV:
-		case OpCode::GETT:
-		case OpCode::SETT:
-		case OpCode::GETI:
-		case OpCode::SETI:
-		case OpCode::SELF:
-		case OpCode::LEN:
-		case OpCode::SETLIST:
-		case OpCode::NEWT:
-		case OpCode::CONCAT:
-		case OpCode::CONCATN:
-		case OpCode::CLOSURE:
-		case OpCode::MFC0:
-		case OpCode::MTC0:
-		case OpCode::RFE:
-		case OpCode::LOADK:
-		case OpCode::LOADKR:
-		case OpCode::LOADNIL:
-		case OpCode::GETGL:
-		case OpCode::SETGL:
-		case OpCode::GETUP:
-		case OpCode::SETUP:
-		case OpCode::VARARG:
-		case OpCode::KBOOL:
-		case OpCode::K0:
-		case OpCode::K1:
-		case OpCode::ISNEXT:
-		case OpCode::ITERN:
-		case OpCode::KSMI:
-		case OpCode::ADD:
-		case OpCode::SUB:
-		case OpCode::MUL:
-		case OpCode::DIV:
-		case OpCode::MOD:
-		case OpCode::FLOORDIV:
-		case OpCode::POW:
-		case OpCode::UNM:
-		case OpCode::NOT:
-		case OpCode::BAND:
-		case OpCode::BOR:
-		case OpCode::BXOR:
-		case OpCode::SHL:
-		case OpCode::SHR:
-		case OpCode::BNOT:
-		case OpCode::JMP:
-		case OpCode::FORLOOP:
-		case OpCode::JMPIF:
-		case OpCode::JMPIFNOT:
-		case OpCode::EQ:
-		case OpCode::LT:
-		case OpCode::LE:
-		case OpCode::HALT:
-		case OpCode::CALL:
-		case OpCode::RET:
-		case OpCode::GETFIELD:
-		case OpCode::SETFIELD:
-		case OpCode::LOAD_MEM:
-		case OpCode::LOAD_MEM_D:
-		case OpCode::STORE_MEM:
-		case OpCode::STORE_MEM_D:
-		case OpCode::STORE_MEM_WORDS:
-			return true;
-		default:
-			return false;
-	}
+// The decoder owns the ISA. Its two semantic fault selectors execute too;
+// dispatch modes (instrumentation, fusion and heat) are not instructions.
+inline constexpr bool nativeSourceOpcode(u8 op) {
+	return op < OPCODE_COUNT || op == u8(DecodedDispatchOp::InvalidImageOperand) || op == u8(DecodedDispatchOp::ReservedInstruction);
 }
 
 // Source discovery already ends the run at these instructions. Feed their
@@ -103,11 +40,12 @@ inline constexpr bool nativeBlockCanSkip(u8 op) {
 inline constexpr auto NATIVE_BLOCK_BOUNDARY_OPS = [] {
 	// Decoded dispatch opcodes are bytes, including the internal pseudo-ops.
 	std::array<bool, 256> boundaries{};
-	for (const auto op : {OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::ISNEXT, OpCode::FORLOOP, OpCode::HALT,
+	for (const auto op : {OpCode::WIDE, OpCode::FORPREP, OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::ISNEXT, OpCode::FORLOOP, OpCode::HALT,
 		OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::SETLIST, OpCode::CLOSURE, OpCode::CONCAT, OpCode::CONCATN,
 		OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE, OpCode::ITERN}) {
 		boundaries[static_cast<u8>(op)] = true;
 	}
+	boundaries[u8(DecodedDispatchOp::InvalidImageOperand)] = boundaries[u8(DecodedDispatchOp::ReservedInstruction)] = true;
 	return boundaries;
 }();
 
@@ -127,13 +65,5 @@ inline constexpr bool isNativeWarmDispatch(u8 dispatch) {
 		|| dispatch == static_cast<u8>(DecodedDispatchOp::NativeWarmBoundary);
 }
 #endif
-
-inline bool nativeSourceCanEmit(const DecodedInstruction& instruction) {
-	switch (static_cast<OpCode>(instruction.op)) {
-		case OpCode::JMP: return instruction.a == 0;
-		case OpCode::MOV: return instruction.c <= static_cast<int>(ValueMoveKind::FloatFromBits);
-		default: return nativeBlockSupports(instruction.op);
-	}
-}
 
 } // namespace bmsx

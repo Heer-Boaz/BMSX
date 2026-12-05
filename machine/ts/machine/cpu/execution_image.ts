@@ -15,7 +15,7 @@ import {
 	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, OpCode, opcodeHasBranchTarget,
 } from '../../spec/blua32/opcode';
 import { cop0FieldImplemented } from '../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES, instructionBranchTarget, instructionBx, instructionLowB, instructionOpcode, ValueMoveKind } from '../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionBranchTarget, instructionBx, instructionLowB, instructionOpcode } from '../../spec/blua32/instruction_format';
 import type { Memory, MemoryByteView } from '../memory/memory';
 import type { MappedBusSignals } from '../memory/bus_signals';
 import { MAPPED_PAGE_BYTE_SHIFT, type MappedPageBinding } from '../memory/mapped_page';
@@ -268,7 +268,7 @@ export const enum DecodedDispatchOp {
 	FusedAddShl = OPCODE_COUNT + 1,
 	FusedShrBxor = OPCODE_COUNT + 2,
 	Observe = OPCODE_COUNT + 3,
-	ReservedMemory = OPCODE_COUNT + 4,
+	ReservedInstruction = OPCODE_COUNT + 4,
 	CompiledWarm = OPCODE_COUNT + 5,
 	Compiled = OPCODE_COUNT + 6,
 	InvalidImageOperand = OPCODE_COUNT + 7,
@@ -285,8 +285,7 @@ export function backedSkipWidth(page: DecodedInstructionPage, word: number): num
 
 export function decodedInstructionBaseCycles(page: DecodedInstructionPage, word: number): number {
 	const op = page.ops[word];
-	if (op === DecodedDispatchOp.InvalidImageOperand) return BASE_CYCLES[(page.bodyWords[word] >>> 18) & 0x3f];
-	if (op === DecodedDispatchOp.ReservedMemory) return BASE_CYCLES[OpCode.LOAD_MEM];
+	if (op === DecodedDispatchOp.InvalidImageOperand || op === DecodedDispatchOp.ReservedInstruction) return BASE_CYCLES[instructionOpcode(page.bodyWords[word])];
 	return BASE_CYCLES[op];
 }
 
@@ -321,9 +320,6 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 		case OpCode.STORE_MEM_WORDS:
 			// Source values are consumed only after the bus admits the write.
 			return Math.max(0, b + 1);
-		case OpCode.MOV:
-			if (c > ValueMoveKind.FloatFromBits) return 0;
-			break;
 		case OpCode.MFC0:
 			return cop0FieldImplemented(b) ? a + 1 : 0;
 		case OpCode.LOADNIL:

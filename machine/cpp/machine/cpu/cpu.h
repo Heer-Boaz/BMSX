@@ -523,7 +523,6 @@ private:
 	void observeNativeArithmeticReplay(DecodedInstructionPage&, u32 word, NativeArithmeticFeedback assumption, Value left, Value right);
 	void widenCompiledArithmetic(DecodedInstructionPage&, u32 word);
 	void retireNativeInstructionUsers(DecodedInstructionPage&, u32 word);
-	bool canCompileNativeInstruction(const DecodedInstruction& instruction) const;
 	void discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSource& source, std::vector<u32>* outgoing,
 		NativeWarmupPages* requested = nullptr);
 	size_t captureNativeTrace(NativeTraceRecording&, NativeSourceWorkspace&, std::span<NativeCodeSourcePage>);

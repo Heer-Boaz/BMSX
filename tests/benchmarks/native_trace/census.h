@@ -16,11 +16,6 @@ constexpr const char* routes[] = {"gate", "transfer", "builtin"};
 constexpr const char* reasons[] = {"semantic", "no-page", "no-entry", "credit", "collector", "guard-replay", "hot-side",
 	"device", "parked", "signal", "depth", "halted", "no-frame", "no-image", "unaligned", "no-directory", "fault"};
 constexpr const char* returns[] = {"-", "credit", "bank", "no-caller", "image", "protected", "completion", "depth", "window"};
-constexpr const char* ops[] = {
-#define OP(name) #name,
-#include "spec/blua32/opcode_list.inl"
-#undef OP
-};
 constexpr const char* selectors[] = {
 #define OP(name) #name,
 #include "spec/blua32/opcode_list.inl"
@@ -95,13 +90,13 @@ struct Census : NativeTraceObserver {
 		for (const auto& [key,v] : work) {
 			const auto& [initial, e, resume, pc, op, emittable] = key;
 			std::fprintf(output, "W\t%d", initial); printEdge(e);
-			std::fprintf(output, "\t%x\t%x\t%s\t%d\t%lld\t%llu\n", resume, pc, ops[op], emittable, (long long)v.cycles, (unsigned long long)v.issues);
+			std::fprintf(output, "\t%x\t%x\t%s\t%d\t%lld\t%llu\n", resume, pc, selectors[op], emittable, (long long)v.cycles, (unsigned long long)v.issues);
 		}
 		for (const auto& [e,n] : stops) { std::fprintf(output, "E"); printEdge(e); std::fprintf(output, "\t%llu\n", (unsigned long long)n); }
 		for (const auto& [key,v] : tails) {
 			const auto& [initial,e,resume] = key; const auto [pc,op,selector,recording,entry,emittable] = resume;
 			std::fprintf(output, "T\t%d", initial); printEdge(e); std::fprintf(output, "\t%x\t%lld\t%llu\t%llu\t%s\t%s\t%d\t%d\t%d\n", pc,
-				(long long)v.cycles, (unsigned long long)v.issues, (unsigned long long)v.episodes, ops[op], selectors[selector], recording, entry, emittable);
+				(long long)v.cycles, (unsigned long long)v.issues, (unsigned long long)v.episodes, selectors[op], selectors[selector], recording, entry, emittable);
 		}
 		for (const auto& [key, count] : paths) {
 			const auto& [initial, e, pc, outcome] = key;

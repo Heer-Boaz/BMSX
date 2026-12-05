@@ -1857,7 +1857,7 @@ void sharedExitMapsPublishRawValuesFromEitherRegisterBank() {
 				op.a = index; op.setBx(index); expected[index] = constants[index];
 			}
 			auto& last = decoded[count++]; last.op = static_cast<u8>(terminal);
-			last.a = 8; last.b = 12;
+			last.a = terminal == OpCode::JMP ? 0 : 8; last.b = 12;
 			last.c = terminal == OpCode::GETFIELD ? 4 : static_cast<i16>(MemoryAccessKind::U32LE);
 			last.setBx(0x8000);
 			for (size_t index = 0; index < count; ++index) {

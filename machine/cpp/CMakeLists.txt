@@ -461,6 +461,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/lowering.cpp
 		machine/cpu/jit/sljit/memory.cpp
 		machine/cpu/jit/sljit/numeric.cpp
+		machine/cpu/jit/sljit/numeric_for.cpp
 		machine/cpu/jit/sljit/register_cache.cpp
 		machine/cpu/jit/sljit/slot_recovery.cpp
 		machine/cpu/jit/sljit/snapshot.cpp

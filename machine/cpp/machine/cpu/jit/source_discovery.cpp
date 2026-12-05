@@ -6,14 +6,6 @@
 
 namespace bmsx {
 
-bool CPU::canCompileNativeInstruction(const DecodedInstruction& instruction) const {
-	if (instruction.op >= u8(OpCode::GETGL) && instruction.op <= u8(OpCode::SETGL)) {
-		const auto& bank = instruction.b ? m_systemGlobalBank : m_globalBank;
-		return instruction.bx() < bank.capacity(); // The general mirror port is scalar.
-	}
-	return nativeSourceCanEmit(instruction);
-}
-
 void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSource& source, std::vector<u32>* outgoing,
 	NativeWarmupPages* requested) {
 	auto& page = source.page;
@@ -41,8 +33,7 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 		}
 		const auto& instruction = page.words[cursor];
 		if ((page.refreshState[cursor] & DECODED_REFRESH_DECODE) != 0u
-			|| instruction.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)
-			|| !canCompileNativeInstruction(instruction)) continue;
+			|| instruction.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)) continue;
 		const u32 finalWordPc = pc + (static_cast<u32>(instruction.width) - 1u) * INSTRUCTION_BYTES;
 		if (finalWordPc > source.lastPc) continue;
 		available.set(cursor);

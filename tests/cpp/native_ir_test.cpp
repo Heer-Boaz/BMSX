@@ -20,6 +20,14 @@ void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
 }
 
+void everyDecodedOpcodeHasAnExecutionOperation() {
+	for (u8 op = 0; op < OPCODE_COUNT; ++op) {
+		DecodedInstruction row{};
+		row.op = op; row.width = 1; row.baseCycles = BASE_CYCLES[op];
+		require(!std::holds_alternative<NativeReplay>(translateNativeOperation(row)), "ISA opcode must have its own native semantics");
+	}
+}
+
 void numericPlans() {
 	constexpr auto integer = ValueTag::Integer, floating = ValueTag::Float;
 	constexpr NativeArithmeticFeedback integers{integer, integer}, mixed{integer, floating};
@@ -805,27 +813,6 @@ void decodedFieldsBecomeOperationsAndEffects() {
 	require(text.find("memory R6 reads=R20..R22 store-words") != std::string::npos
 		&& text.find("R4..top = call R4 reads=R5..R6") != std::string::npos,
 		"the dump preserves counted source and open destination operands");
-}
-
-void undefinedMoveKindDoesNotBecomeANumericWordMove() {
-	DecodedInstruction move;
-	move.op = static_cast<u8>(OpCode::MOV);
-	move.a = 2;
-	move.b = 1;
-	move.c = MAX_EXT_REGISTER_BC;
-	move.width = 2;
-	move.baseCycles = BASE_CYCLES[move.op];
-	const std::array instructions{NativeBlockInstruction{&move, 0x4100}};
-	const std::array sources{NativeBlockSource{instructions}};
-	NativeRegisterUses uses;
-	NativeIrRegion region;
-	region.build(sources, uses);
-	const auto& row = region.blocks()[0].instructions[0];
-	const auto exits = region.sideExits(region.blocks().front());
-	require(std::holds_alternative<NativeReplay>(row.operation) && row.replay && exits.size() == 1
-		&& exits[*row.replay].exit == NativeBlockExit::ScalarBoundary && exits[*row.replay].nextPc == 0x4100
-		&& exits[*row.replay].cycles == 0 && !exits[*row.replay].operands.replay.hasCompletedInstruction,
-		"an unhandled move replays from its start without committing the numeric transfer");
 }
 
 void successorsImportLogicalTypesBeforeLowering() {
@@ -1623,6 +1610,7 @@ void fixedWindowCountsOnlyAdmittedAccesses() {
 
 int main() {
 	try {
+		everyDecodedOpcodeHasAnExecutionOperation();
 		numericPlans();
 		widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint();
 		fieldChainHasAnExplicitResumePoint();
@@ -1642,7 +1630,6 @@ int main() {
 		countedWordStoreProof();
 		loadAlignmentFollowsTheAddressValue();
 		decodedFieldsBecomeOperationsAndEffects();
-		undefinedMoveKindDoesNotBecomeANumericWordMove();
 		successorsImportLogicalTypesBeforeLowering();
 		admissionReplaysPreserveTheExactFusedPredecessor();
 		onlyConsumedEntryProofsSurviveCopies();

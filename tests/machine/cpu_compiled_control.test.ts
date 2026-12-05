@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assertPublishedCpuState, runFixedOffer } from '../helpers/cpu_execution';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueInteger, valueFloat } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger, valueFloat } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS,
@@ -248,4 +248,66 @@ test('compiled NMI return samples active EPC then restores retained words withou
 	const page = js.rootThread.frameAtDepth(0).decodedPage!;
 	assert.ok(page.compiledBlocks!.entries[(continuation & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2],
 		'a repeated RFE entry into the middle of a hot body is a translation entry, unlike an arbitrary grant resumption');
+});
+
+for (const [body, expected] of [
+	[OpCode.WIDE, CompiledBlockExit.HardHalt],
+	[OpCode.MOV, CompiledBlockExit.ReservedInstruction],
+	[OpCode.STORE_MEM_D, CompiledBlockExit.ReservedInstruction],
+	[OpCode.LOADK, CompiledBlockExit.InvalidOperand],
+] as const) test(`generated decoded trap ${body} retains its WIDE boundary and price`, () => {
+	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
+	writeInstruction(text, 0, OpCode.JMPIF, 2, 0, 1);
+	writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
+	writeInstruction(text, 2, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(text, 3, body, 0, 0, body === OpCode.MOV ? 0 : 63, body === OpCode.MOV ? 4 : 0);
+	writeInstruction(text, 4, OpCode.HALT, 0, 0, 0);
+	writeInstruction(text, 8, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [
+		{ firstWord: 0, wordCount: 5, maxStack: 3 }, { firstWord: 8, wordCount: 1 }], exceptionFunctionIndex: 1 });
+	const {cpu: js} = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
+	const {cpu: ref} = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
+	const start = image.image.functions[0].codeAddress, pc = start + 2 * INSTRUCTION_BYTES;
+	for (const cpu of [js, ref]) {
+		const frame = cpu.rootThread.frameAtDepth(0);
+		frame.registers.setInteger(0, 98);
+		cpu.runUntilDepth(0, 128 * (BASE_CYCLES[OpCode.JMPIF] + BASE_CYCLES[OpCode.JMP]));
+		assert.equal(frame.pc, start);
+		if (cpu === js) {
+			const entry = frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]!;
+			assert.ok(entry.region.exits.some(e => e.exit === expected && e.currentPc === pc && e.lastPc === pc + INSTRUCTION_BYTES));
+		}
+		frame.registers.setInteger(2, 1);
+		// The double-WIDE hard halt costs zero but still requires credit to issue.
+		const grant = BASE_CYCLES[OpCode.JMPIF] + Math.max(1, BASE_CYCLES[body]);
+		cpu.runUntilDepth(0, grant);
+		assert.equal(cpu.instructionBudgetRemaining, grant - BASE_CYCLES[OpCode.JMPIF] - BASE_CYCLES[body]);
+		assert.equal(frame.registers.getInteger(0), 98);
+		if (body === OpCode.WIDE) assert.equal(cpu.captureRuntimeState().hardHalted, true);
+		else assert.equal(cpu.readEpcWord(), pc);
+	}
+	assertParity(js, ref);
+});
+
+test('a public FORLOOP reached without preparation places the tag of its datapath', () => {
+	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
+	writeInstruction(text, 0, OpCode.JMPIF, 3, 0, 1);
+	writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
+	writeInstruction(text, 2, OpCode.FORLOOP, 0, 0, 1);
+	writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
+	writeInstruction(text, 4, OpCode.HALT, 0, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 4 }] });
+	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
+		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.frameAtDepth(0);
+		cpu.runUntilDepth(0, 128 * (BASE_CYCLES[OpCode.JMPIF] + BASE_CYCLES[OpCode.JMP]));
+		if (backend === CpuExecutionBackend.JavaScript) {
+			const entry = (frame.pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
+			assert.ok(frame.decodedPage!.compiledBlocks!.entries[entry + 2]);
+		}
+		frame.registers.set(0, valueBool(true));
+		frame.registers.setFloat(1, 1); frame.registers.setFloat(2, 1); frame.registers.setInteger(3, 1);
+		cpu.runUntilDepth(0, BASE_CYCLES[OpCode.JMPIF] + BASE_CYCLES[OpCode.FORLOOP]);
+		assert.equal(frame.pc, image.image.functions[0].codeAddress + 4 * INSTRUCTION_BYTES);
+		assert.equal(frame.registers.get(0), valueFloat(1));
+	}
 });

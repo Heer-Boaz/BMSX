@@ -247,6 +247,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		return stop();
 	}
 	if (depth > NATIVE_INLINE_DEPTH || trace.steps.size() == NATIVE_REGION_MAX_INSTRUCTIONS) {
+		BMSX_TRACE_ONLY(m_recordingWitnessReason = depth > NATIVE_INLINE_DEPTH ? "inline-depth-limit" : "source-row-limit";)
 		abortNativeRecording(NativeTraceHotCounts::Limit);
 		return dispatch;
 	}
@@ -255,10 +256,12 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 	// not a call to a blacklisted function.
 	if ((nativeLoopBranch(row, pc) && (selector == u8(DecodedDispatchOp::NativeNoTrace) || selector == u8(DecodedDispatchOp::NativeHotCall)))
 		|| (callEntry && pc == version->entry.codeAddress && (selector == u8(DecodedDispatchOp::NativeNoTrace) || selector == u8(DecodedDispatchOp::NativeHotLoop)))) {
+		BMSX_TRACE_ONLY(m_recordingWitnessReason = "penalized-anchor";)
 		abortNativeRecording(NativeTraceHotCounts::Unsupported);
 		return dispatch;
 	}
 	if (!depth && trace.anchor.loop() && (pc < trace.rootPc || pc >= trace.anchor.nextPc())) {
+		BMSX_TRACE_ONLY(m_recordingWitnessReason = "left-loop-range";)
 		abortNativeRecording(NativeTraceHotCounts::Leave);
 		return dispatch;
 	}
@@ -271,11 +274,13 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		const bool compiledHead = !trace.origin.exit || (!trace.steps.empty()
 			&& pc == target.traceStartPc);
 		if (!trace.origin.exit && link == Link::Loop) {
+			BMSX_TRACE_ONLY(m_recordingWitnessReason = "compiled-inner-loop";)
 			abortNativeRecording(NativeTraceHotCounts::Inner);
 			return dispatch;
 		}
 		if (compiledHead && (!depth || (link != Link::NotRecorded && link != Link::Return))) {
 			trace.stopPc = pc;
+			BMSX_TRACE_ONLY(if (trace.anchor.loop()) m_recordingWitnessReason = "compiled-head-in-loop";)
 			// rec_loop_jit / lj_record_setup: a side from the empty head
 			// snapshot that returns to the same compiled loop is itself a loop.
 			if (trace.extraLoop && link == Link::Loop && !depth && pc == trace.rootPc)
@@ -284,16 +289,14 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		}
 		frame.compilationEntry = nativeBlockEndsBlock(row.op, row.b);
 	} else if (dispatch == static_cast<u8>(DecodedDispatchOp::Observe)) {
-		return stop();
-	}
-	if (!canCompileNativeInstruction(row)) {
-		BMSX_TRACE_ONLY(m_recordingWitnessReason = "unsupported-opcode";)
+		BMSX_TRACE_ONLY(m_recordingWitnessReason = "instruction-observer";)
 		return stop();
 	}
 
 	const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
 	if (std::ranges::find(trace.pages, pagePc, &NativeTraceRecording::Page::pc) == trace.pages.end()) {
 		if (trace.pages.size() == NATIVE_VERSION_REGION_MAX_PAGES) {
+			BMSX_TRACE_ONLY(m_recordingWitnessReason = "code-page-limit";)
 			abortNativeRecording(NativeTraceHotCounts::Limit);
 			return dispatch;
 		}
@@ -302,7 +305,10 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 	u16 id = trace.frame;
 	const auto parentDepth = id ? trace.frames[id - 1].depth : 0u;
 	if (depth > parentDepth) {
-		if (depth != parentDepth + 1u || trace.steps.empty() || !trace.lastCall) return stop();
+		if (depth != parentDepth + 1u || trace.steps.empty() || !trace.lastCall) {
+			BMSX_TRACE_ONLY(m_recordingWitnessReason = "unrecorded-call-frame";)
+			return stop();
+		}
 		const auto callPc = trace.steps.back().pc;
 		const auto& call = *trace.lastCall;
 		const u32 base = (id ? trace.frames[id - 1].base : 0u) + call.a + 1u;
@@ -311,12 +317,21 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		if (binding.latched() || binding.domain() != trace.image->executionDomainId || supplied < 0 || requested < 0
 			|| requested > 1 || pc != version->entry.codeAddress || prototype == trace.prototype
 			|| (id && call.a + 1u + supplied > trace.frames[id - 1].target.capacity)) {
+			BMSX_TRACE_ONLY(m_recordingWitnessReason = binding.latched() ? "latched-closure" : binding.domain() != trace.image->executionDomainId
+				? "closure-domain" : supplied < 0 ? "open-arguments" : requested < 0 ? "open-results" : requested > 1 ? "multiple-results"
+				: pc != version->entry.codeAddress ? "non-entry-callee" : prototype == trace.prototype ? "recursive-root" : "caller-slot-window";)
 			return stop();
 		}
 		for (u16 f = id; f; f = trace.frames[f - 1].parent)
-			if (trace.frames[f - 1].target.prototype == prototype) return stop();
+			if (trace.frames[f - 1].target.prototype == prototype) {
+				BMSX_TRACE_ONLY(m_recordingWitnessReason = "recursive-inline";)
+				return stop();
+			}
 		const auto plan = captureNativeFixedCall(*trace.image, prototype, supplied);
-		if (!plan || plan->padded || base > INT16_MAX || plan->capacity > INT16_MAX - base) return stop();
+		if (!plan || plan->padded || base > INT16_MAX || plan->capacity > INT16_MAX - base) {
+			BMSX_TRACE_ONLY(m_recordingWitnessReason = !plan ? "no-fixed-call-plan" : plan->padded ? "padded-parameters" : "inline-slot-limit";)
+			return stop();
+		}
 		trace.frames.push_back({*plan, callPc, callPc + call.width * INSTRUCTION_BYTES, id, static_cast<u16>(base),
 			static_cast<u16>(depth), static_cast<u16>(requested)});
 		if (!trace.functionSlots.empty()) trace.setFunctionRange(base + plan->copied, UINT32_MAX, false);
@@ -330,12 +345,14 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		if (trace.lastCall) trace.functionSlots.clear(); // A call not entered on this recording.
 		while (id && trace.frames[id - 1].depth > depth) id = trace.frames[id - 1].parent;
 		if (prototype != (id ? trace.frames[id - 1].target.prototype : trace.prototype)) {
+			BMSX_TRACE_ONLY(m_recordingWitnessReason = "return-frame-mismatch";)
 			return stop();
 		}
 	}
 	trace.frame = id;
 	if (id) {
 		if (trace.privateWords == NATIVE_INLINE_REGION_WORDS) {
+			BMSX_TRACE_ONLY(m_recordingWitnessReason = "inline-word-limit";)
 			abortNativeRecording(NativeTraceHotCounts::Limit);
 			return dispatch;
 		}

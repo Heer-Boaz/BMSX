@@ -40,6 +40,7 @@ class ExitCensusTest(unittest.TestCase):
         attr = (run/"attribution.tsv").read_text()
         self.assertIn("consumer\tReturn\tgate\tno-entry\tbase:4 @ 00000010\tscene:2 @ 00000020\t15", attr)
         self.assertIn("TBC:nil", (run/"paths.tsv").read_text())
+        self.assertIn("Funded missing entrances: 15 (100.00%)", (run/"report.md").read_text())
 
     def test_compare_rejects_marker_or_input_mismatch(self):
         a,b = self.capture("a"),self.capture("b",cycle=10)

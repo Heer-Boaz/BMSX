@@ -1,4 +1,5 @@
 #include "machine/cpu/jit/sljit/lowering.h"
+#include "machine/cpu/thread.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/upvalue.h"
 #include "machine/common/numeric.h"
@@ -245,7 +246,31 @@ void NativeLowering::lowerOperation(const NativeReplay&, const NativeInstruction
 	m_terminal = true;
 }
 
-void NativeLowering::lowerOperation(const NativeJump&, const NativeInstruction&) {
+void NativeLowering::lowerOperation(const NativeClosingSlot& slot, const NativeInstruction& row) {
+	emitTag(slot.slot, SLJIT_R1);
+	fault(sljit_emit_cmp(m_compiler, SLJIT_GREATER | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, u8(ValueTag::False)),
+		*sideExit(row.slow), m_cache.state());
+}
+
+void NativeLowering::lowerOperation(const NativeMachineTrap&, const NativeInstruction&) {
+	emitExit(m_blocks[m_current]->terminal);
+}
+
+void NativeLowering::lowerOperation(const NativeJump& jump, const NativeInstruction& row) {
+	if (jump.close) {
+		auto& close = *sideExit(row.slow);
+		if (!m_bindings.cpu) { emitExit(close); return; }
+		auto* c = m_compiler;
+		NativeBlockAbi::loadState(c, SLJIT_R2);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, frame));
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, thread));
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), SLJIT_OFFSETOF(Thread, nativeRecord));
+		constexpr auto loadCount = std::endian::native == std::endian::big ? SLJIT_REV32 : SLJIT_MOV32;
+		sljit_emit_op1(c, loadCount, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), int(ThreadField::ProtectedDepth));
+		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, THREAD_CONTROL_COUNT_MASK);
+		sljit_emit_op2(c, SLJIT_OR32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), int(ThreadField::OpenHead));
+		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0), close, m_cache.state());
+	}
 	emitExit(m_blocks[m_current]->terminal);
 }
 
