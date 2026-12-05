@@ -103,7 +103,9 @@ opstellingsvergelijking. Voor de native controle: gebruik de software-host
 `kickoff_frames.json`. Neem originele beelden, RAM-dumps of speelbare ROMs
 niet in Git op.
 
-## Volgende speelbare stap: na een goal door naar de aftrap van de tegenpartij
+## Vervolg vanaf deze uitworpmeting: het doelpunt
+
+**Bijgewerkt:** [Doelpunten, de twee coachreacties en de volgende aftrap](doelpunt.md) bevat de inmiddels uitgevoerde vergelijking en de huidige hervatinstructies. Hieronder staat het uitgangspunt van de eerdere meting.
 
 Er is nu een **afzonderlijke koude 2.2O-opname** van de eerste Franse goal én
 de originele coachreacties. Reproduceer met `--route right --trace-goal`
