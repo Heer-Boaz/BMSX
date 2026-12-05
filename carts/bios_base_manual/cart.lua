@@ -10,7 +10,7 @@ result.assert_hole = gap == nil and 1 or 0
 result.assert_count = select('#', assert(0, 'kept', nil, 7))
 print('Assert values', result.assert_first, label, gap, result.assert_last)
 local nil_ok<const>, nil_error<const> = pcall(assert, false, nil)
-result.assert_nil_error = not nil_ok and nil_error == nil and 1 or 0
+result.assert_nil_error = not nil_ok and type(nil_error) == 'string' and 1 or 0
 print('Assert nil error', nil_ok, nil_error)
 local default_ok<const>, default_error<const> = pcall(assert, false)
 result.assert_default_error = not default_ok

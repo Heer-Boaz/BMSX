@@ -18,7 +18,6 @@ export const enum ProtectedCallKind {
 	CloseJump,
 	CloseUnwind,
 	CloseThread,
-	CloseFailedThread,
 	ClosingSlot,
 }
 
@@ -157,6 +156,9 @@ export class CallFrame {
 
 export const enum ProtectedField { Flags = 0, Caller = 4, Base = 8, Wanted = 12, ValueWord = 16 }
 export const PROTECTED_CALL_BYTES = 20;
-export const PROTECTED_CALL_KIND_MASK = 0xff;
+// Low byte: call kind and, only while running an xpcall handler, its nesting depth.
+export const PROTECTED_HANDLER_SHIFT = 3;
+export const PROTECTED_CALL_KIND_MASK = (1 << PROTECTED_HANDLER_SHIFT) - 1;
+export const MAX_MESSAGE_HANDLER_DEPTH = 0xff >>> PROTECTED_HANDLER_SHIFT;
 export const PROTECTED_CALL_PARENT = 1 << 8;
 export const PROTECTED_VALUE_TAG_SHIFT = 9;

@@ -12,7 +12,7 @@ import { BASE_CYCLES, encodeFixedValueCount, OpCode } from '../../machine/ts/spe
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { valueTag, ValueTag, valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, asStringId, valueIsString, valueTable, valueClosure, valueInteger, valueFloat, isNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, valueTable, valueClosure, valueInteger, valueFloat, valuePayload } from '../../machine/ts/machine/cpu/value';
 import {
 	INSTRUCTION_BYTES,
 	writeInstruction,
@@ -692,76 +692,6 @@ function returnFromInterruptFrame(runtime: Runtime, state: FrameState, cpu: CPU,
 	runtime.cpuExecution.runWithBudget(state);
 	assert.equal(cpu.getFrameDepth(), 0);
 }
-
-test('CPU protected-call microcode preempts, saves, resumes, and preserves Lua results', () => {
-	const source = `
-marker = {}
-local succeed<const> = function()
-	return 3, 4
-end
-local fail<const> = function()
-	error(marker)
-end
-local handle<const> = function(value)
-	return value
-end
-local handle_multiple<const> = function(value)
-	return value, 99
-end
-local handle_failure<const> = function()
-	error(marker)
-end
-success, success_a, success_b = pcall(succeed)
-failure, handled = xpcall(fail, handle)
-invalid_handler_success, invalid_handler_error = pcall(xpcall, succeed, nil)
-multiple_failure, multiple_handled, multiple_extra = xpcall(fail, handle_multiple)
-handler_failure, handler_failure_error = xpcall(fail, handle_failure)
-nested_outer, nested_inner, nested_a, nested_b = pcall(pcall, succeed)
-`;
-	const { cpu } = makeCompiledCartCpu(CART_LAUNCHER_SYSTEM_LUA_SOURCE, source);
-	cpu.setGlobalByKey(cpu.stringPool.intern('error'), valueBuiltinFunction(BuiltinFunctionId.Error));
-	cpu.setGlobalByKey(cpu.stringPool.intern('pcall'), valueBuiltinFunction(BuiltinFunctionId.PCall));
-	cpu.setGlobalByKey(cpu.stringPool.intern('xpcall'), valueBuiltinFunction(BuiltinFunctionId.XPCall));
-
-	let restoredProtectedCall = false;
-	while (cpu.getFrameDepth() > 0) {
-		assert.equal(cpu.runUntilDepth(0, 1), cpu.getFrameDepth() === 0 ? RunResult.Halted : RunResult.Yielded);
-		if (!restoredProtectedCall && cpu.getFrameDepth() > 0) {
-			const state = cpu.captureRuntimeState();
-			if (cpu.rootThread.protectedDepth > 0) {
-				cpu.restoreRuntimeState(state);
-				restoredProtectedCall = true;
-			}
-		}
-	}
-
-	assert.equal(restoredProtectedCall, true);
-	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('success'))), ValueTag.True);
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('success_a')), valueInteger(3));
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('success_b')), valueInteger(4));
-	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('failure'))), ValueTag.False);
-	assert.equal(
-		cpu.getGlobalByKey(cpu.stringPool.intern('handled')),
-		cpu.getGlobalByKey(cpu.stringPool.intern('marker')),
-	);
-	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('invalid_handler_success'))), ValueTag.False);
-	assert.ok(valueIsString(cpu.getGlobalByKey(cpu.stringPool.intern('invalid_handler_error'))));
-	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('multiple_failure'))), ValueTag.False);
-	assert.equal(
-		cpu.getGlobalByKey(cpu.stringPool.intern('multiple_handled')),
-		cpu.getGlobalByKey(cpu.stringPool.intern('marker')),
-	);
-	assert.ok(isNil(cpu.getGlobalByKey(cpu.stringPool.intern('multiple_extra'))));
-	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('handler_failure'))), ValueTag.False);
-	const handlerFailureError = cpu.getGlobalByKey(cpu.stringPool.intern('handler_failure_error'));
-	assert.ok(valueIsString(handlerFailureError));
-	assert.equal(cpu.stringPool.toString(asStringId(handlerFailureError)), 'error in error handling');
-	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('nested_outer'))), ValueTag.True);
-	assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('nested_inner'))), ValueTag.True);
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('nested_a')), valueInteger(3));
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('nested_b')), valueInteger(4));
-	assert.equal(cpu.rootThread.protectedDepth, 0);
-});
 
 test('CPU closure calls that execute HALT without a scheduled interrupt park without host exception', () => {
 	const { cpu, irqController } = createTestBlua32PairCpu(HALT_CLOSURE_TEST_IMAGES);

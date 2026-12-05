@@ -2024,6 +2024,66 @@ entry and untyped merge paths still transport full values. LuaJIT's
 no negation left in its inner loop. BMSX has **not** closed that recorder
 gap. No game timing or physical Mini speedup follows from these counts.
 
+### Error objects: convert nil after the message handler
+
+[Lua 5.5 §2.3](https://www.lua.org/manual/5.5/manual.html#2.3) and PUC
+[`luaG_errormsg`](https://www.lua.org/source/5.5/ldebug.c.html#luaG_errormsg):
+call the message handler on the faulting stack with the **original** argument,
+adjust its results to one, then replace a nil error object with a string.
+False and object identity survive. A regular error in this handler can call
+it again; a memory-allocation error bypasses it. A persistently failing
+handler must terminate; no particular retry count or wording is public.
+
+In the pin, [`lib_base.c:error`](../third_party/luajit/src/lib_base.c)
+puts exactly one argument on the stack. [`finderrfunc`, `lj_err_run` and
+`lj_err_mem`](../third_party/luajit/src/lj_err.c) respectively find the
+protected frame, pass one raw argument for one result, and throw OOM without
+invoking a handler. LuaJIT can propagate nil and stops on the first handler
+failure. The same probe on both reference engines confirmed these two
+semantic differences. The [ARM fast functions](../third_party/luajit/src/vm_arm.dasc)
+set up a protected frame; [`recff_xpcall`](../third_party/luajit/src/lj_ffrecord.c)
+records its callee and requests a snapshot.
+
+**Actual 5.5 cost.** TS and C++ root one short message in an existing CPU fault
+slot. Only error propagation interprets nil this way. For a real handler
+fault, BMSX retains nesting in five unused bits of its existing protected
+record: a frame count alone cannot bound synchronous builtin-to-builtin
+errors. It needs no new record, instruction hook or grant counter. A normal
+coroutine close can now use nil to mean no error; the private
+`CloseFailedThread` kind and the duplicate close-argument root are gone.
+The result consumer adjusts zero results to nil; the C++ byte-range
+accessor, like TS, only reads actual bytes. No change to either compiler
+or to the guest CALL tariff.
+
+**Same-source ARM check.** [32 protected calls](../tests/benchmarks/luajit_compare/fixtures/protected_errors.lua),
+16 ordinary returns and 16 thrown tables mapped to false; checksum 288.
+Cortex-A7 QEMU, eight warmups, one counted invocation, identical BMSX ROM
+and 4,364 guest cycles. Dynamic ARM instructions / memory reads / writes:
+
+| Backend | BMSX `a40e55250` | BMSX after | Pinned LuaJIT |
+|---|---:|---:|---:|
+| Interpreter | 584,059 / 125,192 / 70,380 | 539,738 / 118,296 / 65,916 | 17,581 / 5,678 / 2,162 |
+| JIT enabled | 552,308 / 126,493 / 70,774 | 521,762 / 121,565 / 67,654 | 12,616 / 3,533 / 2,370 |
+
+The eliminated `runBuiltinError` wrapper was a **real throw-site frame** on
+ARM. Before removing it, the semantic change alone measured 584,138 scalar
+and 552,274 native-enabled instructions. In the final binary, execution inside
+`_Unwind_VRS_Pop` fell from 42,400 to 35,712 instructions in both modes.
+The much larger remaining difference is not a Lua tariff: the BMSX scalar
+capture still spent 375,376 instructions in libstdc++ and libgcc_s together.
+This LuaJIT ARM build's `lj_err_throw` instead calls `err_unwind` and jumps
+via the VM unwind routines. BMSX native published the same two regions
+(530 bytes: the step's arithmetic/branch and the handler's upvalue/compare);
+the protected call was still dispatched by the runtime. Generated JS also
+exits to the CALL owner. LuaJIT recorded three traces, including into the
+protected callee, with a snapshot at the real `error` call. These are counts
+for exception-heavy input, **not** game frametimes or a Mini benchmark.
+
+Separate, reproduced gap: `pcall(error, object, {})` reports a bad level in
+PUC but still throws `object` in BMSX. Argument checking and source position
+selection for [`error(message, level)`](https://www.lua.org/manual/5.5/manual.html#pdf-error)
+are not fixed by changing error-object propagation.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

@@ -379,7 +379,6 @@ private:
 	void runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int resultLimit);
 	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
-	void runBuiltinError(BuiltinArgsView args);
 	void startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&, bool returnsToProtectedParent);
 	void invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource&);
 	template<class Read> void finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root = valueNil());
@@ -388,7 +387,8 @@ private:
 	bool finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer = false);
 	CallFrame& protectedCaller(u32 continuationIndex);
 	void finishProtectedContinuation(u32 continuationIndex, int resultCount, bool inIssuer = false);
-	bool handleProtectedCallError(Value errorValue);
+	bool handleProtectedCallError(u32 reason, Value error);
+	Value propagatedError(Value error) const;
 	void unwindToDepth(int targetDepth);
 	void decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddress, ValueSpan constants);
 	void releaseImageData(Blua32ExecutionImage& image);
@@ -622,12 +622,12 @@ private:
 	void returnToResumer(const CallValueSource& values, bool succeeded);
 	void runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement, const CallValueSource&);
 	void deliverLuaFault(u32 reason, Value error);
-	bool handleThreadError(Value error);
+	bool returnThreadError(Value error);
 	void registerClosingSlot(CallFrame& frame, int base, Value value);
 	void closeJump(CallFrame& frame, u32 index, u32 level);
-	bool invokeUnwindMethod(ProtectedCallKind kind, i32 target, Value saved, Value method, std::span<const Value> args);
+	bool invokeUnwindMethod(ProtectedCallKind kind, i32 target, Value error, Value method, Value self);
 	void finishUnwindMethod(u32 index, ProtectedCallKind kind, Value result);
-	void unwindLuaScopes(i32 target, const Value* error);
+	void unwindLuaScopes(i32 target, Value error);
 
 	ExecutionHookBinding m_executionHookBinding{nullptr, nullptr, 0u, 0u};
 	InstructionObserverBinding m_instructionObserver;

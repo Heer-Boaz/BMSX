@@ -59,7 +59,7 @@ struct StringRange {
 
 	size_t size() const { return count; }
 	Value operator[](size_t i) const {
-		return count ? valueInteger(strings.byteAt(id, first + i)) : valueNil();
+		return valueInteger(strings.byteAt(id, first + i));
 	}
 	void placeInto(ValueSpan& registers, size_t base, size_t copied, size_t padded) const {
 		if (copied > 1) registers.placeByteIntegers(base, strings.readBytes(id, first, copied), padded);

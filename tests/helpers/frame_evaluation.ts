@@ -46,10 +46,12 @@ export function compileFrameEvaluationTest(body: string, optLevel: 0 | 3, includ
 	return compileFrameEvaluationProgram(`return pcall(function()\n${body}\nend)`, optLevel, includeDiagnostics);
 }
 
+export const suspendedScopeCases = new Set(['coroutine', 'completion_injection', 'for_close_restore', 'table_join', 'error_objects']);
+
 /** Run the physical scopes and firmware compiler in one installed image. */
 export function compileFrameEvaluationCaseRom(cases: readonly [string, string][], optLevel: 0 | 3) {
 	return compileFrameEvaluationProgram(systemCaseSource(cases.map(([name, body]) => [name,
-		`fixture_restore_scope = ${name === 'coroutine' || name === 'completion_injection' || name === 'for_close_restore' || name === 'table_join'}
+		`fixture_restore_scope = ${suspendedScopeCases.has(name)}
 fixture_inject_completion = ${name === 'completion_injection'}
 ${body}`])), optLevel);
 }
@@ -58,6 +60,7 @@ const callArguments = readFileSync('tests/fixtures/lua_call_arguments.lua', 'utf
 const captureExits = readFileSync('tests/fixtures/lua_capture_exits.lua', 'utf8');
 
 const floatDisplay = readFileSync('tests/fixtures/lua_float_display.lua', 'utf8');
+const errorObjects = readFileSync('tests/fixtures/lua_error_objects.lua', 'utf8');
 const booleanSlots = readFileSync('tests/fixtures/lua_boolean_slots.lua', 'utf8');
 const tableJoin = readFileSync('tests/fixtures/lua_table_join.lua', 'utf8');
 const listResults = readFileSync('tests/fixtures/lua_list_results.lua', 'utf8');
@@ -101,6 +104,29 @@ ${floatDisplay}
 end
 assert(rom())
 assert(assert(load([=[${floatDisplay}]=]))())
+return true`,
+	error_objects: `
+local function rom()
+${errorObjects}
+end
+assert(rom())
+assert(assert(load([=[${errorObjects}]=]))())
+-- A real allocator refusal is caught, but is not a message-handler call.
+local calls = 0
+local function exhaust() return string.rep('x', 0x1000000) end
+local ok, err = xpcall(exhaust, function() calls = calls + 1 end)
+assert(not ok and type(err) == 'string' and calls == 0)
+ok, err = xpcall(error, function() calls = calls + 1; return exhaust() end, false)
+assert(not ok and type(err) == 'string' and calls == 1)
+-- Rewind while handling a new error in the original message handler.
+-- The captured call count, handler and error value must still agree.
+local marker = {}
+ok, err = xpcall(error, function(v)
+ if v == marker then calls = calls + 1; error(false) end
+ halt_until_irq
+ return v
+end, marker)
+assert(not ok and err == false and calls == 2)
 return true`,
 	boolean_slots: `
 local function rom()

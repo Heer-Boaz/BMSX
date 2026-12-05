@@ -73,7 +73,7 @@ struct Thread {
 	int closingIndex(u32 level) const;
 	void setProtectedDepth(u32 depth);
 	u32 protectedWord(u32 index, ProtectedField field) const;
-	void setProtectedKind(u32 index, ProtectedCallKind kind);
+	void setMessageHandlerDepth(u32 index, u32 depth);
 	CallFrame* protectedCaller(u32 index) const;
 	CallResultPlacement protectedResult(u32 index) const;
 	Value protectedValue(u32 index) const;

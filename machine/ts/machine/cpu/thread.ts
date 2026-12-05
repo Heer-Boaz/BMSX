@@ -1,6 +1,6 @@
 import { ThreadField, ThreadStatus, THREAD_INITIAL_FRAMES, THREAD_CONTROL_COUNT_MASK } from './thread_record';
 export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_INITIAL_FRAMES, THREAD_RECORD_KIND } from './thread_record';
-import { CallFrame, FrameField, FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
+import { CallFrame, FrameField, FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from './gc_heap';
 import { valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
 import { writeLE32 } from '../../common/endian';
@@ -76,8 +76,9 @@ export class Thread {
 	public protectedWord(index: number, field: ProtectedField): number {
 		return this.heap.memory.readRamRecordWord(this.protectedAddress(index) + field);
 	}
-	public setProtectedKind(index: number, kind: ProtectedCallKind): void {
-		this.heap.memory.writeRamRecordByte(this.protectedAddress(index) + ProtectedField.Flags, kind);
+	public setMessageHandlerDepth(index: number, depth: number): void {
+		const kind = depth ? ProtectedCallKind.XPCallHandler : ProtectedCallKind.XPCallBody;
+		this.heap.memory.writeRamRecordByte(this.protectedAddress(index) + ProtectedField.Flags, kind | (depth << PROTECTED_HANDLER_SHIFT));
 	}
 	public protectedCaller(index: number): CallFrame | null {
 		const depth = this.protectedWord(index, ProtectedField.Caller);

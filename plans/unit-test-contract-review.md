@@ -410,7 +410,8 @@ runner executes both ROM and BIOS-loaded versions at O0/O3 in TS and C++.
   stops after the first handler error. `pcall(error,nil)` also exposes nil
   on BMSX versus a string on PUC. Both were reproduced without a loop in
   the TS runtime. Do not prescribe either BMSX outcome in a generic-for
-  test, or mistake it for a reason to run a handler per iteration.
+  test, or mistake it for a reason to run a handler per iteration. Both
+  discrepancies were subsequently fixed at [the error boundary](#error-objects-and-protected-results).
 
 ### Open captures and the closed-cell write barrier
 
@@ -676,3 +677,17 @@ published values or legitimately check a separate transport. Real guest
 code ran in PUC 5.5.1, the pinned LuaJIT, both BMSX interpreters and both
 generated backends, through both BMSX frontends at O0/O3. This is not a
 claim that every assertion in those suites or every Studio scenario ran.
+
+### Error objects and protected results
+
+| Old promise | Guest observation | Replacement |
+|---|---|---|
+| Event dispatch and the headless BIOS test required `pcall(error,nil)` to return nil. Two runnable example carts used the same pass flag for `error` or `assert`. | The caught error is non-nil; the original argument to a message handler can be nil. False remains false. | Both CPUs now distinguish raw and propagated errors. The [shared Lua probe](../tests/fixtures/lua_error_objects.lua) checks arity, identity, empty handler results, genuine retry, repeated failure, and the error delivered by coroutine resume, close and its closing method. Corrected the event and boot expectations and the runnable examples, not the manuals. |
+| Two supervisor/Studio tests duplicated protected-call execution, specified a private protected-record position or used it to select a checkpoint, and prescribed the implementation's error string. | A protected call returns the right tuple. Invalid handlers do not run the body. An actual suspended handler survives the machine's own save/load. | Replaced the hand-assembled and host-driven scenarios with the same semantic fixture compiled from ROM and by BIOS `load` at O0/O3. The BMSX-only [integration case](../tests/helpers/frame_evaluation.ts) checks real OOM in the body and in the handler, then parks a re-entered handler, collects, saves/loads, and finishes with false. The separate completion-root probes check that a fault reaches the supervisor rather than the interrupted caller. |
+| The headless integration program assigned to the first generic-for variable; the coroutine sample expected a fault from `rawget({},nil)`. | Lua 5.5 makes the first loop variable read-only, not the second. An explicitly supplied nil key is a read miss, not a bad store. | Corrected the tests/examples; no compiler or table change needed. The headless builtins test ran on a rebuilt BIOS and host. |
+
+The semantic probe passed unchanged on binary32 PUC 5.5.1; the originally
+failing BMSX probe passed on TS and C++, including JS/native-enabled execution
+and ARM32 scalar and native-enabled replay. [Costs and open error-level
+handling](lua55-complexity-review.md#error-objects-convert-nil-after-the-message-handler).
+Scope is the listed assertions and error paths, not all BIOS or Studio tests.

@@ -8,7 +8,7 @@ import { valueTag, ValueTag, asClosure, valueBool, valueInteger, valueNil } from
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { compileFrameEvaluationCaseRom, frameEvaluationCases } from '../../helpers/frame_evaluation';
+import { compileFrameEvaluationCaseRom, frameEvaluationCases, suspendedScopeCases } from '../../helpers/frame_evaluation';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 import { runGuestToHalt } from '../../helpers/cpu_test_harness';
 import { runSystemCaseRom } from '../../helpers/system_case_rom';
@@ -21,7 +21,7 @@ assert.ok(cases.length !== 0, 'The selected frame-evaluation case exists');
 const nativeRunner = nativeConformanceRunner('bmsx_frame_evaluation_runner', { parallel: '2' });
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-frame-evaluation-'));
 try {
-	const expectedRestores = cases.filter(([name]) => name === 'coroutine' || name === 'completion_injection' || name === 'for_close_restore' || name === 'table_join').length;
+	const expectedRestores = cases.filter(([name]) => suspendedScopeCases.has(name)).length;
 	for (const optLevel of [0, 3] as const) {
 		const { romBytes } = compileFrameEvaluationCaseRom(cases, optLevel);
 		const path = join(directory, `firmware-frame-O${optLevel}.rom`);

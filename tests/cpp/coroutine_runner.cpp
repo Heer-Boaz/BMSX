@@ -33,6 +33,7 @@ static void exerciseCompletionBoundary(bmsx::CPU& cpu, bool fault) {
 		|| bmsx::ThreadRecord::count(cpu.memory(), thread, bmsx::ThreadField::ProtectedDepth) != protectedDepth) throw std::runtime_error("completion changed interrupted coroutine/protected caller");
 	if (fault) {
 		if (cpu.readExceptionReturnFrameDepth() == -1 || !cpu.completionCallPending()) throw std::runtime_error("completion fault did not retain its physical root");
+		if (!bmsx::valueIsString(cpu.readFrameRegister(cpu.getFrameDepth() - 1, 0))) throw std::runtime_error("supervisor did not receive the propagated error object");
 	} else {
 		const auto values = cpu.readCompletionValues();
 		if (cpu.readExceptionReturnFrameDepth() != -1 || cpu.completionCallPending() || cpu.getFrameDepth() != depth

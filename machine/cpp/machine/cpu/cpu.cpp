@@ -130,6 +130,7 @@ CPU::CPU(
 	m_luaFaultErrorValues[LUA_FAULT_REASON_METATABLE_LOOP] = valueString(m_stringPool.intern("Metatable index chain too long."));
 	m_luaFaultErrorValues[LUA_FAULT_REASON_ITERATE_NON_TABLE] = valueString(m_stringPool.intern("Attempted to iterate a non-table value."));
 	m_luaFaultErrorValues[LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION] = valueString(m_stringPool.intern("xpcall error handler must be a function."));
+	m_luaFaultErrorValues[LUA_FAULT_REASON_EXPLICIT_ERROR] = valueString(m_stringPool.intern("<no error object>"));
 	m_luaFaultErrorValues[LUA_FAULT_REASON_OUT_OF_MEMORY] = valueString(m_stringPool.intern("Out of memory."));
 	m_luaFaultErrorValues[LUA_FAULT_REASON_INVALID_ARGUMENT] = valueString(m_stringPool.intern("Invalid argument."));
 	m_luaFaultErrorValues[LUA_FAULT_REASON_INVALID_NEXT_KEY] = valueString(m_stringPool.intern("invalid key to 'next'"));
@@ -1315,8 +1316,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		case BuiltinFunctionId::CoroutineYield:
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		case BuiltinFunctionId::Error:
-			runBuiltinError(args);
-			break;
+			throw LuaThrownValueError(args[0]);
 		case BuiltinFunctionId::StringByte:
 		case BuiltinFunctionId::PCall:
 		case BuiltinFunctionId::XPCall:
@@ -1341,7 +1341,7 @@ bool CPU::coroutineYieldable(u32 address) const {
 	for (u32 i = 0; i < depth; ++i) {
 		const u32 flags = m_memory.readRamRecordWord(layout.protectedAddress(i) + static_cast<u32>(ProtectedField::Flags));
 		const auto kind = static_cast<ProtectedCallKind>(flags & PROTECTED_CALL_KIND_MASK);
-		if (kind == ProtectedCallKind::XPCallHandler || kind == ProtectedCallKind::CloseThread || kind == ProtectedCallKind::CloseFailedThread) return false;
+		if (kind == ProtectedCallKind::XPCallHandler || kind == ProtectedCallKind::CloseThread) return false;
 	}
 	return true;
 }
@@ -1388,7 +1388,7 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	if (id == BuiltinFunctionId::CoroutineClose) {
 		if (targetAddress == thread->address) {
 			if (thread == &m_rootView || readExceptionReturnFrameDepth() != -1) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			unwindLuaScopes(-1, nullptr);
+			unwindLuaScopes(-1, valueNil());
 			return;
 		}
 		if (status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -1399,8 +1399,7 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		target.setStatus(ThreadStatus::Running);
 		m_activeThread = &target;
 		resumeFrameBank();
-		const Value error = target.error();
-		unwindLuaScopes(-1, status == ThreadStatus::Failed ? &error : nullptr);
+		unwindLuaScopes(-1, target.error());
 		m_runSignals |= RunThreadSwitch | RunYield;
 		return;
 	}
@@ -1438,7 +1437,13 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 void CPU::deliverLuaFault(u32 reason, Value error) {
 	for (;;) {
 		try {
-			if (!handleThreadError(error)) { enterLuaFaultException(reason, error); return; }
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
+#endif
+			if (!handleProtectedCallError(reason, error)) {
+				error = propagatedError(error);
+				if (!returnThreadError(error)) { enterLuaFaultException(reason, error); return; }
+			}
 			if (m_returnedConcat.base) finishConcatReturns();
 			return;
 		}
@@ -1448,11 +1453,7 @@ void CPU::deliverLuaFault(u32 reason, Value error) {
 	}
 }
 
-bool CPU::handleThreadError(Value error) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
-#endif
-	if (handleProtectedCallError(error)) return true;
+bool CPU::returnThreadError(Value error) {
 	Thread* thread = m_activeThread;
 	if (thread->resumer() == 0u) return false;
 	for (auto* frame = thread->currentFrame; frame; frame = frame->previous)
@@ -1553,7 +1554,7 @@ void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read,
 	const auto kind = static_cast<ProtectedCallKind>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK);
 	if (kind >= ProtectedCallKind::XPCallHandler) {
 		if (inIssuer && kind != ProtectedCallKind::XPCallHandler) { m_activeThread->setProtectedDepth(continuationIndex); return; }
-		finishUnwindMethod(continuationIndex, kind, kind == ProtectedCallKind::XPCallHandler ? read()[0] : valueNil());
+		finishUnwindMethod(continuationIndex, kind, kind == ProtectedCallKind::XPCallHandler && produced ? read()[0] : valueNil());
 		return;
 	}
 	if (finishImplicitProtectedHandler(continuationIndex, true, inIssuer)) return;
@@ -1699,11 +1700,6 @@ void CPU::runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out) {
 		m_concatBuffer[i] = static_cast<char>(byte);
 	}
 	out.push_back(valueString(m_stringPool.intern(m_concatBuffer)));
-}
-
-void CPU::runBuiltinError(BuiltinArgsView args) {
-	const Value value = args[0];
-	throw LuaThrownValueError(value);
 }
 
 void CPU::clearHaltUntilIrq() {
@@ -2925,12 +2921,12 @@ void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement r
 
 template<class Values>
 void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, const Values& values, Value root) {
+	const int valueCount = static_cast<int>(values.size());
 	if (result.isOperator()) {
-		finishOperatorResult(frame, result, values[0]);
+		finishOperatorResult(frame, result, valueCount ? values[0] : valueNil());
 		return;
 	}
 	const int base = result.base;
-	const int valueCount = static_cast<int>(values.size());
 	const int targetCount = result.selected(valueCount);
 	if (targetCount > 0) {
 		ValueSpan& registers = ensureRegisterCapacity(frame, base + targetCount - 1, root);

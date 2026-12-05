@@ -160,7 +160,7 @@ import {
 	type Blua32FunctionRecordLatch,
 	type DecodedInstructionPage,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_EXTEND_TOP, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame } from './call_state';
+import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_EXTEND_TOP, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame } from './call_state';
 import { CompiledCodeLookup } from './compiled_code_lookup';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
@@ -427,6 +427,7 @@ export class CPU implements MappedPageInvalidator {
 		this.luaFaultErrorStringIds[LUA_FAULT_REASON_METATABLE_LOOP] = this.stringPool.intern('Metatable index chain too long.');
 		this.luaFaultErrorStringIds[LUA_FAULT_REASON_ITERATE_NON_TABLE] = this.stringPool.intern('Attempted to iterate a non-table value.');
 		this.luaFaultErrorStringIds[LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION] = this.stringPool.intern('xpcall error handler must be a function.');
+		this.luaFaultErrorStringIds[LUA_FAULT_REASON_EXPLICIT_ERROR] = this.stringPool.intern('<no error object>');
 		this.luaFaultErrorStringIds[LUA_FAULT_REASON_OUT_OF_MEMORY] = this.stringPool.intern('Out of memory.');
 		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INVALID_ARGUMENT] = this.stringPool.intern('Invalid argument.');
 		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INVALID_NEXT_KEY] = this.stringPool.intern("invalid key to 'next'");
@@ -2138,7 +2139,10 @@ export class CPU implements MappedPageInvalidator {
 				reason = error.reason; value = valueString(this.luaFaultErrorStringIds[reason]);
 			} else throw error;
 			try {
-				if (!this.handleThreadError(value)) { this.enterLuaFaultException(reason, value); return; }
+				if (!this.handleProtectedCallError(reason, value)) {
+					value = this.propagatedError(value);
+					if (!this.returnThreadError(value)) { this.enterLuaFaultException(reason, value); return; }
+				}
 				if (this.returnedConcatBase) this.finishConcatReturns();
 				return;
 			} catch (next) { error = next; }
@@ -3752,8 +3756,7 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.CoroutineYield:
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			case BuiltinFunctionId.Error:
-				this.runBuiltinError(args);
-				break;
+				throw new LuaThrownValueError(args.length ? args.registers.get(args.base) : valueNil());
 			case BuiltinFunctionId.PCall:
 			case BuiltinFunctionId.XPCall:
 				throw new Error('Protected calls execute as Lua CPU microcode.');
@@ -3774,7 +3777,7 @@ export class CPU implements MappedPageInvalidator {
 		const protectedBase = this.memory.readRamRecordWord(address + ThreadField.ProtectedBlock) & RAM_RECORD_WORD_MASK;
 		for (let index = 0; index < depth; ++index) {
 			const kind = this.memory.readRamRecordWord(protectedBase + index * PROTECTED_CALL_BYTES + ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK;
-			if (kind === ProtectedCallKind.XPCallHandler || kind === ProtectedCallKind.CloseThread || kind === ProtectedCallKind.CloseFailedThread) return false;
+			if (kind === ProtectedCallKind.XPCallHandler || kind === ProtectedCallKind.CloseThread) return false;
 		}
 		return true;
 	}
@@ -3830,7 +3833,7 @@ export class CPU implements MappedPageInvalidator {
 			if (targetAddress === thread.address) {
 				if (thread === this.rootThread || this.readExceptionReturnFrameDepth() !== -1)
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				this.unwindLuaScopes(-1, undefined);
+				this.unwindLuaScopes(-1, valueNil());
 				return;
 			}
 			if (status === ThreadStatus.Normal) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -3841,7 +3844,7 @@ export class CPU implements MappedPageInvalidator {
 			target.status = ThreadStatus.Running;
 			this.activeThread = target;
 			this.resumeFrameBank();
-			this.unwindLuaScopes(-1, status === ThreadStatus.Failed ? target.error : undefined);
+			this.unwindLuaScopes(-1, target.error);
 			this.threadSwitchRequested = this.yieldRequested = true;
 			return;
 		}
@@ -3875,8 +3878,7 @@ export class CPU implements MappedPageInvalidator {
 		this.yieldRequested = true;
 	}
 
-	private handleThreadError(error: Value): boolean {
-		if (this.handleProtectedCallError(error)) return true;
+	private returnThreadError(error: Value): boolean {
 		const thread = this.activeThread;
 		if (thread.resumer === 0) return false;
 		for (let frame = thread.currentFrame; frame !== null; frame = frame.previous)
@@ -4113,36 +4115,40 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private invokeUnwindMethod(kind: ProtectedCallKind, target: number, saved: Value, method: Value, self: Value, error?: Value): boolean {
+	private invokeUnwindMethod(kind: ProtectedCallKind, target: number, error: Value, method: Value, self: Value): boolean {
 		const roots = this.localRoots.length, args = this.acquireRegisterBuiltinArgs();
-		this.localRoots.push(method, self, saved);
-		if (error !== undefined) this.localRoots.push(error);
+		this.localRoots.push(method, self, error);
 		try {
 			const thread = this.activeThread;
-			const index = thread.pushProtectedCall(kind, false, target, DISCARD_CALL_RESULT, saved);
-			args.bindDetached(self, error);
+			const index = thread.pushProtectedCall(kind, false, target, DISCARD_CALL_RESULT, error);
+			args.bindDetached(self, isNil(error) ? undefined : error);
 			this.invokeProtectedTarget(index, method, 0, args.length, args.registers);
 			return thread.protectedDepth === index; // A builtin already finished in its issuer.
 		} finally { this.releaseRegisterBuiltinArgs(args); this.localRoots.length = roots; }
 	}
 
+	// Only the propagated object is non-nil. The message handler takes the original argument.
+	private propagatedError(error: Value): Value {
+		return isNil(error) ? valueString(this.luaFaultErrorStringIds[LUA_FAULT_REASON_EXPLICIT_ERROR]) : error;
+	}
+
 	private finishUnwindMethod(index: number, kind: ProtectedCallKind, result: Value): void {
 		const thread = this.activeThread;
 		if (kind === ProtectedCallKind.XPCallHandler) {
-			thread.setProtectedKind(index, ProtectedCallKind.XPCallBody);
-			this.unwindLuaScopes(index, result);
+			thread.setMessageHandlerDepth(index, 0);
+			this.unwindLuaScopes(index, this.propagatedError(result));
 			return;
 		}
 		const target = thread.protectedWord(index, ProtectedField.Base) | 0;
 		const saved = thread.protectedValue(index);
 		thread.protectedDepth = index;
 		if (kind === ProtectedCallKind.CloseJump) this.closeJump(thread.currentFrame!, index - 1, target);
-		else this.unwindLuaScopes(target, kind === ProtectedCallKind.CloseThread ? undefined : saved);
+		else this.unwindLuaScopes(target, saved);
 	}
 
 	// target is the pcall that catches the error, or -1 for coroutine.close.
-	// An absent error means a normal thread reset (one actual argument).
-	private unwindLuaScopes(target: number, error: Value | undefined): void {
+	// Nil means a normal thread reset (one actual argument).
+	private unwindLuaScopes(target: number, error: Value): void {
 		const thread = this.activeThread;
 		const keep = target < 0 ? 0 : thread.protectedWord(target, ProtectedField.Caller) + 1;
 		const top = thread.protectedDepth - 1;
@@ -4153,26 +4159,26 @@ export class CPU implements MappedPageInvalidator {
 			const value = thread.protectedValue(index);
 			thread.protectedDepth = index;
 			if (thread.frameDepth > owner + 1) this.unwindToDepth(owner + 1);
-			const kind = target >= 0 ? ProtectedCallKind.CloseUnwind
-				: error === undefined ? ProtectedCallKind.CloseThread : ProtectedCallKind.CloseFailedThread;
-			if (!this.invokeUnwindMethod(kind, target, error === undefined ? valueNil() : error,
-				this.gc.tables.metafield(valuePayload(value), this.closeKey), value, error)) return;
+			const kind = target >= 0 ? ProtectedCallKind.CloseUnwind : ProtectedCallKind.CloseThread;
+			if (!this.invokeUnwindMethod(kind, target, error, this.gc.tables.metafield(valuePayload(value), this.closeKey), value)) return;
 		}
 		thread.protectedDepth = target + 1;
 		this.unwindToDepth(keep);
-		if (target >= 0) { this.finishProtectedCallWithError(target, error!); return; }
+		if (target >= 0) { this.finishProtectedCallWithError(target, error); return; }
 		thread.status = ThreadStatus.Dead;
 		thread.entry = 0;
 		thread.stackTop = 0;
-		thread.error = error === undefined ? valueNil() : error;
-		this.returnToResumer(error === undefined ? thread.stackRegisters : null, 0, error === undefined ? 0 : 1);
+		thread.error = error;
+		const success = isNil(error);
+		this.returnToResumer(success ? thread.stackRegisters : null, 0, success ? 0 : 1);
 		thread.error = valueNil();
 	}
 
-	private handleProtectedCallError(error: Value): boolean {
+	private handleProtectedCallError(reason: number, error: Value): boolean {
 		const thread = this.activeThread;
 		for (let index = thread.protectedDepth - 1; index >= 0; --index) {
-			const kind = thread.protectedWord(index, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK;
+			const flags = thread.protectedWord(index, ProtectedField.Flags);
+			const kind = flags & PROTECTED_CALL_KIND_MASK;
 			if (kind === ProtectedCallKind.ClosingSlot || kind === ProtectedCallKind.CloseJump || kind === ProtectedCallKind.CloseUnwind) continue;
 			const caller = thread.protectedWord(index, ProtectedField.Caller);
 			if (caller >= thread.frameDepth) return false;
@@ -4180,18 +4186,22 @@ export class CPU implements MappedPageInvalidator {
 			for (let at = thread.frameDepth - 1; at > caller; --at, frame = frame.previous!) {
 				if (frame.isExceptionFrame || frame.returnToCompletionLatch) return false;
 			}
-			if (kind === ProtectedCallKind.XPCallBody) {
-				// Reuse the catch entry even on OOM; keep the faulting scopes for the handler.
-				thread.setProtectedKind(index, ProtectedCallKind.XPCallHandler);
-				const args = this.acquireRegisterBuiltinArgs(), roots = this.localRoots.length;
-				this.localRoots.push(error);
-				try {
-					args.bindDetached(error);
-					this.invokeProtectedTarget(index, thread.protectedValue(index), 0, 1, args.registers);
-				} finally { this.releaseRegisterBuiltinArgs(args); this.localRoots.length = roots; }
-			} else if (kind === ProtectedCallKind.XPCallHandler) {
-				this.finishUnwindMethod(index, kind, valueString(this.errorInErrorHandlingStringId));
-			} else this.unwindLuaScopes(kind === ProtectedCallKind.PCall ? index : -1, error);
+			if (kind === ProtectedCallKind.XPCallBody || kind === ProtectedCallKind.XPCallHandler) {
+				const nesting = (flags >>> PROTECTED_HANDLER_SHIFT) & MAX_MESSAGE_HANDLER_DEPTH;
+				if (reason !== LUA_FAULT_REASON_OUT_OF_MEMORY && nesting < MAX_MESSAGE_HANDLER_DEPTH) {
+					thread.setMessageHandlerDepth(index, nesting + 1);
+					const args = this.acquireRegisterBuiltinArgs(), roots = this.localRoots.length;
+					this.localRoots.push(error);
+					try {
+						args.bindDetached(error);
+						this.invokeProtectedTarget(index, thread.protectedValue(index), 0, 1, args.registers);
+					} finally { this.releaseRegisterBuiltinArgs(args); this.localRoots.length = roots; }
+					return true;
+				}
+				if (reason !== LUA_FAULT_REASON_OUT_OF_MEMORY) error = valueString(this.errorInErrorHandlingStringId);
+				if (kind === ProtectedCallKind.XPCallHandler) thread.setMessageHandlerDepth(index, 0);
+			}
+			this.unwindLuaScopes(kind === ProtectedCallKind.CloseThread ? -1 : index, this.propagatedError(error));
 			return true;
 		}
 		return false;
@@ -4267,17 +4277,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 		buffer.byteLength = length;
 		out.push(valueString(this.stringPool.internBytes(buffer)));
-	}
-
-	private runBuiltinError(args: BuiltinArgsView): never {
-		if (args.length === 0) {
-			throw new LuaThrownValueError(valueNil());
-		}
-		const registers = args.registers;
-		const index = args.base;
-		throw new LuaThrownValueError(
-			registers.get(index)
-		);
 	}
 
 	/** Reusing storage relinquishes the previous state backed by that snapshot. */
@@ -4500,8 +4499,7 @@ export class CPU implements MappedPageInvalidator {
 		heap.markString(this.callKey); heap.markString(this.closeKey); heap.markString(this.concatKey); heap.markString(this.equalKey); heap.markString(this.lessKey); heap.markString(this.lessEqualKey);
 		heap.markString(this.metatableKey); heap.markString(this.toStringKey); heap.markString(this.nameKey); heap.markString(this.packCountKey);
 		heap.markString(this.errorInErrorHandlingStringId);
-		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i)
-			if (i !== LUA_FAULT_REASON_EXPLICIT_ERROR) heap.markString(this.luaFaultErrorStringIds[i]);
+		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i) heap.markString(this.luaFaultErrorStringIds[i]);
 		heap.markValue(this.gc.stringIndexTable);
 		if (this.pendingAllocation !== null) this.markPendingAllocationRoots(heap, this.pendingAllocation);
 	}

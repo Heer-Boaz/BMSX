@@ -188,7 +188,7 @@ for index = 1, 2 do
   if index == 1 then error(nil) else error(false) end
  end })
  local ok<const>, value<const> = pcall(port.emit, port, 'failure')
- assert(not ok and (index == 1 and value == nil or index == 2 and value == false),
+ assert(not ok and (index == 1 and type(value) == 'string' or index == 2 and value == false),
   'nil or false error was confused with successful dispatch')
 end
 assert(next(events._subscriptions_by_subscriber) == nil)

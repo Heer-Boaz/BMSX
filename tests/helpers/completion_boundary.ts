@@ -6,7 +6,7 @@ import { valueTag, ValueTag, asClosure } from '../../machine/ts/machine/cpu/valu
 /** Host completion roots interrupt retained Lua execution but do not become its callee. */
 export const completionBoundaryVectors = {
 	completion_fault_protected: `
-function probe() error('completion failure') end
+function probe() error(nil) end
 pcall(function() halt_until_irq end)
 return true`,
 	completion_fault_coroutine: `
@@ -52,6 +52,8 @@ export function exerciseCompletionBoundary(cpu: CPU, name: string): void {
 	if (name.startsWith('completion_fault')) {
 		assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1, 'unhandled completion error enters the physical fault path');
 		assert.equal(cpu.completionCallPending(), true, 'fault retains the actual completion root');
+		assert.equal(valueTag(cpu.readFrameRegister(cpu.getFrameDepth() - 1, 0)), ValueTag.String,
+			'the supervisor receives the error object, including when the guest raised nil');
 	} else {
 		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 		assert.equal(cpu.completionCallPending(), false);

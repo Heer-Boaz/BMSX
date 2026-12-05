@@ -75,8 +75,9 @@ u32 Thread::protectedAddress(u32 index) const {
 u32 Thread::protectedWord(u32 index, ProtectedField field) const {
 	return heap.memory.readRamRecordWord(protectedAddress(index) + static_cast<u32>(field));
 }
-void Thread::setProtectedKind(u32 index, ProtectedCallKind kind) {
-	heap.memory.writeRamRecordByte(protectedAddress(index) + static_cast<u32>(ProtectedField::Flags), static_cast<u8>(kind));
+void Thread::setMessageHandlerDepth(u32 index, u32 depth) {
+	const auto kind = depth ? ProtectedCallKind::XPCallHandler : ProtectedCallKind::XPCallBody;
+	heap.memory.writeRamRecordByte(protectedAddress(index) + static_cast<u32>(ProtectedField::Flags), static_cast<u8>(kind) | (depth << PROTECTED_HANDLER_SHIFT));
 }
 CallFrame* Thread::protectedCaller(u32 index) const {
 	const u32 depth = protectedWord(index, ProtectedField::Caller);

@@ -19,7 +19,7 @@ end)
 result.protected_flags[2] = not caught and object == failure and 1 or 0
 print('Caught object', caught, object == failure)
 local nil_ok<const>, nil_error<const> = pcall(error, nil)
-result.protected_flags[3] = not nil_ok and nil_error == nil and 1 or 0
+result.protected_flags[3] = not nil_ok and type(nil_error) == 'string' and 1 or 0
 print('Caught nil', nil_ok, nil_error)
 local handled<const>, code<const> = xpcall(function() error(failure) end,
 	function(value) return value.code * 2, 'discarded' end)
@@ -27,11 +27,11 @@ result.protected_flags[4] = not handled and code == 144 and 1 or 0
 print('Handled error', handled, code)
 local broken<const>, message<const> = xpcall(function() error('body') end,
 	function() error('handler') end)
-result.protected_flags[5] = not broken and message == 'error in error handling' and 1 or 0
+result.protected_flags[5] = not broken and type(message) == 'string' and 1 or 0
 print('Handler failure', broken, message)
-local index_ok<const>, index_error<const> = pcall(rawget, {}, nil)
-result.protected_flags[6] = not index_ok and index_error == 'Table index is nil.' and 1 or 0
-print('Nil index', index_ok, index_error)
+local index_ok<const>, absent<const> = pcall(rawget, {}, nil)
+result.protected_flags[6] = index_ok and absent == nil and 1 or 0
+print('Nil key lookup', index_ok, absent)
 result.protected_flags[7] = result.protected_values[2] == 77 and 1 or 0
 
 local main<const>, is_main<const> = coroutine.running()

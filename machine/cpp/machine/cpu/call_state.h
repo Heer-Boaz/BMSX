@@ -26,13 +26,15 @@ enum class ProtectedCallKind : uint8_t {
 	CloseJump,
 	CloseUnwind,
 	CloseThread,
-	CloseFailedThread,
 	ClosingSlot,
 };
 
 enum class ProtectedField : u32 { Flags = 0, Caller = 4, Base = 8, Wanted = 12, ValueWord = 16 };
 constexpr u32 PROTECTED_CALL_BYTES = 20;
-constexpr u32 PROTECTED_CALL_KIND_MASK = 0xffu;
+// Low byte: call kind and, only while running an xpcall handler, its nesting depth.
+constexpr u32 PROTECTED_HANDLER_SHIFT = 3u;
+constexpr u32 PROTECTED_CALL_KIND_MASK = (1u << PROTECTED_HANDLER_SHIFT) - 1u;
+constexpr u32 MAX_MESSAGE_HANDLER_DEPTH = 0xffu >> PROTECTED_HANDLER_SHIFT;
 constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
 constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 

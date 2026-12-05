@@ -22,7 +22,7 @@ return {
 				end))
 				assert(handled.n == 2 and not handled[1] and handled[2] == 'handled')
 				local nil_ok<const>, nil_error<const> = pcall(error, nil)
-				assert(not nil_ok and nil_error == nil)
+				assert(not nil_ok and type(nil_error) == 'string')
 
 				assert(tonumber('  -12.5e1  ') == -125 and tonumber('.25') == 0.25)
 				assert(tonumber('0x10') == 16 and tonumber('-101', 2) == -5 and tonumber('z', 36) == 35)
@@ -58,14 +58,14 @@ return {
 				for key, item, missing in function(_, previous)
 					if previous == 0 then return false, 10 end
 					if previous == false then return 2, 20 end
-					assert(previous == 2, 'the iterator receives the previous result, not the mutated loop variable')
+					assert(previous == 2, 'the iterator receives the previous key')
 					return nil, 999
 				end, nil, 0 do
 					assert(missing == nil)
+					item = item + 1 -- other loop variables remain writable
 					total += item
-					key = 99
 				end
-				assert(total == 30)
+				assert(total == 32)
 			end
 
 			-- The resident loader compiles before executing and retains its bindings.
