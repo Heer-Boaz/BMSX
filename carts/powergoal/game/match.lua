@@ -18,12 +18,10 @@ local idle<const>: *u16 = data.idle_base
 local keeper<const> = require('game/keeper')
 local difficulty<const>: *u16 = data.difficulty
 
--- 1fbe is the game's WORD rng. The clock, AI and post use the same stream.
-local advance_rng<const> = function(m)
-	local v<const> = ((m.rng ~ 0x9630)-0x6553) & 0xffff
-	m.rng = ((v << 2) | (v >> 14)) & 0xffff
-	return m.rng
-end
+local advance_rng<const> = require('game/random').advance
+local aim<const> = require('game/aim')
+local corner<const> = require('game/corner')
+local taker_slot<const> = require('game/corner_taker').advance
 
 -- 2f340 formation tables, then 10748 kicker. Unlike the analysis fixtures
 -- no previously running actor or RAM snapshot is restored at match start.
@@ -39,6 +37,7 @@ local kickoff<const> = function(m, kicking)
 			local a<const> = t[i]
 			a.x, a.y = (points[i*2]*sign) & 0xffff, (points[i*2+1]*sign+0x1000) & 0xffff
 			a.keeper_captive=false
+			a.rest,a.shift_pose,a.shift_wait=0,0,0
 			a.flags, a.pending, a.height = 1 | (side << 8) | (i == 10 and 0x20 or 0), 0, 0
 			a.heading, a.facing = side == 0 and 128 or 0, side == 0 and 128 or 0
 			a.look = a.facing
@@ -49,7 +48,8 @@ local kickoff<const> = function(m, kicking)
 	local t<const> = m.teams[kicking]
 	local a<const> = t[0]
 	b.next_x,b.next_y,b.target_x,b.target_y,b.last_launch=b.x,b.y,b.x,b.y,0
-	m.ball_stopped=false
+	m.ball_stopped,m.corner_request,m.corner_announcement=false,0,0
+	m.aim.active,m.aim.draw=false,false
 	ball.claim(b, a)
 	b.angle = a.facing
 	local nearest, minimum = 1, 0xffff
@@ -74,7 +74,7 @@ local kickoff<const> = function(m, kicking)
 end
 
 local new<const> = function()
-	local m<const> = {teams={}, ball_distances={}, target_distances={}, ball={flags=0,forecast={}}, score={[0]=0, [1]=0},
+	local m<const> = {teams={}, aim={active=false,draw=false}, corners={[0]=0,[1]=0}, ball_distances={}, target_distances={}, ball={flags=0,forecast={}}, score={[0]=0, [1]=0},
 		tick=0, keys=0, rng=0, impact=0, sounds={}, sound_count=0, seconds=time_presets[0], subsecond=59, difficulty=difficulty[0], goal_side=-1}
 	for side = 0, 1 do
 		local t<const> = {human=side == 0, kick=side == 0 and data.kick0 or data.kick1, receive=side == 0 and data.receive0 or data.receive1,
@@ -107,7 +107,16 @@ local boundaries<const> = function(m)
 	local b<const> = m.ball
 	local x<const>, y<const> = signed16(b.x), signed16(b.y)
 	local endline<const> = math.abs(x) > 0x1c00
-	if not endline and y >= 0x280 and y <= 0x1d80 then return end
+	if not endline and y >= 0x280 and y <= 0x1d80 then
+		b.flags=b.flags & 0xff00
+		if ((x+0x1800) & 0xffff)> 0x3000 and ((y-0xb80) & 0xffff)<=0x900 then b.flags=b.flags | 8 end
+		if ((x+0x1400) & 0xffff)> 0x2800 and ((y-0x700) & 0xffff)<=0x1200 then b.flags=b.flags | 16 end
+		return
+	end
+	if m.phase=='corner' then
+		b.flags=(b.flags & 0xff00) | (endline and 0x20 or 0x40)
+		return
+	end
 	if endline and b.y >= 0xd00 and b.y <= 0x1300 and b.z <= 0x280 then
 		if b.y < 0xd30 or b.y > 0x12d0 or b.z > 0x250 then
 			b.owner.flags = b.owner.flags & 0xffbf
@@ -133,20 +142,18 @@ local boundaries<const> = function(m)
 	b.owner = b.last_touch
 	b.flags = (b.flags & 0xbfff) | (b.owner.side << 14)
 	local side<const> = 1-b.owner.side
+	if endline and ((x<0)==(b.owner.side==1)) then corner.award(m,x,y); return end
 	m.restart_side, m.remaining = side, 30
 	sound(m,0x71)
 	if not endline then
 		m.phase = 'throw'
 		b.y = y <= 0x1000 and 0x280 or 0x1d80
-	elseif (x < 0) ~= (b.owner.side == 1) then
+	else
 		m.phase = 'goal kick'
 		local off<const> = advance_rng(m) & 0x1ff
 		b.x = ((x < 0 and -1 or 1)*(0x1800+off)) & 0xffff
 		local dy<const> = advance_rng(m) & 0x1ff
 		b.y = y <= 0x1000 and 0xb80+dy or 0x1480-dy
-	else
-		m.phase = 'corner'
-		b.x, b.y = x < 0 and 0xe440 or 0x1bc0, y <= 0x1000 and 0x2c0 or 0x1d40
 	end
 	b.z, b.vz, b.speed = 0, 0, 0
 	team.relations(m)
@@ -199,13 +206,7 @@ local resume_contact<const> = function(m,a,keys)
 end
 
 local angles<const>: *u16 = data.input_angles
-local advance<const> = function(m, keys)
-	m.sound_count = 0
-	if m.phase == 'full time' then return end
-	m.tick = m.tick+1
-	advance_rng(m)
-	local pressed<const> = keys & ~m.keys
-	m.keys = keys
+local match_tick<const> = function(m,keys,previous,pressed)
 	if m.phase == 'goal' then
 		m.remaining = m.remaining-1
 		if m.remaining == 0 then kickoff(m, m.restart_side) end
@@ -232,7 +233,7 @@ local advance<const> = function(m, keys)
 		keeper.advance(m,m.taker,keys)
 		if not m.ball_stopped then ball.advance(m.ball); team.relations(m) end
 		return
-	elseif m.phase ~= 'play' then
+	elseif m.phase ~= 'play' and m.phase ~= 'corner' then
 		local a<const> = m.taker
 		local t<const> = m.teams[m.restart_side]
 		local nearest, least = 0, 0xffff
@@ -256,40 +257,47 @@ local advance<const> = function(m, keys)
 
 	-- 7eec..7f08 / 8028..8056: the operator period counts 60 original
 	-- game ticks per second. 6218 also requires ordinary play to end.
-	m.subsecond = m.subsecond-1
-	if m.subsecond < 0 then
-		m.subsecond, m.seconds = 59, m.seconds-1
-		if m.seconds == 0 then m.phase = 'full time'; return end
+	if m.phase=='play' then
+		m.subsecond = m.subsecond-1
+		if m.subsecond < 0 then
+			m.subsecond, m.seconds = 59, m.seconds-1
+			if m.seconds == 0 then m.phase = 'full time'; return end
+		end
+		-- P1 follows possession; retain a running action when no new receiver
+		-- has possession. Never detach kick/tackle continuation from its actor.
+		if (b.flags & 0x8000) ~= 0 and b.owner.side == 0 then m.selected = b.owner
+		elseif m.selected.slot == 10 or m.selected.action == 0 or m.selected.action == 0x10748 then m.selected = m.teams[0][m.teams[0].target_order[1]] end
 	end
-	-- P1 follows possession; retain a running action when no new receiver
-	-- has possession. Never detach kick/tackle continuation from its actor.
-	if (b.flags & 0x8000) ~= 0 and b.owner.side == 0 then m.selected = b.owner
-	elseif m.selected.slot == 10 or m.selected.action == 0 or m.selected.action == 0x10748 then m.selected = m.teams[0][m.teams[0].target_order[1]] end
 	for side = 0, 1 do
 		local t<const> = m.teams[side]
 		t.level = math.min(6,m.score[1-side])*2
 		if b.owner.side == side then t.defend_ticks = 0 else t.defend_ticks = math.min(0x384,t.defend_ticks+1) end
 		for i = 0, 9 do
 			local a<const> = t[i]
-			if a.action == 0x10748 and not a.keeper_captive then
-				a.graphic = m.kick_pose+counts[a.stage*2+1]
-				a.remaining = a.remaining-1
-				if a.remaining == 0 then
-					a.stage = a.stage+1; a.remaining = counts[a.stage*2]
-					if a.remaining == 0 then a.action, a.flags = 0, a.flags & 0x1fff end
+			local was_taker<const> = (a.action>=0xe810 and a.action<=0xea7e) or a.action==0x10afe
+			if was_taker then taker_slot(m,a,keys,previous) end
+			if not was_taker or a.action==0x14ba8 then
+				if a.action == 0x10748 and not a.keeper_captive then
+					a.graphic = m.kick_pose+counts[a.stage*2+1]
+					a.remaining = a.remaining-1
+					if a.remaining == 0 then
+						a.stage = a.stage+1; a.remaining = counts[a.stage*2]
+						if a.remaining == 0 then a.action, a.flags = 0, a.flags & 0x1fff end
+					end
+				elseif not a.keeper_captive then
+					local k, p = keys, pressed
+					local yielded = false
+					if a.action >= 0x168d6 or a.action==0x14ba8 then
+						yielded = resume_contact(m,a,m.selected == a and k or 0)
+						k, p = 0, 0
+					end
+					if not yielded then
+						if m.phase=='corner' and a.action==0 then team.formation(m,a)
+						elseif m.selected == a and m.phase=='play' then player.control(m,a,k,p) else team.cpu(m,t,a) end
+					end
 				end
-			elseif not a.keeper_captive then
-				local k, p = keys, pressed
-				local yielded = false
-				if a.action >= 0x168d6 then
-					yielded = resume_contact(m,a,m.selected == a and k or 0)
-					k, p = 0, 0
-				end
-				if not yielded then
-					if m.selected == a then player.control(m,a,k,p) else team.cpu(m,t,a) end
-				end
+				field.bound(a)
 			end
-			field.bound(a)
 		end
 		keeper.advance(m,t[10],side==0 and keys or 0)
 	end
@@ -298,6 +306,22 @@ local advance<const> = function(m, keys)
 	local incoming<const> = team.relations(m)
 	contact.fielders(m,incoming)
 	boundaries(m)
+end
+
+-- Actors, ball and the state-4 match task have distinct resume slots.
+-- A newly created aim/announcement worker runs after the ball in the same
+-- tick, but a callback of an earlier actor waits for its next roster slot.
+local advance<const> = function(m,keys)
+	m.sound_count=0
+	if m.phase=='full time' then return end
+	m.tick=m.tick+1
+	advance_rng(m)
+	local previous<const> = m.keys
+	m.keys=keys
+	match_tick(m,keys,previous,keys & ~previous)
+	if m.corner_announcement~=0 then corner.announce(m) end
+	if m.aim.active or m.aim.draw then aim.advance(m) end
+	if m.corner_request~=0 then corner.dispatch(m) end
 end
 
 return {new=new, advance=advance, boundaries=boundaries}

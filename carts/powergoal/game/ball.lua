@@ -1,6 +1,26 @@
 local words<const> = require('game/words')
 local signed16<const>, divs<const> = words.signed16, words.divs
-local vector<const> = require('game/geometry').vector
+local geometry<const> = require('game/geometry')
+local vector<const> = geometry.vector
+local corner_angles<const>: *u8 = require('game/rom_data').corner_release_angles
+
+-- 30460: both corner takers and keepers use the live team ranking on
+-- one in four frames. The other branch reads (does not advance) the RNG.
+local release_target<const> = function(m,a)
+	if (m.tick & 3)~=0 then
+		local j<const> = signed16(m.rng) // 4096
+		local spread<const> = (((m.rng & 255) ~ 128)-128)*8
+		if m.phase=='corner' then
+			local b<const> = m.ball
+			local index<const> = (signed16(b.x)<0 and 1 or 0)+(signed16(b.y)<=0x1000 and 2 or 0)
+			return (corner_angles[index]+j) & 255,0xf00+spread
+		end
+		return ((a.side==1 and 0 or 128)+j) & 255,0x1200+spread
+	end
+	local t<const> = m.teams[a.side]
+	local receiver<const> = t[t.ball_order[1+((m.rng >> 8) & 1)]]
+	return geometry.polar(receiver.x-a.x,receiver.y-a.y)
+end
 
 -- The ball's first two F3 bytes are one flag word. Held (8000), last
 -- owner's side (4000), a pass (2000), a shot (1000) and actor-driven
@@ -155,4 +175,4 @@ local advance<const> = function(b)
 	if b.z == 0 then b.flight, b.curve, b.protection = -1, 0, 0xffff end
 end
 
-return {claim=claim, release=release, pass=pass, shoot=shoot, deflect=deflect, step=step, advance=advance}
+return {release_target=release_target, claim=claim, release=release, pass=pass, shoot=shoot, deflect=deflect, step=step, advance=advance}

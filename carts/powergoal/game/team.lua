@@ -77,14 +77,28 @@ end
 -- 33236. The keeper does not index the ten-player formation ROM.
 local formation<const> = function(m, a)
 	local b<const> = m.ball
-	local x, y = b.x, b.y
-	if b.flight >= 0 then x, y = b.target_x, b.target_y
-	elseif (b.flags & 0x8000) ~= 0 then x, y = b.owner.x, b.owner.y end
-	x = signed16(x)
-	if b.owner.side == a.side then x = x + (a.side == 1 and 0x300 or -0x300) end
-	x = math.max(-0x1000, math.min(0x1000, x-(x // 4)))
-	y = (signed16(y)-0x1000) // 2
-	local angle<const>, dist<const> = geo.polar(a.home_x+x-a.x, a.home_y+y-(y // 4)-a.y)
+	local x,y,ox
+	if m.phase=='corner' then
+		-- 33002 (request 4, subtype 1). The formation is anchored to the
+		-- restart spot even while the ball is still rolling behind the line.
+		local eighth<const> = a.home_x // 8
+		ox=a.home_x-eighth-eighth // 2
+		x=signed16(m.spot_x)
+		x=math.max(-0x1000,math.min(0x1000,x-x // 4))
+		x=x+x // 8
+		y=(signed16(m.spot_y)-0x1000) // 8
+	else
+		ox=a.home_x
+		x,y=b.x,b.y
+		if b.flight>=0 then x,y=b.target_x,b.target_y
+		elseif (b.flags & 0x8000)~=0 then x,y=b.owner.x,b.owner.y end
+		x=signed16(x)
+		if b.owner.side==a.side then x=x+(a.side==1 and 0x300 or -0x300) end
+		x=math.max(-0x1000,math.min(0x1000,x-x // 4))
+		y=(signed16(y)-0x1000) // 2
+		y=y-y // 4
+	end
+	local angle<const>, dist<const> = geo.polar(ox+x-a.x,a.home_y+y-a.y)
 	local distance, threshold = dist >> 4, 3
 	if a.speed == 0 then
 		a.wait = (a.wait+1) & 0xffff
@@ -215,4 +229,4 @@ local cpu<const> = function(m, t, a)
 	end
 end
 
-return {relations=relations, cpu=cpu}
+return {relations=relations, cpu=cpu, formation=formation}

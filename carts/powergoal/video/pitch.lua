@@ -15,8 +15,8 @@ local cx, cy = 0, 0x1000
 local init<const> = function()
 	sprites.init()
 	font = fonts.get('default')
-	for _, text in ipairs({'P1', 'CPU', 'OPEN PLAY', 'P1 WINS', 'CPU WINS', 'DRAW', 'FULL TIME', 'START: REMATCH', 'KICK OFF', 'P1 GOAL!', 'CPU GOAL!', 'THROW IN', 'CORNER', 'GOAL KICK', 'KEEPER',
-		'AIM: ARROWS    X THROW    C PUNT', 'ATTACK >', 'X SHOOT / TACKLE    C PASS', 'X / C TO RESTART'}) do
+	for _, text in ipairs({'P1', 'CPU', 'OPEN PLAY', 'P1 WINS', 'CPU WINS', 'DRAW', 'FULL TIME', 'START: REMATCH', 'KICK OFF', 'P1 GOAL!', 'CPU GOAL!', 'THROW IN', 'GOAL KICK', 'KEEPER',
+		'AIM: ARROWS    X THROW    C PUNT', 'AIM: ARROWS   HOLD X / C TO KICK', 'CORNER KICK', 'P1 CORNER', 'CPU CORNER', 'ATTACK >', 'X SHOOT / TACKLE    C PASS', 'X / C TO RESTART'}) do
 		local row<const> = {}
 		fonts.write_glyph_range(font, text, 1, #text, row)
 		labels[text] = row
@@ -85,12 +85,28 @@ end
 
 local present<const> = function(m, target)
 	local b<const> = m.ball
-	cx = math.max(-0x1400, math.min(0x1400,signed16(b.x)))
-	cy = math.max(0x920, math.min(0x16e0,b.y))
+	if m.phase=='corner' then
+		local focus<const> = m.corner_focus or b
+		cx=math.max(-0x1820,math.min(0x1820,signed16(focus.x)))
+		cy=math.max(0x690,math.min(0x1a30,focus.y))
+	else
+		cx = math.max(-0x1400, math.min(0x1400,signed16(b.x)))
+		cy = math.max(0x920, math.min(0x16e0,b.y))
+	end
 	local viewport<const> = target+(8 << 16)
 	gpu.draw_target(viewport, 320 | (224 << 16))
 	list.begin(batch,0,viewport)
 	grass()
+	local g<const> = m.aim
+	if g.draw then
+		local s16lit<const> = signed16(g.draw_lit)
+		local x,y=g.draw_x,g.draw_y
+		for i=1,12 do
+			x,y=(x+g.dx) & 0xffff,(y+g.dy) & 0xffff
+			local id<const> = (i==1 and g.first_id or g.other_id)+(i>s16lit and 1 or 0)
+			sprites.draw(batch,id,0,px(signed16(x)),py(signed16(y)))
+		end
+	end
 	local n = 0
 	for side = 0, 1 do
 		local t<const> = m.teams[side]
@@ -142,7 +158,7 @@ local present<const> = function(m, target)
 	batch:rect(56,9,62,11,white); score(m.score[1],69); text('CPU',90,6)
 	local label = 'OPEN PLAY'
 	if m.phase == 'kickoff' then label = 'KICK OFF' elseif m.phase == 'goal' then label = m.goal_side == 0 and 'P1 GOAL!' or 'CPU GOAL!'
-	elseif m.phase == 'corner' then label = 'CORNER' elseif m.phase == 'throw' then label = 'THROW IN'
+	elseif m.phase == 'corner' then label = m.restart_side==0 and 'P1 CORNER' or 'CPU CORNER' elseif m.phase == 'throw' then label = 'THROW IN'
 	elseif m.phase == 'keeper' then label = 'KEEPER' elseif m.phase == 'goal kick' then label = 'GOAL KICK' end
 	if m.phase == 'full time' then label = 'FULL TIME' end
 	text(label,138,6)
@@ -152,12 +168,20 @@ local present<const> = function(m, target)
 	list.blit(font.items[48+m.seconds%10],batch,237,6)
 	text('ATTACK >',264,6)
 	batch:rect(0,210,217,224,0xff163d39)
+	if m.corner_announcement~=0 then
+		local age<const> = m.tick-m.banner_start
+		local shift<const> = age<42 and (42-age)*4 or math.max(0,age-102)*-4
+		local left<const> = 126+(m.corner_announcement>0 and shift or -shift)
+		batch:rect(left-4,25,left+74,41,0xff163d39)
+		text('CORNER KICK',left,30)
+	end
 	if m.phase == 'full time' then
 		batch:rect(98,88,222,127,0xff102931)
 		if m.score[0] > m.score[1] then text('P1 WINS',137,99)
 		elseif m.score[0] < m.score[1] then text('CPU WINS',137,99)
 		else text('DRAW',147,99) end
 		text('START: REMATCH',122,113)
+	elseif m.phase=='corner' and m.restart_side==0 then text('AIM: ARROWS   HOLD X / C TO KICK',6,214)
 	elseif m.phase == 'keeper' and m.taker.side == 0 then text('AIM: ARROWS    X THROW    C PUNT',6,214)
 	elseif m.restart_side == 0 and m.phase ~= 'play' and m.phase ~= 'kickoff' and m.phase ~= 'goal' then text('X / C TO RESTART',6,214)
 	else text('X SHOOT / TACKLE    C PASS',6,214) end

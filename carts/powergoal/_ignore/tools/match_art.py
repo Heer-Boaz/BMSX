@@ -11,10 +11,14 @@ from powergoal.assets import decode_palette, decode_tile
 
 
 def pack(program, regions, palette_path, output):
-    ids = {0x295,*range(0x146e,0x1476)}
+    ids = {0x221,0x222,0x223,0x224,0x295,*range(0x146e,0x1476)}
     for table, count in [(0x15500,8),(0x155c4,24),(0x156ca,80),(0x159cc,32),
                          (0x159c4,48),(0x15788,32),(0x15780,56),(0x15b10,48),(0x15caa,16)]:
         base, = struct.unpack_from('>H',program,table)
+        ids.update(range(base,base+count))
+    # e810: runner, sideways adjustment and both e3be/e3ec kick sequences.
+    for table, count in ((0x10d70,80),(0x10d18,80),(0x15564,16),(0xe3b8,88)):
+        base,=struct.unpack_from('>H',program,table)
         ids.update(range(base,base+count))
     # 16994 high/low reception: the middle three pose groups are not used.
     base, = struct.unpack_from('>H',program,0x1696c)

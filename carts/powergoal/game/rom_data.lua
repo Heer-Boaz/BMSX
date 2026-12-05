@@ -349,6 +349,42 @@ rodata keeper_sequences: u16[] = {
 	110, 86, 59, 30, 6976,
 }
 
+rodata corner_angles: u16[] = {
+	160, 224, 96, 32,
+}
+
+rodata restart_directions: u16[] = {
+	65535, 65535, 65535, 65535, 65535, 160, 96, 128, 65535, 224, 32, 0,
+	65535, 192, 64, 65535,
+}
+
+rodata corner_speeds: u16[] = {
+	0, 64, 40, 52,
+}
+
+rodata corner_sequence: u16[] = {
+	6, 0, 6, 8, 6, 16, 6, 24, 6, 32, 32774, 40,
+	6, 48, 6, 56, 6, 64, 6, 72, 6, 80, 0, 6,
+	0, 6, 8, 6, 16, 6, 32, 32774, 40, 6, 48, 6,
+	56, 6, 64, 6, 72, 6, 80, 0,
+}
+
+rodata corner_base: u16[] = {
+	2524,
+}
+
+rodata restart_walk_base: u16[] = {
+	2750, 3570, 4993, 7597, 7849, 8484,
+}
+
+rodata restart_side_base: u16[] = {
+	3066, 3762, 5420, 7597, 7849, 8484,
+}
+
+rodata idle_shift_base: u16[] = {
+	2270,
+}
+
 rodata keeper_stats: u16[] = {
 	18, 22, 28, 0, 18, 22, 30, 0, 19, 23, 32, 24,
 	19, 23, 32, 24, 19, 23, 32, 32, 20, 24, 44, 32,
@@ -422,6 +458,32 @@ rodata possession_offsets: u16[] = {
 	144, 2, 84, 84, 0, 144, 65452, 84, 65392, 2, 65452, 65452,
 	0, 65392, 84, 65452, 16188, 127, 20152, 6278, 21647, 16188, 137, 20152,
 	6278, 21647, 2258, 7, 2285, 3, 15176, 13692,
+}
+
+rodata corner_power1: u16[] = {
+	2048, 2116, 2184, 2252, 2321, 2389, 2457, 2525, 2594, 2662, 2730, 2798,
+	2867, 2935, 3003, 3072, 3140, 3208, 3276, 3345, 3413, 3481, 3549, 3618,
+	3686, 3754, 3822, 3891, 3959, 4027, 4096,
+}
+
+rodata corner_power2: u16[] = {
+	2560, 2645, 2730, 2816, 2901, 2986, 3072, 3157, 3242, 3328, 3413, 3498,
+	3584, 3669, 3754, 3840, 3925, 4010, 4096, 4181, 4266, 4352, 4437, 4522,
+	4608, 4693, 4778, 4864, 4949, 5034, 5120,
+}
+
+rodata corner_power3: u16[] = {
+	2304, 2380, 2457, 2534, 2611, 2688, 2764, 2841, 2918, 2995, 3072, 3148,
+	3225, 3302, 3379, 3456, 3532, 3609, 3686, 3763, 3840, 3916, 3993, 4070,
+	4147, 4224, 4300, 4377, 4454, 4531, 4608,
+}
+
+rodata corner_release_angles: u8[] = {
+	182, 202, 74, 54,
+}
+
+rodata corner_voice: u16[] = {
+	10,
 }
 
 rodata short_octants: u8[] = {
@@ -624,6 +686,14 @@ return {
 	kick_fwd = kick_fwd,
 	kick_back = kick_back,
 	keeper_sequences = keeper_sequences,
+	corner_angles = corner_angles,
+	restart_directions = restart_directions,
+	corner_speeds = corner_speeds,
+	corner_sequence = corner_sequence,
+	corner_base = corner_base,
+	restart_walk_base = restart_walk_base,
+	restart_side_base = restart_side_base,
+	idle_shift_base = idle_shift_base,
 	keeper_stats = keeper_stats,
 	keeper_hand_xy = keeper_hand_xy,
 	keeper_dive_xy = keeper_dive_xy,
@@ -639,6 +709,11 @@ return {
 	special_counts = special_counts,
 	special_base = special_base,
 	possession_offsets = possession_offsets,
+	corner_power1 = corner_power1,
+	corner_power2 = corner_power2,
+	corner_power3 = corner_power3,
+	corner_release_angles = corner_release_angles,
+	corner_voice = corner_voice,
 	short_octants = short_octants,
 	octants = octants,
 	role0 = role0,

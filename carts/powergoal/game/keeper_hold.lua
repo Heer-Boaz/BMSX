@@ -5,19 +5,10 @@ local ball<const> = require('game/ball')
 local sound<const> = require('audio/match').request
 local s16<const> = require('game/words').signed16
 
--- 30460 with match request 5. The random byte at 40e860 and the frame at
--- 408114 select different branches; the other choice uses ranked teammates.
-local target<const> = function(m,k)
-	if (m.tick & 3)~=0 then
-		local j<const> = s16(m.rng) // 4096
-		return ((k.side==1 and 0 or 128)+j) & 255,0x1200+(((m.rng & 255) ~ 128)-128)*8
-	end
-	local t<const> = m.teams[k.side]
-	local a<const> = t[t.ball_order[1+((m.rng >> 8) & 1)]]
-	return geom.polar(a.x-k.x,a.y-k.y)
-end
+local aim<const> = require('game/aim')
 
-local control<const> = function(k,keys)
+local control<const> = function(m,k,keys)
+	m.aim.angle=k.facing & 0xfe
 	local f=k.facing & 255
 	local target=f
 	if (keys & 1)~=0 then target=k.side==1 and 0x10 or 0x70
@@ -43,7 +34,7 @@ local bounce<const> = function(m,k,keys)
 	else
 		pose.body(k,k.sequence,false)
 		if s16(k.hold_time)>10 then k.hold_time=k.hold_time-1 end
-		if m.teams[k.side].human then control(k,keys) end
+		if m.teams[k.side].human then control(m,k,keys) end
 		k.action=0x1e878; return true
 	end
 end
@@ -62,7 +53,10 @@ local advance<const> = function(m,k,keys)
 		pose.reset(k)
 		b.flags,b.x,b.y,b.z,b.angle=b.flags | 0x800,k.x,k.y,0x100,k.facing
 		k.timer,k.intent=20,0
-		if not human then k.hold_time=60+(m.tick & 63) end
+		if human then
+			m.selected=k
+			aim.start(m.aim,k.x,k.y,k.facing & 0xfe,k.hold_time)
+		else k.hold_time=60+(m.tick & 63) end
 		if (m.tick & 1)==0 then pc=0x1e93c
 		elseif (m.tick & 2)==0 then pc=0x1e760 else pc=0x1e7ea end
 	end
@@ -84,8 +78,9 @@ local advance<const> = function(m,k,keys)
 			bounce(m,k,keys); return
 		end
 		if pc==0x1e93c then k.timer=(k.timer-1) & 0xffff end
+		if human then m.aim.angle=k.facing & 0xfe end
 		if human and s16(k.hold_time)<=180 then
-			control(k,keys)
+			control(m,k,keys)
 			if k.intent==1 then pc=0x1e9e8 elseif k.intent==2 then pc=0x1eb16 end
 		end
 		if pc~=0x1e9e8 and pc~=0x1eb16 then
@@ -96,7 +91,7 @@ local advance<const> = function(m,k,keys)
 	end
 	if pc==0x1e9e8 or pc==0x1eb16 then
 		if not human then
-			k.facing,k.release_distance=target(m,k)
+			k.facing,k.release_distance=ball.release_target(m,k)
 			pc=s16(k.release_distance)>0x1300 and 0x1eb16 or 0x1e9e8
 		end
 		local punt<const> = pc==0x1eb16
@@ -120,7 +115,7 @@ local advance<const> = function(m,k,keys)
 		end
 		if k.intent==0 and k.frame==gate then
 			local distance, speed=k.release_distance,0x30
-			if human then distance=punt and 0x1800 or 0x1000; speed=punt and 64 or 48 end
+			if human then m.aim.tracking=false; distance=punt and 0x1800 or 0x1000; speed=punt and 64 or 48 end
 			b.flags=b.flags & 0xf7ff
 			m.ball_stopped=false
 			sound(m,punt and 0x7c or 0x5b)

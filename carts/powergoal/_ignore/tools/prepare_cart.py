@@ -17,7 +17,7 @@ import match_art
 from powergoal.audio import source_pcm
 
 REGIONS = REF / 'build/pwrgoal/regions'
-GEN = CART / 'res/generated'
+GEN = CART / '_ignore/generated'
 SOURCE = CART / 'game/rom_data.lua'
 
 
@@ -42,6 +42,9 @@ def rom_tables(program, seed):
                              ('tackle_base',0x15b10,1),('recover_base',0x15caa,1),
                              ('kick_fwd',0x1072a,1),('kick_back',0x10730,1),
                              ('keeper_sequences',0x21894,(0x2285e-0x21894)//2),
+                             ('corner_angles',0xe808,4),('restart_directions',0xdd5c,16),
+                             ('corner_speeds',0xe288,4),('corner_sequence',0xe3be,44),('corner_base',0xe3b8,1),
+                             ('restart_walk_base',0x10d70,6),('restart_side_base',0x10d18,6),('idle_shift_base',0x15564,1),
                              ('keeper_stats',0x1fb1e,32*4),('keeper_hand_xy',0x1e72c,16),
                              ('keeper_dive_xy',0x1ce90,16),('keeper_parry_xy',0x217be,16),('kickoff_sequence',0x10736,9),
                              ('charge_counts',0x15af8,4),('follow_counts',0x15b02,6),('fall_counts',0x16d90,7),
@@ -50,6 +53,12 @@ def rom_tables(program, seed):
                              ('special_counts',0x15ec8,7),('special_base',0x15d9c,4),
                              ('possession_offsets',0x15da4,32)]:
         table(name,program,pos,count,'H','u16')
+    for mode in (1,2,3):
+        offset,=struct.unpack_from('>I',program,0xe290+mode*4)
+        table(f'corner_power{mode}',program,offset,31,'H','u16')
+    table('corner_release_angles',program,0x304fa,4,'B','u8')
+    announcement=0x8220+struct.unpack_from('>h',program,0x8220)[0]
+    table('corner_voice',program,announcement,1,'H','u16')
     table('short_octants',program,0x4e66,65,'B','u8')
     table('octants',program,0x2bcc2,513,'B','u8')
     # Two teams of the match studied in M19. Formation offsets and kicking
@@ -89,7 +98,7 @@ def main():
     rom_tables(rom,seed)
     match_art.pack(rom, REGIONS, REF/'captures/walk-controlled-001/frame-002580-palette.bin', GEN)
     catalog=json.loads((REF/'data/rebuild/audio-assets.json').read_text())
-    commands = (0x2a,0x52,0x5b,0x60,0x67,0x69,0x6b,0x6c,0x6d,0x6e,0x6f,0x70,0x71,0x74,0x7c,0x7e,0x88,0x89,0x9e)
+    commands = (0x0a,0x2a,0x52,0x5b,0x60,0x67,0x69,0x6b,0x6c,0x6d,0x6e,0x6f,0x70,0x71,0x74,0x7c,0x7e,0x88,0x89,0x9e)
     with (REGIONS/'taito_en_ensoniq.bin').open('rb') as src, mmap.mmap(src.fileno(),0,access=mmap.ACCESS_READ) as region:
         for command in commands:
             asset=f'pg_sfx{command:02x}'
