@@ -1119,12 +1119,24 @@ export class CPU implements MappedPageInvalidator {
 		const image = this.executionImageForDomain(Closure.executionDomain(flags))!;
 		Closure.readBinding(this.memory, address, flags, image.romFunctions, this.executionReadView, target);
 	}
-	public reindexCanonicalClosures(): void {
+	private reindexExecutionRecords(restore: boolean): void {
 		this.staticClosures.clear();
 		// Inventory does not advance a saved in-flight sweep.
 		this.gc.visitObjectRecords(this, (cpu, address) => {
 			const header = cpu.memory.readRamRecordWord(address);
-			if ((header & 0xff) === ValueTag.Closure
+			if (restore && (header & 0xff) === THREAD_RECORD_KIND && !cpu.gc.sweepGarbage(address)) {
+				const next = cpu.memory.readRamRecordWord(address + ThreadField.OpenHead);
+				if (!next) return;
+				const windows = new Upvalue.OpenCaptureWindows(next, cpu.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK);
+				for (let i = cpu.readThreadFrameDepth(address); i-- > 0;) {
+					const prefix = windows.prefix(cpu.memory, cpu.readThreadFrameWord(address, i, FrameField.StackBase), cpu.readThreadFrameWord(address, i, FrameField.StackCapacity));
+					if (!prefix) continue;
+					const directory = cpu.executionImagesByDomain[cpu.readThreadFrameExecutionDomain(address, i) + 1]?.romFunctions;
+					if (!directory) continue;
+					const lane = romFunctionVersionLane(directory, cpu.readThreadFrameWord(address, i, FrameField.Function));
+					if (lane >= 0) directory.versions[lane + RomFunctionLane.RetainedOpenSlots] = Math.max(directory.versions[lane + RomFunctionLane.RetainedOpenSlots], prefix);
+				}
+			} else if ((header & 0xff) === ValueTag.Closure
 				&& (header & (CLOSURE_CANONICAL << (8 * CLOSURE_BINDING_FLAGS))) !== 0
 				&& !cpu.gc.sweepGarbage(address)) {
 				const functionAddress = cpu.memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
@@ -1164,6 +1176,8 @@ export class CPU implements MappedPageInvalidator {
 			}
 		}, (address, depth) => {
 			let replaced = false;
+			const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
+			const windows = head ? new Upvalue.OpenCaptureWindows(head, this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK) : null;
 			for (let i = depth; i-- > 0;) {
 				const flags = this.readThreadFrameWord(address, i, FrameField.Flags);
 				const domain = frameExecutionBank(flags);
@@ -1181,6 +1195,10 @@ export class CPU implements MappedPageInvalidator {
 				const lane = romFunctionVersionLane(next, nextRecord);
 				if ((old >= 0 && lane < 0) || !admitsFunctionPc(next, nextRecord, nextPc))
 					throw new Error('Replacement image does not admit a retained frame continuation.');
+				if (windows && lane >= 0) {
+					const prefix = windows.prefix(this.memory, this.readThreadFrameWord(address, i, FrameField.StackBase), this.readThreadFrameWord(address, i, FrameField.StackCapacity));
+					next.versions[lane + RomFunctionLane.RetainedOpenSlots] = Math.max(next.versions[lane + RomFunctionLane.RetainedOpenSlots], prefix);
+				}
 				if (target == null && previous !== undefined && old >= 0) {
 					for (const field of [RomFunctionLane.NumParams, RomFunctionLane.MaxStack, RomFunctionLane.Flags, RomFunctionLane.UpvalueCount]) {
 						if (previous.versions[old + field] !== next.versions[lane + field])
@@ -1189,7 +1207,7 @@ export class CPU implements MappedPageInvalidator {
 				}
 			}
 			// A fixed frame can lend the new code an already-captured slot.
-			if (replaced) for (let cell = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
+			if (replaced) for (let cell = head;
 				cell; cell = this.memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
 				if (this.memory.readRamRecordByte(cell + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(cell);
 			}
@@ -1246,7 +1264,7 @@ export class CPU implements MappedPageInvalidator {
 			if (relocation !== undefined) {
 				for (const [closure, record] of relocation.closures)
 					this.memory.writeRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS, record);
-				if (relocation.closures.size !== 0) this.reindexCanonicalClosures();
+				if (relocation.closures.size !== 0) this.reindexExecutionRecords(false);
 				for (let i = 0; i < relocation.frames.length; ++i) {
 					const target = relocation.frames[i];
 					if (target !== null) this.writeFrameExecution(i, target.domain, target.functionAddress, target.pc);
@@ -1842,6 +1860,13 @@ export class CPU implements MappedPageInvalidator {
 
 	public cancelNonMaskableInterrupt(): void {
 		this.nonMaskableInterruptPending = false;
+	}
+
+	/** A completed builtin exposes a real frame before these events. A fused
+	 * call must not cross that boundary with a virtual result. */
+	public compiledCallNeedsDispatch(): boolean {
+		return this.hardHalted || this.yieldRequested || this.threadSwitchRequested || this.memoryWriteBlocked
+			|| this.nonMaskableInterruptPending || this.canAcceptMaskableInterruptLine() || this.isHaltedUntilIrq();
 	}
 
 	public canAcceptMaskableInterruptLine(): boolean {
@@ -2792,8 +2817,8 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (!(graph.flags[entryIndex] & SourceWord.Available)) { page.dispatchOps[word] = page.ops[word]; return; }
 		const plans = graph.plan(pages);
-		const region = compileJavaScriptRegion(plans, image, this.memory, this.stringPool,
-			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words, this.gc);
+		const region = compileJavaScriptRegion(plans, image, this,
+			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words, verified ? version : -1);
 		if (!this.compiledCodeCache.install(region, merged)) {
 			page.dispatchOps[word] = page.ops[word];
 			return;
@@ -2932,9 +2957,7 @@ export class CPU implements MappedPageInvalidator {
 			}
 			// Device/builtin operations may change execution control. Consume those
 			// boundaries in the ordinary CPU loop, without re-running the opcode.
-			if (redispatch && (this.hardHalted || this.yieldRequested || this.threadSwitchRequested || this.memoryWriteBlocked
-				|| this.nonMaskableInterruptPending || ((this.cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) !== 0
-					&& this.irqController.hasAssertedMaskableInterruptLine()))) return;
+			if (redispatch && this.compiledCallNeedsDispatch()) return;
 			// Warm continuations, including cross-page calls and builtins, keep the
 			// same generated execution loop. No recursive block or opcode dispatch.
 			remaining = this.instructionBudgetRemaining;
@@ -4360,7 +4383,6 @@ export class CPU implements MappedPageInvalidator {
 			bank.dropParkedFrameViews();
 		}
 		this.memory.clearMappedPageWriteWatches();
-		this.reindexCanonicalClosures();
 		this.executionImagesByDomain.fill(null);
 		this.systemGlobalBank.bind(state.systemGlobals);
 		this.globalBank.bind(state.globals);
@@ -4370,6 +4392,7 @@ export class CPU implements MappedPageInvalidator {
 				this.executionImagesByDomain[index] = this.materializeExecutionImage(boot, this.readExecutionImageHeader(boot), state.constantPoolBases[index], state.globalMapBases[index]);
 			}
 		}
+		this.reindexExecutionRecords(true);
 		this.systemImage = this.executionImagesByDomain[SYSTEM_EXECUTION_DOMAIN_ID + 1]!;
 		const executionImage = this.executionImagesByDomain[state.executionCartridgeSlot + 1];
 		this.latchActiveExecutionImage(state.executionCartridgeSlot, executionImage);

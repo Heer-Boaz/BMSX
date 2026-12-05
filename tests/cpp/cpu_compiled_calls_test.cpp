@@ -1292,13 +1292,26 @@ void nativeCallChainIsRestorableAtBlockedMmio(bool openOuter, bool inlineCalls =
 		int prefix = 0;
 		for (const auto op : {OpCode::CALL, OpCode::CALL, OpCode::GETI, OpCode::K1, OpCode::ADD,
 			OpCode::SETI, OpCode::LOADK, OpCode::EQ, OpCode::K1, OpCode::MOV, OpCode::KSMI}) prefix += BASE_CYCLES[static_cast<u8>(op)];
+		// Native can admit the store with the rest of the bounded group.
+		// The bus callback above checks its actual PC, live slots and frames
+		// at issue; compare counts only at a common observation (HALT).
+		constexpr int total = 256;
+		const auto committed = devices[0].committed;
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, prefix) == RunResult::Yielded,
-			"the independently funded prefix ends after the table write and before MMIO");
-		for (const auto& device : devices) device.verifyFrames(tail + 2u);
+			"the separately funded prefix yields in both engines");
+		const auto generatedPrefix = prefix - generated.cpu.instructionBudgetRemaining;
+		const auto scalarPrefix = prefix - scalar.cpu.instructionBudgetRemaining;
+		for (auto& device : devices)
+			require(increments(device.machine) == expected, "the admitted prefix includes the increment");
+		require(test::runFixedOffer(generated.cpu, scalar.cpu, total - prefix) == RunResult::Halted,
+			"the second independent offer completes the nested call");
+		for (auto& device : devices)
+			require(device.committed == committed + 1 && increments(device.machine) == expected,
+				"the split grant commits exactly one MMIO store and never replays the increment");
+		require(generatedPrefix + (total - prefix - generated.cpu.instructionBudgetRemaining)
+			== scalarPrefix + (total - prefix - scalar.cpu.instructionBudgetRemaining),
+			"the complete nested call pays the same tariff");
 		requireParity(generated, scalar);
-		require(test::runFixedOffer(generated.cpu, scalar.cpu, 200) == RunResult::Halted
-			&& increments(generated) == expected && increments(scalar) == expected,
-			"the nested grant resumes at the device operation rather than repeating the table write");
 	} else {
 		for (u32 i = 0; i < calls.size(); ++i)
 			if (i == 0 || calls[i].region != calls[0].region)

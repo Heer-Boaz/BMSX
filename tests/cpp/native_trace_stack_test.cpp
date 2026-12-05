@@ -42,10 +42,12 @@ test::Blua32TestRom program() {
 	emit(root + 8, OpCode::HALT);
 	emit(root + 9, OpCode::RET, 0, 2);
 	emit(child, OpCode::K1);
-	emit(child + 1, OpCode::GETGL, capacity - 1); // Requires a physical activation.
-	emit(child + 2, OpCode::RET, 0, 2);
+	emit(child + 1, OpCode::GETGL, capacity - 1);
+	emit(child + 2, OpCode::LOAD_MEM, capacity - 2, 0, u8(MemoryAccessKind::U8));
+	emit(child + 3, OpCode::NEWT, 1); // Allocation needs a physical activation.
+	emit(child + 4, OpCode::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8},
-		{.firstWord = root, .wordCount = 10, .maxStack = 8}, {.firstWord = child, .wordCount = 3, .maxStack = capacity}};
+		{.firstWord = root, .wordCount = 10, .maxStack = 8}, {.firstWord = child, .wordCount = 5, .maxStack = capacity}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
 	return test::encodeBlua32TestRom(RomImageDomain::System, image);
 }
@@ -78,6 +80,7 @@ void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views
 	frame.registers.set(1, valueBool(true));
 	frame.registers.set(2, valueTable(table.address()));
 	frame.setTop(incoming);
+	cpu.setGlobalByKey(cpu.stringPool().intern("value"), valueInteger(91));
 	const auto pc = [&](u32 word) { return rom.textAddress + word * INSTRUCTION_BYTES; };
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[1], pc(linked ? root : root + 6));
 
@@ -94,7 +97,7 @@ void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views
 	auto guard = std::ranges::find_if(exits, [](const auto& exit) { return exit.link.guard; });
 	require(guard != exits.end() && guard->nextPc == pc(root + 6), "the cold arm starts after the paid table write");
 
-	const std::array body{row(root + 6), row(root + 7), row(child), row(child + 1)};
+	const std::array body{row(root + 6), row(root + 7), row(child), row(child + 1), row(child + 2), row(child + 3)};
 	const std::array sideRuns{NativeBlockSource{std::span(body).first(2)}, NativeBlockSource{std::span(body).subspan(2), nullptr, 1}};
 	const std::array frames{NativeInlineFramePlan{{rom.functionAddresses[2], pc(child), capacity, 0, 0},
 		pc(root + 7), pc(root + 8), 0, 1, 1, 1}};
@@ -115,18 +118,20 @@ void execute(const test::Blua32TestRom& rom, bool linked, u32 slots, Views views
 	const auto* bus = reinterpret_cast<NativeBlockGate::Entry>(nativeBlockGate().entry)(&run.state, entry, &frame.registers);
 	if (run.error) std::rethrow_exception(run.error);
 	const bool fits = slots >= stackEnd && views == Views::Retained && haltDepth != 1 && haltDepth != 2;
-	require(!bus && run.replay && run.replay->pc == pc(fits ? child + 1 : root + 6),
+	require(!bus && run.replay && run.replay->pc == pc(fits ? child + 3 : root + 6),
 		"a miss restarts before the caller's K1; an exact fit runs to the first physical callee operation");
 	int paid = 0;
 	if (linked) for (const auto& r : std::span(prefix).first(5)) paid += r.decoded->baseCycles;
-	if (fits) for (const auto& r : std::span(body).first(3)) paid += r.decoded->baseCycles;
+	if (fits) for (const auto& r : std::span(body).first(body.size() - 1)) paid += r.decoded->baseCycles;
 	require(cpu.instructionBudgetRemaining == grant - paid && table.getInteger(1) == valueInteger(linked ? 18 : 17),
 		"admission consumes no credit, repeats no prior heap effect and never charges an unissued call");
 	require(thread.frameDepth() == (fits ? 2 : 1) && thread.currentFrame->readControl(FrameField::Pc) == run.replay->pc,
 		"only an issued activation is materialized at its first unissued PC");
 	if (fits) require(frame.readControl(FrameField::Pc) == pc(root + 8) && frame.readWindow(FrameField::Top) == std::max(incoming, 6)
-		&& thread.currentFrame->readWindow(FrameField::Top) == 1 && thread.currentFrame->registers.get(0) == valueInteger(1),
-		"an inlined exit restores the suspended caller's extent independently of the callee's first result");
+		&& thread.currentFrame->readWindow(FrameField::Top) == capacity && thread.currentFrame->registers.get(0) == valueInteger(1)
+		&& thread.currentFrame->registers.get(capacity - 1) == valueInteger(91)
+		&& thread.currentFrame->registers.get(capacity - 2) == valueInteger(rom.bytes[1]),
+		"inlined GETGL and bus byte load write the callee, not the caller, before allocation materializes both windows");
 	else require(thread.stackCapacity == slots && frame.readWindow(FrameField::Top) == (linked ? std::max(incoming, 5) : incoming)
 		&& frame.registers.get(0) == frame.registers.get(7) && isNil(frame.registers.get(5)),
 		"a refused entry neither grows the backing nor executes a caller or callee store");

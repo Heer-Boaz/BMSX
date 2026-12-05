@@ -240,6 +240,7 @@ struct NativeTypePropagation::Transfer {
 	}
 
 	void operator()(NativeComparison& op) const {
+		if (std::holds_alternative<NativeStringSliceEquality>(op.strategy)) return;
 		const auto left = input(0), right = input(1);
 		if (op.operation == OpCode::EQ) {
 			const auto rawTag = [](const auto& fact) {
@@ -374,10 +375,10 @@ struct NativeTypePropagation::Transfer {
 	}
 
 	void operator()(NativeTableAccess& op) const {
-		op.receiverCheck = check(0, ValueTag::Table);
+		op.receiverCheck = check(0, op.receiverTag);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
 		if (op.receiverCheck == NativeTagCheck::Dynamic)
-			facts.define(values.inputs[0], ValueTag::Table);
+			facts.define(values.inputs[0], op.receiverTag);
 		const auto key = op.keyKind == NativeTableKey::Value ? input(1) : Type{};
 		if (op.keyKind == NativeTableKey::Value && op.recordedArray) {
 			// rec_idx_key specializes the observed arm, not the table contents.

@@ -1,11 +1,12 @@
 import { valueFromTag, valueTag } from './value';
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
 import { luaFloatResultBits, luaFloatToInteger, luaFloatToWord, luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
-import type { GcHeap } from './gc_heap';
+import type { CPU } from './cpu';
+import { OpCode } from '../../spec/blua32/opcode';
+import { emitStringSliceEquality } from './compiled_string_range';
 import { ValueSlots } from './value_slots';
 import type { CallFrame } from './call_state';
 import { Memory } from '../memory/memory';
-import type { StringPool } from './string_pool';
 import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_image';
 import { planLoopImports } from './compiled_loop_fields';
 import { planRegionRegisters } from './compiled_register_plan';
@@ -40,10 +41,12 @@ export class CompiledRegion {
 }
 
 export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSource[],
-	image: Blua32ExecutionImage, memory: Memory, strings: StringPool, globalSlots: ValueSlots,
-	systemGlobalSlots: ValueSlots, cop0Words: Uint32Array, heap: GcHeap): CompiledRegion {
+	image: Blua32ExecutionImage, cpu: CPU, globalSlots: ValueSlots, systemGlobalSlots: ValueSlots,
+	cop0Words: Uint32Array, version: number): CompiledRegion {
+	const {memory, stringPool: strings, gc: heap} = cpu;
 	const exits: CompiledBlockExitSite[] = [];
 	const {requiredSlots, requiredCaptures, blocks: registers, entries, successors, defs, lastWords} = planRegionRegisters(publicPlans);
+	let slotExtent = requiredSlots;
 	const loops = planLoopImports(publicPlans, successors, defs, lastWords);
 	const publicCount = publicPlans.length;
 	const plans = loops.copies.length ? [...publicPlans, ...loops.copies.map(i => publicPlans[i])] : publicPlans;
@@ -112,7 +115,16 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 			// publishes; source length and variable charges cannot hide a yield.
 			const frontier = `if(B<=${exit.cycles}){${block.registers.leaveResidents(block.terminalIndex)}}`;
 			source.push(`case ${index}:{${start}${block.body}\n${frontier}B-=${exit.cycles};${top}}`);
-		} else source.push(`case ${index}:{${start}${block.body}\n${finishJavaScriptBlock(plans[index].page, block, exit => transfer(index, exit))}}`);
+		} else {
+			const finish = (exit: number) => transfer(index, exit);
+			let slice = '';
+			const call = block.terminal;
+			if (version >= 0 && call.page.ops[block.finalWord] === OpCode.CALL && call.exitB === 4 && call.exitC === 2) {
+				slice = emitStringSliceEquality(image, version, strings, block, plans, blocks, entries, finish);
+				if (slice) slotExtent = Math.max(slotExtent, call.exitA + 4);
+			}
+			source.push(`case ${index}:{${start}${block.body}\n${slice}${finishJavaScriptBlock(plans[index].page, block, finish)}}`);
+		}
 	}
 	source.push('}}', writeBacks.epilogue(), 'const e=x[X];S.remainingCycles=B-e.cycles;',
 		'S.registerTop=Math.max(e.resetsRegisterTop?F.top:T,e.registerTop);return X;}');
@@ -121,13 +133,13 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');
 	const cartridges = memory.cartridgeController;
 	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1', 'q', 'kt', 'gl', 'sy',
-		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', 'tb', 'tv', 'vt', functionSource)(
+		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', 'tb', 'tv', 'vt', 'cpu', functionSource)(
 		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(), cartridges,
 		cartridges.romStorage(0), cartridges.romStorage(1), strings, image.constTags, globalSlots, systemGlobalSlots,
 		f32BitsToNumber, numberToF32Bits, luaFloatResultBits, luaFloatToInteger, luaFloatToWord,
 		luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits,
-		luaShiftLeft, luaShiftRight, luaPow, cop0Words, heap, exits, heap.tables, valueFromTag, valueTag) as RegionBody;
-	const region = new CompiledRegion(execute, exits, functionSource.length, requiredSlots, requiredCaptures);
+		luaShiftLeft, luaShiftRight, luaPow, cop0Words, heap, exits, heap.tables, valueFromTag, valueTag, cpu) as RegionBody;
+	const region = new CompiledRegion(execute, exits, functionSource.length, slotExtent, requiredCaptures);
 	for (let entry = 0; entry < publicCount; ++entry) {
 		const block = blocks[entry];
 		region.entries.push({ region, entry, page: plans[entry].page, firstWord: block.firstWord,

@@ -156,21 +156,14 @@ NativeIrExit scalarReplay(const NativeResumePoint& before, std::optional<NativeA
 
 } // namespace
 
-void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<NativeInstruction> operations,
-		bool cpuOwned) {
-	const auto instructions = source.instructions;
-	const auto* skipped = source.skippedInstruction;
+void NativeIrRegion::buildBlock(std::span<NativeInstruction> operations, bool cpuOwned, u16 frame, const NativeBlockSource* tail) {
+	const auto* skipped = tail ? tail->skippedInstruction : nullptr;
 	auto& block = m_blocks.emplace_back(NativeIrBlock{
-		.instructions = operations, .firstPc = instructions.front().pc, .frame = source.frame});
+		.instructions = operations, .firstPc = operations.front().pc, .frame = frame});
 	bool controlGuarded = false;
 	const NativeMove* provedCapture = nullptr;
-	for (size_t row = 0; row < operations.size(); ++row) {
-		auto& instruction = operations[row];
-		const auto& decoded = *instructions[row].decoded;
-		instruction.pc = instructions[row].pc;
-		instruction.width = decoded.width;
-		instruction.baseCycles = decoded.baseCycles;
-		block.sourceWords += decoded.width;
+	for (auto& instruction : operations) {
+		block.sourceWords += instruction.width;
 		// One activation and one straight-line path. Arithmetic and register
 		// writes do not rebind an open local; a new block proves its own binding.
 		if (auto* move = std::get_if<NativeMove>(&instruction.operation); move && move->capture) {
@@ -182,16 +175,6 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 			control->checkPrivilege = !controlGuarded;
 			controlGuarded = true;
 		}
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-		switch (static_cast<OpCode>(decoded.op)) {
-		case OpCode::NEWT: instruction.attempt = NativeAttempt::NewTable; break;
-		case OpCode::CALL: instruction.attempt = NativeAttempt::Call; break;
-		case OpCode::SETFIELD: instruction.attempt = NativeAttempt::AssignField; break;
-		case OpCode::CONCAT: instruction.attempt = NativeAttempt::Concat; break;
-		case OpCode::CONCATN: instruction.attempt = NativeAttempt::ConcatRange; break;
-		default: break;
-		}
-#endif
 	}
 	const auto& last = operations.back();
 	const auto& final = last.operation;
@@ -202,8 +185,8 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	if (std::holds_alternative<NativeComparison>(final) && skipped) {
 		block.skippedWidth = skipped->width;
 		block.sourceWords += skipped->width;
-		block.hasFusedJump = source.jump != NativePairedJump::ResumeAtJump && nativeComparisonPairsJump(*skipped);
-		block.issuedJump = source.jump == NativePairedJump::Issued;
+		block.hasFusedJump = tail->jump != NativePairedJump::ResumeAtJump && nativeComparisonPairsJump(*skipped);
+		block.issuedJump = tail->jump == NativePairedJump::Issued;
 		if (block.hasFusedJump) block.fusedJumpCycles = skipped->baseCycles;
 	} else if (auto* iterator = std::get_if<NativeTableIterator>(&operations.back().operation); iterator && skipped) {
 		block.skippedWidth = iterator->skipWidth = skipped->width;
@@ -214,10 +197,10 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	block.terminal = {.exit = kind, .operands = operands,
 		.nextPc = jump ? jump->target : block.hasFusedJump ? skipped->bx() : last.pc + u32{last.width} * INSTRUCTION_BYTES};
 	block.nativeSuccessor = reachesEnd && kind == NativeBlockExit::Continue;
-	if (block.nativeSuccessor) block.deadAfter = source.deadAfter;
+	if (tail && block.nativeSuccessor) block.deadAfter = tail->deadAfter;
 }
 
-void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants) {
+void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants, bool recorded) {
 	if (block.terminal.exit == NativeBlockExit::InvalidOperand) truncateOwnFieldAddresses(block);
 	block.firstSideExit = static_cast<u16>(m_sideExits.size());
 	const auto appendExit = [&](const NativeIrExit& exit, NativeIrSideExit& id) -> NativeIrExit& {
@@ -246,7 +229,12 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		if (table && table->mode == NativeTableMode::ReadMethod)
 			state.top = state.top.written(instruction.slots.writes.end() - base);
 		const auto [slow, operands] = std::visit(NativeCheckedExit{block, row, constants}, instruction.operation);
-		if (slow != NativeBlockExit::Continue) {
+		if (slow == NativeBlockExit::ReadField && recorded && (table->hash.count || table->prototype)) {
+			// HREFK/HLOAD guards have not performed a Lua lookup. Resume at
+			// the access, so a hot alternative records its own slot or __index.
+			appendExit(scalarReplay(before), instruction.replay).hot = true;
+			instruction.slow = instruction.replay;
+		} else if (slow != NativeBlockExit::Continue) {
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;
 			exit.operands = operands;
@@ -264,7 +252,14 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			appendExit(scalarReplay(before), instruction.replay);
 		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation)) {
 			const auto* strategy = std::get_if<NativeComparisonStrategy>(&cmp->strategy);
-			if (strategy && (*strategy == NativeComparisonStrategy::Kernel || (cmp->operation != OpCode::EQ
+			if (const auto* slice = std::get_if<NativeStringSliceEquality>(&cmp->strategy)) {
+				// Both snapshots resume before CALL. An alternative callee, range
+				// or backing can become a side trace; funding/IRQ is not a type.
+				appendExit(scalarReplay(before), instruction.replay);
+				appendExit(scalarReplay(before), instruction.slow).hot = true;
+				state.currentPc = state.nextPc - u32(slice->compareWords) * INSTRUCTION_BYTES;
+				state.top = NativeFrameTop::placed(slice->top);
+			} else if (strategy && (*strategy == NativeComparisonStrategy::Kernel || (cmp->operation != OpCode::EQ
 				&& (*strategy == NativeComparisonStrategy::LeftInteger || *strategy == NativeComparisonStrategy::RightInteger))))
 				appendExit(scalarReplay(before), instruction.replay);
 		} else if (const auto* enter = std::get_if<NativeInlineEnter>(&instruction.operation); enter && enter->guardSlot >= NativeInlineEnter::AtCall) {

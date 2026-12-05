@@ -23,6 +23,7 @@ NativeCodeBindings::NativeCodeBindings(Memory& memory, StringPool& pool, CPU* cp
 	  gcPhase(cpu ? cpu->gcHeap().phaseAddress() : nullptr),
 	  systemRom(&memory.systemRomStorage()),
 	  cartridgeRom(&memory.cartridgeController().cpuRomStorage()),
+	  socketRom{memory.cartridgeController().romStorage(0), memory.cartridgeController().romStorage(1)},
 	  strings(&pool), cpu(cpu), sourcePages(sourcePages), historyWriteWatches(historyWriteWatches) {}
 
 void CPU::synchronizeNativeHistoryWrites() {

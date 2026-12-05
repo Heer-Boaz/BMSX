@@ -406,6 +406,7 @@ endif()
 if(BMSX_ENABLE_NATIVE_BLOCKS)
 	target_sources(bmsx_core PRIVATE
 		machine/cpu/jit/trace_source.cpp
+		machine/cpu/jit/ir/string_range.cpp
 		machine/cpu/jit/compile_image.cpp
 		machine/cpu/jit/compile_source.cpp
 		machine/cpu/jit/trace_hotcount.cpp
@@ -438,6 +439,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 
 		machine/cpu/jit/sljit/builtin_call.cpp
 		machine/cpu/jit/sljit/comparison.cpp
+		machine/cpu/jit/sljit/string_range.cpp
 		machine/cpu/jit/sljit/context.cpp
 		machine/cpu/jit/sljit/control.cpp
 		machine/cpu/jit/sljit/entry_layout.cpp
@@ -1474,6 +1476,9 @@ if(BMSX_BUILD_TESTS)
 		add_executable(bmsx_native_recorded_hash_tests ../../tests/cpp/native_recorded_hash_test.cpp)
 		target_link_libraries(bmsx_native_recorded_hash_tests PRIVATE bmsx_core)
 		add_test(NAME bmsx_native_recorded_hash_tests COMMAND bmsx_native_recorded_hash_tests)
+		add_executable(bmsx_native_string_range_tests ../../tests/cpp/native_string_range_test.cpp)
+		target_link_libraries(bmsx_native_string_range_tests PRIVATE bmsx_core)
+		add_test(NAME bmsx_native_string_range_tests COMMAND bmsx_native_string_range_tests)
 		add_executable(bmsx_native_trace_stack_tests ../../tests/cpp/native_trace_stack_test.cpp ${BMSX_TEST_ROM_OBJECTS})
 		target_link_libraries(bmsx_native_trace_stack_tests PRIVATE bmsx_core bmsx_blua32_tooling bmsx_sljit)
 		add_test(NAME bmsx_native_trace_stack_tests COMMAND bmsx_native_trace_stack_tests)

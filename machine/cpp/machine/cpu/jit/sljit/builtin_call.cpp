@@ -8,6 +8,28 @@
 
 namespace bmsx {
 
+// A returning builtin may run through the next guest instruction only if
+// no observer, halt or interrupt owns that boundary.
+std::array<sljit_jump*, 3> NativeLowering::emitBuiltinBoundaryGuards() {
+	auto* c = m_compiler;
+	std::array<sljit_jump*, 3> stops;
+	auto& cpu = *m_bindings.cpu;
+	stops[0] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32,
+		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_runSignals), SLJIT_IMM, 0);
+	stops[1] = sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
+		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_haltedUntilIrqFrameDepth), SLJIT_IMM, 0);
+	sljit_emit_op2(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R0, 0,
+		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_cop0Words[COP0_STATUS]),
+		SLJIT_IMM, CPU_STATUS_INTERRUPT_ENABLE_CURRENT);
+	auto* masked = sljit_emit_jump(c, SLJIT_ZERO);
+	sljit_emit_op2(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R0, 0,
+		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_irqController.m_pendingFlags),
+		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_irqController.m_mask));
+	stops[2] = sljit_emit_jump(c, SLJIT_NOT_ZERO);
+	sljit_set_label(masked, sljit_emit_label(c));
+	return stops;
+}
+
 void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInstruction&) {
 	auto& block = *m_blocks[m_current];
 	auto& call = block.terminal;
@@ -38,20 +60,7 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 			SLJIT_IMM, static_cast<u32>(BuiltinFunctionId::StringByte));
 		general[1] = guardTag(base + 1, ValueTag::String, SLJIT_R0);
 		general[2] = guardTag(base + 2, ValueTag::Integer, SLJIT_R0);
-		auto& cpu = *m_bindings.cpu;
-		general[3] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32,
-			SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_runSignals), SLJIT_IMM, 0);
-		general[4] = sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
-			SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_haltedUntilIrqFrameDepth), SLJIT_IMM, 0);
-		sljit_emit_op2(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R0, 0,
-			SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_cop0Words[COP0_STATUS]),
-			SLJIT_IMM, CPU_STATUS_INTERRUPT_ENABLE_CURRENT);
-		auto* masked = sljit_emit_jump(c, SLJIT_ZERO);
-		sljit_emit_op2(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R0, 0,
-			SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_irqController.m_pendingFlags),
-			SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_irqController.m_mask));
-		general[5] = sljit_emit_jump(c, SLJIT_NOT_ZERO);
-		sljit_set_label(masked, sljit_emit_label(c));
+		std::ranges::copy(emitBuiltinBoundaryGuards(), general.begin() + 3);
 
 		const int receiving = site.requested != 0;
 		if (receiving) {

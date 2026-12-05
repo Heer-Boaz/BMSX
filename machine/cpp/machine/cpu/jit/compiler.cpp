@@ -14,10 +14,11 @@
 
 namespace bmsx {
 
-DecodedInstruction* NativeCodeBindings::decodedPageFor(u32 pc) const {
+DecodedInstruction* NativeCodeBindings::decodedInstructionAt(u32 pc) const {
 	if (sourcePages.empty()) return nullptr; // Standalone compilation.
 	const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
-	return std::ranges::lower_bound(sourcePages, pagePc, {}, &NativeCodeSourcePage::pc)->page->words.data();
+	auto* page = std::ranges::lower_bound(sourcePages, pagePc, {}, &NativeCodeSourcePage::pc)->page;
+	return &page->words[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
 }
 
 namespace {
@@ -44,6 +45,9 @@ NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const Na
 		case NativeBlockExit::Call: op.call.callee -= base; break;
 		case NativeBlockExit::Return: op.returned.first -= base; break;
 		case NativeBlockExit::ReadUpvalue: op.upvalue.slot -= base; break;
+		case NativeBlockExit::ReadMemory: case NativeBlockExit::WriteMemory: case NativeBlockExit::WriteWords:
+			op.memory.slot -= base; local(op.memory.address); break;
+		case NativeBlockExit::Length: op.length.result -= base; op.length.source -= base; break;
 		default: break;
 		}
 	}
@@ -124,7 +128,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	}
 	region->m_inheritedCalls = std::span(sites).last(specializations.inheritedFrames);
 	const auto published = std::span(sites);
-	size_t guardCount = 0;
+	size_t guardCount = std::ranges::count(sideExits, true, &NativeIrExit::hot);
 	for (const auto& plan : plans) {
 		const auto& last = plan.instructions.back();
 		guardCount += plan.closureReplay.has_value() + (plan.traceExit ||
@@ -148,6 +152,17 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		const auto& last = plan.instructions.back();
 		const auto* enter = std::get_if<NativeInlineEnter>(&last.operation);
 		NativeBlockExitSite* guard = nullptr;
+		auto checked = plan.checkedStack;
+		if (!plan.frame) checked.slots = std::max(checked.slots, plan.requiredSlots);
+		const auto attachGuard = [&](NativeBlockExitSite& site, bool completed) {
+			site.link.guard = &region->m_guards.emplace_back(NativeTraceExit{region.get(), &site,
+				{site.currentPc, site.lastPc, plan.requiredSlots, site.top, plan.requiredCaptures,
+					completed, checked, specializations.rootClosure}});
+		};
+		for (u16 i = 0; i < plan.sideExitCount; ++i) {
+			auto& site = block->sideExits[i];
+			if (sideExits[plan.firstSideExit + i].hot) attachGuard(site, site.operands.replay.hasCompletedInstruction);
+		}
 		if (plan.closureReplay) {
 			auto& miss = sites[sideExits.size() + *plan.closureReplay];
 			NativeTraceSnapshot prior = side ? *specializations.parentSnapshot : NativeTraceSnapshot{};
@@ -159,14 +174,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		}
 		if (enter && last.replay) guard = &block->sideExits[*last.replay];
 		else if (plan.traceExit) guard = *plan.traceExit ? &block->sideExits[*plan.taken] : &block->terminal;
-		if (guard) {
-			auto checked = plan.checkedStack;
-			// A guard in the physical caller also inherits its admitted register window.
-			if (!plan.frame) checked.slots = std::max(checked.slots, plan.requiredSlots);
-			guard->link.guard = &region->m_guards.emplace_back(NativeTraceExit{region.get(), guard,
-				{guard->currentPc, guard->lastPc, plan.requiredSlots, guard->top, plan.requiredCaptures,
-					!enter || guard->operands.replay.hasCompletedInstruction, checked, specializations.rootClosure}});
-		}
+		if (guard) attachGuard(*guard, !enter || guard->operands.replay.hasCompletedInstruction);
 		if (const auto* allocation = std::get_if<NativeTableAllocation>(&last.operation); allocation && allocation->record)
 			block->terminal.recordConstructor = &region->m_constructors[*allocation->record];
 		if (enter) frames[enter->child - 1].call = &block->sideExits[*last.slow];

@@ -330,10 +330,10 @@ export class TableRecords {
 		this.finishIndex(receiver, key, result);
 	}
 	// The initial receiver has already missed. Probe each forwarded receiver once.
-	public finishIndex(receiver: Value, key: Value, result: TableLookupResult): void {
+	public finishIndex(receiver: Value, key: Value, result: TableLookupResult, depth = 0): void {
 		const string = valueTag(key) === ValueTag.String, canonical = canonicalTableKey(key);
 		const valid = !isNil(canonical) && !valueIsNaN(canonical), index = string ? -1 : this.getArrayIndex(canonical);
-		for (let depth = 0; depth < TABLE_INDEX_CHAIN_LIMIT; ++depth) {
+		for (; depth < TABLE_INDEX_CHAIN_LIMIT; ++depth) {
 			const record = valuePayload(receiver);
 			let method: Value;
 			if (valueTag(receiver) === ValueTag.Table) {

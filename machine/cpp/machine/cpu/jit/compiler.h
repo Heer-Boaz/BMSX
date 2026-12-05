@@ -17,7 +17,7 @@ struct NativeCodeBindings {
 	NativeCodeBindings() = default;
 	NativeCodeBindings(Memory& memory, StringPool& strings, CPU* cpu = nullptr,
 		std::span<const NativeCodeSourcePage> sourcePages = {}, bool historyWriteWatches = true);
-	DecodedInstruction* decodedPageFor(u32 pc) const;
+	DecodedInstruction* decodedInstructionAt(u32 pc) const;
 	u32 ramBytes = 0;
 	u8* ram = nullptr;
 	const u32* ramBusEnd = nullptr;
@@ -26,6 +26,7 @@ struct NativeCodeBindings {
 	const u8* gcPhase = nullptr;
 	const Span<const u8>* systemRom = nullptr;
 	const Span<const u8>* cartridgeRom = nullptr;
+	std::array<const Span<const u8>*, 2> socketRom{};
 	StringPool* strings = nullptr;
 	// Only CPU-owned emission may call completion owners. Standalone blocks
 	// retain the base run-state ABI and ordinary CALL exits.

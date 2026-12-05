@@ -93,6 +93,7 @@ export type TestBlua32ImagePair = {
 };
 
 export type TestBlua32Function = {
+	slotLimits?: Proto['slotLimits'];
 	firstWord: number;
 	wordCount: number;
 	numParams?: number;
@@ -204,6 +205,7 @@ function createRawTestBlua32Object(
 		const functionSource = source.functions[index];
 		functions[index] = {
 			entryPC: functionSource.firstWord * INSTRUCTION_BYTES,
+			slotLimits: functionSource.slotLimits,
 			codeLen: functionSource.wordCount * INSTRUCTION_BYTES,
 			numParams: functionSource.numParams ?? 0,
 			maxStack: functionSource.maxStack ?? 1,

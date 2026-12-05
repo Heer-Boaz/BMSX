@@ -29,7 +29,7 @@ function fixture(operations: readonly [op: OpCode, a: number, b: number, c: numb
 	const compile = (firstWord = 0, endWord = operations.length) => compileJavaScriptRegion([
 		{ page, firstWord, endWord, pc: 0x1000 + firstWord * INSTRUCTION_BYTES,
 			skippedInstructionWidth: 0, fallthrough: false },
-	], frame.executionImage, memory, cpu.stringPool, globals, globals, cop0, cpu.gc);
+	], frame.executionImage, cpu, globals, globals, cop0, -1);
 	const registers = new ValueSlots(8), constants = frame.executionImage.constWords;
 	const run = (region: ReturnType<typeof compile>, pool = constants) => {
 		const state = { remainingCycles: 1000, registerTop: 0, memoryAddress: 0 };

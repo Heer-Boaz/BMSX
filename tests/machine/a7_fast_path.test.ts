@@ -76,7 +76,7 @@ test('long generated source owners retire for distant writes and newly demanded 
 	const globals = new ValueSlots(0), cop0 = new Uint32Array(0);
 	const compile = (firstWord: number) => compileJavaScriptRegion([
 		{ page, firstWord, endWord: 220, pc: firstWord * INSTRUCTION_BYTES, skippedInstructionWidth: 0, fallthrough: false },
-	], frame.executionImage, memory, cpu.stringPool, globals, globals, cop0, cpu.gc);
+	], frame.executionImage, cpu, globals, globals, cop0, -1);
 	const cache = new CompiledCodeCache(), none = new Set<CompiledRegion>(), whole = compile(0);
 	assert.ok(cache.install(whole, none));
 	cache.retirePage(page, 200, 201);

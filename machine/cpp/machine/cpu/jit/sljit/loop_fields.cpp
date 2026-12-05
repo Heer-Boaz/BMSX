@@ -57,12 +57,15 @@ void NativeLowering::emitFieldParameters(const NativeIrBlock::FieldParameters& p
 		// A capture PHI is established by its pre-roll, never by public dispatch.
 		assert(!param.receiver.loop);
 		const auto receiver = param.receiver.index;
+		const auto tag = param.lookup.prototype ? m_prototypes[param.lookup.prototype - 1].receiverTag : ValueTag::Table;
 		const bool reuse = header == receiver && count && count == param.lookup.hash.count;
 		if (header != receiver || (count && !reuse) || param.lookup.prototype) {
-			if (header != receiver) fault(m_cache.guard(receiver, ValueTag::Table, SLJIT_R2), replay, m_cache.state());
-			emitPayload(receiver, SLJIT_R0);
-			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
-			NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
+			if (header != receiver || tag != ValueTag::Table) fault(m_cache.guard(receiver, tag, SLJIT_R2), replay, m_cache.state());
+			if (tag == ValueTag::Table) {
+				emitPayload(receiver, SLJIT_R0);
+				NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
+				NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
+			}
 		}
 		header = param.lookup.prototype ? -1 : receiver; count = param.lookup.hash.count;
 		FieldHomes homes;
@@ -70,6 +73,14 @@ void NativeLowering::emitFieldParameters(const NativeIrBlock::FieldParameters& p
 			const auto home = NATIVE_LOCAL_VALUE_HOMES + f;
 			if (params.tagsIn & (1u << f)) homes.tag = NativeBlockAbi::forwardedTags + home;
 			homes.word = NativeBlockAbi::forwardedWords + home * sizeof(u32);
+		}
+		if (param.lookup.prototype && m_prototypes[param.lookup.prototype - 1].tag == ValueTag::Nil) {
+			// A proved absence supplies a value, never a reusable node.
+			emitPrototypeReceiver(param.lookup.prototype, param.lookup.key, replay);
+			if (params.types[f] && *params.types[f] != ValueTag::Nil)
+				fault(sljit_emit_jump(c, SLJIT_JUMP), replay, m_cache.state());
+			if (homes.tag) sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), *homes.tag, SLJIT_IMM, u8(ValueTag::Nil));
+			continue;
 		}
 		const auto node = emitFieldImport(param.lookup, SLJIT_R0, reuse, params.types[f], replay, homes);
 		if (params.nodesIn & (1u << f)) m_cache.defineTableRef(NATIVE_OWN_FIELD_TEMPORARIES + f, node.base, node.offset);

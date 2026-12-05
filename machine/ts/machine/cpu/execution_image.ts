@@ -32,13 +32,14 @@ export const DECODED_DEPENDENCY_PREDECESSOR_WORDS = 3;
 export const COMPILED_VERSION_MAX_PAGES = 4;
 
 export const enum RomFunctionLane {
-	FirstPc, EndPc, NumParams, MaxStack, Flags, UpvalueTable, UpvalueCount, Count,
+	FirstPc, EndPc, NumParams, MaxStack, Flags, UpvalueTable, UpvalueCount, SlotLimits, LimitCount, RetainedOpenSlots, Count,
 }
 
 export type Blua32RomFunctionDirectory = {
 	readonly mappedCode: boolean;
 	readonly tableAddress: number;
 	readonly versions: Uint32Array;
+	readonly romBytes: Uint8Array;
 	readonly textAddress: number;
 	readonly textByteCount: number;
 	readonly instructionHeads: Uint32Array;
@@ -125,7 +126,7 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 	const count = readLE32(bytes, byteOffset + BLUA32_IMAGE_FUNCTION_COUNT_OFFSET);
 	if (count === 0) {
 		if (!mappedCode) throw new Error('A BLua32 function image has no function directory.');
-		return { mappedCode, tableAddress: 0, versions: EMPTY_ROM_LANES, textAddress: 0, textByteCount: 0,
+		return { mappedCode, romBytes: bytes, tableAddress: 0, versions: EMPTY_ROM_LANES, textAddress: 0, textByteCount: 0,
 			instructionHeads: EMPTY_ROM_LANES, codeOrder: EMPTY_ROM_LANES };
 	}
 	const tableAddress = readLE32(bytes, byteOffset + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET);
@@ -166,9 +167,11 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 			const length = limits * blua32SlotLimitRecordBytes(size, versions[lane + RomFunctionLane.MaxStack]);
 			if (address < base || address + length > base + extent || !memory.bindRomByteView(address, length, slot, view))
 				throw new Error('BLua32 slot limits are not backed by the function image.');
+			versions[lane + RomFunctionLane.SlotLimits] = view.byteOffset;
+			versions[lane + RomFunctionLane.LimitCount] = limits;
 		}
 	}
-	if (mappedCode) return { mappedCode, tableAddress, versions, textAddress, textByteCount,
+	if (mappedCode) return { mappedCode, romBytes: records, tableAddress, versions, textAddress, textByteCount,
 		instructionHeads: EMPTY_ROM_LANES, codeOrder: EMPTY_ROM_LANES };
 
 	// Keep the original record order. The sorted index names one record pair
@@ -185,11 +188,27 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		previousStart = first;
 		previousEnd = end;
 	}
-	const directory = { mappedCode, tableAddress, versions, textAddress, textByteCount,
+	const directory = { mappedCode, romBytes: records, tableAddress, versions, textAddress, textByteCount,
 		instructionHeads: new Uint32Array(((textByteCount >>> 2) + 31) >>> 5),
 		codeOrder: order.subarray(0, length) };
 	verifyRomControlFlow(directory, code, codeOffset);
 	return directory;
+}
+
+/** Reads the compiler's live prefix on both control successors. No row means no proof. */
+export function liveSlotsAfter(directory: Blua32RomFunctionDirectory, lane: number, pc: number): number {
+	const v = directory.versions, start = v[lane + RomFunctionLane.FirstPc], word = (pc - start) / INSTRUCTION_BYTES;
+	const stride = blua32SlotLimitRecordBytes(v[lane + RomFunctionLane.EndPc] - start, v[lane + RomFunctionLane.MaxStack]);
+	let first = 0, end = v[lane + RomFunctionLane.LimitCount];
+	while (first < end) {
+		const mid = (first + end) >>> 1, row = v[lane + RomFunctionLane.SlotLimits] + mid * stride;
+		const key = readLE32(directory.romBytes, row), offset = stride === 4 ? key >>> 16 : key;
+		if (offset === word) return Math.max(v[lane + RomFunctionLane.RetainedOpenSlots],
+			stride === 4 ? key & 0xffff : readLE32(directory.romBytes, row + 4));
+		if (offset < word) first = mid + 1;
+		else end = mid;
+	}
+	return -1;
 }
 
 export function romFunctionVersionLane(directory: Blua32RomFunctionDirectory, record: number): number {

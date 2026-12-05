@@ -58,6 +58,8 @@ private:
 	void lowerOperation(const NativeForLoop&, const NativeInstruction&);
 	void lowerOperation(const NativeTruthBranch&, const NativeInstruction&);
 	void lowerOperation(const NativeComparison&, const NativeInstruction&);
+	sljit_jump* emitStringSliceEquality(const NativeStringSliceEquality&, const NativeInstruction&);
+	std::array<sljit_jump*, 3> emitBuiltinBoundaryGuards();
 	void lowerOperation(const NativeIsNext&, const NativeInstruction&);
 	void lowerOperation(const NativeTableIterator&, const NativeInstruction&);
 	void lowerOperation(const NativeInlineEnter&, const NativeInstruction&);
@@ -147,7 +149,6 @@ private:
 	Workspace& m_workspace;
 	std::span<const std::unique_ptr<NativeBlock>> m_blocks;
 	const NativeCodeBindings& m_bindings;
-	DecodedInstruction* m_decodedPage = nullptr;
 	std::span<const NativeIrBlock> m_ir;
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;

@@ -26,6 +26,7 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 	auto& instructions = workspace.instructions;
 	const auto signals = mappedBusSignalsForCartridgeSlot(trace.slot);
 	size_t pageCount = 0, start = 0, unroll = 0, loopRef = 0;
+	std::optional<size_t> sliceAt;
 	u16 versionFrame = UINT16_MAX;
 	const Blua32RomFunctionVersion* version = nullptr;
 	for (size_t j = 0; j < trace.steps.size();) {
@@ -48,6 +49,8 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 		auto& source = pages[index];
 		auto& page = *source.page;
 		const auto& d = page.words[word];
+		const bool slice = d.op == u8(OpCode::CALL) && step.observation.index;
+		if (slice) sliceAt = instructions.size();
 		instructions.push_back({workspace.captureInstruction(d), pc, step.observation});
 		source.footprint.include(word, d.width);
 		if (d.op == u8(OpCode::SETFIELD)) {
@@ -82,8 +85,10 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 			++unroll;
 			loopRef = instructions.size();
 		}
+		// Decoded pages own source dependencies, not Lua control flow. A WIDE
+		// operand may straddle a page in the middle of a recorded expression.
 		if (j < trace.steps.size() && trace.steps[j].frame == frame && trace.steps[j].pc == next
-			&& after < DECODED_PAGE_WORDS && !nativeBlockEndsBlock(d.op, d.b)
+			&& (slice || !nativeBlockEndsBlock(d.op, d.b))
 			&& instructions.size() - start < NATIVE_BLOCK_MAX_INSTRUCTIONS) continue;
 		NativeDeadSlots dead;
 		const auto* resume = version;
@@ -112,7 +117,9 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 				}
 			}
 		}
-		workspace.sources.push_back({std::span(instructions).subspan(start), skipped, frame, jump, dead});
+		const u8 range = sliceAt && d.op == u8(OpCode::EQ) ? static_cast<u8>(*sliceAt - start + 1) : 0;
+		sliceAt.reset();
+		workspace.sources.push_back({std::span(instructions).subspan(start), skipped, frame, jump, dead, range});
 		start = instructions.size();
 	}
 	std::ranges::sort(pages.first(pageCount), {}, &NativeCodeSourcePage::pc);

@@ -87,8 +87,7 @@ void NativeLowering::callNumericKernel(
 
 void NativeLowering::emitNumericKernel(
 	const NativeArithmetic& arithmetic, const NativeInstruction& instruction, const NativeNumericPlan& plan) {
-	const u32 word = (instruction.pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	callNumericKernel(arithmetic, *sideExit(instruction.slow), plan.sampleOperands ? &m_decodedPage[word] : nullptr);
+	callNumericKernel(arithmetic, *sideExit(instruction.slow), plan.sampleOperands ? m_bindings.decodedInstructionAt(instruction.pc) : nullptr);
 	if (!plan.result) {
 		emitValueTransportLoad(m_compiler, SLJIT_SP, numericResult, SLJIT_R0, SLJIT_R1);
 		emitRawStore(arithmetic.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, arithmetic.result));

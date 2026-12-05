@@ -83,7 +83,9 @@ void NativeLowering::lowerOperation(const NativeComparison& comparison, const Na
 	const auto icmp = SLJIT_32 | (op == OpCode::EQ ? SLJIT_EQUAL : op == OpCode::LT ? SLJIT_SIG_LESS : SLJIT_SIG_LESS_EQUAL);
 	const auto fcmp = op == OpCode::EQ ? SLJIT_ORDERED_EQUAL : op == OpCode::LT ? SLJIT_ORDERED_LESS : SLJIT_ORDERED_LESS_EQUAL;
 	sljit_jump *matched, *integerMatch = nullptr, *integerMiss = nullptr, *typeMiss = nullptr;
-	if (const auto* eq = std::get_if<NativeTaggedEquality>(&comparison.strategy)) {
+	if (const auto* slice = std::get_if<NativeStringSliceEquality>(&comparison.strategy)) {
+		matched = emitStringSliceEquality(*slice, instruction);
+	} else if (const auto* eq = std::get_if<NativeTaggedEquality>(&comparison.strategy)) {
 		const int other = eq->knownLeft ? comparison.right : comparison.left;
 		if (eq->knownBoth && eq->tag <= ValueTag::True) {
 			outcome(comparison.skipOnMatch, EdgePosition::Tail);
