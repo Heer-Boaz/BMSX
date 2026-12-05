@@ -54,26 +54,25 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 	const auto incoming = keys[slot][0];
 	require(table.setStringKey(incoming, valueInteger(33)) == slot && table.hashSlots() == 8,
 		"an incoming home displaces the chain member without growing the body");
-	int prediction = slot;
-	require(table.getStringKeyCached(collided, prediction) == valueInteger(22) && prediction != slot,
-		"a displaced own field repairs its site from the live collision chain");
+	require(table.getStringKey(collided) == valueInteger(22),
+		"a displaced own field is read from the live collision chain");
 	TableLookupResult assignment;
 	table.resolveStringAssignment(incoming, assignment);
 	require(assignment.status == TableLookupStatus::Store && table.setStringKey(incoming, valueBool(false), assignment.slot) == slot
 		&& table.getStringKey(collided) == valueInteger(22),
-		"a displaced write hint cannot overwrite a different live key");
-	require(table.getStringKeyCached(incoming, prediction) == valueBool(false) && prediction == slot,
-		"a false field repairs the prediction too");
+		"a displaced write does not overwrite a different key");
+	require(table.getStringKey(incoming) == valueBool(false),
+		"false is an own value");
 	const auto absent = keys[1][1];
 	TableLookupResult absentResult;
-	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(table.address()), absent, prediction, absentResult);
-	require(isNil(absentResult.value) && absentResult.slot == -1 && prediction == slot,
-		"plain absence resolves to nil without poisoning the prediction");
+	TableRecord::resolveIndex(cpu.gcHeap(), valueTable(table.address()), valueString(absent), absentResult);
+	require(isNil(absentResult.value),
+		"plain absence resolves to nil");
 	table.setMetatableAddress(cpu.createTable().address());
-	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(table.address()), absent, prediction, absentResult);
-	require(isNil(absentResult.value) && prediction == slot,
+	TableRecord::resolveIndex(cpu.gcHeap(), valueTable(table.address()), valueString(absent), absentResult);
+	require(isNil(absentResult.value),
 		"absence with a metatable uses the shared miss resolution");
-	require(table.getStringKeyCached(collided, prediction) == valueInteger(22) && prediction != slot,
+	require(table.getStringKey(collided) == valueInteger(22),
 		"a cold own field on a metatable-backed receiver resolves without traversing __index");
 	require(table.getStringKey(resident) == valueInteger(11) && table.getStringKey(incoming) == valueBool(false),
 		"displacement preserves each full String identity");
@@ -82,10 +81,9 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 		auto cursor = table.beginStringProbe(key);
 		while (cursor.node >= 0) table.advanceStringProbe(key, cursor, 1);
 		require(isNil(cursor.value), "a sliced lookup returns nil for a deletion and for absence");
-		int hint = -1;
 		TableLookupResult miss;
-		TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(table.address()), key, hint, miss);
-		require(isNil(miss.value) && isNil(table.getStringKeyCached(key, hint)) && hint == -1,
+		TableRecord::resolveIndex(cpu.gcHeap(), valueTable(table.address()), valueString(key), miss);
+		require(isNil(miss.value) && isNil(table.getStringKey(key)),
 			"both a deleted mapping and an absent key read as nil");
 	}
 }
@@ -107,13 +105,11 @@ void collisionAndMutationParity(CPU& cpu) {
 		valueFloatBits(0x7f800000u),
 		valueTable(object.address()), valueString(keys[0]), valueNil()
 	};
-	int prediction = 0;
 	auto compare = [&]() {
 		const auto bytes = strings.trackedHeapBytes();
 		for (const auto key : keys) {
 			const Value expected = generic.get(valueString(key));
 			require(test::samePublishedValue(strings.getStringKey(key), expected), "known string search matches general value search");
-			require(test::samePublishedValue(strings.getStringKeyCached(key, prediction), expected), "stale slot predictions cannot change lookup");
 		}
 		require(strings.trackedHeapBytes() == bytes, "lookups allocate no guest storage");
 		// next/pairs enumerate mappings; physical order and empty slots are
@@ -129,7 +125,7 @@ void collisionAndMutationParity(CPU& cpu) {
 		const auto key = keys[(n * 7u) & 15u];
 		const Value value = values[(n >> 4u) & 7u];
 		generic.set(valueString(key), value);
-		prediction = strings.setStringKey(key, value);
+		strings.setStringKey(key, value);
 		if ((n & 15u) == 0u) {
 			generic.setInteger(static_cast<int>(n / 16u) + 1, valueInteger(n));
 			strings.setInteger(static_cast<int>(n / 16u) + 1, valueInteger(n));
@@ -402,7 +398,7 @@ void fullHashGrowsAndRetainsMappings(CPU& cpu) {
 	reuse.setStringKey(present, valueNil());
 	require(reuse.setStringKey(missing, valueInteger(19)) == 0 && reuse.hashSlots() == 1u,
 		"deleting the only key permits reuse without growing storage");
-	int prediction = table.setStringKey(missing, valueInteger(19));
+	table.setStringKey(missing, valueInteger(19));
 	require(table.hashSlots() == 2u && table.getStringKey(present) == valueInteger(73)
 		&& table.getStringKey(missing) == valueInteger(19), "a full hash grows once and preserves both raw mappings");
 	TableLookupResult assignment;
@@ -424,17 +420,16 @@ void inheritedAndDistinctKeys(CPU& cpu) {
 	auto child = cpu.createTable();
 	child.setMetatableAddress(metatable.address());
 	TableLookupResult result;
-	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(child.address()), key, -1, result);
+	TableRecord::resolveIndex(cpu.gcHeap(), valueTable(child.address()), valueString(key), result);
 	require(result.value == valueBool(false), "inherited false is present");
-	const int hint = result.slot;
 	parent.setStringKey(key, valueNil());
-	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(child.address()), key, hint, result);
-	require(isNil(result.value), "deletion invalidates inherited predictions");
+	TableRecord::resolveIndex(cpu.gcHeap(), valueTable(child.address()), valueString(key), result);
+	require(isNil(result.value), "deletion removes the inherited mapping");
 	parent.setStringKey(key, valueFloatBits(0x80000000u));
-	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(child.address()), key, -1, result);
+	TableRecord::resolveIndex(cpu.gcHeap(), valueTable(child.address()), valueString(key), result);
 	require(result.value == valueFloatBits(0x80000000u), "reinsertion preserves negative zero");
 	child.setStringKey(key, valueBool(false));
-	TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(child.address()), key, hint, result);
+	TableRecord::resolveIndex(cpu.gcHeap(), valueTable(child.address()), valueString(key), result);
 	require(result.value == valueBool(false), "own false shadows an inherited field");
 
 	auto raw = cpu.createTable(0, 8);
@@ -450,10 +445,9 @@ void inheritedAndDistinctKeys(CPU& cpu) {
 	}
 	const auto other = cpu.stringPool().intern(std::string_view{"field\0", 6});
 	raw.setStringKey(other, valueInteger(21)); raw.setStringKey(key, valueInteger(42));
-	int prediction = -1;
-	require(raw.getStringKeyCached(other, prediction) == valueInteger(21)
-		&& raw.getStringKeyCached(key, prediction) == valueInteger(42),
-		"a hint for another real byte-string key cannot change the lookup");
+	require(raw.getStringKey(other) == valueInteger(21)
+		&& raw.getStringKey(key) == valueInteger(42),
+		"different byte strings name different entries");
 }
 }
 

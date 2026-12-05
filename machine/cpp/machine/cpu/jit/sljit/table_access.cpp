@@ -20,9 +20,29 @@ void emitVectorIndex(sljit_compiler* c, sljit_s32 dest, sljit_s32 base, sljit_s3
 #endif
 }
 
-void emitHashNodeAddress(sljit_compiler* c, sljit_s32 header, sljit_s32 storage) {
-	emitHashVector(c, header, storage);
-	emitVectorIndex(c, SLJIT_R1, storage, SLJIT_R1, HASH_NODE_SHIFT);
+std::array<sljit_jump*, 2> emitStringProbe(sljit_compiler* c, sljit_s32 header, std::optional<StringId> key) {
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(header), u32(TableHeader::Hash));
+	auto* empty = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
+	emitHashVector(c, header, SLJIT_R3);
+	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 1);
+	if (key) sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, hashCanonicalTableKey(valueString(*key)));
+	else {
+		sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_SP), NativeTableScratch::keyWord,
+			SLJIT_IMM, BLUA32_STRING_RECORD_ALIGNMENT_SHIFT);
+		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R2, 0);
+	}
+	auto* probe = sljit_emit_label(c);
+	emitVectorIndex(c, SLJIT_R1, SLJIT_R3, SLJIT_R1, HASH_NODE_SHIFT);
+	auto* other = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::KeyWord),
+		key ? SLJIT_IMM : SLJIT_MEM1(SLJIT_SP), key ? static_cast<sljit_sw>(*key) : NativeTableScratch::keyWord);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::KeyTag));
+	auto* found = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::String));
+	sljit_set_label(other, sljit_emit_label(c));
+	sljit_emit_op1(c, SLJIT_MOV_S32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::Link));
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL, SLJIT_R1, 0, SLJIT_IMM, 0), probe);
+	auto* absent = sljit_emit_jump(c, SLJIT_JUMP);
+	sljit_set_label(found, sljit_emit_label(c));
+	return {empty, absent};
 }
 
 std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler* c, std::optional<StringId> fixedKey, NativeHashNode node,

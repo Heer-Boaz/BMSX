@@ -165,6 +165,11 @@ void CPU::finishNativeRecording(NativeTraceLink link) {
 // __index access, then continue on the observed table. Guards will consume
 // *live* values, not the observed table addresses. The recorder budget does
 // not change the length of a legal guest chain.
+static NativeRecordedHashSlot recordedHashSlot(const GcHeap& heap, const TableRecord& table, const u8* node) {
+	const auto* vector = heap.memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
+	return {table.hashSlots(), static_cast<u32>(node - vector) >> HASH_NODE_SHIFT};
+}
+
 static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, std::vector<NativePrototypeProbe>& probes) {
 	const size_t first = probes.size();
 	constexpr size_t maxChain = 100; // LJ_MAX_IDXCHAIN, recording only.
@@ -173,14 +178,13 @@ static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, s
 		const auto meta = table.metatableAddress();
 		if (!meta) break;
 		const TableRecord methods(heap, meta);
-		int slot = -1;
-		const Value parent = methods.getStringKeyCached(heap.indexKey, slot);
-		if (!valueIsTable(parent)) break;
-		probes.push_back({.hit = {methods.hashSlots(), static_cast<u32>(slot)}, .emptyReceiver = !table.hashSlots()});
-		table = TableRecord(heap, valuePayload(parent));
-		slot = -1;
-		if (const Value own = table.getStringKeyCached(key, slot); !isNil(own)) {
-			probes.push_back({{table.hashSlots(), static_cast<u32>(slot)}, static_cast<u16>(probes.size() - first), valueTag(own)});
+		const auto* method = methods.stringNode(heap.indexKey);
+		if (!method || method[u32(HashNodeField::ValueTag)] != u8(ValueTag::Table)) break;
+		probes.push_back({.hit = recordedHashSlot(heap, methods, method), .emptyReceiver = !table.hashSlots()});
+		table = TableRecord(heap, readLE32(method + u32(HashNodeField::ValueWord)));
+		const auto* own = table.stringNode(key);
+		if (own && own[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
+			probes.push_back({recordedHashSlot(heap, table, own), static_cast<u16>(probes.size() - first), static_cast<ValueTag>(own[u32(HashNodeField::ValueTag)])});
 			return NativeTraceObservation::Prototype | static_cast<u16>(probes.size());
 		}
 	}
@@ -343,9 +347,9 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		if (valueIsTable(base)) {
 			const auto key = asStringId(trace.image->constPool.get(store ? row.b : row.c));
 			const TableRecord table(m_heap, valuePayload(base));
-			int slot = row.tableCacheSlot();
-			if (!isNil(table.getStringKeyCached(key, slot))) {
-				trace.hashSlots.push_back({table.hashSlots(), static_cast<u32>(slot)});
+			const auto* node = table.stringNode(key);
+			if (node && node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
+				trace.hashSlots.push_back(recordedHashSlot(m_heap, table, node));
 				step.observation.index = static_cast<u16>(trace.hashSlots.size());
 			} else if (!store) step.observation.index = recordPrototypeField(m_heap, table, key, trace.prototypeProbes);
 		}

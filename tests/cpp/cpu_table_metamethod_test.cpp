@@ -241,35 +241,28 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 			&& cpu.readFrameRegister(0, 8) == cpu.readFrameRegister(0, 0),
 			"the WIDE store and completed suffix charge exactly one own or inherited assignment");
 	};
-	const auto hint = [](Machine& m) {
-		const auto& page = *m.cpu.activeThread()->currentFrame->decodedPage;
-		return page.words[(m.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES].tableCacheSlot();
-	};
 	auto& cpu = generated.cpu;
 	const auto field = *cpu.stringPool().find("field");
 	auto own = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());
 	auto holder = asTable(cpu.readFrameRegister(0, 3), cpu.gcHeap());
 	const Value negativeZero = valueFloatBits(0x80000000u), rawNaN = valueFloatBits(0xffc01234u);
 	assign(negativeZero);
-	const int ownHint = hint(scalar);
-	require(ownHint >= 0 && hint(generated) == ownHint && own.getStringKey(field) == negativeZero
-		&& isNil(holder.getStringKey(field)), "a present false field trains the own hint and never forwards");
+	require(own.getStringKey(field) == negativeZero
+		&& isNil(holder.getStringKey(field)), "a present false field never forwards");
 	assign(valueBool(false));
-	require(hint(scalar) == ownHint && own.getStringKey(field) == valueBool(false),
+	require(own.getStringKey(field) == valueBool(false),
 		"the warmed own slot accepts the next exact tagged value");
 
 	for (auto* m : {&generated, &scalar})
 		asTable(m->cpu.readFrameRegister(0, 0), m->cpu.gcHeap()).setStringKey(field, valueNil());
 	assign(negativeZero);
-	int holderSlot = -1;
-	require(isNil(own.getStringKey(field)) && holder.getStringKeyCached(field, holderSlot) == negativeZero
-		&& holderSlot >= 0 && holderSlot != ownHint && hint(scalar) == ownHint && hint(generated) == ownHint,
-		"a stale source hint cannot supply or learn a forwarded holder's different slot");
+	require(isNil(own.getStringKey(field)) && holder.getStringKey(field) == negativeZero,
+		"a forwarded assignment updates the holder, not the receiver");
 	assign(valueNil());
 	require(isNil(holder.getStringKey(field)) && holder.getInteger(1) == valueInteger(61),
 		"the terminal delete writes nil without disturbing the holder's array");
 	assign(valueBool(false));
-	require(holder.getStringKeyCached(field, holderSlot) == valueBool(false) && holderSlot != ownHint,
+	require(holder.getStringKey(field) == valueBool(false),
 		"the next forwarded write restores the terminal tombstone");
 
 	for (auto* m : {&generated, &scalar}) {
@@ -278,8 +271,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 			.setStringKey(lane.stringPool().intern("__newindex"), lane.readFrameRegister(0, 0));
 	}
 	assign(rawNaN);
-	require(holder.getStringKey(field) == rawNaN && isNil(own.getStringKey(field))
-		&& hint(scalar) == ownHint && hint(generated) == ownHint,
+	require(holder.getStringKey(field) == rawNaN && isNil(own.getStringKey(field)),
 		"a live false terminal slot takes precedence over its own redirect and preserves the original raw Float");
 }
 
@@ -338,7 +330,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	root.setStringKey(field, valueNil());
 	start(valueInteger(41));
 	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded,
-		"the stale own-slot prediction hands off to the callable method");
+		"a deleted own field dispatches to the current callable method");
 	const auto* child = cpu.activeThread()->currentFrame;
 	require(child->previous && child->readControl(FrameField::CallSite) == storePc
 		&& child->previous->readControl(FrameField::Pc) == successor && child->previous->readWindow(FrameField::Top) == 11

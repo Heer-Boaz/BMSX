@@ -220,18 +220,6 @@ void NativeLowering::emitArrayStore(const NativeTableAccess& access, NativeBlock
 	sljit_set_label(keep, sljit_emit_label(c));
 }
 
-// The live prediction remains a slot number. The admitted node address is a
-// private native temporary, never shared with decoded feedback or a snapshot.
-void NativeLowering::emitPredictedNode(NativeBlockExitSite& exit, bool load) {
-	auto* c = m_compiler;
-	auto& slot = load ? exit.tableRead : exit.tableStore;
-	const sljit_sw prediction = reinterpret_cast<sljit_sw>(m_decodedPage ? slot.decoded : &slot.standalone);
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM0(), prediction);
-	fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0,
-		SLJIT_MEM1(SLJIT_R0), u32(TableHeader::Hash)), exit, m_cache.state());
-	emitHashNodeAddress(c, SLJIT_R0, SLJIT_R2);
-}
-
 sljit_jump* NativeLowering::emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag, NativeHashNode node) {
 	auto* c = m_compiler;
 	sljit_emit_op1(c, SLJIT_MOV_U8, tag, 0, SLJIT_MEM1(node.base), node.offset + u32(HashNodeField::ValueTag));
@@ -316,9 +304,9 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 		else emitPoolWord(*keyIndex, SLJIT_R2);
 	}
 	if (!fixedKey) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), keyWord, keyIndex ? SLJIT_R2 : SLJIT_R3, 0);
-	if (!recorded) emitPredictedNode(exit, load);
 	const auto node = recorded.value_or(NativeHashNode{});
-	for (auto* check : checkStringNodeKey(c, fixedKey, node)) fault(check, exit, missState);
+	const auto misses = recorded ? checkStringNodeKey(c, fixedKey, node) : emitStringProbe(c, SLJIT_R0, fixedKey);
+	for (auto* miss : misses) fault(miss, exit, missState);
 	// The admitted node replaces the header. Fixed-field reads can reuse
 	// R0 for their tag, leaving R3 available to a live guest value.
 	fault(emitStringValueTag(load ? (keyIndex ? SLJIT_R0 : SLJIT_R3) : SLJIT_R2, resultTag, node), exit, missState);

@@ -171,7 +171,7 @@ size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 		const auto& c = m_candidates[f];
 		const auto& site = m_sites[c.first];
 		auto& param = m_fields[f];
-		param = {site.receiver, {site.key, 0, -1}};
+		param = {site.receiver, {site.key}};
 		for (const auto& s : std::span(m_sites).subspan(c.first, c.end - c.first)) {
 			const auto& ir = blocks[s.block];
 			const auto& inst = ir.instructions[s.row];
@@ -180,8 +180,8 @@ size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 			row.field = 1u << f;
 			if (!s.inherited) row.node = row.field << width;
 			auto& lookup = param.lookup;
-			if (lookup.seed < 0 || (!lookup.hash.count && op.hash.count))
-				lookup = {site.key, inst.pc, op.predictedSlot, op.hash, op.prototype};
+			if (!lookup.hash.count && !lookup.prototype)
+				lookup = {site.key, op.hash, op.prototype};
 		}
 	}
 	return count;

@@ -89,6 +89,32 @@ return function(n, strings)
     mt.__index = child
     assert(not pcall(sum, child))
 
+    -- One read/write site, changing receivers, live hash sizes and a dynamic key.
+    -- A nil deletes only its own mapping; false still shadows a parent value.
+    local left, right, parent = {}, {}, {field = 17}
+    local calls = 0
+    local fallback = {__index = parent, __newindex = function(t, k, v)
+        calls = calls + 1
+        rawset(t, k, v)
+    end}
+    setmetatable(left, fallback)
+    local function exchange(t, k, v)
+        local before = t.field
+        t[k] = v
+        return before, t.field, t[k]
+    end
+    for i = 1, 96 do
+        right["fill" .. i] = i
+        local k = i % 2 == 0 and "field" or "other"
+        local old, fixed, dynamic = exchange(right, k, i)
+        assert(dynamic == i)
+        if i % 2 == 0 then assert(fixed == i) else assert(old == fixed) end
+        old, fixed, dynamic = exchange(left, "field", false)
+        assert(old == 17 and fixed == false and dynamic == false)
+        left.field = nil
+    end
+    assert(calls == 96 and left.field == 17 and right.field == 96 and right.other == 95)
+
     local proxy = setmetatable({}, {__index = "a string"})
     setmetatable(strings, {__index = function(t, k)
         assert(t == strings)

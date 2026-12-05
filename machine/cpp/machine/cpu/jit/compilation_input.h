@@ -56,8 +56,6 @@ struct NativePrototypeProbe {
 
 struct NativeFieldLookup {
 	StringId key;
-	u32 predictionPc;
-	i32 seed;
 	NativeRecordedHashSlot hash{};
 	u16 prototype = 0;
 };

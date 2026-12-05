@@ -105,29 +105,6 @@ int TableRecord::findNodeIndex(const Value& key) const {
 }
 
 template<bool BulkWrite>
-int TableRecord::HashStorage<BulkWrite>::findNode(const Value& key, u32 home) const {
-	const auto tag = valueTag(key);
-	const u32 payload = valuePayload(key);
-	int index = static_cast<int>(home);
-	while (index >= 0) {
-		const u32 slot = static_cast<u32>(index);
-		if (slots.tag(slot) == tag && slots.word(slot) == payload) return index;
-		index = next(slot);
-	}
-	return -1;
-}
-
-template<bool BulkWrite>
-inline int TableRecord::HashStorage<BulkWrite>::findString(StringId key, u32 home) const {
-	i32 node = static_cast<i32>(home);
-	while (node >= 0) {
-		if (matchesString(node, key)) return node;
-		node = next(node);
-	}
-	return -1;
-}
-
-template<bool BulkWrite>
 int TableRecord::HashStorage<BulkWrite>::findFreeIndex(int first) const {
 	for (int i = first; i >= 0; --i) {
 		const u32 keySlot = static_cast<u32>(i);
@@ -530,7 +507,7 @@ int TableRecord::assignHash(Value key, Value value, int nodeIndex, u8 extraHashS
 	if (nodeIndex == TABLE_HASH_UNPROBED) {
 		nodeIndex = -1;
 		if (count != 0u) {
-			nodeIndex = valueIsString(key) ? body.findString(asStringId(key), home) : body.findNode(key, home);
+			nodeIndex = body.findNode(key, home);
 		}
 	}
 	return assignProbedHash<Mode>(body, home, nodeIndex, key, value, extraHashSlots);
@@ -543,8 +520,7 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 		const u32 valueSlot = static_cast<u32>(nodeIndex) + count;
 		const auto prior = body.slots.tag(valueSlot);
 		if (prior != ValueTag::Nil) {
-			m_heap->writeTableValue(m_address, value);
-			body.slots.set(valueSlot, value);
+			overwriteNode(body.slots.nodes + (u32(nodeIndex) << HASH_NODE_SHIFT), value);
 			return nodeIndex;
 		}
 	}
@@ -584,14 +560,6 @@ void TableRecord::setInteger(int indexValue, const Value& value) {
 	if (index != NO_ARRAY_SLOT) updateLengthHint(index, present);
 }
 
-Value TableRecord::getStringKey(StringId key) const {
-	const u32 count = hashSlots();
-	if (count == 0u) return valueNil();
-	const auto body = hashBody(count);
-	const int nodeIndex = body.findString(key, hashCanonicalTableKey(valueString(key)) & (count - 1u));
-	return nodeIndex < 0 ? valueNil() : body.slots.get(count + static_cast<u32>(nodeIndex));
-}
-
 TableStringProbe TableRecord::beginStringProbe(StringId key) const {
 	const u32 count = hashSlots();
 	return {count == 0u ? -1 : static_cast<i32>(hashCanonicalTableKey(valueString(key)) & (count - 1u))};
@@ -603,41 +571,15 @@ size_t TableRecord::advanceStringProbe(StringId key, TableStringProbe& probe, si
 	while (probe.node >= 0 && inspected < limit) {
 		const u32 slot = static_cast<u32>(probe.node);
 		++inspected;
-		if (body.matchesString(slot, key)) {
-			probe.value = body.slots.get(body.count + slot);
+		const u8* node = body.slots.nodes + (slot << HASH_NODE_SHIFT);
+		if (node[u32(HashNodeField::KeyTag)] == u8(ValueTag::String) && readLE32(node + u32(HashNodeField::KeyWord)) == key) {
+			probe.value = nodeValue(node);
 			probe.node = -1;
 			break;
 		}
 		probe.node = body.next(slot);
 	}
 	return inspected;
-}
-
-Value TableRecord::findStringField(const HashBody& body, StringId key, int& slot) {
-	const int node = body.findString(key, hashCanonicalTableKey(valueString(key)) & (body.count - 1u));
-	if (node >= 0) {
-		const Value value = body.slots.get(body.count + static_cast<u32>(node));
-		if (!isNil(value)) {
-			slot = node;
-			return value;
-		}
-	}
-	slot = -1;
-	return valueNil();
-}
-
-Value TableRecord::getStringKeyCached(StringId key, int& predictedSlot) const {
-	const u32 count = hashSlots();
-	if (count != 0u) {
-		const auto body = hashBody(count);
-		if (predictedSlot >= 0 && static_cast<u32>(predictedSlot) < count) {
-			const Value predicted = body.predictedString(predictedSlot, key);
-			if (!isNil(predicted)) return predicted;
-		}
-		return findStringField(body, key, predictedSlot);
-	}
-	predictedSlot = -1;
-	return valueNil();
 }
 
 Value TableRecord::metatableField(StringId key) const {
@@ -650,88 +592,93 @@ u32 TableRecord::newIndexMetatable() const {
 	return meta != 0u && m_memory->readRamRecordByte(meta + TABLE_NEW_INDEX_ABSENT_BYTE) == 1u ? 0u : meta;
 }
 
-template <bool Assignment, typename Lookup>
-void TableRecord::resolveIndexChain(GcHeap& heap, Value receiver, int slot, TableLookupResult& result, Lookup&& lookup) {
-	// luaV_finishget/finishset: an own hit on the last forwarded receiver
-	// still succeeds. The cap bounds metamethod dispatches, not hash probes.
-	constexpr unsigned maxTagLoop = 2000;
-	for (unsigned depth = 0;; ++depth) {
-		Value method;
-		const u32 address = valuePayload(receiver);
-		if (valueIsTable(receiver)) {
-			const TableRecord table(heap, address);
-			if constexpr (Assignment) {
-				const u32 meta = table.newIndexMetatable();
-				if (!meta && depth < maxTagLoop) {
-					result = {valueNil(), TABLE_HASH_UNPROBED, TableLookupStatus::Store, address};
-					return;
-				}
-				if (lookup(table, slot)) {
-					result = {valueNil(), slot, TableLookupStatus::Store, address};
-					return;
-				}
-				if (depth == maxTagLoop) break;
-				method = TableRecord(heap, meta).getStringKey(heap.newIndexKey);
-			} else {
-				const Value own = lookup(table, slot);
-				if (!isNil(own)) {
-					result = {own, slot, TableLookupStatus::Resolved, address};
-					return;
-				}
-				if (depth == maxTagLoop) break;
-				method = table.metatableField(heap.indexKey);
-			}
-			if (isNil(method)) {
-				result = {valueNil(), Assignment ? slot : -1, Assignment ? TableLookupStatus::Store : TableLookupStatus::Resolved, address};
-				return;
-			}
-		} else {
-			if (depth == maxTagLoop) break;
-			// BLua32 installs the string library as the string type's __index.
-			if (!Assignment && valueIsString(receiver) && !isNil(heap.stringIndexTable)) method = heap.stringIndexTable;
-			else {
-				result = {receiver, -1, TableLookupStatus::NonTable};
-				return;
-			}
+// Limit metamethod dispatches, not hash probes. The last forwarded table
+// can still supply an own value (Lua 5.5 luaV_finishget/luaV_finishset).
+static constexpr unsigned maxTagLoop = 2000;
+
+void TableRecord::resolveIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result) {
+	if (valueIsTable(receiver)) {
+		const TableRecord table(heap, valuePayload(receiver));
+		const Value own = valueIsString(key) ? table.getStringKey(asStringId(key)) : table.get(key);
+		if (!isNil(own) || !table.metatableAddress()) {
+			result = {own, -1, TableLookupStatus::Resolved, table.address()};
+			return;
 		}
+	}
+	finishIndex(heap, receiver, key, result);
+}
+
+// The issuing read has already probed its receiver. Only forwarded tables
+// require another raw lookup. A Lua call receives the receiver it was found on.
+void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result) {
+	const bool string = valueIsString(key);
+	const Value canonical = canonicalTableKey(key);
+	const bool valid = !isNil(canonical) && !valueIsNaN(canonical);
+	for (unsigned depth = 0; depth < maxTagLoop; ++depth) {
+		const u32 address = valuePayload(receiver);
+		Value method;
+		if (valueIsTable(receiver)) {
+			method = TableRecord(heap, address).metatableField(heap.indexKey);
+			if (isNil(method)) {
+				result = {valueNil(), -1, TableLookupStatus::Resolved, address};
+				return;
+			}
+		} else if (valueIsString(receiver) && !isNil(heap.stringIndexTable)) method = heap.stringIndexTable;
+		else { result = {receiver, -1, TableLookupStatus::NonTable}; return; }
 		if (valueIsClosure(method) || valueIsBuiltinFunction(method)) {
 			result = {method, -1, TableLookupStatus::Invoke, address};
 			return;
 		}
 		receiver = method;
-		slot = -1;
+		if (valueIsTable(receiver)) {
+			const TableRecord table(heap, valuePayload(receiver));
+			const Value own = string ? table.getStringKey(asStringId(key)) : valid ? table.getCanonical(canonical) : valueNil();
+			if (!isNil(own)) { result = {own, -1, TableLookupStatus::Resolved, table.address()}; return; }
+		}
 	}
 	result = {valueNil(), -1, TableLookupStatus::ChainExhausted};
 }
 
-void TableRecord::resolveIndex(GcHeap& heap, Value receiver, Value rawKey, TableLookupResult& result) {
-	if (valueIsString(rawKey)) return resolveStringIndex(heap, receiver, asStringId(rawKey), -1, result);
-	const Value key = canonicalTableKey(rawKey);
-	const bool miss = isNil(key) || valueIsNaN(key);
-	resolveIndexChain(heap, receiver, -1, result, [key, miss](const TableRecord& table, int&) {
-		return miss ? valueNil() : table.getCanonical(key);
-	});
-}
-
-void TableRecord::resolveStringIndex(GcHeap& heap, Value receiver, StringId key, int predictedSlot, TableLookupResult& result) {
-	resolveIndexChain(heap, receiver, predictedSlot, result, [key](const TableRecord& table, int& slot) { return table.getStringKeyCached(key, slot); });
+template <typename Lookup>
+void TableRecord::resolveAssignmentChain(GcHeap& heap, Value receiver, TableLookupResult& result, i32 slot, Lookup&& lookup) {
+	for (unsigned depth = 0;; ++depth) {
+		if (!valueIsTable(receiver)) {
+			if (depth == maxTagLoop) break;
+			result = {receiver, -1, TableLookupStatus::NonTable}; return;
+		}
+		const u32 address = valuePayload(receiver);
+		const TableRecord table(heap, address);
+		const u32 meta = table.newIndexMetatable();
+		if ((!meta && depth < maxTagLoop) || lookup(table, slot)) {
+			result = {valueNil(), slot, TableLookupStatus::Store, address}; return;
+		}
+		if (depth == maxTagLoop) break;
+		const Value method = TableRecord(heap, meta).getStringKey(heap.newIndexKey);
+		if (isNil(method)) { result = {valueNil(), slot, TableLookupStatus::Store, address}; return; }
+		if (valueIsClosure(method) || valueIsBuiltinFunction(method)) {
+			result = {method, -1, TableLookupStatus::Invoke, address}; return;
+		}
+		receiver = method;
+		slot = TABLE_HASH_UNPROBED;
+	}
+	result = {valueNil(), -1, TableLookupStatus::ChainExhausted};
 }
 
 void TableRecord::resolveAssignment(Value rawKey, TableLookupResult& result) const {
 	if (valueIsString(rawKey)) { resolveStringAssignment(asStringId(rawKey), result); return; }
 	const Value key = canonicalTableKey(rawKey);
 	const bool miss = isNil(key) || valueIsNaN(key);
-	resolveIndexChain<true>(*m_heap, valueTable(m_address), -1, result, [key, miss](const TableRecord& table, int&) {
+	resolveAssignmentChain(*m_heap, valueTable(m_address), result, TABLE_HASH_UNPROBED, [key, miss](const TableRecord& table, int&) {
 		return !miss && !isNil(table.getCanonical(key));
 	});
 }
 
-void TableRecord::resolveStringAssignment(StringId key, TableLookupResult& result) const {
-	resolveIndexChain<true>(*m_heap, valueTable(m_address), -1, result, [key](const TableRecord& table, int& slot) {
+void TableRecord::resolveStringAssignment(StringId key, TableLookupResult& result, i32 ownSlot) const {
+	resolveAssignmentChain(*m_heap, valueTable(m_address), result, ownSlot, [key](const TableRecord& table, int& slot) {
 		const u32 count = table.hashSlots();
 		if (count == 0u) { slot = -1; return false; }
 		const auto body = table.hashBody(count);
-		slot = body.findString(key, hashCanonicalTableKey(valueString(key)) & (count - 1u));
+		if (slot == TABLE_HASH_UNPROBED) slot = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1u));
 		return slot >= 0 && body.slots.tag(body.count + static_cast<u32>(slot)) != ValueTag::Nil;
 	});
 }

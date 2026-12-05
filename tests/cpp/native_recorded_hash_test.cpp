@@ -28,21 +28,20 @@ void recordedFieldOperands(CPU& cpu, Memory& memory) {
 	std::array<NativeImageConstant, 4> names;
 	std::array<NativeRecordedHashSlot, 4> nodes;
 	for (u16 i = 0; i < keys.size(); ++i) {
-		int slot = -1;
-		require(a.getStringKeyCached(keys[i], slot) == valueInteger(100 + i), "record the actual node");
-		nodes[i] = {a.hashSlots(), u32(slot)};
+		const auto* node = a.stringNode(keys[i]);
+		require(node && TableRecord::nodeValue(node) == valueInteger(100 + i), "record the actual node");
+		const auto* base = memory.ramData() + (a.hashAddress() & RAM_RECORD_WORD_MASK);
+		nodes[i] = {a.hashSlots(), u32(node - base) >> HASH_NODE_SHIFT};
 		constants.set(i, valueString(keys[i]));
 		names[i] = {i, constants.get(i)};
 	}
-	// The scalar sites have NO valid prediction. This trace observed actual
-	// own slots. R6 is a copy of R0 on this trace, but not on an independent recording of B.
-	const auto miss = DecodedInstruction::Payload::tableSlot(-1);
+	// R6 aliases R0 on this recording, not on the independent entry.
 	std::array rows{
-		DecodedInstruction{.payload = miss, .a = 2, .b = 0, .c = 0, .op = u8(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = miss, .a = 0, .b = 1, .c = 1, .op = u8(OpCode::SETFIELD)},
+		DecodedInstruction{.a = 2, .b = 0, .c = 0, .op = u8(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 0, .b = 1, .c = 1, .op = u8(OpCode::SETFIELD)},
 		DecodedInstruction{.a = 6, .b = 0, .op = u8(OpCode::MOV)},
-		DecodedInstruction{.payload = miss, .a = 3, .b = 6, .c = 2, .op = u8(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = miss, .a = 4, .b = 0, .c = 3, .op = u8(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 3, .b = 6, .c = 2, .op = u8(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 4, .b = 0, .c = 3, .op = u8(OpCode::GETFIELD)},
 	};
 	constexpr std::array<u16, 5> observed{1, 2, 0, 3, 4};
 	std::array<NativeBlockInstruction, rows.size()> code;

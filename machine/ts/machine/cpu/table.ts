@@ -22,8 +22,7 @@ export const TABLE_HASH_UNPROBED = -2;
 export const HASH_STORE_DECLINED = -3;
 export const TABLE_INDEX_CHAIN_LIMIT = 2000;  // Lua 5.5 MAXTAGLOOP
 export const enum TableLookupStatus { Resolved, ChainExhausted, Invoke, NonTable, Store }
-type TableLookupSlot = { value: Value; slot: number };
-export type TableLookupResult = TableLookupSlot & { status: TableLookupStatus; receiver: number };
+export type TableLookupResult = { value: Value; slot: number; status: TableLookupStatus; receiver: number };
 type StoredEntryVisitor = (key: Value, value: Value) => void;
 export interface TableStringProbe { node: number; value: Value }
 
@@ -185,14 +184,6 @@ export class TableRecords {
 		} while (index >= 0);
 		return -1;
 	}
-	private findStringNodeIndex(key: StringId, home: number, hash: number, words: number): number {
-		let index = home;
-		while (index >= 0) {
-			if (this.matchingStringValueSlot(key, index, hash, words) >= 0) return index;
-			index = this.hashNext(words, index);
-		}
-		return -1;
-	}
 
 	public get(record: number, rawKey: Value): Value {
 		if (isNil(rawKey) || valueIsNaN(rawKey)) return valueNil();
@@ -271,27 +262,38 @@ export class TableRecords {
 	}
 	public setInteger(record: number, index: number, value: Value): void { this.set(record, valueInteger(index), value); }
 	public storeInteger(record: number, index: number, tag: ValueTag, word: number): void { this.set(record, valueInteger(index), valueFromTag(tag, word)); }
-	public getStringKey(record: number, key: StringId): Value {
+	// A byte offset in this table's current RAM vector, never a site prediction.
+	public stringNode(record: number, key: StringId): number {
 		const hash = this.hashSize(record);
-		if (hash === 0) return valueNil();
-		const words = this.hashAddress(record);
-		const index = this.findStringNodeIndex(key, hashCanonicalTableKey(valueString(key)) & (hash - 1), hash, words);
-		if (index < 0) return valueNil();
-		const memory = this.heap.memory, slot = hash + index;
-		return valueFromTag(memory.readRamRecordByte(hashSlotTag(words, hash, slot)), memory.readRamRecordWord(hashSlotWord(words, hash, slot)));
+		if (!hash) return 0;
+		const nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK, string = valueString(key);
+		const slot = this.probeHash(string, hashCanonicalTableKey(string) & (hash - 1), nodes);
+		return slot < 0 ? 0 : nodes + (slot << HASH_NODE_SHIFT);
 	}
-	public loadStringKey(record: number, key: StringId, target: ValueWriteTarget, destination: number): void {
+	public tryOverwriteString(record: number, key: StringId, value: Value, result: TableLookupResult): boolean {
 		const hash = this.hashSize(record);
-		if (hash !== 0) {
-			const words = this.hashAddress(record);
-			const index = this.findStringNodeIndex(key, hashCanonicalTableKey(valueString(key)) & (hash - 1), hash, words);
-			if (index >= 0) {
-				const memory = this.heap.memory, slot = hash + index;
-				target.setEncoded(destination, memory.readRamRecordByte(hashSlotTag(words, hash, slot)), memory.readRamRecordWord(hashSlotWord(words, hash, slot)));
-				return;
+		if (!hash) { result.slot = -1; return false; }
+		const nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK, string = valueString(key);
+		const slot = this.probeHash(string, hashCanonicalTableKey(string) & (hash - 1), nodes);
+		if (slot >= 0 && !isNil(value)) {
+			const node = nodes + (slot << HASH_NODE_SHIFT);
+			if (this.heap.memory.ramData()[node + HASH_NODE_VALUE_TAG] !== ValueTag.Nil) {
+				this.overwriteNode(record, node, value); return true;
 			}
 		}
-		target.setNil(destination);
+		result.slot = slot; return false;
+	}
+	private overwriteNode(record: number, node: number, value: Value): void {
+		const memory = this.heap.memory, tag = valueTag(value), word = valuePayload(value);
+		this.heap.writeTableAssignment(record, tag, word);
+		memory.ramWords[(node + HASH_NODE_VALUE_WORD) >>> 2] = word;
+		memory.ramData()[node + HASH_NODE_VALUE_TAG] = tag;
+		const watches = memory.ramWriteWatches();
+		if (watches.historyEpoch() & 1) watches.consumeHistoryWrites(node + HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG - HASH_NODE_VALUE_WORD + 1);
+	}
+	public getStringKey(record: number, key: StringId): Value {
+		const node = this.stringNode(record, key), memory = this.heap.memory;
+		return node ? valueFromTag(memory.ramData()[node + HASH_NODE_VALUE_TAG], memory.ramWords[(node + HASH_NODE_VALUE_WORD) >>> 2]) : valueNil();
 	}
 	public beginStringProbe(record: number, key: StringId, probe: TableStringProbe): void {
 		const count = this.hashSize(record);
@@ -299,14 +301,13 @@ export class TableRecords {
 		probe.value = valueNil();
 	}
 	public advanceStringProbe(record: number, key: StringId, probe: TableStringProbe, limit: number): number {
-		const hash = this.hashSize(record), words = this.hashAddress(record);
-		const memory = this.heap.memory;
+		const words = this.hashAddress(record), memory = this.heap.memory;
 		let node = probe.node, inspected = 0;
 		while (node >= 0 && inspected < limit) {
 			++inspected;
-			const slot = this.matchingStringValueSlot(key, node, hash, words);
-			if (slot >= 0) {
-				probe.value = valueFromTag(memory.readRamRecordByte(hashSlotTag(words, hash, slot)), memory.readRamRecordWord(hashSlotWord(words, hash, slot)));
+			const address = words + (node << HASH_NODE_SHIFT);
+			if (memory.readRamRecordByte(address + HASH_NODE_KEY_TAG) === ValueTag.String && memory.readRamRecordWord(address + HASH_NODE_KEY_WORD) === key) {
+				probe.value = valueFromTag(memory.readRamRecordByte(address + HASH_NODE_VALUE_TAG), memory.readRamRecordWord(address + HASH_NODE_VALUE_WORD));
 				node = -1; break;
 			}
 			node = this.hashNext(words, node);
@@ -314,75 +315,48 @@ export class TableRecords {
 		probe.node = node;
 		return inspected;
 	}
-	private matchingStringValueSlot(key: StringId, keySlot: number, hash: number, words: number): number {
-		const memory = this.heap.memory;
-		return memory.readRamRecordByte(hashSlotTag(words, hash, keySlot)) === ValueTag.String
-			&& memory.readRamRecordWord(hashSlotWord(words, hash, keySlot)) === key ? keySlot + hash : -1;
-	}
-	public getStringKeyCached(record: number, key: StringId, predicted: number, result: TableLookupSlot): void {
-		const hash = this.hashSize(record);
-		if (hash !== 0) {
-			const words = this.hashAddress(record), memory = this.heap.memory;
-			if ((predicted >>> 0) < hash) {
-				const slot = this.matchingStringValueSlot(key, predicted, hash, words);
-				if (slot >= 0) {
-					const tag = memory.readRamRecordByte(hashSlotTag(words, hash, slot));
-					if (tag !== ValueTag.Nil) {
-						result.value = valueFromTag(tag, memory.readRamRecordWord(hashSlotWord(words, hash, slot))); result.slot = predicted; return;
-					}
-				}
-			}
-			const index = this.findStringNodeIndex(key, hashCanonicalTableKey(valueString(key)) & (hash - 1), hash, words);
-			if (index >= 0) {
-				const node = words + (index << HASH_NODE_SHIFT), tag = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG);
-				if (tag !== ValueTag.Nil) {
-					result.slot = index; result.value = valueFromTag(tag, memory.readRamRecordWord(node + HASH_NODE_VALUE_WORD)); return;
-				}
-			}
-		}
-		result.value = valueNil(); result.slot = -1;
-	}
 	public metafield(record: number, key: StringId): Value {
 		const meta = this.metatableAddress(record);
 		return meta !== 0 ? this.getStringKey(meta, key) : valueNil();
 	}
-	public resolveIndex(receiver: Value, rawKey: Value, result: TableLookupResult, slot = -1): void {
-		const key = canonicalTableKey(rawKey), stringKey = valueTag(key) === ValueTag.String;
-		const validKey = !isNil(key) && !valueIsNaN(key), arrayIndex = this.getArrayIndex(key);
-		for (let depth = 0;; ++depth) {
+	public resolveIndex(receiver: Value, key: Value, result: TableLookupResult): void {
+		if (valueTag(receiver) === ValueTag.Table) {
+			const record = valuePayload(receiver);
+			const own = valueTag(key) === ValueTag.String ? this.getStringKey(record, valuePayload(key)) : this.get(record, key);
+			if (!isNil(own) || !this.metatableAddress(record)) {
+				result.value = own; result.receiver = record; result.status = TableLookupStatus.Resolved; return;
+			}
+		}
+		this.finishIndex(receiver, key, result);
+	}
+	// The initial receiver has already missed. Probe each forwarded receiver once.
+	public finishIndex(receiver: Value, key: Value, result: TableLookupResult): void {
+		const string = valueTag(key) === ValueTag.String, canonical = canonicalTableKey(key);
+		const valid = !isNil(canonical) && !valueIsNaN(canonical), index = string ? -1 : this.getArrayIndex(canonical);
+		for (let depth = 0; depth < TABLE_INDEX_CHAIN_LIMIT; ++depth) {
 			const record = valuePayload(receiver);
 			let method: Value;
 			if (valueTag(receiver) === ValueTag.Table) {
-				if (stringKey) this.getStringKeyCached(record, valuePayload(key), slot, result);
-				else {
-					result.value = validKey ? this.getCanonical(record, key, arrayIndex) : valueNil();
-					result.slot = -1;
-				}
-				if (!isNil(result.value)) {
-					result.receiver = record; result.status = TableLookupStatus.Resolved; return;
-				}
-				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
 				method = this.metafield(record, this.heap.indexKey);
 				if (isNil(method)) {
-					result.receiver = record; result.status = TableLookupStatus.Resolved; return;
+					result.value = valueNil(); result.receiver = record; result.status = TableLookupStatus.Resolved; return;
 				}
-			} else {
-				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
-				if (valueTag(receiver) === ValueTag.String && !isNil(this.heap.stringIndexTable)) method = this.heap.stringIndexTable;
-				else {
-					result.value = receiver; result.slot = -1; result.status = TableLookupStatus.NonTable; return;
-				}
-			}
+			} else if (valueTag(receiver) === ValueTag.String && !isNil(this.heap.stringIndexTable)) method = this.heap.stringIndexTable;
+			else { result.value = receiver; result.status = TableLookupStatus.NonTable; return; }
 			const tag = valueTag(method);
 			if (tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction) {
-				result.value = method; result.slot = -1;
-				result.receiver = record; result.status = TableLookupStatus.Invoke; return;
+				result.value = method; result.receiver = record; result.status = TableLookupStatus.Invoke; return;
 			}
-			receiver = method; slot = -1;
+			receiver = method;
+			if (tag === ValueTag.Table) {
+				const address = valuePayload(receiver);
+				const own = string ? this.getStringKey(address, valuePayload(key)) : valid ? this.getCanonical(address, canonical, index) : valueNil();
+				if (!isNil(own)) { result.value = own; result.receiver = address; result.status = TableLookupStatus.Resolved; return; }
+			}
 		}
-		result.slot = -1; result.status = TableLookupStatus.ChainExhausted;
+		result.status = TableLookupStatus.ChainExhausted;
 	}
-	public resolveAssignment(receiver: Value, rawKey: Value, result: TableLookupResult, fixedString = false): void {
+	public resolveAssignment(receiver: Value, rawKey: Value, result: TableLookupResult, fixedString = false, ownSlot = TABLE_HASH_UNPROBED): void {
 		fixedString ||= valueTag(rawKey) === ValueTag.String;
 		const validKey = fixedString || (!isNil(rawKey) && !valueIsNaN(rawKey));
 		const key = fixedString ? rawKey : canonicalTableKey(rawKey);
@@ -394,7 +368,7 @@ export class TableRecords {
 			}
 			const record = valuePayload(receiver), meta = this.newIndexMetatable(record);
 			if (meta === 0 && depth < TABLE_INDEX_CHAIN_LIMIT) {
-				result.receiver = record; result.slot = TABLE_HASH_UNPROBED;
+				result.receiver = record; result.slot = ownSlot;
 				result.status = TableLookupStatus.Store; return;
 			}
 			let slot = TABLE_HASH_UNPROBED, present = false;
@@ -403,7 +377,7 @@ export class TableRecords {
 				slot = -1;
 				if (hash !== 0) {
 					const words = this.hashAddress(record);
-					slot = this.findStringNodeIndex(valuePayload(key), hashCanonicalTableKey(key) & (hash - 1), hash, words);
+					slot = ownSlot === TABLE_HASH_UNPROBED ? this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), words) : ownSlot;
 					present = slot >= 0 && this.heap.memory.readRamRecordByte(hashSlotTag(words, hash, hash + slot)) !== ValueTag.Nil;
 				}
 			} else if (validKey) present = !isNil(this.getCanonical(record, key, arrayIndex));
@@ -416,7 +390,7 @@ export class TableRecords {
 				result.slot = tag === ValueTag.Nil ? slot : -1;
 				return;
 			}
-			receiver = method;
+			receiver = method; ownSlot = TABLE_HASH_UNPROBED;
 		}
 		result.slot = -1; result.status = TableLookupStatus.ChainExhausted;
 	}
@@ -449,21 +423,17 @@ export class TableRecords {
 		policy = LuaAllocationMode.Direct, extraHashSlots = 0): number {
 		const tag = valueTag(value), word = valuePayload(value);
 		if (tag === ValueTag.Nil) { this.removeFromHash(record, key, resolved); return -1; }
-		const keyTag = valueTag(key), keyWord = valuePayload(key);
 		const hash = this.hashSize(record), words = this.hashAddress(record);
 		const home = hashCanonicalTableKey(key) & (hash - 1);
 		const memory = this.heap.memory;
 		let index = resolved;
 		if (index === TABLE_HASH_UNPROBED) {
-			index = hash === 0 ? -1 : keyTag === ValueTag.String
-				? this.findStringNodeIndex(keyWord, home, hash, words)
-				: this.probeHash(key, home, words);
+			index = hash === 0 ? -1 : this.probeHash(key, home, words);
 		}
 		if (index >= 0) {
 			const valueSlot = index + hash, prior = memory.readRamRecordByte(hashSlotTag(words, hash, valueSlot));
 			if (prior !== ValueTag.Nil) {
-				this.heap.writeTableAssignment(record, tag, word);
-				this.writeHashSlot(words, hash, valueSlot, tag, word);
+				this.overwriteNode(record, (words & RAM_RECORD_WORD_MASK) + (index << HASH_NODE_SHIFT), value);
 				return index;
 			}
 		}

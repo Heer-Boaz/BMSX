@@ -1883,14 +1883,13 @@ void twoFieldProofsWithAliasedSlotsResumeAtTheFailedRead() {
 	const auto x = cpu.stringPool().intern("two-field x");
 	const auto y = cpu.stringPool().intern("two-field y");
 	auto table = cpu.createTable(0, 2);
-	int xSlot = table.setStringKey(x, valueFloat(1.5f));
-	const int ySlot = table.setStringKey(y, valueInteger(2));
-	table.getStringKeyCached(x, xSlot);
+	table.setStringKey(x, valueFloat(1.5f));
+	table.setStringKey(y, valueInteger(2));
 	const auto constants = test::valueBank(std::array{valueString(x), valueString(y)});
 	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(xSlot), .a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 2, .b = 1, .op = static_cast<u8>(OpCode::MOV)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(ySlot), .a = 1, .c = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 1, .c = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 3, .b = 2, .c = 1, .op = static_cast<u8>(OpCode::ADD)},
 	};
 	std::array<NativeBlockInstruction, decoded.size()> source;
@@ -1936,18 +1935,17 @@ void twoFieldProofsWithAliasedSlotsResumeAtTheFailedRead() {
 	}
 }
 
-void reusedFieldAddressDoesNotDependOnASecondPrediction() {
+void reusedFieldAddressChecksTheCurrentMapping() {
 	const auto key = cpu.stringPool().intern("reused field");
 	const auto alternate = cpu.stringPool().intern("alternate field");
 	auto table = cpu.createTable(0, 2);
-	int slot = table.setStringKey(key, valueInteger(13));
-	const int alternateSlot = table.setStringKey(alternate, valueInteger(29));
-	table.getStringKeyCached(key, slot);
+	table.setStringKey(key, valueInteger(13));
+	table.setStringKey(alternate, valueInteger(29));
 	const auto constants = test::valueBank(std::array{valueString(key)});
 	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 4, .op = static_cast<u8>(OpCode::MOV)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 2, .b = 4, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 2, .b = 4, .op = static_cast<u8>(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 3, .b = 1, .c = 2, .op = static_cast<u8>(OpCode::ADD)},
 	};
 	std::array<NativeBlockInstruction, decoded.size()> source;
@@ -1970,17 +1968,8 @@ void reusedFieldAddressDoesNotDependOnASecondPrediction() {
 	NativeBlockRunState state{.constants = constants.view(), .remainingCycles = grant};
 	require(block->run(registers.view(), state) == &block->terminal && registers.get(3) == valueInteger(26),
 		"both VM reads consume the checked address and produce their own results");
-	// A different hint at the consumer is not a different field.
-	block->sideExits[1].tableRead.standalone = alternateSlot;
-	registers.set(2, valueInteger(-3));
-	state.remainingCycles = grant;
-	require(block->run(registers.view(), state) == &block->terminal && state.remainingCycles == 0
-		&& registers.get(1) == valueInteger(13) && registers.get(2) == valueInteger(13)
-		&& registers.get(3) == valueInteger(26),
-		"the WIDE read consumes its proven own node despite the different prediction");
-	// A fresh entry must still establish the address. It must not read
-	// the former node just because the same receiver once hit it.
-	block->sideExits[0].tableRead.standalone = alternateSlot;
+	// Deletion invalidates the first raw lookup on a new entry.
+	table.setStringKey(key, valueNil());
 	registers.set(1, valueInteger(-7)); registers.set(2, valueInteger(-3));
 	state.remainingCycles = grant;
 	const auto* miss = block->run(registers.view(), state);
@@ -2031,7 +2020,7 @@ int main() {
 		truthinessAndConditionalExits();
 		typedCallExitPublishesPrefix();
 		twoFieldProofsWithAliasedSlotsResumeAtTheFailedRead();
-		reusedFieldAddressDoesNotDependOnASecondPrediction();
+		reusedFieldAddressChecksTheCurrentMapping();
 		std::cout << "Native block datapath tests passed\n";
 		return 0;
 	} catch (const std::exception& error) {

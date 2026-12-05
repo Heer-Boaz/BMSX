@@ -607,3 +607,21 @@ Coverage additions: relevant collision/weak-mode tests and compiled
 field/register/continuation/cache assertions, not a blanket sign-off on the
 other CPU or Studio tests. The standalone benchmark is not an output-count
 or speed oracle.
+
+### String field lookup: a mapping, not the last node visited by a PC
+
+| Previous assertion or fixture assumption | Required observation | Owner change and replacement proof |
+|---|---|---|
+| A decoded instruction must learn a particular slot; clearing or substituting it must force a native/JS exit, including at a WIDE access. | The same instruction reads/writes the current receiver and key through collisions, growth, shadowing and deletion. An invoked method receives the right arguments exactly once; a failed write preserves its completed prefix. | Removed the mutable slot from both decoders and all four execution paths. Raw probes start on the receiver; a recorded native slot must still match its extent **and key**. The mixed-receiver Lua fixture checks 96 alternating updates, actual calls, false versus nil and final values. Native hash/write tests use an actual different key or missing mapping, not a fabricated hint. |
+| A single cycle must expose a particular scalar prefix between field operations on a generated backend. | Correct fixed debit and effects at completion; no duplicated method effect, lost state or unpaid group. | The field-index/WIDE probes fund the work independently and check its result and debit. Separate grant tests still exercise the stop before another unfinanced group. No scalar-prefix rule was added to production. |
+| A history capture must call the word/byte write helpers a fixed number of times. The benchmark can hold unrooted host references and wait for keys at a prescribed allocator position. | Rewinding restores the values before/after each checkpoint, even through aliasing or when tag and word are on different pages. A timed operation must act on live mappings. | The JS history tests use real archives and inspect the restored Lua values. The C++ lookup benchmark roots its bounded key/receiver set and checks hit/miss, replacement and inheritance; collision and tombstone coverage stays with the table owner tests. |
+
+[Independent guest proof](../tests/fixtures/lua_index_chains.lua): checked on PUC
+5.5.1 and the pinned LuaJIT (64 links); PUC and both BMSX compilers also
+accept 128. ROM and BIOS `load` paths run at O0/O3 on the TS interpreter,
+JS regions, C++ interpreter and native code. These are checks on the two
+source producers, **not** a claim of a compiler speedup. See the [paired
+Cortex-A7 results](lua55-complexity-review.md#string-fields-the-instruction-does-not-own-a-mutable-hash-slot)
+for the scalar improvement and regression. Coverage here is confined to the
+field, history, lowering and run-boundary assertions affected; the 1,125-file
+inventory above is not a completed review.

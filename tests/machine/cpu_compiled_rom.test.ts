@@ -150,8 +150,6 @@ test('one ROM function translates through a physical page boundary with its WIDE
 	assert.equal(head.region, tail.region, 'both external entries belong to one generated function');
 	assert.equal(first.compiledBlocks!.sourceUnits, head.region.sourceUnits);
 	assert.equal(second.compiledBlocks!.sourceUnits, 0, 'its second entry group is not a second source charge');
-	assert.ok(first.tableCacheSlots[rootWord + 1] >= 0 && second.tableCacheSlots[3] >= 0,
-		'both physical field sites trained their own prediction');
 	const probe = new ValueSlots(frame.stackCapacity);
 	probe.setTable(0, frame.registers.getPayload(0));
 	const table = probe.getPayload(0), key = js.stringPool.intern('field');

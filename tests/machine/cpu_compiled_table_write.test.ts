@@ -218,7 +218,7 @@ test('ordinary bus writes cannot rebind an array or alter its private elements',
 });
 
 for (const generic of [false, true]) for (const constant of [false, true]) {
-	test(`generated string stores resume through topology changes and keep predicted overwrites inline (generic=${generic}, constant=${constant})`, () => {
+	test(`generated string stores resume through topology changes and overwrite existing own keys inline (generic=${generic}, constant=${constant})`, () => {
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(text, 0, OpCode.MOV, 8, 3, 0);
 		writeInstruction(text, 1, OpCode.MOV, 2, 4, 0);

@@ -64,13 +64,14 @@ struct NativeWordOperands {
 	}
 	unsigned operator()(const NativeTableAccess& op) const {
 		if (op.prototype) return 0xf; // A nonempty negative HREF uses the fourth scratch.
+		const auto ref = block.nodeOperand(op, row);
 		if (op.mode == NativeTableMode::Write && op.store.barrier == NativeGcBarrier::None
 			&& (!watches || op.store.historyValueAdmitted)) {
-			const auto ref = block.nodeOperand(op, row);
 			if (ref && ref->input)
 				return 4u | ((op.value < 0 || (op.retainValue && op.retainValue->needsTag)) ? 8u : 0u);
 		}
-		return op.keyKind == NativeTableKey::Field && op.mode != NativeTableMode::Write ? 0x7 : 0xf;
+		return op.keyKind == NativeTableKey::Field && op.mode != NativeTableMode::Write
+			&& (op.hash.count || (ref && ref->input)) ? 0x7 : 0xf;
 	}
 	unsigned operator()(const NativeArithmetic& op) const {
 		const auto& plan = std::get<NativeNumericPlan>(op.strategy);

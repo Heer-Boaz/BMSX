@@ -123,11 +123,11 @@ void fieldChainHasAnExplicitResumePoint() {
 	constexpr u32 pc = 0x4000u;
 	std::array<DecodedInstruction, 3> decoded{};
 	decoded[0].op = static_cast<u8>(OpCode::GETFIELD);
-	decoded[0].a = 9; decoded[0].b = 6; decoded[0].tableCacheSlot() = 0;
+	decoded[0].a = 9; decoded[0].b = 6;
 	decoded[1].op = static_cast<u8>(OpCode::ADD);
 	decoded[1].a = 8; decoded[1].b = 9; decoded[1].c = 1;
 	decoded[2].op = static_cast<u8>(OpCode::SETFIELD);
-	decoded[2].a = 6; decoded[2].c = 8; decoded[2].tableCacheSlot() = 0;
+	decoded[2].a = 6; decoded[2].c = 8;
 	for (auto& instruction : decoded) {
 		instruction.width = 1;
 		instruction.baseCycles = BASE_CYCLES[instruction.op];
@@ -176,7 +176,6 @@ void fieldSelectionPreservesColdCodeAndContinuation() {
 	}
 	decoded[1].a = 6;
 	decoded[1].b = 3;
-	decoded[1].tableCacheSlot() = 0;
 	decoded[2].a = 9;
 	decoded[2].b = 8;
 	decoded[3].a = 7;
@@ -241,7 +240,6 @@ void distinctFieldValuesSurviveCopiesAndSlotReuse() {
 	}
 	decoded[1].a = decoded[3].a = 6;
 	decoded[1].b = decoded[3].b = 3;
-	decoded[1].tableCacheSlot() = decoded[3].tableCacheSlot() = 0;
 	decoded[3].c = 1;
 	decoded[2].a = 9; decoded[2].b = 6;
 	decoded[4].a = 5; decoded[4].b = 9; decoded[4].c = 6;
@@ -407,9 +405,9 @@ void loopInputsFollowCopiesAcrossBlocks() {
 void recordedLoopForwardsThePreviousFieldStore() {
 	constexpr u32 pc = 0x5600;
 	std::array rows{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 1, .op = u8(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 1, .op = u8(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 2, .b = 1, .c = 3, .op = u8(OpCode::ADD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .c = 2, .op = u8(OpCode::SETFIELD)},
+		DecodedInstruction{.c = 2, .op = u8(OpCode::SETFIELD)},
 		DecodedInstruction{.op = u8(OpCode::JMP)},
 	};
 	rows.back().setBx(pc);
@@ -490,11 +488,11 @@ void loopParametersHaveDistinctPublicInputsAndPrivateArguments() {
 void nestedFieldsShareOnlyTheCheckedAddress() {
 	constexpr u32 pc = 0x5300u;
 	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(7), .a = 1, .b = 0, .c = 0, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 3, .b = 1, .c = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 1, .b = 0, .c = 0, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 3, .b = 1, .c = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 4, .b = 0, .op = static_cast<u8>(OpCode::MOV)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(7), .a = 2, .b = 4, .c = 0, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(2), .a = 5, .b = 2, .c = 2, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 2, .b = 4, .c = 0, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 5, .b = 2, .c = 2, .op = static_cast<u8>(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 6, .b = 3, .c = 5, .op = static_cast<u8>(OpCode::ADD)},
 	};
 	std::array<NativeBlockInstruction, decoded.size()> source;
@@ -561,7 +559,7 @@ void fieldAddressRangesSurviveWorkspaceGrowth() {
 	std::array<NativeBlockInstruction, decoded.size()> rows;
 	std::array<NativeBlockSource, decoded.size()> sources;
 	for (u16 index = 0; index < decoded.size(); ++index) {
-		decoded[index] = DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(index), .a = 1, .b = 0,
+		decoded[index] = DecodedInstruction{.a = 1, .b = 0,
 			.c = static_cast<i16>(index), .op = getField, .width = 1, .baseCycles = BASE_CYCLES[getField]};
 		rows[index] = {&decoded[index], pc + index * INSTRUCTION_BYTES};
 		sources[index] = {std::span(rows).subspan(index, 1)};
@@ -580,14 +578,14 @@ void fieldAddressRangesSurviveWorkspaceGrowth() {
 }
 
 void fieldAddressesStopAtDefinitionsAndEffects() {
-	enum class Boundary { Copy, EmptyVararg, FixedVararg, Redefinition, UncheckedField, Store, Upvalue, Global, Call, FieldKey, Prediction };
+	enum class Boundary { Copy, EmptyVararg, FixedVararg, Redefinition, UncheckedField, Store, Upvalue, Global, Call, FieldKey };
 	for (const auto boundary : {Boundary::Copy, Boundary::Redefinition, Boundary::Store, Boundary::Upvalue,
-		Boundary::Global, Boundary::Call, Boundary::UncheckedField, Boundary::FieldKey, Boundary::Prediction,
+		Boundary::Global, Boundary::Call, Boundary::UncheckedField, Boundary::FieldKey,
 		Boundary::EmptyVararg, Boundary::FixedVararg}) {
 		std::array decoded{
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(4), .a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
 			DecodedInstruction{.a = 4, .op = static_cast<u8>(OpCode::MOV)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(4), .a = 2, .b = 4, .op = static_cast<u8>(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 2, .b = 4, .op = static_cast<u8>(OpCode::GETFIELD)},
 		};
 		auto& between = decoded[1];
 		auto& after = decoded[2];
@@ -601,7 +599,6 @@ void fieldAddressesStopAtDefinitionsAndEffects() {
 			case Boundary::Redefinition: between.b = 3; break;
 			case Boundary::UncheckedField:
 				between.op = static_cast<u8>(OpCode::GETFIELD);
-				between.tableCacheSlot() = -1;
 				after.b = 0;
 				break;
 			case Boundary::Store: between.op = static_cast<u8>(OpCode::SETI); after.b = 0; break;
@@ -609,7 +606,7 @@ void fieldAddressesStopAtDefinitionsAndEffects() {
 			case Boundary::Global: between.op = static_cast<u8>(OpCode::SETGL); after.b = 0; break;
 			case Boundary::Call: between.op = static_cast<u8>(OpCode::CALL); after.b = 0; break;
 			case Boundary::FieldKey: after.c = 1; break;
-			case Boundary::Prediction: after.tableCacheSlot() = 5; break;
+
 		}
 		std::array<NativeBlockInstruction, decoded.size()> source;
 		for (size_t row = 0; row < decoded.size(); ++row) {
@@ -630,7 +627,7 @@ void fieldAddressesStopAtDefinitionsAndEffects() {
 		require(first.ownFieldAddress && last.ownFieldAddress, "each fixed-field read has a checked address operand");
 		const auto& definition = firstBlock.ownFieldAddresses[*first.ownFieldAddress];
 		if (boundary == Boundary::Copy || boundary == Boundary::EmptyVararg || boundary == Boundary::Store
-			|| boundary == Boundary::Prediction || boundary == Boundary::UncheckedField) {
+			|| boundary == Boundary::UncheckedField) {
 			require(&firstBlock == &lastBlock && first.ownFieldAddress == last.ownFieldAddress
 				&& definition.lastUseRow == 2 && !first.resultTag && !last.resultTag,
 				"repeated untyped loads share the checked address across operations without conflicting effects");
@@ -651,7 +648,7 @@ void fieldAddressRetentionIsBoundedByLifetime() {
 	decoded[1] = {.a = 14, .op = static_cast<u8>(OpCode::K1)};
 	for (size_t row = 2; row < decoded.size(); ++row) {
 		const auto key = static_cast<u16>((row - 2) % keyCount);
-		decoded[row] = {.payload = DecodedInstruction::Payload::tableSlot(key), .a = static_cast<u16>(row + 1), .c = static_cast<i16>(key),
+		decoded[row] = {.a = static_cast<u16>(row + 1), .c = static_cast<i16>(key),
 			.op = static_cast<u8>(OpCode::GETFIELD)};
 	}
 	for (size_t row = 0; row < decoded.size(); ++row) {
@@ -683,7 +680,7 @@ void fieldAddressRetentionIsBoundedByLifetime() {
 
 void feedbackDoesNotDependOnStoreAdjacency() {
 	DecodedInstruction sum{.a = 3, .b = 1, .c = 2, .op = static_cast<u8>(OpCode::ADD)};
-	DecodedInstruction store{.payload = DecodedInstruction::Payload::tableSlot(-1), .c = 3, .op = static_cast<u8>(OpCode::SETFIELD)};
+	DecodedInstruction store{.c = 3, .op = static_cast<u8>(OpCode::SETFIELD)};
 	for (auto* instruction : {&sum, &store}) {
 		instruction->width = 1;
 		instruction->baseCycles = BASE_CYCLES[instruction->op];
@@ -1111,9 +1108,9 @@ void loopProofsFlowThroughCopiesAndConflictingPredecessors() {
 void nativeTableGuardProvesTheFollowingReceiver() {
 	constexpr u32 pc = 0x6000;
 	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 1, .b = 0,
+		DecodedInstruction{.a = 1, .b = 0,
 			.op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 2, .b = 0, .c = 1,
+		DecodedInstruction{.a = 2, .b = 0, .c = 1,
 			.op = static_cast<u8>(OpCode::GETFIELD)},
 	};
 	for (auto& row : decoded) { row.width = 1; row.baseCycles = BASE_CYCLES[row.op]; }
@@ -1149,9 +1146,9 @@ void tableIndexProofsFollowTheKeyAcrossEntries() {
 			DecodedInstruction{.a = 1, .op = static_cast<u8>(item.definition)},
 			DecodedInstruction{.op = static_cast<u8>(OpCode::JMP)},
 			DecodedInstruction{.a = 4, .b = 1, .op = static_cast<u8>(OpCode::MOV)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 0, .b = 4, .c = 2,
+			DecodedInstruction{.a = 0, .b = 4, .c = 2,
 				.op = static_cast<u8>(OpCode::SETT)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 3, .b = 0, .c = 4,
+			DecodedInstruction{.a = 3, .b = 0, .c = 4,
 				.op = static_cast<u8>(OpCode::GETT)},
 		};
 		if (nil) decoded[3].c = -2;
@@ -1245,7 +1242,7 @@ void dataflowPlansTableAndMemoryInputs() {
 void rejectedReceiverDoesNotAdvertiseAFieldDatapath() {
 	std::array decoded{
 		DecodedInstruction{.op = static_cast<u8>(OpCode::KBOOL)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::GETFIELD)},
 	};
 	for (auto& row : decoded) { row.width = 1; row.baseCycles = BASE_CYCLES[row.op]; }
 	const std::array source{NativeBlockInstruction{&decoded[0], 0x5400}, NativeBlockInstruction{&decoded[1], 0x5404}};
@@ -1353,8 +1350,8 @@ void dumpReportsSelectedBuiltinAndVarargPaths() {
 
 void recordPlanUsesTypedEntriesAndFullRomWords() {
 	DecodedInstruction allocation{.c = 2, .op = static_cast<u8>(OpCode::NEWT)};
-	DecodedInstruction first{.payload = DecodedInstruction::Payload::tableSlot(-1), .c = -1, .op = static_cast<u8>(OpCode::SETFIELD)};
-	DecodedInstruction last{.payload = DecodedInstruction::Payload::tableSlot(-1), .b = 1, .c = 70, .op = static_cast<u8>(OpCode::SETFIELD)};
+	DecodedInstruction first{.c = -1, .op = static_cast<u8>(OpCode::SETFIELD)};
+	DecodedInstruction last{.b = 1, .c = 70, .op = static_cast<u8>(OpCode::SETFIELD)};
 	allocation.width = first.width = 1;
 	last.width = 2;
 	for (auto* instruction : {&allocation, &first, &last}) instruction->baseCycles = BASE_CYCLES[instruction->op];
@@ -1523,11 +1520,11 @@ void knownFaultEndsOnlyTheNativePath() {
 
 void knownFaultEndsTheFieldAddressLifetime() {
 	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 2, .op = static_cast<u8>(OpCode::GETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 3, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 2, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 3, .op = static_cast<u8>(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 1, .op = static_cast<u8>(OpCode::KBOOL)},
 		DecodedInstruction{.a = 4, .b = 1, .c = 2, .op = static_cast<u8>(OpCode::ADD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(1), .a = 5, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 5, .op = static_cast<u8>(OpCode::GETFIELD)},
 	};
 	std::array<NativeBlockInstruction, decoded.size()> rows;
 	for (size_t row = 0; row < rows.size(); ++row) {

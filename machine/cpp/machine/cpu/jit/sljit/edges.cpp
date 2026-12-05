@@ -62,8 +62,10 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	fault(shortGrant, replay, m_cache.state());
 	if (ir.fieldParams.nodesIn) {
 		unsigned scratch = 0x7; // HREFK: header, key and tag.
-		for (unsigned live = ir.fieldParams.valuesIn; live; live &= live - 1)
-			if (ir.fieldParams.fields[std::countr_zero(live)].lookup.prototype) { scratch |= 0x8; break; }
+		for (unsigned live = ir.fieldParams.valuesIn | ir.fieldParams.nodesIn; live; live &= live - 1) {
+			const auto& lookup = ir.fieldParams.fields[std::countr_zero(live)].lookup;
+			if (lookup.prototype || !lookup.hash.count) { scratch |= 0x8; break; }
+		}
 		m_cache.reserveScratch(scratch); // HREF additionally needs the collision-chain base.
 	}
 	emitEntryProofs(index);

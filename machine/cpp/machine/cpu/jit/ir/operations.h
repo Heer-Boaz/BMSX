@@ -286,7 +286,6 @@ struct NativeTableAccess {
 	NativeTableMode mode;
 	NativeTableKey keyKind;
 	std::optional<ValueTag> resultTag;
-	i32 predictedSlot = -1;
 	NativeTagCheck receiverCheck = NativeTagCheck::Dynamic;
 	NativeStorePlan store{};
 	std::optional<NativeOwnFieldAddressId> ownFieldAddress{};

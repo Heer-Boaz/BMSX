@@ -1714,7 +1714,7 @@ after LOOP. `vm_arm.dasc:BC_TGETS`, `lj_tab.c:lj_tab_getstr` and
   the language's indexing limit. Each retained probe is two 32-bit words,
   a link count, tag and empty-hash flag.
 - **JS:** this backend builds static regions, not native recorded traces.
-  A cold fixed-slot prediction can resolve inside the entered JS function;
+  A fixed field read can resolve inside the entered JS function;
   an actual call/error leaves with the already-resolved operand. A straight
   read-only backedge imports invariant capture/field results to function
   locals on the first real lap. Public entry, returning from guest code or
@@ -1758,12 +1758,70 @@ BMSX regions; LuaJIT exported 4,524 bytes of trace body (different scope).
 The entered JS source performs **one** full `answer` resolution for the 32
 reads, versus **32** on TS scalar; its private case just uses local lanes.
 This is not a V8 instruction count. No Mini frametimes or game-speed claims.
-The scalar A7 profile still spends 94,208 instructions in `getStringKey`,
+At that checkpoint the scalar A7 profile spent 94,208 instructions in `getStringKey`,
 73,728 in `metatableField`, 67,136 in `getStringKeyCached` and 59,136 in
-`resolveStringIndex`. The current Thumb disassembly includes construction
+`resolveStringIndex`. Its Thumb disassembly included construction
 of record views, calls and stack prologues per hop. This gap, overlapping
 prototype prefixes and the tradeoff in emitted bytes are **not** Lua 5.5
 requirements.
+
+### String fields: the instruction does not own a mutable hash slot
+
+The ARM interpreter in the [pinned LuaJIT](../third_party/luajit/src/vm_arm.dasc)
+(`BC_TGETS`, the string arm of `BC_TGETV`, and `BC_TSETS`) starts at the
+key's home node in **this table** and follows links. The table owner does
+the same in `lj_tab.c:lj_tab_getstr,lj_tab_setstr`. A raw miss can require
+`lj_meta.c:lj_meta_tget,lj_meta_tset`; the helper forwards on the actual
+receiver or arranges a guest call. None of these trains a bytecode slot.
+It is the **recorder** (`lj_record.c:rec_idx_key,lj_record_idx`) that
+observes a real node, guards its hash extent and records a constant key and
+slot (HREFK); otherwise it emits an empty-hash proof or HREF. See
+`lj_asm_arm.h:asm_href,asm_hrefk` for the different generated paths.
+
+Both BMSX interpreters now use the table's typed key and next link.
+After a raw miss, `finishIndex` starts with the metatable, not a second
+search of the first table. An own non-nil overwrite marks the actual
+history lanes and performs the heap-edge barrier without publishing the
+frame. If a string assignment needs the full table path, the just-probed
+slot is valid **only for that receiver and operation**; it is not saved
+across a Lua call or allocation retry. This removes mutable decoder
+state, worker/link bindings and generated JS closure arguments. The
+decoder payload is shared with other operands: this is **not** a word
+saved per decoded instruction.
+
+Generated code: in the unrecorded Thumb field probe, the receiver supplies
+the node vector and count. The emitted code masks the hash, scales the index
+by 16, compares the interned key word and tag, and follows the signed link
+at +12 on mismatch. The scalar and static paths no longer need hits at the
+same slot on different receivers. A recorded native HREFK still checks the
+extent and key; proved node addresses/values can still cross a private
+backedge. LuaJIT's actual `field_loop` IR places the four HREFKs and HLOADs
+**before** LOOP; the loop uses those values and stores. The entered BMSX JS
+region performed one full inherited `answer` resolution for 32 reads (TS
+scalar: 32), checksum 224. That counts lookups, not V8 instructions.
+
+Cortex-A7 QEMU, same [chain](../tests/benchmarks/luajit_compare/fixtures/prototype_chain.lua)
+and [field](../tests/benchmarks/luajit_compare/fixtures/field_loop.lua) inputs,
+eight warmups, one marker-delimited call. Baseline `b6960b0e7`. Cells show
+**executed instructions / memory reads / memory writes**, not time.
+
+| Input and backend | BMSX before | BMSX after | Pinned LuaJIT, corresponding mode |
+|---|---:|---:|---:|
+| 64 prototypes, scalar | 312,509 / 99,866 / 33,581 | 165,597 / 45,880 / 16,908 | 149,245 / 57,406 / 15,314 |
+| 64 prototypes, JIT | 4,693 / 1,425 / 529 | 4,694 / 1,426 / 530 | 3,186 / 991 / 365 |
+| 512 laps on own fields, scalar | 1,189,361 / 430,858 / 101,239 | 1,252,389 / 422,154 / 110,472 | 222,479 / 89,484 / 12,506 |
+| 512 laps on own fields, JIT | 14,728 / 1,612 / 2,625 | 14,773 / 1,615 / 2,644 | 11,267 / 1,176 / 2,421 |
+
+Same results (224 and 1,059,840) and same BMSX guest debits (828 and
+84,034). Chain scalar now spends 75,776 instructions in `metatableField`
+and 72,384 in `finishIndex`; the separate predictive helper is gone. For
+own fields the scalar result **regressed 5.3%** despite fewer reads. A7
+calls the out-of-line `tryOverwriteString` (60,534 instructions inside
+its own symbol across the call); the instruction loop and register/history
+stores are not free either. Emitted BMSX native bytes: 7,194 → 7,198 for
+the chain; 820 → 820 for own fields. No game or physical Mini measurement.
+There is **no additional Lua 5.5 runtime requirement** here: it is the
+current mapping, not a predicted storage position, that matters.
 
 ## Open decisions and remaining implementation costs
 

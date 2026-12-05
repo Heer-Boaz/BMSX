@@ -10,9 +10,8 @@ namespace bmsx {
 struct NativeIrBlock;
 struct NativeValueId;
 
-// An incoming field is named by a live table and its interned key, never
-// by the predicted node number. Only an independently entered body uses
-// the prediction to import the actual value/address from the heap.
+// Incoming operands name a live receiver and key. A public entry must
+// establish their node/value from the current heap; an internal edge carries them.
 struct NativeFieldReceiver {
 	u16 index, loop = 0; // VM slot, or a closed-capture home in this admitted loop.
 	auto operator<=>(const NativeFieldReceiver&) const = default;

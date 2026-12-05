@@ -31,7 +31,6 @@ struct NativeIrExit {
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;
-	i32 tableSlotSeed = -1;
 	u16 frame = 0;
 };
 

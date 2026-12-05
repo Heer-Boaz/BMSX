@@ -220,7 +220,7 @@ test('raw nil and NaN keys miss and cannot mutate a Table even with a nil value'
 	assert.deepEqual(entries, [[v.valueInteger(1), v.valueInteger(91)]]);
 });
 
-test('compact hash growth, cached string access and inherited reads use real heap references', () => {
+test('compact hash growth, string field updates and inherited reads use real heap references', () => {
 	const cpu = machine(), table = cpu.createTable(), parent = cpu.createTable(), meta = cpu.createTable();
 	const key = cpu.stringPool.intern('method'), index = cpu.stringPool.intern('__index');
 	const inherited = v.valueTable(parent);
@@ -231,13 +231,9 @@ test('compact hash growth, cached string access and inherited reads use real hea
 	assert.equal(result.value, v.valueBool(false)); assert.equal(result.receiver, parent);
 	for (let i = 1; i <= 512; ++i) { cpu.gc.tables.setInteger(table, i, v.valueInteger(i * -3)); cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('key' + i), v.valueInteger(i)); }
 	for (let i = 1; i <= 512; ++i) { assert.equal(cpu.gc.tables.getInteger(table, i), v.valueInteger(i * -3)); assert.equal(cpu.gc.tables.getStringKey(table, cpu.stringPool.find('key' + i)!), v.valueInteger(i)); }
-	const cachedKey = cpu.stringPool.find('key123')!;
-	cpu.gc.tables.getStringKeyCached(table, cachedKey, -1, result);
-	assert.equal(result.value, v.valueInteger(123));
-	const predicted = result.slot;
-	assert.equal(cpu.gc.tables.storeStringKey(table, cachedKey, v.ValueTag.Float, 0xffa12345, predicted), predicted);
-	cpu.gc.tables.getStringKeyCached(table, cachedKey, predicted, result);
-	assert.equal(result.value, v.valueFloatBits(0xffa12345));
+	const updated = cpu.stringPool.find('key123')!;
+	cpu.gc.tables.setStringKey(table, updated, v.valueFloatBits(0xffa12345));
+	assert.equal(cpu.gc.tables.getStringKey(table, updated), v.valueFloatBits(0xffa12345));
 	const empty = cpu.createTable();
 	cpu.gc.tables.storeStringKey(empty, key, v.ValueTag.Integer, 1);
 	assert.equal(cpu.gc.tables.getStringKey(empty, key), v.valueInteger(1));

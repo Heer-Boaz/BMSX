@@ -228,7 +228,7 @@ export type EmittedJavaScriptBlock = {
 
 /** Emit a segment and its precise side exits; the region owns control flow. */
 export function emitJavaScriptBlock(
-	plan: CompiledBlockSource, tableCache: string,
+	plan: CompiledBlockSource,
 	memory: Memory, exits: CompiledBlockExitSite[], residents: ReadonlyMap<number, boolean>, outputs: ReadonlySet<number>,
 	writeBacks: CompiledExitWriteBacks, image: Blua32ExecutionImage,
 	loopImports?: ReadonlyMap<number, number>, privateLap = false,
@@ -305,7 +305,7 @@ export function emitJavaScriptBlock(
 		} else if (compiledContextSupports(op)) {
 			source.push(emitContext(op, page, word, registers, exitIndex, imported !== undefined));
 		} else if (compiledTableSupports(op)) {
-			source.push(emitTableOperation(op, page, word, tableCache, registers, exitIndex, tableWrites));
+			source.push(emitTableOperation(op, page, word, registers, exitIndex, tableWrites));
 		} else if (load || store || words) {
 			if (!words && page.c[word] === MemoryAccessKind.F64LE) source.push('B-=2;');
 			const selector = page.b[word], tag = registers.tagOperand(selector), payload = registers.wordOperand(selector);

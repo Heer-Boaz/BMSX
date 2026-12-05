@@ -158,15 +158,9 @@ void CPU::decodeInstructionWords(
 			case OpCode::GETFIELD:
 			case OpCode::SELF:
 				invalidImageOperand |= rawC >= constantCount || image.constPool.tag(rawC) != ValueTag::String;
-				decoded.tableCacheSlot() = -1;
 				break;
 			case OpCode::SETFIELD:
 				invalidImageOperand |= rawB >= constantCount || image.constPool.tag(rawB) != ValueTag::String;
-				decoded.tableCacheSlot() = -1;
-				break;
-			case OpCode::GETT:
-			case OpCode::SETT:
-				decoded.tableCacheSlot() = -1;
 				break;
 			case OpCode::JMP:
 			case OpCode::JMPIF:

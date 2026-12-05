@@ -164,7 +164,7 @@ void rejectedFieldProofIsFrozenForWorker() {
 	CPU cpu(memory, irq, addresses);
 	constexpr u32 pc = 0x1000u;
 	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(0), .a = 2, .b = 0, .c = 0, .op = static_cast<u8>(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 2, .b = 0, .c = 0, .op = static_cast<u8>(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 3, .b = 2, .c = 1, .op = static_cast<u8>(OpCode::SUB)},
 	};
 	for (auto& row : decoded) {
@@ -206,8 +206,8 @@ void recordPlanIsReadyBeforePublication() {
 	constexpr u32 page = CART_ROM_BASE;
 	std::array decoded{
 		DecodedInstruction{.c = 2, .op = static_cast<u8>(OpCode::NEWT)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .c = 1, .op = static_cast<u8>(OpCode::SETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .b = 1, .c = 2, .op = static_cast<u8>(OpCode::SETFIELD)},
+		DecodedInstruction{.c = 1, .op = static_cast<u8>(OpCode::SETFIELD)},
+		DecodedInstruction{.b = 1, .c = 2, .op = static_cast<u8>(OpCode::SETFIELD)},
 	};
 	std::array<NativeBlockInstruction, decoded.size()> instructions;
 	for (u32 i = 0; i < decoded.size(); ++i) {

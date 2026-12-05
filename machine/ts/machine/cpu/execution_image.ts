@@ -335,7 +335,6 @@ export type DecodedInstructionPage = MappedPageBinding & {
 	operandByte: Uint8Array; // Word displacement or SETFIELD's additional hash slots.
 	sourceWords: Uint32Array;
 	bodyWords: Uint32Array;
-	tableCacheSlots: Int32Array;
 	refreshState: Uint8Array;
 	compiledBlocks: CompiledBlockPage | null;
 };
@@ -393,7 +392,6 @@ export function createDecodedInstructionPage(
 		operandByte: new Uint8Array(DECODED_PAGE_WORDS),
 		sourceWords: new Uint32Array(DECODED_PAGE_WORDS),
 		bodyWords: new Uint32Array(DECODED_PAGE_WORDS),
-		tableCacheSlots: signedPayload,
 		refreshState: new Uint8Array(DECODED_PAGE_WORDS),
 		...binding,
 		compiledBlocks: null,

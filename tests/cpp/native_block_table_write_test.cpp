@@ -38,18 +38,12 @@ void retainedFieldAddressesKeepIndependentLifetimes(CPU& cpu, Memory& memory) {
 		constants.set(i, valueString(keys[i]));
 		table.setStringKey(keys[i], values[i]);
 	}
-	std::array<int, keys.size()> predictions;
-	predictions.fill(-1);
-	for (size_t i = 0; i < keys.size(); ++i)
-		require(table.getStringKeyCached(keys[i], predictions[i]) == values[i], "each own key has a live prediction");
-
 	constexpr std::array selectors{0u, 1u, 0u, 1u, 2u, 2u};
 	std::array<DecodedInstruction, selectors.size() + 1u> decoded{};
 	std::array<NativeBlockInstruction, decoded.size()> source;
 	for (size_t row = 0; row < selectors.size(); ++row) {
 		const u32 key = selectors[row];
-		decoded[row] = {.payload = DecodedInstruction::Payload::tableSlot(predictions[key]),
-			.a = static_cast<u16>(row + 1u), .c = static_cast<i16>(key), .op = static_cast<u8>(OpCode::GETFIELD)};
+		decoded[row] = {.a = static_cast<u16>(row + 1u), .c = static_cast<i16>(key), .op = static_cast<u8>(OpCode::GETFIELD)};
 	}
 	decoded.back().op = static_cast<u8>(OpCode::JMP);
 	decoded.back().setBx(0x2000u);
@@ -82,9 +76,9 @@ void forwardedValuesRespectHeapAliasesAndExitPrefixes(CPU& cpu, Memory& memory) 
 	const auto x = cpu.stringPool().intern("x"), y = cpu.stringPool().intern("y");
 	for (bool sameKey : {false, true}) {
 		auto a = cpu.createTable(0, 4), b = cpu.createTable(0, 4);
-		const auto nodeX = a.setStringKey(x, valueInteger(11));
-		const auto nodeY = a.setStringKey(y, valueInteger(12));
-		const auto bx = b.setStringKey(x, valueInteger(21)), by = b.setStringKey(y, valueInteger(22));
+		a.setStringKey(x, valueInteger(11));
+		a.setStringKey(y, valueInteger(12));
+		b.setStringKey(x, valueInteger(21)); b.setStringKey(y, valueInteger(22));
 		ValueSlots bank(4);
 		bank.set(0, valueString(x)); bank.set(1, valueString(sameKey ? x : y)); bank.set(2, valueString(x));
 		bank.set(3, valueString(cpu.stringPool().intern("missing")));
@@ -92,12 +86,11 @@ void forwardedValuesRespectHeapAliasesAndExitPrefixes(CPU& cpu, Memory& memory) 
 		for (u32 i = 0; i < keys.size(); ++i) keys[i] = {i, bank.get(i)};
 		for (bool sameTable : {true, false}) {
 			std::array rows{
-				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(nodeX), .a = 0, .b = 0, .c = 2, .op = u8(OpCode::SETFIELD)},
+				DecodedInstruction{.a = 0, .b = 0, .c = 2, .op = u8(OpCode::SETFIELD)},
 				DecodedInstruction{.a = 2, .op = u8(OpCode::K0)},
-				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(sameTable ? (sameKey ? nodeX : nodeY) : (sameKey ? bx : by)),
-					.a = 1, .b = 1, .c = 3, .op = u8(OpCode::SETFIELD)},
-				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 4, .b = 0, .c = 2, .op = u8(OpCode::GETFIELD)},
-				DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 5, .b = 0, .c = 3, .op = u8(OpCode::GETFIELD)},
+				DecodedInstruction{.a = 1, .b = 1, .c = 3, .op = u8(OpCode::SETFIELD)},
+				DecodedInstruction{.a = 4, .b = 0, .c = 2, .op = u8(OpCode::GETFIELD)},
+				DecodedInstruction{.a = 5, .b = 0, .c = 3, .op = u8(OpCode::GETFIELD)},
 			};
 			std::array<NativeBlockInstruction, rows.size()> instructions;
 			for (u32 i = 0; i < rows.size(); ++i) {
@@ -125,21 +118,20 @@ void forwardedValuesRespectHeapAliasesAndExitPrefixes(CPU& cpu, Memory& memory) 
 void fieldJoinSelectsTheExecutedStore(CPU& cpu, Memory& memory) {
 	const auto x = cpu.stringPool().intern("join.x");
 	auto table = cpu.createTable(0, 4), other = cpu.createTable(0, 4), absent = cpu.createTable(0, 4);
-	const auto original = valueInteger(31), external = valueFromTag(ValueTag::False, 99);
-	const auto slot = table.setStringKey(x, original);
+	const auto original = valueInteger(31), external = valueBool(false);
+	table.setStringKey(x, original);
 	other.setStringKey(x, external);
 	ValueSlots bank(2), regs(7);
 	bank.set(0, valueString(x)); bank.set(1, valueInteger(-81));
 	const std::array keys{NativeImageConstant{0, bank.get(0)}, NativeImageConstant{1, bank.get(1)}};
-	// R6.x is guarded in the dominator. Neither the per-arm stores nor
-	// the read at the join have a usable site prediction of their own.
+	// R6.x is checked before the branch. Both arms update it before the join.
 	std::array rows{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 0, .b = 6, .op = u8(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 0, .b = 6, .op = u8(OpCode::GETFIELD)},
 		DecodedInstruction{.a = 3, .op = u8(OpCode::JMPIF)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 6, .c = 1, .op = u8(OpCode::SETFIELD)},
+		DecodedInstruction{.a = 6, .c = 1, .op = u8(OpCode::SETFIELD)},
 		DecodedInstruction{.op = u8(OpCode::JMP)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 6, .c = 2, .op = u8(OpCode::SETFIELD)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(-1), .a = 4, .b = 6, .op = u8(OpCode::GETFIELD)},
+		DecodedInstruction{.a = 6, .c = 2, .op = u8(OpCode::SETFIELD)},
+		DecodedInstruction{.a = 4, .b = 6, .op = u8(OpCode::GETFIELD)},
 	};
 	std::array<NativeBlockInstruction, rows.size()> code;
 	for (u32 i = 0; i < rows.size(); ++i) {
@@ -232,7 +224,7 @@ void fieldEdgesInvalidateAliasesAndReboundReceivers(CPU& cpu, Memory& memory) {
 	const auto x = cpu.stringPool().intern("edge.x");
 	const auto av = valueInteger(7), bv = valueBool(false), newValue = valueFloatBits(0xff812345);
 	auto a = cpu.createTable(0, 4), b = cpu.createTable(0, 4);
-	const auto ax = a.setStringKey(x, av), bx = b.setStringKey(x, bv);
+	a.setStringKey(x, av); b.setStringKey(x, bv);
 	ValueSlots bank(1), regs(6);
 	bank.set(0, valueString(x)); regs.set(2, newValue); regs.set(5, bank.get(0));
 	const std::array keys{NativeImageConstant{0, bank.get(0)}};
@@ -241,11 +233,11 @@ void fieldEdgesInvalidateAliasesAndReboundReceivers(CPU& cpu, Memory& memory) {
 		a.setStringKey(x, av); b.setStringKey(x, bv);
 		regs.set(0, valueTable(a.address())); regs.set(1, valueTable(alias ? a.address() : b.address()));
 		std::array rows{
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(ax), .a = 3, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 3, .op = u8(OpCode::GETFIELD)},
 			rebind ? DecodedInstruction{.b = 1, .op = u8(OpCode::MOV)}
-				: DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(alias ? ax : bx), .a = 1,
+				: DecodedInstruction{.a = 1,
 					.b = static_cast<i16>(op == OpCode::SETT ? 5 : 0), .c = 2, .op = u8(op)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(rebind && !alias ? bx : ax), .a = 4, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 4, .op = u8(OpCode::GETFIELD)},
 		};
 		std::array<NativeBlockInstruction, rows.size()> code;
 		for (u32 i = 0; i < rows.size(); ++i) {
@@ -269,7 +261,7 @@ void loopFieldGuardsPrecedeGuestEffects(CPU& cpu, Memory& memory) {
 	const u32 closure = test::makeClosedCapture(cpu), cell = ClosureRecord::captureAddress(memory, closure, 0);
 	auto t = cpu.createTable(0, 4);
 	const auto x = cpu.stringPool().intern("loopX"), y = cpu.stringPool().intern("loopY");
-	const auto xSlot = t.setStringKey(x, valueInteger(11)), ySlot = t.setStringKey(y, valueInteger(12));
+	t.setStringKey(x, valueInteger(11)); t.setStringKey(y, valueInteger(12));
 	ValueSlots bank(2), regs(5);
 	regs.set(1, valueTable(t.address())); // distinct SSA parameter, same runtime object as capture
 	for (bool alias : {false, true}) {
@@ -277,9 +269,9 @@ void loopFieldGuardsPrecedeGuestEffects(CPU& cpu, Memory& memory) {
 		const std::array keys{NativeImageConstant{0, bank.get(0)}, NativeImageConstant{1, bank.get(1)}};
 		std::array rows{
 			DecodedInstruction{.op = u8(OpCode::GETUP)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(xSlot), .a = 2, .op = u8(OpCode::GETFIELD)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(alias ? xSlot : ySlot), .a = 1, .b = 1, .c = 3, .op = u8(OpCode::SETFIELD)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(xSlot), .a = 4, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 2, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 1, .b = 1, .c = 3, .op = u8(OpCode::SETFIELD)},
+			DecodedInstruction{.a = 4, .op = u8(OpCode::GETFIELD)},
 			DecodedInstruction{.op = u8(OpCode::JMP)},
 		};
 		rows.back().setBx(pc);
@@ -324,16 +316,16 @@ void recordedFieldRecurrencesRespectAliasesAndPartialLaps(CPU& cpu, Memory& memo
 		const auto key = sameKey ? x : y;
 		constants.set(0, valueString(x)); constants.set(1, valueString(key));
 		const std::array keys{NativeImageConstant{0, constants.get(0)}, NativeImageConstant{1, constants.get(1)}};
-		const int node = p.setStringKey(x, valueInteger(7));
-		const int second = q.setStringKey(key, valueInteger(40));
+		p.setStringKey(x, valueInteger(7));
+		q.setStringKey(key, valueInteger(40));
 		Upvalue::store(heap, cell, valueTable(p.address()));
 		std::array rows{
 			DecodedInstruction{.op = u8(OpCode::GETUP)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .a = 2, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 2, .op = u8(OpCode::GETFIELD)},
 			DecodedInstruction{.a = 3, .b = 2, .c = 4, .op = u8(OpCode::ADD)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .c = 3, .op = u8(OpCode::SETFIELD)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(node), .a = 5, .op = u8(OpCode::GETFIELD)},
-			DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(second), .a = 1, .b = 1, .c = 6, .op = u8(OpCode::SETFIELD)},
+			DecodedInstruction{.c = 3, .op = u8(OpCode::SETFIELD)},
+			DecodedInstruction{.a = 5, .op = u8(OpCode::GETFIELD)},
+			DecodedInstruction{.a = 1, .b = 1, .c = 6, .op = u8(OpCode::SETFIELD)},
 			DecodedInstruction{.a = 6, .b = 7, .op = u8(OpCode::MOV)},
 			DecodedInstruction{.op = u8(OpCode::JMP)},
 		};
@@ -374,8 +366,8 @@ void recordedFieldRecurrencesRespectAliasesAndPartialLaps(CPU& cpu, Memory& memo
 void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
 	const auto key = cpu.stringPool().intern("field under register pressure");
 	auto table = cpu.createTable(0, 4);
-	const int prediction = table.setStringKey(key, valueInteger(41));
-	ValueSlots constants(1); constants.set(0, valueString(key));
+	const auto second = cpu.stringPool().intern("next field under pressure");
+	ValueSlots constants(2); constants.set(0, valueString(key)); constants.set(1, valueString(second));
 	for (const auto firstRead : {OpCode::GETFIELD, OpCode::SELF}) {
 		// Six live typed words span the saved bank and the remaining inline
 		// word registers. Both cold frontiers must publish their exact prefix.
@@ -386,8 +378,8 @@ void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
 			decoded[i].setSbx(static_cast<i32>((i + 1) * 11));
 		}
 		decoded[6].op = static_cast<u8>(firstRead); decoded[6].a = 7;
-		decoded[7].op = static_cast<u8>(OpCode::GETFIELD); decoded[7].a = 9;
-		for (size_t i : {6u, 7u}) decoded[i].tableCacheSlot() = prediction;
+		decoded[7].op = static_cast<u8>(OpCode::GETFIELD); decoded[7].a = 9; decoded[7].c = 1;
+
 		for (size_t i = 8; i != 15; ++i) {
 			decoded[i].op = static_cast<u8>(OpCode::ADD); decoded[i].a = 10;
 			decoded[i].b = i == 8 ? 1 : 10;
@@ -401,8 +393,8 @@ void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
 		}
 		auto block = test::compileNative(source, memory, cpu.stringPool());
 		for (const int miss : {-1, 0, 1}) {
-			for (int i = 0; i != 2; ++i)
-				block->sideExits[i].tableRead.standalone = i == miss ? -1 : prediction;
+			table.setStringKey(key, miss == 0 ? valueNil() : valueInteger(41));
+			table.setStringKey(second, miss == 1 ? valueNil() : valueInteger(41));
 			ValueSlots registers(11);
 			for (size_t i = 0; i != registers.capacity(); ++i) registers.set(i, valueInteger(-77));
 			registers.set(0, valueTable(table.address()));
@@ -414,9 +406,7 @@ void liveValuesSurviveFieldReadsAndColdExits(CPU& cpu, Memory& memory) {
 					"live typed values survive field scratch, result allocation and cold publication");
 			if (firstRead == OpCode::SELF)
 				require(registers.get(8) == valueTable(table.address()), "SELF retains its receiver under register pressure");
-			// A GETFIELD definition feeds the second read even when the
-			// latter predicts a different slot. SELF only places its receiver.
-			const bool completes = miss < 0 || (miss == 1 && firstRead == OpCode::GETFIELD);
+			const bool completes = miss < 0;
 			require(registers.get(7) == valueInteger(miss == 0 ? -77 : 41)
 				&& registers.get(9) == valueInteger(completes ? 41 : -77)
 				&& registers.get(10) == valueInteger(completes ? 313 : -77),
@@ -446,13 +436,13 @@ void numericFieldArithmeticKeepsNativeFrame(CPU& cpu, Memory& memory) {
 		ops[i].op = static_cast<u8>(codes[i]); ops[i].width = 1; ops[i].baseCycles = BASE_CYCLES[ops[i].op];
 		instructions[i] = {&ops[i], 0x1000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
 	}
-	ops[0].a = 9; ops[0].b = 6; ops[0].tableCacheSlot() = 0;
+	ops[0].a = 9; ops[0].b = 6;
 	ops[1].a = 10;
 	ops[2].a = 8; ops[2].b = 9; ops[2].c = 1;
 	const auto unseenSubtract = ops[2];
 	for (unsigned sample = 0; sample < NATIVE_BLOCK_COMPILATION_THRESHOLD; ++sample)
 		ops[2].observeNativeNumericTypes(valueInteger(12), valueInteger(1));
-	ops[3].a = 6; ops[3].c = 8; ops[3].tableCacheSlot() = 0;
+	ops[3].a = 6; ops[3].c = 8;
 	ops[4].setBx(0x2000u);
 	auto block = test::compileNative(instructions, memory, cpu.stringPool());
 	ValueSlots registers(11);
@@ -502,7 +492,7 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 	const auto indexKey = cpu.stringPool().intern("__index");
 	const auto other = cpu.stringPool().intern("other read field");
 	ValueSlots constants(1); constants.set(0, valueString(key));
-	const std::array values{valueFromTag(ValueTag::False, 37), valueFloat(-0.0f),
+	const std::array values{valueBool(false), valueFloat(-0.0f),
 		valueFloatBits(0xffa12345u), valueTable(cpu.createTable().address()), valueString(other), valueNil()};
 	for (const auto op : {OpCode::GETFIELD, OpCode::SELF, OpCode::GETT}) for (bool alias : {false, true}) {
 		std::array<DecodedInstruction, 7> decoded{};
@@ -518,7 +508,7 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 		decoded[2].a = 1; decoded[2].b = 5;
 		const int destination = alias ? (op == OpCode::GETT ? 1 : 0) : 6;
 		decoded[3].a = destination; decoded[3].b = 0; decoded[3].c = op == OpCode::GETT ? 1 : 0;
-		decoded[3].tableCacheSlot() = -1;
+
 		decoded[4].a = 9; decoded[4].b = 8;
 		decoded[5].a = 10; decoded[5].b = 2;
 		decoded[6].setBx(0x2000u);
@@ -528,9 +518,9 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 		auto parent = cpu.createTable(0, 1);
 		auto meta = cpu.createTable(0, 1);
 		meta.setStringKey(indexKey, valueTable(parent.address())); table.setMetatableAddress(meta.address());
-		for (const Value value : values) for (const int prediction : {-1, 100000}) {
+		for (const Value value : values) {
 			parent.setStringKey(key, value);
-			block->sideExits[0].tableRead.standalone = prediction;
+
 			ValueSlots registers(11); for (size_t i = 0; i < registers.capacity(); ++i) registers.set(i, valueInteger(73));
 			registers.set(0, valueTable(table.address())); registers.set(3, values[3]);
 			registers.set(4, values[0]); registers.set(5, valueString(key));
@@ -549,7 +539,7 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 				"the started opcode is charged only once on exit");
 		}
 		for (int mutation = 0; mutation < 4; ++mutation) {
-			if (mutation == 0) block->sideExits[0].tableRead.standalone = table.setStringKey(key, values[0]);
+			if (mutation == 0) table.setStringKey(key, values[0]);
 			if (mutation == 1) {
 				for (int i = 0; i != 64; ++i) table.setStringKey(cpu.stringPool().intern("read_rehash_" + std::to_string(i)), valueInteger(i));
 			}
@@ -560,10 +550,9 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 			NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap(), .tableIndexKey = indexKey, .remainingCycles = 100};
 			const auto* exit = block->run(registers.view(), state);
 			const bool hit = exit->exit == NativeBlockExit::Continue;
-			int liveSlot = -1;
-			const auto ownValue = table.getStringKeyCached(key, liveSlot);
-			require(hit == (!isNil(ownValue) && liveSlot == block->sideExits[0].tableRead.standalone),
-				"only the checked live prediction completes in the native grant");
+			const auto ownValue = table.getStringKey(key);
+			require(hit == !isNil(ownValue),
+				"an own hit follows the current vector even after growth");
 			if (hit)
 				require(exit->nextPc == decoded[6].bx() && registers.get(destination) == values[0]
 					&& state.remainingCycles == 100 - cycles, "a matching own lookup preserves raw bits and completes the suffix");
@@ -588,7 +577,7 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 	}
 
 	auto table = cpu.createTable(0, 1);
-	const auto ownSlot = table.setStringKey(key, valueInteger(59));
+	table.setStringKey(key, valueInteger(59));
 	constants.resize(2);
 	for (const auto receiver : {valueTable(table.address()), valueString(other)}) {
 		constants.set(1, receiver);
@@ -602,7 +591,7 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 				source[i] = {&decoded[i], 0x1000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
 			}
 			decoded[0].b = -2; // Live receiver in R0, also the read destination.
-			decoded[1].tableCacheSlot() = ownSlot;
+
 			decoded[2].a = 2;
 			decoded[3].setBx(0x2000);
 			auto block = test::compileNative(source, memory, cpu.stringPool());
@@ -623,49 +612,10 @@ void stringReadsFollowLiveTables(CPU& cpu, Memory& memory) {
 	}
 }
 
-void fieldPredictionsAreCheckedAtEverySize(CPU& cpu, Memory& memory) {
-	const auto key = cpu.stringPool().intern("checked native prediction");
-	const auto other = cpu.stringPool().intern("different native prediction");
-	ValueSlots constants(1); constants.set(0, valueString(key));
-	for (const u32 capacity : {1u, 8u, 256u}) {
-		auto table = cpu.createTable(0, capacity);
-		const int slot = table.setStringKey(key, valueFromTag(ValueTag::False, 73));
-		DecodedInstruction lookup{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 1,
-			.op = static_cast<u8>(OpCode::GETFIELD), .width = 1, .baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)]};
-		const std::array source{NativeBlockInstruction{&lookup, 0x1000u}};
-		auto block = test::compileNative(source, memory, cpu.stringPool());
-		auto& prediction = block->sideExits.front().tableRead.standalone;
-		ValueSlots registers(2); registers.set(0, valueTable(table.address()));
-		NativeBlockRunState state{.constants = constants.view(), .heap = &cpu.gcHeap()};
-		for (const int stale : {-1, static_cast<int>(capacity), std::numeric_limits<int>::max(), slot}) {
-			prediction = stale; registers.set(1, valueInteger(31)); state.remainingCycles = lookup.baseCycles;
-			const auto* exit = block->run(registers.view(), state);
-			const bool hit = stale == slot;
-			require(exit->exit == (hit ? NativeBlockExit::Continue : NativeBlockExit::ReadField)
-				&& registers.get(1) == (hit ? valueFromTag(ValueTag::False, 73) : valueInteger(31))
-				&& state.remainingCycles == 0 && prediction == stale,
-				"the live unsigned bound works at every size and never changes the shared hint on a miss");
-		}
-		const u32 node = table.hashAddress() + (static_cast<u32>(slot) << HASH_NODE_SHIFT);
-		for (const auto invalid : {HashNodeField::KeyWord, HashNodeField::KeyTag, HashNodeField::ValueTag}) {
-			const auto offset = static_cast<u32>(invalid);
-			const auto saved = invalid == HashNodeField::KeyWord ? memory.readRamRecordWord(node + offset) : memory.readRamRecordByte(node + offset);
-			if (invalid == HashNodeField::KeyWord) memory.writeRamRecordWord(node + offset, other);
-			else memory.writeRamRecordByte(node + offset, static_cast<u8>(ValueTag::Nil));
-			registers.set(1, valueInteger(31)); state.remainingCycles = lookup.baseCycles;
-			require(block->run(registers.view(), state)->exit == NativeBlockExit::ReadField
-				&& registers.get(1) == valueInteger(31) && prediction == slot && state.remainingCycles == 0,
-				"key identity, key tag and nil value each reject a stale node before publishing a value");
-			if (invalid == HashNodeField::KeyWord) memory.writeRamRecordWord(node + offset, saved);
-			else memory.writeRamRecordByte(node + offset, saved);
-		}
-	}
-}
-
-void storesRequireAPredictedOverwrite(CPU& cpu, Memory& memory) {
+void storesCheckTheCurrentMapping(CPU& cpu, Memory& memory) {
 	const StringId key = cpu.stringPool().intern("native write field");
-	ValueSlots constants(2); constants.set(0, valueString(key)); constants.set(1, valueFromTag(ValueTag::False, 37));
-	const std::array values{valueFromTag(ValueTag::False, 37), valueFloat(-0.0f),
+	ValueSlots constants(2); constants.set(0, valueString(key)); constants.set(1, valueBool(false));
+	const std::array values{valueBool(false), valueFloat(-0.0f),
 		valueFloatBits(0xffa12345u), valueTable(cpu.createTable().address()), valueString(key), valueNil()};
 	for (bool generic : {false, true}) for (bool constant : {false, true}) {
 		std::array<DecodedInstruction, 6> decoded{};
@@ -681,7 +631,7 @@ void storesRequireAPredictedOverwrite(CPU& cpu, Memory& memory) {
 		decoded[1].a = 2; decoded[1].b = 4;
 		decoded[2].a = 1; decoded[2].b = -1;
 		decoded[3].a = 0; decoded[3].b = generic ? 1 : 0; decoded[3].c = constant ? -2 : 2;
-		decoded[3].tableCacheSlot() = -1;
+
 		decoded[4].a = 9; decoded[4].b = 8;
 		decoded[5].setBx(0x2000);
 		const int cycles = instructionCharge(decoded);
@@ -690,12 +640,12 @@ void storesRequireAPredictedOverwrite(CPU& cpu, Memory& memory) {
 		auto meta = cpu.createTable(0, 1); meta.setStringKey(cpu.stringPool().intern("__index"), valueTable(parent.address()));
 		for (size_t n = 0; n < values.size(); ++n) {
 			auto table = cpu.createTable(0, 8); table.setMetatableAddress(meta.address());
-			// Different receiver layouts share this one prediction site.
+			// Use the same store with different receiver layouts.
 			for (size_t prior = 0; prior < n; ++prior)
 				table.setStringKey(cpu.stringPool().intern("prior_" + std::to_string(prior)), valueInteger(prior));
 			const auto previous = valueInteger(91);
 			for (const bool own : {false, true}) for (const Value value : {values[n], valueNil()}) {
-				block->sideExits[0].tableStore.standalone = table.setStringKey(key, own ? previous : valueNil());
+				table.setStringKey(key, own ? previous : valueNil());
 				ValueSlots registers(10); for (size_t i = 0; i < registers.capacity(); ++i) registers.set(i, valueInteger(73));
 				registers.set(0, valueTable(table.address())); registers.set(3, values[n]); registers.set(4, value);
 				const auto before = table.trackedHeapBytes();
@@ -706,7 +656,7 @@ void storesRequireAPredictedOverwrite(CPU& cpu, Memory& memory) {
 				require(hit ? exit->exit == NativeBlockExit::Continue && exit->currentPc == source[5].pc && exit->nextPc == decoded[5].bx()
 					: exit->exit == (generic ? NativeBlockExit::WriteIndex : NativeBlockExit::WriteField)
 						&& exit->currentPc == source[3].pc && exit->nextPc == source[4].pc,
-					"only a predicted non-nil overwrite runs directly; shape changes enter the semantic owner");
+					"only a live non-nil overwrite runs directly; shape changes enter the semantic owner");
 				require(table.getStringKey(key) == (hit ? expected : own ? previous : valueNil())
 					&& table.trackedHeapBytes() == before, "direct overwrites preserve raw values and a miss leaves the table untouched");
 				require(registers.get(8) == values[n] && registers.get(9) == (hit ? values[n] : valueInteger(73)) && registers.get(2) == value,
@@ -740,7 +690,7 @@ void storesRequireAPredictedOverwrite(CPU& cpu, Memory& memory) {
 		std::copy_n(memory.ramData() + header, oldHeader.size(), oldHeader.begin());
 		std::copy_n(memory.ramData() + backing, oldBacking.size(), oldBacking.begin());
 		registers.set(0, valueTable(full.address()));
-		block->sideExits[0].tableStore.standalone = 0;
+
 		auto& watches = memory.ramWriteWatches();
 		require(!watches.anyWatched(), "exercise the miss without any code watches");
 		for (const bool history : {false, true}) {
@@ -818,7 +768,7 @@ void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 		auto owner = field ? cpu.createTable(0, 1) : cpu.createTable(2, 0);
 		const Value child = field ? valueThread(cpu.luaHeap().allocateThreadRecord(0u)) : valueTable(cpu.createTable().address());
 		const auto name = cpu.stringPool().intern("remark field");
-		const int prediction = field ? owner.setStringKey(name, valueInteger(17)) : -1;
+		if (field) owner.setStringKey(name, valueInteger(17));
 		const auto control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 		memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::Pause));
 		auto& heap = cpu.gcHeap();
@@ -833,7 +783,7 @@ void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 		constants.set(0, valueString(name)); constants.set(1, child);
 		std::array<DecodedInstruction, 4> decoded{{
 			{.a = 2, .op = static_cast<u8>(OpCode::K1)},
-			{.payload = DecodedInstruction::Payload::tableSlot(prediction), .b = static_cast<i16>(field ? 0 : 1),
+			{.b = static_cast<i16>(field ? 0 : 1),
 				.c = static_cast<i16>(field ? -2 : 1), .op = static_cast<u8>(field ? OpCode::SETFIELD : OpCode::SETI)},
 			{.a = 3, .b = 2, .op = static_cast<u8>(OpCode::MOV)},
 			{.payload = DecodedInstruction::Payload::bx(0x2000u), .op = static_cast<u8>(OpCode::JMP)},
@@ -907,23 +857,22 @@ void fieldHistoryRestoresBothPagesOfAStraddlingNode() {
 		table = cpu.createTable(0, 256);
 	}
 	require((table.hashAddress() & 15u) == 8u, "the fixture uses a real eight-byte-aligned hash backing");
-	u32 prediction = 0;
-	while (((table.hashAddress() + (prediction << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::ValueWord)) & 4095u) != 4092u)
-		++prediction;
-	require(prediction < table.hashSlots(), "a real hash node straddles the archive page boundary");
+	u32 straddlingSlot = 0;
+	while (((table.hashAddress() + (straddlingSlot << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::ValueWord)) & 4095u) != 4092u)
+		++straddlingSlot;
+	require(straddlingSlot < table.hashSlots(), "a real hash node straddles the archive page boundary");
 	StringId key = 0;
 	for (unsigned i = 0; i != 8192 && !key; ++i) {
 		const auto candidate = cpu.stringPool().intern("straddling field " + std::to_string(i));
-		if (table.beginStringProbe(candidate).node == static_cast<i32>(prediction)) key = candidate;
+		if (table.beginStringProbe(candidate).node == static_cast<i32>(straddlingSlot)) key = candidate;
 	}
 	require(key != 0, "an ordinary String key occupies the straddling slot");
 	const auto before = valueInteger(0x12345678), after = valueFromTag(ValueTag::False, 0x87654321u);
-	require(table.setStringKey(key, before) == static_cast<i32>(prediction), "the semantic table owner populates the selected slot");
-	const u32 node = table.hashAddress() + (prediction << HASH_NODE_SHIFT);
+	require(table.setStringKey(key, before) == static_cast<i32>(straddlingSlot), "the semantic table owner populates the selected slot");
+	const u32 node = table.hashAddress() + (straddlingSlot << HASH_NODE_SHIFT);
 	const u32 word = (node + static_cast<u32>(HashNodeField::ValueWord)) & RAM_RECORD_WORD_MASK;
 	const u32 tag = (node + static_cast<u32>(HashNodeField::ValueTag)) & (MAIN_RAM_SIZE - 1u);
-	DecodedInstruction store{.payload = DecodedInstruction::Payload::tableSlot(static_cast<i32>(prediction)),
-		.c = 1, .op = static_cast<u8>(OpCode::SETFIELD), .width = 1,
+	DecodedInstruction store{.c = 1, .op = static_cast<u8>(OpCode::SETFIELD), .width = 1,
 		.baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]};
 	// The second write shares its admission, including the independently
 	// located tag page, and the node address established by the first write.
@@ -957,12 +906,11 @@ void repeatedWritesShareHistoryWithoutLeakingProofs() {
 	const auto key = cpu.stringPool().intern("one admitted field");
 	auto firstTable = cpu.createTable(0, 256), secondTable = cpu.createTable(0, 256);
 	const auto initial = valueInteger(17), middle = valueInteger(29), final = valueFromTag(ValueTag::False, 73);
-	const auto slot = firstTable.setStringKey(key, initial);
-	require(secondTable.setStringKey(key, initial) == slot, "both independent tables use the same predicted slot number");
+	firstTable.setStringKey(key, initial); secondTable.setStringKey(key, initial);
 	std::array decoded{
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .c = 1, .op = static_cast<u8>(OpCode::SETFIELD)},
+		DecodedInstruction{.c = 1, .op = static_cast<u8>(OpCode::SETFIELD)},
 		DecodedInstruction{.a = 3, .b = 0, .op = static_cast<u8>(OpCode::MOV)},
-		DecodedInstruction{.payload = DecodedInstruction::Payload::tableSlot(slot), .a = 3, .c = 2, .op = static_cast<u8>(OpCode::SETFIELD)},
+		DecodedInstruction{.a = 3, .c = 2, .op = static_cast<u8>(OpCode::SETFIELD)},
 	};
 	std::array<NativeBlockInstruction, decoded.size()> source;
 	for (size_t row = 0; row < decoded.size(); ++row) {
@@ -1000,7 +948,6 @@ void repeatedWritesShareHistoryWithoutLeakingProofs() {
 	require(firstTable.getStringKey(key) == final, "forward replay restores the final coalesced value");
 	archive.restore(memory, after, before);
 
-	block->sideExits[1].tableStore.standalone = -1; // not an invalidation of the checked node
 	registers.set(2, valueNil()); // deletion belongs to the semantic owner
 	state.remainingCycles = 100;
 	const auto* exit = block->run(registers.view(), state);
@@ -1017,7 +964,6 @@ void repeatedWritesShareHistoryWithoutLeakingProofs() {
 	require(firstTable.getStringKey(key) == middle, "the continuation remains recoverable after a new capture boundary");
 	archive.restore(memory, prefix, before);
 
-	block->sideExits[1].tableStore.standalone = slot;
 	registers.set(0, valueTable(secondTable.address()));
 	state.remainingCycles = 100;
 	require(block->run(registers.view(), state) == &block->terminal && secondTable.getStringKey(key) == final,
@@ -1314,7 +1260,7 @@ int main() {
 		Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
 		stringReadsFollowLiveTables(cpu, memory);
-		fieldPredictionsAreCheckedAtEverySize(cpu, memory);
+
 		retainedFieldAddressesKeepIndependentLifetimes(cpu, memory);
 		forwardedValuesRespectHeapAliasesAndExitPrefixes(cpu, memory);
 		fieldJoinSelectsTheExecutedStore(cpu, memory);
@@ -1328,7 +1274,7 @@ int main() {
 		}
 		liveValuesSurviveFieldReadsAndColdExits(cpu, memory);
 		numericFieldArithmeticKeepsNativeFrame(cpu, memory);
-		storesRequireAPredictedOverwrite(cpu, memory);
+		storesCheckTheCurrentMapping(cpu, memory);
 		compactArraySlots(cpu, memory);
 		nonMarkTableStoresLeaveCollectorStateUnchanged();
 

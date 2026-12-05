@@ -151,24 +151,16 @@ DISPATCH_LABEL(SELF) {
 	const Value base = REG(decoded->b);
 	const StringId key = asStringId(IMAGE.constPool.get(static_cast<size_t>(decoded->c)));
 	if (decoded->op == static_cast<u8>(OpCode::SELF)) SET_REGISTER_FAST(a + 1, base);
-	int& predicted = TABLE_CACHE_SLOT();
+	TableLookupResult result;
 	if (valueIsTable(base)) {
-		const u8* ram = m_memory.ramData();
-		const u8* header = ram + (valuePayload(base) & RAM_RECORD_WORD_MASK);
-		if (static_cast<u32>(predicted) < readLE32(header + static_cast<u32>(TableHeader::Hash))) {
-			const u8* node = ram + (readLE32(header + static_cast<u32>(TableHeader::HashStorage)) & RAM_RECORD_WORD_MASK)
-				+ (static_cast<u32>(predicted) << HASH_NODE_SHIFT);
-			const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
-			if (node[static_cast<u32>(HashNodeField::KeyTag)] == static_cast<u8>(ValueTag::String)
-				&& readLE32(node + static_cast<u32>(HashNodeField::KeyWord)) == key && tag != ValueTag::Nil) {
-				SET_REGISTER_FAST(a, valueFromTag(tag, readLE32(node + static_cast<u32>(HashNodeField::ValueWord))));
-				DISPATCH_NEXT();
-			}
+		const TableRecord table(m_heap, valuePayload(base));
+		const Value own = table.getStringKey(key);
+		if (!isNil(own) || !table.metatableAddress()) {
+			SET_REGISTER_FAST(a, own);
+			DISPATCH_NEXT();
 		}
 	}
-	TableLookupResult result;
-	TableRecord::resolveStringIndex(m_heap, base, key, -1, result);
-	if (valueIsTable(base) && result.receiver == valuePayload(base) && result.slot >= 0) predicted = result.slot;
+	TableRecord::finishIndex(m_heap, base, valueString(key), result);
 	if (result.status == TableLookupStatus::Resolved) {
 		SET_REGISTER_FAST(a, result.value);
 		DISPATCH_NEXT();
@@ -186,30 +178,11 @@ DISPATCH_LABEL(SETFIELD) {
 	const Value base = REG(decoded->a);
 	const StringId key = asStringId(IMAGE.constPool.get(static_cast<size_t>(decoded->b)));
 	const Value value = readRK(IMAGE, FRAME.registers, decoded->c);
-	int& predicted = TABLE_CACHE_SLOT();
-	if (valueIsTable(base) && !isNil(value)) {
-		u8* ram = m_memory.ramData();
-		const u8* header = ram + (valuePayload(base) & RAM_RECORD_WORD_MASK);
-		if (static_cast<u32>(predicted) < readLE32(header + static_cast<u32>(TableHeader::Hash))) {
-			const u32 offset = (readLE32(header + static_cast<u32>(TableHeader::HashStorage)) & RAM_RECORD_WORD_MASK)
-				+ (static_cast<u32>(predicted) << HASH_NODE_SHIFT);
-			u8* node = ram + offset;
-			if (node[static_cast<u32>(HashNodeField::KeyTag)] == static_cast<u8>(ValueTag::String)
-				&& readLE32(node + static_cast<u32>(HashNodeField::KeyWord)) == key
-				&& node[static_cast<u32>(HashNodeField::ValueTag)] != static_cast<u8>(ValueTag::Nil)) {
-				const auto phase = m_heap.phase();
-				if (phase >= GcPhase::Mark && phase <= GcPhase::Atomic) m_heap.writeTableValue(valuePayload(base), value);
-				writeLE32(node + static_cast<u32>(HashNodeField::ValueWord), valuePayload(value));
-				node[static_cast<u32>(HashNodeField::ValueTag)] = static_cast<u8>(valueTag(value));
-				auto& watches = m_memory.ramWriteWatches();
-				if (watches.historyEpoch() & 1u) watches.consumeHistoryWrites(offset + static_cast<u32>(HashNodeField::ValueWord), 6u);
-				DISPATCH_NEXT();
-			}
-		}
-	}
+	i32 slot = TABLE_HASH_UNPROBED;
+	if (valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryOverwriteString(key, value, slot)) { DISPATCH_NEXT(); }
 	const u8 extraHashSlots = instructionFieldExtraHashSlots(decodedPage->sourceWords[pageOffset], decoded->width);
 	PUBLISH_SCALAR_FRONTIER();
-	if (storeTableFieldIndexCached(FRAME, predicted, base, key, value, extraHashSlots)) {
+	if (storeTableFieldIndex(FRAME, base, key, value, extraHashSlots, slot)) {
 		if (allocationParked()) return RunResult::ParkedAllocation;
 		DISPATCH_CONTINUE();
 	}
@@ -238,22 +211,27 @@ DISPATCH_LABEL(GETT) {
 			DISPATCH_NEXT();
 		}
 	}
-	if (tableKeyIsGcIdentity(valueTag(key)) && valueIsTable(tableValue)) {
-		const TableRecord table(m_heap, valuePayload(tableValue));
-		const Value own = table.getHash(key);
-		if (!isNil(own) || !table.metatableAddress()) {
-			SET_REGISTER_FAST(a, own);
+	if (valueIsString(key) || tableKeyIsGcIdentity(valueTag(key))) {
+		if (valueIsTable(tableValue)) {
+			const TableRecord table(m_heap, valuePayload(tableValue));
+			const Value own = valueIsString(key) ? table.getStringKey(asStringId(key)) : table.getHash(key);
+			if (!isNil(own) || !table.metatableAddress()) {
+				SET_REGISTER_FAST(a, own);
+				DISPATCH_NEXT();
+			}
+		}
+		TableLookupResult result;
+		TableRecord::finishIndex(m_heap, tableValue, key, result);
+		if (result.status == TableLookupStatus::Resolved) {
+			SET_REGISTER_FAST(a, result.value);
 			DISPATCH_NEXT();
 		}
-	}
-	PUBLISH_SCALAR_FRONTIER();
-	if (valueIsString(key)) {
-		TableLookupResult result;
-		int& predicted = TABLE_CACHE_SLOT();
-		TableRecord::resolveStringIndex(m_heap, tableValue, asStringId(key), predicted, result);
-		if (valueIsTable(tableValue) && result.receiver == valuePayload(tableValue) && result.slot >= 0) predicted = result.slot;
+		PUBLISH_SCALAR_FRONTIER();
 		if (finishTableRead(FRAME, a, key, result)) DISPATCH_CONTINUE();
-	} else if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
+	} else {
+		PUBLISH_SCALAR_FRONTIER();
+		if (loadTableIndex(FRAME, a, tableValue, key)) DISPATCH_CONTINUE();
+	}
 	RESUME_SCALAR_FRONTIER();
 	DISPATCH_NEXT();
 }
@@ -275,9 +253,11 @@ DISPATCH_LABEL(SETT) {
 		&& TableRecord(m_heap, valuePayload(tableValue)).tryAssignIdentity(key, value)) {
 		DISPATCH_NEXT();
 	}
+	i32 slot = TABLE_HASH_UNPROBED;
+	if (valueIsString(key) && valueIsTable(tableValue) && TableRecord(m_heap, valuePayload(tableValue)).tryOverwriteString(asStringId(key), value, slot)) { DISPATCH_NEXT(); }
 	PUBLISH_SCALAR_FRONTIER();
 	const bool changedFrame = valueIsString(key)
-		? storeTableFieldIndexCached(FRAME, TABLE_CACHE_SLOT(), tableValue, asStringId(key), value, 0)
+		? storeTableFieldIndex(FRAME, tableValue, asStringId(key), value, 0, slot)
 		: storeTableIndex(FRAME, tableValue, key, value);
 	if (changedFrame) {
 		if (allocationParked()) return RunResult::ParkedAllocation;

@@ -99,16 +99,41 @@ public:
 	}
 	ValueSpan writableArray(u32 end);
 	void setInteger(int index, const Value& value);
-	Value getStringKey(StringId key) const;
+	const u8* stringNode(StringId key) const {
+		const u32 count = hashSlots();
+		if (!count) return nullptr;
+		const auto body = hashBody(count);
+		const int i = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1));
+		return i < 0 ? nullptr : body.slots.nodes + (u32(i) << HASH_NODE_SHIFT);
+	}
+	// The scalar store owns a synchronous probe. On a miss its exact current
+	// slot (including a tombstone) goes to this assignment, not to the bytecode.
+	bool tryOverwriteString(StringId key, Value value, i32& slot) {
+		const u32 count = hashSlots();
+		if (!count) { slot = -1; return false; }
+		const auto body = hashBody(count);
+		slot = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1));
+		if (slot < 0 || isNil(value)) return false;
+		u8* node = body.slots.nodes + (u32(slot) << HASH_NODE_SHIFT);
+		if (node[u32(HashNodeField::ValueTag)] == u8(ValueTag::Nil)) return false;
+		overwriteNode(node, value);
+		return true;
+	}
+	static Value nodeValue(const u8* node) {
+		return valueFromTag(static_cast<ValueTag>(node[u32(HashNodeField::ValueTag)]), readLE32(node + u32(HashNodeField::ValueWord)));
+	}
+	Value getStringKey(StringId key) const {
+		const auto* node = stringNode(key);
+		return node ? nodeValue(node) : valueNil();
+	}
 	TableStringProbe beginStringProbe(StringId key) const;
 	size_t advanceStringProbe(StringId key, TableStringProbe& probe, size_t limit) const;
-	Value getStringKeyCached(StringId key, int& predictedSlot) const;
 	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
 	Value metatableField(StringId key) const;
 	static void resolveIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
-	static void resolveStringIndex(GcHeap& heap, Value receiver, StringId key, int slot, TableLookupResult& result);
+	static void finishIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
 	void resolveAssignment(Value key, TableLookupResult& result) const;
-	void resolveStringAssignment(StringId key, TableLookupResult& result) const;
+	void resolveStringAssignment(StringId key, TableLookupResult& result, i32 ownSlot = TABLE_HASH_UNPROBED) const;
 	// Find a boundary and remember it after a search.
 	static i32 length(TableRecord* table) noexcept;
 	void clear();
@@ -206,15 +231,15 @@ private:
 			if constexpr (BulkWrite) writeLE32(slots.nodes + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::Link), static_cast<u32>(next));
 			else slots.memory->writeRamRecordWord(storage + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::Link), static_cast<u32>(next));
 		}
-		int findNode(const Value& key, u32 home) const;
-		int findString(StringId key, u32 home) const;
-		bool matchesString(u32 node, StringId key) const {
-			const u32 slot = node;
-			return slots.tag(slot) == ValueTag::String && slots.word(slot) == key;
-		}
-		Value predictedString(u32 node, StringId key) const {
-			if (!matchesString(node, key)) return valueNil();
-			return slots.get(count + node);
+		int findNode(Value key, u32 home) const {
+			i32 i = static_cast<i32>(home);
+			do {
+				const u8* node = slots.nodes + (u32(i) << HASH_NODE_SHIFT);
+				if (node[u32(HashNodeField::KeyTag)] == u8(valueTag(key))
+					&& readLE32(node + u32(HashNodeField::KeyWord)) == valuePayload(key)) return i;
+				i = static_cast<i32>(readLE32(node + u32(HashNodeField::Link)));
+			} while (i >= 0);
+			return -1;
 		}
 	};
 	using HashBody = HashStorage<false>;
@@ -228,7 +253,6 @@ private:
 		u8* nodes = m_memory->ramData() + (storage & RAM_RECORD_WORD_MASK);
 		return {{m_memory, nodes, count}, count, storage};
 	}
-	static Value findStringField(const HashBody& body, StringId key, int& slot);
 	static bool loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value);
 	u32 nextStoredEntry(const HashBody& body, u32 position, Value& key, Value& value) const;
 	static int reinsertMapping(ValueSpan& array, const RebuildBody& body, int& nextFree, Value key, Value value) noexcept;
@@ -243,8 +267,16 @@ private:
 	void removeFromHash(const Value& key, int slot);
 	void markHashNodeDead(u32 storage, u32 index, Value key);
 	Value getCanonical(const Value& key) const;
-	template <bool Assignment = false, typename Lookup>
-	static void resolveIndexChain(GcHeap& heap, Value receiver, int slot, TableLookupResult& result, Lookup&& lookup);
+	template <typename Lookup>
+	static void resolveAssignmentChain(GcHeap& heap, Value receiver, TableLookupResult& result, i32 slot, Lookup&& lookup);
+	void overwriteNode(u8* node, Value value) {
+		m_heap->writeTableValue(m_address, value);
+		writeLE32(node + u32(HashNodeField::ValueWord), valuePayload(value));
+		node[u32(HashNodeField::ValueTag)] = u8(valueTag(value));
+		auto& watches = m_memory->ramWriteWatches();
+		if (watches.historyEpoch() & 1u) watches.consumeHistoryWrites(node - m_memory->ramData() + u32(HashNodeField::ValueWord),
+			u32(HashNodeField::ValueTag) - u32(HashNodeField::ValueWord) + 1);
+	}
 
 	ValueSpan values() const { return values(arrayCapacity()); }
 

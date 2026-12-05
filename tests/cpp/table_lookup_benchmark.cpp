@@ -18,26 +18,26 @@ constexpr size_t KeyCount = 16;
 constexpr size_t TableCount = 32;
 // An odd count does not cancel repeated high-word-only Value contributions.
 constexpr size_t Iterations = 250003;
-enum class Mode { Hit, Miss, Cached, Polymorphic, Inherited, Update };
+enum class Mode { Hit, Miss, Polymorphic, Inherited, Update };
 
 struct Fixture {
 	Memory memory{MemoryInit{}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory};
 	ExecutionAddressSpace addresses{memory};
 	CPU cpu{memory, irq, addresses};
+	CPU::LocalRootsScope roots{cpu.acquireLocalRoots()};
 	std::array<StringId, KeyCount> keys{}, missing{};
 	std::vector<TableRecord> tables;
-	std::array<int, KeyCount> slots{};
 	std::optional<TableRecord> inherited;
 	StringId indexKey;
 
 	Fixture() {
-		size_t count = 0;
-		for (size_t n = 0; count < KeyCount * 2; ++n) {
-			const auto key = cpu.stringPool().intern("field_" + std::to_string(n));
-			if ((hashCanonicalTableKey(valueString(key)) & 63u) != 0u) continue;
-			(count < KeyCount ? keys[count] : missing[count - KeyCount]) = key;
-			++count;
+		auto keyRoots = cpu.createTable(KeyCount * 2, 0);
+		for (size_t i = 0; i < KeyCount; ++i) {
+			keys[i] = cpu.stringPool().intern("field_" + std::to_string(i));
+			keyRoots.setInteger(i + 1, valueString(keys[i]));
+			missing[i] = cpu.stringPool().intern("absent_" + std::to_string(i));
+			keyRoots.setInteger(KeyCount + i + 1, valueString(missing[i]));
 		}
 		tables.reserve(TableCount);
 		for (size_t t = 0; t < TableCount; ++t) {
@@ -57,14 +57,13 @@ struct Fixture {
 			inherited = child;
 		}
 		for (size_t i = 0; i < KeyCount; ++i) {
-			slots[i] = -1;
 			const Value expected = valueInteger(i + 1);
-			if (tables[0].getStringKeyCached(keys[i], slots[i]) != expected
+			if (tables[0].getStringKey(keys[i]) != expected
 				|| !isNil(tables[0].getStringKey(missing[i]))) {
-				throw std::runtime_error("Table benchmark must start with the expected collision chains.");
+				throw std::runtime_error("Table benchmark must start with the expected own mappings.");
 			}
 			TableLookupResult value;
-			inherited->resolveStringIndex(keys[i], value);
+			TableRecord::resolveIndex(cpu.gcHeap(), valueTable(inherited->address()), valueString(keys[i]), value);
 			if (value.status != TableLookupStatus::Resolved || value.value != expected) {
 				throw std::runtime_error("Table benchmark must resolve the inherited fields.");
 			}
@@ -74,10 +73,8 @@ struct Fixture {
 
 template <Mode mode>
 void measure(Fixture& fixture, const char* name, int round) {
-	fixture.slots.fill(-1);
 	for (size_t k = 0; k < KeyCount; ++k) {
 		fixture.tables[0].setStringKey(fixture.keys[k], valueInteger(k + 1));
-		fixture.tables[0].getStringKeyCached(fixture.keys[k], fixture.slots[k]);
 	}
 	u64 checksum = 0;
 	const auto start = std::chrono::steady_clock::now();
@@ -88,16 +85,15 @@ void measure(Fixture& fixture, const char* name, int round) {
 			result = fixture.tables[0].getStringKey(fixture.keys[k]);
 		} else if constexpr (mode == Mode::Miss) {
 			result = fixture.tables[0].getStringKey(fixture.missing[k]);
-		} else if constexpr (mode == Mode::Cached) {
-			result = fixture.tables[0].getStringKeyCached(fixture.keys[k], fixture.slots[k]);
 		} else if constexpr (mode == Mode::Polymorphic) {
-			result = fixture.tables[i & (TableCount - 1u)].getStringKeyCached(fixture.keys[k], fixture.slots[k]);
+			result = fixture.tables[i & (TableCount - 1u)].getStringKey(fixture.keys[k]);
 		} else if constexpr (mode == Mode::Inherited) {
 			TableLookupResult value;
-			fixture.inherited->resolveStringIndex(fixture.keys[k], value);
+			TableRecord::resolveIndex(fixture.cpu.gcHeap(), valueTable(fixture.inherited->address()), valueString(fixture.keys[k]), value);
 			result = value.value;
 		} else {
-			result = fixture.tables[0].setStringKey(fixture.keys[k], valueInteger(i & 127u));
+			fixture.tables[0].setStringKey(fixture.keys[k], valueInteger(i & 127u));
+			result = fixture.tables[0].getStringKey(fixture.keys[k]);
 		}
 		checksum = (checksum << 5u) + checksum + result + i;
 	}
@@ -106,7 +102,7 @@ void measure(Fixture& fixture, const char* name, int round) {
 	for (size_t i = 0; i < Iterations; ++i) {
 		const size_t k = (i >> 5u) & (KeyCount - 1u);
 		const u64 result = mode == Mode::Miss ? valueNil()
-			: mode == Mode::Update ? static_cast<u64>(fixture.slots[k]) : valueInteger(k + 1u);
+			: mode == Mode::Update ? valueInteger(i & 127u) : valueInteger(k + 1u);
 		expected = (expected << 5u) + expected + result + i;
 	}
 	if (checksum != expected) throw std::runtime_error("Every measured table operation must contribute its expected result.");
@@ -122,7 +118,6 @@ int main() {
 	for (int round = 0; round < 3; ++round) {
 		measure<Mode::Hit>(fixture, "string-hit", round);
 		measure<Mode::Miss>(fixture, "string-miss", round);
-		measure<Mode::Cached>(fixture, "cached-hit", round);
 		measure<Mode::Polymorphic>(fixture, "polymorphic", round);
 		measure<Mode::Inherited>(fixture, "inherited", round);
 		measure<Mode::Update>(fixture, "string-update", round);

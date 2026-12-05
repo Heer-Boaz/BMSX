@@ -196,39 +196,6 @@ def context_overrides(insns, state_offset):
             ]
             for x, text in zip(seq, texts):
                 out[x.address] = (text, f'GETUP u{capture}: gesloten cel')
-        seq = insns[n:n+22]
-        if len(seq) == 22 and i.mnemonic == 'movw' and i.op_str.startswith('ip,') and seq[1].mnemonic == 'movt' and seq[2].op_str == 'r1, [ip]' and seq[3].op_str == 'ip, [r0, #0x14]' and seq[6].op_str == 'r2, [r0, #0xc]' and seq[15].op_str == 'r2, [r1, #8]':
-            texts = {
-                0: 'Zet de lage adreshelft van de veranderlijke slotvoorspelling voor deze toegang in ip.',
-                1: 'Vul de hoge adreshelft aan; ip wijst naar de huidige slotvoorspelling.',
-                2: 'Lees de voorspelde hashslotindex; deze wordt hier tijdens iedere toegang opnieuw geladen.',
-                3: 'Lees het huidige aantal hashslots uit de tabelheader (offset 20).',
-                4: 'Vergelijk de voorspelde slotindex met het actuele aantal hashslots.',
-                5: 'Verlaat dit snelle pad als de voorspelde slotindex buiten de tabel valt.',
-                6: 'Lees de referentie naar de opslag van hashnodes uit de tabelheader (offset 12).',
-                7: 'Pak het 4-byte uitgelijnde RAM-adres van de hashopslag uit (bits 2–21).',
-                8: 'Schuif de uitgepakte index 2 bits terug naar een byteoffset.',
-                9: 'Bereken de node-offset: opslag + 16 × voorspelde slotindex.',
-                10: 'Tel de RAM-basis r8 op; r1 wijst naar de voorspelde hashnode.',
-                11: 'Laad het sleutelwoord van de voorspelde hashnode.',
-                12: f'Materialiseer het verwachte geïnterneerde sleutel-ID {seq[12].op_str.split(", ")[1]}.',
-                13: 'Vergelijk de opgeslagen sleutel met het constante sleutel-ID van deze veldtoegang.',
-                14: 'Verlaat het snelle pad wanneer de voorspelde node een andere sleutel heeft.',
-                15: 'Laad de typebyte van de opgeslagen sleutel (node-offset 8).',
-                16: 'Controleer dat de sleutel de typebyte String (5) heeft.',
-                17: 'Verlaat het snelle pad bij een ander sleuteltype.',
-                18: 'Laad de typebyte van de veldwaarde (node-offset 9).',
-            }
-            if seq[19].mnemonic == 'cmp':
-                tag = seq[19].operands[1].imm
-                texts[19] = ('Controleer dat de veldwaarde Integer (3) is.' if tag == 3 else
-                             'Controleer of de veldwaarde Nil (0) is.' if tag == 0 else
-                             f'Vergelijk de typebyte van de veldwaarde met {tag}.')
-                texts[20] = 'Verlaat het snelle pad als de typevoorwaarde van deze toegang niet geldt.'
-            if seq[21].op_str == 'r2, [r1, #4]' and seq[21].mnemonic.startswith('ldr'):
-                texts[21] = 'Laad uiteindelijk de 32-bit veldwaarde uit node-offset 4 in r2.'
-            for idx, text in texts.items():
-                out[seq[idx].address] = (text, 'Hashveld: voorspelling, adres en guards')
     return out
 
 

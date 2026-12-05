@@ -69,14 +69,12 @@ private:
 };
 
 struct DecodedInstruction {
-	// One active word for every opcode. Its signed storage also lends an
-	// address to the mutable table-slot hint; Bx and feedback use its bits.
+	// One opcode-selected word for immediates or numeric feedback.
 	class Payload {
 	public:
 		constexpr Payload() = default;
 		static constexpr Payload bx(u32 value) { return Payload(toSignedWord(value)); }
 		static constexpr Payload sbx(i32 value) { return Payload(value); }
-		static constexpr Payload tableSlot(i32 slot) { return Payload(slot); }
 
 	private:
 		friend struct DecodedInstruction;
@@ -98,8 +96,6 @@ struct DecodedInstruction {
 	constexpr void setBx(u32 value) { payload = Payload::bx(value); }
 	constexpr i32 sbx() const { return payload.m_word; }
 	constexpr void setSbx(i32 value) { payload = Payload::sbx(value); }
-	constexpr i32 tableCacheSlot() const { return payload.m_word; }
-	constexpr i32& tableCacheSlot() { return payload.m_word; }
 
 	// CALL has no immediate payload. Record one installed ROM prototype, not
 	// a heap closure. A contradicted site need not allocate or relink again.

@@ -124,15 +124,14 @@ void nativeFieldGuardsAndRawSlotAccess() {
 	const StringId key = machine.cpu.stringPool().intern("native-field");
 	const StringId other = machine.cpu.stringPool().intern("other-field");
 	TableRecord table = machine.cpu.createTable(0, 2);
-	int slot = table.setStringKey(key, valueInteger(1));
-	const int otherSlot = table.setStringKey(other, valueInteger(2));
-	table.getStringKeyCached(key, slot);
+	table.setStringKey(key, valueInteger(1));
+	table.setStringKey(other, valueInteger(2));
 	ValueSlots constants(2); constants.set(0, valueInteger(7)); constants.set(1, valueString(key));
 	for (const bool store : {false, true}) {
 		DecodedInstruction field;
 		field.op = static_cast<u8>(store ? OpCode::SETFIELD : OpCode::GETFIELD);
 		field.a = 0; field.b = 1; field.c = store ? -1 : 1;
-		field.width = 2; field.baseCycles = BASE_CYCLES[field.op]; field.tableCacheSlot() = slot;
+		field.width = 2; field.baseCycles = BASE_CYCLES[field.op];
 		const std::array source{NativeBlockInstruction{&field, 0x1000u}};
 		auto block = test::compileNative(source, machine.memory, machine.cpu.stringPool());
 		ValueSlots registers(2);
@@ -146,7 +145,7 @@ void nativeFieldGuardsAndRawSlotAccess() {
 				valueBool(false), valueBool(true), valueString(other), valueTable(table.address())}) {
 				table.setStringKey(key, value);
 				require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::Continue
-					&& registers.get(0) == value, "native cached field loads preserve every raw value and reference bit");
+					&& registers.get(0) == value, "native field loads preserve every raw value and reference bit");
 			}
 			DecodedInstruction alias = field;
 			alias.a = alias.b;
@@ -154,21 +153,10 @@ void nativeFieldGuardsAndRawSlotAccess() {
 			auto aliasBlock = test::compileNative(aliasSource, machine.memory, machine.cpu.stringPool());
 			table.setStringKey(key, valueFloatBits(0x80000000u));
 			require(aliasBlock->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = aliasBlock->terminal.cycles})->exit == NativeBlockExit::Continue
-				&& registers.get(1) == valueFloatBits(0x80000000u), "a cached field result can replace its own table receiver");
+				&& registers.get(1) == valueFloatBits(0x80000000u), "a field result can replace its own table receiver");
 			registers.set(1, valueTable(table.address()));
 		}
-		auto& hint = store ? block->sideExits[0].tableStore.standalone : block->sideExits[0].tableRead.standalone;
 		const auto semanticExit = store ? NativeBlockExit::WriteField : NativeBlockExit::ReadField;
-		table.setStringKey(key, valueInteger(31));
-		for (int prediction : {-1, otherSlot, 100000}) {
-			hint = prediction;
-			const auto destination = registers.get(0);
-			const auto* exit = block->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = block->terminal.cycles});
-			require(exit->exit == semanticExit && exit->currentPc == source[0].pc && nativeRunState.remainingCycles == 0
-				&& registers.get(0) == destination && table.getStringKey(key) == valueInteger(31) && hint == prediction,
-				"a stale prediction reaches the charged CPU operation without changing either value or the cache");
-		}
-		hint = slot;
 		registers.set(store ? 0 : 1, valueBool(false));
 		const Value destination = registers.get(0), previous = table.getStringKey(key);
 		const auto* badReceiver = block->run(registers.view(), nativeRunState = {.constants = constants.view(),
@@ -184,8 +172,7 @@ void nativeFieldGuardsAndRawSlotAccess() {
 		require(deletedExit->exit == semanticExit && isNil(table.getStringKey(key))
 			&& registers.get(0) == valueTable(table.address()),
 			"a deleted slot delegates both lookup and insertion to shared CPU semantics");
-		slot = table.setStringKey(key, valueInteger(1));
-		hint = slot;
+		table.setStringKey(key, valueInteger(1));
 		if (!store) {
 			table.setMetatableAddress(machine.cpu.createTable(0, 0).address());
 			require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::Continue,
@@ -194,7 +181,7 @@ void nativeFieldGuardsAndRawSlotAccess() {
 			require(block->run(registers.view(), nativeRunState = {.constants = constants.view(), .heap = &machine.cpu.gcHeap(), .remainingCycles = block->terminal.cycles})->exit == NativeBlockExit::ReadField
 				&& registers.get(0) == valueInteger(1), "a missing field leaves metatable resolution to the shared cold owner");
 			table.setMetatableAddress(0u);
-			slot = table.setStringKey(key, valueInteger(1));
+			table.setStringKey(key, valueInteger(1));
 		}
 	}
 }

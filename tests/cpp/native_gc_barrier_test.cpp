@@ -36,7 +36,6 @@ struct Machine {
 	ValueSlots registers{16}, constants{3};
 	u32 table = 0, cell = 0, closure = 0, grandchild = 0;
 	StringId key = 0;
-	int prediction = -1;
 	std::array<Value, 2> values{};
 	Destination destination;
 
@@ -47,7 +46,7 @@ struct Machine {
 		key = cpu.stringPool().intern("native reference field");
 		auto owner = cpu.createTable(2, 4);
 		table = owner.address();
-		prediction = owner.setStringKey(key, valueInteger(17));
+		owner.setStringKey(key, valueInteger(17));
 		owner.setInteger(1, valueInteger(17));
 		if (weak) {
 			auto meta = cpu.createTable(0, 1);
@@ -139,8 +138,6 @@ struct Program {
 			case Destination::Global: decoded.push_back(row(OpCode::SETGL, value)); break;
 			case Destination::SystemGlobal: decoded.push_back(row(OpCode::SETGL, value, 1)); break;
 			}
-			if (isField(machine.destination)) decoded.back().tableCacheSlot() =
-				machine.destination == Destination::Field && value == 2 ? -1 : machine.prediction;
 		}
 		if (machine.destination == Destination::Field) decoded.push_back(row(OpCode::MOV, 0, 3));
 		decoded.push_back(row(OpCode::ADD, 9, 4, 5));

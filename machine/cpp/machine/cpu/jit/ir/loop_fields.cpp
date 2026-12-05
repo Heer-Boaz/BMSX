@@ -20,7 +20,7 @@ void NativeLoopValues::bindFields(std::span<NativeIrBlock> blocks, std::span<con
 			for (size_t i = 0; i < block.instructions.size() && m_fields.size() - base < NATIVE_LOOP_FIELD_HOMES; ++i) {
 				const auto& row = block.instructions[i];
 				const auto* field = std::get_if<NativeTableAccess>(&row.operation);
-				if (!field || field->prototype || !field->readsFixedField() || field->predictedSlot < 0) continue;
+				if (!field || field->prototype || !field->readsFixedField()) continue;
 				const auto receiver = block.values.rows[i].inputs[0];
 				if (receiver.site != NativeValueId::Capture + loop.id) continue;
 				const auto key = nativeImageConstant(constants, field->key);
@@ -28,7 +28,7 @@ void NativeLoopValues::bindFields(std::span<NativeIrBlock> blocks, std::span<con
 				const auto symbol = asStringId(*key);
 				const auto selected = std::span(m_fields).subspan(base);
 				if (std::ranges::none_of(selected, [&](const auto& f) { return f.receiver == receiver.lane && f.lookup.key == symbol; }))
-					m_fields.push_back({{symbol, row.pc, field->predictedSlot, field->hash}, static_cast<u8>(receiver.lane)});
+					m_fields.push_back({{symbol, field->hash}, static_cast<u8>(receiver.lane)});
 			}
 		}
 

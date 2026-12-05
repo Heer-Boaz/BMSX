@@ -3,7 +3,7 @@ import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueTag } from './value';
 import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';
-import { TableHeader, TableLookupStatus, HASH_NODE_SHIFT, HASH_NODE_KEY_WORD, HASH_NODE_KEY_TAG, HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG } from './table';
+import { TableHeader, TableLookupStatus, HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG } from './table';
 import type { DecodedInstructionPage } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
@@ -29,11 +29,9 @@ export function compiledTableSupports(op: number): op is TableOpCode {
 		|| op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF || op === OpCode.LEN;
 }
 
-function emitStringHit(load: boolean, key: string, slot: string, failure: string, admitted: boolean): string {
-	return `const P=${slot};if((P>>>0)>=m.getUint32(A+${TableHeader.Hash},true)) ${failure}
-		const N=(m.getUint32(A+${TableHeader.HashStorage},true)&${RAM_RECORD_WORD_MASK})+(P<<${HASH_NODE_SHIFT}),
-		V=m.getUint8(N+${HASH_NODE_VALUE_TAG});
-		if(m.getUint32(N+${HASH_NODE_KEY_WORD},true)!==${key}||m.getUint8(N+${HASH_NODE_KEY_TAG})!==${ValueTag.String}||V===${ValueTag.Nil}) ${failure}
+function emitStringHit(load: boolean, key: string, failure: string, admitted: boolean): string {
+	return `const N=tb.stringNode(A,${key});if(!N) ${failure}
+		const V=m.getUint8(N+${HASH_NODE_VALUE_TAG});if(V===${ValueTag.Nil}) ${failure}
 		${load ? `VT=V;VW=m.getUint32(N+${HASH_NODE_VALUE_WORD},true);`
 			: `if(VT===${ValueTag.Nil}) ${failure}${admitted
 				? `m.setUint32(N+${HASH_NODE_VALUE_WORD},VW,true);m.setUint8(N+${HASH_NODE_VALUE_TAG},VT);`
@@ -49,7 +47,7 @@ function emitArrayHit(load: boolean, index: string, failure: string, admitted: b
 			if(VT!==${ValueTag.Nil}?I===L+1:I===L)h.memory.wd(A+${TableHeader.Length},VT!==${ValueTag.Nil}?L+1:L-1);`}`;
 }
 
-export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage, word: number, tableCache: string,
+export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage, word: number,
 	r: JavaScriptRegisterCache, exit: number, writes: CompiledTableWrites): string {
 	const a = page.a[word], b = page.b[word], c = page.c[word];
 	if (op === OpCode.LEN) {
@@ -73,13 +71,11 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	// finish a plain lookup in this activation. Only a Lua call/error leaves
 	// the region, carrying the real lookup so the CPU needn't walk it again.
 	if (op === OpCode.GETFIELD || op === OpCode.SELF) {
-		const site = `${tableCache}[${word}]`;
 		return `${receiver}{const BT=${r.tagOperand(base)},BW=${r.wordOperand(base)},K=k[${key}];let VT,VW;
 			H:{M:{if(BT!==${ValueTag.Table})break M;const A=BW&${RAM_RECORD_WORD_MASK};
-			${emitStringHit(true,'K',site,'{break M;}',false)}break H;}
-			const Q=tb.lookup;tb.resolveIndex(tv(BT,BW),tv(${ValueTag.String},K),Q);
+			${emitStringHit(true,'K','{break M;}',false)}break H;}
+			const Q=tb.lookup;tb.finishIndex(tv(BT,BW),tv(${ValueTag.String},K),Q);
 			if(Q.status!==${TableLookupStatus.Resolved}) ${failure}
-			if(BT===${ValueTag.Table}&&Q.receiver===BW&&Q.slot>=0)${site}=Q.slot;
 			VT=vt(Q.value);VW=Q.value>>>0;}${r.writeEncoded(a,'VT','VW')}}`;
 	}
 	const value = load ? 'let VT,VW;' : `const VT=${r.tagOperand(c)},VW=${r.wordOperand(c)};`;
@@ -89,14 +85,14 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	let access: string;
 	if (op === OpCode.GETI || op === OpCode.SETI) access = emitArrayHit(load, `${key}`, failure, admitted) + barrier;
 	else if (op === OpCode.SETFIELD)
-		access = emitStringHit(false, `k[${key}]`, `${tableCache}[${word}]`, failure, admitted) + barrier;
+		access = emitStringHit(false, `k[${key}]`, failure, admitted) + barrier;
 	else {
 		const identity = load
 			? `const V=tb.getHash(A,tv(KT,KW));VT=vt(V);VW=V>>>0;if(VT===${ValueTag.Nil}&&m.getUint32(A+${TableHeader.Metatable},true)!==0) ${failure}`
 			: `if(!tb.tryAssignIdentity(A,tv(KT,KW),tv(VT,VW))) ${failure}`;
 		access = `const KT=${r.tagOperand(key)},KW=${r.wordOperand(key)};` +
 			`if(KT===${ValueTag.Integer}||KT===${ValueTag.Float}){const i=KT===${ValueTag.Integer}?KW|0:fi(KW);if(i===null) ${failure}${emitArrayHit(load,'i',failure,admitted)}${barrier}}` +
-			`else if(KT===${ValueTag.String}){${emitStringHit(load,'KW',`${tableCache}[${word}]`,failure,admitted)}${barrier}}` +
+			`else if(KT===${ValueTag.String}){${emitStringHit(load,'KW',failure,admitted)}${barrier}}` +
 			`else if(KT===${ValueTag.Table}||KT===${ValueTag.Closure}||KT===${ValueTag.Thread}){${identity}}else ${failure}`;
 	}
 	return `${receiver}if(${r.tagOperand(base)}!==${ValueTag.Table}) ${failure}{const A=${r.wordOperand(base)}&${RAM_RECORD_WORD_MASK};${value}${access}` +

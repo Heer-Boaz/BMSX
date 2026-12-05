@@ -366,17 +366,13 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				: readRK(*frame->executionImage, frame->registers, access.key);
 			const bool stringKey = kind == NativeBlockExit::ReadField || valueIsString(key);
 			TableLookupResult result;
-			if (stringKey) {
-				auto& slot = *exit->tableRead.decoded;
-				TableRecord::resolveStringIndex(cpu.m_heap, base, asStringId(key), slot, result);
-				if (valueIsTable(base) && result.receiver == valuePayload(base) && result.slot >= 0) slot = result.slot;
-			} else TableRecord::resolveIndex(cpu.m_heap, base, key, result);
+			TableRecord::resolveIndex(cpu.m_heap, base, key, result);
 
 			// An inherited result (or a result from the String library) is
 			// not evidence about the receiver's own slot.
 			const bool resolved = result.status == TableLookupStatus::Resolved;
 			const bool contradicts = resolved && stringKey && access.resultProof
-				&& result.receiver == valuePayload(base) && result.slot >= 0 && valueIsTable(base)
+				&& result.receiver == valuePayload(base) && !isNil(result.value) && valueIsTable(base)
 				&& valueTag(result.value) != *access.resultProof;
 			if (resolved && !contradicts) {
 				frame->registers.setAdmitted(access.value, result.value);
@@ -422,9 +418,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				: readRK(*frame->executionImage, frame->registers, access.key);
 			const Value value = readRK(*frame->executionImage, frame->registers, access.value);
 			if (field || valueIsString(key)) {
-				// The decoder owns this slot even if the write retires the
-				// executable block and destroys its exit descriptor.
-				if (cpu.storeTableFieldIndexCached(*frame, *exit->tableStore.decoded, base, asStringId(key), value, access.extraHashSlots))
+				if (cpu.storeTableFieldIndex(*frame, base, asStringId(key), value, access.extraHashSlots))
 					transition = NativeBlockTransition::Redispatch;
 			} else if (cpu.storeTableIndex(*frame, base, key, value)) transition = NativeBlockTransition::Redispatch;
 			break;

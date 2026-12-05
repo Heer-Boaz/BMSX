@@ -27,16 +27,10 @@ NativeHashNode NativeLowering::emitFieldImport(const NativeFieldLookup& lookup, 
 			emitHashVector(c, header, header);
 		}
 	} else {
-		if (auto* page = m_bindings.decodedPageFor(lookup.predictionPc)) {
-			const auto word = (lookup.predictionPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-			sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&page[word].tableCacheSlot()));
-		} else sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_IMM, lookup.seed);
-		fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0,
-			SLJIT_MEM1(header), u32(TableHeader::Hash)), replay, m_cache.state());
-		emitHashNodeAddress(c, header, SLJIT_R2);
+		for (auto* miss : emitStringProbe(c, header, lookup.key)) fault(miss, replay, m_cache.state());
 	}
 	const NativeHashNode node{base, ofs};
-	for (auto* check : checkStringNodeKey(c, lookup.key, node, scratch)) fault(check, replay, m_cache.state());
+	if (hash.count) for (auto* check : checkStringNodeKey(c, lookup.key, node, scratch)) fault(check, replay, m_cache.state());
 	fault(emitStringValueTag(scratch, tag, node), replay, m_cache.state());
 	if (homes.node) {
 		if (ofs) sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(SLJIT_SP), *homes.node, base, 0, SLJIT_IMM, ofs);

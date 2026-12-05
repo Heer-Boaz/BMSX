@@ -127,7 +127,6 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 							}
 						} else {
 							field->hash = specializations.hashSlots[observed - 1];
-							field->predictedSlot = static_cast<i32>(field->hash.slot);
 						}
 					} else if (observed & NativeTraceObservation::IdentityKey) {
 						field->identityTag = static_cast<ValueTag>(observed & ~NativeTraceObservation::IdentityKey);

@@ -1186,8 +1186,7 @@ void strongWritesLeaveLargeTablesOutOfFinalRemark(bool grows, bool revive = fals
 	const u32 backing = table.hashAddress();
 	if (revive) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		DecodedInstruction store{.payload = DecodedInstruction::Payload::tableSlot(-1),
-			.b = 1, .c = 2, .op = u8(OpCode::SETT)};
+		DecodedInstruction store{.b = 1, .c = 2, .op = u8(OpCode::SETT)};
 		store.width = 1; store.baseCycles = BASE_CYCLES[store.op];
 		const std::array source{NativeBlockInstruction{&store, machine.rom.textAddress}};
 		auto block = test::compileNative(source, memory, cpu.stringPool());

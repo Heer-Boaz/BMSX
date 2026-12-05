@@ -6,8 +6,8 @@
 
 namespace bmsx {
 
-// Only actual contradictions occupy memory, independently of the layout
-// prediction and the executable regions which consume this profile.
+// Keep only contradicted result types, independently of recorded layouts
+// and the executable regions which consume this profile.
 class NativeFieldProofFeedback {
 public:
 	bool contradict(u32 word, ValueTag tag);

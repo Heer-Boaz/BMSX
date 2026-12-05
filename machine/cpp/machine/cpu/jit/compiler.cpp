@@ -22,7 +22,7 @@ DecodedInstruction* NativeCodeBindings::decodedPageFor(u32 pc) const {
 
 namespace {
 
-NativeBlockExitSite materializeExit(const NativeIrExit& exit, const NativeCodeBindings& bindings, std::span<const NativeInlineActivation> frames) {
+NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const NativeInlineActivation> frames) {
 	NativeBlockExitSite site{
 		.exit = exit.exit, .operands = exit.operands,
 		.cycles = exit.cycles, .top = exit.top,
@@ -47,28 +47,7 @@ NativeBlockExitSite materializeExit(const NativeIrExit& exit, const NativeCodeBi
 		default: break;
 		}
 	}
-	const auto tableSlot = [&] {
-		const u32 word = (exit.currentPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		auto* decodedPage = bindings.decodedPageFor(exit.currentPc);
-		return decodedPage
-			? NativeTableSlotBinding{.decoded = &decodedPage[word].tableCacheSlot()}
-			: NativeTableSlotBinding{.standalone = exit.tableSlotSeed};
-	};
-	switch (exit.exit) {
-	case NativeBlockExit::ReadField:
-	case NativeBlockExit::ReadIndex:
-		std::construct_at(&site.tableRead, tableSlot());
-		break;
-	case NativeBlockExit::WriteField:
-	case NativeBlockExit::WriteIndex:
-		std::construct_at(&site.tableStore, tableSlot());
-		break;
-	case NativeBlockExit::AllocateTable:
-		site.recordConstructor = nullptr;
-		break;
-	default:
-		break;
-	}
+	if (exit.exit == NativeBlockExit::AllocateTable) site.recordConstructor = nullptr;
 	return site;
 }
 
@@ -128,8 +107,8 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		frames.push_back({f.parent ? &frames[f.parent - 1] : nullptr, nullptr, f.target, f.depth, f.base, f.closure});
 	auto& sites = region->m_exitSites;
 	sites.reserve(sideExits.size() + replays.size() + specializations.inheritedFrames);
-	for (const auto& exit : sideExits) sites.push_back(materializeExit(exit, bindings, frames));
-	for (const auto& replay : replays) sites.push_back(materializeExit(replay, bindings, frames));
+	for (const auto& exit : sideExits) sites.push_back(materializeExit(exit, frames));
+	for (const auto& replay : replays) sites.push_back(materializeExit(replay, frames));
 	// Inherited virtual frames have no CALL row on this trace. Own their
 	// cold continuation metadata so worker emission need not read a live
 	// parent descriptor. Only the closure and unresolved top inputs are live.
@@ -164,7 +143,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		block->firstPc = plan.firstPc;
 		block->sourceWords = plan.sourceWords;
 		block->hasFusedJump = plan.hasFusedJump;
-		block->terminal = materializeExit(plan.terminal, bindings, frames);
+		block->terminal = materializeExit(plan.terminal, frames);
 		block->sideExits = published.subspan(plan.firstSideExit, plan.sideExitCount);
 		const auto& last = plan.instructions.back();
 		const auto* enter = std::get_if<NativeInlineEnter>(&last.operation);

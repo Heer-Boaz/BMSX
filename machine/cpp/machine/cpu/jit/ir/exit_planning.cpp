@@ -250,7 +250,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			auto& exit = appendExit(state, instruction.slow);
 			exit.exit = slow;
 			exit.operands = operands;
-			if (table) exit.tableSlotSeed = table->predictedSlot;
 		}
 		auto* arithmetic = std::get_if<NativeArithmetic>(&instruction.operation);
 		auto* numeric = arithmetic ? &std::get<NativeNumericPlan>(arithmetic->strategy) : nullptr;

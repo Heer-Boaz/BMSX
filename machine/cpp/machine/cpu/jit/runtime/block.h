@@ -91,13 +91,6 @@ inline constexpr bool nativeBlockExitResumesFrame(NativeBlockExit exit) {
 	}
 }
 
-// Emission selects the binding from its compilation owner. Only installed
-// code reaches the CPU gate, which always uses the decoded arm.
-union NativeTableSlotBinding {
-	i32* decoded;
-	i32 standalone;
-};
-
 enum class NativeCallStrategy : u8 { Generic, Observe, Fixed };
 
 struct NativeFixedCallBinding {
@@ -126,11 +119,8 @@ struct NativeBlockExitSite {
 	u32 currentPc = 0;
 	u32 lastPc = 0;
 	// Branches and pre-CALL identity guards may link to native entries.
-	// Table exits instead use the same storage for their callsite prediction.
 	union {
 		mutable NativeBlockLink link{};
-		mutable NativeTableSlotBinding tableRead;
-		mutable NativeTableSlotBinding tableStore;
 		NativeTableConstructor* recordConstructor;
 		mutable NativeFixedCallBinding fixedCall;
 		DecodedInstruction* observingCall;

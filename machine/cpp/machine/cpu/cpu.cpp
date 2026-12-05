@@ -2173,7 +2173,6 @@ dispatch_admit_word:
 #else
 #define COMPARISON_FALLTHROUGH() ((void)0)
 #endif
-#define TABLE_CACHE_SLOT() (decoded->tableCacheSlot())
 #define DISPATCH_LABEL(name) case static_cast<uint8_t>(OpCode::name):
 #define DISPATCH_CONTINUE() do { goto dispatch_continue; } while (0)
 #define DISPATCH_NEXT() do { \
@@ -2511,7 +2510,6 @@ dispatch_continue:
 #undef DISPATCH_LABEL
 #undef DISPATCH_SKIP_NEXT
 #undef COMPARISON_FALLTHROUGH
-#undef TABLE_CACHE_SLOT
 #undef SET_NEXT_PC
 #undef SET_REGISTER_FAST
 #undef EXTEND_TOP

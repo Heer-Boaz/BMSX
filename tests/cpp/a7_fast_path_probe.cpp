@@ -136,10 +136,9 @@ void linearChunks(Machine& machine, const std::filesystem::path& directory) {
 void fields(Machine& machine, const std::filesystem::path& directory, bool history) {
 	const auto key = machine.cpu.stringPool().intern("probe-field");
 	auto table = machine.cpu.createTable(0, 128);
-	const int prediction = table.setStringKey(key, valueInteger(41));
+	table.setStringKey(key, valueInteger(41));
 	std::array decoded{row(OpCode::GETFIELD, 1, 0, 0), row(OpCode::SETFIELD, 0, 0, 2),
 		row(OpCode::GETFIELD, 3, 0, 0), row(OpCode::JMP)};
-	for (size_t i = 0; i != 3; ++i) decoded[i].tableCacheSlot() = prediction;
 	const std::array literals{NativeImageConstant{0, valueString(key)}};
 	auto blocks = compile(machine, decoded, history ? 0x4000u : 0x3000u, history, {.imageConstants = literals});
 	ValueSlots constants(1), registers(4);
@@ -160,10 +159,9 @@ void fields(Machine& machine, const std::filesystem::path& directory, bool histo
 size_t repeatedFieldWrites(Machine& machine, const std::filesystem::path& directory, bool independent, bool history) {
 	const auto key = machine.cpu.stringPool().intern("probe-repeated-field");
 	auto table = machine.cpu.createTable(0, 128);
-	const int prediction = table.setStringKey(key, valueInteger(41));
+	table.setStringKey(key, valueInteger(41));
 	std::array decoded{row(OpCode::MOV, 4, independent ? 3 : 0), row(OpCode::SETFIELD, 0, 0, 1),
 		row(OpCode::SETFIELD, 4, 0, 2), row(OpCode::JMP)};
-	for (size_t i : {1u, 2u}) decoded[i].tableCacheSlot() = prediction;
 	const std::array literals{NativeImageConstant{0, valueString(key)}};
 	auto blocks = compile(machine, decoded, 0x6000u, history, {.imageConstants = literals});
 	ValueSlots constants(1), registers(5);
@@ -228,11 +226,11 @@ void gcFieldStore(const std::filesystem::path& directory, ValueTag tag, bool kno
 	cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
 	const auto key = cpu.stringPool().intern("probe GC field");
 	auto owner = cpu.createTable(0, 4), child = cpu.createTable();
-	const auto prediction = owner.setStringKey(key, valueInteger(17));
+	owner.setStringKey(key, valueInteger(17));
 	const Value value = tag == ValueTag::Table ? valueTable(child.address())
 		: tag == ValueTag::Float ? valueFloat(1.5f) : valueInteger(42);
 	std::array decoded{row(OpCode::LOADK, 1), row(OpCode::SETFIELD, 0, 0, 1), row(OpCode::JMP)};
-	decoded[0].setBx(1); decoded[1].tableCacheSlot() = prediction;
+	decoded[0].setBx(1);
 	const std::array literals{NativeImageConstant{0, valueString(key)}, NativeImageConstant{1, value}};
 	auto blocks = compile(machine, decoded, 0x9000u, false,
 		{.imageConstants = std::span(literals).first(known ? 2u : 1u)});

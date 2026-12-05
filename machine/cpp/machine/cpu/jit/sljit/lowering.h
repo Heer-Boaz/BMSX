@@ -121,7 +121,6 @@ private:
 	void emitArrayRead(const NativeTableAccess&, NativeBlockExitSite&);
 	void emitArrayStore(const NativeTableAccess&, NativeBlockExitSite&);
 	void emitRamPairWriteWatch(NativeBlockExitSite&); // R1: four-byte-aligned RAM offset.
-	void emitPredictedNode(NativeBlockExitSite&, bool load);
 	sljit_jump* emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag, NativeHashNode node);
 	void retainFieldValue(NativeRetainedValue value, sljit_s32 word, sljit_s32 tag);
 	void emitStringSlot(bool load, int value, NativeBlockExitSite&, std::optional<u16> keyIndex,

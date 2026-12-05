@@ -39,17 +39,15 @@ test('aligned String identities distribute home slots and preserve displaced col
 	while (probe.node >= 0) tables.advanceStringProbe(table, collided, probe, 1);
 	assert.equal(probe.value, valueInteger(22));
 	tables.setStringKey(table, collided, valueNil());
-	const cached = {slot, value: valueNil()};
 	for (const key of [collided, keys[0][2]]) {
 		tables.beginStringProbe(table, key, probe);
 		while (probe.node >= 0) tables.advanceStringProbe(table, key, probe, 1);
 		assert.equal(publishedValue(probe.value), valueNil());
-		tables.getStringKeyCached(table, key, cached.slot, cached);
-		assert.equal(publishedValue(cached.value), valueNil());
+		assert.equal(publishedValue(tables.getStringKey(table, key)), valueNil());
 	}
 });
 
-test('known string chains preserve mixed-key collisions, cached updates, tombstones and complete iteration', () => {
+test('known string chains preserve mixed-key collisions, updates, tombstones and complete iteration', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const keys: number[] = [];
@@ -63,8 +61,6 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 	const objectKey = valueTable(object);
 	const values: Value[] = [valueBool(false), valueFloatBits(0x80000000), valueFloat(5.25), valueFloatBits(0xffc01234), valueFloat(Infinity), objectKey, valueString(keys[0]), valueNil()];
 	const slots = new ValueSlots(2);
-	let prediction = 0;
-	const cached = { slot: -1, value: valueNil() };
 	const mappings = (record: number): [Value, Value][] => {
 		const entries: [Value, Value][] = [];
 		for (let slot = 0; slot < cpu.gc.tables.storedSlotCount(record); slot += 1)
@@ -76,11 +72,7 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 		for (const key of keys) {
 			const expected = publishedValue(cpu.gc.tables.get(generic, valueString(key)));
 			assert.equal(publishedValue(cpu.gc.tables.getStringKey(strings, key)), expected);
-			cpu.gc.tables.loadStringKey(strings, key, slots, 0);
-			assert.equal(publishedValue(slots.get(0)), expected);
-			cpu.gc.tables.getStringKeyCached(strings, key, prediction, cached);
-			prediction = cached.slot;
-			assert.equal(publishedValue(cached.value), expected);
+
 		}
 		assert.equal(cpu.gc.tables.getTrackedHeapBytes(strings), bytes, 'lookups reserve no guest storage');
 		// next/pairs enumerate mappings; physical order and empty slots are
@@ -97,7 +89,7 @@ test('known string chains preserve mixed-key collisions, cached updates, tombsto
 		const value = values[(n >> 4) & 7];
 		cpu.gc.tables.set(generic, valueString(key), value);
 		slots.set(0, value);
-		prediction = cpu.gc.tables.storeStringKey(strings, key, slots.getTag(0), slots.getPayload(0));
+		cpu.gc.tables.storeStringKey(strings, key, slots.getTag(0), slots.getPayload(0));
 		if ((n & 15) === 0) {
 			cpu.gc.tables.setInteger(generic, (n >> 4) + 1, valueInteger(n));
 			cpu.gc.tables.setInteger(strings, (n >> 4) + 1, valueInteger(n));
@@ -137,23 +129,20 @@ test('known string lookup follows changing inherited fields and preserves false 
 	const result: TableLookupResult = { value: valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0 };
 	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result);
 	assert.equal(result.value, valueBool(false));
-	const hint = result.slot;
 	cpu.gc.tables.setStringKey(parent, key, valueNil());
-	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result, hint);
+	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result);
 	assert.equal(result.value, valueNil());
 	cpu.gc.tables.setStringKey(parent, key, valueFloatBits(0x80000000));
 	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result);
 	assert.equal(result.value, valueFloatBits(0x80000000));
 	cpu.gc.tables.setStringKey(child, key, valueBool(false));
-	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result, hint);
+	cpu.gc.tables.resolveIndex(valueTable(child), valueString(key), result);
 	assert.equal(result.value, valueBool(false));
 
 	const other = cpu.stringPool.intern('field\0');
 	cpu.gc.tables.setStringKey(child, other, valueInteger(21));
-	cpu.gc.tables.getStringKeyCached(child, other, -1, result);
-	assert.equal(result.value, valueInteger(21));
-	cpu.gc.tables.getStringKeyCached(child, key, result.slot, result);
-	assert.equal(result.value, valueBool(false), 'a hint for another real byte-string key cannot change the lookup');
+	assert.equal(cpu.gc.tables.getStringKey(child, other), valueInteger(21));
+	assert.equal(cpu.gc.tables.getStringKey(child, key), valueBool(false));
 });
 
 

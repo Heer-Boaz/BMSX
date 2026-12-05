@@ -14,30 +14,17 @@ void NativeLowering::emitPrototypeReceiver(u16 terminal, StringId key, NativeBlo
 			fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::Hash),
 				SLJIT_IMM, 0), exit, m_cache.state());
 		} else {
-			sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::Hash));
-			auto* empty = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
-			sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 1);
-			sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, hashCanonicalTableKey(valueString(key)));
-			emitHashVector(c, SLJIT_R0, SLJIT_R3);
-			auto* next = sljit_emit_label(c);
-			emitVectorIndex(c, SLJIT_R1, SLJIT_R3, SLJIT_R1, HASH_NODE_SHIFT);
-			const auto other = checkStringNodeKey(c, key);
+			const auto misses = emitStringProbe(c, SLJIT_R0, key);
 			sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::ValueTag));
 			fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::Nil)), exit, m_cache.state());
-			auto* tombstone = sljit_emit_jump(c, SLJIT_JUMP);
-			auto* advance = sljit_emit_label(c);
-			for (auto* check : other) sljit_set_label(check, advance);
-			sljit_emit_op1(c, SLJIT_MOV_S32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::Link));
-			sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL, SLJIT_R1, 0, SLJIT_IMM, 0), next);
 			auto* absent = sljit_emit_label(c);
-			sljit_set_label(empty, absent);
-			sljit_set_label(tombstone, absent);
+			for (auto* miss : misses) sljit_set_label(miss, absent);
 		}
 		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::Metatable));
 		fault(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0), exit, m_cache.state());
 		NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
-		const auto method = emitFieldImport({m_indexKey, 0, -1, link.hit}, SLJIT_R0, false, ValueTag::Table, exit, {});
+		const auto method = emitFieldImport({m_indexKey, link.hit}, SLJIT_R0, false, ValueTag::Table, exit, {});
 		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(method.base), method.offset + u32(HashNodeField::ValueWord));
 		NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);

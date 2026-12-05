@@ -3,7 +3,7 @@
 namespace bmsx {
 
 // CSE the guarded hash extent and node vector, not the contents of the
-// predicted slot. Follow only the recorded predecessor; no other entry can
+// recorded slot. Follow only the recorded predecessor; no other entry can
 // reach a use without its dominating definition.
 void NativeRecordedHashes::plan(std::span<NativeIrBlock> irBlocks, size_t observedFields) {
 	m_blocks.assign(irBlocks.size(), {});

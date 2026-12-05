@@ -30,8 +30,9 @@ struct NativeHashNode { sljit_s32 base = SLJIT_R1; sljit_sw offset = 0; };
 
 // Decode the guarded header's RAM word to a native hash vector pointer.
 void emitHashVector(sljit_compiler*, sljit_s32 header, sljit_s32 storage);
-// R1 holds the in-bounds predicted slot and becomes the host node pointer.
-void emitHashNodeAddress(sljit_compiler*, sljit_s32 header, sljit_s32 storage);
+// HREF checks this key's chain. R1 is the matched node on fallthrough;
+// the two jumps represent an empty vector and the end of the chain.
+std::array<sljit_jump*, 2> emitStringProbe(sljit_compiler*, sljit_s32 header, std::optional<StringId> fixedKey);
 std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler*, std::optional<StringId> fixedKey, NativeHashNode node = {},
 	sljit_s32 scratch = SLJIT_R2);
 

@@ -48,20 +48,14 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 	const publicCount = publicPlans.length;
 	const plans = loops.copies.length ? [...publicPlans, ...loops.copies.map(i => publicPlans[i])] : publicPlans;
 	const residents = registers.map(plan => plan.entry);
-	const tableCaches = new Map<DecodedInstructionPage, string>();
 	const blocks: ReturnType<typeof emitJavaScriptBlock>[] = [];
 	const writeBacks = new CompiledExitWriteBacks();
 	for (let index = 0; index < plans.length; ++index) {
 		// Warm fallthroughs inherit the resident bank; cold entries load it.
 		if (index !== 0 && plans[index - 1].fallthrough) residents[index] = blocks[index - 1].registers.residents;
 		const plan = plans[index];
-		let tableCache = tableCaches.get(plan.page);
-		if (tableCache === undefined) {
-			tableCache = tableCaches.size === 0 ? 'ts' : `ts${tableCaches.size}`;
-			tableCaches.set(plan.page, tableCache);
-		}
 		const owner = index < publicCount ? index : loops.copies[index - publicCount];
-		blocks.push(emitJavaScriptBlock(plan, tableCache, memory, exits, residents[owner], registers[owner].outputs, writeBacks, image,
+		blocks.push(emitJavaScriptBlock(plan, memory, exits, residents[owner], registers[owner].outputs, writeBacks, image,
 			loops.imports.get(owner)?.homes, index >= publicCount));
 	}
 	for (let index = blocks.length - 1; index >= 0; --index) {
@@ -127,13 +121,12 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');
 	const cartridges = memory.cartridgeController;
 	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1', 'q', 'kt', 'gl', 'sy',
-		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', 'tb', 'tv', 'vt', ...tableCaches.values(), functionSource)(
+		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', 'tb', 'tv', 'vt', functionSource)(
 		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(), cartridges,
 		cartridges.romStorage(0), cartridges.romStorage(1), strings, image.constTags, globalSlots, systemGlobalSlots,
 		f32BitsToNumber, numberToF32Bits, luaFloatResultBits, luaFloatToInteger, luaFloatToWord,
 		luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits,
-		luaShiftLeft, luaShiftRight, luaPow, cop0Words, heap, exits, heap.tables, valueFromTag, valueTag,
-		...[...tableCaches.keys()].map(page => page.tableCacheSlots)) as RegionBody;
+		luaShiftLeft, luaShiftRight, luaPow, cop0Words, heap, exits, heap.tables, valueFromTag, valueTag) as RegionBody;
 	const region = new CompiledRegion(execute, exits, functionSource.length, requiredSlots, requiredCaptures);
 	for (let entry = 0; entry < publicCount; ++entry) {
 		const block = blocks[entry];

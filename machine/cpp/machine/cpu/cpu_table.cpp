@@ -226,10 +226,10 @@ bool CPU::storeTableIntegerIndex(CallFrame& frame, Value base, int index, Value 
 	return false;
 }
 
-bool CPU::storeTableFieldIndexCached(CallFrame& frame, int& predictedSlot, Value base, StringId key, Value value, u8 extraHashSlots) {
+bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value value, u8 extraHashSlots, i32 ownSlot) {
 	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	TableLookupResult result;
-	TableRecord(m_heap, valuePayload(base)).resolveStringAssignment(key, result);
+	TableRecord(m_heap, valuePayload(base)).resolveStringAssignment(key, result, ownSlot);
 	if (finishTableAssignment(frame, valueString(key), value, result)) return true;
 	if (result.receiver != valuePayload(base)) extraHashSlots = 0;
 	TableRecord table(m_heap, result.receiver);
@@ -238,7 +238,6 @@ bool CPU::storeTableFieldIndexCached(CallFrame& frame, int& predictedSlot, Value
 		: table.setStringKey(key, value, result.slot, extraHashSlots);
 	if (slot == TableRecord::HASH_STORE_DECLINED)
 		return parkTableWrite(frame, result.receiver, valueString(key), value, extraHashSlots);
-	if (result.receiver == valuePayload(base)) predictedSlot = slot;
 	return false;
 }
 

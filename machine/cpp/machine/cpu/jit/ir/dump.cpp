@@ -266,7 +266,7 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 		for (size_t home = 0; home < block.loop.fields.size(); ++home) {
 			const auto& field = block.loop.fields[home];
 			out << "  loop-field " << home << " = capture " << unsigned(field.receiver) << " key=S" << field.lookup.key
-				<< (field.readOnly ? " value" : " node") << " hint-pc=" << field.lookup.predictionPc << '\n';
+				<< (field.readOnly ? " value" : " node") << '\n';
 		}
 		const auto& params = block.fieldParams;
 		for (unsigned mask = params.valuesIn | params.nodesIn; mask; mask &= mask - 1) {

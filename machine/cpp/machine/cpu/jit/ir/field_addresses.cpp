@@ -102,7 +102,7 @@ void NativeIrRegion::planFields(NativeIrBlock& block, NativeCompileSpecializatio
 		if (producer < frontier || producer >= index) return;
 		auto* field = fixedField(instructions[producer].operation);
 		auto& candidate = selections[producer];
-		if (!field || !field->readsFixedField() || field->predictedSlot < 0 || candidate.selected) return;
+		if (!field || !field->readsFixedField() || field->prototype || candidate.selected) return;
 		const u32 pc = instructions[producer].pc;
 		const auto rejected = std::ranges::equal_range(specializations.rejectedFieldProofs, pc, {}, &NativeRejectedFieldProof::pc);
 		if (std::ranges::find(rejected, tag, &NativeRejectedFieldProof::tag) == rejected.end())
