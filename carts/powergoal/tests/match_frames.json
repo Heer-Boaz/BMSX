@@ -166,6 +166,11 @@
   {
     "frame": 236,
     "capture": true,
+    "description": "Shot approaching the goal line"
+  },
+  {
+    "frame": 246,
+    "capture": true,
     "description": "Goal and scoreboard"
   },
   {
