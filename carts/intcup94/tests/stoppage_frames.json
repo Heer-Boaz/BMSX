@@ -1,13 +1,13 @@
 [
   {
-    "frame": 280,
+    "frame": 196,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "ArrowRight",
+      "code": "ArrowDown",
       "down": true,
       "value": 1,
-      "timestamp": 5600,
+      "timestamp": 3920,
       "pressId": 1,
       "modifiers": {
         "ctrl": false,
@@ -18,25 +18,138 @@
     }
   },
   {
-    "frame": 460,
-    "capture": true,
-    "description": "approach the goal"
+    "frame": 197,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 3940,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
   },
   {
-    "frame": 620,
-    "capture": true,
-    "description": "goal and restart prompt"
+    "frame": 240,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowDown",
+      "down": false,
+      "value": 0,
+      "timestamp": 4800,
+      "pressId": 3,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
   },
   {
-    "frame": 621,
+    "frame": 294,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": true,
+      "value": 1,
+      "timestamp": 5880,
+      "pressId": 4,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 321,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": false,
+      "value": 0,
+      "timestamp": 6420,
+      "pressId": 5,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 355,
+    "capture": true,
+    "description": "break towards the box"
+  },
+  {
+    "frame": 378,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": true,
+      "value": 1,
+      "timestamp": 7560,
+      "pressId": 6,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 383,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": false,
+      "value": 0,
+      "timestamp": 7660,
+      "pressId": 7,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 383,
+    "capture": true,
+    "description": "shot in the attacking half"
+  },
+  {
+    "frame": 493,
+    "capture": true,
+    "description": "goal; Start to kick off"
+  },
+  {
+    "frame": 500,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 12420,
-      "pressId": 1,
+      "timestamp": 10000,
+      "pressId": 8,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -46,15 +159,15 @@
     }
   },
   {
-    "frame": 629,
+    "frame": 510,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "AltRight",
       "down": true,
       "value": 1,
-      "timestamp": 12580,
-      "pressId": 2,
+      "timestamp": 10200,
+      "pressId": 9,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -64,15 +177,15 @@
     }
   },
   {
-    "frame": 636,
+    "frame": 517,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "AltRight",
       "down": false,
       "value": 0,
-      "timestamp": 12720,
-      "pressId": 2,
+      "timestamp": 10340,
+      "pressId": 10,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -82,12 +195,8 @@
     }
   },
   {
-    "frame": 674,
+    "frame": 547,
     "capture": true,
-    "description": "new formation"
-  },
-  {
-    "frame": 680,
-    "description": "end"
+    "description": "fresh formation after Start"
   }
 ]

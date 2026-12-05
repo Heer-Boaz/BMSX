@@ -76,7 +76,8 @@ local resume<const> = function(m,a)
 		if other and other.has_ball and other.side~=a.side and other.slot~=10 and not other.reaction then
 			local dx<const>,dy<const> = geo.vector(a.facing,64)
 			if ((a.x+dx//0x20000-other.x+128)&65535)<256 and ((a.y+dy//0x20000-other.y+128)&65535)<256 then
-				other.facing=(a.facing+128)&255;other.target=other.facing
+				if not a.captain then other.facing=(a.facing+128)&255;other.target=other.facing end
+				other.hit_flags=a.captain and 5 or 8;other.hit_step=0;other.attacker=a
 				other.reaction=true;other.action=0;other.turn_graphic=0;other.task=0;other.remaining=0
 				other.has_ball=false;a.has_ball=true;m.owner=a
 				local b<const> = m.ball
@@ -99,18 +100,4 @@ local resume<const> = function(m,a)
 	return true
 end
 
--- bee4, bit 8 -> c646: consecutive c7fa programs, then the player is
--- eligible again. The interrupted action does not continue while down.
-local down<const> = function(a)
-	if a.action==0 then poses.start(a,0x2b1,9)
-	else
-		local pc<const> = a.pose_pc
-		poses.advance(a)
-		if a.action==0 then
-			if pc==12 then poses.start(a,0x2c9,13)
-			else a.reaction=false;a.pursuing=false;return false end
-		end
-	end
-	return true
-end
-return {carry=carry,shadow=shadow,turn_step=turn_step,slide=slide,drift=drift,resume=resume,down=down}
+return {carry=carry,shadow=shadow,turn_step=turn_step,slide=slide,drift=drift,resume=resume}

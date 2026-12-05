@@ -47,7 +47,7 @@ local new<const> = function(side,slot)
 		gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=0x633,layer2=0,layer3=0,moving=false,action=0,pose_pc=0,pose_wait=0,kit=side,approach=false,
 		bearing=0,distance=0,scan_left=1,work_dist=0xff000000,mark_dist=0xff000000,
 		work_mark=nil,mark=nil,lane=0,aim_x=0,aim_y=0,turn_sign=0,last_face=0,
-		command=63,turn_graphic=0,turn_hold=0,turn_command=0,task=0,remaining=0,switch_wait=0,pursuing=false,defending=false,slide_speed=0,sliding=false,reaction=false}
+		command=63,last_command=63,turn_graphic=0,turn_hold=0,turn_command=0,task=0,remaining=0,switch_wait=0,pursuing=false,defending=false,slide_speed=0,sliding=false,reaction=false,hit_step=0,hit_flags=0,hit_speed=0,hit_dz=0,hit_heading=0,draw_z=0,attacker=nil}
 	-- 9d2c..9d7e: the players nearest the spot walk in, not a loaded frame.
 	if slot<10 and x>=0 and x<0x600 then a.x=x+0x600;a.target=128;a.approach=true
 	elseif slot<10 and x<0 and x > -0x600 then a.x=x-0x600;a.target=0;a.approach=true end

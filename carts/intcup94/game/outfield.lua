@@ -148,11 +148,12 @@ local advance<const> = function(m,a,t)
 					if b.flags&0x8000~=0 and a.distance<=limit and (b.speed==0 or
 						(m.rng&31)<=2*m.round+m.skill+24-(m.round<=1 and 8 or 0)) then
 						a.target=(a.bearing+16)&0xe0
-						-- a382..a3ae: button A uses the distance already
-						-- published by be58, not a new whole-team search.
-						local threshold<const> = a.challenge_skill
-						if (m.rng&31)>=threshold and a.mark_dist>=0x14400 and b.z//65536<0x100 then
-							player.run(a);challenge.slide(a);challenge.drift(a);return
+						-- 9ed6/a370 scan from the proposed step before A
+						-- dispatch. b352 does not commit that walk step.
+						local x<const>,y<const> = player.run(a)
+						scan(m,a,x,y)
+						if (m.rng&31)>=a.challenge_skill and a.mark_dist>=0x14400 then
+							challenge.slide(a);challenge.drift(a);return
 						end
 					end
 					begin_chase(m,a,t)

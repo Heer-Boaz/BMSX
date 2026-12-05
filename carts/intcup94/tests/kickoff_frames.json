@@ -2,27 +2,27 @@
   {
     "frame": 38,
     "capture": true,
-    "description": "formation"
+    "description": "opening run"
   },
   {
     "frame": 180,
     "capture": true,
-    "description": "kick off"
+    "description": "starting eleven"
   },
   {
-    "frame": 285,
+    "frame": 239,
     "capture": true,
-    "description": "P1 ready"
+    "description": "marked player at midfield"
   },
   {
-    "frame": 290,
+    "frame": 243,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": true,
       "value": 1,
-      "timestamp": 5800,
+      "timestamp": 4860,
       "pressId": 1,
       "modifiers": {
         "ctrl": false,
@@ -33,19 +33,14 @@
     }
   },
   {
-    "frame": 291,
-    "capture": true,
-    "description": "dribble"
-  },
-  {
-    "frame": 292,
+    "frame": 245,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": true,
       "value": 1,
-      "timestamp": 5840,
+      "timestamp": 4900,
       "pressId": 2,
       "modifiers": {
         "ctrl": false,
@@ -56,14 +51,19 @@
     }
   },
   {
-    "frame": 297,
+    "frame": 247,
+    "capture": true,
+    "description": "right and shoot"
+  },
+  {
+    "frame": 250,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": false,
       "value": 0,
-      "timestamp": 5940,
+      "timestamp": 5000,
       "pressId": 2,
       "modifiers": {
         "ctrl": false,
@@ -74,24 +74,24 @@
     }
   },
   {
-    "frame": 305,
+    "frame": 257,
     "capture": true,
-    "description": "shot"
+    "description": "ball in flight"
   },
   {
-    "frame": 340,
+    "frame": 287,
     "capture": true,
-    "description": "follow the ball"
+    "description": "following the shot"
   },
   {
-    "frame": 370,
+    "frame": 300,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 7400,
+      "timestamp": 6000,
       "pressId": 1,
       "modifiers": {
         "ctrl": false,
@@ -100,14 +100,5 @@
         "meta": false
       }
     }
-  },
-  {
-    "frame": 400,
-    "capture": true,
-    "description": "ball slowing down"
-  },
-  {
-    "frame": 405,
-    "description": "end"
   }
 ]

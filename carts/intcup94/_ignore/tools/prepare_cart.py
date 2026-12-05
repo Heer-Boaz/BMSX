@@ -59,6 +59,6 @@ for n in range(20):
 # 81b0 ball spin lookup, followed by the two c7fa DBRA pose programs.
 animation = program[0x81B0:0x81D0]
 for address, words in ((0xA69E, 5), (0xA9CA, 4), (0xC688, 10), (0xB3D4, 12),
-                       (0x2157A, 7), (0x215CE, 5), (0x21100, 8), (0x21110, 11)):
+                       (0x2157A, 7), (0x215CE, 5), (0x21100, 8), (0x21110, 11), (0xC0A4, 27)):
     animation += struct.pack(f'<{words}H', *struct.unpack_from(f'>{words}H', program, address))
 (out / 'ic_animation.bin').write_bytes(animation)

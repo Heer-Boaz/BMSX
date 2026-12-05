@@ -9,14 +9,14 @@ def pack_players(program, regions, out):
     # c6ce/c73e/cde6 + 68ca use both art sets, not just fixed overhead LOD0.
     # Only pack graphics selected by this cartridge.
     bases = [(0xA1, 24), (0xB9, 80), (0x109, 80), (0x159, 56), (0x191, 128),
-             (0x259, 80), (0x2B1, 64), (0x391, 32), (0x62B, 96)]
+             (0x259, 80), (0x2B1, 64), (0x391, 120), (0x62B, 96)]
     ids = {g + offset for start, n in bases for g in range(start, start + n) for offset in (0, 0x6E6)}
     # 20e48 / 20ef6: the referee uses his own 0xbb LOD displacement.
     ref = [*range(0x11F9, 0x1259), *range(0x1298, 0x12A8), *range(0x12A9, 0x12B2)]
     ids.update(g + lod for g in ref for lod in (0, 0xBB))
     ids.update(range(0x2F, 0x40 + 17))
     ids.update(range(0x138F, 0x13A3))  # 21b30: full-size and distant advertising boards
-    ids.update((0x11ED, 0x1472, 0x1473))  # P1 marker (da12), left/right posts (e2f4)
+    ids.update((0x11ED, 0x1472, 0x1473, 0x154C))  # P1 marker (da12), left/right posts (e2f4)
     # Keep one copy per original 16x16 pen image. Mirroring and zoom use
     # per-composite flags in the datapath, not four pre-rendered atlases.
     cache = {}

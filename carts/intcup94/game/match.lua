@@ -6,6 +6,7 @@ local poses<const> = require('game/poses')
 local relations<const> = require('game/relations')
 local outfield<const> = require('game/outfield')
 local challenge<const> = require('game/challenge')
+local reaction<const> = require('game/reaction')
 local referee<const> = require('game/referee')
 local camera<const> = require('video/camera')
 
@@ -19,7 +20,7 @@ local new<const> = function()
 	for i=1,22 do
 		local a<const> = m.players[i]
 		a.work_mark=m.players[(1-a.side)*11+1]
-		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,0)
+		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,a.draw_z)
 	end
 	m.selected=m.players[1];m.selected.kit=0x1c
 	return m
@@ -79,14 +80,14 @@ local advance<const> = function(m,keys)
 	if m.phase==1 then
 		camera.follow(m)
 		relations.select(m,nibble)
-		m.selected.command=(~keys)&63
+		m.selected.last_command=m.selected.command;m.selected.command=(~keys)&63
 	end
 	local t<const> = m.tick+0x94e -- phase of the 16-bit F3 field clock on entry
 	for i=1,22 do
 		local a<const> = m.players[i]
 		a.idle=0;a.stride=0;a.overlay=0;a.moving=false
 		local busy=false
-		if a.reaction then busy=challenge.down(a)
+		if a.reaction then busy=reaction.advance(a)
 		elseif a.sliding then busy=challenge.resume(m,a)
 		elseif a.turn_graphic~=0 then busy=challenge.turn_step(a)
 		elseif a.action~=0 then poses.advance(a);busy=a.action~=0 end
@@ -102,11 +103,12 @@ local advance<const> = function(m,keys)
 					elseif keys&32~=0 then kick.pass(a,b,nibble,x,y)
 					elseif moving then challenge.carry(m,a,x,y)
 					else relations.scan(m,a,x,y);a.x,a.y=x,y;b.radius,b.inner=0xe0,0x58 end
-				elseif keys&16~=0 and nibble~=15 and a.mark_dist>=0x14400 and b.z//65536<0x100 then
-					challenge.slide(a);challenge.drift(a)
 				else
 					relations.scan(m,a,x,y)
-					if moving then challenge.shadow(a,x,y)
+					if keys&16~=0 and a.last_command&16~=0 and nibble~=15 and a.mark_dist>=0x14400
+						and (b.flags&0x8000~=0 or b.z//65536<0x100 or (a.distance>=0x200 and a.mark_dist<0xc4000)) then
+						challenge.slide(a);challenge.drift(a)
+					elseif moving then challenge.shadow(a,x,y)
 					else
 						a.x,a.y=x,y
 						if a.mark_dist<0xc4000 and a.mark.has_ball then
@@ -119,7 +121,7 @@ local advance<const> = function(m,keys)
 		end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.
-		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,0)
+		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,a.draw_z)
 		a.visible=a.scale>0 and a.screen_x>=-224 and a.screen_x<224 and a.screen_y>=-128 and a.screen_y<256
 		if not busy then player.animate(a) end
 		player.publish(a)

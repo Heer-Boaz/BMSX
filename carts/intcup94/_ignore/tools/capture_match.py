@@ -15,8 +15,12 @@ parser.add_argument(
     action='store_true',
     help='Read-only original 2.2O CPU observations during first P1 control',
 )
+parser.add_argument('--captain-fixture', choices=('air','ground'),
+                    help='Controlled comparison ONLY: set actor bit 9 at b352; ground also sets the entry facing at c028.')
 parser.add_argument('--out', required=True, type=Path)
 args = parser.parse_args()
+if args.captain_fixture:
+    assert args.trace_kickoff and args.game=='intcup94' and args.route=='right'
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=False)
 for sub in ('config', 'nvram', 'snap'):
@@ -74,11 +78,20 @@ if args.trace_kickoff:
     commands.append(
         'wpset 410070,4,w,w@408114>=a40 && w@408114<a76,{printf "IC_FRA_XY %04X %06X %06X %06X %04X %04X\\n",w@408114,pc,d@sp,d@(sp+4),d2&ffff,d3&ffff;g}'
     )
+    last_draw = 'ab0' if args.captain_fixture else 'a98'
     commands.append(
-        'bpset 2f7a,w@408114>=a65 && w@408114<a98 && (a2==40f568 || a2==410068),'
+        f'bpset 2f7a,w@408114>=a65 && w@408114<{last_draw} && (a2==40f568 || a2==410068),'
         '{printf "IC_DUEL_DRAW %04X %06X %04X\\n",w@408114,a2,d0&ffff;g}'
     )
-    commands += ['bpset 7ca8,w@408114==a98', 'g', 'bpclear', 'wpclear', 'g', 'quit']
+    if args.captain_fixture:
+        commands += [
+            'bpset b352,w@408114==a6e && a2==410068,{do w@(a2)=w@(a2)|200;g}',
+            'bpset cdde,w@408114>=a70 && w@408114<ab0 && a2==40f568,'
+            '{printf "IC_LIFT %04X %04X\\n",w@408114,d4&ffff;g}',
+        ]
+        if args.captain_fixture=='ground':
+            commands.append('bpset c028,w@408114==a70 && a2==40f568,{do w@(a2+6)=w@41006e;g}')
+    commands += [f'bpset 7ca8,w@408114=={last_draw}', 'g', 'bpclear', 'wpclear', 'g', 'quit']
     (out / 'probe.debug').write_text('\n'.join(commands) + '\n')
     command += ['-debug', '-debugger', 'qt', '-debugscript', str(out / 'probe.debug'), '-debuglog']
 with (out / 'mame.log').open('w') as log:
