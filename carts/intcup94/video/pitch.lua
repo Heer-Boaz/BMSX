@@ -58,7 +58,7 @@ local present<const> = function(m,target)
 	list.begin(batch,0,viewport)
 	batch:rect(0,0,320,224,0xff15252b)
 	turf(m)
-	stadium.boards(m,batch);stadium.posts(m,batch)
+	stadium.boards(m,batch);stadium.bench(m,batch);stadium.posts(m,batch)
 	local b<const> = m.ball
 	local count=0
 	-- 2f7a's painter order: far actors first. Sort the visible set in place,
@@ -87,7 +87,7 @@ local present<const> = function(m,target)
 		local lod=0
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
-		elseif sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		elseif i~=11 and i~=22 and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i==24 then
 			local r<const> = m.ref

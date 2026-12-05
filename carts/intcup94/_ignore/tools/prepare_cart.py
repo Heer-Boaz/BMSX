@@ -41,11 +41,27 @@ for address, count in ((0x2F342, 24), (0x2E806 + 4*0x13, 2), (0x2E806 + 4*0x06, 
                        (0x2ECB2, 64)):
     geom += struct.pack(f'<{count}H', *struct.unpack_from(f'>{count}H', program, address))
 # daad/db02: team skill records (including the tackle button threshold).
-for team in (0x13, 0x06):
-    geom += program[0xDD1A + 7*team:0xDD21 + 7*team]
+for side,team in enumerate((0x13, 0x06)):
+    stats = list(program[0xDD1A + 7*team:0xDD21 + 7*team])
+    # db5c/dbd2 on entry: USA's selected coach 0; CPU tune row 3 in round 1.
+    # DB9C and DC14 modify the same live records before the actors first run.
+    if side == 0:
+        shot, shot2, speed, challenge, catch = struct.unpack_from('>5b', program, 0xDE32)
+    else:
+        shot, shot2, speed, challenge, catch = struct.unpack_from('>5b', program, 0xDE6A + 5*3)
+    for i, delta in enumerate((shot, shot2, speed, speed, challenge, catch)):
+        stats[i] += delta
+    geom += bytes(stats)
 geom += bytes(2)
 geom += struct.pack('<16i', *struct.unpack_from('>16i', program, 0x20CEA))
 geom += program[0x2E61A:0x2E62A]
+# Jump programs 1182e / 11850: header, two signed longwords, then height thresholds.
+for addr, count in ((0x1182e,12),(0x11850,15)):
+    n,vz,gravity = struct.unpack_from('>Hii', program, addr)
+    geom += struct.pack('<iiH', vz,gravity,n)
+    geom += struct.pack(f'<{count}H',*struct.unpack_from(f'>{count}H',program,addr+10))
+    if len(geom) % 4: geom += bytes(4-len(geom)%4)
+geom += program[0x11119+1:0x11119+8]
 (out / 'ic_geometry.bin').write_bytes(geom)
 
 # Sideline scene from 21b9e: 18 advertising panels and the two goals.
@@ -54,6 +70,13 @@ for n in range(20):
     _, variant, x, y, _, _, draw = struct.unpack_from('>HHhhhhI', program, 0x21CA6 + 16 * n)
     assert draw == (0x21B30 if n < 18 else 0xE2C8)
     sideline += struct.pack('<hhH', x, y, variant)
+# Two touchline coaches, not the goal/halftime cut-scenes. Same pair program,
+# different kit, poses and world position. 22308 starts the idle gesture.
+for slot in range(29,35):
+    _, variant, x, y, _, _, proc = struct.unpack_from('>HHhhhhI',program,0x21ca6+16*slot)
+    assert proc==(0x221E0 if slot in (29,32) else 0x2326E)
+    sideline += struct.pack('<hhH',x,y,variant)
+sideline += program[0x222F2:0x22308] + program[0x2330E:0x23328]
 (out / 'ic_touchline.bin').write_bytes(sideline)
 
 # 81b0 ball spin lookup, followed by the two c7fa DBRA pose programs.

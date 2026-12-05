@@ -41,16 +41,16 @@ local new<const> = function(side,slot)
 	-- dc54 selects the ROM starting eleven, mirroring the X word for team 2.
 	local x<const> = s16(side==0 and rows[idx+1] or -rows[idx+1])
 	local stats<const>: *u8 = geometry.team_stats+side*7
-	local walk<const> = stats[2]-(slot==10 and 5 or 0)
+	local walk<const> = stats[2]
 	local a<const> = {slot=slot,role=rows[idx],side=side,x=x,y=rows[idx+2],z=0,home_x=x,home_y=rows[idx+2],
-		facing=0,target=0,walk=walk,dribble=stats[3]-(slot==10 and 5 or 0),challenge_skill=stats[4],captain=side==0 and slot==0,boost=0,has_ball=false,
+		facing=0,target=0,walk=walk,dribble=stats[3],challenge_skill=stats[4],captain=side==0 and slot==0,boost=0,has_ball=false,
 		gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=0x633,layer2=0,layer3=0,moving=false,action=0,pose_pc=0,pose_wait=0,kit=side,approach=false,
 		bearing=0,distance=0,scan_left=1,work_dist=0xff000000,mark_dist=0xff000000,
 		work_mark=nil,mark=nil,lane=0,aim_x=0,aim_y=0,turn_sign=0,last_face=0,
-		command=63,last_command=63,turn_graphic=0,turn_hold=0,turn_command=0,task=0,remaining=0,switch_wait=0,pursuing=false,defending=false,slide_speed=0,sliding=false,reaction=false,hit_step=0,hit_flags=0,hit_speed=0,hit_dz=0,hit_heading=0,draw_z=0,attacker=nil}
+		command=63,last_command=63,turn_graphic=0,turn_hold=0,pivot_left=0,pivot_frames=0,pivot_base=0,pivot_face=0,turn_command=0,task=0,remaining=0,switch_wait=0,pursuing=false,defending=false,slide_speed=0,sliding=false,reaction=false,hit_step=0,hit_flags=0,hit_speed=0,hit_dz=0,hit_heading=0,draw_z=0,attacker=nil}
 	-- 9d2c..9d7e: the players nearest the spot walk in, not a loaded frame.
-	if slot<10 and x>=0 and x<0x600 then a.x=x+0x600;a.target=128;a.approach=true
-	elseif slot<10 and x<0 and x > -0x600 then a.x=x-0x600;a.target=0;a.approach=true end
+	if x>=0 and x<0x600 then a.x=x+0x600;a.target=128;a.approach=true
+	elseif x<0 and x > -0x600 then a.x=x-0x600;a.target=0;a.approach=true end
 	return a
 end
 

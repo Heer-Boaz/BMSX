@@ -71,12 +71,13 @@ if ic94 and movement and os.getenv('IC94_TRACE')=='1' then
     duel=assert(io.open(out..'/duel.csv','w'))
     duel:write('tick,slot,x,y,z,facing,target,dist,ball_angle,selected,rng,ref_x,ref_y,ref_face\n')
 end
-local goal, event, last, stop = nil, 1, 0, movement and 3400 or 12000
+local attack = os.getenv('IC94_ATTACK')=='1'
+local goal, event, last, stop = nil, 1, 0, attack and 3730 or (movement and 3400 or 12000)
 handles[#handles+1]=emu.add_machine_frame_notifier(function()
     local f=screen:frame_number()
     if f==1000 and os.getenv('IC94_TRACE')=='1' then m.debugger.visible_cpu=m.devices[':maincpu'];m.debugger.execution_state='stop' end
     local tick=ram:read_u16(0x408114)
-    if duel and (tick==0x94d or (tick>=0xa40 and tick<=0xac0)) then
+    if duel and (tick==0x94d or (tick>=0xa40 and tick<=(attack and 0xd7f or 0xac0))) then
         local selected=(ram:read_u32(0x410e90)-0x40f568)//256
         for slot=0,21 do
             local a=0x40f568+slot*256

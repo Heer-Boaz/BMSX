@@ -6,9 +6,20 @@ local s16<const> = require('game/words').signed16
 
 -- a2a8, a722, a9d2, acbc: a close opponent changes the *boot* as
 -- well as the pose. Use the proposed step before committing it.
-local carry<const> = function(m,a,x,y)
+local carry<const> = function(m,a,x,y,before)
 	local mark<const> = a.mark
 	a.x,a.y=x,y
+	local delta<const> = (before-a.target+16)&0xe0
+	if a.mark_dist>=0x40000 and delta>32 and delta<224 then
+		-- a780/a7a0: the new stick octant is published immediately,
+		-- but the dribble task has not returned during the pivot.
+		a.pivot_face=a.target;a.facing=a.target
+		if delta==128 then a.pivot_base=0x251;a.pivot_frames=4;a.pivot_hold=1
+		else a.pivot_base=((before-a.target)&255)<128 and 0x219 or 0x229;a.pivot_frames=1;a.pivot_hold=4 end
+		a.pivot_left=a.pivot_hold+1
+		a.turn_graphic=a.pivot_base-8*a.pivot_frames+(((a.facing+16)&255)>>5)
+		return
+	end
 	if a.mark_dist<0x40000 and (x>mark.x)==(a.side==0) then
 		local aim<const> = geo.polar(mark.x-x,mark.y-y)
 		if a.mark_dist<0x9000 then
@@ -24,6 +35,21 @@ local carry<const> = function(m,a,x,y)
 		end
 	end
 	m.ball.radius,m.ball.inner=0xe0,0x58
+end
+
+local pivot_step<const> = function(a)
+	a.pivot_left=a.pivot_left-1
+	if a.command&48~=48 then a.pivot_left=0;a.turn_graphic=0;return false end
+	local x<const>,y<const> = player.move(a,a.command&15)
+	a.facing=a.pivot_face
+	if a.target~=a.pivot_face then a.pivot_left=0;a.turn_graphic=0;return false end
+	if a.pivot_left==0 then
+		if a.pivot_frames==0 then a.turn_graphic=0;return false end
+		a.pivot_frames=a.pivot_frames-1;a.pivot_left=a.pivot_hold+1
+		a.turn_graphic=a.pivot_base-8*a.pivot_frames+(((a.facing+16)&255)>>5)
+	end
+	a.x,a.y=x,y
+	return true
 end
 
 -- a494 / aa2c: the chaser continues his old step, then turns directly
@@ -100,4 +126,4 @@ local resume<const> = function(m,a)
 	return true
 end
 
-return {carry=carry,shadow=shadow,turn_step=turn_step,slide=slide,drift=drift,resume=resume}
+return {pivot_step=pivot_step,carry=carry,shadow=shadow,turn_step=turn_step,slide=slide,drift=drift,resume=resume}

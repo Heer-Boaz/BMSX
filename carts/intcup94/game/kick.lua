@@ -17,7 +17,7 @@ local shoot<const> = function(a,b,tick)
 	-- a66a..a696 / 8520. The contact flag blocks re-capture by the shooter.
 	a.target,a.facing=h,h
 	b.flags=((b.flags & 0x5fff) & 0xf7ff)|0x1000
-	b.heading,b.speed,b.vz=h,63,0x220000
+	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,63,0x220000
 	b.z=b.z&65535
 	a.has_ball=false;pose(a,0x171,0)
 end
@@ -37,7 +37,7 @@ local pass<const> = function(a,b,nibble,x,y)
 	end
 	local angle<const>,distance<const> = geo.polar(tx-b.x//65536,ty-b.y//65536)
 	b.flags=(b.flags & 0x77ff)|0x3000
-	b.heading,b.speed,b.vz=angle,speed,((distance//speed)*0xd0)<<8
+	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=angle,speed,((distance//speed)*0xd0)<<8
 	b.z=b.z&65535
 	a.facing=a.target;a.has_ball=false;pose(a,0x159,5)
 end

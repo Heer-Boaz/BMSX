@@ -36,5 +36,12 @@ local polar<const> = function(dx,dy)
 	if d < -32768 or d>32767 then return angle,0x7fff end
 	return angle,d & 65535
 end
-return {vector=vector,polar=polar,formation=address+580,lanes=address+712,lane_x=address+952,
-	position_bonus=address+1000,evade=address+1008,team_stats=address+1136,ref_step=address+1152,intercept=address+1216}
+-- 754e/758a: a displacement of at most eight retains the old heading;
+-- unlike a field player a keeper need not end up facing a multiple of eight.
+local turn_toward<const> = function(old,h)
+	local d<const> = ((h-old+128)&255)-128
+	if d>8 then return (old+8)&255 elseif d< -8 then return (old-8)&255 end
+	return old
+end
+return {turn_toward=turn_toward,cosine=address,vector=vector,polar=polar,formation=address+580,lanes=address+712,lane_x=address+952,
+	position_bonus=address+1000,evade=address+1008,team_stats=address+1136,ref_step=address+1152,intercept=address+1216,high_dive=address+1232,low_dive=address+1268,keeper_skill=address+1308}

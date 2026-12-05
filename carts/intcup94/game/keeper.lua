@@ -1,0 +1,105 @@
+local geo<const> = require('game/geometry')
+local s16<const> = require('game/words').signed16
+local plan<const> = require('game/keeper_plan')
+local save<const> = require('game/keeper_save')
+local q<const>: *u16 = geo.cosine
+
+-- db22 / 110d4 / 1174a. A goalkeeper has his own live task: the field
+-- player's role, dribble and nearest-player scans do not run in this slot.
+local new<const> = function(side,difficulty)
+	local stats<const>: *u8 = geo.team_stats+side*7
+	local rows<const>: *u16 = geo.formation+(side*11+10)*6
+	local x<const>,y<const> = s16(side==0 and rows[1] or -rows[1]),rows[2]
+	local reach<const> = math.max(0,15-stats[5])+32-difficulty
+	return {side=side,slot=10,x=x,y=y,z=0,draw_z=0,fx=(x<<16)|(x<0 and 65535 or 0),fy=y<<16,fz=0,
+		facing=side==0 and 128 or 0,walk=stats[2]-5,kit=side,
+		arc_x=0x340+reach*8,arc_y=0x600+reach*4,walking=false,closing=false,
+		gait=0,graphic=0xe7d,layer2=0,layer3=0,has_ball=false,
+		seen_kick=0,flight=false,mode=0,motion=0,line_x=0,line_y=0,
+		lag=side==0 and difficulty>>2 or 12}
+end
+
+-- 13368 / 12c34: the ready pose and the keeper on his arc both submit
+-- three layers. The painter order changes with the facing byte.
+local stand<const> = function(a,ready)
+	local oct<const> = ((a.facing+16)&255)>>5
+	local base=0xe85+15*oct
+	local step=5
+	if ready then base=0xe6d+oct;step=8 end
+	a.graphic=base+2*step
+	if ((a.facing-16)&255)<96 then a.layer2,a.layer3=base,base+step
+	else a.layer2,a.layer3=base+step,base end
+end
+
+-- d2/d3 keep their fractional halves across task yields, including while
+-- standing. These are stored on the goalkeeper, not on the render packet.
+local step<const> = function(a,h,speed)
+	local dx<const>,dy<const> = geo.vector(h,speed)
+	a.fx,a.fy=a.fx+dx,a.fy+dy;a.x,a.y=a.fx//65536,a.fy//65536
+	a.gait=a.gait+8
+end
+local publish<const> = function(a)
+	if not a.visible or a.motion==0 then return end
+	if a.motion>=3 then stand(a,a.motion==4);return end
+	local oct<const> = ((a.facing+16)&255)>>5
+	a.layer2,a.layer3=0,0
+	if a.motion==2 then
+		if a.gait>=160 then a.gait=a.gait>=320 and 0 or a.gait-160 end
+		a.graphic=0xf5d+oct+((a.gait>>2)&0x38)+(((a.facing-a.move_heading)&128)~=0 and 40 or 0)
+	else
+		if a.gait>=320 then a.gait=a.gait>640 and 0 or a.gait-320 end
+		a.graphic=0xf0d+oct+((a.gait>>2)&0x78)
+	end
+end
+
+local advance<const> = function(m,a)
+	a.motion=0
+	if a.mode~=0 and save.advance(m,a) then return end
+	if m.phase==0 and m.tick>=58 then a.motion=4;return end
+	local b<const> = m.ball
+	local bx<const>,by<const> = b.x//65536,b.y//65536
+	local gx<const> = a.side==0 and 0x1a00 or -0x1a00
+	local issued<const> = a.seen_kick~=b.kicks
+	if issued then
+		a.seen_kick=b.kicks;a.flight=true;plan.launch(m,a,b)
+		if a.mode~=0 and save.advance(m,a) then return end
+	elseif b.flags&0x8000~=0 or b.z>>16==0 then a.flight=false end
+	local tx,ty,view
+	local speed=a.walk
+	local own_half<const> = (bx<0)==(a.side==1)
+	-- 1157e / 11240: the two approach rectangles differ on entry and
+	-- on continuation. Follow the actual carrier, not the ball's foot.
+	if b.flags&0x8000~=0 and own_half and (b.flags&1)~=a.side then
+		local x<const> = math.abs(bx)
+		if a.closing then a.closing=x>=0x1200 and x<0x1a00 and by>=0x580 and by<0x1580
+		else a.closing=x>=0x1700 and x<0x1a00 and by>=0x980 and by<0x1280 end
+	else a.closing=false end
+	local line=false
+	if a.flight and own_half and b.flags&0x8000==0 then
+		local y<const> = by+(s16(q[(b.heading+192)&255])*(16-a.lag)*b.speed)//32768
+		if y>=0xb80 and y<=0x1080 then
+			tx=a.side==0 and 0x1900 or -0x1900;ty=y;line=true;a.closing=false
+		end
+	end
+	if a.closing then
+		local p<const> = m.owner
+		tx=p.x+((p.x<0)~=(math.abs(p.x)>0x1900) and -128 or 128);ty=p.y
+		speed=speed*2
+	elseif not line then
+		local target_y
+		if by>0xe00 then target_y=(math.min(by,0x1100)+0xb00)//2
+		else target_y=(math.min(by,0xb00)+0x1100)//2 end
+		view=(geo.polar(gx-bx,target_y-by)+128)&255
+		tx,ty=gx+(s16(q[view])*a.arc_x)//65536,target_y+(s16(q[(view+192)&255])*a.arc_y)//65536
+	end
+	local dx<const>,dy<const> = tx-a.x,ty-a.y
+	local d<const> = dx*dx+dy*dy
+	local radius<const> = speed*(a.walking and 2 or 4)
+	a.walking=d>=radius*radius
+	if not a.walking then a.facing=geo.turn_toward(a.facing,(a.closing or line) and geo.polar(dx,dy) or view);a.motion=line and 4 or 3;return end
+	local h<const> = geo.polar(dx,dy)
+	local sideways<const> = not a.closing and not line and d<=0x10000
+	a.facing=geo.turn_toward(a.facing,sideways and view or h)
+	step(a,h,speed);a.motion=sideways and 2 or 1;a.move_heading=h
+end
+return {new=new,advance=advance,publish=publish}

@@ -40,4 +40,13 @@ local posts<const> = function(m,batch)
 		end
 	end
 end
-return {boards=boards,posts=posts}
+local bench<const> = function(m,batch)
+	for i=1,6 do
+		local c<const> = m.bench[i]
+		if c.visible then
+			local u<const> = 256-math.max(0,(0x40000-c.scale)//1024)
+			art.draw(batch,c.pose,c.kit,160-c.sx,240-c.sy,u,u)
+		end
+	end
+end
+return {boards=boards,posts=posts,bench=bench}

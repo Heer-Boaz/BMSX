@@ -15,10 +15,14 @@ parser.add_argument(
     action='store_true',
     help='Read-only original 2.2O CPU observations during first P1 control',
 )
+parser.add_argument('--trace-attack', action='store_true',
+                    help='Observe both 2.2O keepers and the ball during the open-play attack, through tick 0xd7f.')
 parser.add_argument('--captain-fixture', choices=('air','ground'),
                     help='Controlled comparison ONLY: set actor bit 9 at b352; ground also sets the entry facing at c028.')
 parser.add_argument('--out', required=True, type=Path)
 args = parser.parse_args()
+if args.trace_attack:
+    assert args.game=='intcup94' and not args.trace_kickoff and not args.captain_fixture
 if args.captain_fixture:
     assert args.trace_kickoff and args.game=='intcup94' and args.route=='right'
 out = args.out.resolve()
@@ -94,6 +98,18 @@ if args.trace_kickoff:
     commands += [f'bpset 7ca8,w@408114=={last_draw}', 'g', 'bpclear', 'wpclear', 'g', 'quit']
     (out / 'probe.debug').write_text('\n'.join(commands) + '\n')
     command += ['-debug', '-debugger', 'qt', '-debugscript', str(out / 'probe.debug'), '-debuglog']
+if args.trace_attack:
+    env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_ATTACK='1')
+    k='(a2==40ff68 || a2==410a68)'
+    span='w@408114>=94e && w@408114<d80'
+    commands=['focus maincpu','g',
+        f'bpset 1354e,({span}) && {k},{{printf "IC_GK %X %X %X %X %X %X %X %X %X %X %X\\n",w@408114,a2,d2,d3,d4,w@(a2+6),w@(a2+58),w@(a2+6c),d@(a2+44),d@(a2+48),d@(a2+4c);g}}',
+        f'bpset 2f7a,({span}) && {k},{{printf "IC_KEEPER_DRAW %X %X %X\\n",w@408114,a2,d0&ffff;g}}',
+        f'bpset 7cac,{span},{{printf "IC_FLIGHT %X %X %X %X %X\\n",w@408114,d2,d3,d4,d@410b80;g}}',
+        f'bpset 11fba,{span},{{printf "IC_TOUCH %X %X %X %X\\n",w@408114,a2,w@40e85c,w@(a2+28);g}}',
+        'bpset 7ca8,w@408114==d80','g','bpclear','g','quit']
+    (out / 'probe.debug').write_text('\n'.join(commands)+'\n')
+    command += ['-debug','-debugger','qt','-debugscript',str(out/'probe.debug'),'-debuglog']
 with (out / 'mame.log').open('w') as log:
     subprocess.run(command, cwd=out, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
 print((out / 'complete.csv').read_text(), end='')

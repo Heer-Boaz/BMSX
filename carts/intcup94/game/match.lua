@@ -7,19 +7,24 @@ local relations<const> = require('game/relations')
 local outfield<const> = require('game/outfield')
 local challenge<const> = require('game/challenge')
 local reaction<const> = require('game/reaction')
+local keeper<const> = require('game/keeper')
+local touchline<const> = require('game/touchline')
 local referee<const> = require('game/referee')
 local camera<const> = require('video/camera')
 
 local new<const> = function()
 	local m<const> = {tick=0,players={},ball=ball.new(),owner=nil,selected=nil,phase=0,
 		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},
-		ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1}
-	for side=0,1 do for i=0,10 do
-		m.players[side*11+i+1]=player.new(side,i)
-	end end
+		bench=touchline.new(),ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1}
+	for side=0,1 do
+		for i=0,9 do
+			m.players[side*11+i+1]=player.new(side,i)
+		end
+		m.players[side*11+11]=keeper.new(side,m.difficulty)
+	end
 	for i=1,22 do
 		local a<const> = m.players[i]
-		a.work_mark=m.players[(1-a.side)*11+1]
+		if a.slot~=10 then a.work_mark=m.players[(1-a.side)*11+1] end
 		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,a.draw_z)
 	end
 	m.selected=m.players[1];m.selected.kit=0x1c
@@ -72,59 +77,72 @@ local advance<const> = function(m,keys)
 		m.phase=1
 		for i=1,22 do
 			local a<const> = m.players[i]
-			a.target=a.facing;a.last_face=a.facing
+			if a.slot~=10 then a.target=a.facing;a.last_face=a.facing end
 		end
 	end
-	referee.advance(m)
+
 	m.nibble=nibble
 	if m.phase==1 then
 		camera.follow(m)
 		relations.select(m,nibble)
 		m.selected.last_command=m.selected.command;m.selected.command=(~keys)&63
 	end
+	touchline.advance(m)
+	referee.advance(m)
 	local t<const> = m.tick+0x94e -- phase of the 16-bit F3 field clock on entry
 	for i=1,22 do
 		local a<const> = m.players[i]
-		a.idle=0;a.stride=0;a.overlay=0;a.moving=false
-		local busy=false
-		if a.reaction then busy=reaction.advance(a)
-		elseif a.sliding then busy=challenge.resume(m,a)
-		elseif a.turn_graphic~=0 then busy=challenge.turn_step(a)
-		elseif a.action~=0 then poses.advance(a);busy=a.action~=0 end
-		if not busy then
-			if m.phase==0 then player.approach(a,b)
-			elseif a==m.selected then
-				a.boost=0
-				local x<const>,y<const>,moving<const> = player.move(a,nibble)
-				a.moving=moving
-				if a.has_ball then
-					relations.scan(m,a,x,y)
-					if keys&16~=0 and nibble~=15 then kick.shoot(a,b,t)
-					elseif keys&32~=0 then kick.pass(a,b,nibble,x,y)
-					elseif moving then challenge.carry(m,a,x,y)
-					else relations.scan(m,a,x,y);a.x,a.y=x,y;b.radius,b.inner=0xe0,0x58 end
-				else
-					relations.scan(m,a,x,y)
-					if keys&16~=0 and a.last_command&16~=0 and nibble~=15 and a.mark_dist>=0x14400
-						and (b.flags&0x8000~=0 or b.z//65536<0x100 or (a.distance>=0x200 and a.mark_dist<0xc4000)) then
-						challenge.slide(a);challenge.drift(a)
-					elseif moving then challenge.shadow(a,x,y)
+		local busy
+		if a.slot==10 then keeper.advance(m,a)
+		else
+			a.idle=0;a.stride=0;a.overlay=0;a.moving=false
+			busy=false
+			if a.reaction then busy=reaction.advance(a)
+			elseif a.sliding then busy=challenge.resume(m,a)
+			elseif a.pivot_left~=0 then busy=challenge.pivot_step(a)
+			elseif a.turn_graphic~=0 then busy=challenge.turn_step(a)
+			elseif a.action~=0 then poses.advance(a);busy=a.action~=0 end
+			if not busy then
+				if m.phase==0 then player.approach(a,b)
+				elseif a==m.selected then
+					a.boost=0
+					local before<const> = a.facing
+					local x<const>,y<const>,moving<const> = player.move(a,nibble)
+					a.moving=moving
+					if a.has_ball then
+						relations.scan(m,a,x,y)
+						if keys&16~=0 and nibble~=15 then kick.shoot(a,b,t)
+						elseif keys&32~=0 then kick.pass(a,b,nibble,x,y)
+						elseif moving then challenge.carry(m,a,x,y,before)
+						else relations.scan(m,a,x,y);a.x,a.y=x,y;b.radius,b.inner=0xe0,0x58 end
 					else
-						a.x,a.y=x,y
-						if a.mark_dist<0xc4000 and a.mark.has_ball then
-							a.target=geometry.polar(a.mark.x-x,a.mark.y-y)
-							player.turn(a,a.target);player.ready(a)
+						relations.scan(m,a,x,y)
+						if keys&16~=0 and a.last_command&16~=0 and nibble~=15 and a.mark_dist>=0x14400
+							and (b.flags&0x8000~=0 or b.z//65536<0x100 or (a.distance>=0x200 and a.mark_dist<0xc4000)) then
+							challenge.slide(a);challenge.drift(a)
+						elseif moving then challenge.shadow(a,x,y)
+						else
+							a.x,a.y=x,y
+							if a.mark_dist<0xc4000 and a.mark.has_ball then
+								a.target=geometry.polar(a.mark.x-x,a.mark.y-y)
+								player.turn(a,a.target);player.ready(a)
+							end
 						end
 					end
-				end
-			elseif a.slot~=10 then outfield.advance(m,a,t) end
+				else outfield.advance(m,a,t) end
+			end
 		end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.
 		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,a.draw_z)
 		a.visible=a.scale>0 and a.screen_x>=-224 and a.screen_x<224 and a.screen_y>=-128 and a.screen_y<256
-		if not busy then player.animate(a) end
-		player.publish(a)
+		if a.slot==10 then
+			keeper.publish(a)
+			if m.phase==4 then return end
+		else
+			if not busy then player.animate(a) end
+			player.publish(a)
+		end
 	end
 	-- No decision reads these records before the end of the opening wait.
 	if m.tick>=241 then relations.rank(m) end

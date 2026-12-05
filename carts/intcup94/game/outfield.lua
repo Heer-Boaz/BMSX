@@ -184,16 +184,21 @@ local advance<const> = function(m,a,t)
 			if d<=512 then
 				a.x,a.y=x,y
 				local dir<const> = geo.polar(bx-x,by-y)
-				if ((dir-a.target+32)&0xc0)~=128 then a.facing,a.target=dir,dir;a.stride=0x633 end
+				if ((dir-a.target+32)&0xc0)~=128 then a.facing,a.target=dir,dir;a.stride=0x633
+				elseif a.facing~=a.target then
+					a.turn_graphic=0x663+(((a.facing+16)&255)>>5)
+					a.facing=a.target;a.turn_command=a.command;a.turn_hold=4
+				end
 			else scan(m,a,x,y);challenge.shadow(a,x,y) end
 			a.remaining=1
 		end
 		return
 	elseif a.task==wait_ball or a.task==rest or a.task==cover_wait then stand(m,a)
 	elseif a.task==chase or a.task==carry then
+		local before<const> = a.facing
 		local x<const>,y<const> = player.run(a)
 		a.moving=true;scan(m,a,x,y)
-		if a.has_ball then challenge.carry(m,a,x,y) else challenge.shadow(a,x,y) end
+		if a.has_ball then challenge.carry(m,a,x,y,before) else challenge.shadow(a,x,y) end
 	else formation(m,a);return end
 	a.remaining=a.remaining-1
 end
