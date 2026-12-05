@@ -100,9 +100,9 @@ identificeren deze runs en zijn geen afhankelijkheden.
   en de keuzes van de dekkende veldspelers. Verwacht in de originele run
   herovering door Frankrijk op `b67`, geen directe sprong naar `bc0`.
   Plak de gecontroleerde losse vergelijkingen niet aan elkaar als wedstrijd.
-- Een **gevangen** bal bereikt type-4-stilstand; de oorspronkelijke landing,
-  verdeling/uitworp van de keeper (`123b2` en verder) moet nog doorgaan
-  zonder Start. Doelpunten en uitballen wachten nu eveneens op Start.
+- Op dit meetpunt stopte het spel na een **gevangen** bal. De [volgende
+  meting](uitworp.md) bewijst inmiddels de landing, uitworp/uittrap en een
+  hervatting zonder Start. Doelpunten en uitballen wachten nog op Start.
 - Verifieer de andere doelmanacties, bijzondere schoten en hun resets
   afzonderlijk; drie pareringen bewijzen niet alle takken. Werk verder aan
   oorspronkelijke hervattingen, stand, tijd, coach-/doelscènes, toernooi en

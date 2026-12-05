@@ -1,0 +1,528 @@
+{
+  "measurement": "2026-12-05. Source identifications record these runs only, not an engine, cartlib or BIOS dependency.",
+  "article": "uitworp.md",
+  "sources": {
+    "tested_cartridge": "d456985af04be809b9f3b216db152370b78fe009",
+    "goal_observer": "e8be87cf93ab65d4ef171ad3fb7d8a2351f37de5",
+    "published_master_at_test": "b729143f18b44847e172429060bcec6c01998e07",
+    "local_master_at_test": "8b5965e059f3addd6c369ec13e03cbcc4140bc44"
+  },
+  "original": {
+    "set": "intcup94 / World Ver 2.2O 1994/05/26",
+    "mame": "0.285",
+    "maincpu": {
+      "bytes": 524288,
+      "sha256": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f"
+    },
+    "notes": "High and low use right; France uses flank. Every route cold boot. Air only: write one RNG word to 3 before 11ff8:C63. No stored outcome drives the cartridge."
+  },
+  "keeper_differential": {
+    "high-throw-neutral": {
+      "first_input_tick": "0xe21",
+      "last_compared_tick": "0xea7",
+      "resumes": "0xea8",
+      "ticks": 134,
+      "keeper_camera_composites_fnv32": "b740f335",
+      "ball_and_task_fnv32": "a714d196",
+      "private_capture_sha256": {
+        "inputs.csv": "1a15501430697d8988428adf100a2d7223a77e06d220cdc75966994551874574",
+        "frames.csv": "b0007f31edc09bafc07128f4f4c7af8e4c916df1d2eeb292d34fdd4bacc94a05",
+        "probe.debug": "9f29d043405625254a269670a3e3270c557c4af289c3172c5b2a3243b5d42380",
+        "debug.log": "1dbca4a56545593f99535eb68531bcd4eac6451c1281ad215a339dd71e2887c6"
+      }
+    },
+    "high-throw-up": {
+      "first_input_tick": "0xe21",
+      "last_compared_tick": "0xea7",
+      "resumes": "0xea8",
+      "ticks": 134,
+      "keeper_camera_composites_fnv32": "c187f211",
+      "ball_and_task_fnv32": "bf44e7c2",
+      "private_capture_sha256": {
+        "inputs.csv": "b2022bf5cc9e899677ede40e84d8c73b1ef2e1e512644a8f64295d125b51e1a6",
+        "frames.csv": "4c2d455fc994fa12bf1faca3a239962a22b3de0251a719e0e3cdbd580369c532",
+        "probe.debug": "462d9d1acb2c2c4b4f438cd1c0281fcf14e28bcb1f84dc9da119743f44c949e3",
+        "debug.log": "413b8241aae8a80447de9aaa9997954cdae49cf93fb31f75c4ba5cdee6ad11c8"
+      }
+    },
+    "high-kick-down": {
+      "first_input_tick": "0xe21",
+      "last_compared_tick": "0xebd",
+      "resumes": "0xebe",
+      "ticks": 156,
+      "keeper_camera_composites_fnv32": "1a820039",
+      "ball_and_task_fnv32": "c9cc1266",
+      "private_capture_sha256": {
+        "inputs.csv": "85115838b52dfdcb0674dbd9dcc8fc778df98e4e9a7dec7b93170706cb6102cb",
+        "frames.csv": "67c2cdd603205a4c84bd8b30ac8cb6f6c286b995ae19d48283eb5ad6545b8f69",
+        "probe.debug": "462d9d1acb2c2c4b4f438cd1c0281fcf14e28bcb1f84dc9da119743f44c949e3",
+        "debug.log": "9706073fc372b8e862bad1a82b1b6017304e22be28662a3f66242a9bb55c0887"
+      }
+    },
+    "high-timeout-neutral": {
+      "first_input_tick": "0xe21",
+      "last_compared_tick": "0xf94",
+      "resumes": "0xf95",
+      "ticks": 371,
+      "keeper_camera_composites_fnv32": "a1060f9a",
+      "ball_and_task_fnv32": "0eeade95",
+      "isolated_rng_input": {
+        "first_decision": "0xe88",
+        "state_before": "0x3ffb",
+        "external_reads": 6
+      },
+      "private_capture_sha256": {
+        "inputs.csv": "861243dd22c16a0663d29ef20daa30ddbf06e7cb96e2c2fc053e4fc3627bfae8",
+        "frames.csv": "ebd2ad083f24c5ebede1aad7cf93ba4f2ea934125fabc8aba629486910cc8d32",
+        "probe.debug": "462d9d1acb2c2c4b4f438cd1c0281fcf14e28bcb1f84dc9da119743f44c949e3",
+        "debug.log": "eac1bfc417659edcac92e1edf5d35cc6b8ceb2ea751ad2cab79cfa8b4fb8eb80"
+      }
+    },
+    "low-timeout-neutral": {
+      "first_input_tick": "0x19c4",
+      "last_compared_tick": "0x1b40",
+      "resumes": "0x1b41",
+      "ticks": 380,
+      "keeper_camera_composites_fnv32": "283a896f",
+      "ball_and_task_fnv32": "3654cc38",
+      "private_capture_sha256": {
+        "inputs.csv": "861243dd22c16a0663d29ef20daa30ddbf06e7cb96e2c2fc053e4fc3627bfae8",
+        "frames.csv": "b8f893375baf93147af99e76649840b463b913da6582128679345640cadb9245",
+        "probe.debug": "fa99eae8fda2e8e2a118c542431100272f73f4c33ddfbcf76e68519c272077f9",
+        "debug.log": "af2ffc5b65d42125578016803292c0cd3a57c29a2f2d1f8c9bcdfb795bff5ea3"
+      }
+    },
+    "air-throw-neutral": {
+      "first_input_tick": "0xc51",
+      "last_compared_tick": "0xcfa",
+      "resumes": "0xcfb",
+      "ticks": 169,
+      "keeper_camera_composites_fnv32": "f7471340",
+      "ball_and_task_fnv32": "6c95c79f",
+      "private_capture_sha256": {
+        "inputs.csv": "9bf86ff57011e4d7ac715be8a43533b8f79a34562b356e9db4b2e9fbe1fbbce9",
+        "frames.csv": "22598239298bfb16405d9b690967ddb1c59c7330226352cdd707837db6d8f338",
+        "probe.debug": "33ed00beb92bb98bad6276ec265ebaa1ab538a6f3ead28cc98c66d666e09dc18",
+        "debug.log": "2c6251fa6bd07294ed69559c62a357dbc8ccf8770576d25886df3eff60f1a233"
+      }
+    },
+    "france-timeout-neutral": {
+      "first_input_tick": "0xe07",
+      "last_compared_tick": "0xef0",
+      "resumes": "0xef1",
+      "ticks": 233,
+      "keeper_camera_composites_fnv32": "d48fb981",
+      "ball_and_task_fnv32": "0a1b5924",
+      "isolated_rng_input": {
+        "first_decision": "0xe54",
+        "state_before": "0x16e2",
+        "external_reads": 18
+      },
+      "private_capture_sha256": {
+        "inputs.csv": "db426d228bf31b96e34b1db9654210c30954362a9c7882a8dda38feb56449f40",
+        "frames.csv": "068b7f4917e8fc0c9286bf65ffcda5f4075505f622c5116ff065dd70de023f31",
+        "probe.debug": "59ed5444771a9c7c6a6bbda129b999fa3ee23f91f38a1019dc38d29e28e6b07a",
+        "debug.log": "a163f58960c85fdd8743480bd11f5fa2ecdecf081ac459c30d5c0b6f08904eb3"
+      }
+    }
+  },
+  "ticks_across_scenarios_including_shared_starts": 1577,
+  "outfield_differential": {
+    "original_route": "high-throw-neutral",
+    "goals_computed": 20,
+    "position_facing_steps": 1137,
+    "arrivals_before_open_play": 19,
+    "fnv32": "14e12923",
+    "inputs": "Live clock/slot/RNG word and original entry position/facing at 2f1d2; not the expected target."
+  },
+  "next_original_goal_reference": {
+    "status": "Original only; the cartridge still stops at the goal.",
+    "route": "right",
+    "same_completed_frame_rows_as_low_capture": 4051,
+    "first_goal_frame": 5284,
+    "stop_tick": "13b8",
+    "stop_type": 3,
+    "dispatch_target": "16e28",
+    "first_midfield_center": "16b0",
+    "resumes": "17b1",
+    "us_owner_next_tick": "40f568",
+    "first_french_recovery": "17ea",
+    "fingerprints": {
+      "inputs.csv": "861243dd22c16a0663d29ef20daa30ddbf06e7cb96e2c2fc053e4fc3627bfae8",
+      "frames.csv": "357f282e86ac4eff5e8fd84adf0c909830dfddfeafb658d76d7380ef96b55af6",
+      "debug.log": "e8e6c802aa18dbbaab61c6c4d8bc851a758ab7fc8424c5a733811fd1dabd3a0e",
+      "complete.csv": "375196a5e7174f361c173a09b30686d53de98999d34e867893ffaae38047aa3b"
+    },
+    "original_screens": {
+      "05284": "ab1c266d8be59718ecfb198b586f67ccbc193d022fefea2203dae8bcd9b54e3a",
+      "05344": "5be6f35efe93bc0106f7e6cd5bf9c9afb90852af657dc6952c4d02cf60769df0",
+      "05374": "e8bca8e203f166afb4ea8ca04c111d991c391ba70b73cb53a6dd749ea05c2003",
+      "05404": "e6ea2f65bb17f236c0a2ff137a2b925f3ae51331186b396eb61668f3afba8b94",
+      "05494": "fa6f42faa80ef672ecc6310ba62683f8c522ea6070ea2b63cf56ade4a112fde5",
+      "05644": "9eabc676876b41238f14346e17d98ceabf2e4ce2811d3793a7dcab7ffe655f86"
+    }
+  },
+  "build": {
+    "release": {
+      "bytes": 6894926,
+      "sha256": "f1f74a6df2c326f22869fc75a19554bf70e88ee6e1ad11dbe62a92ea02f9d6c7"
+    },
+    "debug": {
+      "bytes": 9043201,
+      "sha256": "f5d2ea82fbc6054363b623a761235f4af5b4254200977e3c97f486712037bf77"
+    },
+    "bios": {
+      "bytes": 314002,
+      "sha256": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa"
+    },
+    "debug_bios": {
+      "bytes": 2805056,
+      "sha256": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151"
+    },
+    "native_core": {
+      "bytes": 5053080,
+      "sha256": "42c485a4e6fa72667f0f161961b9bd42a241a62ac938c381422c9bd63607ffa8"
+    },
+    "wsl_host": {
+      "bytes": 788008,
+      "sha256": "92bb5cb8cb31d2728690cdef86289ecf23f1fafbffc5fa37ed5811ae601b7a34"
+    }
+  },
+  "media": {
+    "generator": "prepare_cart.py, second generation identical to the built assets",
+    "composites": 3452,
+    "unique_16x16_pen_tiles_in_rom": 22421,
+    "component_cells": 39478,
+    "palette_banks": 24,
+    "individual_files": {
+      "ic_animation.bin": {
+        "bytes": 530,
+        "sha256": "3416c48da207d162b209d13f44ffb25a6ea6b5ca66d5dea0ee605050cbf3ae93"
+      },
+      "ic_cluts.bin": {
+        "bytes": 3168,
+        "sha256": "dc523258c521cbe3edc6d6d8e96e912ed5de8b2698bd819bd2eb416a8cca6d36"
+      },
+      "ic_geometry.bin": {
+        "bytes": 1475,
+        "sha256": "13852e1114758e5d4ed71c095a10ae287519b2698065ad7829ffd7b563013627"
+      },
+      "ic_keeper.bin": {
+        "bytes": 130,
+        "sha256": "6f703fa2e8d90a40ae3360d7ac69ad6a3a38e950cb903e05feeafb0fd48cc088"
+      },
+      "ic_pitch.bin": {
+        "bytes": 655872,
+        "sha256": "d2309c228380b4cca4371cb91811d21ac90b20a615bcbcd005ccdd23b2541587"
+      },
+      "ic_players.bin": {
+        "bytes": 5963136,
+        "sha256": "371862e8fa09efa17cef6b1f12fce553de4e0400a2532a72e0535441fec135a7"
+      },
+      "ic_touchline.bin": {
+        "bytes": 204,
+        "sha256": "1e8adc459c98d04a1e440a8f1bc651eeefa9dc548891947013656f417d6e69bf"
+      }
+    },
+    "framebuffers_bytes": 307200,
+    "field_texture_bytes": 655360,
+    "vram_sprite_cache_bytes": 262144,
+    "tiles_in_cache": 1024,
+    "field_and_kit_palettes_bytes": 3584,
+    "limit": "Named allocations only. The 130-byte keeper table and sprite data are in ROM. No claim for peak RAM, total VRAM, physical target memory or all firmware allocations."
+  },
+  "guest_tests": {
+    "distribution": [
+      "us_keeper_returns_a_french_shot",
+      "french_keeper_distributes_unassisted"
+    ],
+    "service": [
+      "high_throw_neutral",
+      "high_throw_up",
+      "high_kick_down",
+      "high_timeout_neutral",
+      "low_timeout_neutral",
+      "air_throw_neutral",
+      "france_timeout"
+    ],
+    "regroup": [
+      "back_into_shape"
+    ],
+    "keeper": [
+      "open_play_both_goals",
+      "short_lateral_parry",
+      "diagonal_dive",
+      "high_lateral_parry"
+    ],
+    "attack": [
+      "from_kickoff_to_intercepted_pass",
+      "pass_into_the_box",
+      "cross_back_across_goal",
+      "first_time_shot",
+      "angled_rebound",
+      "high_return_against_committed_keeper"
+    ],
+    "opposition": [
+      "france_wins_the_ball_and_tests_the_us_keeper"
+    ],
+    "restart": [
+      "from_kickoff_to_goal_and_back",
+      "from_kickoff_to_touchline",
+      "controlled_pass"
+    ],
+    "duel": [
+      "cold_straight_dribble",
+      "original_opening_word"
+    ],
+    "flight": [
+      "dribble",
+      "shoot",
+      "pass"
+    ],
+    "reaction": [
+      "backwards_fall",
+      "grounded_skid"
+    ],
+    "boot": [
+      "opening",
+      "defender_wins_the_ball"
+    ],
+    "kickoff": [
+      "original_first_contact",
+      "neutral_and_right",
+      "field_centre_projection"
+    ],
+    "powergoal/reference_reuse": [
+      "quantized_facing",
+      "every_random_word",
+      "signed_short_table_direction_and_distance",
+      "international_cup_ground_projection"
+    ]
+  },
+  "native": {
+    "surface": "Release cartridge and BIOS, native Libretro plus custom WSL host, SDL dummy/software rendering, audio output disabled, CRT/dither/rewind off. Sequential unpaced timelines; p99 is the host histogram bucket, not a paced deadline or a SNES Mini test.",
+    "routes": {
+      "throw": {
+        "inputs": "carts/intcup94/tests/throw_frames.json",
+        "inputs_sha256": "06ff3808f7e7f9fe7db94f8cce955b873f4780b9bb346d85054086a84bc5a272",
+        "timing": [
+          "retro_run count=697 avg_ms=0.635 p95_ms=0 p99_ms=1 max_ms=2.179 buckets_ms=0:685,1:10,2:2",
+          "over_period=0 paced_runs=0 missed_deadlines=0",
+          "presented=697 dropped=0 warmup_frames=285"
+        ],
+        "frames": {
+          "710": {
+            "observation": "France attacks the US goal",
+            "png_sha256": "acdabead3873ab5c3b1a7733c022efe169e76cbf8bd0587ed43d60ff53356efd"
+          },
+          "735": {
+            "observation": "the US keeper collects; 1P changes to him",
+            "png_sha256": "b1a1be0a7967dc3c03d5d5ed9e3d497cc03ac958ca6b6ce02f1d4c2637791938"
+          },
+          "819": {
+            "observation": "holding the ball before the input",
+            "png_sha256": "a730b8c1fee60e43ad39d61f1a4d6a0c80bec0489fa203bfba311f01d277b286"
+          },
+          "831": {
+            "observation": "winding up towards the selected side",
+            "png_sha256": "fa367dbbde8231b23c69ce3e9fbd909a20bd3c8eeaeaaf905b5a82d4db0f9558"
+          },
+          "841": {
+            "observation": "ball in flight above the throwing hand",
+            "png_sha256": "a3f5042affea4a6f7ebde0f1da70fa274df23076fbe17a1a512995c7c4a9eb67"
+          },
+          "930": {
+            "observation": "1P back in the field, without pressing Start",
+            "png_sha256": "cf323dd66c7b6e52fd1be4220c704a0bf608850a1d1080c29bfd16c840ebc0f0"
+          }
+        }
+      },
+      "punt": {
+        "inputs": "carts/intcup94/tests/punt_frames.json",
+        "inputs_sha256": "24c58a963350efc201d916f0d9ef3a32d0ba366cf72c97d06d315e2c4f95ccd1",
+        "timing": [
+          "retro_run count=812 avg_ms=0.658 p95_ms=0 p99_ms=1 max_ms=2.757 buckets_ms=0:793,1:16,2:3",
+          "over_period=0 paced_runs=0 missed_deadlines=0",
+          "presented=812 dropped=0 warmup_frames=285"
+        ],
+        "frames": {
+          "760": {
+            "observation": "the US keeper turns with the ball",
+            "png_sha256": "255405595da1e9f4cc7c7944c44f6efc4d53bdf65d96d216b0c12c8ccd6a874b"
+          },
+          "980": {
+            "observation": "1P still holds the ball without pressing anything",
+            "png_sha256": "a385c71732987c2f3b4c20dbd74020d776d3b5dff0dc40f3d8204d083b508312"
+          },
+          "1000": {
+            "observation": "stepping onto the dropped ball",
+            "png_sha256": "40316e2facd4ea351fab9e322e8e243dda2e463a036f7e4c779995d8c6e5b7ae"
+          },
+          "1010": {
+            "observation": "the keeper punts",
+            "png_sha256": "e8f5e8319062bc8129d174b69ba950848f66b2e97d1c8bbb401047eb8e8f602d"
+          },
+          "1045": {
+            "observation": "US outfielder follows the punt without pressing Start",
+            "png_sha256": "24306b070dfff68cfbc6d2231cc321fb66cb1f6f2148a94170703035d13d7b1b"
+          }
+        }
+      },
+      "france_punt": {
+        "inputs": "carts/intcup94/tests/france_punt_frames.json",
+        "inputs_sha256": "4f93218d4407071c33614b67327c525201181313e5b15c0f262baf54578b28b4",
+        "timing": [
+          "retro_run count=477 avg_ms=0.640 p95_ms=0 p99_ms=1 max_ms=2.532 buckets_ms=0:463,1:13,2:1",
+          "over_period=0 paced_runs=0 missed_deadlines=0",
+          "presented=477 dropped=0 warmup_frames=285"
+        ],
+        "frames": {
+          "440": {
+            "observation": "P1 shot reaches the French keeper",
+            "png_sha256": "244c3607bdb3d44b55ba6e90fae0dbab71b35379fc965f668a70be88c6bc4edf"
+          },
+          "490": {
+            "observation": "France keeper has collected the ball",
+            "png_sha256": "8abcfd877166a15f619011a61847ed144e379469fe23fdf7e04a61d994ca35a4"
+          },
+          "540": {
+            "observation": "waiting with the ball; no player input",
+            "png_sha256": "f003cd7a19848915f9f360ab75ab8d706439efe3bc4a760b3d2267183706a050"
+          },
+          "650": {
+            "observation": "French keeper runs up to the drop",
+            "png_sha256": "3786450dece498f8a0710ae9739459e31c2f1ce27fff4009a5474f67df2f56e3"
+          },
+          "670": {
+            "observation": "French punt in flight",
+            "png_sha256": "efd13ed69e96561f0b2754869a66ea9c0f3d2d1410a68ae5948f9a3d18995e45"
+          },
+          "710": {
+            "observation": "1P is still a US outfielder while play continues",
+            "png_sha256": "dd7df2c88a5ac3be1cbda68c6518c62f2f87433f5646be3cbe4e4753e6c66686"
+          }
+        }
+      },
+      "opposition": {
+        "inputs": "carts/intcup94/tests/opposition_frames.json",
+        "inputs_sha256": "541e00def797c8cb6d39acf27a7bb00339474a63e4d9873e85055b8daf068b7a",
+        "timing": [
+          "retro_run count=737 avg_ms=0.625 p95_ms=0 p99_ms=0 max_ms=2.026 buckets_ms=0:730,1:6,2:1",
+          "over_period=0 paced_runs=0 missed_deadlines=0",
+          "presented=737 dropped=0 warmup_frames=285"
+        ],
+        "frames": {
+          "700": {
+            "observation": "France sends the ball upfield",
+            "png_sha256": "0fb7928ef6e02933302c92c6e45a0f24656008ac3004514341650bff5b046d84"
+          },
+          "850": {
+            "observation": "the French attack reaches the penalty area",
+            "png_sha256": "59ca7d8a4b7a19b283845cbf149cde013ca2efe342dd66e226744fcf57d1fa6c"
+          },
+          "950": {
+            "observation": "French finish past the US keeper",
+            "png_sha256": "e7f6f23d47f4919e4c24ec91aa17d7acde563e8d44b145cfb9d643e6cc4c57a5"
+          },
+          "970": {
+            "observation": "French goal in the left net",
+            "png_sha256": "dbc0e9139ac8072798aa9da92a8fc90ee54cae7757bd4bad8b94630c25d6b9b7"
+          }
+        }
+      },
+      "stoppage": {
+        "inputs": "carts/intcup94/tests/stoppage_frames.json",
+        "inputs_sha256": "b418a07873e9638093419fe193cc5573680abb8af60855b5d5a9f81e974d916b",
+        "timing": [
+          "retro_run count=367 avg_ms=0.505 p95_ms=0 p99_ms=1 max_ms=2.191 buckets_ms=0:363,1:2,2:2",
+          "over_period=0 paced_runs=0 missed_deadlines=0",
+          "presented=367 dropped=0 warmup_frames=285"
+        ],
+        "frames": {
+          "412": {
+            "observation": "USA approaches the French box",
+            "png_sha256": "2d3133d96a80c118fb599d2aeafd46dbc8057c55dd5439288d088fd4b4e224b4"
+          },
+          "441": {
+            "observation": "P1 shoots towards the right goal",
+            "png_sha256": "1d830188697f0e15b57e035c0273d7f76374f68c5422c508d8b7d340c82c34b3"
+          },
+          "540": {
+            "observation": "US goal; Start to kick off",
+            "png_sha256": "42bba2796cbd1769457a47216f61742796418c7a9f0f880d622f9243db48a7d8"
+          },
+          "600": {
+            "observation": "fresh formation after Start",
+            "png_sha256": "f463729b6e0f91514a8a1ddfc889457c2c9e7d999dd969aa7225b049f714eb40"
+          }
+        }
+      },
+      "kickoff": {
+        "inputs": "carts/intcup94/tests/kickoff_frames.json",
+        "inputs_sha256": "8a09a6855bad33f4a20d8a0864954699caeae60ab1c8f71c52d4a3e157ddae49",
+        "timing": [
+          "retro_run count=67 avg_ms=0.754 p95_ms=1 p99_ms=2 max_ms=2.220 buckets_ms=0:63,1:1,2:3",
+          "over_period=0 paced_runs=0 missed_deadlines=0",
+          "presented=67 dropped=0 warmup_frames=285"
+        ],
+        "frames": {
+          "38": {
+            "observation": "opening run",
+            "png_sha256": "a5d6debd85137d4ef78740b1c532a596a61e3058c36597167ffb5d829c727568"
+          },
+          "180": {
+            "observation": "starting eleven",
+            "png_sha256": "5cefd430c2b546a3eba897ee70b6319982366a05b3b0484ec48063aad91c58df"
+          },
+          "239": {
+            "observation": "marked player at midfield",
+            "png_sha256": "f4ab81cd1ff4cbeb243db80662f36675cf616e79825ee6f6e45a0720ad292453"
+          },
+          "247": {
+            "observation": "right and shoot",
+            "png_sha256": "2c8f16896fc0e657c8cd7fc241b87abd4f9a82b666a67f94a0de6f320debf3e6"
+          },
+          "257": {
+            "observation": "ball in flight",
+            "png_sha256": "a4da9e70fccd8a3a73073395812b2a03de8fc7dbe884dedec8db7634af2e7273"
+          },
+          "287": {
+            "observation": "following the shot",
+            "png_sha256": "71b4f37c6da3ff30997bbeb70c6055a0eb8c1bea2cef060ad9f8540b14565960"
+          }
+        }
+      },
+      "duel": {
+        "inputs": "carts/intcup94/tests/duel_frames.json",
+        "inputs_sha256": "e628abca3a4e1e7cf1d66fddfbb4b9524cda6667cfdb92401a7adf9e25655272",
+        "timing": [
+          "retro_run count=69 avg_ms=0.778 p95_ms=1 p99_ms=2 max_ms=2.612 buckets_ms=0:64,1:2,2:3",
+          "over_period=0 paced_runs=0 missed_deadlines=0",
+          "presented=69 dropped=0 warmup_frames=285"
+        ],
+        "frames": {
+          "236": {
+            "observation": "France closes on P1",
+            "png_sha256": "4e8d6bac438b31f4cb21ecaf7e99efb120729aaa2249c60addc2bc389be69be1"
+          },
+          "250": {
+            "observation": "turn towards the carrier",
+            "png_sha256": "e568847cfdb7bcce9f809f1390dd7ef5228319fa414998b9ba17de7d837b2c32"
+          },
+          "258": {
+            "observation": "sliding challenge",
+            "png_sha256": "9fe6cce4295699e84e6fd1943e25b816686c0dbfe874b5ef0438986b04005ece"
+          },
+          "268": {
+            "observation": "P1 has moved to a teammate",
+            "png_sha256": "1865eb2097599a393eab9153bd36e0421243cd0b2fa92d78cbccb876ccfcf3bc"
+          },
+          "302": {
+            "observation": "France carries the ball",
+            "png_sha256": "27bdff5ec90929820ec1a52bb58b5ea12d73f9bff209d27af0e03379ce5c7f9e"
+          }
+        }
+      }
+    }
+  }
+}
