@@ -163,6 +163,7 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 	auto& block = m_blocks.emplace_back(NativeIrBlock{
 		.instructions = operations, .firstPc = instructions.front().pc, .frame = source.frame});
 	bool controlGuarded = false;
+	const NativeMove* provedCapture = nullptr;
 	for (size_t row = 0; row < operations.size(); ++row) {
 		auto& instruction = operations[row];
 		const auto& decoded = *instructions[row].decoded;
@@ -170,6 +171,13 @@ void NativeIrRegion::buildBlock(const NativeBlockSource& source, std::span<Nativ
 		instruction.width = decoded.width;
 		instruction.baseCycles = decoded.baseCycles;
 		block.sourceWords += decoded.width;
+		// One activation and one straight-line path. Arithmetic and register
+		// writes do not rebind an open local; a new block proves its own binding.
+		if (auto* move = std::get_if<NativeMove>(&instruction.operation); move && move->capture) {
+			move->capture->guard = !provedCapture || provedCapture->capture->index != move->capture->index
+				|| provedCapture->captureSlot() != move->captureSlot();
+			provedCapture = move;
+		} else if (provedCapture && nativeHeapEffect(instruction.operation) == NativeHeapEffect::Boundary) provedCapture = nullptr;
 		if (auto* control = std::get_if<NativeControlAccess>(&instruction.operation)) {
 			control->checkPrivilege = !controlGuarded;
 			controlGuarded = true;
@@ -246,10 +254,13 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		}
 		auto* arithmetic = std::get_if<NativeArithmetic>(&instruction.operation);
 		auto* numeric = arithmetic ? &std::get<NativeNumericPlan>(arithmetic->strategy) : nullptr;
+		const auto* move = std::get_if<NativeMove>(&instruction.operation);
 		if (numeric) {
 			auto& plan = *numeric;
 			if (plan.guardLeft || plan.guardRight)
 				appendExit(scalarReplay(before, std::exchange(plan.feedbackAssumption, {})), instruction.replay);
+		} else if (move && move->capture && move->capture->guard) {
+			appendExit(scalarReplay(before), instruction.replay);
 		} else if (const auto* loop = std::get_if<NativeForLoop>(&instruction.operation); loop && (!loop->proved || loop->lap != NativeForLoop::Steady)) {
 			appendExit(scalarReplay(before), instruction.replay);
 		} else if (const auto* cmp = std::get_if<NativeComparison>(&instruction.operation)) {
@@ -268,7 +279,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		const auto& writes = instruction.slots.writes;
 		// A terminal semantic operation owns its result placement.
 		const bool placesResults = &instruction != &block.instructions.back() || block.terminal.exit == NativeBlockExit::Continue;
-		if (placesResults && !std::holds_alternative<NativeInlineReturn>(instruction.operation) && writes.count != 0 && !writes.open
+		if (placesResults && !(move && move->capture && move->capture->store)
+			&& !std::holds_alternative<NativeInlineReturn>(instruction.operation) && writes.count != 0 && !writes.open
 			&& !std::holds_alternative<NativeTableIterator>(instruction.operation) && !std::holds_alternative<NativeIsNext>(instruction.operation))
 			state.top = state.top.written(writes.end() - base);
 	}

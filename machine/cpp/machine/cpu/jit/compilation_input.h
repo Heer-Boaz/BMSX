@@ -66,20 +66,24 @@ struct NativeRecordedFor {
 };
 
 struct NativeTraceObservation {
-	u16 index = 0; // 1-based in the opcode's arena.
-	static constexpr u16 Literal = 0x8000; // GETUP: a value rather than a closed-cell address.
+	u16 index = 0; // 1-based in the opcode's arena, or an inline root-relative stack slot.
+	static constexpr u16 Literal = 0x4000, OpenSlot = 0x8000;
 	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Literal);
 	void observeArray(std::vector<NativeRecordedArray>& arena, u32 capacity, ValueTag tag) {
 		arena.push_back({capacity, tag});
 		index = static_cast<u16>(arena.size());
 	}
 	const Value* literal(std::span<const Value> arena) const {
-		return index & Literal ? &arena[(index & ~Literal) - 1] : nullptr;
+		return (index & (Literal | OpenSlot)) == Literal ? &arena[(index & ~Literal) - 1] : nullptr;
 	}
 	void observeLiteral(std::vector<Value>& arena, Value value) {
 		arena.push_back(value);
 		index = Literal | static_cast<u16>(arena.size());
 	}
+	std::optional<u16> openSlot() const {
+		return index & OpenSlot ? std::optional<u16>(index & ~OpenSlot) : std::nullopt;
+	}
+	void observeOpenSlot(u16 slot) { index = OpenSlot | slot; }
 };
 
 struct NativeBlockInstruction {

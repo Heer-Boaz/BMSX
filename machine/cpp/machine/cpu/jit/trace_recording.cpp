@@ -69,6 +69,12 @@ void NativeTraceRecording::recordFunctionSlots(const DecodedInstruction& row, co
 	const auto* k = at.observation.literal(literals);
 	const bool kfunc = k && valueIsClosure(*k);
 	if (functionSlots.empty() && !kfunc) return;
+	if (const auto slot = at.observation.openSlot()) {
+		const bool load = row.op == u8(OpCode::GETUP);
+		const u32 dest = load ? base + row.a : *slot;
+		setFunctionRange(dest, dest + 1, std::ranges::binary_search(functionSlots, load ? *slot : base + row.a));
+		return;
+	}
 	if (row.op == u8(OpCode::RET) && at.frame) {
 		const bool result = frames[at.frame - 1].requested && decodeValueCount(row.b, -1) > 0
 			&& std::ranges::binary_search(functionSlots, base + row.a);
@@ -264,14 +270,14 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		++trace.privateWords;
 	}
 	auto& step = trace.steps.emplace_back(NativeTracePoint{pc, id});
-	if (row.op == u8(OpCode::GETUP)) {
+	if (row.op == u8(OpCode::GETUP) || row.op == u8(OpCode::SETUP)) {
 		const u32 known = id ? trace.frames[id - 1].closure.address : trace.rootClosure.address;
 		const auto capture = static_cast<u32>(row.b);
-		if ((known || (!id && version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES))
-			&& capture < frame.captureCount()) {
+		if (capture < frame.captureCount()) {
 			const u32 cell = frame.captureAddress(capture);
 			const u8 flags = m_memory.readRamRecordByte(cell + UPVALUE_FLAGS);
-			if (flags & UPVALUE_IMMUTABLE) {
+			const bool load = row.op == u8(OpCode::GETUP);
+			if (load && (flags & UPVALUE_IMMUTABLE) && (known || (!id && version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES))) {
 				const Value value = Upvalue::load(m_memory, cell);
 				const auto tag = valueTag(value);
 				// rec_upvalue_constify: do not pin a table or thread graph.
@@ -284,7 +290,13 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 					step.observation.observeLiteral(trace.literals, value);
 				}
 			}
-			if (!step.observation.index && known && !(flags & UPVALUE_OPEN)) {
+			if (!step.observation.index && (flags & UPVALUE_OPEN)) {
+				const u32 base = id ? trace.frames[id - 1].base : 0u;
+				const u32 root = frame.registers.wordAddress() - base * 4u;
+				const u32 slot = (m_memory.readRamRecordWord(cell + UPVALUE_WORD_REF) - root) / 4u;
+				if (slot <= INT16_MAX && slot < base + frame.registers.size())
+					step.observation.observeOpenSlot(static_cast<u16>(slot));
+			} else if (!step.observation.index && load && known) {
 				trace.closedCells.push_back(cell);
 				step.observation.index = static_cast<u16>(trace.closedCells.size());
 			}

@@ -1260,10 +1260,68 @@ and **1,018,148 with the JIT**; LuaJIT took 76,960 and 7,141 respectively.
 The native capture shows two exact-address guards missing and chaining to
 side entries 512 times, not repeated compilation. The pinned LuaJIT dump
 shows `UREFO`, a stack-alias guard, and the updates in the trace loop.
-The current BMSX generic path still exits to the runtime to write an open
-capture. Do not extrapolate the field result to this case, or attribute the
-whole difference to one guard. Reuse across closures of the same prototype
-and specializing proven stack aliases are distinct next steps.
+At `04c044825` even a recorded in-frame open write still left native code.
+This is separate from recognizing a different closure of the same prototype.
+
+### Open capture: prove the binding, not the contents
+
+[Lua 5.5 §2.2](https://www.lua.org/manual/5.5/manual.html#2.2) requires the
+assignment to reach the captured variable. It does not require the write to
+pass through a heap cell, or a call to materialize a frame. **No extra Lua
+5.5 cost here.** In [`rec_upvalue`](../third_party/luajit/src/lj_record.c)
+LuaJIT compares the open referent to a stack-relative slot, then uses
+`getslot` or assigns `J->base[slot]`. [`asm_uref`](../third_party/luajit/src/lj_asm_arm.h)
+loads the reference from the actual closure/cell; the sample taken by the
+recorder does not prove a future binding. Closed heap edges still need the
+collector treatment in [`lj_gc_barrieruv`](../third_party/luajit/src/lj_gc.c).
+
+- Native recording retains a root-relative slot in the existing observation
+  word, not a pointer into the recorded stack or a new array. The cell's
+  word reference proves the binding for **both** BMSX lanes: allocation,
+  stack resizing and close redirect them together. A guarded SSA copy
+  handles GETUP and SETUP, including a virtual callee writing a caller's
+  local. The latter doesn't extend the callee's top. On a changed binding,
+  resume at the issuing instruction, not the call. A straight-line read
+  and write of the same binding share one check.
+- The JS backend compiles single-frame regions, not traces across calls.
+  Its dynamic test is LuaJIT's other case: a referent outside the current
+  register window cannot alias a cached local. There is no flush/exit
+  merely because that cell is open. Inside the window it must still
+  publish a dirty read or leave before writing. Open stack writes track
+  rewind on both lanes; only a closed heap edge needs the GC barrier.
+  Neither scalar interpreter nor bytecode compiler needs a new opcode,
+  dispatch or tariff.
+
+Same `open_capture.lua`, eight warm-ups, one QEMU Cortex-A7 marker envelope
+(including the native gate and C++ callees). All returned 134,919;
+BMSX charged 33,324 cycles. These are instructions, not device frame times.
+
+| Warm trace, whole invocation | BMSX before | BMSX after | Pinned LuaJIT |
+|---|---:|---:|---:|
+| Executed ARM instructions | 1,018,148 | 75,683 | 7,141 |
+| Data reads | 357,602 | 19,039 | 819 |
+| Data writes | 171,914 | 7,073 | 519 |
+
+BMSX emitted **1,708 bytes vs 1,662** over the same three regions; none
+was compiled or evicted in the measurement. The prototype side loads the
+word reference, compares it with the frame base and goes directly to the
+integer read/add/write on a hit. It no longer reconstructs a callee for
+SETUP. The same two older exact-identity guards still miss 512 times:
+unlike LuaJIT's dump, BMSX re-enters their chain each lap. This cost remains
+open; it is not evidence that the binding check can simply be deleted.
+The `field_loop` control remained at 14,734 ARM instructions. On Node
+22.23.1 the generated-JS median in the open-capture fixture was 0.768 ms
+vs 0.933 ms (9 batches); this is not a Mini measurement.
+
+The [alternate-binding probe](../tests/fixtures/lua_open_capture_binding.lua)
+switches after 500 calls, to the same prototype closing over another
+variable. Its write to a table precedes the capture guard. In the actual
+Thumb-2 capture the binding branch ran 512 times and was taken 12 times;
+the heap write was not repeated. The test checks the two variables, the
+513 table writes (including one final call), and the sum 140,328, **not**
+the number of guards. PUC Lua 5.5, pinned ARM LuaJIT, C++ scalar/native
+and TS scalar/generated JS agree. Both the offline and BIOS `load` compiler
+produced the expected result in the TS runtimes.
 
 ## Open decisions and remaining implementation costs
 

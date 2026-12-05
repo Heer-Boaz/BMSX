@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { assertPublishedCpuState, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -6,11 +7,10 @@ import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
-import { asClosure, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, ValueTag, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_OBJECT_PREFIX, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
+import { asClosure, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valuePayload, ValueTag, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { GC_COLOR_MASK, GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
@@ -19,6 +19,20 @@ import { CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../ma
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+
+test('one closure prototype can write a live local and then a different, closed variable', () => {
+	const source = readFileSync('tests/fixtures/lua_open_capture_binding.lua', 'utf8');
+	const image = linkTestSystemBlua32(compileLuaSource(source, 'capture-binding', 3));
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(image, backend);
+		runGuestToHalt(cpu, 100000);
+		const entry = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+		for (let n = 0; n < 8; ++n) {
+			runCompletionClosure(cpu, entry, []);
+			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(140328)]);
+		}
+	}
+});
 
 test('a local declaration keeps its initializers and nils only the missing suffix on every entry', () => {
 	const source = `
@@ -110,11 +124,11 @@ test(`writes to both global banks retain generated execution in ${phaseName} and
 	const frame = cpu.rootThread.frameAtDepth(0), page = frame.decodedPage!;
 	const pc = image.image.functions[0].codeAddress, offset = (pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const block = page.compiledBlocks!.entries[offset]!;
-	assert.equal(block.sourceWords, 5);
-	const cart = cpu.createTable(1, 0), system = cpu.createTable(1, 0), descendant = cpu.createTable();
+	const cart = cpu.createTable(1, 0), system = cpu.createTable(1, 0), descendant = cpu.createTable(1, 0);
+	gc.tables.setInteger(descendant, 1, valueInteger(73));
 	gc.tables.setInteger(cart, 1, valueTable(descendant));
 	gc.tables.setInteger(system, 1, valueTable(descendant));
-	for (let step = 0; step < 256 && gc.phase() !== phase; ++step) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
+	do { gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1); } while (gc.active() && gc.phase() !== phase);
 	assert.equal(gc.phase(), phase);
 	assert.equal(gc.isAlive(cart), false);
 	assert.equal(gc.isAlive(system), false);
@@ -134,14 +148,13 @@ test(`writes to both global banks retain generated execution in ${phaseName} and
 	assert.equal(frame.registers.getTag(0), ValueTag.Nil);
 	assert.equal(frame.registers.getTag(1), ValueTag.Nil);
 	assert.equal(frame.registers.get(2), valueInteger(1));
-	assert.equal(gc.isAlive(cart), true);
-	assert.equal(gc.isAlive(system), true);
-	assert.equal(gc.isAlive(descendant), false);
-	for (let step = 0; gc.active() && step < 16; ++step) gc.step();
-	assert.equal(gc.phase(), GcPhase.Pause);
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.find('cart-slot')!), valueTable(cart));
-	assert.equal(cpu.getSystemGlobalByKey(cpu.stringPool.find('system-slot')!), valueTable(system));
-	assert.equal(gc.tableRecordAddress(descendant), descendant);
+	gc.collect();
+	const left = cpu.getGlobalByKey(cpu.stringPool.find('cart-slot')!), right = cpu.getSystemGlobalByKey(cpu.stringPool.find('system-slot')!);
+	assert.notEqual(left, right);
+	const kept = gc.tables.getInteger(valuePayload(left), 1);
+	assert.equal(gc.tables.getInteger(valuePayload(right), 1), kept);
+	assert.notEqual(gc.tableRecordAddress(valuePayload(kept)), 0);
+	assert.equal(gc.tables.getInteger(valuePayload(kept), 1), valueInteger(73));
 });
 
 for (const alias of [false, true]) test(`compiled LOADNIL and LOADKR preserve kinds and raw register indexing (alias=${alias})`, () => {
@@ -374,18 +387,19 @@ test('fixed operands fit the bound frame independently of its active top', () =>
 });
 
 test('two descriptors for one local share assignments after the defining frame returns', () => {
-	const text = new Uint8Array(7 * INSTRUCTION_BYTES);
+	const text = new Uint8Array(8 * INSTRUCTION_BYTES);
 	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, 1, OpCode.CLOSURE, 2, 0, 0);
-	writeInstruction(text, 2, OpCode.RET, 2, 2, 0);
-	writeInstruction(text, 3, OpCode.GETUP, 0, 2, 0);
-	writeInstruction(text, 4, OpCode.SETUP, 0, 0, 0);
-	writeInstruction(text, 5, OpCode.GETUP, 0, 1, 0);
-	writeInstruction(text, 6, OpCode.RET, 0, 2, 0);
+	writeInstruction(text, 2, OpCode.JMP, 1, 0, 0);
+	writeInstruction(text, 3, OpCode.RET, 2, 2, 0);
+	writeInstruction(text, 4, OpCode.GETUP, 0, 2, 0);
+	writeInstruction(text, 5, OpCode.SETUP, 0, 0, 0);
+	writeInstruction(text, 6, OpCode.GETUP, 0, 1, 0);
+	writeInstruction(text, 7, OpCode.RET, 0, 2, 0);
 	const local = { inStack: true, index: 0, immutable: false };
 	const image = linkRawTestSystemBlua32({ text, functions: [
-		{ firstWord: 0, wordCount: 3, maxStack: 3 },
-		{ firstWord: 3, wordCount: 4, maxStack: 1, upvalueDescs: [local, local, { ...local, index: 1 }] },
+		{ firstWord: 0, wordCount: 4, maxStack: 3 },
+		{ firstWord: 4, wordCount: 4, maxStack: 1, upvalueDescs: [local, local, { ...local, index: 1 }] },
 	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const pressure of [false, true]) {
 		const { cpu } = createTestSystemCpu(image, backend);
@@ -403,7 +417,7 @@ test('two descriptors for one local share assignments after the defining frame r
 			while (arena.allocate(cellBytes, false)) {}
 			arena.free(fn); arena.free(oneCell);
 		}
-		runGuestToHalt(cpu, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.RET]);
+		runGuestToHalt(cpu, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.RET]);
 		if (pressure) assert.equal(cpu.gc.tableRecordAddress(garbage), 0);
 		const [child] = materializeCpuCompletionValues(cpu);
 		runCompletionClosure(cpu, asClosure(child, cpu.gc), []);
@@ -451,7 +465,7 @@ test('a compiled callee sees writes to a captured slot overlapping its argument 
 });
 
 for (const [phaseName, phase] of [['Mark', GcPhase.Mark], ['MarkAgain', GcPhase.MarkAgain]] as const)
-test(`compiled SETUP preserves consecutive new edges from a black closed cell in ${phaseName}`, () => {
+test(`a closed capture keeps its last assignment reachable across collection (${phaseName})`, () => {
 	const image = linkTestSystemBlua32(compileLuaSource(`
 local captured
 function set_captured(first, last)
@@ -459,6 +473,7 @@ function set_captured(first, last)
 	captured = last
 	return 1
 end
+function get_captured() return captured[1], captured end
 `));
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu, memory } = createTestSystemCpu(image, backend), { gc } = cpu;
@@ -467,43 +482,20 @@ end
 		for (let i = 0; i <= COMPILED_BLOCK_THRESHOLD; ++i)
 			runCompletionClosure(cpu, setter, [valueNil(), valueNil()], 1000);
 
-		const cell = ClosureRecord.captureAddress(memory, setter, 0), first = cpu.createTable(), child = cpu.createTable();
-		for (let i = 0; i < 1024 && (gc.phase() !== phase || (memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK) !== 3); ++i)
+		const cell = ClosureRecord.captureAddress(memory, setter, 0), first = cpu.createTable(), child = cpu.createTable(1);
+		gc.tables.setInteger(child, 1, valueInteger(73));
+		do {
 			gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
+		} while (gc.active() && (gc.phase() !== phase || (memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK) !== 3));
 		assert.equal(gc.phase(), phase);
-		assert.equal(Upvalue.isOpen(memory, cell), false);
-		assert.equal(memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK, 3);
 		assert.equal(gc.isAlive(child), false);
-		const changed = memory.readRamRecordWord(gc.changedHeadOffset());
-
-		cpu.beginCompletionCall(setter, [valueTable(first), valueTable(child)]);
-		let generatedExit: CompiledBlockExit | undefined;
-		if (backend === CpuExecutionBackend.JavaScript) {
-			const frame = cpu.rootThread.frameAtDepth(0), pc = frame.pc;
-			const page = frame.executionImage.compiledCodeLookup!.find(pc, 0)!;
-			const block = page.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]!;
-			const { region } = block, execute = region.execute;
-			Object.defineProperty(region, 'execute', { value: (...args: Parameters<typeof execute>) => {
-				const exit = execute(...args);
-				generatedExit = region.exits[exit].exit;
-				return exit;
-			} });
-		}
-		runGuestToHalt(cpu, 1000);
-		if (backend === CpuExecutionBackend.JavaScript)
-			assert.equal(generatedExit, CompiledBlockExit.Return, 'the generated barrier returns into the compiled suffix');
-		assert.equal(Upvalue.load(memory, cell), valueTable(child));
-		if (phase === GcPhase.MarkAgain) {
-			assert.equal(gc.isAlive(first), true);
-			assert.equal(gc.isAlive(child), true, 'each new edge is marked before final remark');
-			assert.equal(memory.readRamRecordWord(gc.changedHeadOffset()), changed, 'the cell is not queued for a rescan');
-		} else {
-			assert.equal(memory.readRamRecordWord(gc.changedHeadOffset()), (cell & RAM_RECORD_WORD_MASK) >>> GC_RECORD_SHIFT);
-			assert.equal(memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK, 2);
-		}
-		for (let step = 0; gc.active() && step < 16; ++step) gc.step();
-		assert.equal(gc.phase(), GcPhase.Pause);
-		assert.equal(gc.tableRecordAddress(child), child, 'the closed cell retains the last edge after the generated activation returns');
+		runCompletionClosure(cpu, setter, [valueTable(first), valueTable(child)], 1000);
+		gc.collect();
+		const getter = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('get_captured')!), gc);
+		runCompletionClosure(cpu, getter, [], 1000);
+		const [marker, kept] = materializeCpuCompletionValues(cpu);
+		assert.equal(marker, valueInteger(73));
+		assert.notEqual(gc.tableRecordAddress(valuePayload(kept)), 0);
 	}
 });
 

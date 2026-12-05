@@ -144,6 +144,8 @@ struct OperationPlan {
 		if (op.tag) out << " tag=" << unsigned(*op.tag);
 	}
 	void operator()(const NativeMove& op) const {
+		if (op.capture) out << " capture=" << op.capture->index << " stack-slot=" << op.captureSlot()
+			<< (op.capture->guard ? " guard" : " proved");
 		if (op.conversion == ValueMoveKind::Copy) {
 			if (op.copyTag) out << " copy-tag=" << unsigned(*op.copyTag);
 		} else out << " conversion=" << unsigned(op.conversion) << " source-tag=" << tagChecks[unsigned(op.conversionCheck)];

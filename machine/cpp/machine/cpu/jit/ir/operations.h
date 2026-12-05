@@ -135,6 +135,10 @@ struct NativeMove {
 	ValueMoveKind conversion;
 	std::optional<ValueTag> copyTag{};
 	NativeTagCheck conversionCheck = NativeTagCheck::Dynamic;
+	// A recorded open upvalue is this very SSA slot, provided its cell still points there.
+	struct Capture { u16 index; bool store; bool guard = true; };
+	std::optional<Capture> capture{};
+	constexpr NativeSlot captureSlot() const { return capture->store ? result : static_cast<NativeSlot>(source); }
 	constexpr NativeSlotAccess slots() const { return {{source, NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
 // Read the exact SSA value retained by an earlier field definition after

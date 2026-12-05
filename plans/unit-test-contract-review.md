@@ -411,3 +411,30 @@ runner executes both ROM and BIOS-loaded versions at O0/O3 in TS and C++.
   on BMSX versus a string on PUC. Both were reproduced without a loop in
   the TS runtime. Do not prescribe either BMSX outcome in a generic-for
   test, or mistake it for a reason to run a handler per iteration.
+
+### Open captures and the closed-cell write barrier
+
+Scope: capture/SETUP cases in `tests/{machine/cpu_compiled_context.test.ts,cpp/cpu_compiled_context_test.cpp}`,
+including the TS global-root barrier and the contrasting valid lexical close
+in `tests/cpp/cpu_compiled_calls_test.cpp`. Other assertions in those files
+are not signed off by these probes.
+
+- **Rejected execution requirement:** a store through an open capture
+  needs an interpreter/physical call frame. It needs the correct *variable*.
+  The recorder now names the aliased stack slot subject to a binding guard;
+  the JS compiler excludes aliases against its own frame. The shared Lua
+  [probe](../tests/fixtures/lua_open_capture_binding.lua) checks that two
+  instances of the same prototype update different variables and an earlier
+  table write happens exactly once. [ARM evidence and limits](lua55-complexity-review.md#open-capture-prove-the-binding-not-the-contents).
+- **Rejected assertions:** TS and C++ context tests prescribed the black
+  cell's color, exact GC queue head or generated exit after SETUP. The TS
+  version even required the *overwritten* referent to be marked immediately.
+  Keep the black/white edge as a test setup using the real collector;
+  after collection the last captured table must remain readable with its
+  contents intact. The global-bank test likewise checks that the two
+  distinct roots still share their descendant, not *when* it was marked.
+  No collector algorithm or guest tariff was changed to satisfy these tests.
+- **Handwritten bytecode:** the TS duplicate-descriptor fixture omitted
+  the closing JMP before returning the escaping closure. It now issues the
+  same explicit lexical close as both compilers and the C++ fixture. Bare
+  RET did not acquire an implicit stack scan.

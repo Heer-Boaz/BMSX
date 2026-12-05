@@ -129,7 +129,11 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 					loop->recorded = specializations.numericFors[observed - 1];
 					loop->tag = loop->recorded.tag;
 				} else if (auto* up = std::get_if<NativeUpvalueAccess>(&operation)) {
-					if (const auto* value = inst.observation.literal(specializations.literals)) operation = NativeLiteral{up->slot, *value};
+					if (const auto slot = inst.observation.openSlot()) {
+						const bool store = up->access == NativeAccess::Write;
+						operation = NativeMove{.result = store ? *slot : up->slot, .source = static_cast<NativeValueRef>(store ? up->slot : *slot),
+							.conversion = ValueMoveKind::Copy, .capture = NativeMove::Capture{up->capture, store}};
+					} else if (const auto* value = inst.observation.literal(specializations.literals)) operation = NativeLiteral{up->slot, *value};
 					else up->closedCell = specializations.closedCells[observed - 1];
 				}
 			} else if (std::holds_alternative<NativeForLoop>(operation)) operation = NativeReplay{};
@@ -312,6 +316,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				std::visit(NativeWindowExtent{instruction.slots, cpuOwned}, instruction.operation));
 			if (const auto* access = std::get_if<NativeUpvalueAccess>(&instruction.operation))
 				block.requiredCaptures = std::max(block.requiredCaptures, static_cast<u16>(access->capture + 1u));
+			if (const auto* move = std::get_if<NativeMove>(&instruction.operation); move && move->capture)
+				block.requiredCaptures = std::max(block.requiredCaptures, static_cast<u16>(move->capture->index + 1u));
 		}
 		if (block.completedCall)
 			block.requiredSlots = std::max(block.requiredSlots, block.instructions.back().slots.fixedExtent());

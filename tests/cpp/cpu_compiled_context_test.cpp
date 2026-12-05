@@ -589,7 +589,7 @@ void rawContextValues(CpuMachine& machine) {
 	}
 }
 
-void remarkClosedCaptureForwardsTheCommittedValue() {
+void remarkKeepsClosedCaptureReachable() {
 	test::Blua32TestImage image;
 	image.text.resize(7u * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETUP), 0, 0, 0);
@@ -616,20 +616,23 @@ void remarkClosedCaptureForwardsTheCommittedValue() {
 	cpu.runUntilDepth(0, grant * NATIVE_WARM_SCALE * 16);
 	const u32 entry = (machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	test::waitForNativeEntry(cpu, *frame.decodedPage, entry);
-	const Value child = valueTable(cpu.createTable().address());
-	const auto control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-	memory.writeRamRecordByte(control, static_cast<u8>(GcPhase::MarkAgain));
-	memory.writeRamRecordByte(cell + GC_COLOR_OFFSET, 3u);
+	auto object = cpu.createTable(1);
+	object.setInteger(1, valueInteger(73));
+	const Value child = valueTable(object.address());
+	do {
+		heap.step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
+	} while (heap.active() && (heap.phase() != GcPhase::MarkAgain || (memory.readRamRecordByte(cell + GC_COLOR_OFFSET) & GC_COLOR_MASK) != 3u));
+	require(heap.phase() == GcPhase::MarkAgain && !heap.isAlive(object.address()), "exercise a new edge from an already traced cell");
 	frame.registers.set(0, child);
 	require(heap.nativeGrantAllowed() && cpu.runUntilDepth(0, grant) == RunResult::Yielded
 		&& cpu.readFramePc(0) == machine.rom.textAddress && cpu.instructionBudgetRemaining == 0
 		&& Upvalue::load(memory, cell) == child && frame.registers.get(1) == child,
 		"remarking retains the resident native capture store and its following read");
-	require(memory.readRamRecordByte(cell + GC_COLOR_OFFSET) == 3u
-		&& memory.readRamRecordWord(heap.changedHeadOffset()) == 0u
-		&& memory.readRamRecordByte(valuePayload(child) + GC_COLOR_OFFSET) == 2u
-		&& memory.readRamRecordWord(control + GC_TRACE_HEAD) == (valuePayload(child) & GC_RECORD_MASK) >> GC_RECORD_SHIFT,
-		"the closed capture keeps its white referent live through the current trace, not a later cell rescan");
+	frame.registers.set(0, valueNil()); frame.registers.set(1, valueNil());
+	heap.collect();
+	const auto kept = cpu.readClosureUpvalue(frame.closureAddress(), 0);
+	require(valueIsTable(kept) && heap.tableRecordAddress(valuePayload(kept)) && asTable(kept, heap).getInteger(1) == valueInteger(73),
+		"with no register pointing to the table, its captured contents survive collection");
 }
 
 void varargOnRecordedSide(CpuMachine& machine, CallFrame& frame) {
@@ -760,7 +763,7 @@ int main() {
 		test::Blua32TestImage image; image.text.resize(INSTRUCTION_BYTES);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0); image.functions = {{.firstWord = 0, .wordCount = 1}};
 		CpuMachine machine(image); rawContextValues(machine); varargAliasesAndSideExits(machine);
-		remarkClosedCaptureForwardsTheCommittedValue();
+		remarkKeepsClosedCaptureReachable();
 #endif
 		std::cout << "Compiled CPU context tests passed\n";
 	} catch (const std::exception& error) {

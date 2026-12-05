@@ -40,6 +40,7 @@ struct NativeWordOperands {
 	unsigned operator()(const NativeForwardedLoad&) const { return 0; }
 	unsigned operator()(const NativeUpvalueAccess& op) const { return op.loopHome ? 0 : op.closedCell ? 3 : 0xf; }
 	unsigned operator()(const NativeMove& op) const {
+		if (op.capture && op.capture->guard) return 3;
 		if (op.conversion == ValueMoveKind::Copy) return op.source >= 0 ? 0 : op.copyTag ? 1 : 3;
 		return op.conversionCheck == NativeTagCheck::Dynamic ? 1 : 0;
 	}

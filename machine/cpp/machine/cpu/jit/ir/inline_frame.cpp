@@ -47,7 +47,7 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 		else if constexpr (std::is_same_v<T, NativeTableAccess>) {
 			ref(o.value); ref(o.receiver); if (o.keyKind == NativeTableKey::Value) ref(o.key);
 		} else if constexpr (std::is_same_v<T, NativeUpvalueAccess>) {
-			if (o.access != NativeAccess::Read) return NativeReplay{};
+			if (o.access != NativeAccess::Read && !row.observation.openSlot()) return NativeReplay{};
 			o.slot += base;
 		} else if constexpr (std::is_same_v<T, NativeClearSlots>) o.first += base;
 		else if constexpr (!std::is_same_v<T, NativeJump>) return NativeReplay{};

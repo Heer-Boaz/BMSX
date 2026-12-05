@@ -1,5 +1,6 @@
 #include "machine/cpu/jit/sljit/lowering.h"
 #include "machine/cpu/jit/sljit/gate.h"
+#include "machine/cpu/upvalue.h"
 #include "machine/common/numeric.h"
 
 #include <bit>
@@ -176,6 +177,18 @@ void NativeLowering::lowerOperation(const NativeForwardedLoad& read, const Nativ
 }
 
 void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeInstruction& row) {
+	if (instruction.capture && instruction.capture->guard) {
+		auto* c = m_compiler;
+		auto& replay = *sideExit(row.replay);
+		emitCaptureCell(replay.activation, instruction.capture->index, SLJIT_R1, SLJIT_R1);
+		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_WORD_REF);
+		if constexpr (std::endian::native == std::endian::big)
+			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
+		NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
+		const auto offset = instruction.captureSlot() * sizeof(u32);
+		if (offset) sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, NativeBlockAbi::words, 0, SLJIT_IMM, offset);
+		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R0, 0, offset ? SLJIT_R1 : NativeBlockAbi::words, 0), replay, m_cache.state());
+	}
 	const auto mode = instruction.conversion;
 	if (mode == ValueMoveKind::Copy) {
 		if (instruction.source >= 0) {

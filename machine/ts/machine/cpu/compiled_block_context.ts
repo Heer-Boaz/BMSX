@@ -1,5 +1,5 @@
 import { CLOSURE_CAPTURE_WORDS } from './closure';
-import { UPVALUE_ADDRESS_MASK, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_TAG_REF, UPVALUE_WORD_REF, UPVALUE_VALUE_TAG, UPVALUE_VALUE_WORD } from './upvalue';
+import { UPVALUE_ADDRESS_MASK, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_TAG_REF, UPVALUE_WORD_REF } from './upvalue';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueTag } from './value';
 import { OpCode } from '../../spec/blua32/opcode';
@@ -37,21 +37,22 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 		case OpCode.SETUP: {
 			const load = op === OpCode.GETUP;
 			const base = `const m=h.memory,cap=(F.closureAddress+${CLOSURE_CAPTURE_WORDS + b * 4})&${RAM_RECORD_WORD_MASK};
-				const c=m.rd(cap)&${UPVALUE_ADDRESS_MASK};`;
+				const c=m.rd(cap)&${UPVALUE_ADDRESS_MASK},w=m.rd(c+${UPVALUE_WORD_REF});`;
+			const aliasesFrame = '((w-r.ramOffset())>>>0)<r.capacity()*4';
 			if (load) {
 				const published = registers.writeBack(true);
 				// Only a live frame alias can require a write-back before the load.
-				const flush = published && `if(m.rb(c+${UPVALUE_FLAGS})&${UPVALUE_OPEN}){${published}}`;
-				return `{${base}${flush}${registers.writeEncoded(a, `m.rb(m.rd(c+${UPVALUE_TAG_REF}))`, `m.rd(m.rd(c+${UPVALUE_WORD_REF}))`)}}`;
+				const flush = published && `if(${aliasesFrame}){${published}}`;
+				return `{${base}${flush}${registers.writeEncoded(a, `m.rb(m.rd(c+${UPVALUE_TAG_REF}))`, 'm.rd(w)')}}`;
 			}
 			const failure = registers.exit(exit);
 			const tag = registers.tagOperand(a), word = registers.wordOperand(a);
 			const barrier = emitGcEdgeWrite('t', registers.knownTag(a),
-				`if((m.rb(c+${GC_COLOR_OFFSET})&${GC_COLOR_MASK})===3)h.writeBlackClosedValue(c,t,v);`);
+				`if(!(m.rb(c+${UPVALUE_FLAGS})&${UPVALUE_OPEN})&&(m.rb(c+${GC_COLOR_OFFSET})&${GC_COLOR_MASK})===3)h.writeBlackClosedValue(c,t,v);`);
 			return `{${base}
-				if(m.rb(c+${UPVALUE_FLAGS})&${UPVALUE_OPEN}) ${failure}
-				const t=${tag},v=${word};
-				${barrier}m.wd(c+${UPVALUE_VALUE_WORD},v);m.wb(c+${UPVALUE_VALUE_TAG},t);}`;
+				if(${aliasesFrame}) ${failure}
+				const t=${tag},v=${word},b=m.rd(c+${UPVALUE_TAG_REF});
+				${barrier}m.ramWords[w>>>2]=v;m.ramData()[b]=t;m.ramWriteWatches().recordPrivateValueWrites(w,b,1);}`;
 		}
 		case OpCode.VARARG: {
 			if (b === 1) return '';
