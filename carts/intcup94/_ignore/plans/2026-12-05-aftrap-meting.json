@@ -1,0 +1,143 @@
+{
+  "measurement": "2026-12-05. Source/artifact identifiers for these tests only; not dependencies.",
+  "cart_source": "843af5a8393bafaec7a8637282fb07dba71c4128",
+  "engine_merge_base_with_local_master": "96d6eafe895498e3de67253e86e6e4da2bc0575a",
+  "mame": "0.285",
+  "set": "intcup94, Ver 2.2O 1994/05/26",
+  "article": "aftrap.md",
+  "native_guest": "WSL x86-64 libretro core; software backend, SDL dummy, CRT and audio off.",
+  "artifacts": {
+    "dist/intcup94.rom": {
+      "bytes": 2122458,
+      "sha256": "a4b181f9c7dab0e2ae66c0cf0d5e60aaca211a27eee818d2da39bc2ee1555053"
+    },
+    "dist/intcup94.debug.rom": {
+      "bytes": 3854895,
+      "sha256": "73d32d3655b13968d1233fb83632f26e694270c7a62c103d9b1cc8b80ea3697d"
+    },
+    "dist/system/bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa"
+    },
+    "dist/system/bmsx-bios.debug.rom": {
+      "bytes": 2805056,
+      "sha256": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151"
+    },
+    "dist/libretro_bmsx.so": {
+      "bytes": 5053080,
+      "sha256": "42c485a4e6fa72667f0f161961b9bd42a241a62ac938c381422c9bd63607ffa8"
+    },
+    "dist/bmsx_libretro_host.wsl": {
+      "bytes": 788008,
+      "sha256": "92bb5cb8cb31d2728690cdef86289ecf23f1fafbffc5fa37ed5811ae601b7a34"
+    }
+  },
+  "input_comparisons": {
+    "right": {
+      "ticks": 6,
+      "ball": "c7818f67",
+      "camera": "763d3abd"
+    },
+    "shoot": {
+      "ticks": 48,
+      "ball": "85565fc0",
+      "camera": "fc9911a2",
+      "trace_same_frame_stream": true
+    },
+    "pass": {
+      "ticks": 48,
+      "ball": "f7463945",
+      "camera": "02b63448",
+      "trace_same_frame_stream": true
+    }
+  },
+  "guest_tests": {
+    "boot_assert": [
+      "opening: passed"
+    ],
+    "flight_assert": [
+      "dribble: passed",
+      "shoot: passed",
+      "pass: passed"
+    ],
+    "kickoff_assert": [
+      "original_first_contact: passed",
+      "neutral_and_right: passed",
+      "field_centre_projection: passed"
+    ],
+    "restart_assert": [
+      "from_kickoff_to_goal_and_back: passed",
+      "from_kickoff_to_touchline: passed",
+      "controlled_pass: passed"
+    ]
+  },
+  "original_powergoal_guest_regressions": [
+    "quantized_facing: passed",
+    "every_random_word: passed",
+    "signed_short_table_direction_and_distance: passed",
+    "international_cup_ground_projection: passed"
+  ],
+  "generated_private_inputs_reproduced": {
+    "ic_animation.bin": {
+      "bytes": 50,
+      "sha256": "1840add0133aeeaec80a393721c48811621cb386569ade6c8e291adaad3a9116"
+    },
+    "ic_cluts.bin": {
+      "bytes": 1980,
+      "sha256": "1bb36cd808f1597aa3a206a11132c9f6dacd72b4b064128e35c46903553d2d9e"
+    },
+    "ic_geometry.bin": {
+      "bytes": 712,
+      "sha256": "903606365d39309dbb85f095cd5416d0b2912da6f3ab247ec203ad3e9d9e88c6"
+    },
+    "ic_pitch.bin": {
+      "bytes": 655872,
+      "sha256": "d2309c228380b4cca4371cb91811d21ac90b20a615bcbcd005ccdd23b2541587"
+    },
+    "ic_players.bin": {
+      "bytes": 1276168,
+      "sha256": "d6aba77084f6991559c2ab71e7ca9330202e54555ad3a90d0d340f0b23c15df8"
+    },
+    "ic_touchline.bin": {
+      "bytes": 120,
+      "sha256": "f519f80fef15f96a9a8240225ca79ab1828cc1d69fe382db06987f648e156288"
+    }
+  },
+  "rendered_observations": {
+    "TS_release_shot": {
+      "frame_00038": "a64c29caa58060b3babf4d68eb661091fcb9075a5108ce88f0b761c2228bec07",
+      "frame_00180": "8f57c019771240433545af2db1aa308226a82b3ed5f79bb0b77bd79a5b1c32e6",
+      "frame_00285": "90c70d0773a042903719a235a1f9aee7fb873a8bd3857a8ff63557701d2fe4b2",
+      "frame_00291": "22066df097d8a648ad7159c30c50274a9b51d8abbe6c98f59553b4baa32b5c7d",
+      "frame_00305": "c0c4ff88d2a261c38247b0ef02c5efe9c3cc22a66d4994b697b6bded58af2714",
+      "frame_00340": "74be5f50e67ec3b745fe23444a41d6dc48368d3c40ea315d7327aab6a750ce17",
+      "frame_00400": "e3d6f1d667de982aec89f0ae2e8fc7611b50374a2b5bdc4aa2800a2b73454cf9"
+    },
+    "libretro_software_shot": {
+      "frame_00038": "d56469816b0bb9f24171bcc6a1679fc7d3e66cfa24c0cce3209fff888c2fecca",
+      "frame_00180": "8df7cd3b65a13042f2eb35fa7c5be320832683384167c1fa1411022ae6198c20",
+      "frame_00285": "3ef3b296741838324cba7d5d830862c0ac7cae759b26e563d85ec3b259d717ec",
+      "frame_00291": "5a312f38dda69e3aa73fa8a250ceabb40fea16f317b039eeb063287103717c0d",
+      "frame_00305": "f92bde4cabaf8bb763be4fa409cf9b6b5f10631bcae0c59f72a1cc90f02094b6",
+      "frame_00340": "c5214f08a4f1856da198682149a99500897b36a1d629b4a8855bbd45edb9b72b",
+      "frame_00400": "c841dbce98c9858e07d21434659b078fd4e63b5900d88531ac7a16144fc352f4"
+    },
+    "libretro_software_goal_and_start": {
+      "frame_00460": "014c98472b4fbb4f22acf1669777bce3b6569086265b824398fcf9d62528aa39",
+      "frame_00620": "0f69131b9f131aadc5bb3d45fa90412eece3cfc35513366a0f86dea734f87d20",
+      "frame_00674": "020253b519279c22f7bd2fc590feca578f6242ba229cfc44af14b97ab3c7582a"
+    }
+  },
+  "cost": {
+    "command_tail": "--input-timeline kickoff_frames.json --max-frames 490 --timing-report --timing-warmup 285",
+    "lines": [
+      "retro_run count=205 avg_ms=0.529 p95_ms=0 p99_ms=1 max_ms=1.719 buckets_ms=0:200,1:5",
+      "final_blit count=0 avg_ms=0.000 p95_ms=0 p99_ms=0 max_ms=0.000 buckets_ms=",
+      "swap count=0 avg_ms=0.000 p95_ms=0 p99_ms=0 max_ms=0.000 buckets_ms=",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=205 dropped=0 warmup_frames=285"
+    ],
+    "limits": "Unpaced 205 host core calls, p99 uses whole-millisecond buckets. No SDL present timing, physical display, browser, GLES, or SNES Mini deadline measurement."
+  },
+  "not_original_match_proof": "The native directed goal and Start input sequence demonstrates the BMSX route, not a goal against the original French AI."
+}

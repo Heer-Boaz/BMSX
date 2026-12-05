@@ -138,3 +138,10 @@ npm run test:exec -- env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
    doel-/coachscènes en hervattingen. De andere ploegen, muziek, stemmen,
    supershots, selecties, volledige toernooiloop en het finale-eindscherm
    blijven onderdeel van het einddoel. Niets hiervan is af door deze aftrap.
+
+[Meetstaat van deze bouw](2026-12-05-aftrap-meting.json): 10/10 ’94-gasttests,
+4/4 bestaande Power Goal-vergelijkingstests en afzonderlijke software-Libretro-
+uitvoering van schot, doelpunt en Start. In de gemeten WSL-run duurden 205
+`retro_run`-aanroepen gemiddeld 0,529 ms, p99 in millisecondebak 1 en maximaal
+1,719 ms. SDL dummy, ongepaceerd, zonder finale blit, swap of audio; dit is
+géén SNES Mini-, browser- of fysieke frametijdmeting.
