@@ -204,12 +204,12 @@ void wideDisplacementsKeepTheirOwnOperandLanes() {
 	}
 }
 
-void wideDisplacedStoreCountRemainsUnsigned() {
+void wideCountedStore() {
 	for (const bool instrumented : {false, true}) {
 		test::Blua32TestImage image;
 		image.text.resize(2u * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 63, 63);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::STORE_MEM_WORDS_D), 0, 63, 63, 255);
+		writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 7, 7);
+		writeInstruction(image.text, 1, static_cast<u8>(OpCode::STORE_MEM_WORDS), 0, 63, 63, 63);
 		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 4096}};
 		CpuMachine machine(image, instrumented);
 		const u32 address = DYNAMIC_RAM_BASE + 0x4000u;
@@ -217,10 +217,10 @@ void wideDisplacedStoreCountRemainsUnsigned() {
 		for (int i = 1; i < 4094; ++i) registers.set(i, valueInteger(i));
 		registers.set(0, valueInteger(0x10203040u));
 		registers.set(4094, valueInteger(0xa1b2c3d4u));
-		registers.set(4095, valueInteger(address - (255u << 2u)));
-		const int charge = BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_WORDS_D)] + 4095;
+		registers.set(4095, valueInteger(address));
+		const int charge = BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_WORDS)] + 4095;
 		require(machine.cpu.runUntilDepth(0, charge) == RunResult::Yielded && machine.cpu.instructionBudgetRemaining == 0, "WIDE counted store retains its complete count surcharge");
-		require(machine.memory.readMappedWord(address) == 0x10203040u && machine.memory.readMappedWord(address + 4094u * 4u) == 0xa1b2c3d4u, "WIDE displacement B/C remain raw unsigned12-bit register/count fields");
+		require(machine.memory.readMappedWord(address) == 0x10203040u && machine.memory.readMappedWord(address + 4094u * 4u) == 0xa1b2c3d4u, "WIDE resolves both the address register and the complete source range");
 		require(machine.memory.readMappedWord(address + 4095u * 4u) == 0u, "counted store writes exactly C words");
 	}
 }
@@ -229,7 +229,7 @@ void wideDisplacedStoreCountRemainsUnsigned() {
 int main() {
 	try {
 		opcodeOperandInterpretations(); arithmeticFeedbackTransitions(); signedRkBoundaries(); rawFieldsAndInlineCaches(); rewrittenPayloadVariants();
-		wideDisplacementsKeepTheirOwnOperandLanes(); wideDisplacedStoreCountRemainsUnsigned();
+		wideDisplacementsKeepTheirOwnOperandLanes(); wideCountedStore();
 		std::cout << "CPU decoded operand tests passed\n";
 		return 0;
 	} catch (const std::exception& error) {

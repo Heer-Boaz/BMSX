@@ -117,11 +117,6 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 					updateMax(instruction.b);
 				}
 				break;
-			case OpCode.STORE_MEM_WORDS_D:
-				updateMax(instruction.a);
-				updateMax(lastRegisterInRange(instruction.a, instruction.c));
-				updateMax(instruction.b);
-				break;
 			case OpCode.MOV:
 			case OpCode.GETI:
 			case OpCode.GETFIELD:
@@ -179,6 +174,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.TBC:
 				updateMax(instruction.a);
 				break;
+			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				updateMax(instruction.a + 2);

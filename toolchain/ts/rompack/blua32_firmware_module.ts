@@ -75,6 +75,7 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_setlist = ${OpCode.SETLIST},`,
 	`\top_k0 = ${OpCode.K0},`,
 	`\top_k1 = ${OpCode.K1},`,
+	`\top_isnext = ${OpCode.ISNEXT},`,
 	`\top_itern = ${OpCode.ITERN},`,
 	`\top_ksmi = ${OpCode.KSMI},`,
 	`\top_gett = ${OpCode.GETT},`,

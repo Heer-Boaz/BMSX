@@ -773,8 +773,8 @@ void countedWordStoreProof() {
 
 void decodedFieldsBecomeOperationsAndEffects() {
 	DecodedInstruction memory, call, rk;
-	memory.op = static_cast<u8>(OpCode::STORE_MEM_WORDS_D);
-	memory.a = 20; memory.b = 6; memory.c = 3; memory.setBx(7);
+	memory.op = static_cast<u8>(OpCode::STORE_MEM_WORDS);
+	memory.a = 20; memory.b = 6; memory.c = 3;
 	memory.width = 2; memory.baseCycles = BASE_CYCLES[memory.op];
 	call.op = static_cast<u8>(OpCode::CALL);
 	call.a = 4; call.b = 3; call.c = 0;
@@ -794,11 +794,11 @@ void decodedFieldsBecomeOperationsAndEffects() {
 	const auto& store = std::get<NativeMemoryAccess>(write.operation);
 	const auto& invoke = std::get<NativeCallSite>(transfer.operation);
 	require(store.mode == NativeMemoryMode::StoreWords && store.format == MemoryAccessKind::Word
-		&& store.displacement == 28 && store.address == 6 && store.wordCount == 3
+		&& store.displacement == 0 && store.address == 6 && store.wordCount == 3
 		&& write.slots.readsRange.first == 20 && write.slots.readsRange.end() == 23 && !write.slots.readsRange.open,
-		"a counted displaced write carries a byte displacement and a register address");
+		"a counted write carries its source range and register address");
 	const auto& direct = std::get<NativeMemoryAccess>(region.blocks()[2].instructions.front().operation);
-	require(direct.address == -1 && direct.displacement == 0, "only the undisplaced form takes an RK address");
+	require(direct.address == -1 && direct.displacement == 0, "a counted write can address memory using a constant");
 	require(invoke.callee == 4 && invoke.supplied == 2 && invoke.requested < 0
 		&& transfer.slots.readsRange.end() == 7 && transfer.slots.writes.first == 4 && transfer.slots.writes.open,
 		"a call carries a selected argument range, not the biased instruction operand");

@@ -364,7 +364,7 @@ void generatedMemoryBoundaries() {
 
 void wideTransfersRespectThePublicRamBoundary() {
 	for (const bool load : {false, true}) {
-		const OpCode op = load ? OpCode::LOAD_MEM_D : OpCode::STORE_MEM_WORDS_D;
+		const OpCode op = load ? OpCode::LOAD_MEM_D : OpCode::STORE_MEM_WORDS;
 		auto image = memoryLoop(op, MemoryAccessKind::F64LE);
 		if (!load) writeInstruction(image.text, 2, static_cast<u8>(op), 0, 1, 2);
 		CpuMachine native(image), scalar(image, true);
@@ -435,24 +435,20 @@ void coldExitsPreserveAddressOperands() {
 	MappedPageBinding page;
 	memory.bindMappedPage(watched + INSTRUCTION_BYTES, MAPPED_BUS_MASTER_CPU, page);
 	page.writeWatch.armWord(0);
-	for (const auto op : {OpCode::STORE_MEM_WORDS, OpCode::STORE_MEM_WORDS_D}) {
-		const bool displaced = op == OpCode::STORE_MEM_WORDS_D;
-		for (const bool constant : {false, true}) for (const u32 address : {IO_BASE, 0xfffffffdu, watched}) {
-			if (displaced && constant) continue; // Displaced addressing takes a register.
-			DecodedInstruction instruction{};
-			instruction.op = static_cast<u8>(op); instruction.a = 2; instruction.b = constant ? -1 : 1;
-			instruction.c = 2; instruction.setBx(displaced ? 255 : 0);
-			instruction.width = 1; instruction.baseCycles = BASE_CYCLES[instruction.op];
-			const std::array source{NativeBlockInstruction{&instruction, 0x1000u}};
-			const Value base = valueInteger(address - static_cast<u32>(instruction.bx()) * 4u);
-			ValueSlots constants(1); constants.set(0, constant ? base : valueInteger(DYNAMIC_RAM_BASE));
-			auto block = test::compileNative(source, memory, cpu.stringPool());
-			ValueSlots registers(4); registers.set(0, valueNil()); registers.set(1, constant ? valueInteger(DYNAMIC_RAM_BASE) : base); registers.set(2, valueInteger(11)); registers.set(3, valueInteger(12));
-			NativeBlockRunState state{.constants = constants.view(), .remainingCycles = 100};
-			const auto* exit = block->run(registers.view(), state);
-			require(exit->exit == NativeBlockExit::WriteWords && exit->operands.memory.address == instruction.b && exit->operands.memory.displacement == static_cast<u32>(instruction.bx()) * 4u,
-				"counted stores preserve address operands across bounds, alignment and watched-page exits");
-		}
+	for (const bool constant : {false, true}) for (const u32 address : {IO_BASE, 0xfffffffdu, watched}) {
+		DecodedInstruction instruction{};
+		instruction.op = static_cast<u8>(OpCode::STORE_MEM_WORDS); instruction.a = 2; instruction.b = constant ? -1 : 1;
+		instruction.c = 2;
+		instruction.width = 1; instruction.baseCycles = BASE_CYCLES[instruction.op];
+		const std::array source{NativeBlockInstruction{&instruction, 0x1000u}};
+		const Value base = valueInteger(address);
+		ValueSlots constants(1); constants.set(0, constant ? base : valueInteger(DYNAMIC_RAM_BASE));
+		auto block = test::compileNative(source, memory, cpu.stringPool());
+		ValueSlots registers(4); registers.set(0, valueNil()); registers.set(1, constant ? valueInteger(DYNAMIC_RAM_BASE) : base); registers.set(2, valueInteger(11)); registers.set(3, valueInteger(12));
+		NativeBlockRunState state{.constants = constants.view(), .remainingCycles = 100};
+		const auto* exit = block->run(registers.view(), state);
+		require(exit->exit == NativeBlockExit::WriteWords && exit->operands.memory.address == instruction.b && exit->operands.memory.displacement == 0,
+			"counted stores preserve address operands across bounds, alignment and watched-page exits");
 	}
 }
 

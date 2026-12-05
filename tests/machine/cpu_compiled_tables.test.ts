@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLE32 } from '../../machine/ts/common/endian';
 import { runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
-import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
+import { CpuExecutionBackend, CompiledBlockExit, COMPILED_BLOCK_THRESHOLD } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
@@ -35,7 +35,7 @@ local function next(_, control)
 	if control == nil then return 1, 9 end
 end
 local custom = 0
-for k, v in next, false do custom = custom + v end
+for k, v in next, t do custom = custom + v end
 return sum, captures[1]() + captures[2]() + captures[3](), seeded, custom, calls
 end
 `;
@@ -59,13 +59,16 @@ end
 });
 
 test('compiled ITERN resumes its physical table cursor and preserves its scalar fallback edge', () => {
-	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.ITERN, 0, 4, 3);
-	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.KSMI, 4, 0, 55);
-	writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
+	const text = new Uint8Array(7 * INSTRUCTION_BYTES);
+	writeInstruction(text, 0, OpCode.ISNEXT, 0, 0, 1);
+	writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
+	writeInstruction(text, 2, OpCode.ITERN, 0, 4, 3);
+	writeInstruction(text, 3, OpCode.WIDE, 0, 0, 0);
+	writeInstruction(text, 4, OpCode.KSMI, 7, 0, 55);
+	writeInstruction(text, 5, OpCode.HALT, 0, 0, 0);
+	writeInstruction(text, 6, OpCode.RET, 0, 1, 0);
 	const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
-		functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }] });
+		functions: [{ firstWord: 0, wordCount: 7, maxStack: 8 }] });
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
 		const frame = cpu.rootThread.frameAtDepth(0), registers = frame.registers;
@@ -73,24 +76,28 @@ test('compiled ITERN resumes its physical table cursor and preserves its scalar 
 		const table = cpu.createTable(3, 2);
 		registers.setBuiltinFunction(0, BuiltinFunctionId.Next);
 		registers.setTable(1, table);
-		frame.top = 7;
-		const step = () => cpu.runUntilDepth(0, BASE_CYCLES[OpCode.ITERN]);
-		cpu.runUntilDepth(0, 1024 * (BASE_CYCLES[OpCode.ITERN] + BASE_CYCLES[OpCode.JMP]));
-		if (backend === CpuExecutionBackend.JavaScript) {
-			const entry = frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
-			assert.equal(entry.terminal.exit, CompiledBlockExit.IterateTable);
-			assert.equal(entry.terminal.skippedInstructionWidth, 2);
+		registers.setInteger(7, -7);
+		frame.top = 8;
+		const step = (word: number) => {
+			cpu.clearHaltUntilIrq();
+			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc + word * INSTRUCTION_BYTES);
+			assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+		};
+		for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
+			registers.setNil(2);
+			step(0);
 		}
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+		if (backend === CpuExecutionBackend.JavaScript)
+			assert.ok(frame.decodedPage!.compiledBlocks!.entries[((pc + 2 * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
 		cpu.gc.tables.setInteger(table, 1, valueBool(false));
 		cpu.gc.tables.setInteger(table, 3, valueInteger(33));
 		cpu.gc.tables.setInteger(table, -4, valueInteger(99));
-		registers.setEncoded(2, ValueTag.Nil, 73); // A fresh nil, not an iteration position.
+		registers.setNil(2);
 		const pending = new Map([[1, valueBool(false)], [3, valueInteger(33)], [-4, valueInteger(99)]]);
 		for (let i = 0; i < 4; ++i) {
 			registers.setInteger(6, -7);
-			step();
-			assert.equal(frame.pc, pc + 3 * INSTRUCTION_BYTES);
+			step(i === 0 ? 0 : 2);
+			assert.equal(registers.getInteger(7), -7);
 			assert.equal(registers.getTag(6), ValueTag.Nil);
 			if (pending.size) {
 				assert.equal(registers.getTag(4), ValueTag.Integer);
@@ -102,12 +109,16 @@ test('compiled ITERN resumes its physical table cursor and preserves its scalar 
 				assert.equal(registers.getTag(4), ValueTag.Nil);
 				assert.equal(registers.getTag(5), ValueTag.Nil);
 			}
-			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.JMP]);
 		}
 		registers.setInteger(2, 1);
-		cpu.runUntilDepth(0, 1);
-		assert.equal(frame.pc, pc + INSTRUCTION_BYTES);
+		step(2);
+		assert.equal(registers.getInteger(7), 55);
 		assert.equal(registers.getTag(4), ValueTag.Nil);
+		registers.set(2, valueBool(false));
+		registers.setInteger(4, 91);
+		step(0);
+		assert.equal(registers.getTag(2), ValueTag.False);
+		assert.equal(registers.getInteger(4), 91);
 	}
 });
 

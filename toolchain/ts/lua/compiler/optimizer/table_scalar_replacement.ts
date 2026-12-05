@@ -239,7 +239,7 @@ function canObserveRoots(instruction: Instruction, operation: Operation | undefi
 		case OpCode.STORE_MEM:
 		case OpCode.STORE_MEM_D:
 		case OpCode.STORE_MEM_WORDS:
-		case OpCode.STORE_MEM_WORDS_D:
+
 		case OpCode.HALT:
 			return true;
 		default: return false;

@@ -66,7 +66,7 @@ void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSou
 				}
 			}
 			source.enqueue(successorPc, true, outgoing);
-		} else if (op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT || op == OpCode::FORPREP || op == OpCode::FORLOOP) {
+		} else if (opcodeHasBranchTarget(op)) {
 			source.enqueue(instruction.bx(), true, outgoing);
 			if (op != OpCode::JMP) source.enqueue(successorPc, true, outgoing);
 		} else if (!nativeBlockEndsBlock(instruction.op, instruction.b)) source.enqueue(successorPc, false, outgoing);

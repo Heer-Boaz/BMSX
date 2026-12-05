@@ -29,7 +29,7 @@ test::Blua32TestImage program(OpCode op, u8 kind, bool known = false, bool alias
 	writeInstruction(image.text, 2, static_cast<u8>(known ? OpCode::LOADK : OpCode::MOV), 2, known ? 0 : 2, known ? 2 : 0);
 	// The source register aliases its own destination in one load variant.
 	const u8 target = alias ? 0 : 2;
-	const bool displaced = op == OpCode::LOAD_MEM_D || op == OpCode::STORE_MEM_D || op == OpCode::STORE_MEM_WORDS_D;
+	const bool displaced = op == OpCode::LOAD_MEM_D || op == OpCode::STORE_MEM_D;
 	writeInstruction(image.text, 3, static_cast<u8>(op), target, 0, kind, displaced ? 255 : 0);
 	writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), target, 2, 0);
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
@@ -109,9 +109,8 @@ void directValuesAndAliases() {
 			}
 }
 void watchedAndCounted() {
-	for (bool words : {false,true}) for (bool displaced : {false,true}) {
-		const auto op=words?(displaced?OpCode::STORE_MEM_WORDS_D:OpCode::STORE_MEM_WORDS)
-			:(displaced?OpCode::STORE_MEM_D:OpCode::STORE_MEM);
+	for (const auto op : {OpCode::STORE_MEM, OpCode::STORE_MEM_D, OpCode::STORE_MEM_WORDS}) {
+		const bool words = op == OpCode::STORE_MEM_WORDS, displaced = op == OpCode::STORE_MEM_D;
 		const auto image=program(op,words?3:5);
 		Number32Machine native(image, true, MEMORY_BSS_BYTES), scalar(image, false, MEMORY_BSS_BYTES);
 		const u32 address=DYNAMIC_RAM_BASE+MAPPED_PAGE_BYTE_SIZE-4;

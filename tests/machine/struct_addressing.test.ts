@@ -137,7 +137,7 @@ function disassembleEntryFunction(compiled: CompiledSystemProgram): string {
 }
 
 function makeDisplacedMemoryCode(): Uint8Array {
-	const instructionCount = 10;
+	const instructionCount = 7;
 	const code = new Uint8Array(instructionCount * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.LOADK, 0, 0, 0, 0);
 	writeInstruction(code, 1, OpCode.LOADK, 1, 0, 1, 0);
@@ -145,18 +145,15 @@ function makeDisplacedMemoryCode(): Uint8Array {
 	writeInstruction(code, 3, OpCode.LOADK, 1, 0, 2, 0);
 	writeInstruction(code, 4, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.Word, 12);
 	writeInstruction(code, 5, OpCode.LOAD_MEM_D, 2, 0, MemoryAccessKind.Word, 12);
-	writeInstruction(code, 6, OpCode.LOADK, 3, 0, 3, 0);
-	writeInstruction(code, 7, OpCode.LOADK, 4, 0, 4, 0);
-	writeInstruction(code, 8, OpCode.STORE_MEM_WORDS_D, 3, 0, 2, 16);
-	writeInstruction(code, 9, OpCode.RET, 2, 2, 0, 0);
+	writeInstruction(code, 6, OpCode.RET, 2, 2, 0);
 	return code;
 }
 
 test('CPU executes displaced memory load/store opcodes', () => {
 	const finalized = linkRawTestSystemBlua32({
 		text: makeDisplacedMemoryCode(),
-		functions: [{ firstWord: 0, wordCount: 10, maxStack: 5 }],
-		constants: [TEST_RAM_BASE, 0x11111111, 0x22222222, 0x33333333, 0x44444444].map(integerConstant),
+		functions: [{ firstWord: 0, wordCount: 7, maxStack: 3 }],
+		constants: [TEST_RAM_BASE, 0x11111111, 0x22222222].map(integerConstant),
 	});
 	const { cpu, memory } = createTestSystemCpu(finalized);
 
@@ -164,8 +161,6 @@ test('CPU executes displaced memory load/store opcodes', () => {
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [0x22222222].map(valueInteger));
 	assert.equal(memory.readMappedU32LE(TEST_RAM_BASE), 0x11111111);
 	assert.equal(memory.readMappedU32LE(TEST_RAM_BASE + 48), 0x22222222);
-	assert.equal(memory.readMappedU32LE(TEST_RAM_BASE + 64), 0x33333333);
-	assert.equal(memory.readMappedU32LE(TEST_RAM_BASE + 68), 0x44444444);
 });
 
 test('compiler emits displaced memory opcodes for register base plus aligned byte offset', () => {

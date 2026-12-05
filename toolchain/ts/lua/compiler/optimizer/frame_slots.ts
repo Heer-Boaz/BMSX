@@ -83,12 +83,13 @@ export function allocateFrameSlots(
 			case OpCode.TBC:
 				pinned[a] = 1;
 				break;
+			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				fixed.fill(1, a, a + 3);
 				break;
 			case OpCode.ITERN:
-				fixed.fill(1, a, a + 3);
+				fixed.fill(1, a + 1, a + 3);
 				fixed.fill(1, b, b + c);
 				break;
 			case OpCode.CONCATN:
@@ -99,7 +100,6 @@ export function allocateFrameSlots(
 				fixed.fill(1, a, a + Math.max(1, b));
 				break;
 			case OpCode.STORE_MEM_WORDS:
-			case OpCode.STORE_MEM_WORDS_D:
 				fixed.fill(1, a, a + Math.max(1, c));
 				break;
 		}

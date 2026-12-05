@@ -63,10 +63,11 @@ test('open captures join closed prefixes and propagate through backedges', () =>
 
 test('conditional iterator writes preserve live input and result lanes across bitset groups', () => {
 	const instructions = [
+		row(OpCode.ISNEXT, 30, 0, 0, { format: 'AsBx', target: 1 }),
 		row(OpCode.ITERN, 30, 63, 3),
 		row(OpCode.RET, 63, 4),
 		row(OpCode.RET, 63, 4),
 	];
-	assert.deepEqual(computeInstructionLivenessAt(instructions, 65, [0], () => [], 'in').map(members),
-		[[30, 31, 32, 63, 64, 65]]);
+	assert.deepEqual(computeInstructionLivenessAt(instructions, 65, [0, 1], () => [], 'in').map(members),
+		[[30, 31, 32, 63, 64, 65], [31, 32, 63, 64, 65]]);
 });

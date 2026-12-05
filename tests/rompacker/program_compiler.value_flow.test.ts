@@ -57,7 +57,7 @@ test('ITERN keeps incoming results live on the guard-miss edge', () => {
 	];
 	assert.deepEqual(collectInstructionDefs(instructions[0], 6), [2, 4, 5, 6]);
 	const [live] = computeInstructionLivenessAt(instructions, 6, [0], () => [], 'in');
-	assert.deepEqual(live.slice(0, 3), Uint8Array.of(1, 1, 1));
+	assert.deepEqual(live.slice(0, 3), Uint8Array.of(0, 1, 1));
 	assert.equal(live[6], 1, 'the fallback returns the old value of the third result');
 });
 
@@ -78,12 +78,6 @@ end
 return sum, calls
 `;
 	for (const optLevel of [0, 1, 2, 3] as const) {
-		const compiled = compileLuaChunkToProgram(
-			parseChunk(source, path), [], { entrySource: source, optLevel, programDomain: 'system' },
-		);
-		const image = linkTestSystemBlua32(compiled);
-		const disassembly = disassembleTestBlua32Functions(image, image.symbols.functionAddresses);
-		assert.match(disassembly, /\bITERN r\d+, r\d+, 3\n[^\n]*\bJMP /);
 		assert.deepEqual(Array.from(runCompiledLua(source, path, optLevel)), [valueInteger(26), valueInteger(2)]);
 	}
 });

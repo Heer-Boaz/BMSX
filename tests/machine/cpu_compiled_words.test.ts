@@ -23,13 +23,13 @@ function assertParity(a: CPU, b: CPU): void {
 	assert.equal(a.readCurrentInstructionPc(), b.readCurrentInstructionPc()); assert.equal(a.lastPc, b.lastPc);
 }
 
-function wordProgram(count: number, displaced = false, bssBytes = RAM_CODE_FIXTURE_BYTES, loop = true) {
+function wordProgram(count: number, bssBytes = RAM_CODE_FIXTURE_BYTES, loop = true) {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 6, 0, 0); writeInstruction(text, 1, OpCode.MOV, 8, 12, 0);
 	writeInstruction(text, 2, OpCode.K1, 9, 0, 0);
-	writeInstruction(text, 3, OpCode.WIDE, 0, 0, count >> (displaced ? 6 : 9));
-	writeInstruction(text, 4, displaced ? OpCode.STORE_MEM_WORDS_D : OpCode.STORE_MEM_WORDS, 8, 0, count & 63,
-		displaced ? 255 : (count >> 6) & 7);
+	writeInstruction(text, 3, OpCode.WIDE, 0, 0, count >> 9);
+	writeInstruction(text, 4, OpCode.STORE_MEM_WORDS, 8, 0, count & 63,
+		(count >> 6) & 7);
 	writeInstruction(text, 5, OpCode.ADD, 7, 6, 9);
 	if (loop) writeInstruction(text, 6, OpCode.JMP, 0, 63, 57, 255);
 	else writeInstruction(text, 6, OpCode.HALT, 0, 0, 0);
@@ -109,14 +109,14 @@ for (const wide of [false, true]) test(`a compiled nonterminal at the executable
 	assert.equal(js.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), end);
 });
 
-for (const displaced of [false, true]) for (const count of [0, 5, 1025]) test(`generated word span preserves conversions, cached sources and complete charges (count=${count}, displaced=${displaced})`, () => {
-	const image = wordProgram(count, displaced, RAM_CODE_FIXTURE_BYTES, false), pc = image.image.functions[0].codeAddress, target = DYNAMIC_RAM_BASE + 0x2ffc;
+for (const count of [0, 5, 1025]) test(`generated word span preserves conversions, cached sources and complete charges (count=${count})`, () => {
+	const image = wordProgram(count, RAM_CODE_FIXTURE_BYTES, false), pc = image.image.functions[0].codeAddress, target = DYNAMIC_RAM_BASE + 0x2ffc;
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const charge = 2 * BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.STORE_MEM_WORDS]
 		+ count + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.HALT];
 	for (const { cpu } of [js, ref]) {
 		const r = cpu.rootThread.frameAtDepth(0).registers;
-		r.setInteger(0, target - (displaced ? 1020 : 0)); r.setInteger(12, 73);
+		r.setInteger(0, target); r.setInteger(12, 73);
 		for (let i = 0; i < count; ++i) if (i !== 4) r.setInteger(8 + i, i + 100);
 		for (let visit = 0; visit < 24; ++visit) {
 			cpu.clearHaltUntilIrq(); cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
@@ -145,7 +145,7 @@ for (const displaced of [false, true]) for (const count of [0, 5, 1025]) test(`g
 });
 
 test('an invalid word after a valid prefix faults at WIDE, without undoing the prefix or writing the suffix', () => {
-	const image = wordProgram(3, false, RAM_CODE_FIXTURE_BYTES, false), pc = image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES;
+	const image = wordProgram(3, RAM_CODE_FIXTURE_BYTES, false), pc = image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES;
 	for (const invalid of [valueFloatBits(0xffc01234), valueFloat(Infinity), valueNil(), valueBool(true)]) {
 		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 		for (const { cpu, memory } of [js, ref]) {
@@ -188,7 +188,7 @@ test('a WIDE counted store retains a signed RK address and the full source regis
 });
 
 for (const unaligned of [false, true]) test(`a zero-count store checks only alignment, without an IO or mapping preflight (unaligned=${unaligned})`, () => {
-	const image = wordProgram(0, false, RAM_CODE_FIXTURE_BYTES, false), pc = image.image.functions[0].codeAddress;
+	const image = wordProgram(0, RAM_CODE_FIXTURE_BYTES, false), pc = image.image.functions[0].codeAddress;
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	for (const { cpu } of [js, ref]) for (let visit = 0; visit < 24; ++visit) {
 		cpu.clearHaltUntilIrq(); cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
@@ -352,11 +352,11 @@ test('bulk source publication neither discards clean SSA values nor repeats thei
 	assert.equal(r.getInteger(2), 2); assert.deepEqual(observed, [1, 1]);
 });
 
-for (const displaced of [false, true]) for (const count of [0, 1, 4, 5, 1025, displaced ? 4095 : 32767]) test(`a counted span retains its full charge across independently funded continuation (count=${count}, displaced=${displaced})`, () => {
+for (const count of [0, 1, 4, 5, 1025, 32767]) test(`a counted span retains its full charge across independently funded continuation (count=${count})`, () => {
 	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.WIDE, 0, 0, count >> (displaced ? 6 : 9));
-	writeInstruction(text, 1, displaced ? OpCode.STORE_MEM_WORDS_D : OpCode.STORE_MEM_WORDS, 8, 0, count & 63,
-		displaced ? 255 : (count >> 6) & 7);
+	writeInstruction(text, 0, OpCode.WIDE, 0, 0, count >> 9);
+	writeInstruction(text, 1, OpCode.STORE_MEM_WORDS, 8, 0, count & 63,
+		(count >> 6) & 7);
 	writeInstruction(text, 2, OpCode.KSMI, 7, 1, 9); // 73, an observable successor.
 	writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: Math.max(16, 8 + count) }] },
@@ -365,7 +365,7 @@ for (const displaced of [false, true]) for (const count of [0, 1, 4, 5, 1025, di
 	const charge = BASE_CYCLES[OpCode.STORE_MEM_WORDS] + count + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.HALT];
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	for (let attempt = 0; attempt < 24; ++attempt) for (const { cpu, memory } of [js, ref]) {
-		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, target - (displaced ? 1020 : 0)); frame.registers.setInteger(7, 99);
+		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, target); frame.registers.setInteger(7, 99);
 		for (let i = 0; i < count; ++i) frame.registers.setInteger(8 + i, 0x20000000 | i);
 		cpu.clearHaltUntilIrq(); cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 		assert.equal(cpu.runUntilDepth(0, 0), RunResult.Yielded);

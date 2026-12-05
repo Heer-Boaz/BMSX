@@ -17,7 +17,7 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	8u, // ITERN
 	2u, // KSMI
 	3u, // STORE_MEM_D
-	3u, // STORE_MEM_WORDS_D
+	2u, // ISNEXT
 	16u, // GETT
 	16u, // SETT
 	24u, // NEWT
@@ -84,7 +84,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
 	0u, // ITERN
 	1u, // KSMI
 	0u, // STORE_MEM_D
-	0u, // STORE_MEM_WORDS_D
+	1u, // ISNEXT
 	0u, // GETT
 	0u, // SETT
 	0u, // NEWT
@@ -151,7 +151,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
 	0u, // ITERN
 	0u, // KSMI
 	1u, // STORE_MEM_D
-	1u, // STORE_MEM_WORDS_D
+	0u, // ISNEXT
 	0u, // GETT
 	0u, // SETT
 	0u, // NEWT
@@ -218,7 +218,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
 	0u, // ITERN
 	0u, // KSMI
 	0u, // STORE_MEM_D
-	0u, // STORE_MEM_WORDS_D
+	0u, // ISNEXT
 	2u, // GETT
 	3u, // SETT
 	0u, // NEWT
@@ -282,10 +282,10 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	1u, // SETLIST
 	0u, // K0
 	0u, // K1
-	1u, // ITERN
+	0u, // ITERN
 	0u, // KSMI
 	3u, // STORE_MEM_D
-	2u, // STORE_MEM_WORDS_D
+	1u, // ISNEXT
 	6u, // GETT
 	7u, // SETT
 	0u, // NEWT
@@ -352,7 +352,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	0u, // ITERN
 	1u, // KSMI
 	0u, // STORE_MEM_D
-	0u, // STORE_MEM_WORDS_D
+	0u, // ISNEXT
 	1u, // GETT
 	0u, // SETT
 	1u, // NEWT

@@ -1,4 +1,4 @@
-import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, opcodeHasBranchTarget } from '../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../source_range';
 import type { Instruction, InstructionSet } from './optimizer';
 
@@ -7,10 +7,7 @@ export type Block = {
 	end: number;
 };
 
-export const isJump = (instruction: Instruction): boolean =>
-	instruction.op === OpCode.JMP
-	|| instruction.op === OpCode.JMPIF
-	|| instruction.op === OpCode.JMPIFNOT || instruction.op === OpCode.FORPREP || instruction.op === OpCode.FORLOOP;
+export const isJump = (instruction: Instruction): boolean => opcodeHasBranchTarget(instruction.op);
 
 export const isSkipInstruction = (instruction: Instruction): boolean =>
 	instruction.op === OpCode.EQ
@@ -100,6 +97,7 @@ export const buildBasicBlocks = (instructions: Instruction[]): Block[] => {
 					leaders.add(next);
 				}
 				break;
+			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 			case OpCode.JMPIF:
@@ -196,6 +194,7 @@ export const buildBlockGraph = (instructions: Instruction[], blocks: Block[]): B
 			case OpCode.JMP:
 				addIndexSuccessor(blockIndex, getJumpTarget(instruction));
 				break;
+			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 			case OpCode.JMPIF:

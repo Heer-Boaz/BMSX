@@ -26,6 +26,7 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::KBOOL: return NativeLiteral{a, valueBool(b != 0)};
 	case OpCode::K0: return NativeLiteral{a, valueInteger(0)};
 	case OpCode::K1: return NativeLiteral{a, valueInteger(1)};
+	case OpCode::ISNEXT: return NativeIsNext{instruction.bx(), a};
 	case OpCode::ITERN: return NativeTableIterator{{a, static_cast<u16>(b), static_cast<u16>(c)}};
 	case OpCode::KSMI: return NativeLiteral{a, valueInteger(instruction.sbx())};
 	case OpCode::LOADKR: return NativePoolRead{a, static_cast<u16>(b)};
@@ -48,8 +49,8 @@ NativeOperation translateNativeOperation(const DecodedInstruction& instruction) 
 	case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
 		return NativeMemoryAccess{a, b, op == OpCode::STORE_MEM_D ? instruction.bx() * 4u : 0u,
 			static_cast<MemoryAccessKind>(c), NativeMemoryMode::Store, 0};
-	case OpCode::STORE_MEM_WORDS: case OpCode::STORE_MEM_WORDS_D:
-		return NativeMemoryAccess{a, b, op == OpCode::STORE_MEM_WORDS_D ? instruction.bx() * 4u : 0u,
+	case OpCode::STORE_MEM_WORDS:
+		return NativeMemoryAccess{a, b, 0u,
 			MemoryAccessKind::Word, NativeMemoryMode::StoreWords, static_cast<u16>(c)};
 	case OpCode::GETT:
 		return NativeTableAccess{.value = static_cast<i16>(a), .receiver = b, .key = c, .mode = NativeTableMode::Read,

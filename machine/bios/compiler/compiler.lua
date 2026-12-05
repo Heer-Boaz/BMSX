@@ -1455,7 +1455,7 @@ local emit_generic_for_statement<const> = function(state, words, statement)
 	local predict_next<const> = (#statement.expressions == 1 and first.kind == syntax.call_expression and not first.method_name
 		and first.callee.kind == syntax.identifier_expression and first.callee.name == 'pairs')
 		or (first.kind == syntax.identifier_expression and first.name == 'next' and #statement.expressions >= 2)
-	local entry<const> = predict_next and bytecode.emit_signed_abx(words, isa.op_jmp, 0, 0)
+	local entry<const> = predict_next and bytecode.emit_signed_abx(words, isa.op_isnext, base, 0)
 	local slow<const> = #words + 1
 	for i = 0, 2 do bytecode.emit_abc(words, isa.op_mov, call + i, base + i, 0) end
 	bytecode.emit_abc(words, isa.op_call, call, 2 + isa.fixed_value_count_bias, count + isa.fixed_value_count_bias)
@@ -1467,7 +1467,7 @@ local emit_generic_for_statement<const> = function(state, words, statement)
 		bytecode.patch_branch(words, entry, #words - entry)
 		step = #words + 1
 		bytecode.emit_abc(words, isa.op_itern, base, variables, count)
-		-- The actual next/table/cursor falls directly into the exit test.
+		-- The admitted cursor falls directly into the exit test.
 		local fallback<const> = bytecode.emit_signed_abx(words, isa.op_jmp, 0, 0)
 		bytecode.patch_branch(words, fallback, slow - fallback - 1)
 		bytecode.patch_branch(words, to_test, #words - to_test)

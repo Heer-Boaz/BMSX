@@ -148,7 +148,7 @@ function installGtePlusBurstProgram(
 	for (let index = 0; index < words.length; index += 1) {
 		writeInstruction(code, index + 1, OpCode.LOADK, index + 1, 0, index + 1, 0);
 	}
-	writeInstruction(code, words.length + 1, OpCode.STORE_MEM_WORDS_D, 1, 0, words.length, 0);
+	writeInstruction(code, words.length + 1, OpCode.STORE_MEM_WORDS, 1, 0, words.length, 0);
 	writeInstruction(code, words.length + 2, OpCode.RET, 0, 0, 0, 0);
 	const image = linkRawTestSystemBlua32({
 		text: code,

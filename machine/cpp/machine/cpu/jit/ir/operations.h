@@ -172,12 +172,20 @@ struct NativeLength {
 	constexpr NativeSlotAccess slots() const { return {{static_cast<i16>(source), NATIVE_NO_OPERAND, NATIVE_NO_OPERAND}, {result, 1}}; }
 };
 
+struct NativeIsNext {
+	u32 target;
+	NativeSlot base;
+	constexpr NativeSlotAccess slots() const {
+		return {.writes = {static_cast<NativeSlot>(base + 2), 1}, .readsRange = {base, 3}};
+	}
+};
+
 struct NativeTableIterator : NativeExitOperands::Iterator {
 	static constexpr auto terminalExit = NativeBlockExit::IterateTable;
 	u8 skipWidth = 0;
 	constexpr bool ownsSkip() const { return skipWidth != 0; }
 	constexpr NativeSlotAccess slots() const {
-		return {.writes = {first, count}, .readsRange = {base, 3}};
+		return {.writes = {first, count}, .readsRange = {static_cast<NativeSlot>(base + 1), 2}};
 	}
 };
 struct NativeGlobalAccess {
@@ -399,7 +407,7 @@ struct NativeVararg : NativeExitOperands::Vararg {
 using NativeOperation = std::variant<
 	NativeReplay, NativeJump, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation, NativeSetList,
 	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeForwardedLoad, NativeNot, NativeClearSlots, NativePoolRead,
-	NativeLength, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
+	NativeLength, NativeIsNext, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
 	NativeTableAccess, NativeArithmetic, NativeForLoop, NativeTruthBranch, NativeComparison, NativeCallSite, NativeInlineEnter, NativeInlineReturn, NativeVararg>;
 
 struct NativeSlotType {

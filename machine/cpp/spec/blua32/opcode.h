@@ -14,6 +14,12 @@ enum class OpCode : uint8_t {
 
 inline constexpr size_t OPCODE_COUNT = 64U;
 
+// These AsBx operands name an instruction relative to the successor PC.
+constexpr bool opcodeHasBranchTarget(OpCode op) {
+	return op == OpCode::JMP || op == OpCode::JMPIF || op == OpCode::JMPIFNOT
+		|| op == OpCode::ISNEXT || op == OpCode::FORPREP || op == OpCode::FORLOOP;
+}
+
 extern const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES;
 extern const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX;
 extern const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP;

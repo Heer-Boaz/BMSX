@@ -452,8 +452,7 @@ const isFieldConstOp = (op: OpCode): boolean =>
 
 const isDisplacedMemoryOp = (op: OpCode): boolean =>
 	op === OpCode.LOAD_MEM_D
-	|| op === OpCode.STORE_MEM_D
-	|| op === OpCode.STORE_MEM_WORDS_D;
+	|| op === OpCode.STORE_MEM_D;
 
 const MAX_DISPLACED_MEMORY_WORD_OFFSET = 0xff;
 const MAX_DISPLACED_MEMORY_BYTE_OFFSET = MAX_DISPLACED_MEMORY_WORD_OFFSET << 2;
@@ -4522,7 +4521,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const bodyRange = this.semantics.locations.range(statement.block.span);
 		const first = statement.iterators[0];
 		// Predict the ordinary pairs/next spelling, not the value: users can
-		// bind either name differently, and ITERN admits the evaluated triple.
+		// bind either name differently, and ISNEXT admits the evaluated triple once.
 		const tableIteration = (statement.iterators.length === 1 && first.kind === LuaSyntaxKind.CallExpression
 			&& first.method === null && first.callee.kind === LuaSyntaxKind.IdentifierExpression && first.callee.name === 'pairs')
 			|| (first.kind === LuaSyntaxKind.IdentifierExpression && first.name === 'next'
@@ -4568,7 +4567,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const argCount = 2;
 		const callBlockSize = Math.max(resultCount, argCount + 1);
 		const callBase = this.allocTempBlock(callBlockSize);
-		const entryJump = tableIteration ? this.emitJumpPlaceholder() : -1;
+		const entryJump = tableIteration ? this.emitJumpPlaceholder(OpCode.ISNEXT, iteratorReg) : -1;
 		const genericStart = this.code.length;
 		this.emitABC(OpCode.MOV, callBase, iteratorReg, 0);
 		this.emitABC(OpCode.MOV, callBase + 1, stateReg, 0);

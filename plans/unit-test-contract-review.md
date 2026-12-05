@@ -381,6 +381,24 @@ runner executes both ROM and BIOS-loaded versions at O0/O3 in TS and C++.
   Folding singleton nil into `LOADNIL` exposed further tests of stale
   primitive payloads: compiled block, heap/GC, table store and replay tests
   now compare the published nil/boolean. Numeric payloads remain exact.
+- **Predict a name, admit the actual iterator.** Do not require a function
+  check at each table step, or a particular JMP immediately after the step.
+  Two coroutines suspend in the same `pairs` loop in either admission order:
+  one visits both own entries, the other's `__pairs` starts at 17, yields
+  false as a real key and closes its fourth result exactly once. The result
+  is checked by the [same Lua fixture](../tests/fixtures/lua_generic_for_close.lua)
+  on PUC and both compilers. Native/JS WIDE-skip tests observe which write
+  happened at HALT, not which scalar PC a one-cycle offer reached.
+- **An opcode slot isn't a bus contract.** Neither production compiler
+  emitted the displaced counted store. Its slot now encodes `ISNEXT`. Keep
+  ordinary counted stores (large WIDE ranges, MMIO readiness, first fault,
+  issued debt) and displaced scalar addressing; don't test the Cartesian
+  product of obsolete forms. A separate nominal-price fixture now checks
+  the final effects and complete charge of the same pre-funded program on
+  both engines, not every intermediate scalar prefix. The stale C++ price
+  oracle also listed SETLIST at 2 rather than its existing price of 8; the
+  production SETLIST tariff did not change. The protected-call
+  fixture tests that a missing result **is nil**, not its stale payload.
 - **Separate error-library candidate, not a loop contract.** A standalone
   `xpcall` whose message handler raises on its first call and returns 55
   on its second gives `false,55` with two visits on PUC 5.5.1. BMSX

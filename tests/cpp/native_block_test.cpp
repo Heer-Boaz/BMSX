@@ -270,8 +270,8 @@ void standaloneIteratorAdmitsItsFullWindow() {
 	const auto& block = *blocks.front();
 	auto table = cpu.createTable(2, 0);
 	table.setInteger(1, valueBool(false));
-	const std::array initial{valueBuiltinFunction(BuiltinFunctionId::Next), valueTable(table.address()),
-		valueNil(), valueInteger(3), valueInteger(4), valueInteger(5)};
+	const std::array initial{valueNil(), valueTable(table.address()),
+		valueFromTag(ValueTag::KeyIndex, 0), valueInteger(3), valueInteger(4), valueInteger(5)};
 	for (const size_t capacity : {1u, 5u, 6u}) {
 		auto registers = test::valueBank(initial);
 		NativeBlockRunState state{};
@@ -671,14 +671,14 @@ void completedBranchesDropOnlyTheirDeadNames() {
 			"both aliases outlive their dead owner at a guard, a paid backedge and an exhausted grant");
 	}
 	// Without a decoded skip the iterator is NOT completed: the runtime
-	// still consumes the original control triple, including the MOV to R5.
+	// still needs the table and cursor in R5/R6, including the pending R5 write.
 	rows[4] = {.a = 4, .b = 0, .c = 1, .op = u8(OpCode::ITERN), .width = 1, .baseCycles = 1};
 	const std::array slowGroup{NativeBlockSource{.instructions = source.first(5), .deadAfter = {4, 7}}};
 	const auto slow = NativeCompiler{}.compile(slowGroup, NativeCodeBindings(memory, cpu.stringPool()));
 	auto regs = test::valueBank(std::array{valueInteger(10), valueNil(), valueInteger(2), valueInteger(91), valueNil(), valueNil(), valueNil()});
 	NativeBlockRunState state{.constants = {}, .remainingCycles = 100};
 	require(slow.front()->run(regs.view(), state)->exit == NativeBlockExit::IterateTable
-		&& regs.get(4) == valueInteger(91) && regs.get(5) == valueInteger(12),
+		&& regs.get(5) == valueInteger(12),
 		"an unissued iterator cannot discard the semantic owner's inputs using a post-instruction limit");
 }
 

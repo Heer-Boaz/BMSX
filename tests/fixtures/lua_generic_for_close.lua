@@ -154,4 +154,38 @@ for key in iter, token, nil, subject do
 	visits = visits + 1
 end
 assert(visits == 1 and final == 22)
+-- Two suspended invocations of the very same loop: only one gets a table cursor.
+local plain = {a = 3, b = 7}
+local custom_closed = 0
+local custom = setmetatable({}, {__pairs = function(t)
+  return function(s, k)
+    assert(s == t)
+    if k == 17 then return false, 5 end
+    assert(k == false)
+  end, t, 17, resource(function() custom_closed = custom_closed + 1 end)
+end})
+local function walk(t)
+  local total = 0
+  for k, v in pairs(t) do
+    assert(k ~= nil)
+    total = total + v
+    coroutine.yield()
+  end
+  return total
+end
+for swap = 1, 2 do
+  local a, b = coroutine.create(walk), coroutine.create(walk)
+  if swap == 1 then
+    assert(coroutine.resume(a, plain))
+    assert(coroutine.resume(b, custom))
+  else
+    assert(coroutine.resume(b, custom))
+    assert(coroutine.resume(a, plain))
+  end
+  local ok, sum = coroutine.resume(b)
+  assert(ok and sum == 5 and custom_closed == swap)
+  assert(coroutine.resume(a))
+  ok, sum = coroutine.resume(a)
+  assert(ok and sum == 10)
+end
 return true

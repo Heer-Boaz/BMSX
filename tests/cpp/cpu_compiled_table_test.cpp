@@ -636,22 +636,18 @@ void iterationChargeIgnoresVacantCapacity() {
 void tableIteratorRetainsItsCursorAcrossDeletionAndRestore() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
-	image.text.resize(4 * INSTRUCTION_BYTES);
-	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8}};
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::ITERN), 0, 4, 3);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KSMI), 4, 0, 55);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
+	image.text.resize(7 * INSTRUCTION_BYTES);
+	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8}};
+	writeInstruction(image.text, 0, u8(OpCode::ISNEXT), 0, 0, 1);
+	writeInstruction(image.text, 1, u8(OpCode::HALT), 0, 0, 0);
+	writeInstruction(image.text, 2, u8(OpCode::ITERN), 0, 4, 3);
+	writeInstruction(image.text, 3, u8(OpCode::WIDE), 0, 0, 0);
+	writeInstruction(image.text, 4, u8(OpCode::KSMI), 7, 0, 55);
+	writeInstruction(image.text, 5, u8(OpCode::HALT), 0, 0, 0);
+	writeInstruction(image.text, 6, u8(OpCode::RET), 0, 1, 0);
 	CpuMachine native(image), scalar(image, true);
-	const u32 pc = native.rom.textAddress;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	native.cpu.prepareSystemNativeCode();
-	const auto* page = native.cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(pc, 0);
-	const auto& entry = page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(entry && entry->terminal.exit == NativeBlockExit::Continue && entry->terminal.nextPc == pc + INSTRUCTION_BYTES
-		&& entry->sideExits.size() == 1 && entry->sideExits[0].exit == NativeBlockExit::Continue
-		&& entry->sideExits[0].nextPc == pc + 3 * INSTRUCTION_BYTES,
-		"native iterator owns both fallthrough and the complete WIDE skip");
 #endif
 	for (auto* machine : {&native, &scalar}) {
 		auto table = machine->cpu.createTable(3, 2);
@@ -661,15 +657,21 @@ void tableIteratorRetainsItsCursorAcrossDeletionAndRestore() {
 		auto& frame = *machine->cpu.activeThread()->currentFrame;
 		frame.registers.set(0, valueBuiltinFunction(BuiltinFunctionId::Next));
 		frame.registers.set(1, valueTable(table.address()));
-		frame.registers.set(2, valueFromTag(ValueTag::Nil, 73)); // A fresh nil, not an iteration position.
-		frame.setTop(7);
+		frame.registers.set(2, valueNil());
+		frame.registers.set(7, valueInteger(-7));
+		frame.setTop(8);
+		const auto step = [&](int word) {
+			machine->cpu.clearHaltUntilIrq();
+			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0],
+				machine->rom.textAddress + word * INSTRUCTION_BYTES);
+			require(machine->cpu.runUntilDepth(0, 100) == RunResult::Halted, "iterator reaches the observation point");
+		};
 		unsigned seen = 0;
 		for (int i = 0; i < 4; ++i) {
 			machine->cpu.activeThread()->currentFrame->registers.set(6, valueInteger(-7));
-			machine->cpu.runUntilDepth(0, 1);
+			step(i == 0 ? 0 : 2);
 			const Value key = machine->cpu.readFrameRegister(0, 4), value = machine->cpu.readFrameRegister(0, 5);
-			require(machine->cpu.readFramePc(0) == pc + 3 * INSTRUCTION_BYTES
-				&& machine->cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::ITERN)]
+			require(machine->cpu.readFrameRegister(0, 7) == valueInteger(-7)
 				&& isNil(machine->cpu.readFrameRegister(0, 6)), "iterator skips WIDE and nil-pads its third result");
 			if (i < 3) {
 				const unsigned bit = key == valueInteger(1) && valueTag(value) == ValueTag::False ? 1
@@ -681,24 +683,28 @@ void tableIteratorRetainsItsCursorAcrossDeletionAndRestore() {
 				if (i == 0) {
 					const auto state = machine->cpu.captureRuntimeState();
 					const auto ram = machine->memory.captureSaveState();
-					machine->cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::JMP)] + BASE_CYCLES[static_cast<u8>(OpCode::ITERN)]);
+					step(2);
 					machine->memory.restoreSaveState(ram);
 					machine->cpu.restoreRuntimeState(state);
 				}
 			} else require(isNil(key) && isNil(value), "iterator exhausts the restored traversal");
-			machine->cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
 		}
 		machine->cpu.activeThread()->currentFrame->registers.set(2, valueInteger(1));
-		machine->cpu.runUntilDepth(0, 1);
-		require(machine->cpu.readFramePc(0) == pc + INSTRUCTION_BYTES && isNil(machine->cpu.readFrameRegister(0, 4))
-			&& machine->cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::ITERN)],
+		step(2);
+		require(machine->cpu.readFrameRegister(0, 7) == valueInteger(55) && isNil(machine->cpu.readFrameRegister(0, 4)),
 			"a guest starting key falls through without publishing results");
+		auto registers = machine->cpu.activeThread()->currentFrame->registers;
+		registers.set(2, valueBool(false));
+		registers.set(4, valueInteger(91));
+		step(0);
+		require(registers.tag(2) == ValueTag::False && registers.get(4) == valueInteger(91),
+			"entry leaves a non-nil initial key and the results untouched for the ordinary call");
 	}
 }
 
 void tableIteratorUsesNativeEdgesAndRecordsTheCursor() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	for (const bool nextPage : {false, true}) for (const int guard : {0, 1, 2, 3}) {
+	for (const bool nextPage : {false, true}) for (const int guard : {0, 1, 2}) {
 		test::Blua32TestImage image;
 		image.mappedCode = false;
 		image.textAlignment = MAPPED_PAGE_BYTE_SIZE;
@@ -717,9 +723,8 @@ void tableIteratorUsesNativeEdgesAndRecordsTheCursor() {
 			const auto table = cpu.createTable(0, 4);
 			TableRecord(cpu.gcHeap(), table.address()).setInteger(-4, valueBool(false));
 			auto& frame = *cpu.activeThread()->currentFrame;
-			frame.registers.set(0, valueBuiltinFunction(guard == 1 ? BuiltinFunctionId::Type : BuiltinFunctionId::Next));
 			frame.registers.set(1, guard == 2 ? valueInteger(3) : valueTable(table.address()));
-			frame.registers.set(2, guard == 3 ? valueInteger(4) : valueNil());
+			frame.registers.set(2, guard == 1 ? valueInteger(4) : valueFromTag(ValueTag::KeyIndex, 0));
 			frame.registers.set(3, valueInteger(31));
 			frame.setTop(4);
 		}
@@ -741,8 +746,7 @@ void tableIteratorUsesNativeEdgesAndRecordsTheCursor() {
 		if (!nextPage && guard == 0) {
 			history.capture(native.memory, &before, after);
 			history.restore(native.memory, after, before);
-			require(isNil(native.cpu.readFrameRegister(0, 2)) && native.cpu.readFrameRegister(0, 3) == valueInteger(31),
-				"rewind restores both cursor and result");
+			require(native.cpu.readFrameRegister(0, 3) == valueInteger(31), "rewind restores the original result");
 			history.restore(native.memory, before, after);
 			require(valueTag(native.cpu.readFrameRegister(0, 3)) == ValueTag::False, "forward replay restores the yielded value");
 			native.cpu.clearHaltUntilIrq();

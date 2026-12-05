@@ -42,8 +42,8 @@ struct Machine {
 
 void exactTable() {
 	constexpr std::array<u8, 64> expected{
-		0, 2, 2, 2, 3, 2, 2, 2,
-		2, 2, 8, 2, 3, 3, 16, 16,
+		0, 2, 2, 2, 3, 2, 2, 8,
+		2, 2, 8, 2, 3, 2, 16, 16,
 		24, 2, 2, 2, 32, 34, 33, 128,
 		2, 2, 2, 2, 2, 2, 3, 2,
 		2, 3, 2, 2, 2, 2, 2, 2,
@@ -166,9 +166,9 @@ void creationAndCallWorkOnce() {
 		"RET pays literal16, with no duplicate CALL or function-record charge");
 }
 void countedStoreReadinessAndPartialFault() {
-	for (const bool displaced : {false, true}) for (const bool fault : {false, true}) {
+	for (const bool fault : {false, true}) {
 		test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(image.text, 0, static_cast<u8>(displaced ? OpCode::STORE_MEM_WORDS_D : OpCode::STORE_MEM_WORDS), 1, 0, 5, displaced ? 1 : 0);
+		writeInstruction(image.text, 0, static_cast<u8>(OpCode::STORE_MEM_WORDS), 1, 0, 5);
 		writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 7, 0, 0);
 		writeInstruction(image.text, 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 		writeInstruction(image.text, 32, static_cast<u8>(OpCode::HALT), 0, 0, 0);
@@ -189,7 +189,7 @@ void countedStoreReadinessAndPartialFault() {
 				m->memory.mapIoWriteReady(port + 4u * word, [](void* context, u32, MappedBusSignals) { return static_cast<Device*>(context)->ready; });
 			}
 			auto registers = m->cpu.activeThread()->currentFrame->registers;
-			registers.set(0, valueInteger(port - (displaced ? 4u : 0u)));
+			registers.set(0, valueInteger(port));
 			for (int word = 0; word < 5; ++word) registers.set(1 + word, valueInteger(73 + word));
 		}
 		if (fault) {

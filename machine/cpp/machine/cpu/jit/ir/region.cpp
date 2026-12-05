@@ -21,6 +21,7 @@ struct OperationFlow {
 	Flow operator()(const NativeInlineEnter&) const { return Flow::Terminal; }
 	Flow operator()(const NativeInlineReturn&) const { return Flow::Terminal; }
 	Flow operator()(const NativeJump&) const { return Flow::Terminal; }
+	Flow operator()(const NativeIsNext&) const { return Flow::Terminal; }
 	Flow operator()(const NativeForLoop&) const { return Flow::Terminal; }
 	Flow operator()(const NativeTruthBranch&) const { return Flow::Terminal; }
 	Flow operator()(const NativeComparison&) const { return Flow::Terminal; }
@@ -89,7 +90,7 @@ NativeHeapEffect nativeHeapEffect(const NativeOperation& operation) {
 	if (std::holds_alternative<NativeInlineEnter>(operation) || std::holds_alternative<NativeInlineReturn>(operation))
 		return NativeHeapEffect::Frame;
 	if (std::holds_alternative<NativeComparison>(operation) || std::holds_alternative<NativeJump>(operation)
-		|| std::holds_alternative<NativeForLoop>(operation) || std::holds_alternative<NativeTruthBranch>(operation)) return NativeHeapEffect::None;
+		|| std::holds_alternative<NativeIsNext>(operation) || std::holds_alternative<NativeForLoop>(operation) || std::holds_alternative<NativeTruthBranch>(operation)) return NativeHeapEffect::None;
 	return nativeOperationFlow(operation) == NativeOperationFlow::Linear ? NativeHeapEffect::None : NativeHeapEffect::Boundary;
 }
 
@@ -219,10 +220,11 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		}
 		const auto* branch = std::get_if<NativeTruthBranch>(&final.operation);
 		const auto* loop = std::get_if<NativeForLoop>(&final.operation);
-		const u32 target = branch ? branch->target : loop ? loop->target : block.terminal.nextPc;
+		const auto* isNext = std::get_if<NativeIsNext>(&final.operation);
+		const u32 target = branch ? branch->target : loop ? loop->target : isNext ? isNext->target : block.terminal.nextPc;
 		size_t alternate = m_blocks.size();
 		if (block.nativeSuccessor) {
-			if (branch || loop) alternate = successor(block.frame, target);
+			if (branch || loop || isNext) alternate = successor(block.frame, target);
 			else if (block.skippedWidth) alternate = successor(block.frame, final.pc + (u32{final.width} + block.skippedWidth) * INSTRUCTION_BYTES);
 		}
 		block.successors = {

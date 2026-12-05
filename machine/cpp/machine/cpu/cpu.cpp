@@ -1634,12 +1634,10 @@ void CPU::runBuiltinNextValue(Value target, Value key, BuiltinResults& out) {
 }
 
 bool CPU::stepTableIterator(ValueSpan& registers, int base, int destination, int count) {
-	if (registers.get(base) != valueBuiltinFunction(BuiltinFunctionId::Next)) return false;
-	const ValueTag control = registers.tag(base + 2);
-	if (registers.tag(base + 1) != ValueTag::Table || (control != ValueTag::Nil && control != ValueTag::KeyIndex)) return false;
+	if (registers.tag(base + 2) != ValueTag::KeyIndex || registers.tag(base + 1) != ValueTag::Table) return false;
 	Value key, value;
 	const u32 cursor = TableRecord(m_heap, registers.payload(base + 1)).nextStoredEntry(
-		control == ValueTag::Nil ? 0u : registers.payload(base + 2), key, value);
+		registers.payload(base + 2), key, value);
 	registers.set(destination, key);
 	const int placed = count > 1 && cursor != 0 ? 2 : 1;
 	if (placed == 2) registers.set(destination + 1, value);

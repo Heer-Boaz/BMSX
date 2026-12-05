@@ -78,10 +78,6 @@ export function visitInstructionUses<T>(
 			visitRegister(state, visitor, instruction.a);
 			visitRegister(state, visitor, instruction.b);
 			break;
-		case OpCode.STORE_MEM_WORDS_D:
-			visitRegisterRange(state, visitor, instruction.a, instruction.c);
-			visitRegister(state, visitor, instruction.b);
-			break;
 		case OpCode.GETI:
 		case OpCode.GETFIELD:
 		case OpCode.SELF:
@@ -140,8 +136,11 @@ export function visitInstructionUses<T>(
 			break;
 		case OpCode.FORLOOP:
 		case OpCode.FORPREP:
-		case OpCode.ITERN:
+		case OpCode.ISNEXT:
 			visitRegisterRange(state, visitor, instruction.a, 3);
+			break;
+		case OpCode.ITERN:
+			visitRegisterRange(state, visitor, instruction.a + 1, 2);
 			break;
 		case OpCode.CLOSURE:
 			visitInstructionOpenUpvalueRegisters(
@@ -230,6 +229,9 @@ export function visitInstructionDefs<T>(
 			break;
 		case OpCode.SELF:
 			visitRegisterRange(state, visitor, instruction.a, 2);
+			break;
+		case OpCode.ISNEXT:
+			visitRegister(state, visitor, instruction.a + 2);
 			break;
 		case OpCode.ITERN:
 			visitRegister(state, visitor, instruction.a + 2);

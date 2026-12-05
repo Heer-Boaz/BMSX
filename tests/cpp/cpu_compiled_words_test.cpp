@@ -68,13 +68,13 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 	}
 }
 
-test::Blua32TestImage wordLoop(int count, bool displaced = false) {
+test::Blua32TestImage wordLoop(int count) {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 6, 0, 0); writeInstruction(image.text, 1, static_cast<u8>(OpCode::MOV), 8, 12, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::K1), 9, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::WIDE), 0, 0, count >> (displaced ? 6 : 9));
-	writeInstruction(image.text, 4, static_cast<u8>(displaced ? OpCode::STORE_MEM_WORDS_D : OpCode::STORE_MEM_WORDS), 8, 0, count & 63,
-		displaced ? 255 : (count >> 6) & 7);
+	writeInstruction(image.text, 3, static_cast<u8>(OpCode::WIDE), 0, 0, count >> 9);
+	writeInstruction(image.text, 4, static_cast<u8>(OpCode::STORE_MEM_WORDS), 8, 0, count & 63,
+		(count >> 6) & 7);
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::ADD), 7, 6, 9); writeInstruction(image.text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 57, 255);
 	writeInstruction(image.text, 32, static_cast<u8>(OpCode::HALT), 0, 0, 0); writeInstruction(image.text, 33, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = static_cast<u32>(std::max(16, 8 + count))}, {.firstWord = 32, .wordCount = 2}};
@@ -168,11 +168,11 @@ void pageTailBeforeFetchFault(bool wide) {
 		&& native.memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) == end, "only the following grant raises the precise successor fetch fault");
 }
 
-void plainSpansAndCycles(int count, bool displaced) {
-	const auto image = wordLoop(count, displaced); CpuMachine native(image), scalar(image, true);
+void plainSpansAndCycles(int count) {
+	const auto image = wordLoop(count); CpuMachine native(image), scalar(image, true);
 	const u32 target = DYNAMIC_RAM_BASE + 0x2ffcu; const int surcharge = count;
 	for (auto* m : {&native, &scalar}) {
-		auto& r = m->cpu.activeThread()->frameAtDepth(0)->registers; r.set(0, valueInteger(target - (displaced ? 1020u : 0u))); r.set(12, valueInteger(73));
+		auto& r = m->cpu.activeThread()->frameAtDepth(0)->registers; r.set(0, valueInteger(target)); r.set(12, valueInteger(73));
 		for (int i = 0; i < count; ++i) if (i != 4) r.set(8 + i, valueInteger(i + 100));
 		m->cpu.runUntilDepth(0, NATIVE_WARM_SCALE * 20 * (7 + surcharge));
 	}
@@ -501,8 +501,8 @@ void typedSuccessorRechecksLoopEntry() {
 // The last visit must run the published body, not race the worker after HALT.
 constexpr int ramWarmupVisits = NATIVE_BLOCK_COMPILATION_THRESHOLD + 8;
 
-void terminalSpanStartsWithOneCycle(int count, bool displaced) {
-	auto image = wordLoop(count, displaced);
+void terminalSpanStartsWithOneCycle(int count) {
+	auto image = wordLoop(count);
 	image.functions[0].firstWord = 3; image.functions[0].wordCount = 3;
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
 	const u32 bssBytes = std::max(test::RAM_CODE_FIXTURE_BYTES, 0x4000u + static_cast<u32>(count) * 4u);
@@ -510,7 +510,7 @@ void terminalSpanStartsWithOneCycle(int count, bool displaced) {
 	const u32 start = native.rom.textAddress + 3u * INSTRUCTION_BYTES, target = DYNAMIC_RAM_BASE + 0x4000u;
 	const int charge = 3 + count;
 	for (int attempt = 0; attempt <= ramWarmupVisits; ++attempt) for (auto* m : {&native, &scalar}) {
-		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(target - (displaced ? 1020u : 0u))); frame.registers.set(7, valueInteger(99));
+		auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(target)); frame.registers.set(7, valueInteger(99));
 		for (int i = 0; i < count; ++i) frame.registers.set(8 + i, valueInteger(0x20000000u | i));
 		m->cpu.clearHaltUntilIrq();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -536,7 +536,7 @@ void terminalSpanStartsWithOneCycle(int count, bool displaced) {
 		for (auto* m : {&native, &scalar}) {
 			m->memory.mapIoWrite(IO_BASE + 0x5000u, nullptr, [](void*, u32, u32, MappedBusSignals) { throw std::runtime_error("blocked store wrote a word"); });
 			m->memory.mapIoWriteReady(IO_BASE + 0x5000u, [](void*, u32, MappedBusSignals) { return false; });
-			auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(IO_BASE + 0x5000u - (displaced ? 1020u : 0u)));
+			auto& frame = *m->cpu.activeThread()->frameAtDepth(0); frame.registers.set(0, valueInteger(IO_BASE + 0x5000u));
 			m->cpu.clearHaltUntilIrq();
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], start);
 			require(m->cpu.runUntilDepth(0, 1) == RunResult::Halted && m->cpu.instructionBudgetRemaining == -2
@@ -657,12 +657,12 @@ int main() {
 		nativeRegisterSpillIsDirty();
 		typedSuccessorRechecksLoopEntry();
 #endif
-		for (bool displaced : {false, true}) for (int count : {0, 5, 1025}) plainSpansAndCycles(count, displaced);
+		for (int count : {0, 5, 1025}) plainSpansAndCycles(count);
 		pageTailEntry(1, false); pageTailEntry(2, false); pageTailEntry(2, true);
 		pageTailBeforeFetchFault(false); pageTailBeforeFetchFault(true);
 		invalidWordAfterCommittedPrefix(); wideConstantAddress(); zeroCount(false); zeroCount(true); laterReadinessBeforeEarlierFault(); orderedIoFaultPrefix(); ownCodeInMiddleWatchPage();
 		previousChargesSurviveLaterExit(false); previousChargesSurviveLaterExit(true);
-		for (bool displaced : {false, true}) for (int count : {0, 1025, displaced ? 4095 : 32767}) terminalSpanStartsWithOneCycle(count, displaced);
+		for (int count : {0, 1025, 32767}) terminalSpanStartsWithOneCycle(count);
 		std::cout << "Compiled CPU word-span tests passed\n"; return 0;
 	} catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

@@ -75,7 +75,7 @@ auto makeSupervisorSystemImage(
 	bmsx::writeInstruction(code, 9, static_cast<bmsx::u8>(bmsx::OpCode::K1), 3, 0, 0);
 	bmsx::writeInstruction(code, 10, static_cast<bmsx::u8>(bmsx::OpCode::K1), 4, 0, 0);
 	bmsx::writeInstruction(code, 11, static_cast<bmsx::u8>(bmsx::OpCode::K1), 5, 0, 0);
-	bmsx::writeInstruction(code, 12, static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_WORDS_D), 1, 0, 5);
+	bmsx::writeInstruction(code, 12, static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_WORDS), 1, 0, 5);
 	bmsx::writeInstruction(code, 13, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
 	bmsx::writeInstruction(code, 14, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 1);
 	bmsx::writeInstruction(code, 15, static_cast<bmsx::u8>(bmsx::OpCode::MTC0), 0, bmsx::COP0_EXEC, 0);
@@ -1360,7 +1360,7 @@ void testMappedBusErrorsEnterTheSystemExceptionVector() {
 	machine.cpu.reset();
 	const int burstCharge = bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::LOADK)]
 		+ 5 * bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::K1)]
-		+ bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_WORDS_D)] + 2;
+		+ bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_WORDS)] + 2;
 	require(machine.cpu.runUntilDepth(0, burstCharge) == bmsx::RunResult::Yielded, "supervisor burst fault enters a nested exception root");
 	const bmsx::CpuRuntimeState burstFault = machine.cpu.captureRuntimeState();
 	require(burstFault.causeWord == bmsx::CPU_CAUSE_CODE_DATA_BUS_ERROR, "supervisor burst latches DBE");
@@ -1543,14 +1543,13 @@ void testAddressErrorsPrecedeMappedMemoryBusCycles() {
 		bmsx::u32 cause;
 		const char* name;
 	};
-	constexpr std::array<AddressErrorCase, 6> CASES{{
+	constexpr AddressErrorCase CASES[]{
 		{bmsx::OpCode::LOAD_MEM_D, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U16LE), 1u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, "LOAD_MEM_D u16"},
 		{bmsx::OpCode::LOAD_MEM, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::F64LE), 1u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, "LOAD_MEM f64"},
 		{bmsx::OpCode::STORE_MEM_D, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE), 1u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, "STORE_MEM_D u32"},
 		{bmsx::OpCode::STORE_MEM, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::F64LE), 1u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, "STORE_MEM f64"},
-		{bmsx::OpCode::STORE_MEM_WORDS_D, 2u, 2u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, "STORE_MEM_WORDS_D"},
 		{bmsx::OpCode::STORE_MEM_WORDS, 2u, 2u, bmsx::CPU_CAUSE_CODE_ADDRESS_ERROR_STORE, "STORE_MEM_WORDS"},
-	}};
+	};
 	constexpr bmsx::u32 ALIGNED_ADDRESS = bmsx::RAM_BASE + bmsx::MIN_RAM_SIZE + 0x100u;
 	constexpr bmsx::u32 FAULT_ADDRESS = ALIGNED_ADDRESS + 1u;
 

@@ -16,7 +16,7 @@ const std::array<const char*, OPCODE_COUNT> OPCODE_NAMES{
 	"ITERN",
 	"KSMI",
 	"STORE_MEM_D",
-	"STORE_MEM_WORDS_D",
+	"ISNEXT",
 	"GETT",
 	"SETT",
 	"NEWT",

@@ -55,8 +55,8 @@ test('counted memory writes commit the available prefix before an absent source 
 
 test('compiled memory exits retain the computed raw guest address', () => {
 	for (const op of [OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D,
-		OpCode.STORE_MEM_WORDS, OpCode.STORE_MEM_WORDS_D]) {
-		const displaced = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D || op === OpCode.STORE_MEM_WORDS_D;
+		OpCode.STORE_MEM_WORDS]) {
+		const displaced = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D;
 		const image = memoryLoop(op, MemoryAccessKind.F64LE, displaced ? 255 : 0);
 		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 		const frame = cpu.rootThread.frameAtDepth(0);
@@ -67,7 +67,7 @@ test('compiled memory exits retain the computed raw guest address', () => {
 		const block = page.compiledBlocks!.entries[(image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2]!;
 		assert.ok(block, 'the test must execute an adopted generated body');
 		const expected = op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D ? CompiledBlockExit.ReadMemory
-			: op === OpCode.STORE_MEM_WORDS || op === OpCode.STORE_MEM_WORDS_D ? CompiledBlockExit.WriteWords
+			: op === OpCode.STORE_MEM_WORDS ? CompiledBlockExit.WriteWords
 				: CompiledBlockExit.WriteMemory;
 		for (const address of [IO_BASE, 0xfffffffc, 0xfffffffd]) {
 			frame.registers.setInteger(1, (address - (displaced ? 1020 : 0)) >>> 0);
@@ -79,10 +79,10 @@ test('compiled memory exits retain the computed raw guest address', () => {
 	}
 });
 
-for (const op of [OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D, OpCode.STORE_MEM_WORDS_D]) {
+for (const op of [OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D, OpCode.STORE_MEM_WORDS]) {
 	test(`warm memory transfers respect the public RAM fence (${op})`, () => {
-		const counted = op === OpCode.STORE_MEM_WORDS_D, load = op === OpCode.LOAD_MEM_D;
-		const image = memoryLoop(op, counted ? 2 : MemoryAccessKind.F64LE, 1);
+		const counted = op === OpCode.STORE_MEM_WORDS, load = op === OpCode.LOAD_MEM_D;
+		const image = memoryLoop(op, counted ? 2 : MemoryAccessKind.F64LE, counted ? 0 : 1);
 		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 		const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 		const start = image.image.functions[0].codeAddress;
@@ -90,7 +90,7 @@ for (const op of [OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D, OpCode.STORE_MEM_WORDS_
 		for (const cpu of [js, ref]) {
 			const frame = cpu.rootThread.frameAtDepth(0);
 			frame.registers.setInteger(0, 29);
-			frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000 - 4);
+			frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000 - (counted ? 0 : 4));
 		}
 		assert.equal(runFixedOffer(js, ref, (COMPILED_BLOCK_THRESHOLD + 2) * loopCycles), RunResult.Yielded);
 		const entry = (start & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
@@ -99,7 +99,7 @@ for (const op of [OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D, OpCode.STORE_MEM_WORDS_
 			const fence = cpu.memory.ramBusEnd(), frame = cpu.rootThread.frameAtDepth(0);
 			cpu.memory.writeMappedU32LE(fence - 4, 0x12345678);
 			frame.registers.setInteger(0, 29);
-			frame.registers.setInteger(1, fence - 8);
+			frame.registers.setInteger(1, fence - (counted ? 4 : 8));
 		}
 		assert.equal(runFixedOffer(js, ref, BASE_CYCLES[OpCode.K1] + 1), RunResult.Yielded);
 		for (const cpu of [js, ref]) {

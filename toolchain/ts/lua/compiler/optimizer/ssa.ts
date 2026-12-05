@@ -495,7 +495,7 @@ const runSccp = (
 		// The iterator's multi-slot results and cursor are opaque, including
 		// the old values on its nonwriting edge. Never leave them at bottom.
 		if (def.kind === 'instr' && (def.index < 0 || instructions[def.index].op === OpCode.ITERN
-			|| instructions[def.index].op === OpCode.FORPREP || instructions[def.index].op === OpCode.FORLOOP)) {
+			|| instructions[def.index].op === OpCode.ISNEXT || instructions[def.index].op === OpCode.FORPREP || instructions[def.index].op === OpCode.FORLOOP)) {
 			valueKind[valueId] = SCCP_OVERDEFINED;
 		}
 	}
@@ -606,6 +606,7 @@ const runSccp = (
 				case OpCode.JMP:
 					markReachable(jumpBlock);
 					break;
+				case OpCode.ISNEXT:
 				case OpCode.FORPREP:
 				case OpCode.FORLOOP:
 					markReachable(jumpBlock);
@@ -781,12 +782,6 @@ function collectUsesForSsa(instruction: Instruction, state: SsaUseState): void {
 				appendSsaUse(state, 'a', instruction.a + offset, null, false);
 			}
 			appendSsaUse(state, 'b', instruction.b, RK_B, true);
-			break;
-		case OpCode.STORE_MEM_WORDS_D:
-			for (let offset = 0; offset < instruction.c; offset += 1) {
-				appendSsaUse(state, 'a', instruction.a + offset, null, false);
-			}
-			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		default:
 			break;
@@ -1215,6 +1210,7 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 		switch (instruction.op) {
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
+			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				if (hasNext) {

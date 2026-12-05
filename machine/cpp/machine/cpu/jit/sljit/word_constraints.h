@@ -25,6 +25,7 @@ struct NativeWordOperands {
 	unsigned operator()(const NativeInlineEnter& op) const { return op.constantCallee ? 0x6 : op.closure ? 0x7 : 0xf; }
 	unsigned operator()(const NativeInlineReturn&) const { return 0x6; }
 	unsigned operator()(const NativeJump&) const { return nativeEdgeWordUses; }
+	unsigned operator()(const NativeIsNext&) const { return nativeEdgeWordUses; }
 	unsigned operator()(const NativeTruthBranch&) const { return 0x6; }
 	unsigned operator()(const NativeForLoop& op) const {
 		const bool integer = op.tag == ValueTag::Integer;

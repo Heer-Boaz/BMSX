@@ -321,9 +321,10 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 		case OpCode::JMP:
 			return "JMP " + (decoded.a == 0 ? std::string{} : "close r" + std::to_string(decoded.a - 1) + ", ")
 				+ formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
+		case OpCode::ISNEXT:
 		case OpCode::FORPREP:
 		case OpCode::FORLOOP:
-			return std::string(decoded.op == OpCode::FORPREP ? "FORPREP r" : "FORLOOP r") + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
+			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " r" + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
 		case OpCode::JMPIF:
 			return "JMPIF r" + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
 		case OpCode::JMPIFNOT:
@@ -355,8 +356,7 @@ std::string formatInstructionText(const DecodedDebugInstruction& decoded, const 
 			return "LOAD_MEM_D r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c) + ", " + std::to_string(decoded.disp << 2);
 		case OpCode::STORE_MEM_D:
 			return "STORE_MEM_D r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c) + ", " + std::to_string(decoded.disp << 2);
-		case OpCode::STORE_MEM_WORDS_D:
-			return "STORE_MEM_WORDS_D r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c) + ", " + std::to_string(decoded.disp << 2);
+
 		case OpCode::LOAD_MEM:
 			return "LOAD_MEM r" + std::to_string(decoded.a) + ", " + formatRKOperand(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB);
 		case OpCode::STORE_MEM:
@@ -449,6 +449,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			if (decoded.a == 0) return {std::move(jump)};
 			return {registerOperand("close from", decoded.a - 1), std::move(jump)};
 		}
+		case OpCode::ISNEXT:
+			return {registerOperand("iterator", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.sbx, pcWidth))};
 		case OpCode::JMPIF:
 		case OpCode::FORPREP:
 		case OpCode::FORLOOP:
@@ -482,8 +484,7 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("dst", decoded.a), registerOperand("base", decoded.b), plainOperand("kind", std::to_string(decoded.c)), plainOperand("disp", std::to_string(decoded.disp << 2))};
 		case OpCode::STORE_MEM_D:
 			return {registerOperand("src", decoded.a), registerOperand("base", decoded.b), plainOperand("kind", std::to_string(decoded.c)), plainOperand("disp", std::to_string(decoded.disp << 2))};
-		case OpCode::STORE_MEM_WORDS_D:
-			return {registerOperand("src_base", decoded.a), registerOperand("base", decoded.b), plainOperand("count", std::to_string(decoded.c)), plainOperand("disp", std::to_string(decoded.disp << 2))};
+
 		case OpCode::LOAD_MEM:
 			return {registerOperand("dst", decoded.a), rkOperand("addr", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB)};
 		case OpCode::STORE_MEM:

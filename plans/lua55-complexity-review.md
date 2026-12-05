@@ -854,15 +854,12 @@ them. The guest compiler already emitted a range for fixed padding.
   ARM `BC_ISNEXT` verifies builtin identity, table, and initial nil, then
   seeds the scanner with zero. `BC_ITERN` consumes the cursor;
   `lj_record.c:rec_isnext,rec_itern` and `lj_snap.c:lj_snap_restore`
-  transport its marked index. BMSX now distinguishes a fresh nil from its
+  transport its marked index. BMSX first distinguished a fresh nil from its
   private non-GC cursor in the existing control slot. No new frame field,
   allocation, opcode, or rewind data. The ordinary-call path remains for
-  other iterators and guest starting keys. BMSX does not rewrite immutable
-  ROM bytecode the way LuaJIT can despecialize a prototype. Its existing
-  conditional `ITERN` still checks the iterator/table on subsequent laps;
-  that repeated check is an implementation cost, not Lua semantics. The
-  native steady path tests the cursor tag and goes straight to the scanner;
-  initial nil supplies zero without a payload load.
+  other iterators and guest starting keys. That first version checked the
+  function again on every lap. The [entry change below](#generic-for-admit-next-at-loop-entry)
+  removes this check without rewriting ROM.
 
 ARM comparison fixture (same source, O3 BMSX, eight warmups, one counted
 call under Cortex-A7 QEMU; checksum **49230** on both engines and PUC 5.5):
@@ -1066,8 +1063,53 @@ In the 144-byte LuaJIT trace the loop calls `lj_vm_next`, loads and guards
 the returned values, and adds in registers without rechecking the iterator
 function there. Counts include VM entry/exit and the called code; the body
 sizes exclude the shared helpers. The gap is **not** a fourth-value charge,
-a game frametime, or a measurement of one guard's cost. Hoisting iterator
-admission is a candidate, not an optimization delivered by this change.
+a game frametime, or a measurement of one guard's cost. This is the
+baseline at `19bae15d4`, before changing iterator admission.
+
+### Generic for: admit next at loop entry
+
+This removes repeated work, **not** a new Lua 5.5 cost. The compiler may
+predict the spelling `next` or `pairs`; it cannot use that spelling as
+proof of the iterator's identity. In the pinned LuaJIT,
+[`predict_next` / `parse_for_iter`](../third_party/luajit/src/lj_parse.c)
+choose `ISNEXT`; [ARM `BC_ISNEXT`](../third_party/luajit/src/vm_arm.dasc)
+tests the actual builtin, table and nil key and initializes `LJ_KEYINDEX`.
+`BC_ITERN` advances the index, rather than looking the previous key up
+again. [`rec_isnext`, `rec_itern`](../third_party/luajit/src/lj_record.c)
+record the entry guards and the `lj_vm_next` scan, respectively.
+
+Both BMSX compilers now emit `ISNEXT A,sBx` **instead of** the old entry
+`JMP`, at the same two-cycle issue price. On a hit it sets the existing
+hidden control slot to `KeyIndex(0)`; on a miss the ordinary call receives
+the original generator, state and key. The interpreters, JS generator and
+native lowering implement this branch directly. No new frame slot,
+allocation, save-state field, per-lap builtin check or guest tariff.
+The four-result adjustment and closing event are unchanged.
+
+LuaJIT can patch its prototype to fall back to `ITERC`; its
+[`lj_tab_keyindex`](../third_party/luajit/src/lj_tab.c) even handles an
+already active cursor after such a change. BMSX executes immutable ROM and
+keeps the cursor **per activation**, not a shared mode for a PC. Its raw
+`ITERN` is independently addressable, with explicit result registers;
+a standalone entry checks the cursor and table before treating the payload
+as a table address. That explains a check at independent entry, **not** a
+requirement to repeat both checks on the backedge of a proven trace.
+
+| Same 128-element Lua call, checksum 8256 | ARM instructions | Memory reads | Memory writes | First loop region / trace |
+|---|---:|---:|---:|---:|
+| BMSX before | 11,628 | 3,348 | 1,783 | 586 B |
+| BMSX with entry admission | 10,628 | 3,104 | 1,658 | 524 B |
+| Pinned LuaJIT, fresh capture | 5,832 | 1,574 | 763 | 144 B |
+
+Same Cortex-A7 harness and eight warmups as above; no compilation inside
+the measured call. BMSX still charged **2,088 guest cycles**. In the new
+Thumb loop two tag guards precede the shared scan; no load of the iterator
+function or its ID, no nil-start arm, and no store of the cursor tag for
+the normal disjoint result window. Key/value lanes and the cursor word
+still cross the frame, and the grant checks remain. LuaJIT guards table
+and cursor at trace entry and carries the index across `lj_vm_next` in
+its hot lap. The totals include the scan and entry/exit code; the reported
+body sizes do not. This is not equal throughput or a game timing claim.
 
 ## Open decisions and remaining implementation costs
 

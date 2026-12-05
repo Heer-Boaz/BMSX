@@ -275,7 +275,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		// A terminal semantic operation owns its result placement.
 		const bool placesResults = &instruction != &block.instructions.back() || block.terminal.exit == NativeBlockExit::Continue;
 		if (placesResults && !std::holds_alternative<NativeInlineReturn>(instruction.operation) && writes.count != 0 && !writes.open
-			&& !std::holds_alternative<NativeTableIterator>(instruction.operation))
+			&& !std::holds_alternative<NativeTableIterator>(instruction.operation) && !std::holds_alternative<NativeIsNext>(instruction.operation))
 			state.top = state.top.written(writes.end() - base);
 	}
 
@@ -304,6 +304,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			state.currentPc = state.nextPc;
 			state.lastPc = taken.nextPc - INSTRUCTION_BYTES;
 		}
+	} else if (const auto* entry = std::get_if<NativeIsNext>(&final)) {
+		appendExit(state, block.taken).nextPc = entry->target;
 	} else if (const auto* loop = std::get_if<NativeForLoop>(&final)) {
 		appendExit(state, block.taken).nextPc = loop->target;
 	} else if (const auto* branch = std::get_if<NativeTruthBranch>(&final)) {

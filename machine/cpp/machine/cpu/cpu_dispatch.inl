@@ -68,6 +68,16 @@ DISPATCH_LABEL(K1) {
 	DISPATCH_NEXT();
 }
 
+DISPATCH_LABEL(ISNEXT) {
+	const int a = decoded->a;
+	if (REG(a) == valueBuiltinFunction(BuiltinFunctionId::Next)
+		&& FRAME.registers.tag(a + 1) == ValueTag::Table && FRAME.registers.tag(a + 2) == ValueTag::Nil) {
+		FRAME.registers.set(a + 2, valueFromTag(ValueTag::KeyIndex, 0));
+		SET_NEXT_PC(decoded->bx());
+	}
+	DISPATCH_NEXT();
+}
+
 DISPATCH_LABEL(ITERN) {
 	if (stepTableIterator(FRAME.registers, decoded->a, decoded->b, decoded->c)) {
 		EXTEND_TOP(decoded->b + decoded->c);
@@ -592,13 +602,6 @@ DISPATCH_LABEL(STORE_MEM_D) {
 	if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
 	const u32 address = wordOperand(REG(decoded->b)) + (decoded->bx() << 2u);
 	if (!executeMemoryStore(FRAME, decoded->a, static_cast<MemoryAccessKind>(decoded->c), address)) DISPATCH_BLOCKED();
-	DISPATCH_CONTINUE();
-}
-
-DISPATCH_LABEL(STORE_MEM_WORDS_D) {
-	PUBLISH_SCALAR_FRONTIER();
-	const u32 address = wordOperand(REG(decoded->b)) + (decoded->bx() << 2u);
-	if (!executeWordStores(FRAME, address, decoded->a, decoded->c)) DISPATCH_BLOCKED();
 	DISPATCH_CONTINUE();
 }
 

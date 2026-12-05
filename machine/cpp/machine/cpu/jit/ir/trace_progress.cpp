@@ -13,7 +13,7 @@ bool fixedTraceRun(const NativeIrBlock& block) {
 			const auto* strategy = std::get_if<NativeComparisonStrategy>(&cmp->strategy);
 			if (cmp->operation != OpCode::EQ && strategy && *strategy == NativeComparisonStrategy::Kernel) return false;
 		} else if (nativeOperationFlow(op) != NativeOperationFlow::Linear && !std::holds_alternative<NativeJump>(op)
-			&& !std::holds_alternative<NativeForLoop>(op) && !std::holds_alternative<NativeTruthBranch>(op) && !std::holds_alternative<NativeInlineEnter>(op)
+			&& !std::holds_alternative<NativeIsNext>(op) && !std::holds_alternative<NativeForLoop>(op) && !std::holds_alternative<NativeTruthBranch>(op) && !std::holds_alternative<NativeInlineEnter>(op)
 			&& !std::holds_alternative<NativeInlineReturn>(op)) return false;
 	}
 	return true;

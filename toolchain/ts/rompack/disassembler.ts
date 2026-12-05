@@ -418,6 +418,7 @@ const buildInstructionOperands = (
 			const jump = plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options));
 			return a === 0 ? [jump] : [registerOperand('a', 'close from', a - 1), jump];
 		}
+		case OpCode.ISNEXT: return [registerOperand('a', 'iterator', a), plainOperand('sbx', 'jump', formatJump(pc, sbx, pcWidth, options))];
 		case OpCode.FORPREP:
 		case OpCode.FORLOOP:
 		case OpCode.JMPIF:
@@ -441,8 +442,7 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'base', b), plainOperand('c', 'kind', c.toString()), plainOperand('disp', 'disp', `${decoded.disp << 2}`)];
 		case OpCode.STORE_MEM_D:
 			return [registerOperand('a', 'src', a), registerOperand('b', 'base', b), plainOperand('c', 'kind', c.toString()), plainOperand('disp', 'disp', `${decoded.disp << 2}`)];
-		case OpCode.STORE_MEM_WORDS_D:
-			return [registerOperand('a', 'src_base', a), registerOperand('b', 'base', b), plainOperand('c', 'count', c.toString()), plainOperand('disp', 'disp', `${decoded.disp << 2}`)];
+
 		case OpCode.LOAD_MEM:
 			return [registerOperand('a', 'dst', a), sourceRkOperand('b', 'addr', source, b, decoded.rkBitsB, options)];
 		case OpCode.STORE_MEM:
@@ -620,6 +620,7 @@ const formatInstruction = (
 			return `LE ${formatBool(a)}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}, ${formatSourceRK(source, c, decoded.rkBitsC, options)}`;
 		case OpCode.JMP:
 			return `JMP ${a === 0 ? '' : `close r${a - 1}, `}${formatJump(pc, sbx, pcWidth, options)}`;
+		case OpCode.ISNEXT: return `ISNEXT r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
 		case OpCode.FORPREP: return `FORPREP r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
 		case OpCode.FORLOOP: return `FORLOOP r${a}, ${formatJump(pc, sbx, pcWidth, options)}`;
 		case OpCode.JMPIF:
@@ -650,8 +651,7 @@ const formatInstruction = (
 			return `LOAD_MEM_D r${a}, r${b}, ${c}, ${decoded.disp << 2}`;
 		case OpCode.STORE_MEM_D:
 			return `STORE_MEM_D r${a}, r${b}, ${c}, ${decoded.disp << 2}`;
-		case OpCode.STORE_MEM_WORDS_D:
-			return `STORE_MEM_WORDS_D r${a}, r${b}, ${c}, ${decoded.disp << 2}`;
+
 		case OpCode.LOAD_MEM:
 			return `LOAD_MEM r${a}, ${formatSourceRK(source, b, decoded.rkBitsB, options)}`;
 		case OpCode.STORE_MEM:

@@ -133,11 +133,11 @@ test('WIDE displaced load retains twelve-bit register fields and uses EXT solely
 	}
 });
 
-test('WIDE displaced counted store keeps its unsigned twelve-bit count and complete surcharge', () => {
+test('WIDE counted store decodes its high address register and count and complete surcharge', () => {
 	for (const instrumented of [false, true]) {
 		const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.WIDE, 0, 63, 63);
-		writeInstruction(text, 1, OpCode.STORE_MEM_WORDS_D, 0, 63, 63, 255);
+		writeInstruction(text, 0, OpCode.WIDE, 0, 7, 7);
+		writeInstruction(text, 1, OpCode.STORE_MEM_WORDS, 0, 63, 63, 63);
 		const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({ text,
 			functions: [{ firstWord: 0, wordCount: 2, maxStack: 4096 }] }, RAM_CODE_FIXTURE_BYTES));
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
@@ -146,8 +146,8 @@ test('WIDE displaced counted store keeps its unsigned twelve-bit count and compl
 		for (let i = 1; i < 4094; i++) registers.setInteger(i, i);
 		registers.setInteger(0, 0x10203040);
 		registers.setInteger(4094, 0xa1b2c3d4);
-		registers.setInteger(4095, address - (255 << 2));
-		const charge = BASE_CYCLES[OpCode.STORE_MEM_WORDS_D] + 4095;
+		registers.setInteger(4095, address);
+		const charge = BASE_CYCLES[OpCode.STORE_MEM_WORDS] + 4095;
 		assert.equal(cpu.runUntilDepth(0, charge), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(memory.readMappedWord(address), 0x10203040);

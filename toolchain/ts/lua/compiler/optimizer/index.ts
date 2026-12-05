@@ -233,6 +233,7 @@ const removeUnreachable = (set: InstructionSet): InstructionSet => {
 				pushWorklistCandidate(worklist, getJumpTarget(instruction), count);
 				break;
 			}
+			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 			case OpCode.JMPIF:
@@ -959,9 +960,6 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 						break;
 					case OpCode.STORE_MEM_D:
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
-						rewriteCopyInstructionOperand(instruction, 'b', copies);
-						break;
-					case OpCode.STORE_MEM_WORDS_D:
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
 					case OpCode.LOAD_MEM: {
@@ -1787,6 +1785,7 @@ const buildInlineExpansion = (
 				break;
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
+			case OpCode.ISNEXT:
 			case OpCode.FORPREP:
 			case OpCode.FORLOOP:
 				mapped.a = mapRegister(mapped.a);
@@ -1797,10 +1796,6 @@ const buildInlineExpansion = (
 				mapped.a = mapRegister(mapped.a);
 				break;
 			case OpCode.STORE_MEM_D:
-				mapped.a = mapRegister(mapped.a);
-				mapped.b = mapRegister(mapped.b);
-				break;
-			case OpCode.STORE_MEM_WORDS_D:
 				mapped.a = mapRegister(mapped.a);
 				mapped.b = mapRegister(mapped.b);
 				break;

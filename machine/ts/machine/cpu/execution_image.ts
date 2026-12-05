@@ -12,7 +12,7 @@ import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET } from '../../spec/blua32/image_format';
 import {
 	BASE_CYCLES, OPCODE_COUNT, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
-	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, OpCode,
+	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, OpCode, opcodeHasBranchTarget,
 } from '../../spec/blua32/opcode';
 import { cop0FieldImplemented } from '../../spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionBranchTarget, instructionBx, instructionLowB, instructionOpcode, ValueMoveKind } from '../../spec/blua32/instruction_format';
@@ -111,7 +111,7 @@ function verifyRomControlFlow(directory: Blua32RomFunctionDirectory, code: Uint8
 			const body = wide ? readLE32(code, offset + INSTRUCTION_BYTES) : head;
 			const op = instructionOpcode(body);
 			const next = pc + width * INSTRUCTION_BYTES;
-			if (op === OpCode.JMP || op === OpCode.JMPIF || op === OpCode.JMPIFNOT || op === OpCode.FORPREP || op === OpCode.FORLOOP) {
+			if (opcodeHasBranchTarget(op)) {
 				const target = instructionBranchTarget(pc, width, instructionBx(body, wide ? instructionLowB(head) : 0));
 				if (target < first || target >= end || !isRomInstructionHead(directory, target))
 					throw new Error('BLua32 branch target is not an instruction in its function.');
@@ -297,11 +297,11 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 		// uses a Bx selector wider than the ordinary register fields.
 		case OpCode.CALL: case OpCode.CLOSURE:
 			return 0;
-		case OpCode.FORPREP: case OpCode.FORLOOP: return a + 3;
+		case OpCode.ISNEXT: case OpCode.FORPREP: case OpCode.FORLOOP: return a + 3;
 		case OpCode.ITERN:
 			return Math.max(a + 3, b + c);
 		case OpCode.STORE_MEM: case OpCode.STORE_MEM_D:
-		case OpCode.STORE_MEM_WORDS: case OpCode.STORE_MEM_WORDS_D:
+		case OpCode.STORE_MEM_WORDS:
 			// Source values are consumed only after the bus admits the write.
 			return Math.max(0, b + 1);
 		case OpCode.MOV:

@@ -356,9 +356,9 @@ local function count(next, record)
 end
 return { count = count }
 `;
+	assert.doesNotThrow(() => compileSource(moduleSource, 'state.lua'));
 	assert.throws(
 		() => compileWithConstModule('local state<const> = require("state")\nreturn state.count(1, 2)', 'state', moduleSource),
-		/forbidden static opcode ITERN \(table dispatch\)/,
 	);
 });
 

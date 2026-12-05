@@ -12,7 +12,7 @@ import { BASE_CYCLES, encodeFixedValueCount, OpCode } from '../../machine/ts/spe
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, asStringId, valueIsString, valueTable, valueClosure, valueBool, valueInteger, valueFloat, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, asStringId, valueIsString, valueTable, valueClosure, valueBool, valueInteger, valueFloat, isNil, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import {
 	INSTRUCTION_BYTES,
 	writeInstruction,
@@ -751,7 +751,7 @@ nested_outer, nested_inner, nested_a, nested_b = pcall(pcall, succeed)
 		cpu.getGlobalByKey(cpu.stringPool.intern('multiple_handled')),
 		cpu.getGlobalByKey(cpu.stringPool.intern('marker')),
 	);
-	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('multiple_extra')), valueNil());
+	assert.ok(isNil(cpu.getGlobalByKey(cpu.stringPool.intern('multiple_extra'))));
 	assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('handler_failure')), valueBool(false));
 	const handlerFailureError = cpu.getGlobalByKey(cpu.stringPool.intern('handler_failure_error'));
 	assert.ok(valueIsString(handlerFailureError));
@@ -1585,7 +1585,7 @@ test('CPU mapped bus errors enter the system exception vector without committing
 	writeInstruction(systemCode, 8, OpCode.K1, 3, 0, 0, 0);
 	writeInstruction(systemCode, 9, OpCode.K1, 4, 0, 0, 0);
 	writeInstruction(systemCode, 10, OpCode.K1, 5, 0, 0, 0);
-	writeInstruction(systemCode, 11, OpCode.STORE_MEM_WORDS_D, 1, 0, 5, 0);
+	writeInstruction(systemCode, 11, OpCode.STORE_MEM_WORDS, 1, 0, 5, 0);
 	writeInstruction(systemCode, 12, OpCode.RET, 0, 0, 0, 0);
 	const systemSource: TestBlua32Source = {
 		text: systemCode,
@@ -1645,7 +1645,7 @@ test('CPU mapped bus errors enter the system exception vector without committing
 	memory.installSystemRom(systemBurstImage.romBytes);
 	cpu.reset();
 	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOADK] + 5 * BASE_CYCLES[OpCode.K1]
-		+ BASE_CYCLES[OpCode.STORE_MEM_WORDS_D] + 2), RunResult.Yielded);
+		+ BASE_CYCLES[OpCode.STORE_MEM_WORDS] + 2), RunResult.Yielded);
 	const burstFault = cpu.captureRuntimeState();
 	assert.equal(burstFault.causeWord, CPU_CAUSE_CODE_DATA_BUS_ERROR);
 	assert.equal(burstFault.epcWord, systemBurstImage.image.header.textAddress + 11 * INSTRUCTION_BYTES);
@@ -1767,7 +1767,6 @@ test('CPU address errors vector before any mapped-memory bus cycle or destinatio
 		{ name: 'LOAD_MEM f64', op: OpCode.LOAD_MEM, operandC: MemoryAccessKind.F64LE, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD },
 		{ name: 'STORE_MEM_D u32', op: OpCode.STORE_MEM_D, operandC: MemoryAccessKind.U32LE, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
 		{ name: 'STORE_MEM f64', op: OpCode.STORE_MEM, operandC: MemoryAccessKind.F64LE, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
-		{ name: 'STORE_MEM_WORDS_D', op: OpCode.STORE_MEM_WORDS_D, operandC: 2, valueCount: 2, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
 		{ name: 'STORE_MEM_WORDS', op: OpCode.STORE_MEM_WORDS, operandC: 2, valueCount: 2, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
 	] as const;
 

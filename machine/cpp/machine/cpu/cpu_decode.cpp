@@ -21,11 +21,11 @@ u16 fixedRegisterExtent(const DecodedInstruction& row) {
 		case OpCode::MFC0: case OpCode::MTC0:
 		case OpCode::CLOSURE: case OpCode::CALL:
 			return 0;
-		case OpCode::FORPREP: case OpCode::FORLOOP: return row.a + 3;
+		case OpCode::ISNEXT: case OpCode::FORPREP: case OpCode::FORLOOP: return row.a + 3;
 		case OpCode::ITERN:
 			return static_cast<u16>(std::max(row.a + 3, row.b + row.c));
 		case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
-		case OpCode::STORE_MEM_WORDS: case OpCode::STORE_MEM_WORDS_D:
+		case OpCode::STORE_MEM_WORDS:
 			// Source values belong to the admitted bus operation, after readiness.
 			return static_cast<u16>(std::max(0, row.b + 1));
 		case OpCode::MOV:
@@ -171,7 +171,7 @@ void CPU::decodeInstructionWords(
 			case OpCode::JMP:
 			case OpCode::JMPIF:
 			case OpCode::JMPIFNOT:
-			case OpCode::FORPREP: case OpCode::FORLOOP:
+			case OpCode::ISNEXT: case OpCode::FORPREP: case OpCode::FORLOOP:
 				decoded.setBx(instructionBranchTarget(pc, width, decodedBx));
 				break;
 			default:

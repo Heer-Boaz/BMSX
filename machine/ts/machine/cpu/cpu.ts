@@ -24,7 +24,7 @@ import {
 } from '../memory/bus_signals';
 import { readLE32, writeLE32 } from '../../common/endian';
 import type { IrqController } from '../devices/irq/controller';
-import { BASE_CYCLES, OPCODE_COUNT, OPCODE_USES_BX, OPCODE_USES_DISP, OPCODE_RK_OPERANDS, RK_OPERAND_B, RK_OPERAND_C, OpCode, decodeValueCount } from '../../spec/blua32/opcode';
+import { BASE_CYCLES, OPCODE_COUNT, OPCODE_USES_BX, OPCODE_USES_DISP, OPCODE_RK_OPERANDS, RK_OPERAND_B, RK_OPERAND_C, OpCode, decodeValueCount, opcodeHasBranchTarget } from '../../spec/blua32/opcode';
 import {
 	cop0FieldImplemented,
 	COP0_BAD_ADDRESS,
@@ -1513,7 +1513,7 @@ export class CPU implements MappedPageInvalidator {
 					case OpCode.JMP:
 					case OpCode.JMPIF:
 					case OpCode.JMPIFNOT:
-					case OpCode.FORPREP: case OpCode.FORLOOP:
+					case OpCode.ISNEXT: case OpCode.FORPREP: case OpCode.FORLOOP:
 						page.bx[pageOffset] = instructionBranchTarget(pc, width, bx);
 						break;
 					case OpCode.CLOSURE:
@@ -2944,7 +2944,7 @@ export class CPU implements MappedPageInvalidator {
 					}
 				}
 				graph.enqueue(successorPc, true);
-			} else if (op === OpCode.JMP || op === OpCode.JMPIF || op === OpCode.JMPIFNOT || op === OpCode.FORPREP || op === OpCode.FORLOOP) {
+			} else if (opcodeHasBranchTarget(op)) {
 				graph.enqueue(sourcePage.bx[sourceWord], true);
 				if (op !== OpCode.JMP) graph.enqueue(successorPc, true);
 			} else if (!compiledBlockEndsBlock(op, sourcePage.b[sourceWord])) {
@@ -3216,6 +3216,13 @@ export class CPU implements MappedPageInvalidator {
 					return;
 				case OpCode.K1:
 					this.setRegisterIntegerFast(frame, registers, a, 1);
+					return;
+				case OpCode.ISNEXT:
+					if (registers.get(a) === valueBuiltinFunction(BuiltinFunctionId.Next)
+						&& registers.getTag(a + 1) === ValueTag.Table && registers.getTag(a + 2) === ValueTag.Nil) {
+						registers.setEncoded(a + 2, ValueTag.KeyIndex, 0);
+						frame.pc = page.bx[pageOffset];
+					}
 					return;
 				case OpCode.ITERN:
 					if (this.stepTableIterator(frame, a, page.b[pageOffset], page.c[pageOffset])) this.skipNextInstruction(frame);
@@ -3523,12 +3530,9 @@ export class CPU implements MappedPageInvalidator {
 					else this.executeMemoryStore(frame, a, c, addr);
 					return;
 				}
-				case OpCode.STORE_MEM_WORDS_D:
 				case OpCode.STORE_MEM_WORDS: {
 					const b = page.b[pageOffset];
-					const address = op === OpCode.STORE_MEM_WORDS_D
-						? (wordOperand(registers.get(b)) + (page.operandByte[pageOffset] << 2)) >>> 0
-						: wordOperand(this.readRKValue(frame, b));
+					const address = wordOperand(this.readRKValue(frame, b));
 					this.executeWordStores(frame, address, a, page.c[pageOffset]);
 					return;
 				}
@@ -4385,11 +4389,9 @@ export class CPU implements MappedPageInvalidator {
 
 	private stepTableIterator(frame: CallFrame, base: number, destination: number, count: number): boolean {
 		const registers = frame.registers, table = base + 1, cursor = base + 2;
-		const control = registers.getTag(cursor);
-		if (registers.getTag(base) !== ValueTag.BuiltinFunction || registers.getPayload(base) !== BuiltinFunctionId.Next
-			|| registers.getTag(table) !== ValueTag.Table || (control !== ValueTag.Nil && control !== ValueTag.KeyIndex)) return false;
+		if (registers.getTag(cursor) !== ValueTag.KeyIndex || registers.getTag(table) !== ValueTag.Table) return false;
 		const position = this.gc.tables.nextStoredEntry(registers.getPayload(table),
-			control === ValueTag.Nil ? 0 : registers.getPayload(cursor), registers, destination, count > 1);
+			registers.getPayload(cursor), registers, destination, count > 1);
 		const placed = count > 1 && position !== 0 ? 2 : 1;
 		if (count > placed) registers.clear(count - placed, destination + placed);
 		registers.setEncoded(cursor, ValueTag.KeyIndex, position);

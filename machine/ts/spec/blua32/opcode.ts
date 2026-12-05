@@ -1,5 +1,7 @@
 // KBOOL A,B writes (B != 0). SETLIST A,Bx copies A+1..top-1 into table A
 // at zero-based array offset Bx, then closes the open results at top = A+1.
+// ISNEXT A,sBx seeds A+2 and branches only for (builtin next, table, nil).
+// ITERN A,B,C advances that cursor and skips the next instruction after placing C results at B.
 export const enum OpCode {
 	WIDE,
 	MOV,
@@ -14,7 +16,7 @@ export const enum OpCode {
 	ITERN,
 	KSMI,
 	STORE_MEM_D,
-	STORE_MEM_WORDS_D,
+	ISNEXT,
 	GETT,
 	SETT,
 	NEWT,
@@ -69,6 +71,12 @@ export const enum OpCode {
 
 export const OPCODE_COUNT = 64;
 
+// These AsBx operands name an instruction relative to the successor PC.
+export function opcodeHasBranchTarget(op: OpCode): boolean {
+	return op === OpCode.JMP || op === OpCode.JMPIF || op === OpCode.JMPIFNOT
+		|| op === OpCode.ISNEXT || op === OpCode.FORPREP || op === OpCode.FORLOOP;
+}
+
 export const encodeFixedValueCount = (count: number): number => count + 1;
 
 export const decodeValueCount = (operand: number, openCount: number): number =>
@@ -78,7 +86,7 @@ export const decodeValueCount = (operand: number, openCount: number): number =>
 // WIDE is a prefix, not a separately executed instruction.
 export const BASE_CYCLES = new Uint8Array([
 	0, 2, 2, 2, 3, 2, 2, 8,
-	2, 2, 8, 2, 3, 3, 16, 16,
+	2, 2, 8, 2, 3, 2, 16, 16,
 	24, 2, 2, 2, 32, 34, 33, 128,
 	2, 2, 2, 2, 2, 2, 3, 2,
 	2, 3, 2, 2, 2, 2, 2, 2,
@@ -89,7 +97,7 @@ export const BASE_CYCLES = new Uint8Array([
 
 export const OPCODE_USES_BX = new Uint8Array([
 	0, 0, 1, 0, 0, 0, 0, 1,
-	0, 0, 0, 1, 0, 0, 0, 0,
+	0, 0, 0, 1, 0, 1, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0,
@@ -100,7 +108,7 @@ export const OPCODE_USES_BX = new Uint8Array([
 
 export const OPCODE_USES_DISP = new Uint8Array([
 	0, 0, 0, 0, 1, 0, 0, 0,
-	0, 0, 0, 0, 1, 1, 0, 0,
+	0, 0, 0, 0, 1, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0,
 	0, 0, 0, 0, 0, 0, 0, 0,
@@ -128,7 +136,7 @@ export const REGISTER_OPERAND_B = 2;
 export const REGISTER_OPERAND_C = 4;
 export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	0, 2, 0, 0, 2, 1, 0, 1,
-	0, 0, 1, 0, 3, 2, 6, 7,
+	0, 0, 0, 0, 3, 1, 6, 7,
 	0, 6, 6, 6, 6, 6, 6, 6,
 	6, 6, 6, 6, 6, 6, 0, 2,
 	2, 2, 2, 6, 6, 6, 0, 1,
