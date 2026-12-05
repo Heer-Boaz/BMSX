@@ -54,12 +54,4 @@ local turn<const> = function(a, heading)
 	else a.facing = (old - 8) & 0xf8 end
 end
 
--- 2b288. The owner pointer itself is not cleared by this helper.
-local release<const> = function(a, b)
-	if (b.flags & 0x8000) == 0 or b.owner ~= a.address then return end
-	a.flags = a.flags & 0xffbf
-	b.flags = b.flags & 0x47ff
-	b.age, b.curve = 0, 0
-end
-
-return { displace = displace, bound = bound, move = move, turn = turn, release = release }
+return { displace = displace, bound = bound, move = move, turn = turn }

@@ -31,7 +31,7 @@ return {
 			for i = 1, #paths do
 				local p<const> = paths[i]
 				local b<const> = {x=p[1],y=p[2],z=p[3],angle=p[4],speed=p[5],vz=p[6],curve=p[7],
-					age=0,flight=i == 1 and 6 or -1,held=false,shot=i ~= 1,forecast={}}
+					age=0,flight=i == 1 and 6 or -1,flags=i == 1 and 0x2000 or 0x1000,protection=0xffff,forecast={}}
 				local h = 0x811c9dc5
 				for tick = 1, 80 do
 					ball.advance(b)
@@ -72,18 +72,18 @@ return {
 			local delay<const> = 12-(((a.tech+a.kicking) & 255) >> 3)
 			for i = 1, delay do
 				team.cpu(m,t,a)
-				assert(m.ball.held and not m.ball.shot)
+				assert((m.ball.flags & 0x8000) ~= 0 and (m.ball.flags & 0x1000) == 0)
 			end
 			team.cpu(m,t,a)
-			assert(m.ball.shot and not m.ball.held)
+			assert((m.ball.flags & 0x1000) ~= 0 and (m.ball.flags & 0x8000) == 0)
 			-- Six opposition goals give level 12: using a positive timer
 			-- as the state tag would strand the CPU in both preparations.
 			a.x, a.y, a.action, t.level = 0x1af0, 0x1000, 0, 12
 			ball.claim(m.ball,a)
 			team.cpu(m,t,a)
-			assert(m.ball.shot and not m.ball.held and a.action == 0x159c4)
+			assert((m.ball.flags & 0x1000) ~= 0 and (m.ball.flags & 0x8000) == 0 and a.action == 0x159c4)
 			a.action, a.target_angle, a.target_distance = 0, 128, 0x80
-			t.nearest, t.defend_ticks, m.rng = a.slot, 48, 0
+			t.target_order[1], t.defend_ticks, m.rng = a.slot, 48, 0
 			ball.claim(m.ball,m.teams[0][0])
 			team.cpu(m,t,a)
 			assert(a.action == 0x15b18 and a.facing == 128)

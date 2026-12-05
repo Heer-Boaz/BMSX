@@ -1,5 +1,4 @@
 local scenario<const> = require('scenarios/victim')
-local reaction<const> = require('game/reaction')
 local timing<const> = require('game/tick_clock')
 
 -- Independent MC68020 execution, victim_oracle.py (the full sprite-helper
@@ -12,8 +11,8 @@ local verify<const> = function(s, count, expected)
 	local h = 0x811c9dc5
 	local a<const>, b<const> = s.actor, s.ball
 	for tick = 1, count do
-		assert(s.boundary ~= 0x14ba8, 'early jump to player initialization')
-		reaction.advance(s)
+		assert(a.action ~= 0x14ba8, 'early jump to player initialization')
+		scenario.advance(s)
 		h = (h ~ a.flags) * 0x1000193
 		h = (h ~ a.x) * 0x1000193
 		h = (h ~ a.y) * 0x1000193
@@ -43,12 +42,12 @@ local verify<const> = function(s, count, expected)
 		h = (h ~ s.shadow_y) * 0x1000193
 		h = (h ~ s.shadow_zoom) * 0x1000193
 		h = (h ~ s.sound) * 0x1000193
-		h = (h ~ s.boundary) * 0x1000193
+		h = (h ~ a.action) * 0x1000193
 		if tick % 16 == 0 or tick == count then
 			assert(h == expected[(tick + 15) // 16], string.format('68020 divergence at interval %d: %08x', tick, h))
 		end
 	end
-	assert(s.boundary == 0x14ba8, 'no tail JMP')
+	assert(a.action == 0x14ba8, 'no tail JMP')
 end
 
 return {

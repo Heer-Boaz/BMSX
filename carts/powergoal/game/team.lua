@@ -9,8 +9,18 @@ local avoids<const>: *u16 = data.avoid_turn
 local stand<const>: *u16 = data.keeper_stand
 local walk<const>: *u16 = data.keeper_move
 
--- 2b.. relations. All slots share the same target. Cache live relations once
--- per ball update, not once per opponent or once per presentation.
+-- 2b924: strict WORD comparisons preserve pool order on ties. The four
+-- IDs also identify their actor records; no duplicate host pointer array.
+local rank<const> = function(slots, distances, slot, d)
+	if d >= distances[4] then return end
+	local n = 4
+	while n > 1 and d < distances[n-1] do
+		distances[n], slots[n] = distances[n-1], slots[n-1]
+		n = n-1
+	end
+	distances[n], slots[n] = d, slot
+end
+
 local relations<const> = function(m)
 	local b<const> = m.ball
 	local tx, ty = b.next_x, b.next_y
@@ -20,25 +30,35 @@ local relations<const> = function(m)
 			local dx<const>, dy<const> = geo.vector(b.angle,256)
 			tx, ty = tx-dx, ty-dy
 		end
-	elseif b.held and b.speed == 0 then tx, ty = b.owner.x, b.owner.y end
+	elseif (b.flags & 0x8000) ~= 0 and b.speed == 0 then tx, ty = b.owner.x, b.owner.y end
 	tx = math.max(-0x1c20,math.min(0x1c20,signed16(tx))) & 0xffff
 	ty = math.max(0x260,math.min(0x1da0,signed16(ty)))
+	local same<const> = tx == b.x and ty == b.y
+	local incoming = 0
 	for side = 0, 1 do
 		local t<const> = m.teams[side]
-		local near, next_near, least, second = 0, 0, 0x7fff, 0x7fff
+		local db<const>, dt<const> = m.ball_distances, m.target_distances
+		for i = 1, 4 do db[i], dt[i] = 0x7fff, 0x7fff end
 		for i = 0, 10 do
 			local a<const> = t[i]
-			a.ball_angle, a.ball_distance = geo.polar(b.x-a.x, b.y-a.y)
-			if tx ~= b.x or ty ~= b.y then a.target_angle, a.target_distance = geo.polar(tx-a.x, ty-a.y)
-			else a.target_angle, a.target_distance = a.ball_angle, a.ball_distance end
-			if i < 10 and a.action == 0 then
-				local dist<const> = a.target_distance
-				if dist < least then near, least, next_near, second = i, dist, near, least
-				elseif dist < second then next_near, second = i, dist end
+			a.flags = a.flags & 0xfffb
+			if (a.flags & 1) ~= 0 then
+				a.ball_angle, a.ball_distance = geo.polar(b.x-a.x, b.y-a.y)
+				if same then a.target_angle, a.target_distance = a.ball_angle, a.ball_distance
+				else a.target_angle, a.target_distance = geo.polar(tx-a.x, ty-a.y) end
+				if (a.flags & 0x8060) == 0 and ((b.flags & 0x3000) == 0 or a ~= b.owner) then
+					rank(t.ball_order,db,i,a.ball_distance)
+					rank(t.target_order,dt,i,a.target_distance)
+				end
 			end
 		end
-		t.nearest, t.second = near, next_near
+		if (b.flags & 0x8000) == 0 then
+			local a<const> = t[t.target_order[1]]
+			incoming = b.flight < 0 and a.target_distance or a.ball_distance
+			if incoming <= 0x300 then a.flags = a.flags | 4 end
+		end
 	end
+	return incoming -- D1.w at 2bc00, used by special ball contact
 end
 
 -- Original positive-speed acceleration and eight-bit steering (2f9f0).
@@ -61,7 +81,7 @@ local formation<const> = function(m, a)
 	local b<const> = m.ball
 	local x, y = b.x, b.y
 	if b.flight >= 0 then x, y = b.target_x, b.target_y
-	elseif b.held then x, y = b.owner.x, b.owner.y end
+	elseif (b.flags & 0x8000) ~= 0 then x, y = b.owner.x, b.owner.y end
 	x = signed16(x)
 	if b.owner.side == a.side then x = x + (a.side == 1 and 0x300 or -0x300) end
 	x = math.max(-0x1000, math.min(0x1000, x-(x // 4)))
@@ -78,7 +98,7 @@ local formation<const> = function(m, a)
 		field.turn(a,a.heading)
 	else
 		if distance <= 16 then a.slow = 8
-		elseif b.held then distance = distance >> 1 end
+		elseif (b.flags & 0x8000) ~= 0 then distance = distance >> 1 end
 		if a.slow >= 0 then a.slow = a.slow-1 end
 		a.heading = angle
 		if a.slow >= 0 then distance = distance >> 1 else distance = math.min(a.run+3, distance) end
@@ -125,7 +145,7 @@ local attack<const> = function(m, t, a)
 		if a.role == 3 or a.role == 7 then
 			angle = geo.polar((a.side == 1 and 0x1900 or -0x1900)-a.x, (a.y > 0x1000 and 0x1e00 or 0x200)-a.y)
 		end
-		local one<const>, two<const> = other[other.nearest], other[other.second]
+		local one<const>, two<const> = other[other.ball_order[1]], other[other.ball_order[2]]
 		local radius<const> = 0x400+(m.difficulty+t.level)*8
 		if one.ball_distance <= radius then
 			local d1<const> = (one.ball_angle-angle+0x90) & 0xe0
@@ -158,11 +178,11 @@ end
 local cpu<const> = function(m, t, a)
 	local b<const> = m.ball
 	if a.action ~= 0 then player.action_tick(m, a, 0, a.heading); return end
-	if b.held and b.owner == a then attack(m, t, a); return end
-	if (b.held and b.owner.side == a.side) or t.nearest ~= a.slot then
+	if (b.flags & 0x8000) ~= 0 and b.owner == a then attack(m, t, a); return end
+	if ((b.flags & 0x8000) ~= 0 and b.owner.side == a.side) or t.target_order[1] ~= a.slot then
 		a.ai_pc = 0
 		formation(m,a)
-	elseif not b.held then
+	elseif (b.flags & 0x8000) == 0 then
 		a.ai_pc = 0
 		run(m, a, a.target_angle, a.run+5)
 	elseif t.defend_ticks < 0x28-((a.defence+a.tech) >> 1)-t.level then
@@ -203,7 +223,7 @@ end
 local keeper<const> = function(m, a)
 	local b<const> = m.ball
 	local x, y = signed16(b.x), signed16(b.y)
-	if b.held then x, y = signed16(b.owner.x), signed16(b.owner.y) end
+	if (b.flags & 0x8000) ~= 0 then x, y = signed16(b.owner.x), signed16(b.owner.y) end
 	local origin<const> = math.min(0x1080, math.max(0xf80, y))
 	x = math.min(0, math.abs(x)-0x1c00)
 	if a.side == 1 then x = -x end

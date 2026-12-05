@@ -65,29 +65,30 @@ end
 
 local kick<const> = function(m, a, kind, strength, aim)
 	local b<const> = m.ball
+	a.flags = a.flags | 0x2000
 	a.wind, a.stage, a.speed, a.facing = 0, 0, 8, a.heading
 	local diff<const> = (a.facing-aim) & 255
 	local curve = 0
 	if ((diff+0x60) & 255) <= 64 then curve = 1 elseif ((diff+0xe0) & 255) <= 64 then curve = -1 end
 	if kind == 16 then
+		m.impact = 0x11
 		a.action, a.remaining, a.graphic = 0x159c4, follow_counts[0], shot[0]
-		if b.held and b.owner == a then
+		if (b.flags & 0x8000) ~= 0 and b.owner == a then
 			local lift = 0x10
 			if strength == 1 then lift = 0x20 elseif strength == 2 then lift = 0x2e end
-			ball.shoot(b, a, shot_angle(a, a.facing, m.rng), 0x3c+strength*2, lift << 16, curve)
+			ball.shoot(b, a, shot_angle(a, a.facing, m.rng), 0x3c+strength*2, lift << 16, curve, m.rng)
 			sound(m,0x69)
 			if curve ~= 0 then sound(m,0x69) end
 		end
 	else
 		a.action, a.remaining, a.graphic = 0x15780, pf_counts[0], pass_pose[0]
-		if b.held and b.owner == a then
+		if (b.flags & 0x8000) ~= 0 and b.owner == a then
 			local dx<const>, dy<const> = geo.vector(a.facing, 64)
 			b.x, b.y, b.z = (a.x+dx) & 0xffff, (a.y+dy) & 0xffff, 0
 			local distance, speed = 0x400, 30
 			if strength == 1 then distance, speed = 0x900, 35
 			elseif strength == 2 then distance, speed = 0xe00, 38 end
-			ball.pass(b, a, a.facing, distance, speed)
-			b.curve = curve
+			ball.pass(b, a, a.facing, distance, speed, m.rng, curve, false)
 			sound(m,strength == 2 and 0x60 or (strength == 1 and 0x52 or 0x51))
 		end
 	end
@@ -96,8 +97,11 @@ local kick<const> = function(m, a, kind, strength, aim)
 end
 
 local tackle<const> = function(m, a)
+	a.flags = a.flags | 0xa000
 	a.action, a.stage, a.remaining, a.speed = 0x15b18, 0, tackle_counts[0], 16
 	a.facing, a.contact = a.heading, false
+	-- 15b18 saves the victim reaction at slide entry, not at impact.
+	a.hit_kind = ((m.ball.owner.facing-a.facing+32) & 255) <= 64 and 2 or 6
 	field.displace(a)
 	a.graphic = tackle_pose[0]+(((a.facing+16) & 255) >> 5)
 	sound(m,0x67)
@@ -107,15 +111,26 @@ end
 -- rectangle; the tackle pokes the ball free, it never glues it to the tackler.
 local tackle_contact<const> = function(m, a)
 	local b<const> = m.ball
-	if a.contact or (b.held and b.owner.side == a.side) then return end
+	if a.contact or ((b.flags & 0x8000) ~= 0 and b.owner.side == a.side) then return end
 	local f, w, h, z = 0x80, 0xa0, 0x90, 0xa0
-	if b.held then f, w, h, z = 0x70, 0x80, 0x60, 0x80 end
+	if (b.flags & 0x8000) ~= 0 then
+		if (b.owner.flags & 0x8020) ~= 0 then return end
+		f, w, h, z = 0x70, 0x80, 0x60, 0x80
+	end
 	local x<const>, y<const> = geo.vector(a.ball_angle-a.facing, a.ball_distance)
-	if b.z > z or ((x-f+w) & 0xffff) > 2*w or ((y+h) & 0xffff) > 2*h then return end
+	if ((b.z-a.height) & 0xffff) > z or ((x-f+w) & 0xffff) > 2*w or ((y+h) & 0xffff) > 2*h then return end
 	a.contact = true
+	if (b.flags & 0x8000) ~= 0 then
+		-- Direct owner window: 0xb8a interrupts the victim at their
+		-- own slot, even if it is later in this very same game tick.
+		local owner<const> = b.owner
+		owner.flags, owner.pending, owner.attacker, owner.action = owner.flags | 0x2000, 1 << a.hit_kind, a, 0x168d6
+	end
 	local dx<const>, dy<const> = geo.vector(a.facing, 0x100)
 	b.x, b.y, b.z = (a.x+dx) & 0xffff, (a.y+dy) & 0xffff, 0
-	ball.pass(b, a, a.facing, 0x200, 20)
+	ball.claim(b,a)
+	ball.pass(b, a, a.facing, 0x200, 20, m.rng, 0, false)
+	m.impact = 0x11
 	sound(m,0x89)
 end
 
@@ -149,7 +164,7 @@ local action_tick<const> = function(m, a, keys, aim)
 			if a.stage == 7 then a.action = 0 else a.remaining = pf_counts[a.stage] end
 		end
 	end
-	if a.action == 0 then a.speed, a.wind = 0, 0; locomotion(a); return end
+	if a.action == 0 then a.flags = a.flags & 0x1fff; a.speed, a.wind = 0, 0; locomotion(a); return end
 	local base = shot[0]
 	if a.action == 0x15b18 then
 		base = tackle_pose[0]
@@ -168,7 +183,7 @@ local control<const> = function(m, a, keys, pressed)
 	if dir ~= 15 then aim = input_angles[dir] end
 	if a.action ~= 0 then action_tick(m, a, keys, aim); return end
 	local b<const> = m.ball
-	if b.held and b.owner == a then
+	if (b.flags & 0x8000) ~= 0 and b.owner == a then
 		if a.wind == 0 then
 			a.heading = aim
 			if (keys & 16) ~= 0 then a.kick_button = 16 elseif (keys & 32) ~= 0 then a.kick_button = 32 else a.kick_button = 0 end
@@ -190,7 +205,7 @@ local control<const> = function(m, a, keys, pressed)
 		a.speed = a.speed-2; if a.speed <= a.minimum then a.speed = 0 end
 	else
 		local limit = a.run
-		if b.held and b.owner == a then limit = a.dribble end
+		if (b.flags & 0x8000) ~= 0 and b.owner == a then limit = a.dribble end
 		if a.speed < limit then a.speed = math.max(a.speed+2, a.minimum)
 		elseif a.speed > limit then a.speed = a.speed-1 end
 	end

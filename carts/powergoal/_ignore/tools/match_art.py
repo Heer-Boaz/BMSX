@@ -15,6 +15,14 @@ def pack(program, regions, palette_path, output):
                          (0x159c4,48),(0x15788,32),(0x15780,56),(0x15b10,48),(0x15caa,16)]:
         base, = struct.unpack_from('>H',program,table)
         ids.update(range(base,base+count))
+    # 16994 high/low reception: the middle three pose groups are not used.
+    base, = struct.unpack_from('>H',program,0x1696c)
+    for offset in (0,8,40,48):
+        ids.update(range(base+offset,base+offset+8))
+    # 16b66 backward fall and its shared 16c16/17322 recovery.
+    for table, count in [(0x16aaa,48),(0x16b5e,48),(0x16c06,8),(0x16c0e,24)]:
+        base, = struct.unpack_from('>H',program,table)
+        ids.update(range(base,base+count))
     for pos in (0x1072a,0x10730):
         base, = struct.unpack_from('>H',program,pos)
         ids.update(base+n for n in (4,12,20))

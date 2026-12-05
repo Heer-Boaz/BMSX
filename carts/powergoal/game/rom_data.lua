@@ -94,6 +94,44 @@ rodata recover_counts: u16[] = {
 	6, 6, 65535,
 }
 
+rodata receive_base: u16[] = {
+	2402, 3338, 4585, 6262,
+}
+
+rodata receive_offsets: u16[] = {
+	64, 1, 40, 40, 0, 48, 65496, 40, 65472, 1, 65496, 65496,
+	0, 65488, 40, 65496, 18554, 65344, 20152, 2942, 22607, 2194, 7, 2218,
+	1, 61, 17002, 136, 17002, 4, 15210, 94,
+}
+
+rodata receive_high: u16[] = {
+	2, 3, 2, 65535, 0, 1, 0,
+}
+
+rodata receive_low: u16[] = {
+	2, 3, 2, 65535, 5, 6, 5,
+}
+
+rodata forward_hit_base: u16[] = {
+	2090, 4204, 4204, 5914,
+}
+
+rodata forward_hit_counts: u16[] = {
+	2, 8, 8, 3, 3, 3, 65535,
+}
+
+rodata hit_base: u16[] = {
+	1908, 3996, 3996, 5732,
+}
+
+rodata hit_counts: u16[] = {
+	2, 8, 8, 3, 3, 3, 65535,
+}
+
+rodata hit_poses: u16[] = {
+	0, 1, 2, 3, 4, 5,
+}
+
 rodata idle_base: u16[] = {
 	2966,
 }
@@ -371,6 +409,15 @@ return {
 	pass_follow_counts = pass_follow_counts,
 	tackle_counts = tackle_counts,
 	recover_counts = recover_counts,
+	receive_base = receive_base,
+	receive_offsets = receive_offsets,
+	receive_high = receive_high,
+	receive_low = receive_low,
+	forward_hit_base = forward_hit_base,
+	forward_hit_counts = forward_hit_counts,
+	hit_base = hit_base,
+	hit_counts = hit_counts,
+	hit_poses = hit_poses,
 	idle_base = idle_base,
 	near_idle_base = near_idle_base,
 	walk_base = walk_base,

@@ -32,6 +32,10 @@ def rom_tables(program, seed):
                              ('goal_range',0x2feae,16),('match_seconds',0x7eaa,4),('keeper_rect',0x214f4,12),('avoid_turn',0x30260,64),('input_angles',0x14cf4,16),
                              ('pass_charge_counts',0x14fda,4),('pass_follow_counts',0x15944,7),
                              ('tackle_counts',0x15b96,7),('recover_counts',0x15cc0,3),
+                             ('receive_base',0x1696c,4),('receive_offsets',0x16974,32),
+                             ('receive_high',0x16a8e,7),('receive_low',0x16a9c,7),
+                             ('forward_hit_base',0x16aaa,4),('forward_hit_counts',0x16b50,7),
+                             ('hit_base',0x16b5e,4),('hit_counts',0x16c6a,7),('hit_poses',0x16c78,6),
                              ('idle_base',0x15500,1),('near_idle_base',0x155c4,1),
                              ('walk_base',0x156ca,1),('charge_base',0x159cc,1),('shot_base',0x159c4,1),
                              ('pass_charge_base',0x15788,1),('pass_base',0x15780,1),
@@ -83,7 +87,7 @@ def main():
     rom_tables(rom,seed)
     match_art.pack(rom, REGIONS, REF/'captures/walk-controlled-001/frame-002580-palette.bin', GEN)
     catalog=json.loads((REF/'data/rebuild/audio-assets.json').read_text())
-    commands = (0x2a,0x52,0x60,0x67,0x69,0x70,0x71,0x88,0x89,0x9e)
+    commands = (0x2a,0x52,0x60,0x67,0x69,0x6b,0x6d,0x6f,0x70,0x71,0x88,0x89,0x9e)
     with (REGIONS/'taito_en_ensoniq.bin').open('rb') as src, mmap.mmap(src.fileno(),0,access=mmap.ACCESS_READ) as region:
         for command in commands:
             asset=f'pg_sfx{command:02x}'

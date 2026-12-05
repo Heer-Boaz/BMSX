@@ -6,6 +6,8 @@ local sound<const> = require('audio/match').request
 local time_presets<const>: *u16 = data.match_seconds
 local player<const> = require('game/player')
 local ball<const> = require('game/ball')
+local contact<const> = require('game/contact')
+local reaction<const> = require('game/reaction')
 local field<const> = require('game/field')
 local speeds<const>: *u16 = data.roster_speeds
 local skills<const>: *u8 = data.roster_skills
@@ -29,7 +31,7 @@ end
 local kickoff<const> = function(m, kicking)
 	local b<const> = m.ball
 	m.phase, m.restart_side, m.kick_stage, m.remaining = 'kickoff', kicking, 0, counts[0]
-	b.x, b.y, b.z, b.speed, b.vz, b.dx, b.dy = 0, 0x1000, 0, 0, 0, 0, 0
+	b.flags, b.x, b.y, b.z, b.speed, b.vz, b.dx, b.dy = 0, 0, 0x1000, 0, 0, 0, 0, 0
 	for side = 0, 1 do
 		local t<const> = m.teams[side]
 		local points<const>: *u16 = side == kicking and t.kick or t.receive
@@ -37,6 +39,7 @@ local kickoff<const> = function(m, kicking)
 		for i = 0, 10 do
 			local a<const> = t[i]
 			a.x, a.y = (points[i*2]*sign) & 0xffff, (points[i*2+1]*sign+0x1000) & 0xffff
+			a.flags, a.pending, a.height = 1 | (side << 8) | (i == 10 and 0x20 or 0), 0, 0
 			a.heading, a.facing = side == 0 and 128 or 0, side == 0 and 128 or 0
 			a.look = a.facing
 			a.speed, a.action, a.walk, a.wind, a.stage, a.remaining, a.moved = 0, 0, 0, 0, 0, 0, -1
@@ -47,7 +50,7 @@ local kickoff<const> = function(m, kicking)
 	local a<const> = t[0]
 	b.next_x, b.next_y = b.x, b.y
 	ball.claim(b, a)
-	b.shot = false
+	b.angle = a.facing
 	local nearest, minimum = 1, 0xffff
 	for i = 1, 8 do
 		local other<const> = t[i]
@@ -66,15 +69,15 @@ local kickoff<const> = function(m, kicking)
 		side_team[10].graphic = stand[1]+(side_team[10].facing >> 5)
 	end
 	a.graphic = m.kick_pose+counts[1]
-	m.selected = kicking == 0 and a or m.teams[0][m.teams[0].nearest]
+	m.selected = kicking == 0 and a or m.teams[0][m.teams[0].target_order[1]]
 end
 
 local new<const> = function()
-	local m<const> = {teams={}, ball={held=false, shot=false, forecast={}}, score={[0]=0, [1]=0},
-		tick=0, keys=0, rng=0, sounds={}, sound_count=0, seconds=time_presets[0], subsecond=59, difficulty=difficulty[0], goal_side=-1}
+	local m<const> = {teams={}, ball_distances={}, target_distances={}, ball={flags=0,forecast={}}, score={[0]=0, [1]=0},
+		tick=0, keys=0, rng=0, impact=0, sounds={}, sound_count=0, seconds=time_presets[0], subsecond=59, difficulty=difficulty[0], goal_side=-1}
 	for side = 0, 1 do
 		local t<const> = {kick=side == 0 and data.kick0 or data.kick1, receive=side == 0 and data.receive0 or data.receive1,
-			level=0}
+			level=0, ball_order={0,0,0,0}, target_order={0,0,0,0}}
 		m.teams[side] = t
 		t.defend_ticks = 0
 		local shape<const>: *u16 = side == 0 and data.shape0 or data.shape1
@@ -82,7 +85,7 @@ local new<const> = function()
 		for i = 0, 10 do
 			local n<const> = (side*11+i)*3
 			local a<const> = {side=side, slot=i, run=speeds[n], dribble=speeds[n+1], minimum=speeds[n+2],
-				tech=skills[n*2+2], kicking=skills[n*2+4], defence=skills[n*2+5],
+				recovery_delay=skills[n*2], reception=skills[n*2+1], tech=skills[n*2+2], kicking=skills[n*2+4], defence=skills[n*2+5],
 				kit=side*3+(i == 10 and 2 or 0), graphic=0, ball_angle=0, ball_distance=0}
 			if i < 10 then
 				a.home_x, a.home_y = signed16(shape[i*2])*(1-side*2), 0x1000+signed16(shape[i*2+1])*(1-side*2)
@@ -95,40 +98,22 @@ local new<const> = function()
 	return m
 end
 
--- 2b.. ordinary reception: original scan order and opposing-side contact
--- radii. An actor busy with their kick follow-through cannot receive.
-local contact<const> = function(m)
+-- Keepers run in their own actor slots, not inside the two ten-fielder
+-- scans at 2aa74. This is still only the tracking/collection subset.
+local keeper_contact<const> = function(m,k)
 	local b<const> = m.ball
-	if b.held or b.age < 8 then return end
-	for side = 0, 1 do
-		local t<const> = m.teams[side]
-		if b.z < 0x220 then
-			local k<const> = t[10]
-			local i<const> = b.speed > 40 and 8 or 4
-			if ((b.x-k.x+zone[i]) & 0xffff) < zone[i+1] and ((b.y-k.y+zone[i+2]) & 0xffff) < zone[i+3] then
-				if b.owner.side == side then
-					if b.z > 0x60 or b.speed >= 0x38 then
-						ball.pass(b, k, (b.angle+128) & 255, 0x100, 16)
-						b.vz = b.vz - ((b.z << 16) // b.flight)
-					else ball.pass(b, k, side == 0 and 128 or 0, 0x1800, 64) end
-				else
-					ball.claim(b, k)
-					m.phase, m.restart_side, m.taker, m.remaining = 'keeper', side, k, 30
-				end
-				return
-			end
-		end
-		if b.z <= 0x1c0 then
-			for i = 0, 9 do
-				local a<const> = t[i]
-				local radius = 0x80
-				if b.owner.side == side then radius = b.speed > 0x28 and 0xb0 or 0xa0 end
-				if a.action == 0 and a.ball_distance <= radius then
-					if b.flight >= 0 or b.speed > 0x24 then a.facing, a.heading = (b.angle+128) & 255, (b.angle+128) & 255 end
-					ball.claim(b, a)
-					return
-				end
-			end
+	if m.phase ~= 'play' or (b.flags & 0x8000) ~= 0 or b.age < 8 or b.z >= 0x220 then return end
+	local i<const> = b.speed > 40 and 8 or 4
+	if ((b.x-k.x+zone[i]) & 0xffff) < zone[i+1] and ((b.y-k.y+zone[i+2]) & 0xffff) < zone[i+3] then
+		local same_side<const> = ((b.flags >> 14) & 1) == k.side
+		ball.claim(b,k)
+		if same_side then
+			if b.z > 0x60 or b.speed >= 0x38 then
+				ball.pass(b,k,(b.angle+128) & 255,0x100,16,m.rng,0,true)
+			else ball.pass(b,k,k.side == 0 and 128 or 0,0x1800,64,m.rng,0,false) end
+		else
+			b.speed, b.vz = 0, 0
+			m.phase, m.restart_side, m.taker, m.remaining = 'keeper', k.side, k, 30
 		end
 	end
 end
@@ -142,12 +127,14 @@ local boundaries<const> = function(m)
 	if not endline and y >= 0x280 and y <= 0x1d80 then return end
 	if endline and b.y >= 0xd00 and b.y <= 0x1300 and b.z <= 0x280 then
 		if b.y < 0xd30 or b.y > 0x12d0 or b.z > 0x250 then
-			b.held, b.flight, b.curve, b.shot = false, -1, 0, false
+			b.owner.flags = b.owner.flags & 0xffbf
+			b.flags, b.flight, b.curve, b.protection = (b.flags & 0x47ff) | 4, -1, 0, 0xffff
 			b.angle = (128-b.angle-((((m.rng >> 8) ~ 128)-128) // 8)) & 255
 			b.speed = b.speed-(b.speed // 4)
 			local hi<const> = signed16(b.vz >> 16)
 			b.vz = ((hi-(hi // 4)) << 16) | (b.vz & 0xffff)
 			b.x = x < 0 and 0xe400 or 0x1c00
+			m.impact = (m.impact+16) & 0xffff
 			sound(m,0x70); sound(m,0x89)
 		else
 			local side<const> = x < 0 and 0 or 1
@@ -155,10 +142,13 @@ local boundaries<const> = function(m)
 			m.goal_side, m.restart_side, m.phase, m.remaining = side, 1-side, 'goal', 80
 			if b.owner.side == side then sound(m,0x2a); sound(m,0x9e); sound(m,0x89)
 			elseif b.owner.side == 0 then sound(m,0x88) end
-			b.held = false
+			ball.release(b,b.owner)
 		end
 		return
 	end
+	-- Field out_request: a deflection counts for the restart, not the last kick.
+	b.owner = b.last_touch
+	b.flags = (b.flags & 0xbfff) | (b.owner.side << 14)
 	local side<const> = 1-b.owner.side
 	m.restart_side, m.remaining = side, 30
 	sound(m,0x71)
@@ -185,8 +175,44 @@ local boundaries<const> = function(m)
 	end
 	m.taker = taker
 	ball.claim(b, taker)
+	b.angle = taker.facing
 	taker.x, taker.y, taker.speed, taker.action, taker.wind = b.x, b.y, 0, 0, 0
 	if side == 0 then m.selected = taker end
+end
+
+-- Original callback runs at the receiver's actor slot. A handler that
+-- tail-jumps to 14ba8 continues straight into this slot's controller, with
+-- the four cleared (active-low FF) input bytes, not a resampled button.
+local resume_contact<const> = function(m,a,keys)
+	local pc = a.action
+	if pc == 0x168d6 then
+		a.flags = a.flags | 0xc000
+		-- The two field contact producers use bits 1/2/6; highest goes first.
+		pc = (a.pending & 0x40) ~= 0 and 0x16ab2 or ((a.pending & 4) ~= 0 and 0x16b66 or 0x16994)
+		a.action = pc
+	end
+	if pc == 0x16994 or pc == 0x16a74 then
+		if contact.receive(m,a,keys) then return true end
+		pc = 0x14ba8
+	elseif pc == 0x16b66 or pc == 0x16bee or pc == 0x16ab2 or pc == 0x16b34 or pc == 0x16c42 or pc == 0x1734e then
+		local call<const>, base<const>, pose<const>, effect<const> = reaction.advance(a,m.ball,0)
+		if call ~= 0 then
+			if call ~= 0x17a3a then
+				field.displace(a)
+				if call == 0x17368 or a.action == 0x16b34 then field.turn(a,a.heading) end
+			end
+			local bases<const>: *u16 = base
+			a.graphic = bases[0]+pose+(((a.facing & 0xff00) | ((a.facing+16) & 255)) >> 5)
+			if effect ~= 0 then sound(m,effect) end
+			return true
+		end
+		pc = 0x14ba8
+	end
+	if pc == 0x14ba8 then
+		a.flags, a.action, a.speed, a.moved_speed, a.height = a.flags & 0x1fff, 0, 0, 0, 0
+		a.wind, a.kick_button, a.walk, a.ai_pc, a.ai_delay = 0, 0, 0, 0, 0
+	end
+	return false
 end
 
 local angles<const>: *u16 = data.input_angles
@@ -209,9 +235,10 @@ local advance<const> = function(m, keys)
 			m.remaining = counts[m.kick_stage*2]
 			if (m.remaining & 0x8000) ~= 0 then
 				local kicker<const> = m.ball.owner
-				ball.pass(m.ball, kicker, m.kick_angle, m.kick_distance, 32)
+				ball.pass(m.ball, kicker, m.kick_angle, m.kick_distance, 32, m.rng, 0, false)
 				m.phase = 'play'
 				sound(m,0x52)
+				kicker.flags = kicker.flags | 0x8000
 				kicker.action, kicker.stage, kicker.remaining = 0x10748, m.kick_stage, m.remaining & 255
 			end
 		end
@@ -236,7 +263,7 @@ local advance<const> = function(m, keys)
 		if m.remaining > 0 or (a.side == 0 and m.remaining > -180 and (pressed & 48) == 0) then return end
 		m.phase = 'play'
 		sound(m,0x52)
-		ball.pass(m.ball, a, angle, math.min(0x1200, dist), 40)
+		ball.pass(m.ball, a, angle, math.min(0x1200, dist), 40, m.rng, 0, false)
 	end
 	local b<const> = m.ball
 
@@ -249,8 +276,8 @@ local advance<const> = function(m, keys)
 	end
 	-- P1 follows possession; retain a running action when no new receiver
 	-- has possession. Never detach kick/tackle continuation from its actor.
-	if b.held and b.owner.side == 0 then m.selected = b.owner
-	elseif m.selected.action == 0 or m.selected.action == 0x10748 then m.selected = m.teams[0][m.teams[0].nearest] end
+	if (b.flags & 0x8000) ~= 0 and b.owner.side == 0 then m.selected = b.owner
+	elseif m.selected.action == 0 or m.selected.action == 0x10748 then m.selected = m.teams[0][m.teams[0].target_order[1]] end
 	for side = 0, 1 do
 		local t<const> = m.teams[side]
 		t.level = math.min(6,m.score[1-side])*2
@@ -262,16 +289,26 @@ local advance<const> = function(m, keys)
 				a.remaining = a.remaining-1
 				if a.remaining == 0 then
 					a.stage = a.stage+1; a.remaining = counts[a.stage*2]
-					if a.remaining == 0 then a.action = 0 end
+					if a.remaining == 0 then a.action, a.flags = 0, a.flags & 0x1fff end
 				end
-			elseif m.selected == a then player.control(m, a, keys, pressed)
-			else team.cpu(m, t, a) end
+			else
+				local k, p = keys, pressed
+				local yielded = false
+				if a.action >= 0x168d6 then
+					yielded = resume_contact(m,a,m.selected == a and k or 0)
+					k, p = 0, 0
+				end
+				if not yielded then
+					if m.selected == a then player.control(m,a,k,p) else team.cpu(m,t,a) end
+				end
+			end
 			field.bound(a)
 		end
-		team.keeper(m, t[10])
+		team.keeper(m, t[10]); keeper_contact(m,t[10])
 	end
 	ball.advance(b)
-	team.relations(m); contact(m)
+	local incoming<const> = team.relations(m)
+	contact.fielders(m,incoming)
 	boundaries(m)
 end
 

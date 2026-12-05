@@ -111,9 +111,10 @@ local present<const> = function(m, target)
 	for i = 1, n do
 		local j<const> = order[i]
 		local a<const>, x<const>, y<const> = actors[j], xs[j], ys[j]
-		sprites.draw(batch,a.graphic,a.kit,x,y)
+		sprites.draw(batch,a.graphic,a.kit,x,y-signed16(a.height) // 16)
 		if a == m.selected then
-			batch:triangle(x-4,y-32,x+4,y-32,x,y-27,0xffffda46)
+			local head<const> = y-signed16(a.height) // 16
+			batch:triangle(x-4,head-32,x+4,head-32,x,head-27,0xffffda46)
 		end
 	end
 	sprites.draw(batch,0x295,0,bx,by-b.z // 16)

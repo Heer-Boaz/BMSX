@@ -1,45 +1,88 @@
-local signed16<const> = require('game/words').signed16
+local words<const> = require('game/words')
+local signed16<const>, divs<const> = words.signed16, words.divs
 local vector<const> = require('game/geometry').vector
 
--- 2b22a / 2b288. Last touch survives a release and determines endline and
--- goal awards; held is separate from the last owner's identity.
+-- The ball's first two F3 bytes are one flag word. Held (8000), last
+-- owner's side (4000), a pass (2000), a shot (1000) and actor-driven
+-- placement (0800) are independent, not exclusive movement modes.
 local claim<const> = function(b, a)
-	if b.held and b.owner == a then return end
-	b.held, b.owner, b.age, b.curve, b.flight, b.shot = true, a, 0, 0, -1, false
-	b.angle, b.speed, b.vz = a.facing, 0, 0
+	if (b.flags & 0x8000) ~= 0 then
+		if b.owner == a then return end
+		b.owner.flags = b.owner.flags & 0xffbf
+	end
+	b.flags = (b.flags & 0x87ff) | 0x8000 | (a.side << 14)
+	a.flags = a.flags | 0x40
+	b.owner, b.last_touch = a, a
+	b.age, b.curve, b.flight, b.protection = 0, 0, -1, 0xffff
 end
 
--- 2b01e and 2afb4: release to a distance, or launch a ground shot.
-local pass<const> = function(b, a, angle, distance, speed)
-	b.held, b.owner, b.age, b.curve, b.shot = false, a, 0, 0, false
-	b.flight, b.angle, b.speed = distance // speed, angle, speed
-	b.vz = b.flight * 0xe000
+-- Original 2b288 leaves the owner pointer and the contact pointer intact.
+local release<const> = function(b,a)
+	if (b.flags & 0x8000) == 0 or b.owner ~= a then return end
+	a.flags, b.flags = a.flags & 0xffbf, b.flags & 0x47ff
+	b.age, b.curve = 0, 0
+end
+
+-- 2b01e/2b00c/2b004 and 2b0f0: ground/curved and height-corrected launches.
+-- A receiver of an airborne ball reads the separate protection word +3e.
+local pass<const> = function(b, a, angle, distance, speed, rng, curve, airborne)
+	a.flags = a.flags & 0xffbf
+	b.flags = (b.flags & 0x47ff) | 0x2000
+	b.age, b.curve, b.flight = 0, curve, distance // speed
+	b.angle, b.speed, b.vz = angle, speed, b.flight*0xe000
+	if airborne then b.vz = b.vz + divs((-b.z) << 16,signed16(b.flight)) end
+	b.dx, b.dy = vector(angle,speed)
+	if curve ~= 0 then
+		local turn = b.flight >> 3
+		if (curve & 128) ~= 0 then turn = (turn & 0xff00) | ((-turn) & 255) end
+		angle, distance = angle+turn, distance-signed16(distance)//64
+	end
 	local dx<const>, dy<const> = vector(angle, distance)
 	b.target_x, b.target_y = (b.x+dx) & 0xffff, (b.y+dy) & 0xffff
+	b.protection = (rng & 15)+(airborne and 18 or 16)+a.kicking
 end
 
-local shoot<const> = function(b, a, angle, speed, vz, curve)
+local shoot<const> = function(b, a, angle, speed, vz, curve, rng)
 	local dx<const>, dy<const> = vector(a.facing, 64)
 	b.x, b.y, b.z = (a.x+dx) & 0xffff, (a.y+dy) & 0xffff, 0
-	b.held, b.owner, b.age, b.curve, b.shot = false, a, 0, curve, true
-	b.angle, b.speed, b.vz, b.flight = angle, speed, vz, -1
+	a.flags, b.flags = a.flags & 0xffbf, (b.flags & 0x47ff) | 0x1000
+	b.age, b.curve, b.angle, b.speed, b.vz = 0, curve, angle, speed, vz
+	b.dx, b.dy = vector(angle,speed)
+	b.protection = (rng & 15)+24+a.kicking
+end
+
+-- 2b1b8: a hard contact does not transfer ownership to the struck player.
+local deflect<const> = function(b, angle, distance, speed)
+	b.flags = (b.flags & 0x47ff) | 0x2000
+	b.angle, b.speed = angle, speed
+	local dx<const>, dy<const> = vector(angle,distance)
+	b.target_x, b.target_y = (b.x+dx) & 0xffff, (b.y+dy) & 0xffff
+	b.dx, b.dy = vector(angle,speed)
+	b.flight = distance // speed
+	b.vz = b.flight*0xe000 + divs((-b.z) << 16,signed16(b.flight))
+	b.age, b.curve, b.protection = 0, 0, 0xffff
 end
 
 -- 2ad4e step (the rolling ball has independent XY and signed 16.16 Z).
-local step<const> = function(b)
-	b.vz = b.vz - 0x1c000
-	b.z = (b.z + (b.vz >> 16)) & 0xffff
-	if signed16(b.z) < 0 then
-		b.z, b.curve = 0, 0
-		if b.vz >= -0xc0000 then b.vz = 0 else b.vz = (-b.vz) // 2 end
-		if b.speed == 0 then b.dx, b.dy = 0, 0; return end
-		local drag = 1
-		if not b.held and b.speed >= 0x20 then drag = b.speed >> 1; drag = drag - (drag >> 2) end
-		b.speed = (b.speed-drag) & 0xffff
-		if b.speed < 2 then b.speed, b.dx, b.dy = 0, 0, 0; return end
-	elseif (b.age & 3) == 0 then b.angle = (b.angle & 0xff00) | ((b.angle+b.curve) & 255) end
+local step<const> = function(b, curve)
+	if (b.flags & 0x100) == 0 then
+		b.vz = b.vz - 0x1c000
+		b.z = (b.z + (b.vz >> 16)) & 0xffff
+		if signed16(b.z) < 0 then
+			b.z, curve = 0, 0
+			if b.vz >= -0xc0000 then b.vz = 0 else b.vz = (-b.vz) // 2 end
+			if (b.flags & 2) == 0 then
+				if b.speed == 0 then b.dx, b.dy = 0, 0; return curve end
+				local drag = 1
+				if (b.flags & 0x8000) == 0 and b.speed >= 0x20 then drag = b.speed >> 1; drag = drag - (drag >> 2) end
+				b.speed = (b.speed-drag) & 0xffff
+				if b.speed < 2 then b.speed, b.dx, b.dy = 0, 0, 0; return curve end
+			end
+		elseif (b.age & 3) == 0 then b.angle = (b.angle & 0xff00) | ((b.angle+curve) & 255) end
+	end
 	b.dx, b.dy = vector(b.angle, b.speed)
 	b.x, b.y = (b.x+b.dx) & 0xffff, (b.y+b.dy) & 0xffff
+	return curve
 end
 
 -- 2ae20: dribble turns have their own heading and radius. A held ball is
@@ -84,19 +127,24 @@ local follow<const> = function(b)
 end
 
 local advance<const> = function(b)
-	if b.age < 0x4000 then b.age = b.age + 1 end
-	if b.held then follow(b)
-	elseif b.flight > 0 then b.flight = b.flight - 1
-	elseif b.shot and b.speed < 0x20 then b.shot = false end
-	step(b)
+	b.age = math.min((b.age+1) & 0xffff,0x4000)
+	if signed16(b.protection) >= 0 then b.protection = (b.protection-1) & 0xffff end
+	if (b.flags & 0x8000) ~= 0 then
+		if (b.flags & 0x800) ~= 0 then return end
+		follow(b)
+	elseif (b.flags & 0x2000) ~= 0 then
+		if b.flight < 0 then b.flags = b.flags & 0xdfff
+		elseif b.flight > 0 then b.flight = b.flight-1 end
+	elseif (b.flags & 0x1000) ~= 0 and b.speed < 0x20 then b.flags = b.flags & 0xefff end
+	local curve = step(b,b.curve)
 	-- 2ace4: the ninth future XYZ is consumed by relations (+70/+72).
 	-- This bounded lookahead updates only its own working trajectory.
 	local p<const> = b.forecast
 	p.x, p.y, p.z, p.vz, p.speed = b.x, b.y, b.z, b.vz, b.speed
-	p.angle, p.curve, p.held, p.age = b.angle, b.curve, b.held, b.age
-	for i = 1, 9 do p.age = p.age+1; step(p) end
+	p.angle, p.flags, p.age = b.angle, b.flags, b.age
+	for i = 1, 9 do p.age = p.age+1; curve = step(p,curve) end
 	b.next_x, b.next_y = p.x, p.y
-	if b.z == 0 then b.flight, b.curve = -1, 0 end
+	if b.z == 0 then b.flight, b.curve, b.protection = -1, 0, 0xffff end
 end
 
-return {claim = claim, pass = pass, shoot = shoot, step = step, advance = advance}
+return {claim=claim, release=release, pass=pass, shoot=shoot, deflect=deflect, step=step, advance=advance}
