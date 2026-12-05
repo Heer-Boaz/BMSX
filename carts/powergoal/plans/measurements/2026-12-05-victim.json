@@ -109,5 +109,7 @@
       "negative_heading_and_short_recovery": "passed",
       "game_clock_crosses_sample_word_wrap": "passed"
     }
-  }
+  },
+  "cart_source_for_latched_run": "e48de49346db100cbbbb5e99e791cc55c21117ab",
+  "without_scene_latch_debug_build_artifact": "7e691dff1d3c365b0314a8220586727fca3bc93cabdc685350e4b4ccc1a193ba"
 }

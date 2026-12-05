@@ -1,0 +1,186 @@
+{
+  "date": "2026-12-05",
+  "scope": "Two separate M19 input scenarios running directly in the cartridge; each starts at an actor slot. Not reset-to-match equivalence. CPU profile counts include BIOS boot. Original CPU caller stack and unknown incoming register values are synthetic.",
+  "cart_and_host_sources_tested": "016de453d0219fbed7929f2543b827879c43d7a0",
+  "master_observed_at_measurement": "b729143f18b44847e172429060bcec6c01998e07",
+  "build": "BLua32 -O3, Node 22.23.1 headless software / Studio Scenario Lab; GCC 15.2.0; Python 3.11.14, Unicorn 2.1.4 MC68020",
+  "source_program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "held8_m19_input": {
+    "bytes": 131072,
+    "sha256": "41257e0bba0083814d94c2b37e1e666469ba7cec39eacb0492cd619ced63f42b"
+  },
+  "original_intervals": {
+    "held8": {
+      "waits": 42,
+      "resume_pc": "0x15eb4",
+      "terminal_rts": "0x14c10",
+      "sound_commands": [
+        [
+          1,
+          [
+            "0x7f",
+            "0x89"
+          ]
+        ],
+        [
+          34,
+          [
+            "0x74"
+          ]
+        ]
+      ]
+    },
+    "loss_on_resume_7": {
+      "waits": 42,
+      "resume_pc": "0x15eb4",
+      "terminal_rts": "0x14c10",
+      "sound_commands": [
+        [
+          1,
+          [
+            "0x7f",
+            "0x89"
+          ]
+        ],
+        [
+          34,
+          [
+            "0x74"
+          ]
+        ]
+      ]
+    }
+  },
+  "original_trace_json_sha256": {
+    "victim": "27ef0e6923fbfbe610e81f9caed7bec5be15767e3661f724666e6ecddc937615",
+    "special": "96566f2db56159ff0feafb6174aacfe626a8931a683a8ba718e4826645d46123"
+  },
+  "boundary_evidence": {
+    "held8-at-boundary": {
+      "bytes": 131072,
+      "sha256": "587b2666ab62bfc4900321d669109ca1217772e5c7431391e92ed9515993118b"
+    },
+    "held8-before-next-attempt": {
+      "bytes": 131072,
+      "sha256": "24328a3fe93a54245760ed86d9ec6e7ad5d0d589ececc43acc5aa717fca63e68"
+    },
+    "neutral-at-boundary": {
+      "bytes": 131072,
+      "sha256": "dcfd0f77e28a7543948c904afd8b6d9ab4c7b7ec82a10c3c6c8680a6c0f31ebe"
+    },
+    "neutral-before-next-attempt": {
+      "bytes": 131072,
+      "sha256": "d29e9f5150bfc3ed948c9639ac669b6c8e34da835d3c58a951bf6924b4ea4ba5"
+    }
+  },
+  "native_first_unknown": {
+    "neutral": {
+      "complete": 6856,
+      "attempt": 6857,
+      "actor": "0x412ec8",
+      "pc": "0xdd90",
+      "component": 4
+    },
+    "held8": {
+      "complete": 13222,
+      "attempt": 13223,
+      "actor": "0x4125c8",
+      "pc": "0x15cce",
+      "component": 1
+    }
+  },
+  "exports": {
+    "powergoal.rom": {
+      "bytes": 866289,
+      "sha256": "8a2f2b4ea18a7cac4eece044aa21f0fd98a3bab7d62f0658466d1cf4168e4f80"
+    },
+    "powergoal.debug.rom": {
+      "bytes": 2421800,
+      "sha256": "6215d2ef4ef5515b4a49ad8c262ac1485aa40cf04fa1adf5b6b61b59af00cf9d"
+    },
+    "system/bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa"
+    },
+    "system/bmsx-bios.debug.rom": {
+      "bytes": 2805056,
+      "sha256": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151"
+    }
+  },
+  "generated_inputs": {
+    "pg_landing.wav": {
+      "bytes": 23480,
+      "sha256": "c011f04e6cc233a0e5f1c48ff7bb81f49b25468f69a2265d20f22cdb729d9019"
+    },
+    "pg_palette.bin": {
+      "bytes": 8192,
+      "sha256": "e0532ed07b9ac9fc7174315ec3138127435f42627445a77d83407ab8ad328cd0"
+    },
+    "pg_sfx74.wav": {
+      "bytes": 20362,
+      "sha256": "3adc99fda06fe13fb03191b68304e400f61fd8b7d95c33845b66363ec45892fa"
+    },
+    "pg_sfx7f.wav": {
+      "bytes": 52872,
+      "sha256": "a658b152bbc44e10a1f3394af7b19e3282193ce07404e25676237e85795dff62"
+    },
+    "pg_sfx89.wav": {
+      "bytes": 92826,
+      "sha256": "42baf979336b152eb0a233165009a364d3086a5ef1ba2e6124e630164ccb8529"
+    },
+    "pg_sprites.bin": {
+      "bytes": 640572,
+      "sha256": "f4584ac53fe9a2bc329c1e4b0881e886e3ff98f70c17b8aa18c8e791f3bffedb"
+    }
+  },
+  "headless": {
+    "victim": {
+      "presentation_frames": 200,
+      "guest_cpu": {
+        "instructions": 772549,
+        "base_cycles": 3444067
+      },
+      "png_sha256": {
+        "frame_00016.png": "c9a230dc2ab6469d661fd8eb5c95fed4b37969fa494595e1edbf78e559ba1f06",
+        "frame_00032.png": "02f09b19a4722a66057d54106f96e0dc2192e6cf8e4fd04eedc48bb4f9d5eb82",
+        "frame_00064.png": "83b683290faed1c466847f9226f513f05ee93f55c46b221d2ce16129a47eb813",
+        "frame_00200.png": "e765120380ec540e4fa9a80dd46ec154ae4bba20939fbb777cac7d1e561567ac"
+      },
+      "release_captures_equal_to_debug": true
+    },
+    "held8": {
+      "presentation_frames": 250,
+      "guest_cpu": {
+        "instructions": 1191263,
+        "base_cycles": 5387545
+      },
+      "png_sha256": {
+        "frame_00201.png": "aa734d10de35675b6556592771a4e7912cbea55017fad14ac70a49cd13bc9e5f",
+        "frame_00212.png": "9bdd97545a58a57a6143dc9ae97e7ae6735ccfef60cc29942f4d753dfb4aba67",
+        "frame_00230.png": "576454a58c9536b3795076f7dbf6a64eed9984097c8e952d447293044e493a43",
+        "frame_00250.png": "00eb7d4123734f1fbf3999fc1e2ed099895d73fe93e0cb1ae424db2990199b2e"
+      },
+      "release_captures_equal_to_debug": true
+    }
+  },
+  "studio": {
+    "source_access": "review",
+    "artifact": "a561865042861aab195abfc698122c5e2af880e5ebfaf1c20b5ea1335a61deec",
+    "video_ticks": [
+      54,
+      57
+    ],
+    "suite_outcomes": {
+      "boot_victim_lands_recovers_and_accepts_restart": "passed",
+      "right_start_enters_the_human_action_and_reaches_its_caller": "passed",
+      "held_right_possession_action": "passed",
+      "losing_possession_during_the_action": "passed",
+      "human_selector_keeps_the_ordinary_path_until_owned": "passed",
+      "neutral_victim": "passed",
+      "owned_ball_and_west_facing_family": "passed",
+      "negative_heading_and_short_recovery": "passed",
+      "game_clock_crosses_sample_word_wrap": "passed"
+    }
+  },
+  "user_observation": "User independently reported the preceding victim cartridge running via the Libretro core and custom WSL host. No revision, trace or cost captured; this is not a two-scenario native parity test."
+}
