@@ -1,0 +1,6 @@
+[
+  { "frame": 16, "capture": true, "description": "Actor presentation after cartridge boot" },
+  { "frame": 32, "capture": true, "description": "Airborne and ground-shadow submissions" },
+  { "frame": 64, "capture": true, "description": "Frozen-camera recovery" },
+  { "frame": 200, "capture": true, "description": "Get-up / handoff to player initialization" }
+]

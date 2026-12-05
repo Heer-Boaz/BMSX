@@ -55,6 +55,7 @@ pcrtc_mix_manual
 pcrtc_sampling_manual
 pcrtc_window_manual
 pietious
+powergoal
 renderhwtest
 repeat_scope_probe
 runtime_bench

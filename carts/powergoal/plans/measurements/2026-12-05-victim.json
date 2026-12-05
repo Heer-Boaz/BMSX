@@ -1,0 +1,113 @@
+{
+  "date": "2026-12-05",
+  "scope": "Isolated M19 victim task, not a match. Debug -O3 Node headless tooling, timeline frames 1..200 including BIOS boot, not a hardware benchmark.",
+  "bmsx_source_during_test": "b729143f18b44847e172429060bcec6c01998e07",
+  "cli_cart_local_source_lookup": "930a2ee40",
+  "tool_versions": {
+    "node": "22.23.1",
+    "cc": "GCC 15.2.0",
+    "python": "3.11.14",
+    "unicorn": "2.1.4",
+    "capstone": "5.0.6"
+  },
+  "input_sha256": {
+    "pilot_zip": "c24dba28cb92838852079425b5bfa03a741af676c071b895db407e2055bd961f",
+    "user_zip": "4d1067ec31251db19226d21c87bec781d6b2f34f2b06051058397178e0b34f64",
+    "maincpu": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+    "neutral_at_boundary": "ab48d9fddadfc43e9f967184d248736884bca098efadb600f2f9412e6765a831",
+    "palette": "066b6c8e48c2151fa9a84f723aae76477f6da94527595fdfad7f1a045fc30993"
+  },
+  "oracles": {
+    "neutral": {
+      "waits": 193,
+      "terminal": "0x14ba8",
+      "sound_commands": [
+        [
+          25,
+          "0x6d"
+        ]
+      ]
+    },
+    "owned_west": {
+      "waits": 73,
+      "terminal": "0x14ba8",
+      "sound_commands": [
+        [
+          25,
+          "0x6d"
+        ]
+      ]
+    },
+    "short_north": {
+      "waits": 74,
+      "terminal": "0x14ba8",
+      "sound_commands": [
+        [
+          25,
+          "0x6d"
+        ]
+      ]
+    }
+  },
+  "native_roster": {
+    "neutral": [
+      6856,
+      "0xdd90",
+      4,
+      "dcfd0f77e28a7543948c904afd8b6d9ab4c7b7ec82a10c3c6c8680a6c0f31ebe"
+    ],
+    "held8": [
+      13131,
+      "0x14c26",
+      1,
+      "41257e0bba0083814d94c2b37e1e666469ba7cec39eacb0492cd619ced63f42b"
+    ]
+  },
+  "exports": {
+    "powergoal.rom": {
+      "bytes": 490307,
+      "sha256": "01e20c70a2c2a0dba4be561ad60a63b1ddfb9d80e68f8cb50844d16c664d725d"
+    },
+    "powergoal.debug.rom": {
+      "bytes": 2021314,
+      "sha256": "2a27f634cdec6b7f2cd8953750089b645ffa4bf80fe30a2f35951afc0d79c853"
+    },
+    "system/bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa"
+    },
+    "system/bmsx-bios.debug.rom": {
+      "bytes": 2805056,
+      "sha256": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151"
+    }
+  },
+  "physical_frames_png_sha256": {
+    "frame_00016.png": "c9a230dc2ab6469d661fd8eb5c95fed4b37969fa494595e1edbf78e559ba1f06",
+    "frame_00032.png": "02f09b19a4722a66057d54106f96e0dc2192e6cf8e4fd04eedc48bb4f9d5eb82",
+    "frame_00064.png": "83b683290faed1c466847f9226f513f05ee93f55c46b221d2ce16129a47eb813",
+    "frame_00200.png": "e765120380ec540e4fa9a80dd46ec154ae4bba20939fbb777cac7d1e561567ac"
+  },
+  "guest_cpu": {
+    "without_scene_latch": {
+      "instructions": 2020351,
+      "base_cycles": 8553966
+    },
+    "with_scene_latch": {
+      "instructions": 767851,
+      "base_cycles": 3407353
+    }
+  },
+  "studio": {
+    "project": "powergoal",
+    "source_access": "review",
+    "artifact": "2cc9fa50e817e6041b9ebcc4a3af7dd208f5a4ac98f210ab6a80c4f80015be88",
+    "authoring_video_tick_step": 3,
+    "cases": {
+      "boot_victim_lands_recovers_and_accepts_restart": "passed",
+      "neutral_victim": "passed",
+      "owned_ball_and_west_facing_family": "passed",
+      "negative_heading_and_short_recovery": "passed",
+      "game_clock_crosses_sample_word_wrap": "passed"
+    }
+  }
+}

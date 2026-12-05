@@ -1,0 +1,41 @@
+# Power Goal 2.5O → BMSX
+
+The deliverable is an ordinary, independently starting, playable BMSX cartridge, not an emulator of the original CPU or a player for a trace. Use the **current** BMSX compiler, BIOS, cartlib and hosts. Record revisions at measurements; they are not dependencies. Keep the offline C/assembly/extraction project in `_ignore/reference` and new offline comparisons in `_ignore/tools`. Only actual game code, ROM data and cart resources enter the production cartridge. Debug suites live in `tests`. Compare the entry/IO conventions in `pietious`, `nemesis_s` and `2025`; their world model or display cadence does not specify this game.
+
+## Direct translation contract
+
+1. Preserve original scheduler order, live values across yields, inclusive DBRA counts, 16-bit wraps, original memory-field widths, branch signedness, MUL/DIV/shift semantics and table addressing. Keep only the state the actor / ball / match / camera / sound controller actually owns. A C external boundary is an investigation point, not a no-op, artificial sleep or success.
+2. First translate the game directly. A future Timeline, FSM, BT, WorldObject or Component must preserve the same observable updates, not just approximate the same pose. For example, the victim's fall changes possession, moves the player, integrates height, signals audio, submits two projections and suspends the **actor slot**. A sequence of timed pictures would not implement the action.
+3. Reconstruct the camera, scheduler and presentation as their own producers. A captured starting state is allowed only as a **named scenario**. Subsequent state and decisions are calculated by BLua32, never driven by recorded output. Keep the original program outside the running cartridge.
+4. The F3 game's tick is 1667875/28296 Hz. Use the wrapping BMSX APU sample sequence and an integer fractional accumulator; a display VBlank can observe zero or several ticks. Input sampling, original logic ticks, physical page presentation and continuous audio are distinct. The current diagnostic presents the 320×224 active area inside the 320×240 preset. Hardware profile/counters and actual device/input latency must be checked before declaring a full game timing match.
+
+### Working set and access
+
+Source: the supplied ROM, the local M19 copies of MAME's [F3 driver](https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/mame/taito/taito_f3.cpp) and [video implementation](https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/mame/taito/taito_f3_v.cpp), in particular the scale/flip, multi-tile addressing and 6-bit palette-bank OR in sprite decoding. The ROM's composite directory and column-major signed offsets come from `powergoal/animations.py:graphic_record`. This is not a port of MAME's whole F3 mixer.
+
+- Immutable cartridge ROM: sorted composite directory, shared tile lists and a unique **original tile number** → dense file index mapping; one 256-byte index image per referenced original tile (no claim of deduplication by pixel identity). Four LOD tables, no unpacked preview atlas. The victim family uses 165 headers, 2,744 list words and 1,199 original tiles: 314,428 bytes in total. The palette input is one named actual RAM capture (8,192 sprite-color bytes after conversion), not inferred match-time palette management. The original pen, not a comparison of RGB values, decides transparency. The landing sample is extracted by walking just the relevant bank window; the standard BMSX audio packer owns media encoding.
+- VRAM: two 320×240 16-bit page surfaces (307,200 bytes), 256 tile slots (65,536 bytes), four CLUT rows (2,048 bytes) = **374,784 cart-owned bytes**, in addition to the actual BIOS reservation from `gpu/system_vram_region`. `vram.configure` admits both display pages against that reservation. Sprite tile misses DMA 64 GP0 words. A CLUT bank miss transfers 32 halfword pairs; a tile submits nine draw words. Ordered submission precedes cache replacement. The 4 MiB main RAM / 2 MiB VRAM limits belong to BMSX, not to the source atlas.
+- Main RAM: 1,024 tile-tag bytes, 16 palette-tag bytes and 580 command-buffer bytes, in addition to game/engine data, heap, stack, BIOS and DMA. The guest does not materialize the offline 128 KiB work-RAM comparison image. These are storage sizes, **not** a total-heap, free-RAM, bus-contention or framerate measurement. New actor families share this cache; size and miss traffic must be measured on a full team. The first presenter latches the latest emitted actor/shadow command and leaves unchanged display pages alone; it never suppresses a game tick.
+- Sound: `0x1886(0x6d)` is an observed decision; BMSX plays one locally built asset on APU voice 0. No claim that BADP output equals ES5505 output. Original sound-CPU command dispatch, music, voice assignment, pitch, envelopes, filtering, looping and precedence remain independent contracts.
+
+## Assembly → reference → cartridge → proof (victim)
+
+Addresses are main 68020 addresses. The offline M19 `build/pwrgoal/m19-host/next-boundary-assembly/` has opcode bytes, table bounds and a disassembler receipt. The original C reference lives entirely under `_ignore/reference`.
+
+| Original owner | C or original reference | BLua32 | Evidence |
+|---|---|---|---|
+| `168d6 → 1693e..16948 → 16cfe`, `16cf6`, `16d90` | `logic/recovered_player_reaction.c`; `preview/team_host.inc` dispatch | `scenarios/victim.lua` initializes at handler entry; `game/reaction.lua:advance` runs the handler | Real original JSR on a synthetic stack; C roster dispatch; BMSX starts **after** the dispatcher |
+| `2b288`, `16f38/16f6e`, `170b0` | recovered player/field movement and release, unchanged ROM Q14 table `228a` | `game/field.lua`, `game/words.lua`, `game/rom_data.lua` | RAM, possession, both heading families and projected movement in all three oracle cases |
+| `16d24..16d8e`, `16c16..16c60`, `17328..17366` | recovered reaction's fall, lying and rise. MOVEM/DBRA; final JMP, not RTS | `game/reaction.lua` with three resume PCs and real continuation `14ba8` | 193 real one-interval waits on the neutral seed; two different delays in directed cases; sound at neutral interval 25 |
+| `1717c / 177fa / 17a3a / 17368`; `4580 / 45fa / 4716 / 4730` | original runs to body/shadow submissions `31a0/3220`; native comparison separately stops at render-helper entry | `game/reaction.lua` body, `game/projection.lua`, `video/sprites.lua` | Cache words, graphic IDs, body/ground anchors and zoom every interval in the original oracle; BMSX physical captures separately |
+| `1886` | original call and ordered native sound request | `cart.lua`, `cartlib/apu` | Command and source PCM hash; not an original-audio mix comparison |
+
+`_ignore/tools/victim_oracle.py` and `tests/reaction_assert.lua` own observable comparisons; `tests/boot_assert.lua` owns ordinary boot/input/resume, not correctness of the 68020 oracle. See [measurements](measurements/2026-12-05-victim.json) and [handoff](powergoal-status.md) for reproduction and limits.
+
+## Completion gates — all remain in scope
+
+- Standalone boot through all reachable title, selection, match, scoring, restart, intermission, ending and attract transitions of this ROM; no scripted seed requirement, silent external branch or fake wakeup.
+- Full original input and actions, team/player/keeper AI, collisions/fouls/rules and special shots. Assemble additional routes from actual branches, not from a guessed move list.
+- Used tiles, composites, fonts, palettes, camera, scrolling, effects, animation, text and layering. Compare actual displayed frames at matched source states; a correct graphic submission is not pixel equality.
+- Sound **and music**, including command timing, ROM CPU sequencing, voice ownership, loops and pitch. Compare output independently of graphics and host refresh.
+- Extend the address map and report (a) unexamined, (b) translated, (c) differential-tested, (d) integrated in a real match. Original instruction comparisons, matched MAME runs and ordinary BMSX runs with costs on target hardware serve different purposes. Record all still-reachable unknowns. Green tests on one route do not close any other route.

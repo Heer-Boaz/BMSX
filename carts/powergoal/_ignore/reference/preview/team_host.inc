@@ -552,7 +552,10 @@ static void team_fielder_step(team_actor *h)
                  * the latter receives the original pre-move coordinates.
                  * Shadow177fa shares XY but remains on the ground, without
                  * overwriting the body's cached actor projection.*/
-                team_table_render(h,e.player.render_table,e.player.pose_offset,e.player.render_facing,
+                /*1717c receives its direction in the pose itself. The native
+                 * atlas preview retains its existing LOD2 presentation. */
+                team_table_render(h,e.player.render_table,e.player.pose_offset,
+                    e.render_helper==0x1717cu?0:e.player.render_facing,
                     e.player.render_x,e.player.render_y,e.render_height);
                 if(e.shadow_requested){h->shadow=(uint16_t)(0x3d5u+e.shadow_offset);h->shadow_x=e.player.render_x;h->shadow_y=e.player.render_y;}
             }
@@ -656,7 +659,7 @@ static void team_fielder_step(team_actor *h)
             h->phase=2;
             powergoal_receive_events e=powergoal_receive_player_tick(ram,h->address,&h->receive,program,q14);
             if(e.callback_count)h->callback_entry=0x168d6;
-            if(e.external_entry==0x16ab2u || e.external_entry==0x16b66u || e.external_entry==0x16c16u){
+            if(e.external_entry==0x16ab2u || e.external_entry==0x16b66u || e.external_entry==0x16cfeu || e.external_entry==0x16c16u){
                 /*168d6 already selected this pending callback and set actor
                  * flagsC000. Begin the actual reaction in this same interval.*/
                 h->receiving=0;h->reaction_active=1;

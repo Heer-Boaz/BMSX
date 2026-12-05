@@ -2,7 +2,7 @@
 #define POWERGOAL_RECOVERED_PLAYER_REACTION_H
 #include "recovered_player.h"
 
-/* Original reactions16ab2/16b66 and their shared16c16 lying/get-up tail. Live D4
+/* Original reactions16ab2/16b66/16cfe and their shared16c16 lying/get-up tail. Live D4
  * height, D6/D7 countdowns and A1/A4 sequence indices survive original974
  * yields here. This state is not an original scheduler-stack loader. */
 typedef struct {
@@ -18,13 +18,14 @@ typedef struct {
 
 void powergoal_player_reaction_begin(powergoal_player_reaction_state *state,
     uint32_t entry);
-/* One original yield interval. Valid entries:16ab2,16b66, or shared16c16.
+/* One original yield interval. Valid entries:16ab2,16b66,16cfe, or shared16c16.
  * Callback dispatcher168d6 has already selected the entry and set actor
  * flagsC000; this function does not repeat the dispatcher or callback.
  * Original body179c4 uses post-moveXYZ; shadow177fa uses the same groundXY.
  * Lying17a3a uses ground projection/4716; get-up17368 uses PRE-moveXY.
  *16ab2 moves forward at16 via16f30 and bodytable16aaa;16b66 moves backward
  * at2 via16f38 and bodytable16b5e. Both preserve the original33-yield fall.
+ * 16cfe uses speed16 without turning, initial impulse40 and direct pose1717c.
  * player.render_table/pose/facing plus render_helper/height retain those
  * exact output boundaries. The fall's D4 height is separate from actor+0a.
  * release_called means the original conditional release2b288 was invoked;
