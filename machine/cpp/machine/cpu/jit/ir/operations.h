@@ -90,8 +90,8 @@ struct NativeReturnSite : NativeExitOperands::Return {
 	}
 };
 struct NativeTableAllocation : NativeExitOperands::Allocation {
-	static constexpr auto terminalExit = NativeBlockExit::AllocateTable;
-	std::optional<NativeRecordId> record{};
+	const NativeRecordPlan* record = nullptr;
+	u8 issueWords = 1;
 	constexpr NativeSlotAccess slots() const { return {.writes = {result, 1}}; }
 };
 struct NativeSetList : NativeExitOperands::SetList {

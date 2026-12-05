@@ -52,6 +52,11 @@ struct NativeInstruction {
 	NativeAttempt attempt = NativeAttempt::None;
 #endif
 
+	std::span<const i16> recordOperands() const {
+		if (const auto* t = std::get_if<NativeTableAllocation>(&operation); t && t->record)
+			return std::span(t->record->operands).first(t->record->count);
+		return {};
+	}
 	std::span<const NativeLoopInteger> rangeInputs() const {
 		if (const auto* a = std::get_if<NativeTableAccess>(&operation); a && a->rangeGuard)
 			return std::span(a->rangeGuard->operands).first(a->rangeGuard->checkProgress ? 2 : 1);
@@ -167,6 +172,8 @@ private:
 	std::vector<NativeIrExit> m_sideExits;
 	std::vector<NativeIrExit> m_admissionReplays;
 	std::vector<NativeRecordPlan> m_records;
+	std::vector<u16> m_recordSources;
+	std::vector<u32> m_recordEnds;
 	std::vector<NativeOwnFieldAddress> m_ownFieldAddresses;
 	NativeRecordedHashes m_hashes;
 	NativeArrayLayouts m_arrays;
@@ -190,7 +197,7 @@ private:
 	void planTraceProgress(NativeCompileSpecializations);
 	void planFields(NativeIrBlock& block, NativeCompileSpecializations specializations);
 	void truncateOwnFieldAddresses(NativeIrBlock& block);
-	void planRecordConstructors(std::span<const u16> order, std::span<const NativeImageConstant> constants, bool recorded);
+	void planRecordConstructors(std::span<const NativeBlockSource>, NativeCompileSpecializations, bool recorded);
 };
 
 NativeOperation translateNativeOperation(const DecodedInstruction& source);

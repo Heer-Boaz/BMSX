@@ -893,6 +893,12 @@ export class GcHeap {
 		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_PAY_AT, Math.min(MAIN_RAM_SIZE, Math.max(0, next)));
 	}
 
+	public reservationAssistDue(requested: number): boolean {
+		if (!gcPacedPhase(this.phase())) return false;
+		const occupied = this.arena.occupiedBytes() + requested;
+		return occupied >= this.memory.readRamRecordWord(this.controlOffset + GC_PACE_PAY_AT) || occupied >= this.arena.capacityBytes();
+	}
+
 	public assistBeforeReservation(requested: number, root0 = valueNil(), root1 = valueNil(), root2 = valueNil(), growingThread = 0): void {
 		const occupiedAfterRequest = this.arena.occupiedBytes() + requested;
 		const capacity = this.arena.capacityBytes();

@@ -21,7 +21,7 @@ class NativeLowering {
 public:
 	struct Workspace;
 	NativeLowering(Workspace&, std::span<const std::unique_ptr<NativeBlock>> blocks,
-		const NativeCodeBindings& bindings, const NativeIrRegion& ir, std::span<NativeBlockExitSite> replays,
+		const NativeCodeBindings& bindings, const NativeIrRegion& ir, std::span<const NativeRecordTemplate> records, std::span<NativeBlockExitSite> replays,
 		NativeRegisterUses& uses, const NativeCompileSpecializations& specs, const NativeRegisterCache::State* parentState);
 	~NativeLowering();
 	void* generate(size_t& codeBytes, std::vector<u32>& snapshotMaps);
@@ -53,6 +53,7 @@ private:
 	void lowerOperation(const NativePoolRead&, const NativeInstruction&);
 	void lowerOperation(const NativeUpvalueAccess&, const NativeInstruction&);
 	void lowerOperation(const NativeControlAccess&, const NativeInstruction&);
+	void lowerOperation(const NativeTableAllocation&, const NativeInstruction&);
 	void lowerOperation(const NativeLength&, const NativeInstruction&);
 	void lowerOperation(const NativeMemoryAccess&, const NativeInstruction&);
 	void lowerOperation(const NativeForLoop&, const NativeInstruction&);
@@ -150,6 +151,8 @@ private:
 	std::span<const std::unique_ptr<NativeBlock>> m_blocks;
 	const NativeCodeBindings& m_bindings;
 	std::span<const NativeIrBlock> m_ir;
+	std::span<const NativeRecordPlan> m_recordPlans;
+	std::span<const NativeRecordTemplate> m_templates;
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;
 	std::span<const NativeImageConstant> m_constants;

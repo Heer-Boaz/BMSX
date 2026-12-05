@@ -5,7 +5,7 @@ import { readLE32 } from '../../machine/ts/common/endian';
 import { publishedValue, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit, COMPILED_BLOCK_THRESHOLD } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { isNil, valueTag, ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { isNil, valuePayload, valueTag, ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOpcode, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
@@ -486,7 +486,7 @@ test('compiled NEWT materializes allocation roots and leaves destination untouch
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) for (let visit = 0; visit < 32; visit++) cpu.runUntilDepth(0, 1);
 	const frame = js.rootThread.frameAtDepth(0), page = frame.decodedPage!, entry = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
-	assert.equal(page.compiledBlocks!.entries[entry]!.terminal.exit, CompiledBlockExit.AllocateTable);
+	assert.ok(page.compiledBlocks!.entries[entry]!.region.exits.some(exit => exit.exit === CompiledBlockExit.AllocateTable));
 	for (const cpu of [js, ref]) {
 		const root = cpu.rootThread.frameAtDepth(0); root.registers.setInteger(8, 73); root.registers.setNil(9); root.top = 9;
 		cpu.collectTrackedHeapBytes(); // Discard the tables made while warming the code.
@@ -503,5 +503,37 @@ test('compiled NEWT materializes allocation roots and leaves destination untouch
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		const root = cpu.rootThread.frameAtDepth(0);
 		assert.equal(root.registers.getInteger(8), 73); assert.equal(root.top, 9);
+	}
+});
+
+test('fresh compiled records retain sparse operands, nil fields and table identity across iteration and collection', () => {
+	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE), keys = ['name', 'emitter', 'handler', 'alias'];
+	writeInstruction(text, 0, OpCode.NEWT, 0, 0, keys.length);
+	for (const [i, slot] of [1, 3, 7, 9].entries()) writeInstruction(text, i + 1, OpCode.SETFIELD, 0, i, slot);
+	writeInstruction(text, 5, OpCode.JMP, 0, 63, 58, 255);
+	const image = linkRawTestSystemBlua32({ text, constants: keys, functions: [{ firstWord: 0, wordCount: 6, maxStack: 12 }] });
+	const cost = BASE_CYCLES[OpCode.NEWT] + keys.length * BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.JMP];
+	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
+		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.frameAtDepth(0);
+		const child = cpu.createTable(), ids = keys.map(k => cpu.stringPool.find(k)!);
+		frame.registers.setInteger(1, 31); frame.registers.setNil(3); frame.registers.setTable(7, child); frame.registers.setTable(9, child);
+		frame.top = 10;
+		cpu.runUntilDepth(0, cost * 96);
+		assert.equal(cpu.instructionBudgetRemaining, 0);
+		const first = valuePayload(frame.registers.get(0));
+		assert.equal(cpu.gc.tables.getStringKey(first, ids[1]), valueNil());
+		assert.equal(cpu.gc.tables.getStringKey(first, ids[2]), valueTable(child));
+		assert.equal(cpu.gc.tables.getStringKey(first, ids[3]), valueTable(child));
+		frame.registers.setTable(10, first); frame.top = 11;
+		cpu.collectTrackedHeapBytes();
+		frame.registers.setInteger(1, 73); frame.registers.setInteger(3, 7); frame.registers.setNil(9);
+		cpu.runUntilDepth(0, cost);
+		const second = valuePayload(frame.registers.get(0));
+		assert.notEqual(first, second);
+		assert.equal(cpu.gc.tables.getStringKey(first, ids[0]), valueInteger(31));
+		assert.equal(cpu.gc.tables.getStringKey(second, ids[0]), valueInteger(73));
+		assert.equal(cpu.gc.tables.getStringKey(second, ids[1]), valueInteger(7));
+		assert.equal(cpu.gc.tables.getStringKey(second, ids[2]), valueTable(child));
+		assert.equal(cpu.gc.tables.getStringKey(second, ids[3]), valueNil());
 	}
 });

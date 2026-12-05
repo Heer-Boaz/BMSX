@@ -132,6 +132,13 @@ u32 LuaHeap::reserveRecord(u32 bytes, bool object, u32 backingBytes, u32 backing
 u32 LuaHeap::allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField,
 	Value root0, Value root1, Value root2, std::optional<u32> recordCharge, LuaAllocationMode mode, u32 secondBytes, u32 secondField) {
 	const u32 charged = recordCharge.value_or(bytes + backingBytes + secondBytes);
+	if (mode == LuaAllocationMode::Unassisted) {
+		// Native operands may still be in host registers. Collect only after
+		// the allocation exit has published them and materialized its frames.
+		const u32 physical = bytes + (object ? GC_OBJECT_PREFIX : 0u) + backingBytes + secondBytes;
+		if (!canAdmitWithoutAssist(charged) || m_cpu.gcHeap().reservationAssistDue(physical)) return 0u;
+		return reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
+	}
 	if (mode != LuaAllocationMode::Direct) {
 		const bool admitted = mode == LuaAllocationMode::Scheduled
 			? prepareFixedAllocation(charged, root0, root1, root2)

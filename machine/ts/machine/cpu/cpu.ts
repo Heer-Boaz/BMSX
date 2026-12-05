@@ -446,7 +446,7 @@ export class CPU implements MappedPageInvalidator {
 		return this.allocateTable(arraySize, hashSize, LuaAllocationMode.Direct);
 	}
 
-	private allocateTable(arraySize: number, hashSize: number, mode: LuaAllocationMode): number {
+	public allocateTable(arraySize: number, hashSize: number, mode: LuaAllocationMode): number {
 		const hashCapacity = TableRecords.hashCapacity(hashSize);
 		const address = this.luaHeap.allocateRecord(TableRecords.HEADER_BYTES, true, 5 * arraySize,
 			TableHeader.ArrayStorage, valueNil(), valueNil(), valueNil(), TableRecords.HEADER_CHARGE + TableRecords.allocationCharge(arraySize, hashCapacity), mode, TableRecords.hashStorageBytes(hashCapacity), TableHeader.HashStorage);
@@ -2816,7 +2816,7 @@ export class CPU implements MappedPageInvalidator {
 			} else if (compiledBlockHasContinuation(op, sourcePage.b[sourceWord])) graph.enqueue(successorPc, true);
 		}
 		if (!(graph.flags[entryIndex] & SourceWord.Available)) { page.dispatchOps[word] = page.ops[word]; return; }
-		const plans = graph.plan(pages);
+		const plans = graph.plan(pages, image);
 		const region = compileJavaScriptRegion(plans, image, this,
 			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words, verified ? version : -1);
 		if (!this.compiledCodeCache.install(region, merged)) {

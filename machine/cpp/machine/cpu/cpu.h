@@ -67,6 +67,7 @@ class NativeCompilerWorker;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 enum class NativeBuiltinCallOutcome : u32;
 struct NativeArithmeticFeedback;
+struct NativeRecordTemplate;
 struct NativeBlockExitSite;
 struct NativeBlockRunState;
 struct NativeCpuRunState;
@@ -500,6 +501,8 @@ private:
 	std::optional<NativeFixedCallPlan> captureNativeFixedCall(Blua32ExecutionImage&, u32 prototype, int supplied) const;
 	void observeNativeCallTarget(CallFrame&, DecodedInstructionPage&, u32 pc);
 	static void* tryReturnNativeFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
+	static u32 allocateNativeTable(CPU*, u32 array, u32 hash);
+	static u32 allocateNativeRecord(CPU*, const NativeRecordTemplate*, const Value* fields);
 	static u32 readNativeLength(GcHeap*, const StringPool*, Value* operand) noexcept;
 	static int placeNativeVarargs(NativeBlockRunState*, int first, int requested) noexcept;
 	friend class NativeLowering;

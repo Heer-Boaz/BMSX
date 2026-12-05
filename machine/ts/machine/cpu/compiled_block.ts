@@ -2,6 +2,8 @@ import { ValueMoveKind, INSTRUCTION_BYTES } from '../../spec/blua32/instruction_
 import { BASE_CYCLES, OPCODE_COUNT, OpCode } from '../../spec/blua32/opcode';
 import { DECODED_PAGE_WORDS, DecodedDispatchOp, type Blua32ExecutionImage, type DecodedInstructionPage } from './execution_image';
 import { ValueTag } from './value';
+import { LuaAllocationMode } from './lua_heap';
+import type { TableRecordTemplate } from './table';
 import { BuiltinFunctionId } from '../../spec/blua32/builtin';
 import type { Memory } from '../memory/memory';
 import { compiledArithmeticSupports, emitArithmetic } from './compiled_block_arithmetic';
@@ -70,7 +72,7 @@ for (const [op, exit] of [
 	[OpCode.STORE_MEM, CompiledBlockExit.WriteMemory], [OpCode.STORE_MEM_D, CompiledBlockExit.WriteMemory],
 	[OpCode.STORE_MEM_WORDS, CompiledBlockExit.WriteWords],
 	[OpCode.VARARG, CompiledBlockExit.Vararg], [OpCode.SETUP, CompiledBlockExit.WriteUpvalue],
-	[OpCode.LOADKR, CompiledBlockExit.InvalidConstant],
+	[OpCode.LOADKR, CompiledBlockExit.InvalidConstant], [OpCode.NEWT, CompiledBlockExit.AllocateTable],
 ] as const) sideExitKinds[op] = exit;
 
 function compiledBlockExitResumesFrame(exit: CompiledBlockExit): boolean {
@@ -168,7 +170,6 @@ emitters[OpCode.HALT] = emitters[OpCode.JMP];
 emitters[OpCode.CALL] = emitters[OpCode.JMP];
 emitters[OpCode.RET] = emitters[OpCode.JMP];
 emitters[OpCode.SETLIST] = emitters[OpCode.JMP];
-emitters[OpCode.NEWT] = emitters[OpCode.JMP];
 emitters[OpCode.CONCAT] = emitters[OpCode.JMP];
 emitters[OpCode.CONCATN] = emitters[OpCode.JMP];
 emitters[OpCode.CLOSURE] = emitters[OpCode.JMP];
@@ -176,7 +177,7 @@ emitters[OpCode.RFE] = emitters[OpCode.JMP];
 
 export function compiledBlockSupports(op: number, a: number, c: number): boolean {
 	if (op === OpCode.MOV && c > ValueMoveKind.FloatFromBits || op === OpCode.JMP && a !== 0) return false;
-	return emitters[op] !== undefined || compiledArithmeticSupports(op)
+	return emitters[op] !== undefined || op === OpCode.NEWT || compiledArithmeticSupports(op)
 		|| compiledContextSupports(op)
 		|| compiledTableSupports(op)
 		|| compiledControlSupports(op)
@@ -211,7 +212,9 @@ export function compiledBlockComparison(op: number): boolean {
 	return op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE;
 }
 
+export type CompiledRecord = { readonly template: TableRecordTemplate; readonly operands: Int16Array; readonly end: number; readonly last: number };
 export type CompiledBlockSource = {
+	readonly record?: CompiledRecord;
 	readonly page: DecodedInstructionPage;
 	readonly firstWord: number;
 	readonly endWord: number;
@@ -237,7 +240,7 @@ export type EmittedJavaScriptBlock = {
 export function emitJavaScriptBlock(
 	plan: CompiledBlockSource,
 	memory: Memory, exits: CompiledBlockExitSite[], residents: ReadonlyMap<number, boolean>, outputs: ReadonlySet<number>,
-	writeBacks: CompiledExitWriteBacks, image: Blua32ExecutionImage,
+	writeBacks: CompiledExitWriteBacks, image: Blua32ExecutionImage, templates: TableRecordTemplate[],
 	loopImports?: ReadonlyMap<number, number>, privateLap = false,
 ): EmittedJavaScriptBlock {
 	const { page, firstWord, endWord, skippedInstructionWidth } = plan;
@@ -322,6 +325,24 @@ export function emitJavaScriptBlock(
 			const memoryExit = `{S.memoryAddress=a;${registers.exit(exitIndex)}}`;
 			if (words) source.push(emitWordStores(page, word, address, memoryExit, numericFault, registers));
 			else source.push(emitMemoryAccess(page, word, address, memoryExit, numericFault, memory, registers));
+		} else if (op === OpCode.NEWT) {
+			const record = plan.record;
+			source.push(`{const A=cpu.allocateTable(${page.b[word]},${page.c[word]},${LuaAllocationMode.Unassisted});if(!A) ${registers.exit(exitIndex)}`);
+			if (record) {
+				const id = templates.push(record.template) - 1;
+				for (let i = 0; i < record.operands.length; ++i) {
+					const operand = record.operands[i];
+					source.push(`tb.constructorFields[${i}]=tv(${registers.tagOperand(operand)},${registers.wordOperand(operand)});`);
+				}
+				source.push(`tb.fillStringRecord(A,rec[${id}]);`);
+				cycles += record.operands.length * BASE_CYCLES[OpCode.SETFIELD];
+				sourceWords += record.end - endWord;
+				currentPc += (record.last - word) * INSTRUCTION_BYTES;
+				nextPc += (record.end - endWord) * INSTRUCTION_BYTES;
+				lastPc = nextPc - INSTRUCTION_BYTES;
+			}
+			source.push(registers.writeEncoded(page.a[word], `${ValueTag.Table}`, 'A', ValueTag.Table), '}');
+			registerTop = Math.max(registerTop, page.a[word] + 1);
 		} else if (arithmetic) {
 			source.push(emitArithmetic(page, word, registers, numericFault));
 		} else {
@@ -345,7 +366,6 @@ export function emitJavaScriptBlock(
 		case OpCode.RET: terminalExit = CompiledBlockExit.Return; break;
 		case OpCode.ITERN: terminalExit = CompiledBlockExit.IterateTable; sourceWords += skippedInstructionWidth; break;
 		case OpCode.SETLIST: terminalExit = CompiledBlockExit.SetList; break;
-		case OpCode.NEWT: terminalExit = CompiledBlockExit.AllocateTable; break;
 		case OpCode.CONCAT: terminalExit = CompiledBlockExit.Concat; break;
 		case OpCode.CONCATN: terminalExit = CompiledBlockExit.ConcatRange; break;
 		case OpCode.CLOSURE: terminalExit = CompiledBlockExit.CreateClosure; break;

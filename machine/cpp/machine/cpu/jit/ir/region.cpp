@@ -29,6 +29,7 @@ struct OperationFlow {
 
 	Flow operator()(const NativeTableAccess&) const { return Flow::Linear; }
 	Flow operator()(const NativeVararg& op) const { return op.requested == 0 ? Flow::Linear : Flow::Checkpoint; }
+	Flow operator()(const NativeTableAllocation&) const { return Flow::Checkpoint; }
 	Flow operator()(const NativeLength&) const { return Flow::Checkpoint; }
 	// Direct backing access stays in the source group. Its existing guards
 	// send MMIO, faults and watched code writes to an exact semantic exit.
@@ -53,6 +54,9 @@ struct NativeWindowExtent {
 
 	u32 operator()(const auto&) const { return slots.fixedExtent(); }
 	u32 operator()(const auto& op) const requires requires { op.terminalExit; } { return cpuOwned ? slots.fixedExtent() : 0; }
+	u32 operator()(const NativeTableAllocation& table) const {
+		return table.record ? table.record->requiredSlots : slots.fixedExtent();
+	}
 	u32 operator()(const NativeReturnSite&) const { return 0; } // Only the receiving placement selects a source.
 	u32 operator()(const NativeClosure&) const { return 0; } // CLOSURE admits its optional Bx register in the owner.
 	u32 operator()(const NativeTableIterator& op) const { return op.ownsSkip() || cpuOwned ? slots.fixedExtent() : 0; }
@@ -106,6 +110,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_sideExits.clear();
 	m_admissionReplays.clear();
 	m_records.clear();
+	m_recordSources.clear();
+	m_recordEnds.clear();
 	m_ranges.clear();
 	m_ownFieldAddresses.clear();
 	const bool recorded = specializations.link != NativeTraceLink::NotRecorded;
@@ -115,8 +121,17 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	m_blocks.reserve(sources.size());
 	size_t fixedReads = 0, fixedStores = 0, indexed = 0;
 	bool stackCapture = false;
+	if (options.immutableSource && cpuOwned) planRecordConstructors(sources, specializations, recorded);
+	size_t recordIndex = 0, skipFields = 0;
 	for (size_t i = 0; i < sources.size(); ++i) {
-		const auto& source = sources[i];
+		auto source = sources[i];
+		if (skipFields) {
+			const auto drop = std::min(skipFields, source.instructions.size());
+			skipFields -= drop;
+			source.instructions = source.instructions.subspan(drop);
+			if (source.instructions.empty()) continue;
+			if (source.stringRange) source.stringRange -= drop;
+		}
 		const size_t first = m_instructions.size();
 		const u16 child = i + 1 < sources.size() && sources[i + 1].frame > source.frame ? sources[i + 1].frame : 0;
 		for (const auto& inst : source.instructions) {
@@ -172,6 +187,16 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			row.pc = inst.pc;
 			row.width = inst.decoded->width;
 			row.baseCycles = inst.decoded->baseCycles;
+			if (recordIndex < m_recordSources.size() && m_recordSources[recordIndex] == i && &inst == &source.instructions.back()) {
+				const auto& record = m_records[recordIndex];
+				auto& allocation = std::get<NativeTableAllocation>(row.operation);
+				allocation.record = &record;
+				++recordIndex;
+				allocation.issueWords = row.width;
+				row.width = static_cast<u8>((record.nextPc - row.pc) / INSTRUCTION_BYTES);
+				row.baseCycles += record.count * BASE_CYCLES[u8(OpCode::SETFIELD)];
+				if (recorded) skipFields = record.count;
+			}
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 			switch (static_cast<OpCode>(inst.decoded->op)) {
 			case OpCode::NEWT: row.attempt = NativeAttempt::NewTable; break;
@@ -191,7 +216,8 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		size_t segment = 0;
 		for (size_t index = 0; index < count; ++index) {
 			const bool last = index + 1 == count;
-			if (!last && nativeOperationFlow(operations[index].operation) == NativeOperationFlow::Linear) continue;
+			if (!last && nativeOperationFlow(operations[index].operation) == NativeOperationFlow::Linear
+				&& (m_recordEnds.empty() || !std::ranges::binary_search(m_recordEnds, operations[index + 1].pc))) continue;
 			const size_t length = index - segment + 1;
 			buildBlock(operations.subspan(segment, length), cpuOwned, source.frame, last ? &source : nullptr);
 			segment = index + 1;
@@ -411,8 +437,6 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	if (inlining || specializations.parentSnapshot) planTraceStack(specializations);
 	if (recorded) planTraceProgress(specializations);
 	planAdmissionReplays(specializations);
-	// Table allocation leaves native execution, so it cannot occur on a peeled lap.
-	if (options.immutableSource && !peeled) planRecordConstructors(directory, specializations.imageConstants, recorded);
 }
 
 } // namespace bmsx

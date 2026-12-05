@@ -56,7 +56,7 @@ for (const wide of [false, true]) test(`NEWT pays the base cycle charge and rese
 	const entry = frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
 	const state = { remainingCycles: 1, registerTop: frame.top, memoryAddress: 0 };
 	const exit = entry.region.exits[entry.region.execute(frame.registers, frame.executionImage.constWords, frame.decodedPage!, frame, entry.entry, state)];
-	assert.equal(exit.exit, CompiledBlockExit.AllocateTable);
+	assert.equal(exit.exit, CompiledBlockExit.Continue);
 	for (const cpu of [generated, scalar]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.rootThread.frameAtDepth(0).registers.setNil(1);

@@ -758,8 +758,8 @@ void allocationChargesFixedCycles() {
 		const auto& page = *native.cpu.activeThread()->currentFrame->decodedPage;
 		const auto index = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 		test::waitForNativeEntry(native.cpu, page, index);
-		require(page.nativeBlocks->entry(index)->terminal.exit == NativeBlockExit::AllocateTable,
-			"the charge is tested through the native allocation exit");
+		require(page.nativeBlocks->entry(index)->sideExits.front().exit == NativeBlockExit::AllocateTable,
+			"native allocation has an assisted slow path");
 #endif
 		for (auto* machine : {&native, &scalar}) {
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
@@ -816,7 +816,7 @@ void wideAllocationFailure() {
 	const auto& frame = *native.cpu.activeThread()->frameAtDepth(0);
 	const auto* page = frame.executionImage->nativeCodeLookup->find(native.rom.textAddress, 0);
 	const auto& block = page->nativeBlocks->entry((native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(block && block->terminal.exit == NativeBlockExit::AllocateTable, "the WIDE allocator is a real typed native exit, not interpreter dispatch");
+	require(block && std::ranges::any_of(block->sideExits, [](const auto& exit) { return exit.exit == NativeBlockExit::AllocateTable; }), "the WIDE allocator can materialize its precise fault exit");
 #endif
 	for (auto* m : {&native, &scalar}) {
 		auto& cpu = m->cpu; auto& root = *cpu.activeThread()->frameAtDepth(0); root.registers.set(8, valueInteger(73)); root.registers.set(9, valueNil()); root.writeControl(bmsx::FrameField::Top, 9);

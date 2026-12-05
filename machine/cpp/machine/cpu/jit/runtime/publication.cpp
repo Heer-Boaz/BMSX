@@ -241,11 +241,6 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, std::span<const Nativ
 		const auto& source = sourceFor(block.firstPc);
 		auto& page = *source.page;
 		auto& exit = block.terminal;
-		if (exit.exit == NativeBlockExit::AllocateTable && exit.recordConstructor) {
-			auto& recipe = *exit.recordConstructor;
-			for (u32 bank = firstBank; bank < endBank; ++bank)
-				recipe.continuation[bank] = lookup->entrySlot(recipe.nextPc, bank);
-		}
 		bindContinuation(exit);
 		if (exit.exit == NativeBlockExit::Call && exit.operands.call.supplied >= 0 && source.immutable
 			&& Blua32RomFunctionDirectory::ownsAddress(image.executionDomainId, exit.currentPc)) {

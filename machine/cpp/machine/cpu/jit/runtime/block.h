@@ -40,7 +40,7 @@ struct NativeRegionSource;
 struct DecodedInstruction;
 struct NativeCpuRunState;
 struct NativeBlockExitSite;
-struct NativeTableConstructor;
+struct NativeRecordTemplate;
 
 struct NativeBlockLink {
 	void disconnect();
@@ -121,7 +121,6 @@ struct NativeBlockExitSite {
 	// Branches and pre-CALL identity guards may link to native entries.
 	union {
 		mutable NativeBlockLink link{};
-		NativeTableConstructor* recordConstructor;
 		mutable NativeFixedCallBinding fixedCall;
 		DecodedInstruction* observingCall;
 	};
@@ -184,7 +183,7 @@ private:
 	std::vector<NativeTraceExit> m_guards;
 	std::vector<std::unique_ptr<NativeBlock>> m_sideTraces; // LuaJIT root's nextside chain, in attachment order.
 	NativeCodeRegion* m_root = this;
-	std::vector<NativeTableConstructor> m_constructors;
+	std::vector<NativeRecordTemplate> m_constructors;
 	std::unique_ptr<NativeTraceConstants> m_constants;
 	std::vector<NativeInlineActivation> m_inlineFrames;
 	std::vector<std::unique_ptr<NativeBlock>> m_privateBlocks;
