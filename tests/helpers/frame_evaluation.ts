@@ -3,18 +3,18 @@ import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import { linkTestSystemBlua32 } from './blua32';
+import { STRING_FIRMWARE_PATHS } from './firmware_modules';
 import { systemCaseSource } from './system_case_rom';
 
 /** Actual firmware compiler/REPL and the production packed diagnostic directory. */
 function compileFrameEvaluationProgram(execution: string, optLevel: 0 | 3, includeDiagnostics = true) {
 	const modules = [
-		...['base', 'number/parse', 'table', 'coroutine', 'string/base', 'string/pattern', 'debug/scopes', 'debug/frame_scopes', 'debug/frame', 'shell/repl'],
+		...['base', 'number/parse', 'table', 'coroutine', ...STRING_FIRMWARE_PATHS, 'debug/scopes', 'debug/frame_scopes', 'debug/frame', 'shell/repl'],
 		...readdirSync('machine/bios/compiler').filter(name => name.endsWith('.lua')).sort().map(name => `compiler/${name.slice(0, -4)}`),
 	].map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
 	modules.push({ path: 'bmsx/blua32', source: BLUA32_FIRMWARE_MODULE_SOURCE },
 		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
-		{ path: 'frame_test/primitives', source: `__bmsx_set_string_index(require('string/base'))
-frame_count = __bmsx_frame_count
+		{ path: 'frame_test/primitives', source: `frame_count = __bmsx_frame_count
 running_thread = __bmsx_coroutine_running
 frame_header = __bmsx_frame_header
 get_frame_register = __bmsx_get_frame_register
@@ -25,8 +25,7 @@ create_thread = __bmsx_coroutine_create
 yield_thread = __bmsx_coroutine_yield` });
 	const source = `require('base')
 table = require('table')
-string = require('string/base')
-string.find = require('string/pattern').find
+string = require('string')
 coroutine = require('coroutine')
 lua_compiler = require('compiler/api')
 load = lua_compiler.load
@@ -46,7 +45,7 @@ export function compileFrameEvaluationTest(body: string, optLevel: 0 | 3, includ
 	return compileFrameEvaluationProgram(`return pcall(function()\n${body}\nend)`, optLevel, includeDiagnostics);
 }
 
-export const suspendedScopeCases = new Set(['coroutine', 'completion_injection', 'for_close_restore', 'table_join', 'error_objects']);
+export const suspendedScopeCases = new Set(['coroutine', 'completion_injection', 'for_close_restore', 'table_join', 'error_objects', 'pattern_matches']);
 
 /** Run the physical scopes and firmware compiler in one installed image. */
 export function compileFrameEvaluationCaseRom(cases: readonly [string, string][], optLevel: 0 | 3) {
@@ -59,6 +58,7 @@ ${body}`])), optLevel);
 const callArguments = readFileSync('tests/fixtures/lua_call_arguments.lua', 'utf8');
 const captureExits = readFileSync('tests/fixtures/lua_capture_exits.lua', 'utf8');
 
+const patternMatches = readFileSync('tests/fixtures/lua_pattern_matches.lua', 'utf8');
 const floatDisplay = readFileSync('tests/fixtures/lua_float_display.lua', 'utf8');
 const errorObjects = readFileSync('tests/fixtures/lua_error_objects.lua', 'utf8');
 const booleanSlots = readFileSync('tests/fixtures/lua_boolean_slots.lua', 'utf8');
@@ -90,6 +90,21 @@ local loaded = assert(load([=[
 ${indexChains}
 ]=]))
 assert(loaded()(128, string))
+return true`,
+	pattern_matches: `
+local function rom()
+${patternMatches}
+end
+assert(rom())
+assert(assert(load([=[${patternMatches}]=]))())
+local it = string.gmatch('abc', '()a*()')
+local first, last = it()
+assert(first == 1 and last == 2)
+halt_until_irq
+first, last = it()
+assert(first == 3 and last == 3)
+first, last = it()
+assert(first == 4 and last == 4 and it() == nil)
 return true`,
 	call_arguments: `
 local function rom()

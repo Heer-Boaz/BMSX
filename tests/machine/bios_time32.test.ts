@@ -7,12 +7,10 @@ import { asClosure, valueFloat, valueInteger } from '../../machine/ts/machine/cp
 import { IO_SYS_TIME_MS } from '../../machine/ts/spec/bmsx/io';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
-import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
+import { BASE_FIRMWARE_MODULES, STRING_FIRMWARE_PATHS } from '../helpers/firmware_modules';
 import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 
-const sources = ['os', 'math', 'math/random', 'math/trig', 'math/trig/reduce', 'string', 'string/base',
-	'string/pattern', 'string/format', 'number/format', 'string/pack', 'string/float/decode',
-	'string/float/encode', 'table'].map(path => {
+const sources = ['os', 'math', 'math/random', 'math/trig', 'math/trig/reduce', ...STRING_FIRMWARE_PATHS, 'table'].map(path => {
 	const source = readFileSync(`machine/bios/${path}.lua`, 'utf8');
 	return { path, source };
 });

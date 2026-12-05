@@ -11,11 +11,12 @@ struct bios_pattern_manual_result
 	position_capture: word
 	position_text_match: word
 	negative_start: word
-	empty_find_nil: word
+	empty_find_start: word
+	empty_find_end: word
 	empty_match_length: word
 	word_count: word
-	word_heads: word[3]
-	anchored_count: word
+	word_heads: word[4]
+	caret_count: word
 	greedy_match: word
 	minimal_match: word
 	balanced_match: word
@@ -33,8 +34,6 @@ struct bios_pattern_manual_result
 	empty_substitution_count: word
 	zero_limit_match: word
 	zero_limit_count: word
-	deferred_replacement_match: word
-	deferred_replacement_count: word
 	invalid_pattern_error: word
 	invalid_capture_error: word
 	invalid_replacement_error: word

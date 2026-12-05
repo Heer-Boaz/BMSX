@@ -2084,6 +2084,93 @@ PUC but still throws `object` in BMSX. Argument checking and source position
 selection for [`error(message, level)`](https://www.lua.org/manual/5.5/manual.html#pdf-error)
 are not fixed by changing error-object propagation.
 
+**Next owner decision (not implemented): source lines for BIOS `load` are
+wanted.** Extra guest RAM and guest cycles are acceptable; ordinary host
+execution should see no or negligible cost. Do not fetch a line or publish
+an extra PC at each dispatch, allocate line data per activation, or put a
+debug guard in each trace. LuaJIT `lj_parse.c:bcemit_INS` records the source
+line at emission; `fs_prep_line/fs_fixup_line` store deltas from the first
+line in the immutable prototype (one, two or four bytes per entry according
+to its line range). At the error, `lib_base.c:error` calls
+`lj_err.c:luaL_where`; `lj_debug.c:lj_debug_frame/lj_debug_line` select the
+activation and resolve its saved PC. Normal ARM dispatch does not read that
+table. BMSX debug ROMs **already** carry a packed diagnostic range directory
+(see `machine/bios/shell/source_location.lua:resolve`). The BIOS compiler has
+source positions but `machine/bios/compiler/linker.lua:link` writes no line
+table for loaded code. Reuse existing owners rather than copy ROM source
+text, shell output state, or an entire AST into the CPU.
+
+On the same named, three-frame input, 32-bit PUC 5.5.1 and the pin both
+selected the error call (line 3) at level 1 and its caller (line 5) at level
+2. Both left the string alone at levels 0 and 99, preserved a table error at
+a valid level, and rejected a table as the level even with a non-string
+error object. With stripped bytecode PUC returned just the message; the pin
+added `stripped:0:`. Use [Lua 5.5's error owner](https://www.lua.org/source/5.5/lbaselib.c.html#luaB_error)
+and [location lookup](https://www.lua.org/source/5.5/lauxlib.c.html#luaL_where),
+not LuaJIT's stripped placeholder. Test a real location only when available;
+check compile/load, error-path and ordinary execution costs separately.
+
+### String patterns: match byte positions, not intermediate strings
+
+The runnable pattern cart required an empty substitution to delete every
+source byte, `false` in a replacement table to become text, and a plain
+empty search at the final gap to fail. The BIOS also ignored `gmatch`'s
+optional starting position. A source-level before/after probe on ARM
+returned checksum 131 then 233: on `"ab"` the empty replacements are between
+the bytes (`"!a!b!"`, three matches), and starting `"()a"` at −1 in
+`"aba"` finds position 3, not 1.
+
+- The pin's `lib_string.c:MatchState,classend,matchbracketclass,match`
+  follows bytes and keeps the live prefix of start/length capture pairs.
+  `start_capture/end_capture/match_capture` restore failed choices or
+  compare against the original input; they do not need a Lua object for
+  every attempted capture. `match_class_map` and `lj_char.c:lj_char_bits`
+  classify a byte with masks (%w is alphanumeric, not underscore).
+  BMSX keeps one scratch capture stack per call/iterator and uses the
+  same masks in 288 immutable ROM bytes. Only real branching needs
+  backtracking state; public captured strings are made on demand.
+- `str_find_aux` and `lj_str.c:lj_str_find/lj_str_haspattern` distinguish
+  plain search. `lj_ffrecord.c:recff_string_find` records an eligible plain
+  search; it does not compile this general pattern iterator. The pin's
+  `string_gmatch_aux` cursor and `string_gsub` are **not** the language
+  oracle for adjacent empty matches. [PUC 5.5](https://www.lua.org/source/5.5/lstrlib.c.html#gmatch_aux)
+  remembers the last accepted end, as required by the
+  [multiple-match rule](https://www.lua.org/manual/5.5/manual.html#6.5.1).
+  On `"abc", "()a*()"` PUC returned 1:2, 3:3, 4:4. The pin also returned
+  2:2 and ignored the optional starting position. BMSX keeps the endpoint
+  and checks it on successful matches; no CPU continuation or tariff added.
+- `add_value/string_gsub` distinguish a text, table or function replacement;
+  false/nil retain the match, but it still counts. Only an argument **tag**
+  distinguishes the three modes. One private tag dispatch (TS/C++, fixed
+  builtin price 1 per gsub call) admits the template/lookup/call once, not
+  a type-name conversion and reparse per match. The BIOS owns traversal,
+  grouping of unchanged spans, actual Lua calls and table indexing. Its
+  output chunks are allocated only for a supplied replacement value (not
+  for false/nil) and share the existing table join. Unlike a single
+  unbounded host fast function, BIOS backtracking and
+  callbacks can service actual guest deadlines via ordinary execution.
+  This does not establish that the remaining host cost is necessary.
+
+**Same-input ARM evidence.** [Three patterned fields](../tests/benchmarks/luajit_compare/fixtures/pattern_words.lua),
+O3 real linked BIOS, Cortex-A7 QEMU, eight warmups and one counted call,
+checksum 64 throughout. Dynamic ARM instructions / read events / write events:
+
+| Backend | BMSX old matcher | BMSX new matcher | Pinned LuaJIT |
+|---|---:|---:|---:|
+| Interpreter | 791,969 / 277,840 / 116,051 | 571,732 / 197,982 / 71,326 | 6,911 / 2,064 / 1,097 |
+| JIT enabled | 781,069 / 280,407 / 127,097 | 420,265 / 146,674 / 61,131 | 6,946 / 2,069 / 1,102 |
+
+BMSX guest cycles were 24,391 → 18,765; the pin used its C matcher with
+no published trace. There is a **code-size regression**: BMSX published
+10,996 native bytes in eight regions, previously 5,434 in seven. Compared
+with the intermediate conditional byte classifier, ROM masks made scalar
+execution slightly more expensive (543,441 → 571,732 ARM instructions)
+and native-enabled execution cheaper (531,722 → 420,265). The Thumb-2
+`class_match` region masks the index and reads bytes, but retains slot tag
+guards, mapped address selection, credit exits and cold branches. Generated
+JS also executes guest blocks; it does not have a compiled pattern fast
+function. These counts include callees; they do not predict a Mini frametime.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

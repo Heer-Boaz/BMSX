@@ -9,3 +9,7 @@ export const BASE_FIRMWARE_MODULES = ['base', 'number/parse'].map(path => ({
 export const COROUTINE_FIRMWARE_MODULES = ['debug/frame_scopes', 'coroutine'].map(path => ({
 	path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
 }));
+
+/** The public string library and its modules (base and table are boot dependencies). */
+export const STRING_FIRMWARE_PATHS = ['string', 'string/base', 'string/pattern', 'string/pattern_match', 'string/format',
+	'number/format', 'string/pack', 'string/float/decode', 'string/float/encode'] as const;

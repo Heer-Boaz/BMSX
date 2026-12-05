@@ -658,8 +658,8 @@ of inherited behavior to verify; none was fixed at that checkpoint.
 | The native value-window test seeded occupied slots, padded an overlapping return with nil, then compared the *entire* two padded values with raw zero. | The requested positions are nil; the moved integers and the adjacent untouched slots retain their values. | The existing slot owner already clears just the tags. Fixed the failing oracle in `tests/cpp/value32_test.cpp`, including the primitive checks for missing builtin arguments and transported true. No payload write added. |
 
 Coverage here is the two numeric TS suites, native value test and BIOS number-text
-conformance case, not the whole inventory. String arithmetic and `gmatch(init)`
-remain separate open findings.
+conformance case, not the whole inventory. String arithmetic remains separate;
+`gmatch(init)` is covered by the pattern probe below.
 
 ### Private primitive words at test and debugger boundaries
 
@@ -691,3 +691,18 @@ failing BMSX probe passed on TS and C++, including JS/native-enabled execution
 and ARM32 scalar and native-enabled replay. [Costs and open error-level
 handling](lua55-complexity-review.md#error-objects-convert-nil-after-the-message-handler).
 Scope is the listed assertions and error paths, not all BIOS or Studio tests.
+
+### Pattern search, iteration and replacement
+
+| Old promise or missing coverage | Guest observation | Replacement |
+|---|---|---|
+| The runnable BIOS sample expected `gsub("abc", "", "_") == "____"`, a false table value to print as text, and an empty plain search at the final gap to fail. It also checked three exact error messages. Its old automated cart assertion was removed in `389a7277b`; do not count it as a current failing unit test. | The text is `"_a_b_c_"` with four matches. Nil/false keep the original bytes. An empty search at 4 in `"abc"` returns **4,3**. An invalid replacement argument fails even when the pattern never matches; error spelling is not the contract. | Corrected the executable cart and both BIOS pattern owners. The [Lua 5.5 fixture](../tests/fixtures/lua_pattern_matches.lua) independently checks those public results together with byte classes, captures, anchors, callback reentry and actual result counts. |
+| `gmatch` silently ignored its third argument and accepted another empty match at the previous endpoint. | A negative start is relative to the string; a caret is literal in `gmatch`. Adjacent accepted ends differ. A live iterator resumes correctly after an ordinary guest stop and its own save/load. | Same Lua input compiled from ROM and by BIOS `load` at O0/O3. The frame case stops **after a real match**, collects and restores; it does not inspect a private cursor or budget. [Sources and ARM comparison](lua55-complexity-review.md#string-patterns-match-byte-positions-not-intermediate-strings). |
+| The frame-conformance watchdog granted the entire growing batch exactly as much work as a single case. | Each backend must complete the inputs and real restore checks under predetermined funding; one case's workload is not an upper bound on the sum. | `3247ebdaa` supplies both runners the same independently chosen allowance **before** execution. No price, guest clock or backend endpoint changed. Table iteration and BIOS float keep their own prior limits. |
+
+Focused validation: binary32 PUC 5.5.1, the pinned LuaJIT at the specific
+points of difference, both BMSX compiler paths, TS interpreter/JS and
+Cortex-A7 scalar/native-enabled replay. The full frame runner completed
+all 37 cases at O0/O3; the separately built sample cart and headless BIOS
+builtins test completed. This is coverage of the assertions above, not the
+entire string library or the current 1,125-file test inventory.

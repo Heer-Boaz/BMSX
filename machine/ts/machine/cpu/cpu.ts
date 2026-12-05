@@ -3697,6 +3697,17 @@ export class CPU implements MappedPageInvalidator {
 				this.memory.invalidateRamWrite(offset, LUA_RANDOM_STATE_BYTES);
 				break;
 			}
+			case BuiltinFunctionId.StringReplacement: {
+				const repl = args.length ? args.registers.get(args.base) : valueNil();
+				const tag = valueTag(repl);
+				if (tag === ValueTag.Table) {
+					out.push(valueNil());
+					out.push(repl);
+				} else if (tag !== ValueTag.Closure && tag !== ValueTag.BuiltinFunction) {
+					out.push(valueString(libraryString(repl, this.stringPool)));
+				}
+				break;
+			}
 			case BuiltinFunctionId.CheckString:
 				out.push(valueString(libraryString(args.length ? args.registers.get(args.base) : valueNil(), this.stringPool)));
 				break;

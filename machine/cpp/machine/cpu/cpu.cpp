@@ -1265,6 +1265,16 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			m_memory.invalidateRamWrite(offset, LuaRandom::stateBytes);
 			break;
 		}
+		case BuiltinFunctionId::StringReplacement: {
+			const Value repl = args[0];
+			if (valueIsTable(repl)) {
+				out.push_back(valueNil());
+				out.push_back(repl);
+			} else if (!valueIsClosure(repl) && !valueIsBuiltinFunction(repl)) {
+				out.push_back(valueString(libraryString(repl, m_stringPool)));
+			}
+			break;
+		}
 		case BuiltinFunctionId::CheckString:
 			out.push_back(valueString(libraryString(args[0], m_stringPool)));
 			break;

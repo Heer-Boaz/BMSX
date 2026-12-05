@@ -7,6 +7,7 @@ import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import { parseLuaChunk } from '../../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
 import { describeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/disassembler';
+import { STRING_FIRMWARE_PATHS } from '../../helpers/firmware_modules';
 import { linkTestSystemBlua32 } from '../../helpers/blua32';
 
 // Compile the exact LuaJIT input with the production Lua frontend and linker.
@@ -20,11 +21,11 @@ assert.ok(optLevel === 0 || optLevel === 3, 'optimization level must be 0 or 3')
 const source = readFileSync(sourcePath, 'utf8');
 const modulePath = `luajit_compare/${basename(sourcePath, '.lua')}`;
 const entryPath = libraries ? 'luajit_compare/boot' : modulePath;
-const entrySource = libraries ? `require('base')\ntable = require('table')\nstring = require('string/base')\nreturn require('${modulePath}')` : source;
+const entrySource = libraries ? `require('base')\ntable = require('table')\nstring = require('string')\nreturn require('${modulePath}')` : source;
 // CPU-only benchmarks do not boot a console. Library benchmarks must run
 // the real library; keep its setup outside the measured guest function.
 const modules = libraries ? [
-	...['base', 'number/parse', 'table', 'string/base'].map(path => ({
+	...['base', 'number/parse', 'table', ...STRING_FIRMWARE_PATHS].map(path => ({
 		path, displayPath: `machine/bios/${path}.lua`, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
 	})),
 	{ path: 'tty/console', displayPath: 'tty/console', source: 'return {write=function() end,end_line=function() end}' },
