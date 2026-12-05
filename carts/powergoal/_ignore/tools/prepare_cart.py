@@ -29,7 +29,7 @@ def rom_tables(program, seed):
         declarations.append(f'rodata {name}: {typ}[] = {{\n\t' + ',\n\t'.join(rows) + ',\n}')
         exports.append(name)
     for name, pos, count in [('cosine',0x228a,256),('cosine_q15',0x208a,256),
-                             ('goal_range',0x2feae,16),('match_seconds',0x7eaa,4),('keeper_rect',0x214f4,12),('avoid_turn',0x30260,64),('input_angles',0x14cf4,16),
+                             ('goal_range',0x2feae,16),('match_seconds',0x7eaa,4),('keeper_rect',0x214f4,16),('avoid_turn',0x30260,64),('input_angles',0x14cf4,16),
                              ('pass_charge_counts',0x14fda,4),('pass_follow_counts',0x15944,7),
                              ('tackle_counts',0x15b96,7),('recover_counts',0x15cc0,3),
                              ('receive_base',0x1696c,4),('receive_offsets',0x16974,32),
@@ -41,7 +41,9 @@ def rom_tables(program, seed):
                              ('pass_charge_base',0x15788,1),('pass_base',0x15780,1),
                              ('tackle_base',0x15b10,1),('recover_base',0x15caa,1),
                              ('kick_fwd',0x1072a,1),('kick_back',0x10730,1),
-                             ('keeper_stand',0x218ac,6),('keeper_move',0x218dc,12),('kickoff_sequence',0x10736,9),
+                             ('keeper_sequences',0x21894,(0x2285e-0x21894)//2),
+                             ('keeper_stats',0x1fb1e,32*4),('keeper_hand_xy',0x1e72c,16),
+                             ('keeper_dive_xy',0x1ce90,16),('keeper_parry_xy',0x217be,16),('kickoff_sequence',0x10736,9),
                              ('charge_counts',0x15af8,4),('follow_counts',0x15b02,6),('fall_counts',0x16d90,7),
                              ('rise_counts',0x16b48,4),('fall_base',0x16cf6,4),
                              ('lying_base',0x16c06,4),('rise_base',0x16c0e,4),
@@ -87,7 +89,7 @@ def main():
     rom_tables(rom,seed)
     match_art.pack(rom, REGIONS, REF/'captures/walk-controlled-001/frame-002580-palette.bin', GEN)
     catalog=json.loads((REF/'data/rebuild/audio-assets.json').read_text())
-    commands = (0x2a,0x52,0x60,0x67,0x69,0x6b,0x6d,0x6f,0x70,0x71,0x88,0x89,0x9e)
+    commands = (0x2a,0x52,0x5b,0x60,0x67,0x69,0x6b,0x6c,0x6d,0x6e,0x6f,0x70,0x71,0x74,0x7c,0x7e,0x88,0x89,0x9e)
     with (REGIONS/'taito_en_ensoniq.bin').open('rb') as src, mmap.mmap(src.fileno(),0,access=mmap.ACCESS_READ) as region:
         for command in commands:
             asset=f'pg_sfx{command:02x}'

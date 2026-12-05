@@ -6,8 +6,6 @@ local player<const> = require('game/player')
 local signed16<const> = require('game/words').signed16
 local ranges<const>: *u16 = data.goal_range
 local avoids<const>: *u16 = data.avoid_turn
-local stand<const>: *u16 = data.keeper_stand
-local walk<const>: *u16 = data.keeper_move
 
 -- 2b924: strict WORD comparisons preserve pool order on ties. The four
 -- IDs also identify their actor records; no duplicate host pointer array.
@@ -217,32 +215,4 @@ local cpu<const> = function(m, t, a)
 	end
 end
 
--- 1c2e6 tracking target; the keeper has a 512-unit arc around either goal
--- and separate start/stop thresholds for walking. The keeper atlas follows
--- 218ac/218dc frames rather than field-player costume substitution.
-local keeper<const> = function(m, a)
-	local b<const> = m.ball
-	local x, y = signed16(b.x), signed16(b.y)
-	if (b.flags & 0x8000) ~= 0 then x, y = signed16(b.owner.x), signed16(b.owner.y) end
-	local origin<const> = math.min(0x1080, math.max(0xf80, y))
-	x = math.min(0, math.abs(x)-0x1c00)
-	if a.side == 1 then x = -x end
-	local angle<const> = geo.keeper_polar(x, y-origin)
-	local dx<const>, dy<const> = geo.vector(angle, 512)
-	local target<const>, distance<const> = geo.keeper_polar((a.side == 0 and 0x1c00 or -0x1c00)+dx-a.x, origin+dy-a.y)
-	if distance > 0x100 then a.speed = a.run elseif distance < 0x20 then a.speed = 0 end
-	a.facing, a.heading = a.ball_angle, target
-	if a.speed ~= 0 then field.displace(a) end
-	if a.speed ~= a.moved or a.remaining <= 0 then
-		if a.speed ~= a.moved then a.stage = 0 else a.stage = a.stage+1 end
-		a.moved = a.speed
-		if a.speed == 0 then a.stage = a.stage % 3; a.remaining = stand[a.stage*2]+1
-		else a.stage = a.stage % 6; a.remaining = walk[a.stage*2]+1 end
-	end
-	a.remaining = a.remaining-1
-	local frame
-	if a.speed == 0 then frame = stand[a.stage*2+1] else frame = walk[a.stage*2+1] end
-	a.graphic = frame+(((a.facing+16) & 255) >> 5)
-end
-
-return {relations=relations, cpu=cpu, keeper=keeper}
+return {relations=relations, cpu=cpu}

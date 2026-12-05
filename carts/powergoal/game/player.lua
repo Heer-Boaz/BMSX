@@ -88,7 +88,7 @@ local kick<const> = function(m, a, kind, strength, aim)
 			local distance, speed = 0x400, 30
 			if strength == 1 then distance, speed = 0x900, 35
 			elseif strength == 2 then distance, speed = 0xe00, 38 end
-			ball.pass(b, a, a.facing, distance, speed, m.rng, curve, false)
+			ball.pass(m, a, a.facing, distance, speed, curve, false)
 			sound(m,strength == 2 and 0x60 or (strength == 1 and 0x52 or 0x51))
 		end
 	end
@@ -129,7 +129,7 @@ local tackle_contact<const> = function(m, a)
 	local dx<const>, dy<const> = geo.vector(a.facing, 0x100)
 	b.x, b.y, b.z = (a.x+dx) & 0xffff, (a.y+dy) & 0xffff, 0
 	ball.claim(b,a)
-	ball.pass(b, a, a.facing, 0x200, 20, m.rng, 0, false)
+	ball.pass(m, a, a.facing, 0x200, 20, 0, false)
 	m.impact = 0x11
 	sound(m,0x89)
 end

@@ -13,6 +13,19 @@ local vector<const> = function(angle, length)
 		(signed16(q14[(angle + 192) & 255]) * speed * 4) >> 16
 end
 
+-- 23448 uses the rounded half of the Q15 coefficient, not the Q14
+-- table used by field players (71 of the ROM coefficients differ).
+local keeper_vector<const> = function(angle, length)
+	local speed<const> = signed16(length)
+	return (((signed16(q15[angle & 255])+1) // 2)*speed*4) >> 16,
+		(((signed16(q15[(angle+192) & 255])+1) // 2)*speed*4) >> 16
+end
+
+-- ADD.B then LSR.W; the high byte is not cleared by the addition.
+local octant<const> = function(angle)
+	return ((angle & 0xff00) | ((angle+16) & 255)) >> 5
+end
+
 -- 2bc1c -> 2bc3a: octant lookup followed by unsigned Q15 distance division. The two
 -- -32768 deltas are DIVU.W overflow: the original keeps the dividend word.
 local polar<const> = function(dx, dy)
@@ -62,4 +75,4 @@ local keeper_polar<const> = function(dx,dy)
 	return angle, distance & 0xffff
 end
 
-return {vector = vector, polar = polar, keeper_polar = keeper_polar}
+return {vector = vector, polar = polar, keeper_polar = keeper_polar, keeper_vector = keeper_vector, octant = octant}

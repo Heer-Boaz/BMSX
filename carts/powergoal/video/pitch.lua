@@ -16,7 +16,7 @@ local init<const> = function()
 	sprites.init()
 	font = fonts.get('default')
 	for _, text in ipairs({'P1', 'CPU', 'OPEN PLAY', 'P1 WINS', 'CPU WINS', 'DRAW', 'FULL TIME', 'START: REMATCH', 'KICK OFF', 'P1 GOAL!', 'CPU GOAL!', 'THROW IN', 'CORNER', 'GOAL KICK', 'KEEPER',
-		'ATTACK >', 'X SHOOT / TACKLE    C PASS', 'X / C TO RESTART'}) do
+		'AIM: ARROWS    X THROW    C PUNT', 'ATTACK >', 'X SHOOT / TACKLE    C PASS', 'X / C TO RESTART'}) do
 		local row<const> = {}
 		fonts.write_glyph_range(font, text, 1, #text, row)
 		labels[text] = row
@@ -111,13 +111,17 @@ local present<const> = function(m, target)
 	for i = 1, n do
 		local j<const> = order[i]
 		local a<const>, x<const>, y<const> = actors[j], xs[j], ys[j]
-		sprites.draw(batch,a.graphic,a.kit,x,y-signed16(a.height) // 16)
+		if a.slot==10 then
+			for i=1,a.draw_count do
+				sprites.draw(batch,a.ids[i],a.draw_kits[i],px(signed16(a.xs[i])),py(a.ys[i])-signed16(a.zs[i]) // 16)
+			end
+		else sprites.draw(batch,a.graphic,a.kit,x,y-signed16(a.height) // 16) end
 		if a == m.selected then
 			local head<const> = y-signed16(a.height) // 16
 			batch:triangle(x-4,head-32,x+4,head-32,x,head-27,0xffffda46)
 		end
 	end
-	sprites.draw(batch,0x295,0,bx,by-b.z // 16)
+	if not m.ball_stopped then sprites.draw(batch,0x295,0,bx,by-b.z // 16) end
 	-- Radar communicates where the goal/teammates are beyond the camera.
 	batch:rect(225,178,318,222,0xff123c39)
 	batch:rect(227,180,316,220,0xff247754)
@@ -154,6 +158,7 @@ local present<const> = function(m, target)
 		elseif m.score[0] < m.score[1] then text('CPU WINS',137,99)
 		else text('DRAW',147,99) end
 		text('START: REMATCH',122,113)
+	elseif m.phase == 'keeper' and m.taker.side == 0 then text('AIM: ARROWS    X THROW    C PUNT',6,214)
 	elseif m.restart_side == 0 and m.phase ~= 'play' and m.phase ~= 'kickoff' and m.phase ~= 'goal' then text('X / C TO RESTART',6,214)
 	else text('X SHOOT / TACKLE    C PASS',6,214) end
 	list.submit_fenced(batch)

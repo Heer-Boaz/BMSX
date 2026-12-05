@@ -25,12 +25,19 @@ end
 
 -- 2b01e/2b00c/2b004 and 2b0f0: ground/curved and height-corrected launches.
 -- A receiver of an airborne ball reads the separate protection word +3e.
-local pass<const> = function(b, a, angle, distance, speed, rng, curve, airborne)
+local pass<const> = function(m, a, angle, distance, speed, curve, airborne)
+	local b<const> = m.ball
 	a.flags = a.flags & 0xffbf
 	b.flags = (b.flags & 0x47ff) | 0x2000
 	b.age, b.curve, b.flight = 0, curve, distance // speed
 	b.angle, b.speed, b.vz = angle, speed, b.flight*0xe000
-	if airborne then b.vz = b.vz + divs((-b.z) << 16,signed16(b.flight)) end
+	if airborne then
+		for side=0,1 do
+			local k<const> = m.teams[side][10]
+			k.flags=k.flags | 0x10
+		end
+		b.vz = b.vz + divs((-b.z) << 16,signed16(b.flight))
+	else b.last_launch = angle end
 	b.dx, b.dy = vector(angle,speed)
 	if curve ~= 0 then
 		local turn = b.flight >> 3
@@ -39,7 +46,7 @@ local pass<const> = function(b, a, angle, distance, speed, rng, curve, airborne)
 	end
 	local dx<const>, dy<const> = vector(angle, distance)
 	b.target_x, b.target_y = (b.x+dx) & 0xffff, (b.y+dy) & 0xffff
-	b.protection = (rng & 15)+(airborne and 18 or 16)+a.kicking
+	b.protection = (m.rng & 15)+(airborne and 18 or 16)+a.kicking
 end
 
 local shoot<const> = function(b, a, angle, speed, vz, curve, rng)
@@ -47,6 +54,7 @@ local shoot<const> = function(b, a, angle, speed, vz, curve, rng)
 	b.x, b.y, b.z = (a.x+dx) & 0xffff, (a.y+dy) & 0xffff, 0
 	a.flags, b.flags = a.flags & 0xffbf, (b.flags & 0x47ff) | 0x1000
 	b.age, b.curve, b.angle, b.speed, b.vz = 0, curve, angle, speed, vz
+	b.last_launch = angle
 	b.dx, b.dy = vector(angle,speed)
 	b.protection = (rng & 15)+24+a.kicking
 end

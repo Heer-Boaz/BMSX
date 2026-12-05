@@ -23,14 +23,14 @@
     "description": "Kick off"
   },
   {
-    "frame": 29,
+    "frame": 22,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "ArrowDown",
+      "code": "ArrowUp",
       "down": true,
       "value": 1,
-      "timestamp": 580,
+      "timestamp": 440,
       "pressId": 2,
       "modifiers": {
         "ctrl": false,
@@ -41,19 +41,14 @@
     }
   },
   {
-    "frame": 69,
-    "capture": true,
-    "description": "P1 breaks down the wing"
-  },
-  {
-    "frame": 81,
+    "frame": 43,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "ArrowDown",
+      "code": "ArrowUp",
       "down": false,
       "value": 0,
-      "timestamp": 1620,
+      "timestamp": 860,
       "pressId": 2,
       "modifiers": {
         "ctrl": false,
@@ -64,14 +59,19 @@
     }
   },
   {
-    "frame": 151,
+    "frame": 165,
+    "capture": true,
+    "description": "P1 advances up the wing"
+  },
+  {
+    "frame": 195,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "ArrowUp",
+      "code": "ArrowDown",
       "down": true,
       "value": 1,
-      "timestamp": 3020,
+      "timestamp": 3900,
       "pressId": 3,
       "modifiers": {
         "ctrl": false,
@@ -82,19 +82,19 @@
     }
   },
   {
-    "frame": 182,
+    "frame": 235,
     "capture": true,
-    "description": "Cut back towards goal"
+    "description": "Cut inside the box"
   },
   {
-    "frame": 191,
+    "frame": 239,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "ArrowUp",
+      "code": "ArrowDown",
       "down": false,
       "value": 0,
-      "timestamp": 3820,
+      "timestamp": 4780,
       "pressId": 3,
       "modifiers": {
         "ctrl": false,
@@ -105,14 +105,14 @@
     }
   },
   {
-    "frame": 191,
+    "frame": 239,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": true,
       "value": 1,
-      "timestamp": 3820,
+      "timestamp": 4780,
       "pressId": 4,
       "modifiers": {
         "ctrl": false,
@@ -123,19 +123,14 @@
     }
   },
   {
-    "frame": 204,
-    "capture": true,
-    "description": "Charged shot"
-  },
-  {
-    "frame": 207,
+    "frame": 245,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": false,
       "value": 0,
-      "timestamp": 4140,
+      "timestamp": 4900,
       "pressId": 4,
       "modifiers": {
         "ctrl": false,
@@ -146,14 +141,14 @@
     }
   },
   {
-    "frame": 208,
+    "frame": 255,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 4160,
+      "timestamp": 5100,
       "pressId": 1,
       "modifiers": {
         "ctrl": false,
@@ -164,23 +159,28 @@
     }
   },
   {
-    "frame": 236,
+    "frame": 255,
     "capture": true,
-    "description": "Shot approaching the goal line"
+    "description": "Shot against a diving keeper"
   },
   {
-    "frame": 246,
+    "frame": 270,
     "capture": true,
-    "description": "Goal and scoreboard"
+    "description": "Result of the shot"
   },
   {
-    "frame": 305,
+    "frame": 300,
     "capture": true,
-    "description": "Opposition kick off"
+    "description": "Scoreboard"
   },
   {
-    "frame": 325,
+    "frame": 344,
     "capture": true,
-    "description": "Play continues at 1-0"
+    "description": "Next kick off"
+  },
+  {
+    "frame": 360,
+    "capture": true,
+    "description": "Back in play"
   }
 ]

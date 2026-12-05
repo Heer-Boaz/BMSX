@@ -15,8 +15,7 @@ local counts<const>: *u16 = data.kickoff_sequence
 local kick_fwd<const>: *u16 = data.kick_fwd
 local kick_back<const>: *u16 = data.kick_back
 local idle<const>: *u16 = data.idle_base
-local stand<const>: *u16 = data.keeper_stand
-local zone<const>: *u16 = data.keeper_rect
+local keeper<const> = require('game/keeper')
 local difficulty<const>: *u16 = data.difficulty
 
 -- 1fbe is the game's WORD rng. The clock, AI and post use the same stream.
@@ -39,6 +38,7 @@ local kickoff<const> = function(m, kicking)
 		for i = 0, 10 do
 			local a<const> = t[i]
 			a.x, a.y = (points[i*2]*sign) & 0xffff, (points[i*2+1]*sign+0x1000) & 0xffff
+			a.keeper_captive=false
 			a.flags, a.pending, a.height = 1 | (side << 8) | (i == 10 and 0x20 or 0), 0, 0
 			a.heading, a.facing = side == 0 and 128 or 0, side == 0 and 128 or 0
 			a.look = a.facing
@@ -48,7 +48,8 @@ local kickoff<const> = function(m, kicking)
 	end
 	local t<const> = m.teams[kicking]
 	local a<const> = t[0]
-	b.next_x, b.next_y = b.x, b.y
+	b.next_x,b.next_y,b.target_x,b.target_y,b.last_launch=b.x,b.y,b.x,b.y,0
+	m.ball_stopped=false
 	ball.claim(b, a)
 	b.angle = a.facing
 	local nearest, minimum = 1, 0xffff
@@ -66,7 +67,7 @@ local kickoff<const> = function(m, kicking)
 	for side = 0, 1 do
 		local side_team<const> = m.teams[side]
 		for i = 0, 9 do side_team[i].graphic = idle[0]+(side_team[i].facing >> 5) end
-		side_team[10].graphic = stand[1]+(side_team[10].facing >> 5)
+		keeper.reset(side_team[10])
 	end
 	a.graphic = m.kick_pose+counts[1]
 	m.selected = kicking == 0 and a or m.teams[0][m.teams[0].target_order[1]]
@@ -76,7 +77,7 @@ local new<const> = function()
 	local m<const> = {teams={}, ball_distances={}, target_distances={}, ball={flags=0,forecast={}}, score={[0]=0, [1]=0},
 		tick=0, keys=0, rng=0, impact=0, sounds={}, sound_count=0, seconds=time_presets[0], subsecond=59, difficulty=difficulty[0], goal_side=-1}
 	for side = 0, 1 do
-		local t<const> = {kick=side == 0 and data.kick0 or data.kick1, receive=side == 0 and data.receive0 or data.receive1,
+		local t<const> = {human=side == 0, kick=side == 0 and data.kick0 or data.kick1, receive=side == 0 and data.receive0 or data.receive1,
 			level=0, ball_order={0,0,0,0}, target_order={0,0,0,0}}
 		m.teams[side] = t
 		t.defend_ticks = 0
@@ -87,7 +88,9 @@ local new<const> = function()
 			local a<const> = {side=side, slot=i, run=speeds[n], dribble=speeds[n+1], minimum=speeds[n+2],
 				recovery_delay=skills[n*2], reception=skills[n*2+1], tech=skills[n*2+2], kicking=skills[n*2+4], defence=skills[n*2+5],
 				kit=side*3+(i == 10 and 2 or 0), graphic=0, ball_angle=0, ball_distance=0}
-			if i < 10 then
+			if i == 10 then
+				a.ids,a.xs,a.ys,a.zs,a.draw_kits={},{},{},{},{}
+			else
 				a.home_x, a.home_y = signed16(shape[i*2])*(1-side*2), 0x1000+signed16(shape[i*2+1])*(1-side*2)
 				a.role = roles[i]
 			end
@@ -96,26 +99,6 @@ local new<const> = function()
 	end
 	kickoff(m, 0)
 	return m
-end
-
--- Keepers run in their own actor slots, not inside the two ten-fielder
--- scans at 2aa74. This is still only the tracking/collection subset.
-local keeper_contact<const> = function(m,k)
-	local b<const> = m.ball
-	if m.phase ~= 'play' or (b.flags & 0x8000) ~= 0 or b.age < 8 or b.z >= 0x220 then return end
-	local i<const> = b.speed > 40 and 8 or 4
-	if ((b.x-k.x+zone[i]) & 0xffff) < zone[i+1] and ((b.y-k.y+zone[i+2]) & 0xffff) < zone[i+3] then
-		local same_side<const> = ((b.flags >> 14) & 1) == k.side
-		ball.claim(b,k)
-		if same_side then
-			if b.z > 0x60 or b.speed >= 0x38 then
-				ball.pass(b,k,(b.angle+128) & 255,0x100,16,m.rng,0,true)
-			else ball.pass(b,k,k.side == 0 and 128 or 0,0x1800,64,m.rng,0,false) end
-		else
-			b.speed, b.vz = 0, 0
-			m.phase, m.restart_side, m.taker, m.remaining = 'keeper', k.side, k, 30
-		end
-	end
 end
 
 -- Field 2b.. and award ca22/cc30. Crossing the plane is strict. The team
@@ -235,7 +218,7 @@ local advance<const> = function(m, keys)
 			m.remaining = counts[m.kick_stage*2]
 			if (m.remaining & 0x8000) ~= 0 then
 				local kicker<const> = m.ball.owner
-				ball.pass(m.ball, kicker, m.kick_angle, m.kick_distance, 32, m.rng, 0, false)
+				ball.pass(m, kicker, m.kick_angle, m.kick_distance, 32, 0, false)
 				m.phase = 'play'
 				sound(m,0x52)
 				kicker.flags = kicker.flags | 0x8000
@@ -245,6 +228,10 @@ local advance<const> = function(m, keys)
 		local kicker<const> = m.teams[m.restart_side][0]
 		kicker.graphic = m.kick_pose+counts[m.kick_stage*2+1]
 		if m.phase ~= 'play' then return end
+	elseif m.phase == 'keeper' then
+		keeper.advance(m,m.taker,keys)
+		if not m.ball_stopped then ball.advance(m.ball); team.relations(m) end
+		return
 	elseif m.phase ~= 'play' then
 		local a<const> = m.taker
 		local t<const> = m.teams[m.restart_side]
@@ -263,7 +250,7 @@ local advance<const> = function(m, keys)
 		if m.remaining > 0 or (a.side == 0 and m.remaining > -180 and (pressed & 48) == 0) then return end
 		m.phase = 'play'
 		sound(m,0x52)
-		ball.pass(m.ball, a, angle, math.min(0x1200, dist), 40, m.rng, 0, false)
+		ball.pass(m, a, angle, math.min(0x1200, dist), 40, 0, false)
 	end
 	local b<const> = m.ball
 
@@ -277,21 +264,21 @@ local advance<const> = function(m, keys)
 	-- P1 follows possession; retain a running action when no new receiver
 	-- has possession. Never detach kick/tackle continuation from its actor.
 	if (b.flags & 0x8000) ~= 0 and b.owner.side == 0 then m.selected = b.owner
-	elseif m.selected.action == 0 or m.selected.action == 0x10748 then m.selected = m.teams[0][m.teams[0].target_order[1]] end
+	elseif m.selected.slot == 10 or m.selected.action == 0 or m.selected.action == 0x10748 then m.selected = m.teams[0][m.teams[0].target_order[1]] end
 	for side = 0, 1 do
 		local t<const> = m.teams[side]
 		t.level = math.min(6,m.score[1-side])*2
 		if b.owner.side == side then t.defend_ticks = 0 else t.defend_ticks = math.min(0x384,t.defend_ticks+1) end
 		for i = 0, 9 do
 			local a<const> = t[i]
-			if a.action == 0x10748 then
+			if a.action == 0x10748 and not a.keeper_captive then
 				a.graphic = m.kick_pose+counts[a.stage*2+1]
 				a.remaining = a.remaining-1
 				if a.remaining == 0 then
 					a.stage = a.stage+1; a.remaining = counts[a.stage*2]
 					if a.remaining == 0 then a.action, a.flags = 0, a.flags & 0x1fff end
 				end
-			else
+			elseif not a.keeper_captive then
 				local k, p = keys, pressed
 				local yielded = false
 				if a.action >= 0x168d6 then
@@ -304,8 +291,9 @@ local advance<const> = function(m, keys)
 			end
 			field.bound(a)
 		end
-		team.keeper(m, t[10]); keeper_contact(m,t[10])
+		keeper.advance(m,t[10],side==0 and keys or 0)
 	end
+	if m.ball_stopped then return end
 	ball.advance(b)
 	local incoming<const> = team.relations(m)
 	contact.fielders(m,incoming)

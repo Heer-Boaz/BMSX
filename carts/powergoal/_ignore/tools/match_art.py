@@ -5,12 +5,13 @@ no runtime image decode, variant atlas, or proportional allocation in game RAM.
 """
 import struct
 
-from powergoal.animations import graphic_record
+from powergoal.animations import graphic_record, read_sequence
+from powergoal.keeper_animations import selector_pointers, HOLD_SELECTORS, RELEASE_SELECTORS, DEFLECT_SELECTORS, DIVE_SELECTORS
 from powergoal.assets import decode_palette, decode_tile
 
 
 def pack(program, regions, palette_path, output):
-    ids = {0x295}
+    ids = {0x295,*range(0x146e,0x1476)}
     for table, count in [(0x15500,8),(0x155c4,24),(0x156ca,80),(0x159cc,32),
                          (0x159c4,48),(0x15788,32),(0x15780,56),(0x15b10,48),(0x15caa,16)]:
         base, = struct.unpack_from('>H',program,table)
@@ -26,10 +27,25 @@ def pack(program, regions, palette_path, output):
     for pos in (0x1072a,0x10730):
         base, = struct.unpack_from('>H',program,pos)
         ids.update(base+n for n in (4,12,20))
-    for table, count in [(0x218ac,3),(0x218dc,6)]:
-        for i in range(count):
-            base, = struct.unpack_from('>H',program,table+2+4*i)
-            ids.update(range(base,base+8))
+    # LOD0 of the reachable keeper body/hand selectors. The shared pen
+    # images need not be duplicated for the two airborne render words.
+    sequences={(p,None,True) for p in (0x21894,0x218ac,0x218dc,0x21930,0x21e94,
+               0x21eb4,0x21f14,0x21f74,0x21f8c)}
+    sequences.update(((0x219b4,0x22780,True),(0x21f24,0x226f0,True),(0x21f34,0x226f2,True)))
+    for selector in (*HOLD_SELECTORS,*RELEASE_SELECTORS,*DEFLECT_SELECTORS,*DIVE_SELECTORS):
+        for side in (0,1):
+            for direction in range(8):
+                for shot in (0,128):
+                    for facing in (direction*32,(direction*32+1)&255):
+                        r=selector_pointers(program,selector,side,direction,0,shot_direction=shot,facing=facing)
+                        sequences.add((r['sequence_address'],r.get('overlay_table'),False))
+    for sequence, overlay, directional in sequences:
+        for i, entry in enumerate(read_sequence(program,sequence)['entries']):
+            base=entry['graphic_id']
+            ids.update(range(base,base+(8 if directional else 1)))
+            if overlay is not None:
+                base,=struct.unpack_from('>H',program,overlay+i*2)
+                ids.update(range(base,base+(8 if directional else 1)))
     images, tile_cache = {}, {}
     with (regions/'sprites.bin').open('rb') as lo, (regions/'sprites_hi.bin').open('rb') as hi:
         tile_count=(regions/'sprites.bin').stat().st_size//128
@@ -76,7 +92,7 @@ def pack(program, regions, palette_path, output):
             placed[key]=(page,x,y)
         page,x,y=placed[key]
         records[ident]=struct.pack('<Hbb8B',ident,dx,dy,x,y,w,h,page,bank,0,0)
-        for kit in (0,2,3,5):banks.add((bank+4*kit)&255)
+        for kit in (0,2,3,5,0x31,0x32):banks.add((bank+4*kit)&255)
     header=struct.pack('<4I',len(records),len(pages),16+12*len(records),len(banks))
     (output/'pg_sprites.bin').write_bytes(header+b''.join(records[i] for i in sorted(records))+b''.join(pages))
     palette=decode_palette(palette_path.read_bytes())
