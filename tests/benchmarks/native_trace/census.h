@@ -40,6 +40,8 @@ struct Census : NativeTraceObserver {
 	std::array<i64, 3> tiers{};
 	std::map<std::tuple<bool, Edge, u32, u32, u8, bool>, Counts> work;
 	std::map<Edge, u64> stops;
+	// Unlike tails (first scalar PC), this samples the state at EVERY issue.
+	std::map<std::tuple<bool, Edge, u8, u8>, i64> dispatchWork;
 	std::map<std::tuple<bool, Edge, u32, std::string_view>, u64> paths;
 	std::map<std::tuple<bool, Edge, Resume>, Counts> tails;
 	Census(FILE* output, SystemDebugTransmit* serial, const char* from, const char* until)
@@ -56,11 +58,12 @@ struct Census : NativeTraceObserver {
 			if (active && !until.empty() && name == until) { done = true; active = false; }
 		}
 	}
-	void debit(NativeTraceTier tier, u32 pc, u8 op, int cost, u8 dispatch, bool recording, bool warmEntry, bool emittable) override {
+	void debit(NativeTraceTier tier, u32 pc, u8 op, int cost, u8 dispatch, u8 context, bool warmEntry, bool emittable) override {
 		if (active) {
 			tiers[u8(tier)] += cost;
 			if (tier == NativeTraceTier::Scalar) {
-				if (!entered) first = {pc, op, dispatch, recording, warmEntry, emittable};
+				if (!entered) first = {pc, op, dispatch, bool(context & ScalarRecording), warmEntry, emittable};
+				dispatchWork[{initial, edge, context, dispatch < OPCODE_COUNT ? u8(0) : dispatch}] += cost;
 				auto& w = work[{initial,edge,std::get<0>(first),pc,op,emittable}]; w.cycles += cost; ++w.issues;
 				auto& t = tails[{initial,edge,first}]; t.cycles += cost; ++t.issues;
 				if (!entered) { ++t.episodes; entered = true; }
@@ -95,6 +98,11 @@ struct Census : NativeTraceObserver {
 			std::fprintf(output, "\t%x\t%x\t%s\t%d\t%lld\t%llu\n", resume, pc, selectors[op], emittable, (long long)v.cycles, (unsigned long long)v.issues);
 		}
 		for (const auto& [e,n] : stops) { std::fprintf(output, "E"); printEdge(e); std::fprintf(output, "\t%llu\n", (unsigned long long)n); }
+		for (const auto& [key, cycles] : dispatchWork) {
+			const auto& [initial, e, context, dispatch] = key;
+			std::fprintf(output, "D\t%d", initial); printEdge(e);
+			std::fprintf(output, "\t%u\t%s\t%lld\n", unsigned(context), dispatch ? selectors[dispatch] : "guest-op", (long long)cycles);
+		}
 		for (const auto& [key,v] : tails) {
 			const auto& [initial,e,resume] = key; const auto [pc,op,selector,recording,entry,emittable] = resume;
 			std::fprintf(output, "T\t%d", initial); printEdge(e); std::fprintf(output, "\t%x\t%lld\t%llu\t%llu\t%s\t%s\t%d\t%d\t%d\n", pc,
@@ -105,7 +113,7 @@ struct Census : NativeTraceObserver {
 			std::fprintf(output, "O\t%d", initial); printEdge(e);
 			std::fprintf(output, "\t%x\t%s\t%llu\n", pc, outcome.data(), (unsigned long long)count);
 		}
-		work.clear(); stops.clear(); tails.clear(); paths.clear();
+		work.clear(); stops.clear(); tails.clear(); paths.clear(); dispatchWork.clear();
 	}
 
 	void finish() {

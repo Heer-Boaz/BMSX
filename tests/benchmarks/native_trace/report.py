@@ -58,6 +58,7 @@ class Census:
         self.stops = Counter()            # includes stops with no scalar work
         self.phases = Counter()
         self.paths = Counter()
+        self.dispatch = Counter()        # context at each issue, not just at the initial exit
         self.records = Counter()
         self.published = Counter()
         self.markers = []
@@ -77,16 +78,29 @@ class Census:
             by_episode[initial, edge, first] += counts["cycles"]
         if by_stop != by_episode:
             raise ValueError("exit-to-work attribution differs from actual scalar episodes")
+        if self.dispatch:
+            attributed, observed = Counter(), Counter()
+            for (initial, edge, first), cost in by_stop.items():
+                attributed[initial, edge] += cost
+            for (initial, edge, context, selector), cost in self.dispatch.items():
+                observed[initial, edge] += cost
+            if attributed != observed:
+                raise ValueError("per-issue dispatch context differs from charged work at that exit")
 
     def _consume(self, records):
         phase = "start"
         for a in records:
             tag = a[0]
-            if tag in ("T", "E", "O", "W"):
+            if tag in ("T", "E", "O", "W", "D"):
                 i = 1 if tag == "E" else 2
                 edge = (*[int(x, 16) for x in a[i:i+3]], *a[i+3:i+7], int(a[i+7]))
                 if tag == "E":
                     self.stops[edge] += int(a[9])
+                elif tag == "D":
+                    flags = int(a[10])
+                    context = "+".join(name for bit, name in enumerate(("recording", "GC-atomic", "hook", "restart"))
+                                       if flags & (1 << bit)) or "ordinary"
+                    self.dispatch[int(a[1]), edge, context, a[11]] += int(a[12])
                 elif tag == "W":
                     pc, op, cost = int(a[11], 16), a[12], int(a[14])
                     self.own[pc, op] += cost
@@ -166,6 +180,20 @@ def report(run, limit, site=None):
         return site is None or site in f"{pc:08x} {sym.function(pc)} {sym.location(pc)}"
     def family(e):
         return e[3:8]  # kind, route, reason, return check, funded
+    dispatch = Counter()
+    for (initial, e, context, selector), cost in c.dispatch.items():
+        if found(e[0]) or found(e[1]) or (e[2] and found(e[2])):
+            dispatch[context, selector] += cost
+    if c.dispatch:
+        lines += table("Dispatch state at every charged scalar instruction", ["Live context", "Decoded selector", "Exclusive scalar"],
+                       ([*k, weight(v)] for k, v in dispatch.most_common(limit)))
+        lines += ["", "Sampled at issue. An exit labelled collector does not imply GC-atomic throughout its tail; "
+                  "ordinary guest-op means unpatched bytecode, not an unsupported opcode. "
+                  "dispatch.tsv partitions each exit by the context that actually ran."]
+        if site is None:
+            save_table(run / "dispatch.tsv", ["exit_site", "target", "guard_trace_root", "exit", "reason", "issue_context", "decoded_selector", "scalar_cycles"],
+                       ([*map(sym.location, e[:3]), "initial" if initial else e[3], e[5], context, selector, cost]
+                        for (initial,e,context,selector), cost in c.dispatch.most_common()))
     for e, v in c.stops.items():
         families[family(e)]["stops"] += v
         sites[e[:2] + family(e)]["stops"] += v

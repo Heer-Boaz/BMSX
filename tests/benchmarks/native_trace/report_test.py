@@ -25,7 +25,7 @@ class ExitCensusTest(unittest.TestCase):
         e = self.edge
         (out/"raw.tsv").write_text(f"P\t0\tf0\t20\t1\tprivate\nR\t0\tabort\tf0\t20\t0\t3\tcross-image\n"
             f"E\t{e}\t2\nW\t0\t{e}\t20\t20\tTBC\t0\t2\t1\nT\t0\t{e}\t20\t2\t1\t1\tTBC\tTBC\t0\t1\t0\n"
-            f"O\t0\t{e}\t20\tTBC:nil\t1\nM\t6\t{marker}\n"
+            f"D\t0\t{e}\t2\tNativeBlock\t2\nO\t0\t{e}\t20\tTBC:nil\t1\nM\t6\t{marker}\nD\t0\t{e}\t1\tguest-op\t{cycle}\n"
             f"W\t0\t{e}\t20\t24\tCALL\t1\t{cycle}\t1\nT\t0\t{e}\t20\t{cycle}\t1\t0\tTBC\tTBC\t0\t1\t0\nG\t{2+cycle}\t{24-cycle}\t0\n")
         return out
 
@@ -40,7 +40,15 @@ class ExitCensusTest(unittest.TestCase):
         attr = (run/"attribution.tsv").read_text()
         self.assertIn("consumer\tReturn\tgate\tno-entry\tbase:4 @ 00000010\tscene:2 @ 00000020\t15", attr)
         self.assertIn("TBC:nil", (run/"paths.tsv").read_text())
+        self.assertIn("GC-atomic\tNativeBlock\t2", (run/"dispatch.tsv").read_text())
+        self.assertIn("recording\tguest-op\t13", (run/"dispatch.tsv").read_text())
         self.assertIn("Funded missing entrances: 15 (100.00%)", (run/"report.md").read_text())
+
+    def test_issue_context_must_close_at_its_own_exit(self):
+        path = self.capture("x")/"raw.tsv"
+        path.write_text(path.read_text().replace("D\t0\t10\t20", "D\t0\t14\t20", 1))
+        with self.assertRaisesRegex(ValueError, "per-issue dispatch context"):
+            Census(path)
 
     def test_compare_rejects_marker_or_input_mismatch(self):
         a,b = self.capture("a"),self.capture("b",cycle=10)

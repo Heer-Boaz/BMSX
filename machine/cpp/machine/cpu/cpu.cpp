@@ -1982,7 +1982,14 @@ RunResult CPU::runLoop(
 	const NativeBlock* nativeBlock = nullptr;
 	int nativeFirstDispatchCycles = 0;
 	NativeCpuRunState nativeState(*this, targetDepth);
-	BMSX_TRACE_ONLY(nativeState.state.traceGrant = &traceGrant;)
+	BMSX_TRACE_ONLY(nativeState.state.traceGrant = &traceGrant;
+		const auto traceScalarIssue = [&] {
+			const u8 context = (m_nativeTrace.phase == NativeTraceRecording::Recording ? ScalarRecording : 0)
+				| (m_heap.finalMarkPending() ? ScalarAtomic : 0) | (Instrumented ? ScalarHook : 0)
+				| (nativeState.replay && nativeState.replay->pending && nativeState.replay->pc == pc ? ScalarRestart : 0);
+			traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
+				decoded->dispatchOp, context, frame->compilationEntry, nativeSourceOpcode(decoded->op));
+		};)
 #define OBSERVE_SCALAR_ARITHMETIC(left, right) do { \
 	if constexpr (!Instrumented) { \
 		if (nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic) { \
@@ -2145,8 +2152,7 @@ dispatch_admit_word:
 			} else {
 				dispatchOp = decoded->dispatchOp;
 			}
-			BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
+			BMSX_TRACE_ONLY(traceScalarIssue();)
 			instructionBudgetRemaining -= decoded->baseCycles;
 
 #define FRAME (*frame)
@@ -2385,8 +2391,7 @@ dispatch_record:
 					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					nextPc = issuedEnd;
 					scalarFrame = frame;
-					BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
+					BMSX_TRACE_ONLY(traceScalarIssue();)
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& xorLeftValue = readRK(IMAGE, frame->registers, decoded->b);
@@ -2433,8 +2438,7 @@ dispatch_record:
 					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
 					nextPc = issuedEnd;
 					scalarFrame = frame;
-					BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
+					BMSX_TRACE_ONLY(traceScalarIssue();)
 					instructionBudgetRemaining -= decoded->baseCycles;
 					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 					const Value& shiftLeftValue = readRK(IMAGE, frame->registers, decoded->b);
@@ -2531,8 +2535,7 @@ dispatch_observe:
 			m_instructionObserver.observe(m_instructionObserver.context, image->executionDomainId, pc, frame->registers);
 			RESUME_SCALAR_FRONTIER();
 			dispatchOp = decoded->op;
-			BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, m_nativeTrace.phase == NativeTraceRecording::Recording, frame->compilationEntry, nativeSourceOpcode(decoded->op));)
+			BMSX_TRACE_ONLY(traceScalarIssue();)
 			instructionBudgetRemaining -= decoded->baseCycles;
 			goto dispatch_instruction;
 

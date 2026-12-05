@@ -17,6 +17,7 @@ enum class NativeStopReason : u8 {
 namespace bmsx {
 
 enum class NativeTraceTier : u8 { Frontier, Scalar, Native };
+enum NativeScalarContext : u8 { ScalarRecording = 1, ScalarAtomic = 2, ScalarHook = 4, ScalarRestart = 8 };
 enum class NativeExitRoute : u8 { Gate, Transfer, Builtin };
 enum class NativeReturnCheck : u8 { None, Credit, Bank, NoCaller, Image, Protected, Completion, Depth, Window };
 struct NativeExitWitness {
@@ -33,7 +34,7 @@ struct NativeExitWitness {
 // their owner is live; no trace pointer escapes publication/eviction.
 class NativeTraceObserver {
 public:
-	virtual void debit(NativeTraceTier, u32 pc, u8 opcode, int cycles, u8 decodedDispatch, bool recording, bool warmEntry, bool emittable) = 0;
+	virtual void debit(NativeTraceTier, u32 pc, u8 opcode, int cycles, u8 decodedDispatch, u8 context, bool warmEntry, bool emittable) = 0;
 	virtual void scalarPath(u32 pc, const char* outcome) = 0;
 	virtual void body(u32 root, u32 pc, unsigned words, const char* entry) = 0;
 	virtual void stopped(const NativeExitWitness&) = 0;
@@ -48,13 +49,14 @@ class NativeTraceGrant {
 	NativeTraceTier m_tier = NativeTraceTier::Frontier;
 	u32 m_pc = 0;
 	u8 m_op = 0, m_dispatch = 0;
-	bool m_recording = false, m_warmEntry = false, m_emittable = false;
+	u8 m_context = 0;
+	bool m_warmEntry = false, m_emittable = false;
 public:
 	NativeTraceGrant(NativeTraceObserver* sink, int& remaining) : m_sink(sink), m_remaining(remaining), m_before(remaining) {}
-	void at(NativeTraceTier tier, u32 pc, u8 op, int remaining, u8 dispatch = 0, bool recording = false, bool warmEntry = false, bool emittable = false) {
-		if (m_sink && m_before != remaining) m_sink->debit(m_tier, m_pc, m_op, m_before - remaining, m_dispatch, m_recording, m_warmEntry, m_emittable);
+	void at(NativeTraceTier tier, u32 pc, u8 op, int remaining, u8 dispatch = 0, u8 context = 0, bool warmEntry = false, bool emittable = false) {
+		if (m_sink && m_before != remaining) m_sink->debit(m_tier, m_pc, m_op, m_before - remaining, m_dispatch, m_context, m_warmEntry, m_emittable);
 		m_before = remaining; m_tier = tier; m_pc = pc; m_op = op;
-		m_dispatch = dispatch; m_recording = recording; m_warmEntry = warmEntry; m_emittable = emittable;
+		m_dispatch = dispatch; m_context = context; m_warmEntry = warmEntry; m_emittable = emittable;
 	}
 	~NativeTraceGrant() { at(NativeTraceTier::Frontier, 0, 0, m_remaining); }
 };
