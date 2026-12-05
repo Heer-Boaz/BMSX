@@ -129,7 +129,7 @@ void grantsAndRestore() {
 				}
 				require(r.get(6) == (completed >= 2 ? valueBool(false) : completed == 1 ? r.get(0) : valueInteger(91))
 					&& r.get(8) == (completed >= 3 ? valueBool(false) : valueInteger(57))
-					&& r.get(7) == (op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil()),
+					&& test::samePublishedValue(r.get(7), op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil()),
 					"aliased result, following marker and SELF receiver match this backend's completed prefix");
 			}
 			require(m->cpu.luaHeap().usedBytes() == heap, "lookups do not allocate guest storage");
@@ -419,9 +419,9 @@ void warmedOneHopUsesLiveMappings() {
 				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES
 					&& frame->readControl(FrameField::Top) == top,
 					"the live lookup publishes its own completed PC and register top");
-				require(r.get(6) == (completed >= 2 ? result : r.get(0))
-					&& r.get(7) == (op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil())
-					&& r.get(8) == (completed >= 3 ? result : valueInteger(57)),
+				require(test::samePublishedValue(r.get(6), completed >= 2 ? result : r.get(0))
+					&& test::samePublishedValue(r.get(7), op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil())
+					&& test::samePublishedValue(r.get(8), completed >= 3 ? result : valueInteger(57)),
 					"the aliased read and SELF receiver observe live mappings at the published frontier");
 			}
 		};

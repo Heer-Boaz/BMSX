@@ -225,6 +225,7 @@ export class Thread {
 			const frame = this.frameNode(this.currentFrame);
 			frame.decodedPage = null;
 			frame.compilationEntry = true;
+			frame.hotCallEntry = false;
 			this.currentFrame = frame;
 		}
 		this.bindStack();
@@ -243,12 +244,12 @@ export class Thread {
 	}
 	private closeOpenPrefix(head: number, firstSlot: number): void {
 		const memory = this.heap.memory;
+		const level = this.stackOffset() + firstSlot * 4;
 		let cell = head;
 		do {
-			const slot = memory.readRamRecordWord(cell + Upvalue.UPVALUE_VALUE_WORD);
-			if (slot < firstSlot) break;
+			if (memory.readRamRecordWord(cell + Upvalue.UPVALUE_WORD_REF) < level) break;
 			const next = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT);
-			Upvalue.close(this.heap, cell, this.stackRegisters.get(slot));
+			Upvalue.close(this.heap, cell);
 			cell = next;
 		} while (cell);
 		if (head !== cell) {

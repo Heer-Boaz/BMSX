@@ -59,6 +59,7 @@ export class CallFrame {
 	public decodedPage: DecodedInstructionPage | null = null;
 	/** Host translation admission for the next PC, not checkpoint state. */
 	public compilationEntry = true;
+	public hotCallEntry = false;
 	public get stackBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.StackBase); }
 	public get stackCapacity(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.StackCapacity); }
 	public controlOffset = 0;
@@ -81,6 +82,7 @@ export class CallFrame {
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
 	public initializeControl(fn: number, pc: number, callSite: number, completion: boolean, domain: ExecutionDomainId,
 		varargBase: number, varargCount: number, returnBase: number, returnCount: number, top: number, closureAddress: number, base: number, capacity: number): void {
+		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		writeLE32(ram, offset + FrameField.Function, fn);
 		writeLE32(ram, offset + FrameField.CallSite, callSite);

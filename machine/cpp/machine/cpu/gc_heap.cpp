@@ -302,7 +302,7 @@ size_t GcHeap::markCell(u32 cell) {
 	if (cell == 0u || !unmarked(memory.readRamRecordByte(cell + GC_COLOR_OFFSET))) return 0;
 	color(cell, 3);
 	markValue(Upvalue::load(memory, cell));
-	return UPVALUE_HEAP_BYTES / sizeof(u32);
+	return UPVALUE_RECORD_BYTES / sizeof(u32);
 }
 
 size_t GcHeap::allocationBytes(u32 threadAddress) const {
@@ -402,12 +402,12 @@ size_t GcHeap::trace(bool atomic, size_t limit) {
 	if (table) return traceTable(address, limit);
 	if (cell) {
 		markValue(Upvalue::load(memory, address));
-		return UPVALUE_HEAP_BYTES / sizeof(u32);
+		return UPVALUE_RECORD_BYTES / sizeof(u32);
 	}
 	if (closure) {
 		const u32 count = ClosureRecord::captureCount(memory, address);
-		// A capture word can discover a four-word cell and one String.
-		if (3u + 6u * count > limit) return traceCaptures(address, 0u, count, 3u, limit);
+		// A capture word can discover a cell and one String.
+		if (3u + (2u + UPVALUE_RECORD_BYTES / sizeof(u32)) * count > limit) return traceCaptures(address, 0u, count, 3u, limit);
 		size_t work = 3u + count;
 		for (u32 index = 0; index < count; ++index)
 			work += markCell(ClosureRecord::captureAddress(memory, address, index));
@@ -874,7 +874,7 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 		if (garbage) Upvalue::unlinkOpen(memory, address);
 		else if (markColor(memory.readRamRecordWord(address + UPVALUE_OWNER)) == (currentWhite ^ 1u)) {
 			Upvalue::unlinkOpen(memory, address);
-			Upvalue::close(*this, address, Upvalue::load(memory, address));
+			Upvalue::close(*this, address);
 		}
 	}
 	if (!garbage) {

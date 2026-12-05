@@ -8,6 +8,7 @@
 #include "common/endian.h"
 #include "common/primitives.h"
 #include "machine/cpu/value.h"
+#include "machine/memory/memory.h"
 #include "spec/blua32/execution_domain.h"
 #include "spec/blua32/image_format.h"
 #include "spec/bmsx/memory_map.h"
@@ -53,8 +54,7 @@ inline constexpr u32 CLOSURE_BINDING_FLAGS = 2;
 inline constexpr u32 CLOSURE_BINDING_DOMAIN_MASK = 3;
 inline constexpr u32 CLOSURE_CANONICAL = 4;
 inline constexpr u32 CLOSURE_LATCHED_PROTOTYPE = 8;
-inline constexpr u32 CLOSURE_COUNT_HIGH_BYTE = 3;
-inline constexpr u32 CLOSURE_COUNT_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
+inline constexpr u32 CLOSURE_COUNT_BEFORE = GC_OBJECT_PREFIX;
 inline constexpr u32 CLOSURE_PROTOTYPE_ADDRESS = 8;
 inline constexpr u32 CLOSURE_CAPTURE_WORDS = 12;
 inline constexpr u32 CLOSURE_LATCHED_PROTOTYPE_BYTES = 6 * sizeof(u32);
@@ -81,11 +81,13 @@ struct BindingFlags {
 void initialize(Memory&, u32 address, const FunctionPrototype&, u8 white, u32 count, bool canonical, bool latched);
 FunctionPrototype readBinding(const Memory&, u32 address, BindingFlags, const Blua32RomFunctionDirectory&);
 FunctionEntry readLatchedEntry(const Memory&, u32 address);
-u32 captureCount(const Memory&, u32 address);
+inline u32 captureCount(const Memory& memory, u32 address) { return memory.readRamRecordWord(address - CLOSURE_COUNT_BEFORE); }
 constexpr u32 captureWordAddress(u32 address, u32 index) {
 	return address + CLOSURE_CAPTURE_WORDS + index * sizeof(u32);
 }
-u32 captureAddress(const Memory&, u32 address, u32 index);
+inline u32 captureAddress(const Memory& memory, u32 address, u32 index) {
+	return memory.readRamRecordWord(captureWordAddress(address, index));
+}
 void setCaptureAddress(Memory&, u32 address, u32 index, u32 reference);
 }
 } // namespace bmsx

@@ -61,6 +61,7 @@ public:
 	CartridgeController& cartridgeController() { return m_cartridgeController; }
 	const CartridgeController& cartridgeController() const { return m_cartridgeController; }
 	u8* ramData() { return m_ram.data(); }
+	const u8* ramData() const { return m_ram.data(); }
 	size_t ramByteCount() const { return m_ramByteCount; }
 	MappedPageWriteWatches& ramWriteWatches() { return m_ramPageWriteWatches; }
 	const MappedPageWriteWatches& ramWriteWatches() const { return m_ramPageWriteWatches; }

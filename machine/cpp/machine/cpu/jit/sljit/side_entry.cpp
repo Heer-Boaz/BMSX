@@ -63,7 +63,7 @@ void NativeLowering::emitSideEntry() {
 		}
 		NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R2);
-		emitClosureCaptureCount(c, SLJIT_R2, SLJIT_R0, SLJIT_R1);
+		emitClosureCaptureCount(c, SLJIT_R2, SLJIT_R0);
 		fault(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, captures[frame]), replay, m_cache.state());
 	}
 	if (first.loop.id) m_cache.releaseLoopImports();

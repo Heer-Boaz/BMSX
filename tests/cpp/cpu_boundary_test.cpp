@@ -904,6 +904,7 @@ void invalidImageOperandsTrapAtExecution() {
 		bool wrongFieldKind = false;
 	};
 	const OperandCase cases[]{
+		{OpCode::GETUP, 0, 0, 0, false}, {OpCode::SETUP, 0, 0, 0, true},
 		{OpCode::GETGL, 0, 1, 0, false}, {OpCode::SETGL, 0, 1, 0, false},
 		{OpCode::GETGL, 0, 1, 0x80, false}, {OpCode::SETGL, 0, 1, 0x80, true},
 		{OpCode::LOADK, 0, 2, 0, true},

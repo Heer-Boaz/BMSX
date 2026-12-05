@@ -173,28 +173,38 @@ test('a WIDE relative branch uses the sign and origin of the two-word form', () 
 
 test('generated code links bounded windows around a WIDE split in a large published function', () => {
 	const text = new Uint8Array(5 * MAPPED_PAGE_BYTE_SIZE);
-	const source = { verifiedControlFlow: true, text, functions: [{ firstWord: 0, wordCount: text.length / INSTRUCTION_BYTES }] };
+	const source = { verifiedControlFlow: true, text, functions: [{ firstWord: 0, wordCount: text.length / INSTRUCTION_BYTES, numParams: 2, maxStack: 2 }] };
 	const { textAddress } = linkRawTestSystemBlua32(source).image.header;
 	const windowEnd = (textAddress & ~MAPPED_PAGE_BYTE_MASK) + 4 * MAPPED_PAGE_BYTE_SIZE;
 	const prefix = (windowEnd - textAddress) / INSTRUCTION_BYTES - 1;
 	for (let i = 0; i < source.functions[0].wordCount; ++i) writeInstruction(text, i, OpCode.RET, 0, 1, 0);
 	writeInstruction(text, prefix, OpCode.WIDE, 0, 0, 0);
 	writeInstruction(text, prefix + 1, OpCode.KSMI, 0, 0, 41);
-	for (const [from, to] of [[0, prefix], [prefix + 2, 0]]) {
+	// Heat both windows through real calls and a taken backedge, not debugger PC writes.
+	writeInstruction(text, prefix + 2, OpCode.NOT, 1, 1, 0);
+	writeInstruction(text, prefix + 4, OpCode.RET, 0, 2, 0);
+	for (const [from, to, op, reg] of [[0, prefix, OpCode.JMP, 0],
+		[prefix + 3, prefix, OpCode.JMPIF, 1]] as const) {
 		const bx = (to - from - 1) & ((1 << BASE_BX_BITS) - 1);
-		writeInstruction(text, from, OpCode.JMP, 0,
+		writeInstruction(text, from, op, reg,
 			(bx >>> MAX_OPERAND_BITS) & MAX_LOW_OPERAND, bx & MAX_LOW_OPERAND, bx >>> MAX_BX_BITS);
 	}
 	const linked = linkRawTestSystemBlua32(source);
 	const { cpu } = createTestSystemCpu(linked, CpuExecutionBackend.JavaScript);
-	assert.equal(cpu.runUntilDepth(0, 2_000), RunResult.Yielded);
-	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(41));
-	const lookup = cpu.rootThread.currentFrame!.executionImage.compiledCodeLookup!;
+	const frame = cpu.rootThread.currentFrame!, closure = frame.closureAddress, owner = frame.executionImage;
+	const results: Value[] = [];
+	for (let call = 0; call < 32; ++call) {
+		if (call) cpu.beginCompletionCall(closure);
+		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+		cpu.readCompletionValues(results);
+		assert.deepEqual(results, [valueInteger(41)]);
+	}
+	const lookup = owner.compiledCodeLookup!;
 	const first = lookup.find(textAddress, 0)!.compiledBlocks!.entries[(textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
 	const across = lookup.find(windowEnd - INSTRUCTION_BYTES, 0)!.compiledBlocks!.entries[MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES - 1];
 	assert.ok(first && across);
 	assert.notEqual(first.region, across.region);
-	assert.ok(lookup.find(windowEnd, 0)!.compiledBlocks!.entries[0] === null, 'the body word is not an entry');
+	assert.ok(!lookup.find(windowEnd, 0)?.compiledBlocks?.entries[0], 'the body word is not an entry');
 });
 
 test('the same executable extent may be named by multiple record addresses', () => {

@@ -130,8 +130,8 @@ export class LuaHeap {
 	}
 
 	/** The parent already took the ordinary GC check; collect only on refusal. */
-	public tryAllocateChildObject(bytes: number): number {
-		return this.usedBytes() + bytes <= this.capacity() ? this.reserveRecord(bytes, true, 0, 0, bytes, 0, 0) : 0;
+	public tryAllocateChildObject(bytes: number, charge: number): number {
+		return this.usedBytes() + charge <= this.capacity() ? this.reserveRecord(bytes, true, 0, 0, charge, 0, 0) : 0;
 	}
 
 	/** Admit the owner's logical increase, then reserve backing without committing occupancy. */

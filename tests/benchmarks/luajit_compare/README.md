@@ -35,6 +35,27 @@ window. The source files are identical for the two engines; warm-up counts
 also match between engines for each fixture. Neither harness changes hotness
 thresholds or forces selected source instructions into native code.
 
+[`open_capture.lua`](fixtures/open_capture.lua) is an optional diagnostic,
+not part of the six-case reference bundle. Select `fixture=open_capture`
+explicitly in the commands below. Each call creates a new closure and calls it
+512 times with its captured variable still open. The expected checksum is
+134919 (the sum of 7 through 518, plus the final value 519); use eight warm-ups.
+
+## TypeScript interpreter on the same ROM
+
+For a host-side scalar comparison run the same `fixture.rom` produced by
+`bmsx_compile.ts`. For example, with the full `field_loop` ROM:
+
+```sh
+npm run test:exec -- node --import tsx tests/benchmarks/luajit_compare/bmsx_ts_interpreter.ts build/dispatch-field512/fixture.rom 1059840
+npm run test:exec -- node --import tsx tests/benchmarks/luajit_compare/bmsx_ts_interpreter.ts build/dispatch-field512/fixture.rom 1059840 pc-writes
+```
+
+The first command reports the median of nine batches of 32 calls after 64
+warm-ups. The second instruments only one call, in a separate process, to
+count frame-PC writes. Both verify the checksum and report guest cycles;
+neither timing nor the number of stores is a pass/fail criterion.
+
 ## Toolchain and build configuration
 
 The captured comparison uses GCC/G++ 14.2.0, QEMU 10.0.13 with its official

@@ -220,6 +220,7 @@ test('fixed selectors must name an entry of the expected kind in their own image
 	// Encode K[1] as -2 in the B or C RK lane. Fixed field indices stay unsigned.
 	const cases = [
 		[OpCode.LOADK, 0, 1, 0, 0, 0],
+		[OpCode.GETUP, 0, 0, 0, 0, 0], [OpCode.SETUP, 0, 0, 0, 0, 0],
 		[OpCode.GETGL, 0, 1, 0, 0, 0],
 		[OpCode.SETGL, 0, 1, 0, 0, 0],
 		[OpCode.GETGL, 0, 1, 0x80, 0, 0],
@@ -256,7 +257,12 @@ test('fixed selectors must name an entry of the expected kind in their own image
 				if (dispatch === 'instrumented') cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 				if (dispatch === 'observed') cpu.setInstructionObserver({
 					points: [new Set([pc]), new Set(), new Set()],
-					observe: () => { ++observations; assert.equal(frame.pc, pc + width * INSTRUCTION_BYTES); },
+					observe: (_domain, prefix) => {
+						++observations;
+						assert.equal(cpu.readCurrentInstructionPc(), prefix);
+						assert.equal(cpu.lastPc, prefix + (width - 1) * INSTRUCTION_BYTES);
+						assert.equal(frame.pc, prefix + width * INSTRUCTION_BYTES);
+					},
 				});
 				assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 				assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[op], `opcode ${op} in ${dispatch}`);
@@ -389,7 +395,7 @@ test('two descriptors for one local share assignments after the defining frame r
 		if (pressure) {
 			cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
 			garbage = cpu.createTable(2048);
-			const arena = cpu.heapAllocator, cellBytes = GC_OBJECT_PREFIX + Upvalue.UPVALUE_HEAP_BYTES;
+			const arena = cpu.heapAllocator, cellBytes = GC_OBJECT_PREFIX + Upvalue.UPVALUE_RECORD_BYTES;
 			const fn = arena.allocate(GC_OBJECT_PREFIX + ClosureRecord.closureRecordBytes(3), false);
 			const oneCell = arena.allocate(cellBytes, false);
 			// Leave room for a closure and one cell without prescribing their addresses or chunk sizes.

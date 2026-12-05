@@ -21,8 +21,9 @@ void initialize(Memory& memory, u32 address, const FunctionPrototype& prototype,
 	const u32 flags = domainBits(prototype.executionDomainId)
 		| (canonical ? CLOSURE_CANONICAL : 0u) | (latched ? CLOSURE_LATCHED_PROTOTYPE : 0u);
 	memory.writeRamRecordWord(address, static_cast<u32>(ValueTag::Closure) | (static_cast<u32>(white) << 8)
-		| (flags << 16) | ((count >> CLOSURE_COUNT_LOW_BITS) << 24));
-	memory.writeRamRecordWord(address + GC_RECORD_LINK, count << GC_GRAY_INDEX_BITS);
+		| (flags << 16));
+	memory.writeRamRecordWord(address + GC_RECORD_LINK, 0);
+	memory.writeRamRecordWord(address - CLOSURE_COUNT_BEFORE, count);
 	memory.writeRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS, prototype.functionAddress);
 	// Emergency collection may trace the closure before the last cell is bound.
 	if (count) {
@@ -71,16 +72,6 @@ FunctionPrototype readBinding(const Memory& memory, u32 address, BindingFlags bi
 
 FunctionEntry readLatchedEntry(const Memory& memory, u32 address) {
 	return readEntryTail(memory, captureWordAddress(address, captureCount(memory, address)));
-}
-
-u32 captureCount(const Memory& memory, u32 address) {
-	const u32 low = memory.readRamRecordWord(address + GC_RECORD_LINK) >> GC_GRAY_INDEX_BITS;
-	const u32 high = memory.readRamRecordByte(address + CLOSURE_COUNT_HIGH_BYTE) & 0x7fu;
-	return low | (high << CLOSURE_COUNT_LOW_BITS);
-}
-
-u32 captureAddress(const Memory& memory, u32 address, u32 index) {
-	return memory.readRamRecordWord(captureWordAddress(address, index));
 }
 
 void setCaptureAddress(Memory& memory, u32 address, u32 index, u32 reference) {

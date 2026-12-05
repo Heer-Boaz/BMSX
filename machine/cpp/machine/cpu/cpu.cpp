@@ -43,14 +43,14 @@ namespace {
 // A fixed callee may borrow a slot still captured in its caller. Do not
 // assign that cell exclusively to the first frame that sees it.
 struct OpenCaptureWindows {
-	u32 next, lowest = UINT32_MAX, highestTop = 0;
+	u32 next, stackOffset, lowest = UINT32_MAX, highestTop = 0;
 
 	u32 prefix(const Memory& memory, u32 frame) {
 		const u32 base = memory.readRamRecordWord(frame + u32(FrameField::StackBase));
 		const u32 end = base + memory.readRamRecordWord(frame + u32(FrameField::StackCapacity));
 		u32 top = lowest < end ? std::min(end, highestTop) : base;
 		while (next) {
-			const u32 slot = memory.readRamRecordWord(next + UPVALUE_VALUE_WORD);
+			const u32 slot = (memory.readRamRecordWord(next + UPVALUE_WORD_REF) - stackOffset) / sizeof(u32);
 			if (slot < base) break;
 			highestTop = std::max(highestTop, slot + 1);
 			if (slot < end && top == base) top = slot + 1;
@@ -428,7 +428,7 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 			const auto storage = ThreadRecord::storageLayout(memory, address);
 			const u32 head = ThreadRecord::read(memory, address, ThreadField::OpenHead);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			OpenCaptureWindows open{head};
+			OpenCaptureWindows open{head, storage.block & RAM_RECORD_WORD_MASK};
 #endif
 			bool replaced = false;
 			for (u32 i = depth; i-- > 0u;) {
@@ -1017,8 +1017,8 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 		if (kind == THREAD_RECORD_KIND && !cpu.m_heap.sweepGarbage(address)) {
 			const u32 head = ThreadRecord::read(cpu.m_memory, address, ThreadField::OpenHead);
 			if (!head) return;
-			OpenCaptureWindows open{head};
 			const auto storage = ThreadRecord::storageLayout(cpu.m_memory, address);
+			OpenCaptureWindows open{head, storage.block & RAM_RECORD_WORD_MASK};
 			const u32 depth = ThreadRecord::count(cpu.m_memory, address, ThreadField::FrameDepth);
 			for (u32 i = depth; i-- > 0u;) {
 				const u32 frame = storage.frameAddress(i);

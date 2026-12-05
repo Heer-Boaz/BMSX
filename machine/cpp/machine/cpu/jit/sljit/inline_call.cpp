@@ -71,7 +71,7 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	emitClosurePrototype(c, SLJIT_R0, SLJIT_R2);
 	fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, layout.prototype), *changedCallee, prefix);
 	if (callee.requiredCaptures) {
-		emitClosureCaptureCount(c, SLJIT_R1, SLJIT_R2, SLJIT_R1);
+		emitClosureCaptureCount(c, SLJIT_R1, SLJIT_R2);
 		miss(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, callee.requiredCaptures));
 	}
 

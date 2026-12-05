@@ -518,8 +518,10 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   closes surviving cells before releasing its stack. There is no strong
   reverse edge from the captured variable to the thread.
 
-  BMSX now also keys by absolute slot in the thread; stack growth needs no
-  per-cell patch. Tracing a reachable thread uses the head (highest slot)
+  BMSX also orders open cells by their position in the thread. They now
+  point directly to the live value; stack resize updates those references
+  (see [direct capture locations](#direct-capture-locations-in-both-interpreters)).
+  Tracing a reachable thread uses the head (highest slot)
   and its current top, not a walk/mark of every frame's open list. For the
   final reread we follow [PUC `remarkupvals`](https://www.lua.org/source/5.5/lgc.c.html#remarkupvals)
   and [`newupval` / `luaF_unlinkupval`](https://www.lua.org/source/5.5/lfunc.c.html#newupval):
@@ -1189,6 +1191,79 @@ pointer and copies the TValue directly. BMSX's measured `GETUP` executes
 `Upvalue::load` and `Upvalue::isOpen` are also called 4098 times each.
 This identifies repeated work, not permission to lose open captures or to
 silently change the error contract of writable bytecode.
+
+### Direct capture locations in both interpreters
+
+**Not a Lua 5.5 charge.** The reference
+[`BC_UGET`](../third_party/luajit/src/vm_arm.dasc) follows closure → cell →
+`uv->v` and copies the TValue. [`func_finduv`](../third_party/luajit/src/lj_func.c)
+binds the stack location, [`lj_gc_closeuv`](../third_party/luajit/src/lj_gc.c)
+redirects it into the cell, and [`resizestack`](../third_party/luajit/src/lj_state.c)
+repairs only the owning thread's open list. Neither checking open/closed
+nor looking up the owner or its capacity belongs on each scalar read.
+
+- TS and C++ now do the same. BMSX stores two RAM offsets because the word
+  and tag have different bases. Even if the stack grows or shrinks **in
+  place**, the tag base moves. Resize does O(open cells of this thread)
+  work; closed cells require none. A cell record grows from 16 to 20 bytes;
+  including the 8-byte GC prefix, both occupy the same 32-byte dlmalloc
+  chunk. Its guest heap charge stays 16. The closure's capture count uses
+  a previously spare word of its prefix, not bits borrowed from the GC link.
+  Raw bytecode and debugger redirection can index beyond the actual
+  closure: the interpreter still checks that count. Native region admission
+  can check it once.
+- [`rec_upvalue`](../third_party/luajit/src/lj_record.c) distinguishes
+  immutable/closed cells and an open alias of a recorded stack slot. The
+  SLJIT closed-cell specialization remains; its generic open read uses
+  the two references after publishing dirty aliases. In generated JS the
+  open test is needed only if there are dirty slots to publish. The load
+  feeds the register cache directly; there is no read-helper exit.
+- TS now keeps the scalar PC, last issued word and register top local
+  across ordinary instructions like C++, and publishes before observable
+  exits, calls, device work and faults. The debug path takes single
+  instructions from the same handlers. The static JS region compiler has
+  no trace recording mode to dispatch to. Verified ROM heats at function
+  entries and backedges; writable sources keep their own word visits and
+  invalidation. Tests use actual calls/loops to exercise generated code.
+  Neither nil padding nor a slot not yet written has a prescribed payload;
+  boundary tests check the results, PC, effects and full cost of the group
+  that actually executed, not a particular native stopping point.
+
+Same 512-iteration `field_loop`, same marker and eight warm-ups as above,
+no new trace during measurement. Counts include runtime helpers:
+
+| Cortex-A7 (QEMU), whole call | BMSX `bba14f6f7` | BMSX after | Pinned LuaJIT, same input |
+|---|---:|---:|---:|
+| Interpreter: executed ARM instructions | 1,326,634 | 1,190,378 | 234,775 |
+| Interpreter: data reads / writes | 460,565 / 120,702 | 419,585 / 104,310 | 94,095 / 12,506 |
+| Warm JIT: executed ARM instructions | 14,807 | 14,734 | 11,266 |
+
+The 4,098 scalar reads now execute `ldr; ldr; ldrb; ldr` for the two
+references and their values, with no calls to count captures or to look up
+the owner. Guest-address masking, the count check and a call to
+`BasicValueSpan::setEncoded` remain. In the native trace the previous
+load/shift/byte-load/mask/combine sequence is one `ldr.w [record,#-8]`;
+the region is 820 instead of 830 bytes. Both BMSX modes returned 1,059,840
+for 84,034 guest cycles. On Node v22.23.1 the TS scalar interpreter on the
+same ROM went from 6.66 to 4.10 ms/call (median, 9 × 32 after 64 warm-ups).
+A separate untimed call counted 6,149 → 1 frame-PC setter calls.
+[Reproduction](../tests/benchmarks/luajit_compare/README.md#typescript-interpreter-on-the-same-rom).
+These are host measurements, not Mini frame times.
+
+**Remaining native JIT cost, not a language requirement.** In
+[`open_capture.lua`](../tests/benchmarks/luajit_compare/fixtures/open_capture.lua)
+the callee is loaded from a table so the production frontend really emits
+CALL, GETUP and SETUP. A fresh closure with the same prototype is called
+512 times while its variable is open. All engines returned 134,919
+(BMSX: 33,324 guest cycles). BMSX took 947,710 ARM instructions interpreted
+and **1,018,148 with the JIT**; LuaJIT took 76,960 and 7,141 respectively.
+The native capture shows two exact-address guards missing and chaining to
+side entries 512 times, not repeated compilation. The pinned LuaJIT dump
+shows `UREFO`, a stack-alias guard, and the updates in the trace loop.
+The current BMSX generic path still exits to the runtime to write an open
+capture. Do not extrapolate the field result to this case, or attribute the
+whole difference to one guard. Reuse across closures of the same prototype
+and specializing proven stack aliases are distinct next steps.
 
 ## Open decisions and remaining implementation costs
 

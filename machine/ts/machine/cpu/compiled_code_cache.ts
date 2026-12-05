@@ -1,6 +1,6 @@
 import { nextSetBit } from '../../common/bitset';
 import type { CompiledBlock, CompiledBlockExitSite } from './compiled_block';
-import { DECODED_PAGE_WORDS, DecodedDispatchOp, type DecodedInstructionPage } from './execution_image';
+import { DECODED_REFRESH_DECODE, DECODED_PAGE_WORDS, DecodedDispatchOp, type DecodedInstructionPage } from './execution_image';
 import type { CompiledRegion } from './compiled_region';
 
 // Measured in generated JavaScript source units, not executable bytes.
@@ -45,7 +45,7 @@ export class CompiledCodeCache {
 		// A later demand may enter the middle of an old linear span. Replace
 		// its owner before publishing the new real entry, including ROM spans.
 		for (const block of region.entries) {
-			const cache = block.page.compiledBlocks!, end = Math.min(DECODED_PAGE_WORDS, block.firstWord + block.sourceWords);
+			const cache = block.page.compiledBlocks ??= new CompiledBlockPage(), end = Math.min(DECODED_PAGE_WORDS, block.firstWord + block.sourceWords);
 			for (let word = nextSetBit(cache.occupied, 0, end); word < end; word = nextSetBit(cache.occupied, word + 1, end)) {
 				const previous = cache.entries[word]!;
 				if (word + previous.sourceWords > block.firstWord) this.retireRegion(previous.region);
@@ -77,7 +77,9 @@ export class CompiledCodeCache {
 			const page = block.page, cache = page.compiledBlocks!;
 			for (const exit of block.exits) unlinkCompiledExit(exit);
 			while (block.incoming !== null) unlinkCompiledExit(block.incoming);
-			page.dispatchOps[block.firstWord] = DecodedDispatchOp.CompiledWarm;
+			// Re-select from the source: a ROM interior is not a new warm-up site.
+			page.dispatchOps[block.firstWord] = page.ops[block.firstWord];
+			page.refreshState[block.firstWord] |= DECODED_REFRESH_DECODE;
 			cache.entries[block.firstWord] = null;
 			cache.visits[block.firstWord] = 0;
 			cache.occupied[block.firstWord >>> 5] &= ~(1 << (block.firstWord & 31));

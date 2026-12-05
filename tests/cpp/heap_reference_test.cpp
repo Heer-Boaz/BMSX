@@ -168,14 +168,15 @@ void escapedCaptureFollowsStackAndRewind() {
 	auto& memory = machine.memory;
 	const auto openSnapshot = cpu.captureRuntimeState();
 	const auto openRam = memory.captureSaveState();
-	const u32 oldStack = frame.thread->stackOffset();
 	const size_t oldCapacity = frame.thread->stackCapacity;
 	frame.thread->resizeStack(80);
-	require(frame.thread->stackOffset() != oldStack, "the fixture relocates the defining Thread's stack");
 	frame.registers.set(0, valueFloatBits(0xffa12345u));
 	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0xffa12345u),
-		"the open record follows the new stack block without being rewritten");
+		"the open capture reads its local after growth");
 	frame.thread->resizeStack(oldCapacity);
+	Upvalue::store(heap, address, valueFloatBits(0x80000000u));
+	require(frame.registers.get(0) == valueFloatBits(0x80000000u), "after shrinking the stack, writing the capture changes the local");
+	frame.registers.set(0, valueFloatBits(0xffa12345u));
 	cpu.abortCompletionCall(0);
 	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0xffa12345u),
 		"the escaped variable keeps the exact Float bits after unwind");

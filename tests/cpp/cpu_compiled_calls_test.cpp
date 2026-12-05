@@ -304,7 +304,7 @@ void closureBindingAndClosingCycles() {
 		if (pressure) {
 			cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
 			garbage = cpu.createTable(2048).address();
-			auto& arena = cpu.heapAllocator(); constexpr u32 cellBytes = GC_OBJECT_PREFIX + UPVALUE_HEAP_BYTES;
+			auto& arena = cpu.heapAllocator(); constexpr u32 cellBytes = GC_OBJECT_PREFIX + UPVALUE_RECORD_BYTES;
 			const u32 fn = arena.allocate(GC_OBJECT_PREFIX + closureRecordBytes(3), false);
 			const u32 oneCell = arena.allocate(cellBytes, false);
 			// Leave room for a closure and one cell without prescribing their addresses or chunk sizes.

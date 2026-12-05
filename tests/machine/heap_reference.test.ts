@@ -143,13 +143,14 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	const closure = frame.registers.getClosure(1, cpu.gc);
 	const address = ClosureRecord.captureAddress(cpu.memory, closure, 0);
 	const open = captureCpuCheckpoint(cpu);
-	const oldStack = frame.thread.stackOffset();
 	const oldCapacity = frame.thread.stackRegisters.capacity();
 	frame.thread.resizeStack(80);
-	assert.notEqual(frame.thread.stackOffset(), oldStack);
 	frame.registers.setFloatBits(0, 0xffa12345);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0xffa12345));
 	frame.thread.resizeStack(oldCapacity);
+	store(cpu.gc, address, ValueTag.Float, 0x80000000);
+	assert.equal(frame.registers.get(0), valueFloatBits(0x80000000));
+	frame.registers.setFloatBits(0, 0xffa12345);
 	cpu.abortCompletionCall(0);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0xffa12345));
 	const checkpoint = captureCpuCheckpoint(cpu);

@@ -13,7 +13,7 @@ import { LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/co
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
+import { captureCpuCheckpoint, publishedValue, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
@@ -289,8 +289,8 @@ function chain(cpu: CPU, root: number, depth: number, key: Value, value: Value):
 	return current;
 }
 
-for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [false, true]) {
-	test(`semantic inherited visits retain every grant frontier and aliased read (${backend}, WIDE=${wide})`, () => {
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const wide of [false, true]) {
+	test(`inherited reads publish the results of their own admitted group (${backend}, WIDE=${wide})`, () => {
 		for (const [op, kind] of forms) for (const depth of [1, 2, 3, 5, 32]) {
 			const { image, starts } = readProgram(op, wide), { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!;
@@ -313,9 +313,11 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 				frame.registers.setInteger(6, 91); frame.registers.setNil(7); frame.registers.setInteger(8, 57);
 				frame.top = 2;
 				assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
-				let remaining = grant, completed = 0;
-				while (remaining > 0) remaining -= charges[completed++];
-				assert.equal(cpu.instructionBudgetRemaining, remaining, `${op}/${kind}/${depth}/${grant}: complete semantic debt`);
+				const consumed = grant - cpu.instructionBudgetRemaining;
+				let charged = 0, completed = 0;
+				while (charged < consumed && completed < charges.length) charged += charges[completed++];
+				assert.equal(charged, consumed, `${op}/${kind}/${depth}/${grant}: complete semantic debt`);
+				assert.ok(consumed >= grant && (completed > 0) === (grant > 0));
 				assert.equal(frame.pc, base + starts[completed === 4 ? 0 : completed] * INSTRUCTION_BYTES);
 				const top = completed >= 3 ? 9 : completed === 2 && op === OpCode.SELF ? 8 : completed !== 0 ? 7 : 2;
 				assert.equal(frame.top, top, 'the exhausted grant publishes only results written by admitted instructions');
@@ -324,15 +326,15 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [fal
 					assert.equal(cpu.readCurrentInstructionPc(), readPc);
 					assert.equal(cpu.lastPc, readPc + (wide ? INSTRUCTION_BYTES : 0), 'the final admitted WIDE body owns lastPc');
 				}
-				assert.equal(frame.registers.get(6), completed >= 2 ? valueBool(false) : completed === 1 ? valueTable(root) : valueInteger(91));
-				assert.equal(frame.registers.get(8), completed >= 3 ? valueBool(false) : valueInteger(57), 'following marker obeys the inherited-read frontier');
-				assert.equal(frame.registers.get(7), op === OpCode.SELF && completed >= 2 ? valueTable(root) : valueNil());
+				assert.equal(publishedValue(frame.registers.get(6)), completed >= 2 ? valueBool(false) : completed === 1 ? valueTable(root) : valueInteger(91));
+				assert.equal(publishedValue(frame.registers.get(8)), completed >= 3 ? valueBool(false) : valueInteger(57), 'following marker obeys the inherited-read frontier');
+				assert.equal(publishedValue(frame.registers.get(7)), op === OpCode.SELF && completed >= 2 ? valueTable(root) : valueNil());
 			}
 			assert.equal(cpu.luaHeap.usedBytes(), heap, 'warm/cold hints and repeated reads allocate no guest storage');
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 			const memory = cpu.memory.captureSaveState(), saved = cpu.captureRuntimeState();
-			cpu.runUntilDepth(0, 3); const debt = cpu.instructionBudgetRemaining, after = cpu.captureRuntimeState();
-			cpu.memory.restoreSaveState(memory); cpu.restoreRuntimeState(saved); cpu.runUntilDepth(0, 3);
+			cpu.runUntilDepth(0, total); const debt = cpu.instructionBudgetRemaining, after = cpu.captureRuntimeState();
+			cpu.memory.restoreSaveState(memory); cpu.restoreRuntimeState(saved); cpu.runUntilDepth(0, total);
 			frame = cpu.rootThread.currentFrame!;
 			assert.equal(cpu.instructionBudgetRemaining, debt);
 			assert.ok(isDeepStrictEqual(cpu.captureRuntimeState(), after), 'restore reproduces depth/work without derived slot-cache state');

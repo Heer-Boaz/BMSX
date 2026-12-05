@@ -87,11 +87,11 @@ void selectAndChar(bool scalar) {
 				for (int i = 1; i <= 32; ++i) frame.registers.set(i + 1, valueInteger(i));
 				machine.cpu.runUntilDepth(0, 1);
 				const auto expected = selector == 33 ? valueNil() : valueInteger(selector == -1 || selector == 32 ? 32 : 1);
-				if (wanted != 1 && !(wanted == 0 && selector == 33)) require(frame.registers.get(0) == expected, "a valid selector returns the requested argument suffix");
+				if (wanted != 1 && !(wanted == 0 && selector == 33)) require(test::samePublishedValue(frame.registers.get(0), expected), "a valid selector returns the requested argument suffix");
 				const int available = selector == 33 ? 0 : selector == -1 || selector == 32 ? 1 : 32;
 				const int placed = wanted == 0 ? available : wanted - 1;
 				require(static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == placed, "select preserves open and fixed receiving ranges");
-				for (int i = available; i < placed; ++i) require(frame.registers.get(i) == valueNil(), "select retains requested nil padding");
+				for (int i = available; i < placed; ++i) require(isNil(frame.registers.get(i)), "select retains requested nil padding");
 			}
 		} else {
 			for (const bool invalid : {false, true}) {
@@ -138,7 +138,7 @@ void openSelectPlacesAliasedResults(bool scalar) {
 			require(frame.readWindow(FrameField::Top) == placed, "select publishes the selected top, not the argument top");
 			for (int i = 0; i < placed; ++i) {
 				const Value expected = i >= produced ? valueNil() : countMode ? valueInteger(3) : i == 0 ? number : valueBool(false);
-				require(frame.registers.get(i) == expected, "open select preserves payloads and tags and pads only the requested tail");
+				require(test::samePublishedValue(frame.registers.get(i), expected), "open select preserves values and pads only the requested tail");
 			}
 		}
 #if defined(BMSX_NATIVE_GATE_PROFILE)

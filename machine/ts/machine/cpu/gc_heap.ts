@@ -4,7 +4,7 @@ import type { Memory } from '../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
 import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_COLOR_MASK, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK, GC_RECORD_SHIFT } from './gc_object';
 import * as Closure from './closure';
-import { UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from './upvalue';
+import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from './upvalue';
 import * as Upvalue from './upvalue';
 import {
 	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_SHIFT, HASH_NODE_VALUE_WORD, TableRecords, type TableStringProbe,
@@ -306,7 +306,7 @@ export class GcHeap {
 		if (cell === 0 || !this.unmarked(this.memory.readRamRecordByte(cell + GC_COLOR_OFFSET))) return 0;
 		this.setColor(cell, 3);
 		this.markValue(Upvalue.load(this.memory, cell));
-		return UPVALUE_HEAP_BYTES >>> 2;
+		return UPVALUE_RECORD_BYTES >>> 2;
 	}
 	public markClosure(address: number): boolean {
 		return this.markRecord(address, ValueTag.Closure);
@@ -393,12 +393,12 @@ export class GcHeap {
 		if (table) return this.traceTable(address, limit);
 		if (cell) {
 			this.markValue(Upvalue.load(this.memory, address));
-			return UPVALUE_HEAP_BYTES >>> 2;
+			return UPVALUE_RECORD_BYTES >>> 2;
 		}
 		if (closure) {
 			const count = Closure.captureCount(this.memory, address);
-			// A capture word can discover a four-word cell and one String.
-			if (3 + 6 * count > limit) return this.traceCaptures(address, 0, count, 3, limit);
+			// A capture word can discover a cell and one String.
+			if (3 + (2 + (UPVALUE_RECORD_BYTES >>> 2)) * count > limit) return this.traceCaptures(address, 0, count, 3, limit);
 			let work = 3 + count;
 			for (let index = 0; index < count; ++index) work += this.markCell(Closure.captureAddress(this.memory, address, index));
 			return work;
@@ -812,7 +812,7 @@ export class GcHeap {
 			if (garbage) Upvalue.unlinkOpen(this.memory, address);
 			else if (this.markColor(this.memory.readRamRecordWord(address + UPVALUE_OWNER)) === (white ^ 1)) {
 				Upvalue.unlinkOpen(this.memory, address);
-				Upvalue.close(this, address, Upvalue.load(this.memory, address));
+				Upvalue.close(this, address);
 			}
 		}
 		if (!garbage) {

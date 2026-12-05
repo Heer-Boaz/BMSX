@@ -31,17 +31,6 @@ export const DECODED_REFRESH_FUSION = 2;
 export const DECODED_DEPENDENCY_PREDECESSOR_WORDS = 3;
 export const COMPILED_VERSION_MAX_PAGES = 4;
 
-// Straight-line scalar operations can keep the next PC local. Fixed field
-// reads defer a non-resolved result to the loop to publish before handling it.
-export const SCALAR_LOCAL_PC = new Uint8Array(OPCODE_COUNT);
-for (const opcode of [
-	OpCode.LOADK, OpCode.LOADKR, OpCode.LOADNIL, OpCode.KBOOL,
-	OpCode.K0, OpCode.K1, OpCode.KSMI, OpCode.NOT,
-	OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.FLOORDIV, OpCode.MOD, OpCode.POW, OpCode.UNM,
-	OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.BNOT, OpCode.SHL, OpCode.SHR,
-	OpCode.GETFIELD, OpCode.SELF,
-]) SCALAR_LOCAL_PC[opcode] = 1;
-
 export const enum RomFunctionLane {
 	FirstPc, EndPc, NumParams, MaxStack, Flags, UpvalueTable, UpvalueCount, Count,
 }
@@ -264,6 +253,15 @@ export const enum DecodedDispatchOp {
 	CompiledWarm = OPCODE_COUNT + 5,
 	Compiled = OPCODE_COUNT + 6,
 	InvalidImageOperand = OPCODE_COUNT + 7,
+	HotCall = OPCODE_COUNT + 8,
+	HotLoop = OPCODE_COUNT + 9,
+}
+
+// A skip inspects only the prefix. Unbacked/cross-page fetches belong to the CPU fault path.
+export function backedSkipWidth(page: DecodedInstructionPage, word: number): number {
+	if (!(page.refreshState[word] & DECODED_REFRESH_DECODE)) return page.widths[word];
+	if (!page.readBytes || word + 1 >= DECODED_PAGE_WORDS) return 0;
+	return instructionOpcode(readLE32(page.readBytes, page.readByteOffset + word * INSTRUCTION_BYTES)) === OpCode.WIDE ? 2 : 1;
 }
 
 export function decodedInstructionBaseCycles(page: DecodedInstructionPage, word: number): number {

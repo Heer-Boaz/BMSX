@@ -278,12 +278,12 @@ void Thread::closeFrameUpvalues(u32 first) {
 
 void Thread::closeOpenPrefix(u32 head, u32 firstSlot) {
 	auto& memory = heap.memory;
+	const u32 level = stack.wordAddress() + firstSlot * sizeof(u32);
 	u32 cell = head;
 	do {
-		const u32 slot = memory.readRamRecordWord(cell + UPVALUE_VALUE_WORD);
-		if (slot < firstSlot) break;
+		if (memory.readRamRecordWord(cell + UPVALUE_WORD_REF) < level) break;
 		const u32 next = memory.readRamRecordWord(cell + UPVALUE_NEXT);
-		Upvalue::close(heap, cell, stack.get(slot));
+		Upvalue::close(heap, cell);
 		cell = next;
 	} while (cell);
 	if (head != cell) {

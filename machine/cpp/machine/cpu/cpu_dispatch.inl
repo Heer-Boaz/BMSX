@@ -540,8 +540,9 @@ DISPATCH_LABEL(CLOSURE) {
 DISPATCH_LABEL(GETUP) {
 	const int a = decoded->a;
 	const int b = decoded->b;
-	if (static_cast<u32>(b) >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const u32 address = FRAME.captureAddress(static_cast<u32>(b));
+	const u32 closure = FRAME.closureAddress();
+	if (static_cast<u32>(b) >= ClosureRecord::captureCount(m_memory, closure)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const u32 address = ClosureRecord::captureAddress(m_memory, closure, static_cast<u32>(b));
 	SET_REGISTER_FAST(a, Upvalue::load(m_memory, address));
 	DISPATCH_NEXT();
 }
@@ -549,8 +550,9 @@ DISPATCH_LABEL(GETUP) {
 DISPATCH_LABEL(SETUP) {
 	const int a = decoded->a;
 	const int b = decoded->b;
-	if (static_cast<u32>(b) >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const u32 address = FRAME.captureAddress(static_cast<u32>(b));
+	const u32 closure = FRAME.closureAddress();
+	if (static_cast<u32>(b) >= ClosureRecord::captureCount(m_memory, closure)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const u32 address = ClosureRecord::captureAddress(m_memory, closure, static_cast<u32>(b));
 	Upvalue::store(m_heap, address, REG(a));
 	DISPATCH_NEXT();
 }

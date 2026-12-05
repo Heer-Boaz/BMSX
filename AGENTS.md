@@ -19,7 +19,9 @@
   and low-end mobile hardware. A development host's limits are not target budgets.
 - Split responsibilities across files and modules the way mature codebases do.
 - Keep the TypeScript and C++ implementations in clear parity where possible:
-  the same structure, names and behavior.
+  the same structure, names and behavior. For LuaJIT-derived changes, inspect
+  both interpreter and generated-code paths in both languages. Apply the same
+  mechanism where possible; explain concrete backend differences.
 - Reuse existing helpers (start with `machine/ts/common/`) before adding one.
 - No defensive checks, fallbacks, wrapper layers or `?? null` normalization
   without a proven need.

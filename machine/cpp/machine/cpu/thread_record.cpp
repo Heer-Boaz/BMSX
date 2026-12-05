@@ -107,6 +107,11 @@ bool resizeStackBacking(GcHeap& heap, u32 address, u32 capacity) {
 	if (capacity > previous) std::memset(data + capacity * sizeof(u32) + previous, 0, capacity - previous);
 	memory.invalidateRamWrite(offset + capacity * sizeof(u32), capacity);
 	if (capacity < previous) heap.arena.shrinkBacking(old, bytes);
+	// Even an in-place resize moves the tag plane. Repair only this stack's open cells.
+	for (u32 cell = read(memory, address, ThreadField::OpenHead); cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
+		const u32 slot = (memory.readRamRecordWord(cell + UPVALUE_WORD_REF) - (old & RAM_RECORD_WORD_MASK)) / sizeof(u32);
+		memory.writeRamRecordPair(cell + UPVALUE_WORD_REF, offset + slot * sizeof(u32), offset + capacity * sizeof(u32) + slot);
+	}
 	memory.writeRamRecordPair(address + static_cast<u32>(ThreadField::StackBlock), block, capacity);
 	heap.budget.resizeRecordCharge(previous * THREAD_STACK_SLOT_BYTES, bytes);
 	return true;

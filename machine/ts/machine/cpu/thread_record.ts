@@ -131,7 +131,7 @@ export class ThreadRecords {
 	}
 	public openSlotTop(address: number): number {
 		const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
-		return head ? this.memory.readRamRecordWord(head + Upvalue.UPVALUE_VALUE_WORD) + 1 : 0;
+		return head ? (this.memory.readRamRecordWord(head + Upvalue.UPVALUE_WORD_REF) - (this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK)) / 4 + 1 : 0;
 	}
 	public frameAddress(layout: ThreadLayout, index: number): number {
 		return layout.frameOffset + index * FRAME_CONTROL_BYTES;
@@ -162,6 +162,11 @@ export class ThreadRecords {
 		if (capacity > previous) ram.fill(0, tags + previous, offset + bytes);
 		memory.invalidateRamWrite(tags, capacity);
 		if (capacity < previous) this.arena.shrinkBacking(old, bytes);
+		// An in-place resize also moves the tag plane.
+		for (let cell = memory.readRamRecordWord(address + ThreadField.OpenHead); cell; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
+			const slot = (memory.readRamRecordWord(cell + Upvalue.UPVALUE_WORD_REF) - (old & RAM_RECORD_WORD_MASK)) / 4;
+			memory.writeRamRecordPair(cell + Upvalue.UPVALUE_WORD_REF, offset + 4 * slot, tags + slot);
+		}
 		memory.writeRamRecordPair(address + ThreadField.StackBlock, block, capacity);
 		this.budget.resizeRecordCharge(previous * THREAD_STACK_SLOT_BYTES, bytes);
 		return true;

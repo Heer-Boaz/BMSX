@@ -131,7 +131,7 @@ void everyGrant() {
 					"fixed length charge and published group frontier");
 				require(r.get(6) == (completed >= 3 ? valueInteger(test.boundary) : completed >= 2 ? r.get(0) : valueInteger(91))
 					&& asTable(r.get(10), m->cpu.gcHeap()).getInteger(1) == (completed >= 4 ? valueInteger(test.boundary) : valueInteger(-1))
-					&& r.get(8) == (completed >= 5 ? valueInteger(37) : valueNil()),
+					&& test::samePublishedValue(r.get(8), completed >= 5 ? valueInteger(37) : valueNil()),
 					"aliased Integer result and side effects match this backend's admitted prefix");
 			}
 			require(m->cpu.luaHeap().usedBytes() == heap, "length performs no guest allocation");

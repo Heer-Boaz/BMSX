@@ -12,6 +12,7 @@ import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/executi
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { publishedValue } from '../helpers/cpu_execution';
 
 const cases = [
 	['empty', 0], ['ascending', 64], ['descending', 4096],
@@ -80,14 +81,15 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 				frame.registers.setInteger(6, 91); frame.registers.setNil(8); frame.registers.setNil(9); cpu.gc.tables.setInteger(marker, 1, valueInteger(-1));
 				assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
-				let remaining = grant, completed = 0;
-				if (grant > 0 && backend === CpuExecutionBackend.JavaScript) { completed = charges.length; remaining -= total; }
-				else while (remaining > 0) remaining -= charges[completed++];
-				assert.equal(cpu.instructionBudgetRemaining, remaining, `${kind}/${grant}: fixed charge once`);
+				const consumed = grant - cpu.instructionBudgetRemaining;
+				let charged = 0, completed = 0;
+				while (charged < consumed && completed < charges.length) charged += charges[completed++];
+				assert.equal(charged, consumed, `${kind}/${grant}: each completed opcode is charged once`);
+				assert.ok(consumed >= grant && (completed > 0) === (grant > 0));
 				assert.equal(frame.pc, base + starts[completed === 6 ? 0 : completed] * INSTRUCTION_BYTES);
 				assert.equal(frame.registers.get(6), completed >= 3 ? valueInteger(boundary) : completed >= 2 ? valueTable(table) : valueInteger(91));
 				assert.equal(cpu.gc.tables.getInteger(marker, 1), valueInteger(completed >= 4 ? boundary : -1), 'only the admitted instructions mutate the destination table');
-				assert.equal(frame.registers.get(8), completed >= 5 ? valueInteger(37) : valueNil(), 'the live Number survives the length operation and its admitted suffix');
+				assert.equal(publishedValue(frame.registers.get(8)), completed >= 5 ? valueInteger(37) : valueNil(), 'the live Number survives the length operation and its admitted suffix');
 			}
 			assert.equal(cpu.memory.readRamRecordWord(table + TableHeader.Length), savedSeed); assert.equal(cpu.luaHeap.usedBytes(), heap);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
@@ -102,8 +104,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 			cpu.runUntilDepth(0, 5); assert.equal(cpu.instructionBudgetRemaining, -2);
 			assert.equal(cpu.readCauseWord() & 0x7c, CPU_CAUSE_CODE_TRAP);
-			assert.equal(frame.registers.get(6), valueBool(true), 'invalid LEN retains the aliased destination');
-			assert.equal(frame.registers.get(8), valueNil());
+			assert.equal(publishedValue(frame.registers.get(6)), valueBool(true), 'invalid LEN retains the aliased destination');
+			assert.equal(publishedValue(frame.registers.get(8)), valueNil());
 		}
 	});
 }

@@ -23,15 +23,10 @@ inline void emitClosurePrototype(sljit_compiler* c, sljit_s32 recordOffset, slji
 		sljit_emit_op1(c, SLJIT_REV32, result, 0, result, 0);
 }
 
-inline void emitClosureCaptureCount(sljit_compiler* c, sljit_s32 hostRecord, sljit_s32 result, sljit_s32 high) {
-	sljit_emit_op1(c, SLJIT_MOV32, result, 0, SLJIT_MEM1(hostRecord), GC_RECORD_LINK);
+inline void emitClosureCaptureCount(sljit_compiler* c, sljit_s32 hostRecord, sljit_s32 result) {
+	sljit_emit_op1(c, SLJIT_MOV32, result, 0, SLJIT_MEM1(hostRecord), -sljit_sw(CLOSURE_COUNT_BEFORE));
 	if constexpr (std::endian::native == std::endian::big)
 		sljit_emit_op1(c, SLJIT_REV32, result, 0, result, 0);
-	sljit_emit_op2(c, SLJIT_LSHR32, result, 0, result, 0, SLJIT_IMM, GC_GRAY_INDEX_BITS);
-	sljit_emit_op1(c, SLJIT_MOV_U8, high, 0, SLJIT_MEM1(hostRecord), CLOSURE_COUNT_HIGH_BYTE);
-	sljit_emit_op2(c, SLJIT_AND32, high, 0, high, 0, SLJIT_IMM, 0x7f);
-	sljit_emit_op2(c, SLJIT_SHL32, high, 0, high, 0, SLJIT_IMM, CLOSURE_COUNT_LOW_BITS);
-	sljit_emit_op2(c, SLJIT_OR32, result, 0, result, 0, high, 0);
 }
 
 } // namespace bmsx

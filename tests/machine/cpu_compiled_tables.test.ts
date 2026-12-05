@@ -68,7 +68,7 @@ test('compiled ITERN resumes its physical table cursor and preserves its scalar 
 	writeInstruction(text, 5, OpCode.HALT, 0, 0, 0);
 	writeInstruction(text, 6, OpCode.RET, 0, 1, 0);
 	const image = linkRawTestSystemBlua32({ text, verifiedControlFlow: true,
-		functions: [{ firstWord: 0, wordCount: 7, maxStack: 8 }] });
+		functions: [{ firstWord: 0, wordCount: 7, numParams: 2, maxStack: 8 }] });
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
 		const frame = cpu.rootThread.frameAtDepth(0), registers = frame.registers;
@@ -83,10 +83,15 @@ test('compiled ITERN resumes its physical table cursor and preserves its scalar 
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc + word * INSTRUCTION_BYTES);
 			assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 		};
+		// Warm the production function entry, not an arbitrary interior PC.
+		const args = [registers.get(0), registers.get(1)];
 		for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
-			registers.setNil(2);
-			step(0);
+			cpu.beginCompletionCall(frame.closureAddress, args);
+			assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
+			cpu.abortCompletionCall(1);
+			cpu.clearHaltUntilIrq();
 		}
+		step(0);
 		if (backend === CpuExecutionBackend.JavaScript)
 			assert.ok(frame.decodedPage!.compiledBlocks!.entries[((pc + 2 * INSTRUCTION_BYTES) & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
 		cpu.gc.tables.setInteger(table, 1, valueBool(false));
