@@ -232,20 +232,18 @@ local parse_primary_expression<const> = function(state)
 	)
 end
 
+local parse_field<const> = function(state, base)
+	return {kind = syntax.member_expression, base = base, identifier = consume_identifier(state),
+		line = base.line, column = base.column}
+end
+
 local parse_prefix_expression<const> = function(state)
 	local prefix<const> = state.token_kind == token.identifier or state.token_kind == token.left_parenthesis
 	local expression = parse_primary_expression(state)
 	if not prefix then return expression end
 	while true do
 		if match(state, token.dot) then
-			local identifier<const> = consume_identifier(state)
-			expression = {
-				kind = syntax.member_expression,
-				base = expression,
-				identifier = identifier,
-				line = expression.line,
-				column = expression.column,
-			}
+			expression = parse_field(state, expression)
 		elseif match(state, token.left_bracket) then
 			local index<const> = parse_expression(state)
 			expect(state, token.right_bracket)
@@ -556,6 +554,16 @@ parse_statement = function(state)
 	if state.token_kind == token.keyword_break then
 		return parse_break_statement(state)
 	end
+	if state.token_kind == token.keyword_function then
+		local line<const>, column<const> = state.token_line, state.token_column
+		lexer.next(state)
+		local target = identifier_expression(consume_identifier(state))
+		while match(state, token.dot) do target = parse_field(state, target) end
+		local method<const> = match(state, token.colon)
+		if method then target = parse_field(state, target) end
+		return {kind = syntax.assignment_statement, targets = {target}, expressions = {parse_function_expression(state, method)},
+			line = line, column = column}
+	end
 	if state.token_kind == token.keyword_local then
 		return parse_local_statement(state)
 	end
@@ -582,11 +590,12 @@ parse_block = function(state, terminators)
 	}
 end
 
-parse_function_expression = function(state)
+parse_function_expression = function(state, method)
 	local line<const> = state.token_line
 	local column<const> = state.token_column
 	expect(state, token.left_parenthesis)
 	local parameters<const> = {}
+	if method then parameters[1] = identifier_expression('self', line, column) end
 	local vararg = false
 	if state.token_kind ~= token.right_parenthesis then
 		while true do

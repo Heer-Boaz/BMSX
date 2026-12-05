@@ -3,7 +3,7 @@ import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueTag } from './value';
 import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';
-import { TableHeader, HASH_NODE_SHIFT, HASH_NODE_KEY_WORD, HASH_NODE_KEY_TAG, HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG } from './table';
+import { TableHeader, TableLookupStatus, HASH_NODE_SHIFT, HASH_NODE_KEY_WORD, HASH_NODE_KEY_TAG, HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG } from './table';
 import type { DecodedInstructionPage } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
@@ -69,14 +69,27 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	const admitted = !load && writes.admit(op, base, key, r);
 	const receiver = op === OpCode.SELF ? r.copy(a + 1, b) : '';
 	const failure = r.exit(exit);
+	// Static JS regions have no recorded HREFK chain. A fixed read can still
+	// finish a plain lookup in this activation. Only a Lua call/error leaves
+	// the region, carrying the real lookup so the CPU needn't walk it again.
+	if (op === OpCode.GETFIELD || op === OpCode.SELF) {
+		const site = `${tableCache}[${word}]`;
+		return `${receiver}{const BT=${r.tagOperand(base)},BW=${r.wordOperand(base)},K=k[${key}];let VT,VW;
+			H:{M:{if(BT!==${ValueTag.Table})break M;const A=BW&${RAM_RECORD_WORD_MASK};
+			${emitStringHit(true,'K',site,'{break M;}',false)}break H;}
+			const Q=tb.lookup;tb.resolveIndex(tv(BT,BW),tv(${ValueTag.String},K),Q);
+			if(Q.status!==${TableLookupStatus.Resolved}) ${failure}
+			if(BT===${ValueTag.Table}&&Q.receiver===BW&&Q.slot>=0)${site}=Q.slot;
+			VT=vt(Q.value);VW=Q.value>>>0;}${r.writeEncoded(a,'VT','VW')}}`;
+	}
 	const value = load ? 'let VT,VW;' : `const VT=${r.tagOperand(c)},VW=${r.wordOperand(c)};`;
 	// A stored value is an edge even if a previous write admitted its history lanes.
 	const barrier = load ? '' : emitGcEdgeWrite('VT', r.knownTag(c),
 		`if(m.getUint8(A+${GC_COLOR_OFFSET})===3)h.writeBlackTableValue(A,VT,VW);`);
 	let access: string;
 	if (op === OpCode.GETI || op === OpCode.SETI) access = emitArrayHit(load, `${key}`, failure, admitted) + barrier;
-	else if (op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF)
-		access = emitStringHit(load, `k[${key}]`, `${tableCache}[${word}]`, failure, admitted) + barrier;
+	else if (op === OpCode.SETFIELD)
+		access = emitStringHit(false, `k[${key}]`, `${tableCache}[${word}]`, failure, admitted) + barrier;
 	else {
 		const identity = load
 			? `const V=tb.getHash(A,tv(KT,KW));VT=vt(V);VW=V>>>0;if(VT===${ValueTag.Nil}&&m.getUint32(A+${TableHeader.Metatable},true)!==0) ${failure}`

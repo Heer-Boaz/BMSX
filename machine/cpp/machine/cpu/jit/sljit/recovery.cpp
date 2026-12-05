@@ -173,6 +173,7 @@ void NativeRegisterCache::defineValue(int guest, Source word, Source tag) {
 }
 
 void NativeRegisterCache::useRetained(int guest, u8 home, std::optional<ValueTag> tag) {
+	if (tag && *tag <= ValueTag::True) { definePrimitives(guest, 1, *tag); return; }
 	const Source value{Source::Retained, home};
 	defineValue(guest, value, tag ? Source{Source::Immediate, u8(*tag)} : value);
 }

@@ -12,7 +12,12 @@ namespace bmsx {
 NativeHashNode NativeLowering::emitFieldImport(const NativeFieldLookup& lookup, sljit_s32 header, bool vectorReady,
 	std::optional<ValueTag> tag, NativeBlockExitSite& replay, FieldHomes homes) {
 	auto* c = m_compiler;
-	const auto hash = lookup.hash;
+	if (lookup.prototype) {
+		// Independent region entry; an internal backedge already has its value.
+		assert(header == SLJIT_R0 && !vectorReady && !homes.node);
+		emitPrototypeReceiver(lookup.prototype, lookup.key, replay);
+	}
+	const auto hash = lookup.prototype ? m_prototypes[lookup.prototype - 1].hit : lookup.hash;
 	const auto base = hash.count ? header : SLJIT_R1, scratch = hash.count ? SLJIT_R1 : SLJIT_R2;
 	const sljit_sw ofs = hash.slot << HASH_NODE_SHIFT;
 	if (hash.count) {
@@ -38,7 +43,11 @@ NativeHashNode NativeLowering::emitFieldImport(const NativeFieldLookup& lookup, 
 		else sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), *homes.node, base, 0);
 	}
 	if (homes.tag) sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), *homes.tag, scratch, 0);
-	if (homes.word) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), *homes.word, SLJIT_MEM1(base), ofs + u32(HashNodeField::ValueWord));
+	if (homes.word) {
+		if (tag && *tag <= ValueTag::True)
+			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), *homes.word, scratch, 0);
+		else sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), *homes.word, SLJIT_MEM1(base), ofs + u32(HashNodeField::ValueWord));
+	}
 	return node;
 }
 
@@ -55,13 +64,13 @@ void NativeLowering::emitFieldParameters(const NativeIrBlock::FieldParameters& p
 		assert(!param.receiver.loop);
 		const auto receiver = param.receiver.index;
 		const bool reuse = header == receiver && count && count == param.lookup.hash.count;
-		if (header != receiver || (count && !reuse)) {
+		if (header != receiver || (count && !reuse) || param.lookup.prototype) {
 			if (header != receiver) fault(m_cache.guard(receiver, ValueTag::Table, SLJIT_R2), replay, m_cache.state());
 			emitPayload(receiver, SLJIT_R0);
 			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 			NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
 		}
-		header = receiver; count = param.lookup.hash.count;
+		header = param.lookup.prototype ? -1 : receiver; count = param.lookup.hash.count;
 		FieldHomes homes;
 		if (params.valuesIn & (1u << f)) {
 			const auto home = NATIVE_LOCAL_VALUE_HOMES + f;

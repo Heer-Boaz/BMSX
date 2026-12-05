@@ -7,6 +7,7 @@ import type { CallFrame } from './call_state';
 import { Memory } from '../memory/memory';
 import type { StringPool } from './string_pool';
 import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_image';
+import { planLoopImports } from './compiled_loop_fields';
 import { planRegionRegisters } from './compiled_register_plan';
 import { CompiledExitWriteBacks } from './compiled_block_registers';
 import { luaPow } from '../../spec/blua32/pow';
@@ -38,11 +39,15 @@ export class CompiledRegion {
 		public readonly sourceUnits: number, public readonly requiredSlots: number, public readonly requiredCaptures: number) {}
 }
 
-export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
+export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSource[],
 	image: Blua32ExecutionImage, memory: Memory, strings: StringPool, globalSlots: ValueSlots,
 	systemGlobalSlots: ValueSlots, cop0Words: Uint32Array, heap: GcHeap): CompiledRegion {
 	const exits: CompiledBlockExitSite[] = [];
-	const { requiredSlots, requiredCaptures, blocks: registers } = planRegionRegisters(plans), residents = registers.map(plan => plan.entry);
+	const {requiredSlots, requiredCaptures, blocks: registers, entries, successors, defs, lastWords} = planRegionRegisters(publicPlans);
+	const loops = planLoopImports(publicPlans, successors, defs, lastWords);
+	const publicCount = publicPlans.length;
+	const plans = loops.copies.length ? [...publicPlans, ...loops.copies.map(i => publicPlans[i])] : publicPlans;
+	const residents = registers.map(plan => plan.entry);
 	const tableCaches = new Map<DecodedInstructionPage, string>();
 	const blocks: ReturnType<typeof emitJavaScriptBlock>[] = [];
 	const writeBacks = new CompiledExitWriteBacks();
@@ -55,26 +60,28 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 			tableCache = tableCaches.size === 0 ? 'ts' : `ts${tableCaches.size}`;
 			tableCaches.set(plan.page, tableCache);
 		}
-		blocks.push(emitJavaScriptBlock(plan, tableCache, memory, exits, residents[index], registers[index].outputs, writeBacks, image));
+		const owner = index < publicCount ? index : loops.copies[index - publicCount];
+		blocks.push(emitJavaScriptBlock(plan, tableCache, memory, exits, residents[owner], registers[owner].outputs, writeBacks, image,
+			loops.imports.get(owner)?.homes, index >= publicCount));
 	}
 	for (let index = blocks.length - 1; index >= 0; --index) {
 		if (plans[index].fallthrough) {
 			blocks[index].sourceWords += blocks[index + 1].sourceWords;
 		}
 	}
-	const entries = new Map(plans.map((plan, index) => [plan.pc, index]));
 	const bindings = new Set(blocks.flatMap(block => [...block.registers.residents.keys()]));
 	// Block locals live at function scope so the shared exit epilogue can
 	// store them. Each block assigns a local before any read of it.
 	const locals = Math.max(0, ...blocks.map(block => block.registers.localCount));
 	const source = ['"use strict";return function(r,k,p,F,N,S){',
 		'let B=S.remainingCycles,T=S.registerTop,X;',
+		...(loops.maxHomes ? ['let LH=false;', ...Array.from({ length: loops.maxHomes }, (_, i) => `let it${i},iw${i};`)] : []),
 		...[...bindings].map(register => `let y${register},z${register};`),
 		...Array.from({ length: locals }, (_, index) => `let t${index},w${index};`),
 		'switch(N){'];
 	// Entries with the same live-in registers share one load sequence.
 	const prologues = new Map<string, number[]>();
-	for (let index = 0; index < residents.length; ++index) {
+	for (let index = 0; index < publicCount; ++index) {
 		let load = '';
 		for (const register of [...residents[index].keys()].sort((left, right) => left - right))
 			load += `y${register}=r.t(${register});z${register}=r.p(${register});`;
@@ -84,20 +91,25 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 	}
 	for (const [load, group] of prologues) if (load !== '') source.push(`${group.map(index => `case ${index}:`).join('')}${load}break;`);
 	source.push('}R:for(;;){switch(N){');
-	const transfer = (block: typeof blocks[number], index: number): string => {
+	const transfer = (from: number, index: number): string => {
+		const block = blocks[from];
 		const exit = exits[index];
 		if (exit.exit === CompiledBlockExit.Continue) {
 			const target = entries.get(exit.nextPc);
 			if (target !== undefined) {
 				const top = exit.resetsRegisterTop ? `T=Math.max(F.top,${exit.registerTop});`
 					: exit.registerTop === 0 ? '' : `if(T<${exit.registerTop})T=${exit.registerTop};`;
-				return `if(B>${exit.cycles}){B-=${exit.cycles};${top}${block.registers.transferResidents(residents[target])}N=${target};continue R;}${block.registers.leaveResidents(index)}`;
+				const owner = from < publicCount ? from : loops.copies[from - publicCount], loop = loops.imports.get(owner);
+				const next = loop && target === loop.first && owner === loop.last
+					? (from < publicCount ? `LH?${loop.body}:${target}` : loop.body) : target;
+				return `if(B>${exit.cycles}){B-=${exit.cycles};${top}${block.registers.transferResidents(residents[target])}N=${next};continue R;}${block.registers.leaveResidents(index)}`;
 			}
 		}
 		return block.registers.leaveResidents(index);
 	};
 	for (let index = 0; index < blocks.length; ++index) {
 		const block = blocks[index];
+		const start = loops.imports.get(index)?.first === index ? 'LH=true;' : '';
 		if (plans[index].fallthrough) {
 			const exit = block.terminal;
 			const top = exit.resetsRegisterTop ? `T=Math.max(F.top,${exit.registerTop});`
@@ -105,8 +117,8 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 			// A private successor keeps its residents. Only an exhausted group
 			// publishes; source length and variable charges cannot hide a yield.
 			const frontier = `if(B<=${exit.cycles}){${block.registers.leaveResidents(block.terminalIndex)}}`;
-			source.push(`case ${index}:{${block.body}\n${frontier}B-=${exit.cycles};${top}}`);
-		} else source.push(`case ${index}:{${block.body}\n${finishJavaScriptBlock(plans[index].page, block, index => transfer(block, index))}}`);
+			source.push(`case ${index}:{${start}${block.body}\n${frontier}B-=${exit.cycles};${top}}`);
+		} else source.push(`case ${index}:{${start}${block.body}\n${finishJavaScriptBlock(plans[index].page, block, exit => transfer(index, exit))}}`);
 	}
 	source.push('}}', writeBacks.epilogue(), 'const e=x[X];S.remainingCycles=B-e.cycles;',
 		'S.registerTop=Math.max(e.resetsRegisterTop?F.top:T,e.registerTop);return X;}');
@@ -123,10 +135,10 @@ export function compileJavaScriptRegion(plans: readonly CompiledBlockSource[],
 		luaShiftLeft, luaShiftRight, luaPow, cop0Words, heap, exits, heap.tables, valueFromTag, valueTag,
 		...[...tableCaches.keys()].map(page => page.tableCacheSlots)) as RegionBody;
 	const region = new CompiledRegion(execute, exits, functionSource.length, requiredSlots, requiredCaptures);
-	for (let entry = 0; entry < blocks.length; ++entry) {
+	for (let entry = 0; entry < publicCount; ++entry) {
 		const block = blocks[entry];
 		region.entries.push({ region, entry, page: plans[entry].page, firstWord: block.firstWord,
-			terminal: block.terminal, exits: block.exits, sourceWords: block.sourceWords, incoming: null });
+			terminal: block.terminal, sourceWords: block.sourceWords, incoming: null });
 	}
 	return region;
 }

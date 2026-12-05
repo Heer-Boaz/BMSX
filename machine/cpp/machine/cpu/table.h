@@ -33,9 +33,7 @@ inline constexpr u32 TABLE_NEW_INDEX_ABSENT_BYTE = 2u;
 
 struct TableStringProbe {
 	i32 node;
-	u32 remaining;
 	Value value = valueNil();
-	i32 slot = -1;
 };
 
 class TableRecord {
@@ -209,7 +207,6 @@ private:
 			else slots.memory->writeRamRecordWord(storage + (index << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::Link), static_cast<u32>(next));
 		}
 		int findNode(const Value& key, u32 home) const;
-		int scanStringNodes(StringId key, i32& node, u32& available) const;
 		int findString(StringId key, u32 home) const;
 		bool matchesString(u32 node, StringId key) const {
 			const u32 slot = node;

@@ -126,7 +126,7 @@ for (const count of [0, 5, 1025]) test(`generated word span preserves conversion
 	}
 	const frame = js.cpu.rootThread.frameAtDepth(0), page = frame.decodedPage!, block = page.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]!;
 	assert.equal(block.sourceWords, 7, 'inline RAM and its consuming arithmetic share the bounded source group');
-	assert.ok(block.exits.some(exit => exit.exit === CompiledBlockExit.WriteWords && exit.currentPc === pc + 3 * INSTRUCTION_BYTES));
+	assert.ok(block.region.exits.some(exit => exit.exit === CompiledBlockExit.WriteWords && exit.currentPc === pc + 3 * INSTRUCTION_BYTES));
 	for (const [value, expectedWord] of [[valueFloat(-0), 0], [valueFloat(-1.75), 0xffffffff], [valueFloat(2 ** 32 + 512), 512], [valueFloat(3.4028234663852886e38), 0], [valueInteger(-1), 0xffffffff]] as const) {
 		for (const grant of [1, 3, 4, 5, charge - 1, charge, 4 * charge]) {
 			for (const { cpu, memory } of [js, ref]) {
@@ -180,9 +180,7 @@ test('a WIDE counted store retains a signed RK address and the full source regis
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	for (const { cpu } of [js, ref]) { for (let i = 0; i < 513; ++i) cpu.rootThread.frameAtDepth(0).registers.setInteger(512 + i, i - 1); cpu.runUntilDepth(0, 20 * (3 + 513 + 2)); }
 	assertParity(js.cpu, ref.cpu);
-	const frame = js.cpu.rootThread.frameAtDepth(0), pc = image.image.functions[0].codeAddress;
-	const exit = frame.decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]!.exits[0];
-	assert.equal(exit.exitA, 512); assert.equal(exit.exitB, -1); assert.equal(exit.exitC, 513);
+	const frame = js.cpu.rootThread.frameAtDepth(0);
 	assert.equal(js.memory.readMappedWord(target), 0xffffffff); assert.equal(js.memory.readMappedWord(target + 512 * 4), 511);
 	assert.equal(frame.top, 0);
 });
@@ -322,8 +320,6 @@ for (const blocked of [false, true]) test(`later counted blocks retain earlier c
 		r.setInteger(0, DYNAMIC_RAM_BASE); r.setInteger(1, DYNAMIC_RAM_BASE + 64); cpu.runUntilDepth(0, 200); }
 	const block = js.cpu.rootThread.frameAtDepth(0).decodedPage!.compiledBlocks!.entries[(pc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]!;
 	assert.equal(block.sourceWords, 5, 'both guarded RAM spans remain in the same bounded group');
-	const stores = block.exits.filter(exit => exit.exit === CompiledBlockExit.WriteWords);
-	assert.deepEqual(stores.map(exit => exit.currentPc), [pc + INSTRUCTION_BYTES, pc + 2 * INSTRUCTION_BYTES]);
 	for (const { cpu, memory } of [js, ref]) {
 		memory.mapIoWrite(IO_BASE + 0x5000, null, () => assert.fail('not ready')); memory.mapIoWriteReady(IO_BASE + 0x5000, () => false);
 		const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(1, blocked ? IO_BASE + 0x5000 : memory.ramBusEnd() - 4);

@@ -94,7 +94,7 @@ void NativeTraceRecording::recordFunctionSlots(const DecodedInstruction& row, co
 void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOrigin origin, NativeTraceAnchor anchor) {
 	auto& trace = m_nativeTrace;
 	auto* root = &frame;
-	trace.hashSlots.clear(); trace.arrays.clear(); trace.numericFors.clear(); trace.closedCells.clear(); trace.literals.clear();
+	trace.hashSlots.clear(); trace.prototypeProbes.clear(); trace.arrays.clear(); trace.numericFors.clear(); trace.closedCells.clear(); trace.literals.clear();
 	trace.steps.clear(); trace.frames.clear(); trace.pages.clear();
 	trace.origin = std::move(origin);
 	trace.anchor = anchor;
@@ -161,6 +161,33 @@ void CPU::finishNativeRecording(NativeTraceLink link) {
 
 // Called only while a hot execution is being recorded, before its scalar
 // instruction. Never combine branch outcomes from different invocations.
+// lj_record_idx/lj_record_mm_lookup: after a raw miss, record a raw
+// __index access, then continue on the observed table. Guards will consume
+// *live* values, not the observed table addresses. The recorder budget does
+// not change the length of a legal guest chain.
+static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, std::vector<NativePrototypeProbe>& probes) {
+	const size_t first = probes.size();
+	constexpr size_t maxChain = 100; // LJ_MAX_IDXCHAIN, recording only.
+	const size_t end = std::min(first + maxChain, NATIVE_REGION_MAX_INSTRUCTIONS);
+	while (probes.size() + 1 < end) {
+		const auto meta = table.metatableAddress();
+		if (!meta) break;
+		const TableRecord methods(heap, meta);
+		int slot = -1;
+		const Value parent = methods.getStringKeyCached(heap.indexKey, slot);
+		if (!valueIsTable(parent)) break;
+		probes.push_back({.hit = {methods.hashSlots(), static_cast<u32>(slot)}, .emptyReceiver = !table.hashSlots()});
+		table = TableRecord(heap, valuePayload(parent));
+		slot = -1;
+		if (const Value own = table.getStringKeyCached(key, slot); !isNil(own)) {
+			probes.push_back({{table.hashSlots(), static_cast<u32>(slot)}, static_cast<u16>(probes.size() - first), valueTag(own)});
+			return NativeTraceObservation::Prototype | static_cast<u16>(probes.size());
+		}
+	}
+	probes.resize(first); // No terminal raw hit to record.
+	return 0;
+}
+
 u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, u32 pc, u8 dispatch) {
 	auto& trace = m_nativeTrace;
 	const auto depth = m_activeThread->frameDepth() - trace.depth;
@@ -320,7 +347,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			if (!isNil(table.getStringKeyCached(key, slot))) {
 				trace.hashSlots.push_back({table.hashSlots(), static_cast<u32>(slot)});
 				step.observation.index = static_cast<u16>(trace.hashSlots.size());
-			}
+			} else if (!store) step.observation.index = recordPrototypeField(m_heap, table, key, trace.prototypeProbes);
 		}
 	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI) || row.op == u8(OpCode::SETT)) {
 		const bool write = row.op == u8(OpCode::SETT);

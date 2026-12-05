@@ -73,9 +73,9 @@ export class CompiledCodeCache {
 	}
 
 	private retireRegion(region: CompiledRegion): void {
+		for (const exit of region.exits) unlinkCompiledExit(exit);
 		for (const block of region.entries) {
 			const page = block.page, cache = page.compiledBlocks!;
-			for (const exit of block.exits) unlinkCompiledExit(exit);
 			while (block.incoming !== null) unlinkCompiledExit(block.incoming);
 			// Re-select from the source: a ROM interior is not a new warm-up site.
 			page.dispatchOps[block.firstWord] = page.ops[block.firstWord];

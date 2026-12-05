@@ -46,7 +46,7 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   branch. The BMSX collector currently bounds host maintenance slices, processing
   up to four bytes per internal work word even on ROM. These are not guest cycles.
   On suspension the existing metatable probe retains the immutable string ID,
-  aligned offset and two mode bits instead of a hash node and remaining nodes;
+  aligned offset and two mode bits instead of the next hash node;
   no additional checkpoint field. The cursor belongs to the single outstanding
   GC trace, before string sweeping. Long shared modes can still be scanned once
   per marked table and again at final remark. Clearing no longer looks them up.
@@ -1677,7 +1677,7 @@ receivers. A separate PUC probe accepted 15 nested `__call` receivers and
 rejected 16. The similar-looking BMSX call bound is not the obsolete
 32-table indexing contract.
 
-**Remaining generated-code cost.** Same Lua source: 32 reads of
+**Measured baseline at `869483fcb`.** Same Lua source: 32 reads of
 `root.answer` through 64 table prototypes, eight warmups, checksum **224**.
 Cortex-A7 QEMU executed **312,669** instructions in the BMSX interpreter
 and **330,102** native-enabled (both debit **828 guest cycles**), versus
@@ -1686,8 +1686,84 @@ region and restored/exited 32 times: the method search runs again on each
 read. The entered JS code also uses the slow exit for the inherited field.
 LuaJIT's recorded chain guards the metatables and their `__index` fields
 before the loop; the loop IR contains the sum, induction and bounds guard,
-not the chain walk. This is a **remaining optimization**, not a speedup
-from making a previously failing program run. No physical Mini timing.
+not the chain walk. Those numbers were the cost of the old generated path,
+not a speedup from making a previously failing program run.
+
+### Inherited fields: prove the lookup at the read, not on every lap
+
+Pinned LuaJIT `lj_record.c:lj_record_idx,rec_idx_key,lj_record_mm_lookup`
+records the **own miss**, the live metatable and its own `__index` entry,
+then repeats the lookup on the reached table. It does not merely remember
+a holder or assume an empty receiver remains empty. `lj_opt_mem.c:fwd_ahload`
+and `lj_opt_loop.c:loop_unroll` reuse the admitted loads; on ARM
+`asm_href,asm_hrefk` in `lj_asm_arm.h` implement chain and recorded-slot
+checks. The captured loop IR for the diagnostic below has no table lookup
+after LOOP. `vm_arm.dasc:BC_TGETS`, `lj_tab.c:lj_tab_getstr` and
+`lj_meta.c:lj_meta_tget` follow real links on the interpreted path.
+
+- **Native:** the recorder retains hash sizes/slots, empty-hash observations
+  and the terminal type, **not** guest object addresses. Lowering checks
+  empty hash or the actual collision chain (a tombstone is absent), the
+  current metatable/method and the current terminal key/value at the
+  issuing PC. A failed proof returns to ordinary Lua resolution. Only
+  the **value**, never the prototype's writable location, can be passed
+  across the peeled backedge. Changing the key or `__index` through an alias,
+  a heap boundary or rebinding the receiver ends that proof. Known primitive
+  results do not fetch old payload bits. The recorder bounds its own
+  workspace (100 probes per lookup, 1,024 per trace); it does not shorten
+  the language's indexing limit. Each retained probe is two 32-bit words,
+  a link count, tag and empty-hash flag.
+- **JS:** this backend builds static regions, not native recorded traces.
+  A cold fixed-slot prediction can resolve inside the entered JS function;
+  an actual call/error leaves with the already-resolved operand. A straight
+  read-only backedge imports invariant capture/field results to function
+  locals on the first real lap. Public entry, returning from guest code or
+  yielding never inherits them; a capture alias into the running frame
+  disqualifies the private lap. There is no per-table cache to invalidate.
+  A modifying or unsupported loop takes its ordinary generated route.
+  Both normal and private exits belong to the region; dropping a region
+  drops its links, without allocating per-entry copies of its exit list.
+- **Both interpreters:** an ordinary string lookup follows next links. It
+  does not decrement remaining table capacity per node or publish a cursor.
+  The host-paced GC can stop while probing a metatable; it saves the next
+  node, not an additional capacity countdown. The string ID is only needed
+  when scanning the weak mode text. None of this is a guest tariff.
+- **BIOS compiler:** the shared receiver proof exposed a real independent
+  discrepancy: ROM accepted `function ns.t:m(x, ...) ... end`; BIOS `load`
+  tried to parse an anonymous function and rejected its name. In
+  [Lua 5.5 §3.4.11](https://www.lua.org/manual/5.5/manual.html#3.4.11)
+  this is ordinary field assignment with an extra first local parameter.
+  LuaJIT `lj_parse.c:parse_func,parse_body,parse_params` and PUC
+  `lparser.c:funcstat,funcname,body` do exactly that. The BIOS parser now
+  shares member selection with ordinary expressions, prepends `self` only
+  for a colon, and emits the existing assignment/function AST. The ROM
+  compiler already had the proper lowering. No new runtime path.
+
+[One reproducible Lua input](../tests/benchmarks/luajit_compare/fixtures/prototype_chain.lua),
+eight warmups, one marker-delimited call, QEMU Cortex-A7. Independent
+checksum **224**, BMSX debit **828 guest cycles** in every run.
+
+| Engine | Executed ARM instructions | Memory reads / writes |
+|---|---:|---:|
+| BMSX scalar before | 312,669 | 101,978 / 35,661 |
+| BMSX scalar, direct linked search | 312,509 | 99,866 / 33,581 |
+| BMSX native before | 330,102 | 108,456 / 39,987 |
+| BMSX native, proved chain | 4,693 | 1,425 / 529 |
+| Vendored LuaJIT, `-joff` | 149,245 | 57,406 / 15,314 |
+| Vendored LuaJIT, JIT on (fresh run) | 3,193 | 993 / 365 |
+
+The measured native snapshot-restore gate ran **once instead of 32 times**.
+The cost moved: 7,194 rather than 1,206 emitted native bytes across two
+BMSX regions; LuaJIT exported 4,524 bytes of trace body (different scope).
+The entered JS source performs **one** full `answer` resolution for the 32
+reads, versus **32** on TS scalar; its private case just uses local lanes.
+This is not a V8 instruction count. No Mini frametimes or game-speed claims.
+The scalar A7 profile still spends 94,208 instructions in `getStringKey`,
+73,728 in `metatableField`, 67,136 in `getStringKeyCached` and 59,136 in
+`resolveStringIndex`. The current Thumb disassembly includes construction
+of record views, calls and stack prologues per hop. This gap, overlapping
+prototype prefixes and the tradeoff in emitted bytes are **not** Lua 5.5
+requirements.
 
 ## Open decisions and remaining implementation costs
 

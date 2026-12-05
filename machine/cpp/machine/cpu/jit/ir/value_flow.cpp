@@ -51,7 +51,7 @@ NativeValueId nativeTraceOrigin(std::span<const NativeIrBlock> blocks, size_t b,
 	return id;
 }
 
-void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants, size_t fieldSites, std::span<const NativeInheritedValue> inherited, bool peeled) {
+void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants, size_t fieldSites, std::span<const NativeInheritedValue> inherited, bool peeled, StringId indexKey) {
 	m_rows.clear();
 	m_rows.resize(instructionCount);
 	m_writes.clear();
@@ -108,7 +108,7 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 		first += rows.size();
 	}
 	if (across) {
-		m_fields.plan(blocks, constants, fieldSites, peeled);
+		m_fields.plan(blocks, constants, fieldSites, peeled, indexKey);
 		for (auto& block : blocks) {
 			for (unsigned fields = block.fieldParams.valuesIn; fields; fields &= fields - 1) {
 				const auto f = std::countr_zero(fields);

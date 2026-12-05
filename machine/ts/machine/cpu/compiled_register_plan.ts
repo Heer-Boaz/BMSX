@@ -20,7 +20,7 @@ function generatedRegisterReads(op: OpCode, b: number): number {
 	}
 }
 
-function fixedRegisterWrites(op: OpCode, b: number): number {
+export function fixedRegisterWrites(op: OpCode, b: number): number {
 	switch (op) {
 		case OpCode.FORLOOP: return 1;
 		case OpCode.LOADNIL: return b;
@@ -31,8 +31,7 @@ function fixedRegisterWrites(op: OpCode, b: number): number {
 	}
 }
 
-export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
-	{ requiredSlots: number; requiredCaptures: number; blocks: JavaScriptRegisterPlan[] } {
+export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 	const candidates = new Set<number>();
 	let requiredSlots = 0;
 	let requiredCaptures = 0;
@@ -56,6 +55,7 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
 	for (const slot of candidates) requiredSlots = Math.max(requiredSlots, slot + 1);
 	const entries = new Map(plans.map((plan, index) => [plan.pc, index]));
 	const uses = plans.map(() => new Set<number>()), defs = plans.map(() => new Set<number>());
+	const lastWords: number[] = [];
 	const successors = plans.map(() => new Set<number>());
 	for (let index = 0; index < plans.length; ++index) {
 		const plan = plans[index], use = uses[index], def = defs[index];
@@ -80,6 +80,7 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
 				if (register >= a && register < a + writes) define(register);
 			// Open VARARG can copy zero values: its suffix remains live-in.
 		}
+		lastWords.push(finalWord);
 		const addSuccessor = (pc: number) => {
 			const target = entries.get(pc);
 			if (target !== undefined) successors[index].add(target);
@@ -135,5 +136,5 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]):
 		// raw state. Output locals become valid only at their actual definitions.
 		return { entry: new Map([...registers].map(register => [register, written[index].has(register)])), outputs };
 	});
-	return { requiredSlots, requiredCaptures, blocks };
+	return { requiredSlots, requiredCaptures, blocks, entries, successors, defs, lastWords };
 }

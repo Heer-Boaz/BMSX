@@ -16,7 +16,7 @@ export function compiledContextSupports(op: number): op is ContextOpCode {
 		|| op === OpCode.GETUP || op === OpCode.SETUP || op === OpCode.VARARG || op === OpCode.LOADNIL || op === OpCode.LOADKR;
 }
 
-export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, word: number, registers: JavaScriptRegisterCache, exit: number): string {
+export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, word: number, registers: JavaScriptRegisterCache, exit: number, importCapture = false): string {
 	const a = page.a[word], b = page.b[word];
 	switch (op) {
 		case OpCode.LOADNIL:
@@ -42,7 +42,8 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 			if (load) {
 				const published = registers.writeBack(true);
 				// Only a live frame alias can require a write-back before the load.
-				const flush = published && `if(${aliasesFrame}){${published}}`;
+				const onAlias = importCapture ? `LH=false;${published}` : published;
+				const flush = onAlias && `if(${aliasesFrame}){${onAlias}}`;
 				return `{${base}${flush}${registers.writeEncoded(a, `m.rb(m.rd(c+${UPVALUE_TAG_REF}))`, 'm.rd(w)')}}`;
 			}
 			const failure = registers.exit(exit);

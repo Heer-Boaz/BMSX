@@ -20,7 +20,7 @@ void NativeLoopValues::bindFields(std::span<NativeIrBlock> blocks, std::span<con
 			for (size_t i = 0; i < block.instructions.size() && m_fields.size() - base < NATIVE_LOOP_FIELD_HOMES; ++i) {
 				const auto& row = block.instructions[i];
 				const auto* field = std::get_if<NativeTableAccess>(&row.operation);
-				if (!field || !field->readsFixedField() || field->predictedSlot < 0) continue;
+				if (!field || field->prototype || !field->readsFixedField() || field->predictedSlot < 0) continue;
 				const auto receiver = block.values.rows[i].inputs[0];
 				if (receiver.site != NativeValueId::Capture + loop.id) continue;
 				const auto key = nativeImageConstant(constants, field->key);
@@ -39,7 +39,7 @@ void NativeLoopValues::bindFields(std::span<NativeIrBlock> blocks, std::span<con
 			block.loop.fields = fields;
 			for (size_t i = 0; i < block.instructions.size(); ++i) {
 				auto* table = std::get_if<NativeTableAccess>(&block.instructions[i].operation);
-				if (!table || table->keyKind == NativeTableKey::Integer) continue;
+				if (!table || table->prototype || table->keyKind == NativeTableKey::Integer) continue;
 				const auto key = table->keyKind == NativeTableKey::Field ? nativeImageConstant(constants, table->key) : std::nullopt;
 				const auto receiver = block.values.rows[i].inputs[0];
 				for (size_t f = 0; f < fields.size(); ++f) {

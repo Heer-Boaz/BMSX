@@ -45,11 +45,21 @@ struct NativeRecordedHashSlot {
 	u32 count = 0, slot = 0;
 };
 
+// One trace-owned chain of live probes, ending in an own field. No table,
+// metatable, node address or method value is retained by the trace.
+struct NativePrototypeProbe {
+	NativeRecordedHashSlot hit; // Intermediate: __index slot in the metatable. Terminal: field slot.
+	u16 links = 0; // Terminal names its preceding links by extent, not by pointers.
+	ValueTag tag = ValueTag::Table;
+	bool emptyReceiver = false;
+};
+
 struct NativeFieldLookup {
 	StringId key;
 	u32 predictionPc;
 	i32 seed;
 	NativeRecordedHashSlot hash{};
+	u16 prototype = 0;
 };
 
 // Samples choose whether rec_idx_abc would record the stronger guard. They
@@ -67,8 +77,9 @@ struct NativeRecordedFor {
 
 struct NativeTraceObservation {
 	u16 index = 0; // 1-based in the opcode's arena, or an inline root-relative stack slot.
+	static constexpr u16 Prototype = 0x1000; // Fixed field: terminal probe, 1-based.
 	static constexpr u16 IdentityKey = 0x2000, Literal = 0x4000, OpenSlot = 0x8000;
-	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < IdentityKey);
+	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Prototype);
 	void observeArray(std::vector<NativeRecordedArray>& arena, u32 capacity, ValueTag tag) {
 		arena.push_back({capacity, tag});
 		index = static_cast<u16>(arena.size());
@@ -107,6 +118,8 @@ struct NativeCompileSpecializations {
 	std::span<const NativeRecordedFor> numericFors{};
 	std::span<const u32> closedCells{};
 	std::span<const Value> literals{};
+	std::span<const NativePrototypeProbe> prototypeProbes{};
+	StringId indexKey{};
 	NativeClosureIdentity rootClosure{}; // Late specialization of the physical frame (rec_upvalue).
 };
 
@@ -118,6 +131,8 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeFieldGrowth> fieldGrowth;
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeRecordedHashSlot> hashSlots;
+	std::vector<NativePrototypeProbe> prototypeProbes;
+	StringId indexKey{};
 	std::vector<NativeRecordedArray> arrays;
 	std::vector<NativeRecordedFor> numericFors;
 	std::vector<u32> closedCells;
@@ -133,13 +148,13 @@ struct NativeCompileSpecializationBuffer {
 		imageConstants.clear();
 		fieldGrowth.clear();
 		inlineFrames.clear();
-		hashSlots.clear(); arrays.clear(); numericFors.clear();
+		hashSlots.clear(); prototypeProbes.clear(); arrays.clear(); numericFors.clear();
 		closedCells.clear(); literals.clear(); rootClosure = {};
 		link = NativeTraceLink::NotRecorded;
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, rootClosure};
+		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, rootClosure};
 	}
 };
 

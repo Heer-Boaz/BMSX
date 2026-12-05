@@ -113,7 +113,6 @@ export type CompiledBlock = {
 	readonly entry: number;
 	readonly firstWord: number;
 	readonly terminal: CompiledBlockExitSite;
-	readonly exits: readonly CompiledBlockExitSite[];
 	/** Source dependencies through the linear successors admitted by this entry. */
 	readonly sourceWords: number;
 	incoming: CompiledBlockExitSite | null;
@@ -217,7 +216,6 @@ export type CompiledBlockSource = {
 export type EmittedJavaScriptBlock = {
 	readonly firstWord: number;
 	readonly terminal: CompiledBlockExitSite;
-	readonly exits: readonly CompiledBlockExitSite[];
 	sourceWords: number;
 	readonly body: string;
 	readonly registers: JavaScriptRegisterCache;
@@ -233,10 +231,10 @@ export function emitJavaScriptBlock(
 	plan: CompiledBlockSource, tableCache: string,
 	memory: Memory, exits: CompiledBlockExitSite[], residents: ReadonlyMap<number, boolean>, outputs: ReadonlySet<number>,
 	writeBacks: CompiledExitWriteBacks, image: Blua32ExecutionImage,
+	loopImports?: ReadonlyMap<number, number>, privateLap = false,
 ): EmittedJavaScriptBlock {
 	const { page, firstWord, endWord, skippedInstructionWidth } = plan;
 	let pc = plan.pc;
-	const firstExit = exits.length;
 	const source: string[] = [];
 	const registers = new JavaScriptRegisterCache(residents, outputs, writeBacks, image);
 	const tableWrites = new CompiledTableWrites();
@@ -269,8 +267,9 @@ export function emitJavaScriptBlock(
 			|| op === OpCode.SETGL || op === OpCode.LEN) tableWrites.clear();
 		const displaced = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D;
 		if (op === OpCode.SELF) registerTop = Math.max(registerTop, page.a[word] + 2);
+		const imported = loopImports?.get(currentPc);
 		const control = compiledControlSupports(op);
-		const sideExit = (control && controlAccess && cop0FieldImplemented(page.b[word])) || (op === OpCode.VARARG && page.b[word] !== 0)
+		const sideExit = (imported !== undefined && privateLap) || (control && controlAccess && cop0FieldImplemented(page.b[word])) || (op === OpCode.VARARG && page.b[word] !== 0)
 			? undefined : sideExitKinds[op];
 		if (sideExit === CompiledBlockExit.DeferredComparison) comparisonExit = exitIndex;
 		if (sideExit !== undefined) {
@@ -293,7 +292,9 @@ export function emitJavaScriptBlock(
 				linkedBlock: null, previousIncoming: null, nextIncoming: null });
 			numericFault = registers.exit(faultIndex);
 		}
-		if (bitMove) {
+		if (imported !== undefined && privateLap) {
+			source.push(registers.writeEncoded(page.a[word], `it${imported}`, `iw${imported}`));
+		} else if (bitMove) {
 			const b = page.b[word], kind = page.c[word];
 			const from = kind === ValueMoveKind.FloatBits ? ValueTag.Float : ValueTag.Integer;
 			const to = kind === ValueMoveKind.FloatBits ? ValueTag.Integer : ValueTag.Float;
@@ -302,7 +303,7 @@ export function emitJavaScriptBlock(
 			source.push(emitControl(op, page, word, registers, sideExit === undefined ? null : exitIndex, !controlAccess, numericFault));
 			controlAccess = true;
 		} else if (compiledContextSupports(op)) {
-			source.push(emitContext(op, page, word, registers, exitIndex));
+			source.push(emitContext(op, page, word, registers, exitIndex, imported !== undefined));
 		} else if (compiledTableSupports(op)) {
 			source.push(emitTableOperation(op, page, word, tableCache, registers, exitIndex, tableWrites));
 		} else if (load || store || words) {
@@ -319,6 +320,8 @@ export function emitJavaScriptBlock(
 		} else {
 			source.push(emitters[op]!(page, word, registers, exitIndex));
 		}
+		if (imported !== undefined && !privateLap)
+			source.push(`it${imported}=${registers.tagOperand(page.a[word])};iw${imported}=${registers.wordOperand(page.a[word])};`);
 		if (op === OpCode.VARARG && page.b[word] === 0) { registerTop = 0; resetsRegisterTop = true; }
 		else if (op === OpCode.VARARG || op === OpCode.LOADNIL) {
 			const count = page.b[word] - (op === OpCode.VARARG ? 1 : 0);
@@ -376,7 +379,7 @@ export function emitJavaScriptBlock(
 		takenIndex = exits.length;
 		exits.push({ ...terminal, nextPc: page.bx[finalWord] });
 	}
-	return { firstWord, terminal: exits[terminalIndex], exits: exits.slice(firstExit), sourceWords,
+	return { firstWord, terminal: exits[terminalIndex], sourceWords,
 		body: source.join('\n'), registers, finalWord, terminalIndex, takenIndex, deferredJumpIndex, comparisonExit };
 }
 

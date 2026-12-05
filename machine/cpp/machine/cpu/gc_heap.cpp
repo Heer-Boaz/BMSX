@@ -162,7 +162,6 @@ void GcHeap::tableEntriesMoved(u32 address) {
 	// the next pass rather than retrying it indefinitely under the mutator.
 	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
 	memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, 0u, 0u);
-	memory.writeRamRecordWord(m_controlOffset + GC_MODE_REMAINING, 0u);
 	if (markColor(table) == 3u) enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 }
 
@@ -290,16 +289,15 @@ std::pair<int, size_t> GcHeap::probeTableMode(const TableRecord& table, size_t l
 		if (node < 0) {
 			offset = ~static_cast<u32>(node) & ~3u;
 			mode = ~static_cast<u32>(node) & 3u;
-			text = memory.readRamRecordWord(m_controlOffset + GC_MODE_REMAINING);
+			text = memory.readRamRecordWord(m_controlOffset + GC_MODE_TEXT);
 		} else {
 			const TableRecord meta(*this, address);
 			auto probe = address == current
-				? TableStringProbe{node, memory.readRamRecordWord(m_controlOffset + GC_MODE_REMAINING)}
+				? TableStringProbe{node}
 				: meta.beginStringProbe(m_modeKey);
 			work = meta.advanceStringProbe(m_modeKey, probe, limit);
-			if (probe.node >= 0 && probe.remaining != 0u) {
+			if (probe.node >= 0) {
 				memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, address, static_cast<u32>(probe.node));
-				memory.writeRamRecordWord(m_controlOffset + GC_MODE_REMAINING, probe.remaining);
 				return {-1, work};
 			}
 			if (valueIsString(probe.value)) text = asStringId(probe.value);
@@ -312,7 +310,7 @@ std::pair<int, size_t> GcHeap::probeTableMode(const TableRecord& table, size_t l
 				// One work word covers four bytes. At a yield the low two offset
 				// bits are free for k/v; a negative node selects this continuation.
 				memory.writeRamRecordPair(m_controlOffset + GC_MODE_META, address, ~(offset | mode));
-				memory.writeRamRecordWord(m_controlOffset + GC_MODE_REMAINING, text);
+				memory.writeRamRecordWord(m_controlOffset + GC_MODE_TEXT, text);
 				return {-1, work};
 			}
 			++work;

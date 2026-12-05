@@ -454,6 +454,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/sljit/recovery.cpp
 		machine/cpu/jit/sljit/parent_snapshot.cpp
 		machine/cpu/jit/sljit/side_entry.cpp
+		machine/cpu/jit/sljit/prototype.cpp
 		machine/cpu/jit/sljit/table.cpp
 		machine/cpu/jit/sljit/loop_bounds.cpp
 		machine/cpu/jit/sljit/loop_fields.cpp

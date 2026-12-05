@@ -25,7 +25,7 @@ export const enum TableLookupStatus { Resolved, ChainExhausted, Invoke, NonTable
 type TableLookupSlot = { value: Value; slot: number };
 export type TableLookupResult = TableLookupSlot & { status: TableLookupStatus; receiver: number };
 type StoredEntryVisitor = (key: Value, value: Value) => void;
-export interface TableStringProbe extends TableLookupSlot { node: number; remaining: number }
+export interface TableStringProbe { node: number; value: Value }
 
 export const enum TableHeader {
 	Kind = 0, NewIndexAbsent = 2, Gray = 4, Metatable = 8, HashStorage = 12, Array = 16, Hash = 20, Length = 24, Free = 28, ArrayStorage = 32,
@@ -44,6 +44,9 @@ function hashSlotTag(nodes: number, hash: number, slot: number): number {
 		: nodes + ((slot - hash) << HASH_NODE_SHIFT) + HASH_NODE_VALUE_TAG;
 }
 export class TableRecords {
+	public readonly lookup: TableLookupResult = {
+		value: valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0,
+	};
 	private readonly bulkArray = new ValueSlots(0);
 	private readonly resizePlan = { array: 0, hashEntries: 0, pureArrayGrowth: false };
 	private static readonly rehashIntegerCounts = new Uint32Array(32);
@@ -184,7 +187,7 @@ export class TableRecords {
 	}
 	private findStringNodeIndex(key: StringId, home: number, hash: number, words: number): number {
 		let index = home;
-		for (let remaining = hash; index >= 0 && remaining !== 0; --remaining) {
+		while (index >= 0) {
 			if (this.matchingStringValueSlot(key, index, hash, words) >= 0) return index;
 			index = this.hashNext(words, index);
 		}
@@ -293,36 +296,22 @@ export class TableRecords {
 	public beginStringProbe(record: number, key: StringId, probe: TableStringProbe): void {
 		const count = this.hashSize(record);
 		probe.node = count === 0 ? -1 : hashCanonicalTableKey(valueString(key)) & (count - 1);
-		probe.remaining = count;
-		probe.value = valueNil(); probe.slot = -1;
+		probe.value = valueNil();
 	}
 	public advanceStringProbe(record: number, key: StringId, probe: TableStringProbe, limit: number): number {
 		const hash = this.hashSize(record), words = this.hashAddress(record);
-		return this.scanStringNodes(key, probe.node, hash, words, Math.min(limit, probe.remaining), probe, probe);
-	}
-	private scanStringNodes(key: StringId, node: number, hash: number, words: number,
-		allowance: number, result: TableLookupSlot, cursor?: TableStringProbe): number {
 		const memory = this.heap.memory;
-		let inspected = 0;
-		while (node >= 0 && inspected < allowance) {
+		let node = probe.node, inspected = 0;
+		while (node >= 0 && inspected < limit) {
 			++inspected;
 			const slot = this.matchingStringValueSlot(key, node, hash, words);
 			if (slot >= 0) {
-				result.slot = node;
-				result.value = valueFromTag(memory.readRamRecordByte(hashSlotTag(words, hash, slot)), memory.readRamRecordWord(hashSlotWord(words, hash, slot)));
-				if (cursor) {
-					cursor.node = -1;
-					cursor.remaining -= inspected;
-				}
-				return inspected;
+				probe.value = valueFromTag(memory.readRamRecordByte(hashSlotTag(words, hash, slot)), memory.readRamRecordWord(hashSlotWord(words, hash, slot)));
+				node = -1; break;
 			}
 			node = this.hashNext(words, node);
 		}
-		result.value = valueNil(); result.slot = -1;
-		if (cursor) {
-			cursor.node = node;
-			cursor.remaining -= inspected;
-		}
+		probe.node = node;
 		return inspected;
 	}
 	private matchingStringValueSlot(key: StringId, keySlot: number, hash: number, words: number): number {
@@ -343,9 +332,13 @@ export class TableRecords {
 					}
 				}
 			}
-			this.scanStringNodes(key, hashCanonicalTableKey(valueString(key)) & (hash - 1), hash, words, hash, result);
-			if (isNil(result.value)) { result.slot = -1; result.value = valueNil(); }
-			return;
+			const index = this.findStringNodeIndex(key, hashCanonicalTableKey(valueString(key)) & (hash - 1), hash, words);
+			if (index >= 0) {
+				const node = words + (index << HASH_NODE_SHIFT), tag = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG);
+				if (tag !== ValueTag.Nil) {
+					result.slot = index; result.value = valueFromTag(tag, memory.readRamRecordWord(node + HASH_NODE_VALUE_WORD)); return;
+				}
+			}
 		}
 		result.value = valueNil(); result.slot = -1;
 	}

@@ -120,8 +120,15 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			if (const auto observed = inst.observation.index) {
 				if (auto* field = std::get_if<NativeTableAccess>(&operation)) {
 					if (field->keyKind == NativeTableKey::Field) {
-						field->hash = specializations.hashSlots[observed - 1];
-						field->predictedSlot = static_cast<i32>(field->hash.slot);
+						if (observed & NativeTraceObservation::Prototype) {
+							if (nativeImageConstant(specializations.imageConstants, field->key)) {
+								field->prototype = observed & ~NativeTraceObservation::Prototype;
+								field->resultTag = specializations.prototypeProbes[field->prototype - 1].tag;
+							}
+						} else {
+							field->hash = specializations.hashSlots[observed - 1];
+							field->predictedSlot = static_cast<i32>(field->hash.slot);
+						}
 					} else if (observed & NativeTraceObservation::IdentityKey) {
 						field->identityTag = static_cast<ValueTag>(observed & ~NativeTraceObservation::IdentityKey);
 					} else {
@@ -256,7 +263,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	specializations.inlineFrames = m_inlineFrames;
 	const size_t fieldSites = (fixedReads + fixedStores) * (peeled ? 2 : 1);
 	m_ownFieldAddresses.reserve(fieldSites);
-	m_values.build(m_blocks, m_instructions.size(), specializations.imageConstants, fieldSites, inherited, peeled);
+	m_values.build(m_blocks, m_instructions.size(), specializations.imageConstants, fieldSites, inherited, peeled, specializations.indexKey);
 	if (peeled && (stackCapture || !m_inlineFrames.empty())) planLoopBindings();
 	// Only the self-linked trace has a real pre-roll to define its field
 	// arguments. Independent CFG entries still import their closed fields.

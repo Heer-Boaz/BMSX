@@ -75,6 +75,7 @@ private:
 	void emitTraceStackCheck(NativeTraceStack need, NativeTraceStack checked, NativeBlockExitSite& replay);
 	void emitCaptureCell(const NativeInlineActivation* activation, u16 capture, sljit_s32 offset, sljit_s32 cell);
 	struct FieldHomes { std::optional<sljit_sw> node{}, word{}, tag{}; };
+	void emitPrototypeReceiver(u16 terminal, StringId key, NativeBlockExitSite& exit);
 	NativeHashNode emitFieldImport(const NativeFieldLookup&, sljit_s32 header, bool vectorReady, std::optional<ValueTag> tag,
 		NativeBlockExitSite& replay, FieldHomes);
 	void emitFieldParameters(const NativeIrBlock::FieldParameters&, NativeBlockExitSite& replay);
@@ -152,6 +153,8 @@ private:
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;
 	std::span<const NativeImageConstant> m_constants;
+	std::span<const NativePrototypeProbe> m_prototypes;
+	StringId m_indexKey;
 	NativeClosureIdentity m_rootClosure;
 	const NativeTraceSnapshot* m_parentSnapshot;
 	const NativeRegisterCache::State* m_parentState;

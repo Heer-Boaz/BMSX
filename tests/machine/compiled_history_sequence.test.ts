@@ -134,7 +134,7 @@ test('a coalesced field sequence restores both archive pages of an eight-byte-al
 	let prediction = 0;
 	while (((backing + (prediction << HASH_NODE_SHIFT) + HASH_NODE_VALUE_WORD) & 4095) !== 4092) ++prediction;
 	assert.ok(prediction < 256);
-	const probe = { node: -1, remaining: 0, value: valueNil(), slot: -1 };
+	const probe = { node: -1, value: valueNil() };
 	let key = 0;
 	for (let index = 0; index < 8192; ++index) {
 		const candidate = f.cpu.stringPool.intern(`sequence straddle ${index}`);

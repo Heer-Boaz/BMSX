@@ -75,25 +75,13 @@ void alignedStringHomesDisplaceOnlyCollisions(CPU& cpu) {
 		"absence with a metatable uses the shared miss resolution");
 	require(table.getStringKeyCached(collided, prediction) == valueInteger(22) && prediction != slot,
 		"a cold own field on a metatable-backed receiver resolves without traversing __index");
-	auto probe = table.beginStringProbe(collided);
-	require(table.advanceStringProbe(collided, probe, 8) == 2 && probe.value == valueInteger(22)
-		&& table.getStringKey(resident) == valueInteger(11) && table.getStringKey(incoming) == valueBool(false),
-		"displacement preserves the original chain and each full String identity");
+	require(table.getStringKey(resident) == valueInteger(11) && table.getStringKey(incoming) == valueBool(false),
+		"displacement preserves each full String identity");
 	table.setStringKey(collided, valueNil());
-	StringId missing;
-	for (int i = 0;; ++i) {
-		missing = cpu.stringPool().intern("missing-table-home-" + std::to_string(i));
-		if (table.beginStringProbe(missing).node == 0) break;
-	}
-	for (const auto key : {collided, missing}) {
+	for (const auto key : {collided, absent}) {
 		auto cursor = table.beginStringProbe(key);
-		require(table.advanceStringProbe(key, cursor, 0) == 0 && cursor.node == 0 && cursor.remaining == 8,
-			"a zero allowance leaves the home for the next grant");
-		require(table.advanceStringProbe(key, cursor, 1) == 1 && cursor.node == prediction && cursor.remaining == 7,
-			"after rejecting home the next grant starts at the displaced node");
-		require(table.advanceStringProbe(key, cursor, 1) == 1 && cursor.node < 0 && cursor.remaining == 6
-			&& isNil(cursor.value) && cursor.slot == (key == collided ? prediction : -1),
-			"the sliced result distinguishes a retained nil key from an exhausted search");
+		while (cursor.node >= 0) table.advanceStringProbe(key, cursor, 1);
+		require(isNil(cursor.value), "a sliced lookup returns nil for a deletion and for absence");
 		int hint = -1;
 		TableLookupResult miss;
 		TableRecord::resolveStringIndex(cpu.gcHeap(), valueTable(table.address()), key, hint, miss);

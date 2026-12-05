@@ -52,7 +52,7 @@ bool NativeRegionFields::sameReceiver(std::span<const NativeIrBlock> blocks, u16
 	return true;
 }
 
-void NativeRegionFields::plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites, bool peeled) {
+void NativeRegionFields::plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites, bool peeled, StringId indexKey) {
 	m_sites.clear();
 	m_sites.reserve(fieldSites);
 	for (u16 b = 0; b < blocks.size(); ++b) {
@@ -67,27 +67,27 @@ void NativeRegionFields::plan(std::span<NativeIrBlock> blocks, std::span<const N
 					// The pre-roll and its copy share the admitted closed cell, not
 					// the temporary VM slot through which each GETUP reads it.
 					if (peeled) m_sites.push_back({asStringId(*k), b, r,
-						{static_cast<u16>(id.lane), static_cast<u16>(id.site - NativeValueId::Capture)}});
+						{static_cast<u16>(id.lane), static_cast<u16>(id.site - NativeValueId::Capture)}, bool(field->prototype)});
 					continue;
 				}
 				// MOV and fixed returns already name their source. Use it if
 				// its physical name still holds that definition.
 				const auto receiver = id.lane >= 0 && id.lane != field->receiver && ir.values.before(ir.instructions, r, id.lane) == id
 					? id.lane : field->receiver;
-				m_sites.push_back({asStringId(*k), b, r, {static_cast<u16>(receiver)}});
+				m_sites.push_back({asStringId(*k), b, r, {static_cast<u16>(receiver)}, bool(field->prototype)});
 			}
 		}
 	}
 	if (m_sites.size() < 2 || m_sites.front().block == m_sites.back().block) return;
 
-	std::ranges::sort(m_sites, {}, [](const Site& s) { return std::pair{s.key, s.receiver}; });
+	std::ranges::sort(m_sites, {}, [](const Site& s) { return std::tuple{s.key, s.receiver, s.inherited}; });
 	if (std::ranges::adjacent_find(m_sites, [](const Site& a, const Site& b) {
 		return a.key == b.key && a.block != b.block;
 	}) == m_sites.end()) return;
 	buildPredecessors(blocks);
 	const size_t count = selectFields(blocks);
 	if (!count) return;
-	solveAvailability(blocks, constants, count);
+	solveAvailability(blocks, constants, count, indexKey);
 	placeParameters(blocks, count);
 }
 
@@ -119,7 +119,7 @@ void NativeRegionFields::buildPredecessors(std::span<const NativeIrBlock> blocks
 
 size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 	std::erase_if(m_sites, [&](const Site& s) { return !m_blocks[s.block].reachable; });
-	const auto byKey = [](const Site& s) { return std::pair{s.key, s.receiver}; };
+	const auto byKey = [](const Site& s) { return std::tuple{s.key, s.receiver, s.inherited}; };
 	const bool privateSites = std::ranges::any_of(m_sites, [&](const Site& s) { return blocks[s.block].entry != NativeIrBlock::Public; });
 	// Pick a live witness for the receiver, not the formal's register number.
 	// Only compare names that actually access this semantic key.
@@ -147,7 +147,7 @@ size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 		}
 		first = end;
 	}
-	std::ranges::sort(m_sites, {}, [](const Site& s) { return std::tuple{s.key, s.receiver, s.block, s.row}; });
+	std::ranges::sort(m_sites, {}, [](const Site& s) { return std::tuple{s.key, s.receiver, s.inherited, s.block, s.row}; });
 	m_candidates.clear();
 	for (size_t first = 0; first < m_sites.size();) {
 		size_t end = first + 1, distinct = 1;
@@ -176,16 +176,18 @@ size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 			const auto& ir = blocks[s.block];
 			const auto& inst = ir.instructions[s.row];
 			const auto& op = std::get<NativeTableAccess>(inst.operation);
-			m_rows[ir.values.firstRow + s.row].field = 1u << f;
+			auto& row = m_rows[ir.values.firstRow + s.row];
+			row.field = 1u << f;
+			if (!s.inherited) row.node = row.field << width;
 			auto& lookup = param.lookup;
 			if (lookup.seed < 0 || (!lookup.hash.count && op.hash.count))
-				lookup = {site.key, inst.pc, op.predictedSlot, op.hash};
+				lookup = {site.key, inst.pc, op.predictedSlot, op.hash, op.prototype};
 		}
 	}
 	return count;
 }
 
-void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t count) {
+void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t count, StringId indexKey) {
 	// The meet is independent for location and contents. Inserting/growing
 	// or running a metamethod exits the inline path. An admitted may-alias
 	// scalar store kills contents, never its node. A new receiver kills both.
@@ -206,7 +208,7 @@ void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks
 				const auto bit = 1u << f;
 				const auto& param = m_fields[f];
 				if (row.store && !(row.field & bit) && access->keyKind != NativeTableKey::Integer
-					&& (!key || asStringId(*key) == param.lookup.key)) row.killed |= bit;
+					&& (!key || asStringId(*key) == param.lookup.key || (param.lookup.prototype && asStringId(*key) == indexKey))) row.killed |= bit;
 				if (param.receiver.loop) continue; // Rebinding a VM slot does not rebind the capture.
 				const auto slot = param.receiver.index;
 				const auto& range = inst.slots.writes;
@@ -214,7 +216,7 @@ void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks
 					&& !sameReceiver(blocks, b, ir.values.before(ir.instructions, r, slot), ir.values.before(ir.instructions, r + 1, slot))))
 					row.rebound |= both(bit);
 			}
-			state.gen = ((state.gen & ~row.killed) | both(row.field)) & ~row.rebound;
+			state.gen = ((state.gen & ~row.killed) | row.field | row.node) & ~row.rebound;
 			state.pass &= ~(row.killed | row.rebound);
 		}
 		state.queued = true;
@@ -240,7 +242,7 @@ void NativeRegionFields::placeParameters(std::span<NativeIrBlock> blocks, size_t
 	// *new* SSA value. A merge consumes the incoming arm's definition.
 	const auto demand = [](const Row& row, u8 after, u8& uses, u8& defs) -> u8 {
 		after &= ~row.rebound;
-		const auto val = row.field, node = u8(val << width);
+		const u8 val = row.field, node = row.node;
 		const u8 incomingValue = row.store ? 0 : row.available & val;
 		uses = incomingValue | (incomingValue ? 0 : row.available & node);
 		defs = (after & val & ~incomingValue) | (after & node & ~row.available);
@@ -255,7 +257,7 @@ void NativeRegionFields::placeParameters(std::span<NativeIrBlock> blocks, size_t
 		auto rows = std::span(m_rows).subspan(ir.values.firstRow, ir.instructions.size());
 		for (auto& row : rows) {
 			row.available = in & ~row.killed;
-			in = (row.available | both(row.field)) & ~row.rebound;
+			in = (row.available | row.field | row.node) & ~row.rebound;
 		}
 		u8 uses, defs;
 		for (size_t r = rows.size(); r-- > 0;) {
@@ -297,14 +299,14 @@ void NativeRegionFields::placeParameters(std::span<NativeIrBlock> blocks, size_t
 			const auto& row = m_rows[ir.values.firstRow + r];
 			u8 uses, defs;
 			live = demand(row, live, uses, defs);
-			if (!(both(row.field) & crossing)) continue;
+			if (!((row.field | row.node) & crossing)) continue;
 			const auto f = static_cast<u8>(std::countr_zero(row.field));
 			auto& op = std::get<NativeTableAccess>(ir.instructions[r].operation);
 			const u8 home = NATIVE_LOCAL_VALUE_HOMES + f;
 			uses &= crossing; defs &= crossing;
 			if (uses & row.field) op.fieldValueInput = home;
 			if (defs & row.field) op.retainValue = NativeRetainedValue{home, true};
-			const u8 node = row.field << width;
+			const u8 node = row.node;
 			if ((uses | defs) & node) op.fieldNode = NativeTableAccess::NodeHome{
 				static_cast<u8>(NATIVE_OWN_FIELD_TEMPORARIES + f), bool(uses & node)};
 		}

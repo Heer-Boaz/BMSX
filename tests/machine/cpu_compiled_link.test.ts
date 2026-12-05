@@ -234,7 +234,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 		assert.equal(runFixedOffer(machines[0].cpu, machines[1].cpu, 2048), RunResult.Yielded);
 	}
 	const page = machines[0].cpu.rootThread.frameAtDepth(0).decodedPage!, cache = page.compiledBlocks!;
-	const root = cache.entries[0]!, taken = root.exits.find(exit => exit.nextPc === DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES)!;
+	const root = cache.entries[0]!, taken = root.region.exits.find(exit => exit.nextPc === DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES)!;
 	assert.ok(cache.entries[2]?.region === root.region && cache.entries[4]?.region === root.region,
 		'both conditional targets are local entries of one generated function');
 	assert.equal(root.terminal.linkedBlock, null); assert.equal(taken.linkedBlock, null);
@@ -251,7 +251,7 @@ test('linked physical-page segments retain complete charges and disconnect rewri
 			expectedExit = current.terminal;
 			if (segment === 0) {
 				expected[8] = (expected[8] as number) + 1; top = Math.max(top, 9);
-				if (flag) expectedExit = current.exits.find(exit => exit.nextPc === DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES)!;
+				if (flag) expectedExit = current.region.exits.find(exit => exit.nextPc === DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES)!;
 				segment = flag ? 4 : 2;
 			} else if (segment === 2) {
 				expected[0] = -(expected[0] as number); top = Math.max(top, 1); segment = 6;
@@ -409,7 +409,7 @@ test('linked counted stores preserve whole-round charges and stop at blocked IO'
 	const prefixCycles = BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
 	const storeCycles = BASE_CYCLES[OpCode.STORE_MEM_WORDS] + 5;
 	assert.ok(store && store.region === first.region);
-	assert.ok(store.exits.some(exit => exit.exit === CompiledBlockExit.WriteWords && exit.currentPc === pc + 4 * INSTRUCTION_BYTES));
+	assert.ok(store.region.exits.some(exit => exit.exit === CompiledBlockExit.WriteWords && exit.currentPc === pc + 4 * INSTRUCTION_BYTES));
 	assert.equal(cache.entries[store.firstWord + 2], null, 'an inline RAM store has no mandatory successor checkpoint');
 	const loopCycles = prefixCycles + storeCycles + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
 	for (const grant of [1, prefixCycles, prefixCycles + 1, prefixCycles + storeCycles,

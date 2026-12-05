@@ -65,6 +65,7 @@ void NativeMemoryValues::transfer(NativeIrBlock& block, u8 row, NativeRowValues&
 		}
 		return;
 	}
+	if (table->prototype) return; // A prototype value is not a local own-node definition.
 	if (field != fields.end() && !(table->fieldNode && !table->fieldNode->input) && !table->retainValue) {
 		const NativeSlot target = table->value;
 		if (before(target) == field->value || (field->selector >= 0 && before(field->selector) == field->value)

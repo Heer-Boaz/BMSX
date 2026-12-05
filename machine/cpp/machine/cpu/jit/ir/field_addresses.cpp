@@ -16,7 +16,7 @@ struct HistoryWrite {
 
 NativeTableAccess* fixedField(NativeOperation& operation) {
 	auto* access = std::get_if<NativeTableAccess>(&operation);
-	return access && access->keyKind == NativeTableKey::Field && access->mode != NativeTableMode::ReadMethod ? access : nullptr;
+	return access && !access->prototype && access->keyKind == NativeTableKey::Field && access->mode != NativeTableMode::ReadMethod ? access : nullptr;
 }
 
 struct FieldAddressUse {

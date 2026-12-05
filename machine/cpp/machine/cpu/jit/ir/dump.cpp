@@ -45,6 +45,7 @@ struct OperationName {
 	const char* operator()(const NativeControlAccess&) const { return "control"; }
 	const char* operator()(const NativeMemoryAccess&) const { return "memory"; }
 	const char* operator()(const NativeTableAccess& op) const {
+		if (op.prototype) return "load-prototype-field";
 		if (op.loopField) return op.mode == NativeTableMode::Write ? "store-loop-field" : "load-loop-field";
 		if (op.ownFieldAddress) return op.mode == NativeTableMode::Write ? "store-own-field" : "load-own-field";
 		switch (op.mode) {

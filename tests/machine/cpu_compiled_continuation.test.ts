@@ -42,7 +42,7 @@ for (const operation of [OpCode.NEWT, OpCode.GETI]) test(`same-frame helper cont
 	const sourceWord = (sourcePc & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
 	const source = sourcePage.compiledBlocks!.entries[sourceWord]!;
 	const successor = lookup.find(targetPc, 0)!.compiledBlocks!.entries[0]!;
-	const exit = source.exits.find(exit => exit.exit === (operation === OpCode.NEWT ? CompiledBlockExit.AllocateTable : CompiledBlockExit.ReadInteger))!;
+	const exit = source.region.exits.find(exit => exit.exit === (operation === OpCode.NEWT ? CompiledBlockExit.AllocateTable : CompiledBlockExit.ReadInteger))!;
 	assert.equal(exit.linkedBlock, successor);
 	let lookups = 0;
 	const find = lookup.find.bind(lookup);

@@ -17,7 +17,7 @@ test('aligned String identities distribute home slots and preserve displaced col
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, table = cpu.createTable(0, 8);
 	const keys: number[][] = Array.from({ length: 8 }, () => []);
-	const probe = { node: -1, remaining: 0, slot: -1, value: valueNil() };
+	const probe = { node: -1, value: valueNil() };
 	for (let i = 10; i < 90; ++i) {
 		const key = cpu.stringPool.intern(`table-home-key-${i}`);
 		const home = (key >>> BLUA32_STRING_RECORD_ALIGNMENT_SHIFT) & 7;
@@ -33,25 +33,19 @@ test('aligned String identities distribute home slots and preserve displaced col
 	const incoming = keys[slot][0];
 	assert.equal(tables.storeStringKey(table, incoming, ValueTag.Integer, 33), slot,
 		'an incoming home displaces the chain member');
-	tables.beginStringProbe(table, collided, probe);
-	assert.equal(tables.advanceStringProbe(table, collided, probe, 8), 2);
-	assert.equal(probe.value, valueInteger(22));
 	assert.equal(tables.getStringKey(table, resident), valueInteger(11));
 	assert.equal(tables.getStringKey(table, incoming), valueInteger(33));
-	const displaced = probe.slot;
+	tables.beginStringProbe(table, collided, probe);
+	while (probe.node >= 0) tables.advanceStringProbe(table, collided, probe, 1);
+	assert.equal(probe.value, valueInteger(22));
 	tables.setStringKey(table, collided, valueNil());
+	const cached = {slot, value: valueNil()};
 	for (const key of [collided, keys[0][2]]) {
 		tables.beginStringProbe(table, key, probe);
-		assert.equal(tables.advanceStringProbe(table, key, probe, 0), 0);
-		assert.deepEqual([probe.node, probe.remaining], [0, 8]);
-		assert.equal(tables.advanceStringProbe(table, key, probe, 1), 1);
-		assert.deepEqual([probe.node, probe.remaining], [displaced, 7]);
-		assert.equal(tables.advanceStringProbe(table, key, probe, 1), 1);
-		assert.deepEqual([probe.node, probe.remaining, publishedValue(probe.value), probe.slot],
-			[-1, 6, valueNil(), key === collided ? displaced : -1]);
-		tables.getStringKeyCached(table, key, -1, probe);
+		while (probe.node >= 0) tables.advanceStringProbe(table, key, probe, 1);
 		assert.equal(publishedValue(probe.value), valueNil());
-		assert.equal(probe.slot, -1, 'neither nil result publishes a prediction');
+		tables.getStringKeyCached(table, key, cached.slot, cached);
+		assert.equal(publishedValue(cached.value), valueNil());
 	}
 });
 

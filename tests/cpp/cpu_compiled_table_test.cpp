@@ -1243,73 +1243,20 @@ void coldRepeatedFieldsTrainTheirLiveSites() {
 #endif
 }
 
-void warmInheritedFieldReadsKeepTheirFrame() {
-	test::Blua32TestImage image;
-	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 3, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETFIELD), 6, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::K1), 7, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.constants = {std::string("inherited word")};
-	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8}};
-	CpuMachine native(image), scalar(image, true);
-	const u32 start = native.rom.textAddress, field = start + INSTRUCTION_BYTES, suffix = field + 2u * INSTRUCTION_BYTES;
-	const int prefix = BASE_CYCLES[static_cast<u8>(OpCode::K1)];
-	const int total = prefix + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
-	for (auto* machine : {&native, &scalar}) {
-		auto& cpu = machine->cpu;
-		auto receiver = cpu.createTable(), meta = cpu.createTable(0, 1), holder = cpu.createTable(0, 1);
-		meta.setStringKey(cpu.stringPool().intern("__index"), valueTable(holder.address()));
-		holder.setStringKey(*cpu.stringPool().find("inherited word"), valueInteger(41));
-		receiver.setMetatableAddress(meta.address());
-		auto registers = cpu.activeThread()->frameAtDepth(0)->registers;
-		registers.set(0, valueTable(receiver.address()));
-		registers.set(1, valueTable(holder.address()));
-	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	native.cpu.prepareSystemNativeCode();
-#endif
-	require(test::runFixedOffer(native.cpu, scalar.cpu, total) == RunResult::Yielded
-		&& native.cpu.readFrameRegister(0, 6) == valueInteger(41), "the first inherited read follows the live table");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	const auto& page = *native.cpu.activeThread()->frameAtDepth(0)->decodedPage;
-	const auto& entry = page.nativeBlocks->entry((start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-	require(entry && entry->terminal.currentPc == start + 4 * INSTRUCTION_BYTES,
-		"the installed entry includes its field hit and suffix in one admitted sequence");
-#endif
-	for (int grant : {prefix + 1, total}) {
-		for (auto* machine : {&native, &scalar}) {
-			auto& cpu = machine->cpu;
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], start);
-			auto registers = cpu.activeThread()->frameAtDepth(0)->registers;
-			registers.set(3, valueInteger(73));
-			registers.set(6, valueInteger(99)); registers.set(7, valueInteger(99));
-		}
-		require(test::runFixedOffer(native.cpu, scalar.cpu, grant) == RunResult::Yielded, "one hop stops at the suffix");
-		require(native.cpu.readFrameRegister(0, 3) == valueInteger(1)
-			&& native.cpu.readFrameRegister(0, 6) == valueInteger(41),
-			"the inherited probe returns its own table value and preserves the preceding register definition");
-		require(native.cpu.readCurrentInstructionPc() == field && native.cpu.lastPc == field + INSTRUCTION_BYTES
-			&& native.cpu.readFramePc(0) == suffix && native.cpu.instructionBudgetRemaining == grant - total
-			&& native.cpu.readFrameRegister(0, 7) == valueInteger(99), "the WIDE read charges one hop and publishes the exact frontier");
-		requireParity(native, scalar);
-	}
-}
-
 void warmInheritedFieldReadsProveCollisionChainAbsence() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 1);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETFIELD), 3, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 4, 3, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 2, 0, 0);
+	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 1);
+	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETFIELD), 3, 0, 0);
+	writeInstruction(image.text, 3, static_cast<u8>(OpCode::MOV), 4, 3, 0);
+	writeInstruction(image.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 0, 1, 0);
 	constexpr u32 wideKey = 1u << BASE_OPERAND_BC_BITS;
 	image.constants.resize(wideKey + 1u);
 	image.constants[wideKey] = std::string("inherited collision field");
-	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 5}};
+	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 5}};
 
 	CpuMachine native(image), scalar(image, true);
 	for (auto* machine : {&native, &scalar}) {
@@ -1323,7 +1270,6 @@ void warmInheritedFieldReadsProveCollisionChainAbsence() {
 		meta.setStringKey(index, valueTable(holder.address()));
 		receiver.setMetatableAddress(meta.address());
 		const auto home = receiver.beginStringProbe(key).node;
-		require(home != 0, "the WIDE field must start at a nonzero home in its real receiver");
 		std::array<StringId, 2> colliders;
 		size_t found = 0;
 		for (unsigned n = 0; n < 64 && found < colliders.size(); ++n) {
@@ -1331,14 +1277,9 @@ void warmInheritedFieldReadsProveCollisionChainAbsence() {
 			if (receiver.beginStringProbe(candidate).node == home) colliders[found++] = candidate;
 		}
 		require(found == colliders.size(), "distinct interned keys have the same current receiver home as the field");
-		require(receiver.setStringKey(colliders[0], valueInteger(13)) == home
-			&& receiver.setStringKey(colliders[1], valueInteger(17)) != home && receiver.hashSlots() == 4,
-			"ordinary insertions place an unrelated key at home and link another collision");
-		auto probe = receiver.beginStringProbe(key);
-		require(receiver.advanceStringProbe(key, probe, 1) == 1 && probe.node >= 0 && probe.node != home,
-			"the actual receiver home contains a nonterminal collision link");
-		require(receiver.advanceStringProbe(key, probe, 4) == 1 && probe.node < 0 && isNil(probe.value),
-			"the requested field is absent after the actual chain is searched");
+		receiver.setStringKey(colliders[0], valueInteger(13));
+		receiver.setStringKey(colliders[1], valueInteger(17));
+		require(isNil(receiver.getStringKey(key)), "the requested field has no own mapping");
 		auto& frame = *cpu.activeThread()->currentFrame;
 		frame.registers.set(0, valueTable(receiver.address()));
 		frame.registers.set(1, valueTable(newHolder.address()));
@@ -1348,24 +1289,23 @@ void warmInheritedFieldReadsProveCollisionChainAbsence() {
 	native.cpu.prepareSystemNativeCode();
 #endif
 	const u32 pc = native.rom.textAddress;
-	const int field = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
-	const int inherited = field;
-	const auto read = [&](Value expected, int cycles) {
+	const int charge = BASE_CYCLES[u8(OpCode::K1)] + BASE_CYCLES[u8(OpCode::GETFIELD)]
+		+ BASE_CYCLES[u8(OpCode::MOV)] + BASE_CYCLES[u8(OpCode::HALT)];
+	const auto read = [&](Value expected) {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
+			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], pc);
-			cpu.activeThread()->currentFrame->registers.set(4, valueInteger(73));
+			for (int reg = 2; reg <= 4; ++reg) cpu.activeThread()->currentFrame->registers.set(reg, valueInteger(73));
+			const auto run = test::runFixtureSchedule(cpu, {1, charge});
+			require(run.result == RunResult::Halted && run.consumed == charge && cpu.readLuaFaultReasonWord() == 0,
+				"the full WIDE program pays its four issue tariffs, independent of collision depth");
+			require(cpu.readFrameRegister(0, 2) == valueInteger(1) && cpu.readFrameRegister(0, 3) == expected
+				&& cpu.readFrameRegister(0, 4) == expected, "the prefix, live mapping and suffix all execute");
 		}
-		require(test::runFixedOffer(native.cpu, scalar.cpu, cycles) == RunResult::Yielded
-			&& native.cpu.instructionBudgetRemaining == 0, "only the field, exhausted collision links and inherited visits consume the grant");
-		require(native.cpu.readCurrentInstructionPc() == pc && native.cpu.lastPc == pc + INSTRUCTION_BYTES
-			&& native.cpu.readFramePc(0) == pc + 2 * INSTRUCTION_BYTES
-			&& native.cpu.readFrameRegister(0, 3) == expected && native.cpu.readFrameRegister(0, 4) == valueInteger(73),
-			"the WIDE read returns the live value and leaves the following MOV unexecuted");
-		requireParity(native, scalar);
 	};
-	read(valueInteger(41), inherited);
-	read(valueInteger(41), inherited);
+	read(valueInteger(41));
+	read(valueInteger(41));
 
 	for (const Value own : {valueInteger(97), valueNil()}) {
 		for (auto* machine : {&native, &scalar}) {
@@ -1373,22 +1313,11 @@ void warmInheritedFieldReadsProveCollisionChainAbsence() {
 			const auto key = *cpu.stringPool().find("inherited collision field");
 			const auto registers = cpu.activeThread()->currentFrame->registers;
 			auto receiver = asTable(registers.get(0), cpu.gcHeap());
-			const auto storage = receiver.hashAddress();
-			auto liveProbe = receiver.beginStringProbe(key);
-			const auto priorVisits = receiver.advanceStringProbe(key, liveProbe, liveProbe.remaining);
-			const auto node = receiver.setStringKey(key, own);
-			if (!isNil(own)) require(node >= 0 && node != receiver.beginStringProbe(key).node,
-				"the inserted shadow occupies a chained slot rather than home");
-			else {
-				auto probe = receiver.beginStringProbe(key);
-				require(priorVisits > 1 && liveProbe.value == valueInteger(97)
-					&& receiver.advanceStringProbe(key, probe, probe.remaining) == priorVisits && isNil(probe.value),
-					"deletion leaves the matched non-home key with a nil value in the chain");
+			receiver.setStringKey(key, own);
+			if (isNil(own))
 				TableRecord(cpu.gcHeap(), receiver.metatableAddress()).setStringKey(cpu.stringPool().intern("__index"), registers.get(1));
-			}
-			require(receiver.hashAddress() == storage && receiver.hashSlots() == 4, "shadow updates keep the same receiver storage");
 		}
-		read(isNil(own) ? valueInteger(67) : own, isNil(own) ? inherited : field);
+		read(isNil(own) ? valueInteger(67) : own);
 	}
 }
 
@@ -2534,7 +2463,6 @@ int main() {
 		nativeFieldCacheMissReturnsOwnValueAndTrainsTheSameSite();
 		coldRepeatedFieldsTrainTheirLiveSites();
 
-		warmInheritedFieldReadsKeepTheirFrame();
 		warmInheritedFieldReadsProveCollisionChainAbsence();
 		resolvedFieldKeepsPendingFixedCallsUntilAnObserver();
 

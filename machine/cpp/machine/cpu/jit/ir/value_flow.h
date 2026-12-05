@@ -66,7 +66,7 @@ NativeValueId nativeTraceOrigin(std::span<const NativeIrBlock>, size_t block, si
 
 class NativeRegionValues {
 public:
-	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {}, bool peeled = false);
+	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {}, bool peeled = false, StringId indexKey = 0);
 private:
 	NativeRegionFields m_fields;
 	std::vector<NativeRowValues> m_rows;

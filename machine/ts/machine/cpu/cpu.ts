@@ -337,9 +337,6 @@ export class CPU implements MappedPageInvalidator {
 	private builtinResultsScratchIndex = 0;
 	private readonly localRoots: Value[] = [];
 	private localRootScopeDepth = 0;
-	private readonly tableLookupResult: TableLookupResult = {
-		value: valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0,
-	};
 
 	private readonly executionImagesByDomain: Array<Blua32ExecutionImage | null> =
 		new Array<Blua32ExecutionImage | null>(EXECUTION_DOMAIN_COUNT).fill(null);
@@ -612,12 +609,12 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 	private loadTableIndex(base: Value, key: Value, frame: CallFrame, targetIndex: number): boolean {
-		const result = this.tableLookupResult;
+		const result = this.gc.tables.lookup;
 		this.gc.tables.resolveIndex(base, key, result);
 		return this.finishTableRead(frame, targetIndex, key, result);
 	}
 	private resolveTableFieldIndexCached(base: Value, page: DecodedInstructionPage, pageOffset: number, key: StringId): TableLookupResult {
-		const result = this.tableLookupResult;
+		const result = this.gc.tables.lookup;
 		this.gc.tables.resolveIndex(base, valueString(key), result);
 		if (valueTag(base) === ValueTag.Table && result.receiver === valuePayload(base) && result.slot >= 0) page.tableCacheSlots[pageOffset] = result.slot;
 		return result;
@@ -627,7 +624,7 @@ export class CPU implements MappedPageInvalidator {
 		const tables = this.gc.tables;
 		const integerKey = valueToInteger(key);
 		if (integerKey !== null && tables.storeIntegerArrayKey(valuePayload(base), integerKey, valueTag(value), valuePayload(value))) return false;
-		const assignment = this.tableLookupResult;
+		const assignment = this.gc.tables.lookup;
 		tables.resolveAssignment(base, key, assignment);
 		if (this.finishTableAssignment(frame, key, value, assignment)) return true;
 		const receiver = assignment.receiver;
@@ -739,7 +736,7 @@ export class CPU implements MappedPageInvalidator {
 		if (valueTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 		const tables = this.gc.tables, record = valuePayload(base);
 		const tag = valueTag(value), word = valuePayload(value);
-		const assignment = this.tableLookupResult, field = valueString(key);
+		const assignment = this.gc.tables.lookup, field = valueString(key);
 		tables.resolveAssignment(base, field, assignment, true);
 		if (this.finishTableAssignment(frame, field, value, assignment)) return true;
 		const extraHashSlots = assignment.receiver === record ? page.operandByte[pageOffset] : 0;
@@ -2919,11 +2916,12 @@ export class CPU implements MappedPageInvalidator {
 					redispatch = true; break;
 				}
 				case CompiledBlockExit.ReadField:
+					if (this.finishTableRead(frame, exit.exitA, valueString(image.constWords[exit.exitC]), this.gc.tables.lookup)) return;
+					break;
 				case CompiledBlockExit.ReadInteger:
 				case CompiledBlockExit.ReadIndex: {
 					const base = registers.get(exit.exitB);
-					const key = exit.exit === CompiledBlockExit.ReadField ? valueString(image.constWords[exit.exitC])
-						: exit.exit === CompiledBlockExit.ReadInteger ? valueInteger(exit.exitC) : this.readRKValue(frame, exit.exitC);
+					const key = exit.exit === CompiledBlockExit.ReadInteger ? valueInteger(exit.exitC) : this.readRKValue(frame, exit.exitC);
 					if (valueTag(key) === ValueTag.String) {
 						const result = this.resolveTableFieldIndexCached(base, exit.page, exit.exitWord, valuePayload(key));
 						if (this.finishTableRead(frame, exit.exitA, key, result)) return;

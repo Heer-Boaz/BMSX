@@ -118,26 +118,13 @@ int TableRecord::HashStorage<BulkWrite>::findNode(const Value& key, u32 home) co
 }
 
 template<bool BulkWrite>
-inline int TableRecord::HashStorage<BulkWrite>::scanStringNodes(StringId key, i32& node, u32& available) const {
-	while (node >= 0 && available != 0u) {
-		const i32 slot = node;
-		--available;
-		if (matchesString(slot, key)) {
-			node = -1;
-			return slot;
-		}
-		node = next(slot);
-	}
-	return -1;
-}
-
-template<bool BulkWrite>
 inline int TableRecord::HashStorage<BulkWrite>::findString(StringId key, u32 home) const {
 	i32 node = static_cast<i32>(home);
-	u32 remaining = count;
-	const int slot = scanStringNodes(key, node, remaining);
-
-	return slot;
+	while (node >= 0) {
+		if (matchesString(node, key)) return node;
+		node = next(node);
+	}
+	return -1;
 }
 
 template<bool BulkWrite>
@@ -607,17 +594,22 @@ Value TableRecord::getStringKey(StringId key) const {
 
 TableStringProbe TableRecord::beginStringProbe(StringId key) const {
 	const u32 count = hashSlots();
-	return {count == 0u ? -1 : static_cast<i32>(hashCanonicalTableKey(valueString(key)) & (count - 1u)), count};
+	return {count == 0u ? -1 : static_cast<i32>(hashCanonicalTableKey(valueString(key)) & (count - 1u))};
 }
 
 size_t TableRecord::advanceStringProbe(StringId key, TableStringProbe& probe, size_t limit) const {
 	const auto body = hashBody(hashSlots());
-	const u32 allowance = static_cast<u32>(std::min<size_t>(probe.remaining, limit));
-	u32 left = allowance;
-	probe.slot = body.scanStringNodes(key, probe.node, left);
-	if (probe.slot >= 0) probe.value = body.slots.get(body.count + static_cast<u32>(probe.slot));
-	const u32 inspected = allowance - left;
-	probe.remaining -= inspected;
+	size_t inspected = 0;
+	while (probe.node >= 0 && inspected < limit) {
+		const u32 slot = static_cast<u32>(probe.node);
+		++inspected;
+		if (body.matchesString(slot, key)) {
+			probe.value = body.slots.get(body.count + slot);
+			probe.node = -1;
+			break;
+		}
+		probe.node = body.next(slot);
+	}
 	return inspected;
 }
 

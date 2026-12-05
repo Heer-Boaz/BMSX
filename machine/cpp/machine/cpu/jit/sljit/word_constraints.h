@@ -63,6 +63,7 @@ struct NativeWordOperands {
 		return op.access == NativeAccess::Read ? 0 : 0xf;
 	}
 	unsigned operator()(const NativeTableAccess& op) const {
+		if (op.prototype) return 0xf; // A nonempty negative HREF uses the fourth scratch.
 		if (op.mode == NativeTableMode::Write && op.store.barrier == NativeGcBarrier::None
 			&& (!watches || op.store.historyValueAdmitted)) {
 			const auto ref = block.nodeOperand(op, row);

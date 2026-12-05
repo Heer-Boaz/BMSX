@@ -584,3 +584,26 @@ Reviewed: chain, receiver, cache and primitive-value assertions in the
 compiled-table, table-index-work, table-string-key, table-metamethod and
 native-block-write tests, plus the suspended-guest read/enumeration case;
 not a new full-file certification. [Code paths and measured remaining cost](lua55-complexity-review.md#prototype-chains-follow-the-reached-operand).
+
+### Inherited field proofs, private GC cursor and compiled exit ownership
+
+| Old expectation | Required observation | Owner change and independent proof |
+|---|---|---|
+| A sliced hash search publishes the exact home/displaced node, capacity `8 → 7 → 6`, and the matched tombstone slot; inserting a shadow must leave private storage and traversal length unchanged | Reach a live mapping even through a collision. Missing and deleted keys read as nil. Internal collection may pause without losing its place. | TS/C++ table owners use next links. Only the GC uses the sliced form, without the capacity/slot result. Changed both table-string-key suites; the WIDE program checks prefix, inherited result, shadow/deletion, replacement holder and suffix at HALT, with independent funding and the complete fixed instruction debit. No scalar halfway PC imposed on native. |
+| A field read needs its own slow exit and a fixed count of descriptors to demonstrate compiled execution; every block needs its own exit list | Correct effects, including method calls/errors, without losing the issuing state. Evicting code must not leave a callable stale target. | The region owns all exits. Observe the actually executed JS function across a suspend; check returned values and effects instead of descriptor counts. Link/rewind probes still examine actual region-owned links when testing their lifecycle. |
+| BIOS `load` cannot compile named field/method declarations accepted by ROM | A dotted name stores the closure on the reached table; `:` prepends the original receiver to explicit arguments/varargs. A name without `:` has no implicit receiver. | Shared syntax lowering in the BIOS parser. This was an actual compiler error exposed by the new cross-frontend probe, not an assertion previously requiring rejection. |
+
+The [shared guest proof](../tests/fixtures/lua_index_chains.lua) now warms a
+read, changes the live holder, inserts/removes a receiver shadow, replaces
+false with true, writes through a metatable alias **between two reads** in
+the same loop, and finally replaces the method by a counted function and a
+cycle. Also checks inherited method `self`, varargs, scoped and dotted
+declarations. PUC 5.5.1 and the pinned LuaJIT accept the 64-link input;
+PUC and both BMSX frontends also accept 128. O0/O3 firmware ran scalar and
+generated on both the TS and C++ CPUs, including ARM32. The native/JS
+optimization and code-size tradeoff are [measured separately](lua55-complexity-review.md#inherited-fields-prove-the-lookup-at-the-read-not-on-every-lap).
+
+Coverage additions: relevant collision/weak-mode tests and compiled
+field/register/continuation/cache assertions, not a blanket sign-off on the
+other CPU or Studio tests. The standalone benchmark is not an output-count
+or speed oracle.

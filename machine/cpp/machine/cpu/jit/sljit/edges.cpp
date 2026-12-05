@@ -60,7 +60,12 @@ void NativeLowering::emitPublicEntry(size_t index) {
 	auto* shortGrant = sljit_emit_cmp(m_compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM,
 		0);
 	fault(shortGrant, replay, m_cache.state());
-	if (ir.fieldParams.nodesIn) m_cache.reserveScratch(0x7); // header, key and tag during public HREFK admission
+	if (ir.fieldParams.nodesIn) {
+		unsigned scratch = 0x7; // HREFK: header, key and tag.
+		for (unsigned live = ir.fieldParams.valuesIn; live; live &= live - 1)
+			if (ir.fieldParams.fields[std::countr_zero(live)].lookup.prototype) { scratch |= 0x8; break; }
+		m_cache.reserveScratch(scratch); // HREF additionally needs the collision-chain base.
+	}
 	emitEntryProofs(index);
 	m_cache.reserveScratch(0);
 	m_cache.transferTo(entry.state, SLJIT_R2, SLJIT_FR2, 0, 0, ir.tableRefsIn());

@@ -301,6 +301,7 @@ struct NativeTableAccess {
 	struct NodeHome { u8 home; bool input; };
 	std::optional<NodeHome> fieldNode{};
 	NativeRecordedHashSlot hash{};
+	u16 prototype = 0; // 1-based terminal probe; never an own-node proof.
 	u16 hashRef = 0, nextHashUse = 0; // Definition and next use on the recorded path.
 	bool hashInput = false;
 	// Two SSA operands: capacity and backing vector, never an element value.
