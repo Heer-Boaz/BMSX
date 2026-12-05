@@ -109,7 +109,9 @@ for route in duel kickoff stoppage; do
 done
 ```
 
-**Volgende spelroute:** speel de Franse aanval door vanaf `0xabe`. Vergelijk
+**Vervolgmeting:** zie [de aanval en de keepers](aanval.md) voor de uitgevoerde stappen, de precieze vergelijkingsgrens en de huidige hervatinstructies.
+
+**Uitgangspunt van deze eerdere meting:** speel de Franse aanval door vanaf `0xabe`. Vergelijk
 eerst de volgende beslissing van de drager en de eerste betrokken keeper
 tegen een verse opname met dezelfde knoppen. De individuele korte
 ingrepen (`a3b2 → b3ec/b454`), de andere actieknop, passontvangers,
