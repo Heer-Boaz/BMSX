@@ -40,7 +40,7 @@ local kickoff<const> = function(m, kicking)
 			a.heading, a.facing = side == 0 and 128 or 0, side == 0 and 128 or 0
 			a.look = a.facing
 			a.speed, a.action, a.walk, a.wind, a.stage, a.remaining, a.moved = 0, 0, 0, 0, 0, 0, -1
-			a.aim_time, a.challenge, a.defend_wait, a.wait, a.slow, a.idle_time, a.idle_pose = 0, 0, 0, 0, 0, 0, 0
+			a.ai_pc, a.ai_delay, a.wait, a.slow, a.idle_time, a.idle_pose = 0, 0, 0, 0, 0, 0
 		end
 	end
 	local t<const> = m.teams[kicking]

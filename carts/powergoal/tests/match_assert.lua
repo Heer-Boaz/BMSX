@@ -1,6 +1,7 @@
 local geo<const> = require('game/geometry')
 local ball<const> = require('game/ball')
 local match<const> = require('game/match')
+local team<const> = require('game/team')
 local presets<const>: *u16 = require('game/rom_data').match_seconds
 local axes<const> = {0,1,16,63,64,511,512,0x1c00,0x7fff,0x8000,0x8001,0xffc0,0xffff}
 -- Produced by match_oracle.py running the untampered 2.5O program and M19 C.
@@ -59,6 +60,33 @@ return {
 			b.x, b.y = 0x40,0x27f
 			match.boundaries(m)
 			assert(m.phase == 'throw' and m.restart_side == 1 and b.y == 0x280)
+		end,
+		cpu_finishes_a_shot_and_a_tackle_at_high_score = function()
+			local m<const> = match.new()
+			local t<const> = m.teams[1]
+			local a<const> = t[0]
+			a.x, a.y, a.heading, a.facing = 0x1af0, 0x1000, 0, 0
+			ball.claim(m.ball,a)
+			-- 30d04: a normal positive delay holds the ball up to and
+			-- including zero. 30d6e shoots on the first negative word.
+			local delay<const> = 12-(((a.tech+a.kicking) & 255) >> 3)
+			for i = 1, delay do
+				team.cpu(m,t,a)
+				assert(m.ball.held and not m.ball.shot)
+			end
+			team.cpu(m,t,a)
+			assert(m.ball.shot and not m.ball.held)
+			-- Six opposition goals give level 12: using a positive timer
+			-- as the state tag would strand the CPU in both preparations.
+			a.x, a.y, a.action, t.level = 0x1af0, 0x1000, 0, 12
+			ball.claim(m.ball,a)
+			team.cpu(m,t,a)
+			assert(m.ball.shot and not m.ball.held and a.action == 0x159c4)
+			a.action, a.target_angle, a.target_distance = 0, 128, 0x80
+			t.nearest, t.defend_ticks, m.rng = a.slot, 48, 0
+			ball.claim(m.ball,m.teams[0][0])
+			team.cpu(m,t,a)
+			assert(a.action == 0x15b18 and a.facing == 128)
 		end,
 		regulation_clock_and_final_whistle_boundary = function()
 			local m<const> = match.new()

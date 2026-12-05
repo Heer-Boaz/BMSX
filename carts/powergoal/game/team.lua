@@ -97,13 +97,9 @@ local attack<const> = function(m, t, a)
 	local other<const> = m.teams[1-a.side]
 	local goal<const> = a.side == 1 and 0x1c00 or -0x1c00
 	local angle, dist = geo.polar(goal-a.x, 0x1000-a.y)
-	if a.aim_time > 0 then
-		a.aim_time = a.aim_time-1
-		if a.aim_time == 0 then
-			a.heading = a.aim
-			player.kick(m, a, 16, a.strength, a.aim)
-			return
-		end
+	-- 30d04/30d6e: the continuation and the timer word are separate.
+	-- Zero is a live countdown value, not "not aiming".
+	if a.ai_pc == 0x30d6e then
 		angle = a.aim
 	elseif dist <= ranges[((angle+8) & 255) >> 4] then
 		local keeper<const> = other[10]
@@ -122,8 +118,10 @@ local attack<const> = function(m, t, a)
 			angle = (angle+jitter) & 255
 			if dist <= 0x600 then strength = 1 end
 		end
-		a.aim, a.aim_time, a.strength = angle, 12-((a.tech+a.kicking) >> 3)-t.level, strength
+		a.ai_pc, a.aim, a.strength = 0x30d6e, angle, strength
+		a.ai_delay = (12-(((a.tech+a.kicking) & 255) >> 3)-t.level) & 0xffff
 	else
+		a.ai_pc = 0
 		if a.role == 3 or a.role == 7 then
 			angle = geo.polar((a.side == 1 and 0x1900 or -0x1900)-a.x, (a.y > 0x1000 and 0x1e00 or 0x200)-a.y)
 		end
@@ -146,6 +144,14 @@ local attack<const> = function(m, t, a)
 			if a.y < 0xd00 or a.y > 0x1300 or ((a.side == 1) ~= (signed16(a.x) >= 0)) then angle = a.y > 0x1000 and 192 or 64 end
 		end
 	end
+	if a.ai_pc == 0x30d6e then
+		a.ai_delay = (a.ai_delay-1) & 0xffff
+		if signed16(a.ai_delay) < 0 then
+			a.ai_pc, a.heading = 0, a.aim
+			player.kick(m, a, 16, a.strength, a.aim)
+			return
+		end
+	end
 	run(m, a, angle, a.dribble)
 end
 
@@ -153,25 +159,42 @@ local cpu<const> = function(m, t, a)
 	local b<const> = m.ball
 	if a.action ~= 0 then player.action_tick(m, a, 0, a.heading); return end
 	if b.held and b.owner == a then attack(m, t, a); return end
-	a.aim_time = 0
-	if not (b.held and b.owner.side == a.side) and t.nearest == a.slot then
-		if b.held and t.defend_ticks < 0x28-((a.defence+a.tech) >> 1)-t.level then
-			formation(m,a)
-		elseif b.held and a.challenge > 0 then
-			a.challenge = a.challenge-1
-			if a.challenge == 0 then a.heading = a.aim; player.tackle(m, a); return end
-			run(m, a, a.aim, a.run-3)
-		elseif b.held and a.defend_wait == 0 and a.target_distance <= 0x300 and (m.rng & 63) <= (a.defence >> 2)+t.level then
-			a.aim, a.challenge = a.target_angle, 10-((a.defence+a.tech) >> 3)-(t.level >> 1)
-			run(m, a, a.aim, a.run-3)
-		elseif b.held then
-			if a.defend_wait == 0 then
-				a.defend_wait = 0x18-((a.defence+a.tech) >> 2)-t.level
-				a.aim = (a.target_angle+16) & 0xe0
-			else a.defend_wait = a.defend_wait-1 end
-			run(m, a, a.aim, a.run-3)
-		else run(m, a, a.target_angle, a.run+5) end
-	else a.challenge, a.defend_wait = 0, 0; formation(m, a) end
+	if (b.held and b.owner.side == a.side) or t.nearest ~= a.slot then
+		a.ai_pc = 0
+		formation(m,a)
+	elseif not b.held then
+		a.ai_pc = 0
+		run(m, a, a.target_angle, a.run+5)
+	elseif t.defend_ticks < 0x28-((a.defence+a.tech) >> 1)-t.level then
+		a.ai_pc = 0
+		formation(m,a)
+	else
+		-- 315ba and 316d2 share the actor's delay word at +ba. Entering
+		-- a new continuation executes its first decrement this same tick.
+		if a.ai_pc ~= 0x316d2 then
+			if a.ai_pc ~= 0x315ba then a.ai_pc, a.ai_delay = 0x315ba, 0 end
+			a.ai_delay = (a.ai_delay-1) & 0xffff
+			if signed16(a.ai_delay) < 0 then
+				local stats<const> = (a.defence+a.tech) & 255
+				if a.target_distance <= 0x300 and (m.rng & 63) <= (a.defence >> 2)+t.level then
+					a.ai_pc, a.aim = 0x316d2, a.target_angle
+					a.ai_delay = (10-(stats >> 3)-(t.level >> 1)) & 0xffff
+				else
+					a.aim = (a.target_angle+16) & 0xe0
+					a.ai_delay = (0x18-(stats >> 2)-t.level) & 0xffff
+				end
+			end
+		end
+		if a.ai_pc == 0x316d2 then
+			a.ai_delay = (a.ai_delay-1) & 0xffff
+			if signed16(a.ai_delay) < 0 then
+				a.ai_pc, a.heading = 0, a.aim
+				player.tackle(m,a)
+				return
+			end
+		end
+		run(m, a, a.aim, a.run-3)
+	end
 end
 
 -- 1c2e6 tracking target; the keeper has a 512-unit arc around either goal
