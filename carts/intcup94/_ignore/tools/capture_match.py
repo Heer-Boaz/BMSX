@@ -1,4 +1,4 @@
-"""Observe a cold-boot match with original inputs, unmodified game state and programmed ES5505 voices."""
+"""Record a cold-boot match, controller inputs and ES5505 voices. State writes are confined to explicitly selected fixtures."""
 
 import argparse
 import os
@@ -9,7 +9,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--mame', required=True, type=Path)
 parser.add_argument('--rom-dir', required=True, type=Path)
 parser.add_argument('--game', choices=('pwrgoal', 'intcup94'), default='intcup94')
-parser.add_argument('--route', choices=('idle', 'right', 'shoot', 'pass'), required=True)
+parser.add_argument('--route', choices=('idle', 'right', 'shoot', 'pass', 'flank'), required=True)
 parser.add_argument(
     '--trace-kickoff',
     action='store_true',
@@ -17,10 +17,16 @@ parser.add_argument(
 )
 parser.add_argument('--trace-attack', action='store_true',
                     help='Observe both 2.2O keepers and the ball during the open-play attack, through tick 0xd7f.')
+parser.add_argument('--trace-service', choices=('high', 'low', 'air', 'france'),
+                    help='High/low: two US catches; france: French keeper catches a US shot; air: controlled catch-roll on a French volley.')
+parser.add_argument('--service-release', choices=('timeout','throw','kick'), default='timeout')
+parser.add_argument('--service-aim', choices=('neutral','up','down','right','left'), default='neutral')
 parser.add_argument('--captain-fixture', choices=('air','ground'),
                     help='Controlled comparison ONLY: set actor bit 9 at b352; ground also sets the entry facing at c028.')
 parser.add_argument('--out', required=True, type=Path)
 args = parser.parse_args()
+if args.trace_service:
+    assert args.game=='intcup94' and args.route==('flank' if args.trace_service=='france' else 'right') and not (args.trace_attack or args.trace_kickoff or args.captain_fixture)
 if args.trace_attack:
     assert args.game=='intcup94' and not args.trace_kickoff and not args.captain_fixture
 if args.captain_fixture:
@@ -120,6 +126,9 @@ if args.trace_attack:
         'bpset 7ca8,w@408114==d80','g','bpclear','g','quit']
     (out / 'probe.debug').write_text('\n'.join(commands)+'\n')
     command += ['-debug','-debugger','qt','-debugscript',str(out/'probe.debug'),'-debuglog']
+if args.trace_service:
+    from service_capture import observe
+    observe(args.trace_service, args.service_release, args.service_aim, out, env, command)
 with (out / 'mame.log').open('w') as log:
     subprocess.run(command, cwd=out, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
 print((out / 'complete.csv').read_text(), end='')

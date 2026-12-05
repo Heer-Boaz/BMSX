@@ -1,3 +1,4 @@
+local regroup<const> = require('game/formation').regroup
 local player<const> = require('game/player')
 local geometry<const> = require('game/geometry')
 local kick<const> = require('game/kick')
@@ -20,7 +21,9 @@ local advance<const> = function(m,a,keys,t)
 	elseif a.turn_graphic~=0 then busy=challenge.turn_step(a)
 	elseif a.action~=0 then poses.advance(a);busy=a.action~=0 end
 	if not busy then
-		if m.phase==0 then player.approach(a,b)
+		if a.place~=0 and m.phase~=4 then a.place=0;a.target=a.facing;a.task=0;a.remaining=0 end
+		if m.phase==4 and a.place~=0 then regroup(m,a)
+		elseif m.phase==0 then player.approach(a,b)
 		elseif a==m.selected then
 			a.boost=0
 			local before<const> = a.facing

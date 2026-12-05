@@ -29,6 +29,15 @@ end
 
 -- a91a..a9be and 8460. A pass has a target point, not constant gravity
 -- plus a hardwired trajectory. The number of flight ticks sets its lift.
+local pass_to<const> = function(m,a,tx,ty,speed)
+	local b<const> = m.ball
+	local angle<const>,distance<const> = geo.polar(tx-b.x//65536,ty-b.y//65536)
+	b.flags=(b.flags & 0x77ff)|0x3000
+	b.land_x,b.land_y,b.land_ticks=tx,ty,distance//speed
+	rank(m,m.landing,tx,ty,false)
+	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=angle,speed,(b.land_ticks*0xd0)<<8
+	a.has_ball=false
+end
 local pass<const> = function(m,a,x,y,speed,reach)
 	local b<const> = m.ball
 	local dx<const>,dy<const> = geo.vector(a.target,reach)
@@ -39,12 +48,8 @@ local pass<const> = function(m,a,x,y,speed,reach)
 		b.x=((x+fx//0x20000)<<16)|(b.x&65535)
 		b.y=((y+fy//0x20000)<<16)|(b.y&65535)
 	end
-	local angle<const>,distance<const> = geo.polar(tx-b.x//65536,ty-b.y//65536)
-	b.flags=(b.flags & 0x77ff)|0x3000
-	b.land_x,b.land_y,b.land_ticks=tx,ty,distance//speed
-	rank(m,m.landing,tx,ty,false)
-	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=angle,speed,(b.land_ticks*0xd0)<<8
+	pass_to(m,a,tx,ty,speed)
 	b.z=b.z&65535
-	a.facing=a.target;a.has_ball=false
+	a.facing=a.target
 end
-return {launch=launch,shoot=shoot,pass=pass}
+return {launch=launch,shoot=shoot,pass=pass,pass_to=pass_to}

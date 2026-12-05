@@ -3,7 +3,7 @@ local s16<const> = require('game/words').signed16
 -- x/y/z are signed 16.16; these are the live registers, not the truncated
 -- actor-record words. Their integer half is exposed by the original stores.
 local new<const> = function()
-	return {kicks=0,land_x=0,land_y=0,land_ticks=0,x=0,y=0xe80<<16,z=0,vx=0,vy=0,vz=0,speed=0,heading=0xc0,flags=0,
+	return {parked=false,kicks=0,land_x=0,land_y=0,land_ticks=0,x=0,y=0xe80<<16,z=0,vx=0,vy=0,vz=0,speed=0,heading=0xc0,flags=0,
 		old_speed=0,old_heading=0xc0,last_x=0,last_y=0,radius=0xe0,inner=0x58,spin=0}
 end
 
@@ -58,6 +58,13 @@ local advance<const> = function(b,tick)
 				if b.speed<=4 then b.speed=0 end
 			end
 		end
+	end
+	-- 7cb4..7cf6: on service re-entry clear only the out flags
+	-- whose plane is actually back in bounds.
+	if b.flags&0x400~=0 then
+		if math.abs(b.x//65536)<0x1a00 then b.flags=b.flags&0xff5f end
+		if ((b.y//65536-0x100)&65535)<0x1801 then b.flags=b.flags&0xffbf end
+		if b.flags&0xe0==0 then b.flags=b.flags&0xfbff end
 	end
 	b.spin=(b.spin+b.speed)&65535
 end

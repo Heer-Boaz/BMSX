@@ -3,6 +3,7 @@ local ball<const> = require('game/ball')
 local relations<const> = require('game/relations')
 local field_task<const> = require('game/field_task')
 local keeper<const> = require('game/keeper')
+local service<const> = require('game/keeper_service')
 local touchline<const> = require('game/touchline')
 local referee<const> = require('game/referee')
 local camera<const> = require('video/camera')
@@ -36,7 +37,10 @@ local contact<const> = function(m,first,count)
 	local x<const>,y<const>,z<const> = b.x//65536,b.y//65536,b.z//65536
 	for index=first,first+count-1 do
 		local a<const> = m.players[index]
-		if a.slot~=10 and not a.reaction and a.action==0 and ((z-a.z)&65535)<0x1c0
+		-- 8210 checks the actor's busy bit. A keeper running to an
+		-- intercept is eligible; one already committed to the jump is not.
+		local available<const> = a.slot==10 and (a.mode==0 or a.mode==1 or a.mode==5) or a.action==0
+		if available and not a.reaction and ((z-a.z)&65535)<0x1c0
 			and ((x-a.x+hx)&65535)<hx*2+1 and ((y-a.y+hy)&65535)<hy*2+1
 			and (a~=m.owner or b.flags&0x1000==0) then
 			return a
@@ -56,6 +60,12 @@ local possession<const> = function(m)
 		if m.owner then m.owner.has_ball=false end
 		m.owner=a;a.has_ball=true
 		b.flags=(b.flags&(held and 0x27fe or 0x07fe))|0x8000|(a.side<<14)|a.side
+		if a.slot==10 then
+			-- 7b90: this is issued by the BALL, after the keeper's
+			-- turn. Finish this flight step; 1217e parks it next tick.
+			a.service=service.pickup;m.phase=4
+			return
+		end
 		if not held then b.heading,b.vz=a.facing,0 end
 		b.radius,b.inner=0xe0,0x58
 	end
@@ -63,7 +73,7 @@ local possession<const> = function(m)
 end
 
 local advance<const> = function(m,keys)
-	if m.phase>=2 then return end
+	if m.phase==2 or m.phase==3 then return end
 	local b<const> = m.ball
 	local nibble<const> = (~keys)&15
 	-- 3be6..3c34 / 23d72: two opening presentation waits. On this
@@ -78,11 +88,12 @@ local advance<const> = function(m,keys)
 	end
 
 	m.nibble=nibble
-	if m.phase==1 then
+	if m.phase~=0 then
 		camera.follow(m)
 		relations.select(m,nibble)
 		m.selected.last_command=m.selected.command;m.selected.command=(~keys)&63
 	end
+	local previous_phase<const> = m.phase
 	touchline.advance(m)
 	referee.advance(m)
 	local t<const> = m.tick+0x94e -- phase of the 16-bit F3 field clock on entry
@@ -99,17 +110,27 @@ local advance<const> = function(m,keys)
 		a.visible=a.scale>0 and a.screen_x>=-224 and a.screen_x<224 and a.screen_y>=-128 and a.screen_y<256
 		if a.slot==10 then
 			keeper.publish(a)
-			if m.phase==4 then return end
 		else
 			if not busy then player.animate(a) end
 			player.publish(a)
 		end
 	end
 	-- No decision reads these records before the end of the opening wait.
-	if m.tick>=241 then relations.rank(m,m.ranks,b.x//65536,b.y//65536,true) end
-	if b.flags&0xa000==0x2000 then b.land_ticks=b.land_ticks-1 end
-	possession(m)
-	ball.advance(b,m.tick)
+	if not b.parked then
+		if m.tick>=241 then relations.rank(m,m.ranks,b.x//65536,b.y//65536,true) end
+		if m.phase~=4 then
+			if b.flags&0xa000==0x2000 then b.land_ticks=b.land_ticks-1 end
+			possession(m)
+		end
+		ball.advance(b,m.tick)
+	end
+	if m.phase==4 then
+		if previous_phase~=4 then
+			m.stop_x,m.stop_y=b.x//65536,b.y//65536
+			for i=1,22 do if m.players[i].slot~=10 then m.players[i].place=1 end end
+		end
+		m.tick=m.tick+1;return
+	end
 	-- 7d12..7dcc, the ball centre enters a 0x100-deep end plane.
 	local x<const>,y<const>,z<const> = math.abs(b.x//65536),b.y//65536,b.z//65536
 	if x>0x1a00 and x<0x1b00 and y>=0xb00 and y<0x1100 and z<=0x260 then

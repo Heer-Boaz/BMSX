@@ -34,7 +34,7 @@ while true do
 	if input.is_action_just_pressed(1,clock.frame,'start') then intcup94=match.new();redraw=true end
 	local now<const> = apu.sample_sequence()
 	while now-schedule.deadline>=0 do
-		if intcup94.phase<2 then match.advance(intcup94,keys);redraw=true end
+		if intcup94.phase~=2 and intcup94.phase~=3 then match.advance(intcup94,keys);redraw=true end
 		ticks.next(schedule)
 	end
 	if redraw then pitch.present(intcup94,back);display.origin(back);front,back=back,front end

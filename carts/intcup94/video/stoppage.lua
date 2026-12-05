@@ -6,8 +6,8 @@ local captions<const> = {}
 -- This is a cart message, not a reconstruction of the arcade coach scene.
 local init<const> = function()
 	local font<const> = fonts.get('default')
-	for phase=2,4 do
-		local text<const> = phase==2 and 'GOAL!  START: KICK OFF' or (phase==3 and 'OUT  START: KICK OFF' or 'KEEPER BALL  START: KICK OFF')
+	for phase=2,3 do
+		local text<const> = phase==2 and 'GOAL!  START: KICK OFF' or 'OUT  START: KICK OFF'
 		local line<const> = {}
 		local width<const> = fonts.write_glyph_range(font,text,1,#text,line)
 		line.x=(320-width)//2

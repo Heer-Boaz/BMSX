@@ -17,6 +17,8 @@ def pack_players(program, regions, out):
     # Keepers use their own three-layer stance, running and side-step sprites,
     # with no outfielder LOD displacement at 12c54 / 13374 / 13434.
     ids.update(range(0xE6D, 0x1105))
+    ids.update(range(0x111D, 0x117F))  # keeper wait, bounce and eight directional throws
+    ids.update(range(0x1191, 0x11D9))  # 12726: run-up/shoot and held-ball overlays
     ids.update(range(0x2F, 0x40 + 17))
     ids.update(range(0x138F, 0x13DD))  # 21b30: full-size and distant advertising boards
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches

@@ -63,13 +63,17 @@ local present<const> = function(m,target)
 	local count=0
 	-- 2f7a's painter order: far actors first. Sort the visible set in place,
 	-- including the ball at ground depth even while its projected anchor rises.
-	for i=1,24 do
+	local holder<const> = m.owner
+	local split<const> = holder and holder.slot==10 and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
+	for i=1,(split and 25 or 24) do
 		local scale,sx,sy,y
 		if i<=22 then
 			local a<const> = m.players[i]
 			scale,sx,sy,y=a.scale,a.screen_x,a.screen_y,a.y
 		elseif i==23 then
+			if b.parked then goto next_entity end
 			y=b.y//65536;scale,sx,sy=camera.project(m,b.x//65536,y,b.z//65536)
+		elseif i==25 then scale,sx,sy,y=holder.scale,holder.screen_x,holder.screen_y,holder.y-1
 		else
 			y=m.ref.y//65536;scale,sx,sy=camera.project(m,m.ref.x//65536,y,0)
 		end
@@ -79,6 +83,7 @@ local present<const> = function(m,target)
 			while j>1 and depth[order[j-1]]<y do order[j]=order[j-1];j=j-1 end
 			order[j]=i;count=count+1
 		end
+		::next_entity::
 	end
 	for j=1,count do
 		local i<const> = order[j]
@@ -87,7 +92,7 @@ local present<const> = function(m,target)
 		local lod=0
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
-		elseif i~=11 and i~=22 and sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		elseif i~=11 and i~=22 and i~=25 and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i==24 then
 			local r<const> = m.ref
@@ -103,6 +108,7 @@ local present<const> = function(m,target)
 				art.draw(batch,0x1201+oct+lod,0,x,y,unit,unit)
 				art.draw(batch,0x11f9+oct+lod,0,x,y,unit,unit)
 			end
+		elseif i==25 then art.draw(batch,holder.graphic,0,x,y,unit,unit)
 		elseif i==23 then
 			local frame<const> = ((b.heading>>3)&28)+((b.spin>>4)&3)
 			local base<const> = (lod~=0 and 0x2f or 0x40)
@@ -114,9 +120,11 @@ local present<const> = function(m,target)
 				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
 				art.draw(batch,0x154c,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end
-			art.draw(batch,a.graphic+lod,a.kit,x,y,unit,unit)
-			if a.layer2~=0 then art.draw(batch,a.layer2+lod,a.kit,x,y,unit,unit) end
-			if a.layer3~=0 then art.draw(batch,a.layer3+lod,a.kit,x,y,unit,unit) end
+			local plain<const> = (i==11 or i==22) and a.plain or 0
+			if not split or a~=holder then art.draw(batch,a.graphic+lod,plain&1==0 and a.kit or 0,x,y,unit,unit) end
+			if a.layer2~=0 then art.draw(batch,a.layer2+lod,plain&2==0 and a.kit or 0,x,y,unit,unit) end
+			if a.layer3~=0 then art.draw(batch,a.layer3+lod,plain&4==0 and a.kit or 0,x,y,unit,unit) end
+			if (i==11 or i==22) and a.layer4~=0 then art.draw(batch,a.layer4,a.kit,x,y,unit,unit) end
 		end
 	end
 	-- d730..da34: screen-space 1P marker, anchored to the selected player.
@@ -126,7 +134,7 @@ local present<const> = function(m,target)
 		local lift<const> = ((sc>>3)*0xc0)>>16
 		art.draw(batch,0x11ed,0,160-sx,240-sy-lift,256,256)
 	end
-	if m.phase>=2 then stoppage.draw(batch,m.phase) end
+	if m.phase==2 or m.phase==3 then stoppage.draw(batch,m.phase) end
 	art.submit(batch)
 end
 local init<const> = function()

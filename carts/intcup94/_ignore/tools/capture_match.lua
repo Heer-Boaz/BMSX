@@ -10,19 +10,33 @@ else ball,px,py,pz,ps,pd,pv,owner,camera=0x413b48,6,8,10,0x22,0x20,0x2c,0x411b8a
 local screen, out = m.screens[':screen'], os.getenv('IC94_OUT')
 local ram = m.devices[':maincpu'].spaces.program
 local snd = m.devices[':taito_en:audiocpu'].spaces.program
-local controls = {coin={'EEPROMIN',16},start={'IN.0',0x1000},a={'IN.0',1},b={'IN.0',2},right={'IN.1',8}}
+local controls = {coin={'EEPROMIN',16},start={'IN.0',0x1000},a={'IN.0',1},b={'IN.0',2},right={'IN.1',8},left={'IN.1',4},up={'IN.1',1},down={'IN.1',2}}
 local events = {{1050,'coin',1},{1054,'coin',0},{1300,'start',1},{1310,'start',0},
     {1600,'start',1},{1610,'start',0},{1800,'a',1},{1810,'a',0},
     {2100,'a',1},{2110,'a',0},{2400,'a',1},{2410,'a',0}}
 local route = os.getenv('IC94_ROUTE')
 local movement = route ~= 'idle'
-if movement then
+if route=='flank' then
+    -- Physical USA run. France's keeper receives the ball in round one;
+    -- nothing reads a position to choose or trigger this shot.
+    for _,e in ipairs({{2840,'right',1},{2840,'down',1},{2880,'down',0},{2944,'up',1},
+        {2968,'up',0},{3795,'a',1},{3798,'a',0},{3798,'right',0}}) do events[#events+1]=e end
+elseif movement then
     events[#events+1]={2895,'right',1}
     if route=='shoot' or route=='pass' then
         local button=route=='shoot' and 'a' or 'b'
         events[#events+1]={2896,button,1}; events[#events+1]={2901,button,0}
     end
     events[#events+1]={2955,'right',0}
+end
+local service=os.getenv('IC94_SERVICE')
+if service and service~='timeout' then
+    local at=tonumber(os.getenv('IC94_INPUT_FRAME'))
+    local button=service=='throw' and 'b' or 'a'
+    local aim=os.getenv('IC94_AIM')
+    if aim~='neutral' then events[#events+1]={at,aim,1} end
+    events[#events+1]={at,button,1};events[#events+1]={at+5,button,0}
+    if aim~='neutral' then events[#events+1]={at+5,aim,0} end
 end
 local inputs = assert(io.open(out..'/inputs.csv','w')); inputs:write('frame,control,pressed\n')
 local frames = assert(io.open(out..'/frames.csv','w'))
@@ -73,6 +87,7 @@ if ic94 and movement and os.getenv('IC94_TRACE')=='1' then
 end
 local attack = os.getenv('IC94_ATTACK')=='1'
 local goal, event, last, stop = nil, 1, 0, attack and 3730 or (movement and 3400 or 12000)
+if service then stop=tonumber(os.getenv('IC94_STOP')) end
 handles[#handles+1]=emu.add_machine_frame_notifier(function()
     local f=screen:frame_number()
     if f==1000 and os.getenv('IC94_TRACE')=='1' then m.debugger.visible_cpu=m.devices[':maincpu'];m.debugger.execution_state='stop' end
@@ -103,7 +118,9 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
     last=flags
     if take[f] then picture(f); if f==2800 or f==2955 or f==goal then dump(f) end end
     local e=events[event]
-    if e and f==e[1] then fields[e[2]]:set_value(e[3]);inputs:write(table.concat(e,',')..'\n');event=event+1 end
+    while e and f==e[1] do
+        fields[e[2]]:set_value(e[3]);inputs:write(table.concat(e,',')..'\n');event=event+1;e=events[event]
+    end
     if f==stop then
         local done=assert(io.open(out..'/complete.csv','w')); done:write('mame,last_frame,first_goal_flag\n',emu.app_version(),',',f,',',goal or '', '\n');done:close()
         inputs:close();frames:close();audio:close();if duel then duel:close() end;m:exit()

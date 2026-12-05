@@ -1,0 +1,63 @@
+[
+  {
+    "frame": 238,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 4760,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 290,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 5800,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 760,
+    "capture": true,
+    "description": "the US keeper turns with the ball"
+  },
+  {
+    "frame": 980,
+    "capture": true,
+    "description": "1P still holds the ball without pressing anything"
+  },
+  {
+    "frame": 1000,
+    "capture": true,
+    "description": "stepping onto the dropped ball"
+  },
+  {
+    "frame": 1010,
+    "capture": true,
+    "description": "the keeper punts"
+  },
+  {
+    "frame": 1045,
+    "capture": true,
+    "description": "US outfielder follows the punt without pressing Start"
+  }
+]

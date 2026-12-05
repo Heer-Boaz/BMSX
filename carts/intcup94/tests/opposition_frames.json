@@ -1,13 +1,13 @@
 [
   {
-    "frame": 243,
+    "frame": 196,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "ArrowRight",
+      "code": "ArrowDown",
       "down": true,
       "value": 1,
-      "timestamp": 4860,
+      "timestamp": 3920,
       "pressId": 1,
       "modifiers": {
         "ctrl": false,
@@ -18,19 +18,14 @@
     }
   },
   {
-    "frame": 250,
-    "capture": true,
-    "description": "France challenges for the ball"
-  },
-  {
-    "frame": 295,
+    "frame": 197,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
-      "down": false,
-      "value": 0,
-      "timestamp": 5900,
+      "down": true,
+      "value": 1,
+      "timestamp": 3940,
       "pressId": 2,
       "modifiers": {
         "ctrl": false,
@@ -41,23 +36,59 @@
     }
   },
   {
-    "frame": 515,
-    "capture": true,
-    "description": "France advances towards the US goal"
+    "frame": 238,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowDown",
+      "down": false,
+      "value": 0,
+      "timestamp": 4760,
+      "pressId": 3,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
   },
   {
-    "frame": 840,
+    "frame": 348,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 6960,
+      "pressId": 4,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 700,
     "capture": true,
-    "description": "attack inside the US penalty area"
+    "description": "France sends the ball upfield"
   },
   {
     "frame": 850,
     "capture": true,
-    "description": "the goalkeeper faces the French shot"
+    "description": "the French attack reaches the penalty area"
   },
   {
-    "frame": 875,
+    "frame": 950,
     "capture": true,
-    "description": "finish of the attack"
+    "description": "French finish past the US keeper"
+  },
+  {
+    "frame": 970,
+    "capture": true,
+    "description": "French goal in the left net"
   }
 ]

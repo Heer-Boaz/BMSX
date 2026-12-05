@@ -36,14 +36,14 @@
     }
   },
   {
-    "frame": 238,
+    "frame": 254,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowDown",
       "down": false,
       "value": 0,
-      "timestamp": 4760,
+      "timestamp": 5080,
       "pressId": 3,
       "modifiers": {
         "ctrl": false,
@@ -54,14 +54,14 @@
     }
   },
   {
-    "frame": 292,
+    "frame": 308,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": true,
       "value": 1,
-      "timestamp": 5840,
+      "timestamp": 6160,
       "pressId": 4,
       "modifiers": {
         "ctrl": false,
@@ -72,14 +72,14 @@
     }
   },
   {
-    "frame": 319,
+    "frame": 324,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": false,
       "value": 0,
-      "timestamp": 6380,
+      "timestamp": 6480,
       "pressId": 5,
       "modifiers": {
         "ctrl": false,
@@ -90,19 +90,19 @@
     }
   },
   {
-    "frame": 355,
+    "frame": 412,
     "capture": true,
-    "description": "break towards the box"
+    "description": "USA approaches the French box"
   },
   {
-    "frame": 383,
+    "frame": 436,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "KeyX",
+      "code": "ArrowUp",
       "down": true,
       "value": 1,
-      "timestamp": 7660,
+      "timestamp": 8720,
       "pressId": 6,
       "modifiers": {
         "ctrl": false,
@@ -113,14 +113,14 @@
     }
   },
   {
-    "frame": 388,
+    "frame": 437,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
-      "down": false,
-      "value": 0,
-      "timestamp": 7760,
+      "down": true,
+      "value": 1,
+      "timestamp": 8740,
       "pressId": 7,
       "modifiers": {
         "ctrl": false,
@@ -131,24 +131,19 @@
     }
   },
   {
-    "frame": 388,
+    "frame": 441,
     "capture": true,
-    "description": "shot in the attacking half"
+    "description": "P1 shoots towards the right goal"
   },
   {
-    "frame": 493,
-    "capture": true,
-    "description": "goal; Start to kick off"
-  },
-  {
-    "frame": 500,
+    "frame": 442,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "ArrowRight",
+      "code": "KeyX",
       "down": false,
       "value": 0,
-      "timestamp": 10000,
+      "timestamp": 8840,
       "pressId": 8,
       "modifiers": {
         "ctrl": false,
@@ -159,14 +154,14 @@
     }
   },
   {
-    "frame": 510,
+    "frame": 443,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "AltRight",
-      "down": true,
-      "value": 1,
-      "timestamp": 10200,
+      "code": "ArrowUp",
+      "down": false,
+      "value": 0,
+      "timestamp": 8860,
       "pressId": 9,
       "modifiers": {
         "ctrl": false,
@@ -177,14 +172,19 @@
     }
   },
   {
-    "frame": 517,
+    "frame": 540,
+    "capture": true,
+    "description": "US goal; Start to kick off"
+  },
+  {
+    "frame": 548,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "AltRight",
+      "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 10340,
+      "timestamp": 10960,
       "pressId": 10,
       "modifiers": {
         "ctrl": false,
@@ -195,7 +195,43 @@
     }
   },
   {
-    "frame": 547,
+    "frame": 555,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "AltRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 11100,
+      "pressId": 11,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 560,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "AltRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 11200,
+      "pressId": 12,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 600,
     "capture": true,
     "description": "fresh formation after Start"
   }

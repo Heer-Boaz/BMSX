@@ -45,7 +45,7 @@ end
 -- loose ball. A new player heading must persist for 15 ticks before the
 -- camera looks ahead. Do not reverse a pan because of camera motion alone.
 local new<const> = function()
-	return {subject=nil,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0}
+	return {subject=nil,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0,offset_x=0,frac_x=0,frac_y=0}
 end
 
 local follow<const> = function(m)
@@ -60,32 +60,42 @@ local follow<const> = function(m)
 		else c.delay=s16(c.delay-1);if c.delay<0 then c.lead=a.facing end end
 		c.heading=a.facing
 	end
-	if a~=c.subject then c.last_dx,c.last_dy=0,0;c.subject=a end
+	if a~=c.subject then c.last_dx,c.last_dy,c.frac_x,c.frac_y=0,0,0,0;c.subject=a end
 	local sc<const>,col,row=project(m,x,y,0)
 	local dx,dy
 	if sc==0 then
 		dx=(x//16>=m.scroll_x) and 28 or -28
 		dy=(y//16>=m.scroll_y) and 48 or -48
 	else
-		row=row-96
-		if c.delay<0 then
+		col=col+c.offset_x;row=row-96
+		local set<const> = c.offset_x~=0
+		if not set and c.delay<0 then
 			local vx<const>,vy<const> = geo.vector(c.lead,64)
 			col=col+(vx+128)//65536
 			row=row+(vy+128)//131072
 		end
-		if col==0 then c.last_dx=0 end
-		col=math.max(-448,math.min(448,col))+8
-		dx=col//16
-		if col<0 and col>=-14 then dx=0 end
-		dy=math.max(-768,math.min(768,row))//16
-		if dy==0 then c.last_dy=0 end
+		if col==0 then c.last_dx,c.frac_x=0,0 end
+		if set then
+			-- 16ccc/16dcc carry signed Q16 remainders between camera
+			-- steps; X truncates toward zero, Y uses the upper word.
+			local xstep<const> = (math.max(-448,math.min(448,col))<<12)+c.frac_x
+			dx=words.divs(xstep,65536);c.frac_x=xstep-dx*65536
+			if row==0 then c.last_dy,c.frac_y=0,0 end
+			local ystep<const> = (math.max(-768,math.min(768,row))<<12)+c.frac_y
+			dy=ystep//65536;c.frac_y=ystep-words.divs(ystep,65536)*65536
+		else
+			col=math.max(-448,math.min(448,col))+8;dx=col//16
+			if col<0 and col>=-14 then dx=0 end
+			dy=math.max(-768,math.min(768,row))//16
+			if dy==0 then c.last_dy=0 end
+		end
 	end
-	if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x~=c.x) then
+	if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x+c.offset_x~=c.x or (c.offset_x~=0 and math.abs(col)>24)) then
 		c.last_dx=dx;m.scroll_x=math.max(-400,math.min(400,m.scroll_x+dx))
 	end
-	if dy~=0 and (c.last_dy==0 or (dy~c.last_dy)>=0 or y~=c.y) then
+	if dy~=0 and (c.last_dy==0 or (dy~c.last_dy)>=0 or y~=c.y or (c.offset_x~=0 and math.abs(row)>24)) then
 		c.last_dy=dy;m.scroll_y=math.max(-16,math.min(368,m.scroll_y+dy))
 	end
-	c.x,c.y=x,y
+	c.x,c.y=x+c.offset_x,y
 end
 return {project=project,ground_row=ground_row,new=new,follow=follow}

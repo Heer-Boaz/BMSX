@@ -5,12 +5,9 @@ local attack<const> = require('game/attack')
 local challenge<const> = require('game/challenge')
 local s16<const> = require('game/words').signed16
 local intercept<const>: *u8 = geo.intercept
-local lanes<const>: *u8 = geo.lanes
-local columns<const>: *u16 = geo.lane_x
+local choose_lane<const> = require('game/formation').choose
 local bonus<const>: *u16 = geo.position_bonus
 local evade<const>: *u16 = geo.evade
-
-local next_word<const> = require('game/random').advance
 
 local stand<const> = function(m,a)
 	scan(m,a,a.x,a.y)
@@ -42,18 +39,7 @@ end
 -- unchanged. The jittered destination, not an entire formation, persists.
 local formation<const> = function(m,a)
 	local b<const> = m.ball
-	local r<const> = next_word(m)
-	local col=math.min(11,math.max(0,((b.x//65536)+0x1800)//1024))
-	if a.side~=0 then col=11-col end
-	local lane<const> = lanes[(a.side*10+a.role)*12+col]&127
-	if a.lane~=lane then
-		a.lane=lane
-		local row<const> = math.min(5,math.max(0,((b.y//65536)-0x100)//1024))
-		local x=s16(columns[lane&15]);if a.side~=0 then x=-x end
-		a.aim_x=x+(((r&255)~128)-128)*2
-		if a.defending then a.aim_x=a.aim_x+(a.side==0 and 512 or -512) end
-		a.aim_y=((lane&0x70)<<6)+(((r>>8)~128)-128)*2+0x300+(row>=3 and 0x400 or 0)
-	end
+	choose_lane(m,a,b.x//65536,b.y//65536,true)
 	local sx<const> = a.screen_x
 	a.boost=bonus[a.side*2+(a.defending and 1 or 0)]+((sx< -232 or sx>=232) and 10 or 0)
 	position(m,a,a.aim_x,a.aim_y,32)

@@ -43,7 +43,7 @@ local new<const> = function(side,slot)
 	local stats<const>: *u8 = geometry.team_stats+side*7
 	local walk<const> = stats[2]
 	local a<const> = {slot=slot,role=rows[idx],side=side,x=x,y=rows[idx+2],z=0,home_x=x,home_y=rows[idx+2],
-		facing=0,target=0,walk=walk,dribble=stats[3],challenge_skill=stats[4],captain=side==0 and slot==0,boost=0,has_ball=false,held_ticks=0,new_turn=true,receiver=nil,last_receiver=-1,play=0,aerial=0,pose_stride=8,kick_graphic=0,
+		facing=0,target=0,walk=walk,dribble=stats[3],challenge_skill=stats[4],captain=side==0 and slot==0,boost=0,has_ball=false,held_ticks=0,new_turn=true,receiver=nil,last_receiver=-1,play=0,aerial=0,place=0,pose_stride=8,kick_graphic=0,
 		gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=0x633,layer2=0,layer3=0,moving=false,action=0,pose_pc=0,pose_wait=0,kit=side,approach=false,
 		bearing=0,distance=0,scan_left=1,work_dist=0xff000000,mark_dist=0xff000000,
 		work_mark=nil,mark=nil,lane=0,aim_x=0,aim_y=0,turn_sign=0,last_face=0,

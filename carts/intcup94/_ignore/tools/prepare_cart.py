@@ -69,6 +69,14 @@ for team in (0x13, 0x06):
     geom += bytes(offset >> 8 for offset in struct.unpack_from('>80H',program,ptr))
 (out / 'ic_geometry.bin').write_bytes(geom)
 
+# 11d04/12374 use the same seven-byte order record per direction. The
+# signs choose the submitted order of body and hand/ball composites.
+orders = program[0x11d34:0x11d6c]
+assert orders == program[0x122b8:0x122f0]
+(out / 'ic_keeper.bin').write_bytes(program[0x11d34:0x11d74] + program[0x11c56:0x11c66] +
+    program[0x11dfc:0x11e02] + program[0x11e60:0x11e64] +
+    program[0x1293e:0x12956] + program[0x128cc:0x128dc])
+
 # Sideline scene from 21b9e: 18 advertising panels and the two goals.
 sideline = bytearray()
 for n in range(20):

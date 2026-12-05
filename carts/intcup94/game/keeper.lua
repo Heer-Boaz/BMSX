@@ -2,6 +2,7 @@ local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 local plan<const> = require('game/keeper_plan')
 local save<const> = require('game/keeper_save')
+local service<const> = require('game/keeper_service')
 local q<const>: *u16 = geo.cosine
 
 -- db22 / 110d4 / 1174a. A goalkeeper has his own live task: the field
@@ -15,7 +16,7 @@ local new<const> = function(side,difficulty)
 		facing=side==0 and 128 or 0,walk=stats[2]-5,kit=side,
 		arc_x=0x340+reach*8,arc_y=0x600+reach*4,walking=false,closing=false,
 		gait=0,graphic=0xe7d,layer2=0,layer3=0,has_ball=false,
-		seen_kick=0,flight=false,mode=0,motion=0,line_x=0,line_y=0,
+		service=0,service_tick=0,layer4=0,plain=0,boost=0,command=63,last_command=63,distance=65535,seen_kick=0,flight=false,mode=0,motion=0,line_x=0,line_y=0,
 		lag=side==0 and difficulty>>2 or 12}
 end
 
@@ -33,13 +34,15 @@ end
 
 -- d2/d3 keep their fractional halves across task yields, including while
 -- standing. These are stored on the goalkeeper, not on the render packet.
-local step<const> = function(a,h,speed)
-	local dx<const>,dy<const> = geo.vector(h,speed)
-	a.fx,a.fy=a.fx+dx,a.fy+dy;a.x,a.y=a.fx//65536,a.fy//65536
-	a.gait=a.gait+8
-end
+local motion<const> = require('game/keeper_motion')
 local publish<const> = function(a)
-	if not a.visible or a.motion==0 then return end
+	if not a.visible then return end
+	if a.service==service.high and a.flash>=0 then
+		local g<const> = a.base+((23-a.flash)>>2)
+		if a.layer2==0 then a.layer2=g else a.layer3=g end
+		a.flash=a.flash-1
+	end
+	if a.motion==0 then return end
 	if a.motion>=3 then stand(a,a.motion==4);return end
 	local oct<const> = ((a.facing+16)&255)>>5
 	a.layer2,a.layer3=0,0
@@ -53,8 +56,17 @@ local publish<const> = function(a)
 end
 
 local advance<const> = function(m,a)
-	a.motion=0
-	if a.mode~=0 and save.advance(m,a) then return end
+	a.motion=0;a.layer2=0;a.layer3=0;a.layer4=0;a.plain=0
+	if a.service~=0 then
+		if service.advance(m,a) then return end
+	elseif a.mode~=0 then
+		if save.advance(m,a) then return end
+		if a.has_ball then
+			a.service=service.turn;a.service_tick=0
+			service.advance(m,a);return
+		end
+	end
+	if m.phase==4 then a.motion=4;return end
 	if m.phase==0 and m.tick>=58 then a.motion=4;return end
 	local b<const> = m.ball
 	local bx<const>,by<const> = b.x//65536,b.y//65536
@@ -100,6 +112,7 @@ local advance<const> = function(m,a)
 	local h<const> = geo.polar(dx,dy)
 	local sideways<const> = not a.closing and not line and d<=0x10000
 	a.facing=geo.turn_toward(a.facing,sideways and view or h)
-	step(a,h,speed);a.motion=sideways and 2 or 1;a.move_heading=h
+	local vx<const>,vy<const> = geo.vector(h,speed)
+	motion.move(a,vx,vy);a.gait=(a.gait+8)&65535;a.motion=sideways and 2 or 1;a.move_heading=h
 end
 return {new=new,advance=advance,publish=publish}

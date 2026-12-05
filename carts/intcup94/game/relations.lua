@@ -56,7 +56,7 @@ local select<const> = function(m,nibble)
 		if old==a then m.select_rank=1;return end
 		if old.reaction then
 			if a.distance>=0x400 then m.select_rank=1;return end
-		else
+		elseif old.slot~=10 then
 			if old.distance<0x330 or (a.x<= -0x1200 and (m.ball.flags&1)==0) then m.select_rank=1;return end
 			if old.distance>=0x680 then
 				if old.distance-a.distance<0x100 then m.select_rank=1;return end
