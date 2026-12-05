@@ -13,8 +13,7 @@ import wave
 CART = Path(__file__).resolve().parents[2]
 REF = CART / '_ignore/reference'
 sys.path.insert(0, str(REF))
-from powergoal.animations import graphic_record
-from powergoal.assets import decode_tile, decode_palette
+import match_art
 from powergoal.audio import source_pcm
 
 REGIONS = REF / 'build/pwrgoal/regions'
@@ -29,12 +28,41 @@ def rom_tables(program, seed):
         rows = [', '.join(map(str, values[i:i+12])) for i in range(0,count,12)]
         declarations.append(f'rodata {name}: {typ}[] = {{\n\t' + ',\n\t'.join(rows) + ',\n}')
         exports.append(name)
-    for name, pos, count in [('cosine',0x228a,256),('fall_counts',0x16d90,7),
+    for name, pos, count in [('cosine',0x228a,256),('cosine_q15',0x208a,256),
+                             ('goal_range',0x2feae,16),('match_seconds',0x7eaa,4),('keeper_rect',0x214f4,12),('avoid_turn',0x30260,64),('input_angles',0x14cf4,16),
+                             ('pass_charge_counts',0x14fda,4),('pass_follow_counts',0x15944,7),
+                             ('tackle_counts',0x15b96,7),('recover_counts',0x15cc0,3),
+                             ('idle_base',0x15500,1),('near_idle_base',0x155c4,1),
+                             ('walk_base',0x156ca,1),('charge_base',0x159cc,1),('shot_base',0x159c4,1),
+                             ('pass_charge_base',0x15788,1),('pass_base',0x15780,1),
+                             ('tackle_base',0x15b10,1),('recover_base',0x15caa,1),
+                             ('kick_fwd',0x1072a,1),('kick_back',0x10730,1),
+                             ('keeper_stand',0x218ac,6),('keeper_move',0x218dc,12),('kickoff_sequence',0x10736,9),
+                             ('charge_counts',0x15af8,4),('follow_counts',0x15b02,6),('fall_counts',0x16d90,7),
                              ('rise_counts',0x16b48,4),('fall_base',0x16cf6,4),
                              ('lying_base',0x16c06,4),('rise_base',0x16c0e,4),
                              ('special_counts',0x15ec8,7),('special_base',0x15d9c,4),
                              ('possession_offsets',0x15da4,32)]:
         table(name,program,pos,count,'H','u16')
+    table('short_octants',program,0x4e66,65,'B','u8')
+    table('octants',program,0x2bcc2,513,'B','u8')
+    # Two teams of the match studied in M19. Formation offsets and kicking
+    # order come from the program, not the positions of actors in a replay.
+    for side,team in enumerate((2,27)):
+        attack,defend=struct.unpack_from('>2I',program,0x2f340+8*team)
+        normal,=struct.unpack_from('>I',program,0x333c8+4*team)
+        table(f'role{side}',program,0x2f7dc+team*10,10,'B','u8')
+        for name,offset,count in [('kick',attack,22),('receive',defend,22),('shape',normal,20)]:
+            table(f'{name}{side}',program,offset,count,'H','u16')
+    roster=(REF/'captures/scenario-player-right-early-001/frame-002580-workram.bin').read_bytes()
+    assert hashlib.sha256(roster).hexdigest()=='db2ae6089e2acd161f5fb165a554809599580477004567248072b7878b3e67d3'
+    # Only the three immutable WORD speeds, no actor positions, timers,
+    # input, controller selection or ball state from the reference run.
+    speeds=b''.join(roster[a+0x40:a+0x46] for a in range(0x123c8,0x139c8,256))
+    table('roster_speeds',speeds,0,66,'H','u16')
+    skills=b''.join(roster[a+0x46:a+0x4c] for a in range(0x123c8,0x139c8,256))
+    table('roster_skills',skills,0,len(skills),'B','u8')
+    table('difficulty',roster,0x11b9c,1,'H','u16')
     # Nonzero BYTE selectors read raw PC-relative words; only the first three
     # are the authored jump table. Preserve adjacent ROM reads as data too.
     table('special_relative',program,0x14c3e,255,'H','u16')
@@ -46,44 +74,6 @@ def rom_tables(program, seed):
                       ''.join(f'\t{k} = {k},\n' for k in exports)+'}\n')
 
 
-def sprites(rom):
-    ids = {0x3d5}
-    for table, count in [(0x16cf6,12),(0x16c06,8),(0x16c0e,24),(0x15d9c,48)]:
-        for base in struct.unpack_from('>4H',rom,table):
-            ids.update(range(base,base+count))
-    records, lists, tiles = bytearray(), bytearray(), bytearray()
-    tile_by_id, list_offsets = {}, {}
-    with (REGIONS/'sprites.bin').open('rb') as lo, (REGIONS/'sprites_hi.bin').open('rb') as hi:
-        tile_count=(REGIONS/'sprites.bin').stat().st_size//128
-        for ident in sorted(ids):
-            r=graphic_record(rom,ident)
-            key=tuple(r['tile_ids'])
-            if key not in list_offsets:
-                list_offsets[key]=len(lists)//2
-                for tile in key:
-                    index=tile%tile_count
-                    if index not in tile_by_id:
-                        tile_by_id[index]=len(tiles)//256
-                        lo.seek(index*128); hi.seek(index*64)
-                        tiles.extend(decode_tile(lo.read(128),hi.read(64),'sprites'))
-                    lists.extend(struct.pack('<H',tile_by_id[index]))
-            records.extend(struct.pack('<HHbbBBI',ident,r['control'],r['offset_x'],
-                     r['offset_y'],r['columns'],r['rows'],list_offsets[key]))
-    # Immutable records indexed by graphic ID, followed by shared column-major
-    # tile lists and GPU-ready little-endian pairs of 8-bit pens.
-    base=16+len(records)
-    tile_start=(base+len(lists)+3)&~3
-    blob=(struct.pack('<4I',len(ids),base,tile_start,len(tiles)//256)+records+
-          lists+bytes(tile_start-base-len(lists))+tiles)
-    (GEN/'pg_sprites.bin').write_bytes(blob)
-    palette=decode_palette((REF/'captures/walk-controlled-001/frame-002580-palette.bin').read_bytes())
-    # F3 uses an OR between the bank and the pen. Keep one RGB555 entry per
-    # original palette address; transparency is by pen, not by RGB.
-    pal=[0x8000|(r>>3)|((g>>3)<<5)|((b>>3)<<10) for r,g,b in palette[0x1000:0x2000]]
-    (GEN/'pg_palette.bin').write_bytes(struct.pack('<4096H',*pal))
-    return len(ids),len(tile_by_id),len(lists)//2,len(blob)
-
-
 def main():
     GEN.mkdir(parents=True,exist_ok=True)
     rom=(REGIONS/'maincpu.bin').read_bytes()
@@ -91,10 +81,12 @@ def main():
     seed=(REF/'captures/native-m19-boundaries/neutral-at-boundary-workram.bin').read_bytes()
     assert hashlib.sha256(seed).hexdigest()=='ab48d9fddadfc43e9f967184d248736884bca098efadb600f2f9412e6765a831'
     rom_tables(rom,seed)
-    print('graphic records, distinct tiles, list words, sprite ROM bytes:',sprites(rom))
+    match_art.pack(rom, REGIONS, REF/'captures/walk-controlled-001/frame-002580-palette.bin', GEN)
     catalog=json.loads((REF/'data/rebuild/audio-assets.json').read_text())
+    commands = (0x2a,0x52,0x60,0x67,0x69,0x70,0x71,0x88,0x89,0x9e)
     with (REGIONS/'taito_en_ensoniq.bin').open('rb') as src, mmap.mmap(src.fileno(),0,access=mmap.ACCESS_READ) as region:
-        for command,asset in [(0x6d,'pg_landing'),(0x7f,'pg_sfx7f'),(0x89,'pg_sfx89'),(0x74,'pg_sfx74')]:
+        for command in commands:
+            asset=f'pg_sfx{command:02x}'
             record,=[r for r in catalog['waveforms'] if command in r['controlled_sound_ids']]
             pcm=source_pcm(region,record['bank'],record['first_word'],record['last_word_inclusive'])
             assert hashlib.sha256(pcm).hexdigest()==record['source_pcm_sha256']
@@ -102,6 +94,11 @@ def main():
                 wav.setparams((1,2,record['wav_header_rate'],len(pcm)//2,'NONE','not compressed'))
                 wav.writeframes(pcm)
             print(hex(command),'source PCM frames, Hz:',record['sample_count'],record['wav_header_rate'])
+    # This directory is owned by the packer. Removed auditions must not
+    # keep entering subsequent builds after the selected game paths change.
+    current = {f'pg_sfx{command:02x}.wav' for command in commands}
+    for path in GEN.glob('pg_*.wav'):
+        if path.name not in current: path.unlink()
 
 
 if __name__ == '__main__': main()

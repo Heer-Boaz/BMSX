@@ -77,7 +77,7 @@ local advance<const> = function(s)
 	elseif pc == 0x17328 then
 		local x<const>, y<const> = a.x, a.y
 		field.move(a, s.camera)
-		field.turn(a)
+		field.turn(a,a.heading)
 		draw.body(s, data.rise_base, a.rise_pose, x, y, 0, true, true)
 		s.boundary = 0x1734e
 	end

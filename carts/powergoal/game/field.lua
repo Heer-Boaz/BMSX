@@ -1,19 +1,16 @@
 local words<const> = require('game/words')
 local proj<const> = require('game/projection')
-local data<const> = require('game/rom_data')
+local vector<const> = require('game/geometry').vector
 local signed16<const> = words.signed16
 
 -- 16f38, including the 16f6e projection-gated goalmouth bounds.
-local move<const> = function(a, c)
-	local angle<const> = a.heading & 255
-	local speed<const> = signed16(a.speed)
-	local cosine<const>: *u16 = data.cosine
+local displace<const> = function(a)
+	local dx<const>, dy<const> = vector(a.heading, a.speed)
 	a.moved_speed = a.speed
-	a.x = (a.x + ((signed16(cosine[angle]) * speed * 4) >> 16)) & 0xffff
-	a.y = (a.y + ((signed16(cosine[(angle + 192) & 255]) * speed * 4) >> 16)) & 0xffff
-	if c.mode ~= 0 or c.bounds_off ~= 0 then return end
-	local _<const>, px<const>, py<const> = proj.project(c, a.x, a.y, 0)
-	if not proj.visible(px, py) then return end
+	a.x, a.y = (a.x + dx) & 0xffff, (a.y + dy) & 0xffff
+end
+
+local bound<const> = function(a)
 	local x = signed16(a.x)
 	if x < 0 then x = signed16(-x) end
 	local y<const> = signed16(a.y)
@@ -38,9 +35,17 @@ local move<const> = function(a, c)
 	elseif y > 0x12c0 then a.y, a.moved_speed = 0x12c0, 0 end
 end
 
+-- The actor scenarios use the F3 projection gate at 16f6e.
+local move<const> = function(a, c)
+	displace(a)
+	if c.mode ~= 0 or c.bounds_off ~= 0 then return end
+	local _<const>, px<const>, py<const> = proj.project(c, a.x, a.y, 0)
+	if proj.visible(px, py) then bound(a) end
+end
+
 -- 170b0, used by 16f30 (not by the airborne victim prefix).
-local turn<const> = function(a)
-	local target<const> = a.heading & 0xf8
+local turn<const> = function(a, heading)
+	local target<const> = heading & 0xf8
 	local old<const> = a.facing
 	if target == old then return end
 	local diff<const> = (target - old) & 0xffff
@@ -57,4 +62,4 @@ local release<const> = function(a, b)
 	b.age, b.curve = 0, 0
 end
 
-return { move = move, turn = turn, release = release }
+return { displace = displace, bound = bound, move = move, turn = turn, release = release }

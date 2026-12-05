@@ -1,0 +1,181 @@
+[
+  {
+    "frame": 1,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 20,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 5,
+    "capture": true,
+    "description": "Kick off"
+  },
+  {
+    "frame": 29,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowDown",
+      "down": true,
+      "value": 1,
+      "timestamp": 580,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 69,
+    "capture": true,
+    "description": "P1 breaks down the wing"
+  },
+  {
+    "frame": 81,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowDown",
+      "down": false,
+      "value": 0,
+      "timestamp": 1620,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 151,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": true,
+      "value": 1,
+      "timestamp": 3020,
+      "pressId": 3,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 182,
+    "capture": true,
+    "description": "Cut back towards goal"
+  },
+  {
+    "frame": 191,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": false,
+      "value": 0,
+      "timestamp": 3820,
+      "pressId": 3,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 191,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": true,
+      "value": 1,
+      "timestamp": 3820,
+      "pressId": 4,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 204,
+    "capture": true,
+    "description": "Charged shot"
+  },
+  {
+    "frame": 207,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": false,
+      "value": 0,
+      "timestamp": 4140,
+      "pressId": 4,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 208,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 4160,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 236,
+    "capture": true,
+    "description": "Goal and scoreboard"
+  },
+  {
+    "frame": 305,
+    "capture": true,
+    "description": "Opposition kick off"
+  },
+  {
+    "frame": 325,
+    "capture": true,
+    "description": "Play continues at 1-0"
+  }
+]

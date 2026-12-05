@@ -55,7 +55,7 @@ local advance<const> = function(s)
 	end
 	a.speed = 24
 	field.move(a, s.camera)
-	field.turn(a)
+	field.turn(a,a.heading)
 	if (b.flags & 0x8000) ~= 0 then
 		local d<const> = ((((a.facing & 0xff00) | ((a.facing+16) & 255)) >> 5) & 15) << 1
 		local offsets<const>: *u16 = data.possession_offsets

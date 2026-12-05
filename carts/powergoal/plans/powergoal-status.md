@@ -1,13 +1,29 @@
 # Power Goal — overdracht, 5 december 2026
 
-**Stand:** twee brongetrouwe, rechtstreeks berekende acties draaien als normale BLua32-cartridge. Standaard start het slachtofferslot uit M19: vallen, landingsgeluid, liggen en opstaan. Bij de laatste houding:
+**Stand: speelbare één-tegen-de-computerwedstrijd.** De gewone cartridge start bij de aftrap van twee elftallen, niet bij een opgeslagen animatie. Je valt naar rechts aan. Bovenin staan de stand, de resterende tijd en de spelhervatting; de gele driehoek is jouw speler. Het kaartje rechtsonder laat ook de spelers buiten beeld zien.
 
-| Invoer | Startpunt en uitkomst |
+| Invoer | Tijdens de wedstrijd |
 |---|---|
-| **Start** (standaard rechter Alt) | Herhaal het slachtoffer, `16cfe → 14ba8`. |
-| **Rechts vasthouden + Start** | De menselijke speler met bal uit de held8-capture: `14c26 → 15dc4`, sprong met body/schaduw en drie geluidscommando's, daarna echte teruggang naar de caller `14c10`. |
+| Pijlen / D-pad | Lopen en richten; de bediening volgt de speler in balbezit of een veldspeler bij de bal. |
+| X / pad A | Met bal: kort of geladen schot. Zonder bal: grondtackle. |
+| C / pad B | Richtingspass; langer vasthouden geeft meer afstand. |
+| A of B bij eigen spelhervatting | Bal weer in het spel brengen. |
+| Start (rechter Alt) na de eindstand | Nieuwe wedstrijd met 0–0 en een volle klok. Geen scenariokiezer. |
 
-Deze combinatie kiest een **diagnosescenario**, niet een verzonnen originele besturingsactie. De oorspronkelijke speler selecteert de actie met zijn bezitsbit en selectorbyte. De getoonde beelden bevatten het spelersslot en zijn schaduw; de onafhankelijke bal-, veld- en camerataak zijn niet als wedstrijd op BMSX aangesloten. Dit is nog geen speelbare wedstrijd of zelfstandige originele reset. Zie [het portplan](powergoal-port.md).
+De opstelling, de twee teams (ROM-IDs 2 en 27), bal, klok en stand worden door de cart zelf aangelegd. Alleen de begincalibratie van deze opstelling (attributen en het kleurpalet) komt uit M19; de posities komen uit ROM-formaties. Noch het verloop van een aanval noch de uitslag is opgenomen. De speelbare wedstrijd is **niet** de voltooide 2.5O-reconstructie: o.a. regels/AI, luchtacties, de volledige keeper- en hervattingsroutines, toernooi, stadionmixer en muziek zijn niet volledig geport. Zie [wedstrijdcontract](powergoal-port.md#playable-single-match) en [meetrapport](measurements/2026-12-05-match.md).
+
+## Actuele hervatting
+
+1. Bouw de privé-assets uit de gecontroleerde regio's met `npm run test:exec -- .bmsx/powergoal/tools/bin/python carts/powergoal/_ignore/tools/prepare_cart.py`; de ROM en regio's blijven lokaal. De BIOS komt uit de **huidige** checkout. Bouw met `npm run build:toolchain:cart -- powergoal`. Speel `dist/powergoal.rom`.
+2. Houd het brede invoerpad intact bij verdere reconstructie. `tests/boot_assert.lua` speelt vanaf aftrap door tot een eigen doelpunt en aftrap van de tegenpartij, uitsluitend met toetsen; een tweede case passt. `match_frames.json` doet dit in de gewone player. `regulation_frames.json` speelt buiten de korte Scenario Lab-ticklimiet een hele wedstrijd en drukt pas na de eindstand op Start.
+3. Volgende directe omzetting: snelle balaanname `2aa74 → 168d6 → 16994` (inclusief plaatsing, de oorspronkelijke tien waits en hervatten in hetzelfde spelersslot); geen extra sim-tick en niet simpelweg het bezit omschakelen. Daarna de volledige bestaande bezits-/verdedigingsbeslissingen, keeperin-/uitgangen en de besliste routes van de wedstrijdtaak. Vergelijk ook langere segmenten met gematchte MAME-invoer, niet alleen losse functies.
+4. De eerdere M19-grenzen `dd90` en `15cce` blijven open (details onderaan). Een score, gewonnen wedstrijd of goede animatietest bewijst de overige routes niet.
+
+---
+
+## Archief: twee geïsoleerde actorproeven (vóór de wedstrijdbuild)
+
+De vorige cartridge begon bij het slachtoffer en kon met Rechts + Start overschakelen naar de bijzondere bezitsactie. De oorspronkelijke slot- en rekenbewijzen blijven als regressietests bestaan; dit is **niet** meer de bediening of standaardingang. Onderstaande metingen en hervatpunten beschrijven die eerdere build.
 
 ## Invoer, bronstand en scheiding
 
