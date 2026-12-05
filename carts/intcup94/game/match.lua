@@ -6,10 +6,12 @@ local keeper<const> = require('game/keeper')
 local service<const> = require('game/keeper_service')
 local touchline<const> = require('game/touchline')
 local referee<const> = require('game/referee')
+local score<const> = require('game/score')
+local net<const> = require('game/goal_net')
 local camera<const> = require('video/camera')
 
 local new<const> = function()
-	local m<const> = {tick=0,players={},ball=ball.new(),owner=nil,selected=nil,phase=0,
+	local m<const> = {tick=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,
 		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
 		bench=touchline.new(),ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1}
 	for side=0,1 do
@@ -73,12 +75,26 @@ local possession<const> = function(m)
 end
 
 local advance<const> = function(m,keys)
-	if m.phase==2 or m.phase==3 then return end
+	if m.phase==3 or (m.phase==2 and m.score.command==4) then return false end
+	score.flags(m.score)
 	local b<const> = m.ball
+	if m.phase==2 then
+		local scorer<const> = m.owner
+		local busy=false
+		if m.score.command==0 and scorer.slot~=10 then
+			busy=field_task.resume(m,scorer)
+			if busy then player.publish(scorer) end
+		end
+		-- 7abe inhibits possession, not flight. 2c6f2 is scheduled
+		-- after the ball and can change the next tick's vector.
+		ball.advance(b,m.tick);net.advance(m.net,b)
+		score.advance(m,busy);m.tick=m.tick+1;return true
+	end
 	local nibble<const> = (~keys)&15
 	-- 3be6..3c34 / 23d72: two opening presentation waits. On this
 	-- US-FRA route control and the normal camera task start together,
 	-- 242 game ticks after the original field-player entry.
+	if m.phase==0 then score.opening(m.score,m.tick) end
 	if m.tick==242 then
 		m.phase=1
 		for i=1,22 do
@@ -87,6 +103,7 @@ local advance<const> = function(m,keys)
 		end
 	end
 
+	if m.phase==1 then score.clock(m.score) end
 	m.nibble=nibble
 	if m.phase~=0 then
 		camera.follow(m)
@@ -129,7 +146,7 @@ local advance<const> = function(m,keys)
 			m.stop_x,m.stop_y=b.x//65536,b.y//65536
 			for i=1,22 do if m.players[i].slot~=10 then m.players[i].place=1 end end
 		end
-		m.tick=m.tick+1;return
+		m.tick=m.tick+1;return true
 	end
 	-- 7d12..7dcc, the ball centre enters a 0x100-deep end plane.
 	local x<const>,y<const>,z<const> = math.abs(b.x//65536),b.y//65536,b.z//65536
@@ -139,9 +156,9 @@ local advance<const> = function(m,keys)
 			b.flags=b.flags&0xfcff
 			b.x=((b.x<0 and -0x19ff or 0x19ff)<<16)|(b.x&65535)
 			b.heading=(128-b.heading)&255
-		else b.flags=(b.flags|0x80)&0xfffd;m.phase=2 end
+		else score.award(m,t) end
 	elseif ((y-0x100)&65535)>0x1800 then b.flags=b.flags|0x40;m.phase=3
 	elseif x>0x1a00 then b.flags=b.flags|0x20;m.phase=3 end
-	m.tick=m.tick+1
+	m.tick=m.tick+1;return true
 end
 return {new=new,advance=advance}

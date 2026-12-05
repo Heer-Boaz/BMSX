@@ -10,17 +10,23 @@ struct ic_pose
 	top: u16
 	first: u16
 	count: u16
-	bank: u8
+	bank: u16
 	flips: u8
-	reserved: u16
+	reserved: u8
 end
+struct ic_hud
+	uv: u16
+	bank: u16
+	size: word
+end
+local glyphs<const>: *ic_hud = rom.resource('ic_goal').addr+96
 struct ic_cell
 	x: u8
 	y: u8
 	tile: u16
 end
 
-local directory,cells,pens,grass_bank
+local directory,cells,pens,grass_bank,hud_mode
 local field_modes<const>,tile_modes<const>,tile_origins<const>,banks<const> = {},{},{},{}
 bss tile_tags: word[1024]
 bss queued_tile: word[1024]
@@ -38,6 +44,9 @@ local init<const> = function()
 		upload(grass,page.x,page.y,128,256)
 		grass=grass+65536
 	end
+	local hud<const> = vram.allocate(128,192,128,256)
+	hud_mode=gp0.palette8_draw_mode(hud.x,0,hud.y,0)
+	upload(&glyphs[27],hud.x,hud.y,128,192)
 	local atlas<const> = rom.resource('ic_players').addr
 	local header<const>: *word = atlas
 	directory=atlas+12
@@ -61,7 +70,8 @@ local init<const> = function()
 end
 
 local quad<const> = function(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
-	if batch.word_count+9>batch.word_capacity then list.submit(batch);generation=generation+1 end
+	if batch.word_count+10>batch.word_capacity then list.submit(batch);generation=generation+1 end
+	batch:mode(mode)
 	local p<const>: *word = batch.words+batch.word_count*4
 	p[0]=gp0.draw_raw_textured_quad | 0x808080
 	p[1]=(x0&65535)|(y0<<16);p[2]=clut|gp0.uv(u0,v0)
@@ -75,12 +85,34 @@ local ground<const> = function(batch,page,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1)
 	quad(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,grass_bank,field_modes[page])
 end
 
-local draw<const> = function(batch,graphic,kit,x,y,unit,height,mirror)
+-- 1dbee and 1dc36: one 1:1 rectangle reads a complete live HUD glyph.
+local hud_glyph<const> = function(batch,id,x,y)
+	local glyph<const>: *ic_hud = &glyphs[id]
+	if batch.word_count+5>batch.word_capacity then list.submit(batch);generation=generation+1 end
+	batch:mode(hud_mode)
+	local p<const>: *word = batch.words+batch.word_count*4
+	p[0]=gp0.draw_raw_textured_rectangle|0x808080;p[1]=gp0.pair16(x,y)
+	p[2]=banks[glyph->bank]|glyph->uv;p[3]=glyph->size
+	batch.word_count=batch.word_count+4
+end
+
+-- PF0 zoom: geometry stays inside the visible raster even at 128x.
+-- sx/sy are the source pixel (Q8) at screen origin; step is source
+-- pixels per output pixel, not the sprite unit used below.
+local banner<const> = function(batch,sx,sy,step)
+	local x0<const>,y0<const> = math.max(0,-(sx//step)),math.max(0,-(sy//step))
+	local x1<const>,y1<const> = math.min(320,-((sx-(240<<8))//step)),math.min(224,-((sy-(96<<8))//step))
+	if x1<=x0 or y1<=y0 then return end
+	quad(batch,x0,x1,y0,x0,x1,y1,(sx+x0*step)>>8,(sx+(x1-1)*step)>>8,
+		(sy+y0*step)>>8,(sy+(y1-1)*step)>>8,banks[0x102],hud_mode)
+end
+
+local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror)
 	local poses<const>: *ic_pose = directory
 	local pose<const>: *ic_pose = &poses[graphic]
 	local parts<const>: *ic_cell = cells
 	local left<const>,top<const> = s16(pose->left),s16(pose->top)
-	local clut<const> = banks[(pose->bank+kit*2)&255]
+	local clut<const> = banks[pose->bank+palette_offset]
 	for n=pose->first,pose->first+pose->count-1 do
 		local cell<const>: *ic_cell = &parts[n]
 		local dx,dy<const> = left+(cell->x<<4),top+(cell->y<<4)
@@ -103,7 +135,18 @@ local draw<const> = function(batch,graphic,kit,x,y,unit,height,mirror)
 			local u0,u1,v0,v1=u,u+15,v,v+15
 			if (pose->flips&1~=0)~=(not not mirror) then u0,u1=u1,u0 end
 			if pose->flips&2~=0 then v0,v1=v1,v0 end
-			quad(batch,x0,x1,y0,x0,x1,y1,u0,u1,v0,v1,clut,tile_modes[page])
+			if unit==256 and height==256 then
+				-- Unscaled F3 cells are exactly one texel per pixel.
+				if batch.word_count+4>batch.word_capacity then list.submit(batch);generation=generation+1 end
+				local mode=tile_modes[page]
+				if u0>u1 then mode=mode|gp0.draw_mode_texture_rectangle_x_flip end
+				if v0>v1 then mode=mode|gp0.draw_mode_texture_rectangle_y_flip end
+				batch:mode(mode)
+				local p<const>: *word = batch.words+batch.word_count*4
+				p[0]=gp0.draw_raw_textured_rectangle_16x16|0x808080
+				p[1]=gp0.pair16(x0,y0);p[2]=clut|gp0.uv(u0,v0)
+				batch.word_count=batch.word_count+3
+			else quad(batch,x0,x1,y0,x0,x1,y1,u0,u1,v0,v1,clut,tile_modes[page]) end
 			queued_tile[slot]=generation
 		end
 	end
@@ -112,4 +155,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,ground=ground,draw=draw,submit=submitted}
+return {init=init,ground=ground,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}

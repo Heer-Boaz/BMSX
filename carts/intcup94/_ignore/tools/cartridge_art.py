@@ -3,6 +3,7 @@
 import struct
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
+from score_art import score_shapes
 
 
 def pack_players(program, regions, out):
@@ -22,6 +23,7 @@ def pack_players(program, regions, out):
     ids.update(range(0x2F, 0x40 + 17))
     ids.update(range(0x138F, 0x13DD))  # 21b30: full-size and distant advertising boards
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
+    ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
     ids.update((0x11ED, 0x1472, 0x1473, 0x154C))  # P1 marker (da12), left/right posts (e2f4)
     # Keep one copy per original 16x16 pen image. Mirroring and zoom use
     # per-composite flags in the datapath, not four pre-rendered atlases.
@@ -31,6 +33,22 @@ def pack_players(program, regions, out):
     cells = bytearray()
     records = {}
     banks_used = set()
+
+    def record(graphic,left,top,bank,flips,seq):
+        key=bytes(seq)
+        if key not in runs:
+            runs[key]=len(cells)//4
+            cells.extend(key)
+        records[graphic]=struct.pack('<hhHHHBB',left,top,runs[key],len(key)//4,bank,flips,0)
+
+    def tile(number,cache,region,mask):
+        if number not in cache:
+            pixels=decode_tile(regions[region][128*number:128*number+128],
+                               regions[region+'_hi'][64*number:64*number+64],region)
+            if mask!=63:pixels=bytes(p&mask for p in pixels)
+            cache[number]=unique.setdefault(pixels,len(unique)) if any(pixels) else None
+        return cache[number]
+
     for graphic in sorted(ids):
         ctl, dx, dy, p = struct.unpack_from('>HbbI', program, 0x3B4B0 + 8 * graphic)
         cw, rh, count = struct.unpack_from('>HHH', program, p)
@@ -46,29 +64,23 @@ def pack_players(program, regions, out):
         for cx in range(cols):
             for cy in range(rows):
                 t = tiles[(cx if fx else cols - 1 - cx) * rows + (cy if fy else rows - 1 - cy)]
-                if t not in cache:
-                    pixels = decode_tile(
-                        regions['sprites'][128 * t : 128 * t + 128],
-                        regions['sprites_hi'][64 * t : 64 * t + 64],
-                        'sprites',
-                    )
-                    if not any(pixels):
-                        cache[t] = None
-                    else:
-                        slot = unique.get(pixels)
-                        if slot is None:
-                            slot = len(unique)
-                            unique[pixels] = slot
-                        cache[t] = slot
-                if cache[t] is not None:
-                    seq.extend(struct.pack('<BBH', cx, cy, cache[t]))
-        key = bytes(seq)
-        if key not in runs:
-            runs[key] = len(cells) // 4
-            cells.extend(seq)
-        banks_used.add(ctl & 255)
-        records[graphic] = struct.pack('<hhHHBB2x', left, top, runs[key], len(seq) // 4, ctl & 255, flips)
-    size = max(ids) + 1
+                slot=tile(t,cache,'sprites',63)
+                if slot is not None:seq.extend(struct.pack('<BBH',cx,cy,slot))
+        banks_used.add(ctl&255)
+        record(graphic,left,top,ctl&255,flips,seq)
+    pf_cache={}
+    for ident,bank,w,h,tiles in score_shapes(program):
+        # 22760 uses 1d3ba instead of 38fa: reverse tile order AND pen
+        # direction, about this particular frame's own width.
+        right_panel = bank == 0x101
+        seq = bytearray()
+        for i, t in enumerate(tiles):
+            slot = tile(t, pf_cache, 'tilemap', 31)
+            if slot is not None:
+                x = w - 1 - i % w if right_panel else i % w
+                seq.extend(struct.pack('<BBH', x, i // w, slot))
+        record(ident,0,0,bank,int(right_panel),seq)
+    size=max(records)+1
     raw = bytearray(size * 12)
     for ident, row in records.items():
         raw[ident * 12 : ident * 12 + 12] = row
@@ -97,9 +109,21 @@ def pack_players(program, regions, out):
             addr = 0x13F90 + patch.index(pos) * 2 if pos in patch else 0x15AB2 + 2 * pos
         table.append(packed_color(program, addr, levels))
     banks = sorted({(bank + 2 * kit) & 255 for bank in banks_used for kit in (0, 1, 0x1C)})
-    (out / 'ic_cluts.bin').write_bytes(
-        b''.join(
-            struct.pack('<I64H', bank, 0, *[table[(bank << 4) | i] for i in range(1, 64)]) for bank in banks
-        )
-    )
-    return len(records), len(unique), len(cells) // 4, len(banks)
+    palettes=bytearray()
+    for bank in banks:
+        palettes+=struct.pack('<I64H',bank,0,*[table[(bank<<4)|i] for i in range(1,64)])
+    # PF banks C43C/C43E are overwritten by the team palettes at 22680.
+    for i,base in enumerate((0x14bf2+64*0x13,0x14bf2+64*6,
+                             0x33356+32*0x58,0x33356+32*0x6e,0x33356+32*0x70,0x33356+32*6,0x33356+32*8)):
+        row=[packed_color(program,base+2*p,levels) for p in range(1,32)]
+        palettes+=struct.pack('<I64H',0x100+i,0,*row,*([0]*32))
+        if i<2:
+            # 22436/462e: the 3-tick transition subtracts 16 from
+            # each RGB channel down to that pen's own target.
+            for step in range(15):
+                floor=(levels[31]-16*step)>>3
+                colors=[0x8000 | max(c&31,floor) | (max((c>>5)&31,floor)<<5)
+                        | (max((c>>10)&31,floor)<<10) for c in row]
+                palettes+=struct.pack('<I64H',0x110+step*2+i,0,*colors,*([0]*32))
+    (out/'ic_cluts.bin').write_bytes(palettes)
+    return len(records),len(unique),len(cells)//4,len(palettes)//132

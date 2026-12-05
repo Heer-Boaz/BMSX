@@ -12,7 +12,7 @@ local new<const> = function(side,difficulty)
 	local rows<const>: *u16 = geo.formation+(side*11+10)*6
 	local x<const>,y<const> = s16(side==0 and rows[1] or -rows[1]),rows[2]
 	local reach<const> = math.max(0,15-stats[5])+32-difficulty
-	return {side=side,slot=10,x=x,y=y,z=0,draw_z=0,fx=(x<<16)|(x<0 and 65535 or 0),fy=y<<16,fz=0,
+	return {side=side,slot=10,goals=0,x=x,y=y,z=0,draw_z=0,fx=(x<<16)|(x<0 and 65535 or 0),fy=y<<16,fz=0,
 		facing=side==0 and 128 or 0,walk=stats[2]-5,kit=side,
 		arc_x=0x340+reach*8,arc_y=0x600+reach*4,walking=false,closing=false,
 		gait=0,graphic=0xe7d,layer2=0,layer3=0,has_ball=false,

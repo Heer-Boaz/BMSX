@@ -36,28 +36,33 @@
     }
   },
   {
-    "frame": 760,
+    "frame": 788,
     "capture": true,
-    "description": "the US keeper turns with the ball"
+    "description": "US keeper gathers the ball"
   },
   {
-    "frame": 980,
+    "frame": 884,
     "capture": true,
-    "description": "1P still holds the ball without pressing anything"
+    "description": "1P waits in the penalty area with the ball"
   },
   {
-    "frame": 1000,
+    "frame": 1028,
     "capture": true,
-    "description": "stepping onto the dropped ball"
+    "description": "still in possession without input"
   },
   {
-    "frame": 1010,
+    "frame": 1064,
     "capture": true,
-    "description": "the keeper punts"
+    "description": "running onto the dropped ball"
   },
   {
-    "frame": 1045,
+    "frame": 1076,
     "capture": true,
-    "description": "US outfielder follows the punt without pressing Start"
+    "description": "keeper punts; ball in flight and 1P is back in the field"
+  },
+  {
+    "frame": 1100,
+    "capture": true,
+    "description": "US outfielder follows the punt without Start"
   }
 ]

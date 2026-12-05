@@ -172,9 +172,14 @@
     }
   },
   {
-    "frame": 540,
+    "frame": 454,
     "capture": true,
-    "description": "US goal; Start to kick off"
+    "description": "ball reaches the French net; USA leads"
+  },
+  {
+    "frame": 527,
+    "capture": true,
+    "description": "GOAL and coach panels fading in"
   },
   {
     "frame": 548,
@@ -195,32 +200,29 @@
     }
   },
   {
-    "frame": 555,
+    "frame": 557,
+    "capture": true,
+    "description": "both coach reactions to an American goal"
+  },
+  {
+    "frame": 640,
+    "capture": true,
+    "description": "USA leads one-nil"
+  },
+  {
+    "frame": 721,
+    "capture": true,
+    "description": "post-presentation manual exhibition restart"
+  },
+  {
+    "frame": 728,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "AltRight",
       "down": true,
       "value": 1,
-      "timestamp": 11100,
-      "pressId": 11,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 560,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "AltRight",
-      "down": false,
-      "value": 0,
-      "timestamp": 11200,
+      "timestamp": 14560,
       "pressId": 12,
       "modifiers": {
         "ctrl": false,
@@ -231,8 +233,26 @@
     }
   },
   {
-    "frame": 600,
+    "frame": 734,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "AltRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 14680,
+      "pressId": 12,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 790,
     "capture": true,
-    "description": "fresh formation after Start"
+    "description": "new match: zero-zero after Start"
   }
 ]

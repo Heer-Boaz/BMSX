@@ -8,11 +8,8 @@ local outfield<const> = require('game/outfield')
 local aerial<const> = require('game/aerial')
 local challenge<const> = require('game/challenge')
 local reaction<const> = require('game/reaction')
--- One original field-player task resumes exactly once in slot order.
--- The CPU and human controller share the same ongoing move and animation.
-local advance<const> = function(m,a,keys,t)
-	local b<const>,nibble<const> = m.ball,m.nibble
-	a.idle=0;a.stride=0;a.overlay=0;a.moving=false
+-- Yielding actions already in flight still own the actor at a stoppage.
+local resume<const> = function(m,a)
 	local busy=false
 	if a.reaction then busy=reaction.advance(a)
 	elseif a.sliding then busy=challenge.resume(m,a)
@@ -20,6 +17,15 @@ local advance<const> = function(m,a,keys,t)
 	elseif a.pivot_left~=0 then busy=challenge.pivot_step(a)
 	elseif a.turn_graphic~=0 then busy=challenge.turn_step(a)
 	elseif a.action~=0 then poses.advance(a);busy=a.action~=0 end
+	return busy
+end
+
+-- One original field-player task resumes exactly once in slot order.
+-- The CPU and human controller share the same ongoing move and animation.
+local advance<const> = function(m,a,keys,t)
+	local b<const>,nibble<const> = m.ball,m.nibble
+	a.idle=0;a.stride=0;a.overlay=0;a.moving=false
+	local busy<const> = resume(m,a)
 	if not busy then
 		if a.place~=0 and m.phase~=4 then a.place=0;a.target=a.facing;a.task=0;a.remaining=0 end
 		if m.phase==4 and a.place~=0 then regroup(m,a)
@@ -54,4 +60,4 @@ local advance<const> = function(m,a,keys,t)
 	end
 	return busy
 end
-return {advance=advance}
+return {advance=advance,resume=resume}

@@ -1,0 +1,47 @@
+local art<const> = require('video/indexed')
+local big<const> = 0x1880
+
+local draw<const> = function(batch,s)
+	-- 1f67c: only the displayed digits saturate at 99.
+	local us<const>,fr<const> = math.min(s.goals[0],99),math.min(s.goals[1],99)
+	art.hud(batch,21+s.flag,0,0);art.hud(batch,24+s.flag,272,0)
+	if us>=10 then
+		art.hud(batch,us//10,48,0);art.hud(batch,us%10,80,0)
+	else art.hud(batch,us,48,0) end
+	if fr>=10 then art.hud(batch,fr//10,208,0) end
+	art.hud(batch,fr%10,240,0)
+	art.hud(batch,10+s.minutes,128,16);art.hud(batch,20,144,16)
+	art.hud(batch,10+s.seconds//10,160,16);art.hud(batch,10+s.seconds%10,176,16)
+
+	for side=0,1 do
+		local p<const> = s.panels[side]
+		if p.frame~=-1 then
+			local x,y=side==0 and 16 or 224,144
+			if p.action==4 then
+				-- 225b2: the USA class offsets VRAM by 4, France by 0x100.
+				if side==0 then x=x-16 else y=y-32 end
+			end
+			local fade<const> = (s.age-34)//3
+			local delta<const> = fade<15 and 16+fade*2 or 0
+			art.draw(batch,0x1800+(side<<6)+p.frame,delta,x,y,256,256)
+		end
+	end
+	if s.caption~=0 then
+		local x<const> = s.caption==1 and 32 or 48
+		art.draw(batch,0x189f+s.caption,0,x+s.slide,96,256,256)
+	elseif s.last_zoom>=0 and s.zoom>=0 then
+		-- 61e/6cc: X scroll is explicitly a publication behind Y. The
+		-- line zoom travels with X. 1d236: X=(342-149)*zoom; MAME F3
+		-- starts its line fetch ten samples early. Y=(224-128)*zoom.
+		local d<const> = s.last_zoom
+		art.banner(batch,183*d-(47<<8),96*s.zoom-(47<<8),256-d)
+	elseif s.large then
+		local x<const> = s.slide
+		if us>=10 then art.draw(batch,big+us//10,0,x,64,256,256) end
+		art.draw(batch,big+us%10,0,x+64,64,256,256);art.draw(batch,big+10,0,x+128,64,256,256)
+		if fr>=10 then
+			art.draw(batch,big+fr//10,0,x+192,64,256,256);art.draw(batch,big+fr%10,0,x+256,64,256,256)
+		else art.draw(batch,big+fr,0,x+192,64,256,256) end
+	end
+end
+return {draw=draw}

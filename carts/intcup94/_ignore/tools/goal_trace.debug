@@ -9,5 +9,23 @@ bpset 8578,w@408114>=16a0 && w@408114<1860,{printf "RECEIVE %X %X %X %X\n",w@408
 bpset 852a,w@408114>=16a0 && w@408114<1860,{printf "KICK %X %X %X\n",w@408114,a2,d@sp;g}
 bpset 846a,w@408114>=16a0 && w@408114<1860,{printf "PASS %X %X %X\n",w@408114,a2,d@sp;g}
 bpset 2f7a,(w@408114==13d6 || w@408114==13f4 || w@408114==1412 || w@408114==1430),{printf "DRAW %X %X %X %X %X %X %X\n",w@408114,d0,d@sp,a2,d2,d3,d4;g}
+bpset 7c82,(w@408114>=13b9 && w@408114<=1428),{printf "BALL %X %X %X %X %X %X %X %X\n",w@408114,d2,d3,d4,w@410b68,w@410b6c,w@410b6e,d@410b80;g}
+bpset 2c7f2,(w@408114>=13b8 && w@408114<1428),{printf "NETART %X %X %X %X\n",w@408114,d0,w@(a2+4),w@(a2+1c);g}
+bpset 22704,(w@408114>=13b8 && w@408114<17b2),{printf "COACH %X 0 %X %X %X %X %X %X\n",w@408114,a0,a1,d0&ffff,d2&ffff,d4&ffff,d6&3;g}
+bpset 22758,(w@408114>=13b8 && w@408114<17b2),{printf "COACH %X 1 %X %X %X %X %X %X\n",w@408114,a0,a1,d0&ffff,d3&ffff,d5&ffff,d7&3;g}
+bpset 23f92,(w@408114>=13b8 && w@408114<16c2),{printf "ZOOM %X %X\n",w@408114,d4&ff;g}
+bpset 1db5c,(w@408114>=13b8 && w@408114<17b2),{printf "DIGIT %X %X %X %X %X\n",w@408114,a0,d0&ffff,d1&ffff,d@sp;g}
+bpset 1dae8,(w@408114>=13b8 && w@408114<17b2),{printf "LETTER %X %X %X %X %X\n",w@408114,a0,d0&ffff,d1&ffff,d@sp;g}
+bpset 181c6,(w@408114>=13b8 && w@408114<17b2),{printf "SPOT %X\n",w@408114;g}
+bpset 241fa,(w@408114>=13b8 && w@408114<17b2 && a2==410468),{printf "RUN %X %X %X %X %X %X\n",w@408114,a2,d0&ffff,d1&ffff,d4&ffff,d@sp;g}
+bpset 24a90,(w@408114>=13b8 && w@408114<17b2 && a2==410468),{printf "POSE %X %X %X %X %X\n",w@408114,a2,d5&ffff,a4,d@sp;g}
+bpset 2505c,(w@408114>=13b8 && w@408114<17b2),{printf "END %X %X %X %X\n",w@408114,a2,w@(a2+8),w@(a2+a);g}
+bpset 16fae,1,{printf "KIND %X %X %X %X\n",w@408114,b@4127d1,w@411f06,a1;g}
+bpset 2276a,(w@408114>=13f9 && w@408114<=1430),{printf "PAL %X %X %X %X\n",w@408114,d@440f04,d@440f08,d@440f84;g}
+bpset 22782,(w@408114>13b8 && w@408114<17b2),{printf "PANELOFF %X\n",w@408114;g}
+bpset 23f52,(w@408114>13b8 && w@408114<17b2),{printf "GOALOFF %X\n",w@408114;g}
+bpset 172e6,(w@408114>=13b8 && w@408114<17b2),{printf "COMMAND %X %X %X\n",w@408114,d0,d@sp;g}
+bpset 23ab0,(w@408114>=145b && w@408114<14dc),{printf "SLIDE %X %X\n",w@408114,d6;g}
+bpset 1f5d0,(w@408114==a40 || w@408114==94e || w@408114==b42 || w@408114==13b8 || w@408114==16c2 || w@408114==17b2),{printf "CLOCK %X %X %X %X\n",w@408114,w@411f06,b@411f08,b@411f09;g}
 g
 quit

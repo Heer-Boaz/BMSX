@@ -4,24 +4,7 @@ import struct
 
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
-
-
-def strip(rom, address, count):
-    # 38dc..397a: descriptor colour, literal, repeated or ascending tile IDs.
-    palette = struct.unpack_from('>H', rom, address)[0]
-    p = address + 2
-    tiles = []
-    while len(tiles) < count:
-        token = struct.unpack_from('>H', rom, p)[0]
-        p += 2
-        if token & 0x8000:
-            length = (token & 0xFFF) + 1
-            base = struct.unpack_from('>H', rom, p)[0]
-            p += 2
-            tiles.extend(range(base, base + length) if (token + 1) & 0x1000 else [base] * length)
-        else:
-            tiles.append(token)
-    return palette, tiles[:count]
+from playfield_tiles import tile_words
 
 
 def pack_pitch(rom, regions, out):
@@ -36,7 +19,8 @@ def pack_pitch(rom, regions, out):
     tile_cache = {}
     for col in range(18):
         ptr = struct.unpack_from('>I', rom, table + 4 * (col - 10))[0]
-        attr, tiles = strip(rom, ptr, rows * 4)
+        attr = struct.unpack_from('>H', rom, ptr)[0]
+        tiles = tile_words(rom, ptr+2, rows*4)
         bank = attr & 511
         for index, tile in enumerate(tiles):
             key = (attr, tile)

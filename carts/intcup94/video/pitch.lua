@@ -2,6 +2,7 @@ local gpu<const> = require('cartlib/gx/gpu')
 local list<const> = require('cartlib/gx/command_list')
 local camera<const> = require('video/camera')
 local stoppage<const> = require('video/stoppage')
+local scoreboard<const> = require('video/scoreboard')
 local stadium<const> = require('video/stadium')
 local art<const> = require('video/indexed')
 bss pitch_packets: word[3072]
@@ -65,7 +66,7 @@ local present<const> = function(m,target)
 	-- including the ball at ground depth even while its projected anchor rises.
 	local holder<const> = m.owner
 	local split<const> = holder and holder.slot==10 and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
-	for i=1,(split and 25 or 24) do
+	for i=1,(m.net.graphic~=0 and 26 or (split and 25 or 24)) do
 		local scale,sx,sy,y
 		if i<=22 then
 			local a<const> = m.players[i]
@@ -73,7 +74,10 @@ local present<const> = function(m,target)
 		elseif i==23 then
 			if b.parked then goto next_entity end
 			y=b.y//65536;scale,sx,sy=camera.project(m,b.x//65536,y,b.z//65536)
-		elseif i==25 then scale,sx,sy,y=holder.scale,holder.screen_x,holder.screen_y,holder.y-1
+		elseif i==26 then y=0xb00;scale,sx,sy=camera.project(m,m.net.draw_x,y,0)
+		elseif i==25 then
+			if not split then goto next_entity end
+			scale,sx,sy,y=holder.scale,holder.screen_x,holder.screen_y,holder.y-1
 		else
 			y=m.ref.y//65536;scale,sx,sy=camera.project(m,m.ref.x//65536,y,0)
 		end
@@ -108,6 +112,7 @@ local present<const> = function(m,target)
 				art.draw(batch,0x1201+oct+lod,0,x,y,unit,unit)
 				art.draw(batch,0x11f9+oct+lod,0,x,y,unit,unit)
 			end
+		elseif i==26 then art.draw(batch,m.net.graphic,0,x,y,unit,unit,m.net.mirror)
 		elseif i==25 then art.draw(batch,holder.graphic,0,x,y,unit,unit)
 		elseif i==23 then
 			local frame<const> = ((b.heading>>3)&28)+((b.spin>>4)&3)
@@ -121,20 +126,21 @@ local present<const> = function(m,target)
 				art.draw(batch,0x154c,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end
 			local plain<const> = (i==11 or i==22) and a.plain or 0
-			if not split or a~=holder then art.draw(batch,a.graphic+lod,plain&1==0 and a.kit or 0,x,y,unit,unit) end
-			if a.layer2~=0 then art.draw(batch,a.layer2+lod,plain&2==0 and a.kit or 0,x,y,unit,unit) end
-			if a.layer3~=0 then art.draw(batch,a.layer3+lod,plain&4==0 and a.kit or 0,x,y,unit,unit) end
-			if (i==11 or i==22) and a.layer4~=0 then art.draw(batch,a.layer4,a.kit,x,y,unit,unit) end
+			if not split or a~=holder then art.draw(batch,a.graphic+lod,plain&1==0 and (a.kit<<1) or 0,x,y,unit,unit) end
+			if a.layer2~=0 then art.draw(batch,a.layer2+lod,plain&2==0 and (a.kit<<1) or 0,x,y,unit,unit) end
+			if a.layer3~=0 then art.draw(batch,a.layer3+lod,plain&4==0 and (a.kit<<1) or 0,x,y,unit,unit) end
+			if (i==11 or i==22) and a.layer4~=0 then art.draw(batch,a.layer4,a.kit<<1,x,y,unit,unit) end
 		end
 	end
 	-- d730..da34: screen-space 1P marker, anchored to the selected player.
 	local a<const> = m.selected
 	local sc<const>,sx<const>,sy<const> = a.scale,a.screen_x,a.screen_y
-	if sc>0 and m.phase~=0 then
+	if sc>0 and m.phase~=0 and m.phase~=2 then
 		local lift<const> = ((sc>>3)*0xc0)>>16
 		art.draw(batch,0x11ed,0,160-sx,240-sy-lift,256,256)
 	end
-	if m.phase==2 or m.phase==3 then stoppage.draw(batch,m.phase) end
+	scoreboard.draw(batch,m.score)
+	if m.phase==3 or (m.phase==2 and m.score.command==4) then stoppage.draw(batch,m.phase) end
 	art.submit(batch)
 end
 local init<const> = function()

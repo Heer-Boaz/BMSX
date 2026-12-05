@@ -82,13 +82,28 @@
     "description": "the French attack reaches the penalty area"
   },
   {
-    "frame": 950,
+    "frame": 1270,
     "capture": true,
-    "description": "French finish past the US keeper"
+    "description": "French attacker at the American goal"
   },
   {
-    "frame": 970,
+    "frame": 1300,
     "capture": true,
-    "description": "French goal in the left net"
+    "description": "France scores at the left goal"
+  },
+  {
+    "frame": 1390,
+    "capture": true,
+    "description": "American and French coaches react"
+  },
+  {
+    "frame": 1480,
+    "capture": true,
+    "description": "France leads zero-one"
+  },
+  {
+    "frame": 1545,
+    "capture": true,
+    "description": "end of the score presentation"
   }
 ]

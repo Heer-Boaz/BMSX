@@ -36,29 +36,29 @@
     }
   },
   {
-    "frame": 710,
+    "frame": 740,
     "capture": true,
-    "description": "France attacks the US goal"
+    "description": "France approaches the US box"
   },
   {
-    "frame": 735,
+    "frame": 788,
     "capture": true,
-    "description": "the US keeper collects; 1P changes to him"
+    "description": "US keeper gathers the ball"
   },
   {
-    "frame": 819,
+    "frame": 869,
     "capture": true,
-    "description": "holding the ball before the input"
+    "description": "1P with the ball before the throw input"
   },
   {
-    "frame": 820,
+    "frame": 870,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": true,
       "value": 1,
-      "timestamp": 16400,
+      "timestamp": 17400,
       "pressId": 3,
       "modifiers": {
         "ctrl": false,
@@ -69,14 +69,14 @@
     }
   },
   {
-    "frame": 821,
+    "frame": 871,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyC",
       "down": true,
       "value": 1,
-      "timestamp": 16420,
+      "timestamp": 17420,
       "pressId": 4,
       "modifiers": {
         "ctrl": false,
@@ -87,14 +87,14 @@
     }
   },
   {
-    "frame": 830,
+    "frame": 880,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyC",
       "down": false,
       "value": 0,
-      "timestamp": 16600,
+      "timestamp": 17600,
       "pressId": 5,
       "modifiers": {
         "ctrl": false,
@@ -105,14 +105,14 @@
     }
   },
   {
-    "frame": 831,
+    "frame": 881,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": false,
       "value": 0,
-      "timestamp": 16620,
+      "timestamp": 17620,
       "pressId": 6,
       "modifiers": {
         "ctrl": false,
@@ -123,18 +123,18 @@
     }
   },
   {
-    "frame": 831,
+    "frame": 885,
     "capture": true,
-    "description": "winding up towards the selected side"
+    "description": "stepping into the aimed throw"
   },
   {
-    "frame": 841,
+    "frame": 893,
     "capture": true,
     "description": "ball in flight above the throwing hand"
   },
   {
-    "frame": 930,
+    "frame": 970,
     "capture": true,
-    "description": "1P back in the field, without pressing Start"
+    "description": "1P back in the field without Start"
   }
 ]

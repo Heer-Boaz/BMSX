@@ -1,5 +1,5 @@
 return {kind='integration',tests={
-	from_kickoff_to_goal_and_back=function(t)
+	us_scores_then_starts_a_new_exhibition=function(t)
 		t:wait_until('players entering',function() return intcup94~=nil and intcup94.tick>160 end,500)
 		t:down('ArrowRight');t:down('ArrowUp')
 		t:wait_until('cut past the midfielders',function() return intcup94.tick>=258 end,240)
@@ -8,14 +8,24 @@ return {kind='integration',tests={
 		t:down('ArrowDown')
 		t:wait_until('straight approach',function() return intcup94.tick>=338 end,160)
 		t:up('ArrowDown')
-		t:wait_until('P1 in shooting range',function() return intcup94.selected.has_ball and intcup94.selected.x< -0x1380 end,460)
+		t:wait_until('P1 in shooting range',function() return intcup94.selected.has_ball and intcup94.selected.x< -0x1500 end,460)
 		t:down('ArrowUp');t:down('KeyX')
 		t:wait_until('shot leaves boot',function() return intcup94.ball.flags&0x8000==0 end,20)
 		t:up('KeyX');t:up('ArrowUp')
 		t:wait_until('P1 scores',function() return intcup94.phase==2 end,260)
 		assert(intcup94.ball.flags&0x80~=0 and intcup94.ball.x<0,'goal flag outside P1 attack')
-		t:up('ArrowRight');t:down('AltRight')
+		t:up('ArrowRight')
+		t:wait_until('American and French coach reactions',function()
+			return intcup94.score.panels[0].frame~=-1 and intcup94.score.panels[1].frame~=-1
+		end,260)
+		assert(intcup94.score.goals[0]==1 and intcup94.score.goals[1]==0)
+		t:wait_until('one-nil on the sliding scoreboard',function()
+			return intcup94.score.large and intcup94.score.slide==0
+		end,300)
+		t:wait_until('end of score presentation',function() return intcup94.score.command==4 end,200)
+		t:down('AltRight')
 		t:wait_until('new formation',function() return intcup94.phase==0 and intcup94.ball.flags==0 end,80)
+		assert(intcup94.score.goals[0]==0 and intcup94.score.goals[1]==0,'Start is a new exhibition, not an arcade restart')
 		t:up('AltRight')
 	end,
 	from_kickoff_to_touchline=function(t)

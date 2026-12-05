@@ -90,32 +90,14 @@
     }
   },
   {
-    "frame": 424,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowUp",
-      "down": true,
-      "value": 1,
-      "timestamp": 8480,
-      "pressId": 6,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 425,
+    "frame": 435,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": true,
       "value": 1,
-      "timestamp": 8500,
+      "timestamp": 8700,
       "pressId": 7,
       "modifiers": {
         "ctrl": false,
@@ -126,14 +108,14 @@
     }
   },
   {
-    "frame": 430,
+    "frame": 440,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": false,
       "value": 0,
-      "timestamp": 8600,
+      "timestamp": 8800,
       "pressId": 8,
       "modifiers": {
         "ctrl": false,
@@ -144,32 +126,14 @@
     }
   },
   {
-    "frame": 431,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowUp",
-      "down": false,
-      "value": 0,
-      "timestamp": 8620,
-      "pressId": 9,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 432,
+    "frame": 442,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 8640,
+      "timestamp": 8840,
       "pressId": 10,
       "modifiers": {
         "ctrl": false,
@@ -180,9 +144,9 @@
     }
   },
   {
-    "frame": 440,
+    "frame": 445,
     "capture": true,
-    "description": "P1 shot reaches the French keeper"
+    "description": "French keeper dives on the shot"
   },
   {
     "frame": 490,
@@ -190,22 +154,22 @@
     "description": "France keeper has collected the ball"
   },
   {
-    "frame": 540,
+    "frame": 610,
     "capture": true,
     "description": "waiting with the ball; no player input"
   },
   {
-    "frame": 650,
+    "frame": 640,
     "capture": true,
     "description": "French keeper runs up to the drop"
   },
   {
-    "frame": 670,
+    "frame": 665,
     "capture": true,
     "description": "French punt in flight"
   },
   {
-    "frame": 710,
+    "frame": 700,
     "capture": true,
     "description": "1P is still a US outfielder while play continues"
   }

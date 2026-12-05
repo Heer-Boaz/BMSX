@@ -12,6 +12,7 @@ from update_manifest import parse_driver
 from powergoal.roms import audit_roms, reconstruct
 from cartridge_art import pack_players
 from pitch_art import pack_pitch
+from score_art import pack_goal
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('rom', type=Path)
@@ -26,6 +27,7 @@ out = args.out
 out.mkdir(parents=True, exist_ok=True)
 print('players: records, unique pen tiles, component cells, kit banks:', pack_players(program, regions, out))
 print('field: texture pages, colours:', pack_pitch(program, regions, out))
+pack_goal(program, regions, out)
 # The 2038 Q15 table and the short octant table at 73d4. Both 11-player ROM
 # formation records are selected by dc54..dca4; only team 2 negates X.
 geom = bytearray(struct.pack('<256h', *struct.unpack_from('>256h', program, 0x206A)))

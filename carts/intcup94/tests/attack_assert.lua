@@ -38,6 +38,10 @@ return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tes
 		local h=0x811c9dc5
 		for i=0x94e,0xb42 do
 			match.advance(m,i>=0xa65 and i<0xaa1 and 8 or 0)
+			local s<const> = m.score
+			if i==0x94e then assert(s.minutes==1 and s.seconds==30 and s.fraction==54 and s.caption==1) end
+			if i==0x9ec then assert(s.caption==2 and s.slide==0,'KICK OFF has not arrived') end
+			if i==0xa40 then assert(s.fraction==53 and s.caption==0 and s.flag==1 and m.phase==1) end
 			if i>=0xa40 then
 				local b<const>,o<const> = m.ball,m.owner
 				h=(h~b.x)*16777619;h=(h~b.y)*16777619;h=(h~b.z)*16777619;h=(h~b.vz)*16777619
@@ -45,6 +49,7 @@ return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tes
 				h=(h~(o.side*11+o.slot))*16777619
 			end
 		end
+		assert(m.score.minutes==1 and m.score.seconds==26 and m.score.fraction==15,'55-tick countdown')
 		assert(m.ball.kicks==1 and m.owner==m.players[5],'first French pass not intercepted by USA')
 		assert(h==0xdd647843,'uninterrupted ball trajectory: '..h)
 	end,
