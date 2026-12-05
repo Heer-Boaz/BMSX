@@ -1,0 +1,283 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "OriginalMC68020 byteaddresses; code/data endpoints exclusive.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_official_contact.c",
+      "header": "logic/recovered_official_contact.h",
+      "validation_report": "build/pwrgoal/official-contact/validation.json",
+      "c_function": "powergoal_official_contact_tick",
+      "title": "Registered official reactions71ea/738a, exact timed recovery and real6fa8 tail",
+      "entries": [
+        "0x71ea",
+        "0x738a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x71ea",
+          "end_exclusive": "0x7384",
+          "sha256": "cb1d80c1f087945c091b63da9a12fc65e077f016fb00d2beb02d19cfba476fe2"
+        },
+        {
+          "start": "0x738a",
+          "end_exclusive": "0x7438",
+          "sha256": "722f3bccb24a7685a4d188c41cfa795ee043a15e5b530be1574112041ec8e6f6"
+        },
+        {
+          "start": "0x74c4",
+          "end_exclusive": "0x7520",
+          "sha256": "3ff0cfb1d5fc3b3e03c8705b8093651ab99caca9400b5c6dd45a11710bf2f0f8"
+        }
+      ],
+      "validation_groups": [
+        "native_M15_boundary_original_replay",
+        "complete_original_reactions_and_shared_recovery",
+        "continuation_word_overflow_yield_timers_live_registers",
+        "independent_mame",
+        "738a_signed_BYTE_gate_flags_and_BPL_word_overflow",
+        "71ea_BYTE_abs_neg128_full_word_direction_vertical_table"
+      ],
+      "role": "coroutine",
+      "notes": "70e0 dispatcher chooses71ea forword4000 or738a forword2000 after accepted callbackb8a; contact writesangle+24 andspeed+26 only after callback acceptance. 738a gates signed owner+4a>32 orballbytebit0 to74c4(sound94), else sound80 and spin.73b8 usesBPL onwrappedCMP.W, notsignedmax. Sharedairborne movement/height usesADD.W/BLE NxorV; landing requests8e, exactly180grounddraws then37getupdraws. Alternate33count/posepairs yield319 pairedimages before37getupdraws.7340 re-registers70e0 before last6getupdraws and clears410150. Final7338 isBRA6fa8, notRTS; oldgoal_actor reset continues sameupdate. FullD5/D6/D7 andA3 persist; distinct974 returnaddresses retained. Scheduler/audio/projection/queue are explicit boundaries.",
+      "tables": [
+        {
+          "start": "0x7192",
+          "end_exclusive": "0x71aa",
+          "sha256": "a589ff2ec2e951493d356efaba74441127455b8483500d2de58033b4405dea03",
+          "width": 2,
+          "meaning": "Unsignedphase thresholds8000,d000,ffff withairposes0,1,2; following groundduration/posepairs2/3,2/4,7fff/5"
+        },
+        {
+          "start": "0x71aa",
+          "end_exclusive": "0x71c4",
+          "sha256": "74fd55d781026a33026e33d2922a9249200a0fddbe039c122909d35dfb054972",
+          "width": 2,
+          "meaning": "Getupduration/posepairs8/0,6/1,6/2,6/3,6/4,8006/5,0; negative8006 registers70e0 andEXT.W lowbyte6"
+        },
+        {
+          "start": "0x71c4",
+          "end_exclusive": "0x71cc",
+          "sha256": "715a125ba306719bb42cabe8e89027d88b5e59c4dd1a9163324f44b1d94926b1",
+          "width": 2,
+          "meaning": "Verticallaunch velocities32,37,42,48 indexedbyowner+4a bits3..4"
+        },
+        {
+          "start": "0x7384",
+          "end_exclusive": "0x738a",
+          "sha256": "18de6e822407438de061b4c62420570bff920bae232215be9df4ef678c55cfec",
+          "width": 2,
+          "meaning": "SpinLOD bases2495,25d9,25d9; ADD.B phasehighbyte&7 preservesbasehighbyte"
+        },
+        {
+          "start": "0x7438",
+          "end_exclusive": "0x743e",
+          "sha256": "5b73a2641d607365152b9ccbbc06deff5232e059926a916f59f93b1b1e833bcd",
+          "width": 2,
+          "meaning": "AlternatepairedimageLOD bases25e1,25e1,25e1; secondimage+15"
+        },
+        {
+          "start": "0x743e",
+          "end_exclusive": "0x74c4",
+          "sha256": "88b5f65337aa9d7969f3446985d4e285120af521f4a3328232204562d760baac",
+          "width": 2,
+          "meaning": "Alternatecount/posepairs: repeated0..11 then12..14; final120/12; zero terminator"
+        }
+      ],
+      "aliases": [
+        "sequence",
+        "next",
+        "decrement",
+        "event",
+        "sound",
+        "register_callback",
+        "draw"
+      ],
+      "external_boundaries": [
+        "0x974",
+        "0x1886",
+        "0xb7e",
+        "0x45fa",
+        "0x4580",
+        "0x4730",
+        "0x31a0",
+        "0x3220",
+        "0x6fa8"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_official_contact.c",
+      "header": "logic/recovered_official_contact.h",
+      "validation_report": "build/pwrgoal/official-contact/validation.json",
+      "c_function": "move",
+      "title": "Exact official Q14 movement, byteangle and signedwordspeed",
+      "entries": [
+        "0x7c44"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x7c44",
+          "end_exclusive": "0x7c60",
+          "sha256": "9b74ad2e92984b2b7adcce7c108ab4017e8fad084e8bc0bd33e5ffb33bf37180"
+        },
+        {
+          "start": "0x2062",
+          "end_exclusive": "0x208a",
+          "sha256": "1519f8f6b5de97a50c357234ec5601e9b0c65b1768ae511d0451eab849babc71"
+        }
+      ],
+      "validation_groups": [
+        "native_M15_boundary_original_replay",
+        "complete_original_reactions_and_shared_recovery",
+        "continuation_word_overflow_yield_timers_live_registers",
+        "independent_mame",
+        "71ea_BYTE_abs_neg128_full_word_direction_vertical_table"
+      ],
+      "role": "factored-helper",
+      "notes": "Original MOVEM.W signs inputs;2062 MULS.W/ASL.L2/SWAP wraps32-bitproducts. Lowanglebyte indexesQ14;Yusesangle+192. WorldXYwordaddition wraps. Actor+4 is not modified.",
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "Original256signedQ14cosinewords"
+        }
+      ],
+      "aliases": [
+        "component"
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_official_contact.c",
+      "header": "logic/recovered_official_contact.h",
+      "validation_report": "build/pwrgoal/official-contact/validation.json",
+      "c_function": "draw_sequence",
+      "title": "Official airborne/ground/getup pose selection fromliveD5 andA3",
+      "entries": [
+        "0x71cc",
+        "0x735c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x71cc",
+          "end_exclusive": "0x71ea",
+          "sha256": "790c7d7b88b01c06c0674dd252ff34280b6d64deb16089ecec70e189254b6978"
+        },
+        {
+          "start": "0x735c",
+          "end_exclusive": "0x7378",
+          "sha256": "5d6d80f670805d97bce74569b71784ea4f9bf717fba4396c1730341df9653813"
+        }
+      ],
+      "validation_groups": [
+        "native_M15_boundary_original_replay",
+        "complete_original_reactions_and_shared_recovery",
+        "continuation_word_overflow_yield_timers_live_registers",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "717a bases serve airborne/ground,7186 bases servegetup. Index=(LOD*2+D5.high).w signed; image=base+ROMword[A3]+D5.low modulo65536. Original71cc hasclip beforeselection; candidate emittedbeforeclip andproject helper applies visiblecache. Native render transport retains table,base,pose,height,layer andeventindex. Explicit projectionboundary means candidate is not an asserted visible queue call.",
+      "tables": [
+        {
+          "start": "0x717a",
+          "end_exclusive": "0x7186",
+          "sha256": "191c62cb2f4a1756d16ba1905eb2fca0a3037b0e56d53b6a94e70786606562a7",
+          "width": 2,
+          "meaning": "Airborne/groundbases2425,256d,256d,24b5,261f,261f"
+        },
+        {
+          "start": "0x7186",
+          "end_exclusive": "0x7192",
+          "sha256": "7990883876598d28b3d943abd6d5b0c2f3d18020ad3a8f94ff29cd631b04f94e",
+          "width": 2,
+          "meaning": "Getupbases240d,2555,2555,249d,2607,2607"
+        }
+      ],
+      "aliases": [],
+      "external_boundaries": [
+        "0x7c08",
+        "0x7bd6",
+        "0x31a0"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_official_contact.c",
+      "header": "logic/recovered_official_contact.h",
+      "validation_report": "build/pwrgoal/official-contact/validation.json",
+      "c_function": "powergoal_official_contact_project",
+      "title": "Original official unsignedword clipping and visibleprojectedcache",
+      "entries": [
+        "0x7bd6",
+        "0x7c08"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x7bd6",
+          "end_exclusive": "0x7bea",
+          "sha256": "46bc9898b2871af19bf3d58127060b5b6b9fab44aff0fbbf85b48df848e6347d"
+        },
+        {
+          "start": "0x7c08",
+          "end_exclusive": "0x7c24",
+          "sha256": "65dddb634a5468d958833522ccb5f6a9f01028471377dee8478cad413eab33d1"
+        }
+      ],
+      "validation_groups": [
+        "original7bd6_clip_wordwrap_visible_cache",
+        "independent_mame"
+      ],
+      "role": "reconstructed",
+      "notes": "Original unsignedWORD tests(px+224)<448 and(py+112)<368. Offscreen7c08 discardsitscallerreturn. Visible7be0 writesactor+28/+2a;7bd6 clearsD0highbefore31a0. Cfunction implementsonlyclip/cache andreturnsvisibility; imagevalue/scale/queue boundary remainscaller responsibility. Separateoriginaloracle verifies actualgraphicword0 andstackclipreturn.",
+      "tables": [],
+      "aliases": [],
+      "external_boundaries": [
+        "0x31a0"
+      ]
+    }
+  ],
+  "caller_contracts": [
+    {
+      "entry": "0x2ac0e",
+      "callback_call": "0x2ac62",
+      "service": "0xb8a",
+      "task_id": "0x24",
+      "callback": "0x70e0",
+      "contact_angle_write": "0x2ac6e",
+      "contact_speed_write": "0x2ac74",
+      "pending_flags": "0x2ac8a/0x2ac9c",
+      "meaning": "Accepted registration is consumed beforecontactwrites; laterofficialslotexecutes70e0."
+    },
+    {
+      "entry": "0x70e0",
+      "table": "0x70a0",
+      "code": {
+        "start": "0x70e0",
+        "end_exclusive": "0x7108",
+        "sha256": "3f0759893319ef656e10f26afd9b0a8a4d9a398498b54c41022b63cd44fed1dc"
+      },
+      "table_bytes": {
+        "start": "0x70a0",
+        "end_exclusive": "0x70e0",
+        "sha256": "cf4497771e5bfe45dbcc5f572e7388737f25d6fe0f9182397192fc88f944cc02",
+        "width": 4
+      },
+      "flags": {
+        "0x4000": "0x71ea",
+        "0x2000": "0x738a"
+      },
+      "meaning": "BFFFO firstsetbitpriority overfullword; samepriority/noflags re-registerandRTSto interruptedcoroutine."
+    },
+    {
+      "entry": "0x6fa8",
+      "code": {
+        "start": "0x6fa8",
+        "end_exclusive": "0x6fd0",
+        "sha256": "1c246d82b23ccdd8a9b9718246db63b36210ac2047ef7e6219e9b31055ac828d"
+      },
+      "c_source": "logic/recovered_goal_actor.c",
+      "c_function": "powergoal_goal_actor_tick",
+      "meaning": "SharedtaskresetA7=A6, register70e0,clearflags/globalbytes,retargetball; sameupdate normalofficialloop6fd0."
+    }
+  ]
+}

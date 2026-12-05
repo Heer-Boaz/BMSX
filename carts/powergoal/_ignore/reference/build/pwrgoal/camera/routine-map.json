@@ -1,0 +1,485 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original MC68020 byte addresses; range ends exclusive",
+  "scope": "Resumed original moving camera8 and projection6, exact task36 and audio prefix8d6a. Existing original saved state imported read-only; no cold-start replacement or full background renderer claim.",
+  "caller_contracts": [
+    {
+      "task": 8,
+      "initial_original_entry": "0x6a40",
+      "resume": "0x6dfc",
+      "slot_in_natural_capture": "0x408978",
+      "inputs": "A2target,A6sixty-byte original localrecord,A5=410000; commandglobals1012a..1013f; validactor/owner pointers and nonzero transitionduration when commanded."
+    },
+    {
+      "task": 6,
+      "initial_original_entry": "0x4418",
+      "resume": "0x445e",
+      "slot_in_natural_capture": "0x408b78",
+      "inputs": "D2..D5 lowwords plus localcounter at savedSP+66; angles0..192,height16..256 and nonzero valid perspective denominators. Focalfc2e/fc30 and rowbounds are original RAM inputs."
+    },
+    {
+      "task": 54,
+      "initial_original_entry": "0x6e76",
+      "resume": "0x6e9c",
+      "slot_in_natural_capture": "0x40cb78",
+      "inputs": "LiveD0 lowword counter; realworker requests normal camera then allocates this later-slot monitor."
+    }
+  ],
+  "task_order": "Original camera8 then projection6 before selectors/actors;36 has its real allocated later slot, before goalworkers ingoal-order003.",
+  "independent_captures": [
+    "captures/camera-goal-002/run.json"
+  ],
+  "historical_incomplete_captures": [
+    "captures/camera-goal-001/run.json"
+  ],
+  "routines": [
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "powergoal_camera_import",
+      "title": "Read-only import van beide oorspronkelijke974-registerframes",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [],
+      "role": "host-adapter",
+      "notes": "Reads active original slots by taskID8/6, requires saved return6dfc/445e; importsA2/A6 and lowD2..D5 plus localword. No original routine body, no RAM writes, no synthesized future state.",
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "powergoal_camera_follow_tick",
+      "title": "Taak8: oorspronkelijke doelvolging, interpolatie en camerabegrenzing",
+      "entries": [
+        "0x6dfc",
+        "0x6b3e",
+        "0x6988",
+        "0x6996",
+        "0x6a02",
+        "0x6936"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x6936",
+          "end_exclusive": "0x6942",
+          "sha256": "f5e186f865b5f519c7d132b19f803dbc1d56be48f747b8f2ad70dceaf06e4431"
+        },
+        {
+          "start": "0x6962",
+          "end_exclusive": "0x6a40",
+          "sha256": "e29ee071deee2cde94d0c2992531183f9fb4f9a3e8cf989d24a3fca6425d7a1b"
+        },
+        {
+          "start": "0x6b3e",
+          "end_exclusive": "0x6e10",
+          "sha256": "57ec224bcb8dbb97b805584b274fe367aded0569a6969321d7fed627b969c13b"
+        },
+        {
+          "start": "0x2062",
+          "end_exclusive": "0x208a",
+          "sha256": "1519f8f6b5de97a50c357234ec5601e9b0c65b1768ae511d0451eab849babc71"
+        }
+      ],
+      "validation_groups": [
+        "follow_natural_input_oracle",
+        "follow_commands_and_motion",
+        "independent_mame_follow"
+      ],
+      "role": "coroutine",
+      "notes": "Resumes existing6dfc state. A2target/A6sixty-byte context remain live; priority flags and integer fractions preserve width. Core ends at original8dec service request, then original974wait1. Cold6a40 initialization is explicitly outside this resume API.",
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "256 original signed movement components read by2062; byte addition192 wraps for the second component."
+        },
+        {
+          "start": "0x6942",
+          "end_exclusive": "0x6962",
+          "sha256": "889883607a1571f6814da778048fb9c46e5a411a95137c7070e4815eb860e6df",
+          "width": 4,
+          "meaning": "BFFFO command table:6988,6996,6a02 then five6936 defaults; highest requested bit first."
+        }
+      ],
+      "external_boundaries": [
+        {
+          "entry": "0x4d72",
+          "kind": "external-video-service",
+          "contract": "Original tile-strip inputD0.w, no camera input feedback."
+        },
+        {
+          "entry": "0x8dec",
+          "kind": "external-background-service",
+          "contract": "Audio prefix8d6a is separately reconstructed; remaining background video/state is outside camera and has no camera feedback."
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "new_target",
+      "title": "Doelpointer en oorspronkelijke richting-/inhaalbytes",
+      "entries": [
+        "0x6b00"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x6b00",
+          "end_exclusive": "0x6b3e",
+          "sha256": "3a9a6b2008356f668a329fc0c045091c0722a52c2ff7c367257b484e4549d64b"
+        }
+      ],
+      "validation_groups": [
+        "follow_commands_and_motion",
+        "independent_mame_follow"
+      ],
+      "role": "internal-helper",
+      "notes": "Zero target enters automatic ball/owner selection; compares existing trackedXY and preserves independent flags36..3b.",
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "follow_acceleration",
+      "title": "Exacte inhaalversnelling en bytebrede stopafstand",
+      "entries": [
+        "0x6e10"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x6e10",
+          "end_exclusive": "0x6e5a",
+          "sha256": "4cefd815d270a6031159d1cf6c1dabd79ff38d46aa3de46720f627d247af4fe7"
+        }
+      ],
+      "validation_groups": [
+        "follow_acceleration_widths",
+        "follow_commands_and_motion"
+      ],
+      "role": "internal-helper",
+      "notes": "ADDQ.B does not carry into high byte; signedSUBQ/BLE/BGT includes overflow boundary cases. InputsD0.w distance,A0speed,A1mode,A5 globals.",
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "camera_clamp",
+      "title": "Vier oorspronkelijke camerabegrenzingen en tile-stripverzoeken",
+      "entries": [
+        "0x4bee",
+        "0x4c2e",
+        "0x4c6e",
+        "0x4cae"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x4bee",
+          "end_exclusive": "0x4cee",
+          "sha256": "b5e9e4fbe3e4c1d1fb7f3ff04f2a7197e305a19daa1346b465f9daa289e88dbf"
+        }
+      ],
+      "validation_groups": [
+        "follow_commands_and_motion",
+        "independent_mame_follow"
+      ],
+      "role": "internal-helper",
+      "notes": "Signed63 step maximum and original axis bounds, fc62 tile threshold. The original4d72 body is an explicit video event, not executed by this camera module.",
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "powergoal_camera_projection_tick",
+      "title": "Taak6: actuele co\u00ebffici\u00ebnten, rijtabellen en herbouwtellers",
+      "entries": [
+        "0x445e"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x445e",
+          "end_exclusive": "0x456a",
+          "sha256": "22df474de0542b972a279e8fcf73a45bb4612508a1aa174f1fc8783ae1a86b72"
+        }
+      ],
+      "validation_groups": [
+        "projection_natural_input_oracle",
+        "projection_full_and_scroll",
+        "independent_mame_projection",
+        "projection_refresh_transitions"
+      ],
+      "role": "coroutine",
+      "notes": "Resumes original445e with D2previousY,D3angle,D4focal,D5height and two-byte local refresh counter. Preserves original full versus scroll-only rebuild and fc40/fc42 lag. Cold4418 initialization is outside import/resume API.",
+      "tables": [
+        {
+          "start": "0x55f0",
+          "end_exclusive": "0x57f0",
+          "sha256": "5e58cfb3597d5b9eb0243b7987a949c4e106ad9869e6ceb0a422f449727ea11d",
+          "width": 2,
+          "meaning": "256 original quarter-angle words;57f0 indexes forward,57fc indexes backward from57ee."
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "coefficients",
+      "title": "Originele sinus-/cosinusco\u00ebffici\u00ebnten en focalproduct",
+      "entries": [
+        "0x44d8",
+        "0x47a2"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x44d8",
+          "end_exclusive": "0x44fe",
+          "sha256": "bdeaa237de331c97923eb18009a011236bf7ddfd8914e8f37d67f942ad9e0644"
+        },
+        {
+          "start": "0x47a2",
+          "end_exclusive": "0x47c8",
+          "sha256": "bdeaa237de331c97923eb18009a011236bf7ddfd8914e8f37d67f942ad9e0644"
+        }
+      ],
+      "validation_groups": [
+        "projection_full_and_scroll",
+        "independent_mame_projection",
+        "projection_refresh_transitions"
+      ],
+      "role": "internal-helper",
+      "notes": "Writesfc24 sine,fc26 cosine andfc20 long2*cosine*focal; identical arithmetic shared by both original entry paths.",
+      "tables": [
+        {
+          "start": "0x55f0",
+          "end_exclusive": "0x57f0",
+          "sha256": "5e58cfb3597d5b9eb0243b7987a949c4e106ad9869e6ceb0a422f449727ea11d",
+          "width": 2,
+          "meaning": "256 original quarter-angle words;57f0 indexes forward,57fc indexes backward from57ee."
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "row_curve",
+      "title": "Perspectief per schermrij en oorspronkelijke horizonpoort",
+      "entries": [
+        "0x48f4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x48f4",
+          "end_exclusive": "0x4954",
+          "sha256": "a34bafa4d1d8eebfb24ae4ef939af7650e7122c98e364c834dfe7f7e1aef07f6"
+        }
+      ],
+      "validation_groups": [
+        "projection_full_and_scroll",
+        "independent_mame_projection",
+        "projection_refresh_transitions"
+      ],
+      "role": "internal-helper",
+      "notes": "Original unsignedlong divisions, word-row underflow and early horizon break. Writes624400+bank stream and returns final row/word.",
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "row_tables",
+      "title": "Rijschalen en drie oorspronkelijke F3-videostromen",
+      "entries": [
+        "0x47d0"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x47d0",
+          "end_exclusive": "0x48f4",
+          "sha256": "9a032b526ecca9be41a04961d290981c4be6044dcb7af3ee6dbe14583b0ae480"
+        }
+      ],
+      "validation_groups": [
+        "projection_full_and_scroll",
+        "independent_mame_projection",
+        "projection_refresh_transitions"
+      ],
+      "role": "internal-helper",
+      "notes": "Writes WorkRAMf820.. and F3streams624400/628400/62a400 plus810cbank; original post-horizon tail, partial-row updates and overlapping32bit range-cache copies retained. NULLvideo discards only video writes.",
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "sine",
+      "title": "Voorwaartse oorspronkelijke tabellookup",
+      "entries": [
+        "0x57f0"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x57f0",
+          "end_exclusive": "0x57fc",
+          "sha256": "4cc57f8ce3b1470ff99e241f97ae56c23076bdf959927304dcae3632fd10da82"
+        }
+      ],
+      "validation_groups": [
+        "original_trigonometric_table",
+        "projection_full_and_scroll"
+      ],
+      "role": "internal-helper",
+      "notes": "All256 low-byte inputs checked against original68020 indexed addressing.",
+      "tables": [
+        {
+          "start": "0x55f0",
+          "end_exclusive": "0x57f0",
+          "sha256": "5e58cfb3597d5b9eb0243b7987a949c4e106ad9869e6ceb0a422f449727ea11d",
+          "width": 2,
+          "meaning": "256 original quarter-angle words;57f0 indexes forward,57fc indexes backward from57ee."
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "cosine",
+      "title": "Achterwaartse oorspronkelijke tabellookup",
+      "entries": [
+        "0x57fc"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x57fc",
+          "end_exclusive": "0x5808",
+          "sha256": "82edb63f860e4a6fd41e5da293c0091bce6acbe9f240798c5bb6451dac48899d"
+        }
+      ],
+      "validation_groups": [
+        "original_trigonometric_table",
+        "projection_full_and_scroll"
+      ],
+      "role": "internal-helper",
+      "notes": "AND.Wff thenNOT.W and signedword scaled2 indexing from57f0; table read is57ee-2*byte.",
+      "tables": [
+        {
+          "start": "0x55f0",
+          "end_exclusive": "0x57f0",
+          "sha256": "5e58cfb3597d5b9eb0243b7987a949c4e106ad9869e6ceb0a422f449727ea11d",
+          "width": 2,
+          "meaning": "256 original quarter-angle words;57f0 indexes forward,57fc indexes backward from57ee."
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "powergoal_camera_background_sound",
+      "title": "Originele geluids-/stateprefix van achtergrondservice8dec",
+      "entries": [
+        "0x8d6a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x8d6a",
+          "end_exclusive": "0x8dec",
+          "sha256": "c078ca420309542e11373c76ee2e17f89f4ff560d853c39ba7333c3591de765b"
+        }
+      ],
+      "validation_groups": [
+        "background_sound_prefix",
+        "independent_mame_background_sound"
+      ],
+      "role": "reconstructed",
+      "notes": "Keeps originalf7b5gate,033b/033c state, cameraaxis thresholds, ordered98/start or six stop requests. No synthesized ambience.",
+      "tables": [
+        {
+          "start": "0x8d4a",
+          "end_exclusive": "0x8d5e",
+          "sha256": "c7d0a305a5ca92cb8b1ed1cb74a1074065793543771fba7070a425cd360a8398",
+          "width": 2,
+          "meaning": "Two lists of five signed camera-axis thresholds."
+        },
+        {
+          "start": "0x8d5e",
+          "end_exclusive": "0x8d6a",
+          "sha256": "0f3253d1813e9c671d9abcf002cb44e7b0cfb044d4317c7d59765d62844eb693",
+          "width": 2,
+          "meaning": "Six original commandwords98..93 used by backwards selector and stop loop."
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "powergoal_camera_settle_begin",
+      "title": "Taak36: oorspronkelijke tellerinitialisatie",
+      "entries": [
+        "0x6e76"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x6e76",
+          "end_exclusive": "0x6e78",
+          "sha256": "348f197aeb0d6412801fdcaed9179930c0f7585d022e7affb80150d9632b1bf8"
+        }
+      ],
+      "validation_groups": [
+        "settling_task36",
+        "independent_mame_settling"
+      ],
+      "role": "coroutine",
+      "notes": "OriginalMOVEQ30 initializes the live lowword counter. Hostfinished flag is only transport state.",
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_camera.c",
+      "header": "logic/recovered_camera.h",
+      "validation_report": "build/pwrgoal/camera/validation.json",
+      "c_function": "powergoal_camera_settle_tick",
+      "title": "Taak36: dertig passende standen en echte taakuitgang",
+      "entries": [
+        "0x6e78",
+        "0x6e9c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x6e78",
+          "end_exclusive": "0x6ea0",
+          "sha256": "2dbfab418a95158a8780261860a0eb3911c090c1f72f60c0982667259f724ab9"
+        }
+      ],
+      "validation_groups": [
+        "settling_task36",
+        "independent_mame_settling"
+      ],
+      "role": "coroutine",
+      "notes": "Decrements only whenfc2a=68 andfc2c=58; mismatch preserves counter. SignedSUBQ/BGT exact; writes033e=ff then originaltaskexitb18. One974wait otherwise.",
+      "tables": [],
+      "external_boundaries": []
+    }
+  ]
+}

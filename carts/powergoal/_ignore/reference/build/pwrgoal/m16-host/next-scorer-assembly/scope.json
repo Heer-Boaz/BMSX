@@ -1,0 +1,36 @@
+{
+  "role": "external original assembly context; no C implementation or execution-equivalence claim",
+  "ranges": [
+    [
+      "0xf550",
+      "0xf5f0"
+    ],
+    [
+      "0x10118",
+      "0x1025c"
+    ],
+    [
+      "0x10296",
+      "0x1032c"
+    ],
+    [
+      "0xfd40",
+      "0xfd4e"
+    ],
+    [
+      "0x10b7a",
+      "0x10be2"
+    ],
+    [
+      "0x10c06",
+      "0x10c3a"
+    ],
+    [
+      "0x200a",
+      "0x201a"
+    ]
+  ],
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "table_file": "tables.json",
+  "disassembler_receipt": "disassembler-receipt.json"
+}

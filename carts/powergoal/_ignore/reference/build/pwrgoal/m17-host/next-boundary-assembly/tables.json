@@ -1,0 +1,692 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "tables": [
+    {
+      "start": 90426,
+      "end_exclusive": 90434,
+      "width": 2,
+      "meaning": "Four imagebases for17188: nativeLOD/scale selection",
+      "sha256": "008413a521d6957691f3a40a6f64abe4bf450902e32e44dbd95d2f1fc8d44f10",
+      "bytes_hex": "09d61271127118ea",
+      "values": [
+        2518,
+        4721,
+        4721,
+        6378
+      ]
+    },
+    {
+      "start": 90526,
+      "end_exclusive": 90536,
+      "width": 2,
+      "meaning": "D7 DBRA counts2,3,10,2 thennegative terminator",
+      "sha256": "bf085e8683f74952e16a66fe5bd4141ebcaf9314ac27b933abb38b8acac3b8c8",
+      "bytes_hex": "00020003000a0002ffff",
+      "values": [
+        2,
+        3,
+        10,
+        2,
+        65535
+      ]
+    },
+    {
+      "start": 90536,
+      "end_exclusive": 90546,
+      "width": 2,
+      "meaning": "D5 poseoffsets0,1,2,1 thenterminator",
+      "sha256": "5e38309120af8790d83aecccc8ef02ccc38edba66c458f09f9f72a70a4fa9fa5",
+      "bytes_hex": "0000000100020001ffff",
+      "values": [
+        0,
+        1,
+        2,
+        1,
+        65535
+      ]
+    },
+    {
+      "start": 197478,
+      "end_exclusive": 197542,
+      "width": 2,
+      "meaning": "32direction/distance handlerindices; ffff rejects",
+      "sha256": "cb20a734c7e17a911eeeaa39685fc3f6a9e55cbc3e90f5aa07e1423e89983e50",
+      "bytes_hex": "000000010002000200010001000200020003ffffffffffff0001000100020002000000010002000200010001000200020004ffffffffffff0001000100020002",
+      "values": [
+        0,
+        1,
+        2,
+        2,
+        1,
+        1,
+        2,
+        2,
+        3,
+        65535,
+        65535,
+        65535,
+        1,
+        1,
+        2,
+        2,
+        0,
+        1,
+        2,
+        2,
+        1,
+        1,
+        2,
+        2,
+        4,
+        65535,
+        65535,
+        65535,
+        1,
+        1,
+        2,
+        2
+      ]
+    },
+    {
+      "start": 197542,
+      "end_exclusive": 197562,
+      "width": 4,
+      "meaning": "Five absolute near-action entryaddresses",
+      "sha256": "2456c4f2114f88f38f2da48e9b8bf88470d0bca32802848c74502a8b94cccbd1",
+      "bytes_hex": "000161420001606a000163fe000163260001632c",
+      "values": [
+        90434,
+        90218,
+        91134,
+        90918,
+        90924
+      ]
+    },
+    {
+      "start": 87296,
+      "end_exclusive": 87312,
+      "width": 2,
+      "meaning": "Sharedidle base tables",
+      "sha256": "076f91fc7429a6c216278880dbb8ebd00be58f90eddc5789b155bb786df86b4e",
+      "bytes_hex": "0b960e92146e1a581e511f2921e8224a",
+      "values": [
+        2966,
+        3730,
+        5230,
+        6744,
+        7761,
+        7977,
+        8680,
+        8778
+      ]
+    },
+    {
+      "start": 87396,
+      "end_exclusive": 87404,
+      "width": 2,
+      "meaning": "Alternate sharedidle base table",
+      "sha256": "5ff770d81dfbfa11669cdfef644ed1cd334640803d7756d678f44b88a7e43694",
+      "bytes_hex": "08de0cda112617d8",
+      "values": [
+        2270,
+        3290,
+        4390,
+        6104
+      ]
+    },
+    {
+      "start": 64846,
+      "end_exclusive": 64852,
+      "width": 2,
+      "meaning": "FE08 threeimagebases",
+      "sha256": "3e48f2b1f7e7be2a2d675620a516ba6ce3746e8cf225974de8e162c288adaaac",
+      "bytes_hex": "0fcc0fcc0fcc",
+      "values": [
+        4044,
+        4044,
+        4044
+      ]
+    },
+    {
+      "start": 64852,
+      "end_exclusive": 64896,
+      "width": 2,
+      "meaning": "Overlapping duration/pose/subsequence andcallback words",
+      "sha256": "4818386c13ee2eaf2c837ef5842bd24e278981b5ef4839ae0e9312100250df2f",
+      "bytes_hex": "000a00020000000200018008000000060001000a000200000002000180040000000300010004000200008000",
+      "values": [
+        10,
+        2,
+        0,
+        2,
+        1,
+        32776,
+        0,
+        6,
+        1,
+        10,
+        2,
+        0,
+        2,
+        1,
+        32772,
+        0,
+        3,
+        1,
+        4,
+        2,
+        0,
+        32768
+      ]
+    },
+    {
+      "start": 64896,
+      "end_exclusive": 64924,
+      "width": 2,
+      "meaning": "FE08 randomprogram0: counter andself-relative signed words",
+      "sha256": "7e6a108de8712279850c23b95da5cb20e8b95aad109368fa9f1f1538306c846c",
+      "bytes_hex": "000affd2ffd6ffe6ffd2ffd0ffe0ffdeffdcffdaffd8ffd6011effe4",
+      "values": [
+        10,
+        65490,
+        65494,
+        65510,
+        65490,
+        65488,
+        65504,
+        65502,
+        65500,
+        65498,
+        65496,
+        65494,
+        286,
+        65508
+      ],
+      "initial_counter": 10,
+      "relative_word_targets": [
+        {
+          "word_address": 64898,
+          "word": 65490,
+          "target": 64852
+        },
+        {
+          "word_address": 64900,
+          "word": 65494,
+          "target": 64858
+        },
+        {
+          "word_address": 64902,
+          "word": 65510,
+          "target": 64876
+        },
+        {
+          "word_address": 64904,
+          "word": 65490,
+          "target": 64858
+        },
+        {
+          "word_address": 64906,
+          "word": 65488,
+          "target": 64858
+        },
+        {
+          "word_address": 64908,
+          "word": 65504,
+          "target": 64876
+        },
+        {
+          "word_address": 64910,
+          "word": 65502,
+          "target": 64876
+        },
+        {
+          "word_address": 64912,
+          "word": 65500,
+          "target": 64876
+        },
+        {
+          "word_address": 64914,
+          "word": 65498,
+          "target": 64876
+        },
+        {
+          "word_address": 64916,
+          "word": 65496,
+          "target": 64876
+        },
+        {
+          "word_address": 64918,
+          "word": 65494,
+          "target": 64876
+        },
+        {
+          "word_address": 64920,
+          "word": 286,
+          "target": 65206
+        },
+        {
+          "word_address": 64922,
+          "word": 65508,
+          "target": 64894
+        }
+      ],
+      "interpretation_limit": "Targets are literal signed-offset resolution from each wordaddress. Whether each wordis a subsequenceorcallback depends on originalA0/D6/A4 cursor; no executioncoverage claim."
+    },
+    {
+      "start": 64924,
+      "end_exclusive": 64954,
+      "width": 2,
+      "meaning": "FE08 randomprogram1: counter andself-relative signed words",
+      "sha256": "558bad3c2d7cac88ce8678e3450b0a90b4ab8ddca36ed41da59bfbd758e94417",
+      "bytes_hex": "000bffb6ffbaffb8ffc8ffc6ffb2ffc2ffc0ffbeffaaffbaffb80100ffc6",
+      "values": [
+        11,
+        65462,
+        65466,
+        65464,
+        65480,
+        65478,
+        65458,
+        65474,
+        65472,
+        65470,
+        65450,
+        65466,
+        65464,
+        256,
+        65478
+      ],
+      "initial_counter": 11,
+      "relative_word_targets": [
+        {
+          "word_address": 64926,
+          "word": 65462,
+          "target": 64852
+        },
+        {
+          "word_address": 64928,
+          "word": 65466,
+          "target": 64858
+        },
+        {
+          "word_address": 64930,
+          "word": 65464,
+          "target": 64858
+        },
+        {
+          "word_address": 64932,
+          "word": 65480,
+          "target": 64876
+        },
+        {
+          "word_address": 64934,
+          "word": 65478,
+          "target": 64876
+        },
+        {
+          "word_address": 64936,
+          "word": 65458,
+          "target": 64858
+        },
+        {
+          "word_address": 64938,
+          "word": 65474,
+          "target": 64876
+        },
+        {
+          "word_address": 64940,
+          "word": 65472,
+          "target": 64876
+        },
+        {
+          "word_address": 64942,
+          "word": 65470,
+          "target": 64876
+        },
+        {
+          "word_address": 64944,
+          "word": 65450,
+          "target": 64858
+        },
+        {
+          "word_address": 64946,
+          "word": 65466,
+          "target": 64876
+        },
+        {
+          "word_address": 64948,
+          "word": 65464,
+          "target": 64876
+        },
+        {
+          "word_address": 64950,
+          "word": 256,
+          "target": 65206
+        },
+        {
+          "word_address": 64952,
+          "word": 65478,
+          "target": 64894
+        }
+      ],
+      "interpretation_limit": "Targets are literal signed-offset resolution from each wordaddress. Whether each wordis a subsequenceorcallback depends on originalA0/D6/A4 cursor; no executioncoverage claim."
+    },
+    {
+      "start": 64954,
+      "end_exclusive": 64982,
+      "width": 2,
+      "meaning": "FE08 randomprogram2: counter andself-relative signed words",
+      "sha256": "3d5595932ec68ec72e9e455ab2ecba27c54f471dd8bfe51af37c918601ef350e",
+      "bytes_hex": "000aff98ffaeffacff98ffa8ffa6ff92ffa2ffa0ff8cff9c00e4ffaa",
+      "values": [
+        10,
+        65432,
+        65454,
+        65452,
+        65432,
+        65448,
+        65446,
+        65426,
+        65442,
+        65440,
+        65420,
+        65436,
+        228,
+        65450
+      ],
+      "initial_counter": 10,
+      "relative_word_targets": [
+        {
+          "word_address": 64956,
+          "word": 65432,
+          "target": 64852
+        },
+        {
+          "word_address": 64958,
+          "word": 65454,
+          "target": 64876
+        },
+        {
+          "word_address": 64960,
+          "word": 65452,
+          "target": 64876
+        },
+        {
+          "word_address": 64962,
+          "word": 65432,
+          "target": 64858
+        },
+        {
+          "word_address": 64964,
+          "word": 65448,
+          "target": 64876
+        },
+        {
+          "word_address": 64966,
+          "word": 65446,
+          "target": 64876
+        },
+        {
+          "word_address": 64968,
+          "word": 65426,
+          "target": 64858
+        },
+        {
+          "word_address": 64970,
+          "word": 65442,
+          "target": 64876
+        },
+        {
+          "word_address": 64972,
+          "word": 65440,
+          "target": 64876
+        },
+        {
+          "word_address": 64974,
+          "word": 65420,
+          "target": 64858
+        },
+        {
+          "word_address": 64976,
+          "word": 65436,
+          "target": 64876
+        },
+        {
+          "word_address": 64978,
+          "word": 228,
+          "target": 65206
+        },
+        {
+          "word_address": 64980,
+          "word": 65450,
+          "target": 64894
+        }
+      ],
+      "interpretation_limit": "Targets are literal signed-offset resolution from each wordaddress. Whether each wordis a subsequenceorcallback depends on originalA0/D6/A4 cursor; no executioncoverage claim."
+    },
+    {
+      "start": 64982,
+      "end_exclusive": 65016,
+      "width": 2,
+      "meaning": "FE08 randomprogram3: counter andself-relative signed words",
+      "sha256": "159d0627570e4143e5994b54eb33192aa772e36f12002c02c61e7b126376e9c2",
+      "bytes_hex": "000dff7cff92ff90ff7cff8cff8aff76ff86ff84ff82ff80ff7eff7cff7a00c2ff88",
+      "values": [
+        13,
+        65404,
+        65426,
+        65424,
+        65404,
+        65420,
+        65418,
+        65398,
+        65414,
+        65412,
+        65410,
+        65408,
+        65406,
+        65404,
+        65402,
+        194,
+        65416
+      ],
+      "initial_counter": 13,
+      "relative_word_targets": [
+        {
+          "word_address": 64984,
+          "word": 65404,
+          "target": 64852
+        },
+        {
+          "word_address": 64986,
+          "word": 65426,
+          "target": 64876
+        },
+        {
+          "word_address": 64988,
+          "word": 65424,
+          "target": 64876
+        },
+        {
+          "word_address": 64990,
+          "word": 65404,
+          "target": 64858
+        },
+        {
+          "word_address": 64992,
+          "word": 65420,
+          "target": 64876
+        },
+        {
+          "word_address": 64994,
+          "word": 65418,
+          "target": 64876
+        },
+        {
+          "word_address": 64996,
+          "word": 65398,
+          "target": 64858
+        },
+        {
+          "word_address": 64998,
+          "word": 65414,
+          "target": 64876
+        },
+        {
+          "word_address": 65000,
+          "word": 65412,
+          "target": 64876
+        },
+        {
+          "word_address": 65002,
+          "word": 65410,
+          "target": 64876
+        },
+        {
+          "word_address": 65004,
+          "word": 65408,
+          "target": 64876
+        },
+        {
+          "word_address": 65006,
+          "word": 65406,
+          "target": 64876
+        },
+        {
+          "word_address": 65008,
+          "word": 65404,
+          "target": 64876
+        },
+        {
+          "word_address": 65010,
+          "word": 65402,
+          "target": 64876
+        },
+        {
+          "word_address": 65012,
+          "word": 194,
+          "target": 65206
+        },
+        {
+          "word_address": 65014,
+          "word": 65416,
+          "target": 64894
+        }
+      ],
+      "interpretation_limit": "Targets are literal signed-offset resolution from each wordaddress. Whether each wordis a subsequenceorcallback depends on originalA0/D6/A4 cursor; no executioncoverage claim."
+    },
+    {
+      "start": 65016,
+      "end_exclusive": 65032,
+      "width": 4,
+      "meaning": "Four absolute randomprogram pointers",
+      "sha256": "5bedb9b3070388adbb90ecb96ff1c0c2171cce3fa0ea1e0fdc5d4f58de416622",
+      "bytes_hex": "0000fd800000fd9c0000fdba0000fdd6",
+      "values": [
+        64896,
+        64924,
+        64954,
+        64982
+      ]
+    },
+    {
+      "start": 64598,
+      "end_exclusive": 64604,
+      "width": 2,
+      "meaning": "Three fallback imagebases usedvia410782",
+      "sha256": "9c4c5d8d766f7f21b989c3e8e9bf1e47029f08b8579ac3166e51a8a0034659a5",
+      "bytes_hex": "161c161c161c",
+      "values": [
+        5660,
+        5660,
+        5660
+      ]
+    },
+    {
+      "start": 64646,
+      "end_exclusive": 64664,
+      "width": 2,
+      "meaning": "FallbackWORD sequence enteredbyFEB6",
+      "sha256": "f71fe4fcc367b79d7c927224d605267c793e0a2af8c2ddd758f17a26ec754f19",
+      "bytes_hex": "000c00000004000100040002803c00030000",
+      "values": [
+        12,
+        0,
+        4,
+        1,
+        4,
+        2,
+        32828,
+        3,
+        0
+      ]
+    },
+    {
+      "start": 62552,
+      "end_exclusive": 62582,
+      "width": 2,
+      "meaning": "Scorerchoicecounts andsignedrelative offsets",
+      "sha256": "f6f9e37397aab7e8a8581424ec172b1163f1da71317c745eab9a6898d1be8c2c",
+      "bytes_hex": "00030346029603f00002083609a400050830099e0a980bc80ca800010e22",
+      "values": [
+        3,
+        838,
+        662,
+        1008,
+        2,
+        2102,
+        2468,
+        5,
+        2096,
+        2462,
+        2712,
+        3016,
+        3240,
+        1,
+        3618
+      ]
+    },
+    {
+      "start": 62582,
+      "end_exclusive": 62710,
+      "width": 4,
+      "meaning": "Sixteenpackedtarget/choice-table pairs",
+      "sha256": "2a35598c9fc6b3a288b34dc30166dbcede105234788e564e8fb3d8d2ff98bd34",
+      "bytes_hex": "1d7ff0000000f4581b7ffe400000f466027fec000000f4581b7ffe400000f4661b7ffe400000f4601b7ffe400000f4661d7ff0000000f4581b7ffe400000f46617fff0000000f4721b7ffe400000f46602fffe400000f4601b7ffe400000f466027fec000000f4581b7ffe400000f46607fff0000000f4721b7ffe400000f466",
+      "values": [
+        494923776,
+        62552,
+        461372992,
+        62566,
+        41937920,
+        62552,
+        461372992,
+        62566,
+        461372992,
+        62560,
+        461372992,
+        62566,
+        494923776,
+        62552,
+        461372992,
+        62566,
+        402649088,
+        62578,
+        461372992,
+        62566,
+        50331200,
+        62560,
+        461372992,
+        62566,
+        41937920,
+        62552,
+        461372992,
+        62566,
+        134213632,
+        62578,
+        461372992,
+        62566
+      ]
+    }
+  ]
+}

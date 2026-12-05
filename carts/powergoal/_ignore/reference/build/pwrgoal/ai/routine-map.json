@@ -1,0 +1,512 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; code range ends exclusive",
+  "routines": [
+    {
+      "function": "powergoal_ai_begin",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2f758"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2f758",
+          "end_exclusive": "0x2f77e"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x2f7dc",
+          "end_exclusive": "0x2f98a",
+          "meaning": "43 team role rows, ten byte entries each"
+        }
+      ],
+      "external_boundaries": [],
+      "validation_groups": [
+        "role_and_initialization"
+      ]
+    },
+    {
+      "function": "powergoal_ai_reset_choices",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2f98a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2f98a",
+          "end_exclusive": "0x2f9c6"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "decision_reset"
+      ]
+    },
+    {
+      "function": "powergoal_ai_accelerate",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2fab6"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2fab6",
+          "end_exclusive": "0x2fae8"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "accelerate"
+      ]
+    },
+    {
+      "function": "powergoal_ai_approach_speed",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2fae8"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2fae8",
+          "end_exclusive": "0x2fb0a"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "approach_speed"
+      ]
+    },
+    {
+      "function": "powergoal_ai_steer",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x302e0"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x302e0",
+          "end_exclusive": "0x30336"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "direction_steering"
+      ]
+    },
+    {
+      "function": "powergoal_ai_near_action",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x30336"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x30336",
+          "end_exclusive": "0x30366"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x30366",
+          "end_exclusive": "0x303a6",
+          "meaning": "Eight directions by four distance buckets"
+        },
+        {
+          "start": "0x303a6",
+          "end_exclusive": "0x303ba",
+          "meaning": "Five original action pointers"
+        }
+      ],
+      "external_boundaries": [
+        "0x16142",
+        "0x1606a",
+        "0x163fe",
+        "0x16326",
+        "0x1632c"
+      ],
+      "validation_groups": [
+        "directional_contact_choice"
+      ]
+    },
+    {
+      "function": "powergoal_ai_contact",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x50f0"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x50f0",
+          "end_exclusive": "0x51b6"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "near_opponent_displacement"
+      ]
+    },
+    {
+      "function": "powergoal_ai_move",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2f9c6",
+        "0x2f9f0",
+        "0x2fa30",
+        "0x2fa40",
+        "0x2fa86",
+        "0x2fb0a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2f9c6",
+          "end_exclusive": "0x2fa1e"
+        },
+        {
+          "start": "0x2fa2a",
+          "end_exclusive": "0x2fab6"
+        },
+        {
+          "start": "0x2fb0a",
+          "end_exclusive": "0x2fb3c"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x2fa1e",
+          "end_exclusive": "0x2fa2a",
+          "meaning": "Three possession actions"
+        }
+      ],
+      "external_boundaries": [
+        "0x17aa4",
+        "0x14cd4",
+        "0x15cce",
+        "0x15dc4",
+        "0x15f10"
+      ],
+      "validation_groups": [
+        "shared_movement_0x2f9c6",
+        "shared_movement_0x2f9f0",
+        "shared_movement_0x2fa30",
+        "shared_movement_0x2fa40",
+        "shared_movement_0x2fa86",
+        "shared_movement_0x2fb0a"
+      ]
+    },
+    {
+      "function": "powergoal_ai_shot_available",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2fe82"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2fe82",
+          "end_exclusive": "0x2feae"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x2feae",
+          "end_exclusive": "0x2fece",
+          "meaning": "Sixteen angle-bucket shot distances"
+        }
+      ],
+      "external_boundaries": [],
+      "validation_groups": [
+        "shot_distance_table"
+      ]
+    },
+    {
+      "function": "powergoal_ai_shot_target",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2fece"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2fece",
+          "end_exclusive": "0x2ff98"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "shot_angle_and_strength"
+      ]
+    },
+    {
+      "function": "powergoal_ai_wide_cross_available",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2ff98"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2ff98",
+          "end_exclusive": "0x2ffcc"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "wide_cross_gate"
+      ]
+    },
+    {
+      "function": "powergoal_ai_cross_target",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2ffcc"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2ffcc",
+          "end_exclusive": "0x30012"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "cross_target"
+      ]
+    },
+    {
+      "function": "powergoal_ai_pass_choice",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x30012"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x30012",
+          "end_exclusive": "0x300b6"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x3055c",
+          "end_exclusive": "0x30608",
+          "meaning": "43 pointers to original passing-row data"
+        }
+      ],
+      "external_boundaries": [],
+      "validation_groups": [
+        "pass_receiver_choice"
+      ]
+    },
+    {
+      "function": "powergoal_ai_pass_target",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x300b6"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x300b6",
+          "end_exclusive": "0x300f4"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "pass_distance_and_direction"
+      ]
+    },
+    {
+      "function": "powergoal_ai_ahead_pass_target",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x300f4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x300f4",
+          "end_exclusive": "0x30154"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [],
+      "validation_groups": [
+        "ahead_pass_target"
+      ]
+    },
+    {
+      "function": "powergoal_ai_avoid_opponents",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x30154"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x30154",
+          "end_exclusive": "0x30260"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x30260",
+          "end_exclusive": "0x302e0",
+          "meaning": "Eight by eight word avoidance adjustments"
+        }
+      ],
+      "external_boundaries": [],
+      "validation_groups": [
+        "opponent_avoidance_and_edges"
+      ]
+    },
+    {
+      "function": "powergoal_ai_special",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x2fb9a",
+        "0x2fb6a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2fb6a",
+          "end_exclusive": "0x2fb76"
+        },
+        {
+          "start": "0x2fb9a",
+          "end_exclusive": "0x2fe5a"
+        },
+        {
+          "start": "0x2fe7a",
+          "end_exclusive": "0x2fe82"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x2fb76",
+          "end_exclusive": "0x2fb96",
+          "meaning": "Active-low directional table"
+        },
+        {
+          "start": "0x2fe5a",
+          "end_exclusive": "0x2fe7a",
+          "meaning": "Sixteen directional distance thresholds"
+        }
+      ],
+      "external_boundaries": [
+        "0x31810",
+        "0x31818",
+        "0x319ce",
+        "0x319d6",
+        "0x31c52",
+        "0x31c5a",
+        "0x31f16",
+        "0x31f1e",
+        "0x3225e",
+        "0x32266",
+        "0x3226e",
+        "0x32276",
+        "0x3249a",
+        "0x324a2",
+        "0x3271a",
+        "0x32722",
+        "0x329b2",
+        "0x329ba"
+      ],
+      "validation_groups": [
+        "aerial_action_choice"
+      ]
+    },
+    {
+      "function": "powergoal_ai_attack",
+      "source": "logic/recovered_ai.c",
+      "header": "logic/recovered_ai.h",
+      "entries": [
+        "0x30c48"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x30c48",
+          "end_exclusive": "0x30dc6"
+        },
+        {
+          "start": "0x30dd2",
+          "end_exclusive": "0x30ee0"
+        },
+        {
+          "start": "0x30ef0",
+          "end_exclusive": "0x30fe4"
+        },
+        {
+          "start": "0x31014",
+          "end_exclusive": "0x310d2"
+        },
+        {
+          "start": "0x310d6",
+          "end_exclusive": "0x3127e"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x30dc6",
+          "end_exclusive": "0x30dd2",
+          "meaning": "Three ground-shot-strength pointers"
+        },
+        {
+          "start": "0x30ee0",
+          "end_exclusive": "0x30ef0",
+          "meaning": "Four pass-choice branches"
+        },
+        {
+          "start": "0x30fe4",
+          "end_exclusive": "0x31004",
+          "meaning": "Sixteen opponent-distance thresholds"
+        },
+        {
+          "start": "0x31004",
+          "end_exclusive": "0x31014",
+          "meaning": "Direction-to-active-low-input bytes"
+        },
+        {
+          "start": "0x310d2",
+          "end_exclusive": "0x310d6",
+          "meaning": "Special continuation pointer"
+        }
+      ],
+      "external_boundaries": [
+        "0x2f9f0",
+        "0x2fa30",
+        "0x2fa40",
+        "0x2fb0a",
+        "0x33236",
+        "0x15442",
+        "0x159d4",
+        "0x159ea",
+        "0x159f4",
+        "0x15790",
+        "0x157b8"
+      ],
+      "validation_groups": [
+        "attacking_decisions"
+      ]
+    }
+  ]
+}

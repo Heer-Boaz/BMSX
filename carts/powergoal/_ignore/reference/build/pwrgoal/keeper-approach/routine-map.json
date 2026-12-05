@@ -1,0 +1,298 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; all range ends exclusive",
+  "routines": [
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-approach/validation.json",
+      "c_function": "approach_turn",
+      "title": "Exacte byte-facing naar teamrichting tijdens balopvang",
+      "entries": [
+        "0x1fa78"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1fa78",
+          "end_exclusive": "0x1fa98",
+          "sha256": "52a680348f91c92bab658653cd988326e9ad2cd4850ed06394dfc17706d6ba0e"
+        }
+      ],
+      "validation_groups": [
+        "byte_turn_all_facings_and_preserved_highbytes",
+        "settlement_predecrement_draw_yield_and_wrap",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Private synchrone1fa78-helper. D0.b is de gewenste richting (de caller gebruikt0 voor team1 en128 voor team0). Alleen actor+5f wijzigt met1 richting het teken van SUB.B; de highbyte+5e blijft bewaard. Gelijke byte verandert niet; de exacte half-cirkel128 kiest verhogen. Alle256 facingbytes, beide echte targets en vier highbyteklassen worden tegen oorspronkelijke instructies vergeleken. D1-clobbers zijn niet als publieke C-uitvoer gemodelleerd."
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-approach/validation.json",
+      "c_function": "powergoal_keeper_continue",
+      "title": "Hoge bal benaderen, werkelijk vangen en via exacte RTS naar vasthouden",
+      "entries": [
+        "0x1c1ae",
+        "0x1e364",
+        "0x1e384",
+        "0x1e3f6",
+        "0x1e40c",
+        "0x1e42a",
+        "0x1e48c",
+        "0x1e4a8",
+        "0x1e4c0",
+        "0x1e516",
+        "0x1e520",
+        "0x1e5ac",
+        "0x1e5f6"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1c1ae",
+          "end_exclusive": "0x1c1be",
+          "sha256": "b38f6eb461ad8aa6bb97ee6dafbe20095b49ec825951e18e23e0d0f81717da27"
+        },
+        {
+          "start": "0x1e364",
+          "end_exclusive": "0x1e600",
+          "sha256": "165864d6896594dce1d0bcf3a317aa414bce5dda66b600cf19b4e0233cf9bc46"
+        }
+      ],
+      "validation_groups": [
+        "entry_modes_flags_and_LOD",
+        "approach_animation_sequence_choices",
+        "target_geometry_threshold_latch_and_movement",
+        "post_contact_guard_order_and_match_abort",
+        "actual_contact_height_speed_and_team_boundaries",
+        "catch_initialization_byte_angles_heights_LOD",
+        "settlement_predecrement_draw_yield_and_wrap",
+        "complete_approach_claim_settlement_held_dispatch",
+        "actual_m10_native_boundary_input",
+        "natural_state13_request_caller_original_instructions",
+        "independent_mame"
+      ],
+      "role": "partial",
+      "notes": "M11-scope van de bestaande keepercoroutine. De lofted caller1c130..1c1bc is afzonderlijk gevalideerd in keeper/lofted-caller-validation.json. Zijn werkelijke13-request1c1ae en RTS naar1bed0 zijn hier bovendien natuurlijk vastgelegd.1e364 wist actorflags5/7 en houdt mode2 op de echte1ec66-grens. Andere modes selecteren body volgens context2/LOD, roepen228e2 v\u00f3\u00f3r213aa-contact en voeren de daadwerkelijke bezit/stop/matchguards uit. Geen bezit: geometrie4ea8 naar context6/8; unsigned distance<64 zet context2=1 en reset elke keer de animatie, anders23448-beweging met actor40 zonder veldbegrenzing. Claim: originele2b22a, taskstop1f en5514 matchstate5/wake21, daarna RTS met1e520. Matchconflict tekent een tweede standingbody, wist bezit en vraagt state1 met echte RTS.1e520 geeft sound6e, kiest21f24/21f2c en226f0, keert balhoek om met ADD.B en start teller30.1e5ac verlaagt v\u00f3\u00f3r tekenen, hangt bal op actorXY/Z+100, draait lage facingbyte via1fa78 en roept22a2e-overlay v\u00f3\u00f3r228e2-body.29 tekenintervallen worden gevolgd door een tekenloze RTS met de gewone pointer1e60a. Held-init begint pas bij de volgende originele dispatch. Geen extra schedulerreset, shadow, effect of beweging in de opvanglus.",
+      "tables": [
+        {
+          "start": "0x21894",
+          "end_exclusive": "0x2189c",
+          "sha256": "6027e3e80c62d067fb22ba61a7a255c1a08532eee62f4f5fe629c8374dddb196",
+          "width": 2,
+          "meaning": "Bereikte target, LOD0: directionele rust-sequence"
+        },
+        {
+          "start": "0x2189c",
+          "end_exclusive": "0x218a4",
+          "sha256": "98b79b376409e18a78863c252d9f364c80283fef486267dc186bd1ad1be2b725",
+          "width": 2,
+          "meaning": "Bereikte target, LOD1"
+        },
+        {
+          "start": "0x218a4",
+          "end_exclusive": "0x218ac",
+          "sha256": "5ee6879e134ee593055f3aaaa1dd72e0afe16fae456fb16d12e4733b296328c9",
+          "width": 2,
+          "meaning": "Bereikte target, andere LOD"
+        },
+        {
+          "start": "0x218ac",
+          "end_exclusive": "0x218bc",
+          "sha256": "5487f0aba1092af6da6fec1e57b0c127d2a8b8c56c0e4df73954f6199b1cbc5b",
+          "width": 2,
+          "meaning": "Standingbody bij bezit/matchconflict, LOD0"
+        },
+        {
+          "start": "0x218bc",
+          "end_exclusive": "0x218cc",
+          "sha256": "7d402bd939f1defc71de99a8fec10d17cc708c9ee366e4fa630a8c46ff871fec",
+          "width": 2,
+          "meaning": "Standingbody bij bezit/matchconflict, LOD1"
+        },
+        {
+          "start": "0x218cc",
+          "end_exclusive": "0x218dc",
+          "sha256": "23d9e2db02d5bd92decf10ff33fcbe508f33580389dd17f2c615c958ccca7071",
+          "width": 2,
+          "meaning": "Standingbody bij bezit/matchconflict, andere LOD"
+        },
+        {
+          "start": "0x21930",
+          "end_exclusive": "0x2195c",
+          "sha256": "435185945fde9241340e0449cf28985568384fe88affb62d5d6e5750374af209",
+          "width": 2,
+          "meaning": "Naderen, LOD0:10 frame/duration-paren en sentinel"
+        },
+        {
+          "start": "0x2195c",
+          "end_exclusive": "0x21988",
+          "sha256": "c7a497f42b881a51c22beeff7800463d8fec834d33503f1d9604e77133595676",
+          "width": 2,
+          "meaning": "Naderen, LOD1"
+        },
+        {
+          "start": "0x21988",
+          "end_exclusive": "0x219b4",
+          "sha256": "940004fb6f81b8c1ddd13954198ba17160a54e86f603a5810834c587a3d6d92e",
+          "width": 2,
+          "meaning": "Naderen, andere LOD"
+        },
+        {
+          "start": "0x21f24",
+          "end_exclusive": "0x21f2c",
+          "sha256": "d1ea5711dce8fa302260908c4f2f2a6605635e4ce171a0c0fb68261ebd95ff76",
+          "width": 2,
+          "meaning": "Opvangbody, LOD0: \u00e9\u00e9n pair en sentinel"
+        },
+        {
+          "start": "0x21f2c",
+          "end_exclusive": "0x21f34",
+          "sha256": "d1ea5711dce8fa302260908c4f2f2a6605635e4ce171a0c0fb68261ebd95ff76",
+          "width": 2,
+          "meaning": "Opvangbody, andere LOD"
+        },
+        {
+          "start": "0x226f0",
+          "end_exclusive": "0x226f2",
+          "sha256": "3612ddaf46e149a4f583faf0face846585148f59e0ce2645594df83b5dc807e8",
+          "width": 2,
+          "meaning": "Directionele handbalbasis2321, gebruikt door22a2e"
+        }
+      ],
+      "external_boundaries": [
+        "0x1ec66",
+        "0x2b0f0",
+        "0x2b01e",
+        "0x1886",
+        "0x9e4",
+        "0xaee",
+        "0x31a0"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-approach/validation.json",
+      "c_function": "powergoal_keeper_tick",
+      "title": "State13-dispatch naar benadering of expliciet verpakte held-entry",
+      "entries": [
+        "0x1be9a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1be9a",
+          "end_exclusive": "0x1bed0",
+          "sha256": "39bbd06c005c4faf362c3946b71e94b30a86b1878ad851740d71e409ed48d673"
+        }
+      ],
+      "validation_groups": [
+        "actual_state13_table_dispatch",
+        "packed_held_entry_bypasses_approach",
+        "complete_approach_claim_settlement_held_dispatch",
+        "independent_mame"
+      ],
+      "role": "partial",
+      "notes": "Beperkte M11-verificatie van de bestaande dispatcher. Gewone statewissel e2=13/e4!=13 laadt tabel1bf24=1e364. Een verpakte0d01e60a schrijft dezelfde state13 en bewaart de directe1e60a-ingang. State13 betekent dus niet op zichzelf balbezit. Eenzelfde13-state met een bewaarde1e5ac of1e60a voert die echte continuation uit. Elke coroutine-RTS keert terug naar1bed0; de buitenste projectie/yield blijft hostwerk.",
+      "tables": [
+        {
+          "start": "0x1bf24",
+          "end_exclusive": "0x1bf28",
+          "sha256": "8c000b873b82c7fc02f6eaa11cd928e2b5770ce31fd9be5392b7a042e631ef41",
+          "width": 4,
+          "meaning": "State13-tablepointer naar1e364"
+        }
+      ]
+    }
+  ],
+  "caller_contracts": [
+    {
+      "callsite": "0x1c13a",
+      "callee": "0x22c1c",
+      "return": "0x1c13e",
+      "contract": "Lofted planner produces exact target and context mode; existing lofted-caller suite covers the original reachability comparison and mode2 minus12."
+    },
+    {
+      "callsite": "0x1c1ae",
+      "return": "0x1bed0",
+      "kind": "state request and RTS",
+      "contract": "e2=13 and de=1c1be; next changed-state dispatch replaces de from1bf24 with1e364. Natural002 retains both sides of this RTS."
+    },
+    {
+      "callsite": "0x1e3e0",
+      "callee": "0x228e2",
+      "return": "0x1e3e4",
+      "contract": "Body before contact, latch reset, new angle and movement; projection is the cached outer value."
+    },
+    {
+      "callsite": "0x1e3e4",
+      "callee": "0x213aa",
+      "return": "0x1e3e8",
+      "contract": "N set permits2b22a claim. Own-team launches keep original2b0f0/2b01e boundaries and D0..D2.w arguments."
+    },
+    {
+      "callsite": "0x1e3ea",
+      "callee": "0x2b22a",
+      "return": "0x1e3f0",
+      "contract": "Exact ownership/history updates followed by41015d=ff."
+    },
+    {
+      "callsite": "0x1e490",
+      "callee": "0x9e4",
+      "return": "0x1e494",
+      "contract": "Stop original ball task1f before publishing match5; caller does not run1e520 in this same interval."
+    },
+    {
+      "callsite": "0x1e49a",
+      "callee": "0x5514",
+      "return": "0x1e49e",
+      "contract": "Conditional match5 publication and task21 wake, followed by de=1e520 and RTS1e4a6."
+    },
+    {
+      "callsite": "0x1e4d4",
+      "callee": "0x4ea8",
+      "return": "0x1e4d8",
+      "contract": "Older keeper direction/distance geometry; unsigned distance>=64 takes movement."
+    },
+    {
+      "callsite": "0x1e512",
+      "callee": "0x23448",
+      "return": "0x1e516",
+      "contract": "Actor40 speed with the exact geometry angle; no field-bound helper follows."
+    },
+    {
+      "callsite": "0x1e5e0",
+      "callee": "0x1fa78",
+      "return": "0x1e5e4",
+      "contract": "Team target0/128; low facing byte alone changes by1."
+    },
+    {
+      "callsite": "0x1e5e4",
+      "callee": "0x22a2e",
+      "return": "0x1e5e8",
+      "contract": "Directional hand-ball overlay precedes body228e2; no shadow request."
+    },
+    {
+      "callsite": "0x1e5e8",
+      "callee": "0x228e2",
+      "return": "0x1e5ec",
+      "contract": "Body uses the original cached projection and existing directional sequence semantics."
+    },
+    {
+      "branch": "0x1e5b2",
+      "target": "0x1e5f6",
+      "contract": "Counter becomes0: no ball attachment, no turn, no render; save plain1e60a then RTS1e5fe. Next dispatch runs held initialization."
+    },
+    {
+      "branch": "0x1e372",
+      "target": "0x1ec66",
+      "contract": "Contextmode2 leaves after clearing actor flags5/7, before ordinary reset; separate unrecovered action remains explicit."
+    }
+  ],
+  "native_fixture": "captures/keeper-approach-native-m10-boundary/provenance.json",
+  "independent_captures": [
+    "captures/keeper-approach-001/run.json",
+    "captures/keeper-approach-002/run.json"
+  ],
+  "scope": "Reached non-mode2 state13 approach through original claim/catch-settlement and actual held initialization. Existing held throw/kick continuations retain their separate regression evidence; mode2 and unrelated actions remain external."
+}

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power Goal · native speelproef</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#10171e;color:#eef3f6}*{box-sizing:border-box}body{margin:0}main{max-width:1180px;margin:auto;padding:28px 24px}header{display:flex;align-items:end;justify-content:space-between;gap:24px}h1{font-size:clamp(28px,4vw,46px);margin:0;line-height:1.15}.eyebrow{color:#b4e56e;font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:700;margin-bottom:10px}p{color:#b3c2cf;max-width:84ch}button,select{font:inherit;border:1px solid #536274;border-radius:8px;background:#233242;color:#edf4fc;padding:9px 16px;cursor:pointer}button.primary{background:#b4e56e;color:#182614;border-color:#b4e56e;font-weight:650}select{max-width:100%}button:active{transform:translateY(1px)}.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}.toolbar span{align-self:center;color:#b3c2cf;font-size:14px}.stage{position:relative;background:#173924;border:1px solid #44634d;border-radius:14px;overflow:hidden}canvas{width:100%;height:auto;display:block;touch-action:none;image-rendering:pixelated}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}.stat{background:#1b2733;border:1px solid #324250;border-radius:8px;padding:12px 16px}.stat span{font-size:12px;color:#afbfcb;display:block}.stat strong{font:18px/1.5 ui-monospace,monospace}.touch{display:flex;justify-content:space-between;align-items:center;margin:15px 0;gap:20px}.dpad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,46px);gap:5px}.dpad button{padding:0;font-size:22px;touch-action:none;user-select:none}.dpad .up{grid-column:2}.dpad .left{grid-column:1;grid-row:2}.dpad .down{grid-column:2;grid-row:2}.dpad .right{grid-column:3;grid-row:2}#kick{min-width:145px;min-height:70px;touch-action:none;user-select:none}.scope{font-size:14px;line-height:1.6;border-left:3px solid #c5a562;padding:8px 16px;background:#24251f}.error{color:#ffb5a7}.pill{font-size:13px;border:1px solid #536274;padding:5px 9px;border-radius:20px;color:#d4e4ed}a{color:#a7d7ff}kbd{font:13px monospace;border:1px solid #536274;border-radius:4px;padding:2px 6px;background:#243342}.footer{font-size:13px;color:#90a4b4}@media(max-width:620px){main{padding:18px 12px}.stats{grid-template-columns:repeat(2,1fr)}header{align-items:start;flex-direction:column;gap:10px}}
+</style></head><body><main>
+<header><div><div class="eyebrow">Power Goal / gereconstrueerde C</div><h1>Aftrap, passen en schieten</h1></div><div class="pill" id="connection">C-runtime verbinden…</div></header>
+<p>Kies <b>Aftrap met team-AI</b> om beide teams in actie te zien, met oorspronkelijke spelerselectie en passes. Stuur met de pijltjestoetsen of WASD en tik op <kbd>spatie</kbd> om te schieten. De afzonderlijke keeper- en schotoefeningen blijven beschikbaar.</p>
+<div class="toolbar"><select id="mode" aria-label="Oefening"><option value="team">Aftrap met team-AI</option><option value="keeper">Keeper: vangen en uitwerpen</option><option value="keeper_kick">Keeper: vangen en uittrappen</option><option value="open_goal">Schot op een leeg doel</option><option value="practice">Vrij bewegen en dribbelen</option></select><button class="primary" id="reset">Opnieuw beginnen</button><button id="continue" class="primary" hidden>Verder naar aftrap</button><button id="pause">Pauzeren</button><button id="sound">Geluidspreview aanzetten</button><span><kbd>R</kbd> reset · vaste spelupdates op 58,9438 Hz</span></div>
+<div class="stage"><canvas id="field" width="1120" height="650" aria-label="Interactieve native proef met speler, keeper, aftrapnemer en bal"></canvas></div>
+<div class="stats"><div class="stat"><span>SPELFASE</span><strong id="phase">—</strong></div><div class="stat"><span>BALBEZIT</span><strong id="owner">—</strong></div><div class="stat"><span>BALSNELHEID / HOOGTE</span><strong id="ball">—</strong></div><div class="stat"><span>SCORE / SCHOTEN</span><strong id="tick">—</strong></div></div>
+<div class="touch"><div class="dpad"><button class="up" data-key="up" aria-label="Omhoog">↑</button><button class="left" data-key="left" aria-label="Links">←</button><button class="down" data-key="down" aria-label="Omlaag">↓</button><button class="right" data-key="right" aria-label="Rechts">→</button></div><button class="primary" id="kick" data-key="kick">Schieten<br><small>tikken / vasthouden</small></button></div>
+<p id="message" aria-live="polite"></p>
+<p class="scope"><b>Deze proef:</b> beide teams doorlopen oorspronkelijke selectie, AI, passes, duels, keeperacties en de corner. Het doelpunt in de teamproef loopt via de feestanimatie en het fluitsignaal automatisch door naar de volgende aftrap. Met <b>Verder naar aftrap</b> kun je de viering overslaan. Andere wedstrijdacties zijn nog in reconstructie; een ontbrekende vervolgactie toont haar oorspronkelijke adres. Het veldbeeld is vereenvoudigd. Geluid laat originele bronvensters horen; de complete audio-engine volgt later.</p>
+<p class="footer"><a href="/START-HIER.html">Projectoverzicht</a> · <a href="/build/pwrgoal/assembly/index.html">Assembly naast de C-code</a> · <a href="/docs/native-preview.md">Werking en begrenzing</a> · De gamecode draait lokaal als C-library; de browser tekent de beelden en verstuurt de invoer.</p>
+</main><script>
+'use strict';
+const canvas=document.querySelector('#field'),ctx=canvas.getContext('2d');
+ctx.imageSmoothingEnabled=false;
+const controls={up:false,down:false,left:false,right:false,kick:false};
+let state=null,manifest=null,keeperManifest=null,matchManifest=null,aiManifest=null,images={},audioMap={},sound=false,paused=false,busy=false,continuing=false,last=performance.now(),accumulator=0;
+const frameMs=1000*28296/1667875;
+const map={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Space:'kick'};
+function clearControls(){Object.keys(controls).forEach(k=>controls[k]=false)}
+window.addEventListener('keydown',e=>{if(map[e.code]){controls[map[e.code]]=true;e.preventDefault()}if(e.code==='KeyR'&&!e.repeat)reset().catch(fail)});
+window.addEventListener('keyup',e=>{if(map[e.code]){controls[map[e.code]]=false;e.preventDefault()}});
+window.addEventListener('blur',()=>{clearControls();last=performance.now();accumulator=0});
+document.addEventListener('visibilitychange',()=>{clearControls();last=performance.now();accumulator=0});
+document.querySelectorAll('[data-key]').forEach(button=>{const key=button.dataset.key;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);controls[key]=true});for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,()=>controls[key]=false)});
+let commandQueue=Promise.resolve();
+function post(path,payload){const request=async()=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!r.ok)throw Error(await r.text());return r.json()};const result=commandQueue.then(request,request);commandQueue=result.catch(()=>{});return result}
+async function reset(){clearControls();accumulator=0;state=await post('/api/reset',{mode:document.querySelector('#mode').value});render()}
+document.querySelector('#reset').onclick=()=>reset().catch(fail);
+document.querySelector('#mode').onchange=()=>reset().catch(fail);
+async function continueGoal(){if(continuing)return;continuing=true;clearControls();accumulator=0;document.querySelector('#continue').disabled=true;try{state=await post('/api/continue',{});render()}finally{continuing=false;document.querySelector('#continue').disabled=false}}
+document.querySelector('#continue').onclick=()=>continueGoal().catch(fail);
+document.querySelector('#pause').onclick=()=>{paused=!paused;document.querySelector('#pause').textContent=paused?'Hervatten':'Pauzeren';clearControls();accumulator=0};
+document.querySelector('#sound').onclick=()=>{sound=!sound;document.querySelector('#sound').textContent=sound?'Geluidspreview uitzetten':'Geluidspreview aanzetten'};
+function fail(e){document.querySelector('#connection').textContent='Verbinding onderbroken';document.querySelector('#message').textContent=e.message;document.querySelector('#message').className='error';paused=true}
+function project(x,y,z=0){return [560-x*.067,326-(y-4096)*.067-z*.09]}
+function pitch(){ctx.fillStyle='#153e29';ctx.fillRect(0,0,1120,650);for(let n=0;n<12;n++){ctx.fillStyle=n%2?'#19472f':'#1c4c33';ctx.fillRect(78+n*80,65,80,463)}ctx.strokeStyle='#95bb9b';ctx.lineWidth=2;const a=project(-7168,640),b=project(7168,7552);ctx.strokeRect(b[0],b[1],a[0]-b[0],a[1]-b[1]);ctx.beginPath();ctx.moveTo(560,b[1]);ctx.lineTo(560,a[1]);ctx.stroke();ctx.beginPath();ctx.ellipse(560,326,65,65,0,0,Math.PI*2);ctx.stroke();for(const x of [a[0],b[0]]){ctx.strokeRect(x===a[0]?x-120:x,254,120,145);ctx.strokeRect(x===a[0]?x:x-22,project(0,4864)[1],22,1536*.067)}ctx.fillStyle='#e7f2e7';ctx.font='13px system-ui';ctx.fillText('Native spelberekeningen · oorspronkelijke spriteframes',24,625)}
+function sprite(id,x,y,word=6,scale=1){
+  let g=word===6?manifest.graphics[String(id)]:null,base='walk/';
+  if(!g){g=keeperManifest?.render_variants[String(word)]?.graphics[String(id)];base='keeper/'}
+  if(!g){g=matchManifest?.render_variants[String(word)]?.graphics[String(id)];base='match/'}
+  if(!g){g=aiManifest?.render_variants[String(word)]?.graphics[String(id)];base='ai/'}
+  if(!g)return false;
+  const image=images[base+g.atlas],r=g.rect,a=g.anchor;
+  ctx.drawImage(image,r[0],r[1],r[2],r[3],Math.round(x-a[0]*scale),Math.round(y-a[1]*scale),r[2]*scale,r[3]*scale);return true;
+}
+function render(){
+  pitch();if(!state||!manifest)return;
+  const p=project(state.render.x,state.render.y,state.player.height),b=project(state.ball.x,state.ball.y,state.ball.height),shadow=project(state.ball.x,state.ball.y,0);
+  const team=state.team?.enabled;
+  const draws=[];
+  if(team){
+    for(const a of state.restart.indicators){const pos=project(a.x,a.y,0);sprite(a.graphic_id,pos[0],pos[1],a.render_word)}
+    if(state.official?.enabled){
+      const a=state.official,pos=project(a.render.x,a.render.y,a.render.height);
+      draws.push({y:project(a.render.x,a.render.y,0)[1],draw:()=>{
+        if(a.shadow.graphic_id>=0){const s=a.shadow,sp=project(s.render.x,s.render.y,0);sprite(s.graphic_id,sp[0],sp[1],s.render_word)}
+        sprite(a.graphic_id,pos[0],pos[1],a.render_word);
+        if(a.overlay_id>=0)sprite(a.overlay_id,pos[0]-a.overlay_dx,pos[1]-a.overlay_dy,a.overlay_word);
+      }});
+    }
+    for(const a of state.roster){
+      const pos=project(a.render.x,a.render.y,a.render.height);
+      const overlayPos=project(a.overlay_render.x,a.overlay_render.y,a.overlay_render.height);
+      draws.push({y:project(a.render.x,a.render.y,0)[1],draw:()=>{
+        if(a.shadow.graphic_id>=0){const s=a.shadow,sp=project(s.render.x,s.render.y,s.render.height);sprite(s.graphic_id,sp[0],sp[1],s.render_word)}
+        const overlay=()=>{if(a.overlay_id>=0)sprite(a.overlay_id,overlayPos[0]-a.overlay_dx,overlayPos[1]-a.overlay_dy,a.overlay_word)};
+        // A keeper dive can draw ground shadow, held ball and body together.
+        // Contact overlays follow the body; keeper ball overlays precede it.
+        const behind=a.phase_id===4;
+        if(behind)overlay();
+        sprite(a.graphic_id,pos[0],pos[1],a.render_word);
+        if(!behind)overlay();
+        if(a.selected){ctx.fillStyle='#c9f48a';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText('1P',pos[0],pos[1]-103);ctx.textAlign='left'}
+      }});
+    }
+  }else{
+    draws.push({y:p[1],draw:()=>{sprite(state.graphic_id,p[0],p[1]);ctx.fillStyle='#c9f48a';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText('1P',p[0],p[1]-103);ctx.textAlign='left'}});
+    for(const a of state.teammates||[]){const pos=project(a.render.x,a.render.y,a.height);draws.push({y:project(a.render.x,a.render.y,0)[1],draw:()=>sprite(a.graphic_id,pos[0],pos[1],a.render_word)})}
+  }
+  const k=state.keeper;
+  if(k.enabled&&!team){
+    const pos=project(k.render.x,k.render.y,k.render.height);
+    draws.push({y:project(k.render.x,k.render.y,0)[1],draw:()=>{
+      if(k.shadow.graphic_id>=0){const s=k.shadow,sp=project(s.render.x,s.render.y,s.render.height);sprite(s.graphic_id,sp[0],sp[1],s.render_word)}
+      if(k.overlay_id>=0)sprite(k.overlay_id,pos[0],pos[1],0);
+      sprite(k.graphic_id,pos[0],pos[1],k.render_word);
+    }});
+  }
+  const heldByTeamKeeper=team && !!(state.ball_flags&0x8000) && state.roster.some(a=>a.phase_id===4&&a.address===state.ball.owner_address&&a.overlay_id>=0);
+  if(team?!heldByTeamKeeper:!k.possessed || k.overlay_id<0){
+    ctx.fillStyle='#0a281c99';ctx.beginPath();ctx.ellipse(shadow[0],shadow[1],7,3,0,0,Math.PI*2);ctx.fill();
+    draws.push({y:shadow[1],draw:()=>{const g=manifest.ball;ctx.drawImage(images['walk/'+g.file],Math.round(b[0]-g.anchor[0]),Math.round(b[1]-g.anchor[1]))}});
+  }
+  draws.sort((a,b)=>a.y-b.y).forEach(o=>o.draw());
+  const outcomes={goal:(team?state.team.kickoff_active:state.flow?.kickoff_active)?'Aftrap':state.flow?.skipped?'Aftrap voorbereiden':state.own_goal?'Eigen doelpunt':'Doelpunt',saved:k.action==='uittrap'?'Uittrap':k.action==='uitworp'?'Uitworp':'Gevangen',out:'Bal buiten het veld',external:'Actie in reconstructie'};
+  const banner=outcomes[state.outcome]||(team&&state.match_state===4&&state.restart.kind===1?'Corner':null);
+  if(banner){
+    ctx.fillStyle='#10171ee8';ctx.fillRect(350,26,420,65);ctx.textAlign='center';ctx.fillStyle='#b4e56e';ctx.font='bold 28px system-ui';ctx.fillText(banner,560,68);ctx.textAlign='left';
+  }
+  const selected=team?state.roster.find(a=>a.selected):null;
+  document.querySelector('#phase').textContent=team?(state.team.kickoff_active?'aftrap':selected?.phase_id>=6?selected.phase:selected?.human_flag?state.phase:selected?.phase||'team-AI'):state.flow?.kickoff_active?'aftrap':k.enabled&&k.state>=12?k.action:state.receiving?'bal opvangen':state.phase;
+  document.querySelector('#continue').hidden=!state.flow?.can_continue;
+  const owningActor=team && (state.ball_flags&0x8000)?state.roster.find(a=>a.address===state.ball.owner_address):null;
+  document.querySelector('#owner').textContent=team?(owningActor?owningActor.phase_id===4?'bij keeper':owningActor.selected?'bij 1P':'bij team '+(owningActor.side+1):'vrije bal'):k.possessed?'bij keeper':state.possessed?'bij speler':state.ball_flags&0x8000?'bij ontvanger':'vrije bal';
+  document.querySelector('#ball').textContent=state.ball.speed+' / '+state.ball.height;
+  document.querySelector('#tick').textContent=state.score.join(' – ')+' / '+state.shots;
+  const hints={team:'1P volgt de oorspronkelijke spelerselectie. De andere spelers doorlopen hun oorspronkelijke AI-keuzes. Selectiewissels: '+(state.team?.selection_changes||0)+'.',keeper:'Tik kort op spatie. Na de vangst wacht de keeper en werpt hij de bal weer het veld in.',keeper_kick:'Tik kort op spatie. De keeper stuit de bal tijdens het wachten en kiest daarna de uittrap.',open_goal:state.flow?.kickoffs_completed?'De aftrap is voltooid en de score blijft behouden. Je kunt je speler weer bewegen; de ontvangende spelers in deze afzonderlijke oefening hebben neutrale invoer.':'Tik op spatie of houd vast. Na het doelpunt komt Verder naar aftrap beschikbaar.',practice:'Beweeg met de pijltjestoetsen of WASD; tik op spatie voor een korte trap.'};
+  const continuation=state.outcome==='saved'?'De keeper doorloopt zijn oorspronkelijke wacht- en vrijgaveactie. De oefening loopt vanzelf verder.':state.outcome==='goal'?(state.flow?.can_continue?'Doelpunt. Kies Verder naar aftrap om de viering over te slaan.':'De doelpunt- en aftraptaken lopen door. De score blijft behouden.'):'Deze oefening is afgerond. Kies Opnieuw beginnen voor een volgend schot.';
+  const restartHint=team&&state.match_state===4&&state.restart.kind===1?'De gekozen speler loopt naar de hoek en bereidt de corner voor. De richtbeelden volgen zijn traprichting.':null;
+  document.querySelector('#message').textContent=state.notice||(state.outcome==='playing'?(restartHint||hints[state.mode]):continuation);
+}
+function audition(events){if(!sound)return;for(const e of events||[]){const url=audioMap[String(e)];if(url){const a=new Audio(url);a.volume=.22;a.play().catch(()=>{})}}}
+async function loop(now){const elapsed=now-last;last=now;if(!paused){accumulator=Math.min(accumulator+elapsed,frameMs*8);const frames=Math.floor(accumulator/frameMs);if(frames&&!busy){accumulator-=frames*frameMs;busy=true;try{state=await post('/api/step',{frames,controls});audition(state.sound_events);render()}catch(e){fail(e)}finally{busy=false}}}requestAnimationFrame(loop)}
+async function init(){
+  const r=await fetch('/api/config');if(!r.ok)throw Error('Start eerst python scripts/play_pilot.py');
+  const config=await r.json();manifest=config.atlas;keeperManifest=config.keeper_atlas;matchManifest=config.match_atlas;aiManifest=config.ai_atlas;audioMap=config.audio;
+  const assets=[];
+  for(const src of new Set(Object.values(manifest.graphics).map(g=>g.atlas).concat([manifest.ball.file])))assets.push(['walk/'+src,config.asset_base+src]);
+  for(const src of new Set(Object.values(keeperManifest.render_variants).flatMap(v=>Object.values(v.graphics).map(g=>g.atlas))))assets.push(['keeper/'+src,config.keeper_asset_base+src]);
+  for(const src of new Set(Object.values(matchManifest.render_variants).flatMap(v=>Object.values(v.graphics).map(g=>g.atlas))))assets.push(['match/'+src,config.match_asset_base+src]);
+  for(const src of new Set(Object.values(aiManifest.render_variants).flatMap(v=>Object.values(v.graphics).map(g=>g.atlas))))assets.push(['ai/'+src,config.ai_asset_base+src]);
+  await Promise.all(assets.map(([key,url])=>new Promise((resolve,reject)=>{const i=new Image();i.onload=resolve;i.onerror=()=>reject(Error('Afbeelding ontbreekt: '+url));i.src=url;images[key]=i})));
+  document.querySelector('#connection').textContent='Native C · verbonden';state=config.state;document.querySelector('#mode').value=state.mode;render();last=performance.now();requestAnimationFrame(loop);
+}
+pitch();init().catch(fail);
+</script></body></html>

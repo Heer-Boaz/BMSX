@@ -1,0 +1,443 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "milestone": "M19",
+  "new_public_c_functions": 0,
+  "address_units": "Original MC68020 byte addresses; all endpoints exclusive.",
+  "validation": "2350 current-source original-MC68020 interval comparisons; no historical receipt is recounted.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-ready-jump/validation.json",
+      "c_function": "powergoal_keeper_continue",
+      "role": "coroutine",
+      "title": "Keeper ready jump1c7e6, genuine shared contact/catch and exact state returns",
+      "entries": [
+        "0x1c714",
+        "0x1c7ae",
+        "0x1c7e6",
+        "0x1c814",
+        "0x1c82a",
+        "0x1c89e",
+        "0x1c8ba",
+        "0x1c956",
+        "0x1c964"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1c714",
+          "end_exclusive": "0x1cace",
+          "sha256": "10c28b0ab781266bfada3cb5a00c2a8888d1f7238149e42408130fba62450329"
+        }
+      ],
+      "asm_c_blocks": [
+        {
+          "start": "0x1c714",
+          "end_exclusive": "0x1c72c",
+          "sha256": "4556ddd7abff7fd9c40fe4d82cd0ee41764131921d66184803fda7eee54eb04b",
+          "opcode_bytes_hex": "08d20007357cffff0058426a005a0c2e004000036e00050c",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "ready_init:",
+          "meaning": "Set actor bit7/reset animation; signed BYTE mode>40 branches to the distinct dive guard",
+          "c_end_anchor": "w16(c+0x26,0);"
+        },
+        {
+          "start": "0x1c72c",
+          "end_exclusive": "0x1c742",
+          "sha256": "ea506f085bd75779ba79e7916de764dfcb4fe7ac52cb0dfa4ce2d845ba53a56e",
+          "opcode_bytes_hex": "426e0026e9ed00413b48e9d211c192406604426e0024",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "w16(c+0x26,0);",
+          "meaning": "Clear movement speed; ball-side/keeper-side equality clears context24"
+        },
+        {
+          "start": "0x1c742",
+          "end_exclusive": "0x1c75a",
+          "sha256": "263527e37660ab8b9b294936d49c6be345b37a218ebbfbeddf71559b234ed4dd",
+          "opcode_bytes_hex": "4a6e002467124a2e0033660c102de860b02a00476200086e",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "if(r16(c+0x24)&&!c[0x33]&&ram[0xe860]>a[0x47])goto jump_init;",
+          "meaning": "Unsigned random-byte threshold selects separate1cfc6 jumping deflection"
+        },
+        {
+          "start": "0x1c75a",
+          "end_exclusive": "0x1c7ae",
+          "sha256": "75a5a7d0e32c43ce0dc1acd0f4d27f6d04a3bccff3522d634374a66099d6c8a5",
+          "opcode_bytes_hex": "4a6dfc48660a257c000226f200f6601a0c6d0001fc48660a257c000226f200f66008257c000226f200f64a6dfc48660a257c00021f3400e6601a0c6d0001fc48660a257c00021f4400e66008257c00021f4400e6",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "w32(a+0xf6,0x226f2);sequence(ram,a,0x21f34,0x21f44,0x21f44);",
+          "meaning": "Exact overlay and LOD body sequence setup"
+        },
+        {
+          "start": "0x1c7ae",
+          "end_exclusive": "0x1c7e6",
+          "sha256": "28794823fd1980165ed0dfe844d6260d170240eb9c3ce42643c63f654d82ddcb",
+          "opcode_bytes_hex": "4a6e00246632426a000a4a6dfc48660a257c000218ac00e6601a0c6d0001fc48660a257c000218bc00e66008257c000218cc00e660000030",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "ready:",
+          "meaning": "Nonzero context24 enters ready jump; zero selects ground standing sequence",
+          "c_end_anchor": "ready_jump:"
+        },
+        {
+          "start": "0x1c7e6",
+          "end_exclusive": "0x1c7f8",
+          "sha256": "96c8c8cca3a2873abd8fc3c853cc509b325ecd0e573cb89e242bcce7c8904958",
+          "opcode_bytes_hex": "41fa5ff441e8000a302e001235700200000a",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "ready_jump:",
+          "meaning": "Signed WORD counter reads227dc+10; counter24 reads the next header000e",
+          "c_end_anchor": "goto r82a;"
+        },
+        {
+          "start": "0x1c7f8",
+          "end_exclusive": "0x1c814",
+          "sha256": "da3392d586c049eaa00ab9bd0a3cf7f4f57f5cf2538e5c7d240980b40a3d4b73",
+          "opcode_bytes_hex": "4caa000c00064eb845804eb84716203c000003d54eb9000032206016",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "ready_jump:",
+          "meaning": "World XY shadow with real4580/4716 projection; direct shared-body branch without a yield",
+          "c_end_anchor": "r814:"
+        },
+        {
+          "start": "0x1c814",
+          "end_exclusive": "0x1c82a",
+          "sha256": "766de54bfa0ac3ee12c40bce0c6abba410e1cc887587a05666b4ae79e9270541",
+          "opcode_bytes_hex": "4a2e00356710357c000700e2257c0001c82a00de4e75",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "r814:",
+          "meaning": "Ground-only context35 state7/1c82a return before drawing",
+          "c_end_anchor": "r82a:"
+        },
+        {
+          "start": "0x1c82a",
+          "end_exclusive": "0x1c836",
+          "sha256": "6d900b7ea6dafc102bad3f7f52dfc284c73d0f2ee45d8532ec4bb01cb2a089db",
+          "opcode_bytes_hex": "082a0006000167044eba61fa",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "r82a:",
+          "meaning": "Owned-ball overlay before body; original22a2e call",
+          "c_end_anchor": "animation(&out,a,rom);"
+        },
+        {
+          "start": "0x1c836",
+          "end_exclusive": "0x1c83a",
+          "sha256": "f24bea727159a6d1e1ce0de27af617193333bc09c2ac85337c47d8f13769bab3",
+          "opcode_bytes_hex": "4eba60aa",
+          "c_function": "animation",
+          "c_anchor": "body_render(out,a,powergoal_keeper_animation_tick(a,rom),0x228e2);",
+          "meaning": "Original228e2 cached-body request; native world metadata is separate"
+        },
+        {
+          "start": "0x1c83a",
+          "end_exclusive": "0x1c840",
+          "sha256": "ebf064bf575652290f9eba014089d6a280051a1a7a01f23ba7a7e9dd8a6a227b",
+          "opcode_bytes_hex": "4eba4b6e6a2e",
+          "c_function": "contact",
+          "c_anchor": "return contact_result(powergoal_keeper_contact(ram,actor_address,context_address,rom),out);",
+          "meaning": "Real213aa contact result and exposed same-side launch handoff"
+        },
+        {
+          "start": "0x1c840",
+          "end_exclusive": "0x1c862",
+          "sha256": "5a5c67767f7b5ce54dde481d6f98a8596bddef6f455d6d9b4ccdd6cde16474b8",
+          "opcode_bytes_hex": "4a2e0037671c3f3c006f4eb81886548f422e00324eba4dd8257c0001cbd000de4e75",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "if(hit){if(c[0x37])goto deflect;claim(ram,actor_address);}",
+          "meaning": "Eligible contact with context37: sound6f, real2162e, deferred1cbd0 recoil"
+        },
+        {
+          "start": "0x1c862",
+          "end_exclusive": "0x1c86e",
+          "sha256": "cfafda8a87dde33f1fceb851865557db1031e7353e7be0b23e48129ded65fdd5",
+          "opcode_bytes_hex": "4eb90002b22a1b7c00ff015d",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "if(hit){if(c[0x37])goto deflect;claim(ram,actor_address);}",
+          "meaning": "Eligible opponent claim via2b22a and publish41015d=ff"
+        },
+        {
+          "start": "0x1c86e",
+          "end_exclusive": "0x1c880",
+          "sha256": "fd4837501bf7928dafdfdd32d195ea6a9b45ac20c35f8b6dc5469a43d78d793c",
+          "opcode_bytes_hex": "302a005e322e00264eba6bd04eb900016f6e",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "if(hit){if(c[0x37])goto deflect;claim(ram,actor_address);}",
+          "meaning": "Real23448 Q15 movement and16f6e field bounds after drawing/contact",
+          "c_end_anchor": "powergoal_move_actor(a,r16(a+0x5e),r16(c+0x26),q15);powergoal_bound_field_player(ram,actor_address);"
+        },
+        {
+          "start": "0x1c880",
+          "end_exclusive": "0x1c89e",
+          "sha256": "b06689f956de0d890d7d988eb72ad5afb416aa93dda3f3e7a45677c41841cb88",
+          "opcode_bytes_hex": "0c6e0018001265364a2e00356710357c000700e2257c0001c89e00de4e75",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "if(r16(c+0x12)>=24){",
+          "meaning": "Unsigned WORD counter test and context35 state7/1c89e return",
+          "c_end_anchor": "if(!(a[1]&0x40))goto ready_end;"
+        },
+        {
+          "start": "0x1c89e",
+          "end_exclusive": "0x1c8be",
+          "sha256": "46fa04c1d871ecb922e95b48a65f24beaa1cd92ba4166f38744149abda90acea",
+          "opcode_bytes_hex": "082a000600016614426a000a357c000c00e2257c0001c8ba00de4e75600000a8",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "r89e:",
+          "meaning": "Unowned finish resets height and selects state12; owned finish branches into catch",
+          "c_end_anchor": "catch_init:"
+        },
+        {
+          "start": "0x1c8be",
+          "end_exclusive": "0x1c8e4",
+          "sha256": "916f1ad1e92b76c91544220cc9acee604cd87ac1e807293ad4f62f694d735283",
+          "opcode_bytes_hex": "082a00060001670000900c6d0005009067144a6d0090670e08aa0006000108ad00073b486072",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "if(!(a[1]&0x40))goto ready_end;",
+          "meaning": "Owner and match-state0/5 guards, with exact ownership clearing otherwise",
+          "c_end_anchor": "if(!c[0x34]){emit(&out,POWERGOAL_KEEPER_SOUND,0x6e);"
+        },
+        {
+          "start": "0x1c8e4",
+          "end_exclusive": "0x1c910",
+          "sha256": "808ad5d9fc2c88da380e0d582596d6553a339e3ef98dc2616b063a99f920a0f9",
+          "opcode_bytes_hex": "4a2e003466263f3c006e4eb81886548f062e00010034426d3b6a3f3c001f4eb809e4544f303c00054eb85514",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "if(!c[0x34]){emit(&out,POWERGOAL_KEEPER_SOUND,0x6e);",
+          "meaning": "One-time6e sound, BYTE context34, ball stop, task1f stop and guarded match5 wake"
+        },
+        {
+          "start": "0x1c910",
+          "end_exclusive": "0x1c944",
+          "sha256": "fc8a61ac7310df7221b5b885859aa432398bb59861e72261e83114641d562935",
+          "opcode_bytes_hex": "3b6a00063b4e3b6a00083b50302a000a064003003b403b523b6a005e3b68302e000a06000010ea48354000ec41fa1dee4eba3398",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "w16(b+6,r16(a+6));w16(b+8,r16(a+8));w16(b+10,(uint16_t)(r16(a+10)+0x300));",
+          "meaning": "Held-ball height+300, BYTE angle quantization and real1fcda asymmetric clamp",
+          "c_end_anchor": "if(!r16(c+0x24)){"
+        },
+        {
+          "start": "0x1c944",
+          "end_exclusive": "0x1c956",
+          "sha256": "d6735127e25793433e61148d36e49050d6e325ebe50a3095a443437ef7d32259",
+          "opcode_bytes_hex": "4a6e0024660c3f3c006e4eb81886548f600e",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "if(!r16(c+0x24)){emit(&out,POWERGOAL_KEEPER_SOUND,0x6e);goto catch_init;}",
+          "meaning": "Zero context24 emits6e and enters catch in this same interval"
+        },
+        {
+          "start": "0x1c956",
+          "end_exclusive": "0x1c964",
+          "sha256": "c3d83176a5acdd08a43d51c404e7c605cc7e394303f834b8b126a4b111af1eaf",
+          "opcode_bytes_hex": "526e0012257c0001c7ae00de4e75",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "ready_end:",
+          "meaning": "WORD counter increment and exact stored continuation1c7ae",
+          "c_end_anchor": "r89e:"
+        },
+        {
+          "start": "0x1c964",
+          "end_exclusive": "0x1c980",
+          "sha256": "55537eea9e1b7c6b36b37ed8ebaa0f726377fa320134283dd676ab9ff004ad29",
+          "opcode_bytes_hex": "4a2e003767163f3c006f4eb81886548f422e00324eba4cb460000252",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "catch_init:",
+          "meaning": "Context37 catch branch performs2162e and enters1cbd0 immediately",
+          "c_end_anchor": "a[0]&=0x7f;"
+        },
+        {
+          "start": "0x1c980",
+          "end_exclusive": "0x1c9a0",
+          "sha256": "8b6e303166423e69c78af5b66841994ce1ec56f21b6bbfe7e2152f82d52df60f",
+          "opcode_bytes_hex": "089200074a2e003366000144302a00066a024440064001004eba626c6b000130",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "catch_init:",
+          "meaning": "Clear jumping flag; context33 or signed-X limit selects outside carry",
+          "c_end_anchor": "if(c[0x33]||!extended_inside(r16(a+6)))goto outside_catch_init;"
+        },
+        {
+          "start": "0x1c9a0",
+          "end_exclusive": "0x1ca34",
+          "sha256": "b779f1e901e4d102f248b4e135a77e6671ef1d78192812458e155c948d64c510",
+          "opcode_bytes_hex": "357cffff0058426a005a4a6dfc48660a257c000226f000f6601a0c6d0001fc48660a257c000226f000f66008257c000226f000f64a6dfc48660a257c00021f2400e6601a0c6d0001fc48660a257c00021f2c00e66008257c00021f2c00e64a6e002466083d7c00140012600e426e00123f3c00744eb81886548f302a00f0060000803540005e3d40000a06000010ea48354000ec",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "reset_animation(a);w32(a+0xf6,0x226f0);",
+          "meaning": "Catch sequence/overlay, zero or20 timer, sound74 and BYTE-facing setup",
+          "c_end_anchor": "catching:"
+        },
+        {
+          "start": "0x1ca34",
+          "end_exclusive": "0x1ca64",
+          "sha256": "24f572db14b0c70b80e93d0c39243ad93cf2658e28bfb6094334f578a7bb4c92",
+          "opcode_bytes_hex": "426d3b6a3b6a00063b4e3b6a00083b50302a000a064001003b403b52302a00ec41fa1cd64eba32804eba5fd04eba5e80",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "catching:",
+          "meaning": "Ball height+100, offset, overlay and second cached body in the same interval",
+          "c_end_anchor": "if(extended_inside(r16(a+6)))powergoal_move_actor"
+        },
+        {
+          "start": "0x1ca64",
+          "end_exclusive": "0x1cace",
+          "sha256": "dfd00c5f9d1729c443b4f43d000abad50826ff8080c70a1c9272092c291b701a",
+          "opcode_bytes_hex": "302a00066a024440064001004eba61946b0c302a00f0323c00044eba69c84a6e00126708046e0001001260026018303c00004caa001c00064eb852be257c0001ca3400de4e754a2e0037670a257c0001cace00de4e75426a000a257c0001e60a00de157c000d00de4e75",
+          "c_function": "powergoal_keeper_continue",
+          "c_anchor": "if(extended_inside(r16(a+6)))powergoal_move_actor",
+          "meaning": "Catch movement, effect/countdown or height reset and packed0d01e60a continuation",
+          "c_end_anchor": "outside_catch_init:"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x227dc",
+          "end_exclusive": "0x227e6",
+          "sha256": "80bc89cfcc00d285a5297d447bd7b0128b9705153e4fa717493cfcc3eaf771f7",
+          "width": 2,
+          "meaning": "Height-program header; negative counters read preceding words"
+        },
+        {
+          "start": "0x227e6",
+          "end_exclusive": "0x22816",
+          "sha256": "b6a2d8c56ba5c49fe4d5f01990387b8e837b744d5b4132ba79029e572d2cc9c5",
+          "width": 2,
+          "meaning": "24 original height WORDs; maximum432"
+        },
+        {
+          "start": "0x22816",
+          "end_exclusive": "0x22818",
+          "sha256": "9f4917386c45e2c0da0d9b475f1a19cf2db1e929195c6a9f4966ca0d2105b196",
+          "width": 2,
+          "meaning": "Next header WORD000e genuinely read at counter24"
+        },
+        {
+          "start": "0x21f34",
+          "end_exclusive": "0x21f54",
+          "sha256": "2299d371bd393b77d5e05c999f6404c4589c8a3e358ea11c7abc23b89fcc3e7e",
+          "width": 2,
+          "meaning": "Ready transition LOD body sequences"
+        },
+        {
+          "start": "0x226f2",
+          "end_exclusive": "0x226fa",
+          "sha256": "da00133ebedc37d2b899fee359c14daa47278bfb819388b6cb36eebe60b6d45b",
+          "width": 2,
+          "meaning": "Ready owned-ball overlay sequence"
+        },
+        {
+          "start": "0x1e72c",
+          "end_exclusive": "0x1e74c",
+          "sha256": "daa95e47adb384c4270b77a7641440d62d3883c11cd46cf6287292f706d69f1b",
+          "width": 2,
+          "meaning": "Eight direction-dependent held-ball XY offsets"
+        }
+      ],
+      "validation_groups": [
+        "selected_M18_direct_boundary",
+        "selected_M18_before_actual_dispatch",
+        "height_WORD_index_counter0_24_signed_edges_and_owner",
+        "setup_signed_mode_LOD_side_and_separate_1cfc6_guards",
+        "real_contact_rectangles_height_limit_and_unsigned_speed",
+        "contact_opponent_claim_same_side_launch_WORD_edges",
+        "shared_contact_early_guards",
+        "held_guard_match5_once_and_ground_catch_tail",
+        "opponent_deflect_deferred_or_same_interval_recoil",
+        "draw_before_Q15_movement_bounds_and_inside_outside_catch",
+        "held_BYTE_quantization_and_movement_direction",
+        "cached_projection_clip_animation_phase_and_render_metadata",
+        "complete_ready_to_real_state_return"
+      ],
+      "aliases": [
+        "ground_shadow",
+        "body_render",
+        "animation",
+        "plain_animation",
+        "contact",
+        "claim",
+        "match5",
+        "publish_match5",
+        "ball_offset",
+        "ball_offset_table",
+        "continuation",
+        "change",
+        "reset_animation",
+        "sequence",
+        "standing"
+      ],
+      "notes": "The46-byte1c7e6 prefix is new; shared original bodies were already translated and are rechecked only along these paths. Extra event11 is native draw-time world-state metadata, not an original queue request. The original228e2 cached projection is preserved. Original queue calls are patched to RTS only at declared allocation/sound/task boundaries; all projection, height, contact, movement and claim code executes unchanged.",
+      "external_boundaries": [
+        {
+          "entry": "0x31a0",
+          "meaning": "Ordered projected body/overlay allocation boundary"
+        },
+        {
+          "entry": "0x3220",
+          "meaning": "Ground-shadow allocation after original4580/4716"
+        },
+        {
+          "entry": "0x1886",
+          "meaning": "Ordered sound request"
+        },
+        {
+          "entry": "0x9e4",
+          "meaning": "Task stop"
+        },
+        {
+          "entry": "0xaee",
+          "meaning": "Match task wake"
+        },
+        {
+          "entry": "0x52be",
+          "meaning": "Effect allocation"
+        },
+        {
+          "entry": "0x2b0f0",
+          "meaning": "Existing same-side lofted launch handoff; D0/D1/D2 and stack compared"
+        },
+        {
+          "entry": "0x2b01e",
+          "meaning": "Existing same-side ground launch handoff; D0/D1/D2 and stack compared"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-ready-jump/validation.json",
+      "c_function": "powergoal_keeper_tick",
+      "role": "dispatcher",
+      "title": "Actual keeper state2 entry and stored/packed continuation caller",
+      "entries": [
+        "0x1be9a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1be9a",
+          "end_exclusive": "0x1bed0",
+          "sha256": "39bbd06c005c4faf362c3946b71e94b30a86b1878ad851740d71e409ed48d673"
+        }
+      ],
+      "validation_groups": [
+        "selected_M18_before_actual_dispatch",
+        "true_state2_dispatch_and_stored_resumes",
+        "complete_ready_to_real_state_return"
+      ],
+      "asm_c_blocks": [
+        {
+          "start": "0x1be9a",
+          "end_exclusive": "0x1bed0",
+          "sha256": "39bbd06c005c4faf362c3946b71e94b30a86b1878ad851740d71e409ed48d673",
+          "opcode_bytes_hex": "102a00de67104880422a00de354000e2354000e4601a302a00e2b06a00e46710354000e441fa0030e5402570000000de206a00de4e90",
+          "c_function": "powergoal_keeper_tick",
+          "c_anchor": "uint8_t *a=ptr(ram,actor_address);",
+          "meaning": "Signed packed-state byte or changed-state ROM lookup, real1bece JSR and1bed0 return"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x1bef0",
+          "end_exclusive": "0x1bf44",
+          "sha256": "8490dc027cb86c1d897252f42f83a71b482cd04e4509a29cc1489ce0f329c5b5",
+          "width": 4,
+          "meaning": "Original21-entry keeper state table"
+        }
+      ],
+      "notes": "A2/A5/A6 are native caller addresses, not measured physical keeper registers. Unknown GPRs are varied fixtures. Historical goal register context is never substituted."
+    }
+  ]
+}

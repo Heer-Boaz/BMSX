@@ -1,0 +1,659 @@
+{
+  "title": "Originele assembly gekoppeld aan de22-spelerhost",
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_space": "maincpu ROM, byte addresses",
+  "ranges_are_end_exclusive": true,
+  "c_source_sha256": "7ec0d55b7054f790dd37b6b379acdd84277a2134f95af608086252cca79edee3",
+  "routines": [
+    {
+      "c_function": "team_project",
+      "c_source": "preview/team_host.inc",
+      "title": "Oorspronkelijke wereldprojectie met actuele cameragegevens",
+      "original_entries": [
+        "0x4580",
+        "0x45fa"
+      ],
+      "ranges": [
+        {
+          "start": "0x4580",
+          "end_exclusive": "0x4670",
+          "byte_count": 240,
+          "sha256": "ce86faecd89b7dab25a40ec5a2585bad6d78d9f4c93d94fa5dda435c72544de0"
+        }
+      ],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "captured_camera_coordinate_edges",
+        "camera_arithmetic_and_overflow",
+        "high_ball_host_original_projection_cache"
+      ],
+      "role": "reconstructed",
+      "notes": "Volledige4580/45fa-rekenkern; D0.l-schaal en D2.w/D3.w-projectie exact. Bewaart ADD.W\u2192BLE-overflowgedrag, DIVS/DIVU-keuze en beide sentinels. RAM-cameraco\u00ebffici\u00ebnten en rijtabel zijn geldig invoer; de host houdt ze op de capturewaarden. Beeldschaal4730 en camerabeweging zijn buiten dit contract.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_frame_begin",
+      "c_source": "preview/team_host.inc",
+      "title": "Framewoord en oorspronkelijke random-generator",
+      "original_entries": [
+        "0x662",
+        "0x1fbe"
+      ],
+      "ranges": [
+        {
+          "start": "0x662",
+          "end_exclusive": "0x666",
+          "byte_count": 4,
+          "sha256": "7eda2b6f6386a68364fbc5c9ac54cc8ba8486370fc6db23b9dc90f1d23c14599"
+        },
+        {
+          "start": "0x66a",
+          "end_exclusive": "0x66e",
+          "byte_count": 4,
+          "sha256": "fbda625871e9acb78f98898c500c182447950dc94bf6f9d7c082b922fef0b3e2"
+        },
+        {
+          "start": "0x1fbe",
+          "end_exclusive": "0x1fd2",
+          "byte_count": 20,
+          "sha256": "2b53dbfb70e136513a5772d8edd276d44b640ba8d724e3d0a060c2b993bd77eb"
+        }
+      ],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "frame_and_random_prefix"
+      ],
+      "role": "partial",
+      "notes": "Alleen framewoord408114 en RNG40e860 uit de originele updateprefix. De invoerhelper7ae wordt afzonderlijk uitgevoerd door native_demo; interruptsynchronisatie, hardware en algemene scheduler zijn hostgrenzen. RNG behoudt xor9630, aftrekken6553 en rol.w2.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_ball_goal_relations",
+      "c_source": "preview/team_host.inc",
+      "title": "Doelafstand en doelhoek uit de juiste bal-/hervattingsbron",
+      "original_entries": [
+        "0x2a72c"
+      ],
+      "ranges": [
+        {
+          "start": "0x2a72c",
+          "end_exclusive": "0x2a7a8",
+          "byte_count": 124,
+          "sha256": "b7e00d2432dca754c47c9031e8b64c74e861ca1206335eba9eec0fd13b1f24a6"
+        }
+      ],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "ball_goal_relations_anchors_and_word_edges"
+      ],
+      "role": "reconstructed",
+      "notes": "Originele baltaakstaart selecteert bal, eigenaar, voorspeld eindpunt of hervattingspunt en schrijft beide doelrelaties op ball+84/+88. Geometrie2bc1c gebruikt recovered_geometry.c. Einde ligt v\u00f3\u00f3r de echte yield0974.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_fielder_step",
+      "c_source": "preview/team_host.inc",
+      "title": "Actieve veldspeler voortzetten en mens/AI opnieuw dispatchen",
+      "original_entries": [
+        "0x14bf0",
+        "0x2f77e"
+      ],
+      "ranges": [
+        {
+          "start": "0x14bf0",
+          "end_exclusive": "0x14c18",
+          "byte_count": 40,
+          "sha256": "9ff0ffc7f4cec3d54ca67e3207f8680928c516ba0cc6f4802aec694124696718"
+        },
+        {
+          "start": "0x2f77e",
+          "end_exclusive": "0x2f7dc",
+          "byte_count": 94,
+          "sha256": "f59e80953a47fd88d767f47803334afb2a4331c3130a374f13ce5a82314c97ac"
+        },
+        {
+          "start": "0x2f778",
+          "end_exclusive": "0x2f77e",
+          "byte_count": 6,
+          "sha256": "7ba135600dcdf43f2f50a92bbc4f8d6518eb8bb7a5d1e73268d294823fde2f12"
+        },
+        {
+          "start": "0x14cc4",
+          "end_exclusive": "0x14cd4",
+          "byte_count": 16,
+          "sha256": "9972e080240aeb740937e2d0d8cd36be9301bc2c7b6569f3acaf8fa372b8e18b"
+        },
+        {
+          "start": "0x2fa86",
+          "end_exclusive": "0x2fab6",
+          "byte_count": 48,
+          "sha256": "8510bbaeca144cde713a7faacdb43bc4178147fd2ec98ee6b7c15cc7c66f9a50"
+        },
+        {
+          "start": "0x17aa4",
+          "end_exclusive": "0x17aaa",
+          "byte_count": 6,
+          "sha256": "ff3654e957884fee336b4ae36a58c495976b2cd339f63fb53f048ec709b34666"
+        },
+        {
+          "start": "0x17b12",
+          "end_exclusive": "0x17b7e",
+          "byte_count": 108,
+          "sha256": "5c7ce427d68d8b94f65d08b22e06902ac5e4bbce975727fa28d7b510e8fc8aef"
+        }
+      ],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "integration_timelines"
+      ],
+      "role": "host-adapter",
+      "notes": "Nieuwe coroutine-adapter om bestaande gereconstrueerde modules: behoudt dezelfde-update14ba8/14bf0/14bf4-dispatch, AI-loop2f77e, action-completion en echte yieldgrenzen. Een controllerbinding zonder actor.byte1 bit7 maakt geen menselijke besturing. De hele functie is hostco\u00f6rdinatie, geen claim van volledige scheduler-equivalentie. De vier luchtbalacties3225e/32266/3226e/32276 bewaren hun caller: buitenste selector hervat via2f79a/2f778 en reset2f98a; aanvallende calls hervatten via3110e/3125e zonder die reset. De actie meldt de echte RTS323f4; beide ondersteunde callerpaden hervatten dezelfde update. De atlasadapter kiest oorspronkelijke body/schaduwbeelden op LOD2 en behoudt de oorspronkelijke draw-time wereldpositie; volledige veldzichtbaarheid en schaal blijven hostpresentatie. Grondduel15b18 bewaart zijn defensieve caller316fa: RTS15b94 keert via2f7b8 terug naar2f77e zonder choice-reset. Reset14ba8 blijft dezelfde-update dispatch. Geordende actorcallbacks onderbreken de doelactor via diens bestaande reactiecontinuation; slachtoffer16b66 voert nu vallen, liggen en opstaan uit via recovered_player_reaction. De callback start uitsluitend de doelactorreactie; de aanvaller behoudt zijn eigen grondcoroutine. De terminale JMP14ba8 reset en dispatcht dezelfde update, zonder terugkeer naar de oude16948-dispatcherreturn. Voor de lichaamshoogte wordt het oorspronkelijke levende D4 uit de reactie gebruikt; ground-shadow3d5 behoudt dezelfde wereld-XY maar hoogte0. De menselijke15b18-caller is nog niet aangesloten. Sprongduel32bd8 bewaart de echte bewegingscaller: AI-RTS32cd6 keert via2f7b8 terug naar2f77e zonder choice-reset; menselijk14c10 keert viaBRA terug naar14bf0 zonder14ba8. Callbackb8a vervangt alleen de reactiepositie van het slachtoffer en voert diens actie niet recursief uit. De gekoppelde voorwaartse16ab2-reactie volgt de bestaande teamvolgorde: in het gemeten scenario begint de aanvaller1193 en het team0-slachtoffer1194. Twintig tekenupdates gaan vooraf aan de echte RTS1213; het slachtoffer bereikt zijn reset/AI1279. De drie fasen gebruiken de oorspronkelijke32d02-imagehelper met letterlijke bases, geen verzonnen detailtabel. M11 continues the actual action5 corner via registered168d6, next scheduled actor interval and original e810 coroutine.14ba8 reset and AI execute in the same interval2270. M12 continues31c52/31c5a and31f16/31f1e through their actual32ed4/32f2e RTS, selector resultD0=-1 and retained outer/nested caller. Both native paths use the nested attack tail, without14ba8 or choice-reset; AI resumes in the same interval1788/2497. Neutral play then reaches goal-controller ca22 at412fc8 after2534 complete updates; held8 reaches keeper1daac at4138c8 after2359. M16 connects all four front-ball entries to their original caller class, preserves incoming live D6 knowledge, publishes ordered body/shadow/claim/sound/release events, and resumes the exact selector or nested attacking caller after RTS3198c/31bae in the same actor update. Native adapter code is distinct from the original front-ball ROM bodies.",
+      "boundaries": [
+        {
+          "entry": "0x33002",
+          "kind": "external",
+          "meaning": "Preserved-register early-return special formation is outside this pilot when actor.byte1 bit1 is set."
+        },
+        {
+          "entry": "0x15b18",
+          "kind": "external",
+          "meaning": "The separate human-control caller of the recovered action is not integrated; the defense caller is supported."
+        },
+        {
+          "entry": "0xca22",
+          "kind": "external",
+          "meaning": "Historical M12 boundary; now delegated to the separately proved M13 goal/keeper module."
+        }
+      ],
+      "tables": [],
+      "aliases": [
+        "team_aerial_entry",
+        "team_aerial_render",
+        "team_begin_reaction",
+        "team_ai_render",
+        "team_front_ball_entry",
+        "team_front_ball_render"
+      ]
+    },
+    {
+      "c_function": "team_keeper_step",
+      "c_source": "preview/team_host.inc",
+      "title": "Twee originele keepercontexten in de roster-volgorde",
+      "original_entries": [
+        "0x1be70"
+      ],
+      "ranges": [
+        {
+          "start": "0x1be70",
+          "end_exclusive": "0x1be9a",
+          "byte_count": 42,
+          "sha256": "a7a674c974144aaef2c56e202a57439a308d537a46409bb90a29a6a7bdae1006"
+        }
+      ],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "integration_timelines",
+        "keeper_display_checks"
+      ],
+      "role": "host-adapter",
+      "notes": "De buitenste keeperloop projecteert v\u00f3\u00f3r de keeperupdate en kopieert facing volgens de originele vlag. Beide oorspronkelijke 58-byte contexten 40a73c/40bf3c blijven afzonderlijk. 4730-sprite scaling wordt de vaste atlasweergave; keeperevents verzorgen baltaakstop/resume. De twee fullfield-helpers zijn uitsluitend hostpresentatie: dezelfde aanstaande keeperinterval loopt op tijdelijke volledige RAM, met alleen actor+4c/+4e op 0 voor een open clipvenster. Alleen de originele body graphic en het renderwoord worden gebruikt. Spel-RAM, timers, geluiden en continuations komen uitsluitend uit de echte interval. De keeperanimatie zelf blijft de apart gekoppelde originele 228e2/22996-code; dit voegt geen oorspronkelijke routine toe. Afweer2162e,30-tickrecoil, opstaan en state9 lopen door met hun echte callergrenzen. Het ground-shadowevent3d5/word0 gebruikt dezelfde pre-move wereldpositie als de body en blijft achter de body. Opstaan vraagt zelf geen schaduw. De M9-duikvangst1cc36 en opstaan met bal lopen door tot state13 en de oorspronkelijke vrijgave. Lichaam, baloverlay en grondschaduw hebben afzonderlijke presentatiekanalen. De host bewaart per laag het laatste body-/balbeeld; de core-events behouden alle oorspronkelijke renderrequests. Bij de overgang op672 blijven de vroegere grondschaduw en gecachte bodyhoogte30 in dezelfde interval bestaan, ondanks de actorhoogtereset. Vanaf673 verdwijnt de schaduw. Dit is atlaspresentatie en geen volledige F3-renderqueue-equivalentie. Sprongafweer1cfc6 loopt vanaf1913 door met selector21514, gewone213aa-contacttest en6f/89/6b. De maximale gemeten tekenhoogte is432 op1925/1926. De overgang naar1cd94 op1937 bewaart cachedheight69 en de eerder gevraagde schaduw;1938 gebruikt grondhoogte zonder schaduw. De balloop meldt dan uitbal/matchstate4; M11 voert de werkelijke cornerhervatting uit. De gehele keepergetup/state9-terugkeer en de alternatieve state1-eindtak zijn afzonderlijk tegen oorspronkelijke instructies en natuurlijke MAME-opnames bewezen. M11 executes approach1e364 from update1656: body draw before contact/move, target pose1700, M12 continues to real claim1713, catch1714..1742, draw-free RTS1743, held1744, release2020 and normal positioning2120. Complete approach/catch/held proof lives in keeper-approach validation and two original98-interval recordings. M13 keeps original state6 A3 independently across ownership changes, applies STOP/RESUME to the actual opponent task, queues its registered callback, and draws21380 on that opponent\u2019s own world coordinates. Same-call bridge continues actual1daac/state10 external entries and never repeats the outer dispatch.",
+      "boundaries": [
+        {
+          "entry": "0x1ec66",
+          "kind": "external",
+          "meaning": "Distinct mode2 follow-up from the high-ball approach remains outside the recovered normal chain."
+        },
+        {
+          "entry": "0x1daac",
+          "kind": "external",
+          "meaning": "Historical M12 boundary; now delegated to the separately proved M13 goal/keeper module."
+        }
+      ],
+      "tables": [],
+      "aliases": [
+        "team_keeper_fullfield_result",
+        "team_keeper_fullfield_pose"
+      ]
+    },
+    {
+      "c_function": "team_ball_step",
+      "c_source": "preview/team_host.inc",
+      "title": "Baltaak: fysica, relaties, contacten, veld en doelrelaties",
+      "original_entries": [
+        "0x2a410"
+      ],
+      "ranges": [
+        {
+          "start": "0x2a410",
+          "end_exclusive": "0x2a478",
+          "byte_count": 104,
+          "sha256": "52014e5e9985ac3d90002e812d3c402b4aa5be002c0afb7e7472850923421081"
+        },
+        {
+          "start": "0x2a4ec",
+          "end_exclusive": "0x2a512",
+          "byte_count": 38,
+          "sha256": "131d3a17648ad95b75428e62d79a18119c32a6fa3fc125588fdb975afff24979"
+        },
+        {
+          "start": "0x2a72c",
+          "end_exclusive": "0x2a7a8",
+          "byte_count": 124,
+          "sha256": "b7e00d2432dca754c47c9031e8b64c74e861ca1206335eba9eec0fd13b1f24a6"
+        }
+      ],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "integration_timelines"
+      ],
+      "role": "host-adapter",
+      "notes": "Oorspronkelijke aanroepvolgorde: fysica;2b924-actorrelaties; bij match0 fieldercontact2aa74 en eventueel object2ac0e; veld2b2aa; doelrelatiestaart2a72c. Effect/sprite-allocatie en de algemene scheduler zijn niet vervangen door geschat spelgedrag. M11 starts the state4 match task in the same update1938 as the genuine out-of-play event. The original corner rule then returns to play on release2234; the actor completes follow-through and resets2270. Other rule branches remain original external continuations. M13 resumes the already scored ca22/cc30 controller in the same post-ball update; it does not repeat c9ca or convert the goal into an external stop.",
+      "boundaries": [
+        {
+          "entry": "0x2ac0e",
+          "kind": "external",
+          "meaning": "Official/task24 callback is unavailable in this explicit scenario; an attempted callback stops."
+        },
+        {
+          "entry": "0xca22",
+          "kind": "external",
+          "meaning": "Historical M12 boundary; now delegated to the separately proved M13 goal/keeper module."
+        },
+        {
+          "entry": "0xcc30",
+          "kind": "external",
+          "meaning": "Own-goal continuation is not connected in the full-roster host."
+        }
+      ],
+      "tables": []
+    },
+    {
+      "c_function": "team_step",
+      "c_source": "preview/team_host.inc",
+      "title": "Volledige roosterplanning uit echte taskvolgorde",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "integration_timelines",
+        "integration_checks"
+      ],
+      "role": "host",
+      "notes": "Nieuwe hostplanner, niet de oorspronkelijke generieke scheduler. De onafhankelijke capture runtime-order-002 toont team0-selector(task20),10veldspelers,keeper0,team1-selector(task20),10veldspelers,keeper1,baltaak1f. Alle vier publieke state-/roster-/schaduw-/restartsnapshots en volledige RAM blijven identiek bij gebatchte/losse updates. M11 adds the independently captured post-ball order: announcement, actual restart workers, then matchtask21. Announcement and aimworker reuse the same original taskslot and do not coexist in this chain. Goal post-ball order is official24 before announcement25/workers before controller21, independently observed in goal-order003. Original task IDs do not define scheduling order. M14 resumes saved camera8/6 after the first goal, before selection and players. Settle36 precedes goal workers; result2c precedes2b, then controller21. The next actual neutral boundary after automatic second kickoff is1d85e at412dc8 after3775 completed updates.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_reset",
+      "c_source": "preview/team_host.inc",
+      "title": "Expliciet nieuw22-speler-aftrapscenario",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "integration_timelines",
+        "integration_checks",
+        "keeper_display_checks"
+      ],
+      "role": "host",
+      "notes": "Nieuwe scenarioinitialisatie uit menselijke frame2580-capture: bewaart originele stats/teams/camera/keepercontexten; wist oude actietoestanden en bindingen; originele14ba8-reset en2d662-formaties; team0-mask1/team1-mask0; match1; echte reactie14-dispatch\u2192106be\u219210748 voor team1. Geen claim dat de capturecoroutines worden hervat. De eerste keeperbeelden komen uit de tijdelijke oorspronkelijke normale interval met LOD2 en actuele balrichting, zonder de levende animatietellers vooruit te zetten. Resets all corner, callback, worker and indicator state. The separate native host contract checks35 cross-mode reset pairs including both airborne high-ball actions and the212-int read-only indicator snapshot with canaries. M13 resets goal actors, liveA3/D6-known flags, stopped tasks, workers, official and callback states. The additional208-int snapshot exposes only read-only goal metadata.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_table_render",
+      "c_source": "preview/team_host.inc",
+      "title": "Grondduel- en slachtofferbeelden uit oorspronkelijke tabel, pose en facing",
+      "original_entries": [
+        "0x179f6",
+        "0x17388",
+        "0x17a60"
+      ],
+      "ranges": [
+        {
+          "start": "0x179f6",
+          "end_exclusive": "0x17a0e",
+          "byte_count": 24,
+          "sha256": "b43e2fc344703416c404f5b4a96d1946f6b652c8309bbf49efdfc406af72bd04"
+        },
+        {
+          "start": "0x17a1c",
+          "end_exclusive": "0x17a32",
+          "byte_count": 22,
+          "sha256": "d549a7b6c89bd428b7e8d797aff86ff88973dcdfbbddeb591e08a21fd708b3bb"
+        },
+        {
+          "start": "0x17388",
+          "end_exclusive": "0x173a0",
+          "byte_count": 24,
+          "sha256": "b43e2fc344703416c404f5b4a96d1946f6b652c8309bbf49efdfc406af72bd04"
+        },
+        {
+          "start": "0x173ae",
+          "end_exclusive": "0x173c4",
+          "byte_count": 22,
+          "sha256": "d549a7b6c89bd428b7e8d797aff86ff88973dcdfbbddeb591e08a21fd708b3bb"
+        },
+        {
+          "start": "0x17a60",
+          "end_exclusive": "0x17a78",
+          "byte_count": 24,
+          "sha256": "b43e2fc344703416c404f5b4a96d1946f6b652c8309bbf49efdfc406af72bd04"
+        },
+        {
+          "start": "0x17a86",
+          "end_exclusive": "0x17a9c",
+          "byte_count": 22,
+          "sha256": "d549a7b6c89bd428b7e8d797aff86ff88973dcdfbbddeb591e08a21fd708b3bb"
+        }
+      ],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "ground_action_lod2_image_and_render_word",
+        "player_reaction_lod2_image_and_render_word"
+      ],
+      "role": "partial",
+      "notes": "2112 grondduel- en4224 slachtoffergevallen vergelijken de daadwerkelijke hostresultaten met originele179f6/17a60/17388-instructies: graphic-ID en renderwoord op vasteLOD2, volledige lage facingbyte en hoge-woordgrenzen. Render-scaling4716/4730 is een expliciete grens; complete projectie/clipping/enlarged rendering wordt niet geclaimd. De modules leveren bewezen table/pose/facing en draw-timeXYZ; vallen gebruikt post-move positie en bewaard D4, liggen grondhoogte, opstaan pre-move positie. De afzonderlijk bewezen4580/45fa-projectie krijgt die exacte wereldhoogte. De host kiest volledige veldzichtbaarheid. De M10-uitbreiding vergelijkt ook alle1584 forward-fall16aaa-combinaties; achterwaartse16b5e en gedeelde lig-/opstaart behouden hun bestaande bewijs.",
+      "tables": [
+        {
+          "start": "0x15b10",
+          "end_exclusive": "0x15b18",
+          "width": 2,
+          "meaning": "Vier detailbases van de zes grondduelposes"
+        },
+        {
+          "start": "0x15caa",
+          "end_exclusive": "0x15cb2",
+          "width": 2,
+          "meaning": "Vier detailbases van de twee herstelposes"
+        },
+        {
+          "start": "0x16b5e",
+          "end_exclusive": "0x16b66",
+          "width": 2,
+          "meaning": "Vier detailbases van de zes slachtoffer-valposes"
+        },
+        {
+          "start": "0x16c06",
+          "end_exclusive": "0x16c0e",
+          "width": 2,
+          "meaning": "Vier detailbases van de ligpose"
+        },
+        {
+          "start": "0x16c0e",
+          "end_exclusive": "0x16c16",
+          "width": 2,
+          "meaning": "Vier detailbases van de drie opstaanposes"
+        },
+        {
+          "start": "0x16aaa",
+          "end_exclusive": "0x16ab2",
+          "width": 2,
+          "meaning": "Vier detailbases van de zes voorwaartse16ab2-valposes"
+        }
+      ],
+      "boundaries": [
+        {
+          "entry": "0x4730",
+          "kind": "external",
+          "meaning": "Original render scaling; host fixedLOD2 presentation."
+        },
+        {
+          "entry": "0x31a0",
+          "kind": "external",
+          "meaning": "Original sprite queue; host atlas presentation."
+        },
+        {
+          "entry": "0x4716",
+          "kind": "external",
+          "meaning": "Original ground render scaling; host fixedLOD2 presentation."
+        }
+      ]
+    },
+    {
+      "c_function": "team_restart_tasks",
+      "c_source": "preview/team_host.inc",
+      "title": "Expliciete post-ball planning voor corner, aankondiging en richtpunten",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "integration_timelines",
+        "integration_checks"
+      ],
+      "role": "host-adapter",
+      "boundaries": [],
+      "tables": [],
+      "aliases": [
+        "team_restart_begin",
+        "team_restart_events",
+        "team_callback_mask",
+        "team_corner_render"
+      ],
+      "notes": "Host scheduling adapter; no separate original function body. Actual original routines live in recovered_restart.c and announcement.c. Captured original taskorder is announcement25, monitore438 or aim1091a, then match21 after ball. Callbackmask reflects actual168d6 registration; official24 is unavailable and declined without inventing a gate. Twelve original graphic worldpoints use fixed host scale. Core eventarguments and draw-time anchors remain separate from this presentation choice. The new official task remains inactive before the first actual goal callback, preserving the existing corner scope; the goal controller executes last."
+    },
+    {
+      "c_function": "team_high_ball_render",
+      "c_source": "preview/team_host.inc",
+      "title": "Hoge-balbody, grondschaduw en oorspronkelijke projectiecache",
+      "original_entries": [
+        "0x31e82",
+        "0x321d0",
+        "0x1796e",
+        "0x177fa"
+      ],
+      "ranges": [
+        {
+          "start": "0x31e82",
+          "end_exclusive": "0x31ef2",
+          "byte_count": 112,
+          "sha256": "49c8fd9be543f033fa2c75c89bf16fc4abff600545cea17e2f172538ceb9c5fa"
+        },
+        {
+          "start": "0x321d0",
+          "end_exclusive": "0x32242",
+          "byte_count": 114,
+          "sha256": "08532251a1d7d5b0e23af6d429310f0e96d4291a58c22f06a8867a64e31a0a3f"
+        },
+        {
+          "start": "0x1796e",
+          "end_exclusive": "0x179c4",
+          "byte_count": 86,
+          "sha256": "59daeee642097f5064b63168209f260dde9623d60543759d66028a1ad55962db"
+        },
+        {
+          "start": "0x177fa",
+          "end_exclusive": "0x17818",
+          "byte_count": 30,
+          "sha256": "61ab334966430c93d1bf4450060c0b40e71950b25702bdacf8c91e2877f81ff9"
+        }
+      ],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [
+        "high_ball_host_original_projection_cache"
+      ],
+      "role": "host-adapter",
+      "notes": "Native event-to-atlas adapter, not an additional original ROM routine. Original31e82/321d0 body selectors live in recovered_ai_animation.c. Complete45fa scale including height drives the real six-base threshold; body/shadow share draw-timeXY and independent heights. 81 actual native draw intervals compare4c/4e with original45fa, preserve50/52 and clipped54, write54 only inside original clip. Display alone opens the clip and uses fixedLOD2. Shared1796e keeps the high facing byte while ADD.B16 rounds the low byte. Original4730 coordinate conversion and the full F3 queue are not integrated. Ordered sounds are published once; the player summary duplicates no events.",
+      "boundaries": [
+        {
+          "entry": "0x4730",
+          "kind": "external",
+          "meaning": "Original render scaling; host fixedLOD2 atlas geometry."
+        },
+        {
+          "entry": "0x31a0",
+          "kind": "external",
+          "meaning": "Complete F3 queue is outside the native atlas display."
+        }
+      ],
+      "tables": []
+    },
+    {
+      "c_function": "team_keeper_original_tick",
+      "c_source": "preview/team_host.inc",
+      "title": "Bestaande keeperdispatch verbinden met state6 en state10",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/team-host/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "notes": "Keeps the actual returned entry and liveA3, merges ordered prefix events with original source metadata. No extra original subroutine body is claimed; original1daac..1dd96,1d914..1da62 and1e006..1e180 are in keeper_state6 records.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_goal_actor_step",
+      "c_source": "preview/team_goal_host.inc",
+      "title": "Echte doelpuntcallbacks en actortaken in de22-spelerhost",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/native-preview/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "notes": "Preserves168d6 versus1bedc versus10748 registrations, known incomingD6, original waits and true14ba8/1bdf8 transfers. Does not manufacture f570 visibility or formation/readiness; original bodies are in goal_actor and match records.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_goal_official_step",
+      "c_source": "preview/team_goal_host.inc",
+      "title": "Scheidsrechtercallback70e0 en oorspronkelijke voortzetting",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/native-preview/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "notes": "Dispatches the actual accepted70e0 callback, preserving interrupted state when no flag wins.7108/7172,6fa8 and7a64/7a76 are separately linked to original bytes. Runs at its measured post-ball position before announcement and controller.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_goal_draw",
+      "c_source": "preview/team_goal_host.inc",
+      "title": "Doelpuntbeelden en projectiecaches zonder dubbele animatietick",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/native-preview/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "notes": "Uses original core image requests.10d52/10d7c phase is already advanced; writes player4c/4e/54 only as their helper requires. Official7b76/7ba2 applies phase and visible28/2a exactly once at the real clip; full-field candidate comes from the pre-call copy.179d0 uses existing fixedLOD2/zero4730-scale-word presentation scope; full original scale/D4/renderqueue is not claimed.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_goal_tasks",
+      "c_source": "preview/team_goal_host.inc",
+      "title": "Doelpuntworkers en controller in gemeten slotvolgorde",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/native-preview/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "notes": "Native measured slot bridge: allocated goal workers, result2c, result2b, then matchcontroller21. Uses genuine callback registration/acceptance and waits. The two result cores execute real video/copy/palette events; final9f6c clears result state. No synthetic readiness. Original code is in recovered_goal_actor/recovered_goal_result/recovered_match, not this host wrapper.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "powergoal_demo_goal_snapshot",
+      "c_source": "preview/team_goal_host.inc",
+      "title": "Native read-only goal, official-layer and resumable task context transport",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/m16-host/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "notes": "Native read-only transport: existing208-int goal ABI, separate8-int official overlay/ground-shadow fields, and20-word task context for a named actor. The latter preserves native sequence/table, full storedD5/D6/D7, return stack, callbacks and liveD6-known flag. Native sequence/table are adapter fields, not blanket physicalA3/A4 register claims; at thef570 selector boundary sequence is the choice-offset address while originalA3 already points to the chosen entry. No ROM body or game RAM mutation is assigned to these transport functions. Current native-preview and M16-host receipts cover the public snapshot and capture contracts.",
+      "boundaries": [],
+      "tables": [],
+      "aliases": [
+        "powergoal_demo_official_layers_snapshot",
+        "powergoal_demo_goal_context"
+      ]
+    },
+    {
+      "c_function": "team_goal_result_step",
+      "c_source": "preview/team_goal_host.inc",
+      "title": "Werkelijke resultaattaak, callback en voltooid videowerk",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/native-preview/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "aliases": [
+        "team_goal_result_events",
+        "team_goal_result_callback_mask"
+      ],
+      "notes": "Native adapter for result2c/2b. A callback only consumes a live registered recipient; earlier/later slots retain their real same/next-update behavior. Queue completion follows an accepted actually executed host video job and does not remove the original blocking yield.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_camera_begin",
+      "c_source": "preview/team_camera_host.inc",
+      "title": "Opgeslagen cameracontext hervatten bij echte score",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/native-preview/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "aliases": [
+        "team_camera_reset"
+      ],
+      "notes": "Read-only import of saved974 frames at the first awarded goal. No later capture or synthetic camera position. Prior scenario RAM remains unchanged; first follow/projection update is the next actual frame.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_camera_tick",
+      "c_source": "preview/team_camera_host.inc",
+      "title": "Cameravolger en projectie v\u00f3\u00f3r de spelerbeurten",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/native-preview/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "aliases": [
+        "team_camera_events"
+      ],
+      "notes": "Original task8 follow then task6 projection, preserving order of requested background/state/audio and tile-strip events. The audio/state prefix executes; backdrop graphics and tile-strip renderer remain explicit full-field presentation boundaries.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "team_camera_settle_tick",
+      "c_source": "preview/team_camera_host.inc",
+      "title": "Echte task36 voor de toegewezen doelpuntwerkers",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/native-preview/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "aliases": [
+        "team_camera_settle_begin"
+      ],
+      "notes": "Native task slot only. The core retains actual30 matching-angle/height countdown and exit. Allocating from a later worker slot starts execution at the next eligible update.",
+      "boundaries": [],
+      "tables": []
+    },
+    {
+      "c_function": "powergoal_demo_camera_snapshot",
+      "c_source": "preview/team_camera_host.inc",
+      "title": "Leesbare32-int camera- en settle-status",
+      "original_entries": [],
+      "ranges": [],
+      "validation_report": "build/pwrgoal/native-preview/validation.json",
+      "validation_groups": [],
+      "role": "host-adapter",
+      "aliases": [],
+      "notes": "Read-only native transport. Exact32-int canaries, repeated no-mutation checks, zeroed nonteam state and cross-mode reset are validated. FC2C/1013A height and target_height are not actor worldZ; focal isFC2E.",
+      "boundaries": [],
+      "tables": []
+    }
+  ],
+  "independent_order_capture": "captures/runtime-order-002/run.json",
+  "scope": "Explicit full-roster host with original selector/actor/ball order plus independently measured post-ball announcement/workers/match21. M11 integrates complete corner release/reset and keeper1e364 approach; original full approach/catch/held proof remains separate. Neutral reaches31f16 at4132c8 after2411 updates; held8 reaches31c52 at412fc8 after1701. Scenario/coroutine/presentation adapters remain labelled. Body, held ball, ground shadow and original indicator points have distinct channels. Complete F3 rendering, moving camera, official actor, other restart rules and general scheduler remain external.",
+  "restart_order_capture": "captures/restart-corner-order-001/run.json"
+}

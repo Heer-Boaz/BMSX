@@ -1,0 +1,601 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original MC68020 byte addresses; endpoints exclusive.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_foul.c",
+      "c_function": "powergoal_foul_tick",
+      "title": "Original foul matchtask21 coroutine",
+      "entries": [
+        "0xcdf0",
+        "0xd400",
+        "0x8256",
+        "0x8276",
+        "0x5098",
+        "0x5070",
+        "0x52be"
+      ],
+      "code_ranges": [
+        {
+          "start": "0xcdf0",
+          "end_exclusive": "0xd15c",
+          "sha256": "737e08b89e1dbb1e032a7c2af8285333849a97202ec2c0af0ebfcac4b5fbfb23"
+        },
+        {
+          "start": "0xd3f6",
+          "end_exclusive": "0xd40c",
+          "sha256": "2341a7741b908e67e845dda77888b83b816fe30d91e53b3e47198c23617400aa"
+        },
+        {
+          "start": "0x8252",
+          "end_exclusive": "0x827e",
+          "sha256": "ce1ab8448968fdbd6015ddbce78f864b70726db4283b75c0a9e20988280aaf4f"
+        },
+        {
+          "start": "0x503a",
+          "end_exclusive": "0x50f0",
+          "sha256": "152401bbf6bb0406ee08c465cc64f21760450c23e1f8740e7661d85c71744b60"
+        },
+        {
+          "start": "0x52be",
+          "end_exclusive": "0x52e4",
+          "sha256": "8302de3fdfe0549cb6d91df5f8432cb4a96cc23d938efeb4a46189a93843e2d6"
+        },
+        {
+          "start": "0x6e68",
+          "end_exclusive": "0x6e76",
+          "sha256": "39d4d5b65bf443251e6500290ce9225cc472233c13b2fdf3d1e2e8f581b409a9"
+        },
+        {
+          "start": "0x6ec0",
+          "end_exclusive": "0x6ec8",
+          "sha256": "bb2719f67638769aaa39a7d25429f5f21a31d4fe5898c5505e4b9a2c81dbf1f2"
+        },
+        {
+          "start": "0xd438",
+          "end_exclusive": "0xd44c",
+          "sha256": "5e5eeada10ce9bf33ab9d3e359635c5fce27096ed9786646580c0f02202356a9"
+        }
+      ],
+      "role": "coroutine",
+      "aliases": [
+        "distances",
+        "nearest",
+        "select_three",
+        "effect",
+        "announce",
+        "reaction",
+        "callback",
+        "wait_at",
+        "call",
+        "returned"
+      ],
+      "tables": [
+        {
+          "start": "0x52e4",
+          "end_exclusive": "0x5328",
+          "sha256": "ceda75a40075859ad7160da0df0411c4f77625543702b06ba3d9a3842f064a8f",
+          "width": 4,
+          "meaning": "Seventeen original effect worker entries; D0=13 selects13b8c",
+          "bytes_hex": "000066dc000098f00002a8f20002a9940000b6800000bb540000bd0e0000b92a0000fbfc0000a252000110c8000135ce0002348000013b8c00013e3a00013f0600014122",
+          "values": [
+            26332,
+            39152,
+            174322,
+            174484,
+            46720,
+            47956,
+            48398,
+            47402,
+            64508,
+            41554,
+            69832,
+            79310,
+            144512,
+            80780,
+            81466,
+            81670,
+            82210
+          ]
+        },
+        {
+          "start": "0x555c",
+          "end_exclusive": "0x557c",
+          "sha256": "a4df2de55983cac2dcddf9a3a93b315f5eb6ab69ac0d66accb679b513dad51fe",
+          "width": 4,
+          "meaning": "External557c dispatch; state3 selects cdf0",
+          "bytes_hex": "00000b180000c8580000c9ca0000cdf00000d1600000d3f20000b0dc0001131a",
+          "values": [
+            2840,
+            51288,
+            51658,
+            52720,
+            53600,
+            54258,
+            45276,
+            70426
+          ]
+        },
+        {
+          "start": "0x5590",
+          "end_exclusive": "0x55e0",
+          "sha256": "777d895b0f88f339463db73483b1ba7ccf2449129f43e656fd47cb7aaa25d142",
+          "width": 4,
+          "meaning": "External actor reaction dispatch; actions1/2/3 select dd90/e1de/e452",
+          "bytes_hex": "00014ba80000dd900000e1de0000e45200010f0e0000e8100000ebb60000ef800000f3480000f550000103440001044e0001058400010608000106be0000faa20000b3d20000b56c0000ba180000bc12",
+          "values": [
+            84904,
+            56720,
+            57822,
+            58450,
+            69390,
+            59408,
+            60342,
+            61312,
+            62280,
+            62800,
+            66372,
+            66638,
+            66948,
+            67080,
+            67262,
+            64162,
+            46034,
+            46444,
+            47640,
+            48146
+          ]
+        }
+      ],
+      "validation_groups": [
+        "M18_boundary_real_busy_actor",
+        "real_557c_dispatch_caller_D0_word",
+        "actor_ready_signed_byte_and_height",
+        "counter_signed_branch_wrap_and_controller",
+        "three_actor_selection_flags_ties_and_D7high",
+        "announcement_nested_returns_and_signed_word",
+        "ordinary_BYTE_clear_then_WORD_gate",
+        "rare_effect_mode_flags_counter_rng_guards",
+        "effect_allocator_16_slots_live_D4",
+        "unknown_D4_stops_before_effect_write",
+        "effect_wait_or_exact_external_D458",
+        "external_D458_return_contract_only",
+        "severe_wait_requires_new_announcement",
+        "severe_dual_completion_gates",
+        "callbacks_restore_exact_LIFO_and_acceptance",
+        "coordinate_WORD_overflow_and_BMI_not_BLT",
+        "penalty_direct_branch_no_fake_return",
+        "nearest_only_first_nine_with_ties",
+        "receiver_ready_and_final_announcement",
+        "full_ordinary_controller_with_external_inputs",
+        "full_severe_controller_with_external_inputs",
+        "natural_MAME_CDF0_intervals"
+      ],
+      "notes": "Full translated controller with ordered external events; three actor LONGs, real nested returns and974 waitwords. D7.high retains incoming match context. Native input alone is not physical CPU evidence.",
+      "external_boundaries": [
+        "0x1886",
+        "0x1a4e",
+        "0xb8a",
+        "0xaee",
+        "0xa80",
+        "0x974",
+        "0xb18",
+        "0xd458",
+        "0x10e50",
+        "0x52be whenD4.lowunknown"
+      ],
+      "reused_helpers": [
+        {
+          "entry": "0x2b288",
+          "c_function": "powergoal_release_ball",
+          "c_source": "logic/recovered_ball_control.c",
+          "range": {
+            "start": "0x2b288",
+            "end_exclusive": "0x2b2aa",
+            "sha256": "8f7a58b2f358bbd3bae7921465e02ffd1309f9f641fa89eaf89420784d786a47"
+          }
+        }
+      ],
+      "asm_c_blocks": [
+        {
+          "start": "0xcdf0",
+          "end_exclusive": "0xce32",
+          "sha256": "d5612491333ca404730626b37a70d8776c0fbc9aae4c3aea49cec7bcfc2a95c0",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xcdf0:",
+          "meaning": "Sounds 3/87, BYTE flags, ball bit3 and exact 2b288 release; A2 attacker/A3 controller, real d400 return ce32.",
+          "opcode_bytes_hex": "3f3c00034eb81886548f3f3c00874eb81886548f51ed033b51ed015150ed015e50ed015d08ed00033b48246d1b8a4eb90002b288246d0144266d0140204a4eba05d0"
+        },
+        {
+          "start": "0xce32",
+          "end_exclusive": "0xce5e",
+          "sha256": "4b6f30bd47f70e04c46c53a04dce640f8ad570b8fa6a2f9f5ed0902d67648884",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xce32:{",
+          "meaning": "Camera actor/targets, wrapped WORD statistics and signed controller pointer; 8276 return ce5e.",
+          "opcode_bytes_hex": "2b4a012a08ed0007013e4eb86e68526a00305272016200660006200b6b04526b0016526d06dc4eb900008276"
+        },
+        {
+          "start": "0xce5e",
+          "end_exclusive": "0xce88",
+          "sha256": "78af6d3c55d3cf066eec68835ede635f78536b0f408dd639b5b2f69b7a8c1a19",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "uint8_t*a=at(r,s->regs.a[2]);r[0x13ac8]|=16;",
+          "meaning": "Official callback, attacker state1, then bit7; no worker body executes here.",
+          "opcode_bytes_hex": "08ed00043ac83f3c00244eb80b8a544f08ea0000003d357c0001003e3f2a00224eb80b8a544f08d20007"
+        },
+        {
+          "start": "0xce88",
+          "end_exclusive": "0xce9e",
+          "sha256": "51e2e6ab8ef192675c13939c9457d9686c5a9894326ebbb75d8373a8679a35a4",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "full(s,2,(uint32_t)sw(r16(a+6)));",
+          "meaning": "MOVEM.W sign-extends D2/D3; 5098 returns count. MOVE.W D0,D7 preserves match D7.high.",
+          "opcode_bytes_hex": "227201620066004c70024caa000c00064eb850983e00"
+        },
+        {
+          "start": "0xce9e",
+          "end_exclusive": "0xced0",
+          "sha256": "b131a37f5f3f05ae2fe61eb0d928dab429cf8adfed0d3ce59b71a7cbb0dd5897",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "if((uint16_t)s->regs.d[0]){",
+          "meaning": "State2 callbacks and original actor LONG pushes; AEE task2c receives the actor as extra argument.",
+          "opcode_bytes_hex": "672443edfc665340205908e80000003d317c0002003e3f2800224eb80b8a544f2f0851c8ffe42f0a3f3c002c4eb80aee5c4f"
+        },
+        {
+          "start": "0xced0",
+          "end_exclusive": "0xceee",
+          "sha256": "147a70ce54d0c1d6d757616c6e77bcb4af8c62161063a5b136cb89f6b525a341",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "int under_five=",
+          "meaning": "Signed team count<5 and actor count>=2 select severe; original SLT/SGE BYTE outputs.",
+          "opcode_bytes_hex": "0c72000501620066000a5ded01526c0e0c6a000200305ced01526c0000e8"
+        },
+        {
+          "start": "0xceee",
+          "end_exclusive": "0xcf34",
+          "sha256": "fe824ce53ae1154d191cdffe7246757721b6432c09bcdf91f449fb5dd151fc80",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xcef6:",
+          "meaning": "Actual10-tick wait, mode-guarded B4 and signed WORD announcements13/14; internal825c returns preserved.",
+          "opcode_bytes_hex": "3f3c000a4eb80974544f4a2d011d6a0a3f3c00b44eb81886548f700d08120000670244404eb9000082564eb900008276700e08120000670244404eb9000082564eb900008276"
+        },
+        {
+          "start": "0xcf34",
+          "end_exclusive": "0xcf6a",
+          "sha256": "402f99d308a2a79442198dc904b728892971276b1f4cfdc7aebaf07870954efa",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xcf34:",
+          "meaning": "Worker2c callback,120-tick wait, SF.B4123c2 then mandatory1-tick wait/TST.W; stop B4 after full WORD zero.",
+          "opcode_bytes_hex": "51ed015d3f3c002c4eb80b8a544f3f3c00784eb80974544f51ed23c23f3c00014eb80974544f4a6d23c266f03f3c00b44eb81a4e548f"
+        },
+        {
+          "start": "0xcf6a",
+          "end_exclusive": "0xcfa4",
+          "sha256": "9af512e71be0af569852265528499730d2a75924639e1833f55dd2c502a64b68",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "if(!(r[0x1011d]&128u)",
+          "meaning": "Mode/bit5/unsigned counter/RNG-low2 gates, exact saved incident and52be call; no RNG advance.",
+          "opcode_bytes_hex": "4a2d011d6a0000f8082d0005f7b5670000ee0c6d002806dc650000e4302de86002400003660000d850ed06eb2b6d014c06e6700d4eb852be6626"
+        },
+        {
+          "start": "0xcfa4",
+          "end_exclusive": "0xcfd4",
+          "sha256": "2b1248bab9a0e8fe2f40424427bbf242730d1fce89de2bfba5b05715c76ae4df",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xcfac:",
+          "meaning": "Effect BYTE high flag versus WORD counter waits; d458 is external with cfb8 return; restores incident after actual return.",
+          "opcode_bytes_hex": "3f3c00014eb80974544f4a2d06ea67104eba04a23f3c00bb4eb81a4e548f60064a6d06dc66da2b6d06e6014c60000096"
+        },
+        {
+          "start": "0xcfd4",
+          "end_exclusive": "0xcff2",
+          "sha256": "998f9176377cb2a0a47942ddb1de793dae49f4c746478515835aecaa9963be65",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xcfd4:{",
+          "meaning": "Severe actor/team/controller WORD increments and actual10-tick wait.",
+          "opcode_bytes_hex": "526a0034527201620066000a200b6b04526b001a3f3c000a4eb80974544f"
+        },
+        {
+          "start": "0xcff2",
+          "end_exclusive": "0xd02e",
+          "sha256": "4b8f189292355f15ffe39653b321555f419856cfbce314012aff8ba56be531ee",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xcff0:",
+          "meaning": "Severe mode guard/B4 and signed WORD announcements13/15; real nested wait returns.",
+          "opcode_bytes_hex": "4a2d011d6a0a3f3c00b44eb81886548f700d08120000670244404eb9000082564eb900008276700f08120000670244404eb9000082564eb900008276"
+        },
+        {
+          "start": "0xd02e",
+          "end_exclusive": "0xd068",
+          "sha256": "4678443bffd09cc0571498dcec9bcd84e42e120a8b396108e51e2e102a86c1eb",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xd03a:",
+          "meaning": "Wait until new announcement nonzero, then8276 waits until zero; worker2c callback and dual completion gates.",
+          "opcode_bytes_hex": "51ed015d3f3c00014eb80974544f4a6d016267f04eb9000082763f3c002c4eb80b8a544f3f3c00014eb80974544f4a2d015266f04a6d23c266ea"
+        },
+        {
+          "start": "0xd068",
+          "end_exclusive": "0xd0aa",
+          "sha256": "b0ecc53955d4ea0c468232aab30d4bf3f8d094cfc1cc71796176e8bc9d8d7bca",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xd072:",
+          "meaning": "Clear effect WORD and await announcement; conditional A8/state0 callbacks, reverse LIFO actor restoration.",
+          "opcode_bytes_hex": "426d06ea4eb9000082764eba03c408ea0000003d426a003e3f2a00224eb80b8a544f3007671c5340205f08e80000003d4268003e3f2800224eb80b8a544f51c8ffe8"
+        },
+        {
+          "start": "0xd0aa",
+          "end_exclusive": "0xd0c2",
+          "sha256": "b38f09a3bbf69334bb32c7584422de3aa77b18db01904b4ff9fe962ba7c88a50",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "word(s,1,0x1b00);word(s,0,r16(r+0x1014c));",
+          "meaning": "WORD X negation/clamp uses signed BLE; 8000 overflows negation and is retained.",
+          "opcode_bytes_hex": "323c1b00302d014c6a04444044410c401c006f043b41014c"
+        },
+        {
+          "start": "0xd0c2",
+          "end_exclusive": "0xd0e6",
+          "sha256": "ce4c0e19aacf33772c44c53ada8afb4069c5639b423cfd0fc24098a6a77bce6e",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "word(s,0,r16(r+0x1014e));",
+          "meaning": "Y bound selection uses subtraction N(BMI); later bounds use signed BGT/BGE.",
+          "opcode_bytes_hex": "302d014e0c4010006b06323c1c806004323c03800c401d806e060c4002806c043b41014e"
+        },
+        {
+          "start": "0xd0e6",
+          "end_exclusive": "0xd10a",
+          "sha256": "bfcdd6a199de1ddc1d357a56e1b4aa4934f351deebde06c1d1928f7968c9ffed",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "addr(s,3,r32(r+0x10148));",
+          "meaning": "Victim replaces controller A3; nonzero penalty BYTE branches directly10e50; ordinary team count, pool and MOVEM.W point.",
+          "opcode_bytes_hex": "266d01484a2d07a266ff00003d60226b006652690010426d06d62269004c4cad000c014c"
+        },
+        {
+          "start": "0xd10a",
+          "end_exclusive": "0xd132",
+          "sha256": "5e211bf25031fd745cede201649d083c5519d07539b744c1aad025756226c6a7",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xd112:",
+          "meaning": "Mandatory1-tick wait then5070 eligibility; camera/receiver publication, real d400 return d12c and8276 return d132.",
+          "opcode_bytes_hex": "3f3c00014eb80974544f4eb850706ff02b4806d82b48012a08ed0007013e4eba02d64eb900008276"
+        },
+        {
+          "start": "0xd132",
+          "end_exclusive": "0xd15c",
+          "sha256": "b57433545c9dc915a2e33b69c26100e1e028ba5c569f25a4a6886e815be2eb89",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xd132:",
+          "meaning": "Receiver state3 and official pending-bit0 callbacks followed by real JMP b18; no synthetic player reset.",
+          "opcode_bytes_hex": "08e80000003d317c0003003e3f2800224eb80b8a544f08ed00003ac83f3c00244eb80b8a544f4ef80b18"
+        },
+        {
+          "start": "0xd3f6",
+          "end_exclusive": "0xd40c",
+          "sha256": "2341a7741b908e67e845dda77888b83b816fe30d91e53b3e47198c23617400aa",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0xd3fe:case 0xd400:{",
+          "meaning": "Busy BYTE sign/positive height gates yield at974 and resume d3fe; actual helper return remains on task stack.",
+          "opcode_bytes_hex": "3f3c00014eb80974544f4a106bf24a68000a6eec4e75"
+        },
+        {
+          "start": "0x8252",
+          "end_exclusive": "0x827e",
+          "sha256": "ce1ab8448968fdbd6015ddbce78f864b70726db4283b75c0a9e20988280aaf4f",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "case 0x8274:case 0x8276:",
+          "meaning": "8256/8276 preserve D0 and nested825c/outer return; task25 A80 restart occurs after existing announcement becomes zero.",
+          "opcode_bytes_hex": "42404e754a4067f8611a3b4001623f3c00254eb80a80544f4e753f3c00014eb80974544f4a6d016266f04e75"
+        },
+        {
+          "start": "0x503a",
+          "end_exclusive": "0x5070",
+          "sha256": "946c411f800fdd0187e340c880d5105322a30e7759c0b25df513fe058ef701f9",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "distances",
+          "c_anchor": "static void distances(",
+          "meaning": "All ten roster distance WORDs from wrapping signed deltas and32-bit square/sum/SWAP; WORD-zero actors get ffff.",
+          "opcode_bytes_hex": "48e701407e094a516608337cffff008660164ca90003000690429243c1c0c3c1d08148403340008643e9010051cfffd84cdf02804e75"
+        },
+        {
+          "start": "0x5070",
+          "end_exclusive": "0x5098",
+          "sha256": "cb598eb36b13ef7abdf7f535cb339e4272a916f858e13135c3454e9b58c28973",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "nearest",
+          "c_anchor": "static int nearest(",
+          "meaning": "Only first nine eligible actors; first tie wins. Return flags come from TST.W(A0).",
+          "opcode_bytes_hex": "61c82f0970ff204972084a516f0cb0690086630620493029008643e9010051c9ffea4a50225f4e75"
+        },
+        {
+          "start": "0x5098",
+          "end_exclusive": "0x50f0",
+          "sha256": "6b9de5a3cdc57af04f19c1e99da539082413e533257f8a658bf78fe468724463",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "select_three",
+          "c_anchor": "static void select_three(",
+          "meaning": "Three DBRA selection passes over ten actors; list40fc66, count40fc92, removed distanceffff, preserved D6/D7/A2/A3.",
+          "opcode_bytes_hex": "3b7c0009fc9248e703303e0061947c0047edfc6645d1600243d241d270ff322dfc924a516f0cb0690086630641d13029008643e9010051c9ffea4a506f0426c8520672ff3141008651cfffce30063b40fc924cdf0cc04e75"
+        },
+        {
+          "start": "0x52be",
+          "end_exclusive": "0x52e4",
+          "sha256": "8302de3fdfe0549cb6d91df5f8432cb4a96cc23d938efeb4a46189a93843e2d6",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "effect",
+          "c_anchor": "static int effect(",
+          "meaning": "Sixteen-slot DBEQ allocator; exact table pointer and D2/D3/D4 WORD copies; unknown D4 stops before helper execution.",
+          "opcode_bytes_hex": "41edfc96720f4a9041e8002057c9fff8661241e8ffe020bb0520000e48a8001c000472004e75"
+        },
+        {
+          "start": "0x6e68",
+          "end_exclusive": "0x6e76",
+          "sha256": "39d4d5b65bf443251e6500290ce9225cc472233c13b2fdf3d1e2e8f581b409a9",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "w16(r+0x10138,0x78);",
+          "meaning": "Camera WORD targets0078/0030; shared6ec0 tail sets bit6.",
+          "opcode_bytes_hex": "3b7c007801383b7c0030013a604a"
+        },
+        {
+          "start": "0x6ec0",
+          "end_exclusive": "0x6ec8",
+          "sha256": "bb2719f67638769aaa39a7d25429f5f21a31d4fe5898c5505e4b9a2c81dbf1f2",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "w16(r+0x10138,0x78);",
+          "meaning": "Shared camera flag6 tail retains other BYTE bits.",
+          "opcode_bytes_hex": "08ed0006013e4e75"
+        },
+        {
+          "start": "0xd438",
+          "end_exclusive": "0xd44c",
+          "sha256": "5e5eeada10ce9bf33ab9d3e359635c5fce27096ed9786646580c0f02202356a9",
+          "c_source": "logic/recovered_foul.c",
+          "c_function": "powergoal_foul_tick",
+          "c_anchor": "if(r[0xf7b5]&16u)sound(&out,0xa8);",
+          "meaning": "Mode BYTE40f7b5 bit4 requests original sound A8.",
+          "opcode_bytes_hex": "082d0004f7b5670a3f3c00a84eb81886548f4e75"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_foul.c",
+      "c_function": "powergoal_foul_begin",
+      "title": "Native CDF0 continuation initializer",
+      "entries": [],
+      "code_ranges": [],
+      "role": "host-adapter",
+      "aliases": [],
+      "tables": [],
+      "validation_groups": [
+        "M18_boundary_real_busy_actor",
+        "real_557c_dispatch_caller_D0_word",
+        "actor_ready_signed_byte_and_height",
+        "counter_signed_branch_wrap_and_controller",
+        "three_actor_selection_flags_ties_and_D7high",
+        "announcement_nested_returns_and_signed_word",
+        "ordinary_BYTE_clear_then_WORD_gate",
+        "rare_effect_mode_flags_counter_rng_guards",
+        "effect_allocator_16_slots_live_D4",
+        "unknown_D4_stops_before_effect_write",
+        "effect_wait_or_exact_external_D458",
+        "external_D458_return_contract_only",
+        "severe_wait_requires_new_announcement",
+        "severe_dual_completion_gates",
+        "callbacks_restore_exact_LIFO_and_acceptance",
+        "coordinate_WORD_overflow_and_BMI_not_BLT",
+        "penalty_direct_branch_no_fake_return",
+        "nearest_only_first_nine_with_ties",
+        "receiver_ready_and_final_announcement",
+        "full_ordinary_controller_with_external_inputs",
+        "full_severe_controller_with_external_inputs",
+        "natural_MAME_CDF0_intervals"
+      ],
+      "notes": "Copies explicit incoming registers/masks; NULL invents no live values. A5 is verified410000. Caller557c sets D0.low=3 before entry.",
+      "external_boundaries": [],
+      "asm_c_blocks": []
+    },
+    {
+      "c_source": "logic/recovered_foul.c",
+      "c_function": "powergoal_foul_return_external",
+      "title": "Actual d458 return adapter",
+      "entries": [],
+      "code_ranges": [],
+      "role": "host-adapter",
+      "aliases": [],
+      "tables": [],
+      "validation_groups": [
+        "M18_boundary_real_busy_actor",
+        "real_557c_dispatch_caller_D0_word",
+        "actor_ready_signed_byte_and_height",
+        "counter_signed_branch_wrap_and_controller",
+        "three_actor_selection_flags_ties_and_D7high",
+        "announcement_nested_returns_and_signed_word",
+        "ordinary_BYTE_clear_then_WORD_gate",
+        "rare_effect_mode_flags_counter_rng_guards",
+        "effect_allocator_16_slots_live_D4",
+        "unknown_D4_stops_before_effect_write",
+        "effect_wait_or_exact_external_D458",
+        "external_D458_return_contract_only",
+        "severe_wait_requires_new_announcement",
+        "severe_dual_completion_gates",
+        "callbacks_restore_exact_LIFO_and_acceptance",
+        "coordinate_WORD_overflow_and_BMI_not_BLT",
+        "penalty_direct_branch_no_fake_return",
+        "nearest_only_first_nine_with_ties",
+        "receiver_ready_and_final_announcement",
+        "full_ordinary_controller_with_external_inputs",
+        "full_severe_controller_with_external_inputs",
+        "natural_MAME_CDF0_intervals"
+      ],
+      "notes": "Requires actual returned registers and exact cfb8 return LONG. Does not execute external callee; penalty branch cannot return here.",
+      "external_boundaries": [],
+      "asm_c_blocks": []
+    },
+    {
+      "c_source": "logic/recovered_foul.c",
+      "c_function": "powergoal_foul_supply_d4",
+      "title": "Known D4 input adapter",
+      "entries": [],
+      "code_ranges": [],
+      "role": "host-adapter",
+      "aliases": [],
+      "tables": [],
+      "validation_groups": [
+        "M18_boundary_real_busy_actor",
+        "real_557c_dispatch_caller_D0_word",
+        "actor_ready_signed_byte_and_height",
+        "counter_signed_branch_wrap_and_controller",
+        "three_actor_selection_flags_ties_and_D7high",
+        "announcement_nested_returns_and_signed_word",
+        "ordinary_BYTE_clear_then_WORD_gate",
+        "rare_effect_mode_flags_counter_rng_guards",
+        "effect_allocator_16_slots_live_D4",
+        "unknown_D4_stops_before_effect_write",
+        "effect_wait_or_exact_external_D458",
+        "external_D458_return_contract_only",
+        "severe_wait_requires_new_announcement",
+        "severe_dual_completion_gates",
+        "callbacks_restore_exact_LIFO_and_acceptance",
+        "coordinate_WORD_overflow_and_BMI_not_BLT",
+        "penalty_direct_branch_no_fake_return",
+        "nearest_only_first_nine_with_ties",
+        "receiver_ready_and_final_announcement",
+        "full_ordinary_controller_with_external_inputs",
+        "full_severe_controller_with_external_inputs",
+        "natural_MAME_CDF0_intervals"
+      ],
+      "notes": "Only52be input boundary; requires known low16 before allocator writes. No guessed D4 or consumed call return.",
+      "external_boundaries": [],
+      "asm_c_blocks": []
+    }
+  ],
+  "caller_contract": {
+    "start": "0x557c",
+    "end_exclusive": "0x5590",
+    "sha256": "79cb06f18adfc24e179e2b6943576b319e2c40c95974eb16e9e75a2a1c9e4c35",
+    "opcode_bytes_hex": "302d00900c4000086c064efb0521ffd44ef80b18",
+    "meaning": "Original MOVE.W matchstate,D0 preserves high half; state3 indirectly jumps to cdf0. Tested separately; no invented scheduler state."
+  }
+}

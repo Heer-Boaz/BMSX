@@ -1,0 +1,22 @@
+{
+  "schema": "powergoal.m19-assets-visual-review.v1",
+  "reviewed": true,
+  "method": "Four actual native-canvas contact sheets opened with view_image after the independent gallery review.",
+  "files": {
+    "review-lod0-overlay0.png": "0d7ce40d64fcc749c26fcc179b065dedacc86e426b160f641dee83a11f72623e",
+    "review-lod0-overlay1.png": "0dcf8cf90cfdd697a593fd0c49ea9e87cc9badb94020603c869a2a0a1bdffb02",
+    "review-lod2-overlay0.png": "39925a46fcdbe8e267ecefbff38096239303222e7daa49f7909a46ff144e4c35",
+    "review-lod2-overlay1.png": "918add95550b730ea51f638393d04e346b554473b0ee6e256c6a6a6b94dc60f4"
+  },
+  "observations": [
+    "All24direction/pose cells per sheet are visible; no clipping or overlap with labels.",
+    "LOD0 uses original overhead graphics1CF7..1D0E; LOD1/2 share side-view graphics2006..201D.",
+    "Held-ball layers preserve each ROM offset; some LOD0 overlays visibly sit above the overhead body. No corrective repositioning is introduced by this review.",
+    "All inspected sheets use renderword5. Other keeper renderwords and the LOD1 alias are checked by the automated gallery traversal, not separately claimed as visually inspected.",
+    "The shared review anchor is an inventory convention; these sheets do not establish original world-height projection or full F3 composition."
+  ],
+  "input_sha256": {
+    "build/pwrgoal/m19-assets/asset-review-validation.json": "c843bb5ef747b2017793e6cd95384a00a1d7399b71ba8a7067106c226e4c54dc"
+  },
+  "original_instruction_cases_added": 0
+}

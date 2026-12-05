@@ -1,0 +1,470 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; range ends exclusive",
+  "routines": [
+    {
+      "c_source": "logic/recovered_keeper_state6.c",
+      "header": "logic/recovered_keeper_state6.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "powergoal_keeper_state6_continue",
+      "title": "State6: oorspronkelijke eigenaar volgen, contact met liveA3, callback en volledig bezit-herstel",
+      "entries": [
+        "0x1daac",
+        "0x1dae2",
+        "0x1db0c",
+        "0x1db50",
+        "0x1db68",
+        "0x1db98",
+        "0x1dba8",
+        "0x1dbc4",
+        "0x1dbda",
+        "0x1dc02",
+        "0x1dc18",
+        "0x1dc46",
+        "0x1dc62",
+        "0x1dc96",
+        "0x1dcce",
+        "0x1dd1c",
+        "0x1dd26",
+        "0x1dd62",
+        "0x1dd7e",
+        "0x1d914",
+        "0x1d96e",
+        "0x1d9ec",
+        "0x1da04",
+        "0x1da12",
+        "0x1da52"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1daac",
+          "end_exclusive": "0x1dd96",
+          "sha256": "7f536e09dd1a9fb1fb9230a9fc968914a0420f81a91dec01338f6851943557a4"
+        },
+        {
+          "start": "0x1d914",
+          "end_exclusive": "0x1da62",
+          "sha256": "2c40f2c6326a29c9495f35cf0bd98af024d82cf893ce4abe9bbffe2a307cc946"
+        }
+      ],
+      "validation_groups": [
+        "initial_flags_direction_framebyte_LOD",
+        "ordered_match_lofted_shot_owner_guards",
+        "signed_distance_word_overflow_and_threshold",
+        "approach_owner_speed_plus8_wordwrap",
+        "close_owner_team_match_guard_and_claim",
+        "contact_animation_N_counter_latch_callback",
+        "reached_state5_match_inside_outside_LOD_EC",
+        "complete_state6_contact_recovery_held_dispatch",
+        "outside_recovery_carrying_and_true_held_dispatch",
+        "actual_m12_native_boundary_input",
+        "independent_mame"
+      ],
+      "role": "coroutine",
+      "notes": "Complete bounded state6 coroutine and reached1d914 recovery tail. A2actor/A6context/A5globals; saved liveA3 holds the opponent across claim2b22a and original yields. Close distance saves1dc02 and really RTS before ownership changes. STOP victim task; claim; sequence21f14; six victim21380 calls from initialized ordinary sequence; at index2 pendingbit2/+82, RESUME then b8a request then6c. End packs0501d914, does not run recovery until next dispatch. Recovery ends in true packed0d01e60a, or delegates outside via0201cace to the separately proved original carrying routine. Own-owner branch packs0d01e600. Match/ball guards retain actual state1/2/9/10/12 requests and RTS. Event bodies are external; original integer/memory/animation/planning bytes execute in oracle.",
+      "tables": [
+        {
+          "start": "0x21f14",
+          "end_exclusive": "0x21f24",
+          "sha256": "ec5bf5a65c1eb3e74f2f492bf9380bea3f66460acd96e5d151cabaf9a40e2bc8",
+          "width": 2,
+          "meaning": "Three duration/base pairs2:21fa,2:2202,16:220a plus zero sentinel;23 normal table draws,24 initialized interpreter intervals including terminator."
+        },
+        {
+          "start": "0x21930",
+          "end_exclusive": "0x219b4",
+          "sha256": "238e285a546a5d7de734ad0145834ff2bc36cf019cc43bee35091bd1cd78e0df",
+          "width": 2,
+          "meaning": "Three ready body tables, one for each original LOD class."
+        },
+        {
+          "start": "0x218ac",
+          "end_exclusive": "0x218dc",
+          "sha256": "461ba4d8852c58ef16fa7feaab27b7b1ebaa39ce88bd76530e8da8312ed2e6fa",
+          "width": 2,
+          "meaning": "Standingbody tables on match-state conflict."
+        },
+        {
+          "start": "0x21f24",
+          "end_exclusive": "0x21f34",
+          "sha256": "ef4e343b1832046e14c1291749cc970fac10383aaa9898e3643d372345ce5b1b",
+          "width": 2,
+          "meaning": "Two existing held-ball body tables for outside recovery."
+        },
+        {
+          "start": "0x226f0",
+          "end_exclusive": "0x226f2",
+          "sha256": "3612ddaf46e149a4f583faf0face846585148f59e0ce2645594df83b5dc807e8",
+          "width": 2,
+          "meaning": "Direction-adjusted hand-ball base for outside recovery."
+        },
+        {
+          "start": "0x22528",
+          "end_exclusive": "0x225d0",
+          "sha256": "d9b9c1f4a155a3bae75fd5368c10f67c3ed78a2571fec76d7f13b264f689b204",
+          "width": 2,
+          "meaning": "Six plain body recovery tables selected by21098; each28 bytes."
+        },
+        {
+          "start": "0x22794",
+          "end_exclusive": "0x227dc",
+          "sha256": "d7d7f8a1189bec22a5be45be3954a005bbeac530fb78931c48317de5f9af1b38",
+          "width": 2,
+          "meaning": "Six frame-indexed plain ball-overlay tables selected by21098; each12 bytes."
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper_state6.c",
+      "header": "logic/recovered_keeper_state6.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "opponent_render",
+      "title": "Andere actor tekenen met oorspronkelijke D4-hoogtecache",
+      "entries": [
+        "0x21380"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x21380",
+          "end_exclusive": "0x213aa",
+          "sha256": "cc713fb64e96c6434619d377499020f6c25c6e48aab2e851005413f914e12d0a"
+        }
+      ],
+      "validation_groups": [
+        "opponent_projection_height_cache_fullfacing_renderword",
+        "opponent_projection_random_signed_camera_and_sentinels",
+        "contact_animation_N_counter_latch_callback",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "MOVEM.W A3+6 sign-extends XYZ.45fa leaves D4.L as original height; MOVE.L D4,A3+54 writes that height, not returned D0 scale.4730 then derives draw word. ID146e+(full facingWORD>>5), full actor20 renderword, no helper clip. Original31a0 return213a8 identifies the victim world source; all six queue arguments and sourceXYZ are checked.",
+      "tables": []
+    },
+    {
+      "c_source": "logic/recovered_keeper_state6.c",
+      "header": "logic/recovered_keeper_state6.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "project",
+      "title": "Exacte45fa/4580-projectie voor de andere actor",
+      "entries": [
+        "0x45fa",
+        "0x4580"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x4580",
+          "end_exclusive": "0x4670",
+          "sha256": "ce86faecd89b7dab25a40ec5a2585bad6d78d9f4c93d94fa5dda435c72544de0"
+        }
+      ],
+      "validation_groups": [
+        "opponent_projection_height_cache_fullfacing_renderword",
+        "opponent_projection_random_signed_camera_and_sentinels",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Only original4580 ground and45fa height branches; independent4670 is outside scope. Preserve word arithmetic, signed add/branch flags, long divide, scale-table lookups, MULS.L overflow, ff00/0100 sentinels and height-scale adjustment. A0 lowword is original worldY. Camera fields and RAM table40f820 are inputs, not fabricated ROM data.",
+      "tables": []
+    },
+    {
+      "c_source": "logic/recovered_keeper_state6.c",
+      "header": "logic/recovered_keeper_state6.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "draw_word",
+      "title": "Oorspronkelijke4730-tekenword met signed camera en ASR.B",
+      "entries": [
+        "0x4730"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x4730",
+          "end_exclusive": "0x47a2",
+          "sha256": "617cb0485b45b1f1dc13c089786ce88ad16910444fb5910ff925a6ea5ffdaf27"
+        }
+      ],
+      "validation_groups": [
+        "projection_drawword_signed_camera_and_ASRbyte",
+        "projection_drawword_random_long_wrap",
+        "opponent_projection_height_cache_fullfacing_renderword",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "D0.L input scale; compute D4.w with original long wrap, signed word clamp, signed camera angle/height and low-byte ASR/add wrap. D2/D3 preservation matters to the surrounding render helper.",
+      "tables": []
+    },
+    {
+      "c_source": "logic/recovered_keeper_state6.c",
+      "header": "logic/recovered_keeper_state6.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "ball_offset",
+      "title": "Bereikte1fcda-balpositie met oorspronkelijke eenzijdige clamp",
+      "entries": [
+        "0x1fcda"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1fcda",
+          "end_exclusive": "0x1fd1e",
+          "sha256": "e50c43fc3077e84c6df28ecdae63303f91011b319aec445df7354f4d008b2c05"
+        }
+      ],
+      "validation_groups": [
+        "reached_state5_match_inside_outside_LOD_EC",
+        "complete_state6_contact_recovery_held_dispatch",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "State5 recovery passes table1e72c. EC&7 selects paired signed word offsets; only negative resulting X is rewritten with magnitude clamped to1c00. Positive out-of-range X is deliberately retained.",
+      "tables": [
+        {
+          "start": "0x1e72c",
+          "end_exclusive": "0x1e74c",
+          "sha256": "daa95e47adb384c4270b77a7641440d62d3883c11cd46cf6287292f706d69f1b",
+          "width": 2,
+          "meaning": "Eight original signed X/Y ball attachment pairs."
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper_state6.c",
+      "header": "logic/recovered_keeper_state6.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "near_goal",
+      "title": "Oorspronkelijke inclusieve22bde-rechthoek",
+      "entries": [
+        "0x22bde"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x22bde",
+          "end_exclusive": "0x22c06",
+          "sha256": "2f27599763134c64a87f0db4bbdee1bf0c5f4c92ed921d3779fa248d89b4df0f"
+        }
+      ],
+      "validation_groups": [
+        "goal_rectangle_inclusive_boundaries",
+        "signed_distance_word_overflow_and_threshold",
+        "state10_slow_lofted_signed_timer_speed_distance"
+      ],
+      "role": "factored-helper",
+      "notes": "Unsigned absolute-word X in1864..1c00 and signed Y in0c9c..1364, endpoints inclusive. NEG.W8000 remains8000; no host absolute-value widening.",
+      "tables": []
+    },
+    {
+      "c_source": "logic/recovered_keeper_state6.c",
+      "header": "logic/recovered_keeper_state6.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "match5",
+      "title": "Baltaakstop en voorwaardelijke originele match5-publicatie",
+      "entries": [
+        "0x1d96e",
+        "0x5514"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1d96e",
+          "end_exclusive": "0x1d980",
+          "sha256": "729f03bb9c8cbeedd4dc6464e0d8bc394e736b3b710cbe033dccb672bcb4ff44"
+        },
+        {
+          "start": "0x5514",
+          "end_exclusive": "0x5530",
+          "sha256": "719ecf32d42650a356db72d1e31e6faef9ee2e8670eec04df33f24d321c71080"
+        }
+      ],
+      "validation_groups": [
+        "close_owner_team_match_guard_and_claim",
+        "reached_state5_match_inside_outside_LOD_EC",
+        "complete_state6_contact_recovery_held_dispatch",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Factoring of caller stop1f then5514 with D0=5. Clear4106ea and publish410090=5/wake21 only if original matchstate was zero. Original scheduler/audio service bodies remain separately bounded.",
+      "tables": []
+    },
+    {
+      "c_source": "logic/recovered_keeper_state6.c",
+      "header": "logic/recovered_keeper_state6.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "powergoal_keeper_state10_continue",
+      "title": "State10 tijdens doelpunt: originele body/contact, planners en echte wachtlus",
+      "entries": [
+        "0x1e006",
+        "0x1e018",
+        "0x1e066",
+        "0x1e07c",
+        "0x1e0c0",
+        "0x1e0e0",
+        "0x1e0fa",
+        "0x1e134",
+        "0x1e176"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1e006",
+          "end_exclusive": "0x1e180",
+          "sha256": "bd0d2545fa2e80bb7f13f7edb1c04a5cbddb19eab05e678858c6599b05040fe6"
+        }
+      ],
+      "validation_groups": [
+        "state10_entry_reset_byte_direction_LOD",
+        "state10_contact_flags_match_and_possession_guards",
+        "state10_pending_callback_priority",
+        "state10_shot_rectangle_and_original_plan_modes",
+        "state10_slow_lofted_signed_timer_speed_distance",
+        "state10_original_lofted_plan_and_intercept_handoff",
+        "state10_goal_wait_preserves_real_resume_then_guard_exit",
+        "independent_mame_state10"
+      ],
+      "role": "coroutine",
+      "notes": "Separately reached complete state10 program. Clear flags5/7 and reset only at1e006; each1e018 draws release_recovery using ADD.B16 thenLSR.W of actor70, then original213aa contact/claim. Exact shot position1400..1c00, plan48 and signed lofted mode/speed/timer/distance guards retained. Real requested states7/2/1/5 or packed0501d914 leave via true RTS. With matchstate2 and no other guard, save1e018 repeatedly; there is no invented end timer. Original registered keepercallback1bedc later enters1bdf8 unless actor3d bit0 takes55e0. That controller interruption is external and separately captured.",
+      "tables": [
+        {
+          "start": "0x21894",
+          "end_exclusive": "0x218ac",
+          "sha256": "5f49073f4924b283c54f0a14c35c87337067930eee4f44b1e6a467f3b5064166",
+          "width": 2,
+          "meaning": "Three existing release_recovery body tables; no new animation format."
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "powergoal_keeper_continue",
+      "title": "Werkelijke state6-caller schrijft verzoek en keert terug",
+      "entries": [
+        "0x1c29c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1c29c",
+          "end_exclusive": "0x1c2e6",
+          "sha256": "209f95223fd88121fc94b3eedb372a52bae9b83fd408e618f22b767987b1a21e"
+        }
+      ],
+      "validation_groups": [
+        "original_caller_requests_state6",
+        "independent_mame"
+      ],
+      "role": "partial",
+      "notes": "Limited caller scope of existing keeper module. Opposite-team owner and original human/distance guard produce e2=6,de=1c2e6; RTS1c2e4 returns to1bed0. Natural capture retains full128KiB before/after exactly. This is a state request, not a direct call of1daac in the same interval.",
+      "tables": []
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-state6/validation.json",
+      "c_function": "powergoal_keeper_tick",
+      "title": "Gewone state6/10 en packed recovery: volgende originele dispatch",
+      "entries": [
+        "0x1be9a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1be9a",
+          "end_exclusive": "0x1bed0",
+          "sha256": "39bbd06c005c4faf362c3946b71e94b30a86b1878ad851740d71e409ed48d673"
+        }
+      ],
+      "validation_groups": [
+        "following_state6_table_dispatch",
+        "complete_state6_contact_recovery_held_dispatch",
+        "outside_recovery_carrying_and_true_held_dispatch",
+        "state10_goal_wait_preserves_real_resume_then_guard_exit",
+        "independent_mame"
+      ],
+      "role": "partial",
+      "notes": "Limited existing dispatcher scope. e2/e4 mismatch uses table1bef0; state6 selects1daac, state10 selects1e006. Nonzero packed highbyte writes state and preserves low24-bit entry. New modules resume the exact exposed inner entry without running dispatcher twice. Inner RTS1bed0 precedes one original974 yield at1bed4.",
+      "tables": [
+        {
+          "start": "0x1bf08",
+          "end_exclusive": "0x1bf0c",
+          "sha256": "d4bdc1638e9c554c2dbc245d503ccd4c0a7075542058a50a7c168c7e4588e6e5",
+          "width": 4,
+          "meaning": "State6 pointer1daac."
+        },
+        {
+          "start": "0x1bf18",
+          "end_exclusive": "0x1bf1c",
+          "sha256": "f38677bcb429f01266a165798aef1d733f01be52e366759fc9863357a618c66f",
+          "width": 4,
+          "meaning": "State10 pointer1e006."
+        }
+      ]
+    }
+  ],
+  "caller_contracts": [
+    {
+      "entry": "0x1c2d6",
+      "return": "0x1bed0",
+      "contract": "e2=6,de=1c2e6; actual RTS then one outer974 wait before1daac table dispatch."
+    },
+    {
+      "entry": "0x1daac",
+      "inputs": "A2 actor,A6 58-byte context,A5=410000; no incoming D register required. A3 initialized from411b8a."
+    },
+    {
+      "entry": "0x1dcce",
+      "inputs": "A3 must be original saved opponent, even though411b8a now names keeper; actor E6/frame/count and context34 are live."
+    },
+    {
+      "callsite": "0x1db36",
+      "callee": "0x228e2",
+      "return": "0x1db3a",
+      "contract": "Ready body before guards/direction/movement; cached keeper projection."
+    },
+    {
+      "callsite": "0x1dcdc",
+      "callee": "0x21380",
+      "return": "0x1dce0",
+      "contract": "Other actor body only while resulting signed sequenceindex<2; own body already submitted."
+    },
+    {
+      "callsite": "0x1dcfc",
+      "callee": "0xa36",
+      "return": "0x1dd00",
+      "contract": "Resume victimtask before callback request."
+    },
+    {
+      "callsite": "0x1dd06",
+      "callee": "0xb8a",
+      "return": "0x1dd0a",
+      "contract": "Request real registered victimcallback after pendingbit2/+82; original CCR is ignored, accepted/rejected is retained in event metadata."
+    },
+    {
+      "callsite": "0x1dd10",
+      "callee": "0x1886",
+      "return": "0x1dd14",
+      "contract": "Sound6c follows callback request; incrementbytecontext34 once."
+    },
+    {
+      "entry": "0x1dd26",
+      "return": "0x1bed0",
+      "contract": "Set ballteam/XYZ/Z0100/bit3 then packed0501d914. Recovery starts next dispatch."
+    },
+    {
+      "callsite": "0x1da16",
+      "callee": "0x22a5c",
+      "return": "0x1da1a",
+      "contract": "Plain balloverlay before plainbody22996; keepercachedprojection, no groundshadow."
+    },
+    {
+      "entry": "0x1da52",
+      "return": "0x1bed0",
+      "contract": "Pack0d01e60a and true RTS; held-init starts only next dispatch."
+    },
+    {
+      "entry": "0x1e006",
+      "return": "0x1bed0",
+      "contract": "State10 action with own body and existing213aa contact. Match2 wait genuinely stores1e018 and yields; callback1bedc is a separate scheduler entry."
+    }
+  ],
+  "native_fixture": "captures/goal-keeper-native-m12-boundaries/provenance.json",
+  "independent_captures": [
+    "captures/keeper-state6-002/run.json",
+    "captures/keeper-state10-001/run.json"
+  ],
+  "scope": "Complete state6 contact/action plus reached state5 recovery; additionally actual goal-flow state10 wait/guards through its original task callback. External scheduler services are event boundaries, not reconstructed full scheduler."
+}

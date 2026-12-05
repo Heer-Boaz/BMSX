@@ -1,0 +1,170 @@
+{
+  "passed": true,
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "catalogue_records": 289,
+  "unique_instructions": 15564,
+  "unique_opcode_bytes": 56724,
+  "flow_scopes_checked": 264,
+  "cross_module_table_references_checked": 304,
+  "implementation_aliases_checked": 196,
+  "source_files": 36,
+  "public_functions": 166,
+  "mapped_public_functions": 166,
+  "unmapped_public_functions": [],
+  "pending_maps": [],
+  "keeper_indirect_selectors": [
+    {
+      "table": "0x2000a",
+      "targets": [
+        "0x1fd54",
+        "0x1fdaa",
+        "0x1ff58",
+        "0x1fe00",
+        "0x1fe56",
+        "0x1feac",
+        "0x1ff58",
+        "0x1ff02"
+      ],
+      "all_targets_listed": true
+    },
+    {
+      "table": "0x202f2",
+      "targets": [
+        "0x2003c",
+        "0x20092",
+        "0x20240",
+        "0x200e8",
+        "0x2013e",
+        "0x20194",
+        "0x20240",
+        "0x201ea"
+      ],
+      "all_targets_listed": true
+    },
+    {
+      "table": "0x207c0",
+      "targets": [
+        "0x20558",
+        "0x20330",
+        "0x2038c",
+        "0x203e8",
+        "0x20568",
+        "0x20444",
+        "0x204a0",
+        "0x204fc"
+      ],
+      "all_targets_listed": true
+    },
+    {
+      "table": "0x207e0",
+      "targets": [
+        "0x207a0",
+        "0x20578",
+        "0x205d4",
+        "0x20630",
+        "0x207b0",
+        "0x2068c",
+        "0x206e8",
+        "0x20744"
+      ],
+      "all_targets_listed": true
+    },
+    {
+      "table": "0x20a78",
+      "targets": [
+        "0x20930",
+        "0x20828",
+        "0x20854",
+        "0x20880",
+        "0x20940",
+        "0x208ac",
+        "0x208d8",
+        "0x20904"
+      ],
+      "all_targets_listed": true
+    },
+    {
+      "table": "0x20a98",
+      "targets": [
+        "0x20a58",
+        "0x20950",
+        "0x2097c",
+        "0x209a8",
+        "0x20a68",
+        "0x209d4",
+        "0x20a00",
+        "0x20a2c"
+      ],
+      "all_targets_listed": true
+    },
+    {
+      "table": "0x21360",
+      "targets": [
+        "0x210aa",
+        "0x21100",
+        "0x212ae",
+        "0x21156",
+        "0x211ac",
+        "0x21202",
+        "0x212ae",
+        "0x21258"
+      ],
+      "all_targets_listed": true
+    }
+  ],
+  "excluded_external_bodies": [
+    {
+      "start": "0x1c7e6",
+      "end_exclusive": "0x1c814",
+      "meaning": "Untranslated keeper aerial draw"
+    },
+    {
+      "start": "0x8640",
+      "end_exclusive": "0x869c",
+      "meaning": "Announcement diagnostic/error text path"
+    }
+  ],
+  "current_mame_byte_receipt": true,
+  "mame_receipt_sha256": "628557d7fd5c80f1a1998352f1893314605b25694b115a0ae8ce71f70832a9b2",
+  "catalog_source_sha256": "22192c19ac337e5705e131df11ecdecdff99c71e2d77a34343c1ffd47babdd96",
+  "exporter_source_sha256": "1be2063208d1516172efc53ec2457b4caab5cfcd4e7fd96cf271a70a9935b9a7",
+  "audit_source_sha256": "a2551fa7519080cb6fe306ee3893a2a0eb9be949c62d9dfcdf006973e291ad3c",
+  "loaded_map_sha256": {
+    "build/pwrgoal/selection/routine-map.json": "69af4a77f87908f5e1c86f4fcb6106afbbffa45d607178777fdd3dedfdd2f10e",
+    "build/pwrgoal/ai/routine-map.json": "f9428b1529f17c41afc4e9dfe597ecc855a3738069b6ec43d9328677f337d53a",
+    "build/pwrgoal/ai-support/routine-map.json": "d0fede17db3264d6d0bcba34201fa24650a803a2a22ad084a7bcdeabb0734b70",
+    "build/pwrgoal/ai-animations/routine-map.json": "7e27e0ab7a67c97c0c4a5e9c77fee657db5a930f456974a8396241b65ea0556f",
+    "build/pwrgoal/ai-actions/routine-map.json": "715c35ca1ad32b7971c7a2cc709253538d7b86c0875acfbefa1d3ccc8b6a7aa9",
+    "build/pwrgoal/aerial/routine-map.json": "7423c92c30fcd0c2da5a99be287d5e1e36119d6a3f5743d1227216745df1f572",
+    "build/pwrgoal/ground-action/routine-map.json": "6e99ea2caad24ad18efae59cf0de9b2a5bd728e6b27e39e2a21caf8144c739a7",
+    "build/pwrgoal/keeper-deflect/routine-map.json": "eec78b874cc02239b3c62e4329b508612739b99e143b9f72e51f065062ff7538",
+    "build/pwrgoal/player-reaction/routine-map.json": "45700f59fdff23a64cf032865f02b065bcd85492bc92df6ea33a07a4831cf2af",
+    "build/pwrgoal/keeper-reaction/routine-map.json": "78da5f516725419121f11a1783ffc94199dc1b1cefcef03ab03aff10c904103d",
+    "build/pwrgoal/contact-action/routine-map.json": "c74b0d046fe34b1c46a7e26abf34d1fb1e233cb02dcf9c392e6809af2fb5680a",
+    "build/pwrgoal/keeper-jump/routine-map.json": "fffa3ccacb457ec9608905d54e5a9cc171c1a7e6e1ceb293e258e7a177484b49",
+    "build/pwrgoal/keeper-approach/routine-map.json": "27f041b9bdc75042a54197621d038f0ee20524d1c60c513896152957a14e289f",
+    "build/pwrgoal/restart/routine-map.json": "6aa4c443861b26b74a4c50899e910f6c471787a697ce03cc2f19694c7a79e3fa",
+    "build/pwrgoal/high-ball/routine-map.json": "3332fa942df8cc359ac95e3852009816fe223664e345463e8106771661a979fd",
+    "build/pwrgoal/goal-actor/routine-map.json": "36509d9660281a4d61d7065ae4a7b732851591214290f838c567e8bdc5167b60",
+    "build/pwrgoal/keeper-state6/routine-map.json": "ba897ac159ef8d0e0316b991e8c4a0b35ff5b0e0dc6e0da711d5593c69d2c757",
+    "build/pwrgoal/keeper-route/routine-map.json": "055406d858747dffccd8fadaf174a992140bcc6d94ccad39b70fcaa02c75c8bd",
+    "build/pwrgoal/field-action/routine-map.json": "90cea343e0c70dcafbab66a4ddae06c7d9e93b35e5682cde4710ac2cd3c9ea23",
+    "build/pwrgoal/goal-result/routine-map.json": "35507ac41dfe53be1e7bc9c50de08e4c104685d31f85ff8984c9509bccb66ae6",
+    "build/pwrgoal/camera/routine-map.json": "b83d3a47c8fd5e51cba126b6ac198ddd1407f8582f88db68cf5c1b89cb706492",
+    "build/pwrgoal/team-host/routine-map.json": "065a2e7bb5771e3a941825215f5650ca04399efbc0ff687d655c8780df8fcf51"
+  },
+  "errors": [],
+  "reviewed_corrections": [
+    "AI walk caller ends at15780, after its final RTS;15780 is data.",
+    "Keeper hand offsets1e72c..1e74c are32 bytes;1e74c is code.",
+    "Keeper normal/reaction/catch/return flows include their translated tails and explicit continuations.",
+    "Keeper aerial body1c7e6 remains external; its instructions are not attributed to the C controller.",
+    "Keeper throw/kick indirect selector bodies and eight-pointer tables are listed explicitly.",
+    "Throw/kick body data extends through21e94; the final48-byte kick sequence is retained.",
+    "Six legacy end bounds that cut a final branch/JMP were corrected to instruction ends.",
+    "Nontrivial static C implementations are available beside thin public wrappers.",
+    "Translated math/keeper/announcement/match helpers have explicit source links.",
+    "Renderer event boundaries remain distinct from translated renderer bodies."
+  ],
+  "scope": "Static source/byte-layout audit. MAME opcode equality is separately reported; execution equivalence remains the linked subsystem validators."
+}

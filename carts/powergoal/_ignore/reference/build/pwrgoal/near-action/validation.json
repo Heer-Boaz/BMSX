@@ -1,0 +1,788 @@
+{
+  "passed": true,
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "random_seed": "0x9516142",
+  "quick": false,
+  "total_cases_passed": 8858,
+  "original_instruction_cases": {
+    "contact_widths_and_guards": 2048,
+    "foul_guards_geometry_penalty_rng": 1340,
+    "complete_action_intervals": 3016,
+    "caller_prefix": 54,
+    "M17_boundary_caller_intervals": 1392,
+    "image_lod_scale_clip_and_cache": 1008
+  },
+  "instructions_executed": {
+    "contact_widths_and_guards": 50985,
+    "foul_guards_geometry_penalty_rng": 135169,
+    "complete_action_intervals": 79095,
+    "caller_prefix": 756,
+    "M17_boundary_caller_intervals": 35040
+  },
+  "memory_write_events": {
+    "contact_widths_and_guards": 5286,
+    "foul_guards_geometry_penalty_rng": 15793,
+    "complete_action_intervals": 30834,
+    "caller_prefix": 162,
+    "M17_boundary_caller_intervals": 13872
+  },
+  "event_argument_comparisons": {
+    "contact_widths_and_guards": 134,
+    "foul_guards_geometry_penalty_rng": 492,
+    "complete_action_intervals": 3128,
+    "caller_prefix": 0,
+    "M17_boundary_caller_intervals": 1488
+  },
+  "branches": {
+    "0x7e54": 580,
+    "0x5514": 580,
+    "0x7e84": 12,
+    "0x7e48": 362,
+    "0x7e62": 179,
+    "0x1787a": 376,
+    "0x1619c": 100,
+    "0x1789e": 136,
+    "0x16182": 136,
+    "0x17890": 64,
+    "0x3035e": 51,
+    "0x31644": 17,
+    "0x313c8": 17,
+    "0x31496": 17
+  },
+  "group_result_sha256": {
+    "contact_widths_and_guards": "56cd885fdf7ad8de844625fd9f2d2c95e0f7294613917fb4362216ce69191e94",
+    "foul_guards_geometry_penalty_rng": "50dc0836e81f379a920cfad5e1d7163394591ebd4c53ab766eca73e231805223",
+    "complete_action_intervals": "2e3f50266f6f782573426b95f568abe6270023e3efd14b96b6bc53eb03d7f59a",
+    "caller_prefix": "6dbb6de9aadcda45cd37b62cfb3a92e927e42ede554e8cb99cee832d26fc0462",
+    "M17_boundary_caller_intervals": "3a3f39bf6de2f5fe5aae25a90e326034895a7e92c30fc6b482f2374d210bcf6a",
+    "image_lod_scale_clip_and_cache": "b9f6914d04fe8255d520daad3a08efeea93e1a07ba33ffb1ba61d8c6ea020245"
+  },
+  "input_files": [
+    {
+      "path": "captures/native-m17-boundaries/neutral-before-next-attempt-workram.bin",
+      "bytes": 131072,
+      "sha256": "bbb5a363071a3692d0035e91b1ae0567e35c138bd7b6651fc4a7cd055ad10098"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-before-next-attempt-snapshot.json",
+      "bytes": 35206,
+      "sha256": "096c719f12068efdadae15e1c9977b02a8b9168efa1f61a6f08c6748fc0371f6"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-at-boundary-workram.bin",
+      "bytes": 131072,
+      "sha256": "285b5726e2faa9e7b9f5eb04a2cf5e33735e7804d9f70df181ce30ee6fa6af75"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-at-boundary-snapshot.json",
+      "bytes": 35341,
+      "sha256": "636eaba4ba185509c51c8fa254d61148e537f2ca925060ab134c60ed492a94bb"
+    }
+  ],
+  "coroutine_scenarios": [
+    {
+      "label": "miss",
+      "caller": "0x16142",
+      "nested_returns": [],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [],
+      "wake_intervals": [],
+      "callback_intervals": [],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x940affff",
+      "incoming_d7": "0x940acae8",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "hit_air",
+      "caller": "0x16142",
+      "nested_returns": [],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x567bffff",
+      "incoming_d7": "0x567b48db",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "owner_contact",
+      "caller": "0x16142",
+      "nested_returns": [],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0xe449ffff",
+      "incoming_d7": "0xe449ed0c",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "foul",
+      "caller": "0x16142",
+      "nested_returns": [],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15564:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0xd7a5ffff",
+      "incoming_d7": "0xd7a545b3",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "late_hit",
+      "caller": "0x16142",
+      "nested_returns": [],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        13
+      ],
+      "wake_intervals": [],
+      "callback_intervals": [
+        13
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x76aaffff",
+      "incoming_d7": "0x76aa3d01",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "late_foul",
+      "caller": "0x16142",
+      "nested_returns": [],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        29
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0xd45fffff",
+      "incoming_d7": "0xd45f7a46",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "M17_before-next-attempt",
+      "caller": "0x31638",
+      "nested_returns": [
+        "0x3035e",
+        "0x31644"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x6ba6ffff",
+      "incoming_d7": "0x6ba65d20",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "M17_before-next-attempt",
+      "caller": "0x313bc",
+      "nested_returns": [
+        "0x3035e",
+        "0x313c8"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x2855ffff",
+      "incoming_d7": "0x28553e5c",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "M17_before-next-attempt",
+      "caller": "0x3148a",
+      "nested_returns": [
+        "0x3035e",
+        "0x31496"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x8996ffff",
+      "incoming_d7": "0x899647af",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "M17_at-boundary",
+      "caller": "0x31638",
+      "nested_returns": [
+        "0x3035e",
+        "0x31644"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x7dc1ffff",
+      "incoming_d7": "0x7dc1d430",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "M17_at-boundary",
+      "caller": "0x313bc",
+      "nested_returns": [
+        "0x3035e",
+        "0x313c8"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0xb209ffff",
+      "incoming_d7": "0xb2091abc",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "M17_at-boundary",
+      "caller": "0x3148a",
+      "nested_returns": [
+        "0x3035e",
+        "0x31496"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15500:0": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0xa0f7ffff",
+      "incoming_d7": "0xa0f7c6f4",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "directed_foul_caller",
+      "caller": "0x31638",
+      "nested_returns": [
+        "0x3035e",
+        "0x31644"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15564:8": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x62bdffff",
+      "incoming_d7": "0x62bd36f6",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "directed_foul_caller",
+      "caller": "0x31638",
+      "nested_returns": [
+        "0x3035e",
+        "0x31644"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15564:8": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x14ba8",
+      "original_endpoint": "0x14ba8",
+      "final_d6": "0xffff",
+      "final_d7": "0xed26ffff",
+      "incoming_d7": "0xed26a873",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "directed_foul_caller",
+      "caller": "0x313bc",
+      "nested_returns": [
+        "0x3035e",
+        "0x313c8"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15564:8": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x5ca6ffff",
+      "incoming_d7": "0x5ca61b47",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "directed_foul_caller",
+      "caller": "0x313bc",
+      "nested_returns": [
+        "0x3035e",
+        "0x313c8"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15564:8": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x14ba8",
+      "original_endpoint": "0x14ba8",
+      "final_d6": "0xffff",
+      "final_d7": "0x9684ffff",
+      "incoming_d7": "0x9684f411",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "directed_foul_caller",
+      "caller": "0x3148a",
+      "nested_returns": [
+        "0x3035e",
+        "0x31496"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15564:8": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0xff000",
+      "final_d6": "0xffff",
+      "final_d7": "0x5cf3ffff",
+      "incoming_d7": "0x5cf3fc32",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "directed_foul_caller",
+      "caller": "0x3148a",
+      "nested_returns": [
+        "0x3035e",
+        "0x31496"
+      ],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15564:8": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x14ba8",
+      "original_endpoint": "0x14ba8",
+      "final_d6": "0xffff",
+      "final_d7": "0x5dbdffff",
+      "incoming_d7": "0x5dbd27db",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "directed_foul_caller",
+      "caller": "0x14db8",
+      "nested_returns": [],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15564:8": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x1619c",
+      "original_endpoint": "0x14c4c",
+      "final_d6": "0xffff",
+      "final_d7": "0xd510ffff",
+      "incoming_d7": "0xd510a9f2",
+      "d7_known_mask": "0xffff"
+    },
+    {
+      "label": "directed_foul_caller",
+      "caller": "0x14db8",
+      "nested_returns": [],
+      "intervals": 29,
+      "yields": 28,
+      "poses": {
+        "17188:1613a:0": 3,
+        "17188:1613a:1": 7,
+        "17188:1613a:2": 11,
+        "179d0:15564:8": 7
+      },
+      "sound_intervals": [
+        9
+      ],
+      "wake_intervals": [
+        9
+      ],
+      "callback_intervals": [
+        9
+      ],
+      "continuation": "0x14ba8",
+      "original_endpoint": "0x14ba8",
+      "final_d6": "0xffff",
+      "final_d7": "0xf3a4ffff",
+      "incoming_d7": "0xf3a451c7",
+      "d7_known_mask": "0xffff"
+    }
+  ],
+  "independent_mame": {
+    "executed": true,
+    "passed": true,
+    "engine": "MAME0.276 original MC68020",
+    "role": "Independent injected caller-local fixtures; not natural play capture",
+    "cases": [
+      {
+        "label": "M17_at-boundary",
+        "caller": "0x31638",
+        "intervals": 29,
+        "input_sha256": "285b5726e2faa9e7b9f5eb04a2cf5e33735e7804d9f70df181ce30ee6fa6af75",
+        "registers": {
+          "D0": 1370372523,
+          "D1": 3657146125,
+          "D2": 1977704852,
+          "D3": 3772680270,
+          "D4": 3806944442,
+          "D5": 2777605333,
+          "D6": 2520008557,
+          "D7": 2109854768,
+          "A0": 797926,
+          "A1": 28712,
+          "A2": 4271816,
+          "A3": 693216,
+          "A4": 404778,
+          "A5": 4259840,
+          "A6": 4288512,
+          "A7": 4288512,
+          "PC": 202296
+        }
+      },
+      {
+        "label": "directed_foul_caller",
+        "caller": "0x313bc",
+        "intervals": 29,
+        "input_sha256": "96c9e88db23349196ae7165002e1e9d54fb648a1b448a105d10b8d665bc233b6",
+        "registers": {
+          "D0": 1912322666,
+          "D1": 664266370,
+          "D2": 1017441780,
+          "D3": 2777189885,
+          "D4": 3876823335,
+          "D5": 3569853410,
+          "D6": 1740962388,
+          "D7": 1554389831,
+          "A0": 639514,
+          "A1": 426834,
+          "A2": 4271816,
+          "A3": 164980,
+          "A4": 77388,
+          "A5": 4259840,
+          "A6": 4288512,
+          "A7": 4288512,
+          "PC": 201660
+        }
+      }
+    ],
+    "intervals": 58,
+    "full_nonstack_ram_equal": true,
+    "events_equal": true,
+    "d6_d7_equal": true,
+    "debug_script_sha256": "096876096ea06efa6fd3f761badc08c4f64a1d4f28ac37ddbf5fde23cda97dba",
+    "result_sha256": "7000730c412301650a75adaf53b150d076a4bc71ad8e27c143df3a3b9f83ebf2",
+    "temporary_dump_bytes": 7602176,
+    "retained_dump_bytes": 0,
+    "output_boundaries": [
+      "17188",
+      "179d0",
+      "b8a",
+      "1886",
+      "aee"
+    ],
+    "yield_boundary": "974: resume real return address, leave waitword for original ADDQ cleanup"
+  },
+  "comparison": "Every128KiB Work RAM byte except512 stack scratch and16 return bytes; all action/contact/foul events in order. Separate17188 proof compares projected cache fields and actual31a0 arguments. PhysicalD6/D7 checked after every coroutine interval; actual waitword1, resumePC and nested returns checked.",
+  "unknown_register_contract": "Each case varies unconstrained D/A registers. M17 inactive scorer context is not used. Begin stores sampled D7 with known_mask0; original MOVE.W proves only lowWORD. Full D7.high survives and is compared, while native mask stays0000ffff. D6 is defined by MOVEQ3, MOVEQ6 and WORD DBRA; final0000ffff.",
+  "boundaries": {
+    "0x17188,0x179d0": "Action oracle records renderer inputs and returns; separate17188 image oracle executes its body with explicit4580/4730 input contracts.",
+    "0xb8a": "Callback target and ID retained; scheduler body remains external.",
+    "0xaee": "Original5514 changes match state and records wake21; separate match-task execution remains external.",
+    "0x1886": "Exact sound6c request retained; producer/audio CPU is a separate already recovered subsystem.",
+    "0x974": "Waitword1 and true resumePC retained; scheduler does not run other actors in this caller-local proof.",
+    "0x14ba8": "Direct reset entry reached with original pending caller stack; reset itself not executed.",
+    "0x1619c": "Actual RTS executes through3035e MOVEQ0 and real31644/313c8/31496 success returns when called through30336. Direct human14db8 BEQ retains14c4c as its outer return, from BSR14d2e at14c48; the remainder of that caller is not run."
+  },
+  "limitations": [
+    "M17 input files are native checkpoints, not natural MAME CPU register or scheduler captures.",
+    "Directed fixtures prove branch/arithmetic behavior; not every mutated state is claimed naturally reachable.",
+    "Independent MAME cases are explicitly injected caller-local fixtures with skipped output/scheduler bodies; no natural full-match equivalence is claimed.",
+    "17188 read-only image helper supports original LOD0..2; other LODs expose its entry as external.",
+    "Natural16142 input capture and complete foul/restart task scheduling are outside this module."
+  ],
+  "sources_sha256": {
+    "logic/recovered_ai.c": "ed61c1531d814c5ea8164fcd8156cb278dbbf128431a8151dd92a26fcd0d9f4b",
+    "logic/recovered_ai.h": "80f24b3ec0614702c974f1207b6c1bff7f2d3c6faf74946efc0285d64ba17f87",
+    "logic/recovered_ai_animation.h": "92be1a260ede7aec750aed7994e9c9e30d7c7464fc7b4c507928ff24ed3b0474",
+    "logic/recovered_ball_control.c": "f81182cc7e62442b352a138064c1beb8fe39c61b0b2d22f0a573c9c07a3ee21f",
+    "logic/recovered_ball_control.h": "3f648918e0cd2591648c5acfac3d790612366affbc778afd9a2ee0c6f839e241",
+    "logic/recovered_ball_launch.c": "10c26a2bb3a9ff654f59844c53e0e328cf21a564b0ee1600430cf125a9ecf673",
+    "logic/recovered_ball_launch.h": "c1f9088508c4b733afa953e3f4008f3bb99ca48ccdb102f9e015796136f930cb",
+    "logic/recovered_contact.c": "42db3d19bcdda2055b1d6e4dfd13c629673bc3de716a995d0efef9a57e3b1859",
+    "logic/recovered_contact.h": "1718219a21a657cae3c7803c4d69627fec75deff7beb5880d9e989a4cab39419",
+    "logic/recovered_geometry.c": "ecdec1350bc46fdf5b68aa13633f12242c1b0b5fac55561d3bbe669dcfc3d2ca",
+    "logic/recovered_geometry.h": "412b2443030148ab52d1388b361da3e33f93d45079c5a1ed42a201f5ca3f0622",
+    "logic/recovered_input.h": "eed755eceed1aecd0288af60f0c72eeea9984600ee717a0928f62b05a7d8b8f7",
+    "logic/recovered_keeper.c": "5f453d5749ffecda61580e23a0ee2cdca3deea686589ab6f4990d65ec8899612",
+    "logic/recovered_keeper.h": "46082e745486484351df4ddeba5111eb83a1e5fd1e8a867f6776bf39b5a70869",
+    "logic/recovered_keeper_animation.c": "d6f1539c7d0a95d56523b9040e9098544d30599316299160af1b231cb388845b",
+    "logic/recovered_keeper_animation.h": "475e5f20b25e0070c0c6efc98234f061b9a14b58b83258b98a4ced780f581a3e",
+    "logic/recovered_movement.c": "7c607efcef039141d0bc8c8172c5ed1fe67dece9ce4e18b3c6319f937ec94434",
+    "logic/recovered_movement.h": "e965f7e13e9b71f30a6c0f4c24f1639b9f02a93bcf45ac3c3c82637e9a2a664b",
+    "logic/recovered_near_action.c": "4429698a9f04785ce64fb2b304fb19b409409a54e07643fe90d8ed020d71b4c6",
+    "logic/recovered_near_action.h": "eccfb72f52551bcb1f77ac168606772667477193322872da3a696fcde4e45bcb",
+    "logic/recovered_player.c": "3ad8d4fd31e1d7c9c836ffaf38e352a172d82acaac8829f13c055830bc10f740",
+    "logic/recovered_player.h": "ca6e75b7c9774582b3f4f3f806fdcf7e56ca60daa38b01668f8956c7cc42cb90",
+    "scripts/validate_near_action.py": "231827c51845c1c303212930fdfb74c5e8ccbdb5a86f6c92ccb2a1a98ba2239b",
+    "scripts/validate_player.py": "111f1c4c55ba45099bff82c8446b6395f0820d0678b1399381b94be0ff567c03",
+    "scripts/validation_provenance.py": "f0179655893d1c44474181a1a8f485adccba267cfea7bb7c26ff50f62aac64c8"
+  },
+  "sources_unchanged_during_run": true
+}

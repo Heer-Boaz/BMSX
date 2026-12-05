@@ -1,0 +1,529 @@
+{
+  "project": "Taito Power Goal (Ver 2.5O 1994/11/03)",
+  "milestone": "M19",
+  "deliverable_kind": "reproducible_source_bundle",
+  "goal": "Reconstruct the original Power Goal logic, animation and sound with exact ROM assembly links.",
+  "previous_chat_required": false,
+  "separate_older_package_required": false,
+  "ROM_included": false,
+  "ROM_input": "User-supplied pwrgoal.zip; exact chip checks are defined in data/romsets.json.",
+  "read_first": [
+    "CONTINUE-HERE.md",
+    "AGENTS.md",
+    "docs/rebuild-from-rom.md",
+    "docs/source-package.md",
+    "docs/resume-evidence.md",
+    "docs/foul-controller.md",
+    "docs/keeper-ready-jump.md",
+    "docs/m19-assets.md",
+    "docs/next-m19-boundaries.md"
+  ],
+  "counts": {
+    "core_C_modules": 37,
+    "original_instruction_suites": 48,
+    "original_instruction_comparison_cases": 648485,
+    "assembly_records": 315,
+    "unique_original_instructions": 16759,
+    "opcode_bytes_checked": 60908,
+    "public_C_functions_mapped": 180,
+    "ROM_table_references": 350,
+    "reviewed_ASM_C_block_links": 199
+  },
+  "count_scope": "One selected exact report per instruction suite. Historical and newly executed evidence remain explicitly distinguished; native/asset/client checks add no instruction cases.",
+  "current_boundaries": [
+    {
+      "checkpoint": "neutral-at-boundary",
+      "completed_updates": 6836,
+      "entry": "0x16cfe",
+      "external_actor": "0x412cc8",
+      "score": [
+        0,
+        2
+      ],
+      "actor_context": {
+        "actor": "0x412cc8",
+        "active": false,
+        "entry": "0x14ba8",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x8",
+        "d7": "0xe000e00",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x106b0",
+          "0x10ad0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": true,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 80,
+        "live_d6_known": true
+      },
+      "actor_context_is_active_goal": false,
+      "active_native_near_contexts": [
+        {
+          "actor": 4271816,
+          "active": 1,
+          "entry": 90434,
+          "continuation": 96344,
+          "sequence": 90540,
+          "counts": 90532,
+          "d6": 3,
+          "d7": 9,
+          "d7_known_mask": 65535,
+          "inner_return_pc": 197470,
+          "outer_return_pc": 202308,
+          "finished": 0,
+          "live_d6_word": 3,
+          "live_d6_known": 1,
+          "registered_callback": 92374,
+          "native_phase": 15,
+          "d7_unknown_mask": 4294901760,
+          "context_is_live_action": true
+        }
+      ],
+      "native_foul_context": {
+        "available": true,
+        "active": true,
+        "entry": 54270,
+        "host_wait": 1,
+        "original_wait": 1,
+        "stack_used": 10,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          4271816,
+          0,
+          4271816,
+          4294967295,
+          0,
+          4259840,
+          0
+        ],
+        "d_known": [
+          65535,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          0,
+          4294967295,
+          0
+        ],
+        "stack_hex": "0000d3fe00010000ce32000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 1,
+        "physical_A7_measured": false
+      },
+      "external_actor_public_state": {
+        "address": 4271304,
+        "side": 0,
+        "number": 9,
+        "graphic_id": 5235,
+        "render_word": 0,
+        "x": 6600,
+        "y": 2899,
+        "height": 0,
+        "render": {
+          "x": 6600,
+          "y": 2899,
+          "height": 0
+        },
+        "overlay_id": -1,
+        "overlay_word": 0,
+        "overlay_dx": 0,
+        "overlay_dy": 0,
+        "overlay_render": {
+          "x": 6600,
+          "y": 2899,
+          "height": 0
+        },
+        "shadow": {
+          "graphic_id": -1,
+          "render_word": 0,
+          "render": {
+            "x": 0,
+            "y": 0,
+            "height": 0
+          }
+        },
+        "phase_id": 5,
+        "phase": "nog niet aangesloten",
+        "controller_index": -1,
+        "human_flag": false,
+        "goal_entry": 84904,
+        "goal_variant": 0,
+        "goal_wait": 0,
+        "task_stopped": false,
+        "selected": false
+      },
+      "external_component": 2,
+      "register_scope": "Only recorded native adapters are retained. Inactive goal data is historical, not current input CPU state. Near D7 and foul D/A retain explicit known-bit masks. The foul stack contains only task-owned relative bytes; no physical A7 or outer scheduler stack is invented. No other task's register is inferred."
+    },
+    {
+      "checkpoint": "held8-at-boundary",
+      "completed_updates": 13131,
+      "entry": "0x14c26",
+      "external_actor": "0x4125c8",
+      "score": [
+        0,
+        2
+      ],
+      "actor_context": {
+        "actor": "0x4125c8",
+        "active": false,
+        "entry": "0x14ba8",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x12",
+        "d7": "0x4001000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x106b0",
+          "0x10ad0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": true,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x168d6",
+        "live_d6_word": 80,
+        "live_d6_known": true
+      },
+      "actor_context_is_active_goal": false,
+      "active_native_near_contexts": [],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "external_actor_public_state": {
+        "address": 4269512,
+        "side": 0,
+        "number": 2,
+        "graphic_id": 5037,
+        "render_word": 0,
+        "x": -3275,
+        "y": 4699,
+        "height": 0,
+        "render": {
+          "x": -3275,
+          "y": 4699,
+          "height": 0
+        },
+        "overlay_id": -1,
+        "overlay_word": 0,
+        "overlay_dx": -1,
+        "overlay_dy": -1,
+        "overlay_render": {
+          "x": -3275,
+          "y": 4699,
+          "height": 0
+        },
+        "shadow": {
+          "graphic_id": -1,
+          "render_word": 0,
+          "render": {
+            "x": -3145,
+            "y": 4807,
+            "height": 0
+          }
+        },
+        "phase_id": 5,
+        "phase": "nog niet aangesloten",
+        "controller_index": 0,
+        "human_flag": true,
+        "goal_entry": 84904,
+        "goal_variant": 0,
+        "goal_wait": 0,
+        "task_stopped": false,
+        "selected": true
+      },
+      "external_component": 1,
+      "register_scope": "Only recorded native adapters are retained. Inactive goal data is historical, not current input CPU state. Near D7 and foul D/A retain explicit known-bit masks. The foul stack contains only task-owned relative bytes; no physical A7 or outer scheduler stack is invented. No other task's register is inferred."
+    }
+  ],
+  "current_milestone_reports": [
+    {
+      "original_report": {
+        "path": "build/pwrgoal/foul/validation.json",
+        "sha256": "094bf3d6762080d0f5c47067da194c15302d8842655cdbc9777ae68457593cc0",
+        "size_bytes": 22846,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "cases": 2873,
+        "original_instruction_cases": 2873,
+        "count_field": "cases",
+        "suite": "foul_logic_validation"
+      },
+      "scope": {}
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/keeper-ready-jump/validation.json",
+        "sha256": "ea1dc984958778a397aa4fa15f4d417e3575cff2dfdca92d0ffc441cf86b20f0",
+        "size_bytes": 196641,
+        "included": true
+      },
+      "status_recorded": {
+        "status": "passed"
+      },
+      "counts": {
+        "cases": 2350,
+        "maximum_event_count_in_original_cases": 10,
+        "maximum_original_stack_write_depth": 22,
+        "original_instruction_cases": 2350,
+        "count_field": "cases",
+        "suite": "keeper_ready_jump_logic_validation"
+      },
+      "scope": {
+        "limits": [
+          "This is original-opcode differential execution using selected native boundary inputs, not a new independent natural MAME recording.",
+          "Same-side launch calls retain their existing2b0f0/2b01e external handoff; no guessed follow-through.",
+          "No full historical keeper matrix is rerun. The46-byte ready prefix plus exercised shared paths receive current-source evidence."
+        ]
+      }
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/m19-assets/asset-review-validation.json",
+        "sha256": "c843bb5ef747b2017793e6cd95384a00a1d7399b71ba8a7067106c226e4c54dc",
+        "size_bytes": 3197,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "rgba_crops_checked": 217,
+        "original_rom_anchors_checked": 217,
+        "gallery_selections": 24,
+        "gallery_layer_draws_checked": 1440,
+        "body_draws": 576,
+        "shadow_draws": 576,
+        "overlay_draws": 288,
+        "atlas_files_loaded": 5,
+        "exact_wav_files_checked": 8,
+        "announcement_records_checked": 3,
+        "original_instruction_cases_added": 0
+      },
+      "scope": {
+        "scope": "ROM sprite pivots share a review anchor. Shadow, optional overlay and body retain their own original offsets. No world projection, height trajectory, timed native update, full F3 composition or complete audio-mixer claim."
+      }
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/m19-assets/export-validation.json",
+        "sha256": "3c9894dc75016e5011986f31282e5f4661411f85f9c2e0e86c39b7f6367f2a7b",
+        "size_bytes": 44282,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "checked_records": 217,
+        "body_records": 192,
+        "overlay_records": 24,
+        "shadow_records": 1,
+        "atlas_pages_used": 5,
+        "new_graphic_ids": 0,
+        "new_canonical_pages": 0,
+        "original_instruction_cases_added": 0
+      },
+      "scope": {}
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/m19-host/client-validation.json",
+        "sha256": "a83c615203814881c7ff7ac7ba713b27c6617f148f6bb1dae6a3ceddadf343cb",
+        "size_bytes": 14733,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "original_instruction_cases_added": 0,
+        "checks": 127,
+        "loaded_PNG_pages": 10
+      },
+      "scope": {
+        "limits": [
+          "DOM harness, not a browser engine or human playthrough.",
+          "No HTTP/realtime playback or audible audio/mixer assessment.",
+          "Frames are fullfield fixedLOD2 presentation, not original F3 frame equivalence.",
+          "FOUL/CARD announcement tilemaps and sequence musicB4/BB are outside this client-render proof."
+        ],
+        "scope": [
+          "Actual preview/index.html rendering code and original PNG assets on native canvas.",
+          "Exact selected body crop/renderword/native world-height metadata, independent ground shadow and optional held-ball overlay in their actual client submission order.",
+          "Post-update actor RAM, previously captured render coordinates and original cached hardware projection are distinct concepts; this validator checks the public native snapshot adapter, not equality to original F3 screen coordinates.",
+          "6c/03/87 are now actual requests in complete native update6836; this does not relabel the historical M18 unfinished attempt. Keeper6e/74 and later67 use their own completed update sources."
+        ]
+      }
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/m19-host/validation.json",
+        "sha256": "fddad00d2c000df8e0c58f135bf9e2e36ca5bcc53bc5d96887e1cfb77ca6c3f1",
+        "size_bytes": 12512,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "original_instruction_cases_added": 0,
+        "checks": 3251,
+        "advance_calls": 649,
+        "advanced_ticks": 72107,
+        "compact_native_intervals_verified": 562
+      },
+      "scope": {
+        "limits": [
+          "Neutral native progression stops on victim16cfe before the CDF0 wait can finish.",
+          "No original scheduler/full-match equivalence claim; original routine suites have separate reports.",
+          "Full-field fixedLOD2/4730 display remains a presentation abstraction."
+        ],
+        "not_run": [
+          "toolinstaller",
+          "cleanenvironment",
+          "fulloldcrossmodematrix"
+        ],
+        "scope": [
+          "Public native API only; no RAM/private coroutine injection.",
+          "Exact historical M18 fullRAM/publicJSON/old adapter prefixes.",
+          "CDF0 first real wait, separate task registers and exact relative stack; attacker remains active.",
+          "Twenty-five ready-jump draws through actual capture/catch transition, including adjacent header14 and post-RAM0.",
+          "Original cached projected body inputs remain separate from full-field world-coordinate metadata.",
+          "Complete compact interval repetition, batch1/8, reset and read-only bounded APIs."
+        ]
+      }
+    }
+  ],
+  "current_source_binding_summary": {
+    "unique_source_paths": 176,
+    "matched": 1213,
+    "changed": 84,
+    "missing": 0,
+    "reports_with_changed_or_missing_sources": 24,
+    "meaning": "Current file identity only. Even matching historical sources do not constitute a newly run execution test."
+  },
+  "evidence": {
+    "index": "evidence/index.json",
+    "summary": "evidence/summary.json",
+    "functions": "evidence/functions.json",
+    "contexts": "evidence/contexts.json",
+    "selected_inputs": "evidence/inputs.json",
+    "full_historical_capture_payloads_included": false,
+    "historical_raw_equivalence_reports_included": false,
+    "historical_proof_identity_and_source_bindings_retained": true
+  },
+  "selected_input_files": 194,
+  "selected_input_bytes": 6358074,
+  "rebuild": {
+    "script": "scripts/rebuild_from_rom.py",
+    "instructions": "docs/rebuild-from-rom.md",
+    "dependencies": "scripts/install_requirements.sh",
+    "initial_capture_bytes_are_explicit_inputs": true
+  },
+  "assembly": {
+    "viewer": "build/pwrgoal/rebuilt-assembly/index.html",
+    "listing": "build/pwrgoal/rebuilt-assembly/powergoal-recovered.asm",
+    "map": "build/pwrgoal/rebuilt-assembly/routine-map.json",
+    "compact_evidence_export_flag": "--evidence-index evidence/index.json"
+  },
+  "not_bundled": [
+    "Game ROM",
+    "Extracted ROM regions and tile/sprite/atlas PNGs",
+    "Regenerable WAVs and audio traces",
+    "Bulk per-frame RAM/video dumps",
+    "Ghidra project database and tool installations",
+    "Full repeated historical validation trace arrays"
+  ],
+  "package_budget": {
+    "max_selected_bytes_before_compression": 64000000,
+    "max_ZIP_bytes": 15000000
+  },
+  "packaging_contract": "Only allowlisted source/evidence/small input files are read; no old full archive or bulk derived tree is recompressed.",
+  "fresh_full_installation_or_complete_game_capture_test_required": false
+}

@@ -1,0 +1,170 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; all range ends exclusive",
+  "routines": [
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-jump/validation.json",
+      "c_function": "jump_select",
+      "title": "Oorspronkelijke sprongafweerselectie volgens balhoek, team en seed",
+      "entries": [
+        "0x21514"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x21514",
+          "end_exclusive": "0x2162e",
+          "sha256": "68221251b6ba139b16acd5eea3ce937c7a6377e1cf4fb921b6013c2d3fd5f164"
+        }
+      ],
+      "validation_groups": [
+        "selector_21514_all_angles_seed_low3_LOD",
+        "selector_full_seed_bytes_and_other_LOD",
+        "complete_jump_and_original_recovery",
+        "actual_m9_native_boundary_input",
+        "independent_mame"
+      ],
+      "notes": "Private synchrone helper voor21514. A2=actor, A6=context, A5=410000; de helper leest de actuele balhoekbyte413b69, seedbyte408115 en LOD40fc48. Team0 test unsigned (angle+32) modulo256<64; team1 test signed (angle-32) modulo256>=64. Alleen als deze hoekbranch en seed&7==0 gelden, schrijft hij context32=1 en21f8c/21fac; anders context32=0 en21f74/21f80. Alleen actor+e6 en context+32 worden aangepast; de caller reset daarna zijn animatietellers. D-registerclobbers zijn geen behouden callerinvoer. Alle12.288 team/hoek/seedlaag3/LOD-mappings staan expliciet in selector_21514 van het rapport.",
+      "role": "factored-helper",
+      "tables": [
+        {
+          "start": "0x21f74",
+          "end_exclusive": "0x21f80",
+          "width": 2,
+          "meaning": "Gewone sprongafweer, LOD0: twee frame/duration-paren plus sentinel"
+        },
+        {
+          "start": "0x21f80",
+          "end_exclusive": "0x21f8c",
+          "width": 2,
+          "meaning": "Gewone sprongafweer, andere LOD: twee frame/duration-paren plus sentinel"
+        },
+        {
+          "start": "0x21f8c",
+          "end_exclusive": "0x21fac",
+          "width": 2,
+          "meaning": "Gerichte sprongafweer, LOD0: zeven frame/duration-paren plus sentinel"
+        },
+        {
+          "start": "0x21fac",
+          "end_exclusive": "0x21fcc",
+          "width": 2,
+          "meaning": "Gerichte sprongafweer, andere LOD: zeven frame/duration-paren plus sentinel"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-jump/validation.json",
+      "c_function": "powergoal_keeper_continue",
+      "title": "Sprongafweer1cfc6, echte caller en herstel/state-overgang",
+      "entries": [
+        "0x1c714",
+        "0x1cfc6",
+        "0x1cfd4",
+        "0x1d018",
+        "0x1d02a",
+        "0x1d032",
+        "0x1d04c",
+        "0x1d050"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1c714",
+          "end_exclusive": "0x1c75a",
+          "sha256": "887b33b5956799b15838a0d1e0dae0c7194204ec553140ea2e4c070f68d44c39"
+        },
+        {
+          "start": "0x1cfc6",
+          "end_exclusive": "0x1d062",
+          "sha256": "73785a34330eb95dba08b20739c7f19168f1c1a51fe9a5a13887145ec88a5285"
+        }
+      ],
+      "validation_groups": [
+        "original_ready_caller_guards",
+        "complete_jump_and_original_recovery",
+        "height_table_and_boundary_word_contact",
+        "movement_timer_and_matchstate_tail_edges",
+        "actual_m9_native_boundary_input",
+        "independent_mame"
+      ],
+      "notes": "M10-scope van de grotere keepercoroutine. Readycaller1c714 kiest dit pad bij gewone mode, context24!=0, context33==0 en unsigned randombyte40e860>actor47; hij had contextsnelheid26 al nul gemaakt.1cfc6 selecteert21514, reset de animatietellers en valt door naar1cfd4. Iedere lus leest de hoogte, vraagt grondschaduw3d5 aan, doet gewone213aa-contacttest en bij een echte treffer sound6f,21770-baloffset en2162e-afweer. Dan volgen23448-beweging en16f6e-begrenzing. De body228e2 volgt alleen bij unsigned teller<24, gebruikt de gecachte projectie en gaat via RTS naar1cfd4. Teller>=24 maakt hoogte0; matchstate0 springt dezelfde interval naar het bestaande1cd94-get-up/state9-pad. Andere matchstate vraagt state1 en keert met RTS terug, zonder die get-up uit te voeren. Geen extra yield of hostreset; de originele balloop blijft vrij bij afweer.1d062 is een aparte niet in deze scope vallende actie.",
+      "role": "partial",
+      "tables": [
+        {
+          "start": "0x227e6",
+          "end_exclusive": "0x22816",
+          "width": 2,
+          "meaning": "24 oorspronkelijke actorhoogtewoorden; de lus leest teller24 nog vóór haar unsigned eindtest"
+        },
+        {
+          "start": "0x22816",
+          "end_exclusive": "0x22818",
+          "width": 2,
+          "meaning": "Afzonderlijke aangrenzende header-read: woord000e op teller24; geen25e bedoelde hoogtecurvestap"
+        }
+      ],
+      "external_boundaries": [
+        "0x1c7e6",
+        "0x1e006",
+        "0x2b0f0",
+        "0x2b01e",
+        "0x1886",
+        "0x31a0",
+        "0x3220"
+      ]
+    }
+  ],
+  "caller_contracts": [
+    {
+      "callsite": "0x1c756",
+      "target": "0x1cfc6",
+      "kind": "BHI",
+      "contract": "Unsigned randombyte40e860>actor47 after nonzero context24 and zero context33; contextsnelheid26 is already0."
+    },
+    {
+      "callsite": "0x1cfc6",
+      "return": "0x1cfca",
+      "callee": "0x21514",
+      "contract": "Select body and context32 before resetting frame/countdown."
+    },
+    {
+      "callsite": "0x1d000",
+      "return": "0x1d004",
+      "callee": "0x213aa",
+      "contract": "Ordinary contact rectangle and relative height544. Negative result calls6f/21770/2162e then continues same interval."
+    },
+    {
+      "callsite": "0x1d014",
+      "return": "0x1d018",
+      "callee": "0x2162e",
+      "contract": "Synchronous ball deflection; preserves previously selected context32 variant, then movement and timer continue in this same interval."
+    },
+    {
+      "branch": "0x1d04c",
+      "target": "0x1cd94",
+      "contract": "Matchstate0 at unsigned counter>=24 enters shared get-up immediately, retaining that interval’s earlier jump shadow."
+    },
+    {
+      "branch": "0x1d03c",
+      "target": "0x1d04c",
+      "contract": "Nonzero matchstate requests state1 and writes continuation1d04c, then RTS; changed state means the next dispatcher initializes state1 instead of executing that saved get-up label."
+    }
+  ],
+  "adjacent_header_read": {
+    "read_address": "0x22816",
+    "read_width": 2,
+    "read_bytes": "000e",
+    "read_sha256": "9f4917386c45e2c0da0d9b475f1a19cf2db1e929195c6a9f4966ca0d2105b196",
+    "counter": 24,
+    "meaning": "The first header word of the following structure is read as height before the original end test."
+  },
+  "native_fixture": "captures/keeper-jump-native-m9-001/run.json",
+  "independent_captures": [
+    "captures/keeper-jump-001/run.json",
+    "captures/keeper-jump-002/run.json"
+  ],
+  "scope": "Reached jumping deflection1cfc6 plus original get-up and executed state9/state1 dispatch. Renderer/scheduler allocators and other keeper actions retain their separately declared boundaries."
+}

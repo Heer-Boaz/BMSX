@@ -1,0 +1,61 @@
+{
+  "passed": true,
+  "kind": "historical_native_boundary_reproduction",
+  "original_MC68020_cases_added": 0,
+  "source_files_verified": 58,
+  "source_inventory_sha256": "116e895c901e98b3b71345c832db5cc63d9035f87baabd761f9f5bd20d84eef8",
+  "validator_sha256": "cc29e3a358613c6f7ae48b387cc3e5695ba6071a81ce3bc49c96aecd3b9b5aa4",
+  "probe_sha256": "4bef22f7170d774de29751daa85046868a81635e9c8121f139f642dbdecf82f7",
+  "fixture_provenance_sha256": "70d33fa5f6ff46407455e12521ce3b652c992406ee7ad8d24187ea262427ea3b",
+  "results": [
+    {
+      "name": "neutral",
+      "input_held_mask": 0,
+      "complete_updates": 2534,
+      "requested_updates": 2535,
+      "entry": "0xca22",
+      "actor": "0x412fc8",
+      "last_complete_workram": "neutral-last-complete-workram.bin",
+      "boundary_workram": "neutral-boundary-workram.bin",
+      "last_complete_score": [
+        0,
+        0
+      ],
+      "boundary_score": [
+        0,
+        1
+      ],
+      "match_state": 2,
+      "original_and_read_only_probe_equal": true,
+      "eight_further_updates_freeze_all_observed_state": true
+    },
+    {
+      "name": "held8",
+      "input_held_mask": 8,
+      "complete_updates": 2359,
+      "requested_updates": 2360,
+      "entry": "0x1daac",
+      "actor": "0x4138c8",
+      "last_complete_workram": "held8-last-complete-workram.bin",
+      "boundary_workram": "held8-boundary-workram.bin",
+      "last_complete_score": [
+        0,
+        0
+      ],
+      "boundary_score": [
+        0,
+        0
+      ],
+      "match_state": 0,
+      "original_and_read_only_probe_equal": true,
+      "eight_further_updates_freeze_all_observed_state": true
+    }
+  ],
+  "inputs_sha256": {
+    "build/pwrgoal/regions/maincpu.bin": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+    "captures/scenario-player-right-early-001/frame-002580-workram.bin": "db2ae6089e2acd161f5fb165a554809599580477004567248072b7878b3e67d3",
+    "captures/keeper-native-setup-001/before-workram.bin": "1b8c346538ee3b4a0f1a4cbb879e61cd1ea93c31a6db0b02b3d97d7e14613ea9",
+    "captures/keeper-kick-001/before-workram.bin": "26b8e062e787ac240ab65a890529a61a8ceed4ad76d5a784755c6fe1ff4630a8",
+    "captures/walk-controlled-001/frame-002580-palette.bin": "066b6c8e48c2151fa9a84f723aae76477f6da94527595fdfad7f1a045fc30993"
+  }
+}

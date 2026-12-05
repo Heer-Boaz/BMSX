@@ -1,0 +1,1811 @@
+{
+  "tick": 5526,
+  "shots": 18,
+  "phase": "bewegen",
+  "phase_id": 0,
+  "external_entry": 66198,
+  "graphic_id": 5398,
+  "player": {
+    "x": 6330,
+    "y": 3839,
+    "height": 0,
+    "speed": 0,
+    "angle": 240
+  },
+  "ball": {
+    "x": 7328,
+    "y": 3494,
+    "height": 0,
+    "speed": 0,
+    "angle": 128,
+    "owner_address": 4271816
+  },
+  "possessed": false,
+  "sound_events": [],
+  "packets_produced": 330,
+  "ball_distance": 1051,
+  "ball_age": 74,
+  "render": {
+    "x": 6330,
+    "y": 3839
+  },
+  "mode": "team",
+  "outcome": "external",
+  "external_component": 4,
+  "match_state": 2,
+  "score": [
+    0,
+    2
+  ],
+  "own_goal": false,
+  "keeper": {
+    "enabled": true,
+    "x": -6841,
+    "y": 3646,
+    "height": 0,
+    "state": 10,
+    "planner_mode": 255,
+    "entry": 122904,
+    "possessed": false,
+    "graphic_id": 8680,
+    "render_word": 5,
+    "overlay_id": -1,
+    "shadow": {
+      "graphic_id": -1,
+      "render_word": 0,
+      "render": {
+        "x": 0,
+        "y": 0,
+        "height": 0
+      }
+    },
+    "render": {
+      "x": -6841,
+      "y": 3646,
+      "height": 0
+    },
+    "action": "positioneren"
+  },
+  "contacts": 14,
+  "receiving": false,
+  "ball_flags": 16544,
+  "outcome_ticks": 44,
+  "ball_task_stopped": false,
+  "notice": "Deze actie bereikt oorspronkelijke routine 0x10296, die nog niet is aangesloten. Gebruik Opnieuw beginnen.",
+  "flow": {
+    "active": true,
+    "entry": 33366,
+    "wait_ticks": 1,
+    "can_continue": false,
+    "skipped": false,
+    "kickoff_active": false,
+    "kickoffs_completed": 0,
+    "kickoff_phase": 0,
+    "kickoff_actor": 0,
+    "announcement_active": true,
+    "fade_active": false,
+    "external_presentation_events": 3,
+    "video_jobs": 7989,
+    "queued_actor_callbacks": 0
+  },
+  "teammates": [],
+  "team": {
+    "enabled": true,
+    "kickoff_active": false,
+    "kickoffs_completed": 2,
+    "selected_address": 4271304,
+    "selected_slot": 9,
+    "external_actor": 4271816,
+    "selection_changes": 66,
+    "actor_count": 22
+  },
+  "goal": {
+    "active": true,
+    "started": 2,
+    "last_goal_tick": 5483,
+    "scorer": 4271816,
+    "active_actors": 20,
+    "pending_actor_callbacks": 0,
+    "arrivals": 0,
+    "required_arrivals": 21,
+    "result_word": 0,
+    "active_workers": 1,
+    "pending_presentation_tasks": 0,
+    "accepted_actor_callbacks": 62,
+    "camera_wait": false,
+    "result_tasks": {
+      "entries": [
+        2840,
+        2840
+      ],
+      "wait_ticks": [
+        0,
+        0
+      ],
+      "completed_queue_jobs": 111,
+      "accepted_callbacks": 2,
+      "active_mask": 0
+    }
+  },
+  "official": {
+    "enabled": true,
+    "entry": 28624,
+    "wait_ticks": 1,
+    "graphic_id": 9727,
+    "render_word": 0,
+    "render": {
+      "x": 5149,
+      "y": 4381,
+      "height": 0
+    },
+    "callback_entry": 28896,
+    "pending_callback": 0,
+    "draws": 2375,
+    "formation_arrivals": 1,
+    "overlay_id": -1,
+    "overlay_word": 0,
+    "overlay_dx": 0,
+    "overlay_dy": 0,
+    "shadow": {
+      "graphic_id": -1,
+      "render_word": 0,
+      "render": {
+        "x": 3333,
+        "y": 4783,
+        "height": 0
+      }
+    }
+  },
+  "camera": {
+    "active": true,
+    "started_tick": 2535,
+    "updates": 2992,
+    "actor": 4271816,
+    "context": 4229942,
+    "position": [
+      416,
+      160
+    ],
+    "angle": 104,
+    "height": 88,
+    "target_angle": 120,
+    "target_height": 48,
+    "focal": 256,
+    "command": 64,
+    "target_actor": 4271816,
+    "settle_active": false,
+    "settle_remaining": 0,
+    "settle_starts": 1,
+    "settle_completions": 1,
+    "background_requests": 2992,
+    "tile_strip_requests": 52,
+    "detail_level": 2,
+    "row_table_refresh": 0,
+    "settle_flag": 255,
+    "projection_state": {
+      "y": 160,
+      "angle": 104,
+      "focal": 256,
+      "height": 88
+    },
+    "projection_offsets": [
+      0,
+      0
+    ]
+  },
+  "restart": {
+    "active": false,
+    "match_active": false,
+    "match_entry": 2840,
+    "match_wait": 0,
+    "actor": 4271816,
+    "actor_entry": 84904,
+    "actor_wait": 0,
+    "started": 1,
+    "corners_completed": 1,
+    "kind": 1,
+    "last_out_tick": 1938,
+    "official_callbacks_requested": 4,
+    "official_callbacks_accepted": 3,
+    "actor_callbacks_accepted": 1,
+    "active_workers": 0,
+    "aim_ready": false,
+    "aim_radius": 0,
+    "timer_word": 240,
+    "pending_actor_callbacks": 0,
+    "indicators": []
+  },
+  "roster": [
+    {
+      "address": 4269000,
+      "side": 0,
+      "number": 0,
+      "graphic_id": 5324,
+      "render_word": 6,
+      "x": 2455,
+      "y": 5452,
+      "height": 0,
+      "render": {
+        "x": 2455,
+        "y": 5452,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 2455,
+        "y": 5452,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4269256,
+      "side": 0,
+      "number": 1,
+      "graphic_id": 5246,
+      "render_word": 0,
+      "x": 1903,
+      "y": 3242,
+      "height": 0,
+      "render": {
+        "x": 1903,
+        "y": 3242,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 1903,
+        "y": 3242,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": -216,
+          "y": 4730,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4269512,
+      "side": 0,
+      "number": 2,
+      "graphic_id": 5398,
+      "render_word": 0,
+      "x": 4400,
+      "y": 4399,
+      "height": 0,
+      "render": {
+        "x": 4400,
+        "y": 4399,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": -6,
+      "overlay_dy": -1,
+      "overlay_render": {
+        "x": 4400,
+        "y": 4399,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 614,
+          "y": 5101,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4269768,
+      "side": 0,
+      "number": 3,
+      "graphic_id": 5405,
+      "render_word": 0,
+      "x": 3206,
+      "y": 5547,
+      "height": 0,
+      "render": {
+        "x": 3206,
+        "y": 5547,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 1,
+      "overlay_dy": -1,
+      "overlay_render": {
+        "x": 3206,
+        "y": 5547,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4270024,
+      "side": 0,
+      "number": 4,
+      "graphic_id": 5246,
+      "render_word": 0,
+      "x": 3375,
+      "y": 2163,
+      "height": 0,
+      "render": {
+        "x": 3375,
+        "y": 2163,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 3375,
+        "y": 2163,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4270280,
+      "side": 0,
+      "number": 5,
+      "graphic_id": 5246,
+      "render_word": 0,
+      "x": 5655,
+      "y": 3596,
+      "height": 0,
+      "render": {
+        "x": 5655,
+        "y": 3596,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 2,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 5655,
+        "y": 3596,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 360,
+          "y": 3836,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4270536,
+      "side": 0,
+      "number": 6,
+      "graphic_id": 5253,
+      "render_word": 0,
+      "x": 6007,
+      "y": 5286,
+      "height": 0,
+      "render": {
+        "x": 6007,
+        "y": 5286,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": -1,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 6007,
+        "y": 5286,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 6098,
+          "y": 5848,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4270792,
+      "side": 0,
+      "number": 7,
+      "graphic_id": 5399,
+      "render_word": 0,
+      "x": 6324,
+      "y": 2510,
+      "height": 0,
+      "render": {
+        "x": 6324,
+        "y": 2510,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 6324,
+        "y": 2510,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4271048,
+      "side": 0,
+      "number": 8,
+      "graphic_id": 5253,
+      "render_word": 0,
+      "x": 6262,
+      "y": 4459,
+      "height": 0,
+      "render": {
+        "x": 6262,
+        "y": 4459,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 2,
+      "overlay_dy": 1,
+      "overlay_render": {
+        "x": 6262,
+        "y": 4459,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 2606,
+          "y": 4732,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4271304,
+      "side": 0,
+      "number": 9,
+      "graphic_id": 5398,
+      "render_word": 0,
+      "x": 6330,
+      "y": 3839,
+      "height": 0,
+      "render": {
+        "x": 6330,
+        "y": 3839,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 6330,
+        "y": 3839,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": 0,
+      "human_flag": true,
+      "goal_entry": 67016,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": true
+    },
+    {
+      "address": 4271560,
+      "side": 0,
+      "number": 10,
+      "graphic_id": 8484,
+      "render_word": 2,
+      "x": 6795,
+      "y": 3483,
+      "height": 0,
+      "render": {
+        "x": 6765,
+        "y": 3486,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 6765,
+        "y": 3486,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 6735,
+          "y": 3520,
+          "height": 0
+        }
+      },
+      "phase_id": 4,
+      "phase": "keeper",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 0,
+      "goal_variant": 0,
+      "goal_wait": 0,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4271816,
+      "side": 1,
+      "number": 0,
+      "graphic_id": 5236,
+      "render_word": 3,
+      "x": 5580,
+      "y": 3470,
+      "height": 0,
+      "render": {
+        "x": 5580,
+        "y": 3470,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 5580,
+        "y": 3470,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 5580,
+          "y": 3470,
+          "height": 0
+        }
+      },
+      "phase_id": 5,
+      "phase": "nog niet aangesloten",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66198,
+      "goal_variant": 66198,
+      "goal_wait": 0,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4272072,
+      "side": 1,
+      "number": 1,
+      "graphic_id": 5579,
+      "render_word": 3,
+      "x": 6196,
+      "y": 4243,
+      "height": 0,
+      "render": {
+        "x": 6196,
+        "y": 4243,
+        "height": 0
+      },
+      "overlay_id": 4678,
+      "overlay_word": 3,
+      "overlay_dx": -1,
+      "overlay_dy": -3,
+      "overlay_render": {
+        "x": 6196,
+        "y": 4243,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 5717,
+          "y": 5505,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66424,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4272328,
+      "side": 1,
+      "number": 2,
+      "graphic_id": 4993,
+      "render_word": 3,
+      "x": 4407,
+      "y": 3744,
+      "height": 0,
+      "render": {
+        "x": 4407,
+        "y": 3744,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 3,
+      "overlay_dx": 1,
+      "overlay_dy": -1,
+      "overlay_render": {
+        "x": 4407,
+        "y": 3744,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 232,
+          "y": 4783,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66424,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4272584,
+      "side": 1,
+      "number": 3,
+      "graphic_id": 5501,
+      "render_word": 3,
+      "x": 4701,
+      "y": 2550,
+      "height": 0,
+      "render": {
+        "x": 4701,
+        "y": 2550,
+        "height": 0
+      },
+      "overlay_id": 4672,
+      "overlay_word": 3,
+      "overlay_dx": -6,
+      "overlay_dy": -1,
+      "overlay_render": {
+        "x": 4701,
+        "y": 2550,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66424,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4272840,
+      "side": 1,
+      "number": 4,
+      "graphic_id": 5024,
+      "render_word": 3,
+      "x": 5223,
+      "y": 5339,
+      "height": 0,
+      "render": {
+        "x": 5223,
+        "y": 5339,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 3,
+      "overlay_dx": 1,
+      "overlay_dy": 1,
+      "overlay_render": {
+        "x": 5223,
+        "y": 5339,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 5325,
+          "y": 4724,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66424,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4273096,
+      "side": 1,
+      "number": 5,
+      "graphic_id": 5507,
+      "render_word": 3,
+      "x": 3156,
+      "y": 3773,
+      "height": 0,
+      "render": {
+        "x": 3156,
+        "y": 3773,
+        "height": 0
+      },
+      "overlay_id": 4678,
+      "overlay_word": 3,
+      "overlay_dx": -1,
+      "overlay_dy": -1,
+      "overlay_render": {
+        "x": 3156,
+        "y": 3773,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66424,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4273352,
+      "side": 1,
+      "number": 6,
+      "graphic_id": 4994,
+      "render_word": 3,
+      "x": 2495,
+      "y": 2710,
+      "height": 0,
+      "render": {
+        "x": 2495,
+        "y": 2710,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 2495,
+        "y": 2710,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66424,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4273608,
+      "side": 1,
+      "number": 7,
+      "graphic_id": 5568,
+      "render_word": 3,
+      "x": 2595,
+      "y": 5171,
+      "height": 0,
+      "render": {
+        "x": 2595,
+        "y": 5171,
+        "height": 0
+      },
+      "overlay_id": 4675,
+      "overlay_word": 3,
+      "overlay_dx": 0,
+      "overlay_dy": -2,
+      "overlay_render": {
+        "x": 2595,
+        "y": 5171,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66424,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4273864,
+      "side": 1,
+      "number": 8,
+      "graphic_id": 4994,
+      "render_word": 3,
+      "x": 1632,
+      "y": 3272,
+      "height": 0,
+      "render": {
+        "x": 1632,
+        "y": 3272,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": 1632,
+        "y": 3272,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66424,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4274120,
+      "side": 1,
+      "number": 9,
+      "graphic_id": 5507,
+      "render_word": 3,
+      "x": 1860,
+      "y": 4433,
+      "height": 0,
+      "render": {
+        "x": 1860,
+        "y": 4433,
+        "height": 0
+      },
+      "overlay_id": 4678,
+      "overlay_word": 3,
+      "overlay_dx": -1,
+      "overlay_dy": -1,
+      "overlay_render": {
+        "x": 1860,
+        "y": 4433,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 12,
+      "phase": "doelpunt en formatie",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 66424,
+      "goal_variant": 0,
+      "goal_wait": 1,
+      "task_stopped": false,
+      "selected": false
+    },
+    {
+      "address": 4274376,
+      "side": 1,
+      "number": 10,
+      "graphic_id": 8680,
+      "render_word": 5,
+      "x": -6841,
+      "y": 3646,
+      "height": 0,
+      "render": {
+        "x": -6841,
+        "y": 3646,
+        "height": 0
+      },
+      "overlay_id": -1,
+      "overlay_word": 0,
+      "overlay_dx": 0,
+      "overlay_dy": 0,
+      "overlay_render": {
+        "x": -6841,
+        "y": 3646,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 0,
+          "y": 0,
+          "height": 0
+        }
+      },
+      "phase_id": 4,
+      "phase": "keeper",
+      "controller_index": -1,
+      "human_flag": false,
+      "goal_entry": 0,
+      "goal_variant": 0,
+      "goal_wait": 0,
+      "task_stopped": false,
+      "selected": false
+    }
+  ],
+  "native_fixture_live_registers": [
+    {
+      "actor": "0x4123c8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4124c8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4125c8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4126c8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4127c8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4128c8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4129c8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x412ac8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x412bc8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x412cc8",
+      "d6_word": 80,
+      "d6_known": true
+    },
+    {
+      "actor": "0x412dc8",
+      "d6_word": 0,
+      "d6_known": false
+    },
+    {
+      "actor": "0x412ec8",
+      "d6_word": 80,
+      "d6_known": false
+    },
+    {
+      "actor": "0x412fc8",
+      "d6_word": 18,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4130c8",
+      "d6_word": 0,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4131c8",
+      "d6_word": 0,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4132c8",
+      "d6_word": 6,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4133c8",
+      "d6_word": 0,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4134c8",
+      "d6_word": 0,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4135c8",
+      "d6_word": 16,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4136c8",
+      "d6_word": 0,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4137c8",
+      "d6_word": 0,
+      "d6_known": true
+    },
+    {
+      "actor": "0x4138c8",
+      "d6_word": 0,
+      "d6_known": false
+    }
+  ],
+  "native_fixture_goal_context": [
+    {
+      "actor": "0x4123c8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x10540",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4124c8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x1053a",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4125c8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x10546",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4126c8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x10546",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4127c8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x1053a",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4128c8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x1053a",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4129c8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x1053a",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x412ac8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x10546",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x412bc8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x1053a",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x412cc8",
+      "active": true,
+      "entry": "0x105c8",
+      "sequence": "0x10558",
+      "table": "0x10546",
+      "d5": "0x0",
+      "d6": "0x50",
+      "d7": "0x2",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x412dc8",
+      "active": false,
+      "entry": "0x0",
+      "sequence": "0x0",
+      "table": "0x0",
+      "d5": "0x0",
+      "d6": "0x0",
+      "d7": "0x0",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 0,
+      "pending_callback": "0x0",
+      "callback_entry": "0x1bedc",
+      "live_d6_word": 0,
+      "live_d6_known": false
+    },
+    {
+      "actor": "0x412ec8",
+      "active": true,
+      "entry": "0x10296",
+      "sequence": "0xf474",
+      "table": "0x0",
+      "d5": "0x80030000",
+      "d6": "0x50",
+      "d7": "0x7ff1000",
+      "variant": "0x10296",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 0,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 80,
+      "live_d6_known": false
+    },
+    {
+      "actor": "0x412fc8",
+      "active": true,
+      "entry": "0x10378",
+      "sequence": "0x1033c",
+      "table": "0x10422",
+      "d5": "0x0",
+      "d6": "0x12",
+      "d7": "0x5",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 18,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4130c8",
+      "active": true,
+      "entry": "0x10378",
+      "sequence": "0x1033c",
+      "table": "0x10d7c",
+      "d5": "0x1",
+      "d6": "0x0",
+      "d7": "0x5",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 0,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4131c8",
+      "active": true,
+      "entry": "0x10378",
+      "sequence": "0x1033c",
+      "table": "0x10422",
+      "d5": "0x0",
+      "d6": "0x0",
+      "d7": "0x5",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 0,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4132c8",
+      "active": true,
+      "entry": "0x10378",
+      "sequence": "0x1033c",
+      "table": "0x10d7c",
+      "d5": "0x1",
+      "d6": "0x6",
+      "d7": "0x5",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 6,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4133c8",
+      "active": true,
+      "entry": "0x10378",
+      "sequence": "0x1033c",
+      "table": "0x10422",
+      "d5": "0x0",
+      "d6": "0x0",
+      "d7": "0x5",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 0,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4134c8",
+      "active": true,
+      "entry": "0x10378",
+      "sequence": "0x1033c",
+      "table": "0x10d7c",
+      "d5": "0x1",
+      "d6": "0x0",
+      "d7": "0x5",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 0,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4135c8",
+      "active": true,
+      "entry": "0x10378",
+      "sequence": "0x1033c",
+      "table": "0x10422",
+      "d5": "0x0",
+      "d6": "0x10",
+      "d7": "0x5",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 16,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4136c8",
+      "active": true,
+      "entry": "0x10378",
+      "sequence": "0x1033c",
+      "table": "0x10d7c",
+      "d5": "0x1",
+      "d6": "0x0",
+      "d7": "0x5",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 0,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4137c8",
+      "active": true,
+      "entry": "0x10378",
+      "sequence": "0x1033c",
+      "table": "0x10422",
+      "d5": "0x0",
+      "d6": "0x0",
+      "d7": "0x5",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 1,
+      "pending_callback": "0x0",
+      "callback_entry": "0x168d6",
+      "live_d6_word": 0,
+      "live_d6_known": true
+    },
+    {
+      "actor": "0x4138c8",
+      "active": false,
+      "entry": "0x0",
+      "sequence": "0x0",
+      "table": "0x0",
+      "d5": "0x0",
+      "d6": "0x0",
+      "d7": "0x0",
+      "variant": "0x0",
+      "return_depth": 0,
+      "return_pc": [
+        "0x0",
+        "0x0",
+        "0x0",
+        "0x0"
+      ],
+      "finished": false,
+      "wait_ticks": 0,
+      "pending_callback": "0x0",
+      "callback_entry": "0x1bedc",
+      "live_d6_word": 0,
+      "live_d6_known": false
+    }
+  ],
+  "native_fixture_official_context": {
+    "actor": "0x413ac8",
+    "active": true,
+    "entry": "0x6fd0",
+    "sequence": "0x71c4",
+    "table": "0x0",
+    "d5": "0x60012",
+    "d6": "0x50",
+    "d7": "0x10000000",
+    "variant": "0x0",
+    "return_depth": 0,
+    "return_pc": [
+      "0x0",
+      "0x0",
+      "0x0",
+      "0x0"
+    ],
+    "finished": false,
+    "wait_ticks": 1,
+    "pending_callback": "0x0",
+    "callback_entry": "0x70e0",
+    "live_d6_word": 80,
+    "live_d6_known": false
+  },
+  "native_context_scope": "Public20-word read-only native goal coroutine state. sequence/table are native retained pointers, not an unrestricted original CPU register dump. At the f570 selected-action boundary, sequence remains the table displacement word(f470/f474); original ADDA.W would move A3 to the selected entry10118/10296. No emulated original SP or full task stack is claimed."
+}

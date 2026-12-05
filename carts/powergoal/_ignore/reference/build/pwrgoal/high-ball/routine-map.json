@@ -1,0 +1,476 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original decoded MC68020 byte addresses; all code/data endpoints exclusive.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_high_ball.c",
+      "header": "logic/recovered_high_ball.h",
+      "validation_report": "build/pwrgoal/high-ball/validation.json",
+      "c_function": "powergoal_high_ball_begin",
+      "title": "Native continuation for four original high-ball entries",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "complete_action_coroutines_all_four_entries"
+      ],
+      "role": "host-adapter",
+      "notes": "Initializes only native continuation storage; no game RAM write and no distinct original function body.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_high_ball.c",
+      "header": "logic/recovered_high_ball.h",
+      "validation_report": "build/pwrgoal/high-ball/validation.json",
+      "c_function": "powergoal_high_ball_tick",
+      "title": "Both complete high-ball action families, shared recovery and real RTS",
+      "entries": [
+        "0x31c52",
+        "0x31c5a",
+        "0x31f16",
+        "0x31f1e"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x31c52",
+          "end_exclusive": "0x31e08",
+          "sha256": "2fef1f908bd47cfc310b790400a015f096977668050544fbf29b7d742a7eae4c"
+        },
+        {
+          "start": "0x31f16",
+          "end_exclusive": "0x32026",
+          "sha256": "79563530c28e29b026c36de0a35c08f40ccc1b3f37270918849a51ebee56b035"
+        },
+        {
+          "start": "0x32056",
+          "end_exclusive": "0x320f8",
+          "sha256": "285d7017f8b11613df019d5f96aedd31c9bdc74aa6802f4085cc29604a94c1e5"
+        },
+        {
+          "start": "0x32128",
+          "end_exclusive": "0x3218e",
+          "sha256": "c95fd2a26083e463601c83560e8a066317e18b5d7211f1f369b0ff6c9053a569"
+        },
+        {
+          "start": "0x32e9a",
+          "end_exclusive": "0x32ed6",
+          "sha256": "07afce11274bdca4d56fbd2742ac2226fd93a44d951d24260dd82f80886d1133"
+        },
+        {
+          "start": "0x32ee8",
+          "end_exclusive": "0x32f30",
+          "sha256": "fd7d01010061950ae6f800be0f9516b646874a6f610a7cd575f92901c6d134bd"
+        }
+      ],
+      "validation_groups": [
+        "four_entries_byte_rounding_and_initialization",
+        "actual_loop_counter_zero_sign_and_wrapping_edges",
+        "complete_action_coroutines_all_four_entries",
+        "native_M11_inputs_original_action_replay",
+        "actual_RTS_selector_and_nested_caller_tails",
+        "independent_mame"
+      ],
+      "role": "coroutine",
+      "notes": "A2 actor and A5=410000; entry consumes no incoming D-register. Each entry writes variant WORD+8a, initializes D7=42 and preserves the exact ADD.B-facing rounding. Original actor+58/+5a counters and poses remain in RAM. Body/shadow precede contact. D7.w survives974 yields; original A3 andD5.w survive shared recovery yields. The first family has86 draws and then RTS32ed4, the second85 draws and RTS32f2e. Claim timing can shorten contact pose phases while the fall phase completes the same29 nonnegative height draws. No14ba8 reset or XY movement is invented. Actual caller resumes in the same actor update.",
+      "aliases": [
+        "decrement",
+        "render",
+        "event",
+        "sound",
+        "addbyte"
+      ],
+      "tables": [
+        {
+          "start": "0x31e08",
+          "end_exclusive": "0x31e12",
+          "sha256": "cdcb951c1bfc3e4942847e93e82994901d893a1033133d6145eb6bcc99a339cc",
+          "width": 2,
+          "meaning": "First-family landing counters/poses1,3;6,2;ffff:2+7 draws"
+        },
+        {
+          "start": "0x31e12",
+          "end_exclusive": "0x31e22",
+          "sha256": "5a498e36f3069cf99a1b68db16ddde1872a44657bd082bfc5d862f0509fd7954",
+          "width": 2,
+          "meaning": "Original eight initial facing words80,80,c0,0,0,0,40,80"
+        },
+        {
+          "start": "0x3218e",
+          "end_exclusive": "0x3219e",
+          "sha256": "b525744c4b6518eb60d24a4188c6d5bddbf3cb1c435f925b54a2981f3e449460",
+          "width": 2,
+          "meaning": "Second-family recovery-facing words c0/e0/e0/a0/c0/e0/a0/a0"
+        },
+        {
+          "start": "0x32ed6",
+          "end_exclusive": "0x32ee8",
+          "sha256": "f52273da7c97e49df5190707156a00e91ba2d1962b714de50ad60e8445ab9daf",
+          "width": 2,
+          "meaning": "First get-up duration/pose pairs19/0,7/1,5/2,9/3,ffff:20/8/6/10 draws"
+        },
+        {
+          "start": "0x32f30",
+          "end_exclusive": "0x32f42",
+          "sha256": "d40b50fa6d81d293bc38dade5e8db52671c978f64d8a9656b3d41fc36f8be99a",
+          "width": 2,
+          "meaning": "Second get-up duration/pose pairs19/0,9/1,5/2,9/3,ffff:20/10/6/10 draws"
+        },
+        {
+          "start": "0x31ef2",
+          "end_exclusive": "0x31efe",
+          "sha256": "918e5a97a51df355ef012ef2120646cd113a99daa8882a7f30a3b632dd8c5fb5",
+          "width": 2,
+          "meaning": "Six custombody bases09c6/1261/1261/18da/18da/18da supplied to the image subsystem"
+        },
+        {
+          "start": "0x32252",
+          "end_exclusive": "0x3225e",
+          "sha256": "387efd5ab0f54f3979cfbce0c25ca07234b43429c99f9e870806640cd5c0f2c1",
+          "width": 2,
+          "meaning": "Six custombody bases08ee/1136/1136/17e8/17e8/17e8 supplied to the image subsystem"
+        }
+      ],
+      "external_boundaries": [
+        "0x31e82",
+        "0x321d0",
+        "0x1796e",
+        "0x177fa",
+        "0x1886",
+        "0x974",
+        "0x32ed4",
+        "0x32f2e"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_high_ball.c",
+      "header": "logic/recovered_high_ball.h",
+      "validation_report": "build/pwrgoal/high-ball/validation.json",
+      "c_function": "integrate",
+      "title": "Live D7 word height integration and arithmetic shift",
+      "entries": [
+        "0x31e70"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x31e70",
+          "end_exclusive": "0x31e82",
+          "sha256": "04886ba9f1a3103ca844ae877cf60b0367016635d3f8afc4d3a4ad0c428f40c5"
+        }
+      ],
+      "validation_groups": [
+        "live_D7_word_accumulator_ASR_and_overflow",
+        "complete_action_coroutines_all_four_entries",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "ADD.W D7 to actor+9a wraps as16bits; ASR.W1 sign-extends the wrapped accumulator into actor+0a. SUBQ.W3 updates liveD7. This helper never changes worldX/Y. Normal impulse42 yields29 nonnegative draw heights, peak157, followed by a negative landing update.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_high_ball.c",
+      "header": "logic/recovered_high_ball.h",
+      "validation_report": "build/pwrgoal/high-ball/validation.json",
+      "c_function": "contact",
+      "title": "Family-specific signed vertical contact windows and real claim",
+      "entries": [
+        "0x31e42",
+        "0x3219e"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x31e42",
+          "end_exclusive": "0x31e70",
+          "sha256": "c32535d83429e89ab3836ee52744b9d54d9334b2020588bd131e58736e9014c1"
+        },
+        {
+          "start": "0x3219e",
+          "end_exclusive": "0x321d0",
+          "sha256": "9591d1306e34bd582072cd6204bc34b3f3e69b6015719c970f4ef61c54fac99e"
+        },
+        {
+          "start": "0x31bd6",
+          "end_exclusive": "0x31bf2",
+          "sha256": "44083591f926b31bd1236ef4fcda6795671db01399c3acfad30486c140c48112"
+        }
+      ],
+      "validation_groups": [
+        "contact_signed_height_window_and_real_claim",
+        "complete_action_coroutines_all_four_entries",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Ballhighbytebit7 blocks contact; actor+72 is compared unsigned to f0. Family31c52 compares ballheight to actorheight and word-wrapped actorheight+260; family31f16 first adds20 then220, retaining signed CMP behavior at each step. Nonzero matchstate blocks the shared31bd6 claim. Successful2b22a is followed by ballbit3, speed0 and verticalvelocity0. The calling action requests body and conditional shadow before this helper.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": [
+        "0x2b22a"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_high_ball.c",
+      "header": "logic/recovered_high_ball.h",
+      "validation_report": "build/pwrgoal/high-ball/validation.json",
+      "c_function": "hold_position",
+      "title": "Original held-ball offsets before each family release",
+      "entries": [
+        "0x31d00",
+        "0x31ff2",
+        "0x3206c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x31d00",
+          "end_exclusive": "0x31d28",
+          "sha256": "e736755f0ed70afd73e0a706dec33cc1e5f26413a2e3b9a857f6b1b516e09de4"
+        },
+        {
+          "start": "0x31ff2",
+          "end_exclusive": "0x3201a",
+          "sha256": "3b1610ea662338fb97c445b0821f7b283800d3897b7dc22a7dc279aefcf2c83f"
+        },
+        {
+          "start": "0x3206c",
+          "end_exclusive": "0x32090",
+          "sha256": "0b3b89912a33f8d7afecfea610692eaa564068b37da03e92db93d1ce9f84491b"
+        }
+      ],
+      "validation_groups": [
+        "held_ball_original_tables_byte_and_word_indices",
+        "complete_action_coroutines_all_four_entries",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "First family ADDI.B90 then LSR.B5 retains the high byte; indexed D0.w is sign-extended before scaling by4, and ballheight is actorheight+180. Second family uses its eight XYZ triples; hold rounds low facingbyte by16 before LSR.W5, whereas release uses facing>>5 directly and its distinct320f8 table. Every position addition wraps as a word. Post-draw hold placement and pre-release second-family placement retain their original ordering.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x31e22",
+          "end_exclusive": "0x31e42",
+          "sha256": "b675063efa60a040bc05817441329498d56767ac73e778d1471955061c43e310",
+          "width": 2,
+          "meaning": "Eight first-family XY pairs; height offset180 is in code"
+        },
+        {
+          "start": "0x32026",
+          "end_exclusive": "0x32056",
+          "sha256": "f333343c86f84085a81680e66361193afa1209d353eccd035a66b95124987392",
+          "width": 2,
+          "meaning": "Eight second-family held-ball XYZ triples"
+        },
+        {
+          "start": "0x320f8",
+          "end_exclusive": "0x32128",
+          "sha256": "136500237775a09565018bb0c7aff2f734b66bd9f2d6f8a7e9dc01dc28b6e7a8",
+          "width": 2,
+          "meaning": "Eight distinct second-family release XYZ triples"
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_high_ball.c",
+      "header": "logic/recovered_high_ball.h",
+      "validation_report": "build/pwrgoal/high-ball/validation.json",
+      "c_function": "launch",
+      "title": "Actual variant-word and button-controlled pass/shot launch profiles",
+      "entries": [
+        "0x31d44",
+        "0x32090"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x31d44",
+          "end_exclusive": "0x31d92",
+          "sha256": "750900f0c50697b08b97300dba0f6a39301cfd22f21a26612eb7237fc35bd5e9"
+        },
+        {
+          "start": "0x32090",
+          "end_exclusive": "0x320de",
+          "sha256": "2707258c4a90bbd4b4f311defea920281507fe5de13f34f721eb9142f6ffd233"
+        }
+      ],
+      "validation_groups": [
+        "actual_shot_pass_profiles_curve_sound_and_launch",
+        "complete_action_coroutines_all_four_entries",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Nonzero actor+8a uses303ba goal-angle correction then32f92 shot. Buttonbit4 selects speed64/verticalffe60000; otherwise66/000c0000. Zero+8a uses32f42 pass; bit5 selects distance500/speed34, otherwise900/42. Existing aerial_pass/shot implement original curve table32fe2 and one/two identical68/69 sound calls. The ordered release event denotes possession-clear instruction2b0f0 or2afb4 after those sounds. Launch arithmetic stays in the already mapped ball-launch subsystem; no duplicate game implementation.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x32fe2",
+          "end_exclusive": "0x33002",
+          "sha256": "02515b18ff1b15e6c7b3740b8b8d225048bacfedef454d97de1a9cfe44699f73",
+          "width": 2,
+          "meaning": "Original sixteen directional curve-selection words"
+        },
+        {
+          "start": "0x2bcc2",
+          "end_exclusive": "0x2bec3",
+          "sha256": "3965d745dbf9407548d6de361b1bd1ff90df7d34584f16d42f214e023648bf5c",
+          "width": 1,
+          "meaning": "Original513-byte atan table supplied to303ba goal-angle correction"
+        }
+      ],
+      "external_boundaries": [
+        "0x303ba",
+        "0x32f42",
+        "0x32f92",
+        "0x2b11c",
+        "0x2b12c"
+      ]
+    }
+  ],
+  "caller_contracts": [
+    {
+      "source": "Original AI selector action call",
+      "entry": "0x31c52",
+      "code_ranges": [
+        {
+          "start": "0x2fcd6",
+          "end_exclusive": "0x2fce0",
+          "sha256": "3f94ce81c8b7c835912b5ecc4074015220137a17e903b8d84ca3680536e9918b"
+        },
+        {
+          "start": "0x2fe7e",
+          "end_exclusive": "0x2fe82",
+          "sha256": "2f4290609642bea6c1f70cf53ad9f884ecf8bfc491c74adc153878d658ac47cc"
+        }
+      ],
+      "action_rts": "0x32ed4",
+      "stacked_return": "0x2fcdc",
+      "selector_result": "D0=ffffffff",
+      "proof_group": "actual_RTS_selector_and_nested_caller_tails",
+      "notes": "The action executes RTS to its own callsite; the selector branch reaches2fe7e and executes MOVEQ-1/RTS. Which outer caller receives that result remains part of the retained caller context."
+    },
+    {
+      "source": "Original AI selector action call",
+      "entry": "0x31c5a",
+      "code_ranges": [
+        {
+          "start": "0x2fcbc",
+          "end_exclusive": "0x2fcc6",
+          "sha256": "bafe17b66b78566d15aa310afc864c054568bbf72c14209c91f0daf61fa79517"
+        },
+        {
+          "start": "0x2fe7e",
+          "end_exclusive": "0x2fe82",
+          "sha256": "2f4290609642bea6c1f70cf53ad9f884ecf8bfc491c74adc153878d658ac47cc"
+        }
+      ],
+      "action_rts": "0x32ed4",
+      "stacked_return": "0x2fcc2",
+      "selector_result": "D0=ffffffff",
+      "proof_group": "actual_RTS_selector_and_nested_caller_tails",
+      "notes": "The action executes RTS to its own callsite; the selector branch reaches2fe7e and executes MOVEQ-1/RTS. Which outer caller receives that result remains part of the retained caller context."
+    },
+    {
+      "source": "Original AI selector action call",
+      "entry": "0x31f16",
+      "code_ranges": [
+        {
+          "start": "0x2fd3a",
+          "end_exclusive": "0x2fd44",
+          "sha256": "80bfb4e1998d3857f1de0b490328241beeb13d8a0a334a327a3b3a6c0d8a752a"
+        },
+        {
+          "start": "0x2fe7e",
+          "end_exclusive": "0x2fe82",
+          "sha256": "2f4290609642bea6c1f70cf53ad9f884ecf8bfc491c74adc153878d658ac47cc"
+        }
+      ],
+      "action_rts": "0x32f2e",
+      "stacked_return": "0x2fd40",
+      "selector_result": "D0=ffffffff",
+      "proof_group": "actual_RTS_selector_and_nested_caller_tails",
+      "notes": "The action executes RTS to its own callsite; the selector branch reaches2fe7e and executes MOVEQ-1/RTS. Which outer caller receives that result remains part of the retained caller context."
+    },
+    {
+      "source": "Original AI selector action call",
+      "entry": "0x31f1e",
+      "code_ranges": [
+        {
+          "start": "0x2fd30",
+          "end_exclusive": "0x2fd3a",
+          "sha256": "021650476f02f1592526018ac81017277584ea41fe3aac85d311ef4d56a5a67e"
+        },
+        {
+          "start": "0x2fe7e",
+          "end_exclusive": "0x2fe82",
+          "sha256": "2f4290609642bea6c1f70cf53ad9f884ecf8bfc491c74adc153878d658ac47cc"
+        }
+      ],
+      "action_rts": "0x32f2e",
+      "stacked_return": "0x2fd36",
+      "selector_result": "D0=ffffffff",
+      "proof_group": "actual_RTS_selector_and_nested_caller_tails",
+      "notes": "The action executes RTS to its own callsite; the selector branch reaches2fe7e and executes MOVEQ-1/RTS. Which outer caller receives that result remains part of the retained caller context."
+    },
+    {
+      "source": "Nested attacking caller, both native M11 boundaries and complete natural captures",
+      "code_ranges": [
+        {
+          "start": "0x31100",
+          "end_exclusive": "0x3111e",
+          "sha256": "0b30e3500ae38a3c4ec7028c382f511731181f5e7ba8d7a0fa05b901aaf7d4b3"
+        },
+        {
+          "start": "0x3125c",
+          "end_exclusive": "0x3127e",
+          "sha256": "5893a232cd11d9691013c40d17977d93ad92f317e2631d51b850c74a7feb6cb1"
+        },
+        {
+          "start": "0x2f7b0",
+          "end_exclusive": "0x2f7b2",
+          "sha256": "cb98982ae3503f610d1a8bbaa5b76944b57f884161243585679963873aedc469"
+        }
+      ],
+      "existing_C_mapping": "logic/recovered_aerial.c:powergoal_aerial_attack_return",
+      "proof_group": "actual_RTS_selector_and_nested_caller_tails",
+      "reset_choices": false,
+      "native_input": "captures/high-ball-native-m11-boundaries/provenance.json",
+      "notes": "D0=-1 selects 3110e or 3125e, writes actor+28=ffffff00 and actor+c2=ffff, then returns 2f7b0\u21922f77e. It does not execute reset_choices or 14ba8. The native caller-probe input is explicitly native host evidence, not original MAME."
+    },
+    {
+      "source": "Outer special-action selector caller",
+      "after_action": "2fe7e \u2192D0=-1 \u21922f79a; original caller then chooses2f778/2f98a \u21922f77e",
+      "proof_group": "actual_RTS_selector_and_nested_caller_tails",
+      "reset_choices": true,
+      "notes": "This module proves the actual action/selector RTS through2f79a. Existing AI/host contract owns that outer reset. Do not apply it to the distinct nested attacking caller."
+    }
+  ],
+  "reused_routines": [
+    {
+      "source": "logic/recovered_aerial.c",
+      "function": "powergoal_aerial_pass",
+      "entry": "0x32f42",
+      "routine_map": "build/pwrgoal/aerial/routine-map.json"
+    },
+    {
+      "source": "logic/recovered_aerial.c",
+      "function": "powergoal_aerial_shot",
+      "entry": "0x32f92",
+      "routine_map": "build/pwrgoal/aerial/routine-map.json"
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "function": "powergoal_ai_high_ball_images",
+      "entries": [
+        "0x31e82",
+        "0x321d0"
+      ],
+      "routine_map": "build/pwrgoal/ai-animations/routine-map.json"
+    }
+  ],
+  "native_input": "captures/high-ball-native-m11-boundaries/provenance.json",
+  "independent_captures": [
+    "captures/high-ball-31f16-001/run.json",
+    "captures/high-ball-31c52-002/run.json",
+    "captures/high-ball-31f16-002/run.json"
+  ],
+  "scope": "Both reached families and all four pass/shot entry siblings, complete height/contact/release/landing/get-up chains and actual caller RTS. Original custom image/projection/clip has its own graphics map; general scheduler and attract-program interruption remain external."
+}

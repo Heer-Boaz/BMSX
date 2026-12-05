@@ -1,0 +1,81 @@
+{
+  "schema": "powergoal.bounded-natural-scorer-search.v1",
+  "status": "Both bounded attempts completed without reaching requested originalentry. No natural equivalence claim.",
+  "attempts": [
+    {
+      "capture": "captures/scorer-10296-natural-001",
+      "run_sha256": "2c6f8aa4bb0e83dd956a0c464c591609e7e41a3f20f2343ed33442ee88813641",
+      "requested_entry": 66198,
+      "complete": false,
+      "reached_screen_frame": 36000,
+      "input_offset_frames": 0,
+      "recorded_intervals": 0,
+      "search_entries": [
+        {
+          "kind": "SEARCH_ENTRY",
+          "pc": 63392,
+          "frame": 2738,
+          "actor": 4272328,
+          "slot": 4238712
+        },
+        {
+          "kind": "SEARCH_ENTRY",
+          "pc": 65032,
+          "frame": 4478,
+          "actor": 4272072,
+          "slot": 4238200
+        },
+        {
+          "kind": "SEARCH_ENTRY",
+          "pc": 65032,
+          "frame": 8077,
+          "actor": 4271816,
+          "slot": 4237688
+        },
+        {
+          "kind": "SEARCH_ENTRY",
+          "pc": 65032,
+          "frame": 10883,
+          "actor": 4272072,
+          "slot": 4238200
+        },
+        {
+          "kind": "SEARCH_ENTRY",
+          "pc": 63566,
+          "frame": 19562,
+          "actor": 4271816,
+          "slot": 4237688
+        }
+      ],
+      "error": "No complete original action before capture bound",
+      "full_workram_dump_count": 0,
+      "runner_sha256": "764b1c24c7498b1c341ddb02c7405072ffc304d1f0b6ef020c879aebb2eee146",
+      "input_source_sha256": "18aad36436e2644bd8f8fe83988eb2b0f8aaef039c9988fde785545331cb9e8d"
+    },
+    {
+      "capture": "captures/scorer-10118-natural-001",
+      "run_sha256": "3c7bfc128fffe2254c9a6ddf9a5e4843f6453b2b91420eb31927fcfae990ceef",
+      "requested_entry": 65816,
+      "complete": false,
+      "reached_screen_frame": 24000,
+      "input_offset_frames": 180,
+      "recorded_intervals": 0,
+      "search_entries": [
+        {
+          "kind": "SEARCH_ENTRY",
+          "pc": 65032,
+          "frame": 18551,
+          "actor": 4272072,
+          "slot": 4238200
+        }
+      ],
+      "error": "No complete original action before capture bound",
+      "full_workram_dump_count": 0,
+      "runner_sha256": "764b1c24c7498b1c341ddb02c7405072ffc304d1f0b6ef020c879aebb2eee146",
+      "input_source_sha256": "38cd49125f9495208b5014a55f58b1a749c4da391ef39f2f7cb3d53faac9fe90"
+    }
+  ],
+  "natural_requested_entry_hits": 0,
+  "natural_instruction_cases_added": 0,
+  "scope": "Ordinary input ports and read-only debugger. Complete input/debug recipes reproduce each bounded attempt; original nativeM16fixtures and oracle remain separately classified."
+}

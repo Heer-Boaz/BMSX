@@ -1,0 +1,192 @@
+{
+  "program": "pwrgoal 2.5O 1994/11/03",
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "byte_order": "big",
+  "address_space": "maincpu program/Work RAM",
+  "scope": "Partial field map; unlisted bytes and broader meanings remain unresolved",
+  "player_pool": {
+    "first_address": "0x4123c8",
+    "last_address": "0x4138c8",
+    "stride": 256,
+    "slots": 22,
+    "team_field_player_bases": [
+      "0x4123c8",
+      "0x412ec8"
+    ],
+    "field_players_per_team": 10,
+    "goalkeeper_addresses": [
+      "0x412dc8",
+      "0x4138c8"
+    ],
+    "evidence": [
+      "ROM 0x2aa8c and 0x2aa98 select the two field-player bases",
+      "ROM 0x2aa9c initializes a ten-entry DBF loop; 0x2ac02 adds 0x100",
+      "Live actor/animation captures identify goalkeeper records"
+    ],
+    "movement_fields": [
+      {
+        "offset": 4,
+        "bytes": 2,
+        "name": "speed",
+        "interpretation": "Raw word; signed in multiplication",
+        "evidence": "ROM 0x2344a writes D1.w"
+      },
+      {
+        "offset": 6,
+        "bytes": 2,
+        "name": "x",
+        "interpretation": "Signed coordinate with 16-bit wrapping",
+        "evidence": "ROM 0x23476; independent MAME movement capture"
+      },
+      {
+        "offset": 8,
+        "bytes": 2,
+        "name": "y",
+        "interpretation": "Signed coordinate with 16-bit wrapping",
+        "evidence": "ROM 0x2347a; independent MAME movement capture"
+      }
+    ]
+  },
+  "ball": {
+    "address": "0x413b48",
+    "inspected_window_bytes": 256,
+    "address_evidence": "ROM 0x2a40c; MAME ball-step-001 A2",
+    "fields": [
+      {
+        "offset": 0,
+        "bytes": 1,
+        "name": "flags0",
+        "semantic_status": "Individual gameplay meanings unresolved",
+        "known_bits": {
+          "0": "Bypass vertical integration and curve path",
+          "7": "Choose drag of one instead of proportional drag"
+        }
+      },
+      {
+        "offset": 1,
+        "bytes": 1,
+        "name": "flags1",
+        "semantic_status": "Individual gameplay meanings unresolved",
+        "known_bits": {
+          "1": "Bypass grounded horizontal drag"
+        }
+      },
+      {
+        "offset": 6,
+        "bytes": 2,
+        "name": "x",
+        "interpretation": "Signed coordinate with 16-bit wrapping"
+      },
+      {
+        "offset": 8,
+        "bytes": 2,
+        "name": "y",
+        "interpretation": "Signed coordinate with 16-bit wrapping"
+      },
+      {
+        "offset": 10,
+        "bytes": 2,
+        "name": "height",
+        "interpretation": "Signed coordinate with 16-bit wrapping before below-zero test"
+      },
+      {
+        "offset": 32,
+        "bytes": 2,
+        "name": "angle",
+        "interpretation": "Low byte indexes a 256-entry trigonometric table"
+      },
+      {
+        "offset": 34,
+        "bytes": 2,
+        "name": "speed",
+        "interpretation": "Raw word; unsigned for drag comparisons, signed for multiplication"
+      },
+      {
+        "offset": 36,
+        "bytes": 2,
+        "name": "dx",
+        "interpretation": "Signed displacement of last actual step"
+      },
+      {
+        "offset": 40,
+        "bytes": 2,
+        "name": "dy",
+        "interpretation": "Signed displacement of last actual step"
+      },
+      {
+        "offset": 44,
+        "bytes": 4,
+        "name": "vertical_velocity",
+        "interpretation": "Signed 16.16 with 32-bit wrapping"
+      },
+      {
+        "offset": 60,
+        "bytes": 2,
+        "name": "age",
+        "interpretation": "Counter; low two bits gate curvature; incremented by caller"
+      },
+      {
+        "offset": 62,
+        "bytes": 2,
+        "name": "unknown_ground_reset",
+        "interpretation": "Set to 0xffff when actual height is zero; broader meaning unresolved"
+      },
+      {
+        "offset": 64,
+        "bytes": 66,
+        "name": "predicted_xyz",
+        "entries": 11,
+        "stride": 6,
+        "entry_fields": [
+          "x:s16",
+          "y:s16",
+          "height:s16"
+        ],
+        "interpretation": "Eleven additional kernel-only steps; excludes future collision or external state changes"
+      },
+      {
+        "offset": 130,
+        "bytes": 1,
+        "name": "curve",
+        "interpretation": "Low-byte direction addition modulo 256, every fourth age; memory cleared at actual height zero"
+      }
+    ],
+    "field_evidence": [
+      "ROM 0x2ace4..0x2adca",
+      "logic/recovered_movement.c",
+      "build/pwrgoal/gameplay/validation.json",
+      "captures/ball-step-001/debug.log"
+    ],
+    "global_bookkeeping": {
+      "address": "0x411b88",
+      "bytes": 2,
+      "name": "unknown_ground_reset_global",
+      "operation": "Set to 0xffff when actual height is zero"
+    }
+  },
+  "trigonometry": {
+    "actor_table": {
+      "address": "0x00208a",
+      "entries": 256,
+      "entry_bytes": 2,
+      "format": "s16 Q15 cosine",
+      "sha256": "ac630ad052034c1dec1385f6f7aefd1aef91de1c7924cd7dbb0cc971de82b1b9"
+    },
+    "ball_table": {
+      "address": "0x00228a",
+      "entries": 256,
+      "entry_bytes": 2,
+      "format": "s16 Q14 cosine",
+      "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a"
+    },
+    "note": "Use exact original tables; the Q15 conversion and Q14 lookup differ in rounding"
+  },
+  "remaining_boundaries": [
+    "Controlled actor selection and complete player controller",
+    "Field-player movement path 0x16f38",
+    "Ordinary kick creation and possession transitions",
+    "Collision traversal and responses from 0x2aa74",
+    "Special-shot state transitions",
+    "AI, rules, score/time, menus, camera and scheduler integration"
+  ]
+}

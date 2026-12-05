@@ -1,0 +1,61 @@
+{
+  "passed": true,
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "palette_sha256": "066b6c8e48c2151fa9a84f723aae76477f6da94527595fdfad7f1a045fc30993",
+  "sprite_indices_sha256": "7efe7c400e5e92ce93beadc2a4988797d5d14e1795321dd287dc634ed9c05c5c",
+  "new_graphic_ids": 20,
+  "new_canonical_variants": 120,
+  "render_variants_checked": 120,
+  "preserved_old_record_count": 23696,
+  "preserved_old_records_sha256": "ff99b56f3003e291e19971f20a29bb25112a2b4142969148343549497e97844b",
+  "existing_page_sha256": {
+    "render-0000.png": "74dd4dfdbc39955e2c7bd17d988303dc1207c05546631c9ee693a5e3985a420c",
+    "render-0003.png": "962cb5fea3a7e976f34229bdbe317e905b438b4cc9b928315726ebb7430ff1ff",
+    "render-0006.png": "2ac96633c9942167f1352caeae4204dee1aa332ff37be2af7eb25f52a8f22a95",
+    "render-8000.png": "921885df706cd5251d3462d92ade79aaf6d5646c01d31fd55ba3a9f696fa4c91",
+    "render-8003.png": "6b8bab559aecc264e6bbd371781ef4a45c5336bbc25ad9f977d6f2192f79dad0",
+    "render-8006.png": "052dec4fa1fd3d7ebb4b9613f3cab6d431cb64953080ef9367d643bcf2beb9b3",
+    "field-action/render-0000.png": "172c7faa8e6e90378329536f4d118faa4ac46f6ddb898723683bc622d62522de",
+    "field-action/render-0003.png": "464b90db9d9f2fd7c2476f8874be966bc2ad93c7207915758bbabcf3ba2c8a5e",
+    "field-action/render-0006.png": "5af14909c88cb804acb2957ae9b33d708508e2b73ee156208cdbc2bfb0e6c54c",
+    "field-action/render-8000.png": "52d1283555246dac3f2da2e3cf4f49f4187dcadbda1b5042f13cd7da292a3b58",
+    "field-action/render-8003.png": "0124db8b76d7ba88d35bf71492b3969550e21d428add9f994145dbfe97302421",
+    "field-action/render-8006.png": "1bf94c594a9946b672b706a162de55ee63559d8ed1aac99f6420139c5f196193",
+    "m16-reactions/official-contact/render-0000.png": "a5ca663bcbbc3f9088cb77afd66073df1060a5a4c082ec2284e8d618dd525d02",
+    "m16-reactions/front-ball/render-0000.png": "b5dedde00f9c535852f0ab4610e44d567bdb4f7df4be58a3176bc46dac765048",
+    "m16-reactions/front-ball/render-0003.png": "13f43b0a4f0268927dec8e17f4f17a2f22a30368c7ebd5d850802094846c22c0",
+    "m16-reactions/front-ball/render-0006.png": "2a66815cf28215e19a9a06d1e070e3b0679add826bb2bd314dedd93f64ee3578",
+    "m16-reactions/front-ball/render-8000.png": "e3d73f7263cfd792d697d2438743c6fb8b1f82488752572f148307a3f09d6378",
+    "m16-reactions/front-ball/render-8003.png": "a950cea3d169d144baf31c696b9661673497e4c4e8150e4ce510e817bbef831d",
+    "m16-reactions/front-ball/render-8006.png": "ae986186698340e3f9a6636eab694b119769b6a561fb7d0505dc149bd702c80b"
+  },
+  "new_page_sha256": {
+    "scorer-variants/render-0000.png": "886ccf00a64476c6a607d79b9442e5d7de0a68cb5f756f8601d4e6b60462d716",
+    "scorer-variants/render-0003.png": "b0762264261f72069d47e93ba95752aed2f912ff57b86ef9a4c729bb0e7d825a",
+    "scorer-variants/render-0006.png": "9139350499e7300e62fcc7788808fc444075d7a04aad5d7ac6d8c07dd93e8604",
+    "scorer-variants/render-8000.png": "8cab73a0b34a1fa7454344fa2012343f1d4ead8906adedc6b5413672dc1173ef",
+    "scorer-variants/render-8003.png": "1c618d0dac4a6d59ab39460c473990290c23344ce1bb3eb59f1606efa77d6191",
+    "scorer-variants/render-8006.png": "cbb5a7a34f953542ddf5ca39004ca356dcacd39d0104229311940bb56b163ed3"
+  },
+  "gallery_shadow": {
+    "file": "scorer-variants/gallery-shadow.png",
+    "sha256": "b4f1ddddbb0296c9996d1ab7ab1557e8ee2c3a41b176c4df1f4f831278024af3",
+    "native_rgba_sha256": "f1f89d8a1d36f46f041b0fe11cb25013cafabebeddd26182c4a4d468f8d870af",
+    "original_atlas_record_unchanged": true
+  },
+  "manifest_before_export_sha256": "33c3757a93bdb61e31ba9673bd46326dd91fedc31b7ac3f6e48b98a5924e807f",
+  "manifest_sha256": "14a0026e0f1141a264069e26ea2c88687da70a8a4fd60b1f40056ed1782fc775",
+  "metadata_sha256": "5f985a32faec1b26db252f643e35165f698b63acea6637cf794654373ccef799",
+  "source_sha256": {
+    "powergoal/scorer_variant_animations.py": "7fe346dcf70eb7eb1f9223bc264ecb2893d65fd0b1f59dd347d0ed385dbae5cf",
+    "powergoal/keeper_animations.py": "885acaf603f66c721eacbb5aed9af461ec7b7089ac3c855813534d0b3d10e967",
+    "powergoal/animations.py": "6da54fed0ccfbbaab793d07b1666be848ab610e28f714b6b7185bf132753f8ab",
+    "powergoal/frame_assets.py": "ebd10994db52c3a4781690d9a620c81f6859dec23bafc66929dd3b6ad83a93bb",
+    "tools/verify_sprite_captures.py": "37e0fac2d03ea12912374f62c71dd1a0f582e4ffef49c90cdcf915fa7e3edd8d"
+  },
+  "gallery_atlas_pages": 7,
+  "gallery_decoded_rgba_bytes": 3560896,
+  "method": "Literal ROM tables; independently decoded PNG crop hashes; exact preservation of every older canonical record and PNG page.",
+  "original_instruction_cases_added": 0,
+  "scope": "20 original ROM composite IDs and6 render words. Captured fixedpalette, exact compositeanchors and mirrored pixels. Timing, movement, actual projection, originalcall order and audio belong to C/oracle/naturalcapture evidence; no fullF3screen or soundengine claim."
+}

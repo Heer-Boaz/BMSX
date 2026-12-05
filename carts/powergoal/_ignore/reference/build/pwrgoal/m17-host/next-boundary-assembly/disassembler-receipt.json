@@ -1,0 +1,33 @@
+{
+  "engine": "MAME debugger, maincpu MC68020, dasm",
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "instruction_count": 381,
+  "opcode_bytes_checked": 1304,
+  "contiguous_listings": 14,
+  "files": {
+    "00f550-00f5f0.asm": "8443e056d46354a015ff38ab040353e5b17d3aaeba095b55f3e5212ed4f98691",
+    "00fcd4-00fd4e.asm": "5c3eb78d8170f1bfc469b6dc8ec63e3bf290a4d8025c44721be880827aded168",
+    "00fe08-00fed6.asm": "a17128f0a1476518a9c4c473eb56d11cfc6d4622c3a655ea9a79b7f6dbf09e7b",
+    "010b7a-010c06.asm": "f1d7423615f6c0dd9e7b2d5b4cc7dec4b33e3ef13ef581851c2468e796046755",
+    "014d94-014dd4.asm": "c76901f6255ed702aad627709cebc55b45d58b66f746220645da4fd7272ad0a2",
+    "015510-015564.asm": "60edcf10d913f3f56ba6dc4c885cd23d757c1fc56722b43e891ab8ab5fb943af",
+    "01556c-0155c4.asm": "bb861586de92128e8f6a9d9db6840fe12e3c8fd8a209a605464db449231db43b",
+    "016142-01619e.asm": "71caec47190e6f36cd185844542a912bcf400936d5ddf40236c37a29aea9cef1",
+    "017188-0171e8.asm": "54f9c64c91f42764367a7c2cb79b208f8152832a9318920654461c7a116030ba",
+    "017830-0178c8.asm": "e3a35ae2c4c04f709a9b8ba15a49444a14561f7f689d596014f6c8418fd25d97",
+    "030336-030366.asm": "300a3e0255952cd5ec4dea3f74c1a712e9623a40769e11ba28f8321f44382b25",
+    "0313bc-0313d0.asm": "d2d555b36baf230cbcdfab1b48e4efa177047f561e3922027e43af63486d0eb7",
+    "03148a-03149a.asm": "e841e52aa93104b89456c1d0a6303e57cbf3877660a1e9017ed7443297db27e7",
+    "031638-031648.asm": "992bb1a4c364635b8310611d0d1e9974262e5a93ae13ef66b5d55b1655463cf9"
+  },
+  "command": [],
+  "game_mutations": "None. Read-only disassembly before running the game.",
+  "passed": true,
+  "decode_run_status": "Previously generated MAME listings; opcode bytes rechecked now against verified ROM",
+  "source_sha256": {
+    "scripts/export_m17_boundaries.py": "5ff6b6c5b68595ddf7e13122d9b23522f9eeb7bbe46a17b2020ab71ef72fab35",
+    "tools/export_assembly.py": "b33b8cbf85ffba9c29914077773f82608f9777550e3f7815c0984085bffc0ce5"
+  },
+  "original_instruction_cases_added": 0,
+  "scope": "External original assemblycontext and currentnative boundary facts; no newCimplementation or execution-equivalence claim"
+}

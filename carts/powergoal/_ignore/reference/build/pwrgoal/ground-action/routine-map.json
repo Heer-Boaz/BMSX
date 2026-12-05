@@ -1,0 +1,243 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; code range ends exclusive",
+  "routines": [
+    {
+      "c_function": "powergoal_ground_action_begin",
+      "c_source": "logic/recovered_ground_action.c",
+      "header": "logic/recovered_ground_action.h",
+      "title": "Hostcontinuation voor de oorspronkelijke grondduelactie",
+      "entries": [],
+      "code_ranges": [],
+      "validation_report": "build/pwrgoal/ground-action/validation.json",
+      "validation_groups": [
+        "complete_ground_action_intervals"
+      ],
+      "notes": "Initialiseert uitsluitend de C-coroutinestate; geen game-RAM-writes en geen eigen ROM-body.",
+      "role": "host-adapter"
+    },
+    {
+      "c_function": "powergoal_ground_action_tick",
+      "c_source": "logic/recovered_ground_action.c",
+      "header": "logic/recovered_ground_action.h",
+      "title": "Grondduel: aanloop, contact, balvrijgave en herstel",
+      "entries": [
+        "0x15b18"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x15b18",
+          "end_exclusive": "0x15b96",
+          "sha256": "8ece5aa34b3422473243c73e4fa5d48f4ff9bb4b39961a63ab742ba861365e79"
+        },
+        {
+          "start": "0x15c92",
+          "end_exclusive": "0x15caa",
+          "sha256": "90f478ae29420ba065007bdd3607d8062ca97841d4a72d1a1faeb40a00491c6b"
+        },
+        {
+          "start": "0x15cb2",
+          "end_exclusive": "0x15cc0",
+          "sha256": "0721278b935875974d1996180b414e814ba7075262443c7742ae109894bb595b"
+        },
+        {
+          "start": "0x17322",
+          "end_exclusive": "0x17368",
+          "sha256": "de5ed7002e94587621ba3011585ee159b693bb9f6c8e238f95cf9113e48b14b4"
+        },
+        {
+          "start": "0x1761a",
+          "end_exclusive": "0x177fa",
+          "sha256": "0830fe350c143c643fff91cda064d60a242c2fe9d8f70bc59ebd8d04c404ca4c"
+        },
+        {
+          "start": "0x2c7ba",
+          "end_exclusive": "0x2c7de",
+          "sha256": "e4c4a9877202b1ae72f45ea0466f78b57b4e8870201e6dce9f7be9e49a6c3cb3"
+        }
+      ],
+      "validation_report": "build/pwrgoal/ground-action/validation.json",
+      "validation_groups": [
+        "complete_ground_action_intervals",
+        "independent_mame"
+      ],
+      "notes": "Behoudt D6-hitkind, D7-teller en A4-sequencepositie over echte974-yields. Zes mainposes duren3/3/4/17/6/6updates; herstel duurt7+7. Mainrender179d0 gebruikt post-moveXY; herstel17368 bewaart pre-moveXY. Contactbranches voeren tegenstanderflags/callback, oorspronkelijke balclaim, plaatsing en2b01e-vrijgave uit. Effect52be blijft outputgrens: succesZ=1 slaat15ca2 over; failureZ=0 richtingspayload op teruggegeven slot+a is afzonderlijk bewezen. Einde15b94 is echteRTS; actor+9e!=0 kiest14ba8 vóór reset.",
+      "role": "coroutine",
+      "aliases": [
+        "callback",
+        "opponent_request",
+        "effect",
+        "team_contact",
+        "main_contact",
+        "render",
+        "main_draw",
+        "recovery_draw"
+      ],
+      "tables": [
+        {
+          "start": "0x15b10",
+          "end_exclusive": "0x15b18",
+          "width": 2,
+          "meaning": "Vier detailbases voor zes grondduelposes met acht richtingen"
+        },
+        {
+          "start": "0x15b96",
+          "end_exclusive": "0x15ba4",
+          "width": 2,
+          "meaning": "DBRA-tellers2,2,3,16,5,5 plusffff-einde"
+        },
+        {
+          "start": "0x15caa",
+          "end_exclusive": "0x15cb2",
+          "width": 2,
+          "meaning": "Vier detailbases voor twee herstelposes met acht richtingen"
+        },
+        {
+          "start": "0x15cc0",
+          "end_exclusive": "0x15cc6",
+          "width": 2,
+          "meaning": "Twee herstel-DBRA-tellers6,6 plusffff-einde"
+        },
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "width": 2,
+          "meaning": "OorspronkelijkeQ14-cosinuswoorden voor2062"
+        }
+      ],
+      "external_boundaries": [
+        "0x1886",
+        "0x52be",
+        "0xb8a",
+        "0x179d0",
+        "0x17368",
+        "0x974",
+        "0x14ba8",
+        "0x15b94",
+        "0x2b22a",
+        "0x2b01e",
+        "0x16f6e",
+        "0x16f30"
+      ]
+    },
+    {
+      "c_function": "powergoal_ground_action_opponent",
+      "c_source": "logic/recovered_ground_action.c",
+      "header": "logic/recovered_ground_action.h",
+      "title": "Nabije balbezitter: oorspronkelijke reactiekeuze",
+      "entries": [
+        "0x15ba4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x15ba4",
+          "end_exclusive": "0x15c92",
+          "sha256": "a8b39e10814bceb9d129da6829f203883cb2e1c120fb616427ff4980257639aa"
+        },
+        {
+          "start": "0x1fbe",
+          "end_exclusive": "0x1fd2",
+          "sha256": "2b53dbfb70e136513a5772d8edd276d44b640ba8d724e3d0a060c2b993bd77eb"
+        }
+      ],
+      "validation_report": "build/pwrgoal/ground-action/validation.json",
+      "validation_groups": [
+        "opponent_request_and_byte_stats",
+        "complete_ground_action_intervals"
+      ],
+      "notes": "Andere teamzijde, hoeksymmetrisch venster en signed afstand<=384 via bestaande oudere4ea8-geometrie. Originele bytegewijze statoptellingen, ability3-bypass, teambonus en randomstate kiezen actor+60=2000,3 of1/2. Bij3/1/2 zet actor+97=ff en verhindert daardoor herhaling. De gevraagde doelactorreactie wordt hier niet uitgevoerd.",
+      "aliases": [
+        "opponent_request"
+      ],
+      "external_boundaries": [
+        "0x4ea8"
+      ]
+    },
+    {
+      "c_function": "powergoal_ground_action_ball_window",
+      "c_source": "logic/recovered_ground_action.c",
+      "header": "logic/recovered_ground_action.h",
+      "title": "Originele actorrelatieve balrechthoek",
+      "entries": [
+        "0x5250"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x5250",
+          "end_exclusive": "0x528a",
+          "sha256": "af2422e618a9b1a3b2e498218ef65ba13a220645d621351d3cd911f5c7e8bbb4"
+        }
+      ],
+      "validation_report": "build/pwrgoal/ground-action/validation.json",
+      "validation_groups": [
+        "ball_contact_rectangle",
+        "complete_ground_action_intervals"
+      ],
+      "notes": "HoogteverschilSUB.W gevolgd doorBMI behoudt de oorspronkelijke N-test. Q14-richting/afstand en wrapping unsigned rechthoekvergelijkingen geven D0.w=ffff of0, zonder RAM-writes.",
+      "aliases": [
+        "rectangle"
+      ],
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "width": 2,
+          "meaning": "Q14-cosinuswoorden voor originele2062-vector"
+        }
+      ]
+    },
+    {
+      "c_function": "powergoal_ground_action_nearest",
+      "c_source": "logic/recovered_ground_action.c",
+      "header": "logic/recovered_ground_action.h",
+      "title": "Nabije bezittende speler: contactreactie en callback",
+      "entries": [
+        "0x51b6"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x51b6",
+          "end_exclusive": "0x51ce",
+          "sha256": "50f4b00d9ef674451d35bc08efae46282806bbbf2b999404b80d51a8a57502fd"
+        },
+        {
+          "start": "0x51d6",
+          "end_exclusive": "0x5250",
+          "sha256": "2a2b790e3f2e395e81a07751c46812810948211dc62ae4acb31cc6f64995889c"
+        }
+      ],
+      "validation_report": "build/pwrgoal/ground-action/validation.json",
+      "validation_groups": [
+        "nearest_player_reaction",
+        "complete_ground_action_intervals"
+      ],
+      "notes": "Gebruikt de reeds bijgewerkte nearestactorvelden+78/+7a/+7e/+80. Hoogte0, balbezit en vrij+1bit5 zijn vereist. Positieve hitkind draait de doelactor; negatieve hitkind bewaart facing. Zet c000, reactiebit en aanvallerpointer, daarna oorspronkelijke callbackID. Alternatieve ingang51ce is niet deel van deze publieke functie.",
+      "aliases": [
+        "rectangle",
+        "callback"
+      ],
+      "external_boundaries": [
+        "0xb8a"
+      ]
+    }
+  ],
+  "independent_capture": "captures/ground-action-001/run.json",
+  "caller_contracts": [
+    {
+      "source": "defensive3127e→316fa JMP15b18",
+      "finish": "15b94 RTS→2f7b8→2f77e",
+      "reset_choices": false
+    },
+    {
+      "source": "actor+9e!=0",
+      "finish": "15b90 BNE14ba8; reset not performed inside this module",
+      "reset_choices": "performed by retained original dispatcher"
+    },
+    {
+      "source": "natural attract150a8",
+      "finish": "15b94 RTS→14bfe",
+      "observed_capture": "captures/ground-action-001"
+    }
+  ],
+  "scope": "Complete15b18 ground action and shared original contact/opponent helpers. Victim reaction scheduler and render/effect allocators remain explicit boundaries."
+}

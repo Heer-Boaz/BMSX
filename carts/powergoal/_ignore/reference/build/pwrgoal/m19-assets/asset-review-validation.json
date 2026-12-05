@@ -1,0 +1,86 @@
+{
+  "passed": true,
+  "method": "Independent ROM table/announcement reads; actual gallery JavaScript with native canvas; exact canonical RGBA crops, original anchor formulas and ordered layer arguments. No browser-engine/layout or original full-frame claim.",
+  "rgba_crops_checked": 217,
+  "original_rom_anchors_checked": 217,
+  "gallery_selections": 24,
+  "gallery_layer_draws_checked": 1440,
+  "body_draws": 576,
+  "shadow_draws": 576,
+  "overlay_draws": 288,
+  "atlas_files_loaded": 5,
+  "exact_wav_files_checked": 8,
+  "sound_inventory": [
+    {
+      "sound_id": 3,
+      "kind": "direct_note",
+      "controlled_auditions": 1
+    },
+    {
+      "sound_id": 135,
+      "kind": "direct_note",
+      "controlled_auditions": 1
+    },
+    {
+      "sound_id": 110,
+      "kind": "direct_note",
+      "controlled_auditions": 1
+    },
+    {
+      "sound_id": 111,
+      "kind": "direct_note",
+      "controlled_auditions": 1
+    },
+    {
+      "sound_id": 5,
+      "kind": "direct_note",
+      "controlled_auditions": 1
+    },
+    {
+      "sound_id": 6,
+      "kind": "direct_note",
+      "controlled_auditions": 1
+    },
+    {
+      "sound_id": 180,
+      "kind": "sequence",
+      "controlled_auditions": 0
+    },
+    {
+      "sound_id": 168,
+      "kind": "direct_note",
+      "controlled_auditions": 1
+    },
+    {
+      "sound_id": 187,
+      "kind": "sequence",
+      "controlled_auditions": 0
+    },
+    {
+      "sound_id": 27,
+      "kind": "direct_note",
+      "controlled_auditions": 1
+    }
+  ],
+  "announcement_records_checked": 3,
+  "contact_sheets": {
+    "review-lod0-overlay0.png": "0d7ce40d64fcc749c26fcc179b065dedacc86e426b160f641dee83a11f72623e",
+    "review-lod0-overlay1.png": "0dcf8cf90cfdd697a593fd0c49ea9e87cc9badb94020603c869a2a0a1bdffb02",
+    "review-lod2-overlay0.png": "39925a46fcdbe8e267ecefbff38096239303222e7daa49f7909a46ff144e4c35",
+    "review-lod2-overlay1.png": "918add95550b730ea51f638393d04e346b554473b0ee6e256c6a6a6b94dc60f4"
+  },
+  "source_sha256": {
+    "scripts/review_m19_assets.cjs": "136235c384615e36a78ae68d5b375fb44641d7c8d6b1135d354d468fcd2d332d",
+    "powergoal/m19_animations.py": "acd905ce17128a0a72ad80664144c571c9376e1e97da90eb32050780872a255c"
+  },
+  "input_sha256": {
+    "build/pwrgoal/regions/maincpu.bin": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+    "build/pwrgoal/m19-assets/gallery.html": "feb3173c0e473cb2ee8f6d959153ede5772a2904489555ec96f9beb178d98406",
+    "build/pwrgoal/m19-assets/inventory.json": "87d95ecdeb4d057561f651699a78cbe3ae75a150959347a0c05cbcf5c183b40e",
+    "build/pwrgoal/keeper-animations/atlases/atlases.json": "3efd17ae3b0886b0b4e25ea18b0285ce615d7be477fd7e777c13ae2ddbba57d1",
+    "build/pwrgoal/audio/audio-assets.json": "01f2fe79c6cb6cbfc8d1d56aaf8e43f00f393a24b14a041b3efa9581ea0233ae",
+    "build/pwrgoal/audio/sound-commands.json": "f29a183bfd68700d739557166f261b7b741b5a1c350cf10b79e1148854c1a54c"
+  },
+  "original_instruction_cases_added": 0,
+  "scope": "ROM sprite pivots share a review anchor. Shadow, optional overlay and body retain their own original offsets. No world projection, height trajectory, timed native update, full F3 composition or complete audio-mixer claim."
+}

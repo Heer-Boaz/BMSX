@@ -1,0 +1,124 @@
+{
+  "passed": true,
+  "role": "External original context for next16CFE/14C26->15DC4; no new translation or execution-equivalence claim",
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "original_instruction_cases_added": 0,
+  "ranges": [
+    {
+      "start": 93438,
+      "end_exclusive": 93584,
+      "meaning": "Next victim reaction: height, original16f38 movement, body/shadow and real DBRA yields",
+      "rom_sha256": "8ec93104b5bb338f85bdf1f8bfbd2edd14d89ee0492756a4030317cc5fa9f41c"
+    },
+    {
+      "start": 93206,
+      "end_exclusive": 93290,
+      "meaning": "Existing shared lying/get-up continuation reached by16cfe",
+      "rom_sha256": "5a82d761219230e6698550e367fc8ed79ccd7ea1508852cc165b2c6280c627ac"
+    },
+    {
+      "start": 94000,
+      "end_exclusive": 94062,
+      "meaning": "Existing move/turn and direct field-movement helper entries",
+      "rom_sha256": "4127513cf45defad1d7a7bad5debcf08dd2c6c07a63d36dda4ac94404f08e569"
+    },
+    {
+      "start": 92374,
+      "end_exclusive": 92414,
+      "meaning": "Actual pending-reaction caller and callback registration",
+      "rom_sha256": "380c3f00e95b42f9770501b6184cbae24eebb55ffca4541367f96c9deb51e669"
+    },
+    {
+      "start": 92478,
+      "end_exclusive": 92494,
+      "meaning": "Actual indirect handler JSR, D0/D1 saved stack and16948 return",
+      "rom_sha256": "519b39fabb2d317b13e8c8466da74e649d0cd34179c639a10d5f266d9b0be79c"
+    },
+    {
+      "start": 84980,
+      "end_exclusive": 85054,
+      "meaning": "Human-control caller,14c10 RTS continuation and byte-selector dispatch",
+      "rom_sha256": "c075b2d1602a7ade4ebdc94d305dc795d5e6a51cdd2a4d3103912255d72950d1"
+    },
+    {
+      "start": 89540,
+      "end_exclusive": 89800,
+      "meaning": "Selected human action body; neutral semantic label pending execution proof",
+      "rom_sha256": "8eee1b81d5d3e2179af3a5de7fb7848e4e80b31994b2e223932c37e954da58fe"
+    },
+    {
+      "start": 90178,
+      "end_exclusive": 90210,
+      "meaning": "Shared selected-action cleanup and real RTS to human caller",
+      "rom_sha256": "63239f76322e01d82f8a0aba5d19a82e09848ad5b32ed2a3a097d2f294ca8709"
+    }
+  ],
+  "tables": "tables.json",
+  "contexts": "contexts.json",
+  "disassembler_receipt": "disassembler-receipt.json",
+  "source_sha256": {
+    "scripts/export_m19_boundaries.py": "b2674fc0986a1dae4c2571fd897550335d70bae913063485a1c3319b1ab83f0a",
+    "tools/export_assembly.py": "cd50412f04a6af9be9ac321fa7d28a20771fcd91eea76c94f956dc6741b1045d",
+    "preview/team_host.inc": "bc02e24ac42077ff661c3d4987d534317f5f92ee0669575c161bc9c55f8085ba",
+    "preview/team_near_host.inc": "db4901faa4e9317fa4e7b1441eb7d0ed41cdd9c66f035caf59919a7d8328a7cc",
+    "logic/recovered_player.c": "3ad8d4fd31e1d7c9c836ffaf38e352a172d82acaac8829f13c055830bc10f740",
+    "logic/recovered_contact.c": "42db3d19bcdda2055b1d6e4dfd13c629673bc3de716a995d0efef9a57e3b1859",
+    "logic/recovered_player_reaction.c": "1d0f91ca7d98a8955506e6dab7871aeb96638ca84a1bc460a4777e02e5ec6678",
+    "logic/recovered_foul.c": "f9452ab700bc5cba3398feef7401ab3b3c36adce7c25079c183085ef87b58a92",
+    "logic/recovered_keeper.c": "b9b299f47393b81cebb027d62a198fb2f8cb8850df856cbfa2a0b32834f878aa"
+  },
+  "MC68020_index_scale_checks": [
+    {
+      "address": "0x14c32",
+      "opcode_bytes_hex": "303b020a",
+      "MAME_assembly": "move.w  ($a,PC,D0.w*2), D0",
+      "extension_WORD": "0x20a",
+      "index_width": "signed WORD",
+      "scale": 2,
+      "interpretation": "OriginalMC68020 scaled index confirmed by MAME and literal opcode bits; no Capstone text inference"
+    },
+    {
+      "address": "0x15e76",
+      "opcode_bytes_hex": "32300400",
+      "MAME_assembly": "move.w  (A0,D0.w*4), D1",
+      "extension_WORD": "0x400",
+      "index_width": "signed WORD",
+      "scale": 4,
+      "interpretation": "OriginalMC68020 scaled index confirmed by MAME and literal opcode bits; no Capstone text inference"
+    },
+    {
+      "address": "0x15e7e",
+      "opcode_bytes_hex": "32300402",
+      "MAME_assembly": "move.w  ($2,A0,D0.w*4), D1",
+      "extension_WORD": "0x402",
+      "index_width": "signed WORD",
+      "scale": 4,
+      "interpretation": "OriginalMC68020 scaled index confirmed by MAME and literal opcode bits; no Capstone text inference"
+    }
+  ],
+  "untranslated_bodies": [
+    "0x16cfe",
+    "0x14c26",
+    "0x15dc4"
+  ],
+  "next_contracts": {
+    "victim": {
+      "actor": "0x412cc8",
+      "caller": "0x16942",
+      "caller_return_on_stack": "0x16948",
+      "scheduler_resume": "0x16d7e",
+      "shared_tail": "0x16c16",
+      "shared_tail_final_jump": "0x14ba8"
+    },
+    "human": {
+      "actor": "0x4125c8",
+      "dispatcher": "0x14c26",
+      "selector_BYTE": 2,
+      "selected_entry": "0x15dc4",
+      "scheduler_resume": "0x15eb4",
+      "cleanup": "0x16042",
+      "actual_RTS": "0x14c10"
+    }
+  },
+  "scope_limit": "Only explicit code/data spans are decoded.15DC4 remains a generic selected action until original execution/animation analysis proves more. Foul task D7 and its relative stack belong to the separate match task. Neither inactive goal adapters nor stored native actor data supply unmeasured physical GPRs/A7. Callers, live register halves, real yields and shared returns need their own future differential tests."
+}

@@ -1,0 +1,39 @@
+{
+  "passed": true,
+  "method": "Actual shippedgalleryJavaScript with nativecanvas, independentROMIDenumeration, decodedRGBAcrops and exactmirror/anchor comparisons. No browserengine/layout claim.",
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "distinct_graphic_ids": 20,
+  "render_words": [
+    0,
+    3,
+    6,
+    32768,
+    32771,
+    32774
+  ],
+  "rgba_crops_checked": 120,
+  "exact_mirror_pairs_checked": 60,
+  "small_shadow_png_hash_matches_original": true,
+  "gallery_selections": 36,
+  "gallery_body_draws": 180,
+  "gallery_shadow_draws": 180,
+  "gallery_overlay_draws": 180,
+  "uncropped_cell_draws_checked": 540,
+  "atlas_files_loaded": 7,
+  "loaded_atlas_decoded_rgba_bytes": 3560896,
+  "contact_sheets": {
+    "review-scorer10296-word0003.png": "42ad8086b7ae05e939d69864d7adae1aa36e25ca29ec80dcae6c240293e7fbce",
+    "review-scorer10296-word8003.png": "21c51518416d8d4dbafb74f1f47660e72b492037b27ab7f771901add32511b86",
+    "review-scorer10118-word0003.png": "1fce03d197fe17ffe7d1a32c3b1a7dfba91cedc8732d6b1e57765e841b709d9a",
+    "review-scorer10118-word8003.png": "b2557d1214e84de26568f7a7156ef6b903c58f955ec92214ddd035631da3c077"
+  },
+  "source_sha256": {
+    "scripts/review_scorer_variant_assets.cjs": "04473bf8357e2bce6c5fe54cfc22998aa2625c68a3fd45d3142a886bc62008da",
+    "powergoal/scorer_variant_animations.py": "7fe346dcf70eb7eb1f9223bc264ecb2893d65fd0b1f59dd347d0ed385dbae5cf",
+    "build/pwrgoal/scorer-variants/gallery.html": "01c01bfd9a5922f371daeb395e393a85f98caedff8187a9e81e156c9c553aa8d",
+    "build/pwrgoal/scorer-variants/animations.json": "5f985a32faec1b26db252f643e35165f698b63acea6637cf794654373ccef799",
+    "build/pwrgoal/ai-animations/atlases/atlases.json": "14a0026e0f1141a264069e26ea2c88687da70a8a4fd60b1f40056ed1782fc775"
+  },
+  "original_instruction_cases_added": 0,
+  "scope": "Static original-anchor inventory. 10296 displays its overlay alone. 10118 draws shadow before body for legibility at a shared demonstration anchor; this canvas painter order is not original F3 queue/sort order or a timed height trajectory."
+}

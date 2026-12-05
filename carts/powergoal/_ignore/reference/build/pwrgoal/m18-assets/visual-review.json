@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "review_kind": "actual_visual_inspection",
+  "review_date": "2026-12-05",
+  "inspected_contact_sheets": {
+    "review-near16142-slot0-word0003.png": "d3d643caeaf06003ff34a76d84d1212853e0a55fd97fbd136f346d67b8a023a6",
+    "review-near16142-slot0-word8003.png": "a0e003caf44de415318841cc6939e139af6d82ccbc9adfb2ae6396e6103e7b75",
+    "review-near16142-slot2-word0003.png": "afe910a2fcf64cc74c1f8290faadeb4f17a9851ee07d71d0ce118b533baf42d0",
+    "review-near16142-slot2-word8003.png": "3740968c40a57a19070af1859fa80211c9bcd4e7f9f06c7a14c904cce7ad5abd",
+    "review-near16142-slot3-word0003.png": "2ad4c9eda02f940eea0c0a0de3e0a7e962b3a55b57155a7a7a1211264e19120c",
+    "review-near16142-slot3-word8003.png": "5f54ee659a133b56e7fe715e87319680389ff00f8ad0998870397417f8c2b9d5",
+    "review-fe08main-slot2-word0003.png": "10bb3838b7c436a9448167a2f5353c4d12f00a6e4ca89d074cf89a0413021398",
+    "review-fe08main-slot2-word8003.png": "c8403b8ad94eaef64d3beaf6c929374dd8806d0f2c2af6c4eefe9de9907d9ec6",
+    "review-fe08fallback-slot2-word0003.png": "83d2031b6d8e217c4a711cb0f393ae67af2ef443bbf3fa079daa767d0afb77ec",
+    "review-fe08fallback-slot2-word8003.png": "74cff40e29a37810cb996766b5db2b0b8ee19743131b6a2c81f9804e06ab91be"
+  },
+  "observations": [
+    "All ten actual generated contact sheets inspected: near-action LOD0, ordinary LOD2 and small-scale slot3, plus FE08 main/fallback, each at renderwords0003/8003.",
+    "Original body parts and labels remain wholly inside their cells; no visible clipping or overlapping labels.",
+    "Three near-action projection families remain distinct. FE08 front/back poses and their independent pixel mirrors retain original anchors.",
+    "Only body composites are displayed; no fabricated shadow or movement trajectory. Thin original colored pixels near feet are retained in the exact ROM/palette decode."
+  ],
+  "input_sha256": {
+    "build/pwrgoal/m18-assets/asset-review-validation.json": "c1832daf7f8788688eb5f496925b5d2c10be4eda8bd5386c71a7e5a36c8c38c8"
+  },
+  "limits": [
+    "Static decoded contact sheets, not a browser-engine layout inspection or an original F3 frame comparison.",
+    "Visual review does not add original-instruction execution cases."
+  ]
+}

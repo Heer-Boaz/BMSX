@@ -1,0 +1,751 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original MC68020 byte addresses; endpoints exclusive.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_near_action.c",
+      "header": "logic/recovered_near_action.h",
+      "validation_report": "build/pwrgoal/near-action/validation.json",
+      "c_function": "powergoal_near_action_begin",
+      "title": "Native continuation storage; incoming D7",
+      "entries": [],
+      "code_ranges": [],
+      "role": "host-adapter",
+      "aliases": [],
+      "tables": [],
+      "validation_groups": [],
+      "notes": "Native continuation storage; incoming D7.high remains explicit and known-mask tracked.",
+      "external_boundaries": [],
+      "asm_c_blocks": []
+    },
+    {
+      "c_source": "logic/recovered_near_action.c",
+      "header": "logic/recovered_near_action.h",
+      "validation_report": "build/pwrgoal/near-action/validation.json",
+      "c_function": "powergoal_near_action_tick",
+      "title": "21 main draws and7 idle draws; contact after phase2 waits",
+      "entries": [
+        "0x16142",
+        "0x17830",
+        "0x15510",
+        "0x1556c",
+        "0x2c7ba"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x16142",
+          "end_exclusive": "0x1619e",
+          "sha256": "9ff91d8cf7b50a44ea247445b3299b17e6f32a8cb1bdc16916355fe9d3434f2d"
+        },
+        {
+          "start": "0x17830",
+          "end_exclusive": "0x178c8",
+          "sha256": "bb9d703e18414c0ff09ef1bce35919dca1d0ae41cf2d2a80d273500447affb3b"
+        },
+        {
+          "start": "0x15510",
+          "end_exclusive": "0x15564",
+          "sha256": "e9e11af26857057d033b2c3849a86c7ee4ded670cfec30b0438d50cc7d79eadc"
+        },
+        {
+          "start": "0x1556c",
+          "end_exclusive": "0x155c4",
+          "sha256": "24345ea2232ac470424d7394024c29052d23b66b41054a7953816b9762bb8264"
+        },
+        {
+          "start": "0x2c7ba",
+          "end_exclusive": "0x2c7de",
+          "sha256": "e4c4a9877202b1ae72f45ea0466f78b57b4e8870201e6dce9f7be9e49a6c3cb3"
+        }
+      ],
+      "role": "coroutine",
+      "aliases": [
+        "append",
+        "team_contact",
+        "render",
+        "idle"
+      ],
+      "tables": [
+        {
+          "start": "0x1619e",
+          "end_exclusive": "0x161a8",
+          "sha256": "bf085e8683f74952e16a66fe5bd4141ebcaf9314ac27b933abb38b8acac3b8c8",
+          "width": 2,
+          "meaning": "DBRA counts 2,3,10,2,ffff",
+          "bytes_hex": "00020003000a0002ffff",
+          "values": [
+            2,
+            3,
+            10,
+            2,
+            65535
+          ]
+        },
+        {
+          "start": "0x161a8",
+          "end_exclusive": "0x161b2",
+          "sha256": "5e38309120af8790d83aecccc8ef02ccc38edba66c458f09f9f72a70a4fa9fa5",
+          "width": 2,
+          "meaning": "Pose offsets 0,1,2,1,ffff",
+          "bytes_hex": "0000000100020001ffff",
+          "values": [
+            0,
+            1,
+            2,
+            1,
+            65535
+          ]
+        },
+        {
+          "start": "0x15500",
+          "end_exclusive": "0x15510",
+          "sha256": "076f91fc7429a6c216278880dbb8ebd00be58f90eddc5789b155bb786df86b4e",
+          "width": 2,
+          "meaning": "Two four-word idle LOD base tables",
+          "bytes_hex": "0b960e92146e1a581e511f2921e8224a",
+          "values": [
+            2966,
+            3730,
+            5230,
+            6744,
+            7761,
+            7977,
+            8680,
+            8778
+          ]
+        },
+        {
+          "start": "0x15564",
+          "end_exclusive": "0x1556c",
+          "sha256": "5ff770d81dfbfa11669cdfef644ed1cd334640803d7756d678f44b88a7e43694",
+          "width": 2,
+          "meaning": "Alternate four-word idle LOD bases",
+          "bytes_hex": "08de0cda112617d8",
+          "values": [
+            2270,
+            3290,
+            4390,
+            6104
+          ]
+        }
+      ],
+      "validation_groups": [
+        "complete_action_intervals",
+        "M17_boundary_caller_intervals",
+        "caller_prefix"
+      ],
+      "notes": "21 main draws and7 idle draws; contact after phase2 waits. 1619c RTS vs14ba8 direct reset. Caller3035e MOVEQ0 then caller RTS executes without an extra yield.",
+      "external_boundaries": [
+        "0x974",
+        "0x17188",
+        "0x179d0",
+        "0x14ba8"
+      ],
+      "asm_c_blocks": [
+        {
+          "start": "0x16142",
+          "end_exclusive": "0x1616e",
+          "sha256": "9d575237c8e22383520e86835b877002a2d41f27c0994be1929e68eff3b42bf0",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_tick",
+          "c_anchor": "case 0x16142:",
+          "meaning": "Set two BYTE flags, zero speed, height1, facing copy and exact sequence/count pointers; MOVEQ3 defines full D6.",
+          "opcode_bytes_hex": "08d2000708d200053012426a0088357c0001000a356a005c005e43fa004a47faffd849fa00387c03610016c4"
+        },
+        {
+          "start": "0x17830",
+          "end_exclusive": "0x17850",
+          "sha256": "2f5998b689a0122300ff36eedb814dcf0b27f58dc134daa2e6f4c7c415d9f4f3",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_tick",
+          "c_anchor": "case 0x1783a:",
+          "meaning": "Clear hit WORD; read DBRA count; pose plus3 for a nonzero full facing WORD; preserve D4-D6/A1/A3-A4 around17188.",
+          "opcode_bytes_hex": "426a00963e1c426a00583a11322a005c6702564548e70e586100f93e4cdf1a70"
+        },
+        {
+          "start": "0x17850",
+          "end_exclusive": "0x178b6",
+          "sha256": "166fde53409c5902919955087b6744392f66d64e1a46fb6e34e80542db274c6b",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_tick",
+          "c_anchor": "case 0x17858:",
+          "meaning": "Real974 wait/resume before phase2 contact; callback, owner-team timer, foul test and sound6c stay ordered.",
+          "opcode_bytes_hex": "3f3c00014eb80974544f0c6a0002005866544a2a0096664e323c00e02006343c00e0363c00a048e700404eb851ce6732254800a650ea009608280006000167064eb90002c7ba48e70010266a00a64eb900007d984cdf08003f3c006c4eb81886548f4cdf0200"
+        },
+        {
+          "start": "0x178b6",
+          "end_exclusive": "0x178c8",
+          "sha256": "9db7d17a983afd47620d8885df2b976cf75ca820e6ad54597c54d601df86ba43",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_tick",
+          "c_anchor": "word(&s->d7,(uint16_t)(s->d7-1u));",
+          "meaning": "WORD DBRA preserves high D7; advance pose/count cursors only when lowWORD becomesffff; negative count ends helper.",
+          "opcode_bytes_hex": "51cfff82526a005854893e1c6a00ff764e75"
+        },
+        {
+          "start": "0x1616e",
+          "end_exclusive": "0x1619e",
+          "sha256": "e8ec87d6881b733ed4eeb830431c19a9f035d5591afaf0394088060e14ac4fb3",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_tick",
+          "c_anchor": "case 0x15560:case 0x155c0:",
+          "meaning": "Seven direct idle-helper yields, final possible foul test, clear flags/height and actualRTS1619c versus reset14ba8.",
+          "opcode_bytes_hex": "7c066100f39e51cefffa4a2a0096670a266a00a64eb900007d980892000708920005426a000a4a2a009e6600ea0e4e75"
+        },
+        {
+          "start": "0x15510",
+          "end_exclusive": "0x15564",
+          "sha256": "e9e11af26857057d033b2c3849a86c7ee4ded670cfec30b0438d50cc7d79eadc",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "idle",
+          "c_anchor": "static void idle(",
+          "meaning": "Signed idle timer and special actor IDs select15500/15508; actualyield resumes15560.",
+          "opcode_bytes_hex": "082a000700b066540c6a00e000b06d4c0c6a018000b06e04526a00b0426a0088426a00040c6a0013002267100c6a001e0022670847f900015500600647f9000155087a006100247a3f3c00014eb80974544f4e75"
+        },
+        {
+          "start": "0x1556c",
+          "end_exclusive": "0x155c4",
+          "sha256": "24345ea2232ac470424d7394024c29052d23b66b41054a7953816b9762bb8264",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "idle",
+          "c_anchor": "if((a[0xb0]&128u)||sw(timer)<0xe0){",
+          "meaning": "Alternate idle bit/timer and BYTE animation toggles select15564; actualyield resumes155c0.",
+          "opcode_bytes_hex": "08aa000700b0526a00b00c6a016000b06c0608ea000700b0426a0088426a00044a2a00ab6706532a00ab6010157c001200ab502a00aa022a000800aa47f9000155647a001a2a00aa6100241a3f3c00014eb80974544f4e75"
+        },
+        {
+          "start": "0x2c7ba",
+          "end_exclusive": "0x2c7de",
+          "sha256": "e4c4a9877202b1ae72f45ea0466f78b57b4e8870201e6dce9f7be9e49a6c3cb3",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "team_contact",
+          "c_anchor": "static void team_contact(",
+          "meaning": "Opposite team by actor side; timer WORD arithmetic, only lowBYTE stored toteam+6c.",
+          "opcode_bytes_hex": "41ed39c808120000660441ed3a48302d1b9ce248d068001a44400640002a1140006c4e75"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_near_action.c",
+      "header": "logic/recovered_near_action.h",
+      "validation_report": "build/pwrgoal/near-action/validation.json",
+      "c_function": "powergoal_near_action_contact",
+      "title": "51ce uses521a rectangle without51b6 height/owner gates",
+      "entries": [
+        "0x51ce"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x51ce",
+          "end_exclusive": "0x5250",
+          "sha256": "006fc0b9d2f58f7df280c34485ab40986fdbd87b94c224e41a043b3b2d4a458b"
+        },
+        {
+          "start": "0x2062",
+          "end_exclusive": "0x208a",
+          "sha256": "1519f8f6b5de97a50c357234ec5601e9b0c65b1768ae511d0451eab849babc71"
+        }
+      ],
+      "role": "helper",
+      "aliases": [
+        "component"
+      ],
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "256 signed Q14 cosine words used by2062",
+          "bytes_hex": "40003ffb3fec3fd33fb13f843f4e3f0e3ec53e713e143dae3d3e3cc53c423bb63b203a8239da392a387137af36e536123536345333673274317930762f6b2e5a2d412c212afa29cd2899275f261f24da238e223d20e71f8b1e2b1cc61b5d19ef187d1708158f1413129411110f8c0e050c7c0af1096407d5064504b5032301920000fe6efcddfb4bf9bbf82bf69cf50ff384f1fbf074eeefed6cebedea71e8f8e783e611e4a3e33ae1d5e075df19ddc3dc72db26d9e1d8a1d767d633d506d3dfd2bfd1a6d095cf8ace87cd8ccc99cbadcacac9eec91bc851c78fc6d6c626c57ec4e0c44ac3bec33bc2c2c252c1ecc18fc13bc0f2c0b2c07cc04fc02dc014c005c000c005c014c02dc04fc07cc0b2c0f2c13bc18fc1ecc252c2c2c33bc3bec44ac4e0c57ec626c6d6c78fc851c91bc9eecacacbadcc99cd8cce87cf8ad095d1a6d2bfd3dfd506d633d767d8a1d9e1db26dc72ddc3df19e075e1d5e33ae4a3e611e783e8f8ea71ebeded6ceeeff074f1fbf384f50ff69cf82bf9bbfb4bfcddfe6e00000192032304b5064507d509640af10c7c0e050f8c111112941413158f1708187d19ef1b5d1cc61e2b1f8b20e7223d238e24da261f275f289929cd2afa2c212d412e5a2f6b307631793274336734533536361236e537af3871392a39da3a823b203bb63c423cc53d3e3dae3e143e713ec53f0e3f4e3f843fb13fd33fec3ffb",
+          "values": [
+            16384,
+            16379,
+            16364,
+            16339,
+            16305,
+            16260,
+            16206,
+            16142,
+            16069,
+            15985,
+            15892,
+            15790,
+            15678,
+            15557,
+            15426,
+            15286,
+            15136,
+            14978,
+            14810,
+            14634,
+            14449,
+            14255,
+            14053,
+            13842,
+            13622,
+            13395,
+            13159,
+            12916,
+            12665,
+            12406,
+            12139,
+            11866,
+            11585,
+            11297,
+            11002,
+            10701,
+            10393,
+            10079,
+            9759,
+            9434,
+            9102,
+            8765,
+            8423,
+            8075,
+            7723,
+            7366,
+            7005,
+            6639,
+            6269,
+            5896,
+            5519,
+            5139,
+            4756,
+            4369,
+            3980,
+            3589,
+            3196,
+            2801,
+            2404,
+            2005,
+            1605,
+            1205,
+            803,
+            402,
+            0,
+            65134,
+            64733,
+            64331,
+            63931,
+            63531,
+            63132,
+            62735,
+            62340,
+            61947,
+            61556,
+            61167,
+            60780,
+            60397,
+            60017,
+            59640,
+            59267,
+            58897,
+            58531,
+            58170,
+            57813,
+            57461,
+            57113,
+            56771,
+            56434,
+            56102,
+            55777,
+            55457,
+            55143,
+            54835,
+            54534,
+            54239,
+            53951,
+            53670,
+            53397,
+            53130,
+            52871,
+            52620,
+            52377,
+            52141,
+            51914,
+            51694,
+            51483,
+            51281,
+            51087,
+            50902,
+            50726,
+            50558,
+            50400,
+            50250,
+            50110,
+            49979,
+            49858,
+            49746,
+            49644,
+            49551,
+            49467,
+            49394,
+            49330,
+            49276,
+            49231,
+            49197,
+            49172,
+            49157,
+            49152,
+            49157,
+            49172,
+            49197,
+            49231,
+            49276,
+            49330,
+            49394,
+            49467,
+            49551,
+            49644,
+            49746,
+            49858,
+            49979,
+            50110,
+            50250,
+            50400,
+            50558,
+            50726,
+            50902,
+            51087,
+            51281,
+            51483,
+            51694,
+            51914,
+            52141,
+            52377,
+            52620,
+            52871,
+            53130,
+            53397,
+            53670,
+            53951,
+            54239,
+            54534,
+            54835,
+            55143,
+            55457,
+            55777,
+            56102,
+            56434,
+            56771,
+            57113,
+            57461,
+            57813,
+            58170,
+            58531,
+            58897,
+            59267,
+            59640,
+            60017,
+            60397,
+            60780,
+            61167,
+            61556,
+            61947,
+            62340,
+            62735,
+            63132,
+            63531,
+            63931,
+            64331,
+            64733,
+            65134,
+            0,
+            402,
+            803,
+            1205,
+            1605,
+            2005,
+            2404,
+            2801,
+            3196,
+            3589,
+            3980,
+            4369,
+            4756,
+            5139,
+            5519,
+            5896,
+            6269,
+            6639,
+            7005,
+            7366,
+            7723,
+            8075,
+            8423,
+            8765,
+            9102,
+            9434,
+            9759,
+            10079,
+            10393,
+            10701,
+            11002,
+            11297,
+            11585,
+            11866,
+            12139,
+            12406,
+            12665,
+            12916,
+            13159,
+            13395,
+            13622,
+            13842,
+            14053,
+            14255,
+            14449,
+            14634,
+            14810,
+            14978,
+            15136,
+            15286,
+            15426,
+            15557,
+            15678,
+            15790,
+            15892,
+            15985,
+            16069,
+            16142,
+            16206,
+            16260,
+            16305,
+            16339,
+            16364,
+            16379
+          ]
+        }
+      ],
+      "validation_groups": [
+        "contact_widths_and_guards"
+      ],
+      "notes": "51ce uses521a rectangle without51b6 height/owner gates. Target bit5 rejects; facing, pending reaction, attacker pointer and callback preserve original widths.",
+      "external_boundaries": [
+        "0xb8a"
+      ],
+      "asm_c_blocks": [
+        {
+          "start": "0x51ce",
+          "end_exclusive": "0x51f2",
+          "sha256": "68f72624091b2edcf9597872cab537f5ac1f1d7186116e06afb700393bc93217",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_contact",
+          "c_anchor": "if(!(kind&0x8000u)){",
+          "meaning": "51ce omits51b6 height/owner gate; targetbit5 rejects; sign ofkindWORD controls facing writes.",
+          "opcode_bytes_hex": "32404eba00486740082800050001663830096b10322a005e3141005c060100803141005e"
+        },
+        {
+          "start": "0x51f2",
+          "end_exclusive": "0x521a",
+          "sha256": "f8c3d273f326483d42526a2dbee2b84a9226632429f23909a9ffe2bded56a75e",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_contact",
+          "c_anchor": "w16(o,(uint16_t)(r16(o)|0xc000u));",
+          "meaning": "Target flags, original32bit BSET index then WORD pending-store, attackerpointer and callback ID.",
+          "opcode_bytes_hex": "0050c0003228003c02407fff01c13141003c214a00823f2800224eb80b8a544f70ff4e7570004e75"
+        },
+        {
+          "start": "0x521a",
+          "end_exclusive": "0x5250",
+          "sha256": "e7bc1c2eae85b8ff6d7d4d5e7aab1e29cb3df0af3ed30f955d51b1d5ade9ea8d",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_contact",
+          "c_anchor": "uint8_t angle=",
+          "meaning": "Nearestindex signed guard; Q14 rectangle uses unsigned WORD bounds and original<= equality.",
+          "opcode_bytes_hex": "4a6a00786b2c3041302a007e906a005e322a00804eb820629048d042d442b0426210d243d643b2436208206a007a70ff4e7570004e75"
+        },
+        {
+          "start": "0x2062",
+          "end_exclusive": "0x208a",
+          "sha256": "1519f8f6b5de97a50c357234ec5601e9b0c65b1768ae511d0451eab849babc71",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "component",
+          "c_anchor": "static uint16_t component(",
+          "meaning": "Signed Q14 multiplication followed by wrapping ASL.L2/SWAP; lowbyte angle index.",
+          "opcode_bytes_hex": "2f02024000ff3400060200c0343b2320021a303b03200214c1c1e5804840c3c2e5814841241f4e75"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_near_action.c",
+      "header": "logic/recovered_near_action.h",
+      "validation_report": "build/pwrgoal/near-action/validation.json",
+      "c_function": "powergoal_near_action_foul",
+      "title": "Original viewport/world/referee-angle/distance checks, team-conditioned RNG, penalty flags and match-state3/wake21",
+      "entries": [
+        "0x7d98",
+        "0x7d64",
+        "0x5514"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x7d64",
+          "end_exclusive": "0x7eaa",
+          "sha256": "49de6d88a09d28880c6c482233f9fa2b6ad0d326449108b825a8284864bc98f8"
+        },
+        {
+          "start": "0x5514",
+          "end_exclusive": "0x5530",
+          "sha256": "719ecf32d42650a356db72d1e31e6faef9ee2e8670eec04df33f24d321c71080"
+        },
+        {
+          "start": "0x1fbe",
+          "end_exclusive": "0x1fd2",
+          "sha256": "2b53dbfb70e136513a5772d8edd276d44b640ba8d724e3d0a060c2b993bd77eb"
+        }
+      ],
+      "role": "helper",
+      "aliases": [
+        "penalty_area",
+        "random_word"
+      ],
+      "tables": [],
+      "validation_groups": [
+        "foul_guards_geometry_penalty_rng"
+      ],
+      "notes": "Original viewport/world/referee-angle/distance checks, team-conditioned RNG, penalty flags and match-state3/wake21. Calls existing exact4ea8 geometry.",
+      "external_boundaries": [
+        "0xaee"
+      ],
+      "asm_c_blocks": [
+        {
+          "start": "0x7d64",
+          "end_exclusive": "0x7d94",
+          "sha256": "3d482d7244d9b9796ea41eae0930dc91d3e60a7b68e67ae8259caa883f3704df",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "penalty_area",
+          "c_anchor": "static int penalty_area(",
+          "meaning": "Original borrow flags select inside penalty rectangle.",
+          "opcode_bytes_hex": "302b00066a0a343c1c00363c08006008343cec00363c0800d04290436410302b0008343cf900363c1200d04290434e75"
+        },
+        {
+          "start": "0x7d94",
+          "end_exclusive": "0x7d98",
+          "sha256": "2f4290609642bea6c1f70cf53ad9f884ecf8bfc491c74adc153878d658ac47cc",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_foul",
+          "c_anchor": "powergoal_near_action_events out={0};out.original_result=0xffff;",
+          "meaning": "Rejected foul helper returnsMOVEQ-1.",
+          "opcode_bytes_hex": "70ff4e75"
+        },
+        {
+          "start": "0x7d98",
+          "end_exclusive": "0x7e3c",
+          "sha256": "d84b7436d40fadf93d70eabcef886df71ef0da1047f86a7387a78d2baa980d41",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_foul",
+          "c_anchor": "if(r16(r+0x10090)",
+          "meaning": "Match/replay/ball/actor guards; target/referee viewport and world bounds; exact4ea8 scratch write, signed distance and signed BYTE angular window.",
+          "opcode_bytes_hex": "4a6d009066f64a2d012666f0082d00003b4866e8082a0005000166e0302b004c064000c00440018064d2302b004e064000500440015064c4302d3af0064000c00440018064b6302d3af2064000400440014064a84a2d015066a2302b000606401c00044038006494302b00080640fd8004401b006486302b0006906d3ace322b0008926d3ad04eb84ea80c4106006e00ff6c902d3af5488006400048044000906400ff5a"
+        },
+        {
+          "start": "0x7e3c",
+          "end_exclusive": "0x7e7a",
+          "sha256": "4a9952402c1ea21af745cfe719d73a114a01a0b022b56ac0ff318a07538832e0",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_foul",
+          "c_anchor": "if((at(r,r32(a+0x66))[0x5f]&16u)",
+          "meaning": "Memory-indirect teamflag controls real RNG step; penalty flag bytes derive side xor attacker X highbyte.",
+          "opcode_bytes_hex": "0832000401620066005f670c4eb81fbe0240003f6600ff4251ed07a2426d06d64ebaff0664180812000056c0122a0006b3005aed07a25aed06d61b4107a3"
+        },
+        {
+          "start": "0x7e7a",
+          "end_exclusive": "0x7eaa",
+          "sha256": "e129d0ba14b0c346f25e865e37713ef161a26cdff50bc035b872f9918e563e1b",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_foul",
+          "c_anchor": "w32(r+0x10140",
+          "meaning": "Controller provenance, attacker/victim pointers and victim XY then state3 through5514.",
+          "opcode_bytes_hex": "4a6a006e6a0470ff6004202a006a2b4001402b4a01442b4b0148302b00063b40014c302b00083b40014e70034ef85514"
+        },
+        {
+          "start": "0x5514",
+          "end_exclusive": "0x5530",
+          "sha256": "719ecf32d42650a356db72d1e31e6faef9ee2e8670eec04df33f24d321c71080",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_foul",
+          "c_anchor": "w16(r+0x106ea,0);",
+          "meaning": "Clear match substate, publishstate3 before wake21, returnfullMOVEQ0.",
+          "opcode_bytes_hex": "4a6d00906614426d06ea3b4000903f3c00214eb80aee544f70004e75"
+        },
+        {
+          "start": "0x1fbe",
+          "end_exclusive": "0x1fd2",
+          "sha256": "2b53dbfb70e136513a5772d8edd276d44b640ba8d724e3d0a060c2b993bd77eb",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "random_word",
+          "c_anchor": "static uint16_t random_word(",
+          "meaning": "Exact XOR9630/SUB6553/ROL.W2 update of40e860.",
+          "opcode_bytes_hex": "302de8600a40963004406553e5583b40e8604e75"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_near_action.c",
+      "header": "logic/recovered_near_action.h",
+      "validation_report": "build/pwrgoal/near-action/validation.json",
+      "c_function": "powergoal_near_action_images",
+      "title": "Ground4580 projection; no facing addition or shadow",
+      "entries": [
+        "0x17188"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x17188",
+          "end_exclusive": "0x171e8",
+          "sha256": "080cf1098c474e5cb041adc93ad2ee4cc8b6225376c9a7fd24c71d149a29cba0"
+        }
+      ],
+      "role": "render-boundary",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x1613a",
+          "end_exclusive": "0x16142",
+          "sha256": "008413a521d6957691f3a40a6f64abe4bf450902e32e44dbd95d2f1fc8d44f10",
+          "width": 2,
+          "meaning": "Four image bases09d6,1271,1271,18ea",
+          "bytes_hex": "09d61271127118ea",
+          "values": [
+            2518,
+            4721,
+            4721,
+            6378
+          ]
+        }
+      ],
+      "validation_groups": [
+        "image_lod_scale_clip_and_cache"
+      ],
+      "notes": "Ground4580 projection; no facing addition or shadow. NonzeroLOD and rawscale<20000 select word3. Cache effects checked against explicit renderer boundary inputs.",
+      "external_boundaries": [
+        "0x4580",
+        "0x4730",
+        "0x31a0"
+      ],
+      "asm_c_blocks": [
+        {
+          "start": "0x17188",
+          "end_exclusive": "0x171c6",
+          "sha256": "149e931470608fac2d06d27d67494badf2f33018173f5c07063f3862841004e9",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_images",
+          "c_anchor": "if((uint16_t)(x+224u)",
+          "meaning": "Ground projection and unsignedclip; nonzeroLOD+smallrawscale selects fourthbase and doubles conversion scale.",
+          "opcode_bytes_hex": "4caa000c00064eb845803202064100e00c4101c064423203064100800c410180643625400054322dfc48670c0c80000200006404d080720332331200da41"
+        },
+        {
+          "start": "0x171c6",
+          "end_exclusive": "0x171e8",
+          "sha256": "86405adeccbcb5bcc85520f5d002d232dde5644da81604492379f4d6840fc7d5",
+          "c_source": "logic/recovered_near_action.c",
+          "c_function": "powergoal_near_action_images",
+          "c_anchor": "out.body_graphic_id=",
+          "meaning": "Visible31a0 argument uses full actor renderword and plainbase+pose. MOVEMcache+4c/+4e/+50 also executes when clipped; +52/+54 arevisible-only.",
+          "opcode_bytes_hex": "4eb8473048aa001c004c35480052302a0020484030054ef831a048aa001c004c4e75"
+        }
+      ]
+    }
+  ]
+}

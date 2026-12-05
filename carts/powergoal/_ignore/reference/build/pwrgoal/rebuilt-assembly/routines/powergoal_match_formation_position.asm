@@ -1,0 +1,80 @@
+; Aftrapformatie en eerste balbezitter
+; C: logic/recovered_match.c :: powergoal_match_formation_position
+; Contract: reconstructed; source SHA256: 2aedd8bd433889602df64d29d6e57cdbbd9456d11602c09dee7327cfdf12b3e6
+; Program SHA256: 3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d
+; Entries: 0x02d662
+; 
+; Validation: build/pwrgoal/match/validation.json [historical attestation only; original execution not repeated]
+;
+
+; Code interval begins at 0x02d662
+02D662: 082A00000001             btst    #$0, ($1,A2)
+02D668: 67000082                 beq     $2d6ec
+02D66C: 2F02                     move.l  D2, -(A7)
+02D66E: 226A0066                 movea.l ($66,A2), A1
+02D672: 2069004C                 movea.l ($4c,A1), A0
+02D676: 7000                     moveq   #$0, D0
+02D678: B5C8                     cmpa.l  A0, A2
+02D67A: 6716                     beq     $2d692
+02D67C: 082800000001             btst    #$0, ($1,A0)
+02D682: 6702                     beq     $2d686
+02D684: 5240                     addq.w  #1, D0
+02D686: 0C400002                 cmpi.w  #$2, D0
+02D68A: 642E                     bcc     $2d6ba
+02D68C: 41E80100                 lea     ($100,A0), A0
+02D690: 60E6                     bra     $2d678
+02D692: 0C400002                 cmpi.w  #$2, D0
+02D696: 6422                     bcc     $2d6ba
+02D698: 4A40                     tst.w   D0
+02D69A: 6622                     bne     $2d6be
+02D69C: 122D1B9E                 move.b  ($1b9e,A5), D1
+02D6A0: 14290017                 move.b  ($17,A1), D2
+02D6A4: B302                     eor.b   D1, D2
+02D6A6: 6616                     bne     $2d6be
+02D6A8: 3200                     move.w  D0, D1
+02D6AA: 4EB90002B22A             jsr     $2b22a.l
+02D6B0: 08ED00033B48             bset    #$3, ($3b48,A5)
+02D6B6: 3001                     move.w  D1, D0
+02D6B8: 6004                     bra     $2d6be
+02D6BA: 302A0024                 move.w  ($24,A2), D0
+02D6BE: 3211                     move.w  (A1), D1
+02D6C0: 41FB17201C7E             lea     ($1c7e,PC,D1.w*8), A0
+02D6C6: 12290017                 move.b  ($17,A1), D1
+02D6CA: 142D1B9E                 move.b  ($1b9e,A5), D2
+02D6CE: B302                     eor.b   D1, D2
+02D6D0: 6702                     beq     $2d6d4
+02D6D2: 5888                     addq.l  #4, A0
+02D6D4: 2050                     movea.l (A0), A0
+02D6D6: 4CB000030400             movem.w (A0,D0.w*4), D0-D1
+02D6DC: 08120000                 btst    #$0, (A2)
+02D6E0: 6704                     beq     $2d6e6
+02D6E2: 4440                     neg.w   D0
+02D6E4: 4441                     neg.w   D1
+02D6E6: 06411000                 addi.w  #$1000, D1
+02D6EA: 241F                     move.l  (A7)+, D2
+02D6EC: 4E75                     rts
+
+; ROM DATA 0x02f340..0x02f498 exclusive: Twee formatiepointers per team
+; SHA256 54c45d8eb84cca22d08695bc0a7b12cc9f23aee1474d4508b918a6de9ad3e4b4
+02F340: 0002F4980002F4C40002F4F00002F51C dc.l $0002F498, $0002F4C4, $0002F4F0, $0002F51C
+02F350: 0002F4F00002F51C0002F5480002F574 dc.l $0002F4F0, $0002F51C, $0002F548, $0002F574
+02F360: 0002F5A00002F5CC0002F5F80002F624 dc.l $0002F5A0, $0002F5CC, $0002F5F8, $0002F624
+02F370: 0002F4F00002F51C0002F4F00002F51C dc.l $0002F4F0, $0002F51C, $0002F4F0, $0002F51C
+02F380: 0002F6500002F67C0002F4F00002F51C dc.l $0002F650, $0002F67C, $0002F4F0, $0002F51C
+02F390: 0002F4980002F4C40002F4F00002F51C dc.l $0002F498, $0002F4C4, $0002F4F0, $0002F51C
+02F3A0: 0002F4F00002F51C0002F5480002F574 dc.l $0002F4F0, $0002F51C, $0002F548, $0002F574
+02F3B0: 0002F5480002F5740002F4F00002F51C dc.l $0002F548, $0002F574, $0002F4F0, $0002F51C
+02F3C0: 0002F4F00002F51C0002F4F00002F51C dc.l $0002F4F0, $0002F51C, $0002F4F0, $0002F51C
+02F3D0: 0002F4F00002F51C0002F5480002F574 dc.l $0002F4F0, $0002F51C, $0002F548, $0002F574
+02F3E0: 0002F4F00002F51C0002F5480002F574 dc.l $0002F4F0, $0002F51C, $0002F548, $0002F574
+02F3F0: 0002F5480002F5740002F5480002F574 dc.l $0002F548, $0002F574, $0002F548, $0002F574
+02F400: 0002F6500002F67C0002F5A00002F5CC dc.l $0002F650, $0002F67C, $0002F5A0, $0002F5CC
+02F410: 0002F4F00002F51C0002F4F00002F51C dc.l $0002F4F0, $0002F51C, $0002F4F0, $0002F51C
+02F420: 0002F4980002F4C40002F4F00002F51C dc.l $0002F498, $0002F4C4, $0002F4F0, $0002F51C
+02F430: 0002F6A80002F6D40002F7000002F72C dc.l $0002F6A8, $0002F6D4, $0002F700, $0002F72C
+02F440: 0002F4F00002F51C0002F4F00002F51C dc.l $0002F4F0, $0002F51C, $0002F4F0, $0002F51C
+02F450: 0002F4F00002F51C0002F4F00002F51C dc.l $0002F4F0, $0002F51C, $0002F4F0, $0002F51C
+02F460: 0002F5480002F5740002F4F00002F51C dc.l $0002F548, $0002F574, $0002F4F0, $0002F51C
+02F470: 0002F4F00002F51C0002F5480002F574 dc.l $0002F4F0, $0002F51C, $0002F548, $0002F574
+02F480: 0002F4F00002F51C0002F4F00002F51C dc.l $0002F4F0, $0002F51C, $0002F4F0, $0002F51C
+02F490: 0002F4F00002F51C                 dc.l $0002F4F0, $0002F51C

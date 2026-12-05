@@ -1,0 +1,610 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original MC68020 byte addresses; all endpoints exclusive. Scheduler/queued-consumer bodies remain separately attributed.",
+  "sources_sha256": {
+    "logic/recovered_announcement.c": "c250ab24f01790499ed01470f51d858df244c0308d6a759e3260fc7c6ed7d5f1",
+    "logic/recovered_announcement.h": "4aaecc72355f18317f6addd170b863c6e2f206dfa3a4d02e2f28ae06528a198f",
+    "logic/recovered_ball_control.h": "3f648918e0cd2591648c5acfac3d790612366affbc778afd9a2ee0c6f839e241",
+    "logic/recovered_goal_result.c": "fce5cb18a2e72a76c0db46b8cb35307f590df8a54b0d1b4c8abe55f8be0d2c70",
+    "logic/recovered_goal_result.h": "906e4115450529c342170ad310691b29ff9ad40e70e705853b72e0306be8a6b3",
+    "logic/recovered_presentation.c": "a7020bf89131c78f05161b153fd6f15f551937bea7bca09aabe24bcf03c83e1e",
+    "logic/recovered_presentation.h": "6ac36447aaf5dc58c1d66e449988df786df8c20545f2ef9af88c1e56a8a556d2",
+    "scripts/capture_ai.py": "d111f2e13670def472bd3ed93a73240a70b567de2e1e58bf96848ef94bfeb696",
+    "scripts/capture_goal_result.py": "e41bac46d6b5e7485abd8f5a729a24c13f9cf1fa4ea66bb9a5a79bb6cfb0f8bc",
+    "scripts/validate_announcement.py": "f4a23e4a7ad678b85d525f7537b6cf1f6f0f205ad51bd665704fbafd2366e328",
+    "scripts/validate_gameplay.py": "547b0aa5e742011911e2d89397529f86ee2a26bcbc9d5a132822e07979b7c211",
+    "scripts/validate_goal_result.py": "a7671411bdcafb91fdfa27a667cbacd74d8d3b29aa6f2a26eb1da4526baa552e",
+    "scripts/validation_provenance.py": "f0179655893d1c44474181a1a8f485adccba267cfea7bb7c26ff50f62aac64c8"
+  },
+  "routines": [
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "powergoal_goal_result_begin",
+      "title": "Native storage for actual result task templates2b/2c",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "complete_panels",
+        "complete_details",
+        "rejected_panel_callback_preserves_real_hold",
+        "rejected_detail_callbacks_do_not_retry",
+        "independent_mame"
+      ],
+      "role": "host-adapter",
+      "notes": "No original subroutine body.2b template atROMdaa points9dda;2c template atROMdae points4324c.2c consumes the genuine scorer stack argument. Score prefix and4106c4 are not initialized here.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0xdaa",
+          "end_exclusive": "0xdb2",
+          "sha256": "ec792a0d571a99bb93ebf6d3aa3e07cf660d05221018c0b491bd55c497e57620",
+          "meaning": "Original task2b/2c entry pointers",
+          "width": 4
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "powergoal_goal_result_signal",
+      "title": "Consume actual registered result callback",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "complete_panels",
+        "complete_details",
+        "rejected_panel_callback_preserves_real_hold",
+        "rejected_detail_callbacks_do_not_retry",
+        "independent_mame"
+      ],
+      "role": "host-adapter",
+      "notes": "Transport boundary for originalb8a. Only an actual9ef6/4326c registration is consumed. The host schedules the target at its own real next slot; task2c precedes2b in the independently captured sequence. General scheduler code is not attributed to this adapter.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "powergoal_goal_result_resume",
+      "title": "Complete original result panels, goal/foul details and actual result clear",
+      "entries": [
+        "0x9dda",
+        "0x4324c",
+        "0x4326c",
+        "0x9ef6"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x9dda",
+          "end_exclusive": "0x9f74",
+          "sha256": "a1f382b23a276b7a1b63dcdfb17b49745a7148a3afb5cfa63b6566d97e85cf8f"
+        },
+        {
+          "start": "0x4324c",
+          "end_exclusive": "0x433f0",
+          "sha256": "072809879c107fb374722e03e4b518fd10fe5e870518403391e7dabdc7e38f5c"
+        },
+        {
+          "start": "0x433fa",
+          "end_exclusive": "0x434a6",
+          "sha256": "fd9f1fc1c05fdcc1e60d1697bbd4ab743b72ca336316eaa30026927c0b25666c"
+        },
+        {
+          "start": "0x37b8",
+          "end_exclusive": "0x37de",
+          "sha256": "690e34257849995b8841b9559f2176ad3e72e702fc126bd4dd28b5a97e5997e0"
+        },
+        {
+          "start": "0x37e6",
+          "end_exclusive": "0x3838",
+          "sha256": "abdf4aa5eff828614fef8ea162bca035ba7a8c8b88e9ee1a58c44cee816ae390"
+        },
+        {
+          "start": "0x1f98",
+          "end_exclusive": "0x1fba",
+          "sha256": "111693df8a4c6f81abf14343dda77a77a30a1a97e4eb1edb2f93e67fc047d201"
+        }
+      ],
+      "validation_groups": [
+        "complete_panels",
+        "complete_details",
+        "rejected_panel_callback_preserves_real_hold",
+        "rejected_detail_callbacks_do_not_retry",
+        "independent_mame",
+        "panel_word_counter_and_queue_edges",
+        "copy_rejection_and_real_completion_wait"
+      ],
+      "role": "coroutine",
+      "notes": "Original18-byte A6 context, liveA2/A3/A4 andD7 retained.26 panel entry intervals, genuine callback2c, unbounded real hold on its callback,26 exit intervals,9f6c result clear and JMPb18.2c uses action9 or1 data; other actions callback2b and exit. Palette-copy wrappers are specialized to actual source3c40/group8 and defaultsource45f52/group5; generic queue execution remains external. All b8a carry results are ignored exactly as in ROM. The scorer alone clears4123c2.b before the text task exits.",
+      "aliases": [
+        "emit",
+        "video_write",
+        "video_byte",
+        "video_long",
+        "queue",
+        "task",
+        "draw",
+        "finish"
+      ],
+      "tables": [
+        {
+          "start": "0x9dc2",
+          "end_exclusive": "0x9dda",
+          "sha256": "005102e70874eb29ef97e609742b7ba985e68965949fdea82bd17d875ca6813e",
+          "meaning": "Six pointers to original panel sequences",
+          "width": 4
+        },
+        {
+          "start": "0x4322c",
+          "end_exclusive": "0x43240",
+          "sha256": "64b7eb049332f9d2ccd124104c79c7dbdee11009fb56531fef7f63e0ed2ac1e4",
+          "meaning": "Five detail sequence pointers, retained even though434a6 is not called in this actual path",
+          "width": 4
+        },
+        {
+          "start": "0x43240",
+          "end_exclusive": "0x4324c",
+          "sha256": "dec91d70f9019ea387ceb026cdae3b5228556c6ae7b8cd6ddfefc3ffae9314e9",
+          "meaning": "Original GOAL: and FOUL: text bytes",
+          "width": 1
+        },
+        {
+          "start": "0x433f0",
+          "end_exclusive": "0x433fa",
+          "sha256": "7c76d4cf6bbaa10f3c39fbf026ba28f34d186f785e5096748da42cf50d1b0da0",
+          "meaning": "Original PERSONAL text bytes",
+          "width": 1
+        }
+      ],
+      "external_boundaries": [
+        "0x974",
+        "0xb18",
+        "0xb7e",
+        "0xb8a",
+        "0xa8a",
+        "0x35f0",
+        "0x363e",
+        "0x394c"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "sequence",
+      "title": "Two independently timed signed-relative panel sequences",
+      "entries": [
+        "0x9f74"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x9f74",
+          "end_exclusive": "0x9fc0",
+          "sha256": "a956c8be7edbd5855a09e6fd9b2abd40f4eb6195c5791d2ae51aaad825fc7bb0"
+        }
+      ],
+      "validation_groups": [
+        "complete_panels",
+        "panel_word_counter_and_queue_edges",
+        "panel_all_sequences_appearance_and_style"
+      ],
+      "role": "factored-helper",
+      "notes": "SUBQ.W/BGT uses original signed overflow; negative sequence words add signed offsets to A3/A4. Low and high halves of D7 belong to the two panels and are exchanged by the originalSWAP instructions.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x9d66",
+          "end_exclusive": "0x9dc2",
+          "sha256": "ff3a8e495bdc88392c305bdcc3e3519af0690ff5300edfca96fe17f0d0a8b009",
+          "meaning": "Six count/pose programs with negative relative loops",
+          "width": 2
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "lines",
+      "title": "Original two queued line-RAM fills",
+      "entries": [
+        "0x9fc0"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x9fc0",
+          "end_exclusive": "0x9fea",
+          "sha256": "34008046f2567be37c853b11d0d1cda0c91b7df6d46be512545b688234936b1c"
+        }
+      ],
+      "validation_groups": [
+        "complete_panels",
+        "panel_word_counter_and_queue_edges"
+      ],
+      "role": "factored-helper",
+      "notes": "Each word position is XOR003f and duplicated into a long;35f0 requests64 longs atA2 andA2-200. Enqueue failure is ignored by this original caller.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": [
+        "0x35f0"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "panel",
+      "title": "Result pose/style/offset selector and original compressed tilemap draw",
+      "entries": [
+        "0xa4ae"
+      ],
+      "code_ranges": [
+        {
+          "start": "0xa4ae",
+          "end_exclusive": "0xa4e2",
+          "sha256": "e33e61c22ed40d6eca674a131ff4bb47e33595634ac3158715cd00266c8d3902"
+        }
+      ],
+      "validation_groups": [
+        "complete_panels",
+        "panel_all_sequences_appearance_and_style"
+      ],
+      "role": "factored-helper",
+      "notes": "Signed-byte appearance slot enters a WORD<<5. Word pose and offset arithmetic is preserved. Team+17 selects c420 versus8422. Existing announcement3664 supplies the actual decoder and direct32-bit tile writes.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0xa38e",
+          "end_exclusive": "0xa44e",
+          "sha256": "78b97cedc7552c586979b6b18a5c9dce93abec3b12ae19000b7fffefe4ef17c6",
+          "meaning": "48 original compressed tilemap pointers: three appearance slots times16 poses",
+          "width": 4
+        },
+        {
+          "start": "0xa44e",
+          "end_exclusive": "0xa4ae",
+          "sha256": "90cc79d8563a35d3a5305260fcd5bd8f9316ea5ad80ed6ef247ae3606014ef04",
+          "meaning": "48 signed destination offsets",
+          "width": 2
+        }
+      ],
+      "external_boundaries": [
+        "0x3664"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "move_tiles",
+      "title": "Original7-by8 rectangle copy then clear",
+      "entries": [
+        "0x375e"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x375e",
+          "end_exclusive": "0x377c",
+          "sha256": "45ab7b7783853aae6c0a1acf15594eff217989bdea7e32847ad4543f0775dd21"
+        }
+      ],
+      "validation_groups": [
+        "complete_panels",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Every source long is read before its copy and clear. Earlier emitted direct writes remain visible to later reads. Actual displacements1000/f000 separate the two rectangles.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "clear_tiles",
+      "title": "Original7-by8 final rectangle clear",
+      "entries": [
+        "0x3744"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x3744",
+          "end_exclusive": "0x375e",
+          "sha256": "1a92fd2df1cc1e392a521669679f3cd53da0db607e4132f25fc196a7ae4c926b"
+        }
+      ],
+      "validation_groups": [
+        "complete_panels",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "details",
+      "title": "Original logo, team/personal name, shirt number, player and goal/foul count",
+      "entries": [
+        "0x4336a",
+        "0x43168",
+        "0x41898"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x4336a",
+          "end_exclusive": "0x433f0",
+          "sha256": "e8c322cd3f566c9549de8c0d9650c414d40ee33d361f18066ee43bb7178d3e7a"
+        },
+        {
+          "start": "0x433fa",
+          "end_exclusive": "0x4344e",
+          "sha256": "38eb67dfbbc21fa02dba01ebeef57b9bdff9e84030b4bffda4ebd26a4340cb92"
+        },
+        {
+          "start": "0x43168",
+          "end_exclusive": "0x4317e",
+          "sha256": "431dff35fc81e72de347800e367310cf725825bd26639cbb04c6c7aeacd43e01"
+        },
+        {
+          "start": "0x41898",
+          "end_exclusive": "0x418b4",
+          "sha256": "a88f037398371dfd65d469c57e4fef0adea695bcae04efa7764429e3a3f5c956"
+        }
+      ],
+      "validation_groups": [
+        "complete_details",
+        "detail_country_names_numbers_and_personal_flags",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Exact customMAX/personal flags and signed comparisons.44 logo selector slots include the special personal slot;43 ordinary three-character abbreviations exist. String bytes and palette/stylewords are taken from ROM/actual RAM, never retyped display labels.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x430b2",
+          "end_exclusive": "0x43162",
+          "sha256": "9e2ef33dd372efa1bd7724b58f596ff7dc54c72517477e4504da2a9ba8b5d68b",
+          "meaning": "44 original country/personal logo pointers",
+          "width": 4
+        },
+        {
+          "start": "0x417ec",
+          "end_exclusive": "0x41898",
+          "sha256": "ece4da19bd829e8a5345d059e0815eefe33bc5cf485c3b2736779276eda95f6e",
+          "meaning": "43 null-terminated three-character country abbreviations",
+          "width": 1
+        },
+        {
+          "start": "0x419d2",
+          "end_exclusive": "0x419e6",
+          "sha256": "f7493426e98af0326dfbe7ac3021a935c1ef1a2fca00daee212a352911cdc06d",
+          "meaning": "Original out-of-range country text",
+          "width": 1
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "text",
+      "title": "Original backwards16-bit character writes",
+      "entries": [
+        "0x269c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x269c",
+          "end_exclusive": "0x26a6",
+          "sha256": "18e12e242aaa2eee4b609e908fe1ef1adfe6a432aa6def0e96732dd0606f4aab"
+        }
+      ],
+      "validation_groups": [
+        "complete_details",
+        "detail_country_names_numbers_and_personal_flags",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "MOVE.B replaces only D6.low; the style highbyte is retained. Null terminates without a write and A0 decreases by2 per actual character.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "number",
+      "title": "Original low-byte decimal number formatter",
+      "entries": [
+        "0x434be"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x434be",
+          "end_exclusive": "0x434f4",
+          "sha256": "9af1cd32cd0d55b9dad5a8e91096ea642ab9285fb44474e5bd366fc6b2fb5e91"
+        }
+      ],
+      "validation_groups": [
+        "complete_details",
+        "detail_country_names_numbers_and_personal_flags",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Task-local D4.high is zero at these callers. D0.lowbyte is formatted into1..3 original digits; leading cells are omitted entirely. MOVEM restores callerD6 and other saved registers.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "player_name",
+      "title": "Original controller-name and relative roster-name selection",
+      "entries": [
+        "0x41942",
+        "0x419e6"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x41942",
+          "end_exclusive": "0x41966",
+          "sha256": "1da497d72b4cec7fed00d8424db28f6f8cf3e30cdb007bb87eb0327ec60200c8"
+        },
+        {
+          "start": "0x419e6",
+          "end_exclusive": "0x41a24",
+          "sha256": "0165d0c55a953128da3e6313e8282481b1785a916f00f91ae3d20b261a7fb8c7"
+        }
+      ],
+      "validation_groups": [
+        "complete_details",
+        "detail_country_names_numbers_and_personal_flags",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Actorbyte0 bit1, signed controllerword+10 and index+12 select a controller name; the index0..3 is scaled by4. Other paths use actual country/RAM relative player-name tables and actor ordinal.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x41932",
+          "end_exclusive": "0x41942",
+          "sha256": "ebc180f8d119e3cbbd053db6b402b9a298f791aececc3345cd199544952cb628",
+          "meaning": "Four actual controller-name pointers",
+          "width": 4
+        },
+        {
+          "start": "0x4197c",
+          "end_exclusive": "0x419d2",
+          "sha256": "6b62d5f95b4270898871f418519ea200e3b45b6b930cceafbacc55a2124cab29",
+          "meaning": "Original relative country roster-name offsets",
+          "width": 2
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "centered_text",
+      "title": "Original even character-count positioning",
+      "entries": [
+        "0x41966"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x41966",
+          "end_exclusive": "0x4197c",
+          "sha256": "2d7780fc2d36ccd682b439980fa52fcc2e812850f894c7dca5196f0ac4fa4054"
+        }
+      ],
+      "validation_groups": [
+        "complete_details",
+        "detail_country_names_numbers_and_personal_flags",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "During nonzero matchstate, counts original null-terminated bytes, clears only the count lowbyte bit0 and applies original signed WORD displacement before text writes.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "flags",
+      "title": "Original palette-group flag writes",
+      "entries": [
+        "0x38dc",
+        "0x38ea"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x38dc",
+          "end_exclusive": "0x38f8",
+          "sha256": "2d1f3cf66d05f64ee1f8c034bec49d7f0f8fd37842b4bc3b5cd1d6165f575f20"
+        }
+      ],
+      "validation_groups": [
+        "complete_details",
+        "copy_rejection_and_real_completion_wait",
+        "palette_descriptor_full_slots_and_counter_wrap"
+      ],
+      "role": "factored-helper",
+      "notes": "",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_result.c",
+      "header": "logic/recovered_goal_result.h",
+      "validation_report": "build/pwrgoal/goal-result/validation.json",
+      "c_function": "palette",
+      "title": "Original nine-slot palette descriptor allocation",
+      "entries": [
+        "0x38f8"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x38f8",
+          "end_exclusive": "0x394c",
+          "sha256": "a80b66f26e8beb788472292939b0ffef41450c7b7aa069f5b33c5523730fa35b"
+        }
+      ],
+      "validation_groups": [
+        "complete_details",
+        "palette_descriptor_full_slots_and_counter_wrap",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Specialized actual style0408/source4317e/timing00040010. Preserves first empty descriptor selection, full-slot failure, WORD busycounter overflow and task3 request. Existing recovered_presentation task394c executes the requested interpolation.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x4317e",
+          "end_exclusive": "0x431de",
+          "sha256": "78880496c2d063211f214eae846630c00127b4337cc6f97f399b38f161bb15ef",
+          "meaning": "48 original packed16-bit presentation palette colours",
+          "width": 2
+        },
+        {
+          "start": "0x3c40",
+          "end_exclusive": "0x3ca0",
+          "sha256": "ce65609cc564ce3d8cb72d46bc44cd5495afbad7bc61b5edfa0799baa5063191",
+          "meaning": "48 packed colours for the initial blocking copy",
+          "width": 2
+        },
+        {
+          "start": "0x45f52",
+          "end_exclusive": "0x45fb2",
+          "sha256": "b2a617e607e335f54c8891d93abb0b9ef37534b6bd0aabcdabeb33a0e0a05efc",
+          "meaning": "48 packed colours for the final default-palette restoration",
+          "width": 2
+        }
+      ],
+      "external_boundaries": [
+        "0xa8a",
+        "0x394c"
+      ]
+    }
+  ]
+}

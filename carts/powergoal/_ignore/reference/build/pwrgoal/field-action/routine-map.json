@@ -1,0 +1,332 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original decoded MC68020 byte addresses; all code/data endpoints exclusive.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_field_action.c",
+      "header": "logic/recovered_field_action.h",
+      "validation_report": "build/pwrgoal/field-action/validation.json",
+      "c_function": "powergoal_field_action_begin",
+      "title": "Native continuation storage for original3271a/32722",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "complete_action_coroutines_both_entries",
+        "native_M14_boundary_original_action_replay",
+        "independent_mame"
+      ],
+      "role": "host-adapter",
+      "notes": "Initializes only native continuation storage; no game RAM writes and no distinct original ROM function body.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_field_action.c",
+      "header": "logic/recovered_field_action.h",
+      "validation_report": "build/pwrgoal/field-action/validation.json",
+      "c_function": "powergoal_field_action_tick",
+      "title": "Moving field-contact action, two release variants and original get-up RTS",
+      "entries": [
+        "0x3271a",
+        "0x32722"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x3271a",
+          "end_exclusive": "0x32894",
+          "sha256": "bb488180bd14baeacd4e7fcaadfe4dcf609f72e56d4e44034486c4d3359d468f"
+        },
+        {
+          "start": "0x32ee8",
+          "end_exclusive": "0x32f30",
+          "sha256": "fd7d01010061950ae6f800be0f9516b646874a6f610a7cd575f92901c6d134bd"
+        }
+      ],
+      "validation_groups": [
+        "both_entries_initialization_and_full_word_facing",
+        "signed_word_counter_and_real_phase_transitions",
+        "complete_action_coroutines_both_entries",
+        "native_M14_boundary_original_action_replay",
+        "independent_mame"
+      ],
+      "role": "coroutine",
+      "notes": "3271a sets variantWORD+8a=ffff (shot);32722 clears it (pass). MOVEQ32 initializes fullD6, preserved across974 yields. Four start draws, at most twelve constant-speed movement/contact draws, three decelerating held-ball draws if actually possessed, four decelerating follow draws, eight prone draws, then46 get-up draws via32ee8. Possession can shorten/start skip phases. Actor height is not cleared on entry. Original A3/D5 are live across get-up; actual RTS32f2e returns to selector2fe4c/2fe32 in the same actor update, not14ba8. The caller owns outer selector/attack state changes.",
+      "aliases": [
+        "decrement",
+        "render",
+        "event"
+      ],
+      "tables": [
+        {
+          "start": "0x32f30",
+          "end_exclusive": "0x32f42",
+          "sha256": "d40b50fa6d81d293bc38dade5e8db52671c978f64d8a9656b3d41fc36f8be99a",
+          "width": 2,
+          "meaning": "Shared get-up count/pose pairs19/0,9/1,5/2,9/3,ffff:20+10+6+10 draws"
+        }
+      ],
+      "external_boundaries": [
+        "0x32924",
+        "0x1796e",
+        "0x177fa",
+        "0x1886",
+        "0x974",
+        "0x32f2e"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_field_action.c",
+      "header": "logic/recovered_field_action.h",
+      "validation_report": "build/pwrgoal/field-action/validation.json",
+      "c_function": "move",
+      "title": "Live D6 speed and exact Q14 world movement",
+      "entries": [
+        "0x32906",
+        "0x3290c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x32906",
+          "end_exclusive": "0x32924",
+          "sha256": "5093b767dc523a3a980f9e507011909f9f43933c2f7cd714cd8d7e1916c0f97d"
+        },
+        {
+          "start": "0x2062",
+          "end_exclusive": "0x208a",
+          "sha256": "1519f8f6b5de97a50c357234ec5601e9b0c65b1768ae511d0451eab849babc71"
+        }
+      ],
+      "validation_groups": [
+        "live_D6_deceleration_and_original2062_word_movement",
+        "complete_action_coroutines_both_entries",
+        "native_M14_boundary_original_action_replay",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "32906 decrements D6.w then clamps only a negative signed word to MOVEQ0;3290c retains D6. The original signed MULS.W/ASL.L2/SWAP returns wrapped deltas from2062. Actor+4 gets speed and word additions update+6/+8; no generic field-boundary clamp is added.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "Original256 signed Q14 cosine words for2062 movement"
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_field_action.c",
+      "header": "logic/recovered_field_action.h",
+      "validation_report": "build/pwrgoal/field-action/validation.json",
+      "c_function": "contact",
+      "title": "Directional distance table and signed-height ball claim",
+      "entries": [
+        "0x328b4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x328b4",
+          "end_exclusive": "0x328e6",
+          "sha256": "d5289f03fd5a5dc137bbd56a2da7d07a8bd3ab9d36f6909ca0b3eadee388eabe"
+        },
+        {
+          "start": "0x31bd6",
+          "end_exclusive": "0x31bf2",
+          "sha256": "44083591f926b31bd1236ef4fcda6795671db01399c3acfad30486c140c48112"
+        }
+      ],
+      "validation_groups": [
+        "contact_signed_height_unsigned_distance_and_byte_index",
+        "contact_matchstate_gate",
+        "complete_action_coroutines_both_entries",
+        "native_M14_boundary_original_action_replay",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Free-ball bit7 and signed height<=180 are checked first. MOVE.W actor+70, SUB.B facinglow, ADD.B8 and LSR.B4 retain the original high byte; signed D0.w indexes the16-word distance table. Unsigned tablevalue>=actor+72 passes. Shared31bd6 requires matchstate0, calls the real claim2b22a, sets ballbit3 and clears ball speed/vertical velocity. No guessed owner shortcut, callback or sound is added.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x328e6",
+          "end_exclusive": "0x32906",
+          "sha256": "3b12bb02276c3804dd08a2b84b06ddca5071b476511a1cd2098f89bf9ec2182a",
+          "width": 2,
+          "meaning": "Sixteen unsigned directional contact distance limits"
+        }
+      ],
+      "external_boundaries": [
+        "0x2b22a"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_field_action.c",
+      "header": "logic/recovered_field_action.h",
+      "validation_report": "build/pwrgoal/field-action/validation.json",
+      "c_function": "hold_position",
+      "title": "Original held-ball offsets with byte-rounded signed index",
+      "entries": [
+        "0x327c2"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x327c2",
+          "end_exclusive": "0x327ea",
+          "sha256": "068464a6ffdd43eb6826605642b753bcb5db1cd01b87232542d9413c6623b503"
+        }
+      ],
+      "validation_groups": [
+        "hold_position_byte_rounding_signed_index_height_wrap",
+        "complete_action_coroutines_both_entries",
+        "native_M14_boundary_original_action_replay",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "MOVE.W facing, ADD.B16 and LSR.B5 retain the facing high byte; signed word*4 indexes MOVEM.W XY offsets. Ball XY receives actorXY+offset with word wrap. Ballheight is actorheight+120, also word-wrapped.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x32894",
+          "end_exclusive": "0x328b4",
+          "sha256": "ec6278095d273461596ea0a88e9b0b6892aa26630bb1e53002249c00c338eb5c",
+          "width": 2,
+          "meaning": "Eight signed XY held-ball offsets (two words per direction)"
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_field_action.c",
+      "header": "logic/recovered_field_action.h",
+      "validation_report": "build/pwrgoal/field-action/validation.json",
+      "c_function": "launch",
+      "title": "Direct uncurved pass/shot release and exactly one sound",
+      "entries": [
+        "0x327f6"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x327f6",
+          "end_exclusive": "0x32848",
+          "sha256": "d78cf215145b7921dfffc48b5601cdd9eb08e7fec2afd01d081b907d2b7ca1ff"
+        }
+      ],
+      "validation_groups": [
+        "direct_uncurved_launch_single_sound_all_input_branches",
+        "complete_action_coroutines_both_entries",
+        "native_M14_boundary_original_action_replay",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Nonzero variantWORD+8a calls303ba shot-angle adjustment, then low shot (speed40,verticalfff40000) ifbuttonbit4, otherwise(speed42,vertical00170000). Zero variant uses pass distance500/speed22 ifbuttonbit5, otherwise900/2a. Entries2afa6/2b0e2 clear curve and request exactly one69/68 sound; they do not call the curved wrappers32f92/32f42. Actor possession is checked by the327aa loop before release.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": [
+        "0x303ba",
+        "0x2afa6",
+        "0x2b0e2"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_field_action.c",
+      "header": "logic/recovered_field_action.h",
+      "validation_report": "build/pwrgoal/field-action/validation.json",
+      "c_function": "powergoal_field_action_images",
+      "title": "Original32924 body/shadow image selection after projection",
+      "entries": [
+        "0x32924"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x32924",
+          "end_exclusive": "0x32996",
+          "sha256": "08532251a1d7d5b0e23af6d429310f0e96d4291a58c22f06a8867a64e31a0a3f"
+        }
+      ],
+      "validation_groups": [
+        "original32924_images_clip_scale_and_cache",
+        "independent_mame"
+      ],
+      "role": "reconstructed",
+      "notes": "Original wrapping unsigned clip is(x+224)<448,(y+128)<384. Both body and shadow disappear when clipped. Visible rawscale<20000 selects lod+3 and doubles scale before4730; actor+54 retains unmodified projected scale. Actor+4c/+4e are written even when clipped; host owns those cache writes. FULL facingword>>5 indexes direction words32996, plus literal poseword+5a and selected six-base329a6 word. Full actor+20 body renderword is preserved; original tail177fa draws ground shadow3d5/word0. C is read-only and returns only these image/scale arguments.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x32996",
+          "end_exclusive": "0x329a6",
+          "sha256": "387b7816cd5cdc00f7d35ab1e0e615834bd930eac7f49f6569bfd163160747aa",
+          "width": 2,
+          "meaning": "Eight direction pose offsets0,3,3,6,9,12,15,15"
+        },
+        {
+          "start": "0x329a6",
+          "end_exclusive": "0x329b2",
+          "sha256": "112675db0f58aa9a3986ab7042107bd12595b155f40f3b36ead36fd58376cfd0",
+          "width": 2,
+          "meaning": "Six LOD/enlarged bases07d4,100c,100c,16c4,16c4,16c4"
+        }
+      ],
+      "external_boundaries": [
+        "0x45fa",
+        "0x4730",
+        "0x31a0",
+        "0x177fa"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_aerial.c",
+      "header": "logic/recovered_aerial.h",
+      "validation_report": "build/pwrgoal/field-action/validation.json",
+      "c_function": "powergoal_aerial_attack_return",
+      "title": "Actual field-action RTS selector and retained attacking callers",
+      "entries": [
+        "0x2fe32",
+        "0x2fe4c",
+        "0x31100",
+        "0x3125c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2fe2c",
+          "end_exclusive": "0x2fe36",
+          "sha256": "4f62281949109add53ad9403a1a5de13c77666bb1ffd4496e6dbcd16edb38b86"
+        },
+        {
+          "start": "0x2fe46",
+          "end_exclusive": "0x2fe50",
+          "sha256": "58c6f1bbc387e60bc59e7eb72170f19ecc1b7447fe261fc155b41ebc0c45b11a"
+        },
+        {
+          "start": "0x2fe7e",
+          "end_exclusive": "0x2fe82",
+          "sha256": "2f4290609642bea6c1f70cf53ad9f884ecf8bfc491c74adc153878d658ac47cc"
+        },
+        {
+          "start": "0x31100",
+          "end_exclusive": "0x3111e",
+          "sha256": "0b30e3500ae38a3c4ec7028c382f511731181f5e7ba8d7a0fa05b901aaf7d4b3"
+        },
+        {
+          "start": "0x3125c",
+          "end_exclusive": "0x31270",
+          "sha256": "cab94fb264074194292b8777e974cca7a8cb6863d76b814aa57b58f84a2ac8f6"
+        }
+      ],
+      "validation_groups": [
+        "actual_RTS_selector_and_nested_caller_tails",
+        "independent_mame"
+      ],
+      "role": "shared-caller",
+      "notes": "Original RTS32f2e consumes the actual action return.32722 returns2fe32;3271a returns2fe4c. Both branches reach2fe7e MOVEQ-1/RTS. Outer selector2f79a or attacking tails31100/3125c remain distinct. The nested attacking tails write actor+28=ffffff00 and+c2=ffff before their outer2f77e continuation; action never performs14ba8 reset. Original native selectors choose the proper caller at action entry.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": [
+        "0x32f2e",
+        "0x2f79a",
+        "0x2f77e"
+      ]
+    }
+  ]
+}

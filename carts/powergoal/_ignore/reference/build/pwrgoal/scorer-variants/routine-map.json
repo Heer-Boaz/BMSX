@@ -1,0 +1,361 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original MC68020 byte addresses; all code/data endpoints exclusive.",
+  "milestone": "M17",
+  "routines": [
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/scorer-variants/validation.json",
+      "c_function": "powergoal_goal_actor_tick",
+      "title": "Scorer10296 and10118: exact programmes, callbacks, live registers and shared tails",
+      "entries": [
+        "0x10296",
+        "0x10118",
+        "0x101f4",
+        "0x101fc",
+        "0x1023a",
+        "0xfd40",
+        "0x10246"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x10118",
+          "end_exclusive": "0x10202",
+          "sha256": "e01f59a9c43f01c9a50ebf46b602e71661b61222c87c7609f5bee15f8f7c4410"
+        },
+        {
+          "start": "0x1023a",
+          "end_exclusive": "0x1025c",
+          "sha256": "0fd5f6bbcef5d0254d29312e0a88b0d207e37a6ae474b8859d8dd1e56adc4503"
+        },
+        {
+          "start": "0x10296",
+          "end_exclusive": "0x1032c",
+          "sha256": "0846ba3379931404be73f0c3645240c0b2e55a2297af4c623baf5d23d10fff45"
+        },
+        {
+          "start": "0xfd40",
+          "end_exclusive": "0xfd4e",
+          "sha256": "5e01a31d358f0fd01840d44b45616782f153c9f3ed8405dc866b8cf4da0d0647"
+        },
+        {
+          "start": "0xf5c4",
+          "end_exclusive": "0xf5cc",
+          "sha256": "ae330a5f51530d3106b95a56ac1479fcad449191da0c36f33f0e0a8bb5d7f940"
+        }
+      ],
+      "validation_groups": [
+        "complete_scorer_to_real_formation_arrival",
+        "direction_byte_fallback_D5_and_D6_initialization",
+        "10118_original_direction_opposite_Q14_target_offset",
+        "selector_original_ADDA_W_A3_and_new_body_dispatch",
+        "10296_high_phase_byte_signed_sine_word_wrap_underlay_overlay",
+        "10296_signed_count_repeat_and_same_interval_tail",
+        "10118_low_phase_byte_unsigned_LSR_height_and_separate_shadow",
+        "10118_LONG_count_tagged_callbacks_zero_tail",
+        "real_callback_RTS_register_and_sound_side_effects"
+      ],
+      "role": "coroutine",
+      "notes": "M17 extends the existing goal actor ABI. 10296 executes10c06,285 body intervals from three95-interval passes,40 sharedf5d8 updates,thenf5f0 and actual formation arrival.10118 offsets its target with2062,calls10b7a,uses byte5d to selectff0e or LONG100b4,executes seven callbacks in162 body intervals,thenbranches directlyf5f0. Every interval preserves actual signed counter/byte operations and liveA3/A4/D5/D6/D7. Render10118 carries actualD4 body height even when actor+0a retains a previous nonzero value at phase0;shadow3220 remains separate. Only callbacks101f4,101fc,1023a,fd40,10246 are claimed; adjacent10202/1021a are not in this programme. The four M16 selected context pairs remain unchanged; their saved sequence=f470/f474 is converted to actualA3=10118/10296 only at oracle import. IncomingD6 remains unknown and is tested with four arbitrary assignments. All action bytes execute unchanged in the68020 oracle; named projection/renderer/sound/scheduler queues are boundary stubs.",
+      "aliases": [
+        "word",
+        "addb",
+        "swap",
+        "call",
+        "ret",
+        "geometry",
+        "component",
+        "move",
+        "draw_walk",
+        "draw_pose",
+        "render_record",
+        "sound",
+        "stop_sound"
+      ],
+      "tables": [
+        {
+          "start": "0x100ae",
+          "end_exclusive": "0x100b4",
+          "sha256": "f42d3dc0f80f9b666d242801815cd5e847901ca035e6e3905bc1c4e08666f1ca",
+          "width": 2,
+          "meaning": "10118 LOD body bases:1002/1002/1002"
+        },
+        {
+          "start": "0x100b4",
+          "end_exclusive": "0x10118",
+          "sha256": "590b09d879a00e8b2c1bff3926cbf133164bce0a02e99f1bd68d5b19659dc81d",
+          "width": 4,
+          "meaning": "10118 LONG programme:17 positive duration/pose entries,7 tagged callback calls,zero terminator"
+        },
+        {
+          "start": "0x1025c",
+          "end_exclusive": "0x10262",
+          "sha256": "84615c000663936a092a489612c786f8fb3ab6234f59002d33bb0a43258ab93b",
+          "width": 2,
+          "meaning": "10296 LOD overlay bases:1277/1277/1277"
+        },
+        {
+          "start": "0x10262",
+          "end_exclusive": "0x1028c",
+          "sha256": "47f10a49a9faf88043c812df84d099050dfb58724e7200f0fa74ef302abb6b1a",
+          "width": 2,
+          "meaning": "10296 ten duration/pose pairs and signed rewind-42"
+        },
+        {
+          "start": "0x208a",
+          "end_exclusive": "0x228a",
+          "sha256": "ac630ad052034c1dec1385f6f7aefd1aef91de1c7924cd7dbb0cc971de82b1b9",
+          "width": 2,
+          "meaning": "Q15 cosine words;200a uses low-byte phase+c0"
+        },
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "Q14 cosine words used by2062 and10c7a"
+        }
+      ],
+      "external_boundaries": [
+        {
+          "entry": "0x974",
+          "meaning": "Actual scheduler yield; next original returnPC is compared"
+        },
+        {
+          "entry": "0x31a0",
+          "meaning": "Ordered body or overlay renderer request"
+        },
+        {
+          "entry": "0x3220",
+          "meaning": "Separate ground-shadow renderer request"
+        },
+        {
+          "entry": "0x4580",
+          "meaning": "Ground projection boundary"
+        },
+        {
+          "entry": "0x45fa",
+          "meaning": "Height projection boundary with actual incomingD4"
+        },
+        {
+          "entry": "0x4730",
+          "meaning": "Projection completion boundary"
+        },
+        {
+          "entry": "0x1886",
+          "meaning": "Ordered sound command request"
+        },
+        {
+          "entry": "0x1a4e",
+          "meaning": "Ordered stop-sound command request"
+        },
+        {
+          "entry": "0x14ba8",
+          "meaning": "Actual reset reached after formation arrival"
+        },
+        {
+          "entry": "0x1bdf8",
+          "meaning": "Actual keeper action13 reset"
+        }
+      ],
+      "c_blocks": [
+        {
+          "start": "0x10296",
+          "end_exclusive": "0x102a0",
+          "sha256": "e09847ce7a62fca2c29d806435c21a0b718e355ae03504153a5c9fe437c8c40f",
+          "c_cases": [
+            "0x10296"
+          ],
+          "meaning": "SetB8 and genuine nested approach10c06",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010296-01032c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0x102a0",
+          "end_exclusive": "0x102ce",
+          "sha256": "9de367a7d9d08d439fee857c0ee975b22f3a7bbbda71840b7e89ad3d4ed717e9",
+          "c_cases": [
+            "0x102a0",
+            "0x102b8",
+            "0x102ba"
+          ],
+          "meaning": "Three-pass WORD programme and signed rewind",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010296-01032c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0x102ce",
+          "end_exclusive": "0x1031e",
+          "sha256": "6ce5d95eb46557bb4841500bbfc142d9af38164e4ee598b6fa583fd5a7678af9",
+          "c_cases": [
+            "0x102ce",
+            "0x1031a"
+          ],
+          "meaning": "High-byte sine phase, movement, underlay, overlay and actual yield",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010296-01032c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0x1031e",
+          "end_exclusive": "0x1032c",
+          "sha256": "cc655412cd914fb0fcf21224306b288029fdc1698b53146dc8307a06cb9fb373",
+          "c_cases": [
+            "0x1031e"
+          ],
+          "meaning": "Restore facing and speed32; branch into shared40-update tail",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010296-01032c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0x10118",
+          "end_exclusive": "0x10148",
+          "sha256": "a95eb61259b35bd19c146e510785ef5f050034aad520522bcfc485785c08322d",
+          "c_cases": [
+            "0x10118"
+          ],
+          "meaning": "Opposite Q14 target offset and actual approach10b7a",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010118-01025c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0x10148",
+          "end_exclusive": "0x1017a",
+          "sha256": "32c165c5b8f8521918f828e706316848f08ff9d3e326b463b17f9c899476d05f",
+          "c_cases": [
+            "0x10148"
+          ],
+          "meaning": "Byte direction, ff0e fallback, D5 sign and D6 initialization",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010118-01025c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0x1017a",
+          "end_exclusive": "0x10192",
+          "sha256": "18fad9d97830983baaefbc0e14ad93d264cdaa8bbc20d8049fa78acf6d651983",
+          "c_cases": [
+            "0x1017a",
+            "0x1017e",
+            "0x1018c"
+          ],
+          "meaning": "LONG duration/pose words and genuine tagged JSR callbacks",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010118-01025c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0x10192",
+          "end_exclusive": "0x101f4",
+          "sha256": "df0b187fbc24269205541062ec6639bc251fbcc8f72a706ba23f03ca6553e1cb",
+          "c_cases": [
+            "0x10192",
+            "0x101ec",
+            "0x101f0"
+          ],
+          "meaning": "Low-byte sine phase, bodyD4 height, separate ground shadow and direct f5f0 tail",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010118-01025c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0x101f4",
+          "end_exclusive": "0x10202",
+          "sha256": "e38b6d0cbbc16003cdfaf76e9ee9b6c1b2ccea8e15760d7ff7fc56d63bb587b9",
+          "c_cases": [
+            "0x101f4",
+            "0x101fc"
+          ],
+          "meaning": "Actual speed16 and speed0 RTS callbacks",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010118-01025c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0x1023a",
+          "end_exclusive": "0x1025c",
+          "sha256": "0fd5f6bbcef5d0254d29312e0a88b0d207e37a6ae474b8859d8dd1e56adc4503",
+          "c_cases": [
+            "0x1023a",
+            "0x10246"
+          ],
+          "meaning": "Actual phase/D6/height reset and sound74 RTS callbacks",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010118-01025c.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfd40",
+          "end_exclusive": "0xfd4e",
+          "sha256": "5e01a31d358f0fd01840d44b45616782f153c9f3ed8405dc866b8cf4da0d0647",
+          "c_cases": [
+            "0xfd40"
+          ],
+          "meaning": "EXT.W D7, sound89 and actual RTS",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/00fd40-00fd4e.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xf5c4",
+          "end_exclusive": "0xf5cc",
+          "sha256": "ae330a5f51530d3106b95a56ac1479fcad449191da0c36f33f0e0a8bb5d7f940",
+          "c_cases": [
+            "0xf570"
+          ],
+          "meaning": "Physical A3 after signed ADDA.W and indirect JMP",
+          "assembly_listing": "build/pwrgoal/m16-host/next-scorer-assembly/mame/00f550-00f5f0.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        }
+      ],
+      "shared_recovered_dependencies": [
+        {
+          "entry": "0x10b7a",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Target approach with real10bd4 yield/RTS"
+        },
+        {
+          "entry": "0x10c06",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Nested approach and facing alignment with real10c34 yield/RTS"
+        },
+        {
+          "entry": "0xff0e",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Existing slide continuation; direct fallback, no second approach"
+        },
+        {
+          "entry": "0xf5d8",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Forty word-movement walk intervals"
+        },
+        {
+          "entry": "0xf5f0",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Sound stops, camera,reset tasks and formation dispatch"
+        },
+        {
+          "entry": "0x10608",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Actual formation movement,arrival and kickoff owner behavior"
+        }
+      ]
+    }
+  ],
+  "new_public_c_functions": 0,
+  "validation": "8320 new current-source oracle comparisons. Old goal-actor receipt remains historical and is not recounted.",
+  "untranslated_adjacent_code": [
+    {
+      "start": "0x10202",
+      "end_exclusive": "0x1023a",
+      "sha256": "4eb1600ca90f94acf9146a475c2dab3ddf8e4162d7adc60c5d63a521e0e099d5",
+      "meaning": "Callbacks10202/1021a are adjacent but not referenced by100b4; not claimed as translated or covered."
+    }
+  ]
+}

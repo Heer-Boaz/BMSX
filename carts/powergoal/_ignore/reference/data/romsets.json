@@ -1,0 +1,947 @@
+{
+  "source": {
+    "repository": "mamedev/mame",
+    "commit": "639adca12184cbbf9d4e4f073d0b05d265af0d49",
+    "path": "src/mame/taito/taito_f3.cpp",
+    "sha256": "4636661ed1ec5d4e4d1b623845c0fd7bead9ed7f349240ce2c1cf6c4c7c5e2ad",
+    "url": "https://github.com/mamedev/mame/blob/639adca12184cbbf9d4e4f073d0b05d265af0d49/src/mame/taito/taito_f3.cpp"
+  },
+  "sets": {
+    "pwrgoal": {
+      "title": "Taito Power Goal (Ver 2.5O 1994/11/03)",
+      "regions": [
+        {
+          "name": "maincpu",
+          "size": 2097152,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-18.20",
+              "offset": 0,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "b92681c3",
+              "sha1": "0ca05a69d046668c878df3d2b7ae3172d748e290"
+            },
+            {
+              "name": "d94-17.19",
+              "offset": 1,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "6009333e",
+              "sha1": "4ab28f2d9e2b75adc668f5d9390e06086bbd97dc"
+            },
+            {
+              "name": "d94-16.18",
+              "offset": 2,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "c6dbc9c8",
+              "sha1": "4f096b59734db51eeddcf0649f2a6f11bdde9590"
+            },
+            {
+              "name": "d94-22.17",
+              "offset": 3,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "f672e487",
+              "sha1": "da62afc82aeae4aeeebbee0965cda3d84464ad09"
+            }
+          ]
+        },
+        {
+          "name": "sprites",
+          "size": 12582912,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-09.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "425e6bec",
+              "sha1": "512508e7137fcdebdf2240dbbd37ea0cf1c4dcdc"
+            },
+            {
+              "name": "d94-08.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "bd909caf",
+              "sha1": "33952883afb8fe9b55dd258435af99881925e8d5"
+            },
+            {
+              "name": "d94-07.bin",
+              "offset": 8388608,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "c8c95e49",
+              "sha1": "9bfdf63d6059b01a4cd5813239ba1bd98453a56b"
+            },
+            {
+              "name": "d94-06.bin",
+              "offset": 1,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "0ed1df55",
+              "sha1": "10b22407ad0e03c37363783ee80f2cbf98a802a0"
+            },
+            {
+              "name": "d94-05.bin",
+              "offset": 4194305,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "121c8542",
+              "sha1": "ec9b7e56c97a8b6ed0423f05b789ca89b1bb0d36"
+            },
+            {
+              "name": "d94-04.bin",
+              "offset": 8388609,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "24958b50",
+              "sha1": "ea15ffa3a615e3e67c1bade6f6ef45424479115e"
+            }
+          ]
+        },
+        {
+          "name": "sprites_hi",
+          "size": 6291456,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-03.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "95e32072",
+              "sha1": "9797f65ecadc6b0f209bf262396315b61855c433"
+            },
+            {
+              "name": "d94-02.bin",
+              "offset": 2097152,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "f460b9ac",
+              "sha1": "e36a812791bd0360380f397b1bc6c357391f585a"
+            },
+            {
+              "name": "d94-01.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "410ffccd",
+              "sha1": "0cab00c8e9de92ad81ac61f25bbe8bfd60f45ae0"
+            }
+          ]
+        },
+        {
+          "name": "tilemap",
+          "size": 2097152,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-14.bin",
+              "offset": 0,
+              "size": 1048576,
+              "group": 2,
+              "stride": 4,
+              "crc32": "b8ba5761",
+              "sha1": "7966ef3166d7d6b9913478eaef5dd4a2bf7d5a06"
+            },
+            {
+              "name": "d94-13.bin",
+              "offset": 2,
+              "size": 1048576,
+              "group": 2,
+              "stride": 4,
+              "crc32": "cafc68ce",
+              "sha1": "5c1f49951e83d812f0c7697751f4876ab1d08141"
+            }
+          ]
+        },
+        {
+          "name": "tilemap_hi",
+          "size": 1048576,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-12.bin",
+              "offset": 0,
+              "size": 1048576,
+              "group": 1,
+              "stride": 1,
+              "crc32": "47064189",
+              "sha1": "99ceeb326dcc2e1c3acba8ac14d94dcb17c6e032"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:audiocpu",
+          "size": 1572864,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-19.bin",
+              "offset": 1048576,
+              "size": 262144,
+              "group": 1,
+              "stride": 2,
+              "crc32": "c93dbcf4",
+              "sha1": "413520e652d809651aff9b1b74e6353112d34c12"
+            },
+            {
+              "name": "d94-20.bin",
+              "offset": 1048577,
+              "size": 262144,
+              "group": 1,
+              "stride": 2,
+              "crc32": "f232bf64",
+              "sha1": "bbfeae0785fc49c12aa6d9b1bd6ff7c8515f8fe7"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:ensoniq",
+          "size": 8388608,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-10.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "a22563ae",
+              "sha1": "85f2a4ca5e085ac1d4c15feb737229764697ae85"
+            },
+            {
+              "name": "d94-11.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "61ed83fa",
+              "sha1": "f6ca60b7af61fd3ac01a987f949d7a7bc96e43ff"
+            }
+          ]
+        }
+      ]
+    },
+    "hthero95": {
+      "title": "Hat Trick Hero '95 (Ver 2.5J 1994/11/03)",
+      "regions": [
+        {
+          "name": "maincpu",
+          "size": 2097152,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-18.20",
+              "offset": 0,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "b92681c3",
+              "sha1": "0ca05a69d046668c878df3d2b7ae3172d748e290"
+            },
+            {
+              "name": "d94-17.19",
+              "offset": 1,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "6009333e",
+              "sha1": "4ab28f2d9e2b75adc668f5d9390e06086bbd97dc"
+            },
+            {
+              "name": "d94-16.18",
+              "offset": 2,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "c6dbc9c8",
+              "sha1": "4f096b59734db51eeddcf0649f2a6f11bdde9590"
+            },
+            {
+              "name": "d94-15.17",
+              "offset": 3,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "187c85ab",
+              "sha1": "8270930b95fafe5ad92ea978c1558c491d9668b0"
+            }
+          ]
+        },
+        {
+          "name": "sprites",
+          "size": 12582912,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-09.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "425e6bec",
+              "sha1": "512508e7137fcdebdf2240dbbd37ea0cf1c4dcdc"
+            },
+            {
+              "name": "d94-08.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "bd909caf",
+              "sha1": "33952883afb8fe9b55dd258435af99881925e8d5"
+            },
+            {
+              "name": "d94-07.bin",
+              "offset": 8388608,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "c8c95e49",
+              "sha1": "9bfdf63d6059b01a4cd5813239ba1bd98453a56b"
+            },
+            {
+              "name": "d94-06.bin",
+              "offset": 1,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "0ed1df55",
+              "sha1": "10b22407ad0e03c37363783ee80f2cbf98a802a0"
+            },
+            {
+              "name": "d94-05.bin",
+              "offset": 4194305,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "121c8542",
+              "sha1": "ec9b7e56c97a8b6ed0423f05b789ca89b1bb0d36"
+            },
+            {
+              "name": "d94-04.bin",
+              "offset": 8388609,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "24958b50",
+              "sha1": "ea15ffa3a615e3e67c1bade6f6ef45424479115e"
+            }
+          ]
+        },
+        {
+          "name": "sprites_hi",
+          "size": 6291456,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-03.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "95e32072",
+              "sha1": "9797f65ecadc6b0f209bf262396315b61855c433"
+            },
+            {
+              "name": "d94-02.bin",
+              "offset": 2097152,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "f460b9ac",
+              "sha1": "e36a812791bd0360380f397b1bc6c357391f585a"
+            },
+            {
+              "name": "d94-01.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "410ffccd",
+              "sha1": "0cab00c8e9de92ad81ac61f25bbe8bfd60f45ae0"
+            }
+          ]
+        },
+        {
+          "name": "tilemap",
+          "size": 2097152,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-14.bin",
+              "offset": 0,
+              "size": 1048576,
+              "group": 2,
+              "stride": 4,
+              "crc32": "b8ba5761",
+              "sha1": "7966ef3166d7d6b9913478eaef5dd4a2bf7d5a06"
+            },
+            {
+              "name": "d94-13.bin",
+              "offset": 2,
+              "size": 1048576,
+              "group": 2,
+              "stride": 4,
+              "crc32": "cafc68ce",
+              "sha1": "5c1f49951e83d812f0c7697751f4876ab1d08141"
+            }
+          ]
+        },
+        {
+          "name": "tilemap_hi",
+          "size": 1048576,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-12.bin",
+              "offset": 0,
+              "size": 1048576,
+              "group": 1,
+              "stride": 1,
+              "crc32": "47064189",
+              "sha1": "99ceeb326dcc2e1c3acba8ac14d94dcb17c6e032"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:audiocpu",
+          "size": 1572864,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-19.bin",
+              "offset": 1048576,
+              "size": 262144,
+              "group": 1,
+              "stride": 2,
+              "crc32": "c93dbcf4",
+              "sha1": "413520e652d809651aff9b1b74e6353112d34c12"
+            },
+            {
+              "name": "d94-20.bin",
+              "offset": 1048577,
+              "size": 262144,
+              "group": 1,
+              "stride": 2,
+              "crc32": "f232bf64",
+              "sha1": "bbfeae0785fc49c12aa6d9b1bd6ff7c8515f8fe7"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:ensoniq",
+          "size": 8388608,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-10.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "a22563ae",
+              "sha1": "85f2a4ca5e085ac1d4c15feb737229764697ae85"
+            },
+            {
+              "name": "d94-11.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "61ed83fa",
+              "sha1": "f6ca60b7af61fd3ac01a987f949d7a7bc96e43ff"
+            }
+          ]
+        }
+      ]
+    },
+    "hthero95u": {
+      "title": "Hat Trick Hero '95 (Ver 2.5A 1994/11/03)",
+      "regions": [
+        {
+          "name": "maincpu",
+          "size": 2097152,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-18.20",
+              "offset": 0,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "b92681c3",
+              "sha1": "0ca05a69d046668c878df3d2b7ae3172d748e290"
+            },
+            {
+              "name": "d94-17.19",
+              "offset": 1,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "6009333e",
+              "sha1": "4ab28f2d9e2b75adc668f5d9390e06086bbd97dc"
+            },
+            {
+              "name": "d94-16.18",
+              "offset": 2,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "c6dbc9c8",
+              "sha1": "4f096b59734db51eeddcf0649f2a6f11bdde9590"
+            },
+            {
+              "name": "d94-21.17",
+              "offset": 3,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "8175d411",
+              "sha1": "b93ffef510ecfaced6cae07ea6cd549af7473049"
+            }
+          ]
+        },
+        {
+          "name": "sprites",
+          "size": 12582912,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-09.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "425e6bec",
+              "sha1": "512508e7137fcdebdf2240dbbd37ea0cf1c4dcdc"
+            },
+            {
+              "name": "d94-08.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "bd909caf",
+              "sha1": "33952883afb8fe9b55dd258435af99881925e8d5"
+            },
+            {
+              "name": "d94-07.bin",
+              "offset": 8388608,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "c8c95e49",
+              "sha1": "9bfdf63d6059b01a4cd5813239ba1bd98453a56b"
+            },
+            {
+              "name": "d94-06.bin",
+              "offset": 1,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "0ed1df55",
+              "sha1": "10b22407ad0e03c37363783ee80f2cbf98a802a0"
+            },
+            {
+              "name": "d94-05.bin",
+              "offset": 4194305,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "121c8542",
+              "sha1": "ec9b7e56c97a8b6ed0423f05b789ca89b1bb0d36"
+            },
+            {
+              "name": "d94-04.bin",
+              "offset": 8388609,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "24958b50",
+              "sha1": "ea15ffa3a615e3e67c1bade6f6ef45424479115e"
+            }
+          ]
+        },
+        {
+          "name": "sprites_hi",
+          "size": 6291456,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-03.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "95e32072",
+              "sha1": "9797f65ecadc6b0f209bf262396315b61855c433"
+            },
+            {
+              "name": "d94-02.bin",
+              "offset": 2097152,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "f460b9ac",
+              "sha1": "e36a812791bd0360380f397b1bc6c357391f585a"
+            },
+            {
+              "name": "d94-01.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "410ffccd",
+              "sha1": "0cab00c8e9de92ad81ac61f25bbe8bfd60f45ae0"
+            }
+          ]
+        },
+        {
+          "name": "tilemap",
+          "size": 2097152,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-14.bin",
+              "offset": 0,
+              "size": 1048576,
+              "group": 2,
+              "stride": 4,
+              "crc32": "b8ba5761",
+              "sha1": "7966ef3166d7d6b9913478eaef5dd4a2bf7d5a06"
+            },
+            {
+              "name": "d94-13.bin",
+              "offset": 2,
+              "size": 1048576,
+              "group": 2,
+              "stride": 4,
+              "crc32": "cafc68ce",
+              "sha1": "5c1f49951e83d812f0c7697751f4876ab1d08141"
+            }
+          ]
+        },
+        {
+          "name": "tilemap_hi",
+          "size": 1048576,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-12.bin",
+              "offset": 0,
+              "size": 1048576,
+              "group": 1,
+              "stride": 1,
+              "crc32": "47064189",
+              "sha1": "99ceeb326dcc2e1c3acba8ac14d94dcb17c6e032"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:audiocpu",
+          "size": 1572864,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-19.bin",
+              "offset": 1048576,
+              "size": 262144,
+              "group": 1,
+              "stride": 2,
+              "crc32": "c93dbcf4",
+              "sha1": "413520e652d809651aff9b1b74e6353112d34c12"
+            },
+            {
+              "name": "d94-20.bin",
+              "offset": 1048577,
+              "size": 262144,
+              "group": 1,
+              "stride": 2,
+              "crc32": "f232bf64",
+              "sha1": "bbfeae0785fc49c12aa6d9b1bd6ff7c8515f8fe7"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:ensoniq",
+          "size": 8388608,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-10.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "a22563ae",
+              "sha1": "85f2a4ca5e085ac1d4c15feb737229764697ae85"
+            },
+            {
+              "name": "d94-11.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "61ed83fa",
+              "sha1": "f6ca60b7af61fd3ac01a987f949d7a7bc96e43ff"
+            }
+          ]
+        }
+      ]
+    },
+    "hthero95a": {
+      "title": "Hat Trick Hero '95 (Ver 2.6Asia 1994/11/17)",
+      "regions": [
+        {
+          "name": "maincpu",
+          "size": 2097152,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-26.20",
+              "offset": 0,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "3170fa0b",
+              "sha1": "75ce8eacbf64e370c5967541102e34d8aa3f815a"
+            },
+            {
+              "name": "d94-25.19",
+              "offset": 1,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "dfd5cbf9",
+              "sha1": "56b15eaf1032fa32c1c08ca0f9ab9701af12cbe4"
+            },
+            {
+              "name": "d94-24.18",
+              "offset": 2,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "d97269cc",
+              "sha1": "bbbd40368c713ce5baaaca3735ca41e0e72e8dc0"
+            },
+            {
+              "name": "d94-23.17",
+              "offset": 3,
+              "size": 262144,
+              "group": 1,
+              "stride": 4,
+              "crc32": "71092708",
+              "sha1": "ceb4bc42406c4627d3046b56958344496688b060"
+            }
+          ]
+        },
+        {
+          "name": "sprites",
+          "size": 12582912,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-09.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "425e6bec",
+              "sha1": "512508e7137fcdebdf2240dbbd37ea0cf1c4dcdc"
+            },
+            {
+              "name": "d94-08.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "bd909caf",
+              "sha1": "33952883afb8fe9b55dd258435af99881925e8d5"
+            },
+            {
+              "name": "d94-07.bin",
+              "offset": 8388608,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "c8c95e49",
+              "sha1": "9bfdf63d6059b01a4cd5813239ba1bd98453a56b"
+            },
+            {
+              "name": "d94-06.bin",
+              "offset": 1,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "0ed1df55",
+              "sha1": "10b22407ad0e03c37363783ee80f2cbf98a802a0"
+            },
+            {
+              "name": "d94-05.bin",
+              "offset": 4194305,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "121c8542",
+              "sha1": "ec9b7e56c97a8b6ed0423f05b789ca89b1bb0d36"
+            },
+            {
+              "name": "d94-04.bin",
+              "offset": 8388609,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "24958b50",
+              "sha1": "ea15ffa3a615e3e67c1bade6f6ef45424479115e"
+            }
+          ]
+        },
+        {
+          "name": "sprites_hi",
+          "size": 6291456,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-03.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "95e32072",
+              "sha1": "9797f65ecadc6b0f209bf262396315b61855c433"
+            },
+            {
+              "name": "d94-02.bin",
+              "offset": 2097152,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "f460b9ac",
+              "sha1": "e36a812791bd0360380f397b1bc6c357391f585a"
+            },
+            {
+              "name": "d94-01.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 1,
+              "crc32": "410ffccd",
+              "sha1": "0cab00c8e9de92ad81ac61f25bbe8bfd60f45ae0"
+            }
+          ]
+        },
+        {
+          "name": "tilemap",
+          "size": 2097152,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-14.bin",
+              "offset": 0,
+              "size": 1048576,
+              "group": 2,
+              "stride": 4,
+              "crc32": "b8ba5761",
+              "sha1": "7966ef3166d7d6b9913478eaef5dd4a2bf7d5a06"
+            },
+            {
+              "name": "d94-13.bin",
+              "offset": 2,
+              "size": 1048576,
+              "group": 2,
+              "stride": 4,
+              "crc32": "cafc68ce",
+              "sha1": "5c1f49951e83d812f0c7697751f4876ab1d08141"
+            }
+          ]
+        },
+        {
+          "name": "tilemap_hi",
+          "size": 1048576,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-12.bin",
+              "offset": 0,
+              "size": 1048576,
+              "group": 1,
+              "stride": 1,
+              "crc32": "47064189",
+              "sha1": "99ceeb326dcc2e1c3acba8ac14d94dcb17c6e032"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:audiocpu",
+          "size": 1572864,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-19.bin",
+              "offset": 1048576,
+              "size": 262144,
+              "group": 1,
+              "stride": 2,
+              "crc32": "c93dbcf4",
+              "sha1": "413520e652d809651aff9b1b74e6353112d34c12"
+            },
+            {
+              "name": "d94-20.bin",
+              "offset": 1048577,
+              "size": 262144,
+              "group": 1,
+              "stride": 2,
+              "crc32": "f232bf64",
+              "sha1": "bbfeae0785fc49c12aa6d9b1bd6ff7c8515f8fe7"
+            }
+          ]
+        },
+        {
+          "name": "taito_en:ensoniq",
+          "size": 8388608,
+          "fill": 0,
+          "loads": [
+            {
+              "name": "d94-10.bin",
+              "offset": 0,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "a22563ae",
+              "sha1": "85f2a4ca5e085ac1d4c15feb737229764697ae85"
+            },
+            {
+              "name": "d94-11.bin",
+              "offset": 4194304,
+              "size": 2097152,
+              "group": 1,
+              "stride": 2,
+              "crc32": "61ed83fa",
+              "sha1": "f6ca60b7af61fd3ac01a987f949d7a7bc96e43ff"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

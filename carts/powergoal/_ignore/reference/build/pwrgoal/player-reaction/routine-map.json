@@ -1,0 +1,163 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original decoded MC68020 byte addresses; all range endpoints exclusive.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_player_reaction.c",
+      "header": "logic/recovered_player_reaction.h",
+      "validation_report": "build/pwrgoal/player-reaction/validation.json",
+      "c_function": "powergoal_player_reaction_begin",
+      "title": "Native continuation state for original player reaction",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "complete_reaction_intervals"
+      ],
+      "role": "host-adapter",
+      "notes": "Initializes only native coroutine state; no original game RAM writes or independent ROM body."
+    },
+    {
+      "c_source": "logic/recovered_player_reaction.c",
+      "header": "logic/recovered_player_reaction.h",
+      "validation_report": "build/pwrgoal/player-reaction/validation.json",
+      "c_function": "powergoal_player_reaction_tick",
+      "title": "Backward fall, lying wait and get-up to the original reset jump",
+      "entries": [
+        "0x16b66",
+        "0x16c16"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x16b66",
+          "end_exclusive": "0x16c06",
+          "sha256": "4fe9409942776c76f9a85fae387930ea24bb4cfe486a7cb0e0f21a2f2e2a9384"
+        },
+        {
+          "start": "0x16c16",
+          "end_exclusive": "0x16c6a",
+          "sha256": "5a82d761219230e6698550e367fc8ed79ccd7ea1508852cc165b2c6280c627ac"
+        },
+        {
+          "start": "0x17322",
+          "end_exclusive": "0x17368",
+          "sha256": "de5ed7002e94587621ba3011585ee159b693bb9f6c8e238f95cf9113e48b14b4"
+        }
+      ],
+      "aliases": [
+        "render"
+      ],
+      "validation_groups": [
+        "entry_direction_and_release",
+        "live_height_word_arithmetic",
+        "complete_reaction_intervals",
+        "M8_native_boundary_instruction_replay",
+        "independent_mame"
+      ],
+      "role": "coroutine",
+      "notes": "Original16b66 reverses facing with ADDI.B, conditionally releases ball2b288, and retains live D4 height over33 yields. The16c16 tail waits actor+46 byte+1 updates, or121 for global0090=3, then35 get-up updates. Body179c4 uses post-moveXYZ plus ground shadow177fa. Lying17a3a uses ground projection/4716; get-up17368 uses pre-moveXY. End clears actor+3c and high flag bits7/6, then tail-JMP14ba8 before reset. This does not RTS through the dispatcher stacked return16948.",
+      "tables": [
+        {
+          "start": "0x16b48",
+          "end_exclusive": "0x16b50",
+          "width": 2,
+          "meaning": "Get-up DBRA counters16,8,8,ffff:17/9/9 updates"
+        },
+        {
+          "start": "0x16b5e",
+          "end_exclusive": "0x16b66",
+          "width": 2,
+          "meaning": "Four LOD bases for six backward-fall poses and eight directions"
+        },
+        {
+          "start": "0x16c06",
+          "end_exclusive": "0x16c0e",
+          "width": 2,
+          "meaning": "Four LOD bases for the lying ground pose"
+        },
+        {
+          "start": "0x16c0e",
+          "end_exclusive": "0x16c16",
+          "width": 2,
+          "meaning": "Four LOD bases for the three get-up poses"
+        },
+        {
+          "start": "0x16c6a",
+          "end_exclusive": "0x16c78",
+          "width": 2,
+          "meaning": "Fall DBRA counters2,8,8,3,3,3,ffff:3/9/9/4/4/4 updates"
+        },
+        {
+          "start": "0x16c78",
+          "end_exclusive": "0x16c84",
+          "width": 2,
+          "meaning": "Explicit fall pose words0,1,2,3,4,5; multiplied by8"
+        },
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "width": 2,
+          "meaning": "Original Q14 cosine words used by movement2062"
+        }
+      ],
+      "external_boundaries": [
+        "0x2b288",
+        "0x16f38",
+        "0x16f30",
+        "0x179c4",
+        "0x17a3a",
+        "0x17368",
+        "0x177fa",
+        "0x1886",
+        "0x974",
+        "0x14ba8"
+      ]
+    }
+  ],
+  "caller_contracts": [
+    {
+      "source": "Original registered callback168d6",
+      "selector_code_ranges": [
+        {
+          "start": "0x168d6",
+          "end_exclusive": "0x168fe",
+          "sha256": "380c3f00e95b42f9770501b6184cbae24eebb55ffca4541367f96c9deb51e669"
+        },
+        {
+          "start": "0x1693e",
+          "end_exclusive": "0x1694e",
+          "sha256": "519b39fabb2d317b13e8c8466da74e649d0cd34179c639a10d5f266d9b0be79c"
+        }
+      ],
+      "dispatcher_table": {
+        "start": "0x168fe",
+        "end_exclusive": "0x1693e",
+        "sha256": "7235643f9cb9ef2b3f89ccbb8ae2c9ab069f6d27722e7e6d1075fffc89e5ee6a"
+      },
+      "selected_bit": 2,
+      "selected_entry": "0x16b66",
+      "stacked_return": "0x16948",
+      "existing_C_mapping": "logic/recovered_contact.c:powergoal_receive_player_tick",
+      "proof_group": "callback_dispatch_handoff",
+      "notes": "Four pending-flag cases4/5/6/7 match original prefix and C external handoff. New reaction enters in the same actor update. No extra16994 reception is executed."
+    },
+    {
+      "source": "Natural MAME reaction",
+      "capture": "captures/player-reaction-002/run.json",
+      "actor": "0x412cc8",
+      "entry": "0x16b66",
+      "stacked_return": "0x16948",
+      "actual_finish": "0x14ba8",
+      "notes": "Original16c66 abandons the callback subroutine return by JMP. Reset14ba8 restores A7 fromA6 and resumes outer dispatch; the coroutine reports the pre-reset boundary."
+    },
+    {
+      "source": "M8 native host boundary",
+      "capture": "captures/player-reaction-native-m8-boundary/provenance.json",
+      "actor": "0x4128c8",
+      "entry": "0x16b66",
+      "completed_host_updates": 1579,
+      "notes": "Explicit native input fixture, not original-MAME evidence. It is independently replayed by unchanged original instructions."
+    }
+  ],
+  "independent_capture": "captures/player-reaction-002/run.json",
+  "scope": "This M9 map and regression cover16b66 and shared16c16 lying/get-up tail. Additional M10 forward16ab2 is mapped and proved in build/pwrgoal/contact-action/routine-map.json and validation.json. Existing movement/release/dispatcher modules retain their own maps. Renderer, sound and original scheduler stack replacement remain explicit output/caller boundaries."
+}

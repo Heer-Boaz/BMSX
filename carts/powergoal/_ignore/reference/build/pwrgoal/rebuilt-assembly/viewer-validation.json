@@ -1,0 +1,222 @@
+{
+  "passed": true,
+  "kind": "targeted_compact_M19_assembly_viewer_check",
+  "browser_engine_executed": false,
+  "generated_html": "build/pwrgoal/rebuilt-assembly/index.html",
+  "generated_html_sha256": "452f086430e081d2469f70dc019a70f8763b1dfb36de2642b00e5ef7b929dce5",
+  "evidence_index_sha256": "1e0e59f46b61cc803161d6920ff7d5438a6bd059a46d8b039f9a646e3cf6f481",
+  "source_sha256": {
+    "scripts/check_compact_assembly_viewer.cjs": "142ebb620b8fee91377df09bcf496d998ac4256ab331aef59dc8acf32a7d048f",
+    "scripts/validate_assembly_viewer.cjs": "a739ebbb295b64c76baa3f6898aaefef1ee90e894ff56a2559697478c476d84d",
+    "tools/assembly_viewer.html": "76d742676e69b57a3beaa55aeaee41433af793f0063cbd39f12e6cf703b91cab"
+  },
+  "checks": [
+    {
+      "name": "actual_inline_script_and_current_index_identity",
+      "passed": true,
+      "records": 315
+    },
+    {
+      "name": "all_embedded_attestations_retain_exact_original_identities",
+      "passed": true,
+      "attestations": 50,
+      "sources": 40
+    },
+    {
+      "name": "M19_search_and_exact_primary_C_pairs",
+      "passed": true,
+      "records": 6,
+      "record_instruction_references": 592
+    },
+    {
+      "name": "M19_all_55_block_links_select_exact_ASM_and_primary_or_alias_C",
+      "passed": true,
+      "blocks": 55,
+      "by_module": {
+        "foul": 28,
+        "keeper_ready_jump": 27
+      },
+      "alias_blocks": [
+        {
+          "record": "foul.powergoal_foul_tick",
+          "block": 21,
+          "symbol": "distances"
+        },
+        {
+          "record": "foul.powergoal_foul_tick",
+          "block": 22,
+          "symbol": "nearest"
+        },
+        {
+          "record": "foul.powergoal_foul_tick",
+          "block": 23,
+          "symbol": "select_three"
+        },
+        {
+          "record": "foul.powergoal_foul_tick",
+          "block": 24,
+          "symbol": "effect"
+        },
+        {
+          "record": "keeper_ready_jump.powergoal_keeper_continue",
+          "block": 9,
+          "symbol": "animation"
+        },
+        {
+          "record": "keeper_ready_jump.powergoal_keeper_continue",
+          "block": 10,
+          "symbol": "contact"
+        }
+      ]
+    },
+    {
+      "name": "M19_alias_pane_returns_to_primary_definition_on_block_or_record_selection",
+      "passed": true,
+      "alias_to_primary_transitions": 6,
+      "record_selection_resets": 6
+    },
+    {
+      "name": "M19_effect_dispatch_height_and_animation_words_navigate_as_data",
+      "passed": true,
+      "destinations": [
+        {
+          "address": "0x52e4",
+          "selected_record": "foul.powergoal_foul_tick",
+          "table_owner": "foul.powergoal_foul_tick",
+          "start": 21220,
+          "end_exclusive": 21288,
+          "sha256": "ceda75a40075859ad7160da0df0411c4f77625543702b06ba3d9a3842f064a8f"
+        },
+        {
+          "address": "0x555c",
+          "selected_record": "foul.powergoal_foul_tick",
+          "table_owner": "restart.powergoal_restart_match_tick",
+          "start": 21852,
+          "end_exclusive": 21884,
+          "sha256": "a4df2de55983cac2dcddf9a3a93b315f5eb6ab69ac0d66accb679b513dad51fe"
+        },
+        {
+          "address": "0x5590",
+          "selected_record": "foul.powergoal_foul_tick",
+          "table_owner": "powergoal_match_dispatch_reaction",
+          "start": 21904,
+          "end_exclusive": 21984,
+          "sha256": "777d895b0f88f339463db73483b1ba7ccf2449129f43e656fd47cb7aaa25d142"
+        },
+        {
+          "address": "0x227dc",
+          "selected_record": "keeper_ready_jump.powergoal_keeper_continue",
+          "table_owner": "powergoal_keeper_plan",
+          "start": 141276,
+          "end_exclusive": 141286,
+          "sha256": "80bc89cfcc00d285a5297d447bd7b0128b9705153e4fa717493cfcc3eaf771f7"
+        },
+        {
+          "address": "0x227e6",
+          "selected_record": "keeper_ready_jump.powergoal_keeper_continue",
+          "table_owner": "powergoal_keeper_plan",
+          "start": 141286,
+          "end_exclusive": 141334,
+          "sha256": "b6a2d8c56ba5c49fe4d5f01990387b8e837b744d5b4132ba79029e572d2cc9c5"
+        },
+        {
+          "address": "0x22816",
+          "selected_record": "keeper_ready_jump.powergoal_keeper_continue",
+          "table_owner": "powergoal_keeper_plan",
+          "start": 141334,
+          "end_exclusive": 141344,
+          "sha256": "388764e87b3f39e64d3005a4d4d2fa8c6208595cfe013f0c9aa395c780a3eec0"
+        },
+        {
+          "address": "0x21f34",
+          "selected_record": "keeper_ready_jump.powergoal_keeper_continue",
+          "table_owner": "keeper_ready_jump.powergoal_keeper_continue",
+          "start": 139060,
+          "end_exclusive": 139092,
+          "sha256": "2299d371bd393b77d5e05c999f6404c4589c8a3e358ea11c7abc23b89fcc3e7e"
+        },
+        {
+          "address": "0x226f2",
+          "selected_record": "keeper_ready_jump.powergoal_keeper_continue",
+          "table_owner": "keeper_ready_jump.powergoal_keeper_continue",
+          "start": 141042,
+          "end_exclusive": 141050,
+          "sha256": "da00133ebedc37d2b899fee359c14daa47278bfb819388b6cb36eebe60b6d45b"
+        }
+      ]
+    },
+    {
+      "name": "M19_current_source_bindings_and_recorded_2873_2350_group_counts",
+      "passed": true,
+      "reports": {
+        "build/pwrgoal/foul/validation.json": {
+          "module": "foul",
+          "cases": 2873,
+          "matched_sources": 11
+        },
+        "build/pwrgoal/keeper-ready-jump/validation.json": {
+          "module": "keeper_ready_jump",
+          "cases": 2350,
+          "matched_sources": 22
+        }
+      },
+      "displayed_group_rows": 104
+    },
+    {
+      "name": "M18_recorded_8295_8858_groups_keep_current_historical_source_status",
+      "passed": true,
+      "reports": {
+        "build/pwrgoal/scorer-fe08/validation.json": {
+          "module": "scorer_fe08",
+          "cases": 8295,
+          "matched_sources": 33,
+          "changed_sources": [
+            "logic/recovered_keeper.c",
+            "logic/recovered_keeper.h"
+          ]
+        },
+        "build/pwrgoal/near-action/validation.json": {
+          "module": "near_action",
+          "cases": 8858,
+          "matched_sources": 23,
+          "changed_sources": [
+            "logic/recovered_keeper.c",
+            "logic/recovered_keeper.h"
+          ]
+        }
+      },
+      "displayed_group_rows": 18,
+      "source_changes_checked_from_actual_bytes": true
+    },
+    {
+      "name": "attestation_download_does_not_impersonate_original_report",
+      "passed": true,
+      "downloads": 3,
+      "filename": "historical-attestation.json"
+    },
+    {
+      "name": "M17_recorded_8320_cases_keep_explicit_changed_goal_C_header_bindings",
+      "passed": true,
+      "recorded_instruction_cases": 8320,
+      "changed_bindings": 4,
+      "changed_sources": [
+        "logic/recovered_goal_actor.c",
+        "logic/recovered_goal_actor.h",
+        "logic/recovered_keeper.c",
+        "logic/recovered_keeper.h"
+      ]
+    },
+    {
+      "name": "changed_historical_goal_source_remains_visibly_changed",
+      "passed": true,
+      "changed_bindings": 5
+    }
+  ],
+  "original_instruction_cases_added": 0,
+  "original_execution_suites_rerun": false,
+  "method": "Actual standalone JavaScript in the existing limited DOM/event VM; M19 foul/keeper searches, all55 exact ASM/C block highlights, alias-to-primary pane transitions, numerical groups, current source hashes, and dynamically verified historical M18/M17 source changes/downloads.",
+  "limitations": [
+    "No browser-engine/CSS/layout test.",
+    "No original-machine execution or omitted full raw-report audit."
+  ]
+}

@@ -1,0 +1,123 @@
+{
+  "passed": true,
+  "browser_engine_executed": false,
+  "method": "Actual standalone inline JavaScript in Node VM, parsed generated HTML nodes, bubbling click/input/change/hash events, Blob download content and URL lifecycle checks.",
+  "generated_html": "build/pwrgoal/assembly/index.html",
+  "generated_html_sha256": "5df03825cf9f79884f6809d99ab3b66ff63b62d92186ece748501b94940b0ee4",
+  "viewer_template_sha256": "24d8aade8c53431fabf8330e5ceb814b1ef72ea4ab61a1d0870f85182200af7b",
+  "validator_sha256": "a739ebbb295b64c76baa3f6898aaefef1ee90e894ff56a2559697478c476d84d",
+  "record_count": 302,
+  "instruction_count": 16056,
+  "checks": [
+    {
+      "name": "source_hash_audit_is_complete_and_current",
+      "passed": true,
+      "reports": 45,
+      "recorded_sources": 885
+    },
+    {
+      "name": "standalone_script_matches_current_template",
+      "passed": true,
+      "generated_html_sha256": "5df03825cf9f79884f6809d99ab3b66ff63b62d92186ece748501b94940b0ee4",
+      "template_sha256": "24d8aade8c53431fabf8330e5ceb814b1ef72ea4ab61a1d0870f85182200af7b"
+    },
+    {
+      "name": "boot_and_initial_pair",
+      "passed": true
+    },
+    {
+      "name": "public_header_function_coverage",
+      "passed": true,
+      "public_functions": 171,
+      "host_adapter_records": 41
+    },
+    {
+      "name": "embedded_sources_and_function_definitions",
+      "passed": true,
+      "records": 302,
+      "sources": 38
+    },
+    {
+      "name": "all_routines_render_paired_assembly_and_C",
+      "passed": true,
+      "routines": 302
+    },
+    {
+      "name": "search_by_function_alias_title_instruction_and_entry",
+      "passed": true,
+      "queries": 15
+    },
+    {
+      "name": "module_filter_and_combined_query",
+      "passed": true,
+      "modules": 40
+    },
+    {
+      "name": "list_click_bubbles_from_label_and_updates_hash",
+      "passed": true
+    },
+    {
+      "name": "address_click_highlights_current_instruction",
+      "passed": true
+    },
+    {
+      "name": "cross_routine_address_to_assembly_and_C",
+      "passed": true
+    },
+    {
+      "name": "ROM_table_address_navigation_and_table_bytes",
+      "passed": true,
+      "tables": 319
+    },
+    {
+      "name": "unmapped_address_keeps_current_record_and_explains_boundary",
+      "passed": true
+    },
+    {
+      "name": "source_tab_displays_complete_module_and_helpers",
+      "passed": true,
+      "routines": 302
+    },
+    {
+      "name": "evidence_tab_displays_full_report_and_explicit_scope",
+      "passed": true,
+      "with_report": 302,
+      "host_records_without_report": 0,
+      "group_counts": 564
+    },
+    {
+      "name": "block_links_highlight_real_assembly_and_C_lines",
+      "passed": true,
+      "blocks": 89
+    },
+    {
+      "name": "hash_navigation_and_unknown_hash_fallback",
+      "passed": true
+    },
+    {
+      "name": "download_exact_ASM_C_map_and_validation_report",
+      "passed": true,
+      "downloads": 1208
+    },
+    {
+      "name": "embedded_validation_reports_match_current_files",
+      "passed": true,
+      "reports": 45
+    }
+  ],
+  "failed_check_count": 0,
+  "source_hash_audit": {
+    "file": "source-hash-audit.json",
+    "passed": true,
+    "report_counts": {
+      "current": 45
+    },
+    "all_recorded_source_hashes_current": true,
+    "all_reports_have_source_hashes": true
+  },
+  "limitations": [
+    "No browser engine, browser CSS/layout, real browser download persistence or browser-specific compatibility test was performed.",
+    "The small DOM adapter implements only APIs exercised by this viewer; it is not a general DOM conformance suite.",
+    "This verifies viewer behavior and version evidence, not the completeness of recovered game logic or exact CPU timings."
+  ]
+}

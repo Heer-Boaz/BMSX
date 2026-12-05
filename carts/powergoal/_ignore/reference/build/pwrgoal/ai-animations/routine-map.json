@@ -1,0 +1,541 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; code range ends exclusive",
+  "routines": [
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "header": "logic/recovered_ai_animation.h",
+      "function": "powergoal_ai_animation_route",
+      "entries": [
+        "0x17aa4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x17aa4",
+          "end_exclusive": "0x17aaa"
+        },
+        {
+          "start": "0x17aba",
+          "end_exclusive": "0x17af2"
+        },
+        {
+          "start": "0x17b12",
+          "end_exclusive": "0x17bac"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x17aaa",
+          "end_exclusive": "0x17aba",
+          "meaning": "four original draw/contact targets",
+          "width": 4
+        },
+        {
+          "start": "0x17af2",
+          "end_exclusive": "0x17b12",
+          "meaning": "eight relative-direction targets",
+          "width": 4
+        }
+      ],
+      "external_boundaries": [
+        "0x156f0",
+        "0x15634",
+        "0x1563c",
+        "0x32d26",
+        "0x32bd8"
+      ],
+      "validation_groups": [
+        "routing"
+      ]
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "header": "logic/recovered_ai_animation.h",
+      "function": "powergoal_ai_animation_tick",
+      "entries": [
+        "0x156f0",
+        "0x15634",
+        "0x1563c",
+        "0x32d26",
+        "0x32ddc",
+        "0x32e78"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x15634",
+          "end_exclusive": "0x156ca"
+        },
+        {
+          "start": "0x156f0",
+          "end_exclusive": "0x15780"
+        },
+        {
+          "start": "0x170dc",
+          "end_exclusive": "0x1717c"
+        },
+        {
+          "start": "0x32d26",
+          "end_exclusive": "0x32dd0"
+        },
+        {
+          "start": "0x32ddc",
+          "end_exclusive": "0x32e6c"
+        },
+        {
+          "start": "0x32e78",
+          "end_exclusive": "0x32e94"
+        },
+        {
+          "start": "0x1796e",
+          "end_exclusive": "0x179c4"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x1561c",
+          "end_exclusive": "0x15624",
+          "meaning": "first contact overlay bases",
+          "width": 2
+        },
+        {
+          "start": "0x15624",
+          "end_exclusive": "0x1562c",
+          "meaning": "second contact overlay bases",
+          "width": 2
+        },
+        {
+          "start": "0x1562c",
+          "end_exclusive": "0x15634",
+          "meaning": "contact body bases",
+          "width": 2
+        },
+        {
+          "start": "0x156ca",
+          "end_exclusive": "0x156da",
+          "meaning": "ordinary and special body bases",
+          "width": 2
+        },
+        {
+          "start": "0x32dd0",
+          "end_exclusive": "0x32ddc",
+          "meaning": "condition-walk bases with enlargement branch",
+          "width": 2
+        },
+        {
+          "start": "0x32e6c",
+          "end_exclusive": "0x32e78",
+          "meaning": "slow-walk bases",
+          "width": 2
+        },
+        {
+          "start": "0x32e94",
+          "end_exclusive": "0x32e9a",
+          "meaning": "formation-pose bases",
+          "width": 2
+        }
+      ],
+      "external_boundaries": [
+        "0x4580 projection",
+        "0x4730 projection conversion",
+        "0x31a0 sprite submission",
+        "0x1886 sound publication",
+        "0x974 yield"
+      ],
+      "shared_c_helpers": [
+        "powergoal_walk_animation_tick",
+        "powergoal_ai_contact_offset"
+      ],
+      "validation_groups": [
+        "animation_0x156f0",
+        "animation_0x15634",
+        "animation_0x1563c",
+        "animation_0x32d26",
+        "animation_0x32ddc",
+        "animation_0x32e78"
+      ],
+      "scope": "Animation state and original sprite arguments after explicit projection boundaries; projection-cache bytes remain external."
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "header": "logic/recovered_ai_animation.h",
+      "function": "powergoal_ai_contact_offset",
+      "entries": [
+        "0xdad4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0xdad4",
+          "end_exclusive": "0xdb1c"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0xdac8",
+          "end_exclusive": "0xdad4",
+          "meaning": "LOD pointers",
+          "width": 4
+        },
+        {
+          "start": "0xdb1c",
+          "end_exclusive": "0xdb3c",
+          "width": 4,
+          "meaning": "LOD0: eight direction pointers"
+        },
+        {
+          "start": "0xdb3c",
+          "end_exclusive": "0xdbdc",
+          "width": 1,
+          "meaning": "LOD0: eight sets of ten signed X/Y byte pairs"
+        },
+        {
+          "start": "0xdbdc",
+          "end_exclusive": "0xdbfc",
+          "width": 4,
+          "meaning": "LOD1: eight direction pointers"
+        },
+        {
+          "start": "0xdbfc",
+          "end_exclusive": "0xdc9c",
+          "width": 1,
+          "meaning": "LOD1: eight sets of ten signed X/Y byte pairs"
+        },
+        {
+          "start": "0xdc9c",
+          "end_exclusive": "0xdcbc",
+          "width": 4,
+          "meaning": "LOD2: eight direction pointers"
+        },
+        {
+          "start": "0xdcbc",
+          "end_exclusive": "0xdd5c",
+          "width": 1,
+          "meaning": "LOD2: eight sets of ten signed X/Y byte pairs"
+        }
+      ],
+      "external_boundaries": [],
+      "validation_groups": [
+        "contact_offset"
+      ]
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "header": "logic/recovered_ai_animation.h",
+      "function": "powergoal_ai_aerial_images",
+      "aliases": [
+        "direction"
+      ],
+      "entries": [
+        "0x3244e"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x3244e",
+          "end_exclusive": "0x32472"
+        },
+        {
+          "start": "0x179d0",
+          "end_exclusive": "0x17a3a"
+        },
+        {
+          "start": "0x177fa",
+          "end_exclusive": "0x17818"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x32472",
+          "end_exclusive": "0x3247a",
+          "meaning": "four body bases for aerial variant bit1 set",
+          "width": 2
+        },
+        {
+          "start": "0x3247a",
+          "end_exclusive": "0x32482",
+          "meaning": "four body bases for aerial variant bit1 clear",
+          "width": 2
+        }
+      ],
+      "external_boundaries": [
+        "0x4580 projection; original visibility supplied to C",
+        "0x4730 body scale conversion",
+        "0x4716 shadow scale conversion",
+        "0x31a0 body sprite queue",
+        "0x3220 separate shadow/background queue"
+      ],
+      "validation_groups": [
+        "aerial_body_shadow",
+        "aerial_word_overflow"
+      ],
+      "scope": "Original mode/pose/facing/LOD and enlarged-LOD image selection, exact body-before-shadow submission arguments. Read-only C image result excludes projection-cache writes and allocators. Both requests use current actor+6/+8 ground anchor with no pixel or world offset. The action controller owns all pose timing, movement and contact.",
+      "role": "partial",
+      "notes": "Original mode/pose/facing/LOD and enlarged-LOD image selection, exact body-before-shadow submission arguments. Read-only C image result excludes projection-cache writes and allocators. Both requests use current actor+6/+8 ground anchor with no pixel or world offset. The action controller owns all pose timing, movement and contact."
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "header": "logic/recovered_ai_animation.h",
+      "function": "powergoal_ai_contact_action_images",
+      "aliases": [
+        "direction"
+      ],
+      "entries": [
+        "0x32d02"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x32d02",
+          "end_exclusive": "0x32d26"
+        },
+        {
+          "start": "0x17960",
+          "end_exclusive": "0x179c4"
+        },
+        {
+          "start": "0x177fa",
+          "end_exclusive": "0x17818"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [
+        "0x45fa XYZ projection; original visibility supplied to C",
+        "0x4580 ground projection; original visibility supplied to C",
+        "0x4730 body scale conversion",
+        "0x4716 shadow scale conversion",
+        "0x31a0 body sprite queue",
+        "0x3220 separate shadow/background queue"
+      ],
+      "validation_groups": [
+        "contact_action_body_shadow",
+        "contact_action_word_edges"
+      ],
+      "role": "partial",
+      "scope": "Read-only original32d02 direct graphic selection and ADD.B16/LSR.W5 facing. Pose0 uses XYZ17960 body plus177fa ground shadow; every nonzero pose uses ground1796e body without shadow. No LOD table. Original clipping is supplied explicitly; projection/cache writes and queue allocators remain external. World height and phase timing belong to the separate contact-action controller.",
+      "notes": "Read-only original32d02 direct graphic selection and ADD.B16/LSR.W5 facing. Pose0 uses XYZ17960 body plus177fa ground shadow; every nonzero pose uses ground1796e body without shadow. No LOD table. Original clipping is supplied explicitly; projection/cache writes and queue allocators remain external. World height and phase timing belong to the separate contact-action controller."
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "header": "logic/recovered_ai_animation.h",
+      "function": "powergoal_ai_restart_body",
+      "entries": [
+        "0x10dd6"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x10dd6",
+          "end_exclusive": "0x10e0a",
+          "sha256": "b0d1bd5ec09d8f8b2c883f7568b8e3461c1c21515b50b32580ca00b268587b5c"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [
+        "0x31a0 original sprite-queue argument boundary; allocator external"
+      ],
+      "validation_groups": [
+        "restart_body_low_byte_facing",
+        "restart_unsigned_clip_edges",
+        "restart_seeded_words"
+      ],
+      "role": "leaf",
+      "scope": "Original10dd6 facing-low-byte body ID, full render word and original10dee wrapping unsigned clip test. No actor writes, shadow, sound or yield. Live D0.w supplies the base; projected D2.w/D3.w are explicit arguments. D4/A0 pass through unchanged at the original call boundary; the original instruction test compares all six sprite arguments.",
+      "notes": "MOVEQ16 plus ADD.B actor+5f discards the original facing high byte, unlike179d0. A visible coordinate can request a display candidate; callers must preserve the separate real projection/visibility contract."
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "header": "logic/recovered_ai_animation.h",
+      "function": "powergoal_ai_restart_walk_tick",
+      "entries": [
+        "0x10d24",
+        "0x10d52",
+        "0x10d7c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x10d24",
+          "end_exclusive": "0x10d4c",
+          "sha256": "e4351aab839d7824e1de34b6281bc07f6bfdc74d08c77098bb9965249da218e5"
+        },
+        {
+          "start": "0x10d52",
+          "end_exclusive": "0x10d70",
+          "sha256": "845b73695d19ff47bc1137713a43934f1f21ea2f275819043305d5adcda8a00a"
+        },
+        {
+          "start": "0x10d7c",
+          "end_exclusive": "0x10dc8",
+          "sha256": "61d41f6d2cb2fc65d63f1ba13e9515e8e7bb0659fb769ee5418b994bbd69f6ae"
+        },
+        {
+          "start": "0x10dd6",
+          "end_exclusive": "0x10e0a",
+          "sha256": "b0d1bd5ec09d8f8b2c883f7568b8e3461c1c21515b50b32580ca00b268587b5c"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x10d18",
+          "end_exclusive": "0x10d24",
+          "sha256": "9b08225ffc5e615fb7d7290ebeeba2477ae61c66dd9d100f5609077f7d7091f0",
+          "width": 2,
+          "meaning": "Six original LOD0/1/2 bases followed by actor.byte1 bit5 alternatives"
+        },
+        {
+          "start": "0x10d4c",
+          "end_exclusive": "0x10d52",
+          "sha256": "758352c099ffecc7ba83fdd56dafa6703fab4346be51372fd5224a1bfb7c0b9d",
+          "width": 2,
+          "meaning": "Three goal-underlay LOD bases; actor.byte1 bit5 is ignored"
+        },
+        {
+          "start": "0x10d70",
+          "end_exclusive": "0x10d7c",
+          "sha256": "749bef871c235c6aed6679937c400706f1d0fb6cbf14c9dd4273f103b3ea240b",
+          "width": 2,
+          "meaning": "Six original LOD0/1/2 bases followed by actor.byte1 bit5 alternatives"
+        }
+      ],
+      "external_boundaries": [
+        "0x4580 ground projection and actor+4c/+4e/+54 cache writes are an explicit caller boundary",
+        "0x4730 original scale conversion",
+        "0x31a0 original sprite-queue argument boundary; allocator external"
+      ],
+      "validation_groups": [
+        "restart_walk_phase_and_selectors",
+        "restart_unsigned_clip_edges",
+        "restart_seeded_words",
+        "goal_underlay_phase_and_selectors",
+        "goal_underlay_all_facing_bytes",
+        "goal_underlay_original_clip_edges",
+        "goal_underlay_seeded_words"
+      ],
+      "role": "partial",
+      "shared_c_helpers": [
+        "powergoal_ai_restart_body"
+      ],
+      "scope": "Original three/six-base selectors, phase word addition/reset, actor+4 speed copy and shared10dd6 body selection. Phase and speed writes precede clipping and occur even for hidden bodies. The adapter receives already projected coordinates and does not perform projection or allocate a queue. The original instruction suite explicitly compares4c/4e/54 cache writes and preserved50/52 bytes as boundary output; callers own movement and yields.",
+      "notes": "LOD0..2;10d24/10d7c add3 for actor.byte1 bit5,10d52 does not. Phase=WORD(old_phase+(speed>>3)); unsigned>=80 resets0. ANDI.Bf8 preserves the high byte. OriginalD6 exits as masked writtenphase>>2 with highword0, even when clipped; this live register affects the next action10 interval. No ordinary footstep logic is inserted."
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "header": "logic/recovered_ai_animation.h",
+      "function": "powergoal_ai_high_ball_images",
+      "entries": [
+        "0x31e82",
+        "0x321d0"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x31e82",
+          "end_exclusive": "0x31ef2",
+          "sha256": "49c8fd9be543f033fa2c75c89bf16fc4abff600545cea17e2f172538ceb9c5fa"
+        },
+        {
+          "start": "0x321d0",
+          "end_exclusive": "0x32242",
+          "sha256": "08532251a1d7d5b0e23af6d429310f0e96d4291a58c22f06a8867a64e31a0a3f"
+        },
+        {
+          "start": "0x177fa",
+          "end_exclusive": "0x17818",
+          "sha256": "61ab334966430c93d1bf4450060c0b40e71950b25702bdacf8c91e2877f81ff9"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x31ef2",
+          "end_exclusive": "0x31efe",
+          "sha256": "918e5a97a51df355ef012ef2120646cd113a99daa8882a7f30a3b632dd8c5fb5",
+          "width": 2,
+          "meaning": "Six original body bases: normal LOD0/1/2, then enlarged LOD0/1/2; aliases retained."
+        },
+        {
+          "start": "0x32242",
+          "end_exclusive": "0x32252",
+          "sha256": "cf2f4079bd754ebd601946bce93d64b3915d52d179b82bf66baa8551ab953da0",
+          "width": 2,
+          "meaning": "Eight original direction offsets indexed by the full unsigned facingword shifted right5. Ordinary byte values map to0,6,6,12,18,24,30,30."
+        },
+        {
+          "start": "0x32252",
+          "end_exclusive": "0x3225e",
+          "sha256": "387efd5ab0f54f3979cfbce0c25ca07234b43429c99f9e870806640cd5c0f2c1",
+          "width": 2,
+          "meaning": "Six original body bases: normal LOD0/1/2, then enlarged LOD0/1/2; aliases retained."
+        }
+      ],
+      "external_boundaries": [
+        "0x45fa original XYZ projection; supplied D0 is the complete scale including original height correction.",
+        "0x4580 separate ground projection for the shadow at the same actorXY, height0.",
+        "0x4730 body scale conversion receives source scale or its original doubled value;0x4716 converts the separate shadow projection.",
+        "Actor cache+4c/+4e is written on either clip outcome; source scale+54 only on visibility. These eight bytes are verified as explicit projection-boundary output; the C image helper remains read-only.",
+        "0x31a0 and0x3220 original body/background queue argument boundaries; allocation and final F3 drawing remain external."
+      ],
+      "validation_groups": [
+        "high_ball_all_poses_LOD_renderwords",
+        "high_ball_all_facing_bytes",
+        "high_ball_original_clip_edges",
+        "high_ball_scale_edges",
+        "high_ball_raw_pose_facing_words",
+        "high_ball_seeded_words"
+      ],
+      "role": "partial",
+      "scope": "Original custom high-ball image selection, unsigned clipping, pre-conversion scale branch and body/shadow order. Both requests are suppressed when the custom body is clipped. No counters, movement, contact or release are advanced here; the separate high-ball core owns those operations.",
+      "notes": "31e82 selects((facing>>4)&12)+literal poseword.321d0 selects the original direction-table word plus literal poseword. The full body renderword is preserved. Scale<0x20000 selects lod+3 even forLOD0 and doubles scale before4730. Domain entry31e82/321d0 and originalLOD0..2; raw pose/facing/renderword boundaries are independently tested. World height is never a pixel offset."
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "header": "logic/recovered_ai_animation.h",
+      "function": "powergoal_ai_official_tick",
+      "entries": [
+        "0x7b76",
+        "0x7ba2"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x7b76",
+          "end_exclusive": "0x7b94",
+          "sha256": "6dab4feb5aa7a4587a38ad411c71bfe70d871e01c6d3ee3e018464d9e6fcff76"
+        },
+        {
+          "start": "0x7ba2",
+          "end_exclusive": "0x7bd4",
+          "sha256": "61beae50133171d4805047e0b5fad17f56cf53c2400836e4810150f071e15a5b"
+        },
+        {
+          "start": "0x7bec",
+          "end_exclusive": "0x7c24",
+          "sha256": "64555df292495387f1e618f8777c709b6ccc8f19f73aa01831a7d4e18c39bf70"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x7b66",
+          "end_exclusive": "0x7b6c",
+          "sha256": "9fa464c2460f34000fe79f2a80b937251fe7ce014b5bc8e3bbb8741527dcd32d",
+          "width": 2,
+          "meaning": "Three original official idle LOD bases"
+        },
+        {
+          "start": "0x7b94",
+          "end_exclusive": "0x7b9a",
+          "sha256": "a69737048e19479191dff4617884222b7c0325bc3a2dcfc2a4773cca9002e5b3",
+          "width": 2,
+          "meaning": "Three original official walking LOD bases"
+        }
+      ],
+      "external_boundaries": [
+        "0x7b30 official idle look/random logic; tested at matchstate2 where the original gate is inactive.",
+        "0x4580 original ground projection suppliesD2/D3; no player4c..57 cache is written.",
+        "0x4730 original scale conversion preserves projectedD2/D3.",
+        "0x31a0 sprite queue arguments; allocator remains external."
+      ],
+      "validation_groups": [
+        "official_phase_and_selectors",
+        "official_all_facing_bytes",
+        "official_original_clip_edges",
+        "official_seeded_words"
+      ],
+      "role": "partial",
+      "scope": "Original official idle/walk image selection and all renderer-owned actor writes after explicit projection. Early7c08 clipping suppresses phase/speed/cache updates; only visible calls write+28/+2a. All128KiBRAM and all six queue arguments are compared, with only bounded stack bytes excluded.",
+      "notes": "Facinglowbyte+2d only:MOVEQ16/ADD.B/LSR.W5. Walkphase+36 adds speedword+30>>3 withWORD wrapping and unsigned80 reset; idle clears+4. Renderword0. WalkD6=80 on either clip path; idleD6 preserved. The real-state helper executes once with real projectedXY; a full-field presentation candidate must use the pre-call actor copy."
+    }
+  ]
+}

@@ -1,0 +1,687 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original decoded MC68020 byte addresses; all code/data endpoints exclusive.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "powergoal_restart_match_begin",
+      "title": "Native continuation for state4 match rule task",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "complete_corner_match_task"
+      ],
+      "role": "host-adapter",
+      "notes": "Initializes native continuation state only. It has no separate original ROM function body and writes no game RAM.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "powergoal_corner_begin",
+      "title": "Native continuation for the actual corneractor callback",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "complete_corner_actor_intervals"
+      ],
+      "role": "host-adapter",
+      "notes": "Initializes native continuation state only. It has no separate original ROM function body and writes no game RAM.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "powergoal_restart_worker_begin",
+      "title": "Native continuation for monitor and aim indicator tasks",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "complete_aim_worker_intervals",
+        "announcement_monitor_original_wait_and_video_request"
+      ],
+      "role": "host-adapter",
+      "notes": "Initializes native continuation state only. It has no separate original ROM function body and writes no game RAM.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "powergoal_restart_match_tick",
+      "title": "Original state4 rule branch, corner selection and real callback handoff",
+      "entries": [
+        "0x557c",
+        "0xd160"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x557c",
+          "end_exclusive": "0x5590",
+          "sha256": "79cb06f18adfc24e179e2b6943576b319e2c40c95974eb16e9e75a2a1c9e4c35"
+        },
+        {
+          "start": "0xd15c",
+          "end_exclusive": "0xd1b6",
+          "sha256": "8e49768fbcee8314242b95a37ef1c32e9258ff6cedc28cd5de1f9873c3c6628f"
+        },
+        {
+          "start": "0xd1ee",
+          "end_exclusive": "0xd218",
+          "sha256": "6e846a18fd16c4d49cdf3f301d001a44fe88935e20eefada50604164674f18a1"
+        },
+        {
+          "start": "0xd2a8",
+          "end_exclusive": "0xd356",
+          "sha256": "92433cd0003271d38be4e1f2acc7086a90df9accb62cf02435c824c28d266f00"
+        },
+        {
+          "start": "0xd3f6",
+          "end_exclusive": "0xd40c",
+          "sha256": "2341a7741b908e67e845dda77888b83b816fe30d91e53b3e47198c23617400aa"
+        },
+        {
+          "start": "0xd438",
+          "end_exclusive": "0xd44c",
+          "sha256": "5e5eeada10ce9bf33ab9d3e359635c5fce27096ed9786646580c0f02202356a9"
+        },
+        {
+          "start": "0x826c",
+          "end_exclusive": "0x827e",
+          "sha256": "e491c163d94d41ead54ce6ba85c03f396a00d145b591c3e59e778d25e4fa5043"
+        }
+      ],
+      "validation_groups": [
+        "match_rule_dispatch_and_corner_selection",
+        "rare_effect_counter_RNG_external_boundary",
+        "complete_corner_match_task",
+        "nearest_first_nine_distance_flags_and_ties",
+        "native_M10_out_boundary_rule_replay",
+        "independent_mame"
+      ],
+      "role": "coroutine",
+      "notes": "A5=410000. D7 preserves original packed ballXY while announcement8276 yields. Corner branch depends separately on ball lowbyte bit5 and highbyte bit6 XOR signed ballX. A1 retains the ten-player pool; D2/D3 retain cornerXY across the first yield. A0 retains selected actor across30 ticks and busy/height waits. Native state stores these values. The actual b8a carry is ignored atd340; no fabricated callback retry or official readiness gate is added. Exit is JMPb18. Other rules and the rare effect sequence remain explicit original continuations.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x555c",
+          "end_exclusive": "0x557c",
+          "sha256": "a4df2de55983cac2dcddf9a3a93b315f5eb6ab69ac0d66accb679b513dad51fe",
+          "width": 4,
+          "meaning": "Eight match-state task pointers; state4 selectsd160"
+        }
+      ],
+      "external_boundaries": [
+        "0x1886",
+        "0x2b288",
+        "0x974",
+        "0xb8a",
+        "0xb18",
+        "0xd1b6",
+        "0xd218",
+        "0xd35e"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "nearest",
+      "title": "Measure ten roster actors, select only the first nine",
+      "entries": [
+        "0x503a",
+        "0x5070"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x503a",
+          "end_exclusive": "0x5098",
+          "sha256": "dac922df925d590acac8f28126f3c19e1d6156dec450a67700a7be3e20b834ba"
+        }
+      ],
+      "validation_groups": [
+        "nearest_first_nine_distance_flags_and_ties",
+        "complete_corner_match_task",
+        "native_M10_out_boundary_rule_replay"
+      ],
+      "role": "factored-helper",
+      "notes": "503a writes high16 of wrapping sum of squared signed WORD deltas to each of ten actor+86 fields; zero actorword receivesffff.5070 considers only nine entries, requires positive signed actorword, compares unsigned distance and keeps the first equal candidate. A1 pool and D7 are preserved, A0 is the selected actor. Its final TST.W drives the caller retry.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "powergoal_corner_tick",
+      "title": "Complete corneractor: approach, announcement, aiming, kick and JMP14ba8",
+      "entries": [
+        "0xe810"
+      ],
+      "code_ranges": [
+        {
+          "start": "0xe810",
+          "end_exclusive": "0xeb78",
+          "sha256": "f986b1fe77f3d3bc0fccb0122d3a4338d734b0e1af25b1e1512503235a371cee"
+        },
+        {
+          "start": "0x8256",
+          "end_exclusive": "0x827e",
+          "sha256": "4da96b30728d08c37ee46dc595bf0388bce13a725cabb5b46c37fd6dda772926"
+        },
+        {
+          "start": "0x10ace",
+          "end_exclusive": "0x10b7a",
+          "sha256": "946a4ed898b889adbc098374158f503f31f2dbdc0049dad40045867c3d9d75f4"
+        },
+        {
+          "start": "0x3a1f6",
+          "end_exclusive": "0x3a1fa",
+          "sha256": "c20728c03972c0c234cdaa0248db840d6101aad8f96798d8fec7427fe23d11c9"
+        },
+        {
+          "start": "0xd44c",
+          "end_exclusive": "0xd458",
+          "sha256": "014e93cc49e9da218ef71cebe41737d953991787558be27e08c1b117bbdf9449"
+        }
+      ],
+      "validation_groups": [
+        "approach_word_arithmetic_and_exact_target",
+        "human_AI_direction_buttons_idle_and_timeout",
+        "sequence_signed_countdown_release_and_reset",
+        "complete_corner_actor_intervals",
+        "independent_mame"
+      ],
+      "role": "coroutine",
+      "notes": "A2 is the corneractor and A5=410000. Callback168d6 selects pendingbit0 ->55e0/action5 ->e810; stacked16948 is abandoned at the final JMP14ba8. The approach target is live D7, packed Yhigh/Xlow. A4=15510 is the true yielding idle helper. Human buttonmode also survives a yield inD7. During the kick A3 points to the current poseword and D7.w is the live countdown. First duration is decremented before drawing: full e3be has65 draws/release30, short e3ec59/release24. Release resets matchstate immediately and registers168d6, but the actor completes the remaining sequence before14ba8. Original camera cache/clip and VRAM body are explicit presentation boundaries.",
+      "aliases": [
+        "body_anchor",
+        "draw_walk"
+      ],
+      "tables": [
+        {
+          "start": "0xe7f8",
+          "end_exclusive": "0xe808",
+          "sha256": "b71e1f1863016b13b4dec7a3a867f6cdcf83a43c908ee0629a1fa3dd12e27ae6",
+          "width": 4,
+          "meaning": "Four packed camera offsets for the actual corner variant"
+        },
+        {
+          "start": "0xe808",
+          "end_exclusive": "0xe810",
+          "sha256": "a0048361818ddbd39d1d48a01582c1609974788849fced6499c8c926e1f160fa",
+          "width": 2,
+          "meaning": "Four corner facing words a0/e0/60/20"
+        },
+        {
+          "start": "0xe3b8",
+          "end_exclusive": "0xe3be",
+          "sha256": "62b21214b5e6d2864991fec63674e55a5a92a29032ad89566e3ac5b2d92e7d2c",
+          "width": 2,
+          "meaning": "Three LOD bases09dc/0d62/1281 for original10dd6 body selector"
+        },
+        {
+          "start": "0xe3be",
+          "end_exclusive": "0xe3ec",
+          "sha256": "f78de6f128cdd4c147efbcc5f7aabdb651a65f445d5ad87ac4170e3f6cccc281",
+          "width": 2,
+          "meaning": "Full eleven-pose duration/offset pairs, release8006 and zero sentinel"
+        },
+        {
+          "start": "0xe3ec",
+          "end_exclusive": "0xe416",
+          "sha256": "3f283f4e49baa2d85118aeedb5004e9ece39021343dc7eac1a32bbd2f43024ac",
+          "width": 2,
+          "meaning": "Short ten-pose duration/offset pairs, omitting pose18; release8006 and zero sentinel"
+        },
+        {
+          "start": "0xe288",
+          "end_exclusive": "0xe290",
+          "sha256": "2daa9c3da44c9c53cf07724450225bcf110f04c567922dd42f38d139580d4803",
+          "width": 2,
+          "meaning": "Four release speed words0/64/40/52"
+        },
+        {
+          "start": "0xe290",
+          "end_exclusive": "0xe2a0",
+          "sha256": "0437a34b017e642c84071873c35b90cc5dd30669aff372c9cf3eb79c3f83f30b",
+          "width": 4,
+          "meaning": "Mode-dependent human distance-table pointers"
+        },
+        {
+          "start": "0xe2b0",
+          "end_exclusive": "0xe2ee",
+          "sha256": "3d0de6f20ef32f5df20fd39624edd21ec629a8d0069cc2a45e6119a6fe3c3827",
+          "width": 2,
+          "meaning": "Mode1 distance for31 chargebyte values"
+        },
+        {
+          "start": "0xe2ee",
+          "end_exclusive": "0xe32c",
+          "sha256": "d784ae9c721c17ce9dd4e81b782a31c659f41f9825c7c268bace5c1d5c84b98a",
+          "width": 2,
+          "meaning": "Mode2 distance for31 chargebyte values"
+        },
+        {
+          "start": "0xe32c",
+          "end_exclusive": "0xe36a",
+          "sha256": "6656f065b1944b06f6be76952e6017ca0d650561a7ce2f4d74a050404b4e626b",
+          "width": 2,
+          "meaning": "Mode3 distance for31 chargebyte values"
+        },
+        {
+          "start": "0xdd5c",
+          "end_exclusive": "0xdd7c",
+          "sha256": "02515b18ff1b15e6c7b3740b8b8d225048bacfedef454d97de1a9cfe44699f73",
+          "width": 2,
+          "meaning": "Sixteen original direction-input words"
+        }
+      ],
+      "external_boundaries": [
+        "0xa80",
+        "0xa8a",
+        "0x974",
+        "0x4ea8",
+        "0x2b22a",
+        "0x30460",
+        "0x4580",
+        "0x4730",
+        "0x10d24",
+        "0x10d7c",
+        "0x10dd6",
+        "0x3a1fa",
+        "0xb7e",
+        "0x14ba8"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "camera",
+      "title": "Original corner and normal camera target parameters",
+      "entries": [
+        "0x6e5a",
+        "0x6ea0"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x6e5a",
+          "end_exclusive": "0x6e68",
+          "sha256": "f33137a9297d059c934a1f9ac61ba6f1a88bf6188892bf20c5e4abb45480035d"
+        },
+        {
+          "start": "0x6ea0",
+          "end_exclusive": "0x6eb8",
+          "sha256": "42e762ff144d2acee535b728bfa1cf51a6993b180005ec73f21d8eb63d8d0107"
+        },
+        {
+          "start": "0x6ec0",
+          "end_exclusive": "0x6ec8",
+          "sha256": "bb2719f67638769aaa39a7d25429f5f21a31d4fe5898c5505e4b9a2c81dbf1f2"
+        }
+      ],
+      "validation_groups": [
+        "complete_corner_actor_intervals",
+        "sequence_signed_countdown_release_and_reset",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "6e5a sets target parameters0/100 and flagbit6.6ea0 requests task36 restart and sets68/58 before the shared flag tail. This is camera state, not controller binding.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": [
+        "0xa80"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "move",
+      "title": "Exact signed Q14 corneractor movement",
+      "entries": [
+        "0x10c7a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x10c7a",
+          "end_exclusive": "0x10c9c",
+          "sha256": "a8ee7d9ced60a62e6b4adfa57724058bf7316069bc5df29314de039eec80017a"
+        },
+        {
+          "start": "0x2062",
+          "end_exclusive": "0x208a",
+          "sha256": "1519f8f6b5de97a50c357234ec5601e9b0c65b1768ae511d0451eab849babc71"
+        }
+      ],
+      "validation_groups": [
+        "approach_word_arithmetic_and_exact_target",
+        "sequence_signed_countdown_release_and_reset",
+        "complete_corner_actor_intervals"
+      ],
+      "role": "factored-helper",
+      "notes": "Actor+5c is the byte-indexed angle; actor+88 is signed WORD speed copied to+4.2062 uses original Q14 cosine words, signed multiplication, wrapping ASL.L2 and upper-word extraction. WorldXY additions wrap as words; no extra field clamp is invented.",
+      "aliases": [
+        "vector",
+        "component"
+      ],
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "Original Q14 cosine words"
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "face_start",
+      "title": "Original four-unit byte facing correction while awaiting announcement",
+      "entries": [
+        "0x10a8c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x10a8c",
+          "end_exclusive": "0x10aac",
+          "sha256": "e8b7c255e047170b69862a330496105033fe4004c351fce127d0ce60abfe1366"
+        },
+        {
+          "start": "0x4fb8",
+          "end_exclusive": "0x4fca",
+          "sha256": "fa7b510a5a41e5bd9270079d5a4aaa105f769b34718de6990f5defe9f74f3cdb"
+        }
+      ],
+      "validation_groups": [
+        "human_AI_direction_buttons_idle_and_timeout",
+        "complete_corner_actor_intervals",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "4fb8 returns sign of lowbyte target-facing difference.10a8c doubles that byte twice and adds only actor+5f; facing highbyte is retained. Nonzero change copies full facingword to actor+5c.",
+      "aliases": [
+        "turn"
+      ],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "draw_idle",
+      "title": "True yielding idle/tired pose helper used by the corneractor",
+      "entries": [
+        "0x15510",
+        "0x1556c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x15510",
+          "end_exclusive": "0x15564",
+          "sha256": "e9e11af26857057d033b2c3849a86c7ee4ded670cfec30b0438d50cc7d79eadc"
+        },
+        {
+          "start": "0x1556c",
+          "end_exclusive": "0x155c4",
+          "sha256": "24345ea2232ac470424d7394024c29052d23b66b41054a7953816b9762bb8264"
+        }
+      ],
+      "validation_groups": [
+        "human_AI_direction_buttons_idle_and_timeout",
+        "complete_corner_actor_intervals",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Original signed actor+b0 timer selects regular or tired path. Tired path preserves byte-sized counterab and toggles poseaa0/8. Both paths zero speeds+88/+4, call ground179d0 and yield1. Native caller stores the correct original return continuation for each invocation; image selection stays in the existing animation subsystem.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x15500",
+          "end_exclusive": "0x15508",
+          "sha256": "1dd364df14c88a04bfc41685b3f76e8b5ca364c9e428806d0cfc342b143745a7",
+          "width": 2,
+          "meaning": "Regular fielder idle LOD bases"
+        },
+        {
+          "start": "0x15508",
+          "end_exclusive": "0x15510",
+          "sha256": "f554cd9b806b9cb162941ae1f9d0d124a21298c96faa611de0b125ccb8cf89f4",
+          "width": 2,
+          "meaning": "Regular keeper idle LOD bases"
+        },
+        {
+          "start": "0x15564",
+          "end_exclusive": "0x1556c",
+          "sha256": "5ff770d81dfbfa11669cdfef644ed1cd334640803d7756d678f44b88a7e43694",
+          "width": 2,
+          "meaning": "Tired two-pose LOD bases"
+        }
+      ],
+      "external_boundaries": [
+        "0x179d0",
+        "0x974"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "aim_start",
+      "title": "Original aim indicator countdown initialization and allocation",
+      "entries": [
+        "0x108e4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x108e4",
+          "end_exclusive": "0x1091a",
+          "sha256": "a2a6023b5713092ad41167dce4bcc28bed4133911cbc6620c8bdc630bf4be310"
+        }
+      ],
+      "validation_groups": [
+        "complete_corner_actor_intervals",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Unsigned timer/12 initializes79a/796;798=12,79d/79c=ff,radius794=0. Requests actual task7 body1091a. No host readiness transition is substituted.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": [
+        "0xa8a"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "kick",
+      "title": "Original corner release sound, straight/curve branch and launch tail",
+      "entries": [
+        "0x109ee"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x109ee",
+          "end_exclusive": "0x10a66",
+          "sha256": "ae19af4916fefea4ada1393779a91f90dd86940b16f60f0901162c77758308e0"
+        },
+        {
+          "start": "0x1fbe",
+          "end_exclusive": "0x1fd2",
+          "sha256": "2b53dbfb70e136513a5772d8edd276d44b640ba8d724e3d0a060c2b993bd77eb"
+        }
+      ],
+      "validation_groups": [
+        "sequence_signed_countdown_release_and_reset",
+        "complete_corner_actor_intervals",
+        "independent_mame"
+      ],
+      "role": "factored-helper",
+      "notes": "Human low-nibble direction and signed byte angle difference or AI RNG choose2b01e/2b004/2b00c. AI first tests the high byte of current RNG before optionally advancing1fbe. Actor highbytebit5 is set; signed distance>800 selects sound60, else52. Launch uses existing exact ball-launch C; curved tail enters2b022 without the separate68 sound producer.",
+      "aliases": [
+        "rnd"
+      ],
+      "tables": [
+        {
+          "start": "0xdd5c",
+          "end_exclusive": "0xdd7c",
+          "sha256": "02515b18ff1b15e6c7b3740b8b8d225048bacfedef454d97de1a9cfe44699f73",
+          "width": 2,
+          "meaning": "Original human direction-input words"
+        }
+      ],
+      "external_boundaries": [
+        "0x1886",
+        "0x2b01e",
+        "0x2b004",
+        "0x2b00c"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_restart.c",
+      "header": "logic/recovered_restart.h",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "c_function": "powergoal_restart_worker_tick",
+      "title": "Actual announcement monitor and twelve-point aim indicator worker",
+      "entries": [
+        "0xe438",
+        "0x1091a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0xe438",
+          "end_exclusive": "0xe452",
+          "sha256": "1b090699ea302474dbf3769c225f2a1b14f0f85ab4a284cce7cd449ac1083f25"
+        },
+        {
+          "start": "0x1091a",
+          "end_exclusive": "0x109ee",
+          "sha256": "8a92c2efe9f614076e9b8a71ac8c09bd5a8e8e35b0f5a37307d8fb13a7d6545f"
+        },
+        {
+          "start": "0x3a1c2",
+          "end_exclusive": "0x3a1f6",
+          "sha256": "11c6af4367604702b9cbfded2ce5f8b328005d0dd1049ee99a8343f81487c3db"
+        }
+      ],
+      "validation_groups": [
+        "complete_aim_worker_intervals",
+        "aim_worker_controller_words_and_signed_edges",
+        "announcement_monitor_original_wait_and_video_request"
+      ],
+      "role": "coroutine",
+      "notes": "e438 yields before testing live announcement162 and exits through b18;3a1c2 conditionally writes UI state and emits original video fill1f8a.1091a loads signed owner-controller WORD into A2 (not an actorpointer);10922 generates12 world points. ADD.B controller,self preserves the highbyte; index<=remaining is signed WORD. Radius grows by4, first clears ready79d only after reaching132 then clamping128, and shrinks with exact SUBQ/BLE overflow. Countdown79a/798 likewise retains original subtraction flags. Task order is measured independently; worker begin/tick do not fabricate announcement completion.",
+      "aliases": [],
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "Original Q14 cosine for successive world indicator positions"
+        }
+      ],
+      "external_boundaries": [
+        "0x4580",
+        "0x4716",
+        "0x31a0",
+        "0x974",
+        "0x1f8a",
+        "0xb18"
+      ]
+    }
+  ],
+  "caller_contracts": [
+    {
+      "source": "Original pendingbit0 callback and action5 dispatcher",
+      "code_ranges": [
+        {
+          "start": "0x168d6",
+          "end_exclusive": "0x168fe",
+          "sha256": "380c3f00e95b42f9770501b6184cbae24eebb55ffca4541367f96c9deb51e669"
+        },
+        {
+          "start": "0x1693e",
+          "end_exclusive": "0x1694e",
+          "sha256": "519b39fabb2d317b13e8c8466da74e649d0cd34179c639a10d5f266d9b0be79c"
+        },
+        {
+          "start": "0x55e0",
+          "end_exclusive": "0x55f0",
+          "sha256": "7913c7f608ca336618b399677bc06d9cdaaddf2bced3ae018e14419dc68eca88"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x168fe",
+          "end_exclusive": "0x1693e",
+          "sha256": "7235643f9cb9ef2b3f89ccbb8ae2c9ab069f6d27722e7e6d1075fffc89e5ee6a",
+          "width": 4,
+          "meaning": "Pending-reaction handlers; bit0 selects55e0"
+        },
+        {
+          "start": "0x5590",
+          "end_exclusive": "0x55e0",
+          "sha256": "777d895b0f88f339463db73483b1ba7ccf2449129f43e656fd47cb7aaa25d142",
+          "width": 4,
+          "meaning": "Actor-action handlers; action5 selectse810"
+        }
+      ],
+      "selected_bit": 0,
+      "selected_action": 5,
+      "selected_entry": "0xe810",
+      "stacked_return": "0x16948",
+      "actual_final": "0x14ba8",
+      "existing_C_mapping": "logic/recovered_match.c:powergoal_match_dispatch_reaction",
+      "capture": "captures/restart-corner-actor-002/run.json",
+      "notes": "Natural e810 entry retains16948 atSP. Final action jumps14ba8; it does not return to16948. Existing match dispatcher owns pendingbit clearing and callback registration semantics."
+    },
+    {
+      "source": "Actual callback-task registration and scheduler ownership",
+      "code_ranges": [
+        {
+          "start": "0xb7e",
+          "end_exclusive": "0xb8a",
+          "sha256": "5bac8cd33e6756b84aa581fdfc05cab0b3f6a3e6ba15ca6e20db3d74f7408df6"
+        }
+      ],
+      "capture": [
+        "captures/restart-corner-match-001/run.json",
+        "captures/restart-corner-match-002/run.json"
+      ],
+      "notes": "Both complete natural match captures show selected actors registered168d6 beforeb8a, callbackslot0 and stateff01 after it. The match caller ignores carry. Parent host models actual registered slots and publishes the official24 request separately; the original scheduler/official actor is not reconstructed by this module."
+    },
+    {
+      "source": "Post-ball matchtask and reused announcement/aim slot",
+      "capture": "captures/restart-corner-order-001/run.json",
+      "validation_report": "build/pwrgoal/restart/validation.json",
+      "notes": "Original matchtask21 runs after ball in the same frame that state becomes4. Actual1+30 waits produce callbacks31frames after out, then actor startsnextrosterupdate at+32. Announcement25 and monitor execute afterball; monitor sees clearedannouncement one frame beforeaim, whose first0to4radius interval runs in its allocationframe. Aim reuses freed announcements slot. General taskallocation remains external."
+    }
+  ],
+  "independent_captures": [
+    "captures/restart-corner-match-001/run.json",
+    "captures/restart-corner-match-002/run.json",
+    "captures/restart-corner-actor-002/run.json",
+    "captures/restart-corner-order-001/run.json"
+  ],
+  "native_input": "captures/restart-native-m10-boundary/provenance.json",
+  "scope": "Complete normal corner branch actually reached by neutral M10, including rule choice, chosen actor and two actual task7 bodies. Other rule entries, rare effect sequence, general scheduler, official movement and original camera/VRAM renderer remain explicitly bounded."
+}

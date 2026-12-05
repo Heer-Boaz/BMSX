@@ -1,0 +1,2269 @@
+{
+  "kind": "compact_current_native_checkpoint_contexts",
+  "original_run_manifest": {
+    "path": "captures/native-m19-boundaries/run.json",
+    "sha256": "916c1db19420c77bc8ccdaf351f083eeafb16b1e2a41add39fe590a2fcdd906b",
+    "size_bytes": 19181,
+    "included": false
+  },
+  "original_MAME_evidence": false,
+  "original_instruction_cases_added": 0,
+  "scope": "Public API ordinary-input continuation of CDF0 and keeper1C7E6; current native behavior only. Preserved M18 prefixes; incomplete terminal attempts retained separately. No RAM/private-state injection.",
+  "context_contract": {
+    "foul_api": "powergoal_demo_foul_context(out[64])",
+    "goal_api": "powergoal_demo_goal_context(actor,out[20])",
+    "near_api": "powergoal_demo_near_context(actor,out[16])",
+    "read_only": true,
+    "canary_verified": true,
+    "unknown_register_bits_retained": true,
+    "physical_A7_not_invented": true
+  },
+  "native_context_scopes": [
+    "Read-only native task/actor adapters; not original CPU registers or scheduler stacks. Foul keeps its own D/A known-bit masks and top-first relative stack bytes, never a fabricated A7. Near D7.high remains unknown. Inactive goal data is historical. Keeper draw-state metadata describes world coordinates at the real body request; original228e2 still consumes cached projection fields."
+  ],
+  "source_sha256": {
+    "Makefile": "a36707025d945c05a5a4057c3f85e6a52f2a4a219e81e101a4ac6512d52e403d",
+    "logic/recovered_aerial.c": "c060e4fd695f32b1511a4451b0c760e3c27e03d245a5c53e09e5329e0f3b44c2",
+    "logic/recovered_aerial.h": "ddd1ba009dd313c60da56bb3bd8db74fd5b6b2b3f7fa5621877687348937d14a",
+    "logic/recovered_ai.c": "ed61c1531d814c5ea8164fcd8156cb278dbbf128431a8151dd92a26fcd0d9f4b",
+    "logic/recovered_ai.h": "80f24b3ec0614702c974f1207b6c1bff7f2d3c6faf74946efc0285d64ba17f87",
+    "logic/recovered_ai_actions.c": "336493a703ace525cebf418d1e03fef4f8cf66ce2a812106230509f8dba14e26",
+    "logic/recovered_ai_actions.h": "877fd31e03e3e71607e0d29649287f7235a6366fa0b8a2e97b077cf40b218cfd",
+    "logic/recovered_ai_animation.c": "a1554152a410b26ce19c1346db51c90b2e4ab84536d5c8012fd18c1098560ef3",
+    "logic/recovered_ai_animation.h": "92be1a260ede7aec750aed7994e9c9e30d7c7464fc7b4c507928ff24ed3b0474",
+    "logic/recovered_ai_support.c": "be70f8f33c2571cf7db773dff6c90743726a7abbe90efed5b8c591509d3eb22b",
+    "logic/recovered_ai_support.h": "0a44859c2117c7bbbcd7672842b3ea4a488e1b99f7859f4d43e485457ef35f41",
+    "logic/recovered_animation.c": "a29f668e6de8cc8a3145c7f8662df6905386b3dcc5ce9825bb49ce6c082d7a28",
+    "logic/recovered_animation.h": "ead7e9ce47234fbf284a92f8e60e2d78692efe90473e1bf04a73ebdea4961955",
+    "logic/recovered_announcement.c": "c250ab24f01790499ed01470f51d858df244c0308d6a759e3260fc7c6ed7d5f1",
+    "logic/recovered_announcement.h": "4aaecc72355f18317f6addd170b863c6e2f206dfa3a4d02e2f28ae06528a198f",
+    "logic/recovered_ball_control.c": "f81182cc7e62442b352a138064c1beb8fe39c61b0b2d22f0a573c9c07a3ee21f",
+    "logic/recovered_ball_control.h": "3f648918e0cd2591648c5acfac3d790612366affbc778afd9a2ee0c6f839e241",
+    "logic/recovered_ball_launch.c": "10c26a2bb3a9ff654f59844c53e0e328cf21a564b0ee1600430cf125a9ecf673",
+    "logic/recovered_ball_launch.h": "c1f9088508c4b733afa953e3f4008f3bb99ca48ccdb102f9e015796136f930cb",
+    "logic/recovered_camera.c": "6e240d48d6e8876d0d73c282c1d92269d578e1fe1bd00950700f60ebff817137",
+    "logic/recovered_camera.h": "d9bf7e6797678998da88bdeb522d89d75a3e30f0c3f860c5bda51dbf2a6d76b2",
+    "logic/recovered_contact.c": "42db3d19bcdda2055b1d6e4dfd13c629673bc3de716a995d0efef9a57e3b1859",
+    "logic/recovered_contact.h": "1718219a21a657cae3c7803c4d69627fec75deff7beb5880d9e989a4cab39419",
+    "logic/recovered_contact_action.c": "6428ed3e5ce708c9c776d3fb7a7521feb27dcbb7ba106cffae2c8660a60f189c",
+    "logic/recovered_contact_action.h": "8e1962c3f07f48ee3684b3465664552012b18b82a2eceee645f3b398b541784b",
+    "logic/recovered_field.c": "0c2264d6eb69f28b345f1f25a6ab423324a9de81a3883c196dca63d38fcf9b41",
+    "logic/recovered_field.h": "942194888bca799586c3f19f20984f6d6aaa4b5c3278af4d78bd2236536a1ffd",
+    "logic/recovered_field_action.c": "0a7a171f044874e4594e2aa2da29dbc3fc3c0290e075ed36a32528f8f00aeb55",
+    "logic/recovered_field_action.h": "e470097e204fb4197bdcc2e73b5b26d4fe66a23be6acd90a6a8ef88914ff27a9",
+    "logic/recovered_foul.c": "f9452ab700bc5cba3398feef7401ab3b3c36adce7c25079c183085ef87b58a92",
+    "logic/recovered_foul.h": "2cc512e8dfdd16a813d91ed7061ec7c43e2fe20e8994b0a5138cb2ee9f2be4f7",
+    "logic/recovered_front_ball.c": "98eefbe9729637dcde177d8673632e162d7c64f8e9f550a732ecabbb645ba6d6",
+    "logic/recovered_front_ball.h": "e1a3b111cf1a1875697fce0ec526fe84f584765f2c769f36bb8807cb06056d30",
+    "logic/recovered_geometry.c": "ecdec1350bc46fdf5b68aa13633f12242c1b0b5fac55561d3bbe669dcfc3d2ca",
+    "logic/recovered_geometry.h": "412b2443030148ab52d1388b361da3e33f93d45079c5a1ed42a201f5ca3f0622",
+    "logic/recovered_goal_actor.c": "5bb8f7ee5664b5c7185e0c49f53ea9ba330cbc5a8b5d93e4680e4839bdf529f2",
+    "logic/recovered_goal_actor.h": "b03d4d82e470f40b4b7bd41779bffef8799ed3ad426c0d3dcd99b43ae56120bf",
+    "logic/recovered_goal_result.c": "fce5cb18a2e72a76c0db46b8cb35307f590df8a54b0d1b4c8abe55f8be0d2c70",
+    "logic/recovered_goal_result.h": "906e4115450529c342170ad310691b29ff9ad40e70e705853b72e0306be8a6b3",
+    "logic/recovered_ground_action.c": "31d6f418c3da6c79924e52e10a55aea9d38cd69bf7d04383cf419385c5f92d93",
+    "logic/recovered_ground_action.h": "1bd4b8ecd14d637f90dda330ae4d1bea258e4430621bf0498a2b383ad69e59dd",
+    "logic/recovered_high_ball.c": "569a589854bca3ff059c59c713270952a9b4b805887d10e0abc690be6a500215",
+    "logic/recovered_high_ball.h": "6fb1ab9b9c6fbe5cc03ae1dc89418a91a571f90e35b8cc63176c675c6b43edaa",
+    "logic/recovered_input.c": "97e94f5652e0f5aed1378b107e6925a9aed050a7fd07d7fffc82d4665fa1a454",
+    "logic/recovered_input.h": "eed755eceed1aecd0288af60f0c72eeea9984600ee717a0928f62b05a7d8b8f7",
+    "logic/recovered_keeper.c": "b9b299f47393b81cebb027d62a198fb2f8cb8850df856cbfa2a0b32834f878aa",
+    "logic/recovered_keeper.h": "5ad81dd0f900257e369976bc2e21b89661ed8d82d23d89fdf68dc24915630774",
+    "logic/recovered_keeper_animation.c": "d6f1539c7d0a95d56523b9040e9098544d30599316299160af1b231cb388845b",
+    "logic/recovered_keeper_animation.h": "475e5f20b25e0070c0c6efc98234f061b9a14b58b83258b98a4ced780f581a3e",
+    "logic/recovered_keeper_route.c": "2659b1ecfd6f11f98d0923a99993dfcc7018e79559d48a27cf57e40250eb8452",
+    "logic/recovered_keeper_route.h": "c17771851e91ba6f4e0384738dc49be31c7df3740cc996a5b8ba60bfe0661ed1",
+    "logic/recovered_keeper_state6.c": "9d6a985c7e55633ed21a014835be3b0c46db1fabc4f0dbbd95b869a2d5d49fce",
+    "logic/recovered_keeper_state6.h": "8f7d62de39e8b521b6f2e809e3c7c9f8cae43f00f674fe5c73b360ddaa7c79e0",
+    "logic/recovered_match.c": "2aedd8bd433889602df64d29d6e57cdbbd9456d11602c09dee7327cfdf12b3e6",
+    "logic/recovered_match.h": "a65d33e1376d3a373f9ff1b4b7b9df90ccf92f387178b8c2c422aec688e17116",
+    "logic/recovered_movement.c": "7c607efcef039141d0bc8c8172c5ed1fe67dece9ce4e18b3c6319f937ec94434",
+    "logic/recovered_movement.h": "e965f7e13e9b71f30a6c0f4c24f1639b9f02a93bcf45ac3c3c82637e9a2a664b",
+    "logic/recovered_near_action.c": "4429698a9f04785ce64fb2b304fb19b409409a54e07643fe90d8ed020d71b4c6",
+    "logic/recovered_near_action.h": "eccfb72f52551bcb1f77ac168606772667477193322872da3a696fcde4e45bcb",
+    "logic/recovered_official_contact.c": "48e1ee04f3464f4f2d4c4e57d0e41995a32a751c6a8a9dc7e760694dbab66d12",
+    "logic/recovered_official_contact.h": "a5b5c34c8fe7d126a7c730832fa8ae77a7dff1bfae95af5656dcfa5aaaeb2065",
+    "logic/recovered_player.c": "3ad8d4fd31e1d7c9c836ffaf38e352a172d82acaac8829f13c055830bc10f740",
+    "logic/recovered_player.h": "ca6e75b7c9774582b3f4f3f806fdcf7e56ca60daa38b01668f8956c7cc42cb90",
+    "logic/recovered_player_reaction.c": "1d0f91ca7d98a8955506e6dab7871aeb96638ca84a1bc460a4777e02e5ec6678",
+    "logic/recovered_player_reaction.h": "869ec27b86bcfd3222b37c9d2b10731d81334c49cb6a0cf8f21ec956e691221a",
+    "logic/recovered_presentation.c": "a7020bf89131c78f05161b153fd6f15f551937bea7bca09aabe24bcf03c83e1e",
+    "logic/recovered_presentation.h": "6ac36447aaf5dc58c1d66e449988df786df8c20545f2ef9af88c1e56a8a556d2",
+    "logic/recovered_restart.c": "20f2b00dc1cee3262e176377d277bfb941cc17c57a5e7d463bacbb63c4934093",
+    "logic/recovered_restart.h": "9886e3d62e6a4193733f9bfe37393f40975f5e0288e2c8c56923dd8dc1e7be08",
+    "logic/recovered_selection.c": "9de0cae972e2fd60a7d7e327db1c43b9a6f93049471d62739d237eb50e51d294",
+    "logic/recovered_selection.h": "fab345c42e400f1182fda832ed57a0cb856048e0a1bed69b2b7d84b9a74421b3",
+    "logic/recovered_sound_commands.c": "4fdbda85bf9a8dd56bc2fb2860ee4111e8db314641b87179542386d1d93358e9",
+    "logic/recovered_sound_commands.h": "2096ce0922dea390c05c01facd3f89c06d598968e53e35278e215e3213b29098",
+    "logic/recovered_walk_animation.c": "8aed610365e18805b02c7817ed3801a896853e5fee936bfce7fc2153370f44a0",
+    "logic/recovered_walk_animation.h": "14c903e8f274933504d940ab4e248141e269a032b65f9b869409d49231065249",
+    "preview/match_host.inc": "f71aadab2fc2fb550b14c8a0b2de1b008ff96cc4483cee2ab3aeb71ea6ba74fd",
+    "preview/native_demo.c": "62a332db497b6934eac9538a5fbd162d56a3c662d529e9726c51817ed279ff28",
+    "preview/team_camera_host.inc": "4859d3dc095cf4c2e6e61dc0f4d4185b99b7c135d390f5c0fbb88e60952f96ba",
+    "preview/team_foul_host.inc": "0b7975b4f7b2c8a9c29a6166b18c811b0fbf02c0c554a92ce42ee6b90bd8328b",
+    "preview/team_goal_host.inc": "abac5b1f21de3b655efd0525ee35d58941cd0e481c8ab8225f98d2e4ff27a275",
+    "preview/team_host.inc": "bc02e24ac42077ff661c3d4987d534317f5f92ee0669575c161bc9c55f8085ba",
+    "preview/team_near_host.inc": "db4901faa4e9317fa4e7b1441eb7d0ed41cdd9c66f035caf59919a7d8328a7cc",
+    "scripts/capture_native_m16_boundaries.py": "c3b00b16a72306c16aa384b33a91da216c168fe345b432e0d75ade1ab0f56b98",
+    "scripts/capture_native_m18_boundaries.py": "a887e2cf84602d30439ec5076c0d23ca9a69a5ffa6708a74363e039a061db12d",
+    "scripts/capture_native_m19_boundaries.py": "2e2663e6d0f8cab463b69c2d1946eb8c4a9db20ee0d62b002f936bfe3bf19f08",
+    "scripts/play_pilot.py": "fd0ffd88554763107f557490d623fbe26f4249ccc2a2d9c90cad9209642ed227"
+  },
+  "current_source_binding_status": {
+    "matched": 86,
+    "missing": 0,
+    "changed": 0,
+    "details": [
+      {
+        "source": "Makefile",
+        "recorded_sha256": "a36707025d945c05a5a4057c3f85e6a52f2a4a219e81e101a4ac6512d52e403d",
+        "current_sha256": "a36707025d945c05a5a4057c3f85e6a52f2a4a219e81e101a4ac6512d52e403d",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_aerial.c",
+        "recorded_sha256": "c060e4fd695f32b1511a4451b0c760e3c27e03d245a5c53e09e5329e0f3b44c2",
+        "current_sha256": "c060e4fd695f32b1511a4451b0c760e3c27e03d245a5c53e09e5329e0f3b44c2",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_aerial.h",
+        "recorded_sha256": "ddd1ba009dd313c60da56bb3bd8db74fd5b6b2b3f7fa5621877687348937d14a",
+        "current_sha256": "ddd1ba009dd313c60da56bb3bd8db74fd5b6b2b3f7fa5621877687348937d14a",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ai.c",
+        "recorded_sha256": "ed61c1531d814c5ea8164fcd8156cb278dbbf128431a8151dd92a26fcd0d9f4b",
+        "current_sha256": "ed61c1531d814c5ea8164fcd8156cb278dbbf128431a8151dd92a26fcd0d9f4b",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ai.h",
+        "recorded_sha256": "80f24b3ec0614702c974f1207b6c1bff7f2d3c6faf74946efc0285d64ba17f87",
+        "current_sha256": "80f24b3ec0614702c974f1207b6c1bff7f2d3c6faf74946efc0285d64ba17f87",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ai_actions.c",
+        "recorded_sha256": "336493a703ace525cebf418d1e03fef4f8cf66ce2a812106230509f8dba14e26",
+        "current_sha256": "336493a703ace525cebf418d1e03fef4f8cf66ce2a812106230509f8dba14e26",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ai_actions.h",
+        "recorded_sha256": "877fd31e03e3e71607e0d29649287f7235a6366fa0b8a2e97b077cf40b218cfd",
+        "current_sha256": "877fd31e03e3e71607e0d29649287f7235a6366fa0b8a2e97b077cf40b218cfd",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ai_animation.c",
+        "recorded_sha256": "a1554152a410b26ce19c1346db51c90b2e4ab84536d5c8012fd18c1098560ef3",
+        "current_sha256": "a1554152a410b26ce19c1346db51c90b2e4ab84536d5c8012fd18c1098560ef3",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ai_animation.h",
+        "recorded_sha256": "92be1a260ede7aec750aed7994e9c9e30d7c7464fc7b4c507928ff24ed3b0474",
+        "current_sha256": "92be1a260ede7aec750aed7994e9c9e30d7c7464fc7b4c507928ff24ed3b0474",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ai_support.c",
+        "recorded_sha256": "be70f8f33c2571cf7db773dff6c90743726a7abbe90efed5b8c591509d3eb22b",
+        "current_sha256": "be70f8f33c2571cf7db773dff6c90743726a7abbe90efed5b8c591509d3eb22b",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ai_support.h",
+        "recorded_sha256": "0a44859c2117c7bbbcd7672842b3ea4a488e1b99f7859f4d43e485457ef35f41",
+        "current_sha256": "0a44859c2117c7bbbcd7672842b3ea4a488e1b99f7859f4d43e485457ef35f41",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_animation.c",
+        "recorded_sha256": "a29f668e6de8cc8a3145c7f8662df6905386b3dcc5ce9825bb49ce6c082d7a28",
+        "current_sha256": "a29f668e6de8cc8a3145c7f8662df6905386b3dcc5ce9825bb49ce6c082d7a28",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_animation.h",
+        "recorded_sha256": "ead7e9ce47234fbf284a92f8e60e2d78692efe90473e1bf04a73ebdea4961955",
+        "current_sha256": "ead7e9ce47234fbf284a92f8e60e2d78692efe90473e1bf04a73ebdea4961955",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_announcement.c",
+        "recorded_sha256": "c250ab24f01790499ed01470f51d858df244c0308d6a759e3260fc7c6ed7d5f1",
+        "current_sha256": "c250ab24f01790499ed01470f51d858df244c0308d6a759e3260fc7c6ed7d5f1",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_announcement.h",
+        "recorded_sha256": "4aaecc72355f18317f6addd170b863c6e2f206dfa3a4d02e2f28ae06528a198f",
+        "current_sha256": "4aaecc72355f18317f6addd170b863c6e2f206dfa3a4d02e2f28ae06528a198f",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ball_control.c",
+        "recorded_sha256": "f81182cc7e62442b352a138064c1beb8fe39c61b0b2d22f0a573c9c07a3ee21f",
+        "current_sha256": "f81182cc7e62442b352a138064c1beb8fe39c61b0b2d22f0a573c9c07a3ee21f",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ball_control.h",
+        "recorded_sha256": "3f648918e0cd2591648c5acfac3d790612366affbc778afd9a2ee0c6f839e241",
+        "current_sha256": "3f648918e0cd2591648c5acfac3d790612366affbc778afd9a2ee0c6f839e241",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ball_launch.c",
+        "recorded_sha256": "10c26a2bb3a9ff654f59844c53e0e328cf21a564b0ee1600430cf125a9ecf673",
+        "current_sha256": "10c26a2bb3a9ff654f59844c53e0e328cf21a564b0ee1600430cf125a9ecf673",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ball_launch.h",
+        "recorded_sha256": "c1f9088508c4b733afa953e3f4008f3bb99ca48ccdb102f9e015796136f930cb",
+        "current_sha256": "c1f9088508c4b733afa953e3f4008f3bb99ca48ccdb102f9e015796136f930cb",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_camera.c",
+        "recorded_sha256": "6e240d48d6e8876d0d73c282c1d92269d578e1fe1bd00950700f60ebff817137",
+        "current_sha256": "6e240d48d6e8876d0d73c282c1d92269d578e1fe1bd00950700f60ebff817137",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_camera.h",
+        "recorded_sha256": "d9bf7e6797678998da88bdeb522d89d75a3e30f0c3f860c5bda51dbf2a6d76b2",
+        "current_sha256": "d9bf7e6797678998da88bdeb522d89d75a3e30f0c3f860c5bda51dbf2a6d76b2",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_contact.c",
+        "recorded_sha256": "42db3d19bcdda2055b1d6e4dfd13c629673bc3de716a995d0efef9a57e3b1859",
+        "current_sha256": "42db3d19bcdda2055b1d6e4dfd13c629673bc3de716a995d0efef9a57e3b1859",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_contact.h",
+        "recorded_sha256": "1718219a21a657cae3c7803c4d69627fec75deff7beb5880d9e989a4cab39419",
+        "current_sha256": "1718219a21a657cae3c7803c4d69627fec75deff7beb5880d9e989a4cab39419",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_contact_action.c",
+        "recorded_sha256": "6428ed3e5ce708c9c776d3fb7a7521feb27dcbb7ba106cffae2c8660a60f189c",
+        "current_sha256": "6428ed3e5ce708c9c776d3fb7a7521feb27dcbb7ba106cffae2c8660a60f189c",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_contact_action.h",
+        "recorded_sha256": "8e1962c3f07f48ee3684b3465664552012b18b82a2eceee645f3b398b541784b",
+        "current_sha256": "8e1962c3f07f48ee3684b3465664552012b18b82a2eceee645f3b398b541784b",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_field.c",
+        "recorded_sha256": "0c2264d6eb69f28b345f1f25a6ab423324a9de81a3883c196dca63d38fcf9b41",
+        "current_sha256": "0c2264d6eb69f28b345f1f25a6ab423324a9de81a3883c196dca63d38fcf9b41",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_field.h",
+        "recorded_sha256": "942194888bca799586c3f19f20984f6d6aaa4b5c3278af4d78bd2236536a1ffd",
+        "current_sha256": "942194888bca799586c3f19f20984f6d6aaa4b5c3278af4d78bd2236536a1ffd",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_field_action.c",
+        "recorded_sha256": "0a7a171f044874e4594e2aa2da29dbc3fc3c0290e075ed36a32528f8f00aeb55",
+        "current_sha256": "0a7a171f044874e4594e2aa2da29dbc3fc3c0290e075ed36a32528f8f00aeb55",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_field_action.h",
+        "recorded_sha256": "e470097e204fb4197bdcc2e73b5b26d4fe66a23be6acd90a6a8ef88914ff27a9",
+        "current_sha256": "e470097e204fb4197bdcc2e73b5b26d4fe66a23be6acd90a6a8ef88914ff27a9",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_foul.c",
+        "recorded_sha256": "f9452ab700bc5cba3398feef7401ab3b3c36adce7c25079c183085ef87b58a92",
+        "current_sha256": "f9452ab700bc5cba3398feef7401ab3b3c36adce7c25079c183085ef87b58a92",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_foul.h",
+        "recorded_sha256": "2cc512e8dfdd16a813d91ed7061ec7c43e2fe20e8994b0a5138cb2ee9f2be4f7",
+        "current_sha256": "2cc512e8dfdd16a813d91ed7061ec7c43e2fe20e8994b0a5138cb2ee9f2be4f7",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_front_ball.c",
+        "recorded_sha256": "98eefbe9729637dcde177d8673632e162d7c64f8e9f550a732ecabbb645ba6d6",
+        "current_sha256": "98eefbe9729637dcde177d8673632e162d7c64f8e9f550a732ecabbb645ba6d6",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_front_ball.h",
+        "recorded_sha256": "e1a3b111cf1a1875697fce0ec526fe84f584765f2c769f36bb8807cb06056d30",
+        "current_sha256": "e1a3b111cf1a1875697fce0ec526fe84f584765f2c769f36bb8807cb06056d30",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_geometry.c",
+        "recorded_sha256": "ecdec1350bc46fdf5b68aa13633f12242c1b0b5fac55561d3bbe669dcfc3d2ca",
+        "current_sha256": "ecdec1350bc46fdf5b68aa13633f12242c1b0b5fac55561d3bbe669dcfc3d2ca",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_geometry.h",
+        "recorded_sha256": "412b2443030148ab52d1388b361da3e33f93d45079c5a1ed42a201f5ca3f0622",
+        "current_sha256": "412b2443030148ab52d1388b361da3e33f93d45079c5a1ed42a201f5ca3f0622",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_goal_actor.c",
+        "recorded_sha256": "5bb8f7ee5664b5c7185e0c49f53ea9ba330cbc5a8b5d93e4680e4839bdf529f2",
+        "current_sha256": "5bb8f7ee5664b5c7185e0c49f53ea9ba330cbc5a8b5d93e4680e4839bdf529f2",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_goal_actor.h",
+        "recorded_sha256": "b03d4d82e470f40b4b7bd41779bffef8799ed3ad426c0d3dcd99b43ae56120bf",
+        "current_sha256": "b03d4d82e470f40b4b7bd41779bffef8799ed3ad426c0d3dcd99b43ae56120bf",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_goal_result.c",
+        "recorded_sha256": "fce5cb18a2e72a76c0db46b8cb35307f590df8a54b0d1b4c8abe55f8be0d2c70",
+        "current_sha256": "fce5cb18a2e72a76c0db46b8cb35307f590df8a54b0d1b4c8abe55f8be0d2c70",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_goal_result.h",
+        "recorded_sha256": "906e4115450529c342170ad310691b29ff9ad40e70e705853b72e0306be8a6b3",
+        "current_sha256": "906e4115450529c342170ad310691b29ff9ad40e70e705853b72e0306be8a6b3",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ground_action.c",
+        "recorded_sha256": "31d6f418c3da6c79924e52e10a55aea9d38cd69bf7d04383cf419385c5f92d93",
+        "current_sha256": "31d6f418c3da6c79924e52e10a55aea9d38cd69bf7d04383cf419385c5f92d93",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_ground_action.h",
+        "recorded_sha256": "1bd4b8ecd14d637f90dda330ae4d1bea258e4430621bf0498a2b383ad69e59dd",
+        "current_sha256": "1bd4b8ecd14d637f90dda330ae4d1bea258e4430621bf0498a2b383ad69e59dd",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_high_ball.c",
+        "recorded_sha256": "569a589854bca3ff059c59c713270952a9b4b805887d10e0abc690be6a500215",
+        "current_sha256": "569a589854bca3ff059c59c713270952a9b4b805887d10e0abc690be6a500215",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_high_ball.h",
+        "recorded_sha256": "6fb1ab9b9c6fbe5cc03ae1dc89418a91a571f90e35b8cc63176c675c6b43edaa",
+        "current_sha256": "6fb1ab9b9c6fbe5cc03ae1dc89418a91a571f90e35b8cc63176c675c6b43edaa",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_input.c",
+        "recorded_sha256": "97e94f5652e0f5aed1378b107e6925a9aed050a7fd07d7fffc82d4665fa1a454",
+        "current_sha256": "97e94f5652e0f5aed1378b107e6925a9aed050a7fd07d7fffc82d4665fa1a454",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_input.h",
+        "recorded_sha256": "eed755eceed1aecd0288af60f0c72eeea9984600ee717a0928f62b05a7d8b8f7",
+        "current_sha256": "eed755eceed1aecd0288af60f0c72eeea9984600ee717a0928f62b05a7d8b8f7",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_keeper.c",
+        "recorded_sha256": "b9b299f47393b81cebb027d62a198fb2f8cb8850df856cbfa2a0b32834f878aa",
+        "current_sha256": "b9b299f47393b81cebb027d62a198fb2f8cb8850df856cbfa2a0b32834f878aa",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_keeper.h",
+        "recorded_sha256": "5ad81dd0f900257e369976bc2e21b89661ed8d82d23d89fdf68dc24915630774",
+        "current_sha256": "5ad81dd0f900257e369976bc2e21b89661ed8d82d23d89fdf68dc24915630774",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_keeper_animation.c",
+        "recorded_sha256": "d6f1539c7d0a95d56523b9040e9098544d30599316299160af1b231cb388845b",
+        "current_sha256": "d6f1539c7d0a95d56523b9040e9098544d30599316299160af1b231cb388845b",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_keeper_animation.h",
+        "recorded_sha256": "475e5f20b25e0070c0c6efc98234f061b9a14b58b83258b98a4ced780f581a3e",
+        "current_sha256": "475e5f20b25e0070c0c6efc98234f061b9a14b58b83258b98a4ced780f581a3e",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_keeper_route.c",
+        "recorded_sha256": "2659b1ecfd6f11f98d0923a99993dfcc7018e79559d48a27cf57e40250eb8452",
+        "current_sha256": "2659b1ecfd6f11f98d0923a99993dfcc7018e79559d48a27cf57e40250eb8452",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_keeper_route.h",
+        "recorded_sha256": "c17771851e91ba6f4e0384738dc49be31c7df3740cc996a5b8ba60bfe0661ed1",
+        "current_sha256": "c17771851e91ba6f4e0384738dc49be31c7df3740cc996a5b8ba60bfe0661ed1",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_keeper_state6.c",
+        "recorded_sha256": "9d6a985c7e55633ed21a014835be3b0c46db1fabc4f0dbbd95b869a2d5d49fce",
+        "current_sha256": "9d6a985c7e55633ed21a014835be3b0c46db1fabc4f0dbbd95b869a2d5d49fce",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_keeper_state6.h",
+        "recorded_sha256": "8f7d62de39e8b521b6f2e809e3c7c9f8cae43f00f674fe5c73b360ddaa7c79e0",
+        "current_sha256": "8f7d62de39e8b521b6f2e809e3c7c9f8cae43f00f674fe5c73b360ddaa7c79e0",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_match.c",
+        "recorded_sha256": "2aedd8bd433889602df64d29d6e57cdbbd9456d11602c09dee7327cfdf12b3e6",
+        "current_sha256": "2aedd8bd433889602df64d29d6e57cdbbd9456d11602c09dee7327cfdf12b3e6",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_match.h",
+        "recorded_sha256": "a65d33e1376d3a373f9ff1b4b7b9df90ccf92f387178b8c2c422aec688e17116",
+        "current_sha256": "a65d33e1376d3a373f9ff1b4b7b9df90ccf92f387178b8c2c422aec688e17116",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_movement.c",
+        "recorded_sha256": "7c607efcef039141d0bc8c8172c5ed1fe67dece9ce4e18b3c6319f937ec94434",
+        "current_sha256": "7c607efcef039141d0bc8c8172c5ed1fe67dece9ce4e18b3c6319f937ec94434",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_movement.h",
+        "recorded_sha256": "e965f7e13e9b71f30a6c0f4c24f1639b9f02a93bcf45ac3c3c82637e9a2a664b",
+        "current_sha256": "e965f7e13e9b71f30a6c0f4c24f1639b9f02a93bcf45ac3c3c82637e9a2a664b",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_near_action.c",
+        "recorded_sha256": "4429698a9f04785ce64fb2b304fb19b409409a54e07643fe90d8ed020d71b4c6",
+        "current_sha256": "4429698a9f04785ce64fb2b304fb19b409409a54e07643fe90d8ed020d71b4c6",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_near_action.h",
+        "recorded_sha256": "eccfb72f52551bcb1f77ac168606772667477193322872da3a696fcde4e45bcb",
+        "current_sha256": "eccfb72f52551bcb1f77ac168606772667477193322872da3a696fcde4e45bcb",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_official_contact.c",
+        "recorded_sha256": "48e1ee04f3464f4f2d4c4e57d0e41995a32a751c6a8a9dc7e760694dbab66d12",
+        "current_sha256": "48e1ee04f3464f4f2d4c4e57d0e41995a32a751c6a8a9dc7e760694dbab66d12",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_official_contact.h",
+        "recorded_sha256": "a5b5c34c8fe7d126a7c730832fa8ae77a7dff1bfae95af5656dcfa5aaaeb2065",
+        "current_sha256": "a5b5c34c8fe7d126a7c730832fa8ae77a7dff1bfae95af5656dcfa5aaaeb2065",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_player.c",
+        "recorded_sha256": "3ad8d4fd31e1d7c9c836ffaf38e352a172d82acaac8829f13c055830bc10f740",
+        "current_sha256": "3ad8d4fd31e1d7c9c836ffaf38e352a172d82acaac8829f13c055830bc10f740",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_player.h",
+        "recorded_sha256": "ca6e75b7c9774582b3f4f3f806fdcf7e56ca60daa38b01668f8956c7cc42cb90",
+        "current_sha256": "ca6e75b7c9774582b3f4f3f806fdcf7e56ca60daa38b01668f8956c7cc42cb90",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_player_reaction.c",
+        "recorded_sha256": "1d0f91ca7d98a8955506e6dab7871aeb96638ca84a1bc460a4777e02e5ec6678",
+        "current_sha256": "1d0f91ca7d98a8955506e6dab7871aeb96638ca84a1bc460a4777e02e5ec6678",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_player_reaction.h",
+        "recorded_sha256": "869ec27b86bcfd3222b37c9d2b10731d81334c49cb6a0cf8f21ec956e691221a",
+        "current_sha256": "869ec27b86bcfd3222b37c9d2b10731d81334c49cb6a0cf8f21ec956e691221a",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_presentation.c",
+        "recorded_sha256": "a7020bf89131c78f05161b153fd6f15f551937bea7bca09aabe24bcf03c83e1e",
+        "current_sha256": "a7020bf89131c78f05161b153fd6f15f551937bea7bca09aabe24bcf03c83e1e",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_presentation.h",
+        "recorded_sha256": "6ac36447aaf5dc58c1d66e449988df786df8c20545f2ef9af88c1e56a8a556d2",
+        "current_sha256": "6ac36447aaf5dc58c1d66e449988df786df8c20545f2ef9af88c1e56a8a556d2",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_restart.c",
+        "recorded_sha256": "20f2b00dc1cee3262e176377d277bfb941cc17c57a5e7d463bacbb63c4934093",
+        "current_sha256": "20f2b00dc1cee3262e176377d277bfb941cc17c57a5e7d463bacbb63c4934093",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_restart.h",
+        "recorded_sha256": "9886e3d62e6a4193733f9bfe37393f40975f5e0288e2c8c56923dd8dc1e7be08",
+        "current_sha256": "9886e3d62e6a4193733f9bfe37393f40975f5e0288e2c8c56923dd8dc1e7be08",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_selection.c",
+        "recorded_sha256": "9de0cae972e2fd60a7d7e327db1c43b9a6f93049471d62739d237eb50e51d294",
+        "current_sha256": "9de0cae972e2fd60a7d7e327db1c43b9a6f93049471d62739d237eb50e51d294",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_selection.h",
+        "recorded_sha256": "fab345c42e400f1182fda832ed57a0cb856048e0a1bed69b2b7d84b9a74421b3",
+        "current_sha256": "fab345c42e400f1182fda832ed57a0cb856048e0a1bed69b2b7d84b9a74421b3",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_sound_commands.c",
+        "recorded_sha256": "4fdbda85bf9a8dd56bc2fb2860ee4111e8db314641b87179542386d1d93358e9",
+        "current_sha256": "4fdbda85bf9a8dd56bc2fb2860ee4111e8db314641b87179542386d1d93358e9",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_sound_commands.h",
+        "recorded_sha256": "2096ce0922dea390c05c01facd3f89c06d598968e53e35278e215e3213b29098",
+        "current_sha256": "2096ce0922dea390c05c01facd3f89c06d598968e53e35278e215e3213b29098",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_walk_animation.c",
+        "recorded_sha256": "8aed610365e18805b02c7817ed3801a896853e5fee936bfce7fc2153370f44a0",
+        "current_sha256": "8aed610365e18805b02c7817ed3801a896853e5fee936bfce7fc2153370f44a0",
+        "status": "match"
+      },
+      {
+        "source": "logic/recovered_walk_animation.h",
+        "recorded_sha256": "14c903e8f274933504d940ab4e248141e269a032b65f9b869409d49231065249",
+        "current_sha256": "14c903e8f274933504d940ab4e248141e269a032b65f9b869409d49231065249",
+        "status": "match"
+      },
+      {
+        "source": "preview/match_host.inc",
+        "recorded_sha256": "f71aadab2fc2fb550b14c8a0b2de1b008ff96cc4483cee2ab3aeb71ea6ba74fd",
+        "current_sha256": "f71aadab2fc2fb550b14c8a0b2de1b008ff96cc4483cee2ab3aeb71ea6ba74fd",
+        "status": "match"
+      },
+      {
+        "source": "preview/native_demo.c",
+        "recorded_sha256": "62a332db497b6934eac9538a5fbd162d56a3c662d529e9726c51817ed279ff28",
+        "current_sha256": "62a332db497b6934eac9538a5fbd162d56a3c662d529e9726c51817ed279ff28",
+        "status": "match"
+      },
+      {
+        "source": "preview/team_camera_host.inc",
+        "recorded_sha256": "4859d3dc095cf4c2e6e61dc0f4d4185b99b7c135d390f5c0fbb88e60952f96ba",
+        "current_sha256": "4859d3dc095cf4c2e6e61dc0f4d4185b99b7c135d390f5c0fbb88e60952f96ba",
+        "status": "match"
+      },
+      {
+        "source": "preview/team_foul_host.inc",
+        "recorded_sha256": "0b7975b4f7b2c8a9c29a6166b18c811b0fbf02c0c554a92ce42ee6b90bd8328b",
+        "current_sha256": "0b7975b4f7b2c8a9c29a6166b18c811b0fbf02c0c554a92ce42ee6b90bd8328b",
+        "status": "match"
+      },
+      {
+        "source": "preview/team_goal_host.inc",
+        "recorded_sha256": "abac5b1f21de3b655efd0525ee35d58941cd0e481c8ab8225f98d2e4ff27a275",
+        "current_sha256": "abac5b1f21de3b655efd0525ee35d58941cd0e481c8ab8225f98d2e4ff27a275",
+        "status": "match"
+      },
+      {
+        "source": "preview/team_host.inc",
+        "recorded_sha256": "bc02e24ac42077ff661c3d4987d534317f5f92ee0669575c161bc9c55f8085ba",
+        "current_sha256": "bc02e24ac42077ff661c3d4987d534317f5f92ee0669575c161bc9c55f8085ba",
+        "status": "match"
+      },
+      {
+        "source": "preview/team_near_host.inc",
+        "recorded_sha256": "db4901faa4e9317fa4e7b1441eb7d0ed41cdd9c66f035caf59919a7d8328a7cc",
+        "current_sha256": "db4901faa4e9317fa4e7b1441eb7d0ed41cdd9c66f035caf59919a7d8328a7cc",
+        "status": "match"
+      },
+      {
+        "source": "scripts/capture_native_m16_boundaries.py",
+        "recorded_sha256": "c3b00b16a72306c16aa384b33a91da216c168fe345b432e0d75ade1ab0f56b98",
+        "current_sha256": "c3b00b16a72306c16aa384b33a91da216c168fe345b432e0d75ade1ab0f56b98",
+        "status": "match"
+      },
+      {
+        "source": "scripts/capture_native_m18_boundaries.py",
+        "recorded_sha256": "a887e2cf84602d30439ec5076c0d23ca9a69a5ffa6708a74363e039a061db12d",
+        "current_sha256": "a887e2cf84602d30439ec5076c0d23ca9a69a5ffa6708a74363e039a061db12d",
+        "status": "match"
+      },
+      {
+        "source": "scripts/capture_native_m19_boundaries.py",
+        "recorded_sha256": "2e2663e6d0f8cab463b69c2d1946eb8c4a9db20ee0d62b002f936bfe3bf19f08",
+        "current_sha256": "2e2663e6d0f8cab463b69c2d1946eb8c4a9db20ee0d62b002f936bfe3bf19f08",
+        "status": "match"
+      },
+      {
+        "source": "scripts/play_pilot.py",
+        "recorded_sha256": "fd0ffd88554763107f557490d623fbe26f4249ccc2a2d9c90cad9209642ed227",
+        "current_sha256": "fd0ffd88554763107f557490d623fbe26f4249ccc2a2d9c90cad9209642ed227",
+        "status": "match"
+      }
+    ],
+    "meaning": "Read-only hash comparison at ledger generation; not a new execution test."
+  },
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "selected_binary_checkpoint_names": [
+    "neutral-before-next-attempt",
+    "neutral-at-boundary",
+    "held8-before-next-attempt",
+    "held8-at-boundary"
+  ],
+  "checkpoints": [
+    {
+      "name": "neutral-before-old-boundary",
+      "input_held_mask": 0,
+      "requested_completed_update": 6835,
+      "completed_updates": 6835,
+      "external_entry": "0x0",
+      "external_component": 0,
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 22,
+      "contacts": 19,
+      "selection_changes": 80,
+      "kickoffs_completed": 3,
+      "video_sha256": "9c11ac1e5ae0172e585ca4b04d72357b2fcf34f75f4679d8ca5f6c5e76c1bbdc",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/neutral-before-old-boundary-snapshot.json",
+          "sha256": "7ab83fcd67bb19ace5da3fffcca6e711ec10786df2895fe089b4baa9ca587faf",
+          "size_bytes": 46807,
+          "included": false
+        },
+        {
+          "path": "captures/native-m19-boundaries/neutral-before-old-boundary-workram.bin",
+          "sha256": "c7d76d7eb2abc8e11906a642ab1bb72f23c9b9b49b16dbad7008b7b3e3820a46",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [
+        {
+          "actor": 4271816,
+          "active": 1,
+          "entry": 90434,
+          "continuation": 96344,
+          "sequence": 90540,
+          "counts": 90532,
+          "d6": 3,
+          "d7": 10,
+          "d7_known_mask": 65535,
+          "inner_return_pc": 197470,
+          "outer_return_pc": 202308,
+          "finished": 0,
+          "live_d6_word": 3,
+          "live_d6_known": 1,
+          "registered_callback": 92374,
+          "native_phase": 15,
+          "d7_unknown_mask": 4294901760,
+          "context_is_live_action": true
+        }
+      ],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-first-new-interval",
+      "input_held_mask": 0,
+      "requested_completed_update": 6836,
+      "completed_updates": 6836,
+      "external_entry": "0x0",
+      "external_component": 0,
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 22,
+      "contacts": 19,
+      "selection_changes": 80,
+      "kickoffs_completed": 3,
+      "video_sha256": "9c11ac1e5ae0172e585ca4b04d72357b2fcf34f75f4679d8ca5f6c5e76c1bbdc",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/neutral-first-new-interval-snapshot.json",
+          "sha256": "45857a63bea8a8946dbc855ab729ff8c05f8b10a45e0f99927b76341561864c2",
+          "size_bytes": 46330,
+          "included": false
+        },
+        {
+          "path": "captures/native-m19-boundaries/neutral-first-new-interval-workram.bin",
+          "sha256": "547b896f88ba32a96387ad5974b5a4722c0a830e2c48c6568d36bde30052d7ef",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [
+        {
+          "actor": 4271816,
+          "active": 1,
+          "entry": 90434,
+          "continuation": 96344,
+          "sequence": 90540,
+          "counts": 90532,
+          "d6": 3,
+          "d7": 9,
+          "d7_known_mask": 65535,
+          "inner_return_pc": 197470,
+          "outer_return_pc": 202308,
+          "finished": 0,
+          "live_d6_word": 3,
+          "live_d6_known": 1,
+          "registered_callback": 92374,
+          "native_phase": 15,
+          "d7_unknown_mask": 4294901760,
+          "context_is_live_action": true
+        }
+      ],
+      "native_foul_context": {
+        "available": true,
+        "active": true,
+        "entry": 54270,
+        "host_wait": 1,
+        "original_wait": 1,
+        "stack_used": 10,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          4271816,
+          0,
+          4271816,
+          4294967295,
+          0,
+          4259840,
+          0
+        ],
+        "d_known": [
+          65535,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          0,
+          4294967295,
+          0
+        ],
+        "stack_hex": "0000d3fe00010000ce32000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 1,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-before-next-attempt",
+      "input_held_mask": 0,
+      "requested_completed_update": 6836,
+      "completed_updates": 6836,
+      "external_entry": "0x0",
+      "external_component": 0,
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 22,
+      "contacts": 19,
+      "selection_changes": 80,
+      "kickoffs_completed": 3,
+      "video_sha256": "9c11ac1e5ae0172e585ca4b04d72357b2fcf34f75f4679d8ca5f6c5e76c1bbdc",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/neutral-before-next-attempt-snapshot.json",
+          "sha256": "45857a63bea8a8946dbc855ab729ff8c05f8b10a45e0f99927b76341561864c2",
+          "size_bytes": 46330,
+          "included": true
+        },
+        {
+          "path": "captures/native-m19-boundaries/neutral-before-next-attempt-workram.bin",
+          "sha256": "547b896f88ba32a96387ad5974b5a4722c0a830e2c48c6568d36bde30052d7ef",
+          "size_bytes": 131072,
+          "included": true
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [
+        {
+          "actor": 4271816,
+          "active": 1,
+          "entry": 90434,
+          "continuation": 96344,
+          "sequence": 90540,
+          "counts": 90532,
+          "d6": 3,
+          "d7": 9,
+          "d7_known_mask": 65535,
+          "inner_return_pc": 197470,
+          "outer_return_pc": 202308,
+          "finished": 0,
+          "live_d6_word": 3,
+          "live_d6_known": 1,
+          "registered_callback": 92374,
+          "native_phase": 15,
+          "d7_unknown_mask": 4294901760,
+          "context_is_live_action": true
+        }
+      ],
+      "native_foul_context": {
+        "available": true,
+        "active": true,
+        "entry": 54270,
+        "host_wait": 1,
+        "original_wait": 1,
+        "stack_used": 10,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          4271816,
+          0,
+          4271816,
+          4294967295,
+          0,
+          4259840,
+          0
+        ],
+        "d_known": [
+          65535,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          0,
+          4294967295,
+          0
+        ],
+        "stack_hex": "0000d3fe00010000ce32000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 1,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-at-boundary",
+      "input_held_mask": 0,
+      "requested_completed_update": 6837,
+      "completed_updates": 6836,
+      "external_entry": "0x16cfe",
+      "external_component": 2,
+      "external_actor": "0x412cc8",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 22,
+      "contacts": 19,
+      "selection_changes": 81,
+      "kickoffs_completed": 3,
+      "video_sha256": "9c11ac1e5ae0172e585ca4b04d72357b2fcf34f75f4679d8ca5f6c5e76c1bbdc",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/neutral-at-boundary-snapshot.json",
+          "sha256": "8564278c4280359f0e7ba2f27c9b0a2fdce7d7f81b4aaf3b5fbe98ef3596d653",
+          "size_bytes": 46407,
+          "included": true
+        },
+        {
+          "path": "captures/native-m19-boundaries/neutral-at-boundary-workram.bin",
+          "sha256": "ab48d9fddadfc43e9f967184d248736884bca098efadb600f2f9412e6765a831",
+          "size_bytes": 131072,
+          "included": true
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [
+        {
+          "actor": 4271816,
+          "active": 1,
+          "entry": 90434,
+          "continuation": 96344,
+          "sequence": 90540,
+          "counts": 90532,
+          "d6": 3,
+          "d7": 9,
+          "d7_known_mask": 65535,
+          "inner_return_pc": 197470,
+          "outer_return_pc": 202308,
+          "finished": 0,
+          "live_d6_word": 3,
+          "live_d6_known": 1,
+          "registered_callback": 92374,
+          "native_phase": 15,
+          "d7_unknown_mask": 4294901760,
+          "context_is_live_action": true
+        }
+      ],
+      "native_foul_context": {
+        "available": true,
+        "active": true,
+        "entry": 54270,
+        "host_wait": 1,
+        "original_wait": 1,
+        "stack_used": 10,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          4271816,
+          0,
+          4271816,
+          4294967295,
+          0,
+          4259840,
+          0
+        ],
+        "d_known": [
+          65535,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          0,
+          4294967295,
+          0
+        ],
+        "stack_hex": "0000d3fe00010000ce32000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 1,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-before-old-boundary",
+      "input_held_mask": 8,
+      "requested_completed_update": 12570,
+      "completed_updates": 12570,
+      "external_entry": "0x0",
+      "external_component": 0,
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 44,
+      "contacts": 43,
+      "selection_changes": 267,
+      "kickoffs_completed": 3,
+      "video_sha256": "7aaf2e29634655ba30ba94892a3bd1fd026c13f983b2bbb22d5ebc6782790f2b",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/held8-before-old-boundary-snapshot.json",
+          "sha256": "ce02581a517459da06b4c8a3e424e1b55d09e41e7ea70d4ff288a6df9f81bab9",
+          "size_bytes": 46782,
+          "included": false
+        },
+        {
+          "path": "captures/native-m19-boundaries/held8-before-old-boundary-workram.bin",
+          "sha256": "cfedd6d921ed69982582c06899377e99c8ddd3cca4016de759ff43ee3e1033d9",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-first-new-interval",
+      "input_held_mask": 8,
+      "requested_completed_update": 12571,
+      "completed_updates": 12571,
+      "external_entry": "0x0",
+      "external_component": 0,
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 44,
+      "contacts": 43,
+      "selection_changes": 267,
+      "kickoffs_completed": 3,
+      "video_sha256": "c484aac13d4dc1b2dc77aad711c728b99414d15ce41e833dd67d1eb72524ff14",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/held8-first-new-interval-snapshot.json",
+          "sha256": "a363371b74c1804682eb70008d023c0b93dac069ef5fc644d24f80b97a59ccb5",
+          "size_bytes": 46224,
+          "included": false
+        },
+        {
+          "path": "captures/native-m19-boundaries/held8-first-new-interval-workram.bin",
+          "sha256": "a2d353a62762b45bea3e3ef06fc3c304ba62ee846f477ee9015d1974e44ff979",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-height-432",
+      "input_held_mask": 8,
+      "requested_completed_update": 12582,
+      "completed_updates": 12582,
+      "external_entry": "0x0",
+      "external_component": 0,
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 44,
+      "contacts": 43,
+      "selection_changes": 268,
+      "kickoffs_completed": 3,
+      "video_sha256": "ee9c1cba9d56c4ca1ef2e530cadce92c6c4ccc00edf49e8089b2937d139599a1",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/held8-height-432-snapshot.json",
+          "sha256": "b784810968c8748969794f9d047ff1a53ebafdec8e439e29542b117e5bbf41fb",
+          "size_bytes": 46228,
+          "included": false
+        },
+        {
+          "path": "captures/native-m19-boundaries/held8-height-432-workram.bin",
+          "sha256": "fef9ac4a44cb93524ab270258e14ba22e6b29ce97bf5206736ca86a5cedf780e",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-height-14",
+      "input_held_mask": 8,
+      "requested_completed_update": 12595,
+      "completed_updates": 12595,
+      "external_entry": "0x0",
+      "external_component": 0,
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 44,
+      "contacts": 43,
+      "selection_changes": 268,
+      "kickoffs_completed": 3,
+      "video_sha256": "ee9c1cba9d56c4ca1ef2e530cadce92c6c4ccc00edf49e8089b2937d139599a1",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/held8-height-14-snapshot.json",
+          "sha256": "88226d60859b3f46dc3c29adfb5a76b8e25b1692af7f79a9f386d6dcd38e9084",
+          "size_bytes": 46235,
+          "included": false
+        },
+        {
+          "path": "captures/native-m19-boundaries/held8-height-14-workram.bin",
+          "sha256": "64e6484fbddc8d05cbffc916e2941dc95cc2591e2d193fb5ff13d544ec56ab0c",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-height-0",
+      "input_held_mask": 8,
+      "requested_completed_update": 12596,
+      "completed_updates": 12596,
+      "external_entry": "0x0",
+      "external_component": 0,
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 44,
+      "contacts": 43,
+      "selection_changes": 268,
+      "kickoffs_completed": 3,
+      "video_sha256": "ee9c1cba9d56c4ca1ef2e530cadce92c6c4ccc00edf49e8089b2937d139599a1",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/held8-height-0-snapshot.json",
+          "sha256": "63261d307ebc3094f81dd24609fc0abee791aefebe1a5b82cdae8d858f22b7c3",
+          "size_bytes": 46221,
+          "included": false
+        },
+        {
+          "path": "captures/native-m19-boundaries/held8-height-0-workram.bin",
+          "sha256": "6161ef7f92bf8e700dec6f7c34aec0216e9f6e84f36ef325a3c2e946b7980be7",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-before-next-attempt",
+      "input_held_mask": 8,
+      "requested_completed_update": 13131,
+      "completed_updates": 13131,
+      "external_entry": "0x0",
+      "external_component": 0,
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 44,
+      "contacts": 44,
+      "selection_changes": 270,
+      "kickoffs_completed": 3,
+      "video_sha256": "c6297318480163330b884c5d54bf45676c647bcbbc140527a58f2225a975623d",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/held8-before-next-attempt-snapshot.json",
+          "sha256": "f8834c81b37c1439942e6643ffd8969d21c6ccb67f8a612d5700d908509b1d2a",
+          "size_bytes": 46287,
+          "included": true
+        },
+        {
+          "path": "captures/native-m19-boundaries/held8-before-next-attempt-workram.bin",
+          "sha256": "29f7f49c02d9cc51164be9ef0c749877b8bf6f887b6beb4f9e5d45849ce6579a",
+          "size_bytes": 131072,
+          "included": true
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-at-boundary",
+      "input_held_mask": 8,
+      "requested_completed_update": 13132,
+      "completed_updates": 13131,
+      "external_entry": "0x14c26",
+      "external_component": 1,
+      "external_actor": "0x4125c8",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 44,
+      "contacts": 44,
+      "selection_changes": 270,
+      "kickoffs_completed": 3,
+      "video_sha256": "c6297318480163330b884c5d54bf45676c647bcbbc140527a58f2225a975623d",
+      "original_inputs": [
+        {
+          "path": "captures/native-m19-boundaries/held8-at-boundary-snapshot.json",
+          "sha256": "eea96b1bf657277cb7709d377f2e541c4f4edb01fe71961c4a648ab18eb26966",
+          "size_bytes": 46406,
+          "included": true
+        },
+        {
+          "path": "captures/native-m19-boundaries/held8-at-boundary-workram.bin",
+          "sha256": "41257e0bba0083814d94c2b37e1e666469ba7cec39eacb0492cd619ced63f42b",
+          "size_bytes": 131072,
+          "included": true
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "active_native_near_contexts": [],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    }
+  ],
+  "terminal_boundaries": [
+    {
+      "checkpoint": "neutral-at-boundary",
+      "completed_updates": 6836,
+      "entry": "0x16cfe",
+      "external_actor": "0x412cc8",
+      "score": [
+        0,
+        2
+      ],
+      "actor_context": {
+        "actor": "0x412cc8",
+        "active": false,
+        "entry": "0x14ba8",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x8",
+        "d7": "0xe000e00",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x106b0",
+          "0x10ad0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": true,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 80,
+        "live_d6_known": true
+      },
+      "actor_context_is_active_goal": false,
+      "active_native_near_contexts": [
+        {
+          "actor": 4271816,
+          "active": 1,
+          "entry": 90434,
+          "continuation": 96344,
+          "sequence": 90540,
+          "counts": 90532,
+          "d6": 3,
+          "d7": 9,
+          "d7_known_mask": 65535,
+          "inner_return_pc": 197470,
+          "outer_return_pc": 202308,
+          "finished": 0,
+          "live_d6_word": 3,
+          "live_d6_known": 1,
+          "registered_callback": 92374,
+          "native_phase": 15,
+          "d7_unknown_mask": 4294901760,
+          "context_is_live_action": true
+        }
+      ],
+      "native_foul_context": {
+        "available": true,
+        "active": true,
+        "entry": 54270,
+        "host_wait": 1,
+        "original_wait": 1,
+        "stack_used": 10,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          3,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          4271816,
+          0,
+          4271816,
+          4294967295,
+          0,
+          4259840,
+          0
+        ],
+        "d_known": [
+          65535,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          4294967295,
+          0,
+          4294967295,
+          4294967295,
+          0,
+          4294967295,
+          0
+        ],
+        "stack_hex": "0000d3fe00010000ce32000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 1,
+        "physical_A7_measured": false
+      },
+      "external_actor_public_state": {
+        "address": 4271304,
+        "side": 0,
+        "number": 9,
+        "graphic_id": 5235,
+        "render_word": 0,
+        "x": 6600,
+        "y": 2899,
+        "height": 0,
+        "render": {
+          "x": 6600,
+          "y": 2899,
+          "height": 0
+        },
+        "overlay_id": -1,
+        "overlay_word": 0,
+        "overlay_dx": 0,
+        "overlay_dy": 0,
+        "overlay_render": {
+          "x": 6600,
+          "y": 2899,
+          "height": 0
+        },
+        "shadow": {
+          "graphic_id": -1,
+          "render_word": 0,
+          "render": {
+            "x": 0,
+            "y": 0,
+            "height": 0
+          }
+        },
+        "phase_id": 5,
+        "phase": "nog niet aangesloten",
+        "controller_index": -1,
+        "human_flag": false,
+        "goal_entry": 84904,
+        "goal_variant": 0,
+        "goal_wait": 0,
+        "task_stopped": false,
+        "selected": false
+      },
+      "external_component": 2,
+      "register_scope": "Only recorded native adapters are retained. Inactive goal data is historical, not current input CPU state. Near D7 and foul D/A retain explicit known-bit masks. The foul stack contains only task-owned relative bytes; no physical A7 or outer scheduler stack is invented. No other task's register is inferred."
+    },
+    {
+      "checkpoint": "held8-at-boundary",
+      "completed_updates": 13131,
+      "entry": "0x14c26",
+      "external_actor": "0x4125c8",
+      "score": [
+        0,
+        2
+      ],
+      "actor_context": {
+        "actor": "0x4125c8",
+        "active": false,
+        "entry": "0x14ba8",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x12",
+        "d7": "0x4001000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x106b0",
+          "0x10ad0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": true,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x168d6",
+        "live_d6_word": 80,
+        "live_d6_known": true
+      },
+      "actor_context_is_active_goal": false,
+      "active_native_near_contexts": [],
+      "native_foul_context": {
+        "available": true,
+        "active": false,
+        "entry": 0,
+        "host_wait": 0,
+        "original_wait": 0,
+        "stack_used": 0,
+        "selected_count": 0,
+        "finished": false,
+        "external_call": false,
+        "d": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "d_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "a_known": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "stack_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "native_starts": 0,
+        "physical_A7_measured": false
+      },
+      "external_actor_public_state": {
+        "address": 4269512,
+        "side": 0,
+        "number": 2,
+        "graphic_id": 5037,
+        "render_word": 0,
+        "x": -3275,
+        "y": 4699,
+        "height": 0,
+        "render": {
+          "x": -3275,
+          "y": 4699,
+          "height": 0
+        },
+        "overlay_id": -1,
+        "overlay_word": 0,
+        "overlay_dx": -1,
+        "overlay_dy": -1,
+        "overlay_render": {
+          "x": -3275,
+          "y": 4699,
+          "height": 0
+        },
+        "shadow": {
+          "graphic_id": -1,
+          "render_word": 0,
+          "render": {
+            "x": -3145,
+            "y": 4807,
+            "height": 0
+          }
+        },
+        "phase_id": 5,
+        "phase": "nog niet aangesloten",
+        "controller_index": 0,
+        "human_flag": true,
+        "goal_entry": 84904,
+        "goal_variant": 0,
+        "goal_wait": 0,
+        "task_stopped": false,
+        "selected": true
+      },
+      "external_component": 1,
+      "register_scope": "Only recorded native adapters are retained. Inactive goal data is historical, not current input CPU state. Near D7 and foul D/A retain explicit known-bit masks. The foul stack contains only task-owned relative bytes; no physical A7 or outer scheduler stack is invented. No other task's register is inferred."
+    }
+  ],
+  "terminal_freeze_recorded": [
+    {
+      "input_held_mask": 0,
+      "completed_updates": 6836,
+      "external_entry": "0x16cfe",
+      "external_component": 2,
+      "external_actor": "0x412cc8",
+      "extra_updates_requested": 8,
+      "RAM_video_foul_near_contexts_unchanged": true
+    },
+    {
+      "input_held_mask": 8,
+      "completed_updates": 13131,
+      "external_entry": "0x14c26",
+      "external_component": 1,
+      "external_actor": "0x4125c8",
+      "extra_updates_requested": 8,
+      "RAM_video_foul_near_contexts_unchanged": true
+    }
+  ],
+  "reproduce_new_current_native_capture": "python3 scripts/capture_native_m19_boundaries.py --out captures/native-m19-new",
+  "historical_context_documents": [
+    {
+      "path": "reference/native-m16-boundaries/evidence/contexts.json",
+      "sha256": "11d43639449829c8ebc52f04ac3001328a1223fbcba998f98079d34312f8af84",
+      "size_bytes": 102774,
+      "included": true
+    },
+    {
+      "path": "reference/native-m17-boundaries/evidence/contexts.json",
+      "sha256": "99d083062c689c5dc04af5aaad9ea12ff0f6fc8f99e3fcddc2afd14aec0a6314",
+      "size_bytes": 314915,
+      "included": true
+    },
+    {
+      "path": "reference/native-m18-boundaries/evidence/contexts.json",
+      "sha256": "66e77e359fc6a73f8c8569ec6db11b6af44cecec3540b81d657e8aa60ca4e3aa",
+      "size_bytes": 188915,
+      "included": true
+    }
+  ],
+  "generation_reran_native_game": false,
+  "limitation": "Checkpoint metadata and explicitly selected RAM/snapshot pairs only; native execution is not an independent original-machine capture."
+}

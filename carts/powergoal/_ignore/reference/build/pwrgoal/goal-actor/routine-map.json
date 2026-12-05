@@ -1,0 +1,714 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original MC68020 byte addresses; all code and data endpoints exclusive.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "powergoal_goal_actor_begin",
+      "title": "Native goal actor continuation and actual incoming D6",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "action10_live_D6_side_ordinal_word_speed"
+      ],
+      "role": "host-adapter",
+      "notes": "Initializes native coroutine storage only. A2 actor, selected original action entry and actual interrupted actor D6 are required. Does not repeat c9ca score award.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "powergoal_goal_actor_tick",
+      "title": "Selected scorer, reaction10/12, genuine formation13, kickoff idle14 and official tasks",
+      "entries": [
+        "0xf550",
+        "0xf6f2",
+        "0xf7a0",
+        "0xff04",
+        "0x10344",
+        "0x10584",
+        "0x10608",
+        "0x106be",
+        "0x7108",
+        "0x6fa8",
+        "0x6fd0",
+        "0x7a64"
+      ],
+      "code_ranges": [
+        {
+          "start": "0xf550",
+          "end_exclusive": "0xf682",
+          "sha256": "d0e804b863aceb4ef9c8d50068eb400af9c6a0fd34f9808994727bfe527eeac6"
+        },
+        {
+          "start": "0xf6b6",
+          "end_exclusive": "0xf6da",
+          "sha256": "0c5c814592faa972d3abf0c76d2fd0c35caf3fb3a717b972fb011dead2f7a12d"
+        },
+        {
+          "start": "0xf6f2",
+          "end_exclusive": "0xf788",
+          "sha256": "0c99d8910ed671724c23faa41a18266d3190f0423993a330e6421778a094554c"
+        },
+        {
+          "start": "0xf7a0",
+          "end_exclusive": "0xf832",
+          "sha256": "87a58bcc5279fbd1122292e6fa149e1891922209835d8e5e08db8e2b20dfb4f2"
+        },
+        {
+          "start": "0x10344",
+          "end_exclusive": "0x1043a",
+          "sha256": "da8ad982c2540a78c9be09274c07a0f5d7eb80d275af099954c34807557576b9"
+        },
+        {
+          "start": "0x10584",
+          "end_exclusive": "0x1072a",
+          "sha256": "654eae78e7132eeea80d7bdd651cd23b1f300362a3839b6eaaf17d3bca80fe48"
+        },
+        {
+          "start": "0x1086e",
+          "end_exclusive": "0x108a4",
+          "sha256": "73ed3057b0d6e3be88fa2c09c649358428f284ffa0539ce02420300cfa2b21e2"
+        },
+        {
+          "start": "0x10a8c",
+          "end_exclusive": "0x10c3a",
+          "sha256": "f3c25ab45529ec08a3e41926f95aae9b4c64590a499f2eeae573582112d2d4fc"
+        },
+        {
+          "start": "0x6e68",
+          "end_exclusive": "0x6e76",
+          "sha256": "39d4d5b65bf443251e6500290ce9225cc472233c13b2fdf3d1e2e8f581b409a9"
+        },
+        {
+          "start": "0x6ec0",
+          "end_exclusive": "0x6ec8",
+          "sha256": "bb2719f67638769aaa39a7d25429f5f21a31d4fe5898c5505e4b9a2c81dbf1f2"
+        },
+        {
+          "start": "0x6fa8",
+          "end_exclusive": "0x708a",
+          "sha256": "e3c18318d30afa7a6409883dc985fc52f452a102890334b8e5d4ee6842e2094d"
+        },
+        {
+          "start": "0x7108",
+          "end_exclusive": "0x717a",
+          "sha256": "dd672cd99a32da648f90233b7fb8c719564659f8437096e8e5de827523063d02"
+        },
+        {
+          "start": "0x7a64",
+          "end_exclusive": "0x7aca",
+          "sha256": "8ae498ac9a48c28d8f9d9599ed6b630815eb4fa0b9c5a628c76008b71614a320"
+        },
+        {
+          "start": "0x7c24",
+          "end_exclusive": "0x7c44",
+          "sha256": "05aab952aaedb732fb4f928aa527b6da130a9b08dc8414aaff9db5734df02f05"
+        },
+        {
+          "start": "0x7c60",
+          "end_exclusive": "0x7cfa",
+          "sha256": "8005830cc2c6230277927313a8234cb8a255d3afb881fc34708a3e42c60f17d7"
+        },
+        {
+          "start": "0xff04",
+          "end_exclusive": "0xff96",
+          "sha256": "1edd7ca27fe67b3eda7acb2681ab97ac8414567a94f988a66d09479b67be029f"
+        },
+        {
+          "start": "0xffa6",
+          "end_exclusive": "0xfff8",
+          "sha256": "62c80230d82b4ab2cdac34cb118308c7eb9e6b5645e2c3aecc6a7a5b10f8f08c"
+        }
+      ],
+      "validation_groups": [
+        "action10_live_D6_side_ordinal_word_speed",
+        "complete_scorer_variant_movement_pose_formation",
+        "complete_goal_actor_coroutines",
+        "shared_movement_turn_stopping_word_and_byte_edges",
+        "scorer_visibility_rng_table_and_explicit_variants",
+        "action12_all_field_keeper_tables_registrations_rng",
+        "natural_captures",
+        "scorer_ff04_callback_byte_direction_word_speed"
+      ],
+      "role": "coroutine",
+      "notes": "A2 actor/A5 globals. D5 render state, D6 live turning/phase value, D7 target or counter, A3 sequence and native call stack survive974. Scorer f550 gate uses actual4580 projectedX; full RNG selection is retained, f6f2/f7a0/ff04 proceed. The ff04 branch preserves liveA4 callbacksffa6/ffbc, D5 lowword/bit31, byte speed stores and full signed counter behavior. It exits directlyf5f0 without the separate40-update f5d8 tail. Action10 consumes incomingD6 before first10d52/10d7c write. Action12 registers168d6 or1bedc. Formation13 calls original2d662 including claim, turns/moves and increments4106de only at106b0. Owner enters real106be idle10748 registration; others finish14ba8. Official7108 increments only7172; normal6fa8 and7a64 are complete to their next real yield. Result2b/2c are separate recovered_goal_result coroutines; general scheduler remains external. Render metadata preserves separate underlay/overlay and clip/cache ownership. M17: scorer10118/10296 now execute in this same C coroutine; their new execution evidence and exact added code/data scope are in build/pwrgoal/scorer-variants/routine-map.json. The historical goal-actor validation receipt is not a new test of those additions. Selector f5c8 now retains physical A3=variant; the unchanged M16 boundary fixtures retain their documented old offset-word adapter.",
+      "aliases": [
+        "call",
+        "ret",
+        "word",
+        "animate_start",
+        "animate_cycle",
+        "geometry",
+        "formation_claim",
+        "batch13",
+        "effect_condition",
+        "camera",
+        "draw_walk",
+        "draw_pose",
+        "draw_official",
+        "official_move",
+        "render_record",
+        "event",
+        "sound",
+        "stop_sound",
+        "callback",
+        "registration"
+      ],
+      "tables": [
+        {
+          "start": "0x5590",
+          "end_exclusive": "0x55d0",
+          "sha256": "a714f649ecec3cdab209ca8fb999080530cd29bd5977a1ca72b74da5e3d2db14",
+          "width": 4,
+          "meaning": "Original action table; actions9=f550,10=10344,11=1044e,12=10584,13=10608,14=106be"
+        },
+        {
+          "start": "0xf458",
+          "end_exclusive": "0xf476",
+          "sha256": "f6f9e37397aab7e8a8581424ec172b1163f1da71317c745eab9a6898d1be8c2c",
+          "width": 2,
+          "meaning": "Scorer choice counts and signed relative variant offsets"
+        },
+        {
+          "start": "0xf476",
+          "end_exclusive": "0xf4f6",
+          "sha256": "2a35598c9fc6b3a288b34dc30166dbcede105234788e564e8fb3d8d2ff98bd34",
+          "width": 4,
+          "meaning": "Sixteen packed targetY:X/choice-pointer pairs"
+        },
+        {
+          "start": "0xf6da",
+          "end_exclusive": "0xf6e0",
+          "sha256": "627cd38041bbe65460e650da03707642f22752632e1b1984fe040ab6455df791",
+          "width": 2,
+          "meaning": "f6f2 direct overlay three LOD bases"
+        },
+        {
+          "start": "0xf6e0",
+          "end_exclusive": "0xf6f2",
+          "sha256": "434db4550b7ea4d6b570525d0aa4a04f21e2a7ee875a777f0fec93732d229729",
+          "width": 2,
+          "meaning": "f6f2 counts/poses and signed relative rewind"
+        },
+        {
+          "start": "0xf788",
+          "end_exclusive": "0xf78e",
+          "sha256": "9007f750dc5d2dd80127e2469a2ffc596be5f8373aca37012e627f5860219920",
+          "width": 2,
+          "meaning": "f7a0 direction-dependent overlay bases"
+        },
+        {
+          "start": "0xf78e",
+          "end_exclusive": "0xf7a0",
+          "sha256": "417a8cc6b2593580967c6298de5f47e1d898a1c37af5465c00c657e4cc0cfd1b",
+          "width": 2,
+          "meaning": "f7a0 cyclic counts6/6/6/6 and poses0/8/16/8"
+        },
+        {
+          "start": "0x1032c",
+          "end_exclusive": "0x10332",
+          "sha256": "9007f750dc5d2dd80127e2469a2ffc596be5f8373aca37012e627f5860219920",
+          "width": 2,
+          "meaning": "Action10 overlay LOD bases"
+        },
+        {
+          "start": "0x10332",
+          "end_exclusive": "0x10344",
+          "sha256": "417a8cc6b2593580967c6298de5f47e1d898a1c37af5465c00c657e4cc0cfd1b",
+          "width": 2,
+          "meaning": "Action10 cyclic counts/poses"
+        },
+        {
+          "start": "0x1053a",
+          "end_exclusive": "0x10552",
+          "sha256": "7044b25fa34170fd273854e3e6e1a32a124c3630f87c48c0dd0534b32c033df6",
+          "width": 2,
+          "meaning": "Three fieldplayer and one keeper action12 LOD base triplets"
+        },
+        {
+          "start": "0x10552",
+          "end_exclusive": "0x10560",
+          "sha256": "5484665c60bb33589d679ce702f6d9b1470d1336e356c9987e272c1813c333df",
+          "width": 2,
+          "meaning": "Action12 count/pose cycle8/0,8/8,8/16,relative rewind"
+        },
+        {
+          "start": "0x10560",
+          "end_exclusive": "0x10584",
+          "sha256": "ddc33687e7da241e8cc2435a63b7c0c6e08e4ab0f8278489f2023cb25dae3f6a",
+          "width": 2,
+          "meaning": "Action12 field/keeper random pair pointers"
+        },
+        {
+          "start": "0x7a38",
+          "end_exclusive": "0x7a3e",
+          "sha256": "9c94d09ba717e7d6027dc25fa74c2e035828bad5cc800eae38251a48878dccc2",
+          "width": 2,
+          "meaning": "Official whistle direct-image bases"
+        },
+        {
+          "start": "0x7a3e",
+          "end_exclusive": "0x7a64",
+          "sha256": "6a967cec4bd9b393ee79f12886a6ed265f9e77fe369dc094b04f356465e996f4",
+          "width": 2,
+          "meaning": "Official whistle nine poses;8028 marker becomes40 and sound71"
+        },
+        {
+          "start": "0xfed6",
+          "end_exclusive": "0xfedc",
+          "sha256": "e79b6ea8fb689b16b351e92af5d2627cfc5891dd152ddceba16e84d735736364",
+          "width": 2,
+          "meaning": "ff04 direct slide bases; liveD5 word adds0 or6 on ordinary inputs"
+        },
+        {
+          "start": "0xfedc",
+          "end_exclusive": "0xff04",
+          "sha256": "a9d4e934a38350e37e72d99dcbc86cdc868a338512d700afa3cd1b80f9cc998a",
+          "width": 2,
+          "meaning": "ff04 count/pose stream: fff6 callback rewind, thirty-counter exit, final8/2 and8000 callback switch"
+        },
+        {
+          "start": "0xff96",
+          "end_exclusive": "0xff9c",
+          "sha256": "622f5616ef3d4523dda7acde774830c387b886dd8c3df8aea0ed91a283ba1a9f",
+          "width": 2,
+          "meaning": "ffbc ending direction-dependent body bases"
+        },
+        {
+          "start": "0xff9c",
+          "end_exclusive": "0xffa6",
+          "sha256": "cbef5b6662bddd33b7857793dec088bb4e9ba16c523c0143d6fc180a2c15b450",
+          "width": 2,
+          "meaning": "ffbc counts8/8, poses16/24 and zero branch to f5f0"
+        }
+      ],
+      "external_boundaries": [
+        {
+          "entry": "0x14ba8",
+          "meaning": "Actual fieldplayer reset after one genuine arrival"
+        },
+        {
+          "entry": "0x1bdf8",
+          "meaning": "Actual keeper action13 reset"
+        },
+        {
+          "entry": "0x1044e",
+          "meaning": "Own-goal action11 remains external"
+        },
+        {
+          "entry": "0xf84e",
+          "meaning": "Unported scorer variant"
+        },
+        {
+          "entry": "0xf9f2",
+          "meaning": "Unported effect-follow branch"
+        },
+        {
+          "entry": "0xfc98",
+          "meaning": "Unported scorer variant"
+        },
+        {
+          "entry": "0xfe08",
+          "meaning": "Unported scorer variant"
+        },
+        {
+          "entry": "0x10036",
+          "meaning": "Unported scorer variant"
+        },
+        {
+          "entry": "0x52be",
+          "meaning": "Original rare effect allocator entry; preceding predicate and writes retained"
+        },
+        {
+          "entry": "0x7ae6",
+          "meaning": "Official random look coroutine, reached only through original7b30 gates"
+        },
+        {
+          "entry": "0x2d662",
+          "meaning": "Ineligible actor would retain caller D0/D1, outside declared active-player contract"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "powergoal_goal_worker_begin",
+      "title": "Native continuation for original allocated goal workers",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "goal_retry_sound_camera_workers"
+      ],
+      "role": "host-adapter",
+      "notes": "Native storage only; original task allocation and ordering belong to the caller.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "powergoal_goal_worker_tick",
+      "title": "Goal callback lists, original PEA tails and delayed sound/camera workers",
+      "entries": [
+        "0xcd64",
+        "0xcd76",
+        "0xf4f6",
+        "0xf538",
+        "0xf682",
+        "0xf694"
+      ],
+      "code_ranges": [
+        {
+          "start": "0xcd64",
+          "end_exclusive": "0xcdc4",
+          "sha256": "54e0dee88b8d751d3d13494da65460b22f4ee5f487df9df04acaba0ee3316d1d"
+        },
+        {
+          "start": "0xf4f6",
+          "end_exclusive": "0xf550",
+          "sha256": "0d4a59bf2551ac49c13a229d7541b354e5be9184d80f0433f709bb810a4bdce0"
+        },
+        {
+          "start": "0xf682",
+          "end_exclusive": "0xf6b6",
+          "sha256": "c7aa66d751208ffe0325b55197ec3d8124b0082a40bbda4e37208eb827b54e4d"
+        },
+        {
+          "start": "0x6ea0",
+          "end_exclusive": "0x6eb8",
+          "sha256": "42e762ff144d2acee535b728bfa1cf51a6993b180005ec73f21d8eb63d8d0107"
+        },
+        {
+          "start": "0x6ec0",
+          "end_exclusive": "0x6ec8",
+          "sha256": "bb2719f67638769aaa39a7d25429f5f21a31d4fe5898c5505e4b9a2c81dbf1f2"
+        }
+      ],
+      "validation_groups": [
+        "goal_retry_sound_camera_workers"
+      ],
+      "role": "coroutine",
+      "notes": "Signed list count and actual b8a carry determine early task exit; no off-by-one correction. OriginalPEA0(PC) really pushes cd66/cd78 inside its own instruction, independently confirmed by MAME. If a list yields, next native tick reports that literal RTS target rather than inventing a repaired loop. Natural goal003 executes both workers with negative counts and no retry yields. Other workers preserve1/15/60 waits, current soundword at release, normal camera and official callback24 retry.",
+      "aliases": [
+        "event",
+        "task",
+        "sound",
+        "callback",
+        "camera"
+      ],
+      "tables": [],
+      "external_boundaries": [
+        {
+          "entry": "0xcd66",
+          "meaning": "Literal first-list PEA return target, external"
+        },
+        {
+          "entry": "0xcd78",
+          "meaning": "Literal second-list PEA return target, external"
+        },
+        {
+          "entry": "0xb18",
+          "meaning": "Original task exit"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "powergoal_goal_official_dispatch",
+      "title": "Official first-set flag priority and actual70e0 registration",
+      "entries": [
+        "0x70e0"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x70e0",
+          "end_exclusive": "0x7108",
+          "sha256": "3f0759893319ef656e10f26afd9b0a8a4d9a398498b54c41022b63cd44fed1dc"
+        }
+      ],
+      "validation_groups": [
+        "official_actual_priority_dispatch_and_reregistration"
+      ],
+      "role": "reconstructed",
+      "notes": "BFFFO examines the 16-bit official flags. Equal saved priority or no flags re-registers70e0 and returns to the interrupted continuation. A newly selected priority clears410150, writes actor+3c and returns the exact70a0 handler. No blanket7108 dispatch.",
+      "aliases": [
+        "registration",
+        "event",
+        "task"
+      ],
+      "tables": [
+        {
+          "start": "0x70a0",
+          "end_exclusive": "0x70e0",
+          "sha256": "cf4497771e5bfe45dbcc5f572e7388737f25d6fe0f9182397192fc88f944cc02",
+          "width": 4,
+          "meaning": "Sixteen official callback-priority targets"
+        }
+      ],
+      "external_boundaries": [
+        {
+          "entry": "0x7108",
+          "meaning": "Formation actor"
+        },
+        {
+          "entry": "0x7a64",
+          "meaning": "Kickoff whistle"
+        },
+        {
+          "entry": "0x6fa8",
+          "meaning": "Normal official reset"
+        },
+        {
+          "entry": "0x71ea",
+          "meaning": "Other original official action"
+        },
+        {
+          "entry": "0x738a",
+          "meaning": "Other original official action"
+        },
+        {
+          "entry": "0x7550",
+          "meaning": "Other original official action"
+        },
+        {
+          "entry": "0x79bc",
+          "meaning": "Other original official action"
+        },
+        {
+          "entry": "0x771c",
+          "meaning": "Other original official action"
+        },
+        {
+          "entry": "0x7822",
+          "meaning": "Other original official action"
+        },
+        {
+          "entry": "0x7936",
+          "meaning": "Other original official action"
+        },
+        {
+          "entry": "0x7684",
+          "meaning": "Other original official action"
+        },
+        {
+          "entry": "0x708a",
+          "meaning": "Other original official action"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "move",
+      "title": "Goal-specific WORD movement without field clamps",
+      "entries": [
+        "0x10c7a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x10c7a",
+          "end_exclusive": "0x10c9c",
+          "sha256": "a8ee7d9ced60a62e6b4adfa57724058bf7316069bc5df29314de039eec80017a"
+        },
+        {
+          "start": "0x2062",
+          "end_exclusive": "0x208a",
+          "sha256": "1519f8f6b5de97a50c357234ec5601e9b0c65b1768ae511d0451eab849babc71"
+        }
+      ],
+      "validation_groups": [
+        "shared_movement_turn_stopping_word_and_byte_edges",
+        "complete_scorer_variant_movement_pose_formation"
+      ],
+      "role": "factored-helper",
+      "notes": "Copies speed88 to4 and applies original2062 Q14 vectors with MULS.W/ASL.L2/SWAP. Adds WORD X/Y; does not call ordinary field clamps.",
+      "aliases": [
+        "component"
+      ],
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "Original Q14 direction vector words"
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "stopping_distance",
+      "title": "Original mixed WORD/BYTE stopping-distance arithmetic",
+      "entries": [],
+      "code_ranges": [
+        {
+          "start": "0x10b18",
+          "end_exclusive": "0x10b30",
+          "sha256": "5e88159f60e59a89157456677e77f6df45589e55183abd3292d59ba5996f1754"
+        },
+        {
+          "start": "0x7c80",
+          "end_exclusive": "0x7c98",
+          "sha256": "04427d2951746c97b343fe795b5bf8d3d344d9d22592d8d5332b0934bc559b65"
+        }
+      ],
+      "validation_groups": [
+        "shared_movement_turn_stopping_word_and_byte_edges"
+      ],
+      "role": "factored-helper",
+      "notes": "ADDQ.W speed+1, then ADDQ.B on the same D2 word, LSR.W half, ADDX.W odd correction, MULU.W and final ADD.W. The low-byte wrap is intentionally preserved. Shared fieldplayer/official formula.",
+      "aliases": [
+        "addb"
+      ],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "draw_kickoff_idle",
+      "title": "Actual15510/1556c idle before kickoff alignment",
+      "entries": [
+        "0x15510",
+        "0x1556c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x15510",
+          "end_exclusive": "0x15564",
+          "sha256": "e9e11af26857057d033b2c3849a86c7ee4ded670cfec30b0438d50cc7d79eadc"
+        },
+        {
+          "start": "0x1556c",
+          "end_exclusive": "0x155c4",
+          "sha256": "24345ea2232ac470424d7394024c29052d23b66b41054a7953816b9762bb8264"
+        }
+      ],
+      "validation_groups": [
+        "complete_goal_actor_coroutines"
+      ],
+      "role": "factored-helper",
+      "notes": "Only the caller106f8 idle subroutine, not the different14cdc distance gate or14cd4 facing smoothing. WordB0 and byteAA/AB updates, zero speeds, exact179d0 table/pose and original inner wait1; caller turns only after resumption. Scale-dependent final image remains renderer table contract.",
+      "aliases": [
+        "render_record"
+      ],
+      "tables": [
+        {
+          "start": "0x15500",
+          "end_exclusive": "0x15510",
+          "sha256": "076f91fc7429a6c216278880dbb8ebd00be58f90eddc5789b155bb786df86b4e",
+          "width": 2,
+          "meaning": "Ordinary/identity-specific idle four-base LOD tables"
+        },
+        {
+          "start": "0x15564",
+          "end_exclusive": "0x1556c",
+          "sha256": "5ff770d81dfbfa11669cdfef644ed1cd334640803d7756d678f44b88a7e43694",
+          "width": 2,
+          "meaning": "Breathing idle four-base LOD table"
+        }
+      ],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "official_look",
+      "title": "Original idle-look gate before official rendering",
+      "entries": [
+        "0x7b30"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x7b30",
+          "end_exclusive": "0x7b66",
+          "sha256": "417ab613d692cf33391be907d51e4444f614f41f0b7c298eeefd40cccfde8b9a"
+        }
+      ],
+      "validation_groups": [
+        "shared_movement_turn_stopping_word_and_byte_edges"
+      ],
+      "role": "factored-helper",
+      "notes": "Match/global/frame gates precede BYTE countdown; reload180 and real RNG low2 decide explicit7ae6. Matchstate2 bypasses this look coroutine entirely.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": [
+        {
+          "entry": "0x7ae6",
+          "meaning": "Unported original look animation"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "random_word",
+      "title": "Original1fbe RNG word update",
+      "entries": [
+        "0x1fbe"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1fbe",
+          "end_exclusive": "0x1fd2",
+          "sha256": "2b53dbfb70e136513a5772d8edd276d44b640ba8d724e3d0a060c2b993bd77eb"
+        }
+      ],
+      "validation_groups": [
+        "scorer_visibility_rng_table_and_explicit_variants",
+        "action12_all_field_keeper_tables_registrations_rng"
+      ],
+      "role": "factored-helper",
+      "notes": "XOR9630, SUB6553 and ROL.W2 write the same40e860 seed word.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    },
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "validation_report": "build/pwrgoal/goal-actor/validation.json",
+      "c_function": "turn",
+      "title": "Original low-byte shortest-direction result",
+      "entries": [
+        "0x4fb8"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x4fb8",
+          "end_exclusive": "0x4fca",
+          "sha256": "fa7b510a5a41e5bd9270079d5a4aaa105f769b34718de6990f5defe9f74f3cdb"
+        }
+      ],
+      "validation_groups": [
+        "shared_movement_turn_stopping_word_and_byte_edges"
+      ],
+      "role": "factored-helper",
+      "notes": "SUB.B target-facing yields zero or SMI/ORI1/EXT.W => signed -1/+1. Other high bytes do not enter this comparison.",
+      "aliases": [],
+      "tables": [],
+      "external_boundaries": []
+    }
+  ],
+  "document": "docs/goal-actor.md",
+  "capture": "captures/goal-actor-scorer-002/run.json",
+  "scope": "Selected actual goal callbacks and complete recovered movement/arrival routes; no score-prefix replay or invented readiness/result clearing."
+}

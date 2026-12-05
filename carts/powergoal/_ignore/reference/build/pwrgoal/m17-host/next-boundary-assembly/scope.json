@@ -1,0 +1,116 @@
+{
+  "role": "External original assemblycontext and currentnative boundary facts; no newCimplementation or execution-equivalence claim",
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "ranges": [
+    {
+      "start": 90434,
+      "end_exclusive": 90526,
+      "meaning": "Untranslated nearbyactionbody",
+      "rom_sha256": "9ff91d8cf7b50a44ea247445b3299b17e6f32a8cb1bdc16916355fe9d3434f2d"
+    },
+    {
+      "start": 96304,
+      "end_exclusive": 96456,
+      "meaning": "Originaltimed image/contact helper",
+      "rom_sha256": "bb9d703e18414c0ff09ef1bce35919dca1d0ae41cf2d2a80d273500447affb3b"
+    },
+    {
+      "start": 94600,
+      "end_exclusive": 94696,
+      "meaning": "Originalfour-base image/projection helper",
+      "rom_sha256": "080cf1098c474e5cb041adc93ad2ee4cc8b6225376c9a7fd24c71d149a29cba0"
+    },
+    {
+      "start": 87312,
+      "end_exclusive": 87396,
+      "meaning": "Sharedidle/draw/wait helper firstbranch",
+      "rom_sha256": "e9e11af26857057d033b2c3849a86c7ee4ded670cfec30b0438d50cc7d79eadc"
+    },
+    {
+      "start": 87404,
+      "end_exclusive": 87492,
+      "meaning": "Sharedidle/draw/wait helper alternatebranch",
+      "rom_sha256": "24345ea2232ac470424d7394024c29052d23b66b41054a7953816b9762bb8264"
+    },
+    {
+      "start": 197430,
+      "end_exclusive": 197478,
+      "meaning": "Translatednear-action selector; indirectJSR30358",
+      "rom_sha256": "ebc8d072c405eea00c55e718710c85da5c1ab546b192ddcdec45934f85b60120"
+    },
+    {
+      "start": 201660,
+      "end_exclusive": 201680,
+      "meaning": "Defendintercept caller30336",
+      "rom_sha256": "deb5a5d99b6c811671e47c1c313d1a879a4005b3eab7ce70d2ecb9f369a18352"
+    },
+    {
+      "start": 201866,
+      "end_exclusive": 201882,
+      "meaning": "Defendfreeball caller30336",
+      "rom_sha256": "f51b061990466f8d56f14e0418fe9bd9e2b3ba9dbb7fc7f4bd670247f8c2f77d"
+    },
+    {
+      "start": 202296,
+      "end_exclusive": 202312,
+      "meaning": "Defendpossessedball caller30336",
+      "rom_sha256": "f51b061990466f8d56f14e0418fe9bd9e2b3ba9dbb7fc7f4bd670247f8c2f77d"
+    },
+    {
+      "start": 85396,
+      "end_exclusive": 85460,
+      "meaning": "Separateplayerdecision route directly branches16142",
+      "rom_sha256": "357be8b8323e075a3ae293fdff3dc6d9f60a6c4b2c65fb572c02e4caab0a52c9"
+    },
+    {
+      "start": 65032,
+      "end_exclusive": 65238,
+      "meaning": "UntranslatedFE08body andcallbacks",
+      "rom_sha256": "930e23c54108136577581b5a6dc4007aed1340e7766dd1a37930825f70a00942"
+    },
+    {
+      "start": 64724,
+      "end_exclusive": 64846,
+      "meaning": "Sharedfallbacksequence andsound89 callback",
+      "rom_sha256": "72e6ff3fefda0a7d2b0e14e01f2b454a18b4865a3c9195325e09b01f5e75eb8a"
+    },
+    {
+      "start": 68474,
+      "end_exclusive": 68614,
+      "meaning": "Sharedapproach anddeceleration helpers",
+      "rom_sha256": "a76a2db87736bbbfae43f3d5caee4405aab28316e917c9fd95fd05c649faba5b"
+    },
+    {
+      "start": 62800,
+      "end_exclusive": 62960,
+      "meaning": "Translatedscorer selector andshared40update tail",
+      "rom_sha256": "17a0599a819d686dccdfdac9df6e98219359eb306c70c75d543462a192a3454d"
+    }
+  ],
+  "tables": "tables.json",
+  "contexts": "contexts.json",
+  "disassembler_receipt": "disassembler-receipt.json",
+  "original_instruction_cases_added": 0,
+  "source_sha256": {
+    "scripts/export_m17_boundaries.py": "5ff6b6c5b68595ddf7e13122d9b23522f9eeb7bbe46a17b2020ab71ef72fab35",
+    "tools/export_assembly.py": "b33b8cbf85ffba9c29914077773f82608f9777550e3f7815c0984085bffc0ce5",
+    "preview/team_host.inc": "1c67a079038f52cef76b38199f95aed328cef46a5ea17f27e22d0ad661f71cc8",
+    "preview/team_goal_host.inc": "caabfc9e7775fa9529beb078d14c449cdd7a8e4d31fcff9d622fba2307783e64",
+    "logic/recovered_ai.c": "ed61c1531d814c5ea8164fcd8156cb278dbbf128431a8151dd92a26fcd0d9f4b",
+    "logic/recovered_ai_support.c": "be70f8f33c2571cf7db773dff6c90743726a7abbe90efed5b8c591509d3eb22b",
+    "logic/recovered_goal_actor.c": "cbc12c2ad01acd85fe08e036fdf862e5756a2ab622e231a906ba62d1b5fa1ece"
+  },
+  "external_helpers_not_reconstructed_here": [
+    "0x51ce",
+    "0x7d98",
+    "0x2c7ba",
+    "0x179d0",
+    "0x4580",
+    "0x4730",
+    "0x31a0",
+    "0x974",
+    "0x1886"
+  ],
+  "caller_scope": "16142: one directplayer BEQ14db8 and one indirectnear-action tabletarget303a6[0]. Three known defendcalls enter30336 at313c2/31490/3163e. This is scopedcaller context, not proof of allcallers in ROM.",
+  "register_scope": "Preserve originalfixtures. Neutralgoal contextinactive/finished, not16142 input. Held8D6stored0x50 has live_d6_known=false. PhysicalA4/SP/other unrecorded registers remain unknown; genericnative table=0 is not a CPUA4dump."
+}

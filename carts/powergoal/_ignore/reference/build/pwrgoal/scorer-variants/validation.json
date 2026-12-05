@@ -1,0 +1,3123 @@
+{
+  "status": "pass",
+  "passed": true,
+  "milestone": "M17",
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "oracle": "Unicorn MC68020 executing supplied original Power Goal2.5O ROM",
+  "quick": false,
+  "cases": 8320,
+  "groups": {
+    "complete_scorer_to_real_formation_arrival": 5474,
+    "direction_byte_fallback_D5_and_D6_initialization": 256,
+    "10118_original_direction_opposite_Q14_target_offset": 256,
+    "selector_original_ADDA_W_A3_and_new_body_dispatch": 256,
+    "10296_high_phase_byte_signed_sine_word_wrap_underlay_overlay": 768,
+    "10296_signed_count_repeat_and_same_interval_tail": 72,
+    "10118_low_phase_byte_unsigned_LSR_height_and_separate_shadow": 1024,
+    "10118_LONG_count_tagged_callbacks_zero_tail": 54,
+    "real_callback_RTS_register_and_sound_side_effects": 160
+  },
+  "source_hashes": {
+    "logic/recovered_ai_animation.c": "a1554152a410b26ce19c1346db51c90b2e4ab84536d5c8012fd18c1098560ef3",
+    "logic/recovered_ai_animation.h": "92be1a260ede7aec750aed7994e9c9e30d7c7464fc7b4c507928ff24ed3b0474",
+    "logic/recovered_animation.c": "a29f668e6de8cc8a3145c7f8662df6905386b3dcc5ce9825bb49ce6c082d7a28",
+    "logic/recovered_animation.h": "ead7e9ce47234fbf284a92f8e60e2d78692efe90473e1bf04a73ebdea4961955",
+    "logic/recovered_ball_control.c": "f81182cc7e62442b352a138064c1beb8fe39c61b0b2d22f0a573c9c07a3ee21f",
+    "logic/recovered_ball_control.h": "3f648918e0cd2591648c5acfac3d790612366affbc778afd9a2ee0c6f839e241",
+    "logic/recovered_ball_launch.c": "10c26a2bb3a9ff654f59844c53e0e328cf21a564b0ee1600430cf125a9ecf673",
+    "logic/recovered_ball_launch.h": "c1f9088508c4b733afa953e3f4008f3bb99ca48ccdb102f9e015796136f930cb",
+    "logic/recovered_contact.c": "42db3d19bcdda2055b1d6e4dfd13c629673bc3de716a995d0efef9a57e3b1859",
+    "logic/recovered_contact.h": "1718219a21a657cae3c7803c4d69627fec75deff7beb5880d9e989a4cab39419",
+    "logic/recovered_field.c": "0c2264d6eb69f28b345f1f25a6ab423324a9de81a3883c196dca63d38fcf9b41",
+    "logic/recovered_field.h": "942194888bca799586c3f19f20984f6d6aaa4b5c3278af4d78bd2236536a1ffd",
+    "logic/recovered_geometry.c": "ecdec1350bc46fdf5b68aa13633f12242c1b0b5fac55561d3bbe669dcfc3d2ca",
+    "logic/recovered_geometry.h": "412b2443030148ab52d1388b361da3e33f93d45079c5a1ed42a201f5ca3f0622",
+    "logic/recovered_goal_actor.c": "cbc12c2ad01acd85fe08e036fdf862e5756a2ab622e231a906ba62d1b5fa1ece",
+    "logic/recovered_goal_actor.h": "4edcfe27a2c9699f00e5268058de2e8ff53b8b60639c9e3ac54aedc4c3a68200",
+    "logic/recovered_input.c": "97e94f5652e0f5aed1378b107e6925a9aed050a7fd07d7fffc82d4665fa1a454",
+    "logic/recovered_input.h": "eed755eceed1aecd0288af60f0c72eeea9984600ee717a0928f62b05a7d8b8f7",
+    "logic/recovered_keeper.c": "5f453d5749ffecda61580e23a0ee2cdca3deea686589ab6f4990d65ec8899612",
+    "logic/recovered_keeper.h": "46082e745486484351df4ddeba5111eb83a1e5fd1e8a867f6776bf39b5a70869",
+    "logic/recovered_keeper_animation.c": "d6f1539c7d0a95d56523b9040e9098544d30599316299160af1b231cb388845b",
+    "logic/recovered_keeper_animation.h": "475e5f20b25e0070c0c6efc98234f061b9a14b58b83258b98a4ced780f581a3e",
+    "logic/recovered_match.c": "2aedd8bd433889602df64d29d6e57cdbbd9456d11602c09dee7327cfdf12b3e6",
+    "logic/recovered_match.h": "a65d33e1376d3a373f9ff1b4b7b9df90ccf92f387178b8c2c422aec688e17116",
+    "logic/recovered_movement.c": "7c607efcef039141d0bc8c8172c5ed1fe67dece9ce4e18b3c6319f937ec94434",
+    "logic/recovered_movement.h": "e965f7e13e9b71f30a6c0f4c24f1639b9f02a93bcf45ac3c3c82637e9a2a664b",
+    "logic/recovered_player.c": "3ad8d4fd31e1d7c9c836ffaf38e352a172d82acaac8829f13c055830bc10f740",
+    "logic/recovered_player.h": "ca6e75b7c9774582b3f4f3f806fdcf7e56ca60daa38b01668f8956c7cc42cb90",
+    "logic/recovered_walk_animation.c": "8aed610365e18805b02c7817ed3801a896853e5fee936bfce7fc2153370f44a0",
+    "logic/recovered_walk_animation.h": "14c903e8f274933504d940ab4e248141e269a032b65f9b869409d49231065249",
+    "scripts/validate_goal_actor.py": "aeaaf55228b977382893e222210cdd7342bca4a79ecf9cfe1e03df06024a152a",
+    "scripts/validate_match.py": "c67ecf4cc976b824a1e8cb922d8bdaaded7b5cfb912dd50d2f1ee745ffe4971f",
+    "scripts/validate_scorer_variants.py": "6f1d92c3b72e0b41a17f8dd37f308e97bb3b3fd1006643f0da6c88dba4907014",
+    "scripts/validate_sound_commands.py": "4aef81c42ef772ab2e484aa82b3fa8a39adef476d06ff7924148640ec17c4b50",
+    "scripts/validation_provenance.py": "f0179655893d1c44474181a1a8f485adccba267cfea7bb7c26ff50f62aac64c8"
+  },
+  "inputs": [
+    {
+      "path": "captures/native-m16-boundaries/neutral-at-boundary-workram.bin",
+      "bytes": 131072,
+      "sha256": "75b9599db7db9b79b8b9ce0b295f587b1df30d717f4f6cf06c6aec05ef781479"
+    },
+    {
+      "path": "captures/native-m16-boundaries/neutral-at-boundary-snapshot.json",
+      "bytes": 37464,
+      "sha256": "9b3b7e0405e6ff56f7181e0b46fd53c52385576317d9c8e673fe8568e0a6e8ba"
+    },
+    {
+      "path": "captures/native-m16-boundaries/held8-at-boundary-workram.bin",
+      "bytes": 131072,
+      "sha256": "183cf5b167eb07ae2a4cef210f77f4a93fb41cfba6b8e10cb5627e6ebbac94a4"
+    },
+    {
+      "path": "captures/native-m16-boundaries/held8-at-boundary-snapshot.json",
+      "bytes": 37446,
+      "sha256": "e616d59f2e10a8bf418d584dfe91416f103a0871cbcc04906472d466c8d3ca5b"
+    }
+  ],
+  "M16_context_conversion": [
+    {
+      "scenario": "neutral",
+      "stored_native_sequence": "0xf474",
+      "original_ADDA_W_at": "0xf5c8",
+      "signed_displacement": 3618,
+      "physical_A3_at_selected_JMP": "0x10296",
+      "fixture_unchanged": true,
+      "stored_D6_known": false
+    },
+    {
+      "scenario": "held8",
+      "stored_native_sequence": "0xf470",
+      "original_ADDA_W_at": "0xf5c8",
+      "signed_displacement": 3240,
+      "physical_A3_at_selected_JMP": "0x10118",
+      "fixture_unchanged": true,
+      "stored_D6_known": false
+    }
+  ],
+  "compared": [
+    "all128KiB WorkRAM except explicitly external projection caches and synthetic oracle stack",
+    "every ordered render/sound/scheduler/callback event",
+    "D5/D6/D7/A3/A4 at live scorer, approach and shared-walk yields",
+    "actual974 wait word, original resume PC and nested coroutine return stack",
+    "body height, separate shadow, overlay contact offset and LOD table metadata"
+  ],
+  "boundary_patches": {
+    "sound_scheduler": [
+      "0x1886",
+      "0x1a4e",
+      "0xa80",
+      "0xa8a",
+      "0xaf8",
+      "0xb8a",
+      "0xb7e"
+    ],
+    "renderers": [
+      "0x31a0",
+      "0x3220",
+      "0x179d0"
+    ],
+    "projection": [
+      "0x4580",
+      "0x45fa",
+      "0x4730"
+    ]
+  },
+  "excluded_ram_ranges": [
+    [
+      "0x416e00",
+      "0x417020"
+    ],
+    [
+      "0x412f14",
+      "0x412f18"
+    ],
+    [
+      "0x412f1c",
+      "0x412f20"
+    ]
+  ],
+  "external_scope": "Projection/sprite queues and sound queue execution remain separate contracts; this suite compares their original ordered requests. Natural MAME evidence is separate. Unknown incoming fixture D6 remains unknown; test assignments demonstrate overwrite independence.",
+  "chains": [
+    {
+      "scenario": "m16-neutral-unknown-D6-00000000",
+      "entry": "0x10296",
+      "intervals": 529,
+      "endpoint": "0x974",
+      "native_continuation": "0x106fa",
+      "arrived": true,
+      "incoming_d6_test_value": "0x0",
+      "first_fixture_value_is_not_claimed_known": true,
+      "callback_order": [],
+      "transitions": [
+        {
+          "interval": 81,
+          "pc": "0x102a0"
+        },
+        {
+          "interval": 81,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 176,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 271,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 366,
+          "pc": "0x1031e"
+        },
+        {
+          "interval": 366,
+          "pc": "0xf5d8"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 406,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 529,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 81,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 88,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 110,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 116,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 122,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 128,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 136,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 158,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 164,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 170,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 176,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 183,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 205,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 211,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 217,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 223,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 231,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 253,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 259,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 265,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 271,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 278,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 300,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 306,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 312,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 318,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 326,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 348,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 354,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 360,
+          "intervals": 6
+        }
+      ],
+      "body_intervals": 285,
+      "body_height_minmax": [
+        0,
+        0
+      ],
+      "timeline_sha256": "445c38528fac3d20d9de1f2cda9bf882610f9f0dc7f1f317a980bccd461b831a",
+      "final_native_ram_sha256": "405056b3ec5ab80a509879a7bbb5c31d2f69246576d804a38acd0cff63d1a050"
+    },
+    {
+      "scenario": "m16-neutral-unknown-D6-00000050",
+      "entry": "0x10296",
+      "intervals": 529,
+      "endpoint": "0x974",
+      "native_continuation": "0x106fa",
+      "arrived": true,
+      "incoming_d6_test_value": "0x50",
+      "first_fixture_value_is_not_claimed_known": true,
+      "callback_order": [],
+      "transitions": [
+        {
+          "interval": 81,
+          "pc": "0x102a0"
+        },
+        {
+          "interval": 81,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 176,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 271,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 366,
+          "pc": "0x1031e"
+        },
+        {
+          "interval": 366,
+          "pc": "0xf5d8"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 406,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 529,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 81,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 88,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 110,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 116,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 122,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 128,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 136,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 158,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 164,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 170,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 176,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 183,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 205,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 211,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 217,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 223,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 231,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 253,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 259,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 265,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 271,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 278,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 300,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 306,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 312,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 318,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 326,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 348,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 354,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 360,
+          "intervals": 6
+        }
+      ],
+      "body_intervals": 285,
+      "body_height_minmax": [
+        0,
+        0
+      ],
+      "timeline_sha256": "445c38528fac3d20d9de1f2cda9bf882610f9f0dc7f1f317a980bccd461b831a",
+      "final_native_ram_sha256": "405056b3ec5ab80a509879a7bbb5c31d2f69246576d804a38acd0cff63d1a050"
+    },
+    {
+      "scenario": "m16-neutral-unknown-D6-89abcdef",
+      "entry": "0x10296",
+      "intervals": 529,
+      "endpoint": "0x974",
+      "native_continuation": "0x106fa",
+      "arrived": true,
+      "incoming_d6_test_value": "0x89abcdef",
+      "first_fixture_value_is_not_claimed_known": true,
+      "callback_order": [],
+      "transitions": [
+        {
+          "interval": 81,
+          "pc": "0x102a0"
+        },
+        {
+          "interval": 81,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 176,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 271,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 366,
+          "pc": "0x1031e"
+        },
+        {
+          "interval": 366,
+          "pc": "0xf5d8"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 406,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 529,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 81,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 88,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 110,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 116,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 122,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 128,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 136,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 158,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 164,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 170,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 176,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 183,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 205,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 211,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 217,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 223,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 231,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 253,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 259,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 265,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 271,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 278,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 300,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 306,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 312,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 318,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 326,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 348,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 354,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 360,
+          "intervals": 6
+        }
+      ],
+      "body_intervals": 285,
+      "body_height_minmax": [
+        0,
+        0
+      ],
+      "timeline_sha256": "445c38528fac3d20d9de1f2cda9bf882610f9f0dc7f1f317a980bccd461b831a",
+      "final_native_ram_sha256": "405056b3ec5ab80a509879a7bbb5c31d2f69246576d804a38acd0cff63d1a050"
+    },
+    {
+      "scenario": "m16-neutral-unknown-D6-ffffffff",
+      "entry": "0x10296",
+      "intervals": 529,
+      "endpoint": "0x974",
+      "native_continuation": "0x106fa",
+      "arrived": true,
+      "incoming_d6_test_value": "0xffffffff",
+      "first_fixture_value_is_not_claimed_known": true,
+      "callback_order": [],
+      "transitions": [
+        {
+          "interval": 81,
+          "pc": "0x102a0"
+        },
+        {
+          "interval": 81,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 176,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 271,
+          "pc": "0x102b8"
+        },
+        {
+          "interval": 366,
+          "pc": "0x1031e"
+        },
+        {
+          "interval": 366,
+          "pc": "0xf5d8"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 406,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 406,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 529,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 81,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 88,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 110,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 116,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 122,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 128,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 136,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 158,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 164,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 170,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 176,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 183,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 205,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 211,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 217,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 223,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 231,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 253,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 259,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 265,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            5,
+            32771
+          ],
+          "first_interval": 271,
+          "intervals": 7
+        },
+        {
+          "key": [
+            66140,
+            6,
+            32771
+          ],
+          "first_interval": 278,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            7,
+            32771
+          ],
+          "first_interval": 300,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            8,
+            32771
+          ],
+          "first_interval": 306,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            9,
+            32771
+          ],
+          "first_interval": 312,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            0,
+            32771
+          ],
+          "first_interval": 318,
+          "intervals": 8
+        },
+        {
+          "key": [
+            66140,
+            1,
+            32771
+          ],
+          "first_interval": 326,
+          "intervals": 22
+        },
+        {
+          "key": [
+            66140,
+            2,
+            32771
+          ],
+          "first_interval": 348,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            3,
+            32771
+          ],
+          "first_interval": 354,
+          "intervals": 6
+        },
+        {
+          "key": [
+            66140,
+            4,
+            32771
+          ],
+          "first_interval": 360,
+          "intervals": 6
+        }
+      ],
+      "body_intervals": 285,
+      "body_height_minmax": [
+        0,
+        0
+      ],
+      "timeline_sha256": "445c38528fac3d20d9de1f2cda9bf882610f9f0dc7f1f317a980bccd461b831a",
+      "final_native_ram_sha256": "405056b3ec5ab80a509879a7bbb5c31d2f69246576d804a38acd0cff63d1a050"
+    },
+    {
+      "scenario": "m16-held8-unknown-D6-00000000",
+      "entry": "0x10118",
+      "intervals": 544,
+      "endpoint": "0x974",
+      "native_continuation": "0x106fa",
+      "arrived": true,
+      "incoming_d6_test_value": "0x0",
+      "first_fixture_value_is_not_claimed_known": true,
+      "callback_order": [
+        "0x101f4",
+        "0x101fc",
+        "0x101f4",
+        "0x101fc",
+        "0x1023a",
+        "0xfd40",
+        "0x10246"
+      ],
+      "transitions": [
+        {
+          "interval": 201,
+          "pc": "0x10148"
+        },
+        {
+          "interval": 217,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 249,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 257,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 293,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 301,
+          "pc": "0x1023a"
+        },
+        {
+          "interval": 317,
+          "pc": "0xfd40"
+        },
+        {
+          "interval": 333,
+          "pc": "0x10246"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 363,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 544,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 201,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 209,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 217,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 225,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 233,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 241,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 249,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 257,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 265,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 273,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 281,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 289,
+          "intervals": 4
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 293,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            6,
+            32771
+          ],
+          "first_interval": 301,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            7,
+            32771
+          ],
+          "first_interval": 309,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            8,
+            32771
+          ],
+          "first_interval": 317,
+          "intervals": 16
+        },
+        {
+          "key": [
+            65710,
+            9,
+            32771
+          ],
+          "first_interval": 333,
+          "intervals": 30
+        }
+      ],
+      "body_intervals": 162,
+      "body_height_minmax": [
+        0,
+        255
+      ],
+      "timeline_sha256": "be88516b2c40d80359ec5944c6eccf9d3c96c8344360f0fda65b847a4addf413",
+      "final_native_ram_sha256": "f53c4c5deebea377160404e38f375258bb71be4e25a3047901bed7ac355ec650"
+    },
+    {
+      "scenario": "m16-held8-unknown-D6-00000050",
+      "entry": "0x10118",
+      "intervals": 544,
+      "endpoint": "0x974",
+      "native_continuation": "0x106fa",
+      "arrived": true,
+      "incoming_d6_test_value": "0x50",
+      "first_fixture_value_is_not_claimed_known": true,
+      "callback_order": [
+        "0x101f4",
+        "0x101fc",
+        "0x101f4",
+        "0x101fc",
+        "0x1023a",
+        "0xfd40",
+        "0x10246"
+      ],
+      "transitions": [
+        {
+          "interval": 201,
+          "pc": "0x10148"
+        },
+        {
+          "interval": 217,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 249,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 257,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 293,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 301,
+          "pc": "0x1023a"
+        },
+        {
+          "interval": 317,
+          "pc": "0xfd40"
+        },
+        {
+          "interval": 333,
+          "pc": "0x10246"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 363,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 544,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 201,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 209,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 217,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 225,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 233,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 241,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 249,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 257,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 265,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 273,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 281,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 289,
+          "intervals": 4
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 293,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            6,
+            32771
+          ],
+          "first_interval": 301,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            7,
+            32771
+          ],
+          "first_interval": 309,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            8,
+            32771
+          ],
+          "first_interval": 317,
+          "intervals": 16
+        },
+        {
+          "key": [
+            65710,
+            9,
+            32771
+          ],
+          "first_interval": 333,
+          "intervals": 30
+        }
+      ],
+      "body_intervals": 162,
+      "body_height_minmax": [
+        0,
+        255
+      ],
+      "timeline_sha256": "be88516b2c40d80359ec5944c6eccf9d3c96c8344360f0fda65b847a4addf413",
+      "final_native_ram_sha256": "f53c4c5deebea377160404e38f375258bb71be4e25a3047901bed7ac355ec650"
+    },
+    {
+      "scenario": "m16-held8-unknown-D6-89abcdef",
+      "entry": "0x10118",
+      "intervals": 544,
+      "endpoint": "0x974",
+      "native_continuation": "0x106fa",
+      "arrived": true,
+      "incoming_d6_test_value": "0x89abcdef",
+      "first_fixture_value_is_not_claimed_known": true,
+      "callback_order": [
+        "0x101f4",
+        "0x101fc",
+        "0x101f4",
+        "0x101fc",
+        "0x1023a",
+        "0xfd40",
+        "0x10246"
+      ],
+      "transitions": [
+        {
+          "interval": 201,
+          "pc": "0x10148"
+        },
+        {
+          "interval": 217,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 249,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 257,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 293,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 301,
+          "pc": "0x1023a"
+        },
+        {
+          "interval": 317,
+          "pc": "0xfd40"
+        },
+        {
+          "interval": 333,
+          "pc": "0x10246"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 363,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 544,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 201,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 209,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 217,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 225,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 233,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 241,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 249,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 257,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 265,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 273,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 281,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 289,
+          "intervals": 4
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 293,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            6,
+            32771
+          ],
+          "first_interval": 301,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            7,
+            32771
+          ],
+          "first_interval": 309,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            8,
+            32771
+          ],
+          "first_interval": 317,
+          "intervals": 16
+        },
+        {
+          "key": [
+            65710,
+            9,
+            32771
+          ],
+          "first_interval": 333,
+          "intervals": 30
+        }
+      ],
+      "body_intervals": 162,
+      "body_height_minmax": [
+        0,
+        255
+      ],
+      "timeline_sha256": "be88516b2c40d80359ec5944c6eccf9d3c96c8344360f0fda65b847a4addf413",
+      "final_native_ram_sha256": "f53c4c5deebea377160404e38f375258bb71be4e25a3047901bed7ac355ec650"
+    },
+    {
+      "scenario": "m16-held8-unknown-D6-ffffffff",
+      "entry": "0x10118",
+      "intervals": 544,
+      "endpoint": "0x974",
+      "native_continuation": "0x106fa",
+      "arrived": true,
+      "incoming_d6_test_value": "0xffffffff",
+      "first_fixture_value_is_not_claimed_known": true,
+      "callback_order": [
+        "0x101f4",
+        "0x101fc",
+        "0x101f4",
+        "0x101fc",
+        "0x1023a",
+        "0xfd40",
+        "0x10246"
+      ],
+      "transitions": [
+        {
+          "interval": 201,
+          "pc": "0x10148"
+        },
+        {
+          "interval": 217,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 249,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 257,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 293,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 301,
+          "pc": "0x1023a"
+        },
+        {
+          "interval": 317,
+          "pc": "0xfd40"
+        },
+        {
+          "interval": 333,
+          "pc": "0x10246"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 363,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 363,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 544,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 201,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 209,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 217,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 225,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 233,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 241,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 249,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 257,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 265,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 273,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 281,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 289,
+          "intervals": 4
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 293,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            6,
+            32771
+          ],
+          "first_interval": 301,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            7,
+            32771
+          ],
+          "first_interval": 309,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            8,
+            32771
+          ],
+          "first_interval": 317,
+          "intervals": 16
+        },
+        {
+          "key": [
+            65710,
+            9,
+            32771
+          ],
+          "first_interval": 333,
+          "intervals": 30
+        }
+      ],
+      "body_intervals": 162,
+      "body_height_minmax": [
+        0,
+        255
+      ],
+      "timeline_sha256": "be88516b2c40d80359ec5944c6eccf9d3c96c8344360f0fda65b847a4addf413",
+      "final_native_ram_sha256": "f53c4c5deebea377160404e38f375258bb71be4e25a3047901bed7ac355ec650"
+    },
+    {
+      "scenario": "10148-direction-00",
+      "entry": "0x10148",
+      "intervals": 381,
+      "endpoint": "0x14ba8",
+      "native_continuation": "0x14ba8",
+      "arrived": true,
+      "incoming_d6_test_value": "0x98765432",
+      "first_fixture_value_is_not_claimed_known": false,
+      "callback_order": [
+        "0x101f4",
+        "0x101fc",
+        "0x101f4",
+        "0x101fc",
+        "0x1023a",
+        "0xfd40",
+        "0x10246"
+      ],
+      "transitions": [
+        {
+          "interval": 1,
+          "pc": "0x10148"
+        },
+        {
+          "interval": 17,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 49,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 57,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 93,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 101,
+          "pc": "0x1023a"
+        },
+        {
+          "interval": 117,
+          "pc": "0xfd40"
+        },
+        {
+          "interval": 133,
+          "pc": "0x10246"
+        },
+        {
+          "interval": 163,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 163,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 163,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 163,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 381,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            65710,
+            0,
+            3
+          ],
+          "first_interval": 1,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            3
+          ],
+          "first_interval": 9,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            3
+          ],
+          "first_interval": 17,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            3
+          ],
+          "first_interval": 25,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            3
+          ],
+          "first_interval": 33,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            5,
+            3
+          ],
+          "first_interval": 41,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            0,
+            3
+          ],
+          "first_interval": 49,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            3
+          ],
+          "first_interval": 57,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            3
+          ],
+          "first_interval": 65,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            3
+          ],
+          "first_interval": 73,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            3
+          ],
+          "first_interval": 81,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            3
+          ],
+          "first_interval": 89,
+          "intervals": 4
+        },
+        {
+          "key": [
+            65710,
+            5,
+            3
+          ],
+          "first_interval": 93,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            6,
+            3
+          ],
+          "first_interval": 101,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            7,
+            3
+          ],
+          "first_interval": 109,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            8,
+            3
+          ],
+          "first_interval": 117,
+          "intervals": 16
+        },
+        {
+          "key": [
+            65710,
+            9,
+            3
+          ],
+          "first_interval": 133,
+          "intervals": 30
+        }
+      ],
+      "body_intervals": 162,
+      "body_height_minmax": [
+        0,
+        255
+      ],
+      "timeline_sha256": "b8fab870b33828aa8496d3fa5d2205bff5e7ef6ec13033a303e59948a95dde53",
+      "final_native_ram_sha256": "a0076e0a1a3ed290bee1eb16fb016a40872441dc00c1e4ea187a72ce39cf12b9"
+    },
+    {
+      "scenario": "10148-direction-40",
+      "entry": "0x10148",
+      "intervals": 508,
+      "endpoint": "0x14ba8",
+      "native_continuation": "0x14ba8",
+      "arrived": true,
+      "incoming_d6_test_value": "0x98765432",
+      "first_fixture_value_is_not_claimed_known": false,
+      "callback_order": [],
+      "transitions": [
+        {
+          "interval": 1,
+          "pc": "0x10148"
+        },
+        {
+          "interval": 1,
+          "pc": "0xff0e"
+        },
+        {
+          "interval": 337,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 337,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 337,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 337,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 508,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [],
+      "body_intervals": 0,
+      "body_height_minmax": [],
+      "timeline_sha256": "6c50ad217e6bec144bcc60171e85431b1b19c846f05a6fd5899ebc60c01a40f7",
+      "final_native_ram_sha256": "75247a26fe3e5027a8042352390806f0bc9340ed7f91afc3947a3544790cdf4b"
+    },
+    {
+      "scenario": "10148-direction-80",
+      "entry": "0x10148",
+      "intervals": 293,
+      "endpoint": "0x14ba8",
+      "native_continuation": "0x14ba8",
+      "arrived": true,
+      "incoming_d6_test_value": "0x98765432",
+      "first_fixture_value_is_not_claimed_known": false,
+      "callback_order": [
+        "0x101f4",
+        "0x101fc",
+        "0x101f4",
+        "0x101fc",
+        "0x1023a",
+        "0xfd40",
+        "0x10246"
+      ],
+      "transitions": [
+        {
+          "interval": 1,
+          "pc": "0x10148"
+        },
+        {
+          "interval": 17,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 49,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 57,
+          "pc": "0x101f4"
+        },
+        {
+          "interval": 93,
+          "pc": "0x101fc"
+        },
+        {
+          "interval": 101,
+          "pc": "0x1023a"
+        },
+        {
+          "interval": 117,
+          "pc": "0xfd40"
+        },
+        {
+          "interval": 133,
+          "pc": "0x10246"
+        },
+        {
+          "interval": 163,
+          "pc": "0xf5f0"
+        },
+        {
+          "interval": 163,
+          "pc": "0xf630"
+        },
+        {
+          "interval": 163,
+          "pc": "0xf670"
+        },
+        {
+          "interval": 163,
+          "pc": "0x10608"
+        },
+        {
+          "interval": 293,
+          "pc": "0x106b0"
+        }
+      ],
+      "body_pose_runs": [
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 1,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 9,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 17,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 25,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 33,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 41,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            0,
+            32771
+          ],
+          "first_interval": 49,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 57,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            2,
+            32771
+          ],
+          "first_interval": 65,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            3,
+            32771
+          ],
+          "first_interval": 73,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            4,
+            32771
+          ],
+          "first_interval": 81,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            1,
+            32771
+          ],
+          "first_interval": 89,
+          "intervals": 4
+        },
+        {
+          "key": [
+            65710,
+            5,
+            32771
+          ],
+          "first_interval": 93,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            6,
+            32771
+          ],
+          "first_interval": 101,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            7,
+            32771
+          ],
+          "first_interval": 109,
+          "intervals": 8
+        },
+        {
+          "key": [
+            65710,
+            8,
+            32771
+          ],
+          "first_interval": 117,
+          "intervals": 16
+        },
+        {
+          "key": [
+            65710,
+            9,
+            32771
+          ],
+          "first_interval": 133,
+          "intervals": 30
+        }
+      ],
+      "body_intervals": 162,
+      "body_height_minmax": [
+        0,
+        255
+      ],
+      "timeline_sha256": "c6ccb2f6fc6414431be82cf43ccbd55625a52dfe5c836007d126f534964c01a2",
+      "final_native_ram_sha256": "b777f3fbfa5d31f6ce52b44b7c0d185ba746e110e619737dfd4c6ea7efbb00de"
+    }
+  ],
+  "callback_execution_counts": {
+    "0xfd40": 42,
+    "0x101f4": 52,
+    "0x101fc": 52,
+    "0x1023a": 42,
+    "0x10246": 42
+  },
+  "case_result_sha256": {
+    "complete_scorer_to_real_formation_arrival": "a1d2598d666affd1c3ee2d6134616efab8348a4f3a9392d217bbc54068e90eaf",
+    "direction_byte_fallback_D5_and_D6_initialization": "eeba0a47988f8c0e6cad5463bbb36f2449250aba451b61fc2aae5fbe1c40dd42",
+    "10118_original_direction_opposite_Q14_target_offset": "73b6952a8ef7bf199a20be288008b5c8bf3542f45210478ac5c3ceba21ac97e8",
+    "selector_original_ADDA_W_A3_and_new_body_dispatch": "e250d14c5e7b5902f819e413ac90a83645718dca53f9467c073a3879a8617142",
+    "10296_high_phase_byte_signed_sine_word_wrap_underlay_overlay": "595e0a8a85d6e869d5bce2ec35cb23caed71566424ab2d82bddd0872ac079515",
+    "10296_signed_count_repeat_and_same_interval_tail": "f8ae917f90dc5fe7ca4af995ce83030c69980c4c5dc36384ea074f9f3e968665",
+    "10118_low_phase_byte_unsigned_LSR_height_and_separate_shadow": "3db78b6fef5bb1260d9443a031ebef73452ad5a06ed1b6909289dcb1091ed242",
+    "10118_LONG_count_tagged_callbacks_zero_tail": "3f3a2cf6d0bcc2411e2fa05f1ef3da9e78204417001068b071196139c5e3ea99",
+    "real_callback_RTS_register_and_sound_side_effects": "86fdb339e225fe757253950ca1c2fa41fc189f4b51557d335aec6263fd8eb737"
+  },
+  "original_writes_by_group": {
+    "complete_scorer_to_real_formation_arrival": 132759,
+    "direction_byte_fallback_D5_and_D6_initialization": 4352,
+    "10118_original_direction_opposite_Q14_target_offset": 9366,
+    "selector_original_ADDA_W_A3_and_new_body_dispatch": 5124,
+    "10296_high_phase_byte_signed_sine_word_wrap_underlay_overlay": 16896,
+    "10296_signed_count_repeat_and_same_interval_tail": 1560,
+    "10118_low_phase_byte_unsigned_LSR_height_and_separate_shadow": 17400,
+    "10118_LONG_count_tagged_callbacks_zero_tail": 1494,
+    "real_callback_RTS_register_and_sound_side_effects": 320
+  },
+  "original_events_by_group": {
+    "complete_scorer_to_real_formation_arrival": 7911,
+    "direction_byte_fallback_D5_and_D6_initialization": 480,
+    "10118_original_direction_opposite_Q14_target_offset": 293,
+    "selector_original_ADDA_W_A3_and_new_body_dispatch": 130,
+    "10296_high_phase_byte_signed_sine_word_wrap_underlay_overlay": 1536,
+    "10296_signed_count_repeat_and_same_interval_tail": 128,
+    "10118_low_phase_byte_unsigned_LSR_height_and_separate_shadow": 2048,
+    "10118_LONG_count_tagged_callbacks_zero_tail": 224,
+    "real_callback_RTS_register_and_sound_side_effects": 64
+  },
+  "new_instruction_coverage": {
+    "0xfd40": 42,
+    "0xfd42": 42,
+    "0xfd46": 42,
+    "0xfd4a": 42,
+    "0xfd4c": 42,
+    "0x10118": 279,
+    "0x1011e": 279,
+    "0x10120": 279,
+    "0x10122": 279,
+    "0x10124": 279,
+    "0x10128": 279,
+    "0x1012c": 279,
+    "0x10130": 279,
+    "0x10134": 279,
+    "0x10138": 279,
+    "0x1013c": 279,
+    "0x1013e": 279,
+    "0x10140": 279,
+    "0x10142": 279,
+    "0x10144": 279,
+    "0x10148": 306,
+    "0x1014a": 306,
+    "0x1014e": 306,
+    "0x10150": 306,
+    "0x10152": 306,
+    "0x10156": 267,
+    "0x10158": 76,
+    "0x1015c": 76,
+    "0x1015e": 191,
+    "0x10162": 267,
+    "0x10168": 267,
+    "0x1016a": 267,
+    "0x1016c": 191,
+    "0x1016e": 267,
+    "0x10172": 267,
+    "0x10174": 267,
+    "0x10178": 267,
+    "0x1017a": 1026,
+    "0x1017c": 1026,
+    "0x1017e": 475,
+    "0x10180": 475,
+    "0x10182": 465,
+    "0x10184": 70,
+    "0x10188": 70,
+    "0x1018c": 70,
+    "0x1018e": 395,
+    "0x10190": 395,
+    "0x10192": 2307,
+    "0x10196": 2307,
+    "0x10198": 2307,
+    "0x1019a": 2307,
+    "0x1019e": 2307,
+    "0x101a0": 1258,
+    "0x101a4": 1258,
+    "0x101a6": 1258,
+    "0x101a8": 1258,
+    "0x101ac": 1258,
+    "0x101ae": 2307,
+    "0x101b2": 2307,
+    "0x101b6": 2307,
+    "0x101ba": 2307,
+    "0x101bc": 2307,
+    "0x101c0": 2307,
+    "0x101c6": 2307,
+    "0x101c8": 2307,
+    "0x101cc": 2307,
+    "0x101d2": 2307,
+    "0x101d6": 2307,
+    "0x101da": 2307,
+    "0x101dc": 2307,
+    "0x101e0": 2307,
+    "0x101e4": 2307,
+    "0x101e8": 2307,
+    "0x101ec": 972,
+    "0x101ee": 972,
+    "0x101f0": 10,
+    "0x101f4": 52,
+    "0x101fa": 52,
+    "0x101fc": 52,
+    "0x10200": 52,
+    "0x1023a": 42,
+    "0x1023e": 42,
+    "0x10242": 42,
+    "0x10244": 42,
+    "0x10246": 42,
+    "0x1024a": 42,
+    "0x1024e": 42,
+    "0x10250": 42,
+    "0x10254": 42,
+    "0x10258": 42,
+    "0x1025a": 42,
+    "0x10296": 46,
+    "0x1029c": 46,
+    "0x102a0": 4,
+    "0x102a6": 4,
+    "0x102aa": 4,
+    "0x102b0": 4,
+    "0x102b4": 4,
+    "0x102b8": 20,
+    "0x102ba": 1232,
+    "0x102bc": 1232,
+    "0x102be": 168,
+    "0x102c0": 168,
+    "0x102c2": 168,
+    "0x102c4": 36,
+    "0x102c8": 36,
+    "0x102ca": 16,
+    "0x102cc": 16,
+    "0x102ce": 1964,
+    "0x102d0": 1964,
+    "0x102d4": 1964,
+    "0x102da": 1964,
+    "0x102de": 1964,
+    "0x102e0": 1964,
+    "0x102e2": 1964,
+    "0x102e4": 1964,
+    "0x102e6": 1964,
+    "0x102e8": 1964,
+    "0x102ea": 1586,
+    "0x102ec": 1586,
+    "0x102ee": 378,
+    "0x102f0": 1964,
+    "0x102f4": 1964,
+    "0x102f8": 1964,
+    "0x102fc": 1964,
+    "0x10300": 1964,
+    "0x10302": 1964,
+    "0x10306": 1964,
+    "0x1030c": 1964,
+    "0x1030e": 1964,
+    "0x10312": 1964,
+    "0x10316": 1964,
+    "0x1031a": 1140,
+    "0x1031c": 1140,
+    "0x1031e": 20,
+    "0x10322": 20,
+    "0x10328": 20
+  }
+}

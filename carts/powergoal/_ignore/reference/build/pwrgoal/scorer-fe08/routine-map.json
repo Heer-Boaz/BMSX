@@ -1,0 +1,1149 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "milestone": "M18",
+  "address_units": "Original MC68020 byte addresses; all code/data endpoints exclusive.",
+  "new_public_c_functions": 0,
+  "validation": "8295 current-source original-oracle comparisons; historical M17 receipts are not recounted.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_goal_actor.c",
+      "header": "logic/recovered_goal_actor.h",
+      "c_function": "powergoal_goal_actor_tick",
+      "role": "coroutine",
+      "title": "Scorer FE08: EXG programme cursors, exact callbacks, shared WORD tail and real formation arrival",
+      "entries": [
+        "0xfe08",
+        "0xfe9c",
+        "0xfeb6",
+        "0xfcd4",
+        "0xfd40"
+      ],
+      "code_ranges": [
+        {
+          "start": "0xfe08",
+          "end_exclusive": "0xfed6",
+          "sha256": "930e23c54108136577581b5a6dc4007aed1340e7766dd1a37930825f70a00942"
+        },
+        {
+          "start": "0xfcd4",
+          "end_exclusive": "0xfd18",
+          "sha256": "3ae79cf9683cc440ec71405890ecb2b26c8c85408a5b859066d18ab7a3e812c4"
+        },
+        {
+          "start": "0xfd40",
+          "end_exclusive": "0xfd4e",
+          "sha256": "5e01a31d358f0fd01840d44b45616782f153c9f3ed8405dc866b8cf4da0d0647"
+        },
+        {
+          "start": "0xf5f0",
+          "end_exclusive": "0xf630",
+          "sha256": "4d274713492d6f394ef1168f90fc5c9de86c503e33c40d0874e900ea5a5972f3"
+        }
+      ],
+      "validation_report": "build/pwrgoal/scorer-fe08/validation.json",
+      "validation_groups": [
+        "complete_scorer_to_real_formation_arrival",
+        "program_choice_wrapped_BPL_direction_D5_WORD_and_LOD",
+        "WORD_duration_decrement_new_positive_count_zero_switch_negative_callback",
+        "callback_marker_EXT_W_all_low_bytes_high_D7_preserved",
+        "EXG_D6_A0_self_relative_subsequence_cursor_and_tail",
+        "FE9C_signed_counter_callback_cursor_EXG_sound86_and_RTS",
+        "FEB6_drops_exactly_one_return_and_starts_shared_loop_in_same_interval",
+        "shared_FCD4_signed_duration_FD40_callback_zero_to_F5F0",
+        "FE12_real_deceleration_call_signed_speed_and_return_stack",
+        "FE08_real_10B7A_approach_packed_target_and_nested_deceleration",
+        "explicit_FE98_shared_tail_branch_entry",
+        "natural_MAME_intervals_actor_scorer_rng_registers_events_yields"
+      ],
+      "c_blocks": [
+        {
+          "start": "0xfe08",
+          "end_exclusive": "0xfe16",
+          "sha256": "dad823bcd153f57414f8d995a6c49020afa029ba3022bd415a3957756e3c8e12",
+          "c_cases": [
+            "0xfe08",
+            "0xfe12"
+          ],
+          "meaning": "B8 selector and genuine 10B7A/10BE2 calls",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fe08-00fed6.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfe16",
+          "end_exclusive": "0xfe4e",
+          "sha256": "4a87b02ebfa2f20b83993979af143503ec56b14b0ec3ba5c33db8f2d8c6585ca",
+          "c_cases": [
+            "0xfe16"
+          ],
+          "meaning": "Wrapped CMPI.W/BPL; four random programmes; D6 cursor, A4 callback and imagebase initialization",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fe08-00fed6.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfe4e",
+          "end_exclusive": "0xfe6a",
+          "sha256": "17f1add09318bdc9c0b1d9b0ae64681f43ea62920da5a7cae67177b975a4294a",
+          "c_cases": [
+            "0xfe4e",
+            "0xfe50",
+            "0xfe5a",
+            "0xfe64"
+          ],
+          "meaning": "WORD durations; EXG-backed signed relative cursor; zero subsequence switch; EXT.W and genuine callback JSR",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fe08-00fed6.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfe6a",
+          "end_exclusive": "0xfe98",
+          "sha256": "9b2a116e8196f13f4fde13b69464addb35453a7dec522221d46f1956095ee3d1",
+          "c_cases": [
+            "0xfe6a",
+            "0xfe94"
+          ],
+          "meaning": "Original ground body request, D5 render word and exact FE94 yield continuation",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fe08-00fed6.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfe98",
+          "end_exclusive": "0xfe9c",
+          "sha256": "189c09aef0dc77a28bf85891bf25a4f06356b52f2b37c2d6b04d914c45fcb420",
+          "c_cases": [
+            "0xfe98"
+          ],
+          "meaning": "Explicit branch to F5F0; tested as direct block entry, not claimed reached by the four normal programmes",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fe08-00fed6.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfe9c",
+          "end_exclusive": "0xfeb6",
+          "sha256": "ed607f9d2798638761252e20db5a571acce806bdf0694b5cb42ebf861c46613d",
+          "c_cases": [
+            "0xfe9c"
+          ],
+          "meaning": "Sound86, signed repetition counter, A4 update through the same EXG programme cursor and RTS",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fe08-00fed6.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfeb6",
+          "end_exclusive": "0xfed6",
+          "sha256": "c10a4458cd7194166d915320a77ed9200b8b01684da0b1ca0922d2113749f321",
+          "c_cases": [
+            "0xfeb6"
+          ],
+          "meaning": "Discard callback return; reset A3/D7/basepointer, normalize D5.low and branch to shared FCD4",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fe08-00fed6.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfcd4",
+          "end_exclusive": "0xfce4",
+          "sha256": "2ea3ad3f42c9addcffe663bf84245a3ae6fa5c8aa8cb2b2c1492a319b3a1f90b",
+          "c_cases": [
+            "0xfcd4",
+            "0xfcd6"
+          ],
+          "meaning": "Shared WORD duration loop with actual FD40 callback and zero terminator",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fcd4-00fd4e.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfce4",
+          "end_exclusive": "0xfd18",
+          "sha256": "f02d750faa04ecf5224a97fc4f54485ccf832cc1603d94cf3d2edb33b3df6229",
+          "c_cases": [
+            "0xfce4",
+            "0xfd10",
+            "0xfd14"
+          ],
+          "meaning": "Shared ground body request, FD10 yield and direct F5F0 tail",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fcd4-00fd4e.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        },
+        {
+          "start": "0xfd40",
+          "end_exclusive": "0xfd4e",
+          "sha256": "5e01a31d358f0fd01840d44b45616782f153c9f3ed8405dc866b8cf4da0d0647",
+          "c_cases": [
+            "0xfd40"
+          ],
+          "meaning": "Previously translated callback: EXT.W D7, sound89 and RTS",
+          "assembly_listing": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fcd4-00fd4e.asm",
+          "c_source": "logic/recovered_goal_actor.c",
+          "c_function": "powergoal_goal_actor_tick"
+        }
+      ],
+      "asm_c_blocks": [
+        {
+          "start": "0xfe08",
+          "end_exclusive": "0xfe12",
+          "sha256": "6c42c018b9153d1a106f64a9f1da664f482c05dd9d19ee0069705556b73329b0",
+          "opcode_bytes_hex": "3b7c00b807864eba0d6a",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe08:",
+          "meaning": "Set sound selector B8 and call10B7A with FE12 return"
+        },
+        {
+          "start": "0xfe12",
+          "end_exclusive": "0xfe16",
+          "sha256": "b09fa2923538b7a63f63d3bf140bf02d97ea485fe9de43cd5bbe300b2f6f4d1f",
+          "opcode_bytes_hex": "4eba0dce",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe12:",
+          "meaning": "Call real10BE2 deceleration with FE16 return"
+        },
+        {
+          "start": "0xfe16",
+          "end_exclusive": "0xfe2e",
+          "sha256": "3828882fcc836eb06786de9dec506cb186fb3ec689157e419458ad237c76919f",
+          "opcode_bytes_hex": "70400c6a100000086a0644003a3c00033540005e3540005c",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe16:",
+          "meaning": "Wrapped sign test and WORD-only direction/pose writes",
+          "c_end_anchor": "uint32_t cursor=r32(p+0xfdf8u+"
+        },
+        {
+          "start": "0xfe2e",
+          "end_exclusive": "0xfe40",
+          "sha256": "8ccf9170c39881a1cd2d11cabefe7e667099c8b036d758466f59a4743466ca67",
+          "opcode_bytes_hex": "4eb81fbe0240000c207b00c03b5807782c08",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "uint32_t cursor=r32(p+0xfdf8u+",
+          "meaning": "RNG index, selected counter and full D6 cursor"
+        },
+        {
+          "start": "0xfe40",
+          "end_exclusive": "0xfe4e",
+          "sha256": "f800801de40ff209d0d5df26e571d04ee54d2c3f3841edce1f262037741a9765",
+          "opcode_bytes_hex": "49fa005a2b7c0000fd4e0782600c",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "s->table=0xfe9c;w32(r+0x10782,0xfd4e);",
+          "meaning": "A4 callback and initial basepointer"
+        },
+        {
+          "start": "0xfe4e",
+          "end_exclusive": "0xfe50",
+          "sha256": "344e56384c072cb5cfc0be3afbc932cb69340c2ac2df30dfdfb1bfd898124d8b",
+          "opcode_bytes_hex": "3e1b",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe4e:",
+          "meaning": "MOVE.W duration preserves D7.high and advances A3"
+        },
+        {
+          "start": "0xfe50",
+          "end_exclusive": "0xfe5a",
+          "sha256": "df88f320fb359cebd32506f4e519bc81203f7638eb0901ca5802f5d3b28a8df3",
+          "opcode_bytes_hex": "53476e16544b3e1b660a",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe94:case 0xfe50:",
+          "meaning": "Signed duration decrement and zero-subsequence control",
+          "c_end_anchor": "case 0xfe64:"
+        },
+        {
+          "start": "0xfe5a",
+          "end_exclusive": "0xfe64",
+          "sha256": "a1efe9412b195b855cbdb5229ad05a1496e8678f158c65d88d31b114728fbe69",
+          "opcode_bytes_hex": "cd8847d0d6d8cd8860ea",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe5a:",
+          "meaning": "EXG D6/A0 pair expressed as preserved full programme cursor; relative WORD based on its own address"
+        },
+        {
+          "start": "0xfe64",
+          "end_exclusive": "0xfe6a",
+          "sha256": "8172ef5d283ec99e661d2bcfbded19ac39c5ff8d66d70af0c9d1656611d1e4e8",
+          "opcode_bytes_hex": "6a0448874e94",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe64:",
+          "meaning": "Negative marker EXT.W and actual indirect callback return FE6A"
+        },
+        {
+          "start": "0xfe6a",
+          "end_exclusive": "0xfe94",
+          "sha256": "98863d833d3f09828cb7cf3b298628ccb34133b90ac57362e84cc291ddc20367",
+          "opcode_bytes_hex": "4caa000c00064eb845804eb847302005302dfc48303503250782d053d0454eb831a03f3c00014eb80974",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe6a:",
+          "meaning": "One ground body request and scheduler yield"
+        },
+        {
+          "start": "0xfe94",
+          "end_exclusive": "0xfe98",
+          "sha256": "81ab19203793f7457cda684051e04c96fc12e4fd5c0e6124478685e680bac1c7",
+          "opcode_bytes_hex": "544f60b8",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe94:case 0xfe50:",
+          "meaning": "Resume after wait argument cleanup and return to duration decrement"
+        },
+        {
+          "start": "0xfe98",
+          "end_exclusive": "0xfe9c",
+          "sha256": "189c09aef0dc77a28bf85891bf25a4f06356b52f2b37c2d6b04d914c45fcb420",
+          "opcode_bytes_hex": "6000f756",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe98:case 0xfd14:",
+          "meaning": "Explicit branch into shared F5F0 tail"
+        },
+        {
+          "start": "0xfe9c",
+          "end_exclusive": "0xfeb6",
+          "sha256": "ed607f9d2798638761252e20db5a571acce806bdf0694b5cb42ebf861c46613d",
+          "opcode_bytes_hex": "3f3c00864eb81886548f536d07786e08cd8849d0d8d8cd884e75",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe9c:",
+          "meaning": "Sound86, signed counter, callback-cursor EXG update and genuine RTS",
+          "c_end_anchor": "case 0xfeb6:"
+        },
+        {
+          "start": "0xfeb6",
+          "end_exclusive": "0xfed6",
+          "sha256": "c10a4458cd7194166d915320a77ed9200b8b01684da0b1ca0922d2113749f321",
+          "opcode_bytes_hex": "584f47fafdcc7e002b7c0000fc5607824a4567043a3c000449fafe706000fe00",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfeb6:",
+          "meaning": "Drop exactly one callback return, MOVEQ D7=0, fallback state and direct FCD4 jump"
+        },
+        {
+          "start": "0xfcd4",
+          "end_exclusive": "0xfcd6",
+          "sha256": "344e56384c072cb5cfc0be3afbc932cb69340c2ac2df30dfdfb1bfd898124d8b",
+          "opcode_bytes_hex": "3e1b",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfcd4:",
+          "meaning": "Shared duration load before initial decrement"
+        },
+        {
+          "start": "0xfcd6",
+          "end_exclusive": "0xfce4",
+          "sha256": "b6741fe5bdef2651d14c2505ff2e6f645ce70352daa6ecbea869fc71fe8afe6c",
+          "opcode_bytes_hex": "53476e0a544b3e1b67346a024e94",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfd10:case 0xfcd6:",
+          "meaning": "Shared signed duration loop, zero branch and FD40 JSR",
+          "c_end_anchor": "case 0xfce4:"
+        },
+        {
+          "start": "0xfce4",
+          "end_exclusive": "0xfd10",
+          "sha256": "89f1d5c4000b8a37d0031cdf117b69f961fdad69258ff8740b38e49a31048c72",
+          "opcode_bytes_hex": "4caa000c00064eb845804eb847302005302dfc483035032507824e71d053d0454eb831a03f3c00014eb80974",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfce4:",
+          "meaning": "Fallback ground body and exact FD10 yield"
+        },
+        {
+          "start": "0xfd10",
+          "end_exclusive": "0xfd14",
+          "sha256": "6161cafcfcda9042c2688e92437f6f139540a2dce9d5ff96f5ca1b4e0ff12caa",
+          "opcode_bytes_hex": "544f60c2",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfd10:case 0xfcd6:",
+          "meaning": "Shared resume after wait cleanup"
+        },
+        {
+          "start": "0xfd14",
+          "end_exclusive": "0xfd18",
+          "sha256": "ee1d8ec0ac02be389097af4bdf88e91258ff7025a3659492869285bb29b0b6d9",
+          "opcode_bytes_hex": "6000f8da",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfe98:case 0xfd14:",
+          "meaning": "Actual zero-terminator branch to F5F0"
+        },
+        {
+          "start": "0xfd40",
+          "end_exclusive": "0xfd4e",
+          "sha256": "5e01a31d358f0fd01840d44b45616782f153c9f3ed8405dc866b8cf4da0d0647",
+          "opcode_bytes_hex": "48873f3c00894eb81886548f4e75",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xfd40:",
+          "meaning": "Shared EXT.W, sound89 and RTS"
+        },
+        {
+          "start": "0xf5f0",
+          "end_exclusive": "0xf630",
+          "sha256": "4d274713492d6f394ef1168f90fc5c9de86c503e33c40d0874e900ea5a5972f3",
+          "opcode_bytes_hex": "4ebade303f3c00b84eb81a4e548f3f3c00be4eb81a4e548f3f3c00ba4eb81a4e548f2f3c0000f5383f3c00074eb80a8a5c4f2b7c00413b48012a08ed0007013e",
+          "c_function": "powergoal_goal_actor_tick",
+          "c_anchor": "case 0xf5f0:",
+          "meaning": "Previously translated shared sound-stop, camera and worker-allocation tail; reached by complete oracle chains"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0xfc56",
+          "end_exclusive": "0xfc5c",
+          "sha256": "9c4c5d8d766f7f21b989c3e8e9bf1e47029f08b8579ac3166e51a8a0034659a5",
+          "width": 2,
+          "meaning": "Three fallback ground body bases 161C"
+        },
+        {
+          "start": "0xfc86",
+          "end_exclusive": "0xfc98",
+          "sha256": "f71fe4fcc367b79d7c927224d605267c793e0a2af8c2ddd758f17a26ec754f19",
+          "width": 2,
+          "meaning": "Fallback durations/poses: 12:0,4:1,4:2,803C:3,zero; actual intervals11,4,4,60"
+        },
+        {
+          "start": "0xfd4e",
+          "end_exclusive": "0xfd54",
+          "sha256": "3e48f2b1f7e7be2a2d675620a516ba6ce3746e8cf225974de8e162c288adaaac",
+          "width": 2,
+          "meaning": "Three initial ground body bases 0FCC"
+        },
+        {
+          "start": "0xfd54",
+          "end_exclusive": "0xfd80",
+          "sha256": "4818386c13ee2eaf2c837ef5842bd24e278981b5ef4839ae0e9312100250df2f",
+          "width": 2,
+          "meaning": "Overlapping duration/pose words and FD7E control entry"
+        },
+        {
+          "start": "0xfdf8",
+          "end_exclusive": "0xfe08",
+          "sha256": "5bedb9b3070388adbb90ecb96ff1c0c2171cce3fa0ea1e0fdc5d4f58de416622",
+          "width": 4,
+          "meaning": "Four absolute programme pointers selected by RNG & 000C"
+        },
+        {
+          "start": "0xfd80",
+          "end_exclusive": "0xfd9c",
+          "sha256": "7e6a108de8712279850c23b95da5cb20e8b95aad109368fa9f1f1538306c846c",
+          "width": 2,
+          "meaning": "Counter followed by context-dependent signed self-relative words",
+          "initial_counter": 10,
+          "cursor_records": [
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd82",
+              "signed_relative_word": -46,
+              "target": "0xfd54",
+              "cursor_after": "0xfd84",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 147
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd84",
+              "signed_relative_word": -42,
+              "target": "0xfd5a",
+              "cursor_after": "0xfd86",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 39
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd86",
+              "signed_relative_word": -26,
+              "target": "0xfd6c",
+              "cursor_after": "0xfd88",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd88",
+              "signed_relative_word": -46,
+              "target": "0xfd5a",
+              "cursor_after": "0xfd8a",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd8a",
+              "signed_relative_word": -48,
+              "target": "0xfd5a",
+              "cursor_after": "0xfd8c",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd8c",
+              "signed_relative_word": -32,
+              "target": "0xfd6c",
+              "cursor_after": "0xfd8e",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd8e",
+              "signed_relative_word": -34,
+              "target": "0xfd6c",
+              "cursor_after": "0xfd90",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd90",
+              "signed_relative_word": -36,
+              "target": "0xfd6c",
+              "cursor_after": "0xfd92",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd92",
+              "signed_relative_word": -38,
+              "target": "0xfd6c",
+              "cursor_after": "0xfd94",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd94",
+              "signed_relative_word": -40,
+              "target": "0xfd6c",
+              "cursor_after": "0xfd96",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd96",
+              "signed_relative_word": -42,
+              "target": "0xfd6c",
+              "cursor_after": "0xfd98",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd9a",
+              "signed_relative_word": -28,
+              "target": "0xfd7e",
+              "cursor_after": "0xfd9c",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfeac",
+              "word_address": "0xfd98",
+              "signed_relative_word": 286,
+              "target": "0xfeb6",
+              "cursor_after": "0xfd9a",
+              "target_register": "A4",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 6
+            }
+          ]
+        },
+        {
+          "start": "0xfd9c",
+          "end_exclusive": "0xfdba",
+          "sha256": "558bad3c2d7cac88ce8678e3450b0a90b4ab8ddca36ed41da59bfbd758e94417",
+          "width": 2,
+          "meaning": "Counter followed by context-dependent signed self-relative words",
+          "initial_counter": 11,
+          "cursor_records": [
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfd9e",
+              "signed_relative_word": -74,
+              "target": "0xfd54",
+              "cursor_after": "0xfda0",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 147
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfda0",
+              "signed_relative_word": -70,
+              "target": "0xfd5a",
+              "cursor_after": "0xfda2",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfda2",
+              "signed_relative_word": -72,
+              "target": "0xfd5a",
+              "cursor_after": "0xfda4",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfda4",
+              "signed_relative_word": -56,
+              "target": "0xfd6c",
+              "cursor_after": "0xfda6",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfda6",
+              "signed_relative_word": -58,
+              "target": "0xfd6c",
+              "cursor_after": "0xfda8",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfda8",
+              "signed_relative_word": -78,
+              "target": "0xfd5a",
+              "cursor_after": "0xfdaa",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdaa",
+              "signed_relative_word": -62,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdac",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdac",
+              "signed_relative_word": -64,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdae",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdae",
+              "signed_relative_word": -66,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdb0",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdb0",
+              "signed_relative_word": -86,
+              "target": "0xfd5a",
+              "cursor_after": "0xfdb2",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdb2",
+              "signed_relative_word": -70,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdb4",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdb4",
+              "signed_relative_word": -72,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdb6",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdb8",
+              "signed_relative_word": -58,
+              "target": "0xfd7e",
+              "cursor_after": "0xfdba",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfeac",
+              "word_address": "0xfdb6",
+              "signed_relative_word": 256,
+              "target": "0xfeb6",
+              "cursor_after": "0xfdb8",
+              "target_register": "A4",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 6
+            }
+          ]
+        },
+        {
+          "start": "0xfdba",
+          "end_exclusive": "0xfdd6",
+          "sha256": "3d5595932ec68ec72e9e455ab2ecba27c54f471dd8bfe51af37c918601ef350e",
+          "width": 2,
+          "meaning": "Counter followed by context-dependent signed self-relative words",
+          "initial_counter": 10,
+          "cursor_records": [
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdbc",
+              "signed_relative_word": -104,
+              "target": "0xfd54",
+              "cursor_after": "0xfdbe",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 147
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdbe",
+              "signed_relative_word": -82,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdc0",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdc0",
+              "signed_relative_word": -84,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdc2",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdc2",
+              "signed_relative_word": -104,
+              "target": "0xfd5a",
+              "cursor_after": "0xfdc4",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdc4",
+              "signed_relative_word": -88,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdc6",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdc6",
+              "signed_relative_word": -90,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdc8",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdc8",
+              "signed_relative_word": -110,
+              "target": "0xfd5a",
+              "cursor_after": "0xfdca",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdca",
+              "signed_relative_word": -94,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdcc",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdcc",
+              "signed_relative_word": -96,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdce",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdce",
+              "signed_relative_word": -116,
+              "target": "0xfd5a",
+              "cursor_after": "0xfdd0",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdd0",
+              "signed_relative_word": -100,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdd2",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdd4",
+              "signed_relative_word": -86,
+              "target": "0xfd7e",
+              "cursor_after": "0xfdd6",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 3
+            },
+            {
+              "EXG_pair_entry": "0xfeac",
+              "word_address": "0xfdd2",
+              "signed_relative_word": 228,
+              "target": "0xfeb6",
+              "cursor_after": "0xfdd4",
+              "target_register": "A4",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 6
+            }
+          ]
+        },
+        {
+          "start": "0xfdd6",
+          "end_exclusive": "0xfdf8",
+          "sha256": "159d0627570e4143e5994b54eb33192aa772e36f12002c02c61e7b126376e9c2",
+          "width": 2,
+          "meaning": "Counter followed by context-dependent signed self-relative words",
+          "initial_counter": 13,
+          "cursor_records": [
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdd8",
+              "signed_relative_word": -132,
+              "target": "0xfd54",
+              "cursor_after": "0xfdda",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 178
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdda",
+              "signed_relative_word": -110,
+              "target": "0xfd6c",
+              "cursor_after": "0xfddc",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfddc",
+              "signed_relative_word": -112,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdde",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdde",
+              "signed_relative_word": -132,
+              "target": "0xfd5a",
+              "cursor_after": "0xfde0",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfde0",
+              "signed_relative_word": -116,
+              "target": "0xfd6c",
+              "cursor_after": "0xfde2",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfde2",
+              "signed_relative_word": -118,
+              "target": "0xfd6c",
+              "cursor_after": "0xfde4",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfde4",
+              "signed_relative_word": -138,
+              "target": "0xfd5a",
+              "cursor_after": "0xfde6",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfde6",
+              "signed_relative_word": -122,
+              "target": "0xfd6c",
+              "cursor_after": "0xfde8",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfde8",
+              "signed_relative_word": -124,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdea",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdea",
+              "signed_relative_word": -126,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdec",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdec",
+              "signed_relative_word": -128,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdee",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdee",
+              "signed_relative_word": -130,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdf0",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdf0",
+              "signed_relative_word": -132,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdf2",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdf2",
+              "signed_relative_word": -134,
+              "target": "0xfd6c",
+              "cursor_after": "0xfdf4",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfe5a",
+              "word_address": "0xfdf6",
+              "signed_relative_word": -120,
+              "target": "0xfd7e",
+              "cursor_after": "0xfdf8",
+              "target_register": "A3",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 7
+            },
+            {
+              "EXG_pair_entry": "0xfeac",
+              "word_address": "0xfdf4",
+              "signed_relative_word": 194,
+              "target": "0xfeb6",
+              "cursor_after": "0xfdf6",
+              "target_register": "A4",
+              "A0_restored": true,
+              "stack_unchanged": true,
+              "executions": 10
+            }
+          ]
+        }
+      ],
+      "aliases": [
+        "word",
+        "sw",
+        "sb",
+        "call",
+        "ret",
+        "random_word",
+        "draw_pose",
+        "sound"
+      ],
+      "notes": "No ABI change. sequence is physical A3, table callback A4 and d6 the full programme cursor. M17 saved D6=50 remains unknown; four arbitrary assignments are fixture variants. FE98 is an isolated direct-entry proof; FD18-FD40 is adjacent unported context. Original opcode execution retains all arithmetic and table reads; external queues and projection have explicit boundary stubs.",
+      "shared_recovered_dependencies": [
+        {
+          "entry": "0x10b7a",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Approach with actual10BD4 yield and FE12 RTS continuation"
+        },
+        {
+          "entry": "0x10be2",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Deceleration with actual10BF8 yield and FE16 RTS continuation"
+        },
+        {
+          "entry": "0xf5f0",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Sound stops, camera, task requests and actual formation dispatch"
+        },
+        {
+          "entry": "0x10608",
+          "map": "build/pwrgoal/goal-actor/routine-map.json",
+          "meaning": "Real formation movement, arrival and kickoff owner behavior"
+        }
+      ],
+      "external_boundaries": [
+        {
+          "entry": "0x974",
+          "meaning": "Actual yield waitword, resume and remaining return stack compared"
+        },
+        {
+          "entry": "0x31a0",
+          "meaning": "One ordered ground body render request; no additional shadow or overlay"
+        },
+        {
+          "entry": "0x4580",
+          "meaning": "Ground projection"
+        },
+        {
+          "entry": "0x4730",
+          "meaning": "Projection completion"
+        },
+        {
+          "entry": "0x1886",
+          "meaning": "Ordered sound request"
+        },
+        {
+          "entry": "0x1a4e",
+          "meaning": "Ordered sound-stop request"
+        },
+        {
+          "entry": "0x14ba8",
+          "meaning": "Real post-formation reset"
+        }
+      ]
+    }
+  ],
+  "untranslated_adjacent_code": [
+    {
+      "start": "0xfd18",
+      "end_exclusive": "0xfd40",
+      "sha256": "3f749fec985756b45244aa61d26f01762040b6d1f404abe7460e44cd35a27b13",
+      "meaning": "Other scorer callback; not reached by FE08 and not added here"
+    }
+  ]
+}

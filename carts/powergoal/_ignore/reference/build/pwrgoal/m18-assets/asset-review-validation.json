@@ -1,0 +1,69 @@
+{
+  "passed": true,
+  "method": "Actual shipped gallery JavaScript with native canvas; independent structural ROM program parsing; decoded RGBA crops and exact mirror/anchor comparisons. No browser engine/layout claim.",
+  "distinct_graphic_ids": 32,
+  "typed_fe08_programs": [
+    {
+      "pointer": 64896,
+      "counter": 10,
+      "relative_reads": 13
+    },
+    {
+      "pointer": 64924,
+      "counter": 11,
+      "relative_reads": 14
+    },
+    {
+      "pointer": 64954,
+      "counter": 10,
+      "relative_reads": 13
+    },
+    {
+      "pointer": 64982,
+      "counter": 13,
+      "relative_reads": 16
+    }
+  ],
+  "fd7e_control_marker_excluded": true,
+  "render_words": [
+    0,
+    3,
+    6,
+    32768,
+    32771,
+    32774
+  ],
+  "rgba_crops_checked": 192,
+  "exact_mirror_pairs_checked": 96,
+  "gallery_selections": 60,
+  "gallery_body_draws": 396,
+  "gallery_shadow_draws": 0,
+  "gallery_overlay_draws": 0,
+  "uncropped_cell_draws_checked": 396,
+  "atlas_files_loaded": 6,
+  "loaded_atlas_decoded_rgba_bytes": 10471296,
+  "contact_sheets": {
+    "review-near16142-slot0-word0003.png": "d3d643caeaf06003ff34a76d84d1212853e0a55fd97fbd136f346d67b8a023a6",
+    "review-near16142-slot0-word8003.png": "a0e003caf44de415318841cc6939e139af6d82ccbc9adfb2ae6396e6103e7b75",
+    "review-near16142-slot2-word0003.png": "afe910a2fcf64cc74c1f8290faadeb4f17a9851ee07d71d0ce118b533baf42d0",
+    "review-near16142-slot2-word8003.png": "3740968c40a57a19070af1859fa80211c9bcd4e7f9f06c7a14c904cce7ad5abd",
+    "review-near16142-slot3-word0003.png": "2ad4c9eda02f940eea0c0a0de3e0a7e962b3a55b57155a7a7a1211264e19120c",
+    "review-near16142-slot3-word8003.png": "5f54ee659a133b56e7fe715e87319680389ff00f8ad0998870397417f8c2b9d5",
+    "review-fe08main-slot2-word0003.png": "10bb3838b7c436a9448167a2f5353c4d12f00a6e4ca89d074cf89a0413021398",
+    "review-fe08main-slot2-word8003.png": "c8403b8ad94eaef64d3beaf6c929374dd8806d0f2c2af6c4eefe9de9907d9ec6",
+    "review-fe08fallback-slot2-word0003.png": "83d2031b6d8e217c4a711cb0f393ae67af2ef443bbf3fa079daa767d0afb77ec",
+    "review-fe08fallback-slot2-word8003.png": "74cff40e29a37810cb996766b5db2b0b8ee19743131b6a2c81f9804e06ab91be"
+  },
+  "source_sha256": {
+    "scripts/review_m18_assets.cjs": "9c0e53d157c35794a21a6427ef03280389c60c72381c5863d998f1469b6d2f4f",
+    "powergoal/m18_animations.py": "1668b48dd74535022285a0d9e87b5eb659f0816675dc70e9235bbbe3031e743c"
+  },
+  "input_sha256": {
+    "build/pwrgoal/regions/maincpu.bin": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+    "build/pwrgoal/m18-assets/gallery.html": "b87c08754f6e184a59f6ecea3dfa644cca5e450e47bd28245ac04b3e19b8fc46",
+    "build/pwrgoal/m18-assets/animations.json": "478b3488b2afc5600d8e380ddd506304123466c4ecc80e76448f71c08536fb2b",
+    "build/pwrgoal/ai-animations/atlases/atlases.json": "ecf088f54dda6be5f8c0537ef05866562f3d7d8dd626852354056169ec336cf1"
+  },
+  "original_instruction_cases_added": 0,
+  "scope": "Static original-anchor body inventory only. All displayed images are single body composites. No synthetic shadow, screen/world projection, runtime queue order, timed movement or full audio engine is represented."
+}

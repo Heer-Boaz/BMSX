@@ -1,0 +1,315 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "Original decoded MC68020 byte addresses; all range endpoints exclusive.",
+  "routines": [
+    {
+      "c_source": "logic/recovered_contact_action.c",
+      "header": "logic/recovered_contact_action.h",
+      "validation_report": "build/pwrgoal/contact-action/validation.json",
+      "c_function": "powergoal_contact_action_begin",
+      "title": "Native continuation for the original contact leap",
+      "entries": [],
+      "code_ranges": [],
+      "validation_groups": [
+        "complete_contact_action_intervals"
+      ],
+      "role": "host-adapter",
+      "notes": "Initializes only native coroutine position, without original game RAM writes or a distinct ROM function body."
+    },
+    {
+      "c_source": "logic/recovered_contact_action.c",
+      "header": "logic/recovered_contact_action.h",
+      "validation_report": "build/pwrgoal/contact-action/validation.json",
+      "c_function": "powergoal_contact_action_tick",
+      "title": "Contact leap, victim callback, ball takeover and original RTS",
+      "entries": [
+        "0x32bd8"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x32bd8",
+          "end_exclusive": "0x32d26",
+          "sha256": "b3fec4fc012ad60a9e4a37e2cd5572aed5e45c779bd3616fc8e901675d709139"
+        }
+      ],
+      "validation_groups": [
+        "contact_entry_guards_callback_claim",
+        "leap_word_velocity_height_and_landing",
+        "signed_countdown_and_return_ownership",
+        "complete_contact_action_intervals",
+        "actual_RTS_and_caller_branch",
+        "M9_native_boundary_pair_replay",
+        "independent_mame"
+      ],
+      "role": "coroutine",
+      "aliases": [
+        "move",
+        "delta",
+        "render",
+        "decrement"
+      ],
+      "notes": "A2 actor and A5 work-state base. Victim reloads from actor+7a; incoming D-registers are overwritten before use. Callbackb8a, sound6a, conditional claim2b22a, body preserve original order. Live D6=20/D7=14 integrate wrapping signed words through32cd8. Four ground preparation draws, ten XYZ airborne/body+shadow draws, six ground recovery draws and a21st non-yield RTS32cd6. Landing movement and first recovery draw share one interval. No field-bound clamp is added to the direct2062 movement. Completion only clears ballbit3 when actor still owns the ball, then returns to the retained caller.",
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "Original Q14 cosine words for2062 movement"
+        }
+      ],
+      "external_boundaries": [
+        "0xb8a",
+        "0x1886",
+        "0x2b22a",
+        "0x2062",
+        "0x17960",
+        "0x1796e",
+        "0x177fa",
+        "0x974",
+        "0x32cd6"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_contact_action.c",
+      "header": "logic/recovered_contact_action.h",
+      "validation_report": "build/pwrgoal/contact-action/validation.json",
+      "c_function": "move",
+      "title": "Contact leap word movement with live D6/D7",
+      "entries": [
+        "0x32cd8"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x32cd8",
+          "end_exclusive": "0x32d02",
+          "sha256": "e0bff4066f63992cc710939a8ca8f3c6e7a7a9821dc6d7cda002496f29952f74"
+        }
+      ],
+      "validation_groups": [
+        "leap_word_velocity_height_and_landing",
+        "complete_contact_action_intervals"
+      ],
+      "role": "factored-helper",
+      "aliases": [
+        "delta"
+      ],
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "width": 2,
+          "meaning": "Original Q14 cosine words for2062 movement"
+        }
+      ],
+      "external_boundaries": [
+        "0x2062"
+      ],
+      "notes": "Original D6.w is horizontal speed; D7.w is added to actor+9a with ADD.W. ASR.W1 gives the signed actor height, then D6-=2 andD7-=3 with word wrapping. D6/D7 are retained across974 yields in the native state. No field-bound clamp is added. Full original action timing/landing remains in the tick record."
+    },
+    {
+      "c_source": "logic/recovered_player_reaction.c",
+      "header": "logic/recovered_player_reaction.h",
+      "validation_report": "build/pwrgoal/contact-action/validation.json",
+      "c_function": "powergoal_player_reaction_tick",
+      "title": "Forward contact-victim fall16ab2 and shared recovery",
+      "entries": [
+        "0x16ab2"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x16ab2",
+          "end_exclusive": "0x16b48",
+          "sha256": "027221df8fa39332a1fe6eb83d763ee90839936ea61d93da662fd8959f06bb00"
+        },
+        {
+          "start": "0x16c16",
+          "end_exclusive": "0x16c6a",
+          "sha256": "5a82d761219230e6698550e367fc8ed79ccd7ea1508852cc165b2c6280c627ac"
+        },
+        {
+          "start": "0x17322",
+          "end_exclusive": "0x17368",
+          "sha256": "de5ed7002e94587621ba3011585ee159b693bb9f6c8e238f95cf9113e48b14b4"
+        }
+      ],
+      "validation_groups": [
+        "forward_reaction_callback_dispatch",
+        "forward_entry_direction_move_and_release",
+        "forward_live_height_and_facing_arithmetic",
+        "complete_forward_reaction_intervals",
+        "M9_native_boundary_pair_replay",
+        "independent_mame"
+      ],
+      "role": "partial",
+      "aliases": [
+        "render"
+      ],
+      "notes": "This record proves the M10 forward16ab2 part of the shared C coroutine. Existing16b66 backward fall and16c16 entry retain their separate player-reaction regression/map. Pendingbit6 dispatches16ab2 with stackedreturn16948. Forward direction copies facing, every fall interval resets speed16 and calls16f30 movement/facing, and bodytable16aaa uses liveD4. After33 fall yields it branches16c16 without the backward variant facing-to-direction write; the shared lying/get-up tail ends by JMP14ba8, not RTS16948.",
+      "tables": [
+        {
+          "start": "0x16aaa",
+          "end_exclusive": "0x16ab2",
+          "sha256": "31cdee79950e5f6408fed9b8ee40b9b25dcf700b05f2729118157dffbb11c628",
+          "width": 2,
+          "meaning": "Four LOD bases82a/106c/106c/171a for forward-fall poses"
+        },
+        {
+          "start": "0x16b50",
+          "end_exclusive": "0x16b5e",
+          "sha256": "351ae2c98cf085c58a8ef1956f7e382f63d97ec51b7c40b759e9ccfc6c34f442",
+          "width": 2,
+          "meaning": "Forward-fall DBRA counters2,8,8,3,3,3,ffff:3/9/9/4/4/4 yields"
+        },
+        {
+          "start": "0x16c78",
+          "end_exclusive": "0x16c84",
+          "sha256": "f4606a0fdec5bce56b146fbfd62a69c11cb9a4d9adb264c566da1b059523d273",
+          "width": 2,
+          "meaning": "Explicit fall pose words0..5, multiplied by8"
+        },
+        {
+          "start": "0x16b48",
+          "end_exclusive": "0x16b50",
+          "sha256": "88931e829aa9b8c532edc717e21c672c648759e9c0cab4a44bbf8d126894a5e2",
+          "width": 2,
+          "meaning": "Shared get-up counters16,8,8,ffff:17/9/9 yields"
+        },
+        {
+          "start": "0x16c06",
+          "end_exclusive": "0x16c0e",
+          "sha256": "c48f0ad7b368dcbd4d494ed5bd253bc1a97902087ce88271d132f5e1ea1a8072",
+          "width": 2,
+          "meaning": "Shared lying ground image LOD bases"
+        },
+        {
+          "start": "0x16c0e",
+          "end_exclusive": "0x16c16",
+          "sha256": "38d66212157414c270cc94ef1803f2f3b29a9796a560d72394fe702ba521242a",
+          "width": 2,
+          "meaning": "Shared get-up LOD bases"
+        },
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "sha256": "9daea6b5a39be854642473ddebb5f32f795d9ae9b8b9e254ee042734d1085a1a",
+          "width": 2,
+          "meaning": "Original Q14 movement cosine words"
+        }
+      ],
+      "external_boundaries": [
+        "0x2b288",
+        "0x16f30",
+        "0x179c4",
+        "0x177fa",
+        "0x17a3a",
+        "0x17368",
+        "0x1886",
+        "0x974",
+        "0x14ba8"
+      ]
+    }
+  ],
+  "caller_contracts": [
+    {
+      "source": "Shared contact router17aa4 reached from movement",
+      "code_ranges": [
+        {
+          "start": "0x17aa4",
+          "end_exclusive": "0x17aaa",
+          "sha256": "ff3654e957884fee336b4ae36a58c495976b2cd339f63fb53f048ec709b34666"
+        },
+        {
+          "start": "0x17b12",
+          "end_exclusive": "0x17b7e",
+          "sha256": "5c7ce427d68d8b94f65d08b22e06902ac5e4bbce975727fa28d7b510e8fc8aef"
+        },
+        {
+          "start": "0x2fa86",
+          "end_exclusive": "0x2fab6",
+          "sha256": "8510bbaeca144cde713a7faacdb43bc4178147fd2ec98ee6b7c15cc7c66f9a50"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x17aaa",
+          "end_exclusive": "0x17aba",
+          "sha256": "de4d16a5b62bdd43e9c5f78f4a70423c1494501793d6e0c09060e1aedf99708e",
+          "width": 4,
+          "meaning": "Contact selector jump table, entries0..3"
+        }
+      ],
+      "existing_C_mapping": "logic/recovered_ai_animation.c:powergoal_ai_animation_route",
+      "notes": "Selectors2/3 may tail-JMP32bd8 based on team+19 or original byte-wrapped stat/random comparison. Contact32bd8 does not consume incomingD0/D1/A0: it reloads its victim and initializesD6/D7."
+    },
+    {
+      "source": "AI defense caller, concrete native M9 and natural MAME context",
+      "code_ranges": [
+        {
+          "start": "0x2f77e",
+          "end_exclusive": "0x2f7ba",
+          "sha256": "5413c3160f77147b19e3ae0e2d48731f6969cd834eaea2e2ba2a53f5d43f8018"
+        }
+      ],
+      "stacked_return": "0x2f7b8",
+      "after_action_RTS": "0x2f77e",
+      "choice_reset": false,
+      "capture": "captures/contact-action-002/run.json",
+      "native_input": "captures/contact-action-native-m9-boundary/provenance.json",
+      "notes": "2f7b2 calls defensive3127e; movement tail2fab0/17aa4 reaches the contact action without adding a stack return. Natural32cd6 executes RTS to2f7b8. Its BRA resumes2f77e in the same actor update, without2f98a/reset_choices. Attacking counterpart returns2f7b0 and branches to the same loop."
+    },
+    {
+      "source": "Human movement caller",
+      "code_ranges": [
+        {
+          "start": "0x14bf0",
+          "end_exclusive": "0x14c18",
+          "sha256": "9ff0ffc7f4cec3d54ca67e3207f8680928c516ba0cc6f4802aec694124696718"
+        },
+        {
+          "start": "0x14cc4",
+          "end_exclusive": "0x14cd4",
+          "sha256": "9972e080240aeb740937e2d0d8cd36be9301bc2c7b6569f3acaf8fa372b8e18b"
+        }
+      ],
+      "stacked_return": "0x14c10",
+      "after_action_RTS": "0x14bf0",
+      "reset_entry_executed": false,
+      "proof_group": "actual_RTS_and_caller_branch",
+      "notes": "14c0c BSR14c18 eventually calls50f0 then JMP17aa4. ActionRTS returns14c10; BRA14bf0 resumes original heightclear/ownership dispatch in the same update. It does not execute14ba8 or reset_choices. Other attract/program callers remain separately labelled."
+    },
+    {
+      "source": "Victim pendingbit6 dispatcher",
+      "code_ranges": [
+        {
+          "start": "0x168d6",
+          "end_exclusive": "0x168fe",
+          "sha256": "380c3f00e95b42f9770501b6184cbae24eebb55ffca4541367f96c9deb51e669"
+        },
+        {
+          "start": "0x1693e",
+          "end_exclusive": "0x1694e",
+          "sha256": "519b39fabb2d317b13e8c8466da74e649d0cd34179c639a10d5f266d9b0be79c"
+        }
+      ],
+      "dispatcher_table": {
+        "start": "0x168fe",
+        "end_exclusive": "0x1693e",
+        "sha256": "7235643f9cb9ef2b3f89ccbb8ae2c9ab069f6d27722e7e6d1075fffc89e5ee6a",
+        "width": 4
+      },
+      "selected_bit": 6,
+      "selected_entry": "0x16ab2",
+      "stacked_return": "0x16948",
+      "existing_C_mapping": "logic/recovered_contact.c:powergoal_receive_player_tick",
+      "proof_group": "forward_reaction_callback_dispatch",
+      "capture": "captures/contact-victim-001/run.json",
+      "notes": "Callbackb8a schedules the already registered168d6 handler on the victim task. Reaction is not recursively executed inside32bd8.16c66 abandons stacked16948 with JMP14ba8; reset and outer dispatch resume in the same victim update."
+    }
+  ],
+  "independent_captures": [
+    "captures/contact-action-002/run.json",
+    "captures/contact-victim-001/run.json"
+  ],
+  "scope": "Complete32bd8 contact leap and directly coupled16ab2 forward victim reaction through shared16c16/17322 reset tail. Existing animation router, movement/claim/release/dispatcher modules keep their own source maps. Render, callback scheduling and sound producer are explicit events with natural MAME comparison."
+}

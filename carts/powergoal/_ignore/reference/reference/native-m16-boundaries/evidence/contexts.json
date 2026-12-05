@@ -1,0 +1,3564 @@
+{
+  "kind": "compact_native_M16_checkpoint_contexts",
+  "original_run_manifest": {
+    "path": "captures/native-m16-boundaries/run.json",
+    "sha256": "0881176b58d089dab9fd5fd413534225c9eb7a1d40911e6d3ac25a4f51c18593",
+    "size_bytes": 27465,
+    "included": false
+  },
+  "original_MAME_evidence": false,
+  "original_instruction_cases_added": 0,
+  "scope": "Public API native scenario inputs and exact full128KiB RAM before/after actual unknown attempts. Earlier task slots can execute during an attempt that stops; completed update counter then stays unchanged. Native20-word coroutine context is preserved explicitly; no private state writes, unrestricted original CPU register dump or full original scheduler replay claim.",
+  "context_contract": {
+    "api": "powergoal_demo_goal_context(actor,out[20])",
+    "words": 20,
+    "read_only": true,
+    "canary_verified": true,
+    "sequence_is_native_pointer_not_unfiltered_A3": true
+  },
+  "native_context_scopes": [
+    "Public20-word read-only native goal coroutine state. sequence/table are native retained pointers, not an unrestricted original CPU register dump. At the f570 selected-action boundary, sequence remains the table displacement word(f470/f474); original ADDA.W would move A3 to the selected entry10118/10296. No emulated original SP or full task stack is claimed."
+  ],
+  "source_sha256": {
+    "Makefile": "525f397985b8fff1ce511dfa894e2d2c4aa5aabac8ef42624f379a88c3a6bc9e",
+    "logic/recovered_aerial.c": "c060e4fd695f32b1511a4451b0c760e3c27e03d245a5c53e09e5329e0f3b44c2",
+    "logic/recovered_aerial.h": "ddd1ba009dd313c60da56bb3bd8db74fd5b6b2b3f7fa5621877687348937d14a",
+    "logic/recovered_ai.c": "ed61c1531d814c5ea8164fcd8156cb278dbbf128431a8151dd92a26fcd0d9f4b",
+    "logic/recovered_ai.h": "80f24b3ec0614702c974f1207b6c1bff7f2d3c6faf74946efc0285d64ba17f87",
+    "logic/recovered_ai_actions.c": "336493a703ace525cebf418d1e03fef4f8cf66ce2a812106230509f8dba14e26",
+    "logic/recovered_ai_actions.h": "877fd31e03e3e71607e0d29649287f7235a6366fa0b8a2e97b077cf40b218cfd",
+    "logic/recovered_ai_animation.c": "a1554152a410b26ce19c1346db51c90b2e4ab84536d5c8012fd18c1098560ef3",
+    "logic/recovered_ai_animation.h": "92be1a260ede7aec750aed7994e9c9e30d7c7464fc7b4c507928ff24ed3b0474",
+    "logic/recovered_ai_support.c": "be70f8f33c2571cf7db773dff6c90743726a7abbe90efed5b8c591509d3eb22b",
+    "logic/recovered_ai_support.h": "0a44859c2117c7bbbcd7672842b3ea4a488e1b99f7859f4d43e485457ef35f41",
+    "logic/recovered_animation.c": "a29f668e6de8cc8a3145c7f8662df6905386b3dcc5ce9825bb49ce6c082d7a28",
+    "logic/recovered_animation.h": "ead7e9ce47234fbf284a92f8e60e2d78692efe90473e1bf04a73ebdea4961955",
+    "logic/recovered_announcement.c": "c250ab24f01790499ed01470f51d858df244c0308d6a759e3260fc7c6ed7d5f1",
+    "logic/recovered_announcement.h": "4aaecc72355f18317f6addd170b863c6e2f206dfa3a4d02e2f28ae06528a198f",
+    "logic/recovered_ball_control.c": "f81182cc7e62442b352a138064c1beb8fe39c61b0b2d22f0a573c9c07a3ee21f",
+    "logic/recovered_ball_control.h": "3f648918e0cd2591648c5acfac3d790612366affbc778afd9a2ee0c6f839e241",
+    "logic/recovered_ball_launch.c": "10c26a2bb3a9ff654f59844c53e0e328cf21a564b0ee1600430cf125a9ecf673",
+    "logic/recovered_ball_launch.h": "c1f9088508c4b733afa953e3f4008f3bb99ca48ccdb102f9e015796136f930cb",
+    "logic/recovered_camera.c": "6e240d48d6e8876d0d73c282c1d92269d578e1fe1bd00950700f60ebff817137",
+    "logic/recovered_camera.h": "d9bf7e6797678998da88bdeb522d89d75a3e30f0c3f860c5bda51dbf2a6d76b2",
+    "logic/recovered_contact.c": "42db3d19bcdda2055b1d6e4dfd13c629673bc3de716a995d0efef9a57e3b1859",
+    "logic/recovered_contact.h": "1718219a21a657cae3c7803c4d69627fec75deff7beb5880d9e989a4cab39419",
+    "logic/recovered_contact_action.c": "6428ed3e5ce708c9c776d3fb7a7521feb27dcbb7ba106cffae2c8660a60f189c",
+    "logic/recovered_contact_action.h": "8e1962c3f07f48ee3684b3465664552012b18b82a2eceee645f3b398b541784b",
+    "logic/recovered_field.c": "0c2264d6eb69f28b345f1f25a6ab423324a9de81a3883c196dca63d38fcf9b41",
+    "logic/recovered_field.h": "942194888bca799586c3f19f20984f6d6aaa4b5c3278af4d78bd2236536a1ffd",
+    "logic/recovered_field_action.c": "0a7a171f044874e4594e2aa2da29dbc3fc3c0290e075ed36a32528f8f00aeb55",
+    "logic/recovered_field_action.h": "e470097e204fb4197bdcc2e73b5b26d4fe66a23be6acd90a6a8ef88914ff27a9",
+    "logic/recovered_front_ball.c": "98eefbe9729637dcde177d8673632e162d7c64f8e9f550a732ecabbb645ba6d6",
+    "logic/recovered_front_ball.h": "e1a3b111cf1a1875697fce0ec526fe84f584765f2c769f36bb8807cb06056d30",
+    "logic/recovered_geometry.c": "ecdec1350bc46fdf5b68aa13633f12242c1b0b5fac55561d3bbe669dcfc3d2ca",
+    "logic/recovered_geometry.h": "412b2443030148ab52d1388b361da3e33f93d45079c5a1ed42a201f5ca3f0622",
+    "logic/recovered_goal_actor.c": "80b767153d5d914f4818ac3b118a9ee50a4bbce9466606fe71439bfb5b187c66",
+    "logic/recovered_goal_actor.h": "6a78427dcaacfb4c6fc5fff5ec02f4a80c8a74c737bb8c30070537c5974f7bac",
+    "logic/recovered_goal_result.c": "fce5cb18a2e72a76c0db46b8cb35307f590df8a54b0d1b4c8abe55f8be0d2c70",
+    "logic/recovered_goal_result.h": "906e4115450529c342170ad310691b29ff9ad40e70e705853b72e0306be8a6b3",
+    "logic/recovered_ground_action.c": "31d6f418c3da6c79924e52e10a55aea9d38cd69bf7d04383cf419385c5f92d93",
+    "logic/recovered_ground_action.h": "1bd4b8ecd14d637f90dda330ae4d1bea258e4430621bf0498a2b383ad69e59dd",
+    "logic/recovered_high_ball.c": "569a589854bca3ff059c59c713270952a9b4b805887d10e0abc690be6a500215",
+    "logic/recovered_high_ball.h": "6fb1ab9b9c6fbe5cc03ae1dc89418a91a571f90e35b8cc63176c675c6b43edaa",
+    "logic/recovered_input.c": "97e94f5652e0f5aed1378b107e6925a9aed050a7fd07d7fffc82d4665fa1a454",
+    "logic/recovered_input.h": "eed755eceed1aecd0288af60f0c72eeea9984600ee717a0928f62b05a7d8b8f7",
+    "logic/recovered_keeper.c": "5f453d5749ffecda61580e23a0ee2cdca3deea686589ab6f4990d65ec8899612",
+    "logic/recovered_keeper.h": "46082e745486484351df4ddeba5111eb83a1e5fd1e8a867f6776bf39b5a70869",
+    "logic/recovered_keeper_animation.c": "d6f1539c7d0a95d56523b9040e9098544d30599316299160af1b231cb388845b",
+    "logic/recovered_keeper_animation.h": "475e5f20b25e0070c0c6efc98234f061b9a14b58b83258b98a4ced780f581a3e",
+    "logic/recovered_keeper_route.c": "2659b1ecfd6f11f98d0923a99993dfcc7018e79559d48a27cf57e40250eb8452",
+    "logic/recovered_keeper_route.h": "c17771851e91ba6f4e0384738dc49be31c7df3740cc996a5b8ba60bfe0661ed1",
+    "logic/recovered_keeper_state6.c": "9d6a985c7e55633ed21a014835be3b0c46db1fabc4f0dbbd95b869a2d5d49fce",
+    "logic/recovered_keeper_state6.h": "8f7d62de39e8b521b6f2e809e3c7c9f8cae43f00f674fe5c73b360ddaa7c79e0",
+    "logic/recovered_match.c": "2aedd8bd433889602df64d29d6e57cdbbd9456d11602c09dee7327cfdf12b3e6",
+    "logic/recovered_match.h": "a65d33e1376d3a373f9ff1b4b7b9df90ccf92f387178b8c2c422aec688e17116",
+    "logic/recovered_movement.c": "7c607efcef039141d0bc8c8172c5ed1fe67dece9ce4e18b3c6319f937ec94434",
+    "logic/recovered_movement.h": "e965f7e13e9b71f30a6c0f4c24f1639b9f02a93bcf45ac3c3c82637e9a2a664b",
+    "logic/recovered_official_contact.c": "48e1ee04f3464f4f2d4c4e57d0e41995a32a751c6a8a9dc7e760694dbab66d12",
+    "logic/recovered_official_contact.h": "a5b5c34c8fe7d126a7c730832fa8ae77a7dff1bfae95af5656dcfa5aaaeb2065",
+    "logic/recovered_player.c": "3ad8d4fd31e1d7c9c836ffaf38e352a172d82acaac8829f13c055830bc10f740",
+    "logic/recovered_player.h": "ca6e75b7c9774582b3f4f3f806fdcf7e56ca60daa38b01668f8956c7cc42cb90",
+    "logic/recovered_player_reaction.c": "1d0f91ca7d98a8955506e6dab7871aeb96638ca84a1bc460a4777e02e5ec6678",
+    "logic/recovered_player_reaction.h": "869ec27b86bcfd3222b37c9d2b10731d81334c49cb6a0cf8f21ec956e691221a",
+    "logic/recovered_presentation.c": "a7020bf89131c78f05161b153fd6f15f551937bea7bca09aabe24bcf03c83e1e",
+    "logic/recovered_presentation.h": "6ac36447aaf5dc58c1d66e449988df786df8c20545f2ef9af88c1e56a8a556d2",
+    "logic/recovered_restart.c": "20f2b00dc1cee3262e176377d277bfb941cc17c57a5e7d463bacbb63c4934093",
+    "logic/recovered_restart.h": "9886e3d62e6a4193733f9bfe37393f40975f5e0288e2c8c56923dd8dc1e7be08",
+    "logic/recovered_selection.c": "9de0cae972e2fd60a7d7e327db1c43b9a6f93049471d62739d237eb50e51d294",
+    "logic/recovered_selection.h": "fab345c42e400f1182fda832ed57a0cb856048e0a1bed69b2b7d84b9a74421b3",
+    "logic/recovered_sound_commands.c": "4fdbda85bf9a8dd56bc2fb2860ee4111e8db314641b87179542386d1d93358e9",
+    "logic/recovered_sound_commands.h": "2096ce0922dea390c05c01facd3f89c06d598968e53e35278e215e3213b29098",
+    "logic/recovered_walk_animation.c": "8aed610365e18805b02c7817ed3801a896853e5fee936bfce7fc2153370f44a0",
+    "logic/recovered_walk_animation.h": "14c903e8f274933504d940ab4e248141e269a032b65f9b869409d49231065249",
+    "preview/match_host.inc": "f71aadab2fc2fb550b14c8a0b2de1b008ff96cc4483cee2ab3aeb71ea6ba74fd",
+    "preview/native_demo.c": "3ddbdbe613e939e594a7149fa8a89f44b34f95ce84edee4702ebcbafd084b037",
+    "preview/team_camera_host.inc": "4859d3dc095cf4c2e6e61dc0f4d4185b99b7c135d390f5c0fbb88e60952f96ba",
+    "preview/team_goal_host.inc": "316237fb9d0a323e8caaafd41fe833672a76dac4502cc1f44ad0f789ecc247cd",
+    "preview/team_host.inc": "1c67a079038f52cef76b38199f95aed328cef46a5ea17f27e22d0ad661f71cc8",
+    "scripts/capture_native_m16_boundaries.py": "c3b00b16a72306c16aa384b33a91da216c168fe345b432e0d75ade1ab0f56b98",
+    "scripts/play_pilot.py": "2d34ce82bc469f146ebeca20bc2fbd4f1e953b37a5cbd436caa0f38a1ebfebb1"
+  },
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "selected_binary_checkpoint_names": [
+    "neutral-before-next-attempt",
+    "neutral-at-boundary",
+    "held8-before-next-attempt",
+    "held8-at-boundary"
+  ],
+  "checkpoints": [
+    {
+      "name": "neutral-before-old-boundary",
+      "input_held_mask": 0,
+      "requested_completed_update": 4277,
+      "completed_updates": 4277,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 12,
+      "contacts": 8,
+      "selection_changes": 42,
+      "kickoffs_completed": 2,
+      "video_sha256": "781fc759b04fc01a64b501025a6799fef162322965fecb2d0b9a871cf1834ae6",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-before-old-boundary-snapshot.json",
+          "sha256": "c164aab3eadaafbdd34aaa48aebcbb07223994ad680d8205478264c804e66727",
+          "size_bytes": 37606,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-before-old-boundary-workram.bin",
+          "sha256": "3fc43746da56d849c6b459b241cc9cbefc17f106a77ecf636512c8ae42d85280",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x50",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-official-spin-begin",
+      "input_held_mask": 0,
+      "requested_completed_update": 4278,
+      "completed_updates": 4278,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 12,
+      "contacts": 9,
+      "selection_changes": 42,
+      "kickoffs_completed": 2,
+      "video_sha256": "781fc759b04fc01a64b501025a6799fef162322965fecb2d0b9a871cf1834ae6",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-spin-begin-snapshot.json",
+          "sha256": "52a9dac1b07b137ea607cb6ac49a3f148f970938906d04d21ea41506dba4bb22",
+          "size_bytes": 37071,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-spin-begin-workram.bin",
+          "sha256": "97e3612a547ddcd4de231108b06d4a98954df4b3d01cdb6e6f45939307b4722e",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x73f6",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x50",
+        "d7": "0x40",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-official-last-spin",
+      "input_held_mask": 0,
+      "requested_completed_update": 4318,
+      "completed_updates": 4318,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 12,
+      "contacts": 10,
+      "selection_changes": 43,
+      "kickoffs_completed": 2,
+      "video_sha256": "80acf5253d59aebc6921a40398d671bee1297d7333fab03d7cc1e506cf0bc90a",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-last-spin-snapshot.json",
+          "sha256": "991a7067ffb311bb87cef125f23fb63e0588da3e3139df743d609fcc06ca48a8",
+          "size_bytes": 37077,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-last-spin-workram.bin",
+          "sha256": "3d0a39fd1f0b8561657672469c5ba3e08c792c77267585e8361d8767971b8590",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x73f6",
+        "sequence": "0x7a64",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x50",
+        "d7": "0x18",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-official-airborne",
+      "input_held_mask": 0,
+      "requested_completed_update": 4319,
+      "completed_updates": 4319,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 12,
+      "contacts": 10,
+      "selection_changes": 43,
+      "kickoffs_completed": 2,
+      "video_sha256": "aa559f4598aa80a2f09f89bf36208e9aa92b9350432771edd6b43363d0a65c8c",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-airborne-snapshot.json",
+          "sha256": "b60a54dd1d945ecc5b6eae40ac40d5990cec72bb9a27802ed6a975064e8d683b",
+          "size_bytes": 37077,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-airborne-workram.bin",
+          "sha256": "8b7cea225b35dc3f51f8c2129ea8bf8f8119268f9ed4a504919e26d9429aeaa3",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x72c4",
+        "sequence": "0x7194",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x10008000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-official-landing",
+      "input_held_mask": 0,
+      "requested_completed_update": 4335,
+      "completed_updates": 4335,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 13,
+      "contacts": 10,
+      "selection_changes": 43,
+      "kickoffs_completed": 2,
+      "video_sha256": "b42b591d88b332bbe40698110dee3d597b696733a28591b53cc98177349237ec",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-landing-snapshot.json",
+          "sha256": "c4673990ce79fc9f85e0bed142dfd2c0b0371785080ca685c0c2d8a2d1322323",
+          "size_bytes": 37084,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-landing-workram.bin",
+          "sha256": "7f20880d42112655423c20f7522f71a4859553cddf55520e8caa514abd9c8bda",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x7304",
+        "sequence": "0x71a0",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x10000001",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-official-recovery",
+      "input_held_mask": 0,
+      "requested_completed_update": 4515,
+      "completed_updates": 4515,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 14,
+      "contacts": 11,
+      "selection_changes": 48,
+      "kickoffs_completed": 2,
+      "video_sha256": "242a1f84ff4decabe6cad06f25f34731f8587fefb37dbb926d91077a3b1fb39c",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-recovery-snapshot.json",
+          "sha256": "367950c04f6d3a6d35adfa4247062a207dce674961c7aa39e1c8beeacbedcfe6",
+          "size_bytes": 37195,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-recovery-workram.bin",
+          "sha256": "285d15a8044346dd38538301fc9d359e0320fe2d6b6b317211d20220b637ddfb",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x7380",
+        "sequence": "0x71ac",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x10000007",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-official-callback-rearmed",
+      "input_held_mask": 0,
+      "requested_completed_update": 4546,
+      "completed_updates": 4546,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 14,
+      "contacts": 11,
+      "selection_changes": 49,
+      "kickoffs_completed": 2,
+      "video_sha256": "305225a0d07cf2901d14800377a61265c24518debf2d5f518f563e11f6a7fd4a",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-callback-rearmed-snapshot.json",
+          "sha256": "73abaf9eb7cd59a9a2ffd15ba72bd8c9f6bee3544d63496f553507122c7b4104",
+          "size_bytes": 37101,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-callback-rearmed-workram.bin",
+          "sha256": "52e335b83fc18537ae794a3fed7af7bc1b497f0c6677670e27f4934afa8d92bb",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x7380",
+        "sequence": "0x71c0",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x10000006",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-official-normal-return",
+      "input_held_mask": 0,
+      "requested_completed_update": 4552,
+      "completed_updates": 4552,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 14,
+      "contacts": 12,
+      "selection_changes": 49,
+      "kickoffs_completed": 2,
+      "video_sha256": "d39e15d824978e04fc89b7b068e636db8391556ba82051e82fc0c3fdd93fbbea",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-normal-return-snapshot.json",
+          "sha256": "57e376fc9a81fc2b069f95811f7e210115ebb4d1fcbe038974e8a298a5a31c09",
+          "size_bytes": 37096,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-official-normal-return-workram.bin",
+          "sha256": "4f42ccbebd14cb827a3c29f7848dc236d2ea7ed5e4531ddc802c3ec79413ca9c",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x71c4",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x10000000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-before-next-attempt",
+      "input_held_mask": 0,
+      "requested_completed_update": 5526,
+      "completed_updates": 5526,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 18,
+      "contacts": 14,
+      "selection_changes": 66,
+      "kickoffs_completed": 2,
+      "video_sha256": "40966837d4a368110446a068fef0039ccf6b9e496af4b1672fd5363d8d058aac",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-before-next-attempt-snapshot.json",
+          "sha256": "77f254fe8181d9dc0e7dab9c9c083a978cfcab3bd28ecab0b73e8b3696fba9fb",
+          "size_bytes": 37620,
+          "included": true
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-before-next-attempt-workram.bin",
+          "sha256": "2a580451220e6854476509bc4328308cacc08bea81712bd0bda7d3f1c32f8d4d",
+          "size_bytes": 131072,
+          "included": true
+        }
+      ],
+      "active_native_goal_contexts": [
+        {
+          "actor": "0x4123c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4124c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4125c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4126c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4127c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4128c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4129c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412ac8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412bc8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412cc8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x3",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412fc8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x12",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 18,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4130c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4131c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4132c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0x6",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 6,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4133c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4134c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4135c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x10",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 16,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4136c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4137c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        }
+      ],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x71c4",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x10000000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "neutral-at-boundary",
+      "input_held_mask": 0,
+      "requested_completed_update": 5527,
+      "completed_updates": 5526,
+      "external_entry": "0x10296",
+      "external_actor": "0x412ec8",
+      "score": [
+        0,
+        2
+      ],
+      "shots": 18,
+      "contacts": 14,
+      "selection_changes": 66,
+      "kickoffs_completed": 2,
+      "video_sha256": "40966837d4a368110446a068fef0039ccf6b9e496af4b1672fd5363d8d058aac",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/neutral-at-boundary-snapshot.json",
+          "sha256": "9b3b7e0405e6ff56f7181e0b46fd53c52385576317d9c8e673fe8568e0a6e8ba",
+          "size_bytes": 37464,
+          "included": true
+        },
+        {
+          "path": "captures/native-m16-boundaries/neutral-at-boundary-workram.bin",
+          "sha256": "75b9599db7db9b79b8b9ce0b295f587b1df30d717f4f6cf06c6aec05ef781479",
+          "size_bytes": 131072,
+          "included": true
+        }
+      ],
+      "active_native_goal_contexts": [
+        {
+          "actor": "0x4123c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4124c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4125c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4126c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4127c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4128c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4129c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412ac8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412bc8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412cc8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x10558",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x2",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412ec8",
+          "active": true,
+          "entry": "0x10296",
+          "sequence": "0xf474",
+          "table": "0x0",
+          "d5": "0x80030000",
+          "d6": "0x50",
+          "d7": "0x7ff1000",
+          "variant": "0x10296",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 0,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": false
+        },
+        {
+          "actor": "0x412fc8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x12",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 18,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4130c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4131c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4132c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0x6",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 6,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4133c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4134c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4135c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x10",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 16,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4136c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4137c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x1033c",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0x0",
+          "d7": "0x5",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 0,
+          "live_d6_known": true
+        }
+      ],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x71c4",
+        "table": "0x0",
+        "d5": "0x60012",
+        "d6": "0x50",
+        "d7": "0x10000000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-before-old-boundary",
+      "input_held_mask": 8,
+      "requested_completed_update": 5088,
+      "completed_updates": 5088,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 18,
+      "contacts": 16,
+      "selection_changes": 121,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-before-old-boundary-snapshot.json",
+          "sha256": "0d1afbb3451b0d09d7b9f6f00f1cb85d5dc3fcc48aff1751609f56da96b72bf7",
+          "size_bytes": 37103,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-before-old-boundary-workram.bin",
+          "sha256": "3c0ceb560613b45e066a1da5741aabc20490c047c223eb06da577f28c1f6cfaf",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": false,
+        "entry": "0x0",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-front-ball-begin",
+      "input_held_mask": 8,
+      "requested_completed_update": 5089,
+      "completed_updates": 5089,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 18,
+      "contacts": 16,
+      "selection_changes": 121,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-begin-snapshot.json",
+          "sha256": "d2b46a8e7771c8593a1883857e5503e34d989d8866ec485c6026a04f81898167",
+          "size_bytes": 36561,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-begin-workram.bin",
+          "sha256": "2358750207c3deb0dccf3b1a83e9d6cb1f2685bdb118246271d6d7d393fee7c8",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": false,
+        "entry": "0x0",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-front-ball-claim",
+      "input_held_mask": 8,
+      "requested_completed_update": 5103,
+      "completed_updates": 5103,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 18,
+      "contacts": 16,
+      "selection_changes": 121,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-claim-snapshot.json",
+          "sha256": "d556c3ea47109aefdbdca8b29b2228f1d35d531e4c7c764159059c56a9e5f95d",
+          "size_bytes": 36558,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-claim-workram.bin",
+          "sha256": "d2f31c07fabeca05e9b2be0b217c95ecd34a24abe496e93d85762cf7aae28c01",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": false,
+        "entry": "0x0",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-front-ball-held",
+      "input_held_mask": 8,
+      "requested_completed_update": 5104,
+      "completed_updates": 5104,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 18,
+      "contacts": 16,
+      "selection_changes": 121,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-held-snapshot.json",
+          "sha256": "a95574ab5b205c80517307f43d68200368890790789aec6f96a900b6058c6672",
+          "size_bytes": 36558,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-held-workram.bin",
+          "sha256": "c3e1b9875f2daac67f67d0a46eeb17d0dee4f6c59030a1975cbb6467c589a67e",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": false,
+        "entry": "0x0",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-front-ball-extra-shot-pose",
+      "input_held_mask": 8,
+      "requested_completed_update": 5107,
+      "completed_updates": 5107,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 18,
+      "contacts": 16,
+      "selection_changes": 121,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-extra-shot-pose-snapshot.json",
+          "sha256": "270c9b26118ee525e138d11d2ab6a2e54dad6b58c2a8e7c7b617a01fc6ce1a8b",
+          "size_bytes": 36559,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-extra-shot-pose-workram.bin",
+          "sha256": "e230c6fcd9821a5e00159a4163a8a3de41120d41cdeed8ce1b7bd2575dbd56e5",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": false,
+        "entry": "0x0",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-front-ball-shot",
+      "input_held_mask": 8,
+      "requested_completed_update": 5108,
+      "completed_updates": 5108,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 19,
+      "contacts": 16,
+      "selection_changes": 121,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-shot-snapshot.json",
+          "sha256": "74a562068308e0d1b908257d2c7a4f46d70f86e471bd915415e77cf5c914dcd6",
+          "size_bytes": 36571,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-shot-workram.bin",
+          "sha256": "240613bb4c9ced479dedc8c2d1952413a1ccfc1c8dd5b221637e3fc7c472ebf5",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": false,
+        "entry": "0x0",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-front-ball-recovery",
+      "input_held_mask": 8,
+      "requested_completed_update": 5120,
+      "completed_updates": 5120,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 19,
+      "contacts": 17,
+      "selection_changes": 124,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-recovery-snapshot.json",
+          "sha256": "e3f3a3a10cf2c1b1ec08ae3546e4581fa0dc5bb35e67a43ae46fb68ab5b3ffe3",
+          "size_bytes": 36553,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-recovery-workram.bin",
+          "sha256": "3416ccc46e0e2d58351791051006923e3e1192a615776705fe7146fd815c882c",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": false,
+        "entry": "0x0",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-front-ball-normal-return",
+      "input_held_mask": 8,
+      "requested_completed_update": 5126,
+      "completed_updates": 5126,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 19,
+      "contacts": 17,
+      "selection_changes": 124,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-normal-return-snapshot.json",
+          "sha256": "87962905c0c059c0a5b338a2a79a4bc239f150632a85b3460f691b84d4f2f3bf",
+          "size_bytes": 36557,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-front-ball-normal-return-workram.bin",
+          "sha256": "a9a623e7d79e462601e9e27851cf97239a7ef727dea08387e422ccd29060524a",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": false,
+        "entry": "0x0",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-before-official-contact",
+      "input_held_mask": 8,
+      "requested_completed_update": 7548,
+      "completed_updates": 7548,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 30,
+      "contacts": 29,
+      "selection_changes": 171,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-before-official-contact-snapshot.json",
+          "sha256": "cec3b0da2dc05df14ea0a16e94c1bd4867407024529a5fdbc9aac3f7658dd03a",
+          "size_bytes": 37120,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-before-official-contact-workram.bin",
+          "sha256": "b263a771ed499415c896f1149fc4dadf17823fc63b4ef91e5e2e8b1d959c9b1e",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": false,
+        "entry": "0x0",
+        "sequence": "0x0",
+        "table": "0x0",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x0",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-official-airborne",
+      "input_held_mask": 8,
+      "requested_completed_update": 7549,
+      "completed_updates": 7549,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 30,
+      "contacts": 30,
+      "selection_changes": 171,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-official-airborne-snapshot.json",
+          "sha256": "a9e1213cf92741bb2fbb24581024364d1f92c94bebe3d1d0d720b41d3f118118",
+          "size_bytes": 36566,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-official-airborne-workram.bin",
+          "sha256": "f93d9661f41d313703f308ca8a4f83f0c47720337a3b6a3784551d781a6921c6",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x72c4",
+        "sequence": "0x7194",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x0",
+        "d7": "0x6188000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-official-landing",
+      "input_held_mask": 8,
+      "requested_completed_update": 7591,
+      "completed_updates": 7591,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 30,
+      "contacts": 30,
+      "selection_changes": 171,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-official-landing-snapshot.json",
+          "sha256": "54687b0de09bd944e4f93d38dc86755178e2455ac6fedbf56bd55a8c5436b004",
+          "size_bytes": 36638,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-official-landing-workram.bin",
+          "sha256": "5d58ea80c06d1ad0ab835f898bc4da6ca38464767400098dd159ff5f72c4c4b4",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x7304",
+        "sequence": "0x71a0",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x0",
+        "d7": "0x6180001",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-official-recovery",
+      "input_held_mask": 8,
+      "requested_completed_update": 7771,
+      "completed_updates": 7771,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 30,
+      "contacts": 30,
+      "selection_changes": 172,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-official-recovery-snapshot.json",
+          "sha256": "97a3fbedca1b5d14f25f8527d81ab4986374e575482650f19837c4e158391335",
+          "size_bytes": 36709,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-official-recovery-workram.bin",
+          "sha256": "f5642ae2a5c02b2c84e523c2cdc36fb5e0ef9050786bb96e5a3c6934d8aa7af6",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x7380",
+        "sequence": "0x71ac",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x0",
+        "d7": "0x6180007",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-official-callback-rearmed",
+      "input_held_mask": 8,
+      "requested_completed_update": 7802,
+      "completed_updates": 7802,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 30,
+      "contacts": 30,
+      "selection_changes": 172,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-official-callback-rearmed-snapshot.json",
+          "sha256": "8e27cc71261a80a18973a89a70e0e16a8fa42a2d5fd498d3defcf421c34b539c",
+          "size_bytes": 36651,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-official-callback-rearmed-workram.bin",
+          "sha256": "4391439ca1b8a7e61088057b79dddefa04f3b3a1a220b41bd8004885ac230844",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x7380",
+        "sequence": "0x71c0",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x0",
+        "d7": "0x6180006",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-official-normal-return",
+      "input_held_mask": 8,
+      "requested_completed_update": 7808,
+      "completed_updates": 7808,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        0
+      ],
+      "shots": 30,
+      "contacts": 30,
+      "selection_changes": 172,
+      "kickoffs_completed": 1,
+      "video_sha256": "006f2e70364e4aa7666cb27d0e9ffcfcee656c827b085b09f5fbccf7dc685b06",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-official-normal-return-snapshot.json",
+          "sha256": "dd0bf9fb2c2fb9d9a41b45e5dd7879f9da55df142a1f85717c2b611771405972",
+          "size_bytes": 36654,
+          "included": false
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-official-normal-return-workram.bin",
+          "sha256": "9f2d9cb58450085c6ca7043289ec13975f384108612b2d1da7b81aae2f9f82f2",
+          "size_bytes": 131072,
+          "included": false
+        }
+      ],
+      "active_native_goal_contexts": [],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x71c4",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x6180000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-before-next-attempt",
+      "input_held_mask": 8,
+      "requested_completed_update": 8741,
+      "completed_updates": 8741,
+      "external_entry": "0x0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 34,
+      "contacts": 33,
+      "selection_changes": 200,
+      "kickoffs_completed": 1,
+      "video_sha256": "486d1c782410590e240e51876aa0155320ada40cdae2e0eb5ea1280784db7dfb",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-before-next-attempt-snapshot.json",
+          "sha256": "a05c2ceb42e42bee6eb60b987efeb700c4afc7f4435d45512a66dcf43d40262b",
+          "size_bytes": 37497,
+          "included": true
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-before-next-attempt-workram.bin",
+          "sha256": "131bea38f58b930d359c89a988a6df18f83a8e2250dcdb2646e5f966d92cc376",
+          "size_bytes": 131072,
+          "included": true
+        }
+      ],
+      "active_native_goal_contexts": [
+        {
+          "actor": "0x4123c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4124c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4125c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4126c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4127c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4128c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4129c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412ac8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412bc8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412cc8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x7",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412ec8",
+          "active": true,
+          "entry": "0xf570",
+          "sequence": "0x0",
+          "table": "0x0",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x0",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": false
+        },
+        {
+          "actor": "0x412fc8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4130c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4131c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4132c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4133c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4134c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4135c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4136c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0xa",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 10,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4137c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        }
+      ],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x71c4",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x6180000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    },
+    {
+      "name": "held8-at-boundary",
+      "input_held_mask": 8,
+      "requested_completed_update": 8742,
+      "completed_updates": 8741,
+      "external_entry": "0x10118",
+      "external_actor": "0x412ec8",
+      "score": [
+        0,
+        1
+      ],
+      "shots": 34,
+      "contacts": 33,
+      "selection_changes": 200,
+      "kickoffs_completed": 1,
+      "video_sha256": "486d1c782410590e240e51876aa0155320ada40cdae2e0eb5ea1280784db7dfb",
+      "original_inputs": [
+        {
+          "path": "captures/native-m16-boundaries/held8-at-boundary-snapshot.json",
+          "sha256": "e616d59f2e10a8bf418d584dfe91416f103a0871cbcc04906472d466c8d3ca5b",
+          "size_bytes": 37446,
+          "included": true
+        },
+        {
+          "path": "captures/native-m16-boundaries/held8-at-boundary-workram.bin",
+          "sha256": "183cf5b167eb07ae2a4cef210f77f4a93fb41cfba6b8e10cb5627e6ebbac94a4",
+          "size_bytes": 131072,
+          "included": true
+        }
+      ],
+      "active_native_goal_contexts": [
+        {
+          "actor": "0x4123c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4124c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4125c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4126c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4127c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4128c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4129c8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412ac8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10540",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412bc8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x10546",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412cc8",
+          "active": true,
+          "entry": "0x105c8",
+          "sequence": "0x1055c",
+          "table": "0x1053a",
+          "d5": "0x0",
+          "d6": "0x50",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x412ec8",
+          "active": true,
+          "entry": "0x10118",
+          "sequence": "0xf470",
+          "table": "0x0",
+          "d5": "0x80030000",
+          "d6": "0x50",
+          "d7": "0x1b7f01c0",
+          "variant": "0x10118",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 0,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 80,
+          "live_d6_known": false
+        },
+        {
+          "actor": "0x412fc8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4130c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4131c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4132c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4133c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4134c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4135c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4136c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10d7c",
+          "d5": "0x1",
+          "d6": "0xa",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 10,
+          "live_d6_known": true
+        },
+        {
+          "actor": "0x4137c8",
+          "active": true,
+          "entry": "0x10378",
+          "sequence": "0x10338",
+          "table": "0x10422",
+          "d5": "0x0",
+          "d6": "0xc",
+          "d7": "0x6",
+          "variant": "0x0",
+          "return_depth": 0,
+          "return_pc": [
+            "0x0",
+            "0x0",
+            "0x0",
+            "0x0"
+          ],
+          "finished": false,
+          "wait_ticks": 1,
+          "pending_callback": "0x0",
+          "callback_entry": "0x168d6",
+          "live_d6_word": 12,
+          "live_d6_known": true
+        }
+      ],
+      "native_official_context": {
+        "actor": "0x413ac8",
+        "active": true,
+        "entry": "0x6fd0",
+        "sequence": "0x71c4",
+        "table": "0x0",
+        "d5": "0xc",
+        "d6": "0x50",
+        "d7": "0x6180000",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 1,
+        "pending_callback": "0x0",
+        "callback_entry": "0x70e0",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      }
+    }
+  ],
+  "terminal_boundaries": [
+    {
+      "checkpoint": "neutral-at-boundary",
+      "completed_updates": 5526,
+      "entry": "0x10296",
+      "score": [
+        0,
+        2
+      ],
+      "actor_context": {
+        "actor": "0x412ec8",
+        "active": true,
+        "entry": "0x10296",
+        "sequence": "0xf474",
+        "table": "0x0",
+        "d5": "0x80030000",
+        "d6": "0x50",
+        "d7": "0x7ff1000",
+        "variant": "0x10296",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x168d6",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      },
+      "A3_mapping": {
+        "native_sequence": "0xf474",
+        "original_after_f5c8_ADDA_W": "0x10296",
+        "meaning": "Proved selector address calculation; not a captured physical A3."
+      }
+    },
+    {
+      "checkpoint": "held8-at-boundary",
+      "completed_updates": 8741,
+      "entry": "0x10118",
+      "score": [
+        0,
+        1
+      ],
+      "actor_context": {
+        "actor": "0x412ec8",
+        "active": true,
+        "entry": "0x10118",
+        "sequence": "0xf470",
+        "table": "0x0",
+        "d5": "0x80030000",
+        "d6": "0x50",
+        "d7": "0x1b7f01c0",
+        "variant": "0x10118",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x168d6",
+        "live_d6_word": 80,
+        "live_d6_known": false
+      },
+      "A3_mapping": {
+        "native_sequence": "0xf470",
+        "original_after_f5c8_ADDA_W": "0x10118",
+        "meaning": "Proved selector address calculation; not a captured physical A3."
+      }
+    }
+  ],
+  "terminal_freeze_recorded": [
+    {
+      "input_held_mask": 0,
+      "completed_updates": 5526,
+      "external_entry": "0x10296",
+      "extra_updates_requested": 8,
+      "RAM_video_external_actor_goal_context_unchanged": true
+    },
+    {
+      "input_held_mask": 8,
+      "completed_updates": 8741,
+      "external_entry": "0x10118",
+      "extra_updates_requested": 8,
+      "RAM_video_external_actor_goal_context_unchanged": true
+    }
+  ],
+  "reproduce_new_current_native_capture": "python3 scripts/capture_native_m16_boundaries.py --out captures/native-m16-boundaries-new",
+  "generation_reran_native_game": false,
+  "limitation": "26 checkpoint descriptions are retained; only four original RAM/snapshot pairs are selected. No original SP/full task stack or known incoming D6 is inferred."
+}

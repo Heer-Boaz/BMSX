@@ -1,0 +1,1433 @@
+{
+  "kind": "selected_non_ROM_resume_inputs",
+  "scope": "Only selected small inputs appear in inputs. Code/docs are selected separately by the source packager. Generated PNG/WAV/ROM regions and complete old capture histories are excluded.",
+  "inputs": [
+    {
+      "path": "build/pwrgoal/aerial/routine-map.json",
+      "sha256": "7423c92c30fcd0c2da5a99be287d5e1e36119d6a3f5743d1227216745df1f572",
+      "bytes": 9243,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/ai-actions/routine-map.json",
+      "sha256": "715c35ca1ad32b7971c7a2cc709253538d7b86c0875acfbefa1d3ccc8b6a7aa9",
+      "bytes": 8137,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/ai-animations/routine-map.json",
+      "sha256": "7e27e0ab7a67c97c0c4a5e9c77fee657db5a930f456974a8396241b65ea0556f",
+      "bytes": 20262,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/ai-support/routine-map.json",
+      "sha256": "d0fede17db3264d6d0bcba34201fa24650a803a2a22ad084a7bcdeabb0734b70",
+      "bytes": 3639,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/ai/routine-map.json",
+      "sha256": "f9428b1529f17c41afc4e9dfe597ecc855a3738069b6ec43d9328677f337d53a",
+      "bytes": 11692,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/camera/routine-map.json",
+      "sha256": "b83d3a47c8fd5e51cba126b6ac198ddd1407f8582f88db68cf5c1b89cb706492",
+      "bytes": 17894,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/contact-action/routine-map.json",
+      "sha256": "c74b0d046fe34b1c46a7e26abf34d1fb1e233cb02dcf9c392e6809af2fb5680a",
+      "bytes": 12801,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/field-action/routine-map.json",
+      "sha256": "90cea343e0c70dcafbab66a4ddae06c7d9e93b35e5682cde4710ac2cd3c9ea23",
+      "bytes": 13434,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/foul/routine-map.json",
+      "sha256": "28f66b7ab688a40c8169bc3b031a322c7e731d51b40c9f806af290b9b4fa51f3",
+      "bytes": 26984,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/foul/validation.json",
+      "sha256": "094bf3d6762080d0f5c47067da194c15302d8842655cdbc9777ae68457593cc0",
+      "bytes": 22846,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/front-ball/routine-map.json",
+      "sha256": "e288cf83ee62f82438d90e7d111faf3ffeeac60c4ea94c8b55990246505d93da",
+      "bytes": 16773,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/goal-actor/routine-map.json",
+      "sha256": "98ff4430752c20f54da5d38e542cb9b01044446ab177bd00e25df5c4a5d5ecbf",
+      "bytes": 26065,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/goal-result/routine-map.json",
+      "sha256": "35507ac41dfe53be1e7bc9c50de08e4c104685d31f85ff8984c9509bccb66ae6",
+      "bytes": 22921,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/ground-action/routine-map.json",
+      "sha256": "6e99ea2caad24ad18efae59cf0de9b2a5bd728e6b27e39e2a21caf8144c739a7",
+      "bytes": 8783,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/high-ball/routine-map.json",
+      "sha256": "3332fa942df8cc359ac95e3852009816fe223664e345463e8106771661a979fd",
+      "bytes": 19485,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/keeper-approach/routine-map.json",
+      "sha256": "27f041b9bdc75042a54197621d038f0ee20524d1c60c513896152957a14e289f",
+      "bytes": 12430,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/keeper-deflect/routine-map.json",
+      "sha256": "eec78b874cc02239b3c62e4329b508612739b99e143b9f72e51f065062ff7538",
+      "bytes": 9258,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/keeper-jump/routine-map.json",
+      "sha256": "fffa3ccacb457ec9608905d54e5a9cc171c1a7e6e1ceb293e258e7a177484b49",
+      "bytes": 7335,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/keeper-reaction/routine-map.json",
+      "sha256": "78da5f516725419121f11a1783ffc94199dc1b1cefcef03ab03aff10c904103d",
+      "bytes": 16032,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/keeper-ready-jump/routine-map.json",
+      "sha256": "52fb80741b8cfddf015e1f491aa9bb99bbe3502d65db6fa816df8c0ff6516c7e",
+      "bytes": 20746,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/keeper-ready-jump/validation.json",
+      "sha256": "ea1dc984958778a397aa4fa15f4d417e3575cff2dfdca92d0ffc441cf86b20f0",
+      "bytes": 196641,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/keeper-route/routine-map.json",
+      "sha256": "055406d858747dffccd8fadaf174a992140bcc6d94ccad39b70fcaa02c75c8bd",
+      "bytes": 9074,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/keeper-state6/routine-map.json",
+      "sha256": "ba897ac159ef8d0e0316b991e8c4a0b35ff5b0e0dc6e0da711d5593c69d2c757",
+      "bytes": 19392,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/disassembler-receipt.json",
+      "sha256": "975f1a66e6d369b5f74a063b628fa3ee3af2c4c099d59f9a921ce7e1074ef921",
+      "bytes": 2193,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/mame/00200a-00201a.asm",
+      "sha256": "0742c80acaefd1e4b0170e095f89070eebe09a80fb24c4ea179f8b03d529e2d1",
+      "bytes": 159,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/mame/00f550-00f5f0.asm",
+      "sha256": "8443e056d46354a015ff38ab040353e5b17d3aaeba095b55f3e5212ed4f98691",
+      "bytes": 1984,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/mame/00fd40-00fd4e.asm",
+      "sha256": "7db45fd3a543cebc53b4f8b63aaa7f694468cc25352603e24ce30b75561d795b",
+      "bytes": 156,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010118-01025c.asm",
+      "sha256": "f3d5ea4d23246a9bcbf531747cab169aef78d5e2504f1397582e5e0de104cd20",
+      "bytes": 3988,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010296-01032c.asm",
+      "sha256": "690b5222b28e9d6cae2905de42e220481e29751aae1f922da40882771ec4fa42",
+      "bytes": 1925,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010b7a-010be2.asm",
+      "sha256": "53c75bb8bf8bd7ddce5e1316b4ab83119df26dc269a3c8c7abe0bd3bdab394e1",
+      "bytes": 1185,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/mame/010c06-010c3a.asm",
+      "sha256": "6474dff5713433e6f99302f49a79feb29ba5064ee80b3f60c43f8ae20b8bc46b",
+      "bytes": 664,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/scope.json",
+      "sha256": "2bc1488dcdb0d2260828a87def01f6c440d1a00a5816fd8c62c33adcbf7216c3",
+      "bytes": 611,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m16-host/next-scorer-assembly/tables.json",
+      "sha256": "4f8cc4c3902b78f9464999aa0ad837906958a7ff2e30005c1fdc2ce2e9178b73",
+      "bytes": 9142,
+      "purpose": "Byte-checked external 10118/10296 selector/body/table context; not translated or execution-proven bodies.",
+      "category": "M17_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/client-validation.json",
+      "sha256": "6ec4c34a7a76b81368b2550aac40a105e69f9c148b25a30a0b368ee4504ff8af",
+      "bytes": 9430,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/contexts.json",
+      "sha256": "b4c105f109acaea13e55f2bd2e18176496672b13ca9f122520c933cf46470644",
+      "bytes": 12089,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/disassembler-receipt.json",
+      "sha256": "dcfa45f1dea55b88ac8c62a4c7a9a3d978f1bf64ce896bf57bf945a891b5a8f1",
+      "bytes": 2181,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00f550-00f5f0.asm",
+      "sha256": "8443e056d46354a015ff38ab040353e5b17d3aaeba095b55f3e5212ed4f98691",
+      "bytes": 1984,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fcd4-00fd4e.asm",
+      "sha256": "5c3eb78d8170f1bfc469b6dc8ec63e3bf290a4d8025c44721be880827aded168",
+      "bytes": 1586,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/00fe08-00fed6.asm",
+      "sha256": "a17128f0a1476518a9c4c473eb56d11cfc6d4622c3a655ea9a79b7f6dbf09e7b",
+      "bytes": 2990,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/010b7a-010c06.asm",
+      "sha256": "f1d7423615f6c0dd9e7b2d5b4cc7dec4b33e3ef13ef581851c2468e796046755",
+      "bytes": 1577,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/014d94-014dd4.asm",
+      "sha256": "c76901f6255ed702aad627709cebc55b45d58b66f746220645da4fd7272ad0a2",
+      "bytes": 616,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/015510-015564.asm",
+      "sha256": "60edcf10d913f3f56ba6dc4c885cd23d757c1fc56722b43e891ab8ab5fb943af",
+      "bytes": 891,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/01556c-0155c4.asm",
+      "sha256": "bb861586de92128e8f6a9d9db6840fe12e3c8fd8a209a605464db449231db43b",
+      "bytes": 903,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/016142-01619e.asm",
+      "sha256": "71caec47190e6f36cd185844542a912bcf400936d5ddf40236c37a29aea9cef1",
+      "bytes": 1005,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/017188-0171e8.asm",
+      "sha256": "54f9c64c91f42764367a7c2cb79b208f8152832a9318920654461c7a116030ba",
+      "bytes": 1129,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/017830-0178c8.asm",
+      "sha256": "e3a35ae2c4c04f709a9b8ba15a49444a14561f7f689d596014f6c8418fd25d97",
+      "bytes": 1742,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/030336-030366.asm",
+      "sha256": "300a3e0255952cd5ec4dea3f74c1a712e9623a40769e11ba28f8321f44382b25",
+      "bytes": 626,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/0313bc-0313d0.asm",
+      "sha256": "d2d555b36baf230cbcdfab1b48e4efa177047f561e3922027e43af63486d0eb7",
+      "bytes": 158,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/03148a-03149a.asm",
+      "sha256": "e841e52aa93104b89456c1d0a6303e57cbf3877660a1e9017ed7443297db27e7",
+      "bytes": 152,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/mame/031638-031648.asm",
+      "sha256": "992bb1a4c364635b8310611d0d1e9974262e5a93ae13ef66b5d55b1655463cf9",
+      "bytes": 152,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/scope.json",
+      "sha256": "44738fc764f632edc595113ef3a5f0862fc11fe0a10d7e9bdb9b9156719f26a3",
+      "bytes": 4738,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/tables.json",
+      "sha256": "3962b2cac4b8656f1ed35ab51b1f648077d88a70494478069841e7f72b732942",
+      "bytes": 16046,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m17-host/validation.json",
+      "sha256": "a72451b456c92d355a926cff246dff4745d58dfcc63926cd740ad78811792eb4",
+      "bytes": 16856,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/m18-assets/animation-validation.json",
+      "sha256": "f7def536616ec4ed617665078fa645b8ff007b2d0f67b7afa9159466fb9d58fd",
+      "bytes": 5420,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/m18-assets/asset-review-validation.json",
+      "sha256": "c1832daf7f8788688eb5f496925b5d2c10be4eda8bd5386c71a7e5a36c8c38c8",
+      "bytes": 3161,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/m18-assets/visual-review.json",
+      "sha256": "ba88db6a4dbab4636181a3fd3ce1ed0e3d138d0db2262535c96db0a6a3a797af",
+      "bytes": 2228,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_visual_review"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/client-validation.json",
+      "sha256": "820663eeeb541605cbeb69cc6630347020a9eb4d28ea208d21a01593bcb5d484",
+      "bytes": 9457,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/contexts.json",
+      "sha256": "c0ffe90f5f6a34c6f3c5ee5cf7a49b3ab384ce077599173149ee98f2730b18ae",
+      "bytes": 13557,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/disassembler-receipt.json",
+      "sha256": "ebee18dbdee18cc416a99a5748cd24877d847bfcc3160bd4a55d7a7f759311c7",
+      "bytes": 3158,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/005098-0050f0.asm",
+      "sha256": "3c8e779f12c3af1e36aca447bce134e2f99b1cc8b507d1730cf74c2a7230e285",
+      "bytes": 1262,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/00557c-005590.asm",
+      "sha256": "4e5cacd590737b48cab0d6a3b8f2cb87b091f885cc1978652ec276812d7a18bf",
+      "bytes": 208,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/0055e0-0055f0.asm",
+      "sha256": "c9bae57807303fd4a2bfb46482c7598616d96c4b80f9368b160794324cd686db",
+      "bytes": 139,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/006e68-006e76.asm",
+      "sha256": "2aa487108fc970474978c05b98b2c4896d07d8ec9c4dc9a01e83e14293fc34e7",
+      "bytes": 131,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/006ec0-006ec8.asm",
+      "sha256": "ba254237c1dc2f201417954acc7b4ebd55026ab2bcc5c58f380dd9a3cd4ca9ca",
+      "bytes": 73,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/008252-00827e.asm",
+      "sha256": "b77c5cd70e44b45a62cb05b8c9f13f380e45348d2268cfc6d8c594b4e2710863",
+      "bytes": 503,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/00cdf0-00d15c.asm",
+      "sha256": "1e49dc654bcdeac309a4f556b98202e9de0bb86606766d1785a65a3f99badf71",
+      "bytes": 11889,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/00d3f6-00d40c.asm",
+      "sha256": "31553e56b7c23145b9ce4ddcd0973e97a778ef0f176fbed7c98f53b08b9f7c7e",
+      "bytes": 254,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/00d438-00d44c.asm",
+      "sha256": "06b6df2a1de0656a45f9a8fb593e1e320cc7d02f1eb31749e8d8074781a9e6d9",
+      "bytes": 231,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/00d458-00d4c6.asm",
+      "sha256": "502ca07443430dfb6f48ca7fc66cab6211aca543310a4a3fedcb0f44d2aa16be",
+      "bytes": 1105,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/01c714-01c964.asm",
+      "sha256": "73566f5cdfcb1191f11a3d2f5ee5ac486039ce3354115a6a148f7700431e4ff8",
+      "bytes": 6670,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/mame/02b288-02b2aa.asm",
+      "sha256": "a59e2047cb8d967c672052de922c75dbf41d88ff648f44c114e1233132fb41f6",
+      "bytes": 367,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/scope.json",
+      "sha256": "469c54128834db36123b33057aa1d43e5e7f938c3391ee6d06f2cc0fbe63e50d",
+      "bytes": 4522,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/next-boundary-assembly/tables.json",
+      "sha256": "15202be6666d9c13633c898869dcc01298fb518547ceb883884dbe876debfbc1",
+      "bytes": 3923,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M18_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m18-host/validation.json",
+      "sha256": "144eba0b8c80cadf42ba36a864f7a889eb731a1d91f9e0a211e29f4d32cc4a7f",
+      "bytes": 16508,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/m19-assets/asset-review-validation.json",
+      "sha256": "c843bb5ef747b2017793e6cd95384a00a1d7399b71ba8a7067106c226e4c54dc",
+      "bytes": 3197,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/m19-assets/export-validation.json",
+      "sha256": "3c9894dc75016e5011986f31282e5f4661411f85f9c2e0e86c39b7f6367f2a7b",
+      "bytes": 44282,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/m19-assets/visual-review.json",
+      "sha256": "a90b3df5742384266cf7fa05690f8ad65fd727f19716644b9c734438e83a8b57",
+      "bytes": 1512,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_visual_review"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/client-validation.json",
+      "sha256": "a83c615203814881c7ff7ac7ba713b27c6617f148f6bb1dae6a3ceddadf343cb",
+      "bytes": 14733,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/client-visual-review.json",
+      "sha256": "44a6e4bcdc5890fddd798f40f6715016043e448fe48bb8652ce9863f321e3410",
+      "bytes": 1738,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_visual_review"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/contexts.json",
+      "sha256": "7d334fbb950ffd42b41911cfb0a2a7357b11903b4a1f6c6d283afa603e141058",
+      "bytes": 19494,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/disassembler-receipt.json",
+      "sha256": "302418c241443836819265684666a60d764567401f883dba533620ec45ca044f",
+      "bytes": 3825,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/mame/014bf4-014c3e.asm",
+      "sha256": "247b96aa9a10a55cf30533f665860e5cfe3081f87a357a2fe660a08e0b5f8062",
+      "bytes": 895,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/mame/015dc4-015ec8.asm",
+      "sha256": "07be87ad74014b1878077de912c51b4b668a39e9e230f41bff7070beb9036d3b",
+      "bytes": 3046,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/mame/016042-016062.asm",
+      "sha256": "3466cb480970028e96539426699e7b759271d36c620dd131199a7d591e621210",
+      "bytes": 316,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/mame/0168d6-0168fe.asm",
+      "sha256": "4761c65e94141f2a49b90e1727c28e89e15e6b87663ec9d2cf2843f5eec46458",
+      "bytes": 457,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/mame/01693e-01694e.asm",
+      "sha256": "36a0cdfdd8e98057ea2caeacc39379f467cfdb83220043d40859ad0381875b54",
+      "bytes": 176,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/mame/016c16-016c6a.asm",
+      "sha256": "c2eca2aea7615d07ca8770ff8f08020193310097c4d00713f51e706abf0fb315",
+      "bytes": 959,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/mame/016cfe-016d90.asm",
+      "sha256": "db1a8f6c1fce4e6280bdb57bf3cadb5ff2b6ff5c4ba99436962a4f1fa526278a",
+      "bytes": 1772,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/mame/016f30-016f6e.asm",
+      "sha256": "2e06b30b5ef41ba54fb506e993774752f5fc894659dc678770f309f07a109c83",
+      "bytes": 601,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/scope.json",
+      "sha256": "90d24c6876d13744f3860e0619eb0ab20776e829725b408a956f57834fc1f9b2",
+      "bytes": 5311,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/next-boundary-assembly/tables.json",
+      "sha256": "6d3791ad0df0179658f9f557c971d9d4fc7eb07e4d860a16dadcae7ef763224f",
+      "bytes": 3840,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "M19_original_assembly_context"
+    },
+    {
+      "path": "build/pwrgoal/m19-host/validation.json",
+      "sha256": "fddad00d2c000df8e0c58f135bf9e2e36ca5bcc53bc5d96887e1cfb77ca6c3f1",
+      "bytes": 12512,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/near-action/routine-map.json",
+      "sha256": "2ff603db7a555fdf3c889fe5dc850074a0ea86f50965232c43c9560c1891f83f",
+      "bytes": 26985,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/near-action/validation.json",
+      "sha256": "c599c128359d8e4477c13176e3dc80b369cde03bcf8aa5cef45b61dbb3df27ee",
+      "bytes": 22807,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/official-contact/routine-map.json",
+      "sha256": "425741e1283ad604f4be6ead4af8ef98be2d9cc545e1a82f932eec3ca1f299b9",
+      "bytes": 11076,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/player-reaction/routine-map.json",
+      "sha256": "45700f59fdff23a64cf032865f02b065bcd85492bc92df6ea33a07a4831cf2af",
+      "bytes": 6382,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/restart/routine-map.json",
+      "sha256": "6aa4c443861b26b74a4c50899e910f6c471787a697ce03cc2f19694c7a79e3fa",
+      "bytes": 26960,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/scorer-fe08/routine-map.json",
+      "sha256": "19615f040d96f668885e729513f9433f5923a3e0517259b9e4e83aab78a60569",
+      "bytes": 43167,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/scorer-fe08/validation.json",
+      "sha256": "3818383de993d5e0553257e7956c79ffaa71263ea6cfa00ea9f192a35958932d",
+      "bytes": 193194,
+      "purpose": "Complete original bytes of the explicitly imported current report; previous report identity remains archived.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/scorer-variants/animation-validation.json",
+      "sha256": "5d71c0118f155b20e7ce5d5d840e6f8c005baeadbd855a528bf99cd2f88f8f9e",
+      "bytes": 4871,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/scorer-variants/asset-review-validation.json",
+      "sha256": "b0aeafef534cb2c9b2b20b018b3ad9aec6f94e77d980b6b25d6adc2aa8060805",
+      "bytes": 2110,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/scorer-variants/natural-capture-status.json",
+      "sha256": "25e81c477f70397d41f96ec716b4101119961d2dc7d8812a608a5d2a8a1dcabc",
+      "bytes": 2684,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "bounded_natural_capture_status"
+    },
+    {
+      "path": "build/pwrgoal/scorer-variants/routine-map.json",
+      "sha256": "700532dd26ad8e2fe7a1e8b38afa5e60b7ff1ab1a58a80726531c89392e9e2fd",
+      "bytes": 14440,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/scorer-variants/validation.json",
+      "sha256": "84bdba8b022dfd149fcc1d664099d6e6c4e4e68d6c24540574807c47cc4605ee",
+      "bytes": 66222,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "current_original_report"
+    },
+    {
+      "path": "build/pwrgoal/scorer-variants/visual-review.json",
+      "sha256": "a67d189ba8f610b14ef6c9ae7d6d3a1c74300e7ba9f58815d1d85e5e27dd49d6",
+      "bytes": 1340,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "scoped_visual_review"
+    },
+    {
+      "path": "build/pwrgoal/selection/routine-map.json",
+      "sha256": "69af4a77f87908f5e1c86f4fcb6106afbbffa45d607178777fdd3dedfdd2f10e",
+      "bytes": 13960,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "build/pwrgoal/team-host/routine-map.json",
+      "sha256": "a2388edcd22f93e220e9e9fe0b8d0a7d2f29b46c452473ef96dc826c6deb9e93",
+      "bytes": 35488,
+      "purpose": "Reviewed ROM/C range and boundary source for the current assembly catalogue.",
+      "category": "routine_map_source"
+    },
+    {
+      "path": "captures/keeper-kick-001/before-workram.bin",
+      "sha256": "26b8e062e787ac240ab65a890529a61a8ceed4ad76d5a784755c6fe1ff4630a8",
+      "bytes": 131072,
+      "purpose": "Native keeper release exercise initial WorkRAM; not derived by ROM extraction.",
+      "category": "runtime_initial_state"
+    },
+    {
+      "path": "captures/keeper-native-setup-001/before-workram.bin",
+      "sha256": "1b8c346538ee3b4a0f1a4cbb879e61cd1ea93c31a6db0b02b3d97d7e14613ea9",
+      "bytes": 131072,
+      "purpose": "Native keeper exercise initial WorkRAM; not derived by ROM extraction.",
+      "category": "runtime_initial_state"
+    },
+    {
+      "path": "captures/m18-fe08-compact/action_entry-shared.bin",
+      "sha256": "c851f2f14679a88fb7433cd929300e4e1d7a1cafb9a307682f155b4486f94c51",
+      "bytes": 2048,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_FE08"
+    },
+    {
+      "path": "captures/m18-fe08-compact/action_entry-workram.bin",
+      "sha256": "6fa5b7e1647ab6f851c642a1d29b46c0b7f4b8894a261e589a3783c4f645324e",
+      "bytes": 131072,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_FE08"
+    },
+    {
+      "path": "captures/m18-fe08-compact/finished-shared.bin",
+      "sha256": "eb22fb4bfdaf953c75aa30a28d927f98d65b17a2370e35808ca9316b678a4f74",
+      "bytes": 2048,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_FE08"
+    },
+    {
+      "path": "captures/m18-fe08-compact/finished-workram.bin",
+      "sha256": "5e4b5c1f61d07ac4c91c92f143c58c95d72c8849d24ec48f1ca0cb3292fd1d52",
+      "bytes": 131072,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_FE08"
+    },
+    {
+      "path": "captures/m18-fe08-compact/input-source.lua",
+      "sha256": "669ca0c6ca292729b1435bc8959bdeea470abb3f5ce202b05c0da93324dc60d5",
+      "bytes": 2056,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_FE08"
+    },
+    {
+      "path": "captures/m18-fe08-compact/inputs.csv",
+      "sha256": "7dde8fc9885f777d06a0c3a3037e58e840de938e3bb54379baafa1a2c9b13861",
+      "bytes": 192,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_FE08"
+    },
+    {
+      "path": "captures/m18-fe08-compact/provenance.json",
+      "sha256": "e14ac86bf0ddfe86983ae135a330187a43b75c047694c05968aec26dba2026ba",
+      "bytes": 4486,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_FE08"
+    },
+    {
+      "path": "captures/m18-fe08-compact/recorder-source.py",
+      "sha256": "ce9d9b1bcb4e835d518f50dc4ed3378cedc39b7ac6d2aaf57d099d68b78f777c",
+      "bytes": 11470,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_FE08"
+    },
+    {
+      "path": "captures/m18-fe08-compact/trace.json.gz",
+      "sha256": "7b1c331a0d0dfe1aec9543fb265e51616a14c7fb998165113b78279fc8f6b8ac",
+      "bytes": 183118,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_FE08"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/action_entry-shared.bin",
+      "sha256": "890ab0b80a804d3e7e3ca3015e351c03acdd5e696ff0c19887832b8496abf751",
+      "bytes": 2048,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_CDF0"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/action_entry-workram.bin",
+      "sha256": "1dae0c838071b4fb015aaafc3fe5bc069e617d6fe94e11358e71f772ab733ba3",
+      "bytes": 131072,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_CDF0"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/finished-shared.bin",
+      "sha256": "42e83051aea04417333d97df5379796d226bee7aa453c5f918eb1532d600127a",
+      "bytes": 2048,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_CDF0"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/finished-workram.bin",
+      "sha256": "92c17ab9375196d91975c394daec0f3840161ae793286afda170e2f88af6b7b6",
+      "bytes": 131072,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_CDF0"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/input-source.lua",
+      "sha256": "669ca0c6ca292729b1435bc8959bdeea470abb3f5ce202b05c0da93324dc60d5",
+      "bytes": 2056,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_CDF0"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/inputs.csv",
+      "sha256": "7dde8fc9885f777d06a0c3a3037e58e840de938e3bb54379baafa1a2c9b13861",
+      "bytes": 192,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_CDF0"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/provenance.json",
+      "sha256": "a7f3db08da261a400a5af4097fa83ecf38e1a05aed6adbb773386367c0fe161d",
+      "bytes": 5919,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_CDF0"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/recorder-source.py",
+      "sha256": "324a73fd6e2158669bb5585d5cd6e1b6b833f5a6aadd30f5e2341855a67e3141",
+      "bytes": 12591,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_CDF0"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/trace.json.gz",
+      "sha256": "805733de1b53a7cb54ade0683978e06da545b95eab44a3123505e6024963dafb",
+      "bytes": 143152,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "natural_MAME_CDF0"
+    },
+    {
+      "path": "captures/m19-cdf0-natural-zero/measurement-scope.json",
+      "sha256": "ff0a2355cc449b7f41972ba27721860eefd13e2fc024e810bfb199e12799fa6d",
+      "bytes": 1026,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "superseded_capture_scope"
+    },
+    {
+      "path": "captures/m19-cdf0-natural-zero/recorder-source.py",
+      "sha256": "0acd946297c26f9d5d38f241d3ef13bdae848cdbdc8bbe9c2a7f97446e1a5056",
+      "bytes": 11986,
+      "purpose": "Explicitly selected small reproducible input for the current milestone.",
+      "category": "superseded_capture_scope"
+    },
+    {
+      "path": "captures/native-m16-boundaries/held8-at-boundary-snapshot.json",
+      "sha256": "e616d59f2e10a8bf418d584dfe91416f103a0871cbcc04906472d466c8d3ca5b",
+      "bytes": 37446,
+      "purpose": "Exact selected native before/after unknown-attempt state; not an original CPU/MAME dump.",
+      "category": "M17_native_boundary"
+    },
+    {
+      "path": "captures/native-m16-boundaries/held8-at-boundary-workram.bin",
+      "sha256": "183cf5b167eb07ae2a4cef210f77f4a93fb41cfba6b8e10cb5627e6ebbac94a4",
+      "bytes": 131072,
+      "purpose": "Exact selected native before/after unknown-attempt state; not an original CPU/MAME dump.",
+      "category": "M17_native_boundary"
+    },
+    {
+      "path": "captures/native-m16-boundaries/held8-before-next-attempt-snapshot.json",
+      "sha256": "a05c2ceb42e42bee6eb60b987efeb700c4afc7f4435d45512a66dcf43d40262b",
+      "bytes": 37497,
+      "purpose": "Exact selected native before/after unknown-attempt state; not an original CPU/MAME dump.",
+      "category": "M17_native_boundary"
+    },
+    {
+      "path": "captures/native-m16-boundaries/held8-before-next-attempt-workram.bin",
+      "sha256": "131bea38f58b930d359c89a988a6df18f83a8e2250dcdb2646e5f966d92cc376",
+      "bytes": 131072,
+      "purpose": "Exact selected native before/after unknown-attempt state; not an original CPU/MAME dump.",
+      "category": "M17_native_boundary"
+    },
+    {
+      "path": "captures/native-m16-boundaries/neutral-at-boundary-snapshot.json",
+      "sha256": "9b3b7e0405e6ff56f7181e0b46fd53c52385576317d9c8e673fe8568e0a6e8ba",
+      "bytes": 37464,
+      "purpose": "Exact selected native before/after unknown-attempt state; not an original CPU/MAME dump.",
+      "category": "M17_native_boundary"
+    },
+    {
+      "path": "captures/native-m16-boundaries/neutral-at-boundary-workram.bin",
+      "sha256": "75b9599db7db9b79b8b9ce0b295f587b1df30d717f4f6cf06c6aec05ef781479",
+      "bytes": 131072,
+      "purpose": "Exact selected native before/after unknown-attempt state; not an original CPU/MAME dump.",
+      "category": "M17_native_boundary"
+    },
+    {
+      "path": "captures/native-m16-boundaries/neutral-before-next-attempt-snapshot.json",
+      "sha256": "77f254fe8181d9dc0e7dab9c9c083a978cfcab3bd28ecab0b73e8b3696fba9fb",
+      "bytes": 37620,
+      "purpose": "Exact selected native before/after unknown-attempt state; not an original CPU/MAME dump.",
+      "category": "M17_native_boundary"
+    },
+    {
+      "path": "captures/native-m16-boundaries/neutral-before-next-attempt-workram.bin",
+      "sha256": "2a580451220e6854476509bc4328308cacc08bea81712bd0bda7d3f1c32f8d4d",
+      "bytes": 131072,
+      "purpose": "Exact selected native before/after unknown-attempt state; not an original CPU/MAME dump.",
+      "category": "M17_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/held8-at-boundary-snapshot.json",
+      "sha256": "e47f4cffa100d62da37b912ab9b108bbf85d8ca543b6803c4f6c6c12895221d8",
+      "bytes": 35494,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/held8-at-boundary-workram.bin",
+      "sha256": "9c77181afb145bc85cf94aaf27aa5a2f03a19d75ac6c50e6f91f48d208fd6188",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/held8-before-next-attempt-snapshot.json",
+      "sha256": "006c5039ce95ece709e0c84500374a38c9ece4dccf3fa91d01a17a13aa505254",
+      "bytes": 35204,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/held8-before-next-attempt-workram.bin",
+      "sha256": "33d4a76fe46911832a9eee6baebaa70c9f23df8e126784309f42dfffffc202ab",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-at-boundary-snapshot.json",
+      "sha256": "636eaba4ba185509c51c8fa254d61148e537f2ca925060ab134c60ed492a94bb",
+      "bytes": 35341,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-at-boundary-workram.bin",
+      "sha256": "285b5726e2faa9e7b9f5eb04a2cf5e33735e7804d9f70df181ce30ee6fa6af75",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-before-next-attempt-snapshot.json",
+      "sha256": "096c719f12068efdadae15e1c9977b02a8b9168efa1f61a6f08c6748fc0371f6",
+      "bytes": 35206,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-before-next-attempt-workram.bin",
+      "sha256": "bbb5a363071a3692d0035e91b1ae0567e35c138bd7b6651fc4a7cd055ad10098",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m18-boundaries/held8-at-boundary-snapshot.json",
+      "sha256": "ce2ec3a08c3cd04e64ee3a3c1d38602011a9b89cc6210d69820339fd2eaa808a",
+      "bytes": 45597,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m18-boundaries/held8-at-boundary-workram.bin",
+      "sha256": "ab97f032f2a458cd693b1f32eb227af17eee905860110287092c08adc5bee191",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m18-boundaries/held8-before-next-attempt-snapshot.json",
+      "sha256": "ea69af9c706ae33fe4b63916f8b3d378eacb28e1051950619a0e79c3c71b4dbd",
+      "bytes": 45465,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m18-boundaries/held8-before-next-attempt-workram.bin",
+      "sha256": "cfedd6d921ed69982582c06899377e99c8ddd3cca4016de759ff43ee3e1033d9",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m18-boundaries/neutral-at-boundary-snapshot.json",
+      "sha256": "6a82e8abf9193e076edcc6c452c12796d93ac555782b0c2a7306a0b19211d5db",
+      "bytes": 45609,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m18-boundaries/neutral-at-boundary-workram.bin",
+      "sha256": "6d3ca47c51e3ef3dfbb8c7aae601387bd091e60a5d5dc8fafe8cd25183c812b8",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m18-boundaries/neutral-before-next-attempt-snapshot.json",
+      "sha256": "70ce2e159608d274c8a080b99f1804df59843b34f15832b27dd76622bed59eab",
+      "bytes": 45494,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m18-boundaries/neutral-before-next-attempt-workram.bin",
+      "sha256": "c7d76d7eb2abc8e11906a642ab1bb72f23c9b9b49b16dbad7008b7b3e3820a46",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m19-boundaries/held8-at-boundary-snapshot.json",
+      "sha256": "eea96b1bf657277cb7709d377f2e541c4f4edb01fe71961c4a648ab18eb26966",
+      "bytes": 46406,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m19-boundaries/held8-at-boundary-workram.bin",
+      "sha256": "41257e0bba0083814d94c2b37e1e666469ba7cec39eacb0492cd619ced63f42b",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m19-boundaries/held8-before-next-attempt-snapshot.json",
+      "sha256": "f8834c81b37c1439942e6643ffd8969d21c6ccb67f8a612d5700d908509b1d2a",
+      "bytes": 46287,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m19-boundaries/held8-before-next-attempt-workram.bin",
+      "sha256": "29f7f49c02d9cc51164be9ef0c749877b8bf6f887b6beb4f9e5d45849ce6579a",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m19-boundaries/neutral-at-boundary-snapshot.json",
+      "sha256": "8564278c4280359f0e7ba2f27c9b0a2fdce7d7f81b4aaf3b5fbe98ef3596d653",
+      "bytes": 46407,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m19-boundaries/neutral-at-boundary-workram.bin",
+      "sha256": "ab48d9fddadfc43e9f967184d248736884bca098efadb600f2f9412e6765a831",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m19-boundaries/neutral-before-next-attempt-snapshot.json",
+      "sha256": "45857a63bea8a8946dbc855ab729ff8c05f8b10a45e0f99927b76341561864c2",
+      "bytes": 46330,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m19-boundaries/neutral-before-next-attempt-workram.bin",
+      "sha256": "547b896f88ba32a96387ad5974b5a4722c0a830e2c48c6568d36bde30052d7ef",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/nvram-seed-001/pwrgoal/eeprom",
+      "sha256": "aa3bc8ac1ac6d1474faee2a8972c62bd513a1c94f6fdf4412a1fdada6b576501",
+      "bytes": 128,
+      "purpose": "128-byte known initial EEPROM for the existing --human MAME recipes.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "captures/player-control-001/scenario-resolved.lua",
+      "sha256": "4ce355aab3c159438a975ce4ad0b4e669c64ece521070de22a51478a8418e5e0",
+      "bytes": 973,
+      "purpose": "Resolved existing human-input scenario consumed by front/official MAME capture scripts.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "captures/scenario-player-right-early-001/frame-002580-workram.bin",
+      "sha256": "db2ae6089e2acd161f5fb165a554809599580477004567248072b7878b3e67d3",
+      "bytes": 131072,
+      "purpose": "Native ordinary player/team initial WorkRAM; not derived by ROM extraction.",
+      "category": "runtime_initial_state"
+    },
+    {
+      "path": "captures/walk-controlled-001/frame-002580-palette.bin",
+      "sha256": "066b6c8e48c2151fa9a84f723aae76477f6da94527595fdfad7f1a045fc30993",
+      "bytes": 32768,
+      "purpose": "Exact captured fixed export palette used by current atlas recipes.",
+      "category": "runtime_initial_state"
+    },
+    {
+      "path": "data/rebuild/audio-assets.json",
+      "sha256": "01f2fe79c6cb6cbfc8d1d56aaf8e43f00f393a24b14a041b3efa9581ea0233ae",
+      "bytes": 620473,
+      "purpose": "Small original sample/window metadata; PCM/WAV is recreated from supplied ROM.",
+      "category": "audio_rebuild_recipe"
+    },
+    {
+      "path": "data/rebuild/audio-preview-onsets.json",
+      "sha256": "61751bc7b2c55997887138daac0f873f1b1cda227ad3f670db5e54992eda4899",
+      "bytes": 69079,
+      "purpose": "Small original sample/window metadata; PCM/WAV is recreated from supplied ROM.",
+      "category": "audio_rebuild_recipe"
+    },
+    {
+      "path": "data/romsets.json",
+      "sha256": "e5a265a26e6212cff9575eab8092e14c5f9a219e685734135812524773712ef1",
+      "bytes": 26816,
+      "purpose": "Pinned supplied-ROM region layout and ROM-file identities.",
+      "category": "extraction_recipe"
+    },
+    {
+      "path": "mame/ai_capture.lua",
+      "sha256": "84b981e21da32bf9dd0085581b2b2b298be8a434c2d2cc8594eb472d3c0eaf79",
+      "bytes": 446,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/announcement_probe.lua",
+      "sha256": "5f07b2e4995d9e54d123fb54cb243194d7b28ae0cfe9f858f08043ba4f4df992",
+      "bytes": 1902,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/audio_scan.lua",
+      "sha256": "f44561399a9f0773cf6fa47570decc24301b7bf8d79a62051e3e12508179444c",
+      "bytes": 5128,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/audio_trace.lua",
+      "sha256": "ea64b898e29c2b246794aef450928c719d34a63cce68ebba853b5c10afdee19a",
+      "bytes": 7452,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/capture.lua",
+      "sha256": "470998ac85b2f0c3270490cebdc44a3ca1ec174af9fcefe283c3e3946177504b",
+      "bytes": 9197,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/keeper_release_capture.lua",
+      "sha256": "d39089762c6eb7e15b2072f39f2b8efd8835a92a918fe52c8d828d2381c268eb",
+      "bytes": 3694,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/scenario.lua",
+      "sha256": "e78e2785f9d751c673d689ba1b054b758eb86416e3e55a2ca4ef0b72f1b6a5c5",
+      "bytes": 6954,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/scenarios/enter-match-2.lua",
+      "sha256": "f1b32aae958671ab30183eaec14b409c9b84d726527af00c581802a2e514228e",
+      "bytes": 877,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/scenarios/enter-match.lua",
+      "sha256": "a9676c6ee3cca6530a9f60ef7162ff6325e8c542df5496c64f09066cfc61785c",
+      "bytes": 780,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/scenarios/keeper-attract-firstboot.lua",
+      "sha256": "27c1db6e65e96e46b3d041fd39a41a68ef2111d9e4d4181dbc5b12ca00588d46",
+      "bytes": 143,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/scenarios/player-idle.lua",
+      "sha256": "0ba2dc63446821d7f1420e4e42c67336dfd3b9c8c368c03e82a7c0ebfdc7778d",
+      "bytes": 258,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/scenarios/player-right-early.lua",
+      "sha256": "7d32c603ee9ec647db07bae7cd36486b5d217879ee9a044690dac2c71c644433",
+      "bytes": 491,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/scenarios/player-right.lua",
+      "sha256": "b8e9eda01fadbcd89c7295b5d33cf0308e28d846ede4eeab1aa5f096217dfd1c",
+      "bytes": 351,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/summarize_trace.py",
+      "sha256": "98db3fb3445f10e0aa366dcaebbd913bf4558f1538382767f3ce6e1c24c635d6",
+      "bytes": 3097,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "mame/trace_window.lua",
+      "sha256": "b425296c8c26a6bbe4954d81384f65b6f573d653cff846058c18f55101f66506",
+      "bytes": 1565,
+      "purpose": "Existing original-machine scenario/capture helper.",
+      "category": "natural_capture_recipe"
+    },
+    {
+      "path": "powergoal/goal_gallery.html",
+      "sha256": "cacc577fa42f919f64573ec166c13a7f70fd70fcd32cef37c5dac177ee7aa5e9",
+      "bytes": 3457,
+      "purpose": "Original HTML templates used by extracted-asset galleries.",
+      "category": "export_template"
+    },
+    {
+      "path": "powergoal/goal_slide_gallery.html",
+      "sha256": "c2fedc7313f4a93ee3a52bdffb62997a83d5818a88ee15a0f9f220dc640e8a01",
+      "bytes": 3831,
+      "purpose": "Original HTML templates used by extracted-asset galleries.",
+      "category": "export_template"
+    },
+    {
+      "path": "powergoal/keeper_gallery.html",
+      "sha256": "3e26cbc8b6b605f1346d98b0712a01dbf5ba18f1a74fdbb0a2d00dec42fa9e2d",
+      "bytes": 13354,
+      "purpose": "Original HTML templates used by extracted-asset galleries.",
+      "category": "export_template"
+    },
+    {
+      "path": "powergoal/walk_gallery.html",
+      "sha256": "c51aa8725c697c2bb31e63fd28dfbe4882a43e48b274b02e976bac16f490e937",
+      "bytes": 10324,
+      "purpose": "Original HTML templates used by extracted-asset galleries.",
+      "category": "export_template"
+    },
+    {
+      "path": "reference/m16-assembly-export/inventory.json",
+      "sha256": "8199ca7f45faf9248aee051c2ef2aef29b51a370a999c72d23cc608552baf843",
+      "bytes": 1791,
+      "purpose": "Exact source of the pre-compact M16 assembly generator/viewer, with inventory; not a current execution claim.",
+      "category": "historical_generator_source"
+    },
+    {
+      "path": "reference/m16-assembly-export/scripts/validate_assembly_viewer.cjs",
+      "sha256": "a739ebbb295b64c76baa3f6898aaefef1ee90e894ff56a2559697478c476d84d",
+      "bytes": 26675,
+      "purpose": "Exact source of the pre-compact M16 assembly generator/viewer, with inventory; not a current execution claim.",
+      "category": "historical_generator_source"
+    },
+    {
+      "path": "reference/m16-assembly-export/tools/assembly_annotations.py",
+      "sha256": "87ee6f13dbb128cebfdda74f9e6a1ac39a06d3077083a1ac0dbc1d3d8889a1d0",
+      "bytes": 46637,
+      "purpose": "Exact source of the pre-compact M16 assembly generator/viewer, with inventory; not a current execution claim.",
+      "category": "historical_generator_source"
+    },
+    {
+      "path": "reference/m16-assembly-export/tools/assembly_catalog.py",
+      "sha256": "22192c19ac337e5705e131df11ecdecdff99c71e2d77a34343c1ffd47babdd96",
+      "bytes": 40217,
+      "purpose": "Exact source of the pre-compact M16 assembly generator/viewer, with inventory; not a current execution claim.",
+      "category": "historical_generator_source"
+    },
+    {
+      "path": "reference/m16-assembly-export/tools/assembly_viewer.html",
+      "sha256": "24d8aade8c53431fabf8330e5ceb814b1ef72ea4ab61a1d0870f85182200af7b",
+      "bytes": 22176,
+      "purpose": "Exact source of the pre-compact M16 assembly generator/viewer, with inventory; not a current execution claim.",
+      "category": "historical_generator_source"
+    },
+    {
+      "path": "reference/m16-assembly-export/tools/audit_assembly.py",
+      "sha256": "a2551fa7519080cb6fe306ee3893a2a0eb9be949c62d9dfcdf006973e291ad3c",
+      "bytes": 7658,
+      "purpose": "Exact source of the pre-compact M16 assembly generator/viewer, with inventory; not a current execution claim.",
+      "category": "historical_generator_source"
+    },
+    {
+      "path": "reference/m16-assembly-export/tools/export_assembly.py",
+      "sha256": "b3faa5bf5cb8adbb0dbe5e85542d02678af5cfa5edc11bd011dc6046d91619d5",
+      "bytes": 23580,
+      "purpose": "Exact source of the pre-compact M16 assembly generator/viewer, with inventory; not a current execution claim.",
+      "category": "historical_generator_source"
+    }
+  ],
+  "totals": {
+    "files": 194,
+    "bytes": 6358074,
+    "bytes_by_category": {
+      "M17_native_boundary": 674315,
+      "M17_original_assembly_context": 22007,
+      "M18_original_assembly_context": 98557,
+      "M19_original_assembly_context": 40692,
+      "audio_rebuild_recipe": 689552,
+      "bounded_natural_capture_status": 2684,
+      "current_native_boundary": 2081704,
+      "current_original_report": 644247,
+      "current_visual_review": 5478,
+      "export_template": 30966,
+      "extraction_recipe": 26816,
+      "historical_generator_source": 168734,
+      "natural_MAME_CDF0": 430150,
+      "natural_MAME_FE08": 467562,
+      "natural_capture_recipe": 43436,
+      "routine_map_source": 490838,
+      "runtime_initial_state": 425984,
+      "scoped_visual_review": 1340,
+      "superseded_capture_scope": 13012
+    }
+  },
+  "excluded_dependency_groups": [
+    {
+      "group": "historical_native_M14_M15",
+      "included": false,
+      "consumers": [
+        "scripts/validate_field_action.py",
+        "scripts/validate_keeper_route.py",
+        "scripts/validate_front_ball.py",
+        "scripts/validate_official_contact.py",
+        "scripts/validate_team_host.py",
+        "scripts/validate_m16_host.py"
+      ],
+      "inputs": [
+        "captures/native-m14-boundaries/run.json and all 10 hashed leaves",
+        "captures/native-m15-boundaries/run.json and all 36 hashed leaves",
+        "reference/native-m15-boundaries/source-inventory.json and exact 83 sources / 13 inputs / 5 reports"
+      ],
+      "reason": "Full old native-prefix verification needs the exact old source/input history. Running an old boundary-capture script against current M16 does not recreate the old partial attempts."
+    },
+    {
+      "group": "complete_natural_captures",
+      "included": false,
+      "inputs": [
+        "Original before/after RAM/shared/video/register records, run.json, logs and every hash-checked leaf for each complete capture"
+      ],
+      "reason": "The ledger preserves original report/capture-run hashes, recorded counts and scopes, not replayable raw interval arrays. Retained capture scripts can produce new separately identified evidence."
+    },
+    {
+      "group": "legacy_validator_start_seeds",
+      "included": false,
+      "inputs": [
+        "captures/ai-attack-movement-001/before0001-workram.bin",
+        "captures/ai-lob-action-001/before0000-workram.bin",
+        "captures/ai-receiver-001/before0000-workram.bin",
+        "captures/keeper-reaction-001/before-workram.bin",
+        "captures/player-control-001/control-before-workram.bin",
+        "captures/camera-goal-002/follow_before0000-workram.bin",
+        "captures/goal-order-003/goal_origin-workram.bin",
+        "captures/goal-result-2c-001/before0000-workram.bin",
+        "build/pwrgoal/keeper/ground-shot-workram.bin"
+      ],
+      "reason": "Not required by the preview or the next two scorer entries. Keeper ground-shot state is generated by validate_keeper.py, not a pure ROM extract. Other validator-specific native M8..M12 fixtures also require their historical provenance."
+    }
+  ]
+}

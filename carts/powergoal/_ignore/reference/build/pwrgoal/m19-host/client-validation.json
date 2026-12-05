@@ -1,0 +1,352 @@
+{
+  "passed": true,
+  "validation_kind": "targeted_M19_actual_client_snapshot_rendering",
+  "original_instruction_cases_added": 0,
+  "source_sha256": {
+    "preview/index.html": "7edb02b13fd8cb819934db313388e79e44dd00a44b0be752caa3243f9fd89dc7",
+    "scripts/validate_m19_client.cjs": "d6fe5cc6a38a3ae551d2fc4a3d3e056943a8371066b658c94705ee6689d03034"
+  },
+  "input_sha256": {
+    "captures/native-m19-boundaries/neutral-first-new-interval-snapshot.json": "45857a63bea8a8946dbc855ab729ff8c05f8b10a45e0f99927b76341561864c2",
+    "captures/native-m19-boundaries/neutral-first-new-interval-workram.bin": "547b896f88ba32a96387ad5974b5a4722c0a830e2c48c6568d36bde30052d7ef",
+    "build/pwrgoal/audio/previews/bank0-69ccb-6b37f.wav": "555ddcfe202af1d3b908bc794d945b7bd0c241e5ca71ec83cae15f796f5affc8",
+    "build/pwrgoal/audio/previews/bank2-6eda6-71a9c.wav": "1eddd5ded2ba8a6bf2ac05a0768695307117023812d84be0fb19e9bace245f20",
+    "build/pwrgoal/audio/previews/bank1-3e1b2-4b3d8.wav": "da86539d2f868ba9214941a58ead4fc8d369613571db6d759361551cb8546dc1",
+    "captures/native-m19-boundaries/held8-first-new-interval-snapshot.json": "a363371b74c1804682eb70008d023c0b93dac069ef5fc644d24f80b97a59ccb5",
+    "captures/native-m19-boundaries/held8-first-new-interval-workram.bin": "a2d353a62762b45bea3e3ef06fc3c304ba62ee846f477ee9015d1974e44ff979",
+    "build/pwrgoal/audio/previews/bank0-653f6-66f02.wav": "95ea68b583a3864fabef32a814aa0d09ebe67127011d9ead93be16b3fda5fe43",
+    "captures/native-m19-boundaries/held8-height-432-snapshot.json": "b784810968c8748969794f9d047ff1a53ebafdec8e439e29542b117e5bbf41fb",
+    "captures/native-m19-boundaries/held8-height-432-workram.bin": "fef9ac4a44cb93524ab270258e14ba22e6b29ce97bf5206736ca86a5cedf780e",
+    "captures/native-m19-boundaries/held8-height-14-snapshot.json": "88226d60859b3f46dc3c29adfb5a76b8e25b1692af7f79a9f386d6dcd38e9084",
+    "captures/native-m19-boundaries/held8-height-14-workram.bin": "64e6484fbddc8d05cbffc916e2941dc95cc2591e2d193fb5ff13d544ec56ab0c",
+    "build/pwrgoal/audio/previews/bank0-4cf30-4f6de.wav": "363f888f0311eff3420d78cad6068d9e04e4f95d07d041f44a99b3619e32a292",
+    "captures/native-m19-boundaries/held8-height-0-snapshot.json": "63261d307ebc3094f81dd24609fc0abee791aefebe1a5b82cdae8d858f22b7c3",
+    "captures/native-m19-boundaries/held8-height-0-workram.bin": "6161ef7f92bf8e700dec6f7c34aec0216e9f6e84f36ef325a3c2e946b7980be7",
+    "captures/native-m19-boundaries/held8-before-next-attempt-snapshot.json": "f8834c81b37c1439942e6643ffd8969d21c6ccb67f8a612d5700d908509b1d2a",
+    "captures/native-m19-boundaries/held8-before-next-attempt-workram.bin": "29f7f49c02d9cc51164be9ef0c749877b8bf6f887b6beb4f9e5d45849ce6579a",
+    "build/pwrgoal/audio/previews/bank0-782da-7c79b.wav": "c85472cbebc7422368d5eeb74c79d69a1f34caacc5120ca061f9c5535cba01c7",
+    "build/pwrgoal/audio/audio-assets.json": "01f2fe79c6cb6cbfc8d1d56aaf8e43f00f393a24b14a041b3efa9581ea0233ae",
+    "build/pwrgoal/walk-animations/atlases/atlases.json": "f5cd90c738b4420403c8032a4b1932fff5ffefa632c9baafaae12436af143142",
+    "build/pwrgoal/keeper-animations/atlases/atlases.json": "3efd17ae3b0886b0b4e25ea18b0285ce615d7be477fd7e777c13ae2ddbba57d1",
+    "build/pwrgoal/match-animations/atlases/atlases.json": "2e77ab572fa32f72152c295ebbec5d9ead9ac8a30dbf8128f9e65200cec195f7",
+    "build/pwrgoal/ai-animations/atlases/atlases.json": "ecf088f54dda6be5f8c0537ef05866562f3d7d8dd626852354056169ec336cf1",
+    "build/pwrgoal/ai-animations/atlases/render-0000.png": "74dd4dfdbc39955e2c7bd17d988303dc1207c05546631c9ee693a5e3985a420c",
+    "build/pwrgoal/match-animations/atlases/render-0003.png": "fee851165122ff7053b5445afc8b64fa23cb427dcaddf9dd5301cb6d8973301f",
+    "build/pwrgoal/walk-animations/atlases/walk-kick-lod2.png": "95d867ab098d6df990330d51cf996ddb85ab0b1ccf0d7a364ef87b0b3318b3ed",
+    "build/pwrgoal/ai-animations/atlases/render-0003.png": "962cb5fea3a7e976f34229bdbe317e905b438b4cc9b928315726ebb7430ff1ff",
+    "build/pwrgoal/keeper-animations/atlases/render-0005.png": "0b4425328fbbdbf2b540eeccbddef1ea255adbf34da0bfe71db3ea1994ba1ba7",
+    "build/pwrgoal/keeper-animations/atlases/render-0002.png": "24f21367f45f909c258c25405aaa744a13489774570bf7e0d77e9fa0537ebf41",
+    "build/pwrgoal/ai-animations/atlases/m18-assets/render-0003.png": "75d6c7a6f910623644da3d85d9083070a60dfe5c24871e8385b6766a8c3d024e",
+    "build/pwrgoal/walk-animations/atlases/ball.png": "4e90f9f7163c31a21483c2abbf1cc10e402a391818d4c587a97f61474302b8b3",
+    "build/pwrgoal/keeper-animations/atlases/render-0000.png": "7d4fc3c7842920314e901975b7cee03925b809390532211ddac5c263cc08fd4a",
+    "build/pwrgoal/keeper-animations/atlases/render-0031.png": "24f21367f45f909c258c25405aaa744a13489774570bf7e0d77e9fa0537ebf41"
+  },
+  "checks": 127,
+  "frames": [
+    {
+      "name": "neutral-first-new-interval",
+      "tick": 6836,
+      "actor": "0x412ec8",
+      "body_graphic": 4723,
+      "body_render_word": 3,
+      "post_update_actor_height": 1,
+      "native_body_render": {
+        "x": 6423,
+        "y": 2877,
+        "height": 0
+      },
+      "overlay_graphic": -1,
+      "overlay_render": {
+        "x": 6423,
+        "y": 2877,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 5580,
+          "y": 3470,
+          "height": 0
+        }
+      },
+      "body_request": 17,
+      "overlay_request": -1,
+      "shadow_request": -1,
+      "sounds": [
+        108,
+        3,
+        135
+      ],
+      "audio_requests": [
+        "/build/pwrgoal/audio/previews/bank0-69ccb-6b37f.wav",
+        "/build/pwrgoal/audio/previews/bank2-6eda6-71a9c.wav",
+        "/build/pwrgoal/audio/previews/bank1-3e1b2-4b3d8.wav"
+      ],
+      "file": "build/pwrgoal/m19-host/client-images/neutral-first-new-interval.png",
+      "sha256": "074c975d11d87288deaacdc2e7dac7851cb31bcc33df91805b4e3568939e44fa",
+      "draw_requests": 24
+    },
+    {
+      "name": "held8-first-new-interval",
+      "tick": 12571,
+      "actor": "0x412dc8",
+      "body_graphic": 8201,
+      "body_render_word": 49,
+      "post_update_actor_height": 69,
+      "native_body_render": {
+        "x": 6806,
+        "y": 4627,
+        "height": 69
+      },
+      "overlay_graphic": -1,
+      "overlay_render": {
+        "x": 6806,
+        "y": 4627,
+        "height": 69
+      },
+      "shadow": {
+        "graphic_id": 981,
+        "render_word": 0,
+        "render": {
+          "x": 6806,
+          "y": 4627,
+          "height": 0
+        }
+      },
+      "body_request": 13,
+      "overlay_request": -1,
+      "shadow_request": 12,
+      "sounds": [
+        110
+      ],
+      "audio_requests": [
+        "/build/pwrgoal/audio/previews/bank0-653f6-66f02.wav"
+      ],
+      "file": "build/pwrgoal/m19-host/client-images/held8-first-new-interval.png",
+      "sha256": "f51a25302300b60c15a8388e03a939e47b8ec86bb2d631e29dfed59a38d9b51d",
+      "draw_requests": 25
+    },
+    {
+      "name": "held8-height-432",
+      "tick": 12582,
+      "actor": "0x412dc8",
+      "body_graphic": 8218,
+      "body_render_word": 49,
+      "post_update_actor_height": 432,
+      "native_body_render": {
+        "x": 6806,
+        "y": 4627,
+        "height": 432
+      },
+      "overlay_graphic": 9021,
+      "overlay_render": {
+        "x": 6806,
+        "y": 4627,
+        "height": 432
+      },
+      "shadow": {
+        "graphic_id": 981,
+        "render_word": 0,
+        "render": {
+          "x": 6806,
+          "y": 4627,
+          "height": 0
+        }
+      },
+      "body_request": 15,
+      "overlay_request": 14,
+      "shadow_request": 13,
+      "sounds": [],
+      "audio_requests": [],
+      "file": "build/pwrgoal/m19-host/client-images/held8-height-432.png",
+      "sha256": "7a0b8ae883c53eb93214f3a68ec16ab3e7c1dc04e5339ded8cfdd82ae49f78f0",
+      "draw_requests": 26
+    },
+    {
+      "name": "held8-height-14",
+      "tick": 12595,
+      "actor": "0x412dc8",
+      "body_graphic": 8107,
+      "body_render_word": 49,
+      "post_update_actor_height": 0,
+      "native_body_render": {
+        "x": 6806,
+        "y": 4627,
+        "height": 14
+      },
+      "overlay_graphic": 8997,
+      "overlay_render": {
+        "x": 6806,
+        "y": 4627,
+        "height": 14
+      },
+      "shadow": {
+        "graphic_id": 981,
+        "render_word": 0,
+        "render": {
+          "x": 6806,
+          "y": 4627,
+          "height": 0
+        }
+      },
+      "body_request": 15,
+      "overlay_request": 14,
+      "shadow_request": 13,
+      "sounds": [
+        116
+      ],
+      "audio_requests": [
+        "/build/pwrgoal/audio/previews/bank0-4cf30-4f6de.wav"
+      ],
+      "file": "build/pwrgoal/m19-host/client-images/held8-height-14.png",
+      "sha256": "78ad3fe12950d86d735bb9280936d37f07f1a7408ee2c6b7aecee01a7230f50d",
+      "draw_requests": 27
+    },
+    {
+      "name": "held8-height-0",
+      "tick": 12596,
+      "actor": "0x412dc8",
+      "body_graphic": 8616,
+      "body_render_word": 2,
+      "post_update_actor_height": 0,
+      "native_body_render": {
+        "x": 6809,
+        "y": 4625,
+        "height": 0
+      },
+      "overlay_graphic": 8883,
+      "overlay_render": {
+        "x": 6809,
+        "y": 4625,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 6806,
+          "y": 4627,
+          "height": 0
+        }
+      },
+      "body_request": 13,
+      "overlay_request": 12,
+      "shadow_request": -1,
+      "sounds": [],
+      "audio_requests": [],
+      "file": "build/pwrgoal/m19-host/client-images/held8-height-0.png",
+      "sha256": "e960579f8dcc275e0bc822e28bc65816242141f2ae717b93aeaf8a98a33ba972",
+      "draw_requests": 25
+    },
+    {
+      "name": "held8-before-next-attempt",
+      "tick": 13131,
+      "actor": "0x412dc8",
+      "body_graphic": 8296,
+      "body_render_word": 2,
+      "post_update_actor_height": 0,
+      "native_body_render": {
+        "x": 6629,
+        "y": 4273,
+        "height": 0
+      },
+      "overlay_graphic": -1,
+      "overlay_render": {
+        "x": 6629,
+        "y": 4273,
+        "height": 0
+      },
+      "shadow": {
+        "graphic_id": -1,
+        "render_word": 0,
+        "render": {
+          "x": 6806,
+          "y": 4627,
+          "height": 0
+        }
+      },
+      "body_request": 14,
+      "overlay_request": -1,
+      "shadow_request": -1,
+      "sounds": [
+        103
+      ],
+      "audio_requests": [
+        "/build/pwrgoal/audio/previews/bank0-782da-7c79b.wav"
+      ],
+      "file": "build/pwrgoal/m19-host/client-images/held8-before-next-attempt.png",
+      "sha256": "0f055965b6b8815e10f9107777fb50b8b669d0f92f2265b434f57e3279032d19",
+      "draw_requests": 24
+    }
+  ],
+  "audio_checks": [
+    {
+      "sound": 108,
+      "source": "captures/native-m19-boundaries/neutral-first-new-interval-snapshot.json",
+      "completed_update": 6836,
+      "attempt_completed": true,
+      "audio_request": "/build/pwrgoal/audio/previews/bank0-69ccb-6b37f.wav",
+      "wav_sha256": "555ddcfe202af1d3b908bc794d945b7bd0c241e5ca71ec83cae15f796f5affc8",
+      "scope": "Actual recorded native sound request through the shipped audition function; valid RIFF/WAVE, no audible mix proof."
+    },
+    {
+      "sound": 3,
+      "source": "captures/native-m19-boundaries/neutral-first-new-interval-snapshot.json",
+      "completed_update": 6836,
+      "attempt_completed": true,
+      "audio_request": "/build/pwrgoal/audio/previews/bank2-6eda6-71a9c.wav",
+      "wav_sha256": "1eddd5ded2ba8a6bf2ac05a0768695307117023812d84be0fb19e9bace245f20",
+      "scope": "Actual recorded native sound request through the shipped audition function; valid RIFF/WAVE, no audible mix proof."
+    },
+    {
+      "sound": 135,
+      "source": "captures/native-m19-boundaries/neutral-first-new-interval-snapshot.json",
+      "completed_update": 6836,
+      "attempt_completed": true,
+      "audio_request": "/build/pwrgoal/audio/previews/bank1-3e1b2-4b3d8.wav",
+      "wav_sha256": "da86539d2f868ba9214941a58ead4fc8d369613571db6d759361551cb8546dc1",
+      "scope": "Actual recorded native sound request through the shipped audition function; valid RIFF/WAVE, no audible mix proof."
+    },
+    {
+      "sound": 110,
+      "source": "captures/native-m19-boundaries/held8-first-new-interval-snapshot.json",
+      "completed_update": 12571,
+      "attempt_completed": true,
+      "audio_request": "/build/pwrgoal/audio/previews/bank0-653f6-66f02.wav",
+      "wav_sha256": "95ea68b583a3864fabef32a814aa0d09ebe67127011d9ead93be16b3fda5fe43",
+      "scope": "Actual recorded native sound request through the shipped audition function; valid RIFF/WAVE, no audible mix proof."
+    },
+    {
+      "sound": 116,
+      "source": "captures/native-m19-boundaries/held8-height-14-snapshot.json",
+      "completed_update": 12595,
+      "attempt_completed": true,
+      "audio_request": "/build/pwrgoal/audio/previews/bank0-4cf30-4f6de.wav",
+      "wav_sha256": "363f888f0311eff3420d78cad6068d9e04e4f95d07d041f44a99b3619e32a292",
+      "scope": "Actual recorded native sound request through the shipped audition function; valid RIFF/WAVE, no audible mix proof."
+    },
+    {
+      "sound": 103,
+      "source": "captures/native-m19-boundaries/held8-before-next-attempt-snapshot.json",
+      "completed_update": 13131,
+      "attempt_completed": true,
+      "audio_request": "/build/pwrgoal/audio/previews/bank0-782da-7c79b.wav",
+      "wav_sha256": "c85472cbebc7422368d5eeb74c79d69a1f34caacc5120ca061f9c5535cba01c7",
+      "scope": "Actual recorded native sound request through the shipped audition function; valid RIFF/WAVE, no audible mix proof."
+    }
+  ],
+  "loaded_PNG_pages": 10,
+  "scope": [
+    "Actual preview/index.html rendering code and original PNG assets on native canvas.",
+    "Exact selected body crop/renderword/native world-height metadata, independent ground shadow and optional held-ball overlay in their actual client submission order.",
+    "Post-update actor RAM, previously captured render coordinates and original cached hardware projection are distinct concepts; this validator checks the public native snapshot adapter, not equality to original F3 screen coordinates.",
+    "6c/03/87 are now actual requests in complete native update6836; this does not relabel the historical M18 unfinished attempt. Keeper6e/74 and later67 use their own completed update sources."
+  ],
+  "limits": [
+    "DOM harness, not a browser engine or human playthrough.",
+    "No HTTP/realtime playback or audible audio/mixer assessment.",
+    "Frames are fullfield fixedLOD2 presentation, not original F3 frame equivalence.",
+    "FOUL/CARD announcement tilemaps and sequence musicB4/BB are outside this client-render proof."
+  ]
+}

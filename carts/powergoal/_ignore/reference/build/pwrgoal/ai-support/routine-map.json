@@ -1,0 +1,128 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; code range ends exclusive",
+  "routines": [
+    {
+      "source": "logic/recovered_ai_support.c",
+      "header": "logic/recovered_ai_support.h",
+      "function": "powergoal_ai_formation_target",
+      "entries": [
+        "0x33002"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x33002",
+          "end_exclusive": "0x33236"
+        },
+        {
+          "start": "0x33374",
+          "end_exclusive": "0x333c8"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x333c8",
+          "end_exclusive": "0x33474",
+          "meaning": "43 original team-formation pointers",
+          "width": 4
+        },
+        {
+          "start": "0x33474",
+          "end_exclusive": "0x33794",
+          "meaning": "shared formation coordinate records",
+          "width": 2
+        },
+        {
+          "start": "0x33794",
+          "end_exclusive": "0x337b8",
+          "meaning": "six restart-position rows: actor ordinal, angle offset, distance",
+          "width": 2
+        }
+      ],
+      "external_boundaries": [],
+      "shared_c_helpers": [
+        "component implements original0x2062 Q14 vector contract"
+      ],
+      "validation_groups": [
+        "formation_target"
+      ],
+      "independent_captures": [
+        "captures/ai-formation-001"
+      ]
+    },
+    {
+      "source": "logic/recovered_ai_support.c",
+      "header": "logic/recovered_ai_support.h",
+      "function": "powergoal_ai_formation_move",
+      "entries": [
+        "0x33236"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x33236",
+          "end_exclusive": "0x33374"
+        },
+        {
+          "start": "0x170ac",
+          "end_exclusive": "0x170b0"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [
+        "0x17aa4 contact/render selector",
+        "0x2fb0a idle approach",
+        "0x32ddc slow walk draw",
+        "0x32e78 formation pose"
+      ],
+      "shared_c_helpers": [
+        "powergoal_distance_direction",
+        "powergoal_player_facing",
+        "powergoal_move_field_player",
+        "powergoal_ai_contact"
+      ],
+      "validation_groups": [
+        "formation_move"
+      ],
+      "independent_captures": [
+        "captures/ai-set-piece-001"
+      ],
+      "notes": "The original call170ac stores the chosen angle in actor+5c before the separately mapped facing helper170b0. This prefix is translated inline in this C caller."
+    },
+    {
+      "source": "logic/recovered_ai_support.c",
+      "header": "logic/recovered_ai_support.h",
+      "function": "powergoal_ai_defend",
+      "entries": [
+        "0x3127e"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x3127e",
+          "end_exclusive": "0x31810"
+        }
+      ],
+      "tables": [],
+      "external_boundaries": [
+        "0x2f9f0 shared move with D2 speed",
+        "0x2fa30 shared deceleration with D2",
+        "0x2fb0a idle approach",
+        "0x33236 formation movement",
+        "0x15442 turn",
+        "0x15b18 tackle",
+        "five original near-action handlers selected through0x303a6"
+      ],
+      "shared_c_helpers": [
+        "powergoal_ai_near_action",
+        "powergoal_ai_steer",
+        "powergoal_distance_direction"
+      ],
+      "validation_groups": [
+        "defensive_decisions"
+      ],
+      "independent_captures": [
+        "captures/ai-defense-001"
+      ],
+      "live_register_contract": "formation_d2 is the low word left in D2 by the preceding original33002 call; original31602 consumes it."
+    }
+  ]
+}

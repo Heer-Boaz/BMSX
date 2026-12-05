@@ -1,0 +1,262 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; code range ends exclusive",
+  "routines": [
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-deflect/validation.json",
+      "c_function": "powergoal_keeper_deflect",
+      "title": "Keeperafweer met oorspronkelijke randomhoek en balvrijgave",
+      "entries": [
+        "0x2162e"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2162e",
+          "end_exclusive": "0x21770",
+          "sha256": "6b04fb131c83c90bd0f193df2153f3766c13db7c9eed12e9c5e66fc1737109a6"
+        }
+      ],
+      "validation_groups": [
+        "deflection_all_seed_bytes",
+        "redirected_deflection_angle_word",
+        "original_caller_deflection_timing",
+        "independent_mame"
+      ],
+      "notes": "Synchrone helper: sounds89/6b, bezitflag en laatstecontact, drie oorspronkelijke mode/context+32-takken en exacte2b1b8-balfysica. Byte-optelling behoudt het hoge hoekwoord voor de gerichte tak. Callers bepalen voorafgaand geluid6f/context+32 en of recoil dezelfde of volgende update begint. Geen externe input-D-registers; A2/A6 en RAM zijn voldoende.",
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "width": 2,
+          "meaning": "Oorspronkelijke Q14-cosinuswoorden voor bestaande2b1b8-deflectiekern"
+        }
+      ],
+      "external_boundaries": [
+        "0x1886",
+        "0x2b1b8"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-deflect/validation.json",
+      "c_function": "deflect_offset",
+      "title": "Eenmalige vrije-balpositie aan het begin van keeperherstel",
+      "entries": [
+        "0x21770"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x21770",
+          "end_exclusive": "0x217be",
+          "sha256": "56b9ed3bd3531c9d63154cc8e34cf4128b6c9b505e0f9e884391ef774afd823c"
+        }
+      ],
+      "validation_groups": [
+        "complete_recoil_and_getup",
+        "original_caller_deflection_timing",
+        "independent_mame"
+      ],
+      "notes": "Acht richtingsafhankelijke X/Y-offsetparen gekozen met actor+ec &7. X wordt na woordoptelling symmetrisch op magnitude1c00 begrensd; Y en hoogte volgen de originele writes. Alleen de C-helper is intern, het origineel is een eigen RTS-subroutine.",
+      "role": "factored-helper",
+      "tables": [
+        {
+          "start": "0x217be",
+          "end_exclusive": "0x217de",
+          "width": 2,
+          "meaning": "Acht oorspronkelijke X/Y-offsetparen voor balplaatsing na afweer"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-deflect/validation.json",
+      "c_function": "deflect_takeover",
+      "title": "Herstelteller versnellen wanneer een andere actor de bal bezit",
+      "entries": [
+        "0x21872"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x21872",
+          "end_exclusive": "0x21894",
+          "sha256": "807a47b9207a58d09cc6c074c4a3e1b9f2b4c346422dbc918ef04f1c6dce6cca"
+        }
+      ],
+      "validation_groups": [
+        "recoil_takeover_timer_boundaries",
+        "complete_recoil_and_getup",
+        "independent_mame"
+      ],
+      "notes": "Balbit7 plus een andere eigenaar verlaagt context+26 alleen vanaf signed4 en telt drie op bij context+12. De caller telt daarna zijn eigen ene update op; word-wrap en signedgrens blijven behouden.",
+      "role": "factored-helper"
+    },
+    {
+      "c_function": "powergoal_keeper_continue",
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "title": "Keeperafweer: oorspronkelijke caller, herstel en state9-terugloop",
+      "entries": [
+        "0x1c45a",
+        "0x1c5e0",
+        "0x1c83a",
+        "0x1c964",
+        "0x1cbd0",
+        "0x1cbea",
+        "0x1cd94",
+        "0x1cdb4",
+        "0x1cdc8",
+        "0x1de34",
+        "0x1de46",
+        "0x1deaa",
+        "0x1deda",
+        "0x1df32",
+        "0x1df4a",
+        "0x1df94",
+        "0x1dfcc",
+        "0x1dfe4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1c45a",
+          "end_exclusive": "0x1c4c2",
+          "sha256": "721693d56d0586dacb70c18b668979cee3ed786d2b589723b3e8be30cffca02f"
+        },
+        {
+          "start": "0x1c5e0",
+          "end_exclusive": "0x1c63c",
+          "sha256": "17dace0706fa7d49b7ae911099cff943643f79fde62bee5265a8a9468ecdcb17"
+        },
+        {
+          "start": "0x1c83a",
+          "end_exclusive": "0x1c86e",
+          "sha256": "12edb45897956726b8e05dcc64815f34f9801cd99aa2f676da541228cb673246"
+        },
+        {
+          "start": "0x1c964",
+          "end_exclusive": "0x1c980",
+          "sha256": "55537eea9e1b7c6b36b37ed8ebaa0f726377fa320134283dd676ab9ff004ad29"
+        },
+        {
+          "start": "0x1cbd0",
+          "end_exclusive": "0x1cc36",
+          "sha256": "c1a42a6c72da27024e32c953e3cb55e45f91cfc55631bcb8e214883e7c02b0a1"
+        },
+        {
+          "start": "0x1cd94",
+          "end_exclusive": "0x1cddc",
+          "sha256": "e8c2e0ea0febe432ba6893c28df3c925151f49156590b57875cf1975d3527fd8"
+        },
+        {
+          "start": "0x1de34",
+          "end_exclusive": "0x1e006",
+          "sha256": "843deaac8197bde3dd32a3630e94c5f90bc55c5144bcb01ae9beee96c5dec579"
+        }
+      ],
+      "validation_report": "build/pwrgoal/keeper-deflect/validation.json",
+      "validation_groups": [
+        "original_caller_deflection_timing",
+        "complete_recoil_and_getup",
+        "recoil_takeover_timer_boundaries",
+        "state9_original_decisions",
+        "deflection_to_normal",
+        "independent_mame"
+      ],
+      "role": "partial",
+      "notes": "Dit record koppelt uitsluitend de nieuwe afweerdelen van de grotere C-continuation aan de nieuwe 9.172 vergelijkingen. De bestaande release/catch/normal-delen staan bij het legacy keeperrecord. Callers 1c478/1c4ac/1c858 schrijven 1cbd0 en keren met RTS terug; 1c5fe/1c62c/1c97c springen dezelfde update naar 1cbd0. Recoil tekent body en grondschaduw v\u00f3\u00f3r beweging; get-up eindigt via de echte state9-dispatch. De interne staart 1dff4 ontvangt D0 uit 4ea8, identiek aan het eerder opgeslagen +5e-woord; een willekeurige losse ingang 1dff4 blijft zonder expliciet D0-contract extern.",
+      "external_boundaries": [
+        "0x1886",
+        "0x31a0",
+        "0x3220",
+        "0x20800",
+        "0x20ec8",
+        "0x228e2",
+        "0x22996",
+        "0x23448",
+        "0x16f6e",
+        "0x1d85e",
+        "0x1f118"
+      ]
+    }
+  ],
+  "caller_contracts": [
+    {
+      "callsite": "0x1c474",
+      "return": "0x1c478",
+      "cause": "moving forced flag37",
+      "recoil": "write actor+de=1cbd0 and RTS; next update"
+    },
+    {
+      "callsite": "0x1c4a8",
+      "return": "0x1c4ac",
+      "cause": "moving original random/timer threshold",
+      "recoil": "write actor+de=1cbd0 and RTS; next update"
+    },
+    {
+      "callsite": "0x1c5fa",
+      "return": "0x1c5fe",
+      "cause": "waiting forced flag37",
+      "recoil": "BRA1cbd0; same update"
+    },
+    {
+      "callsite": "0x1c628",
+      "return": "0x1c62c",
+      "cause": "waiting original random/timer threshold",
+      "recoil": "BRA1cbd0; same update; independently captured"
+    },
+    {
+      "callsite": "0x1c854",
+      "return": "0x1c858",
+      "cause": "ready forced flag37",
+      "recoil": "write actor+de=1cbd0 and RTS; next update"
+    },
+    {
+      "callsite": "0x1c978",
+      "return": "0x1c97c",
+      "cause": "catch forced flag37",
+      "recoil": "BRA1cbd0; same update"
+    }
+  ],
+  "continuation_map_in_legacy_catalog": {
+    "c_function": "powergoal_keeper_continue",
+    "new_code_ranges": [
+      {
+        "start": "0x1cbd0",
+        "end_exclusive": "0x1cc36",
+        "sha256": "c1a42a6c72da27024e32c953e3cb55e45f91cfc55631bcb8e214883e7c02b0a1"
+      },
+      {
+        "start": "0x1cd94",
+        "end_exclusive": "0x1cddc",
+        "sha256": "e8c2e0ea0febe432ba6893c28df3c925151f49156590b57875cf1975d3527fd8"
+      },
+      {
+        "start": "0x1de34",
+        "end_exclusive": "0x1e006",
+        "sha256": "843deaac8197bde3dd32a3630e94c5f90bc55c5144bcb01ae9beee96c5dec579"
+      }
+    ],
+    "entries": [
+      "0x1cbd0",
+      "0x1cbea",
+      "0x1cd94",
+      "0x1cdb4",
+      "0x1cdc8",
+      "0x1de34",
+      "0x1de46",
+      "0x1deaa",
+      "0x1deda",
+      "0x1df32",
+      "0x1df4a",
+      "0x1df94",
+      "0x1dfcc",
+      "0x1dfe4"
+    ],
+    "live_register_contract": "Internal tail1dff4 consumes D0.w from4ea8. Its preceding caller stored the same word at actor+5e. Arbitrary direct entry1dff4 is deliberately still external; no live angle is invented."
+  },
+  "independent_capture": "captures/keeper-deflect-001/run.json",
+  "scope": "Full2162e deflection and already-supported callers, original recoil/get-up and state9 dispatch. Alternate dives/jumps/loose-ball actions remain separately identified original continuations."
+}

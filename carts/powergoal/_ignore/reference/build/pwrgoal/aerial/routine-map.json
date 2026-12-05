@@ -1,0 +1,255 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; code range ends exclusive",
+  "routines": [
+    {
+      "c_function": "powergoal_aerial_begin",
+      "c_source": "logic/recovered_aerial.c",
+      "header": "logic/recovered_aerial.h",
+      "title": "Hostcontinuation voor vier oorspronkelijke luchtbalacties",
+      "entries": [],
+      "code_ranges": [],
+      "validation_report": "build/pwrgoal/aerial/validation.json",
+      "validation_groups": [
+        "standing_action_coroutine"
+      ],
+      "notes": "Initialiseert uitsluitend de nieuwe C-coroutinestate; verandert geen game-RAM en heeft geen oorspronkelijke ROM-body.",
+      "role": "host-adapter"
+    },
+    {
+      "c_function": "powergoal_aerial_tick",
+      "c_source": "logic/recovered_aerial.c",
+      "header": "logic/recovered_aerial.h",
+      "title": "Vier staande luchtbalacties: opvang, trap/pass en herstel",
+      "entries": [
+        "0x3225e",
+        "0x32266",
+        "0x3226e",
+        "0x32276"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x3225e",
+          "end_exclusive": "0x323f6",
+          "sha256": "ad1cfc939e056fc7a090a3a593b97112b117b9f31f10df81312de6c30ca58bd5"
+        },
+        {
+          "start": "0x32436",
+          "end_exclusive": "0x32472",
+          "sha256": "21a9d9cd67f4e319d697319211ec865b5ea60db9c4f7d7e25e4507388998b324"
+        }
+      ],
+      "validation_report": "build/pwrgoal/aerial/validation.json",
+      "validation_groups": [
+        "standing_action_coroutine",
+        "independent_mame"
+      ],
+      "notes": "Variantbyte actor+8a kiest de originele zijde en schot/pass. RAM+58/+5a bewaart teller en pose. Body179d0 en grondschaduw177fa zijn afzonderlijke events, gevolgd door oorspronkelijke yield974. Voltooide RTS323f4 vraagt hervatten van de bewaarde caller: buitenste AI-selector reset keuzes; aanvallende caller heeft de afzonderlijke input/c2-staart. De echte attractcapture keert terug14bfe. Geen universele reset.",
+      "role": "coroutine",
+      "aliases": [
+        "decrement",
+        "render",
+        "move_recovery",
+        "hold_position"
+      ],
+      "tables": [
+        {
+          "start": "0x323f6",
+          "end_exclusive": "0x32416",
+          "width": 2,
+          "meaning": "Acht oorspronkelijke X/Y-offsetparen voor vasthouden tijdens de actie"
+        },
+        {
+          "start": "0x32472",
+          "end_exclusive": "0x3247a",
+          "width": 2,
+          "meaning": "Vier LOD-bases voor variantbit1 gezet; zes poses met acht richtingen"
+        },
+        {
+          "start": "0x3247a",
+          "end_exclusive": "0x32482",
+          "width": 2,
+          "meaning": "Vier LOD-bases voor variantbit1 gewist; zes poses met acht richtingen"
+        },
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "width": 2,
+          "meaning": "Oorspronkelijke Q14-cosinuswoorden voor herstelverplaatsing2062"
+        }
+      ],
+      "external_boundaries": [
+        "0x179d0",
+        "0x177fa",
+        "0x974",
+        "0x323f4",
+        "0x2fe7e",
+        "0x14bfe"
+      ]
+    },
+    {
+      "c_function": "powergoal_aerial_contact",
+      "c_source": "logic/recovered_aerial.c",
+      "header": "logic/recovered_aerial.h",
+      "title": "Oorspronkelijk venster voor staande balopvang",
+      "entries": [
+        "0x32416"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x32416",
+          "end_exclusive": "0x32436",
+          "sha256": "c4206f2ee08ecfe2d3b01ac26fc3f0ff19fd80dbde271d901cd4996f15bb0960"
+        },
+        {
+          "start": "0x31bd6",
+          "end_exclusive": "0x31bf2",
+          "sha256": "44083591f926b31bd1236ef4fcda6795671db01399c3acfad30486c140c48112"
+        }
+      ],
+      "validation_report": "build/pwrgoal/aerial/validation.json",
+      "validation_groups": [
+        "standing_contact_window",
+        "standing_action_coroutine"
+      ],
+      "notes": "Vrije bal, unsigned actorafstand<=f0, signed balhoogte<=220 en matchstate nul. De bestaande2b22a-claim bewaart bezit en geschiedenis; daarna balbit3, snelheid0 en verticale snelheid0. Return1 benoemt dat het claimpad is uitgevoerd, niet de oorspronkelijke scratch-D0.",
+      "external_boundaries": [
+        "0x2b22a"
+      ]
+    },
+    {
+      "c_function": "powergoal_aerial_pass",
+      "c_source": "logic/recovered_aerial.c",
+      "header": "logic/recovered_aerial.h",
+      "title": "Luchtbalpass met oorspronkelijke curvekeuze en hoogtecorrectie",
+      "entries": [
+        "0x32f42"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x32f42",
+          "end_exclusive": "0x32f92",
+          "sha256": "5133cd6997cba06921d7ffe1aae7cd7a52306014d6b05fda50dc9c5dbf8f84fe"
+        },
+        {
+          "start": "0x2b0d2",
+          "end_exclusive": "0x2b0f0",
+          "sha256": "6f1723540f930085dc6d4cc162b5cb7e91dfadba676a3e6667425ca458a2c196"
+        }
+      ],
+      "validation_report": "build/pwrgoal/aerial/validation.json",
+      "validation_groups": [
+        "aerial_pass_curve_and_height",
+        "aerial_pass_original_divide_fault_prefix"
+      ],
+      "notes": "De lage inputnibble kiest via32fe2 een richting of negatieve sentinel. Hoekverschil1..127 kiest curve1,129..255 curveff;0/128 en negatieve sentinel blijven recht. Gebogen varianten publiceren tweemaal geluid68 zoals de ROM: wrapper plus launch. De bestaande hoogtegecorrigeerde launch2b0f0 voert het vervolg uit; nuldivisorprefix blijft expliciet.",
+      "aliases": [
+        "curve_for"
+      ],
+      "tables": [
+        {
+          "start": "0x32fe2",
+          "end_exclusive": "0x33002",
+          "width": 2,
+          "meaning": "Zestien oorspronkelijke inputrichtingswoorden met negatieve ongeldige/no-input-sentinels"
+        }
+      ],
+      "external_boundaries": [
+        "0x1886",
+        "0x2b0f0",
+        "0x2b11c",
+        "0x2b12c"
+      ]
+    },
+    {
+      "c_function": "powergoal_aerial_shot",
+      "c_source": "logic/recovered_aerial.c",
+      "header": "logic/recovered_aerial.h",
+      "title": "Luchtbalschot met oorspronkelijke curve en dubbele geluidsaanroep",
+      "entries": [
+        "0x32f92"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x32f92",
+          "end_exclusive": "0x32fe2",
+          "sha256": "e81dd8599f3c35ea0b90f5785a3669ef2f5a37f43d7b2b2afcc118932b66e41b"
+        }
+      ],
+      "validation_report": "build/pwrgoal/aerial/validation.json",
+      "validation_groups": [
+        "aerial_shot_curve"
+      ],
+      "notes": "Curvekeuze gebruikt dezelfde32fe2-tabel; rechte variant vraagt geluid69 eenmaal, gebogen tweemaal. De bestaande2af96/2af9e/2afa6-implementatie bewaart oorspronkelijke snelheid, ruwe verticale fixed-pointbits en bezitswijziging.",
+      "aliases": [
+        "curve_for"
+      ],
+      "tables": [
+        {
+          "start": "0x32fe2",
+          "end_exclusive": "0x33002",
+          "width": 2,
+          "meaning": "Zestien oorspronkelijke inputrichtingswoorden"
+        }
+      ],
+      "external_boundaries": [
+        "0x1886",
+        "0x2af96",
+        "0x2af9e",
+        "0x2afa6"
+      ]
+    },
+    {
+      "c_function": "powergoal_aerial_attack_return",
+      "c_source": "logic/recovered_aerial.c",
+      "header": "logic/recovered_aerial.h",
+      "title": "Terugkeer naar aanval na geslaagde bijzondere actie",
+      "entries": [
+        "0x3110e",
+        "0x3125e"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x3110e",
+          "end_exclusive": "0x3111e",
+          "sha256": "edb4685ed25394d3a1b13b037eb53a11e8b842a3f5cc8cc4eaf3a972e990e608"
+        },
+        {
+          "start": "0x3125e",
+          "end_exclusive": "0x31270",
+          "sha256": "f65bbfc4ae16d45f2b3b2d6bc76fb574ceb4615688ec704207c28a5b52cd83b0"
+        },
+        {
+          "start": "0x3127c",
+          "end_exclusive": "0x3127e",
+          "sha256": "1ceeabf0c6a5a30bad12cdac0e3ab015a7188a42e6aebb556aad00bb9cd693ad"
+        }
+      ],
+      "validation_report": "build/pwrgoal/aerial/validation.json",
+      "validation_groups": [
+        "attacking_special_return"
+      ],
+      "notes": "Beide aanvallende callerstaarten schrijven actor+28=ffffff00 en actor+c2=ffff en keren met RTS terug. Dit is anders dan buitenste2f79a→2f98a reset_choices. De native host bewaart welke caller de actie startte.",
+      "role": "factored-helper"
+    }
+  ],
+  "caller_contracts": [
+    {
+      "source": "outer AI selector2fb9a",
+      "after_action": "2fe7e → D0=-1 →2f79a BNE →2f778/2f98a →2f77e",
+      "reset_choices": true
+    },
+    {
+      "source": "attacking AI2fb6a calls310fa or31256",
+      "after_action": "2fe7e →D0=-1 →31100/3125c →3110e/3125e →RTS →2f7b0 →2f77e",
+      "reset_choices": false
+    },
+    {
+      "source": "attract dispatcher150a8 table151b2",
+      "after_action": "action RTS directly returns14bfe →14bf0",
+      "reset_choices": false
+    }
+  ],
+  "independent_capture": "captures/aerial-standing-001/run.json",
+  "scope": "Four complete standing aerial actions and shared contact/launch/attack-return contracts; other jump/header/tackle families remain open."
+}

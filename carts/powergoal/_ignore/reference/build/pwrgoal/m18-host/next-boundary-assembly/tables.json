@@ -1,0 +1,162 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "tables": [
+    {
+      "start": 21852,
+      "end_exclusive": 21884,
+      "width": 4,
+      "meaning": "Task21 state entry addresses; index3 isCDF0",
+      "sha256": "a4df2de55983cac2dcddf9a3a93b315f5eb6ab69ac0d66accb679b513dad51fe",
+      "bytes_hex": "00000b180000c8580000c9ca0000cdf00000d1600000d3f20000b0dc0001131a",
+      "values": [
+        2840,
+        51288,
+        51658,
+        52720,
+        53600,
+        54258,
+        45276,
+        70426
+      ]
+    },
+    {
+      "start": 21904,
+      "end_exclusive": 21984,
+      "width": 4,
+      "meaning": "Twenty actor reaction/action entries",
+      "sha256": "777d895b0f88f339463db73483b1ba7ccf2449129f43e656fd47cb7aaa25d142",
+      "bytes_hex": "00014ba80000dd900000e1de0000e45200010f0e0000e8100000ebb60000ef800000f3480000f550000103440001044e0001058400010608000106be0000faa20000b3d20000b56c0000ba180000bc12",
+      "values": [
+        84904,
+        56720,
+        57822,
+        58450,
+        69390,
+        59408,
+        60342,
+        61312,
+        62280,
+        62800,
+        66372,
+        66638,
+        66948,
+        67080,
+        67262,
+        64162,
+        46034,
+        46444,
+        47640,
+        48146
+      ]
+    },
+    {
+      "start": 141276,
+      "end_exclusive": 141286,
+      "width": 2,
+      "meaning": "Keeper height table header;1C7E6 advances tenbytes before indexing",
+      "sha256": "80bc89cfcc00d285a5297d447bd7b0128b9705153e4fa717493cfcc3eaf771f7",
+      "bytes_hex": "000b00480000fffa0000",
+      "values": [
+        11,
+        72,
+        0,
+        65530,
+        0
+      ]
+    },
+    {
+      "start": 141286,
+      "end_exclusive": 141334,
+      "width": 2,
+      "meaning": "Twenty-four ordinary keeper height WORDs",
+      "sha256": "b6a2d8c56ba5c49fe4d5f01990387b8e837b744d5b4132ba79029e572d2cc9c5",
+      "bytes_hex": "0045008400bd00f0011d014401650180019501a401ad01b001b001ad01a40195018001650144011d00f000bd00840045",
+      "values": [
+        69,
+        132,
+        189,
+        240,
+        285,
+        324,
+        357,
+        384,
+        405,
+        420,
+        429,
+        432,
+        432,
+        429,
+        420,
+        405,
+        384,
+        357,
+        324,
+        285,
+        240,
+        189,
+        132,
+        69
+      ]
+    },
+    {
+      "start": 141334,
+      "end_exclusive": 141336,
+      "width": 2,
+      "meaning": "Following table header WORD000e also read at keeper counter24",
+      "sha256": "9f4917386c45e2c0da0d9b475f1a19cf2db1e929195c6a9f4966ca0d2105b196",
+      "bytes_hex": "000e",
+      "values": [
+        14
+      ]
+    },
+    {
+      "start": 139060,
+      "end_exclusive": 139076,
+      "width": 2,
+      "meaning": "Ready animation atLOD0: duration/graphic WORDpairs and terminator",
+      "sha256": "cca39b95be04fde70e33621f0d0d5526bd29e11f7a4a9fa66522393981bcb7a1",
+      "bytes_hex": "00011cf700011cff00281d07ffffffff",
+      "values": [
+        1,
+        7415,
+        1,
+        7423,
+        40,
+        7431,
+        65535,
+        65535
+      ]
+    },
+    {
+      "start": 139076,
+      "end_exclusive": 139092,
+      "width": 2,
+      "meaning": "Ready animation atLOD1/2: duration/graphic WORDpairs and terminator",
+      "sha256": "b186f1c925d7bfab359a511a67d0d3cb9fd37d314af1be03d07c6b06300180df",
+      "bytes_hex": "000120060001200e00282016ffffffff",
+      "values": [
+        1,
+        8198,
+        1,
+        8206,
+        40,
+        8214,
+        65535,
+        65535
+      ]
+    },
+    {
+      "start": 141042,
+      "end_exclusive": 141048,
+      "width": 2,
+      "meaning": "Three ball-overlay base WORDs for corresponding ready phases",
+      "sha256": "d3033177387c3d332e77dd51f354901c9ba7bcd19022225d23265a38099c80d7",
+      "bytes_hex": "232923312339",
+      "values": [
+        9001,
+        9009,
+        9017
+      ]
+    }
+  ]
+}

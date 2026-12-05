@@ -1,0 +1,402 @@
+{
+  "title": "Original team preparation and human-player selection assembly to C",
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_space": "maincpu ROM, byte addresses",
+  "ranges_are_end_exclusive": true,
+  "c_source_sha256": "9de0cae972e2fd60a7d7e327db1c43b9a6f93049471d62739d237eb50e51d294",
+  "routines": [
+    {
+      "c_function": "powergoal_selection_tick",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2bef6"
+      ],
+      "ranges": [
+        {
+          "start": "0x2bef6",
+          "end_exclusive": "0x2c03c",
+          "byte_count": 326,
+          "sha256": "a2d5995cd43632dacdc5da40aae9bcb1d5a6527ea0008a5a946d89ac6c5ec431"
+        },
+        {
+          "start": "0x2c7e8",
+          "end_exclusive": "0x2c820",
+          "byte_count": 56,
+          "sha256": "7c624a878124ecd8384e258b6a7d582f95073674b0f5b22260091c0432b92457"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions",
+        "nearest_opponent_boundaries_and_ties"
+      ],
+      "boundaries": [
+        {
+          "entry": "0x2c508",
+          "kind": "stop",
+          "meaning": "Before original controller-marker rendering, team-label animation and scheduler yield."
+        }
+      ],
+      "tables": [
+        {
+          "address": "0x2c03c",
+          "bytes": 64,
+          "type": "16 absolute dispatch pointers indexed by team controller mask0..15"
+        },
+        {
+          "address": "0x2bcc2",
+          "bytes": 513,
+          "type": "original geometry octant table"
+        },
+        {
+          "address": "0x208a",
+          "bytes": 512,
+          "type": "256 signed Q15 cosine words"
+        }
+      ],
+      "notes": "Top-level original task interval ends at2c508. This C function implements nearest-opponent and team bookkeeping prefix, skip trigger, and dispatches the separately listed single/multiple controller paths. Geometry call2bc1c is implemented in recovered_geometry.c. The jump table is data, not code."
+    },
+    {
+      "c_function": "single_controller",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2c07c",
+        "0x2c082",
+        "0x2c088",
+        "0x2c08e",
+        "0x2c092"
+      ],
+      "ranges": [
+        {
+          "start": "0x2c07c",
+          "end_exclusive": "0x2c204",
+          "byte_count": 392,
+          "sha256": "7d9d257d013a4918b1cb6818bf6c1ac0db06c249247eb04978f9e29bd71c3bde"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions"
+      ],
+      "boundaries": [],
+      "tables": [],
+      "notes": "Four LEA entry stubs choose controller0..3, then share2c092. Binding/input tails2c1a2/2c1a8/2c1bc and timer2c1c0 are branch targets, not independent callable routines. 2c1dc branches straight to2c508 and intentionally skips the common timer finish."
+    },
+    {
+      "c_function": "powergoal_selection_candidate",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2c204"
+      ],
+      "ranges": [
+        {
+          "start": "0x2c204",
+          "end_exclusive": "0x2c29e",
+          "byte_count": 154,
+          "sha256": "9a218fc8f93cdd424110ed3e95e0728b0cc674445d5dcd5c1c1e45357f09f12a"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "candidate_rectangle_word_edges",
+        "candidate_direction_tolerance_and_rank",
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions"
+      ],
+      "boundaries": [],
+      "tables": [
+        {
+          "address": "0x2c29e",
+          "bytes": 32,
+          "type": "16 signed direction words indexed by active-low direction bits"
+        }
+      ],
+      "notes": "Standalone original helper returns Z/zero D0.b on no candidate; otherwise D0=-1 and A3=actor. C returns zero or that actor pointer. Memory-indirect indexed operands at2c20c/2c27a require correct MC68020 disassembly."
+    },
+    {
+      "c_function": "multiple_controllers",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2c2be",
+        "0x2c2c2",
+        "0x2c2c6",
+        "0x2c2ca",
+        "0x2c2ce",
+        "0x2c2d2",
+        "0x2c2e6",
+        "0x2c2ea",
+        "0x2c2ee",
+        "0x2c2f2",
+        "0x2c306"
+      ],
+      "ranges": [
+        {
+          "start": "0x2c2be",
+          "end_exclusive": "0x2c4d8",
+          "byte_count": 538,
+          "sha256": "ee9031982145e8dee5010f3f3e8f4792fcb140323d21de3116ef3c60bcf62171"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions"
+      ],
+      "boundaries": [],
+      "tables": [],
+      "notes": "Mask-specific stubs merge at2c2d4,2c2f4 or2c308. Owner/free-ball/keeper-first paths converge on the controller loop2c460 with different remaining iteration counts. C keeps the same ordering and old-binding checks."
+    },
+    {
+      "c_function": "force_keeper",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2c112",
+        "0x2c3e4"
+      ],
+      "ranges": [
+        {
+          "start": "0x2c112",
+          "end_exclusive": "0x2c138",
+          "byte_count": 38,
+          "sha256": "9a594e016c907b9154c49341fc8c3d26340f332248082c00a45157aeeaaa72a1"
+        },
+        {
+          "start": "0x2c3e4",
+          "end_exclusive": "0x2c40a",
+          "byte_count": 38,
+          "sha256": "0d9781efdc93bfe4a1fddbc7348a066bddc66489f4d0be6adfc8e14207f329c0"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions"
+      ],
+      "boundaries": [],
+      "tables": [],
+      "notes": "C factoring of duplicated original condition prefixes; these ranges are not callable ROM subroutines."
+    },
+    {
+      "c_function": "bind_actor",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2c1a2",
+        "0x2c1a8",
+        "0x2c4d8",
+        "0x2c4de"
+      ],
+      "ranges": [
+        {
+          "start": "0x2c1a2",
+          "end_exclusive": "0x2c1bc",
+          "byte_count": 26,
+          "sha256": "604fb641ca3c5f512ee5cedcd8887308e095126e09d6992b0375d7189352fd0c"
+        },
+        {
+          "start": "0x2c4d8",
+          "end_exclusive": "0x2c4f2",
+          "byte_count": 26,
+          "sha256": "604fb641ca3c5f512ee5cedcd8887308e095126e09d6992b0375d7189352fd0c"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions"
+      ],
+      "boundaries": [],
+      "tables": [],
+      "notes": "C factoring of shared tails. set_human=false corresponds to jumping directly to2c1a8/2c4de, preserving the original omission of the bit7 write."
+    },
+    {
+      "c_function": "latch_multiple",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2c4f8"
+      ],
+      "ranges": [
+        {
+          "start": "0x2c4f8",
+          "end_exclusive": "0x2c508",
+          "byte_count": 16,
+          "sha256": "5903a9969d411cd03604e79f54b7477c1fc79a2a5d54d0565d92b3aa1b2eacd7"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions"
+      ],
+      "boundaries": [],
+      "tables": [],
+      "notes": "Copies four input bytes, conditionally decrements signed switch timer and returns. Used as both a callable helper and a fall-through shared tail."
+    },
+    {
+      "c_function": "bind_multiple",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2c4d8",
+        "0x2c4de"
+      ],
+      "ranges": [
+        {
+          "start": "0x2c4d8",
+          "end_exclusive": "0x2c508",
+          "byte_count": 48,
+          "sha256": "ede5a4b64e40a01339302f8ef4decdf71682c3da4c08bebd7423746bebd37c9e"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions"
+      ],
+      "boundaries": [],
+      "tables": [],
+      "notes": "The timer is set to36 at2c4f2, then the code falls through the original input/timer helper, leaving35. This overlaps the preceding binding and latching mappings intentionally."
+    },
+    {
+      "c_function": "next_controller",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2c31e",
+        "0x2c394",
+        "0x2c40a"
+      ],
+      "ranges": [
+        {
+          "start": "0x2c31e",
+          "end_exclusive": "0x2c332",
+          "byte_count": 20,
+          "sha256": "da5eba98e1d7d07cd992ccf39b482f2bd409ad3d2a9e082383551a33c94d67c1"
+        },
+        {
+          "start": "0x2c394",
+          "end_exclusive": "0x2c3ac",
+          "byte_count": 24,
+          "sha256": "340304c8ef57f381de861d4725ad2701abe1355043d55e1e9102a2e6beb6215c"
+        },
+        {
+          "start": "0x2c40a",
+          "end_exclusive": "0x2c41e",
+          "byte_count": 20,
+          "sha256": "da5eba98e1d7d07cd992ccf39b482f2bd409ad3d2a9e082383551a33c94d67c1"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions"
+      ],
+      "boundaries": [],
+      "tables": [],
+      "notes": "C factoring of three original round-robin loops. The free-ball loop advances once before testing the mask; the owner/keeper loops test the incoming controller first."
+    },
+    {
+      "c_function": "detach_actor",
+      "c_source": "logic/recovered_selection.c",
+      "original_entries": [
+        "0x2c0c6",
+        "0x2c0f4",
+        "0x2c142",
+        "0x2c18a",
+        "0x2c1f4",
+        "0x2c360",
+        "0x2c3c6",
+        "0x2c434",
+        "0x2c496"
+      ],
+      "ranges": [
+        {
+          "start": "0x2c0c6",
+          "end_exclusive": "0x2c0d2",
+          "byte_count": 12,
+          "sha256": "9921abe9734ee598e18539f10c78cc8f97b8b31ab30137e8a1947c0c7bcceac8"
+        },
+        {
+          "start": "0x2c0f4",
+          "end_exclusive": "0x2c100",
+          "byte_count": 12,
+          "sha256": "9921abe9734ee598e18539f10c78cc8f97b8b31ab30137e8a1947c0c7bcceac8"
+        },
+        {
+          "start": "0x2c142",
+          "end_exclusive": "0x2c14e",
+          "byte_count": 12,
+          "sha256": "9921abe9734ee598e18539f10c78cc8f97b8b31ab30137e8a1947c0c7bcceac8"
+        },
+        {
+          "start": "0x2c18a",
+          "end_exclusive": "0x2c196",
+          "byte_count": 12,
+          "sha256": "9921abe9734ee598e18539f10c78cc8f97b8b31ab30137e8a1947c0c7bcceac8"
+        },
+        {
+          "start": "0x2c1f4",
+          "end_exclusive": "0x2c200",
+          "byte_count": 12,
+          "sha256": "9921abe9734ee598e18539f10c78cc8f97b8b31ab30137e8a1947c0c7bcceac8"
+        },
+        {
+          "start": "0x2c360",
+          "end_exclusive": "0x2c36c",
+          "byte_count": 12,
+          "sha256": "9921abe9734ee598e18539f10c78cc8f97b8b31ab30137e8a1947c0c7bcceac8"
+        },
+        {
+          "start": "0x2c3c6",
+          "end_exclusive": "0x2c3d2",
+          "byte_count": 12,
+          "sha256": "9921abe9734ee598e18539f10c78cc8f97b8b31ab30137e8a1947c0c7bcceac8"
+        },
+        {
+          "start": "0x2c434",
+          "end_exclusive": "0x2c440",
+          "byte_count": 12,
+          "sha256": "9921abe9734ee598e18539f10c78cc8f97b8b31ab30137e8a1947c0c7bcceac8"
+        },
+        {
+          "start": "0x2c496",
+          "end_exclusive": "0x2c4a2",
+          "byte_count": 12,
+          "sha256": "9921abe9734ee598e18539f10c78cc8f97b8b31ab30137e8a1947c0c7bcceac8"
+        }
+      ],
+      "validation_report": "build/pwrgoal/selection/validation.json",
+      "validation_groups": [
+        "all_masks_ownership_and_bindings",
+        "controller_branch_and_timer_edges",
+        "seeded_mixed_valid_records",
+        "continuous_binding_transitions"
+      ],
+      "boundaries": [],
+      "tables": [],
+      "notes": "C factoring of repeated instructions: write actor+6e=ffff and clear byte1 bit7. Some paths separately invalidate controller+6 or reset its timer, and those writes remain in their calling branches."
+    }
+  ],
+  "independent_captures": [
+    "captures/selection-task-001/run.json",
+    "captures/selection-task-switch-001/run.json"
+  ],
+  "scope": "Original task20 loop2bef6 to2c508. Assembly ranges overlap where the original branches share tails or C factors repeated instructions; do not sum them as unique code size."
+}

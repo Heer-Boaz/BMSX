@@ -1,0 +1,369 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; all range ends exclusive",
+  "routines": [
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-reaction/validation.json",
+      "c_function": "powergoal_keeper_continue",
+      "title": "Keeperduik: oorspronkelijke vangst, afweer, opstaan en held-state13",
+      "entries": [
+        "0x1cace",
+        "0x1cb66",
+        "0x1cbbc",
+        "0x1cc36",
+        "0x1cc52",
+        "0x1cc6e",
+        "0x1cc90",
+        "0x1cce6",
+        "0x1cd94",
+        "0x1cdb4",
+        "0x1cdc8",
+        "0x1cddc",
+        "0x1ce02",
+        "0x1ce38",
+        "0x1ce72",
+        "0x1ceb0",
+        "0x1cecc",
+        "0x1cee4",
+        "0x1cf08",
+        "0x1cf1a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1cace",
+          "end_exclusive": "0x1cbd0",
+          "sha256": "9e8becca908218fefe6f4beda0fa33419aa02f914ba364695db577e4065390bc"
+        },
+        {
+          "start": "0x1cc36",
+          "end_exclusive": "0x1ce90",
+          "sha256": "f3571eaff359324e874ba422bf4bbd40c18ec733cd210ef5474725696f827879"
+        },
+        {
+          "start": "0x1ceb0",
+          "end_exclusive": "0x1cfc6",
+          "sha256": "249b999b6fa24dcfd59cc84afe2f69e3deec2caaa764b7b03355c06d89fdb175"
+        }
+      ],
+      "validation_groups": [
+        "reaction_prefix_y_and_team_guards",
+        "predicted33_step_position_and_catch_choice",
+        "complete_dive_catch_deflect_and_recovery",
+        "held_ball_and_counter_tail_edges",
+        "held_getup_end_and_carrying_reposition",
+        "actual_m8_native_boundary_input",
+        "independent_mame"
+      ],
+      "notes": "Dit record dekt uitsluitend de M9-uitbreiding van de grotere C-continuation. De code op1ce90..1ceb0 is een offsettabel en valt buiten de coderanges. Alle nieuwe ingangen gebruiken A2=actor, A6=58-byte context en A5=410000; geen verborgen inkomende D-registers. De catch-lus tekent bal/body/schaduw vóór contact en beweging. Een gevangen bal gaat bij teller30 dezelfde interval naar1ceb0, zodat beide spriteparen en de schaduw behouden blijven. Een gemiste vangst bewaart1cd94 en keert eerst met RTS terug. De alternatieve afweerbranch gaat dezelfde interval naar1cd94. Terminale get-up vraagt echte state9 of encoded held-state13 aan;1cace verplaatst de dragende keeper21 updates voordat state13 wordt aangevraagd. De bestaande release- en gewone low-catch-scopes houden hun eigen rapporten.",
+      "role": "partial",
+      "tables": [
+        {
+          "start": "0x1ce90",
+          "end_exclusive": "0x1ceb0",
+          "width": 2,
+          "meaning": "Acht X/Y-offsetparen voor balpositie tijdens de oorspronkelijke duikvangst"
+        }
+      ],
+      "external_boundaries": [
+        "0x1e006",
+        "0x1c7e6",
+        "0x1cfc6",
+        "0x2b0f0",
+        "0x2b01e",
+        "0x1886",
+        "0x9e4",
+        "0xaee",
+        "0x52be",
+        "0x31a0",
+        "0x3220"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-reaction/validation.json",
+      "c_function": "diving_contact",
+      "title": "Duikcontactprefix met eigen rechthoek en relatieve hoogtegrens",
+      "entries": [
+        "0x213ce"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x213ce",
+          "end_exclusive": "0x213de",
+          "sha256": "6399d561e4cd97a9bbc7e9be037e7d51377ea8b30cee10ac3113b1c87f1ab82f"
+        }
+      ],
+      "validation_groups": [
+        "dive_contact_rectangle_and_height",
+        "dive_contact_guards_and_same_team_boundaries",
+        "complete_dive_catch_deflect_and_recovery",
+        "independent_mame"
+      ],
+      "notes": "De oorspronkelijke prefix laadt bal-XYZ, kiest A1=2150c en schrijft actor+f2=0200. De private C-helper voert dit contract uit via contact_window en zet het resultaat om naar de bestaande native keeper-eventstructuur. De oorspronkelijke shared body213de is afzonderlijk gekoppeld. De testbridge stelt uitsluitend voor de oraclevergelijking dit private contract bloot; er is geen nieuwe publieke spel-API.",
+      "role": "factored-helper",
+      "tables": [
+        {
+          "start": "0x2150c",
+          "end_exclusive": "0x21514",
+          "width": 2,
+          "meaning": "Duikrechthoek: X-bias96, unsigned extent193; Y-bias272, unsigned extent545"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-reaction/validation.json",
+      "c_function": "contact_window",
+      "title": "Gedeelde oorspronkelijke keepercontactbody na gewone of duikprefix",
+      "entries": [
+        "0x213de"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x213de",
+          "end_exclusive": "0x214f4",
+          "sha256": "5a0118721bf3f77fbbef08272534108ea757c5069e8c26b59d6292ea9f8e41d3"
+        }
+      ],
+      "validation_groups": [
+        "dive_contact_rectangle_and_height",
+        "dive_contact_guards_and_same_team_boundaries",
+        "complete_dive_catch_deflect_and_recovery",
+        "independent_mame"
+      ],
+      "notes": "De native height_limit-write hoort bij de gewone prefix213aa of duikprefix213ce; dit record toont de gedeelde body vanaf213de. Zij bewaart match-/bal-/actor-/possessionguards, signed relatieve hoogte, unsigned hitbox-extents en originele eigen-team-clearancebranches. Gegarandeerde tegenteamtreffer levert D0.w=ffff; een externe clearance levert de oorspronkelijke2b0f0/2b01e met D0/D1/D2-contract terug. De oude publieke powergoal_keeper_contact roept dezelfde helper met gewone rechthoek en limiet0220 aan; alle bestaande contactregressies zijn opnieuw uitgevoerd.",
+      "role": "factored-helper",
+      "external_boundaries": [
+        "0x1886",
+        "0x2b0f0",
+        "0x2b01e"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-reaction/validation.json",
+      "c_function": "dive_position_allowed",
+      "title": "33 oorspronkelijke woordstappen voorspellen en positiegrenzen testen",
+      "entries": [
+        "0x1fa2e",
+        "0x22b32"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1fa2e",
+          "end_exclusive": "0x1fa78",
+          "sha256": "2b69681da8b3d5a23ad35c1061c717b6423f544544e4db782943b2ac885d4bb0"
+        },
+        {
+          "start": "0x22b32",
+          "end_exclusive": "0x22bb6",
+          "sha256": "31b0c74c12a19199ca81ac18618f79be4a90a7729c9d41827c57da644671eeca"
+        }
+      ],
+      "validation_groups": [
+        "predicted33_step_position_and_catch_choice",
+        "complete_dive_catch_deflect_and_recovery",
+        "actual_m8_native_boundary_input",
+        "independent_mame"
+      ],
+      "notes": "Deze private C-helper bundelt twee synchrone originele subroutines:1fa2e produceert D0.w/D1.w en22b32 consumeert die positie plus A2/A5. MOVE.W #20 en DBRA voeren33 additions uit. De C-producten modulo65536 bewaren hetzelfde eindwoord en wijzigen de actorpositie niet. De oorspronkelijke Q15-rounding en signed speed blijven behouden. De X-ondergrens is1700 bij signed difficulty>=10 en AI-team, of globalflag64; anders1800. X-bovengrens1c00 is unsigned, Y-grenzen0700..1900 zijn signed. De C-boolean vertegenwoordigt de oorspronkelijke N-flag; de registers blijven binnen deze callercombinatie.",
+      "role": "factored-helper",
+      "tables": [
+        {
+          "start": "0x208a",
+          "end_exclusive": "0x228a",
+          "width": 2,
+          "meaning": "256 gesigneerde oorspronkelijke Q15-cosinuswoorden voor33 voorspelde stappen"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-reaction/validation.json",
+      "c_function": "ball_offset_table",
+      "title": "Tabelgestuurde handbalpositie met oorspronkelijke asymmetrische X-clamp",
+      "entries": [
+        "0x1fcda"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1fcda",
+          "end_exclusive": "0x1fd1e",
+          "sha256": "e50c43fc3077e84c6df28ecdae63303f91011b319aec445df7354f4d008b2c05"
+        }
+      ],
+      "validation_groups": [
+        "complete_dive_catch_deflect_and_recovery",
+        "held_ball_and_counter_tail_edges",
+        "held_getup_end_and_carrying_reposition",
+        "independent_mame"
+      ],
+      "notes": "Oorspronkelijk A0 is een levende tabelpointer; het native table-argument maakt die expliciet. Actor+ec &7 kiest een X/Y-paar, beide offsets worden als woorden bij actor-XY opgeteld. De berekende magnitude wordt wel altijd begrensd, maar alleen bij negatieve X naar de bal teruggeschreven: positieve X boven1c00 blijft dus behouden. ball_offset is de bestaande wrapper voor tabel1e72c, terwijl de duikcaller tabel1ce90 doorgeeft. Geen hostcorrectie van deze asymmetrie.",
+      "role": "factored-helper",
+      "tables": [
+        {
+          "start": "0x1ce90",
+          "end_exclusive": "0x1ceb0",
+          "width": 2,
+          "meaning": "Acht X/Y-offsetparen voor de duikvangst"
+        },
+        {
+          "start": "0x1e72c",
+          "end_exclusive": "0x1e74c",
+          "width": 2,
+          "meaning": "Acht X/Y-offsetparen voor gewone vangst en dragend teruglopen"
+        }
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-reaction/validation.json",
+      "c_function": "dive_height",
+      "title": "Oorspronkelijke duikhoogte en alternatieve grond-effecttak",
+      "entries": [
+        "0x1cce6",
+        "0x1cf1a"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1cce6",
+          "end_exclusive": "0x1cd1a",
+          "sha256": "3cc869ecfc88f3e02e964ddaca361b7e1c35232a36e8182dc0bdf85269c074dd"
+        },
+        {
+          "start": "0x1cf1a",
+          "end_exclusive": "0x1cf4e",
+          "sha256": "9dee4036142fd0d72a6f89a3f37491dbf70c4c4f0ecd6d5cdd1149d807d19490"
+        }
+      ],
+      "validation_groups": [
+        "complete_dive_catch_deflect_and_recovery",
+        "independent_mame"
+      ],
+      "notes": "Beide originele callers delen hetzelfde gedrag: contextbyte36==0 leest een woord op22820+signed(context+12)*2; anders actorhoogte0 en op seedbit0 een effect0-request. De normale hoogtegegevens bevatten30 woorden. Bij teller30 leest het origineel daadwerkelijk het aangrenzende opcodewoord1b40 op2285c (MOVE.B D0,875(A5)); dit is geen31e bedoeld tabelwoord. Dezelfde onbegrensde ROM-read is in C behouden en in capture003/interval31 waargenomen. Het aangrenzende opcodewoord staat apart in adjacent_opcode_read, zodat de kaart code niet als normale tabeldata classificeert.",
+      "role": "factored-helper",
+      "tables": [
+        {
+          "start": "0x22820",
+          "end_exclusive": "0x2285c",
+          "width": 2,
+          "meaning": "Dertig oorspronkelijke duikhoogtewoorden; teller30 leest aangrenzende code, afzonderlijk verklaard"
+        }
+      ],
+      "external_boundaries": [
+        "0x52be"
+      ]
+    },
+    {
+      "c_source": "logic/recovered_keeper.c",
+      "header": "logic/recovered_keeper.h",
+      "validation_report": "build/pwrgoal/keeper-reaction/validation.json",
+      "c_function": "ground_shadow",
+      "title": "Native transport van de oorspronkelijke losse grondschaduwrequest",
+      "entries": [
+        "0x1cd2a",
+        "0x1cf4e"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1cd2a",
+          "end_exclusive": "0x1cd44",
+          "sha256": "e4ee28138eedb80dbaa234bf38990715bccff7e7b170ff3c6acc5c222e1394e2"
+        },
+        {
+          "start": "0x1cf4e",
+          "end_exclusive": "0x1cf68",
+          "sha256": "e4ee28138eedb80dbaa234bf38990715bccff7e7b170ff3c6acc5c222e1394e2"
+        }
+      ],
+      "validation_groups": [
+        "complete_dive_catch_deflect_and_recovery",
+        "independent_mame"
+      ],
+      "notes": "Dit is een transportadapter voor de originele callerblokken, geen reconstructie van de volledige renderer. Het origineel projecteert actor-XY op grondhoogte via4580/4716 en vraagt graphic3d5/renderword0 aan bij3220. Native eventkind9 bewaart ID en wereld-X/Y vóór beweging; de host projecteert die grondpositie afzonderlijk. Body/held-ball gebruiken de eerder gecachte actorprojectie. De oorspronkelijke projectie-instructies blijven in de instructieoracle actief. MAME vergelijkt shadow-ID en wereld-XY en bewaart de werkelijke eventvolgorde.",
+      "role": "transport-adapter",
+      "external_boundaries": [
+        "0x4580",
+        "0x4716",
+        "0x3220"
+      ]
+    }
+  ],
+  "adjacent_opcode_read": {
+    "reader_ranges": [
+      {
+        "start": "0x1cd08",
+        "end_exclusive": "0x1cd1a",
+        "sha256": "b37099be649050cd481468ac478c5b9067278aa3754c92463047d32dec75f923"
+      },
+      {
+        "start": "0x1cf3c",
+        "end_exclusive": "0x1cf4e",
+        "sha256": "adba5c165b37a2639900ac9ba53b58ac0b56a7e7ccda75252badf93933e2c85a"
+      }
+    ],
+    "read_address": "0x2285c",
+    "read_width": 2,
+    "read_bytes": "1b40",
+    "read_sha256": "722ca241c5a697ee3602ba79c89c4ea77a64fc4ddbea7fce2bef00d8eb23034d",
+    "actual_instruction_address": "0x2285c",
+    "actual_instruction_bytes": "1b400875",
+    "actual_instruction": "move.b d0,$0875(a5)",
+    "scope": "The first opcode word is read as height at counter30; the instruction at2285c is not executed by this height lookup and is not classified as ordinary height-table data."
+  },
+  "caller_contracts": [
+    {
+      "caller": "0x1c714",
+      "branch": "0x1c728",
+      "target": "0x1cc36",
+      "contract": "ready_init selects this alternate branch when signed context mode>40; outer caller has reset animation and set actorflag7."
+    },
+    {
+      "callsite": "0x1cd44",
+      "return": "0x1cd48",
+      "callee": "0x213ce",
+      "contract": "Fixed dive contact; negative D0.w claims ball at2b22a then resumes movement and timer in the same interval."
+    },
+    {
+      "callsite": "0x1cf68",
+      "return": "0x1cf6c",
+      "callee": "0x213ce",
+      "contract": "Fixed dive contact; negative D0.w requests6f, calls21770 then2162e and resumes the same interval."
+    },
+    {
+      "branch": "0x1cd90",
+      "target": "0x1ceb0",
+      "contract": "Possessed ball at unsigned counter>=30: same-interval held get-up; both prior dive sprite pair and new get-up pair are retained."
+    },
+    {
+      "branch": "0x1cd82",
+      "target": "0x1cd94",
+      "contract": "No possession at unsigned counter>=30: write continuation and RTS; get-up begins next interval."
+    },
+    {
+      "branch": "0x1cfa0",
+      "target": "0x1cd94",
+      "contract": "Alternate deflection branch at unsigned counter>=30: same-interval shared no-ball get-up."
+    },
+    {
+      "branch": "0x1cef4",
+      "target": "0x1cace",
+      "contract": "Outside original permitted X area: carrying reposition is entered in the same interval."
+    }
+  ],
+  "yield_contract": "Original actor+de continuation and requested/current states e2/e4 remain authoritative. Encoded0d01e60a requests original state13 at next dispatch; no host reset, hidden register reconstruction or extra yield is inserted.",
+  "independent_captures": [
+    "captures/keeper-reaction-dive-001/run.json",
+    "captures/keeper-reaction-dive-002/run.json",
+    "captures/keeper-reaction-dive-003/run.json"
+  ],
+  "native_fixture": "captures/keeper-reaction-native-m8-001/run.json",
+  "scope": "Reached1cc36 alternate save plus coherent catch/deflect, get-up, carrying reposition and original state9/state13 returns. State10 body1e006, other aerial1cfc6 and jumpheight1c7e6 remain explicit external actions."
+}

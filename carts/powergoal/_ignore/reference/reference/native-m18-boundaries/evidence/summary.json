@@ -1,0 +1,1344 @@
+{
+  "kind": "incrementally_maintained_recorded_evidence",
+  "generated_from_original_reports": false,
+  "tests_or_captures_rerun_by_generator": false,
+  "original_instruction_cases_added_by_generator": 0,
+  "instruction_suites": 46,
+  "original_instruction_comparison_cases_recorded": 643262,
+  "source_audited_report_count": 45,
+  "core_C_modules": 36,
+  "assembly_recorded": {
+    "mapped_records": 309,
+    "public_functions": 176,
+    "mapped_public_functions": 176,
+    "unique_instructions": 16473,
+    "unique_opcode_bytes": 59860,
+    "table_references": 340,
+    "reviewed_block_to_c_links": 144
+  },
+  "assembly_catalog_audit_limitation": "The separately retained catalog-audit is an earlier 289-record /166-function M15 preflight, not a fresh independent 302-record M16 audit.",
+  "native_host_recorded": {
+    "passed": true,
+    "host_scenarios": 28,
+    "passed_host_scenarios": 28,
+    "advanced_ticks": 115842,
+    "scope": [
+      "Eight movement directions and dribbling",
+      "Complete 180-degree reversal",
+      "Short, medium and strong ground-kick input paths with charge/follow-through",
+      "Pre-move rendering coordinates for charge/follow-through",
+      "Chase, low-speed collection, and resumed dribbling",
+      "Stationary original poses",
+      "Exact reset and per-frame full-work-RAM replay",
+      "Single-frame versus batched host input, including ordered sound events",
+      "Input rejection without state mutation",
+      "All five mode resets and the49-int primary snapshot contract",
+      "All35 resets from active play, corner and both airborne high-ball actions compare complete JSON,128KiB RAM and3MiB video;212-int restart transport has leading/trailing canaries,12 exact indicator rows and20 read-only snapshots",
+      "Ordinary low-shot keeper save, holding/bounce, throw and kick release, full recovery, ball-task stop/resume",
+      "Goal, original registered skip, actual announcement/fade/palette work, formation, kickoff, receive and resumed control",
+      "Automatic team goal with actual saved camera8/6, settle36, ff04 scorer, result2c/2b callbacks and111 completed video jobs;21 real arrivals, official signal and full second kickoff;208-int goal and32-int camera canaries plus20 cross-mode reset pairs",
+      "Sideline exit without score",
+      "Out-of-play freeze and continuation batching with all Work RAM and video mirror",
+      "Player/reception atlas IDs and timing derived from original tables, observed keeper variants, PNG bounds and WAV paths"
+    ],
+    "not_verified": [
+      "Original MC68020 routine equivalence (covered by separate validators)",
+      "Browser rendering or HTTP endpoint behavior",
+      "Full original scheduler or complete match; pre-goal camera remains fixed and backdrop/F3 rendering is a separate boundary; full-roster AI has separate team-host evidence",
+      "Next observed scorer variants10296/10118, remaining high/special keeper branches including contextmode2 entry1ec66, replay and other out-of-play restarts; front-ball31810/31818/319ce/319d6 and official contact71ea/738a now have separate original-instruction and team-host evidence alongside earlier actions",
+      "Fast-player-reception reachability through this isolated input-only host; its core and callback integration have separate differential evidence and source review",
+      "Complete original audio sequencer, envelope/filter/DSP behavior or final audio mix"
+    ]
+  },
+  "M16_targeted_host_recorded": {
+    "passed": true,
+    "checks": 31230,
+    "advance_calls": 5536,
+    "advanced_ticks": 47811,
+    "original_instruction_cases_added": 0,
+    "scope": [
+      "Public inputs/read-only snapshots only; no private coroutine or RAM injection",
+      "Exact historical M15 neutral4277/held85088 fullRAM and shared public JSON prefixes, with archived source/input/report hashes",
+      "All37 front-action draws, actual claim5103, shot5108/sound69, preserved liveD6 and real same-update caller5126",
+      "All274 neutral spin/jump/recovery and259 later held8 jump/recovery intervals, shadow/body anchors, callback rearm and same-update6fa8 normal return",
+      "No missing-asset notices in either whole new scenario window",
+      "Exact8-int official-layers and20-word goal-context buffer canaries, terminal freeze, batch1/8 and four active-state resets"
+    ],
+    "not_run": [
+      "tool installer",
+      "clean-environment test",
+      "archive restoration",
+      "full previous cross-mode/reset matrix"
+    ],
+    "limits": [
+      "Native scenarios, not a full original MAME scheduler replay",
+      "Transient per-API sound lists excluded only from persistent batch/freeze comparison; key single-update action sounds checked",
+      "Unknown attempted update retains earlier slots; no full rollback claim",
+      "Public goal context contains transported native coroutine fields, not every original CPU register or physical stack"
+    ]
+  },
+  "client_recorded": {
+    "passed": true,
+    "checks": 76,
+    "api_requests": 18737,
+    "audio_preview_requests": 390,
+    "method": "Actual client JavaScript in Node VM, DOM event harness, real @napi-rs/canvas and real native-C HTTP server",
+    "browser_engine_executed": false,
+    "audio_playback_verified": false,
+    "limitations": [
+      "DOM layout, browser compatibility, real pointer capture and audible playback require a browser run.",
+      "Canvas images use the simplified host camera, not original F3 projection."
+    ]
+  },
+  "M16_natural_capture_attestations": {
+    "front-ball": [
+      {
+        "passed": true,
+        "capture": "captures/front-ball-standing-attract-m16-002",
+        "entry": "0x31818",
+        "actor": "0x412cc8",
+        "intervals": 36,
+        "caller_return_pc": "0x2fc24",
+        "consecutive_original_frames": true,
+        "full_action_RTS_observed": true,
+        "original_event_counts": {
+          "BODY": 35,
+          "PROJECT": 70,
+          "SPRITE": 70,
+          "SHADOW": 35,
+          "CLAIM": 1,
+          "SOUND": 1,
+          "RELEASE": 1
+        },
+        "body_images_checked": 35,
+        "shadow_queue_images_checked": 35,
+        "sound_consumer_changes": [
+          {
+            "interval": 18,
+            "before": 996,
+            "after": 1006
+          }
+        ],
+        "timeline": {
+          "omitted_raw_evidence": true,
+          "items": 36
+        },
+        "capture_run_sha256": "a302e8263e1253070da32438e2a065e76c112ee6bfb7323a63a6ef566eb14f74",
+        "capture_hashes_verified": 164,
+        "compared_workram_ranges": [
+          [
+            "0x412cc8",
+            "0x412d14"
+          ],
+          [
+            "0x412d20",
+            "0x412dc8"
+          ],
+          [
+            "0x413b48",
+            "0x413c48"
+          ],
+          [
+            "0x410836",
+            "0x410838"
+          ],
+          [
+            "0x41009c",
+            "0x41011c"
+          ],
+          [
+            "0x411b84",
+            "0x411b92"
+          ],
+          [
+            "0x412eb8",
+            "0x412eba"
+          ],
+          [
+            "0x4139b8",
+            "0x4139ba"
+          ],
+          [
+            "0x40e7c8",
+            "0x40e856"
+          ],
+          [
+            "0x417c00",
+            "0x417c40"
+          ],
+          [
+            "0x4123c9",
+            "0x4123ca"
+          ],
+          [
+            "0x4124c9",
+            "0x4124ca"
+          ],
+          [
+            "0x4125c9",
+            "0x4125ca"
+          ],
+          [
+            "0x4126c9",
+            "0x4126ca"
+          ],
+          [
+            "0x4127c9",
+            "0x4127ca"
+          ],
+          [
+            "0x4128c9",
+            "0x4128ca"
+          ],
+          [
+            "0x4129c9",
+            "0x4129ca"
+          ],
+          [
+            "0x412ac9",
+            "0x412aca"
+          ],
+          [
+            "0x412bc9",
+            "0x412bca"
+          ],
+          [
+            "0x412cc9",
+            "0x412cca"
+          ],
+          [
+            "0x412dc9",
+            "0x412dca"
+          ],
+          [
+            "0x412ec9",
+            "0x412eca"
+          ],
+          [
+            "0x412fc9",
+            "0x412fca"
+          ],
+          [
+            "0x4130c9",
+            "0x4130ca"
+          ],
+          [
+            "0x4131c9",
+            "0x4131ca"
+          ],
+          [
+            "0x4132c9",
+            "0x4132ca"
+          ],
+          [
+            "0x4133c9",
+            "0x4133ca"
+          ],
+          [
+            "0x4134c9",
+            "0x4134ca"
+          ],
+          [
+            "0x4135c9",
+            "0x4135ca"
+          ],
+          [
+            "0x4136c9",
+            "0x4136ca"
+          ],
+          [
+            "0x4137c9",
+            "0x4137ca"
+          ],
+          [
+            "0x4138c9",
+            "0x4138ca"
+          ]
+        ],
+        "actual_rts": {
+          "pc": "0x3198c",
+          "selector_return": "0x2fc24",
+          "following_caller": "0x3125c",
+          "stack_bytes_consumed": 8,
+          "action_RTS_full_workram_bytes_equal": 131072,
+          "following_caller_RAM_equal": true,
+          "following_caller_D0": "0xffffffff"
+        },
+        "scope": "Original action RAM footprint excluding renderer cache, ordered helper/claim/release/sound events, D6/D7, exact sound producer RAM and shared bytes except observed asynchronous consumer word. Body/shadow imageIDs and full renderwords match actual queue requests. Original scheduler/camera/queue allocation writes remain separate."
+      },
+      {
+        "passed": true,
+        "capture": "captures/front-ball-jump-gameplay-m16-001",
+        "entry": "0x319ce",
+        "actor": "0x4131c8",
+        "intervals": 59,
+        "caller_return_pc": "0x2fc7a",
+        "consecutive_original_frames": true,
+        "full_action_RTS_observed": true,
+        "original_event_counts": {
+          "BODY": 58,
+          "PROJECT": 116,
+          "SPRITE": 116,
+          "SHADOW": 58,
+          "CLAIM": 1,
+          "SOUND": 2,
+          "RELEASE": 1
+        },
+        "body_images_checked": 58,
+        "shadow_queue_images_checked": 58,
+        "sound_consumer_changes": [
+          {
+            "interval": 14,
+            "before": 1306,
+            "after": 1316
+          }
+        ],
+        "timeline": {
+          "omitted_raw_evidence": true,
+          "items": 59
+        },
+        "capture_run_sha256": "10ada76995cd99b55675d2ec82871bb6580a993d490208f8a44d1c6d6943dab0",
+        "capture_hashes_verified": 262,
+        "compared_workram_ranges": [
+          [
+            "0x4131c8",
+            "0x413214"
+          ],
+          [
+            "0x413220",
+            "0x4132c8"
+          ],
+          [
+            "0x413b48",
+            "0x413c48"
+          ],
+          [
+            "0x410836",
+            "0x410838"
+          ],
+          [
+            "0x41009c",
+            "0x41011c"
+          ],
+          [
+            "0x411b84",
+            "0x411b92"
+          ],
+          [
+            "0x412eb8",
+            "0x412eba"
+          ],
+          [
+            "0x4139b8",
+            "0x4139ba"
+          ],
+          [
+            "0x40e7c8",
+            "0x40e856"
+          ],
+          [
+            "0x417c00",
+            "0x417c40"
+          ],
+          [
+            "0x4123c9",
+            "0x4123ca"
+          ],
+          [
+            "0x4124c9",
+            "0x4124ca"
+          ],
+          [
+            "0x4125c9",
+            "0x4125ca"
+          ],
+          [
+            "0x4126c9",
+            "0x4126ca"
+          ],
+          [
+            "0x4127c9",
+            "0x4127ca"
+          ],
+          [
+            "0x4128c9",
+            "0x4128ca"
+          ],
+          [
+            "0x4129c9",
+            "0x4129ca"
+          ],
+          [
+            "0x412ac9",
+            "0x412aca"
+          ],
+          [
+            "0x412bc9",
+            "0x412bca"
+          ],
+          [
+            "0x412cc9",
+            "0x412cca"
+          ],
+          [
+            "0x412dc9",
+            "0x412dca"
+          ],
+          [
+            "0x412ec9",
+            "0x412eca"
+          ],
+          [
+            "0x412fc9",
+            "0x412fca"
+          ],
+          [
+            "0x4130c9",
+            "0x4130ca"
+          ],
+          [
+            "0x4131c9",
+            "0x4131ca"
+          ],
+          [
+            "0x4132c9",
+            "0x4132ca"
+          ],
+          [
+            "0x4133c9",
+            "0x4133ca"
+          ],
+          [
+            "0x4134c9",
+            "0x4134ca"
+          ],
+          [
+            "0x4135c9",
+            "0x4135ca"
+          ],
+          [
+            "0x4136c9",
+            "0x4136ca"
+          ],
+          [
+            "0x4137c9",
+            "0x4137ca"
+          ],
+          [
+            "0x4138c9",
+            "0x4138ca"
+          ]
+        ],
+        "actual_rts": {
+          "pc": "0x31bae",
+          "selector_return": "0x2fc7a",
+          "following_caller": "0x3125c",
+          "stack_bytes_consumed": 8,
+          "action_RTS_full_workram_bytes_equal": 131072,
+          "following_caller_RAM_equal": true,
+          "following_caller_D0": "0xffffffff"
+        },
+        "scope": "Original action RAM footprint excluding renderer cache, ordered helper/claim/release/sound events, D6/D7, exact sound producer RAM and shared bytes except observed asynchronous consumer word. Body/shadow imageIDs and full renderwords match actual queue requests. Original scheduler/camera/queue allocation writes remain separate."
+      },
+      {
+        "passed": true,
+        "capture": "captures/front-ball-standing-shot-m16-001",
+        "entry": "0x31810",
+        "actor": "0x4125c8",
+        "intervals": 35,
+        "caller_return_pc": "0x2fc2e",
+        "consecutive_original_frames": true,
+        "full_action_RTS_observed": true,
+        "original_event_counts": {
+          "BODY": 34,
+          "PROJECT": 68,
+          "SPRITE": 68,
+          "SHADOW": 34,
+          "CLAIM": 1,
+          "SOUND": 1,
+          "RELEASE": 1
+        },
+        "body_images_checked": 34,
+        "shadow_queue_images_checked": 34,
+        "sound_consumer_changes": [],
+        "timeline": {
+          "omitted_raw_evidence": true,
+          "items": 35
+        },
+        "capture_run_sha256": "be5971f413bed83724aa05833c912fcdc889dde369aa6f51e6ecb080cec54656",
+        "capture_hashes_verified": 166,
+        "compared_workram_ranges": [
+          [
+            "0x4125c8",
+            "0x412614"
+          ],
+          [
+            "0x412620",
+            "0x4126c8"
+          ],
+          [
+            "0x413b48",
+            "0x413c48"
+          ],
+          [
+            "0x410836",
+            "0x410838"
+          ],
+          [
+            "0x41009c",
+            "0x41011c"
+          ],
+          [
+            "0x411b84",
+            "0x411b92"
+          ],
+          [
+            "0x412eb8",
+            "0x412eba"
+          ],
+          [
+            "0x4139b8",
+            "0x4139ba"
+          ],
+          [
+            "0x40e7c8",
+            "0x40e856"
+          ],
+          [
+            "0x417c00",
+            "0x417c40"
+          ],
+          [
+            "0x4123c9",
+            "0x4123ca"
+          ],
+          [
+            "0x4124c9",
+            "0x4124ca"
+          ],
+          [
+            "0x4125c9",
+            "0x4125ca"
+          ],
+          [
+            "0x4126c9",
+            "0x4126ca"
+          ],
+          [
+            "0x4127c9",
+            "0x4127ca"
+          ],
+          [
+            "0x4128c9",
+            "0x4128ca"
+          ],
+          [
+            "0x4129c9",
+            "0x4129ca"
+          ],
+          [
+            "0x412ac9",
+            "0x412aca"
+          ],
+          [
+            "0x412bc9",
+            "0x412bca"
+          ],
+          [
+            "0x412cc9",
+            "0x412cca"
+          ],
+          [
+            "0x412dc9",
+            "0x412dca"
+          ],
+          [
+            "0x412ec9",
+            "0x412eca"
+          ],
+          [
+            "0x412fc9",
+            "0x412fca"
+          ],
+          [
+            "0x4130c9",
+            "0x4130ca"
+          ],
+          [
+            "0x4131c9",
+            "0x4131ca"
+          ],
+          [
+            "0x4132c9",
+            "0x4132ca"
+          ],
+          [
+            "0x4133c9",
+            "0x4133ca"
+          ],
+          [
+            "0x4134c9",
+            "0x4134ca"
+          ],
+          [
+            "0x4135c9",
+            "0x4135ca"
+          ],
+          [
+            "0x4136c9",
+            "0x4136ca"
+          ],
+          [
+            "0x4137c9",
+            "0x4137ca"
+          ],
+          [
+            "0x4138c9",
+            "0x4138ca"
+          ]
+        ],
+        "actual_rts": {
+          "pc": "0x3198c",
+          "selector_return": "0x2fc2e",
+          "following_caller": "0x3125c",
+          "stack_bytes_consumed": 8,
+          "action_RTS_full_workram_bytes_equal": 131072,
+          "following_caller_RAM_equal": true,
+          "following_caller_D0": "0xffffffff"
+        },
+        "scope": "Original action RAM footprint excluding renderer cache, ordered helper/claim/release/sound events, D6/D7, exact sound producer RAM and shared bytes except observed asynchronous consumer word. Body/shadow imageIDs and full renderwords match actual queue requests. Original scheduler/camera/queue allocation writes remain separate."
+      }
+    ],
+    "official-contact": [
+      {
+        "passed": true,
+        "capture": "captures/official-contact-005",
+        "entry": "0x71ea",
+        "actor": "0x413ac8",
+        "finish_pc": "0x6fa8",
+        "intervals": 266,
+        "consecutive_original_frames": true,
+        "image_requests_checked": 115,
+        "event_counts": {
+          "PROJECT": 313,
+          "IMAGE": 332,
+          "SPRITE": 115,
+          "SOUND": 1,
+          "REGISTER": 1
+        },
+        "registrations": [
+          {
+            "interval": 260,
+            "slot_address": "0x40c37e",
+            "callback": "0x70e0"
+          }
+        ],
+        "sound_consumer_changes": [],
+        "timeline": {
+          "omitted_raw_evidence": true,
+          "items": 266
+        },
+        "capture_run_sha256": "6ec4cb4daa13e51da3c2d586e6be21ee44324332f209c296dc844bf2f41bb252",
+        "capture_hashes_verified": 1080,
+        "compared_workram_ranges": [
+          [
+            "0x413ac8",
+            "0x413bc8"
+          ],
+          [
+            "0x410150",
+            "0x410152"
+          ],
+          [
+            "0x40e7c8",
+            "0x40e856"
+          ],
+          [
+            "0x417c00",
+            "0x417c40"
+          ]
+        ],
+        "scope": "Natural unchanged MAME action intervals, complete official actor256bytes,410150..151, sound producer RAM/shared except observed async consumerword, actual registeredcallbackwrite, fullD5/D6/D7/A3 and974/6fa8 endpoints. Every visible31a0/3220 request compared includinggraphic,word,projectedXY,draw andsort. Original45fa/4580/4730 run as explicit projection inputs to translated7c08/cache; queue allocator/scheduler writes outsidelistedranges are not claimed."
+      }
+    ]
+  },
+  "bounded_official_searches_recorded": [
+    {
+      "original_run_manifest": {
+        "path": "captures/official-contact-001/run.json",
+        "sha256": "dfb1344fe69bd586cc7fc7c47bb3065dfefc95e1db9d0ffb4c06a4e8936d110b",
+        "size_bytes": 3962,
+        "included": false
+      },
+      "recorded_status_and_scope": {
+        "complete": false,
+        "mame": "0.276",
+        "requested_entry": "0x738a",
+        "frame_limit": 36000,
+        "interval_limit": 500,
+        "wall_timeout_seconds": 180,
+        "human_input_scenario": false,
+        "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+        "runner_sha256": "002529b9aa673c2252974bc78845f623540b32f02b0d17851d7cc789b15e1fa6",
+        "capture_helper_sha256": "d111f2e13670def472bd3ed93a73240a70b567de2e1e58bf96848ef94bfeb696",
+        "trace_lua_sha256": "b425296c8c26a6bbe4954d81384f65b6f573d653cff846058c18f55101f66506",
+        "mutations": "No original game RAM, ROM or CPU-register writes; only debugger temporaries/breakpoints and optional ordinary input ports.",
+        "event_contract": "IMAGE at71cc is preclip candidate, nested7bd6 observes its selected graphic only when first clip passes. SPRITE is an actual31a0/3220 queue call. PROJECT and audio/register services are original calls.",
+        "error": "Command '['/workspace/scratch/47f30434308f/powergoal-tools/bin/mame', 'pwrgoal', '-rompath', '/workspace/scratch/47f30434308f/powergoal-pilot/roms', '-video', 'none', '-sound', 'none', '-nothrottle', '-nosleep', '-frameskip', '0', '-debug', '-debugger', 'qt', '-debugscript', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-001/probe.debug', '-debuglog', '-autoboot_delay', '0', '-autoboot_script', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-001/capture-driver.lua', '-skip_gameinfo', '-noplugins', '-inipath', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-001/config', '-cfg_directory', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-001/config', '-nvram_directory', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-001/nvram', '-snapshot_directory', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-001/snapshots']' timed out after 179.999985809 seconds"
+      },
+      "raw_probe_logs_and_frames_included": false
+    },
+    {
+      "original_run_manifest": {
+        "path": "captures/official-contact-002/run.json",
+        "sha256": "a2fb87cadccfe2c128cb26e3c08c315eff105109be0dc242b650c06274d7b934",
+        "size_bytes": 4667,
+        "included": false
+      },
+      "recorded_status_and_scope": {
+        "complete": false,
+        "mame": "0.276",
+        "requested_entry": "0x738a",
+        "frame_limit": 36000,
+        "interval_limit": 500,
+        "wall_timeout_seconds": 180,
+        "human_input_scenario": false,
+        "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+        "runner_sha256": "c422d91ceab23eeb8557cb3fae290871d73d84369dffc55b53ffac18f3b7d545",
+        "capture_helper_sha256": "d111f2e13670def472bd3ed93a73240a70b567de2e1e58bf96848ef94bfeb696",
+        "trace_lua_sha256": "b425296c8c26a6bbe4954d81384f65b6f573d653cff846058c18f55101f66506",
+        "mutations": "No original game RAM, ROM or CPU-register writes; only debugger temporaries/breakpoints and optional ordinary input ports.",
+        "event_contract": "IMAGE at71cc is preclip candidate, nested7bd6 observes its selected graphic only when first clip passes. SPRITE is an actual31a0/3220 queue call. PROJECT and audio/register services are original calls.",
+        "error": "Command '['/workspace/scratch/47f30434308f/powergoal-tools/bin/mame', 'pwrgoal', '-rompath', '/workspace/scratch/47f30434308f/powergoal-pilot/roms', '-video', 'none', '-sound', 'none', '-nothrottle', '-nosleep', '-frameskip', '0', '-window', '-resolution', '320x240', '-keyboardprovider', 'none', '-mouseprovider', 'none', '-lightgunprovider', 'none', '-joystickprovider', 'none', '-uifontprovider', 'none', '-midiprovider', 'none', '-networkprovider', 'none', '-output', 'none', '-noreadconfig', '-debug', '-debugger', 'qt', '-debugscript', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-002/probe.debug', '-debuglog', '-autoboot_delay', '0', '-autoboot_script', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-002/capture-driver.lua', '-skip_gameinfo', '-noplugins', '-inipath', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-002/config', '-cfg_directory', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-002/config', '-nvram_directory', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-002/nvram', '-snapshot_directory', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-002/snapshots']' timed out after 179.99998896399995 seconds"
+      },
+      "raw_probe_logs_and_frames_included": false
+    },
+    {
+      "original_run_manifest": {
+        "path": "captures/official-contact-003/run.json",
+        "sha256": "e518e451471847cefa73642762cf8e03c72c1c80b37857abb5d47a65c5c206f7",
+        "size_bytes": 5547,
+        "included": false
+      },
+      "recorded_status_and_scope": {
+        "complete": false,
+        "mame": "0.276",
+        "requested_entry": "0x738a",
+        "frame_limit": 36000,
+        "interval_limit": 500,
+        "wall_timeout_seconds": 180,
+        "human_input_scenario": true,
+        "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+        "runner_sha256": "c422d91ceab23eeb8557cb3fae290871d73d84369dffc55b53ffac18f3b7d545",
+        "capture_helper_sha256": "d111f2e13670def472bd3ed93a73240a70b567de2e1e58bf96848ef94bfeb696",
+        "trace_lua_sha256": "b425296c8c26a6bbe4954d81384f65b6f573d653cff846058c18f55101f66506",
+        "mutations": "No original game RAM, ROM or CPU-register writes; only debugger temporaries/breakpoints and optional ordinary input ports.",
+        "event_contract": "IMAGE at71cc is preclip candidate, nested7bd6 observes its selected graphic only when first clip passes. SPRITE is an actual31a0/3220 queue call. PROJECT and audio/register services are original calls.",
+        "error": "Command '['/workspace/scratch/47f30434308f/powergoal-tools/bin/mame', 'pwrgoal', '-rompath', '/workspace/scratch/47f30434308f/powergoal-pilot/roms', '-video', 'none', '-sound', 'none', '-nothrottle', '-nosleep', '-frameskip', '0', '-window', '-resolution', '320x240', '-keyboardprovider', 'none', '-mouseprovider', 'none', '-lightgunprovider', 'none', '-joystickprovider', 'none', '-uifontprovider', 'none', '-midiprovider', 'none', '-networkprovider', 'none', '-output', 'none', '-noreadconfig', '-debug', '-debugger', 'qt', '-debugscript', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-003/probe.debug', '-debuglog', '-autoboot_delay', '0', '-autoboot_script', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-003/capture-driver.lua', '-skip_gameinfo', '-noplugins', '-inipath', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-003/config', '-cfg_directory', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-003/config', '-nvram_directory', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-003/nvram', '-snapshot_directory', '/workspace/scratch/47f30434308f/powergoal-pilot/captures/official-contact-003/snapshots']' timed out after 179.9999853889999 seconds"
+      },
+      "raw_probe_logs_and_frames_included": false
+    },
+    {
+      "original_run_manifest": {
+        "path": "captures/official-contact-004/run.json",
+        "sha256": "a042b69f59f582bd9dcd3f567bab774b5b6696de3417aa953003c662f724e9bc",
+        "size_bytes": 3919,
+        "included": false
+      },
+      "recorded_status_and_scope": {
+        "complete": false,
+        "mame": "0.276",
+        "requested_entry": "0x71ea",
+        "frame_limit": 1200,
+        "interval_limit": 500,
+        "wall_timeout_seconds": 40,
+        "human_input_scenario": false,
+        "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+        "runner_sha256": "b67de152d91493487d5293d345debc4023210a42886e8aeb1325912f81ace84c",
+        "capture_helper_sha256": "d111f2e13670def472bd3ed93a73240a70b567de2e1e58bf96848ef94bfeb696",
+        "trace_lua_sha256": "b425296c8c26a6bbe4954d81384f65b6f573d653cff846058c18f55101f66506",
+        "mutations": "No original game RAM, ROM or CPU-register writes; only debugger temporaries/breakpoints and optional ordinary input ports.",
+        "event_contract": "IMAGE at71cc is preclip candidate, nested7bd6 observes its selected graphic only when first clip passes. SPRITE is an actual31a0/3220 queue call. PROJECT and audio/register services are original calls.",
+        "recorded_before_intervals": 0,
+        "error": "No genuine6fa8 endpoint before capture bound"
+      },
+      "raw_probe_logs_and_frames_included": false
+    },
+    {
+      "original_run_manifest": {
+        "path": "captures/official-contact-005/run.json",
+        "sha256": "6ec4cb4daa13e51da3c2d586e6be21ee44324332f209c296dc844bf2f41bb252",
+        "size_bytes": 575071,
+        "included": false
+      },
+      "recorded_status_and_scope": {
+        "complete": true,
+        "mame": "0.276",
+        "requested_entry": "0x71ea",
+        "frame_limit": 18000,
+        "interval_limit": 500,
+        "wall_timeout_seconds": 180,
+        "human_input_scenario": false,
+        "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+        "runner_sha256": "b67de152d91493487d5293d345debc4023210a42886e8aeb1325912f81ace84c",
+        "capture_helper_sha256": "d111f2e13670def472bd3ed93a73240a70b567de2e1e58bf96848ef94bfeb696",
+        "trace_lua_sha256": "b425296c8c26a6bbe4954d81384f65b6f573d653cff846058c18f55101f66506",
+        "mutations": "No original game RAM, ROM or CPU-register writes; only debugger temporaries/breakpoints and optional ordinary input ports.",
+        "event_contract": "IMAGE at71cc is preclip candidate, nested7bd6 observes its selected graphic only when first clip passes. SPRITE is an actual31a0/3220 queue call. PROJECT and audio/register services are original calls.",
+        "recorded_before_intervals": 266,
+        "entry": "0x71ea",
+        "actor": "0x413ac8",
+        "finish_pc": "0x6fa8",
+        "consecutive_original_frames": true
+      },
+      "raw_probe_logs_and_frames_included": false
+    }
+  ],
+  "independent_official_738a_natural_capture_established": false,
+  "next_boundaries": [
+    {
+      "checkpoint": "neutral-at-boundary",
+      "completed_updates": 6835,
+      "entry": "0xcdf0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "actor_context": null,
+      "actor_context_is_active_goal": false,
+      "active_native_near_contexts": [
+        {
+          "actor": 4271816,
+          "active": 1,
+          "entry": 90434,
+          "continuation": 96344,
+          "sequence": 90540,
+          "counts": 90532,
+          "d6": 3,
+          "d7": 9,
+          "d7_known_mask": 65535,
+          "inner_return_pc": 197470,
+          "outer_return_pc": 202308,
+          "finished": 0,
+          "live_d6_word": 3,
+          "live_d6_known": 1,
+          "registered_callback": 92374,
+          "native_phase": 15,
+          "d7_unknown_mask": 4294901760,
+          "context_is_live_action": true
+        }
+      ],
+      "external_actor_public_state": null,
+      "external_component": 4,
+      "register_scope": "Only recorded native adapters are retained. Inactive goal data is historical, not current input CPU state. Near D7 keeps its explicit known-bit mask. No physical A3/A4/SP, other task's D7 or unobserved D6 is inferred."
+    },
+    {
+      "checkpoint": "held8-at-boundary",
+      "completed_updates": 12570,
+      "entry": "0x1c7e6",
+      "external_actor": "0x412dc8",
+      "score": [
+        0,
+        2
+      ],
+      "actor_context": {
+        "actor": "0x412dc8",
+        "active": false,
+        "entry": "0x105c8",
+        "sequence": "0x1055c",
+        "table": "0x1054c",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x5",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x1bedc",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      },
+      "actor_context_is_active_goal": false,
+      "active_native_near_contexts": [],
+      "external_actor_public_state": {
+        "address": 4271560,
+        "side": 0,
+        "number": 10,
+        "graphic_id": 8279,
+        "render_word": 2,
+        "x": 6806,
+        "y": 4627,
+        "height": 0,
+        "render": {
+          "x": 6806,
+          "y": 4627,
+          "height": 0
+        },
+        "overlay_id": -1,
+        "overlay_word": 0,
+        "overlay_dx": 0,
+        "overlay_dy": 0,
+        "overlay_render": {
+          "x": 6806,
+          "y": 4627,
+          "height": 0
+        },
+        "shadow": {
+          "graphic_id": -1,
+          "render_word": 0,
+          "render": {
+            "x": 6122,
+            "y": 3891,
+            "height": 0
+          }
+        },
+        "phase_id": 5,
+        "phase": "nog niet aangesloten",
+        "controller_index": -1,
+        "human_flag": false,
+        "goal_entry": 67016,
+        "goal_variant": 0,
+        "goal_wait": 0,
+        "task_stopped": false,
+        "selected": false
+      },
+      "external_component": 3,
+      "register_scope": "Only recorded native adapters are retained. Inactive goal data is historical, not current input CPU state. Near D7 keeps its explicit known-bit mask. No physical A3/A4/SP, other task's D7 or unobserved D6 is inferred."
+    }
+  ],
+  "selected_inputs": {
+    "files": 153,
+    "bytes": 4819311,
+    "bytes_by_category": {
+      "M17_native_boundary": 674315,
+      "M17_original_assembly_context": 22007,
+      "M18_original_assembly_context": 98557,
+      "audio_rebuild_recipe": 689552,
+      "bounded_natural_capture_status": 2684,
+      "current_native_boundary": 1371986,
+      "current_original_report": 350036,
+      "current_visual_review": 2228,
+      "export_template": 30966,
+      "extraction_recipe": 26816,
+      "historical_generator_source": 168734,
+      "natural_MAME_FE08": 467562,
+      "natural_capture_recipe": 43436,
+      "routine_map_source": 443108,
+      "runtime_initial_state": 425984,
+      "scoped_visual_review": 1340
+    }
+  },
+  "full_original_reports_and_raw_captures_included": false,
+  "meaning": "These are recorded scoped results whose original hashes and source bindings are retained. A fresh hash check or regenerated asset does not rerun or expand these execution results.",
+  "milestone": "M18",
+  "active_report_attestations": 57,
+  "superseded_report_attestations": 2,
+  "current_source_binding_summary": {
+    "unique_source_paths": 166,
+    "matched": 1131,
+    "changed": 38,
+    "missing": 0,
+    "reports_with_changed_or_missing_sources": 10,
+    "meaning": "Current file identity only. Even matching historical sources do not constitute a newly run execution test."
+  },
+  "counting_contract": "One selected exact report per named instruction suite; earlier versions and native/asset/client checks add no instruction cases. Historical cases are retained, not repeated.",
+  "assembly_check_scope": "ROM/C/opcode mapping checked by the assembly exporter; execution equivalence was not rerun by that export. Receipt identity is outside this index to avoid a circular evidence hash.",
+  "current_boundaries": [
+    {
+      "checkpoint": "neutral-at-boundary",
+      "completed_updates": 6835,
+      "entry": "0xcdf0",
+      "external_actor": "0x0",
+      "score": [
+        0,
+        2
+      ],
+      "actor_context": null,
+      "actor_context_is_active_goal": false,
+      "active_native_near_contexts": [
+        {
+          "actor": 4271816,
+          "active": 1,
+          "entry": 90434,
+          "continuation": 96344,
+          "sequence": 90540,
+          "counts": 90532,
+          "d6": 3,
+          "d7": 9,
+          "d7_known_mask": 65535,
+          "inner_return_pc": 197470,
+          "outer_return_pc": 202308,
+          "finished": 0,
+          "live_d6_word": 3,
+          "live_d6_known": 1,
+          "registered_callback": 92374,
+          "native_phase": 15,
+          "d7_unknown_mask": 4294901760,
+          "context_is_live_action": true
+        }
+      ],
+      "external_actor_public_state": null,
+      "external_component": 4,
+      "register_scope": "Only recorded native adapters are retained. Inactive goal data is historical, not current input CPU state. Near D7 keeps its explicit known-bit mask. No physical A3/A4/SP, other task's D7 or unobserved D6 is inferred."
+    },
+    {
+      "checkpoint": "held8-at-boundary",
+      "completed_updates": 12570,
+      "entry": "0x1c7e6",
+      "external_actor": "0x412dc8",
+      "score": [
+        0,
+        2
+      ],
+      "actor_context": {
+        "actor": "0x412dc8",
+        "active": false,
+        "entry": "0x105c8",
+        "sequence": "0x1055c",
+        "table": "0x1054c",
+        "d5": "0x0",
+        "d6": "0x0",
+        "d7": "0x5",
+        "variant": "0x0",
+        "return_depth": 0,
+        "return_pc": [
+          "0x0",
+          "0x0",
+          "0x0",
+          "0x0"
+        ],
+        "finished": false,
+        "wait_ticks": 0,
+        "pending_callback": "0x0",
+        "callback_entry": "0x1bedc",
+        "live_d6_word": 0,
+        "live_d6_known": false
+      },
+      "actor_context_is_active_goal": false,
+      "active_native_near_contexts": [],
+      "external_actor_public_state": {
+        "address": 4271560,
+        "side": 0,
+        "number": 10,
+        "graphic_id": 8279,
+        "render_word": 2,
+        "x": 6806,
+        "y": 4627,
+        "height": 0,
+        "render": {
+          "x": 6806,
+          "y": 4627,
+          "height": 0
+        },
+        "overlay_id": -1,
+        "overlay_word": 0,
+        "overlay_dx": 0,
+        "overlay_dy": 0,
+        "overlay_render": {
+          "x": 6806,
+          "y": 4627,
+          "height": 0
+        },
+        "shadow": {
+          "graphic_id": -1,
+          "render_word": 0,
+          "render": {
+            "x": 6122,
+            "y": 3891,
+            "height": 0
+          }
+        },
+        "phase_id": 5,
+        "phase": "nog niet aangesloten",
+        "controller_index": -1,
+        "human_flag": false,
+        "goal_entry": 67016,
+        "goal_variant": 0,
+        "goal_wait": 0,
+        "task_stopped": false,
+        "selected": false
+      },
+      "external_component": 3,
+      "register_scope": "Only recorded native adapters are retained. Inactive goal data is historical, not current input CPU state. Near D7 keeps its explicit known-bit mask. No physical A3/A4/SP, other task's D7 or unobserved D6 is inferred."
+    }
+  ],
+  "current_milestone_reports": [
+    {
+      "original_report": {
+        "path": "build/pwrgoal/m18-assets/animation-validation.json",
+        "sha256": "f7def536616ec4ed617665078fa645b8ff007b2d0f67b7afa9159466fb9d58fd",
+        "size_bytes": 5420,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "new_graphic_ids": 32,
+        "new_canonical_variants": 192,
+        "render_variants_checked": 192,
+        "preserved_old_record_count": 23816,
+        "gallery_atlas_pages": 6,
+        "gallery_decoded_rgba_bytes": 10471296,
+        "original_instruction_cases_added": 0
+      },
+      "scope": {
+        "scope": "32 original composite IDs and6 palette/flip renderwords. Includes all four typed FE08 programs and all three distinct16142 LOD/scale families. Crop/anchor/mirror review is independent of CPU execution equivalence."
+      }
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/m18-assets/asset-review-validation.json",
+        "sha256": "c1832daf7f8788688eb5f496925b5d2c10be4eda8bd5386c71a7e5a36c8c38c8",
+        "size_bytes": 3161,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "distinct_graphic_ids": 32,
+        "rgba_crops_checked": 192,
+        "exact_mirror_pairs_checked": 96,
+        "gallery_selections": 60,
+        "gallery_body_draws": 396,
+        "gallery_shadow_draws": 0,
+        "gallery_overlay_draws": 0,
+        "uncropped_cell_draws_checked": 396,
+        "atlas_files_loaded": 6,
+        "loaded_atlas_decoded_rgba_bytes": 10471296,
+        "original_instruction_cases_added": 0
+      },
+      "scope": {
+        "scope": "Static original-anchor body inventory only. All displayed images are single body composites. No synthetic shadow, screen/world projection, runtime queue order, timed movement or full audio engine is represented."
+      }
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/m18-host/client-validation.json",
+        "sha256": "820663eeeb541605cbeb69cc6630347020a9eb4d28ea208d21a01593bcb5d484",
+        "size_bytes": 9457,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "original_instruction_cases_added": 0,
+        "checks": 82,
+        "loaded_PNG_pages": 10
+      },
+      "scope": {
+        "limits": [
+          "DOMharness, not a browserengine or human playthrough.",
+          "No HTTP/realtime playback or audible audio/mixer assessment.",
+          "Frames are fullfield fixedLOD2 presentation, not original F3frame equivalence."
+        ],
+        "scope": [
+          "Actual preview/index.html rendering code and originalPNG assets on nativecanvas.",
+          "Exact16142/FE08 crop/renderword/anchor with groundheight0 and no extra overlay orshadow; actorheight1 remains separate.",
+          "Source-bound native86/89 trace events and the actual6c request in the unfinished terminal update resolve through the shipped audition function to validWAVs."
+        ]
+      }
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/m18-host/validation.json",
+        "sha256": "144eba0b8c80cadf42ba36a864f7a889eb731a1d91f9e0a211e29f4d32cc4a7f",
+        "size_bytes": 16508,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "original_instruction_cases_added": 0,
+        "checks": 7189,
+        "advance_calls": 1683,
+        "advanced_ticks": 68775,
+        "compact_native_intervals_verified": 683
+      },
+      "scope": {
+        "limits": [
+          "Native integration is separate from original-instruction and natural-MAME routine comparisons.",
+          "Neutral16142 remains active when its accepted foul reaches the next unknownCDF0 controller.",
+          "Full-field fixedLOD2/4730 scale-word and clippedD4/cache50 are explicit presentation abstractions.",
+          "D7.high is unknown in the near native adapter; inactive goal state is not current CPU context.",
+          "The separate human14db8→16142 route needs its14c4c middle-of-player continuation and remains unconnected."
+        ],
+        "not_run": [
+          "toolinstaller",
+          "cleanenvironment",
+          "fulloldcrossmodematrix",
+          "originalMAMEschedulerreplay"
+        ],
+        "scope": [
+          "Public inputs/read-only API only; no RAM/private coroutine injection.",
+          "Exact M17 fullRAM, publicJSON and goal-adapter prefixes; immutable source/evidence identity.",
+          "16142 actual caller/8 draws/contact/foul and explicit incomplete native action atCDF0.",
+          "FE08 actual A3/A4/program cursor,168+79 draws, ordered sounds, same-update shared tail/AI and next kickoff.",
+          "683 compact intervals plus two incomplete terminal attempts; batches1/8 and three active resets."
+        ]
+      }
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/near-action/validation.json",
+        "sha256": "c599c128359d8e4477c13176e3dc80b369cde03bcf8aa5cef45b61dbb3df27ee",
+        "size_bytes": 22807,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true
+      },
+      "counts": {
+        "total_cases_passed": 8858,
+        "original_instruction_cases": 8858,
+        "count_field": "total_cases_passed",
+        "suite": "near_action_logic_validation"
+      },
+      "scope": {
+        "boundaries": {
+          "0x17188,0x179d0": "Action oracle records renderer inputs and returns; separate17188 image oracle executes its body with explicit4580/4730 input contracts.",
+          "0xb8a": "Callback target and ID retained; scheduler body remains external.",
+          "0xaee": "Original5514 changes match state and records wake21; separate match-task execution remains external.",
+          "0x1886": "Exact sound6c request retained; producer/audio CPU is a separate already recovered subsystem.",
+          "0x974": "Waitword1 and true resumePC retained; scheduler does not run other actors in this caller-local proof.",
+          "0x14ba8": "Direct reset entry reached with original pending caller stack; reset itself not executed.",
+          "0x1619c": "Actual RTS executes through3035e MOVEQ0 and real31644/313c8/31496 success returns when called through30336. Direct human14db8 BEQ retains14c4c as its outer return, from BSR14d2e at14c48; the remainder of that caller is not run."
+        },
+        "comparison": "Every128KiB Work RAM byte except512 stack scratch and16 return bytes; all action/contact/foul events in order. Separate17188 proof compares projected cache fields and actual31a0 arguments. PhysicalD6/D7 checked after every coroutine interval; actual waitword1, resumePC and nested returns checked.",
+        "limitations": [
+          "M17 input files are native checkpoints, not natural MAME CPU register or scheduler captures.",
+          "Directed fixtures prove branch/arithmetic behavior; not every mutated state is claimed naturally reachable.",
+          "Independent MAME cases are explicitly injected caller-local fixtures with skipped output/scheduler bodies; no natural full-match equivalence is claimed.",
+          "17188 read-only image helper supports original LOD0..2; other LODs expose its entry as external.",
+          "Natural16142 input capture and complete foul/restart task scheduling are outside this module."
+        ]
+      }
+    },
+    {
+      "original_report": {
+        "path": "build/pwrgoal/scorer-fe08/validation.json",
+        "sha256": "3818383de993d5e0553257e7956c79ffaa71263ea6cfa00ea9f192a35958932d",
+        "size_bytes": 193194,
+        "included": true
+      },
+      "status_recorded": {
+        "passed": true,
+        "status": "pass"
+      },
+      "counts": {
+        "cases": 8295,
+        "original_instruction_oracle_cases": 7787,
+        "natural_MAME_cases": 508,
+        "original_instruction_cases": 8295,
+        "count_field": "cases",
+        "suite": "scorer_fe08_logic_validation"
+      },
+      "scope": {
+        "compared": [
+          "all 128 KiB WorkRAM except explicit external projection caches and synthetic oracle stack",
+          "every ordered render, sound, scheduler and callback event",
+          "D5/D6/D7/A3/A4 at all live approach, deceleration and scorer yields",
+          "actual 974 wait word, exact original resume PC, stack address and every nested return",
+          "original EXG pairs: restored A0, cursor increment, signed target and unchanged SP",
+          "FEB6 exact four-byte stack discard followed by same-interval FCD4 body",
+          "ground body metadata: base table, pose, D5 render word, no overlay or extra shadow"
+        ],
+        "external_scope": "Projection, sprite queue execution and sound queue execution remain separate contracts; this suite compares their original ordered requests. Natural MAME evidence is separate. Unknown incoming fixture D6 remains unknown; test assignments demonstrate overwrite independence. Other actors are frozen during these isolated scorer chains; actual formation arrival is required."
+      }
+    }
+  ],
+  "small_current_original_reports_included": [
+    {
+      "path": "build/pwrgoal/m17-host/client-validation.json",
+      "sha256": "6ec4c34a7a76b81368b2550aac40a105e69f9c148b25a30a0b368ee4504ff8af",
+      "size_bytes": 9430,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/m17-host/next-boundary-assembly/disassembler-receipt.json",
+      "sha256": "dcfa45f1dea55b88ac8c62a4c7a9a3d978f1bf64ce896bf57bf945a891b5a8f1",
+      "size_bytes": 2181,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/m17-host/validation.json",
+      "sha256": "a72451b456c92d355a926cff246dff4745d58dfcc63926cd740ad78811792eb4",
+      "size_bytes": 16856,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/m18-assets/animation-validation.json",
+      "sha256": "f7def536616ec4ed617665078fa645b8ff007b2d0f67b7afa9159466fb9d58fd",
+      "size_bytes": 5420,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/m18-assets/asset-review-validation.json",
+      "sha256": "c1832daf7f8788688eb5f496925b5d2c10be4eda8bd5386c71a7e5a36c8c38c8",
+      "size_bytes": 3161,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/m18-host/client-validation.json",
+      "sha256": "820663eeeb541605cbeb69cc6630347020a9eb4d28ea208d21a01593bcb5d484",
+      "size_bytes": 9457,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/m18-host/validation.json",
+      "sha256": "144eba0b8c80cadf42ba36a864f7a889eb731a1d91f9e0a211e29f4d32cc4a7f",
+      "size_bytes": 16508,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/near-action/validation.json",
+      "sha256": "c599c128359d8e4477c13176e3dc80b369cde03bcf8aa5cef45b61dbb3df27ee",
+      "size_bytes": 22807,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/scorer-fe08/validation.json",
+      "sha256": "3818383de993d5e0553257e7956c79ffaa71263ea6cfa00ea9f192a35958932d",
+      "size_bytes": 193194,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/scorer-variants/animation-validation.json",
+      "sha256": "5d71c0118f155b20e7ce5d5d840e6f8c005baeadbd855a528bf99cd2f88f8f9e",
+      "size_bytes": 4871,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/scorer-variants/asset-review-validation.json",
+      "sha256": "b0aeafef534cb2c9b2b20b018b3ad9aec6f94e77d980b6b25d6adc2aa8060805",
+      "size_bytes": 2110,
+      "included": true
+    },
+    {
+      "path": "build/pwrgoal/scorer-variants/validation.json",
+      "sha256": "84bdba8b022dfd149fcc1d664099d6e6c4e4e68d6c24540574807c47cc4605ee",
+      "size_bytes": 66222,
+      "included": true
+    }
+  ],
+  "generated_review_inputs_intentionally_not_selected": [
+    "build/pwrgoal/ai-animations/atlases/atlases.json",
+    "build/pwrgoal/front-ball/animations.json",
+    "build/pwrgoal/front-ball/gallery.html",
+    "build/pwrgoal/official-contact/animations.json",
+    "build/pwrgoal/official-contact/gallery.html",
+    "build/pwrgoal/scorer-variants/animations.json",
+    "build/pwrgoal/scorer-variants/gallery.html"
+  ]
+}

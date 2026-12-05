@@ -1,0 +1,794 @@
+{
+  "passed": true,
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "source_sha256": {
+    "logic/recovered_ball_control.c": "f81182cc7e62442b352a138064c1beb8fe39c61b0b2d22f0a573c9c07a3ee21f",
+    "logic/recovered_ball_control.h": "3f648918e0cd2591648c5acfac3d790612366affbc778afd9a2ee0c6f839e241",
+    "logic/recovered_field.h": "942194888bca799586c3f19f20984f6d6aaa4b5c3278af4d78bd2236536a1ffd",
+    "logic/recovered_foul.c": "f9452ab700bc5cba3398feef7401ab3b3c36adce7c25079c183085ef87b58a92",
+    "logic/recovered_foul.h": "2cc512e8dfdd16a813d91ed7061ec7c43e2fe20e8994b0a5138cb2ee9f2be4f7",
+    "logic/recovered_match.h": "a65d33e1376d3a373f9ff1b4b7b9df90ccf92f387178b8c2c422aec688e17116",
+    "logic/recovered_movement.c": "7c607efcef039141d0bc8c8172c5ed1fe67dece9ce4e18b3c6319f937ec94434",
+    "logic/recovered_movement.h": "e965f7e13e9b71f30a6c0f4c24f1639b9f02a93bcf45ac3c3c82637e9a2a664b",
+    "scripts/validate_foul.py": "a16f609762de287f269171357cdf7c2a9dfc8c50be319fa4b474de4c43abc7df",
+    "scripts/validate_match.py": "c67ecf4cc976b824a1e8cb922d8bdaaded7b5cfb912dd50d2f1ee745ffe4971f",
+    "scripts/validation_provenance.py": "f0179655893d1c44474181a1a8f485adccba267cfea7bb7c26ff50f62aac64c8"
+  },
+  "inputs": [
+    {
+      "path": "captures/native-m18-boundaries/neutral-before-next-attempt-workram.bin",
+      "bytes": 131072,
+      "sha256": "c7d76d7eb2abc8e11906a642ab1bb72f23c9b9b49b16dbad7008b7b3e3820a46"
+    },
+    {
+      "path": "captures/native-m18-boundaries/neutral-before-next-attempt-snapshot.json",
+      "bytes": 45494,
+      "sha256": "70ce2e159608d274c8a080b99f1804df59843b34f15832b27dd76622bed59eab"
+    },
+    {
+      "path": "captures/native-m18-boundaries/neutral-at-boundary-workram.bin",
+      "bytes": 131072,
+      "sha256": "6d3ca47c51e3ef3dfbb8c7aae601387bd091e60a5d5dc8fafe8cd25183c812b8"
+    },
+    {
+      "path": "captures/native-m18-boundaries/neutral-at-boundary-snapshot.json",
+      "bytes": 45609,
+      "sha256": "6a82e8abf9193e076edcc6c452c12796d93ac555782b0c2a7306a0b19211d5db"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/trace.json.gz",
+      "bytes": 143152,
+      "sha256": "805733de1b53a7cb54ade0683978e06da545b95eab44a3123505e6024963dafb"
+    },
+    {
+      "path": "captures/m19-cdf0-compact/action_entry-workram.bin",
+      "bytes": 131072,
+      "sha256": "1dae0c838071b4fb015aaafc3fe5bc069e617d6fe94e11358e71f772ab733ba3"
+    }
+  ],
+  "cases": 2873,
+  "groups": {
+    "M18_boundary_real_busy_actor": 128,
+    "real_557c_dispatch_caller_D0_word": 16,
+    "actor_ready_signed_byte_and_height": 30,
+    "counter_signed_branch_wrap_and_controller": 96,
+    "three_actor_selection_flags_ties_and_D7high": 512,
+    "announcement_nested_returns_and_signed_word": 21,
+    "ordinary_BYTE_clear_then_WORD_gate": 12,
+    "rare_effect_mode_flags_counter_rng_guards": 320,
+    "effect_allocator_16_slots_live_D4": 17,
+    "unknown_D4_stops_before_effect_write": 8,
+    "effect_wait_or_exact_external_D458": 9,
+    "external_D458_return_contract_only": 16,
+    "severe_wait_requires_new_announcement": 3,
+    "severe_dual_completion_gates": 15,
+    "callbacks_restore_exact_LIFO_and_acceptance": 8,
+    "coordinate_WORD_overflow_and_BMI_not_BLT": 120,
+    "penalty_direct_branch_no_fake_return": 3,
+    "nearest_only_first_nine_with_ties": 512,
+    "receiver_ready_and_final_announcement": 10,
+    "full_ordinary_controller_with_external_inputs": 288,
+    "full_severe_controller_with_external_inputs": 416,
+    "natural_MAME_CDF0_intervals": 313
+  },
+  "original_instructions": {
+    "M18_boundary_real_busy_actor": 4096,
+    "real_557c_dispatch_caller_D0_word": 512,
+    "actor_ready_signed_byte_and_height": 4824,
+    "counter_signed_branch_wrap_and_controller": 44235,
+    "three_actor_selection_flags_ties_and_D7high": 208155,
+    "announcement_nested_returns_and_signed_word": 234,
+    "ordinary_BYTE_clear_then_WORD_gate": 192,
+    "rare_effect_mode_flags_counter_rng_guards": 17652,
+    "effect_allocator_16_slots_live_D4": 1019,
+    "unknown_D4_stops_before_effect_write": 160,
+    "effect_wait_or_exact_external_D458": 85,
+    "external_D458_return_contract_only": 784,
+    "severe_wait_requires_new_announcement": 21,
+    "severe_dual_completion_gates": 123,
+    "callbacks_restore_exact_LIFO_and_acceptance": 382,
+    "coordinate_WORD_overflow_and_BMI_not_BLT": 3028,
+    "penalty_direct_branch_no_fake_return": 48,
+    "nearest_only_first_nine_with_ties": 92995,
+    "receiver_ready_and_final_announcement": 117,
+    "full_ordinary_controller_with_external_inputs": 26816,
+    "full_severe_controller_with_external_inputs": 27584
+  },
+  "original_memory_writes": {
+    "M18_boundary_real_busy_actor": 2176,
+    "real_557c_dispatch_caller_D0_word": 272,
+    "actor_ready_signed_byte_and_height": 1086,
+    "counter_signed_branch_wrap_and_controller": 7863,
+    "three_actor_selection_flags_ties_and_D7high": 39618,
+    "announcement_nested_returns_and_signed_word": 93,
+    "ordinary_BYTE_clear_then_WORD_gate": 63,
+    "rare_effect_mode_flags_counter_rng_guards": 4528,
+    "effect_allocator_16_slots_live_D4": 193,
+    "unknown_D4_stops_before_effect_write": 44,
+    "effect_wait_or_exact_external_D458": 22,
+    "external_D458_return_contract_only": 224,
+    "severe_wait_requires_new_announcement": 8,
+    "severe_dual_completion_gates": 39,
+    "callbacks_restore_exact_LIFO_and_acceptance": 120,
+    "coordinate_WORD_overflow_and_BMI_not_BLT": 608,
+    "penalty_direct_branch_no_fake_return": 0,
+    "nearest_only_first_nine_with_ties": 12934,
+    "receiver_ready_and_final_announcement": 41,
+    "full_ordinary_controller_with_external_inputs": 5216,
+    "full_severe_controller_with_external_inputs": 5472
+  },
+  "events": {
+    "M18_boundary_real_busy_actor": 256,
+    "real_557c_dispatch_caller_D0_word": 32,
+    "actor_ready_signed_byte_and_height": 114,
+    "counter_signed_branch_wrap_and_controller": 768,
+    "three_actor_selection_flags_ties_and_D7high": 3787,
+    "announcement_nested_returns_and_signed_word": 7,
+    "ordinary_BYTE_clear_then_WORD_gate": 6,
+    "rare_effect_mode_flags_counter_rng_guards": 800,
+    "effect_allocator_16_slots_live_D4": 18,
+    "unknown_D4_stops_before_effect_write": 4,
+    "effect_wait_or_exact_external_D458": 1,
+    "external_D458_return_contract_only": 32,
+    "severe_wait_requires_new_announcement": 0,
+    "severe_dual_completion_gates": 1,
+    "callbacks_restore_exact_LIFO_and_acceptance": 20,
+    "coordinate_WORD_overflow_and_BMI_not_BLT": 0,
+    "penalty_direct_branch_no_fake_return": 0,
+    "nearest_only_first_nine_with_ties": 1269,
+    "receiver_ready_and_final_announcement": 9,
+    "full_ordinary_controller_with_external_inputs": 640,
+    "full_severe_controller_with_external_inputs": 608
+  },
+  "branches": {
+    "0xced0": 681,
+    "0xcee0": 645,
+    "0xcfd4": 62,
+    "0xcf92": 33,
+    "0xcfa2": 33,
+    "0xcfc4": 3,
+    "0xcfb4": 6,
+    "0xd032": 65,
+    "0xd052": 78,
+    "0xd090": 204,
+    "0xd0e2": 80,
+    "0xd118": 576,
+    "0xd132": 490
+  },
+  "result_digests": {
+    "M18_boundary_real_busy_actor": "dbd0a9f18e5a5918a3a2077e80fd958aeb2595d70ede9419cf4f491a7f4d8a36",
+    "real_557c_dispatch_caller_D0_word": "96e72dd14b409e1f15f36d98ed4248494cade70cc1c5e9311799475f352f3917",
+    "actor_ready_signed_byte_and_height": "83dbc4655d0260eae28d659cdceb5d2ba40bb918140fa57687e661e7ed750ae2",
+    "counter_signed_branch_wrap_and_controller": "054cb0eb7a2ca8e97b00dab1b7f8802645c8d97b9a7e0be4d1c7363e554ad717",
+    "three_actor_selection_flags_ties_and_D7high": "67b6828ab83ef1b5868d538983012a01f8bcf96bbdec926e36111278402c072d",
+    "announcement_nested_returns_and_signed_word": "36b639cfdccc102c302fb7828976c182290d8c1695d4e94a865895987e4edd13",
+    "ordinary_BYTE_clear_then_WORD_gate": "4866f3dd82d1dd6c5b9ae67e3892e366a81c6acb0f176b7458fdfc83cf754cc6",
+    "rare_effect_mode_flags_counter_rng_guards": "9bd72af62ba4cd4cd88ea6abc526accd17af69379df6d7c70dbfd0d7c87522af",
+    "effect_allocator_16_slots_live_D4": "7d8dfdeb99a0f3cf58dc3a60808cae8920af5e45fbff5d2fd8355a62abd90d04",
+    "unknown_D4_stops_before_effect_write": "d6893d35687efc10f18e8049b01565670a2d059e3109108b34ec457f995e4f76",
+    "effect_wait_or_exact_external_D458": "beb37ef5bbf931046a9f07d3169a0a24ec1ebc131a6b86c9e00ace22295234c4",
+    "external_D458_return_contract_only": "9b213708f6cf6c432ddeb2f4d056b49b01e136fd796252f4000f4ac1c8d10eba",
+    "severe_wait_requires_new_announcement": "a23c41177384317e2a809c049676c045f9b652a8a092bb749f07123abb58b228",
+    "severe_dual_completion_gates": "ae5d46df398cd07518473d7588c88d22cd0f23baeb464dc690547a5c0f949eed",
+    "callbacks_restore_exact_LIFO_and_acceptance": "78f90a860bea7565997dc2dc9a4a643075f3c7eee5231fd39a2dd965990427ca",
+    "coordinate_WORD_overflow_and_BMI_not_BLT": "22f8d9e9ea8946fc15ba849fd726bdfa927dcfb5a3ad9646dbdc73b8311f599d",
+    "penalty_direct_branch_no_fake_return": "0b67ed405de03a9fa4bd2c25ee44c639676e30e7a8bb4189b179af9c3305f4e9",
+    "nearest_only_first_nine_with_ties": "345f9e1141810682a16e82ea3bba2ff838212e25789a1cf6c06e45078ca486fe",
+    "receiver_ready_and_final_announcement": "1a4515fb5dfed8330eba4aea1499e2344fe31a6039a5b8b2811877798ef463a8",
+    "full_ordinary_controller_with_external_inputs": "4f58d427c18acd5ffc922b5fe6bc00b38e269b30c405e9301a3566e385bc6496",
+    "full_severe_controller_with_external_inputs": "b95e79488244fa23f295711d744d8754aaceecd89019099a9914a5c6ef052616"
+  },
+  "chains": [
+    {
+      "group": "full_ordinary_controller_with_external_inputs",
+      "external_inputs": "Announcement/worker completion and actor readiness explicitly supplied at actual gates; no worker body equivalence claim.",
+      "intervals": [
+        {
+          "pc": "0x974",
+          "continuation": "0xcef6",
+          "wait": 10,
+          "stack_bytes": 18,
+          "events": [
+            [
+              1,
+              3,
+              6278,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              135,
+              6278,
+              0,
+              0,
+              0
+            ],
+            [
+              6,
+              36,
+              2954,
+              4274888,
+              1,
+              0
+            ],
+            [
+              6,
+              20,
+              2954,
+              4271816,
+              1,
+              0
+            ],
+            [
+              6,
+              21,
+              2954,
+              4272072,
+              1,
+              0
+            ],
+            [
+              6,
+              23,
+              2954,
+              4272584,
+              1,
+              0
+            ],
+            [
+              6,
+              22,
+              2954,
+              4272328,
+              1,
+              0
+            ],
+            [
+              4,
+              44,
+              2798,
+              4271816,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": [
+            [
+              3,
+              37,
+              2688,
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": [
+            [
+              3,
+              37,
+              2688,
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0xcf4a",
+          "wait": 120,
+          "stack_bytes": 18,
+          "events": [
+            [
+              6,
+              44,
+              2954,
+              0,
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0xcf58",
+          "wait": 1,
+          "stack_bytes": 18,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0xd112",
+          "wait": 1,
+          "stack_bytes": 6,
+          "events": [
+            [
+              2,
+              180,
+              6734,
+              0,
+              0,
+              0
+            ],
+            [
+              6,
+              20,
+              2954,
+              4271816,
+              1,
+              0
+            ],
+            [
+              6,
+              22,
+              2954,
+              4272328,
+              1,
+              0
+            ],
+            [
+              6,
+              23,
+              2954,
+              4272584,
+              1,
+              0
+            ],
+            [
+              6,
+              21,
+              2954,
+              4272072,
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0xb18",
+          "continuation": "0xb18",
+          "wait": 0,
+          "stack_bytes": 0,
+          "events": [
+            [
+              6,
+              16,
+              2954,
+              4270792,
+              1,
+              0
+            ],
+            [
+              6,
+              36,
+              2954,
+              4274888,
+              1,
+              0
+            ],
+            [
+              11,
+              0,
+              2840,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "group": "full_severe_controller_with_external_inputs",
+      "external_inputs": "Announcement/worker completion and actor readiness explicitly supplied at actual gates; no worker body equivalence claim.",
+      "intervals": [
+        {
+          "pc": "0x974",
+          "continuation": "0xcff0",
+          "wait": 10,
+          "stack_bytes": 18,
+          "events": [
+            [
+              1,
+              3,
+              6278,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              135,
+              6278,
+              0,
+              0,
+              0
+            ],
+            [
+              6,
+              36,
+              2954,
+              4274888,
+              1,
+              0
+            ],
+            [
+              6,
+              20,
+              2954,
+              4271816,
+              1,
+              0
+            ],
+            [
+              6,
+              21,
+              2954,
+              4272072,
+              1,
+              0
+            ],
+            [
+              6,
+              23,
+              2954,
+              4272584,
+              1,
+              0
+            ],
+            [
+              6,
+              22,
+              2954,
+              4272328,
+              1,
+              0
+            ],
+            [
+              4,
+              44,
+              2798,
+              4271816,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": [
+            [
+              3,
+              37,
+              2688,
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": [
+            [
+              3,
+              37,
+              2688,
+              0,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0xd03a",
+          "wait": 1,
+          "stack_bytes": 18,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0xd03a",
+          "wait": 1,
+          "stack_bytes": 18,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0x8274",
+          "wait": 1,
+          "stack_bytes": 22,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0xd05a",
+          "wait": 1,
+          "stack_bytes": 18,
+          "events": [
+            [
+              6,
+              44,
+              2954,
+              0,
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0xd05a",
+          "wait": 1,
+          "stack_bytes": 18,
+          "events": []
+        },
+        {
+          "pc": "0x974",
+          "continuation": "0xd112",
+          "wait": 1,
+          "stack_bytes": 6,
+          "events": [
+            [
+              6,
+              20,
+              2954,
+              4271816,
+              1,
+              0
+            ],
+            [
+              6,
+              22,
+              2954,
+              4272328,
+              1,
+              0
+            ],
+            [
+              6,
+              23,
+              2954,
+              4272584,
+              1,
+              0
+            ],
+            [
+              6,
+              21,
+              2954,
+              4272072,
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "pc": "0xb18",
+          "continuation": "0xb18",
+          "wait": 0,
+          "stack_bytes": 0,
+          "events": [
+            [
+              6,
+              16,
+              2954,
+              4270792,
+              1,
+              0
+            ],
+            [
+              6,
+              36,
+              2954,
+              4274888,
+              1,
+              0
+            ],
+            [
+              11,
+              0,
+              2840,
+              0,
+              0,
+              0
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "independent_mame": {
+    "executed": true,
+    "passed": true,
+    "engine": "MAME0.276 original MC68020",
+    "role": "Independent injected caller-local intervals, not natural capture",
+    "intervals": 16,
+    "full_nonstack_ram_equal": true,
+    "all_registers_equal": true,
+    "task_owned_stack_equal": true,
+    "ordered_events_equal": true,
+    "result_sha256": "39e422aefd8c2cb0eff507afd9583d636c6271f817292c812d5b2ff98e539fce",
+    "debug_script_sha256": "bca5f73f4e3db29b1f6e88f8c12c4cf9b37319542b8c43deab80ad1325c3a0a1",
+    "temporary_dump_bytes": 2097152,
+    "retained_dump_bytes": 0
+  },
+  "natural_mame": {
+    "executed": true,
+    "passed": true,
+    "engine": "MAME0.276 natural original task21 capture",
+    "intervals": 313,
+    "inputs": [
+      {
+        "path": "captures/m19-cdf0-compact/trace.json.gz",
+        "bytes": 143152,
+        "sha256": "805733de1b53a7cb54ade0683978e06da545b95eab44a3123505e6024963dafb"
+      },
+      {
+        "path": "captures/m19-cdf0-compact/action_entry-workram.bin",
+        "bytes": 131072,
+        "sha256": "1dae0c838071b4fb015aaafc3fe5bc069e617d6fe94e11358e71f772ab733ba3"
+      }
+    ],
+    "task_slot": "0x40e378",
+    "entry_sp": "0x40e572",
+    "measured_entry_D7": "0x0",
+    "frame_start": 5425,
+    "frame_finish": 5865,
+    "all_15_registers_equal": true,
+    "task_owned_stack_equal": true,
+    "actual_waits_equal": true,
+    "waits": {
+      "1": 310,
+      "10": 1,
+      "120": 1
+    },
+    "compared_regions": [
+      {
+        "name": "match",
+        "address": "0x410090",
+        "bytes": 368
+      },
+      {
+        "name": "foul",
+        "address": "0x4106c0",
+        "bytes": 288
+      },
+      {
+        "name": "actors",
+        "address": "0x4123c0",
+        "bytes": 5952
+      },
+      {
+        "name": "ball",
+        "address": "0x413b48",
+        "bytes": 256
+      },
+      {
+        "name": "effect",
+        "address": "0x40fc66",
+        "bytes": 592
+      },
+      {
+        "name": "modes",
+        "address": "0x40f780",
+        "bytes": 64
+      }
+    ],
+    "compared_bytes_per_interval": 7520,
+    "full_workram_interval_claim": false,
+    "helper_entry_order_equal": true,
+    "sound_arguments_equal": true,
+    "stack_event_arguments_equal": true,
+    "callback_success_Cflag_measured": false,
+    "event_counts": {
+      "SOUND": 3,
+      "WAIT_ACTOR": 22,
+      "PHASE": 10,
+      "CALLBACK": 12,
+      "ALLOCATE": 3,
+      "ANNOUNCEMENT": 2,
+      "STOP_SOUND": 1
+    },
+    "announcements": [
+      {
+        "interval": 21,
+        "id": 65523,
+        "ret": "0xcf18",
+        "frame": 5455
+      },
+      {
+        "interval": 164,
+        "id": 65522,
+        "ret": "0xcf2e",
+        "frame": 5598
+      }
+    ],
+    "external_actor_inputs": "Each measured BEFORE region is restored; asynchronous16142/dd90/e1de/official/announcement workers are not translated by this comparison.",
+    "result_sha256": "29141873b36f03f41bfc6923762e531c715c3918f5600973f71824bd61894bea"
+  },
+  "proof": {
+    "full_workram_equal_except_synthetic_stack": true,
+    "all_D0_D7_A0_A6_equal": true,
+    "full_workram_scope": "The2560 directed original-instruction cases and16 separately corroborating injected MAME intervals. Natural MAME has the explicitly listed7520-byte region scope.",
+    "original_task_owned_stack_equal": true,
+    "ordered_events_equal": true,
+    "actual_waits_and_returns_equal": true,
+    "scope": "cdf0..d15c plus exact503a/5070/5098,52be,d400,8256/8276,6e68/6ec0,d438 and reused2b288.",
+    "external_bodies": [
+      "1886",
+      "1a4e",
+      "b8a",
+      "aee",
+      "a80",
+      "974",
+      "b18",
+      "d458",
+      "10e50"
+    ],
+    "limitations": [
+      "Native M18 input is not a physical CPU register capture; unknown incoming registers are varied.",
+      "D7 belongs to matchtask21 and preserves high16; actor16142 remains separately active.",
+      "Effect slot+8 copies incoming D4.low, whose unknown mask remains explicit in state.",
+      "Audio/callback/scheduler bodies are ordered external events, not fake executed workers.",
+      "D458 and penalty10e50 stop at their real call/branch with live registers/stack.",
+      "Injected MAME intervals, when executed, are not natural gameplay."
+    ]
+  }
+}

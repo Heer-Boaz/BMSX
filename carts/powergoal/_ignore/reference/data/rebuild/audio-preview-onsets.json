@@ -1,0 +1,2673 @@
+{
+  "kind": "retained_audio_preview_parameters",
+  "scope": "One previously observed representative ES5505 onset per original sample window. Rebuilds the established unfiltered WAV auditions from the separately supplied ROM. This is a reduced recipe, not the omitted raw capture or a new execution validation.",
+  "source_catalog": {
+    "path": "build/pwrgoal/audio/audio-assets.json",
+    "sha256": "01f2fe79c6cb6cbfc8d1d56aaf8e43f00f393a24b14a041b3efa9581ea0233ae"
+  },
+  "source_onsets": {
+    "path": "build/pwrgoal/audio/voice-starts.json",
+    "sha256": "a3edb49d0fefc4900d0e61b3f58ebaf68693bb439ddcee2282aedb75d229871b",
+    "size_bytes": 1244422,
+    "raw_trace_included": false
+  },
+  "region_sha256": "b4a3ca2ecdd01faa433958f701877c6541e8f16ac83f647468abeb2df03a9a22",
+  "waveforms": [
+    {
+      "id": "bank0-20631-26d5e",
+      "onset": {
+        "event": 31628,
+        "frame": 5031,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 67920384,
+        "end_raw_9": 81443840,
+        "accumulator_raw_9": 67920511,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-26d60-2858c",
+      "onset": {
+        "event": 31556,
+        "frame": 5001,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 670,
+        "start_raw_9": 81444864,
+        "end_raw_9": 84613120,
+        "accumulator_raw_9": 81444991,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-2858e-29c4b",
+      "onset": {
+        "event": 31475,
+        "frame": 4971,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 710,
+        "start_raw_9": 84614144,
+        "end_raw_9": 87594496,
+        "accumulator_raw_9": 84614271,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-324f9-365d1",
+      "onset": {
+        "event": 31340,
+        "frame": 4911,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 472,
+        "start_raw_9": 105509376,
+        "end_raw_9": 114008576,
+        "accumulator_raw_9": 105509503,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-365d3-382b6",
+      "onset": {
+        "event": 953885,
+        "frame": 1824,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 596,
+        "start_raw_9": 114009600,
+        "end_raw_9": 117795840,
+        "accumulator_raw_9": 114009727,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-382b8-3c81b",
+      "onset": {
+        "event": 31196,
+        "frame": 4851,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 117796864,
+        "end_raw_9": 126891520,
+        "accumulator_raw_9": 117796991,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-3c81d-3f36f",
+      "onset": {
+        "event": 31124,
+        "frame": 4821,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 752,
+        "start_raw_9": 126892544,
+        "end_raw_9": 132570624,
+        "accumulator_raw_9": 126892671,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-3f371-41a49",
+      "onset": {
+        "event": 31043,
+        "frame": 4791,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 132571648,
+        "end_raw_9": 137662976,
+        "accumulator_raw_9": 132571775,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-41a4b-47e34",
+      "onset": {
+        "event": 30971,
+        "frame": 4761,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 710,
+        "start_raw_9": 137664000,
+        "end_raw_9": 150759424,
+        "accumulator_raw_9": 137664127,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-47e36-4cf2e",
+      "onset": {
+        "event": 30899,
+        "frame": 4731,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 596,
+        "start_raw_9": 150760448,
+        "end_raw_9": 161373184,
+        "accumulator_raw_9": 150760575,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-4cf30-4f6de",
+      "onset": {
+        "event": 665762,
+        "frame": 1552,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 532,
+        "start_raw_9": 161374208,
+        "end_raw_9": 166575104,
+        "accumulator_raw_9": 161374335,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-4f6e0-55ad2",
+      "onset": {
+        "event": 30755,
+        "frame": 4671,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 710,
+        "start_raw_9": 166576128,
+        "end_raw_9": 179676160,
+        "accumulator_raw_9": 166576255,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-55ad4-5ab3d",
+      "onset": {
+        "event": 30683,
+        "frame": 4641,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 502,
+        "start_raw_9": 179677184,
+        "end_raw_9": 190216704,
+        "accumulator_raw_9": 179677311,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-5ab3f-5eb48",
+      "onset": {
+        "event": 1919346,
+        "frame": 3110,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 710,
+        "start_raw_9": 190217728,
+        "end_raw_9": 198610944,
+        "accumulator_raw_9": 190217855,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-5eb4a-6317f",
+      "onset": {
+        "event": 675564,
+        "frame": 1562,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 198611968,
+        "end_raw_9": 207814144,
+        "accumulator_raw_9": 198612095,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-63181-653f4",
+      "onset": {
+        "event": 30476,
+        "frame": 4551,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 710,
+        "start_raw_9": 207815168,
+        "end_raw_9": 212330496,
+        "accumulator_raw_9": 207815295,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-653f6-66f02",
+      "onset": {
+        "event": 30395,
+        "frame": 4521,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 596,
+        "start_raw_9": 212331520,
+        "end_raw_9": 215876608,
+        "accumulator_raw_9": 212331647,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-66f04-69cc9",
+      "onset": {
+        "event": 688223,
+        "frame": 1573,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 215877632,
+        "end_raw_9": 221876736,
+        "accumulator_raw_9": 215877759,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-69ccb-6b37f",
+      "onset": {
+        "event": 30260,
+        "frame": 4461,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 221877760,
+        "end_raw_9": 224853504,
+        "accumulator_raw_9": 221877887,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-6b381-6cc6d",
+      "onset": {
+        "event": 1928962,
+        "frame": 3175,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 224854528,
+        "end_raw_9": 228121088,
+        "accumulator_raw_9": 224854655,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-6cc6f-70590",
+      "onset": {
+        "event": 30107,
+        "frame": 4401,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 228122112,
+        "end_raw_9": 235610112,
+        "accumulator_raw_9": 228122239,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-70592-747e4",
+      "onset": {
+        "event": 584024,
+        "frame": 1477,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 710,
+        "start_raw_9": 235611136,
+        "end_raw_9": 244303872,
+        "accumulator_raw_9": 235611263,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-747e6-782d8",
+      "onset": {
+        "event": 1968311,
+        "frame": 3441,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 670,
+        "start_raw_9": 244304896,
+        "end_raw_9": 252030976,
+        "accumulator_raw_9": 244305023,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-782da-7c79b",
+      "onset": {
+        "event": 748003,
+        "frame": 1640,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 796,
+        "start_raw_9": 252032000,
+        "end_raw_9": 261043712,
+        "accumulator_raw_9": 252032127,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-7c79d-7e4b7",
+      "onset": {
+        "event": 1188528,
+        "frame": 2062,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 670,
+        "start_raw_9": 261044736,
+        "end_raw_9": 264859136,
+        "accumulator_raw_9": 261044863,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-7e4b9-7fffd",
+      "onset": {
+        "event": 1196138,
+        "frame": 2072,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 752,
+        "start_raw_9": 264860160,
+        "end_raw_9": 268433920,
+        "accumulator_raw_9": 264860287,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-8bf65-8fd82",
+      "onset": {
+        "event": 27731,
+        "frame": 3411,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 580,
+        "start_raw_9": 293521920,
+        "end_raw_9": 301663232,
+        "accumulator_raw_9": 293522047,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-8fd84-966e2",
+      "onset": {
+        "event": 27668,
+        "frame": 3381,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 580,
+        "start_raw_9": 301664256,
+        "end_raw_9": 315474944,
+        "accumulator_raw_9": 301664383,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-966e4-97ce9",
+      "onset": {
+        "event": 27587,
+        "frame": 3351,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 586,
+        "start_raw_9": 315475968,
+        "end_raw_9": 318362112,
+        "accumulator_raw_9": 315476095,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-97ceb-9cacc",
+      "onset": {
+        "event": 27515,
+        "frame": 3321,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 318363136,
+        "end_raw_9": 328570880,
+        "accumulator_raw_9": 318363263,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-9cace-a26fe",
+      "onset": {
+        "event": 27443,
+        "frame": 3291,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 580,
+        "start_raw_9": 328571904,
+        "end_raw_9": 340655104,
+        "accumulator_raw_9": 328572031,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-a2700-a9ce4",
+      "onset": {
+        "event": 27371,
+        "frame": 3261,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 340656128,
+        "end_raw_9": 356108288,
+        "accumulator_raw_9": 340656255,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-a9ce6-b25c5",
+      "onset": {
+        "event": 27299,
+        "frame": 3231,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 646,
+        "start_raw_9": 356109312,
+        "end_raw_9": 374049280,
+        "accumulator_raw_9": 356109439,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-b25c7-b4b5a",
+      "onset": {
+        "event": 1933891,
+        "frame": 3207,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 646,
+        "start_raw_9": 374050304,
+        "end_raw_9": 378975232,
+        "accumulator_raw_9": 374050431,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-b4b5c-be6f4",
+      "onset": {
+        "event": 28235,
+        "frame": 3621,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 608,
+        "start_raw_9": 378976256,
+        "end_raw_9": 399370240,
+        "accumulator_raw_9": 378976383,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-c2f4e-cba33",
+      "onset": {
+        "event": 28091,
+        "frame": 3561,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 408853504,
+        "end_raw_9": 427058688,
+        "accumulator_raw_9": 408853631,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-cba35-d50f6",
+      "onset": {
+        "event": 28019,
+        "frame": 3531,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 427059712,
+        "end_raw_9": 446819328,
+        "accumulator_raw_9": 427059839,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-d50f8-d76f8",
+      "onset": {
+        "event": 27947,
+        "frame": 3501,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 446820352,
+        "end_raw_9": 451801088,
+        "accumulator_raw_9": 446820479,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-d76fa-dbb18",
+      "onset": {
+        "event": 27875,
+        "frame": 3471,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 451802112,
+        "end_raw_9": 460730368,
+        "accumulator_raw_9": 451802239,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-dbb1a-e1f9b",
+      "onset": {
+        "event": 27803,
+        "frame": 3441,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 672,
+        "start_raw_9": 460731392,
+        "end_raw_9": 473904640,
+        "accumulator_raw_9": 460731519,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-e1f9d-e6d08",
+      "onset": {
+        "event": 28811,
+        "frame": 3861,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 692,
+        "start_raw_9": 473905664,
+        "end_raw_9": 484052992,
+        "accumulator_raw_9": 473905791,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-e6d0a-eb222",
+      "onset": {
+        "event": 28739,
+        "frame": 3831,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 672,
+        "start_raw_9": 484054016,
+        "end_raw_9": 493110272,
+        "accumulator_raw_9": 484054143,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-eb224-ee2c6",
+      "onset": {
+        "event": 28667,
+        "frame": 3801,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 638,
+        "start_raw_9": 493111296,
+        "end_raw_9": 499485696,
+        "accumulator_raw_9": 493111423,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-ee2c8-f13b2",
+      "onset": {
+        "event": 28595,
+        "frame": 3771,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 499486720,
+        "end_raw_9": 505897984,
+        "accumulator_raw_9": 499486847,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-f13b4-f9b20",
+      "onset": {
+        "event": 28523,
+        "frame": 3741,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 580,
+        "start_raw_9": 505899008,
+        "end_raw_9": 523649024,
+        "accumulator_raw_9": 505899135,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-f9b22-fda27",
+      "onset": {
+        "event": 28460,
+        "frame": 3711,
+        "capture": "audio-scan-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 523650048,
+        "end_raw_9": 531910144,
+        "accumulator_raw_9": 523650175,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank0-fda29-ff25b",
+      "onset": {
+        "event": 1927814,
+        "frame": 3167,
+        "capture": "audio-attract-002",
+        "bank_register": 4,
+        "active_last": 31,
+        "frequency": 534,
+        "start_raw_9": 531911168,
+        "end_raw_9": 535082496,
+        "accumulator_raw_9": 531911295,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-01721-03831",
+      "onset": {
+        "event": 32042,
+        "frame": 5211,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 3031552,
+        "end_raw_9": 7365120,
+        "accumulator_raw_9": 3031679,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-03833-080b3",
+      "onset": {
+        "event": 31970,
+        "frame": 5181,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 7366144,
+        "end_raw_9": 16868864,
+        "accumulator_raw_9": 7366271,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-080b5-10a35",
+      "onset": {
+        "event": 31898,
+        "frame": 5151,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 16869888,
+        "end_raw_9": 34892288,
+        "accumulator_raw_9": 16870015,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-10a37-15b2d",
+      "onset": {
+        "event": 31826,
+        "frame": 5121,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 662,
+        "start_raw_9": 34893312,
+        "end_raw_9": 45505024,
+        "accumulator_raw_9": 34893439,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-15b2f-1a5c5",
+      "onset": {
+        "event": 31763,
+        "frame": 5091,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 45506048,
+        "end_raw_9": 55282176,
+        "accumulator_raw_9": 45506175,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-1fd33-2b269",
+      "onset": {
+        "event": 675587,
+        "frame": 1562,
+        "capture": "audio-attract-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 66741760,
+        "end_raw_9": 90493440,
+        "accumulator_raw_9": 66741887,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-2b26b-3e1b0",
+      "onset": {
+        "event": 32402,
+        "frame": 5361,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 710,
+        "start_raw_9": 90494464,
+        "end_raw_9": 130244608,
+        "accumulator_raw_9": 90494591,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-3e1b2-4b3d8",
+      "onset": {
+        "event": 32195,
+        "frame": 5271,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 130245632,
+        "end_raw_9": 157790208,
+        "accumulator_raw_9": 130245759,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-4b3da-5bd7b",
+      "onset": {
+        "event": 33494,
+        "frame": 5811,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 316,
+        "start_raw_9": 157791232,
+        "end_raw_9": 192608064,
+        "accumulator_raw_9": 162012672,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank1-5bd7d-65a01",
+      "onset": {
+        "event": 32258,
+        "frame": 5301,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 670,
+        "start_raw_9": 192608768,
+        "end_raw_9": 213123584,
+        "accumulator_raw_9": 192608895,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-65a03-6d88d",
+      "onset": {
+        "event": 33351,
+        "frame": 5751,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 298,
+        "start_raw_9": 216844800,
+        "end_raw_9": 229710752,
+        "accumulator_raw_9": 213124608,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank1-6d88f-75cf5",
+      "onset": {
+        "event": 32123,
+        "frame": 5241,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 229711360,
+        "end_raw_9": 247065088,
+        "accumulator_raw_9": 229711487,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-75cf7-7fffd",
+      "onset": {
+        "event": 33427,
+        "frame": 5781,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 334,
+        "start_raw_9": 250214912,
+        "end_raw_9": 268434336,
+        "accumulator_raw_9": 247066112,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank1-90142-93f5e",
+      "onset": {
+        "event": 33266,
+        "frame": 5721,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 670,
+        "start_raw_9": 302154752,
+        "end_raw_9": 310295552,
+        "accumulator_raw_9": 302154879,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-93f60-9beb0",
+      "onset": {
+        "event": 33194,
+        "frame": 5691,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 310296576,
+        "end_raw_9": 326983680,
+        "accumulator_raw_9": 310296703,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-9beb2-a816a",
+      "onset": {
+        "event": 31403,
+        "frame": 4941,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 562,
+        "start_raw_9": 326984704,
+        "end_raw_9": 352506880,
+        "accumulator_raw_9": 326984831,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-a816c-af6e9",
+      "onset": {
+        "event": 33113,
+        "frame": 5661,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 670,
+        "start_raw_9": 352507904,
+        "end_raw_9": 367907328,
+        "accumulator_raw_9": 352508031,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-af6eb-b574d",
+      "onset": {
+        "event": 33050,
+        "frame": 5631,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 710,
+        "start_raw_9": 367908352,
+        "end_raw_9": 380541440,
+        "accumulator_raw_9": 367908479,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-b574f-bb8da",
+      "onset": {
+        "event": 32978,
+        "frame": 5601,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 380542464,
+        "end_raw_9": 393327616,
+        "accumulator_raw_9": 380542591,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-bb8dc-caa8c",
+      "onset": {
+        "event": 32915,
+        "frame": 5571,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 393328640,
+        "end_raw_9": 425007104,
+        "accumulator_raw_9": 393328767,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-caa8e-cf8aa",
+      "onset": {
+        "event": 32834,
+        "frame": 5541,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 532,
+        "start_raw_9": 425008128,
+        "end_raw_9": 435246080,
+        "accumulator_raw_9": 425008255,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-cf8ac-daba8",
+      "onset": {
+        "event": 32771,
+        "frame": 5511,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 435247104,
+        "end_raw_9": 458706944,
+        "accumulator_raw_9": 435247231,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-dabaa-e1d35",
+      "onset": {
+        "event": 32690,
+        "frame": 5481,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 670,
+        "start_raw_9": 458707968,
+        "end_raw_9": 473590272,
+        "accumulator_raw_9": 458708095,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-e1d37-eab92",
+      "onset": {
+        "event": 32618,
+        "frame": 5451,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 473591296,
+        "end_raw_9": 492250112,
+        "accumulator_raw_9": 473591423,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-eab94-f1b16",
+      "onset": {
+        "event": 32537,
+        "frame": 5421,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 752,
+        "start_raw_9": 492251136,
+        "end_raw_9": 506866688,
+        "accumulator_raw_9": 492251263,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-f1b18-f3012",
+      "onset": {
+        "event": 32465,
+        "frame": 5391,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 632,
+        "start_raw_9": 506867712,
+        "end_raw_9": 509617152,
+        "accumulator_raw_9": 506867839,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank1-f3014-ffffd",
+      "onset": {
+        "event": 31691,
+        "frame": 5061,
+        "capture": "audio-scan-002",
+        "bank_register": 5,
+        "active_last": 31,
+        "frequency": 670,
+        "start_raw_9": 509618176,
+        "end_raw_9": 536869376,
+        "accumulator_raw_9": 509618303,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-00652-01f49",
+      "onset": {
+        "event": 24579,
+        "frame": 2121,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 550,
+        "start_raw_9": 828416,
+        "end_raw_9": 4100608,
+        "accumulator_raw_9": 828543,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-01f4b-03d3c",
+      "onset": {
+        "event": 24516,
+        "frame": 2091,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 4101632,
+        "end_raw_9": 8026112,
+        "accumulator_raw_9": 4101759,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-03d3e-0541a",
+      "onset": {
+        "event": 24435,
+        "frame": 2061,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 8027136,
+        "end_raw_9": 11023360,
+        "accumulator_raw_9": 8027263,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-0541c-09b2e",
+      "onset": {
+        "event": 24363,
+        "frame": 2031,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 11024384,
+        "end_raw_9": 20339712,
+        "accumulator_raw_9": 11024511,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-09b30-1084f",
+      "onset": {
+        "event": 24291,
+        "frame": 2001,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 614,
+        "start_raw_9": 20340736,
+        "end_raw_9": 34643456,
+        "accumulator_raw_9": 20340863,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-10851-1795c",
+      "onset": {
+        "event": 24219,
+        "frame": 1971,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 614,
+        "start_raw_9": 34644480,
+        "end_raw_9": 49461248,
+        "accumulator_raw_9": 34644607,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-1795e-1a22e",
+      "onset": {
+        "event": 24147,
+        "frame": 1941,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 614,
+        "start_raw_9": 49462272,
+        "end_raw_9": 54811648,
+        "accumulator_raw_9": 49462399,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-1a230-1f0b4",
+      "onset": {
+        "event": 24075,
+        "frame": 1911,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 54812672,
+        "end_raw_9": 65103872,
+        "accumulator_raw_9": 54812799,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-1f0b6-2421b",
+      "onset": {
+        "event": 24003,
+        "frame": 1881,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 65104896,
+        "end_raw_9": 75773440,
+        "accumulator_raw_9": 65105023,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-2421d-2984a",
+      "onset": {
+        "event": 23931,
+        "frame": 1851,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 75774464,
+        "end_raw_9": 87069696,
+        "accumulator_raw_9": 75774591,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-2984c-2ef1a",
+      "onset": {
+        "event": 23859,
+        "frame": 1821,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 87070720,
+        "end_raw_9": 98448384,
+        "accumulator_raw_9": 87070847,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-2ef1c-33a68",
+      "onset": {
+        "event": 23787,
+        "frame": 1791,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 98449408,
+        "end_raw_9": 108318720,
+        "accumulator_raw_9": 98449535,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-33a6a-383e0",
+      "onset": {
+        "event": 23715,
+        "frame": 1761,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 108319744,
+        "end_raw_9": 117948416,
+        "accumulator_raw_9": 108319871,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-383e2-3cffa",
+      "onset": {
+        "event": 23643,
+        "frame": 1731,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 117949440,
+        "end_raw_9": 127923200,
+        "accumulator_raw_9": 117949567,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-3cffc-418e9",
+      "onset": {
+        "event": 23571,
+        "frame": 1701,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 127924224,
+        "end_raw_9": 137482752,
+        "accumulator_raw_9": 127924351,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-418eb-46f7d",
+      "onset": {
+        "event": 23499,
+        "frame": 1671,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 137483776,
+        "end_raw_9": 148830720,
+        "accumulator_raw_9": 137483903,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-46f7f-4adb9",
+      "onset": {
+        "event": 23427,
+        "frame": 1641,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 148831744,
+        "end_raw_9": 156987904,
+        "accumulator_raw_9": 148831871,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-4adbb-4f0a1",
+      "onset": {
+        "event": 23355,
+        "frame": 1611,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 530,
+        "start_raw_9": 156988928,
+        "end_raw_9": 165757440,
+        "accumulator_raw_9": 156989055,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-4f0a3-51e6f",
+      "onset": {
+        "event": 23283,
+        "frame": 1581,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 165758464,
+        "end_raw_9": 171761152,
+        "accumulator_raw_9": 165758591,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-51e71-554da",
+      "onset": {
+        "event": 23211,
+        "frame": 1551,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 171762176,
+        "end_raw_9": 178893824,
+        "accumulator_raw_9": 171762303,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-554dc-58a8d",
+      "onset": {
+        "event": 23139,
+        "frame": 1521,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 178894848,
+        "end_raw_9": 185932288,
+        "accumulator_raw_9": 178894975,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-58a8f-5c8b9",
+      "onset": {
+        "event": 23067,
+        "frame": 1491,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 536,
+        "start_raw_9": 185933312,
+        "end_raw_9": 194081280,
+        "accumulator_raw_9": 185933439,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-5c8bb-5ffaa",
+      "onset": {
+        "event": 22995,
+        "frame": 1461,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 194082304,
+        "end_raw_9": 201282560,
+        "accumulator_raw_9": 194082431,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-5ffac-6357a",
+      "onset": {
+        "event": 22923,
+        "frame": 1431,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 201283584,
+        "end_raw_9": 208335872,
+        "accumulator_raw_9": 201283711,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-6357c-67059",
+      "onset": {
+        "event": 22851,
+        "frame": 1401,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 208336896,
+        "end_raw_9": 216052224,
+        "accumulator_raw_9": 208337023,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-6705b-6b5fe",
+      "onset": {
+        "event": 22779,
+        "frame": 1371,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 216053248,
+        "end_raw_9": 225180672,
+        "accumulator_raw_9": 216053375,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-6b600-6eda4",
+      "onset": {
+        "event": 22707,
+        "frame": 1341,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 552,
+        "start_raw_9": 225181696,
+        "end_raw_9": 232474624,
+        "accumulator_raw_9": 225181823,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-6eda6-71a9c",
+      "onset": {
+        "event": 22321,
+        "frame": 1311,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 532,
+        "start_raw_9": 232475648,
+        "end_raw_9": 238368768,
+        "accumulator_raw_9": 232475775,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-71a9e-753d5",
+      "onset": {
+        "event": 1910677,
+        "frame": 3051,
+        "capture": "audio-attract-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 238369792,
+        "end_raw_9": 245869056,
+        "accumulator_raw_9": 238369919,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-753d7-7fffd",
+      "onset": {
+        "event": 21773,
+        "frame": 1250,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 550,
+        "start_raw_9": 245870080,
+        "end_raw_9": 268433920,
+        "accumulator_raw_9": 245870207,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-82f95-85f96",
+      "onset": {
+        "event": 26939,
+        "frame": 3081,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 274672128,
+        "end_raw_9": 280964096,
+        "accumulator_raw_9": 274672255,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-85f98-8854b",
+      "onset": {
+        "event": 26795,
+        "frame": 3021,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 280965120,
+        "end_raw_9": 285906432,
+        "accumulator_raw_9": 280965247,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-8854d-8b4b9",
+      "onset": {
+        "event": 26723,
+        "frame": 2991,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 376,
+        "start_raw_9": 285907456,
+        "end_raw_9": 292123136,
+        "accumulator_raw_9": 285907583,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-8b4bb-8e142",
+      "onset": {
+        "event": 26651,
+        "frame": 2961,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 376,
+        "start_raw_9": 292124160,
+        "end_raw_9": 297960448,
+        "accumulator_raw_9": 292124287,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-8e144-9145f",
+      "onset": {
+        "event": 26579,
+        "frame": 2931,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 376,
+        "start_raw_9": 297961472,
+        "end_raw_9": 304659968,
+        "accumulator_raw_9": 297961599,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-91461-92fd6",
+      "onset": {
+        "event": 26507,
+        "frame": 2901,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 376,
+        "start_raw_9": 304660992,
+        "end_raw_9": 308259840,
+        "accumulator_raw_9": 304661119,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-92fd8-94e44",
+      "onset": {
+        "event": 26435,
+        "frame": 2871,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 380,
+        "start_raw_9": 308260864,
+        "end_raw_9": 312248320,
+        "accumulator_raw_9": 308260991,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-94e46-9733b",
+      "onset": {
+        "event": 26363,
+        "frame": 2841,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 376,
+        "start_raw_9": 312249344,
+        "end_raw_9": 317093376,
+        "accumulator_raw_9": 312249471,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-9733d-99a78",
+      "onset": {
+        "event": 26291,
+        "frame": 2811,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 376,
+        "start_raw_9": 317094400,
+        "end_raw_9": 322236416,
+        "accumulator_raw_9": 317094527,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-99a7a-9bef0",
+      "onset": {
+        "event": 26219,
+        "frame": 2781,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 376,
+        "start_raw_9": 322237440,
+        "end_raw_9": 327016448,
+        "accumulator_raw_9": 322237567,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-9bef2-9db39",
+      "onset": {
+        "event": 26147,
+        "frame": 2751,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 384,
+        "start_raw_9": 327017472,
+        "end_raw_9": 330723840,
+        "accumulator_raw_9": 327017599,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-9db3b-a11fb",
+      "onset": {
+        "event": 26075,
+        "frame": 2721,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 376,
+        "start_raw_9": 330724864,
+        "end_raw_9": 337901056,
+        "accumulator_raw_9": 330724991,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-a11fd-a49e7",
+      "onset": {
+        "event": 26003,
+        "frame": 2691,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 532,
+        "start_raw_9": 337902080,
+        "end_raw_9": 345230848,
+        "accumulator_raw_9": 337902207,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-a49e9-a73e7",
+      "onset": {
+        "event": 25931,
+        "frame": 2661,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 345231872,
+        "end_raw_9": 350735872,
+        "accumulator_raw_9": 345231999,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-a73e9-aa181",
+      "onset": {
+        "event": 25859,
+        "frame": 2631,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 350736896,
+        "end_raw_9": 356712960,
+        "accumulator_raw_9": 350737023,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-aa183-acb18",
+      "onset": {
+        "event": 25787,
+        "frame": 2601,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 356713984,
+        "end_raw_9": 362164224,
+        "accumulator_raw_9": 356714111,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-acb1a-aeef7",
+      "onset": {
+        "event": 692257,
+        "frame": 1577,
+        "capture": "audio-attract-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 362165248,
+        "end_raw_9": 366865920,
+        "accumulator_raw_9": 362165375,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-aeef9-b20b4",
+      "onset": {
+        "event": 25643,
+        "frame": 2541,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 366866944,
+        "end_raw_9": 373385216,
+        "accumulator_raw_9": 366867071,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-b20b6-b6688",
+      "onset": {
+        "event": 25562,
+        "frame": 2511,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 438,
+        "start_raw_9": 373386240,
+        "end_raw_9": 382537728,
+        "accumulator_raw_9": 373386367,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-b668a-ca732",
+      "onset": {
+        "event": 25480,
+        "frame": 2481,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 382538752,
+        "end_raw_9": 424567808,
+        "accumulator_raw_9": 382538752,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-ca734-d3a7c",
+      "onset": {
+        "event": 25389,
+        "frame": 2451,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 424568832,
+        "end_raw_9": 443873280,
+        "accumulator_raw_9": 424568832,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-d3a7e-d7ca6",
+      "onset": {
+        "event": 25299,
+        "frame": 2421,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 443874304,
+        "end_raw_9": 452545536,
+        "accumulator_raw_9": 443874431,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-d7ca8-db2f9",
+      "onset": {
+        "event": 25227,
+        "frame": 2391,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 452546560,
+        "end_raw_9": 459665920,
+        "accumulator_raw_9": 452546687,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-db2fb-e0b3c",
+      "onset": {
+        "event": 25155,
+        "frame": 2361,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 459666944,
+        "end_raw_9": 471234560,
+        "accumulator_raw_9": 459667071,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-e0b3e-e549e",
+      "onset": {
+        "event": 25083,
+        "frame": 2331,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 471235584,
+        "end_raw_9": 480852992,
+        "accumulator_raw_9": 471235711,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-e54a0-e8cba",
+      "onset": {
+        "event": 25011,
+        "frame": 2301,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 530,
+        "start_raw_9": 480854016,
+        "end_raw_9": 488207360,
+        "accumulator_raw_9": 480854143,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-e8cbc-eee29",
+      "onset": {
+        "event": 24939,
+        "frame": 2271,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 488208384,
+        "end_raw_9": 500978176,
+        "accumulator_raw_9": 488208511,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-eee2b-f45a7",
+      "onset": {
+        "event": 24867,
+        "frame": 2241,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 500979200,
+        "end_raw_9": 512445952,
+        "accumulator_raw_9": 500979327,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-f45a9-f9362",
+      "onset": {
+        "event": 24795,
+        "frame": 2211,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 512446976,
+        "end_raw_9": 522634240,
+        "accumulator_raw_9": 512447103,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-f9364-fd4e4",
+      "onset": {
+        "event": 24723,
+        "frame": 2181,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 522635264,
+        "end_raw_9": 531220480,
+        "accumulator_raw_9": 522635391,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank2-fd4e6-ffffd",
+      "onset": {
+        "event": 24660,
+        "frame": 2151,
+        "capture": "audio-scan-002",
+        "bank_register": 6,
+        "active_last": 31,
+        "frequency": 524,
+        "start_raw_9": 531221504,
+        "end_raw_9": 536869376,
+        "accumulator_raw_9": 531221631,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank3-00001-007d3",
+      "onset": {
+        "event": 571793,
+        "frame": 1467,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1396,
+        "start_raw_9": 0,
+        "end_raw_9": 1025536,
+        "accumulator_raw_9": 639,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank3-054f4-0949c",
+      "onset": {
+        "event": 152240,
+        "frame": 1045,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1720,
+        "start_raw_9": 14652416,
+        "end_raw_9": 19478528,
+        "accumulator_raw_9": 11135103,
+        "initial_direction": "forward",
+        "loop_mode": "bidirectional"
+      }
+    },
+    {
+      "id": "bank3-0f658-12459",
+      "onset": {
+        "event": 137152,
+        "frame": 1032,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 758,
+        "start_raw_9": 35034112,
+        "end_raw_9": 38318592,
+        "accumulator_raw_9": 32288768,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-181db-25545",
+      "onset": {
+        "event": 788963,
+        "frame": 1682,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1002,
+        "start_raw_9": 64430080,
+        "end_raw_9": 78285408,
+        "accumulator_raw_9": 50574848,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-29cb7-2b22f",
+      "onset": {
+        "event": 794529,
+        "frame": 1689,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1504,
+        "start_raw_9": 88837120,
+        "end_raw_9": 90463744,
+        "accumulator_raw_9": 87649792,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-2b231-2baa3",
+      "onset": {
+        "event": 794492,
+        "frame": 1689,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 892,
+        "start_raw_9": 91188736,
+        "end_raw_9": 91571712,
+        "accumulator_raw_9": 90464768,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-2baa5-2c8a3",
+      "onset": {
+        "event": 970068,
+        "frame": 1836,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1124,
+        "start_raw_9": 92798976,
+        "end_raw_9": 93406720,
+        "accumulator_raw_9": 91572736,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-330ff-33b73",
+      "onset": {
+        "event": 571763,
+        "frame": 1467,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1312,
+        "start_raw_9": 107085312,
+        "end_raw_9": 108455424,
+        "accumulator_raw_9": 107085439,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank3-3ad14-3e38e",
+      "onset": {
+        "event": 173481,
+        "frame": 1066,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 888,
+        "start_raw_9": 123348992,
+        "end_raw_9": 130489344,
+        "accumulator_raw_9": 123349119,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank3-4ddf5-553f9",
+      "onset": {
+        "event": 796445,
+        "frame": 1691,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1290,
+        "start_raw_9": 171084800,
+        "end_raw_9": 178778624,
+        "accumulator_raw_9": 163310080,
+        "initial_direction": "forward",
+        "loop_mode": "bidirectional"
+      }
+    },
+    {
+      "id": "bank3-553fb-5a91a",
+      "onset": {
+        "event": 796289,
+        "frame": 1691,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 768,
+        "start_raw_9": 184046592,
+        "end_raw_9": 189936640,
+        "accumulator_raw_9": 178779648,
+        "initial_direction": "forward",
+        "loop_mode": "bidirectional"
+      }
+    },
+    {
+      "id": "bank3-55ffb-5a91a",
+      "onset": {
+        "event": 972155,
+        "frame": 1838,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1220,
+        "start_raw_9": 184046592,
+        "end_raw_9": 189936640,
+        "accumulator_raw_9": 180352768,
+        "initial_direction": "forward",
+        "loop_mode": "bidirectional"
+      }
+    },
+    {
+      "id": "bank3-754e1-768ff",
+      "onset": {
+        "event": 994433,
+        "frame": 1856,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 666,
+        "start_raw_9": 247924224,
+        "end_raw_9": 248643072,
+        "accumulator_raw_9": 246006272,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-76901-78cf3",
+      "onset": {
+        "event": 789000,
+        "frame": 1682,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 842,
+        "start_raw_9": 252712448,
+        "end_raw_9": 253355520,
+        "accumulator_raw_9": 248644096,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-78cf5-7b6c6",
+      "onset": {
+        "event": 800320,
+        "frame": 1696,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1386,
+        "start_raw_9": 258333184,
+        "end_raw_9": 258837728,
+        "accumulator_raw_9": 253356544,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-7b6c8-7f136",
+      "onset": {
+        "event": 152202,
+        "frame": 1045,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1170,
+        "start_raw_9": 258838528,
+        "end_raw_9": 266497024,
+        "accumulator_raw_9": 258838655,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank3-99ad6-9c817",
+      "onset": {
+        "event": 137273,
+        "frame": 1032,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 7124,
+        "start_raw_9": 322284544,
+        "end_raw_9": 328216064,
+        "accumulator_raw_9": 328173312,
+        "initial_direction": "forward",
+        "loop_mode": "bidirectional"
+      }
+    },
+    {
+      "id": "bank3-abc2f-ae836",
+      "onset": {
+        "event": 137151,
+        "frame": 1032,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 958,
+        "start_raw_9": 365461504,
+        "end_raw_9": 365980672,
+        "accumulator_raw_9": 360209920,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-bad29-c20e8",
+      "onset": {
+        "event": 1645892,
+        "frame": 2519,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 966,
+        "start_raw_9": 402354176,
+        "end_raw_9": 406966272,
+        "accumulator_raw_9": 391795327,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank3-d80ed-dbbec",
+      "onset": {
+        "event": 152187,
+        "frame": 1045,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1016,
+        "start_raw_9": 453106176,
+        "end_raw_9": 460838912,
+        "accumulator_raw_9": 453106303,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank3-e8489-e9256",
+      "onset": {
+        "event": 137847,
+        "frame": 1033,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1084,
+        "start_raw_9": 487133696,
+        "end_raw_9": 488942592,
+        "accumulator_raw_9": 487133823,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank3-e9258-e9ee7",
+      "onset": {
+        "event": 137871,
+        "frame": 1033,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 1274,
+        "start_raw_9": 490238464,
+        "end_raw_9": 490589696,
+        "accumulator_raw_9": 488943743,
+        "initial_direction": "forward",
+        "loop_mode": "none"
+      }
+    },
+    {
+      "id": "bank3-f586c-f59fc",
+      "onset": {
+        "event": 137832,
+        "frame": 1033,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 3478,
+        "start_raw_9": 514906112,
+        "end_raw_9": 515110912,
+        "accumulator_raw_9": 514906112,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-f59fe-f5b8e",
+      "onset": {
+        "event": 137353,
+        "frame": 1033,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 5524,
+        "start_raw_9": 515111936,
+        "end_raw_9": 515316736,
+        "accumulator_raw_9": 515111936,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-f5b90-f5d20",
+      "onset": {
+        "event": 137352,
+        "frame": 1033,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 6088,
+        "start_raw_9": 515317760,
+        "end_raw_9": 515522560,
+        "accumulator_raw_9": 515317760,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-f5d22-f5eb2",
+      "onset": {
+        "event": 668577,
+        "frame": 1555,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 11520,
+        "start_raw_9": 515523584,
+        "end_raw_9": 515728384,
+        "accumulator_raw_9": 515523584,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-f636c-f646c",
+      "onset": {
+        "event": 137479,
+        "frame": 1033,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 7732,
+        "start_raw_9": 516347904,
+        "end_raw_9": 516478976,
+        "accumulator_raw_9": 516347904,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-fbe1c-fc002",
+      "onset": {
+        "event": 626655,
+        "frame": 1515,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 3678,
+        "start_raw_9": 528234944,
+        "end_raw_9": 528483328,
+        "accumulator_raw_9": 528234496,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-fc020-fc206",
+      "onset": {
+        "event": 582488,
+        "frame": 1475,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 5296,
+        "start_raw_9": 528499136,
+        "end_raw_9": 528747520,
+        "accumulator_raw_9": 528498688,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-fc227-fc40e",
+      "onset": {
+        "event": 582611,
+        "frame": 1475,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 8936,
+        "start_raw_9": 528764864,
+        "end_raw_9": 529013760,
+        "accumulator_raw_9": 528764416,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    },
+    {
+      "id": "bank3-fc42a-fc613",
+      "onset": {
+        "event": 668576,
+        "frame": 1555,
+        "capture": "audio-attract-002",
+        "bank_register": 7,
+        "active_last": 31,
+        "frequency": 13968,
+        "start_raw_9": 529028576,
+        "end_raw_9": 529278464,
+        "accumulator_raw_9": 529028096,
+        "initial_direction": "forward",
+        "loop_mode": "forward"
+      }
+    }
+  ]
+}

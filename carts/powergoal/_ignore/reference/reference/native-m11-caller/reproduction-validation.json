@@ -1,0 +1,41 @@
+{
+  "passed": true,
+  "kind": "historical_native_caller_reproduction",
+  "original_MC68020_cases_added": 0,
+  "historical_source_files_verified": 113,
+  "inputs_sha256": {
+    "build/pwrgoal/regions/maincpu.bin": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+    "captures/scenario-player-right-early-001/frame-002580-workram.bin": "db2ae6089e2acd161f5fb165a554809599580477004567248072b7878b3e67d3",
+    "captures/keeper-native-setup-001/before-workram.bin": "1b8c346538ee3b4a0f1a4cbb879e61cd1ea93c31a6db0b02b3d97d7e14613ea9",
+    "captures/keeper-kick-001/before-workram.bin": "26b8e062e787ac240ab65a890529a61a8ceed4ad76d5a784755c6fe1ff4630a8"
+  },
+  "source_inventory_sha256": "45175b267850c5998d6425b4e001c368c4beeaaeb2d9935e64e7e095aafd1212",
+  "validator_sha256": "2d70374d3d4fb6b627d18b8e5eb39386e05e9d10b46a83c53c9ba1bc528de80f",
+  "results": [
+    {
+      "scenario": "neutral",
+      "complete_updates": 2411,
+      "caller": 2,
+      "actor": "0x4132c8",
+      "entry": "0x31f16",
+      "d0": "0xe6",
+      "d1": "0xef",
+      "d2": "0x0",
+      "both_full_RAM_outputs_equal_saved_fixture": true,
+      "both_49_int_snapshots_equal": true
+    },
+    {
+      "scenario": "held8",
+      "complete_updates": 1701,
+      "caller": 2,
+      "actor": "0x412fc8",
+      "entry": "0x31c52",
+      "d0": "0x0",
+      "d1": "0xef",
+      "d2": "0x0",
+      "both_full_RAM_outputs_equal_saved_fixture": true,
+      "both_49_int_snapshots_equal": true
+    }
+  ],
+  "limits": "Native M11 caller observation; independent original action/caller execution is in the high-ball validator and MAME captures."
+}

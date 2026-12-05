@@ -1,0 +1,297 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "address_units": "original MC68020 byte addresses; code range ends exclusive",
+  "routines": [
+    {
+      "function": "powergoal_ai_actions_tick",
+      "source": "logic/recovered_ai_actions.c",
+      "header": "logic/recovered_ai_actions.h",
+      "entries": [
+        "0x15442",
+        "0x15790",
+        "0x157a6",
+        "0x157b0",
+        "0x157b8",
+        "0x159d4",
+        "0x159ea",
+        "0x159f4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x15442",
+          "end_exclusive": "0x15500"
+        },
+        {
+          "start": "0x15790",
+          "end_exclusive": "0x15886"
+        },
+        {
+          "start": "0x159d4",
+          "end_exclusive": "0x15a54"
+        },
+        {
+          "start": "0x17322",
+          "end_exclusive": "0x17368"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x15332",
+          "end_exclusive": "0x15338",
+          "meaning": "AI turn graphic bases at three original LOD values"
+        },
+        {
+          "start": "0x15780",
+          "end_exclusive": "0x15788",
+          "meaning": "Pass follow-through graphic bases at four original LOD values"
+        },
+        {
+          "start": "0x15788",
+          "end_exclusive": "0x15790",
+          "meaning": "Pass preparation graphic bases at four original LOD values"
+        },
+        {
+          "start": "0x14fda",
+          "end_exclusive": "0x14fe4",
+          "meaning": "Pass preparation DBRA counts and negative terminator"
+        },
+        {
+          "start": "0x15944",
+          "end_exclusive": "0x15954",
+          "meaning": "Pass follow-through DBRA counts and negative terminator"
+        },
+        {
+          "start": "0x159c4",
+          "end_exclusive": "0x159cc",
+          "meaning": "Ground follow-through graphic bases"
+        },
+        {
+          "start": "0x159cc",
+          "end_exclusive": "0x159d4",
+          "meaning": "Ground preparation graphic bases"
+        },
+        {
+          "start": "0x15af8",
+          "end_exclusive": "0x15b02",
+          "meaning": "Ground preparation DBRA counts and negative terminator"
+        },
+        {
+          "start": "0x15b02",
+          "end_exclusive": "0x15b10",
+          "meaning": "Ground follow-through DBRA counts and negative terminator"
+        }
+      ],
+      "external_boundaries": [
+        "0x1886",
+        "0x17368",
+        "0x172e2",
+        "0x17188",
+        "0x974",
+        "0x14ba8",
+        "0xaef6",
+        "0xaefe",
+        "0xaf12"
+      ],
+      "validation_groups": [
+        "turn_coroutine",
+        "pass_coroutine",
+        "ground_coroutine",
+        "pass_bonus_boundary",
+        "actual_mame_pass_31_intervals",
+        "pass_bonus_preserves_live_A4"
+      ],
+      "note": "Turn ends with original RTS to outer AI loop; pass/ground end with original JMP14ba8. Shared17322 sequence executes actual count+1 yield timing."
+    },
+    {
+      "function": "powergoal_ai_launch_pass",
+      "source": "logic/recovered_ai_actions.c",
+      "header": "logic/recovered_ai_actions.h",
+      "entries": [
+        "0x15886"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x15886",
+          "end_exclusive": "0x15944"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x14cf4",
+          "end_exclusive": "0x14d14",
+          "meaning": "Existing original input-angle lookup"
+        },
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "meaning": "Q14 cosine words used by2062"
+        }
+      ],
+      "external_boundaries": [
+        "0x1886",
+        "0x2b04a"
+      ],
+      "validation_groups": [
+        "pass_launch_and_curve"
+      ],
+      "note": "Calls separately translated curved/straight distance launch at2b004/2b00c/2b01e. Sound IDs51/52/60 remain original."
+    },
+    {
+      "function": "powergoal_curved_kick_to_distance",
+      "source": "logic/recovered_ball_launch.c",
+      "header": "logic/recovered_ball_launch.h",
+      "entries": [
+        "0x2b004",
+        "0x2b00c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x2b004",
+          "end_exclusive": "0x2b014"
+        },
+        {
+          "start": "0x2b022",
+          "end_exclusive": "0x2b0d2"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "meaning": "Q14 cosine words"
+        }
+      ],
+      "external_boundaries": [
+        "0x2b04a"
+      ],
+      "validation_groups": [
+        "curved_distance_wrapper",
+        "curved_zero_speed_prefix"
+      ],
+      "note": "Shares existing distance-launch arithmetic while preserving explicit curve1/FF. Ordinary2b01e continues to clear curve."
+    },
+    {
+      "function": "powergoal_player_launch_ground_shot",
+      "source": "logic/recovered_player.c",
+      "header": "logic/recovered_player.h",
+      "entries": [
+        "0x15a54"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x15a54",
+          "end_exclusive": "0x15af8"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x14cf4",
+          "end_exclusive": "0x14d14",
+          "meaning": "Existing original input-angle lookup"
+        },
+        {
+          "start": "0x228a",
+          "end_exclusive": "0x248a",
+          "meaning": "Q14 cosine words"
+        }
+      ],
+      "external_boundaries": [
+        "0x1886"
+      ],
+      "validation_groups": [
+        "ground_launch_entry"
+      ],
+      "note": "Exact common launch extracted without changing controlled-player call semantics; uses existing303ba shot-angle and2af96/2af9e/2afb4 ground kick."
+    },
+    {
+      "function": "powergoal_player_tick_to_dispatch",
+      "source": "logic/recovered_player.c",
+      "header": "logic/recovered_player.h",
+      "entries": [
+        "0x1734e",
+        "0x1540c"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x1734e",
+          "end_exclusive": "0x17368"
+        },
+        {
+          "start": "0x15a48",
+          "end_exclusive": "0x15a54"
+        },
+        {
+          "start": "0x1540c",
+          "end_exclusive": "0x15442"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x15b02",
+          "end_exclusive": "0x15b10",
+          "meaning": "Ground follow-through counters"
+        }
+      ],
+      "external_boundaries": [
+        "0x14ba8",
+        "0x14bf0"
+      ],
+      "validation_groups": [
+        "human_ground_dispatch_boundary",
+        "human_turn_dispatch_boundary"
+      ],
+      "note": "New API boundary contract over existing controlled player coroutine: stop before outer dispatcher so changed human/AI ownership is respected. Other player tick paths retain their existing routine mappings."
+    },
+    {
+      "function": "powergoal_player_idle",
+      "source": "logic/recovered_player.c",
+      "header": "logic/recovered_player.h",
+      "entries": [
+        "0x14cd4"
+      ],
+      "code_ranges": [
+        {
+          "start": "0x14cd4",
+          "end_exclusive": "0x14cf4"
+        },
+        {
+          "start": "0x15510",
+          "end_exclusive": "0x15564"
+        },
+        {
+          "start": "0x1556c",
+          "end_exclusive": "0x155c4"
+        },
+        {
+          "start": "0x155cc",
+          "end_exclusive": "0x1561c"
+        }
+      ],
+      "tables": [
+        {
+          "start": "0x15500",
+          "end_exclusive": "0x15510",
+          "meaning": "Two standing graphic-base sets"
+        },
+        {
+          "start": "0x15564",
+          "end_exclusive": "0x1556c",
+          "meaning": "Idle two-pose graphic bases"
+        },
+        {
+          "start": "0x155c4",
+          "end_exclusive": "0x155cc",
+          "meaning": "Nearby-ball three-pose graphic bases"
+        }
+      ],
+      "external_boundaries": [
+        "0x179d0",
+        "0x974"
+      ],
+      "validation_groups": [
+        "idle_without_input_decode"
+      ],
+      "note": "Does not copy or decode input; begins with original170b0 facing call and selects exact idle counters/graphic parameters."
+    }
+  ]
+}

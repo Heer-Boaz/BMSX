@@ -1,0 +1,109 @@
+{
+  "passed": true,
+  "role": "External original assembly context for nextCDF0/1C7E6 and current native facts; no new translation or execution-equivalence claim",
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "original_instruction_cases_added": 0,
+  "ranges": [
+    {
+      "start": 52720,
+      "end_exclusive": 53596,
+      "meaning": "Next untranslated state3 foul/free-kick controller; code only",
+      "rom_sha256": "737e08b89e1dbb1e032a7c2af8285333849a97202ec2c0af0ebfcac4b5fbfb23"
+    },
+    {
+      "start": 21884,
+      "end_exclusive": 21904,
+      "meaning": "Task21 dispatch by match-state table555c",
+      "rom_sha256": "79cb06f18adfc24e179e2b6943576b319e2c40c95974eb16e9e75a2a1c9e4c35"
+    },
+    {
+      "start": 21984,
+      "end_exclusive": 22000,
+      "meaning": "Actor action dispatch via table5590",
+      "rom_sha256": "7913c7f608ca336618b399677bc06d9cdaaddf2bced3ae018e14419dc68eca88"
+    },
+    {
+      "start": 54262,
+      "end_exclusive": 54284,
+      "meaning": "Actual D400 actor busy/height wait and its backedge",
+      "rom_sha256": "2341a7741b908e67e845dda77888b83b816fe30d91e53b3e47198c23617400aa"
+    },
+    {
+      "start": 54328,
+      "end_exclusive": 54348,
+      "meaning": "Optional soundA8 helper",
+      "rom_sha256": "5e5eeada10ce9bf33ab9d3e359635c5fce27096ed9786646580c0f02202356a9"
+    },
+    {
+      "start": 54360,
+      "end_exclusive": 54470,
+      "meaning": "Special effect/audio/UI request helper",
+      "rom_sha256": "9860f3e816d8569efe4e97e7da9588e09881e74480c76566196004803f1b9010"
+    },
+    {
+      "start": 28264,
+      "end_exclusive": 28278,
+      "meaning": "Rule camera setup",
+      "rom_sha256": "39d4d5b65bf443251e6500290ce9225cc472233c13b2fdf3d1e2e8f581b409a9"
+    },
+    {
+      "start": 28352,
+      "end_exclusive": 28360,
+      "meaning": "Rule camera X/Y setup",
+      "rom_sha256": "bb2719f67638769aaa39a7d25429f5f21a31d4fe5898c5505e4b9a2c81dbf1f2"
+    },
+    {
+      "start": 33362,
+      "end_exclusive": 33406,
+      "meaning": "Shared announcement wait/request including entry8252",
+      "rom_sha256": "ce1ab8448968fdbd6015ddbce78f864b70726db4283b75c0a9e20988280aaf4f"
+    },
+    {
+      "start": 176776,
+      "end_exclusive": 176810,
+      "meaning": "Release current owner helper",
+      "rom_sha256": "8f7a58b2f358bbd3bae7921465e02ffd1309f9f641fa89eaf89420784d786a47"
+    },
+    {
+      "start": 20632,
+      "end_exclusive": 20720,
+      "meaning": "Original actor selection helper and its503a call",
+      "rom_sha256": "6b9de5a3cdc57af04f19c1e99da539082413e533257f8a658bf78fe468724463"
+    },
+    {
+      "start": 116500,
+      "end_exclusive": 116710,
+      "meaning": "Existing keeper ready setup and branch on context+24",
+      "rom_sha256": "962da059101a45dfda7487bb8929d414c2a59ac20acbb4934f3c149ca3a11a1a"
+    },
+    {
+      "start": 116710,
+      "end_exclusive": 116756,
+      "meaning": "Next untranslated table-driven keeper height/shadow prefix",
+      "rom_sha256": "8a309cde37e8b6922c8e439f82330c495ec0c0e790c79384f731cd7f7276c49e"
+    },
+    {
+      "start": 116756,
+      "end_exclusive": 117092,
+      "meaning": "Existing shared keeper contact/movement/possession/counter tails",
+      "rom_sha256": "9c6314f34bc3d85bb16609b20bb7728477bc3b073c157fc0cc8175e6c9a93d02"
+    }
+  ],
+  "tables": "tables.json",
+  "contexts": "contexts.json",
+  "disassembler_receipt": "disassembler-receipt.json",
+  "source_sha256": {
+    "scripts/export_m18_boundaries.py": "149481f76c77985252a367344b9800c7a44a29edf0a1e4db9b65414c9ed7bc0c",
+    "tools/export_assembly.py": "652ebd6d6c419367e696dc9b722bce205b4495f71994459d746c46dc1ddd5df6",
+    "preview/team_host.inc": "f3f0931631e5c36295a52cd683f59ff9f7b8e25e5b74fa8e8ff49215ef8f5fba",
+    "preview/team_near_host.inc": "17e30b98bd9cb3d4b4a27f35abc5f95952a295c6396950ed1aba996de15f0ef3",
+    "logic/recovered_near_action.c": "4429698a9f04785ce64fb2b304fb19b409409a54e07643fe90d8ed020d71b4c6",
+    "logic/recovered_keeper.c": "5f453d5749ffecda61580e23a0ee2cdca3deea686589ab6f4990d65ec8899612",
+    "logic/recovered_restart.c": "20f2b00dc1cee3262e176377d277bfb941cc17c57a5e7d463bacbb63c4934093"
+  },
+  "untranslated_bodies": [
+    "0xcdf0",
+    "0x1c7e6"
+  ],
+  "scope_limit": "Only these explicit code/data extents are decoded. Calls to10e50, free-kick playeractions, announcements and effect/scheduler/video helpers require their own original contracts. Native inactive goal adapters are not input CPU registers for either next boundary."
+}

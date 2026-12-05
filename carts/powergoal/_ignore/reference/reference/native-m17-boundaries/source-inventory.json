@@ -1,0 +1,1213 @@
+{
+  "kind": "exact_M17_source_and_compact_evidence_snapshot",
+  "source_archive": {
+    "name": "powergoal-pilot.zip",
+    "sha256": "4f410f092ed82d64f09b5c6a32dc624a4199724f526031e9135eecdaf4703572",
+    "bytes": 8686276
+  },
+  "sources": [
+    {
+      "source": "Makefile",
+      "archived_path": "reference/native-m16-boundaries/original-source/Makefile",
+      "bytes": 1906,
+      "sha256": "525f397985b8fff1ce511dfa894e2d2c4aa5aabac8ef42624f379a88c3a6bc9e",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_aerial.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_aerial.c",
+      "bytes": 6686,
+      "sha256": "c060e4fd695f32b1511a4451b0c760e3c27e03d245a5c53e09e5329e0f3b44c2",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_aerial.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_aerial.h",
+      "bytes": 2764,
+      "sha256": "ddd1ba009dd313c60da56bb3bd8db74fd5b6b2b3f7fa5621877687348937d14a",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ai.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ai.c",
+      "bytes": 24382,
+      "sha256": "ed61c1531d814c5ea8164fcd8156cb278dbbf128431a8151dd92a26fcd0d9f4b",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ai.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ai.h",
+      "bytes": 4932,
+      "sha256": "80f24b3ec0614702c974f1207b6c1bff7f2d3c6faf74946efc0285d64ba17f87",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ai_actions.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ai_actions.c",
+      "bytes": 8099,
+      "sha256": "336493a703ace525cebf418d1e03fef4f8cf66ce2a812106230509f8dba14e26",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ai_actions.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ai_actions.h",
+      "bytes": 1624,
+      "sha256": "877fd31e03e3e71607e0d29649287f7235a6366fa0b8a2e97b077cf40b218cfd",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ai_animation.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ai_animation.c",
+      "bytes": 11179,
+      "sha256": "a1554152a410b26ce19c1346db51c90b2e4ab84536d5c8012fd18c1098560ef3",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ai_animation.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ai_animation.h",
+      "bytes": 9289,
+      "sha256": "92be1a260ede7aec750aed7994e9c9e30d7c7464fc7b4c507928ff24ed3b0474",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ai_support.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ai_support.c",
+      "bytes": 15907,
+      "sha256": "be70f8f33c2571cf7db773dff6c90743726a7abbe90efed5b8c591509d3eb22b",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ai_support.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ai_support.h",
+      "bytes": 1611,
+      "sha256": "0a44859c2117c7bbbcd7672842b3ea4a488e1b99f7859f4d43e485457ef35f41",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_animation.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_animation.c",
+      "bytes": 931,
+      "sha256": "a29f668e6de8cc8a3145c7f8662df6905386b3dcc5ce9825bb49ce6c082d7a28",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_animation.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_animation.h",
+      "bytes": 860,
+      "sha256": "ead7e9ce47234fbf284a92f8e60e2d78692efe90473e1bf04a73ebdea4961955",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_announcement.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_announcement.c",
+      "bytes": 16590,
+      "sha256": "c250ab24f01790499ed01470f51d858df244c0308d6a759e3260fc7c6ed7d5f1",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_announcement.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_announcement.h",
+      "bytes": 3416,
+      "sha256": "4aaecc72355f18317f6addd170b863c6e2f206dfa3a4d02e2f28ae06528a198f",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ball_control.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ball_control.c",
+      "bytes": 7888,
+      "sha256": "f81182cc7e62442b352a138064c1beb8fe39c61b0b2d22f0a573c9c07a3ee21f",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ball_control.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ball_control.h",
+      "bytes": 2810,
+      "sha256": "3f648918e0cd2591648c5acfac3d790612366affbc778afd9a2ee0c6f839e241",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ball_launch.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ball_launch.c",
+      "bytes": 5227,
+      "sha256": "10c26a2bb3a9ff654f59844c53e0e328cf21a564b0ee1600430cf125a9ecf673",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ball_launch.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ball_launch.h",
+      "bytes": 1966,
+      "sha256": "c1f9088508c4b733afa953e3f4008f3bb99ca48ccdb102f9e015796136f930cb",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_camera.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_camera.c",
+      "bytes": 16683,
+      "sha256": "6e240d48d6e8876d0d73c282c1d92269d578e1fe1bd00950700f60ebff817137",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_camera.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_camera.h",
+      "bytes": 2731,
+      "sha256": "d9bf7e6797678998da88bdeb522d89d75a3e30f0c3f860c5bda51dbf2a6d76b2",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_contact.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_contact.c",
+      "bytes": 10447,
+      "sha256": "42db3d19bcdda2055b1d6e4dfd13c629673bc3de716a995d0efef9a57e3b1859",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_contact.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_contact.h",
+      "bytes": 4176,
+      "sha256": "1718219a21a657cae3c7803c4d69627fec75deff7beb5880d9e989a4cab39419",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_contact_action.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_contact_action.c",
+      "bytes": 4263,
+      "sha256": "6428ed3e5ce708c9c776d3fb7a7521feb27dcbb7ba106cffae2c8660a60f189c",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_contact_action.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_contact_action.h",
+      "bytes": 2315,
+      "sha256": "8e1962c3f07f48ee3684b3465664552012b18b82a2eceee645f3b398b541784b",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_field.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_field.c",
+      "bytes": 9841,
+      "sha256": "0c2264d6eb69f28b345f1f25a6ab423324a9de81a3883c196dca63d38fcf9b41",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_field.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_field.h",
+      "bytes": 1673,
+      "sha256": "942194888bca799586c3f19f20984f6d6aaa4b5c3278af4d78bd2236536a1ffd",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_field_action.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_field_action.c",
+      "bytes": 8121,
+      "sha256": "0a7a171f044874e4594e2aa2da29dbc3fc3c0290e075ed36a32528f8f00aeb55",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_field_action.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_field_action.h",
+      "bytes": 3192,
+      "sha256": "e470097e204fb4197bdcc2e73b5b26d4fe66a23be6acd90a6a8ef88914ff27a9",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_front_ball.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_front_ball.c",
+      "bytes": 9322,
+      "sha256": "98eefbe9729637dcde177d8673632e162d7c64f8e9f550a732ecabbb645ba6d6",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_front_ball.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_front_ball.h",
+      "bytes": 2750,
+      "sha256": "e1a3b111cf1a1875697fce0ec526fe84f584765f2c769f36bb8807cb06056d30",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_geometry.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_geometry.c",
+      "bytes": 1934,
+      "sha256": "ecdec1350bc46fdf5b68aa13633f12242c1b0b5fac55561d3bbe669dcfc3d2ca",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_geometry.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_geometry.h",
+      "bytes": 679,
+      "sha256": "412b2443030148ab52d1388b361da3e33f93d45079c5a1ed42a201f5ca3f0622",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_goal_actor.c",
+      "archived_path": "reference/native-m17-boundaries/original-source/logic/recovered_goal_actor.c",
+      "bytes": 28143,
+      "sha256": "cbc12c2ad01acd85fe08e036fdf862e5756a2ab622e231a906ba62d1b5fa1ece",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "logic/recovered_goal_actor.h",
+      "archived_path": "reference/native-m17-boundaries/original-source/logic/recovered_goal_actor.h",
+      "bytes": 4452,
+      "sha256": "4edcfe27a2c9699f00e5268058de2e8ff53b8b60639c9e3ac54aedc4c3a68200",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "logic/recovered_goal_result.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_goal_result.c",
+      "bytes": 16415,
+      "sha256": "fce5cb18a2e72a76c0db46b8cb35307f590df8a54b0d1b4c8abe55f8be0d2c70",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_goal_result.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_goal_result.h",
+      "bytes": 2487,
+      "sha256": "906e4115450529c342170ad310691b29ff9ad40e70e705853b72e0306be8a6b3",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ground_action.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ground_action.c",
+      "bytes": 10613,
+      "sha256": "31d6f418c3da6c79924e52e10a55aea9d38cd69bf7d04383cf419385c5f92d93",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_ground_action.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_ground_action.h",
+      "bytes": 2966,
+      "sha256": "1bd4b8ecd14d637f90dda330ae4d1bea258e4430621bf0498a2b383ad69e59dd",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_high_ball.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_high_ball.c",
+      "bytes": 8193,
+      "sha256": "569a589854bca3ff059c59c713270952a9b4b805887d10e0abc690be6a500215",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_high_ball.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_high_ball.h",
+      "bytes": 2531,
+      "sha256": "6fb1ab9b9c6fbe5cc03ae1dc89418a91a571f90e35b8cc63176c675c6b43edaa",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_input.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_input.c",
+      "bytes": 2461,
+      "sha256": "97e94f5652e0f5aed1378b107e6925a9aed050a7fd07d7fffc82d4665fa1a454",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_input.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_input.h",
+      "bytes": 540,
+      "sha256": "eed755eceed1aecd0288af60f0c72eeea9984600ee717a0928f62b05a7d8b8f7",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_keeper.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_keeper.c",
+      "bytes": 60563,
+      "sha256": "5f453d5749ffecda61580e23a0ee2cdca3deea686589ab6f4990d65ec8899612",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_keeper.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_keeper.h",
+      "bytes": 6881,
+      "sha256": "46082e745486484351df4ddeba5111eb83a1e5fd1e8a867f6776bf39b5a70869",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_keeper_animation.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_keeper_animation.c",
+      "bytes": 5986,
+      "sha256": "d6f1539c7d0a95d56523b9040e9098544d30599316299160af1b231cb388845b",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_keeper_animation.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_keeper_animation.h",
+      "bytes": 3324,
+      "sha256": "475e5f20b25e0070c0c6efc98234f061b9a14b58b83258b98a4ced780f581a3e",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_keeper_route.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_keeper_route.c",
+      "bytes": 5211,
+      "sha256": "2659b1ecfd6f11f98d0923a99993dfcc7018e79559d48a27cf57e40250eb8452",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_keeper_route.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_keeper_route.h",
+      "bytes": 1167,
+      "sha256": "c17771851e91ba6f4e0384738dc49be31c7df3740cc996a5b8ba60bfe0661ed1",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_keeper_state6.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_keeper_state6.c",
+      "bytes": 15897,
+      "sha256": "9d6a985c7e55633ed21a014835be3b0c46db1fabc4f0dbbd95b869a2d5d49fce",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_keeper_state6.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_keeper_state6.h",
+      "bytes": 3477,
+      "sha256": "8f7d62de39e8b521b6f2e809e3c7c9f8cae43f00f674fe5c73b360ddaa7c79e0",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_match.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_match.c",
+      "bytes": 20300,
+      "sha256": "2aedd8bd433889602df64d29d6e57cdbbd9456d11602c09dee7327cfdf12b3e6",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_match.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_match.h",
+      "bytes": 5977,
+      "sha256": "a65d33e1376d3a373f9ff1b4b7b9df90ccf92f387178b8c2c422aec688e17116",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_movement.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_movement.c",
+      "bytes": 5767,
+      "sha256": "7c607efcef039141d0bc8c8172c5ed1fe67dece9ce4e18b3c6319f937ec94434",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_movement.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_movement.h",
+      "bytes": 1712,
+      "sha256": "e965f7e13e9b71f30a6c0f4c24f1639b9f02a93bcf45ac3c3c82637e9a2a664b",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_official_contact.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_official_contact.c",
+      "bytes": 7913,
+      "sha256": "48e1ee04f3464f4f2d4c4e57d0e41995a32a751c6a8a9dc7e760694dbab66d12",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_official_contact.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_official_contact.h",
+      "bytes": 2113,
+      "sha256": "a5b5c34c8fe7d126a7c730832fa8ae77a7dff1bfae95af5656dcfa5aaaeb2065",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_player.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_player.c",
+      "bytes": 21444,
+      "sha256": "3ad8d4fd31e1d7c9c836ffaf38e352a172d82acaac8829f13c055830bc10f740",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_player.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_player.h",
+      "bytes": 5328,
+      "sha256": "ca6e75b7c9774582b3f4f3f806fdcf7e56ca60daa38b01668f8956c7cc42cb90",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_player_reaction.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_player_reaction.c",
+      "bytes": 5215,
+      "sha256": "1d0f91ca7d98a8955506e6dab7871aeb96638ca84a1bc460a4777e02e5ec6678",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_player_reaction.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_player_reaction.h",
+      "bytes": 2166,
+      "sha256": "869ec27b86bcfd3222b37c9d2b10731d81334c49cb6a0cf8f21ec956e691221a",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_presentation.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_presentation.c",
+      "bytes": 8086,
+      "sha256": "a7020bf89131c78f05161b153fd6f15f551937bea7bca09aabe24bcf03c83e1e",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_presentation.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_presentation.h",
+      "bytes": 3883,
+      "sha256": "6ac36447aaf5dc58c1d66e449988df786df8c20545f2ef9af88c1e56a8a556d2",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_restart.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_restart.c",
+      "bytes": 16496,
+      "sha256": "20f2b00dc1cee3262e176377d277bfb941cc17c57a5e7d463bacbb63c4934093",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_restart.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_restart.h",
+      "bytes": 2855,
+      "sha256": "9886e3d62e6a4193733f9bfe37393f40975f5e0288e2c8c56923dd8dc1e7be08",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_selection.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_selection.c",
+      "bytes": 9693,
+      "sha256": "9de0cae972e2fd60a7d7e327db1c43b9a6f93049471d62739d237eb50e51d294",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_selection.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_selection.h",
+      "bytes": 1787,
+      "sha256": "fab345c42e400f1182fda832ed57a0cb856048e0a1bed69b2b7d84b9a74421b3",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_sound_commands.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_sound_commands.c",
+      "bytes": 10762,
+      "sha256": "4fdbda85bf9a8dd56bc2fb2860ee4111e8db314641b87179542386d1d93358e9",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_sound_commands.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_sound_commands.h",
+      "bytes": 3849,
+      "sha256": "2096ce0922dea390c05c01facd3f89c06d598968e53e35278e215e3213b29098",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_walk_animation.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_walk_animation.c",
+      "bytes": 1648,
+      "sha256": "8aed610365e18805b02c7817ed3801a896853e5fee936bfce7fc2153370f44a0",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "logic/recovered_walk_animation.h",
+      "archived_path": "reference/native-m16-boundaries/original-source/logic/recovered_walk_animation.h",
+      "bytes": 1301,
+      "sha256": "14c903e8f274933504d940ab4e248141e269a032b65f9b869409d49231065249",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "powergoal/animations.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/powergoal/animations.py",
+      "bytes": 16417,
+      "sha256": "6da54fed0ccfbbaab793d07b1666be848ab610e28f714b6b7185bf132753f8ab",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "powergoal/audio.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/powergoal/audio.py",
+      "bytes": 33198,
+      "sha256": "9124275f354c23d2b232ec1af9b827cbe3e7fb052ac12bba1e3370db03441c0b",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "powergoal/frame_assets.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/powergoal/frame_assets.py",
+      "bytes": 17218,
+      "sha256": "ebd10994db52c3a4781690d9a620c81f6859dec23bafc66929dd3b6ad83a93bb",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "powergoal/keeper_animations.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/powergoal/keeper_animations.py",
+      "bytes": 30100,
+      "sha256": "885acaf603f66c721eacbb5aed9af461ec7b7089ac3c855813534d0b3d10e967",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "powergoal/scorer_variant_animations.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/powergoal/scorer_variant_animations.py",
+      "bytes": 12920,
+      "sha256": "7fe346dcf70eb7eb1f9223bc264ecb2893d65fd0b1f59dd347d0ed385dbae5cf",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "preview/index.html",
+      "archived_path": "reference/native-m16-boundaries/original-source/preview/index.html",
+      "bytes": 18307,
+      "sha256": "7edb02b13fd8cb819934db313388e79e44dd00a44b0be752caa3243f9fd89dc7",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "preview/match_host.inc",
+      "archived_path": "reference/native-m16-boundaries/original-source/preview/match_host.inc",
+      "bytes": 15867,
+      "sha256": "f71aadab2fc2fb550b14c8a0b2de1b008ff96cc4483cee2ab3aeb71ea6ba74fd",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "preview/native_demo.c",
+      "archived_path": "reference/native-m16-boundaries/original-source/preview/native_demo.c",
+      "bytes": 15341,
+      "sha256": "3ddbdbe613e939e594a7149fa8a89f44b34f95ce84edee4702ebcbafd084b037",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "preview/team_camera_host.inc",
+      "archived_path": "reference/native-m16-boundaries/original-source/preview/team_camera_host.inc",
+      "bytes": 4241,
+      "sha256": "4859d3dc095cf4c2e6e61dc0f4d4185b99b7c135d390f5c0fbb88e60952f96ba",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "preview/team_goal_host.inc",
+      "archived_path": "reference/native-m17-boundaries/original-source/preview/team_goal_host.inc",
+      "bytes": 21429,
+      "sha256": "caabfc9e7775fa9529beb078d14c449cdd7a8e4d31fcff9d622fba2307783e64",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "preview/team_host.inc",
+      "archived_path": "reference/native-m16-boundaries/original-source/preview/team_host.inc",
+      "bytes": 61859,
+      "sha256": "1c67a079038f52cef76b38199f95aed328cef46a5ea17f27e22d0ad661f71cc8",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_ai.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_ai.py",
+      "bytes": 11309,
+      "sha256": "d111f2e13670def472bd3ed93a73240a70b567de2e1e58bf96848ef94bfeb696",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_camera.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_camera.py",
+      "bytes": 8268,
+      "sha256": "9dabebe1d4f0cf1a788f4cb3935c8f0d679e311fc43f905e66ba8d6de488904f",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_contact_action.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_contact_action.py",
+      "bytes": 7357,
+      "sha256": "9cd82e6c694cf0919ff514c0f92605c396b285132cf1250afefc6a9c50ff2bd8",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_field_action.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_field_action.py",
+      "bytes": 17047,
+      "sha256": "d07929fb05489f48c4e1517af1d30b3c01b4942c6c512416f38d700ca4c2d0ca",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_front_ball.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_front_ball.py",
+      "bytes": 17489,
+      "sha256": "aaf5906bf8f5046d51f5d2d6f58b53056d866f6d0eff34dc97a61b8f2e6d6aa6",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_goal_actor.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_goal_actor.py",
+      "bytes": 6246,
+      "sha256": "93764920beddbbac0ee0df09733e00fb0bd1d8ad2eb2bada02bc3d4840569828",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_goal_result.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_goal_result.py",
+      "bytes": 6711,
+      "sha256": "e41bac46d6b5e7485abd8f5a729a24c13f9cf1fa4ea66bb9a5a79bb6cfb0f8bc",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_ground_action.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_ground_action.py",
+      "bytes": 6165,
+      "sha256": "3c115d1c1d0a54f53e64491a465a9d56e9914eca6a58caa8861c66b0f06f0350",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_high_ball.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_high_ball.py",
+      "bytes": 17117,
+      "sha256": "34a119bd102d1b7eddc48feab6c98fd71d7d74b0eb0f5308ec3eec551c43d51d",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_keeper_route.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_keeper_route.py",
+      "bytes": 10741,
+      "sha256": "ccd1ce182bf4fad37b52155917333453a0bce934458df4ac1b7c56c67dea6816",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_keeper_state10.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_keeper_state10.py",
+      "bytes": 7399,
+      "sha256": "c696bc9e623facb15584e440c442841c1f1c539555a467addb2154521de0ec8e",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_keeper_state6.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_keeper_state6.py",
+      "bytes": 10789,
+      "sha256": "6d992a30a54b9bdeda81260780579828e8137133a430dd9f85e751614d22ccfd",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_native_m16_boundaries.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_native_m16_boundaries.py",
+      "bytes": 7960,
+      "sha256": "c3b00b16a72306c16aa384b33a91da216c168fe345b432e0d75ade1ab0f56b98",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_native_m17_boundaries.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/scripts/capture_native_m17_boundaries.py",
+      "bytes": 8734,
+      "sha256": "a7c24aec69a585a41a1fcbf5eef74599e1c196337cafcf3e1a0349571c1c6e17",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "scripts/capture_official_contact.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_official_contact.py",
+      "bytes": 11029,
+      "sha256": "b67de152d91493487d5293d345debc4023210a42886e8aeb1325912f81ace84c",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_player_reaction.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_player_reaction.py",
+      "bytes": 6250,
+      "sha256": "7ca3de6ba719b10043eb5d3ed92415137f29c83e60a140f5071272d95acfcae4",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_restart.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_restart.py",
+      "bytes": 7277,
+      "sha256": "df6e26c4d47b2db9012d2984cf3313b2877fd8f2b921a34e366fa96eb9dbeac9",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/capture_restart_order.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/capture_restart_order.py",
+      "bytes": 4038,
+      "sha256": "cb499a77343a4e7c96f9b7622c7e8855c7ebf6cfbb439539136b4163131f09fa",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/export_m17_boundaries.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/scripts/export_m17_boundaries.py",
+      "bytes": 10840,
+      "sha256": "5ff6b6c5b68595ddf7e13122d9b23522f9eeb7bbe46a17b2020ab71ef72fab35",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "scripts/play_pilot.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/play_pilot.py",
+      "bytes": 20445,
+      "sha256": "2d34ce82bc469f146ebeca20bc2fbd4f1e953b37a5cbd436caa0f38a1ebfebb1",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/probe_match.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/probe_match.py",
+      "bytes": 6347,
+      "sha256": "5751ce82a8481193e1906209a911d372e0d4b948ff2db83e8bc17fe6998b6b16",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/rebuild_from_rom.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/scripts/rebuild_from_rom.py",
+      "bytes": 27570,
+      "sha256": "b57c26c76d40af285c3fca3a887bd184b256d29ac47c769a481e4d6c4099374b",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "scripts/review_scorer_variant_assets.cjs",
+      "archived_path": "reference/native-m17-boundaries/original-source/scripts/review_scorer_variant_assets.cjs",
+      "bytes": 7141,
+      "sha256": "04473bf8357e2bce6c5fe54cfc22998aa2625c68a3fd45d3142a886bc62008da",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "scripts/validate_aerial.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_aerial.py",
+      "bytes": 21413,
+      "sha256": "65a8ccbb0e8836c4e55d010a47fedcd66a7204625fceb019f39c8ec29e2f6696",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_ai.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_ai.py",
+      "bytes": 17889,
+      "sha256": "f1f0005a1404b12edda12208974984ad190960d9f26dd2c562456fe15cec89fa",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_ai_animation.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_ai_animation.py",
+      "bytes": 39068,
+      "sha256": "4bf1993668c7a26db8a6a5c7c0addc1a6f81504689e0208cc25177178858845e",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_ai_support.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_ai_support.py",
+      "bytes": 14512,
+      "sha256": "029e2c79de964d73dcf9a9311a746d267983275f37298116c5d96968f0a070a8",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_animation.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_animation.py",
+      "bytes": 5762,
+      "sha256": "ccf2d593b6595c88e3f7d54c60cdba614b91de14345d2ea0177f3cd00d903341",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_announcement.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_announcement.py",
+      "bytes": 20605,
+      "sha256": "f4a23e4a7ad678b85d525f7537b6cf1f6f0f205ad51bd665704fbafd2366e328",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_ball_control.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_ball_control.py",
+      "bytes": 14708,
+      "sha256": "2b3f7314a8037d9d8a358daab43baa3be6521b60dce54c57afcb54bf9172d23b",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_ball_launch.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_ball_launch.py",
+      "bytes": 10667,
+      "sha256": "eb045b4ed782724b20d813d6dbef4f3cecaa0217dc16488ae2626d2c0960644b",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_camera.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_camera.py",
+      "bytes": 22402,
+      "sha256": "c0898627c82fb25f6f44270c90fd2513540270c92187e799e630510f7c4a98ee",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_contact.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_contact.py",
+      "bytes": 24440,
+      "sha256": "452148ead1fb6c76fc8ad20272c9b1c21012b3b119d9faf3d259d5bb126db3c3",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_contact_action.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_contact_action.py",
+      "bytes": 34027,
+      "sha256": "b3e1251a13e0cc156766ac46426eb5e1abbdbc07a07117463ea279df017dc1a8",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_field.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_field.py",
+      "bytes": 12012,
+      "sha256": "6f32c5bd47b2c5ac23a77d8578fbf2b499b6c7bfe8fc75369f74de7b5dafb0d8",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_field_action.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_field_action.py",
+      "bytes": 31385,
+      "sha256": "38130da538e5bc10705282eb138ad721fbcfff92520bae0cda77eb467808596e",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_front_ball.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_front_ball.py",
+      "bytes": 33627,
+      "sha256": "a95fff6bce4304975224a508222d951d7227df79e629c0ede1329958dc04d8c1",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_gameplay.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_gameplay.py",
+      "bytes": 18574,
+      "sha256": "547b0aa5e742011911e2d89397529f86ee2a26bcbc9d5a132822e07979b7c211",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_geometry.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_geometry.py",
+      "bytes": 3538,
+      "sha256": "aaf9a90b22f0059b171638b5820dd176c1870386c43eaafa430089827fa6c11e",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_goal_actor.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/scripts/validate_goal_actor.py",
+      "bytes": 30456,
+      "sha256": "aeaaf55228b977382893e222210cdd7342bca4a79ecf9cfe1e03df06024a152a",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "scripts/validate_goal_host_contract.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_goal_host_contract.py",
+      "bytes": 17986,
+      "sha256": "7c9cda1089dacab84e32e5a8709f39a89a06d729a12cab1be1a631394c46c856",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_goal_result.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_goal_result.py",
+      "bytes": 33066,
+      "sha256": "a7671411bdcafb91fdfa27a667cbacd74d8d3b29aa6f2a26eb1da4526baa552e",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_ground_action.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_ground_action.py",
+      "bytes": 26145,
+      "sha256": "25ae18ed05cc53316089de66c2805d6fc3e5344c924212fd6cb4aafbdf636d97",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_high_ball.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_high_ball.py",
+      "bytes": 28045,
+      "sha256": "a9b26eb42ab13e1381c7f68cec9437e29ea87a1a43f5670de417b28fa5bf0222",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_input.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_input.py",
+      "bytes": 7682,
+      "sha256": "35671debda02fe548d9f599598320fa5f7fbe7e76166c0f76f8013b76857cb2a",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper.py",
+      "bytes": 23399,
+      "sha256": "9ce13616457f4354beac216d79defa45b831756563bdc64566d231851953ba7e",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper_animation.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper_animation.py",
+      "bytes": 16426,
+      "sha256": "a1495b6c1473d963ff8f7f1c3fe53e5727a5d2ea303baa61e9c9e7b1272c4622",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper_approach.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper_approach.py",
+      "bytes": 30408,
+      "sha256": "48b93b4eaaada7a1bf81bebc3aa125f7d47c53e7b62f9f5f7be36adc9bac87af",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper_deflect.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper_deflect.py",
+      "bytes": 18975,
+      "sha256": "2410dbbaeb2addf0b4408cafc5f86ec4a2ca6c187cac3cc2eb5bc5dfa95ca9ef",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper_jump.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper_jump.py",
+      "bytes": 24189,
+      "sha256": "4c2ec82e3601d16ded9f9e646d41de55d29a4e4f2a69601c10a3f27d6e061aa3",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper_lofted.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper_lofted.py",
+      "bytes": 7808,
+      "sha256": "7503f7971afd36726f1cd560add5f1bf905a36afcc0a1ec0a11572fc934c3904",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper_reaction.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper_reaction.py",
+      "bytes": 25404,
+      "sha256": "77fc88a0156ce277d5021e566f09baa3c7d157ea1d627d88e3ba1065dff7646f",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper_release.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper_release.py",
+      "bytes": 16413,
+      "sha256": "d2ded1882ba8e22ef819537a40d1b939d6c7e13c904b77eac5e0efd0ab3ffb9d",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper_route.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper_route.py",
+      "bytes": 19829,
+      "sha256": "79a2266f8b44708f1b89e45330e92b558548ee7d1ffd294ff45671aa62841191",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_keeper_state6.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_keeper_state6.py",
+      "bytes": 40713,
+      "sha256": "0a1ebfdb6848bf19bcbacbe4007335dda4a46c312462c21dcbfb18b94e7ff1f2",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_m16_host.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_m16_host.py",
+      "bytes": 21933,
+      "sha256": "628981e3a58032000b2cb9bd3d0b4da980223b472cf873170f90e7a0f462de6a",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_m17_client.cjs",
+      "archived_path": "reference/native-m17-boundaries/original-source/scripts/validate_m17_client.cjs",
+      "bytes": 8569,
+      "sha256": "5b0c13d63296b5dab51c15d588781f9523f1c10a9fac4f7a38fae4bed9a8000c",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "scripts/validate_m17_host.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/scripts/validate_m17_host.py",
+      "bytes": 18051,
+      "sha256": "6006a33313c15c654aa416d24f02c143e4d349d18865796af03a16d87c0f41d3",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "scripts/validate_match.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_match.py",
+      "bytes": 39377,
+      "sha256": "c67ecf4cc976b824a1e8cb922d8bdaaded7b5cfb912dd50d2f1ee745ffe4971f",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_native_preview.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_native_preview.py",
+      "bytes": 52277,
+      "sha256": "2a01a5dc680866ae00b55d9edbc9f2cab7994aff7a504a5391c381dbf7bbcd6f",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_official_contact.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_official_contact.py",
+      "bytes": 22182,
+      "sha256": "3526b47eed8cb8770e2b00c5e2f06216680802460047388a5b404735875f17dd",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_player.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_player.py",
+      "bytes": 26620,
+      "sha256": "111f1c4c55ba45099bff82c8446b6395f0820d0678b1399381b94be0ff567c03",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_player_reaction.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_player_reaction.py",
+      "bytes": 23683,
+      "sha256": "fcd72ceab37bb4ac02829a81a6cbacd621f4c54541cb3969031a95cd06b9858c",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_restart.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_restart.py",
+      "bytes": 34137,
+      "sha256": "c2fcd3c07d8935793ff4258688e50d9ed1c4eb660cad6f83bed472bacf8e8a8f",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_restart_host_contract.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_restart_host_contract.py",
+      "bytes": 9267,
+      "sha256": "c1b03c1f11643a2677bf944c3d93d4c4dd4d38dc9fcc04daaaf91584b3899dd7",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_scorer_variants.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/scripts/validate_scorer_variants.py",
+      "bytes": 24484,
+      "sha256": "6f1d92c3b72e0b41a17f8dd37f308e97bb3b3fd1006643f0da6c88dba4907014",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "scripts/validate_selection.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_selection.py",
+      "bytes": 18498,
+      "sha256": "1fed0b1f8a3da72e9121d232b6493099f369891680eee4f552c95c0ffcb53b51",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_sound_commands.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_sound_commands.py",
+      "bytes": 24747,
+      "sha256": "4aef81c42ef772ab2e484aa82b3fa8a39adef476d06ff7924148640ec17c4b50",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validate_team_host.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validate_team_host.py",
+      "bytes": 65467,
+      "sha256": "9fd3c4d68fbd486d72aa7be9192636cf539ce5bf4e035d4b321bb36450321a01",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "scripts/validation_provenance.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/scripts/validation_provenance.py",
+      "bytes": 1725,
+      "sha256": "f0179655893d1c44474181a1a8f485adccba267cfea7bb7c26ff50f62aac64c8",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "tools/assembly_annotations.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/tools/assembly_annotations.py",
+      "bytes": 51778,
+      "sha256": "2678c579a6dd2a3271d6ac4cbdeed12d0a3689b791b27d8e09507af287ac8acc",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "tools/assembly_catalog.py",
+      "archived_path": "reference/native-m16-boundaries/original-source/tools/assembly_catalog.py",
+      "bytes": 40217,
+      "sha256": "22192c19ac337e5705e131df11ecdecdff99c71e2d77a34343c1ffd47babdd96",
+      "storage": "verified_earlier_immutable_source"
+    },
+    {
+      "source": "tools/assembly_viewer.html",
+      "archived_path": "reference/native-m17-boundaries/original-source/tools/assembly_viewer.html",
+      "bytes": 23571,
+      "sha256": "a2d080480cb84cfd121b4a9c3d75f4cb1d3c75d16d020ed37e69a5b36b990c6a",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "tools/build_resume_evidence.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/tools/build_resume_evidence.py",
+      "bytes": 62078,
+      "sha256": "aaa3f97096443bf0c7a9f65c6a4806ea0587223ee6ea60c829f5f4fd7c317bd6",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "tools/export_assembly.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/tools/export_assembly.py",
+      "bytes": 29235,
+      "sha256": "b33b8cbf85ffba9c29914077773f82608f9777550e3f7815c0984085bffc0ce5",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "tools/verify_sprite_captures.py",
+      "archived_path": "reference/native-m17-boundaries/original-source/tools/verify_sprite_captures.py",
+      "bytes": 6028,
+      "sha256": "37e0fac2d03ea12912374f62c71dd1a0f582e4ffef49c90cdcf915fa7e3edd8d",
+      "storage": "copied_exact_ZIP_member"
+    }
+  ],
+  "evidence": [
+    {
+      "source": "evidence/index.json",
+      "archived_path": "reference/native-m17-boundaries/evidence/index.json",
+      "bytes": 1162423,
+      "sha256": "f4af6b6bd21923bae03ec9a55fd6f4360bd9339236a211a4c752c8fe7b30338b",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "evidence/summary.json",
+      "archived_path": "reference/native-m17-boundaries/evidence/summary.json",
+      "bytes": 43890,
+      "sha256": "91dbc01f6bb37cc689bb488ee8b82d602323d16c073af3cda8fd789c2d13348a",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "evidence/inputs.json",
+      "archived_path": "reference/native-m17-boundaries/evidence/inputs.json",
+      "bytes": 39830,
+      "sha256": "c8b1326691714abeb998bd886fd823f08236dd1a94e72529d0a8c1f226772104",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "evidence/contexts.json",
+      "archived_path": "reference/native-m17-boundaries/evidence/contexts.json",
+      "bytes": 314915,
+      "sha256": "99d083062c689c5dc04af5aaad9ea12ff0f6fc8f99e3fcddc2afd14aec0a6314",
+      "storage": "copied_exact_ZIP_member"
+    },
+    {
+      "source": "evidence/functions.json",
+      "archived_path": "reference/native-m17-boundaries/evidence/functions.json",
+      "bytes": 1005148,
+      "sha256": "ff026095313429c2a0ed7216b8956bb3e7f0eac4b3c85ed5057dc3a388ab95b5",
+      "storage": "copied_exact_ZIP_member"
+    }
+  ],
+  "existing_checkpoint_inputs": [
+    {
+      "path": "captures/native-m17-boundaries/held8-at-boundary-snapshot.json",
+      "sha256": "e47f4cffa100d62da37b912ab9b108bbf85d8ca543b6803c4f6c6c12895221d8",
+      "bytes": 35494,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/held8-at-boundary-workram.bin",
+      "sha256": "9c77181afb145bc85cf94aaf27aa5a2f03a19d75ac6c50e6f91f48d208fd6188",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/held8-before-next-attempt-snapshot.json",
+      "sha256": "006c5039ce95ece709e0c84500374a38c9ece4dccf3fa91d01a17a13aa505254",
+      "bytes": 35204,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/held8-before-next-attempt-workram.bin",
+      "sha256": "33d4a76fe46911832a9eee6baebaa70c9f23df8e126784309f42dfffffc202ab",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-at-boundary-snapshot.json",
+      "sha256": "636eaba4ba185509c51c8fa254d61148e537f2ca925060ab134c60ed492a94bb",
+      "bytes": 35341,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-at-boundary-workram.bin",
+      "sha256": "285b5726e2faa9e7b9f5eb04a2cf5e33735e7804d9f70df181ce30ee6fa6af75",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-before-next-attempt-snapshot.json",
+      "sha256": "096c719f12068efdadae15e1c9977b02a8b9168efa1f61a6f08c6748fc0371f6",
+      "bytes": 35206,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    },
+    {
+      "path": "captures/native-m17-boundaries/neutral-before-next-attempt-workram.bin",
+      "sha256": "bbb5a363071a3692d0035e91b1ae0567e35c138bd7b6651fc4a7cd055ad10098",
+      "bytes": 131072,
+      "purpose": "Exact selected native continuation state from the separately identified current run; not an original MAME CPU dump.",
+      "category": "current_native_boundary"
+    }
+  ],
+  "scope": "Exact selected bytes from the delivered small source ZIP. Identical older immutable sources are referenced by verified project-relative path; only changed/new source bytes are copied. Existing checkpoint inputs are identified, not duplicated. No ROM, decoded assets, historical frame series or large outer archive is included.",
+  "original_execution_suites_rerun": false
+}

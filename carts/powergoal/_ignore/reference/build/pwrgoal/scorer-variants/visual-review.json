@@ -1,0 +1,19 @@
+{
+  "reviewed": true,
+  "review_date": "2026-12-05",
+  "reviewer": "assistant visual inspection of four generated PNG contact sheets",
+  "file_sha256": {
+    "review-scorer10118-word0003.png": "1fce03d197fe17ffe7d1a32c3b1a7dfba91cedc8732d6b1e57765e841b709d9a",
+    "review-scorer10118-word8003.png": "b2557d1214e84de26568f7a7156ef6b903c58f955ec92214ddd035631da3c077",
+    "review-scorer10296-word0003.png": "42ad8086b7ae05e939d69864d7adae1aa36e25ca29ec80dcae6c240293e7fbce",
+    "review-scorer10296-word8003.png": "21c51518416d8d4dbafb74f1f47660e72b492037b27ab7f771901add32511b86"
+  },
+  "observations": [
+    "All ten overlay poses1277..1280 visible, with matching opposite-facing mirror sheets and original upper-body/arm silhouettes. The missing lower body is intentional:10296 overlays the separately drawn walking image.",
+    "All ten full-body poses1002..100b visible: crouch, forward roll and standing celebration. Both mirrored sheets retain complete limbs and small original ground shadows.",
+    "No sprite reaches a neighboring cell or text band. Numeric IDs and pose labels are legible.",
+    "Static anchor examples only; these images do not validate timed movement, changing height, F3sort/depth or a full original screen."
+  ],
+  "automated_report": "asset-review-validation.json",
+  "original_instruction_cases_added": 0
+}

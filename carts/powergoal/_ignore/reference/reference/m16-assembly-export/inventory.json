@@ -1,0 +1,42 @@
+{
+  "kind": "unchanged_generator_sources_for_prebuilt_M16_assembly",
+  "scope": "Historical M16 export/viewer sources, preserved before adding the explicit compact-evidence rebuild mode. Not a new execution or pass claim.",
+  "files": [
+    {
+      "source_path": "tools/export_assembly.py",
+      "archive_path": "reference/m16-assembly-export/tools/export_assembly.py",
+      "size_bytes": 23580,
+      "sha256": "b3faa5bf5cb8adbb0dbe5e85542d02678af5cfa5edc11bd011dc6046d91619d5"
+    },
+    {
+      "source_path": "tools/assembly_catalog.py",
+      "archive_path": "reference/m16-assembly-export/tools/assembly_catalog.py",
+      "size_bytes": 40217,
+      "sha256": "22192c19ac337e5705e131df11ecdecdff99c71e2d77a34343c1ffd47babdd96"
+    },
+    {
+      "source_path": "tools/assembly_annotations.py",
+      "archive_path": "reference/m16-assembly-export/tools/assembly_annotations.py",
+      "size_bytes": 46637,
+      "sha256": "87ee6f13dbb128cebfdda74f9e6a1ac39a06d3077083a1ac0dbc1d3d8889a1d0"
+    },
+    {
+      "source_path": "tools/assembly_viewer.html",
+      "archive_path": "reference/m16-assembly-export/tools/assembly_viewer.html",
+      "size_bytes": 22176,
+      "sha256": "24d8aade8c53431fabf8330e5ceb814b1ef72ea4ab61a1d0870f85182200af7b"
+    },
+    {
+      "source_path": "tools/audit_assembly.py",
+      "archive_path": "reference/m16-assembly-export/tools/audit_assembly.py",
+      "size_bytes": 7658,
+      "sha256": "a2551fa7519080cb6fe306ee3893a2a0eb9be949c62d9dfcdf006973e291ad3c"
+    },
+    {
+      "source_path": "scripts/validate_assembly_viewer.cjs",
+      "archive_path": "reference/m16-assembly-export/scripts/validate_assembly_viewer.cjs",
+      "size_bytes": 26675,
+      "sha256": "a739ebbb295b64c76baa3f6898aaefef1ee90e894ff56a2559697478c476d84d"
+    }
+  ]
+}

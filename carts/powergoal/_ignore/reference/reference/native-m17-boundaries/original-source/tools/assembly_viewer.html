@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Power Goal · Assembly ↔ C</title>
+<style>
+:root{color-scheme:dark;--bg:#10191e;--panel:#17242c;--line:#314149;--ink:#e7edf0;--muted:#a9bcc5;--green:#99e7ba;--amber:#f4cd8a;--blue:#8dcafb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}button,input,select{font:inherit}button{cursor:pointer}a{color:var(--blue)}header{padding:22px 30px 19px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:24px}h1{font-size:27px;line-height:1.2;margin:5px 0 7px;letter-spacing:-.7px}h2{font-size:21px;margin:0 0 8px}h3{font-size:16px;margin:20px 0 7px}.eyebrow{font-size:11px;letter-spacing:1.7px;color:var(--green);font-weight:750;text-transform:uppercase}.muted{color:var(--muted)}header p{margin:0;color:var(--muted);max-width:760px}.stats{display:flex;gap:26px;white-space:nowrap}.stat strong{font-size:26px;display:block;color:var(--green)}.stat span{font-size:11px;letter-spacing:.7px;text-transform:uppercase;color:var(--muted)}.shell{display:grid;grid-template-columns:320px minmax(0,1fr);height:calc(100vh - 141px);min-height:600px}aside{border-right:1px solid var(--line);padding:20px 14px;overflow:auto;background:#122028}.searchbox{position:sticky;top:-20px;background:#122028;padding:0 0 14px;z-index:2}label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}input,select{background:#0d171d;border:1px solid #465961;color:var(--ink);border-radius:5px;padding:9px 10px;width:100%;margin-bottom:9px}input:focus,select:focus,button:focus-visible{outline:2px solid var(--green);outline-offset:2px}.results{font-size:12px;color:var(--muted)}.routine{display:block;width:100%;text-align:left;border:0;border-left:3px solid transparent;background:transparent;color:var(--ink);padding:10px 11px;margin:2px 0;border-radius:3px}.routine:hover{background:#20323d}.routine.active{background:#234136;border-left-color:var(--green)}.routine b{display:block;font-size:13px;font-weight:650}.routine small{display:block;color:#a6bac4;font:11px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}.module-label{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--green);margin:18px 10px 7px}main{overflow:auto;padding:24px 28px 50px;min-width:0}.record-head{display:flex;align-items:start;gap:20px;justify-content:space-between}.symbol{font:13px ui-monospace,monospace;color:var(--green);overflow-wrap:anywhere}.badge{display:inline-block;font-size:11px;padding:3px 8px;border:1px solid #527564;border-radius:30px;color:var(--green);white-space:nowrap}.badge.partial,.badge.host-adapter,.badge.host{color:var(--amber);border-color:#806b48}.meta{display:flex;gap:10px 24px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:16px 0}.meta code{color:var(--ink)}.note{padding:12px 15px;background:#1a2932;border-left:3px solid #476779;font-size:13px;margin:15px 0}.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:20px 0 14px}.tabs button,.small-button{background:#1b2b35;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:7px 12px}.tabs button{border-bottom:0;border-radius:5px 5px 0 0}.tabs button.active{background:#30483e;color:var(--green);border-color:#587467}.actions{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.small-button:hover{color:white;background:#2c414e}.panes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.pane{border:1px solid var(--line);background:#0c1419;border-radius:5px;min-width:0;overflow:hidden}.pane-title{padding:10px 13px;border-bottom:1px solid var(--line);font-size:11px;letter-spacing:.7px;text-transform:uppercase;background:#17262e;display:flex;justify-content:space-between;gap:8px}.pane-title span{color:var(--muted)}pre{margin:0;tab-size:4;font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;overflow:auto;padding:14px;max-height:68vh}.code-line{display:block;min-width:max-content;border-radius:2px;scroll-margin:50px}.code-line.hit{background:#315c45;box-shadow:-4px 0 var(--green)}.addr{color:var(--blue);text-decoration:none}.bytes{color:#7b96a4}.comment{color:#7e9c88}.ln{color:#647d8b;display:inline-block;min-width:3.3em;padding-right:10px;user-select:none;text-align:right}.source-only pre{max-height:80vh}.mono{font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}.table-card{border:1px solid var(--line);border-radius:5px;margin-bottom:15px;background:#111e25}.table-card h3,.table-card p{margin:10px 14px}.table-card pre{max-height:240px}details{border:1px solid var(--line);margin:12px 0;border-radius:4px;padding:11px 14px}summary{cursor:pointer;color:var(--blue)}table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0}td,th{text-align:left;padding:7px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}.break{overflow-wrap:anywhere}.warn{color:var(--amber)}.status{min-height:24px;font-size:12px;color:var(--amber);margin:8px 0}.intro{font-size:13px;color:var(--muted);max-width:1000px}.method{font-size:12px;color:var(--muted);margin-top:24px;border-top:1px solid var(--line);padding-top:16px}.empty{padding:28px;color:var(--muted)}.steps{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.step{font-size:12px;background:#243831;border:1px solid #456b55;color:var(--green);border-radius:4px;padding:6px 9px}.step.active{background:#3b664c}.group-title{font-size:11px;color:var(--muted);margin:10px 0}.report{color:#c6d6de;font-size:12px}.pill{display:inline-block;background:#21352b;padding:1px 5px;border-radius:3px;color:var(--green)}
+@media(max-width:1100px){header{padding:18px 20px}.stats{gap:15px}.shell{grid-template-columns:270px minmax(0,1fr)}main{padding:20px 18px}.panes{grid-template-columns:1fr}pre{max-height:48vh}}
+@media(max-width:720px){header{display:block}.stats{margin-top:14px}.shell{display:block;height:auto}aside{border-right:0;max-height:330px;border-bottom:1px solid var(--line)}.searchbox{position:static}.routine{padding:7px 10px}.record-head{display:block}main{overflow:visible}.meta{display:block}.meta>span{display:block;margin:4px 0}.tabs button{font-size:12px;padding:7px}h1{font-size:24px}.badge{margin-top:8px}}
+</style>
+</head>
+<body>
+<header><div><div class="eyebrow">Power Goal 2.5O · reconstructieonderzoek</div><h1>Originele assembly ↔ C-code</h1><p>ROM-adressen, instructiebytes, tabellen en uitvoeringsbewijs bij iedere gekoppelde routine.</p></div><div class="stats" id="stats"></div></header>
+<div class="shell"><aside><div class="searchbox"><label for="search">Zoek routine, gedrag, adres of instructie</label><input id="search" type="search" placeholder="bijv. richting, 14d14, 33002, DIVU"><label for="module">Onderdeel</label><select id="module"><option value="">Alle onderdelen</option></select><div id="results" class="results"></div></div><nav id="list" aria-label="Gekoppelde routines"></nav></aside><main id="main"></main></div>
+<script id="dataset" type="application/json">__ASSEMBLY_DATA__</script>
+<script>
+'use strict';
+const DATA=JSON.parse(document.getElementById('dataset').textContent);
+const records=DATA.records, byId=new Map(records.map(r=>[r.id,r]));
+const labels={input:'Input',movement:'Beweging en balfysica',animation:'Vaste animatie',geometry:'Geometrie',walk_animation:'Loopanimatie',player:'Menselijke speler',ball_control:'Balbezit en dribbelen',ball_launch:'Balrelease',contact:'Contact en ontvangst',field:'Veld, score en relaties',keeper:'Keeperlogica',keeper_animation:'Keeperanimatie',match:'Wedstrijd en aftrap',sound_commands:'Geluidscommando’s',announcement:'Aankondigingen',presentation:'Palette en fade',selection:'Spelerselectie',ai:'Aanvallende AI',ai_support:'Formatie en verdedigende AI',ai_animation:'AI- en contactanimatie',ai_actions:'AI-passes en acties',team_host:'Integratie van beide teams'};
+const roleLabels={'reconstructed':'Gereconstrueerde routine','partial':'Begrensd contract','coroutine':'Originele coroutine → C-state','host-adapter':'Hostadapter','host':'Nieuwe hostfunctie','factored-helper':'Uitgefactorde helper'};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hx=n=>'0x'+Number(n).toString(16).padStart(6,'0');
+const fmt=n=>Number(n).toLocaleString('nl-NL');
+let current=null, tab='pair', selectedAddress=null, selectedStep=null;
+const sourceIndex=new Map();
+for(const r of records){for(const pc of r.instruction_addresses){if(!sourceIndex.has(pc))sourceIndex.set(pc,[]);sourceIndex.get(pc).push(r.id);}}
+document.getElementById('stats').innerHTML=`<div class="stat"><strong>${fmt(records.length)}</strong><span>routinekoppelingen</span></div><div class="stat"><strong>${fmt(DATA.disassembler_receipt.instruction_count)}</strong><span>unieke instructies</span></div><div class="stat"><strong>ROM</strong><span>bytes gecontroleerd</span></div>`;
+const modules=[...new Set(records.map(r=>r.module))];
+for(const m of modules){const opt=document.createElement('option');opt.value=m;opt.textContent=labels[m]||m;document.getElementById('module').appendChild(opt);}
+
+function renderList(){
+ const q=document.getElementById('search').value.trim().toLowerCase(), mod=document.getElementById('module').value;
+ const normalized=q.replace(/^0x/,'');
+ const found=records.filter(r=>(!mod||r.module===mod)&&(!q||[r.title,r.c_function,r.module,r.notes,r.assembly_text,r.c_definition.text,...r.aliases].join(' ').toLowerCase().includes(q)||r.entries.some(a=>a.toString(16)===normalized)));
+ document.getElementById('results').textContent=`${found.length} van ${records.length} koppelingen`;
+ let last='',out='';
+ for(const r of found){if(last!==r.module){out+=`<div class="module-label">${esc(labels[r.module]||r.module)}</div>`;last=r.module;}
+ out+=`<button class="routine${current?.id===r.id?' active':''}" data-id="${esc(r.id)}"><b>${esc(r.title===r.c_function?r.c_function.replace(/^powergoal_/,''):r.title)}</b><small>${r.entries.map(hx).join(' · ')||'Native hoststate'}<br>${esc(r.c_function.replace(/^powergoal_/,''))}</small></button>`;}
+ document.getElementById('list').innerHTML=out||'<div class="empty">Geen routine gevonden.</div>';
+}
+document.getElementById('search').addEventListener('input',renderList);document.getElementById('module').addEventListener('change',renderList);
+document.getElementById('list').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)select(b.dataset.id);});
+
+function download(name,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+function addressLink(pc,label){return `<a class="addr" href="#${encodeURIComponent(current.id)}@${Number(pc).toString(16)}" data-address="${pc}">${esc(label||hx(pc))}</a>`;}
+function codeLines(text,start=1){return text.split('\n').map((l,i)=>`<span class="code-line" data-c-line="${start+i}" id="c-${start+i}"><span class="ln">${start+i}</span>${esc(l)}</span>`).join('');}
+function asmHtml(r){
+ return r.assembly_text.split('\n').map(l=>{
+  if(l.startsWith(';'))return `<span class="code-line comment">${esc(l)}</span>`;
+  const m=l.match(/^([0-9A-F]{6}):\s+([0-9A-F]+)\s+(.*)$/);
+  if(!m)return `<span class="code-line">${esc(l)}</span>`;
+  const pc=parseInt(m[1],16);let code=esc(m[3]);
+  code=code.replace(/\$([a-fA-F0-9]{4,8})(?![a-fA-F0-9])/g,(all,h)=>`<a class="addr" data-address="${parseInt(h,16)}" href="#${encodeURIComponent(r.id)}@${h}">${all}</a>`);
+  const isCode=r.instruction_addresses.includes(pc);
+  return `<span class="code-line" ${isCode?'data-pc':'data-data-pc'}="${pc}" id="${isCode?'pc':'data'}-${pc}">${addressLink(pc,m[1])} <span class="bytes">${esc(m[2].padEnd(24,' '))}</span> ${code}</span>`;
+ }).join('');
+}
+function rangesHtml(r){return `<table><thead><tr><th>Oorspronkelijk interval</th><th>Bytes</th><th>SHA256</th></tr></thead><tbody>${r.ranges.map(q=>`<tr><td class="mono">${addressLink(q.start)}–${hx(q.end_exclusive)} <small>(excl.)</small></td><td>${q.byte_count}</td><td class="mono break">${q.sha256}</td></tr>`).join('')}</tbody></table>`;}
+function tableView(r){return r.tables.length?r.tables.map(t=>`<section class="table-card"><h3>${hx(t.start)}–${hx(t.end_exclusive)} <small class="muted">(einde exclusief)</small></h3><p>${esc(t.meaning)}</p><p class="mono muted">${t.byte_count} bytes · SHA256 ${t.sha256}</p><pre>${esc(t.listing||'De exacte datawoorden staan onderaan het .asm-bestand.')}</pre></section>`).join(''):'<p class="muted">Voor deze koppeling is geen afzonderlijke tabel opgenomen. Indirecte pointers kunnen nog naar gegevens buiten de begrensde routine wijzen.</p>';}
+function reportView(r){
+ const p=r.validation_report,e=p?DATA.validation_reports[p]:null;
+ const historical=e?.report?.evidence_kind==='historical_attestation';
+ let out=historical?`<p class="intro warn">De assemblybytes en huidige C-definities zijn opnieuw gecontroleerd. Hieronder staat een historische attestatie: oorspronkelijke uitvoeringsresultaten zijn niet opnieuw getest en de volledige oude rapporten/traces zijn hier niet opgenomen. Overeenkomende bronhashes bewijzen identiteit; afwijkende of ontbrekende bronnen blijven zichtbaar.</p><h3>Historische uitvoeringsattestatie</h3>`:`<p class="intro">De assembly is byte voor byte gecontroleerd. De onderstaande uitvoeringstests hebben hun eigen contracts, uitgesloten gebieden en externe grenzen. Een groene routinevergelijking bewijst geen volledige wedstrijd, exacte CPU-cycli of alle mogelijke invoer.</p><h3>Gekoppeld validatierapport</h3>`;
+ if(e){const rep=e.report;const recorded=historical?(rep.counts||{}):rep;const groups=typeof recorded.original_instruction_cases==='object'?recorded.original_instruction_cases:recorded.original_instruction_case_groups||recorded.groups||recorded.case_counts||recorded.counts||(typeof recorded.cases_passed==='object'?recorded.cases_passed:null);
+ out+=`<p class="mono">${historical?'Oorspronkelijk rapportpad (historische identificatie): ':''}${esc(p)}</p><p class="mono muted">${historical?'Attestatie':'Rapport'} SHA256: ${e.sha256}</p>`;
+ if(historical){const b=rep.current_source_binding_status;out+=`<p class="mono">Oorspronkelijke rapporthash: ${esc(e.original_report_sha256)}</p><p class="warn">Huidige bronbindingen: ${fmt(b.matched)} gelijk · ${fmt(b.changed)} gewijzigd · ${fmt(b.missing)} ontbrekend. Dit is geen herhaalde uitvoeringstest.</p>`;}
+ if(r.validation_groups.length)out+=`<table><thead><tr><th>Gekoppelde groep</th><th>${historical?'Historisch vastgelegd':'Gevallen in rapport'}</th></tr></thead><tbody>${r.validation_groups.map(g=>`<tr><td>${esc(g)}</td><td>${groups&&typeof groups==='object'&&g in groups?fmt(groups[g]):historical?'Zie compacte attestatie':'Zie volledig rapport'}</td></tr>`).join('')}</tbody></table>`;
+ out+=`<details open><summary>${historical?'Historische scope en concrete grenzen':'Testscope en concrete grenzen'}</summary><pre class="report">${esc(JSON.stringify({comparison:rep.comparison||rep.compared||rep.scope,limitations:rep.limitations||rep.limits,boundaries:rep.boundaries||rep.external_boundaries,mame_captures:rep.mame_captures||rep.mame_capture||rep.independent_mame},null,2))}</pre></details><details><summary>${historical?'Compacte attestatie, oude status en opnieuw gecontroleerde bronbindingen':'Volledig rapport, inclusief bronhashes'}</summary><pre>${esc(JSON.stringify(rep,null,2))}</pre></details><button class="small-button" data-download="report">Download ${historical?'historical-attestation':'rapport'}.json</button>`;
+ }else out+='<p class="warn">Geen afzonderlijk uitvoeringsrapport aan deze hostkoppeling verbonden.</p>';
+ out+=`<h3>Originele code-intervallen</h3>${rangesHtml(r)}<details><summary>Branches, calls en onopgeloste indirecte doelen (${r.edges.length})</summary><table><thead><tr><th>Instructie</th><th>Doel</th><th>Soort</th><th>Grens</th></tr></thead><tbody>${r.edges.map(e=>`<tr><td>${addressLink(parseInt(e.source,16))}</td><td>${e.target?addressLink(parseInt(e.target,16)):'Indirect'}</td><td>${esc(e.kind)}</td><td>${esc(e.resolution||'Zie gekoppelde contracten')}</td></tr>`).join('')}</tbody></table></details>`;
+ return out;
+}
+function render(){
+ const r=current;
+ const aliases=r.aliases.length?`<br><span class="muted">Ook: ${r.aliases.map(esc).join(', ')}</span>`:'';
+ const entries=r.entries.map(a=>addressLink(a)).join(' · ')||'Geen afzonderlijke ROM-body';
+ const steps=(r.block_links||[]).map((s,i)=>`<button class="step${selectedStep===i?' active':''}" data-step="${i}">${esc(s.title)}</button>`).join('');
+ let body='';
+ if(tab==='pair')body=`${steps?'<div class="group-title">Selecteer een inhoudelijk gekoppeld instructieblok</div><div class="steps">'+steps+'</div>':''}<div class="panes"><section class="pane"><div class="pane-title">Originele MC68020-assembly <span>MAME · ROM-bytes</span></div><pre id="asm-code">${asmHtml(r)}</pre></section><section class="pane"><div class="pane-title">Gereconstrueerde C <span>regels ${r.c_definition.start_line}–${r.c_definition.end_line}</span></div><pre id="c-code">${codeLines(r.c_definition.text,r.c_definition.start_line)}</pre></section></div>${r.aliases.map(fn=>`<details><summary>C-variant: ${esc(fn)}</summary><pre>${codeLines(r.alias_definitions[fn].text,r.alias_definitions[fn].start_line)}</pre></details>`).join('')}`;
+ if(tab==='source')body=`<section class="pane source-only"><div class="pane-title">${esc(r.c_source)} <span>hele module, inclusief interne helpers</span></div><pre id="c-code">${codeLines(DATA.sources[r.c_source])}</pre></section>`;
+ if(tab==='tables')body=tableView(r);
+ if(tab==='evidence')body=reportView(r);
+ document.getElementById('main').innerHTML=`<div class="eyebrow">${esc(labels[r.module]||r.module)}</div><div class="record-head"><div><h2>${esc(r.title===r.c_function?r.c_function.replace(/^powergoal_/,''):r.title)}</h2><div class="symbol">${esc(r.c_function)}${aliases}</div></div><span class="badge ${esc(r.role)}">${esc(roleLabels[r.role]||r.role)}</span></div><div class="meta"><span>ROM-ingangen: ${entries}</span><span>${fmt(r.instruction_addresses.length)} instructies · ${r.tables.length} tabellen</span><span>C: <code>${esc(r.c_source)}</code></span></div><div class="note">${esc(r.notes||'Oorspronkelijke code en huidige C-definitie zijn gekoppeld op routineniveau. Raadpleeg de tabel- en bewijsweergaven voor de exacte grenzen.')} ${r.boundaries.length?'<details><summary>Expliciete oorspronkelijke grenzen</summary><pre>'+esc(JSON.stringify(r.boundaries,null,2))+'</pre></details>':''}</div><div class="actions"><button class="small-button" data-download="asm">Download deze .asm</button><button class="small-button" data-download="c">Download C-module</button><button class="small-button" data-download="map">Download routinekaart.json</button></div><div class="tabs" role="tablist">${[['pair','Assembly naast C'],['source','Volledige C-module'],['tables','ROM-tabellen'],['evidence','Validatie en grenzen']].map(([key,title])=>`<button role="tab" aria-selected="${tab===key}" class="${tab===key?'active':''}" data-tab="${key}">${title}</button>`).join('')}</div><div id="status" class="status" aria-live="polite"></div>${body}<div class="method"><strong>Leeswijzer.</strong> De koppeling is op routine- en, waar uitgewerkt, blokniveau. Een C-regel kan meerdere instructies samenvoegen; gedeelde ROM-staarten kunnen bij meerdere functies horen. De broncodehash maakt de gekoppelde versie controleerbaar. Hoststate en eventtransport staan apart van oorspronkelijke routines. Indirecte doelen worden niet geraden.<br><br><span class="mono">C SHA256: ${r.c_source_sha256}<br>ROM SHA256: ${DATA.program_sha256}</span><details><summary>Dekking en methode van deze kaart</summary><p>${esc(DATA.method)}</p><p>${esc(DATA.caveat)}</p><p>Publieke C-functies zonder kaart: ${DATA.unmapped_public_core_functions.length?esc(DATA.unmapped_public_core_functions.join(', ')):'geen in de huidige core'}. Nog ontbrekende modulekaarten: ${DATA.pending_maps.length?esc(DATA.pending_maps.join(', ')):'geen'}.</p></details></div>`;
+ bindMain();highlight();
+}
+function bindMain(){
+ const main=document.getElementById('main');
+ main.onclick=e=>{
+  const a=e.target.closest('[data-address]');if(a){e.preventDefault();gotoAddress(Number(a.dataset.address));return;}
+  const t=e.target.closest('[data-tab]');if(t){tab=t.dataset.tab;render();return;}
+  const s=e.target.closest('[data-step]');if(s){selectedStep=Number(s.dataset.step);selectedAddress=null;render();return;}
+  const d=e.target.closest('[data-download]');if(d){if(d.dataset.download==='asm')download(current.assembly_file.split('/').pop(),current.assembly_text);if(d.dataset.download==='c')download(current.c_source.split('/').pop(),DATA.sources[current.c_source]);if(d.dataset.download==='report'){const rep=DATA.validation_reports[current.validation_report].report;download(rep.evidence_kind==='historical_attestation'?'historical-attestation.json':'validation.json',JSON.stringify(rep,null,2));}if(d.dataset.download==='map')download('routine-map.json',JSON.stringify({...current,assembly_text:undefined,c_definition:undefined,alias_definitions:undefined},null,2));}
+ };
+}
+function highlight(){
+ const main=document.getElementById('main'),step=selectedStep===null?null:current.block_links?.[selectedStep];
+ let firstAsm=null,firstC=null;
+ for(const el of main.querySelectorAll('[data-pc]')){const pc=Number(el.dataset.pc);const hit=pc===selectedAddress||(step&&step.ranges.some(([a,b])=>pc>=a&&pc<b));if(hit){el.classList.add('hit');firstAsm||=el;}}
+ if(step){for(const el of main.querySelectorAll('[data-c-line]')){const n=Number(el.dataset.cLine);if(n>=step.c_start_line&&n<=step.c_end_line){el.classList.add('hit');firstC||=el;}}document.getElementById('status').textContent=step.explanation;}
+ if(firstAsm)firstAsm.scrollIntoView({block:'nearest',inline:'nearest'});
+ if(firstC)firstC.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function gotoAddress(pc){
+ selectedStep=null;
+ if(current.instruction_addresses.includes(pc)){selectedAddress=pc;tab='pair';render();history.replaceState(null,'','#'+encodeURIComponent(current.id)+'@'+pc.toString(16));return;}
+ const candidates=sourceIndex.get(pc);
+ if(candidates?.length){selectedAddress=pc;tab='pair';select(candidates[0],pc);return;}
+ const tableOwner=records.find(r=>r.tables.some(t=>pc>=t.start&&pc<t.end_exclusive));
+ if(tableOwner){current=tableOwner;tab='tables';selectedAddress=null;renderList();render();document.getElementById('status').textContent=hx(pc)+' valt in een ROM-datablok; het is geen hier gelabelde instructie.';return;}
+ document.getElementById('status').textContent=hx(pc)+' heeft nog geen instructie- of tabelkoppeling in deze begrensde kaart. Een extern doel kan wel als grens in het validatierapport staan.';
+}
+function select(id,pc=null){if(!byId.has(id))return;current=byId.get(id);selectedAddress=pc;selectedStep=null;if(pc!==null)tab='pair';history.replaceState(null,'','#'+encodeURIComponent(id)+(pc!==null?'@'+pc.toString(16):''));renderList();render();}
+function openHash(){const [id,pc]=location.hash.slice(1).split('@');if(byId.has(decodeURIComponent(id)))select(decodeURIComponent(id),pc?parseInt(pc,16):null);else select('powergoal_decode_player_direction');}
+window.addEventListener('hashchange',openHash);renderList();openHash();
+</script>
+</body>
+</html>

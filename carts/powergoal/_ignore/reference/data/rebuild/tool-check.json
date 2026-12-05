@@ -1,0 +1,87 @@
+{
+  "kind": "targeted_rebuild_tool_check",
+  "passed": true,
+  "original_instruction_cases_added": 0,
+  "source_sha256": {
+    "scripts/rebuild_from_rom.py": "c1717540db61ef8c8e49818dbf68f2a9f093b8c88e68f93b3181f297edcef7ea",
+    "scripts/mame_headless.sh": "c1c9560fb0470dce92ff22424e84190cfadbe7c8a42c008a0f16df59f869fbfc",
+    "tools/export_assembly.py": "85d16b4661c1844fee131385c14ad364daf2c9e6e8da572fc94c2d4fcf2e6513",
+    "tools/assembly_viewer.html": "6a6dae3c3a7390848f19393781050229c9d9e0482debbd769bfed5820d894754",
+    "tools/assembly_catalog.py": "22192c19ac337e5705e131df11ecdecdff99c71e2d77a34343c1ffd47babdd96",
+    "tools/assembly_annotations.py": "87ee6f13dbb128cebfdda74f9e6a1ac39a06d3077083a1ac0dbc1d3d8889a1d0",
+    "docs/rebuild-from-rom.md": "87169950da7ed95a05cb6e3e9f6a4ed599451128bb6c1405ffbc2a7b56c0b0eb",
+    "data/rebuild/audio-assets.json": "01f2fe79c6cb6cbfc8d1d56aaf8e43f00f393a24b14a041b3efa9581ea0233ae",
+    "data/rebuild/audio-preview-onsets.json": "61751bc7b2c55997887138daac0f873f1b1cda227ad3f670db5e54992eda4899"
+  },
+  "checks": {
+    "python_syntax": true,
+    "viewer_javascript_syntax": true,
+    "headless_wrapper_shell_syntax": true,
+    "preview_plan_order": [
+      "prepare-rom",
+      "bootstrap-regions",
+      "install-tools",
+      "extract",
+      "walk",
+      "keeper",
+      "match",
+      "ai",
+      "field-action",
+      "m16-reactions",
+      "audio",
+      "native"
+    ],
+    "analysis_plan_order": [
+      "prepare-rom",
+      "bootstrap-regions",
+      "install-tools",
+      "static-analysis",
+      "mapped-assembly"
+    ],
+    "read_only_installer_plan": "native profile, no install/download",
+    "invalid_receipt_paths_rejected_before_writes": 3,
+    "audio_recipe_windows_present": 166,
+    "representative_audio_loop_modes": [
+      "none",
+      "forward",
+      "bidirectional"
+    ],
+    "representative_wav_hashes_matched": 6,
+    "assembly_records": 302,
+    "mapped_public_functions": 171,
+    "unique_original_instructions": 16056,
+    "opcode_bytes_checked": 58480,
+    "table_references": 319,
+    "ASM_C_block_links": 89,
+    "every_linked_C_definition_and_ASM_text_checked": true,
+    "historical_attestations_rendered": 45,
+    "synthetic_source_bindings_matched_changed_missing": [
+      1,
+      1,
+      1
+    ],
+    "changed_missing_warning_rendered": true,
+    "historical_pass_not_promoted_to_new_pass": true,
+    "full_historical_reports_hidden_during_export": 45,
+    "attempted_full_historical_report_reads": 0,
+    "historical_viewer_unchanged": true
+  },
+  "artifacts": {
+    "compact_viewer": {
+      "path": "build/pwrgoal/rebuilt-assembly/index.html",
+      "size_bytes": 4921039,
+      "sha256": "5bbf32ac24192667b8f64e9da97c20c21a1f7a22aaeb395d80286960d87eb4e3"
+    },
+    "historical_viewer_sha256": "5df03825cf9f79884f6809d99ab3b66ff63b62d92186ece748501b94940b0ee4",
+    "evidence_index_sha256": "368fe2fcc573f577f62fc814d1712109618c9b85e710ccb43c9fd521e14f3145",
+    "new_byte_source_validation_sha256": "d40a7a7fac73fb8b5c950311bcb32cb97d12a6fb3e07ae6beb67075a08bc80e4"
+  },
+  "not_performed": [
+    "Full clean installation",
+    "Full graphics/asset/WAV rebuild",
+    "Whole native or 43-suite game regression",
+    "Natural MAME capture",
+    "Browser engine / audible playback"
+  ],
+  "scope": "Targeted new runner and compact-evidence export branch checks only. Cached MAME listings were byte-checked against the ROM. Historical game execution evidence is retained as explicit attestations; no missing raw traces or new equivalence results were fabricated."
+}

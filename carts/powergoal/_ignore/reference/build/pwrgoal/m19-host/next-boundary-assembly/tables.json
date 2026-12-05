@@ -1,0 +1,156 @@
+{
+  "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d",
+  "tables": [
+    {
+      "start": 93430,
+      "end_exclusive": 93438,
+      "width": 2,
+      "meaning": "Four victim body base WORDs, separate from the following code",
+      "sha256": "6189e7af7f3fef1e9b9d234d0ecd5e861e67edd0a9fd4725960e109ac4268daf",
+      "bytes_hex": "09ba1247124718ce",
+      "values": [
+        2490,
+        4679,
+        4679,
+        6350
+      ]
+    },
+    {
+      "start": 93584,
+      "end_exclusive": 93598,
+      "width": 2,
+      "meaning": "Victim duration WORDs2,10,10,3,3,3 and negative terminatorffff",
+      "sha256": "fc75c6fef89d651eb4b97b3d47fb7299926e179e4f7a3925261bd7b6cc470273",
+      "bytes_hex": "0002000a000a000300030003ffff",
+      "values": [
+        2,
+        10,
+        10,
+        3,
+        3,
+        3,
+        65535
+      ],
+      "DBRA_intervals_if_body_unchanged": [
+        3,
+        11,
+        11,
+        4,
+        4,
+        4
+      ],
+      "duration_scope": "Static original DBRA interpretation; not an execution validation or complete recovery duration"
+    },
+    {
+      "start": 92414,
+      "end_exclusive": 92478,
+      "width": 4,
+      "meaning": "Sixteen pending-reaction absolute LONG handlers; pendingbit3 selects16cfe",
+      "sha256": "7235643f9cb9ef2b3f89ccbb8ae2c9ab069f6d27722e7e6d1075fffc89e5ee6a",
+      "bytes_hex": "000055e00001699400016b6600016cfe00016da600016c1600016ab20001694e0001694e0001694e0001694e0001694e0001694e0001694e0001694e0001696c",
+      "values": [
+        21984,
+        92564,
+        93030,
+        93438,
+        93606,
+        93206,
+        92850,
+        92494,
+        92494,
+        92494,
+        92494,
+        92494,
+        92494,
+        92494,
+        92494,
+        92524
+      ]
+    },
+    {
+      "start": 85054,
+      "end_exclusive": 85060,
+      "width": 2,
+      "meaning": "Three signed relative WORD action offsets; selectorBYTE2 chooses index1",
+      "sha256": "71a62c64d01fa10a4a8b244027d0a5a10f29f9a46d938ae14592070596009003",
+      "bytes_hex": "1090118612d2",
+      "values": [
+        4240,
+        4486,
+        4818
+      ],
+      "relative_base": "0x14c3e",
+      "targets": [
+        "0x15cce",
+        "0x15dc4",
+        "0x15f10"
+      ]
+    },
+    {
+      "start": 89500,
+      "end_exclusive": 89508,
+      "width": 2,
+      "meaning": "Selected action body-base WORDs",
+      "sha256": "03e496706fab3d38159d143d46ca13c3208f0b1f530d62affc46100a81e40889",
+      "bytes_hex": "0912117a117a182c",
+      "values": [
+        2322,
+        4474,
+        4474,
+        6188
+      ]
+    },
+    {
+      "start": 89508,
+      "end_exclusive": 89540,
+      "width": 2,
+      "meaning": "Eight direction-dependent signed XY offset pairs",
+      "sha256": "f394e5c8bf7d5816e91f20bbaf0938a12eb2965424e79b077a30de4e722f677e",
+      "bytes_hex": "009000020054005400000090ffac0054ff700002ffacffac0000ff700054ffac",
+      "values": [
+        144,
+        2,
+        84,
+        84,
+        0,
+        144,
+        65452,
+        84,
+        65392,
+        2,
+        65452,
+        65452,
+        0,
+        65392,
+        84,
+        65452
+      ]
+    },
+    {
+      "start": 89800,
+      "end_exclusive": 89814,
+      "width": 2,
+      "meaning": "Selected action duration WORDs2,2,14,14,2,2 and negative terminatorffff",
+      "sha256": "b25ffa8d4be1900a413fe908f2e979da25524d6e20aa093fe0f31da2e3251794",
+      "bytes_hex": "00020002000e000e00020002ffff",
+      "values": [
+        2,
+        2,
+        14,
+        14,
+        2,
+        2,
+        65535
+      ],
+      "DBRA_intervals_if_body_unchanged": [
+        3,
+        3,
+        15,
+        15,
+        3,
+        3
+      ],
+      "duration_scope": "Static original DBRA interpretation; not an execution validation or complete recovery duration"
+    }
+  ]
+}

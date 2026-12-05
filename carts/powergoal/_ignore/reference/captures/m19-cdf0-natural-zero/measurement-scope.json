@@ -1,0 +1,23 @@
+{
+  "schema": "powergoal.m19-first-recorder-scope.v1",
+  "complete": true,
+  "recorded_intervals": 313,
+  "capture_report_sha256": "20ac9b462115a79db69665a568f8415b4ebb1bab617ae2ba483cdcf618079f66",
+  "recorder_source_sha256": "0acd946297c26f9d5d38f241d3ef13bdae848cdbdc8bbe9c2a7f97446e1a5056",
+  "entry_context": {
+    "frame": 5425,
+    "score0": 0,
+    "score1": 2,
+    "slot": 4252536,
+    "stackbase": 4252786
+  },
+  "finish_context": {
+    "frame": 5865,
+    "score0": 0,
+    "score1": 2,
+    "slot": 4252536,
+    "stackbase": 4252786
+  },
+  "limitation": "CALLBACK.id was measured D0.low, not pushed ID. ALLOCATE recorded registers and SP/RET but omitted pushed task ID/AEE extra actor. Full entry/final RAM and explicit interval-region deltas remain exact. No complete event-argument equivalence claim.",
+  "followup": "One instrument-corrected recording with identical ordinary input recipe is authorized; no new search variant. Keep this original report unchanged and count only actual validated final intervals."
+}

@@ -1,0 +1,23 @@
+{
+  "schema": "powergoal.m19-client-visual-review.v1",
+  "reviewed": true,
+  "method": "All six exact generated native-canvas frames opened using view_image.",
+  "frames": {
+    "build/pwrgoal/m19-host/client-images/neutral-first-new-interval.png": "074c975d11d87288deaacdc2e7dac7851cb31bcc33df91805b4e3568939e44fa",
+    "build/pwrgoal/m19-host/client-images/held8-first-new-interval.png": "f51a25302300b60c15a8388e03a939e47b8ec86bb2d631e29dfed59a38d9b51d",
+    "build/pwrgoal/m19-host/client-images/held8-height-432.png": "7a0b8ae883c53eb93214f3a68ec16ab3e7c1dc04e5339ded8cfdd82ae49f78f0",
+    "build/pwrgoal/m19-host/client-images/held8-height-14.png": "78ad3fe12950d86d735bb9280936d37f07f1a7408ee2c6b7aecee01a7230f50d",
+    "build/pwrgoal/m19-host/client-images/held8-height-0.png": "e960579f8dcc275e0bc822e28bc65816242141f2ae717b93aeaf8a98a33ba972",
+    "build/pwrgoal/m19-host/client-images/held8-before-next-attempt.png": "0f055965b6b8815e10f9107777fb50b8b669d0f92f2265b434f57e3279032d19"
+  },
+  "observations": [
+    "Keeper ascent, caught-ball overlay, independently grounded shadow, counter24 landing and next grounded frame are visible in their recorded sequence.",
+    "All inspected full-field actors are loaded from existing PNG pages; no missing-image placeholders or visibly clipped review canvas.",
+    "Native fixed-LOD projection and original F3 projection remain separate; this review does not certify original-screen pixel equivalence.",
+    "FOUL/CARD tilemap text is not drawn by this client and is not claimed as present."
+  ],
+  "input_sha256": {
+    "build/pwrgoal/m19-host/client-validation.json": "a83c615203814881c7ff7ac7ba713b27c6617f148f6bb1dae6a3ceddadf343cb"
+  },
+  "original_instruction_cases_added": 0
+}
