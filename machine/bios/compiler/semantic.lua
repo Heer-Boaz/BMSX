@@ -393,6 +393,8 @@ bind_statement = function(state, statement)
 		if statement.recursive then bind_expressions(state, statement) end
 	elseif kind == syntax.return_statement then
 		bind_expressions(state, statement)
+	elseif kind == syntax.block then
+		bind_block(state, statement)
 	elseif kind == syntax.if_statement then
 		bind_if_statement(state, statement)
 	elseif kind == syntax.while_statement then

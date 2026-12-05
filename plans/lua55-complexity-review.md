@@ -1111,6 +1111,23 @@ and cursor at trace entry and carries the index across `lj_vm_next` in
 its hot lap. The totals include the scan and entry/exit code; the reported
 body sizes do not. This is not equal throughput or a game timing claim.
 
+### Standalone lexical blocks in BIOS `load`
+
+A shadowing test at the iterator entry exposed a separate compiler gap:
+`load('do end')` returned nil and a syntax error while the ROM frontend and
+PUC accepted it. This is inherited Lua syntax, not a Lua 5.5 addition.
+[`lj_parse.c:parse_stmt,parse_block`](../third_party/luajit/src/lj_parse.c)
+consume `do`, open and end a lexical scope, then match `end`; there is no
+interpreter operation for entering a bare block. BIOS now uses its existing
+block node, binder and emitter too. An uncaptured block adds **no guest
+instruction**: inspecting the BIOS-loaded `do end; return 17` and
+`return 17` yielded the same two words (`KSMI`, `RET`). A block with a
+captured local uses the ordinary closing JMP
+on fallthrough; a break still closes the enclosing loop's exit range. No
+new opcode, frame field or JIT path. The shared generic-for fixture checks
+that shadowing `next` with the builtin `rawget` is local to the block and
+that closures from successive visits retain distinct values.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

@@ -261,6 +261,7 @@ end
 
 prepare_statement_operands = function(state, statement)
 	local kind<const> = statement.kind
+	if kind == syntax.block then return prepare_block_operands(state, statement) end
 	if kind == syntax.assignment_statement then
 		for i = 1, #statement.targets do prepare_path_operands(state, statement.targets[i], true) end
 	end
@@ -314,6 +315,7 @@ end
 
 materialize_statement_immediates = function(state, statement)
 	local kind<const> = statement.kind
+	if kind == syntax.block then return materialize_block_immediates(state, statement) end
 	if kind == syntax.assignment_statement then
 		for i = 1, #statement.targets do materialize_wide_immediates(state, statement.targets[i]) end
 	end
@@ -1512,6 +1514,9 @@ emit_statement = function(state, instruction_words, statement, break_level)
 		)
 	elseif kind == syntax.local_statement then
 		emit_adjusted(state, instruction_words, statement.expressions, #statement.names, identifier_register(state, statement.names[1]))
+	elseif kind == syntax.block then
+		local close<const> = emit_block(state, instruction_words, statement, break_level)
+		if close ~= 0 then bytecode.emit_signed_abx(instruction_words, isa.op_jmp, close, 0) end
 	elseif kind == syntax.if_statement then
 		emit_if_statement(state, instruction_words, statement, break_level)
 	elseif kind == syntax.while_statement then

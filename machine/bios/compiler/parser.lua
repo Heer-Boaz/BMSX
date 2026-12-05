@@ -538,6 +538,12 @@ local parse_break_statement<const> = function(state)
 end
 
 parse_statement = function(state)
+	if state.token_kind == token.keyword_do then
+		lexer.next(state)
+		local block<const> = parse_block(state, end_terminators)
+		expect(state, token.keyword_end)
+		return block
+	end
 	if state.token_kind == token.keyword_if then
 		return parse_if_statement(state)
 	end

@@ -154,6 +154,25 @@ for key in iter, token, nil, subject do
 	visits = visits + 1
 end
 assert(visits == 1 and final == 22)
+-- Same function tag, table state and nil key, but a different builtin.
+local original_next = next
+do
+	local next = rawget
+	for k in next, {present = 1} do error('rawget was replaced by next') end
+end
+assert(next == original_next)
+
+-- The block ends before the next lap; each closure retains its own local.
+local reads = {}
+for i = 1, 2 do
+	do
+		local item = i * 8193
+		reads[i] = function() return item end
+		if i == 2 then break end
+	end
+end
+assert(reads[1]() == 8193 and reads[2]() == 16386)
+
 -- Two suspended invocations of the very same loop: only one gets a table cursor.
 local plain = {a = 3, b = 7}
 local custom_closed = 0

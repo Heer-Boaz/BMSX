@@ -399,6 +399,11 @@ runner executes both ROM and BIOS-loaded versions at O0/O3 in TS and C++.
   oracle also listed SETLIST at 2 rather than its existing price of 8; the
   production SETLIST tariff did not change. The protected-call
   fixture tests that a missing result **is nil**, not its stale payload.
+- **Missing coverage, not an assertion requiring rejection:** the BIOS
+  parser treated standalone `do` as the start of an unsupported expression.
+  The iterator fixture now scopes a different builtin named `next` and
+  checks captured locals across two visits to a bare block. No instruction
+  backend needed to change for the BIOS to accept the same Lua program.
 - **Separate error-library candidate, not a loop contract.** A standalone
   `xpcall` whose message handler raises on its first call and returns 55
   on its second gives `false,55` with two visits on PUC 5.5.1. BMSX
