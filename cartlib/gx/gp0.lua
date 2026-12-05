@@ -66,6 +66,7 @@ local uv_texpage<const> = function(u, v, draw_mode)
 end
 
 local texture_mode_palette4<const> = 0x00000000
+local texture_mode_palette8<const> = 0x00000001
 local texture_mode_direct16<const> = 0x00000002
 
 local direct16_draw_mode<const> = function(source_x, source_y, blend_mode)
@@ -75,6 +76,11 @@ end
 local palette4_draw_mode<const> = function(texture_x, source_x, source_y, blend_mode)
 	local page_x<const> = texture_x + ((source_x >> 8) << 6)
 	return (texture_mode_palette4 << 7) | blend_mode | ((page_x >> 6) & 0x0000000f) | ((source_y & 0x00000100) >> 4) | ((source_y & 0x00000200) << 2)
+end
+
+local palette8_draw_mode<const> = function(texture_x, source_x, source_y, blend_mode)
+	local page_x<const> = texture_x + ((source_x >> 8) << 7)
+	return (texture_mode_palette8 << 7) | blend_mode | ((page_x >> 6) & 0x0000000f) | ((source_y & 0x00000100) >> 4) | ((source_y & 0x00000200) << 2)
 end
 
 local uv_clut<const> = function(u, v, clut_x, clut_y)
@@ -112,6 +118,7 @@ return {
 	draw_mode_blend_subtract = 0x00000040,
 	draw_mode_blend_quarter = 0x00000060,
 	texture_mode_palette4 = texture_mode_palette4,
+	texture_mode_palette8 = texture_mode_palette8,
 	texture_mode_direct16 = texture_mode_direct16,
 	draw_mode_texture_rectangle_x_flip = 0x00001000,
 	draw_mode_texture_rectangle_y_flip = 0x00002000,
@@ -130,4 +137,5 @@ return {
 	uv_clut = uv_clut,
 	direct16_draw_mode = direct16_draw_mode,
 	palette4_draw_mode = palette4_draw_mode,
+	palette8_draw_mode = palette8_draw_mode,
 }

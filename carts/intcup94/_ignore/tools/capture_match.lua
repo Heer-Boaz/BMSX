@@ -10,12 +10,20 @@ else ball,px,py,pz,ps,pd,pv,owner,camera=0x413b48,6,8,10,0x22,0x20,0x2c,0x411b8a
 local screen, out = m.screens[':screen'], os.getenv('IC94_OUT')
 local ram = m.devices[':maincpu'].spaces.program
 local snd = m.devices[':taito_en:audiocpu'].spaces.program
-local controls = {coin={'EEPROMIN',16},start={'IN.0',0x1000},a={'IN.0',1},right={'IN.1',8}}
+local controls = {coin={'EEPROMIN',16},start={'IN.0',0x1000},a={'IN.0',1},b={'IN.0',2},right={'IN.1',8}}
 local events = {{1050,'coin',1},{1054,'coin',0},{1300,'start',1},{1310,'start',0},
     {1600,'start',1},{1610,'start',0},{1800,'a',1},{1810,'a',0},
     {2100,'a',1},{2110,'a',0},{2400,'a',1},{2410,'a',0}}
-local movement = os.getenv('IC94_ROUTE') == 'right'
-if movement then events[#events+1]={2895,'right',1}; events[#events+1]={2955,'right',0} end
+local route = os.getenv('IC94_ROUTE')
+local movement = route ~= 'idle'
+if movement then
+    events[#events+1]={2895,'right',1}
+    if route=='shoot' or route=='pass' then
+        local button=route=='shoot' and 'a' or 'b'
+        events[#events+1]={2896,button,1}; events[#events+1]={2901,button,0}
+    end
+    events[#events+1]={2955,'right',0}
+end
 local inputs = assert(io.open(out..'/inputs.csv','w')); inputs:write('frame,control,pressed\n')
 local frames = assert(io.open(out..'/frames.csv','w'))
 frames:write('frame,tick,ball_flags,x,y,z,speed,heading,vz,owner,tilt,height,focal,scroll_x,scroll_y\n')

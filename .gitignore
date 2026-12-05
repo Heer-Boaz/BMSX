@@ -122,3 +122,6 @@ carts/pietious/res/_ignore/**
 
 # Shared VS Code cart selection input.
 !/.vscode/carts.txt
+
+# International Cup: regenerate licensed media locally from the owner's ROM.
+/carts/intcup94/_ignore/generated/

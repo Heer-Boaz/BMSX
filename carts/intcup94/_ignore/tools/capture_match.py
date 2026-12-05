@@ -9,7 +9,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--mame', required=True, type=Path)
 parser.add_argument('--rom-dir', required=True, type=Path)
 parser.add_argument('--game', choices=('pwrgoal', 'intcup94'), default='intcup94')
-parser.add_argument('--route', choices=('idle', 'right'), required=True)
+parser.add_argument('--route', choices=('idle', 'right', 'shoot', 'pass'), required=True)
 parser.add_argument(
     '--trace-kickoff',
     action='store_true',
@@ -68,7 +68,13 @@ if args.trace_kickoff:
         commands.append(
             f'bpset {addr:x},({start}) && a2==40f568,{{printf "IC_P1 %04X %06X %06X %08X %04X %04X %04X %04X\\n",w@408114,pc,d@sp,a2,d0&ffff,d1&ffff,w@(a2+6),w@(a2+42);g}}'
         )
-    commands += ['bpset 7ca8,w@408114==a76', 'g', 'bpclear', 'g', 'quit']
+    commands.append(
+        f'bpset 1884,({start}),{{printf "IC_SOUND %04X %06X %04X\\n",w@408114,d@sp,w@(sp+4);g}}'
+    )
+    commands.append(
+        'wpset 410070,4,w,w@408114>=a40 && w@408114<a76,{printf "IC_FRA_XY %04X %06X %06X %06X %04X %04X\\n",w@408114,pc,d@sp,d@(sp+4),d2&ffff,d3&ffff;g}'
+    )
+    commands += ['bpset 7ca8,w@408114==a76', 'g', 'bpclear', 'wpclear', 'g', 'quit']
     (out / 'probe.debug').write_text('\n'.join(commands) + '\n')
     command += ['-debug', '-debugger', 'qt', '-debugscript', str(out / 'probe.debug'), '-debuglog']
 with (out / 'mame.log').open('w') as log:

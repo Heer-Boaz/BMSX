@@ -1,0 +1,93 @@
+[
+  {
+    "frame": 280,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 5600,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 460,
+    "capture": true,
+    "description": "approach the goal"
+  },
+  {
+    "frame": 620,
+    "capture": true,
+    "description": "goal and restart prompt"
+  },
+  {
+    "frame": 621,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 12420,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 629,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "AltRight",
+      "down": true,
+      "value": 1,
+      "timestamp": 12580,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 636,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "AltRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 12720,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 674,
+    "capture": true,
+    "description": "new formation"
+  },
+  {
+    "frame": 680,
+    "description": "end"
+  }
+]

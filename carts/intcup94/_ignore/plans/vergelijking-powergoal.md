@@ -4,7 +4,8 @@ Doel: de World-versie **International Cup ’94, 2.2O (26 mei 1994)**, niet een
 Power Goal-cart met andere namen of plaatjes. De bestaande speelbare
 `carts/powergoal/`, de C-reconstructie, de assemblykaart en de extractors
 blijven beschikbaar als referentie. De proef hieronder verandert geen van
-beide spellen. Er is nog geen speelbare `intcup94.rom`.
+beide spellen. Op dit vergelijkingsmeetpunt bestond er nog geen speelbare
+`intcup94.rom`; zie inmiddels de [uitvoerbare aftrap en bouwinstructies](aftrap.md).
 
 ## Wat kan mee?
 

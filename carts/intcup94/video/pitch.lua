@@ -1,0 +1,117 @@
+local gpu<const> = require('cartlib/gx/gpu')
+local list<const> = require('cartlib/gx/command_list')
+local camera<const> = require('video/camera')
+local stoppage<const> = require('video/stoppage')
+local stadium<const> = require('video/stadium')
+local art<const> = require('video/indexed')
+bss pitch_packets: word[3072]
+local rom<const> = require('cartlib/rom_dir')
+local ball_spin<const>: *u8 = rom.resource('ic_animation').addr
+local batch<const> = list.new(&pitch_packets[0],3072)
+local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
+
+-- Only a change of camera depth changes row projection; horizontal pans
+-- reuse it. All band data are fixed words, independent of atlas size.
+bss row_scales: word[53]
+bss row_lines: word[53]
+bss visible_bands: word[52]
+bss band_radius: word[52]
+local projected_y,band_count
+
+local turf<const> = function(m)
+	if m.scroll_y~=projected_y then
+		projected_y=m.scroll_y;band_count=0
+		for j=0,52 do
+			local sc<const>,line<const> = camera.ground_row(m,j*8)
+			row_scales[j]=sc;row_lines[j]=line
+			if j>0 and sc>0 and row_scales[j-1]>0 and line>0 and row_lines[j-1]<224 and line>row_lines[j-1] then
+				visible_bands[band_count]=j-1;band_count=band_count+1
+				band_radius[j-1]=1+(160<<16)//math.min(sc,row_scales[j-1])
+			end
+		end
+	end
+	local mid<const> = 544-m.scroll_x
+	for n=0,band_count-1 do
+		local j<const> = visible_bands[n]
+		local prev<const>,below<const> = row_scales[j],row_scales[j+1]
+		local top<const>,bottom<const> = row_lines[j],row_lines[j+1]
+		local first<const> = math.max(0,(mid-band_radius[j])//128)
+		local last<const> = math.min(8,(mid+band_radius[j])//128)
+		local right=first*128-mid
+		local x0,x2=160+(right*prev)//65536,160+(right*below)//65536
+		local v<const> = (j*8)&255
+		for i=first,last do
+			right=right+128
+			local x1<const>,x3<const> = 160+(right*prev)//65536,160+(right*below)//65536
+			if (x1>0 or x3>0) and (x0<320 or x2<320) then
+				local u<const> = (i&1)<<7
+				art.ground(batch,((j>>5)*5)+(i>>1),x0,x1,top,x2,x3,bottom,u,u+127,v,v+7)
+			end
+			x0,x2=x1,x3
+		end
+	end
+end
+
+local present<const> = function(m,target)
+	local viewport<const> = target+(8<<16)
+	gpu.draw_target(viewport,320|(224<<16))
+	list.begin(batch,0,viewport)
+	batch:rect(0,0,320,224,0xff15252b)
+	turf(m)
+	stadium.boards(m,batch);stadium.posts(m,batch)
+	local b<const> = m.ball
+	local count=0
+	-- 2f7a's painter order: far actors first. Sort the visible set in place,
+	-- including the ball at ground depth even while its projected anchor rises.
+	for i=1,23 do
+		local x,y,z
+		if i==23 then x,y,z=b.x//65536,b.y//65536,b.z//65536
+		else local a<const> = m.players[i];x,y,z=a.x,a.y,a.z end
+		local scale<const>,sx<const>,sy<const> = camera.project(m,x,y,z)
+		if scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256 then
+			xs[i],ys[i],scales[i],depth[i]=160-sx,240-sy,scale,y
+			local j=count+1
+			while j>1 and depth[order[j-1]]<y do order[j]=order[j-1];j=j-1 end
+			order[j]=i;count=count+1
+		end
+	end
+	for j=1,count do
+		local i<const> = order[j]
+		local sc=scales[i]
+		local x<const>,y<const> = xs[i],ys[i]
+		local lod=0
+		if sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
+		if i==23 then
+			local frame<const> = ((b.heading>>3)&28)+((b.spin>>4)&3)
+			local base<const> = (lod~=0 and 0x2f or 0x40)
+			art.draw(batch,base+ball_spin[frame],0,x,y,unit,unit)
+		else
+			local a<const> = m.players[i]
+			local oct<const> = ((a.facing+16)&255)>>5
+			if a.action~=0 then
+				art.draw(batch,a.action+oct+lod,a.kit,x,y,unit,unit)
+			elseif a.moving then
+				local base<const> = a.has_ball and 0x109 or 0xb9
+				art.draw(batch,base+(a.gait&0x78)+oct+lod,a.kit,x,y,unit,unit)
+			elseif a.has_ball then
+				art.draw(batch,0xb1+oct+lod,a.kit,x,y,unit,unit)
+				art.draw(batch,0xa9+oct+lod,a.kit,x,y,unit,unit)
+				art.draw(batch,0xa1+oct+lod,a.kit,x,y,unit,unit)
+			else art.draw(batch,0x633+oct+lod,a.kit,x,y,unit,unit) end
+		end
+	end
+	-- d730..da34: screen-space 1P marker, anchored to the selected player.
+	local a<const> = m.selected
+	local sc<const>,sx<const>,sy<const> = camera.project(m,a.x,a.y,a.z)
+	if sc>0 and m.phase~=0 then
+		local lift<const> = ((sc>>3)*0xc0)>>16
+		art.draw(batch,0x11ed,0,160-sx,240-sy-lift,256,256)
+	end
+	if m.phase>=2 then stoppage.draw(batch,m.phase) end
+	art.submit(batch)
+end
+local init<const> = function()
+	art.init();stoppage.init()
+end
+return {init=init,present=present}
