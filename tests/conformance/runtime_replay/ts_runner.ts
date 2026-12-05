@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
+import { CompiledCodeCache } from '../../../machine/ts/machine/cpu/compiled_code_cache';
 import { CALL_RESULT_EXTEND_TOP } from '../../../machine/ts/machine/cpu/call_state';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { parseSystemRomImage, parseCartridgePackage } from '../../../machine/ts/rompack/image';
@@ -17,6 +18,18 @@ import { type InputControllerSnapshot as Snapshot } from '../../../machine/ts/ma
 async function main(): Promise<void> {
 	const [systemPath, cartPath, outputPrefix, cpuBackend = 'default'] = process.argv.slice(2);
 	assert.ok(cpuBackend === 'default' || cpuBackend === 'interpreter' || cpuBackend === 'javascript', 'CPU backend must be default, interpreter or javascript');
+	// This runner owns its Node process. Observe executed generated bodies, not
+	// which decoded pages happen to survive a seek or remain on the root stack.
+	let generatedEntries = 0;
+	const install = CompiledCodeCache.prototype.install;
+	CompiledCodeCache.prototype.install = function(region, replaced) {
+		const execute = region.execute;
+		Object.assign(region, { execute(...args: Parameters<typeof execute>) {
+			++generatedEntries;
+			return execute(...args);
+		} });
+		return install.call(this, region, replaced);
+	};
 	let inputTick = 0;
 	let rejectLiveInput = false;
 	let branched = false;
@@ -107,6 +120,7 @@ async function main(): Promise<void> {
 	const retainedEnd = history.latestCycles;
 	rejectLiveInput = true;
 	const replay = [];
+	const beforeReplay = generatedEntries;
 	for (const [index, playback] of [[22, false], [16, false], [22, true], [19, false]] as const) {
 		const expected = references.get(index)!;
 		if (playback) history.beginPlayback();
@@ -128,6 +142,9 @@ async function main(): Promise<void> {
 		assert.deepEqual(actual, expected, `recorded input and output at boundary ${index}`);
 		replay.push(actual);
 	}
+	const replayEntries = generatedEntries - beforeReplay;
+	if (cpuBackend === 'javascript') assert.ok(replayEntries > 0, 'at least one generated body ran during replay');
+	else assert.equal(replayEntries, 0, 'the scalar replay interprets');
 	const reviewCycles = runtime.machine.scheduler.nowCycles;
 	runtime.frameScheduler.run(80);
 	assert.equal(runtime.machine.scheduler.nowCycles, reviewCycles, 'review does not advance on host time');
@@ -145,16 +162,7 @@ async function main(): Promise<void> {
 	assert.equal(branch.buttons, 2, 'live branch samples new input instead of retaining the recording');
 	assert.notEqual(branch.background, references.get(22)!.background);
 	writeFileSync(outputPrefix, JSON.stringify({ booted, forward, replay, branch }));
-	let compiledBlocks = 0;
-	for (let frame = runtime.machine.cpu.rootThread.currentFrame; frame !== null; frame = frame.previous) {
-		for (const page of frame.executionImage.decodedPages.values()) {
-			if (page.compiledBlocks === null) continue;
-			for (const block of page.compiledBlocks.entries) if (block !== null) ++compiledBlocks;
-		}
-	}
-	if (cpuBackend === 'javascript') assert.ok(compiledBlocks > 0, 'the JavaScript replay must exercise actual generated code');
-	else assert.equal(compiledBlocks, 0, 'the default and interpreter replays interpret');
-	console.log(JSON.stringify({ cpuBackend, compiledBlocks }));
+	console.log(JSON.stringify({ cpuBackend, replayEntries }));
 	applyRuntimeSaveState(runtime, capture());
 	assert.equal(history.mode, HistoryMode.Disabled, 'external load ends history');
 	console.log('RUNTIME-REPLAY:PASS');

@@ -54,7 +54,14 @@ local next_frame<const> = setmetatable({}, {
 })
 local frame = 0
 while true do
-	*background = blue | ((*pad_buttons & input_mask) << 8) | (frame & tick_mask)
+	-- Advance an eight-bit palette LFSR. The result reaches scanout, and
+	-- there is hot guest code even during a short seek from a cold snapshot.
+	local shade = frame & tick_mask
+	for _ = 1, 16 do
+		if (shade & 1) ~= 0 then shade = (shade >> 1) ~ 0xb8
+		else shade = shade >> 1 end
+	end
+	*background = blue | ((*pad_buttons & input_mask) << 8) | shade
 	*input_control = 1
 	frame = next_frame[frame + 1]
 end

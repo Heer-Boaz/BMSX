@@ -518,3 +518,20 @@ iterations; neither this checkpoint nor a passing GC test removes it.
 This accounts for the gray/visit assertions in `cpu_gc_incremental.test.ts`
 and `cpu_gc_work_test.cpp` and the color/barrier uses in compiled table,
 context, GC and builtin tests, not every assertion in those suites.
+
+### Runtime replay: executed code, not surviving cache entries
+
+`tests/conformance/runtime_replay/ts_runner.ts` counted entries on the
+*remaining root frames* after the last seek and required a nonempty cache
+for JS. That neither proves that a cached block ran nor allows executing a
+block and then retiring it. The required observation is identical guest
+input, video, audio and clock effects on replay, **with evidence that the
+chosen backend ran**. Observe the actual region body in the test process
+only. Sampling during the seeks, rather than at boot, also exposed that the
+old vblank-only cart did not exercise generated code in that interval.
+The cart now advances an eight-bit palette register in a short inner loop;
+its result reaches scanout. Seeks ran 19 generated entries in JS and none
+in scalar in the measured run; no particular positive count, PC or cache
+lifetime is an expectation. Both TS modes matched the independent C++ trace,
+including the input branch. Host rewind and libretro restore also passed.
+This changes no production code, tariffs, or Lua 5.5 complexity.
