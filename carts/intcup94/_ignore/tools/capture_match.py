@@ -1,0 +1,76 @@
+"""Observe a cold-boot match with original inputs, unmodified game state and programmed ES5505 voices."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--mame', required=True, type=Path)
+parser.add_argument('--rom-dir', required=True, type=Path)
+parser.add_argument('--game', choices=('pwrgoal', 'intcup94'), default='intcup94')
+parser.add_argument('--route', choices=('idle', 'right'), required=True)
+parser.add_argument(
+    '--trace-kickoff',
+    action='store_true',
+    help='Read-only original 2.2O CPU observations during first P1 control',
+)
+parser.add_argument('--out', required=True, type=Path)
+args = parser.parse_args()
+out = args.out.resolve()
+out.mkdir(parents=True, exist_ok=False)
+for sub in ('config', 'nvram', 'snap'):
+    (out / sub).mkdir()
+command = [
+    str(args.mame.resolve()),
+    args.game,
+    '-rompath',
+    str(args.rom_dir.resolve()),
+    '-video',
+    'none',
+    '-sound',
+    'sdl',
+    '-nothrottle',
+    '-nosleep',
+    '-frameskip',
+    '0',
+    '-skip_gameinfo',
+    '-noplugins',
+    '-autoboot_delay',
+    '0',
+    '-autoboot_script',
+    str(Path(__file__).with_suffix('.lua').resolve()),
+    '-inipath',
+    str(out / 'config'),
+    '-cfg_directory',
+    str(out / 'config'),
+    '-nvram_directory',
+    str(out / 'nvram'),
+    '-snapshot_directory',
+    str(out / 'snap'),
+    '-seconds_to_run',
+    '220',
+]
+env = dict(
+    os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', IC94_OUT=str(out), IC94_ROUTE=args.route
+)
+if args.trace_kickoff:
+    assert args.game == 'intcup94'
+    env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1')
+    start = 'w@408114>=a60 && w@408114<a76'
+    ball = ',w@408114,a2,d2,d3,d4,w@410b68,w@410b6c,w@410b6e,d@410b80,d@410b88,d@410b8c'
+    commands = ['focus maincpu', 'g']
+    for addr, tag in ((0x7CA8, 'IN'), (0x7CAC, 'OUT')):
+        commands.append(
+            f'bpset {addr:x},{start},{{printf "IC_BALL_{tag} %04X %08X %08X %08X %08X %04X %04X %04X %08X %08X %08X\\n"{ball};g}}'
+        )
+    for addr in (0xBDD2, 0x6760, 0x67D2, 0x733C, 0x7416):
+        commands.append(
+            f'bpset {addr:x},({start}) && a2==40f568,{{printf "IC_P1 %04X %06X %06X %08X %04X %04X %04X %04X\\n",w@408114,pc,d@sp,a2,d0&ffff,d1&ffff,w@(a2+6),w@(a2+42);g}}'
+        )
+    commands += ['bpset 7ca8,w@408114==a76', 'g', 'bpclear', 'g', 'quit']
+    (out / 'probe.debug').write_text('\n'.join(commands) + '\n')
+    command += ['-debug', '-debugger', 'qt', '-debugscript', str(out / 'probe.debug'), '-debuglog']
+with (out / 'mame.log').open('w') as log:
+    subprocess.run(command, cwd=out, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+print((out / 'complete.csv').read_text(), end='')

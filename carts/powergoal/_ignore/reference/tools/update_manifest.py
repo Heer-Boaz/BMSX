@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract the four Power Goal ROM definitions from the pinned MAME driver."""
+"""Read requested F3 definitions; the standalone M19 manifest covers the four Power Goal sets."""
 import argparse
 import hashlib
 import json
@@ -11,9 +11,9 @@ MAME_COMMIT = "639adca12184cbbf9d4e4f073d0b05d265af0d49"
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def parse_driver(source):
+def parse_driver(source, names=SETS):
     sets = {}
-    for name in SETS:
+    for name in names:
         match = re.search(r"ROM_START\(\s*" + name + r"\s*\)(.*?)ROM_END", source, re.S)
         if not match:
             raise ValueError(f"Missing ROM definition: {name}")
@@ -31,7 +31,7 @@ def parse_driver(source):
                 raise ValueError(f"Unsupported ROM syntax in {name}: {line}")
             group, stride = {None: (1, 1), "16_BYTE": (1, 2), "32_BYTE": (1, 4), "32_WORD": (2, 4)}[m[1]]
             regions[-1]["loads"].append({"name": m[2], "offset": int(m[3], 16), "size": int(m[4], 16), "group": group, "stride": stride, "crc32": m[5], "sha1": m[6]})
-        game = next(line for line in source.splitlines() if re.match(r"GAME\(\s*1994,\s*" + name + r"\s*,", line))
+        game = next(line for line in source.splitlines() if re.match(r"GAME\(\s*\d{4},\s*" + name + r"\s*,", line))
         title = re.findall(r'"([^"]*)"', game)[1]
         sets[name] = {"title": title, "regions": regions}
     return sets

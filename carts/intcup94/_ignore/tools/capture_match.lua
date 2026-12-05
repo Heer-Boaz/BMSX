@@ -1,0 +1,85 @@
+-- Cold-boot screen, ball-task words and ES5505 observations. Physical controls
+-- only. No injected game state, audio commands, forced goals or save states.
+local m = manager.machine
+local ic94=m.system.name=='intcup94'
+assert(ic94 or m.system.name=='pwrgoal')
+-- Addresses are per title, not a purported common game-state layout.
+local ball,px,py,pz,ps,pd,pv,owner,camera
+if ic94 then ball,px,py,pz,ps,pd,pv,owner,camera=0x410b68,8,10,12,4,6,0x18,0x411ab4,0x411916
+else ball,px,py,pz,ps,pd,pv,owner,camera=0x413b48,6,8,10,0x22,0x20,0x2c,0x411b8a,0x40fc2a end
+local screen, out = m.screens[':screen'], os.getenv('IC94_OUT')
+local ram = m.devices[':maincpu'].spaces.program
+local snd = m.devices[':taito_en:audiocpu'].spaces.program
+local controls = {coin={'EEPROMIN',16},start={'IN.0',0x1000},a={'IN.0',1},right={'IN.1',8}}
+local events = {{1050,'coin',1},{1054,'coin',0},{1300,'start',1},{1310,'start',0},
+    {1600,'start',1},{1610,'start',0},{1800,'a',1},{1810,'a',0},
+    {2100,'a',1},{2110,'a',0},{2400,'a',1},{2410,'a',0}}
+local movement = os.getenv('IC94_ROUTE') == 'right'
+if movement then events[#events+1]={2895,'right',1}; events[#events+1]={2955,'right',0} end
+local inputs = assert(io.open(out..'/inputs.csv','w')); inputs:write('frame,control,pressed\n')
+local frames = assert(io.open(out..'/frames.csv','w'))
+frames:write('frame,tick,ball_flags,x,y,z,speed,heading,vz,owner,tilt,height,focal,scroll_x,scroll_y\n')
+local audio = assert(io.open(out..'/voices.csv','w'))
+audio:write('frame,voice,bank,frequency,start_raw9,end_raw9,acc_raw9,control\n')
+local fields={}; for k,v in pairs(controls) do fields[k]=m.ioport.ports[':'..v[1]]:field(v[2]) end
+local handles, regs, banks, accwrites = {}, {}, {}, {}
+for v=0,31 do regs[v]={}; banks[v]=0; accwrites[v]=0 end
+local page = snd:read_u16(0x20001e) & 0x7f
+-- Observe the real sound CPU's writes. As in the M19 audio reader, only count a
+-- note with a fully programmed accumulator, not a control/volume update.
+local valid={[0]=0xfff,[1]=0xfffe,[2]=0x1fff,[3]=0xffe0,[4]=0x1fff,[5]=0xffe0,[10]=0x1fff,[11]=0xffff}
+handles[#handles+1]=snd:install_write_tap(0x300000,0x30003f,'ic94_bank',function(off,value,mask)
+    local v=(off-0x300000)//2
+    banks[v]=(banks[v]&~mask)|(value&mask)
+end)
+handles[#handles+1]=snd:install_write_tap(0x200000,0x20001f,'ic94_es',function(off,value,mask)
+    local i=(off-0x200000)//2
+    if i==15 then if mask&255~=0 then page=value&127 end;return end
+    if page>=64 or (page>=32 and i~=0) or not valid[i] then return end
+    local v=page&31; local r=regs[v]
+    local bits=valid[i]&mask
+    r[i]=((r[i] or 0)&~bits)|(value&bits)
+    if i==10 or i==11 then accwrites[v]=accwrites[v]|(bits<<(i==10 and 16 or 0)) end
+    if i==0 and r[0]&3==0 then
+        if accwrites[v]==0x1fffffff and r[1] and r[2] and r[3] and r[4] and r[5] then
+            audio:write(string.format('%d,%d,%d,%d,%d,%d,%d,%d\n',screen:frame_number(),v,banks[v],r[1],
+                (r[2]<<16)|r[3],(r[4]<<16)|r[5],(r[10]<<16)|r[11],r[0]))
+        end
+        accwrites[v]=0
+    end
+end)
+local function picture(f)
+    local err=screen:snapshot(string.format('%s/%05d.png',out,f));assert(not err,tostring(err))
+end
+local take={[1400]=true,[2300]=true,[2400]=true,[2480]=true,[2580]=true,[2600]=true,[2700]=true,[2800]=true,[2900]=true,[2955]=true,[3050]=true,[3200]=true,[3400]=true}
+local function dump(f)
+    local file=assert(io.open(string.format('%s/%05d-workram.bin',out,f),'wb'))
+    file:write(ram:read_range(0x400000,0x41ffff,8));file:close()
+end
+local goal, event, last, stop = nil, 1, 0, movement and 3400 or 12000
+handles[#handles+1]=emu.add_machine_frame_notifier(function()
+    local f=screen:frame_number()
+    if f==1000 and os.getenv('IC94_TRACE')=='1' then m.debugger.visible_cpu=m.devices[':maincpu'];m.debugger.execution_state='stop' end
+    local flags=ram:read_u16(ball)
+    if f>=(ic94 and 2500 or 2300) then
+        frames:write(string.format('%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n',f,ram:read_u16(0x408114),flags,
+            ram:read_u16(ball+px),ram:read_u16(ball+py),ram:read_u16(ball+pz),ram:read_u16(ball+ps),
+            ram:read_u16(ball+pd),ram:read_u32(ball+pv),ram:read_u32(owner),ram:read_u16(camera),
+            ram:read_u16(camera+2),ram:read_u16(camera+4),ram:read_u16(0x408144),ram:read_u16(0x40813c)))
+        -- 94: 7dbe; 2.5O: recovered_field.c goal gate. The shot and celebration continue on their own.
+        if not goal and f>(ic94 and 2900 or 2500) and flags&0x80~=0 and last&0x80==0 then
+            goal=f
+            for _,offset in ipairs({0,15,30,60,90,120,150,180,210,240,270,300,360,420,480,540,600}) do take[f+offset]=true end
+            if not movement then stop=f+600 end
+        end
+    end
+    last=flags
+    if take[f] then picture(f); if f==2800 or f==2955 or f==goal then dump(f) end end
+    local e=events[event]
+    if e and f==e[1] then fields[e[2]]:set_value(e[3]);inputs:write(table.concat(e,',')..'\n');event=event+1 end
+    if f==stop then
+        local done=assert(io.open(out..'/complete.csv','w')); done:write('mame,last_frame,first_goal_flag\n',emu.app_version(),',',f,',',goal or '', '\n');done:close()
+        inputs:close();frames:close();audio:close();m:exit()
+    end
+end)
+_G.intcup94_observation=handles

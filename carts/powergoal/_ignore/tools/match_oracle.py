@@ -8,11 +8,10 @@ import hashlib
 import json
 import struct
 from unicorn import UC_HOOK_CODE
-from reference_cpu import ActorMachine, RAM, SIZE, STACK, REF, ROM
+from reference_cpu import ActorMachine, RAM, SIZE, STACK, REF, ROM, digest
 
 BALL = 0x413b48
 B = BALL-RAM
-RETURN = 0xff000
 U8, U16 = C.c_uint8, C.c_uint16
 P8, P16 = C.POINTER(U8), C.POINTER(C.c_int16)
 
@@ -23,12 +22,6 @@ class Polar(C.Structure):
 
 class Effect(C.Structure):
     _fields_ = [('requested', U8)]+[(s,U16) for s in ('kind','x','y','height','angle')]
-
-
-def digest(h, words):
-    for w in words:
-        h = ((h ^ (w & 0xffffffff))*0x1000193) & 0xffffffff
-    return h
 
 
 def work(rom):
@@ -44,17 +37,13 @@ def work(rom):
     q14 = (C.c_int16*256)(*struct.unpack_from('>256h',rom,0x228a))
     q15 = (C.c_int16*256)(*struct.unpack_from('>256h',rom,0x208a))
     m = ActorMachine(rom,bytes(SIZE),BALL)
-    def call(pc):
-        m.put('A7',STACK); m.cpu.mem_write(STACK,struct.pack('>I',RETURN))
-        m.cpu.emu_start(pc,RETURN,count=8000)
-        assert m.reg('PC') == RETURN and m.reg('A7') == STACK+4
     h=0x811c9dc5
     axes=[0,1,16,63,64,511,512,0x1c00,0x7fff,0x8000,0x8001,0xffc0,0xffff]
     ram=(U8*SIZE)()
     for x in axes:
         for y in axes:
             for pc in (0x2bc1c,0x4ea8):
-                m.put('D0',x); m.put('D1',y); call(pc)
+                m.call(pc,D0=x,D1=y)
                 a,d=m.reg('D0')&65535,m.reg('D1')&65535
                 ref=lib.powergoal_distance_direction(x,y,atan,q15) if pc==0x2bc1c else lib.powergoal_keeper_geometry(ram,x,y,program,q15)
                 assert (a,d)==(ref.angle,ref.distance),(hex(pc),x,y,a,d)

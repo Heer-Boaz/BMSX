@@ -1,0 +1,409 @@
+{
+  "measurement": "2026-12-05; MAME 0.285; Unicorn 2.1.4 MC68020; BMSX headless TS debug",
+  "bmsx_base": "6350d0272",
+  "last_integrated_master": "96d6eafe8",
+  "originals": {
+    "driver_sha256": "4636661ed1ec5d4e4d1b623845c0fd7bead9ed7f349240ce2c1cf6c4c7c5e2ad",
+    "sets": {
+      "intcup94": {
+        "title": "International Cup '94 (Ver 2.2O 1994/05/26)",
+        "chips_verified": 17,
+        "archive_sha256": "05408595a6bc56cff8f132cfc4b6f7a93443b20f09be8ac24fd704ef90b0bd14",
+        "program_bytes": 524288,
+        "program_sha256": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f"
+      },
+      "pwrgoal": {
+        "title": "Taito Power Goal (Ver 2.5O 1994/11/03)",
+        "chips_verified": 20,
+        "archive_sha256": "4d1067ec31251db19226d21c87bec781d6b2f34f2b06051058397178e0b34f64",
+        "program_bytes": 1048576,
+        "program_sha256": "3e8f8cfb966374c0941b50931986ef3ab346eab99a86c07e055c1386a4e9ed2d"
+      }
+    },
+    "matching_whole_chips_with_ic94": {
+      "pwrgoal": {
+        "maincpu": 0,
+        "sprites": 0,
+        "sprites_hi": 0,
+        "tilemap": 0,
+        "tilemap_hi": 0,
+        "taito_en:audiocpu": 0,
+        "taito_en:ensoniq": 0
+      },
+      "scfinals": {
+        "maincpu": 0,
+        "sprites": 4,
+        "sprites_hi": 2,
+        "tilemap": 0,
+        "tilemap_hi": 0,
+        "taito_en:audiocpu": 0,
+        "taito_en:ensoniq": 2
+      }
+    },
+    "tiles": {
+      "sprites": {
+        "intcup94_distinct_nonzero": 44549,
+        "pwrgoal_distinct_nonzero": 81331,
+        "identical": 917
+      },
+      "tilemap": {
+        "intcup94_distinct_nonzero": 7660,
+        "pwrgoal_distinct_nonzero": 16335,
+        "identical": 1
+      }
+    },
+    "audio": {
+      "pwrgoal_catalog_ranges": 166,
+      "full_pcm_matches": 84,
+      "observed_ic94_valid_onsets_from_frame_2600": 440,
+      "invalid_source_windows": 0,
+      "onsets_matching_catalog": 273,
+      "distinct_observed_matching_pcm": 26,
+      "pg_live_valid_onsets_from_frame_2300": 590,
+      "pg_invalid_source_windows": 0,
+      "identical_distinct_waveforms_started_in_both_runs": 24,
+      "identical_distinct_waveforms_started_in_both_goal_windows_0_240": [
+        "9148ecc18dfba28d84abd55bfd173be9ae00df661590e342331ac94613bcf4da",
+        "970b775e0c12e4314fc8d3be9f23ad6fe465fbf84fb93c64623e2001ca64ea5c",
+        "d33362fc7ac23e20fc7a0277d095158b6e68b816006f0c9b35e7c09fac6a6f3a"
+      ]
+    }
+  },
+  "captures": {
+    "measured-idle": {
+      "mame": "0.285",
+      "last_frame": 9977,
+      "first_goal": 9377,
+      "samples_frames_sha256": "e217b5c6d3d086a819d82e3c8bed8494cf909eb691cb452f5807dda35a77e66b",
+      "voice_writes_sha256": "1d26397677f7b002ce87238051fbadea4ea0f05335eac5f83646072d85502806"
+    },
+    "measured-right": {
+      "mame": "0.285",
+      "last_frame": 3400,
+      "first_goal": null,
+      "samples_frames_sha256": "e8e12f008655bd4fcbf7c81b300c758838c2788398fd43ecf0f6012bc3631d3d",
+      "voice_writes_sha256": "41215ad658bdbf9b42d5a647d49560dd2b05ccbdee4db76add1ced8eccbe0e27"
+    },
+    "measured-trace": {
+      "mame": "0.285",
+      "last_frame": 3400,
+      "first_goal": null,
+      "samples_frames_sha256": "e8e12f008655bd4fcbf7c81b300c758838c2788398fd43ecf0f6012bc3631d3d",
+      "voice_writes_sha256": "41215ad658bdbf9b42d5a647d49560dd2b05ccbdee4db76add1ced8eccbe0e27"
+    },
+    "measured-pg": {
+      "mame": "0.285",
+      "last_frame": 3565,
+      "first_goal": 2965,
+      "samples_frames_sha256": "485c8aea9a38ae26999df7a5202b36b0eb9bd002ca64fa73059b9f04cd81bd87",
+      "voice_writes_sha256": "8aebde42ebebea43c3ca7a02f66278e208a05b4306375562e35cea5398c6389c"
+    }
+  },
+  "first_ic94_right_effect": {
+    "frame": 2897,
+    "game_tick": 2661,
+    "changes_idle_then_right": {
+      "x": [
+        65485,
+        65460
+      ],
+      "y": [
+        3665,
+        3688
+      ],
+      "speed": [
+        0,
+        26
+      ],
+      "heading": [
+        136,
+        128
+      ],
+      "vz": [
+        0,
+        684032
+      ]
+    }
+  },
+  "screens": [
+    {
+      "game": "intcup94",
+      "frame": 2800,
+      "phase": "kickoff",
+      "png_sha256": "eb2b7de3b4412b9dba00da958f605ca66431c384b4b391ee0284a5924d44293f"
+    },
+    {
+      "game": "pwrgoal",
+      "frame": 2400,
+      "phase": "kickoff",
+      "png_sha256": "d201e19fd2d27d24c9943560f17b1c74be24eed9b5285b82aaf836302c4dfc5f"
+    },
+    {
+      "game": "intcup94",
+      "frame": 9497,
+      "phase": "coach",
+      "png_sha256": "88887786d8a4e54a1fc81fdee44d81af41ae90c19079bab8863bbd38efb623a8"
+    },
+    {
+      "game": "pwrgoal",
+      "frame": 3385,
+      "phase": "coach",
+      "png_sha256": "e88bd1b983c1232fd31f3d542a89294a4e0d1b8e2390a8965b642e3dc36b4146"
+    }
+  ],
+  "cpu": {
+    "real_2_2O_ball_gate": {
+      "intervals": 22,
+      "first_tick": "0a60",
+      "last_tick": "0a75"
+    },
+    "newer_pwrgoal_polar_instead_of_short_table": {
+      "differing": 64,
+      "tested": 144,
+      "examples": [
+        [
+          0,
+          0,
+          64,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          32767,
+          64,
+          32767,
+          64,
+          32768
+        ],
+        [
+          0,
+          32768,
+          192,
+          32767,
+          192,
+          32769
+        ]
+      ]
+    },
+    "matched_inputs_and_fnv32": {
+      "facing": [
+        8192,
+        "0x5b0b85c5"
+      ],
+      "random": [
+        65536,
+        "0x53f03c05"
+      ],
+      "polar": [
+        144,
+        "0x6557a0af"
+      ],
+      "ground_projection_same_coefficients_no_shake": [
+        56,
+        "0x448cf8c"
+      ]
+    },
+    "air_projection": {
+      "tested": 168,
+      "same_xy": 168,
+      "same_scale": 39,
+      "examples_x_y_z_pg_scale_xy_ic94_scale_xy": [
+        [
+          0,
+          3712,
+          16,
+          142144,
+          0,
+          102,
+          141788,
+          0,
+          102
+        ],
+        [
+          0,
+          3712,
+          128,
+          144636,
+          0,
+          113,
+          141788,
+          0,
+          113
+        ],
+        [
+          0,
+          3712,
+          768,
+          158876,
+          0,
+          173,
+          141788,
+          0,
+          173
+        ]
+      ]
+    },
+    "ball": [
+      {
+        "flags": 0,
+        "ticks_ic94_xyz_vz_pg_xyz_vz": [
+          [
+            1,
+            29,
+            3724,
+            158,
+            1974272,
+            29,
+            3724,
+            158,
+            1982464
+          ],
+          [
+            4,
+            117,
+            3763,
+            237,
+            1605632,
+            116,
+            3760,
+            237,
+            1638400
+          ],
+          [
+            8,
+            234,
+            3815,
+            316,
+            1114112,
+            232,
+            3808,
+            318,
+            1179648
+          ],
+          [
+            16,
+            468,
+            3919,
+            385,
+            131072,
+            464,
+            3904,
+            396,
+            262144
+          ]
+        ]
+      },
+      {
+        "flags": 8192,
+        "ticks_ic94_xyz_vz_pg_xyz_vz": [
+          [
+            1,
+            29,
+            3724,
+            158,
+            1990656,
+            29,
+            3724,
+            158,
+            1982464
+          ],
+          [
+            4,
+            117,
+            3763,
+            239,
+            1671168,
+            116,
+            3760,
+            237,
+            1638400
+          ],
+          [
+            8,
+            234,
+            3815,
+            325,
+            1245184,
+            232,
+            3808,
+            318,
+            1179648
+          ],
+          [
+            16,
+            468,
+            3919,
+            419,
+            393216,
+            464,
+            3904,
+            396,
+            262144
+          ]
+        ]
+      }
+    ],
+    "m19_original_ranges": {
+      "records": 315,
+      "distinct_spans_at_least_16_bytes": 419,
+      "even_aligned_exact_matches": [
+        {
+          "pwrgoal": "0x1f98",
+          "intcup94": "0x1f94",
+          "bytes": 34,
+          "owners": [
+            "goal_result.powergoal_goal_result_resume"
+          ]
+        },
+        {
+          "pwrgoal": "0x34a8",
+          "intcup94": "0x331e",
+          "bytes": 80,
+          "owners": [
+            "powergoal_palette_expand_word"
+          ]
+        },
+        {
+          "pwrgoal": "0x4fb8",
+          "intcup94": "0x7536",
+          "bytes": 18,
+          "owners": [
+            "restart.face_start",
+            "goal_actor.turn"
+          ]
+        },
+        {
+          "pwrgoal": "0x1693e",
+          "intcup94": "0xbf4c",
+          "bytes": 16,
+          "owners": [
+            "powergoal_receive_player_tick",
+            "powergoal_match_dispatch_reaction"
+          ]
+        }
+      ]
+    },
+    "palette": {
+      "words": 65536,
+      "equal_rgb": 2,
+      "equal_entries_of_32": 1,
+      "examples": {
+        "0000": {
+          "pwrgoal": "000000",
+          "intcup94": "000000"
+        },
+        "1234": {
+          "pwrgoal": "344448",
+          "intcup94": "142a32"
+        },
+        "ffff": {
+          "pwrgoal": "ffffff",
+          "intcup94": "e4e4e4"
+        }
+      }
+    }
+  },
+  "bmsx_guest_suite": "tests/carts/powergoal/intcup94_reuse_assert.lua (4/4)"
+}

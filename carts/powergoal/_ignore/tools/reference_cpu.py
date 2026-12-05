@@ -1,4 +1,4 @@
-"""Isolated original 2.5O actor-task address space and observation digest."""
+"""Isolated F3 MC68020 actor-task address space and observation digest."""
 from pathlib import Path
 from unicorn import Uc, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN
 from unicorn import m68k_const as k
@@ -36,17 +36,38 @@ class ActorMachine:
     def long(self, address):
         return int.from_bytes(self.cpu.mem_read(address, 4), 'big')
 
+    def write_word(self, address, value):
+        self.cpu.mem_write(address, (value & 0xffff).to_bytes(2, 'big'))
+
+    def write_long(self, address, value):
+        self.cpu.mem_write(address, (value & 0xffffffff).to_bytes(4, 'big'))
+
+    def call(self, pc, **registers):
+        # The sentinel is in the harness stack mapping, independent of ROM size.
+        stop = STACK + 0x100
+        for name, value in registers.items():
+            self.put(name, value & 0xffffffff)
+        self.put('A7', STACK)
+        self.write_long(STACK, stop)
+        self.cpu.emu_start(pc, stop, count=8000)
+        assert self.reg('PC') == stop and self.reg('A7') == STACK + 4, hex(pc)
+
     def pop_return_pc(self):
         sp = self.reg('A7')
         self.put('A7', sp + 4)
         return self.long(sp)
 
 
+def digest(h, words):
+    for w in words:
+        h = ((h ^ (w & 0xffffffff))*0x1000193) & 0xffffffff
+    return h
+
+
 def checkpoints(rows):
-    digest=0x811c9dc5
+    h=0x811c9dc5
     checks=[]
     for tick,row in enumerate(rows,1):
-        for value in row:
-            digest=((digest^value)*0x1000193)&0xffffffff
-        if tick%16==0 or tick==len(rows): checks.append([tick,digest])
+        h=digest(h,row)
+        if tick%16==0 or tick==len(rows): checks.append([tick,h])
     return checks
