@@ -1,0 +1,104 @@
+[
+  {
+    "frame": 2960,
+    "capture": true,
+    "description": "Open play before the home keeper save"
+  },
+  {
+    "frame": 3005,
+    "capture": true,
+    "description": "P1 keeper possession"
+  },
+  {
+    "frame": 3072,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": true,
+      "value": 1,
+      "timestamp": 61440,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 3109,
+    "capture": true,
+    "description": "Aiming before distribution"
+  },
+  {
+    "frame": 3110,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyC",
+      "down": true,
+      "value": 1,
+      "timestamp": 62200,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 3116,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyC",
+      "down": false,
+      "value": 0,
+      "timestamp": 62320,
+      "pressId": 2,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 3117,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": false,
+      "value": 0,
+      "timestamp": 62340,
+      "pressId": 1,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 3135,
+    "capture": true,
+    "description": "P1 keeper distribution"
+  },
+  {
+    "frame": 3150,
+    "capture": true,
+    "description": "After the punt command"
+  },
+  {
+    "frame": 3180,
+    "capture": true,
+    "description": "Follow the outgoing ball"
+  }
+]
