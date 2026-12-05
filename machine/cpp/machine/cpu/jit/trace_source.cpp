@@ -79,6 +79,7 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 		// an issued paired JMP above adds no instruction to this IR.
 		if (trace.anchor.site && unroll < trace.unrollCount && j == trace.unrollEnds[unroll]) {
 			if (unroll && instructions.size() - loopRef > 24) {
+				BMSX_TRACE_ONLY(m_recordingWitnessPc = pc; m_recordingWitnessReason = "inner-loop-ir-growth";)
 				abortNativeRecording(NativeTraceHotCounts::Limit);
 				return 0;
 			}

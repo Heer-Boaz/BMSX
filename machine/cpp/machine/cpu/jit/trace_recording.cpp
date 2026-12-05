@@ -467,10 +467,13 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			// Root-only inner-loop policy in rec_loop_interp requires BOTH
 			// parent == 0 and exitno == 0. A stitch has an invoking exit.
 			const bool root = trace.anchor.site != nullptr;
-			if (root && row.bx() != pc && !m_nativeHotCounts.repeatedlyLeft(row))
+			if (root && row.bx() != pc && !m_nativeHotCounts.repeatedlyLeft(row)) {
+				BMSX_TRACE_ONLY(m_recordingWitnessReason = "wait-for-inner-root";)
 				abortNativeRecording(NativeTraceHotCounts::Inner);
-			else if (trace.unrollCount == trace.unrollEnds.size()) abortNativeRecording(NativeTraceHotCounts::Limit);
-			else trace.unrollEnds[trace.unrollCount++] = static_cast<u16>(trace.steps.size());
+			} else if (trace.unrollCount == trace.unrollEnds.size()) {
+				BMSX_TRACE_ONLY(m_recordingWitnessReason = "inner-loop-unroll-count";)
+				abortNativeRecording(NativeTraceHotCounts::Limit);
+			} else trace.unrollEnds[trace.unrollCount++] = static_cast<u16>(trace.steps.size());
 		}
 	} else if (!id && (row.op == u8(OpCode::RET) || row.op == u8(OpCode::HALT) || row.op == u8(OpCode::RFE))) {
 		if (trace.anchor.loop()) abortNativeRecording(NativeTraceHotCounts::Leave);

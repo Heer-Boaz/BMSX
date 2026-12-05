@@ -18,6 +18,7 @@ constexpr const char* reasons[] = {"semantic", "no-page", "no-entry", "credit", 
 	"entry-window", "entry-result-window", "thread-stack", "retained-frame-depth", "halt-depth",
 	"entry-captures", "entry-tag", "entry-alignment"};
 constexpr const char* returns[] = {"-", "credit", "bank", "no-caller", "image", "protected", "completion", "depth", "window"};
+constexpr const char* sideStates[] = {"-", "cold-snapshot", "start-recording", "tries-spent", "family-full", "recorder-busy", "worker-pending", "already-linked", "no-credit"};
 constexpr const char* selectors[] = {
 #define OP(name) #name,
 #include "spec/blua32/opcode_list.inl"
@@ -25,6 +26,7 @@ constexpr const char* selectors[] = {
 #undef OP
 };
 struct Counts { i64 cycles = 0; u64 issues = 0, episodes = 0; };
+struct SideCost { i64 cycles = 0; u64 stops = 0; };
 using Edge = std::tuple<u32, u32, u32, NativeBlockExit, NativeExitRoute, NativeStopReason, NativeReturnCheck, bool>;
 
 struct Census : NativeTraceObserver {
@@ -40,6 +42,8 @@ struct Census : NativeTraceObserver {
 	std::array<i64, 3> tiers{};
 	std::map<std::tuple<bool, Edge, u32, u32, u8, bool>, Counts> work;
 	std::map<Edge, u64> stops;
+	NativeSideStatus side = NativeSideStatus::None;
+	std::map<std::tuple<bool, Edge, NativeSideStatus>, SideCost> sideWork;
 	// Unlike tails (first scalar PC), this samples the state at EVERY issue.
 	std::map<std::tuple<bool, Edge, u8, u8>, i64> dispatchWork;
 	std::map<std::tuple<bool, Edge, u32, std::string_view>, u64> paths;
@@ -66,6 +70,7 @@ struct Census : NativeTraceObserver {
 				dispatchWork[{initial, edge, context, dispatch < OPCODE_COUNT ? u8(0) : dispatch}] += cost;
 				auto& w = work[{initial,edge,std::get<0>(first),pc,op,emittable}]; w.cycles += cost; ++w.issues;
 				auto& t = tails[{initial,edge,first}]; t.cycles += cost; ++t.issues;
+				sideWork[{initial, edge, side}].cycles += cost;
 				if (!entered) { ++t.episodes; entered = true; }
 			}
 		}
@@ -74,7 +79,9 @@ struct Census : NativeTraceObserver {
 	void stopped(const NativeExitWitness& w) override {
 		edge = {w.site, w.target, w.guardRoot, w.kind, w.route, w.reason, w.returnCheck, w.credit > 0};
 		initial = false; entered = false;
+		side = w.side;
 		if (active) ++stops[edge];
+		if (active) ++sideWork[{false, edge, side}].stops;
 	}
 	void scalarPath(u32 pc, const char* outcome) override {
 		if (active) ++paths[{initial, edge, pc, outcome}];
@@ -98,6 +105,11 @@ struct Census : NativeTraceObserver {
 			std::fprintf(output, "\t%x\t%x\t%s\t%d\t%lld\t%llu\n", resume, pc, selectors[op], emittable, (long long)v.cycles, (unsigned long long)v.issues);
 		}
 		for (const auto& [e,n] : stops) { std::fprintf(output, "E"); printEdge(e); std::fprintf(output, "\t%llu\n", (unsigned long long)n); }
+		for (const auto& [key,v] : sideWork) {
+			const auto& [initial, e, side] = key;
+			std::fprintf(output, "S\t%d", initial); printEdge(e);
+			std::fprintf(output, "\t%s\t%llu\t%lld\n", sideStates[u8(side)], (unsigned long long)v.stops, (long long)v.cycles);
+		}
 		for (const auto& [key, cycles] : dispatchWork) {
 			const auto& [initial, e, context, dispatch] = key;
 			std::fprintf(output, "D\t%d", initial); printEdge(e);
@@ -113,7 +125,7 @@ struct Census : NativeTraceObserver {
 			std::fprintf(output, "O\t%d", initial); printEdge(e);
 			std::fprintf(output, "\t%x\t%s\t%llu\n", pc, outcome.data(), (unsigned long long)count);
 		}
-		work.clear(); stops.clear(); tails.clear(); paths.clear(); dispatchWork.clear();
+		work.clear(); stops.clear(); tails.clear(); paths.clear(); dispatchWork.clear(); sideWork.clear();
 	}
 
 	void finish() {

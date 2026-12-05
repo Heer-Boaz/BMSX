@@ -156,20 +156,31 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	BMSX_TRACE_ONLY(run->witness = {.kind = kind, .returnCheck = kind == NativeBlockExit::Return ? run->returnCheck : NativeReturnCheck::None,
 		.site = kind == NativeBlockExit::ScalarBoundary ? exit->nextPc : exit->currentPc,
 		.target = exit->nextPc, .credit = state.remainingCycles};
-		if ((continuing || kind == NativeBlockExit::ScalarBoundary) && exit->link.guard)
-			run->witness.guardRoot = exit->link.guard->parent->traceStartPc;)
+		if ((continuing || kind == NativeBlockExit::ScalarBoundary) && exit->link.guard) {
+			auto& guard = *exit->link.guard;
+			run->witness.guardRoot = guard.parent->traceStartPc;
+			run->witness.side = state.remainingCycles <= 0 ? NativeSideStatus::NoCredit
+				: exit->link.target ? NativeSideStatus::Linked : NativeSideStatus::Cold;
+		})
 	if ((continuing || kind == NativeBlockExit::ScalarBoundary) && state.remainingCycles > 0) {
 		// trace_hotside counts this particular snapshot, even when the
 		// resume PC already has independent code. Never link the parent
 		// register ABI to that public entry.
 		auto* guard = exit->link.guard;
-		if (guard && cpu.m_nativeTrace.phase == NativeTraceRecording::Idle && !exit->link.target
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-			&& cpu.m_pendingNativeCompilation.origin.exit != guard
-#endif
-			&& guard->parent->m_root->sideTraces().size() < NATIVE_MAX_SIDE_TRACES) {
+		if (guard && !exit->link.target) {
 			auto& heat = guard->visits;
-			if (heat < NATIVE_SIDE_EXIT_THRESHOLD + NATIVE_SIDE_EXIT_TRIES - 1 && ++heat >= NATIVE_SIDE_EXIT_THRESHOLD) {
+			if (cpu.m_nativeTrace.phase != NativeTraceRecording::Idle) {
+				BMSX_TRACE_ONLY(run->witness.side = NativeSideStatus::RecorderBusy;)
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+			} else if (cpu.m_pendingNativeCompilation.origin.exit == guard) {
+				BMSX_TRACE_ONLY(run->witness.side = NativeSideStatus::WorkerPending;)
+#endif
+			} else if (guard->parent->m_root->sideTraces().size() >= NATIVE_MAX_SIDE_TRACES) {
+				BMSX_TRACE_ONLY(run->witness.side = NativeSideStatus::FamilyFull;)
+			} else if (heat >= NATIVE_SIDE_EXIT_THRESHOLD + NATIVE_SIDE_EXIT_TRIES - 1) {
+				BMSX_TRACE_ONLY(run->witness.side = NativeSideStatus::TriesSpent;)
+			} else if (++heat >= NATIVE_SIDE_EXIT_THRESHOLD) {
+				BMSX_TRACE_ONLY(run->witness.side = NativeSideStatus::RecordingRequested;)
 				run->hotGuard = {guard->parent->shared_from_this(), guard};
 				run->resumeTracePc = exit->nextPc;
 			}

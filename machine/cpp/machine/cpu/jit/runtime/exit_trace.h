@@ -19,12 +19,14 @@ namespace bmsx {
 enum class NativeTraceTier : u8 { Frontier, Scalar, Native };
 enum NativeScalarContext : u8 { ScalarRecording = 1, ScalarAtomic = 2, ScalarHook = 4, ScalarRestart = 8 };
 enum class NativeExitRoute : u8 { Gate, Transfer, Builtin };
+enum class NativeSideStatus : u8 { None, Cold, RecordingRequested, TriesSpent, FamilyFull, RecorderBusy, WorkerPending, Linked, NoCredit };
 enum class NativeReturnCheck : u8 { None, Credit, Bank, NoCaller, Image, Protected, Completion, Depth, Window };
 struct NativeExitWitness {
 	NativeBlockExit kind = NativeBlockExit::Continue;
 	NativeExitRoute route = NativeExitRoute::Gate;
 	NativeStopReason reason = NativeStopReason::Semantic;
 	NativeReturnCheck returnCheck = NativeReturnCheck::None;
+	NativeSideStatus side = NativeSideStatus::None;
 	u32 site = 0, target = 0, guardRoot = 0;
 	int credit = 0;
 };
