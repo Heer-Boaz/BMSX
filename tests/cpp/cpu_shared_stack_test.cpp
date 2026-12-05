@@ -53,7 +53,7 @@ void slidingFixedCall(bool interpreted) {
 	require(thread->frameDepth() == 2, "exhausted CALL grant leaves the callee before its first instruction");
 	auto* child = thread->currentFrame;
 	require(child->registers.words() == parent->registers.words() + 5 && child->registers.tags() == parent->registers.tags() + 5, "callee borrows both planes at the same argument offset");
-	require(child->registers.get(0) == valueInteger(37) && child->registers.get(1) == valueNil(), "arguments stay in place and missing formals become nil");
+	require(child->registers.get(0) == valueInteger(37) && isNil(child->registers.get(1)), "arguments stay in place and missing formals become nil");
 	require(thread->stackTop() == 13, "active stack extent excludes dead caller scratch");
 	child->registers.set(0, valueInteger(41));
 	require(parent->registers.get(5) == valueInteger(41), "both register views name the same storage");
@@ -66,7 +66,7 @@ void slidingFixedCall(bool interpreted) {
 		&& thread->currentFrame->registers.tags() == thread->firstFrame->registers.tags() + 5, "restoring frame offsets restores sharing");
 	cpu.runUntilDepth(1, 100);
 	parent = thread->currentFrame;
-	require(parent->registers.get(4) == valueInteger(41) && parent->registers.get(5) == valueNil(), "overlapping return copies retain values and padding");
+	require(parent->registers.get(4) == valueInteger(41) && isNil(parent->registers.get(5)), "overlapping return copies retain values and padding");
 	require(thread->stackTop() == 128, "retirement restores the caller reservation without shifting any frame");
 }
 void slidingVarargCall(bool interpreted, bool open) {
@@ -103,14 +103,14 @@ void slidingVarargCall(bool interpreted, bool open) {
 	require(thread->frameDepth() == 2, "vararg CALL enters before executing the body");
 	auto* child = thread->currentFrame;
 	require(child->stackBase() == 8 && static_cast<bmsx::i32>(child->readControl(bmsx::FrameField::VarargBase)) == 6 && static_cast<bmsx::i32>(child->readControl(bmsx::FrameField::VarargCount)) == 2, "vararg working registers slide above original arguments");
-	require(child->registers.get(0) == valueInteger(37) && thread->stack.get(5) == valueNil(), "fixed parameters move, original copies no longer retain roots");
+	require(child->registers.get(0) == valueInteger(37), "the vararg body receives its fixed parameter");
 	cpu.collectHeap();
 	const auto snapshot = cpu.captureRuntimeState();
 	cpu.restoreRuntimeState(snapshot);
 	cpu.runUntilDepth(1, 100);
 	auto* parent = cpu.activeThread()->currentFrame;
 	require(static_cast<bmsx::i32>(parent->readControl(bmsx::FrameField::Top)) == 7 && parent->registers.get(4) == valueInteger(1)
-		&& parent->registers.get(5) == valueBool(false) && parent->registers.get(6) == valueFloatBits(0x80000000u),
+		&& valueTag(parent->registers.get(5)) == ValueTag::False && parent->registers.get(6) == valueFloatBits(0x80000000u),
 		"fixed and open VARARG/RET retain false and signed zero after parameter mutation and replay");
 }
 

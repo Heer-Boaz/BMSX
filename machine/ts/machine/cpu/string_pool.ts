@@ -10,6 +10,7 @@ import {
 import { CART_ROM_BASE, CART_ROM_SIZE, HEAP_PAGE_SIZE, MAIN_RAM_SIZE, RAM_BASE } from '../../spec/bmsx/memory_map';
 import type { Memory, MemoryByteView } from '../memory/memory';
 import { HEAP_STRING_METADATA_OFFSET, type HeapAllocator } from './heap_allocator';
+import type { ValueSlots } from './value_slots';
 import type { LuaHeap } from './lua_heap';
 import { scanNumeral } from './numeral';
 import { type Value, valueNil, valueString } from './value';
@@ -315,6 +316,10 @@ export class StringPool {
 	public copyBytes(id: StringId, first: number, count: number, target: Uint8Array, offset: number): void {
 		const source = this.storage(id), start = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + first;
 		for (let i = 0; i < count; ++i) target[offset + i] = source[start + i];
+	}
+
+	public placeByteIntegers(id: StringId, first: number, target: ValueSlots, destination: number, count: number, padded: number): void {
+		target.placeByteIntegers(this.storage(id), storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + first, destination, count, padded);
 	}
 
 	public internBytes({ bytes, byteOffset, byteLength }: MemoryByteView): StringId {

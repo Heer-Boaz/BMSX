@@ -12,7 +12,7 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { createDecodedInstructionPage, DecodedDispatchOp, DECODED_PAGE_WORDS, DECODED_REFRESH_DECODE, type DecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 import { mappedBusSignalsForCartridgeSlot } from '../../machine/ts/machine/memory/bus_signals';
-import { asStringId, type Value, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { asStringId, isNil, type Value, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { readLE16, readLE32, writeLE32 } from '../../machine/ts/common/endian';
 import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, CPU_CAUSE_CODE_RESERVED_INSTRUCTION, CPU_CAUSE_CODE_TRAP, CPU_CAUSE_IRQ, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
@@ -79,7 +79,7 @@ test('normal scalar dispatch publishes a warmed arithmetic prefix once before MM
 	assert.equal(frame.registers.getInteger(4), 73);
 });
 
-test('string.byte uses signed word positions in a builtin CALL', () => {
+test('string.byte uses exact relative byte positions in a builtin CALL', () => {
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
 	for (const backend of [CpuExecutionBackend.Interpreter]) {
@@ -89,8 +89,8 @@ test('string.byte uses signed word positions in a builtin CALL', () => {
 			['Aé雪\0😀Z', valueInteger(6), 0xaa], ['Aé雪\0😀Z', valueInteger(7), 0],
 			['Aé雪\0😀Z', valueInteger(8), 0xf0], ['Aé雪\0😀Z', valueInteger(12), 90],
 			['Aé雪\0😀Z', valueInteger(13), null], ['', undefined, null], ['abc', valueInteger(0), null],
-			['abc', valueInteger(-1), null], ['abc', valueFloat(2.9), 98], ['abc', valueFloat(2 ** 31), null],
-			['a'.repeat(511) + 'Z', valueFloat(2 ** 32 + 512), 90], ['a'.repeat(4096), valueInteger(4096), 97],
+			['abc', valueInteger(-1), 99], ['abc', valueFloat(2.9), 'fault'], ['abc', valueFloat(2 ** 31), 'fault'],
+			['a'.repeat(511) + 'Z', valueFloat(2 ** 32 + 512), 'fault'], ['a'.repeat(4096), valueInteger(4096), 97],
 			['abc', valueFloatBits(0xffa12345), 'fault'], ['abc', valueFloat(Infinity), 'fault'],
 			['abc', valueFloat(-Infinity), 'fault'], ['abc', valueBool(false), 'fault'],
 		] as const) {
@@ -112,7 +112,9 @@ test('string.byte uses signed word positions in a builtin CALL', () => {
 				assert.equal(cpu.readFrameRegister(0, 0), callee);
 			} else {
 				assert.equal(cpu.readCauseWord(), 0);
-				assert.equal(cpu.readFrameRegister(0, 0), expected === null ? valueNil() : valueInteger(expected));
+				const result = cpu.readFrameRegister(0, 0);
+				if (expected === null) assert.ok(isNil(result));
+				else assert.equal(result, valueInteger(expected));
 			}
 		}
 	}

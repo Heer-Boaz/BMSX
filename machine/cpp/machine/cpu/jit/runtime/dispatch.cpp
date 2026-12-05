@@ -1,3 +1,4 @@
+#include "machine/cpu/string_library.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/frame_placement.h"
 #include "machine/cpu/jit/sljit/gate.h"
@@ -73,6 +74,19 @@ NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState
 			if (placement.copied) registers.setAdmitted(base, valueInteger(count - 1));
 			registers.clearAdmitted(base + placement.copied, placement.padded);
 		}
+	} else if (id == BuiltinFunctionId::StringByte) {
+		// In-region CALL can publish at most one result. Text conversion
+		// and explicit ranges belong to the issuing CALL, before any write.
+		if (count < 1 || count > 2 || call.requested > 1 || args.tag(0) != ValueTag::String)
+			return NativeBuiltinCallOutcome::Declined;
+		i32 position = 1;
+		if (count == 2 && args.tag(1) != ValueTag::Nil && !valueToInteger(args.get(1), position))
+			return NativeBuiltinCallOutcome::Declined;
+		const StringId source = args.payload(0);
+		const i32 index = call.requested == 0 ? -1 : singleByteIndex(cpu->m_stringPool.byteLength(source), position);
+		receiving = CallResultPlacement::call(base, call.requested).selected(index >= 0 ? 1 : 0);
+		if (!registers.containsRange(base, receiving)) return NativeBuiltinCallOutcome::Declined;
+		if (receiving) registers.set(base, index >= 0 ? valueInteger(cpu->m_stringPool.byteAt(source, index)) : valueNil());
 	} else {
 		receiving = call.requested == 0 ? 0 : 1;
 		if (call.requested > 1 || !registers.containsRange(base, receiving)) return NativeBuiltinCallOutcome::Declined;

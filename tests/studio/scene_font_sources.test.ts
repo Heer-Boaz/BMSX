@@ -187,11 +187,11 @@ return catalog.get('default')`);
 	}
 });
 
-test('glyph keys follow BLua string.byte first-codepoint behavior, not UTF8 storage bytes', () => {
+test('glyph keys follow UTF-8 codepoints in the font catalog, not string.byte', () => {
 	const f = fixture(`local font=require('cartlib/font')
-font.define('unicode',{glyphs={['é']='accent',['😀tail']='astral',['AB']='latin'}})
+font.define('unicode',{glyphs={['é']='acute',['è']='grave',['😀tail']='astral',['AB']='latin'}})
 return font.get('unicode')`);
-	assert.deepEqual([...f.resolve()!.glyphs], [[0xe9, 'accent'], [0x1f600, 'astral'], [0x41, 'latin']]);
+	assert.deepEqual(f.resolve()!.glyphs, new Map([[0xe9, 'acute'], [0xe8, 'grave'], [0x1f600, 'astral'], [0x41, 'latin']]));
 	const collision = fixture(`local font=require('cartlib/font')
 font.define('collision',{glyphs={['Ax']='first',['Ay']='second'}})
 return font.get('collision')`);

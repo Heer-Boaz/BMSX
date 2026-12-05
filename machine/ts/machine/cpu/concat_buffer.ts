@@ -13,9 +13,11 @@ export class ConcatBuffer {
 	readonly byteOffset = 0;
 	byteLength = 0;
 
+	reserve(size: number): void {
+		if (size > this.bytes.length) this.bytes = new Uint8Array(Math.min(MAIN_RAM_SIZE, Math.max(size, 2 * this.bytes.length)));
+	}
 	fill(strings: StringPool, slots: ValueSlots, base: number, end: number, left: Value, right: Value, size: number, numbers: number): void {
-		const reserve = Math.min(MAIN_RAM_SIZE, size + numbers * MAX_NUMBER_TEXT_BYTES);
-		if (reserve > this.bytes.length) this.bytes = new Uint8Array(Math.min(MAIN_RAM_SIZE, Math.max(reserve, 2 * this.bytes.length)));
+		this.reserve(Math.min(MAIN_RAM_SIZE, size + numbers * MAX_NUMBER_TEXT_BYTES));
 		let cursor = 0;
 		for (let i = base; i <= end + 1; ++i) {
 			const v = i < end ? slots.get(i) : i === end ? left : right;

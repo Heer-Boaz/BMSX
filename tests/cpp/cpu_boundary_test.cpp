@@ -849,9 +849,9 @@ void stringBytePositions() {
 			Case{unicode, valueInteger(13), 2, valueNil()},
 			Case{"", valueNil(), 1, valueNil()},
 			Case{"abc", valueInteger(0), 2, valueNil()},
-			Case{"abc", valueInteger(-1), 2, valueNil()},
-			Case{"abc", valueFloat(2.9f), 2, valueInteger(98)},
-			Case{std::string(511, 'a') + "Z", valueFloat(0x1p32f + 512.f), 2, valueInteger(90)},
+			Case{"abc", valueInteger(-1), 2, valueInteger(99)},
+			Case{"abc", valueFloat(2.9f), 2, valueNil(), true},
+			Case{std::string(511, 'a') + "Z", valueFloat(0x1p32f + 512.f), 2, valueNil(), true},
 			Case{"abc", valueFloatBits(0xffa12345u), 2, valueNil(), true},
 			Case{"abc", valueFloatBits(0x7f800000u), 2, valueNil(), true},
 			Case{std::string(4096, 'a'), valueInteger(4096), 2, valueInteger(97)},
@@ -871,9 +871,9 @@ void stringBytePositions() {
 			registers.set(2, testCase.position);
 			require(cpu.runUntilDepth(0, 100) == RunResult::Halted, "string.byte executes in both dispatch modes");
 			if (testCase.faults) require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
-				&& cpu.readEpcWord() == machine.rom.textAddress, "nonfinite position faults at CALL");
-			else require(cpu.readCauseWord() == 0 && cpu.readFrameRegister(0, 0) == testCase.expected,
-				"string.byte preserves byte, default and signed-word position semantics");
+				&& cpu.readEpcWord() == machine.rom.textAddress, "invalid integer position faults at CALL");
+			else require(cpu.readCauseWord() == 0 && test::samePublishedValue(cpu.readFrameRegister(0, 0), testCase.expected),
+				"string.byte preserves byte, default and relative index semantics");
 		}
 	}
 }

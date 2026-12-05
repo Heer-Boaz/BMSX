@@ -90,27 +90,34 @@ export class ValueSlots implements ValueWriteTarget {
 		this.tags[this.tagBase + destination] = source.tags[source.tagBase + first];
 		this.reportWrite(destination, 1);
 	}
-	public copyRangeFrom(source: ValueSlots, destination: number, first: number, count: number, padded = 0): void {
-		if (count === 0) { this.clear(padded, destination); return; }
+	public copyRangeTo(target: ValueSlots, destination: number, first: number, count: number, padded = 0): void {
+		if (count === 0) { target.clear(padded, destination); return; }
 		const extent = count + padded;
-		const dstWord = this.wordBase + destination, srcWord = source.wordBase + first;
-		const dstTag = this.tagBase + destination, srcTag = source.tagBase + first;
+		const dstWord = target.wordBase + destination, srcWord = this.wordBase + first;
+		const dstTag = target.tagBase + destination, srcTag = this.tagBase + first;
 		// Distinct logical windows can overlap in physical RAM.
-		if (this.words === source.words) {
-			this.words.copyWithin(dstWord, srcWord, srcWord + count);
-			this.tags.copyWithin(dstTag, srcTag, srcTag + count);
+		if (target.words === this.words) {
+			target.words.copyWithin(dstWord, srcWord, srcWord + count);
+			target.tags.copyWithin(dstTag, srcTag, srcTag + count);
 		} else {
 			for (let i = 0; i < count; ++i) {
-				this.words[dstWord + i] = source.words[srcWord + i]; this.tags[dstTag + i] = source.tags[srcTag + i];
+				target.words[dstWord + i] = this.words[srcWord + i]; target.tags[dstTag + i] = this.tags[srcTag + i];
 			}
 		}
 		if (padded !== 0) {
-			this.tags.fill(ValueTag.Nil, dstTag + count, dstTag + extent);
+			target.tags.fill(ValueTag.Nil, dstTag + count, dstTag + extent);
 		}
-		if (this.ram) this.ram.ramWriteWatches().recordPrivateValueWrites(dstWord * 4, dstTag, count, extent);
+		if (target.ram) target.ram.ramWriteWatches().recordPrivateValueWrites(dstWord * 4, dstTag, count, extent);
+	}
+	public placeByteIntegers(bytes: Uint8Array, start: number, destination: number, count: number, padded: number): void {
+		const word = this.wordBase + destination, tag = this.tagBase + destination;
+		for (let i = 0; i < count; ++i) this.words[word + i] = bytes[start + i];
+		this.tags.fill(ValueTag.Integer, tag, tag + count);
+		if (padded) this.tags.fill(ValueTag.Nil, tag + count, tag + count + padded);
+		if (this.ram) this.ram.ramWriteWatches().recordPrivateValueWrites(word * 4, tag, count, count + padded);
 	}
 	public copyWithin(destination: number, source: number, count: number): void {
-		this.copyRangeFrom(this, destination, source, count);
+		this.copyRangeTo(this, destination, source, count);
 	}
 	public getTag(index: number): ValueTag {
 		return this.tags[this.tagBase + index];

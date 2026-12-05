@@ -24,7 +24,7 @@ test('copies between distinct windows of the same RAM in physical overlap order'
 	target.rebind(source, 1, 7);
 	const values = [valueInteger(9), valueBool(true), valueFloat(-1.5), valueNil(), valueInteger(-13), valueBool(false)];
 	for (let i = 0; i < values.length; ++i) source.set(i, values[i]);
-	target.copyRangeFrom(source, 0, 0, values.length);
+	source.copyRangeTo(target, 0, 0, values.length);
 	for (let i = 0; i < values.length; ++i) assert.ok(valuesEqual(target.get(i), values[i]));
 	assert.equal(target.getFloat(2), -1.5);
 	assert.equal(source.getInteger(1), 9);
@@ -36,7 +36,7 @@ test('overlapping return values move before nil padding', () => {
 	const storage = cpu.rootThread.stackRegisters, window = new ValueSlots(0);
 	for (let i = 0; i < 6; ++i) storage.setInteger(i, i + 1);
 	window.rebind(storage, 1, 4);
-	window.copyRangeFrom(storage, 0, 0, 2, 2);
+	storage.copyRangeTo(window, 0, 0, 2, 2);
 	assert.deepEqual([0, 1, 2, 5].map(i => storage.get(i)), [1, 1, 2, 6].map(valueInteger));
 	assert.equal(storage.getTag(3), ValueTag.Nil);
 	assert.equal(storage.getTag(4), ValueTag.Nil);

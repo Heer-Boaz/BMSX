@@ -7,6 +7,7 @@
 #include "machine/cpu/value_arithmetic.h"
 #include "machine/cpu/lua_random.h"
 #include "machine/cpu/numeric_for.h"
+#include "machine/cpu/string_library.h"
 #include "machine/cpu/value_comparison.h"
 #include "common/number_format.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -1141,8 +1142,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		}
 		case BuiltinFunctionId::ToInteger:
 		case BuiltinFunctionId::GetMetatable:
-		case BuiltinFunctionId::RawGet:
-		case BuiltinFunctionId::StringByte: {
+		case BuiltinFunctionId::RawGet: {
 			Value result;
 			if (!executeBuiltinLeaf(id, args, result)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(result);
@@ -1260,16 +1260,9 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			m_memory.invalidateRamWrite(offset, LuaRandom::stateBytes);
 			break;
 		}
-		case BuiltinFunctionId::CheckString: {
-			const auto value = args[0];
-			if (valueIsString(value)) out.push_back(value);
-			else {
-				if (!valueIsNumber(value)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				const auto text = valueToString(value, m_stringPool);
-				out.push_back(valueString(m_stringPool.intern(text)));
-			}
+		case BuiltinFunctionId::CheckString:
+			out.push_back(valueString(libraryString(args[0], m_stringPool)));
 			break;
-		}
 		case BuiltinFunctionId::StringFromBytes: {
 			i32 address, count;
 			if (args.size() < 2 || !valueToInteger(args[0], address) || !valueToInteger(args[1], count) ||
@@ -1282,16 +1275,9 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			out.push_back(valueString(m_stringPool.intern(bytes)));
 			break;
 		}
-		case BuiltinFunctionId::StringSlice: {
-			i32 first, last;
-			if (args.size() < 3 || !valueIsString(args[0]) ||
-				!valueToInteger(args[1], first) || !valueToInteger(args[2], last) ||
-				first < 1 || last < first)
-				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const auto length = m_stringPool.byteLength(asStringId(args[0]));
-			if (last > length) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const auto count = last - first + 1;
-			out.push_back(count == length ? args[0] : valueString(m_stringPool.internSlice(asStringId(args[0]), first - 1, count)));
+		case BuiltinFunctionId::StringSub: {
+			const auto slice = StringRange::select(m_stringPool, args, false);
+			out.push_back(valueString(slice.count == slice.length ? slice.id : m_stringPool.internSlice(slice.id, slice.first, slice.count)));
 			break;
 		}
 		case BuiltinFunctionId::SetStringIndex:
@@ -1326,9 +1312,10 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		case BuiltinFunctionId::Error:
 			runBuiltinError(args);
 			break;
+		case BuiltinFunctionId::StringByte:
 		case BuiltinFunctionId::PCall:
 		case BuiltinFunctionId::XPCall:
-			throw std::runtime_error("Protected calls execute as Lua CPU microcode.");
+			BMSX_UNREACHABLE(); // Direct result placement at the call site.
 	}
 }
 
@@ -1481,6 +1468,11 @@ bool CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultP
 		runCoroutineTransfer(id, frame, result, arguments);
 		return m_returnedConcat.base != 0;
 	}
+	if (id == BuiltinFunctionId::StringByte) {
+		const auto slice = StringRange::select(m_stringPool, arguments.values(), true, result.limit() == 0);
+		writeReturnValues(frame, result, slice, valueString(slice.id));
+		return result.isConcat();
+	}
 	auto outScratch = acquireBuiltinResultScratch();
 	BuiltinResults& out = outScratch.get();
 	callBuiltinFunction(id, arguments.values(), out, result.limit());
@@ -1528,6 +1520,11 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 				: CallResultPlacement::call(parent.base, -1), arguments, true);
 			return;
 		}
+		if (builtin == BuiltinFunctionId::StringByte) {
+			const auto slice = StringRange::select(m_stringPool, arguments.values(), true);
+			finishProtectedResults(continuationIndex, slice.count, [&]() -> const StringRange& { return slice; }, true, valueString(slice.id));
+			return;
+		}
 		auto resultsScratch = acquireBuiltinResultScratch();
 		BuiltinResults& results = resultsScratch.get();
 		callBuiltinFunction(builtin, arguments.values(), results, -1);
@@ -1542,27 +1539,33 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 }
 
 void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& source, bool inIssuer) {
+	// Source stack windows can move when the result window grows.
+	finishProtectedResults(continuationIndex, source.count, [&] { return source.values(); }, inIssuer);
+}
+
+template<class Read>
+void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root) {
 	const auto kind = static_cast<ProtectedCallKind>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK);
 	if (kind >= ProtectedCallKind::XPCallHandler) {
 		if (inIssuer && kind != ProtectedCallKind::XPCallHandler) { m_activeThread->setProtectedDepth(continuationIndex); return; }
-		finishUnwindMethod(continuationIndex, kind, kind == ProtectedCallKind::XPCallHandler ? source.values()[0] : valueNil());
+		finishUnwindMethod(continuationIndex, kind, kind == ProtectedCallKind::XPCallHandler ? read()[0] : valueNil());
 		return;
 	}
 	if (finishImplicitProtectedHandler(continuationIndex, true, inIssuer)) return;
 	CallFrame& caller = protectedCaller(continuationIndex);
 	const auto result = m_activeThread->protectedResult(continuationIndex);
-	const int count = result.selected(source.count + 1);
+	const int count = result.selected(produced + 1);
 	if (result.isOperator()) {
 		finishOperatorResult(caller, result, valueBool(true));
 		finishProtectedContinuation(continuationIndex, count, inIssuer);
 		return;
 	}
 	if (count > 0) {
-		auto& registers = ensureRegisterCapacity(caller, result.base + count - 1);
-		const int copied = std::min(source.count, count - 1);
+		auto& registers = ensureRegisterCapacity(caller, result.base + count - 1, root);
+		const int copied = std::min(produced, count - 1);
 		// A nested continuation may consume the caller's own result window.
 		// Move it before publishing the status over the first source slot.
-		source.values().placeInto(registers, result.base + 1, copied, 0);
+		read().placeInto(registers, result.base + 1, copied, 0);
 		registers.set(result.base, valueBool(true));
 		registers.clear(result.base + 1 + copied, count - 1 - copied);
 	}
@@ -1684,17 +1687,13 @@ void CPU::runBuiltinSelect(BuiltinArgsView args, BuiltinResults& out, int result
 }
 
 void CPU::runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out) {
-	std::string result;
-	result.reserve(args.size());
-	for (const auto& arg : args) {
-		if (!valueIsNumber(arg)) {
-			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		}
-		const u32 byte = wordOperand(arg);
+	m_concatBuffer.resize(args.size());
+	for (size_t i = 0; i < args.size(); ++i) {
+		const auto byte = static_cast<u32>(libraryInteger(args[i], m_stringPool));
 		if (byte > 0xffu) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		result.push_back(static_cast<char>(static_cast<u8>(byte)));
+		m_concatBuffer[i] = static_cast<char>(byte);
 	}
-	out.push_back(valueString(m_stringPool.intern(result)));
+	out.push_back(valueString(m_stringPool.intern(m_concatBuffer)));
 }
 
 void CPU::runBuiltinError(BuiltinArgsView args) {
@@ -2921,7 +2920,8 @@ void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement r
 	frame.placeResultTop(result, placement.count());
 }
 
-void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, BuiltinArgsView values) {
+template<class Values>
+void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, const Values& values, Value root) {
 	if (result.isOperator()) {
 		finishOperatorResult(frame, result, values[0]);
 		return;
@@ -2930,7 +2930,7 @@ void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, Builti
 	const int valueCount = static_cast<int>(values.size());
 	const int targetCount = result.selected(valueCount);
 	if (targetCount > 0) {
-		ValueSpan& registers = ensureRegisterCapacity(frame, base + targetCount - 1);
+		ValueSpan& registers = ensureRegisterCapacity(frame, base + targetCount - 1, root);
 		const int copiedCount = std::min(valueCount, targetCount);
 		values.placeInto(registers, base, copiedCount, targetCount - copiedCount);
 	}
@@ -2946,7 +2946,7 @@ void CPU::setRegister(CallFrame& frame, int index, Value value) {
 	}
 }
 
-ValueSpan& CPU::ensureRegisterCapacity(CallFrame& frame, int index) {
+ValueSpan& CPU::ensureRegisterCapacity(CallFrame& frame, int index, Value root) {
 	if (index < frame.stackCapacity()) {
 		return frame.registers;
 	}
@@ -2956,7 +2956,7 @@ ValueSpan& CPU::ensureRegisterCapacity(CallFrame& frame, int index) {
 		bucket = 8;
 	}
 	const size_t end = static_cast<size_t>(frame.stackBase()) + bucket;
-	if (end > m_activeThread->stackCapacity) m_activeThread->resizeStack(nextPowerOfTwo(end));
+	if (end > m_activeThread->stackCapacity) m_activeThread->resizeStack(nextPowerOfTwo(end), root);
 	frame.growRegisterWindow(static_cast<int>(bucket));
 	return frame.registers;
 }

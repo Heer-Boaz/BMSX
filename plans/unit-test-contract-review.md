@@ -468,3 +468,28 @@ a fractional index even without result consumers, and the difference between
 string selector as well. A table with `__tostring` must not be coerced.
 The fixes are in the TS/C++ builtin owners and their BIOS binding, not a
 new string-index opcode or library wrapper.
+
+### String byte ranges, substring and character codes
+
+| Old promise / fixture | Actual observation and replacement |
+| --- | --- |
+| The TS/C++ CPU boundary and native builtin tests expected wrapped word or truncated Float positions, and nil for a negative index. | A numeric source can become a string, a position must convert exactly to a BLua32 integer, and negatives count from the end. A fixed caller receives nil padding; an open caller can receive **zero** values. The native leaf handles its proven single-position case; a range goes to ordinary placement, not a fake nil. |
+| A strict internal slice rejected 0, reversed or oversized bounds; the BIOS silently floored fractions and supplied a missing start. | BIOS exposes the substring operation itself. Sub requires a start and clips the literal byte span. Byte/sub do not invoke an object's coercion metamethods. Char checks every code, even when ignored. |
+| The Studio frame scheduler generated three VBlanks by multiplying a substring's tariff by its length. | Test actual device settlement (VBlanks, readback fence, IRQ, sampled input, and own history seek) from the scheduler's accepted-time input, as in the C++ scheduler fixture. CPU string tests separately establish the real fixed CALL/primitive debit. |
+| A raw nil/boolean payload or a cleared private copy of an integer in a retired argument slot. | Check nil padding/false by value. Check that the fixed parameter, varargs, result count and exact numeric bits survive mutation, real collection and restore; the old integer copy did not even test object liveness. |
+| The Studio font-source test called a codepoint the result of `string.byte`. | Its result was right for a different reason: `cartlib/text/font_catalog.lua` uses `utf8.read` for glyph keys. Two glyphs with the same leading UTF-8 byte remain distinct, without relying on glyph enumeration order. No runtime change here. |
+
+[Independent Lua fixture](../tests/fixtures/lua_string_ranges.lua): zeros, 0xff,
+integer-string coercion, discarded errors, empty/fixed/open calls, 2,049
+ordinary and 4,098 protected byte results across stack growth. Ran on 32-bit
+PUC 5.5.1, TS interpreter/JS and C++ ARM interpreter/native enabled. A
+separate test compiles a multireturn expression with BIOS `load` and checks
+non-final adjustment and final expansion; neither compiler needed a new
+opcode. [Generated code and measured limits](lua55-complexity-review.md#byte-ranges-the-result-count-belongs-to-the-call-not-the-native-leaf).
+
+Reviewed here: these assertions in `cpu_boundaries` / `cpu_boundary`,
+`cpu_shared_stack`, `cpu_string_work`, the native builtin continuity/leaf
+and gate profile, and the two named Studio cases. Current tracked test-file
+inventory: 1,125 by the filter above; the new shared Lua fixture isn't a
+test-file certification. Other GC, string-library, compiler and Studio
+assertions still require review.

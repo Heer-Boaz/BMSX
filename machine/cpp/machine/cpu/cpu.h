@@ -381,6 +381,7 @@ private:
 	void runBuiltinError(BuiltinArgsView args);
 	void startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&, bool returnsToProtectedParent);
 	void invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource&);
+	template<class Read> void finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root = valueNil());
 	void finishProtectedCall(u32 continuationIndex, const CallValueSource& source, bool inIssuer = false);
 	void finishProtectedCallWithError(u32 continuationIndex, Value errorValue);
 	bool finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer = false);
@@ -447,9 +448,9 @@ private:
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	void executeVararg(CallFrame& frame, int first, int requested);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);
-	void writeReturnValues(CallFrame& frame, CallResultPlacement, BuiltinArgsView values);
+	template<class Values> void writeReturnValues(CallFrame& frame, CallResultPlacement, const Values& values, Value root = valueNil());
 	void setRegister(CallFrame& frame, int index, Value value);
-	ValueSpan& ensureRegisterCapacity(CallFrame& frame, int index);
+	ValueSpan& ensureRegisterCapacity(CallFrame& frame, int index, Value root = valueNil());
 	bool executeWordStores(CallFrame& frame, u32 address, int source, int count);
 	bool continueWordStores(CallFrame& frame, u32 address, int source, int count);
 	void executeMemoryLoad(CallFrame& frame, int destination, MemoryAccessKind kind, u32 address);

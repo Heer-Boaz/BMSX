@@ -1,6 +1,5 @@
 local byte<const> = __bmsx_string_byte
 local char<const> = __bmsx_string_char
-local slice<const> = __bmsx_string_slice
 local table<const> = require('table')
 local concat<const> = table.concat
 local string<const> = {}
@@ -25,18 +24,6 @@ local map_ascii_case<const> = function(value, first, last, delta)
 	return concat(mapped)
 end
 
-local normalize_index<const> = function(value, length, zero)
-	local index<const> = value // 1
-	if index > 0 then
-		return index
-	end
-	if index < 0 then
-		return length + index + 1
-	end
-	return zero
-end
-
-
 string.byte = byte
 string.char = char
 
@@ -56,24 +43,7 @@ string.lower = function(value)
 end
 
 
-string.sub = function(value, start_arg, end_arg)
-	local length<const> = #value
-	local start_index = start_arg == nil and 1 or normalize_index(start_arg, length, 1)
-	local end_index = end_arg == nil and length or normalize_index(end_arg, length, 0)
-	if start_index < 1 then
-		start_index = 1
-	end
-	if end_index > length then
-		end_index = length
-	end
-	if end_index < start_index then
-		return ''
-	end
-	if start_index == 1 and end_index == length then
-		return value
-	end
-	return slice(value, start_index, end_index)
-end
+string.sub = __bmsx_string_sub
 
 
 string.reverse = function(value)

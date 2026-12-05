@@ -1,6 +1,7 @@
 #pragma once
 
 #include <type_traits>
+#include <string_view>
 #include <bit>
 #include <cstring>
 #include "machine/memory/memory.h"
@@ -81,6 +82,19 @@ public:
 			return;
 		}
 		reportWrite(destination, count, extent);
+	}
+	void placeByteIntegers(size_t destination, std::string_view bytes, size_t padded) requires (!Constant) {
+		const size_t copied = bytes.size();
+		for (size_t i = 0; i < copied; ++i) {
+			const u32 byte = static_cast<u8>(bytes[i]);
+			if constexpr (std::endian::native == std::endian::big) {
+				if (m_ram) { writeLE32(reinterpret_cast<u8*>(m_words + destination + i), byte); continue; }
+			}
+			m_words[destination + i] = byte;
+		}
+		std::fill_n(m_tags + destination, copied, static_cast<u8>(ValueTag::Integer));
+		if (padded) clearLinear(destination + copied, padded);
+		reportWrite(destination, copied, copied + padded);
 	}
 	BasicValueSpan subspan(size_t first, size_t count) const {
 		BasicValueSpan result(first ? m_words + first : m_words, first ? m_tags + first : m_tags, count);

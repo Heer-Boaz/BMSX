@@ -63,7 +63,7 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 			return `{const n=${b === 0 ? 'F.varargCount' : b - 1};
 				const copied=${b === 0 ? 'n' : 'Math.min(n,F.varargCount)'},v=F.varargBase;
 				${growth}${published}
-				r.copyRangeFrom(F.thread.stackRegisters,${a},v,copied,n-copied);
+				F.thread.stackRegisters.copyRangeTo(r,${a},v,copied,n-copied);
 				${b === 0 ? `F.top=${a}+n;` : ''}${registers.reloadRange(a, b === 0 ? Infinity : a + b - 1)}}`;
 		}
 	}

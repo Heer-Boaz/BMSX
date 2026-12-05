@@ -8,6 +8,7 @@ import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operati
 import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, wordOperand, } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
 import { CART_ROM_BASE, CART_ROM_END, CART_ROM_SIZE, MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
+import { libraryString, libraryInteger, libraryToInteger, StringRange } from './string_library';
 import { isRamStringId, StringPool, type StringId } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
@@ -276,6 +277,7 @@ export class CPU implements MappedPageInvalidator {
 	public readonly heapAllocator: HeapAllocator;
 	public readonly gc: GcHeap;
 	public readonly stringPool: StringPool;
+	private readonly stringRange: StringRange;
 	private indexKey!: StringId;
 	private lengthKey!: StringId;
 	private concatKey!: StringId;
@@ -402,6 +404,7 @@ export class CPU implements MappedPageInvalidator {
 		this.heapAllocator = new HeapAllocator(memory);
 		this.luaHeap = new LuaHeap(this);
 		this.stringPool = new StringPool(this.luaHeap, this.memory, this.heapAllocator);
+		this.stringRange = new StringRange(this.stringPool);
 		this.indexKey = this.stringPool.intern('__index');
 		const newIndexKey = this.stringPool.intern('__newindex');
 		this.lengthKey = this.stringPool.intern('__len');
@@ -497,7 +500,7 @@ export class CPU implements MappedPageInvalidator {
 		} else {
 			this.completionValueSlots.clear(this.completionValueCount);
 		}
-		this.completionValueSlots.copyRangeFrom(source, 0, sourceBase, sourceCount);
+		source.copyRangeTo(this.completionValueSlots, 0, sourceBase, sourceCount);
 		this.completionValueCount = sourceCount;
 	}
 
@@ -585,7 +588,7 @@ export class CPU implements MappedPageInvalidator {
 				const slots = scratch.slots;
 				slots.reserveCapacity(depth + count);
 				for (let i = 0; i < depth; ++i) slots.set(i, this.localRoots[first + depth - 1 - i]);
-				slots.copyRangeFrom(detached ?? frame.thread.stackRegisters, depth, detached ? base : frame.stackBase + base, count);
+				(detached ?? frame.thread.stackRegisters).copyRangeTo(slots, depth, detached ? base : frame.stackBase + base, count);
 				detached = slots; base = 0; count += depth;
 			}
 			if (continuation >= 0) { this.invokeProtectedTarget(continuation, target, base, count, detached); return false; }
@@ -667,7 +670,7 @@ export class CPU implements MappedPageInvalidator {
 		const registers = frame.registers;
 		if (registers.getTag(a) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const count = frame.top - a - 1;
-		if (count > 0) this.gc.tables.writableArray(registers.getPayload(a), offset + count).copyRangeFrom(registers, offset, a + 1, count);
+		if (count > 0) registers.copyRangeTo(this.gc.tables.writableArray(registers.getPayload(a), offset + count), offset, a + 1, count);
 		frame.top = a + 1;
 	}
 
@@ -2560,7 +2563,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const caller = frame.previous!;
 		const dest = frame.returnBase;
-		this.writeReturnValuesFromRegisters(caller, dest, frame.returnCount, registers, a, total);
+		this.writeReturnValues(caller, dest, frame.returnCount, registers, a, total);
 		frame.thread.leaveFrame();
 		this.resumeFrameBank();
 		if (dest & CONCAT_RESULT_BASE) { this.finishConcatReturns(); return false; }
@@ -2591,7 +2594,7 @@ export class CPU implements MappedPageInvalidator {
 		if (count !== 0) {
 			this.ensureRegisterCapacity(frame, a + count - 1);
 			const copied = Math.min(count, frame.varargCount);
-			frame.registers.copyRangeFrom(frame.thread.stackRegisters, a, frame.varargBase, copied, count - copied);
+			frame.thread.stackRegisters.copyRangeTo(frame.registers, a, frame.varargBase, copied, count - copied);
 		}
 		if (b === 0) frame.top = a + count;
 		else if (count !== 0) frame.top = Math.max(frame.top, a + count);
@@ -3461,10 +3464,10 @@ export class CPU implements MappedPageInvalidator {
 		const copied = Math.min(numParams, count);
 		if (fromSlots) {
 			const slots = fromFrame ? args.thread.stackRegisters : args;
-			if (!shared || vararg) frame.registers.copyRangeFrom(slots, 0, first, copied, numParams - copied);
+			if (!shared || vararg) slots.copyRangeTo(frame.registers, 0, first, copied, numParams - copied);
 			else frame.registers.clear(numParams - copied, copied);
 			if (shared && vararg) thread.stackRegisters.clear(copied, argumentBase);
-			else if (extras !== 0) thread.stackRegisters.copyRangeFrom(slots, varargBase, first + numParams, extras);
+			else if (extras !== 0) slots.copyRangeTo(thread.stackRegisters, varargBase, first + numParams, extras);
 		} else {
 			for (let i = 0; i < copied; ++i) frame.registers.set(i, args[i]);
 			frame.registers.clear(numParams - copied, copied);
@@ -3505,27 +3508,27 @@ export class CPU implements MappedPageInvalidator {
 		return closure;
 	}
 
-	private writeReturnValuesFromRegisters(frame: CallFrame, base: number, count: number, source: ValueSlots, sourceBase: number, sourceCount: number): void {
+	private writeReturnValues(frame: CallFrame, base: number, count: number, source: ValueSlots | StringRange, sourceBase: number, sourceCount: number, root?: Value): void {
 		if (base >= CONCAT_RESULT_BASE) {
 			this.finishOperatorResult(frame, base, count, sourceCount ? source.get(sourceBase) : valueNil());
 			return;
 		}
 		const targetCount = selectedCallResultCount(count, sourceCount);
 		if (targetCount > 0) {
-			const registers = this.ensureRegisterCapacity(frame, base + targetCount - 1);
+			const registers = this.ensureRegisterCapacity(frame, base + targetCount - 1, root);
 			const copiedCount = Math.min(sourceCount, targetCount);
-			registers.copyRangeFrom(source, base, sourceBase, copiedCount, targetCount - copiedCount);
+			source.copyRangeTo(registers, base, sourceBase, copiedCount, targetCount - copiedCount);
 		}
 		frame.setCallResultTop(base + targetCount, count);
 	}
 
-	private ensureRegisterCapacity(frame: CallFrame, index: number): ValueSlots {
+	private ensureRegisterCapacity(frame: CallFrame, index: number, root?: Value): ValueSlots {
 		const registers = frame.registers;
 		if (index >= frame.stackCapacity) {
 			const needed = index + 1;
 			let capacity = 1 << (32 - Math.clz32(needed - 1));
 			if (capacity < 8) capacity = 8;
-			this.ensureStackCapacity(frame.stackBase + capacity, valueClosure(frame.closureAddress));
+			this.ensureStackCapacity(frame.stackBase + capacity, root === undefined ? valueClosure(frame.closureAddress) : root);
 			frame.growRegisterWindow(capacity);
 		}
 		return registers;
@@ -3578,7 +3581,7 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.ToInteger: {
 				if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				const v = args.registers.get(args.base);
-				const integer = valueToInteger(valueTag(v) === ValueTag.String ? this.stringPool.number(valuePayload(v)) : v);
+				const integer = libraryToInteger(v, this.stringPool);
 				out.push(integer === null ? valueNil() : valueInteger(integer));
 				break;
 			}
@@ -3619,7 +3622,7 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.TablePack: {
 				const n = args.length, tables = this.gc.tables, record = this.createTable(n, 1);
 				// Fresh, current-white and sized for the complete argument list.
-				if (n) tables.values(record, n).copyRangeFrom(args.registers, 0, args.base, n);
+				if (n) args.registers.copyRangeTo(tables.values(record, n), 0, args.base, n);
 				tables.setStringKey(record, this.packCountKey, valueInteger(n));
 				out.push(valueTable(record));
 				break;
@@ -3660,9 +3663,6 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.GetFrameUpvalue:
 			case BuiltinFunctionId.SetFrameUpvalue:
 				this.gc.threads.invokeDiagnostic(this.gc, id, args, out);
-				break;
-			case BuiltinFunctionId.StringByte:
-				this.runBuiltinStringByte(args, out);
 				break;
 			case BuiltinFunctionId.StringChar:
 				this.runBuiltinStringChar(args, out);
@@ -3725,16 +3725,9 @@ export class CPU implements MappedPageInvalidator {
 				this.memory.invalidateRamWrite(offset, LUA_RANDOM_STATE_BYTES);
 				break;
 			}
-			case BuiltinFunctionId.CheckString: {
-				const value = args.length === 0 ? valueNil() : args.registers.get(args.base);
-				if (valueTag(value) === ValueTag.String) out.push(value);
-				else {
-					if (!valueIsNumber(value)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-					const text = valueToByteString(value, this.stringPool);
-					out.push(valueString(this.stringPool.intern(text)));
-				}
+			case BuiltinFunctionId.CheckString:
+				out.push(valueString(libraryString(args.length ? args.registers.get(args.base) : valueNil(), this.stringPool)));
 				break;
-			}
 			case BuiltinFunctionId.StringFromBytes: {
 				if (args.length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				const { registers, base } = args;
@@ -3753,20 +3746,10 @@ export class CPU implements MappedPageInvalidator {
 				out.push(valueString(this.stringPool.internBytes(span)));
 				break;
 			}
-			case BuiltinFunctionId.StringSlice: {
-				const { registers, base } = args;
-				if (args.length < 3 || registers.getTag(base) !== ValueTag.String) {
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				}
-				const id = registers.getStringId(base);
-				const first = valueToInteger(registers.get(base + 1)), last = valueToInteger(registers.get(base + 2));
-				if (first === null || last === null || first < 1 || last < first) {
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				}
-				const length = this.stringPool.byteLength(id);
-				if (last > length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				const count = last - first + 1;
-				out.push(valueString(count === length ? id : this.stringPool.internSlice(id, first - 1, count)));
+			case BuiltinFunctionId.StringSub: {
+				const range = this.stringRange;
+				range.select(args.registers, args.base, args.length, false);
+				out.push(valueString(range.count === range.length ? range.id : this.stringPool.internSlice(range.id, range.first, range.count)));
 				break;
 			}
 			case BuiltinFunctionId.SetStringIndex:
@@ -3845,7 +3828,7 @@ export class CPU implements MappedPageInvalidator {
 				const registers = this.ensureRegisterCapacity(caller, callBase + count - 1);
 				registers.setBoolean(callBase, source !== null);
 				const copied = Math.min(sourceCount, count - 1);
-				if (source !== null) registers.copyRangeFrom(source, callBase + 1, sourceBase, copied, count - copied - 1);
+				if (source !== null) source.copyRangeTo(registers, callBase + 1, sourceBase, copied, count - copied - 1);
 				else {
 					if (copied !== 0) registers.set(callBase + 1, thread.error);
 					registers.clear(count - copied - 1, callBase + copied + 1);
@@ -3899,7 +3882,7 @@ export class CPU implements MappedPageInvalidator {
 			try {
 				results.push(valueBool(false));
 				results.push(valueString(this.stringPool.intern(exceptionActive ? 'cannot resume coroutine across a hardware exception' : 'cannot resume non-suspended coroutine')));
-				this.writeReturnValuesFromRegisters(caller, callBase, returnCount, results.slots, 0, results.length);
+				this.writeReturnValues(caller, callBase, returnCount, results.slots, 0, results.length);
 			} finally { this.releaseBuiltinResults(results); }
 			return;
 		}
@@ -3917,7 +3900,7 @@ export class CPU implements MappedPageInvalidator {
 		} else {
 			this.resumeFrameBank();
 			const frame = target.currentFrame!;
-			this.writeReturnValuesFromRegisters(frame, target.callBase, target.returnCount, source, argumentBase + 1, argCount - 1);
+			this.writeReturnValues(frame, target.callBase, target.returnCount, source, argumentBase + 1, argCount - 1);
 		}
 		this.threadSwitchRequested = true;
 		this.yieldRequested = true;
@@ -3946,13 +3929,20 @@ export class CPU implements MappedPageInvalidator {
 			this.runCoroutineTransfer(id, frame, callBase, returnCount, argumentBase, argCount, detached);
 			return this.returnedConcatBase !== 0;
 		}
+		if (id === BuiltinFunctionId.StringByte) {
+			const range = this.stringRange;
+			range.select(detached ?? frame.thread.stackRegisters, detached ? argumentBase : frame.stackBase + argumentBase,
+				argCount, true, selectedCallResultCount(returnCount, -1) === 0);
+			this.writeReturnValues(frame, callBase, returnCount, range, 0, range.count, valueString(range.id));
+			return (callBase & CONCAT_RESULT_BASE) !== 0;
+		}
 		const builtinArgs = this.acquireRegisterBuiltinArgs();
 		const results = this.acquireBuiltinResults();
 		try {
 			builtinArgs.bind(detached ?? frame.registers, argumentBase, argCount);
 			this.callBuiltinFunction(id, builtinArgs, results, selectedCallResultCount(returnCount, -1));
 			if (this.activeThread.frameDepth > 0 && this.activeThread.currentFrame! === frame) {
-				this.writeReturnValuesFromRegisters(frame, callBase, returnCount, results.slots, 0, results.length);
+				this.writeReturnValues(frame, callBase, returnCount, results.slots, 0, results.length);
 				return (callBase & CONCAT_RESULT_BASE) !== 0;
 			}
 			return false;
@@ -4023,6 +4013,12 @@ export class CPU implements MappedPageInvalidator {
 						argumentBase, argumentCount, true, detached);
 					return;
 				}
+				if (builtinId === BuiltinFunctionId.StringByte) {
+					const range = this.stringRange;
+					range.select(detached ?? caller.thread.stackRegisters, detached ? argumentBase : caller.stackBase + argumentBase, argumentCount, true);
+					this.finishProtectedCall(continuationIndex, range, 0, range.count, true, valueString(range.id));
+					return;
+				}
 				const builtinArgs = this.acquireRegisterBuiltinArgs();
 				const results = this.acquireBuiltinResults();
 				try {
@@ -4043,7 +4039,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private finishProtectedCall(continuationIndex: number, source: ValueSlots, sourceBase: number, sourceCount: number, inIssuer = false): void {
+	private finishProtectedCall(continuationIndex: number, source: ValueSlots | StringRange, sourceBase: number, sourceCount: number, inIssuer = false, root?: Value): void {
 		const kind = this.activeThread.protectedWord(continuationIndex, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK;
 		if (kind >= ProtectedCallKind.XPCallHandler) {
 			if (inIssuer && kind !== ProtectedCallKind.XPCallHandler) { this.activeThread.protectedDepth = continuationIndex; return; }
@@ -4060,9 +4056,9 @@ export class CPU implements MappedPageInvalidator {
 			this.finishProtectedContinuation(continuationIndex, resultCount, inIssuer); return;
 		}
 		if (resultCount > 0) {
-			const registers = this.ensureRegisterCapacity(caller, callBase + resultCount - 1);
+			const registers = this.ensureRegisterCapacity(caller, callBase + resultCount - 1, root);
 			const copiedCount = Math.min(sourceCount, resultCount - 1);
-			registers.copyRangeFrom(source, callBase + 1, sourceBase, copiedCount);
+			source.copyRangeTo(registers, callBase + 1, sourceBase, copiedCount);
 			registers.setBoolean(callBase, true);
 			registers.clear(resultCount - copiedCount - 1, callBase + copiedCount + 1);
 		}
@@ -4291,38 +4287,17 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private runBuiltinStringByte(args: BuiltinArgsView, out: BuiltinResults): void {
-		const registers = args.registers;
-		const base = args.base;
-		if (args.length === 0 || registers.getTag(base) !== ValueTag.String) {
-			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		}
-		const sourceId = registers.getStringId(base);
-		let position = 1;
-		if (args.length > 1) {
-			const positionIndex = base + 1;
-			const positionTag = registers.getTag(positionIndex);
-			if (positionTag !== ValueTag.Nil) {
-				position = wordOperand(registers.get(positionIndex)) | 0;
-			}
-		}
-		if (position < 1 || position > this.stringPool.byteLength(sourceId)) {
-			out.push(valueNil());
-			return;
-		}
-		out.push(valueInteger(this.stringPool.byteAt(sourceId, position - 1)));
-	}
-
 	private runBuiltinStringChar(args: BuiltinArgsView, out: BuiltinResults): void {
-		const registers = args.registers;
-		let result = '';
-		for (let index = 0; index < args.length; index += 1) {
-			const valueIndex = args.base + index;
-			const byte = wordOperand(registers.get(valueIndex));
-			if (byte > 0xff) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			result += String.fromCharCode(byte);
+		const { registers, base, length } = args;
+		const buffer = this.concatBuffer;
+		buffer.reserve(length);
+		for (let i = 0; i < length; ++i) {
+			const byte = libraryInteger(registers.get(base + i), this.stringPool);
+			if ((byte >>> 0) > 0xff) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			buffer.bytes[i] = byte;
 		}
-		out.push(valueString(this.stringPool.intern(result)));
+		buffer.byteLength = length;
+		out.push(valueString(this.stringPool.internBytes(buffer)));
 	}
 
 	private runBuiltinError(args: BuiltinArgsView): never {

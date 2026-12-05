@@ -1409,6 +1409,58 @@ fractional conversion is not the 5.5 language rule.
   LuaJIT ARM instructions. This fixes a **rejected** valid program; it is
   not a measured speedup over the old fault.
 
+## Byte ranges: the result count belongs to the call, not the native leaf
+
+[Lua 5.5, string.byte](https://www.lua.org/manual/5.5/manual.html#pdf-string.byte)
+and [PUC lstrlib.c](https://www.lua.org/source/5.5/lstrlib.c.html)
+(`posrelatI`, `getendpos`, `str_byte`, `str_sub`, `str_char`) are the
+semantic oracle. The old BMSX probe gave one nil beyond the end, one value
+for a two-byte interval, nil for -1 and byte 2 for 2.9. Only assignment to
+one result slot is supposed to turn an empty sequence into nil.
+
+- **Mechanism shared with LuaJIT.** In [lib_string.c](../third_party/luajit/src/lib_string.c)
+  `lj_ffh_string_byte` resolves the inclusive range, admits stack space and
+  writes unsigned byte values into result slots. Its `string_char` uses one
+  temporary byte buffer followed by one intern. [lj_lib.c](../third_party/luajit/src/lj_lib.c) (`lj_lib_checkstr`,
+  `lj_lib_optint`); neither a public `tostring` nor a guest floor division
+  implements those conversions. BLua32's two register planes require writing
+  integer tags as well as payloads. Normal **and protected** calls use the
+  actual selected destination, not a Value array proportional to source
+  length. A private thread-stack allocation can collect: its existing
+  allocation-root parameter keeps even a freshly formatted source alive
+  through a real growth. No new persistent root, continuation or byte tariff.
+  A discarded `byte` still checks all its arguments but reads no source bytes.
+- **5.5 cost.** Positions and char arguments must actually convert to int32;
+  this needs the exact-integer check and, only for a string argument in an
+  integer position, the existing numeral scanner. Pinned LuaJIT truncates
+  some fractions. Zero/multiple returns, negative positions and binary data
+  are shared Lua semantics, **not** extra complexity peculiar to 5.5. BIOS
+  no longer has a second clipping/flooring algorithm in front of a stricter
+  slice primitive. A true one-position read needs only a relative index and
+  an unsigned bound, not an array of intermediate Lua values.
+- **Measured on ARM32, not the Mini.** Same Lua loop on PUC 5.5.1, pinned
+  LuaJIT and all four BMSX modes: create `s=string.char(65,0,255,90)`, then
+  for `i=1,160` add both values of `string.byte(s,-2,-1)` and the value of
+  `string.byte(s,(i-1)%4+1)`. The checksum was 71,600. After eight warm-ups
+  the QEMU instruction counter gave **391,073** for the BMSX C++ interpreter,
+  **482,228** with native enabled and **5,076** for LuaJIT. Both BMSX modes
+  spent 20,873 guest cycles. In an intermediate correct implementation,
+  acquiring temporary builtin results even for one byte cost 452,207 and
+  544,165 total ARM instructions respectively; direct placement removed
+  that round trip. This is **not** a speedup against the original master:
+  the original single-result rule cannot execute this loop correctly.
+- **Why the remaining gap is not a language requirement.** In the actual
+  LuaJIT dump, [`recff_string_range`](../third_party/luajit/src/lj_ffrecord.c)
+  records `FLOAD str.len`, unsigned byte loads and guards. Both fixed trailing
+  bytes are loaded *before* the loop; only the varying byte is read inside
+  it. BMSX's native region at 0x7028 ends at the two-result CALL at 0x7038.
+  The measured invocation entered `dispatchNativeExit` **160** times (37,760
+  instructions there alone); of the 321 library calls only the one `char`
+  entered ordinary builtin-result scratch. The emitted JS region also has
+  CALL exits at 0x7038 and 0x7064; enabling a JIT is not proof that either
+  operation became a recorded string load. This is a concrete remaining
+  recorder/exit cost, not a reason to require single-result Lua calls.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
@@ -1436,15 +1488,3 @@ fractional conversion is not the 5.5 language rule.
   Lua 5.5: true; the previous stress assertion demanded that the value should
   keep its own otherwise-dead key. The regular stress suite now uses a real
   external root; that is **not** evidence that ephemeron cycles already work.
-
-- **String library byte ranges and byte arguments.** Confirmed separately,
-  not fixed by accepting numerals in `select`. BMSX accepts fractional byte
-  positions and char codes, reads only one position, returns one nil on an
-  empty range, and doesn't resolve negative positions relative to the end.
-  The native continuity test explicitly expects `2.9` to read byte 2.
-  PUC 5.5.1 `lstrlib.c:str_byte,str_char` rejects those fractions and places
-  zero or more bytes. Probe on BMSX/PUC, respectively: count of
-  `string.byte("abc",4)`: 1/0; `string.byte("abc",-1)`: nil/99; count for
-  1 through 2: 1/2. LuaJIT `lib_string.c:lj_ffh_string_byte` has the
-  variable-result range even though its numeric coercion differs. The
-  fixed single-result native leaf isn't the library contract.

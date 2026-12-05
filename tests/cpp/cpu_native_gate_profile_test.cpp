@@ -77,7 +77,7 @@ struct Machine {
 	void builtin(bool invalid = false) {
 		auto& frame = *cpu.rootThread()->currentFrame;
 		frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::StringByte));
-		frame.registers.set(1, invalid ? valueInteger(17) : valueString(cpu.stringPool().intern("Az")));
+		frame.registers.set(1, invalid ? valueBool(false) : valueString(cpu.stringPool().intern("Az")));
 		frame.registers.set(2, valueInteger(2));
 		frame.writeControl(bmsx::FrameField::Top, 3);
 	}

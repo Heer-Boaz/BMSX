@@ -29,6 +29,7 @@ public:
 	StringId internSlice(StringId id, size_t offset, size_t count);
 	std::optional<StringId> find(std::string_view value) const;
 	std::string_view bytes(StringId id) const { return readBytes(id, 0, byteLength(id)); }
+	std::string_view readBytes(StringId id, size_t offset, size_t count) const;
 	int byteLength(StringId id) const;
 	u32 byteAt(StringId id, size_t index) const;
 	void appendBytes(std::string& target, StringId id) const;
@@ -53,7 +54,6 @@ public:
 private:
 	Span<const u8> romStorage(u32 address) const;
 	u32 readWord(u32 base, u32 displacement = 0) const;
-	std::string_view readBytes(StringId id, size_t offset, size_t count) const;
 	u32 metadata(u32 field) const;
 	void writeMetadata(u32 field, u32 word);
 	Span<const u8> bindRomStringHeader(u32 address, u32 cartridgeSlot) const;

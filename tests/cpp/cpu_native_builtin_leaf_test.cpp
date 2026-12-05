@@ -77,7 +77,7 @@ struct Machine {
 		if (id == BuiltinFunctionId::StringByte) {
 			r.set(1, mode == 2 ? valueInteger(17) : valueString(cpu.stringPool().intern(std::string("A\xc3\xa9\xf0\x9f\x98\x80\0Z", 9))));
 			r.set(2, mode == 1 ? valueNil() : mode == 3 ? valueBool(false) : valueFloat(position));
-			expected = mode == 1 ? valueInteger(65) : position == 3 ? valueInteger(169) : position == 2 ? valueInteger(195) : valueNil();
+			expected = mode == 1 ? valueInteger(65) : position == 3 ? valueInteger(169) : position == 2 ? valueInteger(195) : position == -1 ? valueInteger(90) : valueNil();
 		} else {
 			target = cpu.createTable(0, 1); meta = cpu.createTable(0, 1);
 			meta->setStringKey(cpu.stringPool().intern("field"), valueInteger(71));
@@ -212,13 +212,11 @@ void ordinaryCases() {
 	for (const float position : {0.0f, -1.0f, 2.0f, 2.9f, 0x1p32f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
 		const auto rom = image(2, 3); Machine native(rom, false), scalar(rom, true); native.seed(BuiltinFunctionId::StringByte, 0, position); scalar.seed(BuiltinFunctionId::StringByte, 0, position);
 		test::runFixedOffer(native.cpu, scalar.cpu, 32); parity(native, scalar);
-		if (position == 2.9f)
-			require(native.cpu.readCauseWord() == 0 && native.cpu.readFrameRegister(0, 0) == valueInteger(195), "StringByte truncates a finite fractional word position before indexing");
-		else if (position == 0 || position == -1 || position == 2 || position == 0x1p32f)
-			require(test::samePublishedValue(native.cpu.readFrameRegister(0, 0), native.expected) && native.cpu.readCauseWord() == 0, "word position selects the byte or nil after wrapping");
-		else
-			require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
-				"nonfinite Float positions fault through the ordinary builtin");
+		if (position == 0 || position == -1 || position == 2)
+			require(test::samePublishedValue(native.cpu.readFrameRegister(0, 0), native.expected) && native.cpu.readCauseWord() == 0,
+				"relative position selects the byte, with nil padding for an empty fixed result");
+		else require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
+			"non-integral or unrepresentable positions fault through the ordinary builtin");
 	}
 	for (const auto id : {BuiltinFunctionId::StringByte, BuiltinFunctionId::SetMetatable}) for (const bool wide : {false, true}) {
 		const auto rom = image(2, 3, wide); Machine native(rom, false), scalar(rom, true);

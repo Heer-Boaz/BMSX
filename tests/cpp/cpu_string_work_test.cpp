@@ -169,7 +169,7 @@ void stringSlice(bool wide) {
 	const auto* page = execution.nativeCodeLookup->find(native.rom.textAddress, 0);
 	const u32 entryWord = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
 	require(page && page->nativeBlocks && page->nativeBlocks->entry(entryWord),
-		"the tested StringSlice call has an installed native entry");
+		"the tested StringSub call has an installed native entry");
 #endif
 	struct Slice {
 		Value first, last;
@@ -185,40 +185,39 @@ void stringSlice(bool wide) {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
 			auto& frame = machine->restart();
-			frame.registers.set(base, cpu.createBuiltinFunction(BuiltinFunctionId::StringSlice));
+			frame.registers.set(base, cpu.createBuiltinFunction(BuiltinFunctionId::StringSub));
 			frame.registers.set(base + 1, frame.executionImage->constPool.get(0));
 			frame.registers.set(base + 2, slice.first);
 			frame.registers.set(base + 3, slice.last);
 			frame.setTop(base + 4);
 			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
-				"StringSlice charges CALL, tier two");
+				"StringSub charges CALL, tier two");
 			require(cpu.readFramePc(0) == machine->rom.textAddress + (callWord + 1) * INSTRUCTION_BYTES
 				&& frame.readControl(FrameField::Top) == base + 1,
-				"the completed StringSlice call publishes its exact successor and single result");
+				"the completed StringSub call publishes its exact successor and single result");
 			const auto result = frame.registers.get(base);
 			require(valueIsString(result) && cpu.stringPool().toString(asStringId(result)) == input.substr(slice.offset, slice.bytes),
-				"StringSlice preserves its exact raw bytes, including NUL and non-UTF-8");
+				"StringSub preserves its exact raw bytes, including NUL and non-UTF-8");
 		}
 	}
 
 	// Discarded results do not bypass argument or byte-range admission.
 	writeInstruction(image.text, callWord, static_cast<u8>(OpCode::CALL), 0, 4, 1);
 	for (const auto [first, last] : std::array{
-		std::pair{valueInteger(0), valueInteger(2)}, std::pair{valueInteger(2), valueInteger(1)},
-		std::pair{valueInteger(1), valueInteger(301)}, std::pair{valueFloat(1.5f), valueInteger(2)},
+		std::pair{valueFloat(1.5f), valueInteger(2)},
 		std::pair{valueInteger(1), valueBool(true)},
 	}) {
 		CpuMachine machine(image, true);
 		auto& frame = machine.restart();
-		frame.registers.set(base, machine.cpu.createBuiltinFunction(BuiltinFunctionId::StringSlice));
+		frame.registers.set(base, machine.cpu.createBuiltinFunction(BuiltinFunctionId::StringSub));
 		frame.registers.set(base + 1, valueString(machine.cpu.stringPool().intern(input)));
 		frame.registers.set(base + 2, first);
 		frame.registers.set(base + 3, last);
 		frame.setTop(base + 4);
 		machine.cpu.runUntilDepth(0, 1);
 		require(machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
-			"StringSlice rejects invalid or non-integral endpoints even when its result is discarded");
+			"StringSub rejects noninteger arguments even when its result is discarded");
 	}
 }
 void mappedStringCopiesStorage() {
