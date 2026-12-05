@@ -1885,13 +1885,20 @@ void CPU::resumeMemoryWrite(uint32_t address) {
 #include "machine/cpu/cpu_control.inl"
 #include "machine/cpu/cpu_comparison.inl"
 
-inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth, int remainingCycles) const {
+inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth, int remainingCycles) {
 	const int depth = static_cast<int>(thread.frameDepth());
 	if (depth <= targetDepth || (m_runSignals & (RunHardHalted | RunMemoryBlocked)) != 0u
 		|| (m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth))
 		return GrantAdmission::Halted;
 	if ((m_runSignals & RunYield) != 0u) return GrantAdmission::RequestedYield;
-	if (remainingCycles <= 0) return GrantAdmission::OutOfCycles;
+	if (remainingCycles <= 0) return GrantAdmission::Yielded;
+	if (m_heap.finalMarkPending()) {
+		// lj_trace_exit drives atomic collection with a published stack. A
+		// scheduled BMSX grant hands it to bounded host pulses; direct calls
+		// have no scheduler, so finish the remark here, at zero guest cost.
+		if (m_runKind == CpuRunKind::Scheduled) return GrantAdmission::Yielded;
+		m_heap.finishFinalMark();
+	}
 	return GrantAdmission::Admitted;
 }
 
@@ -1943,6 +1950,7 @@ RunResult CPU::runLoop(
 		nextPc = frame->readControl(FrameField::Pc); \
 		publishedTop = registerTop = frame->readWindow(FrameField::Top); \
 		scalarFrame = frame; \
+		canReuseFrame = canReuseFrame && !m_heap.finalMarkPending(); \
 	} \
 } while (0)
 	bool canReuseFrame = false;
@@ -2018,7 +2026,7 @@ RunResult CPU::runLoop(
 				case GrantAdmission::RequestedYield:
 					m_runSignals &= ~RunYield;
 					return RunResult::Yielded;
-				case GrantAdmission::OutOfCycles: return RunResult::Yielded;
+				case GrantAdmission::Yielded: return RunResult::Yielded;
 			}
 			frame = thread.currentFrame;
 			image = frame->executionImage;
@@ -2490,7 +2498,7 @@ dispatch_native_block: {
 
 dispatch_rebind_frame:
 			if constexpr (Instrumented) goto dispatch_continue;
-			if (canReuseFrame && instructionBudgetRemaining > 0) {
+			if (canReuseFrame && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
 				if (static_cast<int>(thread.frameDepth()) <= targetDepth) return RunResult::Halted;
 				// A pure frame transition can activate the depth-sensitive HALT latch.
 				if (m_haltedUntilIrqThreadAddress == m_activeThread->address
@@ -2509,7 +2517,7 @@ dispatch_rebind_frame:
 					decodedPage = &decodedPageForFrame(FRAME, pc);
 					if (decodedPage->nativeBlocks && m_nativeTrace.phase != NativeTraceRecording::Recording) {
 						nativeBlock = decodedPage->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
-						if (nativeBlock && std::endian::native == std::endian::little && m_heap.nativeGrantAllowed()) {
+						if (nativeBlock && std::endian::native == std::endian::little) {
 							nativeFirstDispatchCycles = 0;
 							goto dispatch_native_block;
 						}

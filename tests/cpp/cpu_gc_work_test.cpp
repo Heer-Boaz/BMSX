@@ -386,7 +386,10 @@ void refusedResizeFaultsAtIssuePc() {
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(table.address())); frame.registers.set(1, valueInteger(1025)); frame.setTop(2);
 	cpu.stepHeap(valueNil(), valueNil(), valueNil());
-	require(cpu.collecting(), "start in an existing collector epoch");
+	require(cpu.gcHeap().finalMarkPending() && cpu.runUntilDepth(0, 1, 0u, CpuRunKind::Scheduled) == RunResult::Yielded
+		&& cpu.instructionBudgetRemaining == 1 && cpu.readFramePc(0) == m.rom.textAddress,
+		"a scheduled offer cannot issue the WIDE store while final remark owns the mutator");
+	while (cpu.gcHeap().finalMarkPending()) cpu.gcHeap().stepFinalMark();
 	while (cpu.heapAllocator().allocate(4088u, true)) {}
 	const auto grant = [&](int n) { return cpu.runUntilDepth(0, n, 0u, CpuRunKind::Scheduled); };
 	require(grant(1) == RunResult::ParkedAllocation, "physical refusal parks the WIDE store at issue");
