@@ -1,6 +1,7 @@
 """Verify what is actually on screen, down to the World ROM's opaque pens."""
 from argparse import ArgumentParser
 from pathlib import Path
+import json
 import struct
 from PIL import Image
 
@@ -8,6 +9,8 @@ args=ArgumentParser(description=__doc__)
 args.add_argument('mame',type=Path)
 args.add_argument('cart',type=Path,help='cup_screen_assert captures')
 args.add_argument('--replay',type=Path,help='native world-cup-input screenshots')
+args.add_argument('--measurement',type=Path,default=Path(__file__).resolve().parents[1]/'plans/2026-12-06-wereldbeker-meting.json',
+                  help='Frames, teams and both expected scores for the recorded input')
 args.add_argument('--generated',type=Path,default=Path(__file__).resolve().parents[1]/'generated')
 args=args.parse_args()
 
@@ -57,12 +60,11 @@ if args.replay:
 
     # Capture on each whistle (end of 00:00). The digits and flags have
     # different backgrounds on every field. The shootout isn't used in this run.
-    rounds=[(9401,6,'FRA',3),(19336,21,'AUT',4),(27979,30,'BUL',1),(35227,11,'CIS',1),
-            (44615,12,'CMR',3),(56023,15,'COL',5),(63731,4,'HOL',2)]
-    for i,(index,team,name,score) in enumerate(rounds,1):
+    replay=json.loads(args.measurement.read_bytes())['native_replay']
+    for i,(index,team,name,home,away) in enumerate(replay['whistles'],1):
         field=pixels(args.replay/f'frame_{index:05}.png',True)
         assert flag(field,19,0) and flag(field,team,272),(i,name)
-        assert glyph(field,score,48,0) and glyph(field,0,240,0),(i,score)
+        assert glyph(field,home,48,0) and glyph(field,away,240,0),(i,home,away)
         assert all(glyph(field,10,x,16) for x in (128,160,176)),i
-        print(f'{i}: USA {score}-0 {name} at 0:00')
-    board('champion',args.replay/'frame_64173.png')
+        print(f'{i}: USA {home}-{away} {name} at 0:00')
+    board('champion',args.replay/f"frame_{replay['champion_frame']:05}.png")

@@ -1,0 +1,86 @@
+{
+  "date": "2026-12-06",
+  "game": "International Cup 94 World 2.2O; MAME 0.285",
+  "scope": "Historical observations, not dependencies. ROM and screenshots are not included.",
+  "tested_game_source": "007fffa27670ddf61af4bbf2f40ad52a5acbcfde",
+  "observed_origin_master": "b729143f18b44847e172429060bcec6c01998e07",
+  "sha256": {
+    "intcup94.rom": "ee5e71324cf91f652bbb4fab9f0209f954f5906f4b376ecac84f8bfd508b5b5c",
+    "intcup94.debug.rom": "7661e64f915c2b2673df83b558319167cc0cdd2122bf0b15b152c2e90c78c622",
+    "bmsx-bios.rom": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa",
+    "bmsx-bios.debug.rom": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151",
+    "libretro_bmsx.so": "787b20568ffe6228ab96871dc9362bf351e7e2f42b600813db42b551a62728a5",
+    "bmsx_libretro_host.wsl": "92bb5cb8cb31d2728690cdef86289ecf23f1fafbffc5fa37ed5811ae601b7a34",
+    "intcup94.bin": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f",
+    "ic_stadium.bin": "4ccbeb54d7954bea16020be4bbabbe264041d94916d14172a9c6ebd8fb3892a7",
+    "stadium-cup-input.json.gz": "66a58bea676f9e800282a94cb1dcef46e6e11dc3eaea0463bf104355639bb3db"
+  },
+  "native_replay": {
+    "backend": "WSL x86-64 Libretro software; normal release; no rewind, audio output, CRT or dither",
+    "input_sha256": "0b3caa6c487add52fef20288374052f5115bc689bdd8819fc50221f3bf740aa6",
+    "key_edges": 4140,
+    "coin_closures": 1,
+    "p1_start_closures": 1,
+    "captures": 19,
+    "whistles": [
+      [9360, 6, "FRA", 2, 0],
+      [18872, 30, "BUL", 3, 0],
+      [30977, 12, "CMR", 6, 0],
+      [40840, 14, "IRL", 4, 0],
+      [50389, 13, "BEL", 2, 0],
+      [62070, 22, "ENG", 6, 1],
+      [72875, 34, "BOL", 6, 0]
+    ],
+    "champion_frame": 73316,
+    "staff_frame": 73795,
+    "game_over_frame": 78488,
+    "attract_frame": 78863
+  },
+  "visible_F3_measurements": {
+    "columns": [
+      "route",
+      "MAME frame",
+      "layer",
+      "exact RGB555",
+      "same RGB555 within 1 pixel",
+      "visible reference pixels"
+    ],
+    "rows": [
+      ["right", 3904, "left mesh", 1453, 1492, 1492],
+      ["wide-shot", 3863, "right mesh", 633, 650, 650],
+      ["touch-far", 3548, "normal spectators", 1426, 1879, 1917],
+      ["touch-far", 3548, "normal printed stand", 2583, 2908, 3055],
+      ["touch-far", 3548, "normal field and track", 43203, 53142, 54138],
+      ["touch-far", 4241, "cheering spectators", 19747, 22141, 22632],
+      ["touch-far", 4241, "cheering printed stand", 9069, 9835, 9859],
+      ["touch-far", 4241, "cheering field and track", 9954, 11922, 12224]
+    ]
+  },
+  "other_covered_images": {
+    "active_pixels": 71680,
+    "guest_title_matches_MAME_2160": 71680,
+    "guest_roulette_matches_MAME_ring1": 71680,
+    "guest_and_native_champion_each_match_MAME_champion": 71680,
+    "native_champion_png_sha256": "21e5b87b836f2a3432fe99db1ccfd3e684f8a3a773dfe6cd57b053370c242de8",
+    "native_game_over_png_sha256": "73df2fd2f278957e2ecba78544ef4fb6aa617dd37d337a000ad5effc301fbba3",
+    "native_return_to_title_png_sha256": "cb34872ed34f7fadb21593c42caafeff623670c4b83c1669d1166f324168c941",
+    "native_shootout_input": "carts/intcup94/tests/shootout_frames.json",
+    "native_shootout_views": {
+      "shooting": 7828,
+      "first_goal": 7945,
+      "keeping": 8205
+    },
+    "cart_scenarios_passed": 75
+  },
+  "unpaced_retro_run": {
+    "host_frames": 2400,
+    "warmup": 285,
+    "measured": 2115,
+    "mean_ms": 0.635,
+    "p99_1ms_histogram_bucket": 1,
+    "max_ms": 1.293,
+    "over_period": 0,
+    "presentations": 2115,
+    "dropped": 0
+  }
+}

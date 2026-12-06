@@ -21,6 +21,15 @@
     "coin_closures": 1,
     "p1_start_closures": 1,
     "captures": 18,
+    "whistles": [
+      [9401, 6, "FRA", 3, 0],
+      [19336, 21, "AUT", 4, 0],
+      [27979, 30, "BUL", 1, 0],
+      [35227, 11, "CIS", 1, 0],
+      [44615, 12, "CMR", 3, 0],
+      [56023, 15, "COL", 5, 0],
+      [63731, 4, "HOL", 2, 0]
+    ],
     "qualified": [
       "USA 3-0 FRA",
       "USA 4-0 AUT",
