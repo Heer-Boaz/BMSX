@@ -9,7 +9,7 @@ local s16<const> = require('game/words').signed16
 -- 1f53e/1f57e: one player, default cabinet time, USA v France.
 local new<const> = function()
 	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
-		flag=0,flag_fraction=65535,info={issue=0},
+		flag=0,flag_fraction=65535,info={issue=0},milestone=0,
 		wait=0,command=0,age=0,zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
 		bench_command={[0]=0,0},panels={[0]={action=0,step=0,left=0,frame=-1},{action=0,step=0,left=0,frame=-1}}}
 end
@@ -67,10 +67,13 @@ local award<const> = function(m,tick)
 	local s<const>,b<const> = m.score,m.ball
 	local side<const> = b.x<0 and 0 or 1
 	s.goals[side]=(s.goals[side]+1)&65535
-	s.caption=0;s.side=side;s.wait=30;s.command=0;s.age=0
+	s.caption=0;s.milestone=0;s.side=side;s.wait=30;s.command=0;s.age=0
 	if m.owner.side~=side then s.kind=-1
 	else
 		m.owner.goals=(m.owner.goals+1)&255
+		-- 16fb2..16fc6: exactly the THIRD and SIXTH for this field
+		-- record, not a series, team total or joystick's career score.
+		if m.owner.goals==3 then s.milestone=0x13 elseif m.owner.goals==6 then s.milestone=0x14 end
 		-- 17024..17054: dribbling reads the actor controller; for a
 		-- free ball use the controller latched by the releasing kick.
 		local scorer
@@ -166,7 +169,10 @@ local advance<const> = function(m,busy)
 				local bounce<const> = (age-55)%22;s.zoom=6*math.min(bounce,22-bounce)
 			elseif age>=99 and age<131 then s.zoom=(age-99)*8
 			elseif age==131 then s.zoom=-1
-			elseif age==132 then info.publish(m,m.owner) end -- 17118: GOAL finished; two ticks before the score slides
+			elseif age==132 then
+				info.publish(m,m.owner) -- 17118: the small panel precedes the next PF command
+				if s.milestone~=0 then s.command=s.milestone;s.age=0 end
+			end
 		end
 		if own and age==178 then s.bench_command[0],s.bench_command[1]=1,1 end
 		if age==stop+2 then s.command=3;s.age=0 end
@@ -179,15 +185,25 @@ local advance<const> = function(m,busy)
 		if age==124 then
 			s.panels[0].frame=-1;s.panels[1].frame=-1;s.caption=0;s.command=6
 		end
-	elseif s.command==3 then
+	elseif s.command==3 or s.command==0x13 or s.command==0x14 then
+		-- 1711e..17144: task 31 prints HAT-TRICK / DOUBLE HAT-TRICK
+		-- first. The large result cannot start until that task clears 27c8.
+		local milestone<const> = s.command~=3
+		if milestone then
+			if age==1 then s.panels[0].frame=-1;s.panels[1].frame=-1
+			elseif age==43 then sound.play(s.command==0x13 and 0x0e or 0x4a) end
+		end
 		-- 23914 / 23ab0 / 23b00: enter over 40 ticks, hold for 40,
 		-- then leave on the opposite edge. Team 1 issues a negative command.
 		if age>=3 and age<=124 then
-			s.large=true
+			s.large=not milestone
 			local n<const> = age-3
 			local x<const> = slide(n)
 			s.slide=s.side==0 and -x or x
-		elseif age==125 then s.large=false;s.command=4 end
+		elseif age==125 then
+			s.large=false
+			if milestone then s.command=3;s.age=0 else s.command=4 end
+		end
 	end
 end
 return {portrait=portrait,slide=slide,new=new,flags=flags,clock=clock,opening=opening,award=award,advance=advance,kickoff=kickoff}

@@ -65,7 +65,13 @@ if args.replay:
     for i,(index,team,name,home,away) in enumerate(replay['whistles'],1):
         field=pixels(args.replay/f'frame_{index:05}.png',True)
         assert flag(field,19,0) and flag(field,team,272),(i,name)
-        assert glyph(field,home,48,0) and glyph(field,away,240,0),(i,home,away)
+        # 1f67c displays two independent score glyphs from ten onwards.
+        # Ten is not glyph ten (the separate clock alphabet starts there).
+        us,them=min(home,99),min(away,99)
+        if us>=10: assert glyph(field,us//10,48,0) and glyph(field,us%10,80,0),(i,home)
+        else: assert glyph(field,us,48,0),(i,home)
+        if them>=10: assert glyph(field,them//10,208,0),(i,away)
+        assert glyph(field,them%10,240,0),(i,away)
         assert all(glyph(field,10,x,16) for x in (128,160,176)),i
         print(f'{i}: USA {home}-{away} {name} at 0:00')
     board('champion',args.replay/f"frame_{replay['champion_frame']:05}.png")

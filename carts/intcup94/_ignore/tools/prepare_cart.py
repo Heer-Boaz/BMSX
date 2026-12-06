@@ -58,9 +58,13 @@ for stage in (1,8):
 pack_stadium(program,regions,out)
 pack_goal(program, regions, out)
 pack_start(program,regions,out)
-pack_effects(program,regions,out)
+env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy', QT_QPA_PLATFORM='offscreen')
+machine=[args.mame,'intcup94','-rompath',str(args.rom.resolve().parent),'-video','none','-nothrottle','-nosleep',
+             '-frameskip','0','-skip_gameinfo','-noplugins','-autoboot_delay','0','-inipath','.',
+             '-cfg_directory','.','-nvram_directory','.']
+pack_effects(program,regions,out,machine,env)
 pack_stands(program,regions,out)
-pack_music(program,regions,out,args.rom,args.mame)
+pack_music(program,regions,out,machine,env)
 # Shared geometry: country-specific tables live in ic_teams.
 geom = bytearray(struct.pack('<256h', *struct.unpack_from('>256h', program, 0x206A)))
 geom += program[0x73D4:0x7415] + bytes(3)

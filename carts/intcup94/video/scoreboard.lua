@@ -54,6 +54,8 @@ local draw<const> = function(batch,m)
 	art.hud(batch,21+s.flag,0,0);art.hud(batch,24+s.flag,272,0)
 
 	if m.special and not m.special.hud then return end
+	-- The World PF letters cover FIX ink where DOUBLE HAT-TRICK overlaps it.
+	if s.info.name then player_info.draw(batch,s.info) end
 	for side=0,1 do
 		local p<const> = s.panels[side]
 		if p.frame~=-1 then
@@ -63,7 +65,8 @@ local draw<const> = function(batch,m)
 				if p.coach==1 then x=x-16 elseif p.coach==0 then y=y-32 else y=y-48 end
 			end
 			local fade<const> = (s.age-34)//3
-			local delta<const> = fade<15 and 16+fade*2 or 0
+			-- The final coach frame can overlap the first tick of the next PF command.
+			local delta<const> = fade>=0 and fade<15 and 16+fade*2 or 0
 			art.draw(batch,0x1800+(side<<6)+p.frame,delta,x,y,256,256)
 		end
 	end
@@ -84,6 +87,8 @@ local draw<const> = function(batch,m)
 		-- starts its line fetch ten samples early. Y=(224-128)*zoom.
 		local d<const> = s.last_zoom
 		art.banner(batch,183*d-(47<<8),96*s.zoom-(47<<8),256-d)
+	elseif (s.command==0x13 or s.command==0x14) and s.age>=3 and s.age<=124 then
+		art.draw(batch,0x1ba0+(s.command-0x13),0,s.slide,0,256,256)
 	elseif s.large then
 		local x<const> = s.slide
 		if us>=10 then art.draw(batch,big+us//10,0,x,64,256,256) end
@@ -92,6 +97,5 @@ local draw<const> = function(batch,m)
 			art.draw(batch,big+fr//10,0,x+192,64,256,256);art.draw(batch,big+fr%10,0,x+256,64,256,256)
 		else art.draw(batch,big+fr,0,x+192,64,256,256) end
 	end
-	if s.info.name then player_info.draw(batch,s.info) end
 end
 return {draw=draw}

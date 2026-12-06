@@ -10,9 +10,19 @@ local lengths={10,13,9,8}
 local first=os.getenv('IC94_INFO_FIRST')=='1'
 local previous=false
 local serial,at=0,-1
+local milestone=os.getenv('IC94_MILESTONE')=='1'
+local printed,first_print=0,0
 _G.player_info_witness=emu.add_machine_frame_notifier(function()
     local f=screen:frame_number()
     if f<2800 then return end
+    if milestone then
+        local tick=ram:read_u16(0x408114)
+        local text=ram:read_u16(0x4127ca)
+        if text~=printed then printed=text;first_print=tick end
+        if (text==0x13 or text==0x14) and tick==first_print+52 then
+            screen:snapshot(out..'/milestone.png')
+        end
+    end
     local visible=ram:read_u16(0x61c330)==0x8253 and ram:read_u16(0x61c22e)==0x8246
     if previous~=visible then
         if visible then serial=serial+1 end

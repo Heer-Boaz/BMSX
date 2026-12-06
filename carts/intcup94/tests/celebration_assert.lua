@@ -61,11 +61,12 @@ local runs<const> = {
 	{0x1049,0x1085,0x116c,0x11e8,0xf83,0x1048,0x3f4c4f12,0xd4ef2911,0xb6404485,0x10a325e0,0x514f343b,0x184d7f2d,0x5147d5ad,0x60cfd498},
 }
 
-local compare<const> = function(t,f,kind)
+local compare<const> = function(t,f,kind,prior)
 	local e<const> = runs[kind]
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local b<const>,s<const>,c<const> = m.ball,m.score,m.tracking
 	local owner<const> = m.players[f.scorer]
+	owner.goals=prior or 0
 	m.owner=owner;assign(m.cup.pads[0],m.players[f.selected])
 	local v<const> = f.ball
 	b.x,b.y,b.z,b.flags,b.speed,b.heading,b.vz=v[1],v[2],v[3],v[4],v[5],v[6],v[7]
@@ -108,9 +109,14 @@ local compare<const> = function(t,f,kind)
 			-- 17118 / 171da on a paid World game. Neither boundary
 			-- coincides with starting or stopping the large score slide.
 			assert((s.info.name~=nil)==(tick>=0x145b and tick<0x1686),'French scorer FIX at '..tick)
+			if prior then
+				assert((s.command==0x13 or s.command==0x14)==(tick>=0x145b and tick<0x14d8),'milestone task cycle')
+				assert(s.large==(tick>=0x14db and tick<0x1555),'large result overlaps milestone')
+				if tick==0x1486 then assert(s.age==43 and s.slide==0 and s.command==(prior==2 and 0x13 or 0x14)) end
+			end
 			if tick==0x145b then
 				assert(string.from_bytes(s.info.country,3)=='FRA' and string.from_bytes(s.info.name,13)=='   N.MONLO   ')
-				assert(s.info.shirt==7 and s.info.goals==1 and s.info.fouls==0)
+				assert(s.info.shirt==7 and s.info.goals==1+(prior or 0) and s.info.fouls==0)
 			end
 		end
 		if tick<e[1] then
@@ -149,7 +155,7 @@ local compare<const> = function(t,f,kind)
 			assert(active==e[1] and spot==e[2] and display==e[3] and tick==e[4],'restart timing')
 			assert(bench==e[13] and staff==e[14],'visible bench/goal-line actors')
 			assert(s.minutes==f.minutes and s.seconds==f.seconds and s.fraction==f.fraction,'clock ran during stoppage')
-			assert(s.goals[owner.side]==1 and s.goals[1-owner.side]==0 and owner.goals==1,'score lost during return')
+			assert(s.goals[owner.side]==1 and s.goals[1-owner.side]==0 and owner.goals==1+(prior or 0),'score lost during return')
 			match.advance(m,0)
 			local us_goal<const> = owner.side==0
 			assert(m.owner.side==1-owner.side and m.owner.slot==0 and b.flags==(us_goal and 0xc001 or 0x8000),'kickoff ownership')
@@ -160,10 +166,12 @@ local compare<const> = function(t,f,kind)
 	end
 	error('no kickoff')
 end
-return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=203212800,late_lead=203212800,slide=203212800,
+return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=203212800,third_personal_goal=203212800,sixth_personal_goal=203212800,late_lead=203212800,slide=203212800,
 	solo=203212800,jumping_pair=203212800,running_pair=203212800},tests={
 	usa_row=function(t) compare(t,usa,7) end,
 	french_touchline=function(t) compare(t,france,4) end,
+	third_personal_goal=function(t) compare(t,france,4,2) end,
+	sixth_personal_goal=function(t) compare(t,france,4,5) end,
 	late_lead=function(t) compare(t,france,1) end,
 	slide=function(t) compare(t,france,2) end,
 	solo=function(t) compare(t,france,3) end,

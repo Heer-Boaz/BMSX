@@ -96,12 +96,8 @@ def single_key(art):
     return struct.pack('>12I', *dirs)+data
 
 
-def pack_music(program, regions, out, rom, mame):
+def pack_music(program, regions, out, machine, env):
     en = regions['taito_en:audiocpu']
-    env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy', QT_QPA_PLATFORM='offscreen')
-    machine=[mame,'intcup94','-rompath',str(rom.resolve().parent),'-video','none','-nothrottle','-nosleep',
-             '-frameskip','0','-skip_gameinfo','-noplugins','-autoboot_delay','0','-inipath','.',
-             '-cfg_directory','.','-nvram_directory','.']
     with tempfile.TemporaryDirectory(prefix='intcup94-instruments-') as name:
         work = Path(name)
         kernels = transfer(work, machine, env, RATE)

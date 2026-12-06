@@ -62,6 +62,20 @@ return {kind='unit',tests={
 		for i=1,130 do score.advance(m,false);assert(s.zoom==-1,'own goal ran the regular GOAL program') end
 		assert(s.panels[0].action==6 and s.panels[1].action==2)
 	end,
+	no_trick_for_team_total_or_a_ninth_goal=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local a<const>,s<const> = m.players[16],m.score
+		m.owner=a;m.ball.x=0x1a10<<16
+		for _,prior in ipairs({0,3,6,8,255}) do
+			a.goals=prior;s.goals[1]=prior==0 and 2 or 5
+			score.award(m,0x13b8)
+			for i=1,200 do
+				score.advance(m,false)
+				assert(s.command~=0x13 and s.command~=0x14)
+			end
+			assert(s.large and s.info.goals==((prior+1)&255))
+		end
+	end,
 	late_lead=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local s<const>,a<const> = m.score,m.players[1]

@@ -2,6 +2,8 @@
 import csv
 from pathlib import Path
 import struct
+import subprocess
+import tempfile
 import wave
 
 from powergoal.audio import CLOCK_HZ, preview_voice
@@ -52,7 +54,28 @@ def write_voice(path,pcm,rate,rest=0):
         wav.writeframes(pcm)
 
 
-def pack_effects(program, regions, out):
+def released_note(machine,env,cue,gate,pcm,rate):
+    # This PF program always releases the note 82 arcade ticks after key-on.
+    # The longer DOUBLE sample is still speaking at that point. Take the
+    # EN's actual logarithmic volume steps, NOT an arbitrary linear fade or
+    # any DAC audio. Other, shorter one-shots end on their own ES END field.
+    import numpy as np
+    with tempfile.TemporaryDirectory(prefix='intcup94-note-') as name:
+        work=Path(name)
+        subprocess.run([*machine,'-sound','none','-autoboot_script',str(Path(__file__).with_name('probe_sound.lua').resolve()),
+                        '-seconds_to_run','20'],cwd=work,check=True,env={**env,'IC94_OUT':name,'IC94_COMMANDS':f'{cue:x}',
+                        'IC94_NOTE_GATE':str(gate),'IC94_END_FRAME':str(650+gate+32)})
+        steps=list(struct.iter_unpack('<IB',(work/'levels.bin').read_bytes()))
+    assert rate==CLOCK_HZ//512 and steps[0][0]==0 and steps[-1][1]==0
+    data=np.frombuffer(pcm,'<i2')[:steps[-1][0]].copy()
+    level=gain_q12(steps[0][1])
+    for (begin,vol),(end,_) in zip(steps,steps[1:]):
+        if vol!=steps[0][1]:
+            data[begin:end]=np.rint(data[begin:end].astype(np.int32)*gain_q12(vol)/level).astype('<i2')
+    return data.tobytes()
+
+
+def pack_effects(program, regions, out, machine, env):
     region, en = regions['taito_en:ensoniq'], regions['taito_en:audiocpu']
     scores, prefixes = {}, {}
     with Path(__file__).with_name('effects.csv').open() as stream:
@@ -61,7 +84,7 @@ def pack_effects(program, regions, out):
             descriptor, = struct.unpack_from('>I',program,0x7f948+4*cue)
             assert program[descriptor]==2 and control in (0xd04,0xf04) and active==31
             assert instrument(region,en,half,index)==(acc,start,end)
-            wave_key = (bank,pitch,acc,start,end,k1,k2)
+            wave_key = (bank,pitch,acc,start,end,k1,k2,cue if cue==0x4a else 0)
             prefixes[wave_key]=0
             scores[cue]=[(0,wave_key,vol)]
 
@@ -70,7 +93,7 @@ def pack_effects(program, regions, out):
         for row in csv.DictReader(stream):
             patch,key,vel,lane_gain,song_gain,volume,pitch,bank,half,index = map(int,row.values())
             tones[patch,key,vel,lane_gain,song_gain] = (
-                (bank,pitch,*instrument(region,en,half,index),0xfbf0,0xfbf0), volume)
+                (bank,pitch,*instrument(region,en,half,index),0xfbf0,0xfbf0,0), volume)
     for cue in (*range(0x88,0x8f),0x90,0x91,0x92,0x95,0x96):
         descriptor, = struct.unpack_from('>I',program,0x7f948+4*cue)
         kind,seq,volume = program[descriptor:descriptor+3]
@@ -99,7 +122,8 @@ def pack_effects(program, regions, out):
     wave_ids={}
     for i,(key,prefix) in enumerate(prefixes.items()):
         wave_ids[key]=i
-        pcm,rate=finite_voice(region,*key)
+        pcm,rate=finite_voice(region,*key[:-1])
+        if key[-1]: pcm=released_note(machine,env,key[-1],82,pcm,rate)
         write_voice(out/f'ic_note_{i:02x}.wav',pcm,rate,prefix)
     data=bytearray(struct.pack('<H',len(wave_ids)))
     for cue,notes in sorted(scores.items()):

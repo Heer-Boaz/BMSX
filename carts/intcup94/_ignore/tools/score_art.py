@@ -48,6 +48,21 @@ def score_shapes(rom,staff_shapes):
             w,tiles,ptr=caption_line(rom,ptr+2)
             yield 0x1b90+2*n+line,0x105,w,3,tiles
 
+    # 1711e / 233bc: one PF scroll register moves all the lines together.
+    # Preserve the World row/column for each word in one sparse composite.
+    for i,code in enumerate((0x13,0x14)):
+        ptr,=struct.unpack_from('>I',rom,0x233bc+4*code)
+        lines=struct.unpack_from('>H',rom,ptr+2)[0]+1
+        ptr+=4
+        field=[0]*(20*14)
+        for _ in range(lines):
+            row,col=rom[ptr:ptr+2]
+            w,tiles,ptr=caption_line(rom,ptr+2)
+            for y in range(3):
+                k=20*(13-row+y)+col
+                field[k:k+w]=tiles[w*y:w*(y+1)]
+        yield 0x1ba0+i,0x105,20,14,field
+
     # 239c0/239d6 print two independently scrolling rows without a header.
     for ident,p in ((0x1b9a,0x23526),(0x1b9b,0x2353e),(0x1b9c,0x23532)):
         w,tiles,_=caption_line(rom,p)
