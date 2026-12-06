@@ -277,11 +277,10 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 
 void coldFieldAssignmentPublishesItsFrontierOnce() {
 	constexpr u32 handler = 72;
-	constexpr u8 extraHashSlots = 7;
 	Program program(OpCode::SETFIELD, true);
 	program.next = 3;
 	program.put(0, OpCode::K1, 10, 0, 0);
-	writeInstruction(program.image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0, extraHashSlots);
+	writeInstruction(program.image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0, 0xe7);
 	program.put(2, OpCode::SETFIELD, 0, 0, 2);
 	program.put(3, OpCode::MOV, 8, 0, 0);
 	program.put(4, OpCode::HALT, 0, 0, 0);
@@ -314,10 +313,10 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 		&& cpu.readCurrentInstructionPc() == storePc && cpu.lastPc == storePc + INSTRUCTION_BYTES
 		&& cpu.readFramePc(0) == successor && cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 11
 		&& cpu.readFrameRegister(0, 8) == valueInteger(57) && cpu.readFrameRegister(0, 10) == valueInteger(1),
-		"cold hinted insertion retires WIDE and publishes the preceding live top, not the unexecuted suffix");
-	require(root.hashSlots() == TableRecord::hashCapacity(1 + extraHashSlots)
+		"cold insertion retires WIDE and publishes the preceding live top, not the unexecuted suffix");
+	require(root.hashSlots() == 1u
 		&& valueTag(root.getStringKey(field)) == ValueTag::False && root.getInteger(1) == valueInteger(17),
-		"the first own insertion reserves its requested hash storage without touching the array");
+		"the first own insertion reserves one hash slot without touching the array");
 	const u32 storage = root.hashAddress();
 	auto meta = cpu.createTable(0, 1);
 	meta.setStringKey(cpu.stringPool().intern("__newindex"), method);

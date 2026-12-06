@@ -1190,7 +1190,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 			writer.u32(assignment->receiver);
 			writer.u64(assignment->key);
 			writer.u64(assignment->value);
-			writer.u8(assignment->extraHashSlots);
 		} else {
 			const auto& create = std::get<PendingTableCreation>(pending.operands);
 			writer.u32(static_cast<u32>(PendingAllocationKind::TableCreation));
@@ -1253,7 +1252,7 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 		case PendingAllocationKind::TableAssignment: {
 			const u32 receiver = reader.u32();
 			const Value key = reader.u64(), value = reader.u64();
-			pending.operands = PendingTableAssignment{receiver, reader.u8(), key, value};
+			pending.operands = PendingTableAssignment{receiver, key, value};
 			break;
 		}
 		case PendingAllocationKind::TableCreation:

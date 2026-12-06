@@ -180,9 +180,8 @@ DISPATCH_LABEL(SETFIELD) {
 	const Value value = readRK(IMAGE, FRAME.registers, decoded->c);
 	i32 slot = TABLE_HASH_UNPROBED;
 	if (valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryOverwriteString(key, value, slot)) { DISPATCH_NEXT(); }
-	const u8 extraHashSlots = instructionFieldExtraHashSlots(decodedPage->sourceWords[pageOffset], decoded->width);
 	PUBLISH_SCALAR_FRONTIER();
-	if (storeTableFieldIndex(FRAME, base, key, value, extraHashSlots, slot)) {
+	if (storeTableFieldIndex(FRAME, base, key, value, slot)) {
 		if (allocationParked()) return RunResult::ParkedAllocation;
 		DISPATCH_CONTINUE();
 	}
@@ -257,7 +256,7 @@ DISPATCH_LABEL(SETT) {
 	if (valueIsString(key) && valueIsTable(tableValue) && TableRecord(m_heap, valuePayload(tableValue)).tryOverwriteString(asStringId(key), value, slot)) { DISPATCH_NEXT(); }
 	PUBLISH_SCALAR_FRONTIER();
 	const bool changedFrame = valueIsString(key)
-		? storeTableFieldIndex(FRAME, tableValue, asStringId(key), value, 0, slot)
+		? storeTableFieldIndex(FRAME, tableValue, asStringId(key), value, slot)
 		: storeTableIndex(FRAME, tableValue, key, value);
 	if (changedFrame) {
 		if (allocationParked()) return RunResult::ParkedAllocation;

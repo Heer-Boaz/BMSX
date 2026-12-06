@@ -125,7 +125,6 @@ union NativeExitOperands {
 	struct Table {
 		i16 value, receiver, key;
 		std::optional<ValueTag> resultProof{};
-		u8 extraHashSlots = 0;
 	} table;
 	struct Length { u16 result, source; } length;
 	struct Iterator { u16 base, first, count; } iterator;

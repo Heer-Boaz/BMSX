@@ -310,7 +310,6 @@ struct NativeTableAccess {
 	std::optional<NativeOwnFieldAddressId> ownFieldAddress{};
 	NativeTableIndexType indexType = NativeTableIndexType::Dynamic;
 	std::optional<ValueTag> identityTag{};
-	u8 extraHashSlots = 0;
 	std::optional<NativeRetainedValue> retainValue{};
 	std::optional<u8> loopField{};
 	// Region memory operands. A value input becomes an ordinary SSA read;

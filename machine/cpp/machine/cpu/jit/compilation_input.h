@@ -25,11 +25,6 @@ struct NativeImageConstant {
 	constexpr NativeImageConstant(u32 k = 0, Value v = {}, i16 b = -1) : index(k), byte(b), value(v) {}
 };
 
-struct NativeFieldGrowth {
-	u32 pc;
-	u8 extraHashSlots;
-};
-
 // Frame zero is the independent physical entry. Child slots have a fixed
 // displacement in the same contiguous thread stack. A prototype-only
 // frame may be entered with any instance; an exact frame guards its identity.
@@ -109,7 +104,6 @@ struct NativeBlockInstruction {
 struct NativeCompileSpecializations {
 	std::span<const NativeRejectedFieldProof> rejectedFieldProofs{}; // sorted by PC
 	std::span<const NativeImageConstant> imageConstants{}; // sorted by index
-	std::span<const NativeFieldGrowth> fieldGrowth{}; // sorted by PC; nonzero prefix operands only
 	std::span<const NativeInlineFramePlan> inlineFrames{};
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
 	const NativeTraceSnapshot* parentSnapshot = nullptr;
@@ -130,7 +124,6 @@ struct NativeCompileSpecializations {
 struct NativeCompileSpecializationBuffer {
 	std::vector<NativeRejectedFieldProof> rejectedFieldProofs;
 	std::vector<NativeImageConstant> imageConstants;
-	std::vector<NativeFieldGrowth> fieldGrowth;
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<NativePrototypeProbe> prototypeProbes;
@@ -148,7 +141,6 @@ struct NativeCompileSpecializationBuffer {
 	void clear() {
 		rejectedFieldProofs.clear();
 		imageConstants.clear();
-		fieldGrowth.clear();
 		inlineFrames.clear();
 		hashSlots.clear(); prototypeProbes.clear(); arrays.clear(); numericFors.clear();
 		closedCells.clear(); literals.clear(); rootClosure = {};
@@ -156,7 +148,7 @@ struct NativeCompileSpecializationBuffer {
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, rootClosure};
+		return {rejectedFieldProofs, imageConstants, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, rootClosure};
 	}
 };
 

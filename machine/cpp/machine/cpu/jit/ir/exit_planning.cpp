@@ -88,11 +88,10 @@ struct NativeCheckedExit {
 			const auto ref = block.nodeOperand(access, row);
 			if (access.loopField || (ref && ref->input && nativeImageConstant(constants, access.key))) return {};
 		}
-		NativeExitOperands operands{.table = {
+		const NativeExitOperands operands{.table = {
 			.value = access.value, .receiver = access.receiver, .key = access.key,
 			.resultProof = access.keyKind == NativeTableKey::Field ? access.resultTag : std::nullopt,
 		}};
-		if (write) operands.table.extraHashSlots = access.extraHashSlots;
 		switch (access.keyKind) {
 		case NativeTableKey::Field: return {write ? NativeBlockExit::WriteField : NativeBlockExit::ReadField, operands};
 		case NativeTableKey::Value: return {write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex, operands};

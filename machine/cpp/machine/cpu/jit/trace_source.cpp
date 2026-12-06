@@ -53,10 +53,6 @@ size_t CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspac
 		if (slice) sliceAt = instructions.size();
 		instructions.push_back({workspace.captureInstruction(d), pc, step.observation});
 		source.footprint.include(word, d.width);
-		if (d.op == u8(OpCode::SETFIELD)) {
-			const u8 extra = instructionFieldExtraHashSlots(page.sourceWords[word], d.width);
-			if (extra) specs.fieldGrowth.push_back({pc, extra});
-		}
 		const u32 after = word + d.width;
 		const u32 next = pc + d.width * INSTRUCTION_BYTES;
 		const DecodedInstruction* skipped = nullptr;

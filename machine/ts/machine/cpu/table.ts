@@ -452,15 +452,15 @@ export class TableRecords {
 		result.slot = -1; result.status = TableLookupStatus.ChainExhausted;
 	}
 	public set(record: number, key: Value, value: Value): void {
-		this.setOwn(record, key, value, TABLE_HASH_UNPROBED, LuaAllocationMode.Direct, 0);
+		this.setOwn(record, key, value, TABLE_HASH_UNPROBED, LuaAllocationMode.Direct);
 	}
-	public assignScheduled(record: number, key: Value, value: Value, slot = TABLE_HASH_UNPROBED, extraHashSlots = 0): number {
-		return this.setOwn(record, key, value, slot, LuaAllocationMode.Scheduled, extraHashSlots);
+	public assignScheduled(record: number, key: Value, value: Value, slot = TABLE_HASH_UNPROBED): number {
+		return this.setOwn(record, key, value, slot, LuaAllocationMode.Scheduled);
 	}
-	public resumeAssignment(record: number, key: Value, value: Value, extraHashSlots: number): boolean {
-		return this.setOwn(record, key, value, TABLE_HASH_UNPROBED, LuaAllocationMode.Retry, extraHashSlots) !== HASH_STORE_DECLINED;
+	public resumeAssignment(record: number, key: Value, value: Value): boolean {
+		return this.setOwn(record, key, value, TABLE_HASH_UNPROBED, LuaAllocationMode.Retry) !== HASH_STORE_DECLINED;
 	}
-	private setOwn(record: number, rawKey: Value, value: Value, resolved: number, policy: LuaAllocationMode, extraHashSlots = 0): number {
+	private setOwn(record: number, rawKey: Value, value: Value, resolved: number, policy: LuaAllocationMode): number {
 		if (isNil(rawKey)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
 		if (valueIsNaN(rawKey)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
 		const key = canonicalTableKey(rawKey);
@@ -472,12 +472,12 @@ export class TableRecords {
 			const words = this.arrayAddress(record);
 			this.writeSlot(words, words + array * 4, slot, tag, word); this.updateLengthHint(record, slot, tag !== ValueTag.Nil); return -1;
 		}
-		const node = this.setHash(record, key, value, resolved, policy, extraHashSlots);
+		const node = this.setHash(record, key, value, resolved, policy);
 		if (node !== HASH_STORE_DECLINED && slot >= 0) this.updateLengthHint(record, slot, tag !== ValueTag.Nil);
 		return node;
 	}
 	private setHash(record: number, key: Value, value: Value, resolved = TABLE_HASH_UNPROBED,
-		policy = LuaAllocationMode.Direct, extraHashSlots = 0): number {
+		policy = LuaAllocationMode.Direct): number {
 		const tag = valueTag(value), word = valuePayload(value);
 		if (tag === ValueTag.Nil) { this.removeFromHash(record, key, resolved); return -1; }
 		const hash = this.hashSize(record), words = this.hashAddress(record);
@@ -504,7 +504,7 @@ export class TableRecords {
 				return index;
 			}
 		}
-		index = this.insertHashWithAdmission(record, key, value, policy, extraHashSlots);
+		index = this.insertHashWithAdmission(record, key, value, policy);
 		if (index === HASH_STORE_DECLINED) return index;
 		if (key === this.newIndexKey) memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
 		// resize() invalidates an outstanding scan; relocated old edges keep their marks.
@@ -516,8 +516,8 @@ export class TableRecords {
 	}
 	public setStringKey(record: number, key: StringId, value: Value): void { this.setHash(record, valueString(key), value); }
 	public storeStringKey(record: number, key: StringId, tag: ValueTag, word: number,
-		resolved = TABLE_HASH_UNPROBED, extraHashSlots = 0): number {
-		return this.setHash(record, valueString(key), valueFromTag(tag, word), resolved, LuaAllocationMode.Direct, extraHashSlots);
+		resolved = TABLE_HASH_UNPROBED): number {
+		return this.setHash(record, valueString(key), valueFromTag(tag, word), resolved, LuaAllocationMode.Direct);
 	}
 	private findFreeIndex(record: number, hash: number, words: number): number {
 		const memory = this.heap.memory;
@@ -627,31 +627,25 @@ export class TableRecords {
 		plan.array = size; plan.hashEntries = total - kept;
 		plan.pureArrayGrowth = size > array && added >= 0 && added < size && kept === arrayLive + 1;
 	}
-	private insertHashWithAdmission(record: number, key: Value, value: Value, policy: LuaAllocationMode, extraHashSlots: number): number {
+	private insertHashWithAdmission(record: number, key: Value, value: Value, policy: LuaAllocationMode): number {
 		const budget = this.heap.budget, owner = valueTable(record), plan = this.resizePlan;
 		const array = this.arrayCapacity(record), hash = this.hashSize(record);
 		const previous = TableRecords.allocationCharge(array, hash);
 		let recovery = LuaAllocationRecovery.CurrentOrFresh;
 		for (;;) {
 			this.planRehash(record, key);
-			const minimum = TableRecords.hashCapacity(plan.hashEntries);
-			let capacity = extraHashSlots ? TableRecords.hashCapacity(plan.hashEntries + extraHashSlots) : minimum;
-			for (;;) {
-				const keepHash = plan.pureArrayGrowth && capacity === hash;
-				const requested = TableRecords.allocationCharge(plan.array, capacity);
-				const admitted = requested <= previous || (policy === LuaAllocationMode.Retry || recovery !== LuaAllocationRecovery.CurrentOrFresh
-					? budget.usedBytes() + requested - previous <= budget.capacity()
-					: budget.prepareAllocation(requested - previous, owner, key, value));
-				if (admitted) {
-					const bytes = TableRecords.storageBytes(plan.array > array ? plan.array : 0, keepHash ? 0 : capacity);
-					if (policy !== LuaAllocationMode.Retry && gcPacedPhase(this.heap.phase())) this.heap.assistBeforeReservation(bytes, owner, key, value);
-					const slot = this.resize(record, plan.array, capacity, keepHash, key, value, previous, requested);
-					if (slot !== HASH_STORE_DECLINED) return slot;
-				}
-				if (capacity === minimum) break;
-				capacity = minimum;
+			const capacity = TableRecords.hashCapacity(plan.hashEntries);
+			const keepHash = plan.pureArrayGrowth && capacity === hash;
+			const requested = TableRecords.allocationCharge(plan.array, capacity);
+			const admitted = requested <= previous || (policy === LuaAllocationMode.Retry || recovery !== LuaAllocationRecovery.CurrentOrFresh
+				? budget.usedBytes() + requested - previous <= budget.capacity()
+				: budget.prepareAllocation(requested - previous, owner, key, value));
+			if (admitted) {
+				const bytes = TableRecords.storageBytes(plan.array > array ? plan.array : 0, keepHash ? 0 : capacity);
+				if (policy !== LuaAllocationMode.Retry && gcPacedPhase(this.heap.phase())) this.heap.assistBeforeReservation(bytes, owner, key, value);
+				const slot = this.resize(record, plan.array, capacity, keepHash, key, value, previous, requested);
+				if (slot !== HASH_STORE_DECLINED) return slot;
 			}
-			extraHashSlots = 0;
 			if (policy !== LuaAllocationMode.Direct) return HASH_STORE_DECLINED;
 			recovery = this.heap.recoverAllocation(recovery, owner, key, value);
 			// Weak clearing can make the existing reservation fit.

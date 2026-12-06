@@ -65,8 +65,8 @@ public:
 	Value getHash(const Value& canonicalKey) const;
 	bool tryAssignIdentity(Value key, Value value);
 	// A resolved opcode write may suspend only if the logical quota or physical allocator refuses growth.
-	int assignScheduled(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
-	bool resumeAssignment(Value key, Value value, u8 extraHashSlots);
+	int assignScheduled(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
+	bool resumeAssignment(Value key, Value value);
 	static constexpr i32 HASH_STORE_DECLINED = -2;
 	// The admitted extent is also the tag-plane displacement. Zero means
 	// the own-array path did not resolve this key.
@@ -128,7 +128,7 @@ public:
 	}
 	TableStringProbe beginStringProbe(StringId key) const;
 	size_t advanceStringProbe(StringId key, TableStringProbe& probe, size_t limit) const;
-	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
+	int setStringKey(StringId key, const Value& value, int slot = TABLE_HASH_UNPROBED);
 	Value metatableField(StringId key) const;
 	static void resolveIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
 	static void finishIndex(GcHeap& heap, Value receiver, Value key, TableLookupResult& result);
@@ -186,9 +186,9 @@ private:
 	struct ResizePlan { u32 array, hashEntries; bool pureArrayGrowth; };
 	ResizePlan planRehash(Value key) const;
 	template <LuaAllocationMode Mode>
-	int insertHashWithAdmission(Value key, Value value, u8 extraHashSlots);
+	int insertHashWithAdmission(Value key, Value value);
 	template <LuaAllocationMode Mode>
-	int setOwn(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
+	int setOwn(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
 	int resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value key, Value value, u32 previous, u32 requested);
 	void bindHash(size_t hashSize, u32 address);
 	void initializeArray(u32 address, u32 capacity, u32 retained);
@@ -257,11 +257,11 @@ private:
 	u32 nextStoredEntry(const HashBody& body, u32 position, Value& key, Value& value) const;
 	static int reinsertMapping(ValueSpan& array, const RebuildBody& body, int& nextFree, Value key, Value value) noexcept;
 	int insertHashWithoutGrowth(const HashBody& body, u32 home, const Value& key, const Value& value) noexcept;
-	int setHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
+	int setHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
 	template <LuaAllocationMode Mode>
-	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED, u8 extraHashSlots = 0);
+	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
 	template <LuaAllocationMode Mode>
-	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value, u8 extraHashSlots);
+	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value);
 	void publishHashInsertion(Value key, Value value);
 	u32 newIndexMetatable() const;
 	void removeFromHash(const Value& key, int slot);

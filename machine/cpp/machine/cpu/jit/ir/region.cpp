@@ -182,12 +182,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			if (auto* field = std::get_if<NativeTableAccess>(&operation)) {
 				if (field->keyKind != NativeTableKey::Field) ++indexed;
 				else if (field->readsFixedField()) ++fixedReads;
-				else if (field->mode == NativeTableMode::Write) {
-					++fixedStores;
-					const auto hints = specializations.fieldGrowth;
-					const auto hint = std::ranges::lower_bound(hints, inst.pc, {}, &NativeFieldGrowth::pc);
-					if (hint != hints.end() && hint->pc == inst.pc) field->extraHashSlots = hint->extraHashSlots;
-				}
+				else if (field->mode == NativeTableMode::Write) ++fixedStores;
 			}
 			if (const auto* load = std::get_if<NativeConstantLoad>(&operation)) {
 				if (const auto constant = nativeImageConstant(specializations.imageConstants, load->index))

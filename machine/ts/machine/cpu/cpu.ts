@@ -66,7 +66,7 @@ import {
 } from '../../spec/blua32/cop0';
 import {
 	BASE_OPERAND_A_BITS, BASE_OPERAND_BC_BITS, CLOSURE_ADDRESS_REGISTER_FLAG, INSTRUCTION_BYTES, MAX_EXT_REGISTER_A, MAX_EXT_REGISTER_BC, MAX_OPERAND_BITS,
-	instructionBranchTarget, instructionBx, instructionFieldExtraHashSlots, instructionLowB, instructionOpcode, instructionSignedBx, signExtend,
+	instructionBranchTarget, instructionBx, instructionLowB, instructionOpcode, instructionSignedBx, signExtend,
 } from '../../spec/blua32/instruction_format';
 import {
 	BLUA32_CONSTANT_PAYLOAD_OFFSET,
@@ -237,7 +237,7 @@ export const enum CpuRunKind { Idle, Direct, Scheduled }
 export const enum AllocationRecovery { None, Current, RetryCurrent, Fresh, RetryFresh }
 export const enum PendingAllocationKind { TableAssignment, TableCreation }
 type PendingAllocationOperands =
-	| { kind: PendingAllocationKind.TableAssignment; receiver: number; key: Value; value: Value; extraHashSlots: number }
+	| { kind: PendingAllocationKind.TableAssignment; receiver: number; key: Value; value: Value }
 	| { kind: PendingAllocationKind.TableCreation; destination: number; arraySize: number; hashSize: number };
 
 export type PendingAllocation = PendingAllocationOperands & {
@@ -626,8 +626,8 @@ export class CPU implements MappedPageInvalidator {
 		const receiver = assignment.receiver;
 		if (this.runKind === CpuRunKind.Scheduled) {
 			if (tables.assignScheduled(receiver, key, value, valueTag(key) === ValueTag.String ? assignment.slot : TABLE_HASH_UNPROBED) === HASH_STORE_DECLINED)
-				return this.parkTableWrite(frame, receiver, key, value, 0);
-		} else if (valueTag(key) === ValueTag.String) tables.storeStringKey(receiver, valuePayload(key), valueTag(value), valuePayload(value), assignment.slot, 0);
+				return this.parkTableWrite(frame, receiver, key, value);
+		} else if (valueTag(key) === ValueTag.String) tables.storeStringKey(receiver, valuePayload(key), valueTag(value), valuePayload(value), assignment.slot);
 		else tables.set(receiver, key, value);
 		return false;
 	}
@@ -664,8 +664,8 @@ export class CPU implements MappedPageInvalidator {
 		heap.markValue(pending.value);
 	}
 
-	private parkTableWrite(frame: CallFrame, receiver: number, key: Value, value: Value, extraHashSlots: number): boolean {
-		this.parkAllocation(frame, { kind: PendingAllocationKind.TableAssignment, receiver, key: canonicalTableKey(key), value, extraHashSlots });
+	private parkTableWrite(frame: CallFrame, receiver: number, key: Value, value: Value): boolean {
+		this.parkAllocation(frame, { kind: PendingAllocationKind.TableAssignment, receiver, key: canonicalTableKey(key), value });
 		return true;
 	}
 
@@ -702,7 +702,7 @@ export class CPU implements MappedPageInvalidator {
 		this.lastPc = pending.lastPc;
 		let retired: boolean;
 		if (pending.kind === PendingAllocationKind.TableAssignment) {
-			retired = this.gc.tables.resumeAssignment(pending.receiver, pending.key, pending.value, pending.extraHashSlots);
+			retired = this.gc.tables.resumeAssignment(pending.receiver, pending.key, pending.value);
 		} else {
 			const address = this.allocateTable(pending.arraySize, pending.hashSize, LuaAllocationMode.Retry);
 			retired = address !== 0;
@@ -728,18 +728,17 @@ export class CPU implements MappedPageInvalidator {
 		if (this.invokeImplicit(frame, assignment.value, 0, DISCARD_CALL_RESULT, valueTable(assignment.receiver), key, value)) this.finishConcatReturns();
 		return true;
 	}
-	private storeTableFieldIndex(frame: CallFrame, base: Value, key: StringId, value: Value, growth: number, ownSlot = TABLE_HASH_UNPROBED): boolean {
+	private storeTableFieldIndex(frame: CallFrame, base: Value, key: StringId, value: Value, ownSlot = TABLE_HASH_UNPROBED): boolean {
 		if (valueTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
-		const tables = this.gc.tables, record = valuePayload(base);
+		const tables = this.gc.tables;
 		const tag = valueTag(value), word = valuePayload(value);
 		const assignment = this.gc.tables.lookup, field = valueString(key);
 		tables.resolveAssignment(base, field, assignment, true, ownSlot);
 		if (this.finishTableAssignment(frame, field, value, assignment)) return true;
-		const extraHashSlots = assignment.receiver === record ? growth : 0;
 		const slot = this.runKind === CpuRunKind.Scheduled
-			? tables.assignScheduled(assignment.receiver, field, value, assignment.slot, extraHashSlots)
-			: tables.storeStringKey(assignment.receiver, key, tag, word, assignment.slot, extraHashSlots);
-		if (slot === HASH_STORE_DECLINED) return this.parkTableWrite(frame, assignment.receiver, field, value, extraHashSlots);
+			? tables.assignScheduled(assignment.receiver, field, value, assignment.slot)
+			: tables.storeStringKey(assignment.receiver, key, tag, word, assignment.slot);
+		if (slot === HASH_STORE_DECLINED) return this.parkTableWrite(frame, assignment.receiver, field, value);
 		return false;
 	}
 	private finishOperatorResult(frame: CallFrame, dest: number, word: number, first: Value): void {
@@ -1522,7 +1521,6 @@ export class CPU implements MappedPageInvalidator {
 					? signExtend(rawB, BASE_OPERAND_BC_BITS + ((width - 1) * MAX_OPERAND_BITS)) : rawB;
 				page.c[pageOffset] = (rkOperands & RK_OPERAND_C) !== 0
 					? signExtend(rawC, BASE_OPERAND_BC_BITS + ((width - 1) * MAX_OPERAND_BITS)) : rawC;
-				if (op === OpCode.SETFIELD) page.operandByte[pageOffset] = instructionFieldExtraHashSlots(sourceWord, width);
 				if ((op === OpCode.MOV && rawC > ValueMoveKind.FloatFromBits) || (rawC > MemoryAccessKind.F64LE && (op === OpCode.LOAD_MEM || op === OpCode.STORE_MEM))) {
 					page.ops[pageOffset] = DecodedDispatchOp.ReservedInstruction;
 				} else {
@@ -2971,7 +2969,7 @@ export class CPU implements MappedPageInvalidator {
 					const key = exit.exit === CompiledBlockExit.WriteField ? valueString(image.constWords[exit.exitB])
 						: exit.exit === CompiledBlockExit.WriteInteger ? valueInteger(exit.exitB) : this.readRKValue(frame, exit.exitB);
 					const invoked = valueTag(key) === ValueTag.String
-						? this.storeTableFieldIndex(frame, base, valuePayload(key), value, exit.exit === CompiledBlockExit.WriteField ? exit.page.operandByte[exit.exitWord] : 0)
+						? this.storeTableFieldIndex(frame, base, valuePayload(key), value)
 						: this.storeTableIndex(frame, base, key, value);
 					if (this.pendingAllocation !== null) return ALLOCATION_PARKED;
 					redispatch = invoked;
@@ -3217,7 +3215,7 @@ export class CPU implements MappedPageInvalidator {
 						if (valueTag(key) === ValueTag.String && valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), valuePayload(key), value, tables.lookup)) break;
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc, top, publishedTop); pending = false;
 						const changed = valueTag(key) === ValueTag.String
-							? this.storeTableFieldIndex(frame, base, valuePayload(key), value, 0, tables.lookup.slot)
+							? this.storeTableFieldIndex(frame, base, valuePayload(key), value, tables.lookup.slot)
 							: this.storeTableIndex(frame, base, key, value);
 						if (changed && this.pendingAllocation !== null) return ALLOCATION_PARKED;
 						return;
@@ -3282,7 +3280,7 @@ export class CPU implements MappedPageInvalidator {
 						const tables = this.gc.tables;
 						if (valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), key, value, tables.lookup)) break;
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc, top, publishedTop); pending = false;
-						if (this.storeTableFieldIndex(frame, base, key, value, page.operandByte[pageOffset], tables.lookup.slot) && this.pendingAllocation !== null) return ALLOCATION_PARKED;
+						if (this.storeTableFieldIndex(frame, base, key, value, tables.lookup.slot) && this.pendingAllocation !== null) return ALLOCATION_PARKED;
 						return;
 					}
 

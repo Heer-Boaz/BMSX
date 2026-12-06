@@ -78,7 +78,6 @@ import { optimizeInstructions, type Instruction, type InstructionSet, type Optim
 import { computeMaxRegister } from './compiler/optimizer/instructions';
 import { allocateFrameSlots } from './compiler/optimizer/frame_slots';
 import { staticLuaTableFieldName } from './syntax/table_fields';
-import { predictTableShapes, type TableShapes } from './compiler/table_shapes';
 import { compactUnusedUpvalues } from './compiler/optimizer/upvalues';
 import {
 	buildModuleCompileContext,
@@ -526,7 +525,6 @@ class ProgramBuilder {
 		public readonly preloadModules: readonly string[],
 		public readonly compiledModulePaths: readonly string[],
 		public readonly types: StructTypes,
-		public readonly tableShapes: TableShapes | undefined,
 		public readonly captureLayout?: LuaCaptureLayout,
 	) {
 		this.constPool = [];
@@ -2017,7 +2015,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					: splitUnsignedOperand(instr.c, 'C', MAX_OPERAND_BITS, EXT_C_BITS, hasWide);
 				const ext = (aSplit.ext << 6) | (bSplit.ext << 3) | cSplit.ext;
 				if (hasWide) {
-					writeInstruction(code, cursor, OpCode.WIDE, aSplit.wide, bSplit.wide, cSplit.wide, instr.fieldGrowthSlots);
+					writeInstruction(code, cursor, OpCode.WIDE, aSplit.wide, bSplit.wide, cSplit.wide);
 					finalRanges[cursor] = range;
 					cursor += 1;
 				}
@@ -3101,7 +3099,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 	}
 
-	private emitABC(op: OpCode, a: number, b: number, c: number, rkMask: number = 0, fieldGrowthSlots?: number): void {
+	private emitABC(op: OpCode, a: number, b: number, c: number, rkMask: number = 0): void {
 		this.assertStaticCallTargetCanEmit(op);
 		this.code.push({
 			op,
@@ -3110,7 +3108,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			c,
 			format: 'ABC',
 			rkMask,
-			fieldGrowthSlots,
 			target: null,
 			statementRange: this.currentStatementRange,
 			resumeRange: this.currentStatementRange,
@@ -3211,11 +3208,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABC(OpCode.GETT, target, tableReg, this.encodeConstOperand(keyConst), RK_C);
 	}
 
-	private emitTableSetConst(tableReg: number, keyConst: number, valueReg: number, fieldGrowthSlots?: number): void {
+	private emitTableSetConst(tableReg: number, keyConst: number, valueReg: number): void {
 		const keyValue = this.program.constPool[keyConst];
 		if (typeof keyValue === 'string') {
 			if (keyConst <= MAX_SPECIALIZED_TABLE_OPERAND) {
-				this.emitABC(OpCode.SETFIELD, tableReg, keyConst, valueReg, RK_C, fieldGrowthSlots);
+				this.emitABC(OpCode.SETFIELD, tableReg, keyConst, valueReg, RK_C);
 				return;
 			}
 			this.emitABC(OpCode.SETT, tableReg, this.encodeConstOperand(keyConst), valueReg, RK_B | RK_C);
@@ -4041,7 +4038,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.applyCompoundAssignment(target, statement.operator, valueReg);
 				continue;
 			}
-			this.assignTarget(target, valueReg, this.program.tableShapes?.growth.get(statement));
+			this.assignTarget(target, valueReg);
 		}
 	}
 
@@ -4195,7 +4192,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return values;
 	}
 
-	private assignTarget(target: AssignmentTarget, valueReg: number, fieldGrowthSlots?: number): void {
+	private assignTarget(target: AssignmentTarget, valueReg: number): void {
 		switch (target.kind) {
 			case 'local':
 				this.emitABC(OpCode.MOV, target.reg, valueReg, 0);
@@ -4208,7 +4205,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				return;
 			case 'table': {
 				if (target.keyConst !== undefined) {
-					this.emitTableSetConst(target.tableReg, target.keyConst, valueReg, fieldGrowthSlots);
+					this.emitTableSetConst(target.tableReg, target.keyConst, valueReg);
 					return;
 				}
 				this.emitABC(OpCode.SETT, target.tableReg, target.keyReg, valueReg, RK_B | RK_C);
@@ -4891,8 +4888,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileTableConstructor(expression: LuaTableConstructorExpression, target: number): void {
 		if (expression.fields.length === 0) {
-			const shape = this.program.tableShapes?.fresh.get(expression);
-			this.emitABC(OpCode.NEWT, target, shape?.array ?? 0, shape?.hash ?? 0);
+			this.emitABC(OpCode.NEWT, target, 0, 0);
 			return;
 		}
 		const keys = this.preparedRecordKeys(expression);
@@ -6345,11 +6341,6 @@ export function compileLuaChunkToProgram(
 	if (compileErrors.length > 0) {
 		throw new Error(buildCompileFailureMessage(compileErrors));
 	}
-	const tableShapes: TableShapes | undefined = optLevel === 3 ? { fresh: new Map(), growth: new Map() } : undefined;
-	if (tableShapes !== undefined) {
-		predictTableShapes(chunk, frontend.getFile(chunk.locations.path), tableShapes);
-		for (const module of canonicalModules) predictTableShapes(module.chunk, frontend.getFile(module.path), tableShapes);
-	}
 	const programBuilder = new ProgramBuilder(
 		optLevel,
 		programDomain,
@@ -6357,7 +6348,6 @@ export function compileLuaChunkToProgram(
 		options.preloadModules ?? [],
 		compiledModulePaths,
 		new StructTypes(frontend.snapshot, createCompilerStaticBindings(frontend.snapshot, moduleCompileContext)),
-		tableShapes,
 		options.captureLayout,
 	);
 	if (programDomain === 'cart') {

@@ -1856,7 +1856,7 @@ void nativeIntegerGrowthReturnsWithinTheGrant() {
 #endif
 }
 
-void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlots) {
+void nativeFixedStringMissReturnsWithinTheGrant() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::Blua32TestImage image;
 	image.mappedCode = false;
@@ -1869,7 +1869,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 0, 1, 0);
 	writeInstruction(image.text, loop, static_cast<u8>(OpCode::MOV), 2, 8, 0);
 	writeInstruction(image.text, loop + 1, static_cast<u8>(OpCode::KSMI), 4, 0, 39);
-	writeInstruction(image.text, loop + 2, static_cast<u8>(OpCode::WIDE), 1, 0, 0, extraHashSlots);
+	writeInstruction(image.text, loop + 2, static_cast<u8>(OpCode::WIDE), 1, 0, 0, 0xa5);
 	writeInstruction(image.text, loop + 3, static_cast<u8>(OpCode::SETFIELD), 0, 0, 2);
 	writeInstruction(image.text, loop + 4, static_cast<u8>(OpCode::MOV), 9, 2, 0);
 	writeInstruction(image.text, loop + 5, static_cast<u8>(OpCode::MOV), 11, 4, 0);
@@ -1877,7 +1877,7 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	writeInstruction(image.text, method, static_cast<u8>(OpCode::SETI), 0, 1, 2);
 	writeInstruction(image.text, method + 1, static_cast<u8>(OpCode::RET), 0, 1, 0);
 	writeInstruction(image.text, nilLoop, static_cast<u8>(OpCode::LOADNIL), 2, 1, 0);
-	writeInstruction(image.text, nilLoop + 1, static_cast<u8>(OpCode::WIDE), 1, 0, 0, extraHashSlots);
+	writeInstruction(image.text, nilLoop + 1, static_cast<u8>(OpCode::WIDE), 1, 0, 0, 0xa5);
 	writeInstruction(image.text, nilLoop + 2, static_cast<u8>(OpCode::SETFIELD), 0, 0, 2);
 	writeInstruction(image.text, nilLoop + 3, static_cast<u8>(OpCode::MOV), 9, 2, 0);
 	writeInstruction(image.text, nilLoop + 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
@@ -1945,16 +1945,15 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 	test::waitForNativeEntry(cpu, page, word);
 	const auto* installed = page.nativeBlocks->entry(word).get();
 	const auto exit = std::ranges::find(installed->sideExits, NativeBlockExit::WriteField, &NativeBlockExitSite::exit);
-	require(exit != installed->sideExits.end() && exit->currentPc == storePc && exit->nextPc == suffixPc
-		&& exit->operands.table.extraHashSlots == extraHashSlots,
-		"the warmed body contains the WIDE SETFIELD checkpoint and its immutable growth operand");
+	require(exit != installed->sideExits.end() && exit->currentPc == storePc && exit->nextPc == suffixPc,
+		"the warmed body contains the WIDE SETFIELD checkpoint");
 	requireParity(native, scalar);
 
 	const auto field = *cpu.stringPool().find("retained field");
 	auto warm = asTable(cpu.readFrameRegister(0, warmSlot), cpu.gcHeap());
 	auto spare = asTable(cpu.readFrameRegister(0, spareSlot), cpu.gcHeap());
 	auto full = asTable(cpu.readFrameRegister(0, fullSlot), cpu.gcHeap());
-	const auto grownHash = TableRecord::hashCapacity(2 + extraHashSlots);
+	constexpr u32 grownHash = 2;
 	const Value raw = valueFloatBits(0x7fc01234u);
 	const auto initialStorage = spare.hashAddress();
 	const auto initialBytes = cpu.luaHeap().usedBytes();
@@ -2095,41 +2094,38 @@ void nativeFixedStringMissReturnsWithinTheGrant([[maybe_unused]] u8 extraHashSlo
 		&& cpu.readFrameRegister(0, 9) == raw && cpu.readFrameRegister(0, 11) == valueInteger(39),
 		"the store and its funded suffix retire once, independent of collection pressure");
 	requireParity(native, scalar);
-	if (extraHashSlots) {
-		for (auto* machine : {&native, &scalar}) {
-			auto& lane = machine->cpu;
-			auto destination = lane.createTable(0, 1);
-			destination.setStringKey(*lane.stringPool().find("resident field"), valueInteger(41));
-			auto metatable = lane.createTable(0, 1);
-			metatable.setStringKey(lane.stringPool().intern("__newindex"), valueTable(destination.address()));
-			auto receiver = lane.createTable();
-			receiver.setMetatableAddress(metatable.address());
-			auto regs = lane.activeThread()->currentFrame->registers;
-			regs.set(fullSlot, valueTable(receiver.address()));
-			regs.set(spareSlot, valueTable(destination.address()));
-		}
-		start(fullSlot, raw);
-		require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
-			&& cpu.instructionBudgetRemaining == 0, "forwarded SETFIELD pays only its opcode tariff");
-		const auto forwarded = asTable(cpu.readFrameRegister(0, spareSlot), cpu.gcHeap());
-		const auto receiver = asTable(cpu.readFrameRegister(0, fullSlot), cpu.gcHeap());
-		require(forwarded.hashSlots() == 2 && forwarded.getStringKey(field) == raw
-			&& receiver.hashSlots() == 0 && isNil(receiver.getStringKey(field)),
-			"a forwarded growth obeys ordinary capacity, not the original receiver's hint");
-		requireParity(native, scalar);
+	for (auto* machine : {&native, &scalar}) {
+		auto& lane = machine->cpu;
+		auto destination = lane.createTable(0, 1);
+		destination.setStringKey(*lane.stringPool().find("resident field"), valueInteger(41));
+		auto metatable = lane.createTable(0, 1);
+		metatable.setStringKey(lane.stringPool().intern("__newindex"), valueTable(destination.address()));
+		auto receiver = lane.createTable();
+		receiver.setMetatableAddress(metatable.address());
+		auto regs = lane.activeThread()->currentFrame->registers;
+		regs.set(fullSlot, valueTable(receiver.address()));
+		regs.set(spareSlot, valueTable(destination.address()));
 	}
+	start(fullSlot, raw);
+	require(test::runFixedOffer(cpu, scalar.cpu, throughSuffix) == RunResult::Yielded
+		&& cpu.instructionBudgetRemaining == 0, "forwarded SETFIELD pays only its opcode tariff");
+	const auto forwarded = asTable(cpu.readFrameRegister(0, spareSlot), cpu.gcHeap());
+	const auto receiver = asTable(cpu.readFrameRegister(0, fullSlot), cpu.gcHeap());
+	require(forwarded.hashSlots() == 2 && forwarded.getStringKey(field) == raw
+		&& receiver.hashSlots() == 0 && isNil(receiver.getStringKey(field)),
+		"forwarding grows only the destination, not the indexing receiver");
+	requireParity(native, scalar);
 #endif
 }
 
 enum class FieldPressure { Fragmented, Exhausted };
 
-void hintedFieldUnderPressure(FieldPressure pressure, bool weak = false) {
+void wideFieldUnderPressure(FieldPressure pressure, bool weak = false) {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	image.text.resize(3u * INSTRUCTION_BYTES);
 	image.constants = {std::string("new field")};
-	constexpr u8 extraHashSlots = 255;
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0, extraHashSlots);
+	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0, 0xff);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETFIELD), 0, 0, 1);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 0, 1, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 2}};
@@ -2155,13 +2151,12 @@ void hintedFieldUnderPressure(FieldPressure pressure, bool weak = false) {
 	const u32 originalStorage = owner.hashAddress();
 	cpu.createTable(2048, 0); // Unreachable; completes the refused backing reservation after GC.
 	auto& arena = cpu.heapAllocator();
-	const auto grownHash = TableRecord::hashCapacity(2 + extraHashSlots);
+	constexpr u32 grownHash = 2;
 	const u32 minimum = TableRecord::storageBytes(0, 2);
 	const u32 hole = arena.allocate(minimum, true);
 	while (arena.allocate(4088u, true)) {}
 	while (arena.allocate(minimum, true)) {}
 	if (pressure == FieldPressure::Fragmented) arena.free(hole);
-	require(!arena.allocate(TableRecord::storageBytes(0, grownHash), true), "force a physical refusal of the preferred layout");
 	const auto budgetBefore = budget.usedBytes();
 	const int cycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)];
 	const u32 pc = machine.rom.textAddress;
@@ -2180,18 +2175,18 @@ void hintedFieldUnderPressure(FieldPressure pressure, bool weak = false) {
 	require(cpu.readFramePc(0) == pc && pending.instructionPc == pc && pending.lastPc == pc + INSTRUCTION_BYTES
 		&& pending.nextPc == pc + 2u * INSTRUCTION_BYTES
 		&& assignment.receiver == owner.address() && assignment.key == valueString(field)
-		&& assignment.value == valueInteger(91) && assignment.extraHashSlots == extraHashSlots
+		&& assignment.value == valueInteger(91)
 		&& owner.hashAddress() == originalStorage && budget.usedBytes() == budgetBefore,
-		"the WIDE reservation and canonical operands are parked without publishing the store");
+		"the WIDE instruction and canonical operands are parked without publishing the store");
 	for (int step = 0; !cpu.allocationReady() && step < 120; ++step) cpu.advanceAllocationRecovery();
 	require(cpu.allocationReady(), "collection makes the retired decision retryable");
 	cpu.resumeAllocation();
 	require(!cpu.allocationParked() && cpu.readFramePc(0) == pending.nextPc && owner.getStringKey(field) == valueInteger(91),
 		"recovery completes exactly the parked assignment");
 	if (weak) require(owner.hashSlots() == 1 && owner.hashAddress() == originalStorage && isNil(owner.getStringKey(resident)),
-		"weak clearing opens a slot, so the hint does not force unnecessary growth");
+		"weak clearing lets the store reuse the slot");
 	else require(owner.hashSlots() == grownHash && owner.hashAddress() != originalStorage && owner.getStringKey(resident) == valueInteger(37),
-		"if growth is still required, it retains the exact extra-slot count");
+		"when the resident key survives, rehash accommodates both keys");
 }
 
 void nativeDynamicStringMissReturnsWithinTheGrant() {
@@ -2327,11 +2322,10 @@ int main() {
 		nativeIdentityHashStoreReturnsWithinTheGrant();
 		nativeArrayStoresFollowHistorySessions();
 		nativeIntegerGrowthReturnsWithinTheGrant();
-		nativeFixedStringMissReturnsWithinTheGrant(0);
-		nativeFixedStringMissReturnsWithinTheGrant(7);
-		hintedFieldUnderPressure(FieldPressure::Fragmented);
-		hintedFieldUnderPressure(FieldPressure::Exhausted);
-		hintedFieldUnderPressure(FieldPressure::Exhausted, true);
+		nativeFixedStringMissReturnsWithinTheGrant();
+		wideFieldUnderPressure(FieldPressure::Fragmented);
+		wideFieldUnderPressure(FieldPressure::Exhausted);
+		wideFieldUnderPressure(FieldPressure::Exhausted, true);
 		nativeDynamicStringMissReturnsWithinTheGrant();
 		std::cout << "Compiled table tests passed\n";
 	} catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

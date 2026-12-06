@@ -134,8 +134,8 @@ void CPU::markPendingAllocationRoots(GcHeap& heap) {
 	heap.markValue(assignment->value);
 }
 
-bool CPU::parkTableWrite(CallFrame& frame, u32 receiver, Value key, Value value, u8 extraHashSlots) {
-	parkAllocation(frame, PendingTableAssignment{receiver, extraHashSlots, canonicalTableKey(key), value});
+bool CPU::parkTableWrite(CallFrame& frame, u32 receiver, Value key, Value value) {
+	parkAllocation(frame, PendingTableAssignment{receiver, canonicalTableKey(key), value});
 	return true;
 }
 
@@ -177,7 +177,7 @@ void CPU::resumeAllocation() {
 	bool retired;
 	if (const auto* assignment = std::get_if<PendingTableAssignment>(&pending.operands)) {
 		retired = TableRecord(m_heap, assignment->receiver).resumeAssignment(
-			assignment->key, assignment->value, assignment->extraHashSlots);
+			assignment->key, assignment->value);
 	} else {
 		const auto& create = std::get<PendingTableCreation>(pending.operands);
 		const u32 address = allocateTable(create.arraySize, create.hashSize, LuaAllocationMode::Retry);
@@ -226,18 +226,17 @@ bool CPU::storeTableIntegerIndex(CallFrame& frame, Value base, int index, Value 
 	return false;
 }
 
-bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value value, u8 extraHashSlots, i32 ownSlot) {
+bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value value, i32 ownSlot) {
 	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveStringAssignment(key, result, ownSlot);
 	if (finishTableAssignment(frame, valueString(key), value, result)) return true;
-	if (result.receiver != valuePayload(base)) extraHashSlots = 0;
 	TableRecord table(m_heap, result.receiver);
 	const int slot = m_runKind == CpuRunKind::Scheduled
-		? table.assignScheduled(valueString(key), value, result.slot, extraHashSlots)
-		: table.setStringKey(key, value, result.slot, extraHashSlots);
+		? table.assignScheduled(valueString(key), value, result.slot)
+		: table.setStringKey(key, value, result.slot);
 	if (slot == TableRecord::HASH_STORE_DECLINED)
-		return parkTableWrite(frame, result.receiver, valueString(key), value, extraHashSlots);
+		return parkTableWrite(frame, result.receiver, valueString(key), value);
 	return false;
 }
 

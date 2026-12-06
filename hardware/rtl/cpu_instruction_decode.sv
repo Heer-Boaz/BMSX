@@ -24,9 +24,8 @@ module cpu_instruction_decode (
  wire [5:0] wa=req_wide ? req_prefix[17:12] : 6'd0;
  wire [5:0] wb=req_wide ? req_prefix[11:6] : 6'd0;
  wire [5:0] wc=req_wide ? req_prefix[5:0] : 6'd0;
- localparam [5:0] OP_SETFIELD=6'h3d;
- wire uses_disp=op==6'd4 || op==6'd12 || op==6'd13;
- wire uses_bx=op==6'd2 || op==6'd11 || (op>=6'd40 && op<=6'd43) || (op>=6'd54 && op<=6'd57);
+ wire uses_disp=op==6'd4 || op==6'd12;
+ wire uses_bx=op==6'd2 || op==6'd7 || op==6'd11 || op==6'd13 || (op>=6'd40 && op<=6'd43) || (op>=6'd54 && op<=6'd57);
  wire [13:0] a=uses_disp || uses_bx ? {2'b0,wa,al} : {wa,ext[7:6],al};
  wire [14:0] b=uses_disp ? {3'b0,wb,bl} : {wb,uses_bx ? 3'd0 : ext[5:3],bl};
  wire [14:0] c=uses_disp ? {3'b0,wc,cl} : {wc,uses_bx ? 3'd0 : ext[2:0],cl};
@@ -47,8 +46,7 @@ module cpu_instruction_decode (
    if(req_valid) begin
     rsp_pc<=req_pc;rsp_next_pc<=next_pc;rsp_opcode<=op;rsp_a<=a;rsp_b<=b;rsp_c<=c;rsp_bx<=bx;
     rsp_sbx<=sbx;rsp_rkb<=rkb;rsp_rkc<=rkc;rsp_branch_target<=next_pc+(sbx<<2);
-    // Displacement uses the body EXT. Only SETFIELD uses the prefix EXT.
-    rsp_operand_byte<=uses_disp ? ext : (req_wide && op==OP_SETFIELD ? req_prefix[31:24] : 8'd0);
+    rsp_operand_byte<=uses_disp ? ext : 8'd0;
     rsp_wide<=req_wide;rsp_nested_wide<=req_wide && op==0;
     rsp_reserved_memory<=memory_kind && c>15'd5;
    end

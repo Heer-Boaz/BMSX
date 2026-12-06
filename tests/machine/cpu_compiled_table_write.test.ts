@@ -72,7 +72,7 @@ for (const wide of [false, true]) test(`NEWT pays the base cycle charge and rese
 	assert.equal(generated.luaHeap.usedBytes() - before, 32 + 2 * 5 + slots * 10);
 });
 
-test('a WIDE SETFIELD hint affects only growth at its original table and follows code replacement', () => {
+test('SETFIELD grows the destination for the inserted key regardless of unused WIDE bits', () => {
 	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0, 6);
 	writeInstruction(code, 1, OpCode.SETFIELD, 0, 0, 1);
@@ -92,7 +92,7 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 	}
 	const frame = machines[0].cpu.rootThread.frameAtDepth(0);
 	const decoded = frame.executionImage.decodedPages.get(pc)!;
-	assert.ok(decoded.compiledBlocks!.entries[0], 'the first hinted store has a generated entry before code replacement');
+	assert.ok(decoded.compiledBlocks!.entries[0], 'the WIDE store has a generated entry before code replacement');
 
 	const assign = (capacity: number, value: number | null, throughMetatable: boolean, expected: number, width: number) => {
 		const cases = machines.map(({ cpu }) => {
@@ -123,15 +123,15 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 	};
 	assign(2, 73, false, 2, 2); // No growth.
 	assign(1, null, false, 1, 2); // Nil to missing.
-	assign(1, 73, true, 2, 2); // No hint on the forwarded table.
-	assign(1, 73, false, 8, 2); // One existing + one insertion + six more.
+	assign(1, 73, true, 2, 2);
+	assign(1, 73, false, 2, 2);
 	for (const { memory } of machines) memory.writeU32(pc, packInstructionWord(OpCode.WIDE, 0, 0, 0, 7));
-	assign(1, 73, false, 16, 2); // Only the prefix changed; round 9 up.
+	assign(1, 73, false, 2, 2);
 	for (const { memory } of machines) memory.writeU32(pc, packInstructionWord(OpCode.SETFIELD, 0, 0, 1));
-	assign(1, 73, false, 2, 1); // No retained hint after removing WIDE.
+	assign(1, 73, false, 2, 1);
 });
 
-for (const pressure of ['fragmented', 'exhausted']) test(`hinted SETFIELD under ${pressure} pressure`, () => {
+for (const pressure of ['fragmented', 'exhausted']) test(`WIDE SETFIELD under ${pressure} pressure`, () => {
 	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0, 31);
 	writeInstruction(code, 1, OpCode.SETFIELD, 0, 0, 1);
@@ -145,7 +145,7 @@ for (const pressure of ['fragmented', 'exhausted']) test(`hinted SETFIELD under 
 	regs.setTable(0, table); regs.setInteger(1, 73);
 	budget.setCollectionTarget(budget.capacity());
 	const backing = TableRecords.storageBytes(0, 64);
-	cpu.createTable(1024, 0); // Recoverable storage for the hinted growth.
+	cpu.createTable(1024, 0); // Reclaimable when rehash cannot allocate its backing.
 	const minimum = TableRecords.storageBytes(0, 2);
 	const hole = arena.allocate(minimum, true);
 	while (arena.allocate(backing, true) !== 0) {}

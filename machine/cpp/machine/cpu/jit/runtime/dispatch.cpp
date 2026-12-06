@@ -469,7 +469,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				: readRK(*frame->executionImage, frame->registers, access.key);
 			const Value value = readRK(*frame->executionImage, frame->registers, access.value);
 			if (field || valueIsString(key)) {
-				if (cpu.storeTableFieldIndex(*frame, base, asStringId(key), value, access.extraHashSlots))
+				if (cpu.storeTableFieldIndex(*frame, base, asStringId(key), value))
 					transition = NativeBlockTransition::Redispatch;
 			} else if (cpu.storeTableIndex(*frame, base, key, value)) transition = NativeBlockTransition::Redispatch;
 			break;

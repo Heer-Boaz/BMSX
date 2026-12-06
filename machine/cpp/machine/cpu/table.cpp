@@ -153,7 +153,7 @@ TableRecord::ResizePlan TableRecord::planRehash(Value key) const {
 }
 
 template <LuaAllocationMode Mode>
-int TableRecord::insertHashWithAdmission(Value key, Value value, u8 extraHashSlots) {
+int TableRecord::insertHashWithAdmission(Value key, Value value) {
 	auto& budget = m_heap->budget;
 	const u32 array = arrayCapacity(), hash = hashSlots();
 	const u32 previous = allocationCharge(array, hash);
@@ -161,24 +161,18 @@ int TableRecord::insertHashWithAdmission(Value key, Value value, u8 extraHashSlo
 	auto recovery = LuaAllocationRecovery::CurrentOrFresh;
 	for (;;) {
 		const auto plan = planRehash(key);
-		const u32 minimum = hashCapacity(plan.hashEntries);
-		u32 capacity = extraHashSlots ? hashCapacity(plan.hashEntries + extraHashSlots) : minimum;
-		for (;;) {
-			const bool keepHash = plan.pureArrayGrowth && capacity == hash;
-			const u32 requested = allocationCharge(plan.array, capacity);
-			if (requested <= previous || (Mode == LuaAllocationMode::Retry || recovery != LuaAllocationRecovery::CurrentOrFresh
-				? budget.usedBytes() + requested - previous <= budget.capacity()
-				: budget.prepareAllocation(requested - previous, owner, key, value))) {
-				if constexpr (Mode != LuaAllocationMode::Retry)
-					if (GcHeap::pacedPhase(m_heap->phase()))
-						m_heap->assistBeforeReservation(storageBytes(plan.array > array ? plan.array : 0u, keepHash ? 0u : capacity), owner, key, value);
-				const int slot = resize(plan.array, capacity, keepHash, key, value, previous, requested);
-				if (slot != HASH_STORE_DECLINED) return slot;
-			}
-			if (capacity == minimum) break;
-			capacity = minimum;
+		const u32 capacity = hashCapacity(plan.hashEntries);
+		const bool keepHash = plan.pureArrayGrowth && capacity == hash;
+		const u32 requested = allocationCharge(plan.array, capacity);
+		if (requested <= previous || (Mode == LuaAllocationMode::Retry || recovery != LuaAllocationRecovery::CurrentOrFresh
+			? budget.usedBytes() + requested - previous <= budget.capacity()
+			: budget.prepareAllocation(requested - previous, owner, key, value))) {
+			if constexpr (Mode != LuaAllocationMode::Retry)
+				if (GcHeap::pacedPhase(m_heap->phase()))
+					m_heap->assistBeforeReservation(storageBytes(plan.array > array ? plan.array : 0u, keepHash ? 0u : capacity), owner, key, value);
+			const int slot = resize(plan.array, capacity, keepHash, key, value, previous, requested);
+			if (slot != HASH_STORE_DECLINED) return slot;
 		}
-		extraHashSlots = 0;
 		if constexpr (Mode != LuaAllocationMode::Direct) return HASH_STORE_DECLINED;
 		recovery = m_heap->recoverAllocation(recovery, owner, key, value);
 		if (hash) { // GC can clear the value at this key's home.
@@ -452,19 +446,19 @@ bool TableRecord::tryAssignIdentity(Value key, Value value) {
 }
 
 void TableRecord::set(const Value& key, const Value& value) {
-	setOwn<LuaAllocationMode::Direct>(key, value, TABLE_HASH_UNPROBED, 0);
+	setOwn<LuaAllocationMode::Direct>(key, value, TABLE_HASH_UNPROBED);
 }
 
-int TableRecord::assignScheduled(Value key, Value value, int slot, u8 extraHashSlots) {
-	return setOwn<LuaAllocationMode::Scheduled>(key, value, slot, extraHashSlots);
+int TableRecord::assignScheduled(Value key, Value value, int slot) {
+	return setOwn<LuaAllocationMode::Scheduled>(key, value, slot);
 }
 
-bool TableRecord::resumeAssignment(Value key, Value value, u8 extraHashSlots) {
-	return setOwn<LuaAllocationMode::Retry>(key, value, TABLE_HASH_UNPROBED, extraHashSlots) != HASH_STORE_DECLINED;
+bool TableRecord::resumeAssignment(Value key, Value value) {
+	return setOwn<LuaAllocationMode::Retry>(key, value, TABLE_HASH_UNPROBED) != HASH_STORE_DECLINED;
 }
 
 template <LuaAllocationMode Mode>
-int TableRecord::setOwn(Value rawKey, Value value, int slot, u8 extraHashSlots) {
+int TableRecord::setOwn(Value rawKey, Value value, int slot) {
 	if (isNil(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
 	if (valueIsNaN(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
 	const Value key = canonicalTableKey(rawKey);
@@ -479,19 +473,19 @@ int TableRecord::setOwn(Value rawKey, Value value, int slot, u8 extraHashSlots) 
 		removeFromHash(key, slot);
 		slot = -1;
 	} else {
-		slot = assignHash<Mode>(key, value, slot, extraHashSlots);
+		slot = assignHash<Mode>(key, value, slot);
 		if (slot == HASH_STORE_DECLINED) return slot;
 	}
 	if (index != NO_ARRAY_SLOT) updateLengthHint(index, present);
 	return slot;
 }
 
-int TableRecord::setHash(Value key, Value value, int slot, u8 extraHashSlots) {
+int TableRecord::setHash(Value key, Value value, int slot) {
 	if (isNil(value)) {
 		removeFromHash(key, slot);
 		return -1;
 	}
-	return assignHash<LuaAllocationMode::Direct>(key, value, slot, extraHashSlots);
+	return assignHash<LuaAllocationMode::Direct>(key, value, slot);
 }
 
 void TableRecord::publishHashInsertion(Value key, Value value) {
@@ -500,7 +494,7 @@ void TableRecord::publishHashInsertion(Value key, Value value) {
 }
 
 template <LuaAllocationMode Mode>
-int TableRecord::assignHash(Value key, Value value, int nodeIndex, u8 extraHashSlots) {
+int TableRecord::assignHash(Value key, Value value, int nodeIndex) {
 	const u32 count = hashSlots();
 	const auto body = hashBody(count);
 	const u32 home = hashCanonicalTableKey(key) & (count - 1u);
@@ -510,11 +504,11 @@ int TableRecord::assignHash(Value key, Value value, int nodeIndex, u8 extraHashS
 			nodeIndex = body.findNode(key, home);
 		}
 	}
-	return assignProbedHash<Mode>(body, home, nodeIndex, key, value, extraHashSlots);
+	return assignProbedHash<Mode>(body, home, nodeIndex, key, value);
 }
 
 template <LuaAllocationMode Mode>
-int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value, u8 extraHashSlots) {
+int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value) {
 	const u32 count = body.count;
 	if (nodeIndex >= 0) {
 		const u32 valueSlot = static_cast<u32>(nodeIndex) + count;
@@ -535,7 +529,7 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 			return nodeIndex;
 		}
 	}
-	nodeIndex = insertHashWithAdmission<Mode>(key, value, extraHashSlots);
+	nodeIndex = insertHashWithAdmission<Mode>(key, value);
 	if (nodeIndex == HASH_STORE_DECLINED) return nodeIndex;
 	// Relocation invalidates a suspended collector cursor in resize().
 	// Already visited edges retain their colors; only the insertion is new.
@@ -683,8 +677,8 @@ void TableRecord::resolveStringAssignment(StringId key, TableLookupResult& resul
 	});
 }
 
-int TableRecord::setStringKey(StringId key, const Value& value, int slot, u8 extraHashSlots) {
-	return setHash(valueString(key), value, slot, extraHashSlots);
+int TableRecord::setStringKey(StringId key, const Value& value, int slot) {
+	return setHash(valueString(key), value, slot);
 }
 
 i32 TableRecord::length(TableRecord* table) noexcept {
