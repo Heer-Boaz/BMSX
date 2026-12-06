@@ -126,6 +126,15 @@ local attack = os.getenv('IC94_ATTACK')=='1'
 local goal, event, last, stop = nil, 1, 0, attack and 3730 or (movement and 3400 or 12000)
 if route=='title' then stop=2300 end
 if os.getenv('IC94_STOP') then stop=tonumber(os.getenv('IC94_STOP')) end
+local stadium_frames,screen_scroll
+if os.getenv('IC94_STADIUM')=='1' then
+    stadium_frames=({right={[3904]=true},['wide-shot']={[3863]=true},['touch-far']={[3548]=true,[4241]=true}})[route]
+    stop=route=='touch-far' and 4241 or (route=='wide-shot' and 3863 or 3904)
+    screen_scroll={}
+    handles[#handles+1]=ram:install_write_tap(0x660000,0x66000f,'stadium_scroll',function(off,value,mask)
+        screen_scroll[off]=((screen_scroll[off] or 0)&~mask)|(value&mask)
+    end)
+end
 handles[#handles+1]=emu.add_machine_frame_notifier(function()
     local f=screen:frame_number()
     if f==1000 and os.getenv('IC94_TRACE')=='1' then m.debugger.visible_cpu=m.devices[':maincpu'];m.debugger.execution_state='stop' end
@@ -207,6 +216,17 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
         end
     end
     last=flags
+    if stadium_frames and stadium_frames[f] then
+        local prefix=string.format('%s/%05d',out,f)
+        picture(f)
+        local h=assert(io.open(prefix..'.ctrl','wb'))
+        for a=0x660000,0x66000c,4 do h:write(string.pack('>I4',screen_scroll[a])) end
+        h:close()
+        for _,span in ipairs({{'pf',0x610000,0x8000},{'line',0x620000,0x10000},{'pal',0x440000,0x8000}}) do
+            h=assert(io.open(prefix..'.'..span[1],'wb'))
+            h:write(ram:read_range(span[2],span[2]+span[3]-1,8));h:close()
+        end
+    end
     if take[f] then picture(f); if f==2800 or f==2955 or f==goal then dump(f) end end
     if shootout=='played' and finish_frame and f>finish_frame+1050 then
         local pressed=0

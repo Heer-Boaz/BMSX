@@ -12,6 +12,7 @@ from update_manifest import parse_driver
 from powergoal.roms import audit_roms, reconstruct
 from cartridge_art import pack_players
 from pitch_art import pack_pitch
+from stadium_art import pack_stadium
 from team_data import pack_teams
 from title_art import pack_start
 from sound_bank import pack_effects
@@ -34,6 +35,7 @@ pack_teams(program,out)
 print('players: records, unique pen tiles, component cells, kit banks:', pack_players(program, regions, out))
 for stage in (1,8):
     print('field',stage,'texture pages, colours:',pack_pitch(program,regions,out,stage))
+pack_stadium(program,regions,out)
 pack_goal(program, regions, out)
 pack_start(program,regions,out)
 pack_effects(program,regions,out)

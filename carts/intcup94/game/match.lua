@@ -22,7 +22,7 @@ local random<const> = require('game/random').advance
 local new<const> = function(cup,away,round,difficulty,turf)
 	local pair<const> = {[0]=teams.select(cup.home,0,cup.member,difficulty),teams.select(away,1,cup.member,difficulty)}
 	local m<const> = {tick=0,field_clock=0x94e,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,line_pending=false,stop_x=0,stop_y=0,
-		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
+		scroll_x=0,scroll_y=160,spectators=0,crowd_frame=0,cheer=-1,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
 		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=0,round=round,difficulty=difficulty,skill=0,nibble=15,select_rank=1,foot_sound_phase=0}
 	for side=0,1 do
 		m.score.panels[side].coach=pair[side].coach
@@ -90,6 +90,18 @@ end
 
 local advance<const> = function(m,keys)
 	local pressed<const> = switches.sample(m,keys)
+	-- 72be counts visible game ticks (not presentations); 2c5ce runs
+	-- its own eight-frame program even when the stand leaves the screen.
+	if not m.shootout then
+		if camera.field_edge(m.tracking,m.scroll_y,432)<208 then
+			m.spectators=(m.spectators+1)&31
+			if m.spectators&7==0 and m.cheer<0 then m.crowd_frame=m.spectators>>3 end
+		end
+		if m.cheer>=0 then
+			if m.cheer&7==0 then m.crowd_frame=4+(m.cheer>>3) end
+			m.cheer=(m.cheer+1)&63
+		end
+	end
 	if m.phase==5 then
 		local redraw<const> = finish.advance(m,pressed)
 		m.tick=m.tick+1

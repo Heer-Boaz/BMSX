@@ -1,0 +1,26 @@
+local start<const> = require('tests/cabinet_start').start
+local camera<const> = require('video/camera')
+return {kind='integration',tests={
+	stadium_views=function(t)
+		start(t)
+		t:wait_until('field actors',function() return intcup94.tick>=60 end,100)
+		local m<const> = intcup94
+		-- Stable camera inputs from independent World 2.2O captures. The
+		-- cart still runs its field tasks and draws the scene from ROM pens.
+		m.scroll_x,m.scroll_y=386,129;t:wait_ticks(4);t:capture('left goal')
+		m.scroll_x,m.scroll_y=-400,75;t:wait_ticks(4);t:capture('right goal')
+		local stopped<const> = m.spectators
+		t:wait_ticks(8);assert(m.spectators==stopped)
+		m.scroll_x,m.scroll_y=321,206
+		assert(camera.field_edge(m.tracking,206,432)==195)
+		t:wait_until('crowd pose one',function() return m.crowd_frame==1 end,36)
+		t:capture('spectators at the far touchline')
+		m.scroll_x,m.scroll_y=34,368
+		m.tracking.angle,m.tracking.focal=192,600;camera.latch(m.tracking)
+		assert(camera.field_edge(m.tracking,368,432)==80)
+		t:wait_until('normal crowd pose two',function() return m.crowd_frame==2 end,36)
+		t:capture('ordinary crowd close')
+		m.cheer=63;t:wait_until('first goal crowd pose',function() return m.crowd_frame==4 end,16)
+		t:capture('goal celebration crowd close')
+	end,
+}}

@@ -113,15 +113,16 @@ end
 -- indexed VRAM pages; both pitches never need to be resident together.
 local active_shade
 local select_pitch<const> = function(pk,shade)
-	if active_pitch==pk and active_shade==shade then return end
+	if active_pitch==pk and active_shade==shade then return grass_bank,quad_color end
 	local src=rom.resource(pk and 'ic_pk_pitch' or 'ic_pitch').addr
 	upload(src+512*shade,grass_clut.x,grass_clut.y,256,1);active_shade=shade
-	if active_pitch==pk then return end
+	if active_pitch==pk then return grass_bank,quad_color end
 	active_pitch=pk;src=src+(pk and 512 or 2048)
 	for i=0,(pk and 5 or 9) do
 		local page<const> = field_pages[i]
 		upload(src,page.x,page.y,128,256);src=src+65536
 	end
+	return grass_bank,quad_color
 end
 
 local quad<const> = function(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
@@ -167,10 +168,6 @@ local start_background<const> = function(batch,tick)
 			u=u+count*step;x=x+count
 		end
 	end
-end
-
-local ground<const> = function(batch,page,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1)
-	quad(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,grass_bank,field_modes[page])
 end
 
 -- 1dbee and 1dc36: one 1:1 rectangle reads a complete live HUD glyph.
@@ -249,4 +246,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,ground=ground,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}
+return {init=init,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}

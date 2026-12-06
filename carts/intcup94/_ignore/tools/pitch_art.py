@@ -2,9 +2,8 @@
 
 import struct
 
-from powergoal.assets import decode_tile
 from f3_palette import packed_color
-from playfield_tiles import tile_words
+from playfield_tiles import flipped_tile, tile_words
 
 
 def pack_pitch(rom, regions, out, stage):
@@ -23,27 +22,19 @@ def pack_pitch(rom, regions, out, stage):
         ptr = struct.unpack_from('>I', rom, table + 4 * (col-first))[0]
         attr = struct.unpack_from('>H', rom, ptr)[0]
         tiles = tile_words(rom, ptr+2, rows*4)
-        bank = attr & 511
-        # D78 has 8192 physical PF tiles. The outer strips of descriptor
-        # 8 read beyond their repeating stand art; F3 wraps the tile address.
-        for index, code in enumerate(tiles):
-            tile=code & 0x1fff
-            key = (attr, tile)
+        # 6d1c fills two more physical rows immediately above the normal
+        # 26-row descriptor: the running track between the boards and the stand.
+        stream = [(attr, t) for t in tiles]
+        if stage == 1:
+            track = 0x3620e
+            track_attr, = struct.unpack_from('>H', rom, track)
+            stream[:0] = [(track_attr, t) for t in tile_words(rom, track+2, 8)]
+        for index, (attr, code) in enumerate(stream):
+            key = (attr, code & 0x1fff)
             if key not in tile_cache:
-                pens = decode_tile(
-                    regions['tilemap'][128 * tile : 128 * tile + 128],
-                    regions['tilemap_hi'][64 * tile : 64 * tile + 64],
-                    'tilemap',
-                )
-                pixels = bytearray(256)
-                for y in range(16):
-                    for x in range(16):
-                        pen = pens[(y if attr & 0x8000 else 15 - y) * 16 + (x if attr & 0x4000 else 15 - x)]
-                        slot = (bank << 4) | (pen & ((((attr >> 10) & 3) << 4) | 15))
-                        # The opening stage palette upload starts at 33356; its
-                        # two kit-overwritten slots are outside the field's used pens.
-                        pixels[y * 16 + x] = palette.setdefault(slot, len(palette) + 1)
-                tile_cache[key] = pixels
+                pens = flipped_tile(regions, code, attr)
+                tile_cache[key] = bytes(palette.setdefault(((attr & 511) << 4) | pen, len(palette)+1)
+                                        for pen in pens)
             x = col * 64 + (index % 4) * 16
             y = (index // 4) * 16
             page = pages[(y // 256) * stride + x // 256]

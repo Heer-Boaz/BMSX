@@ -1,22 +1,25 @@
 local start<const> = require('tests/cabinet_start').start
+local play<const> = require('tests/field_driver').play
+local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX'}
 return {kind='integration',tests={
 	french_kickoff_after_an_american_goal=function(t)
 		start(t)
-		t:wait_until('players entering',function() return intcup94~=nil and intcup94.tick>160 end,500)
-		t:down('ArrowRight');t:down('ArrowUp')
-		t:wait_until('cut past the midfielders',function() return intcup94.tick>=249 end,240)
-		t:up('ArrowUp')
-		t:wait_until('bend towards the box',function() return intcup94.tick>=320 end,240)
-		t:down('ArrowDown')
-		t:wait_until('straight approach',function() return intcup94.tick>=335 end,160)
-		t:up('ArrowDown')
-		t:wait_until('P1 in shooting range',function() return intcup94.selected.has_ball and intcup94.selected.x< -0x1420 end,460)
-		t:down('ArrowUp');t:down('KeyX')
-		t:wait_until('shot leaves boot',function() return intcup94.ball.flags&0x8000==0 end,20)
-		t:up('KeyX');t:up('ArrowUp')
-		t:wait_until('P1 scores',function() return intcup94.phase==2 end,260)
+		-- Score in live play. A keeper is allowed to stop the first attempt;
+		-- it is the ensuing goal and French restart that this scenario tests.
+		local keys=0
+		while intcup94.phase~=2 do
+			assert(intcup94.phase~=5,'regulation ended before P1 scored')
+			local next<const> = play(intcup94)
+			for i=1,5 do
+				local bit<const> = 1<<(i-1)
+				if (keys~next)&bit~=0 then
+					if next&bit==0 then t:up(controls[i]) else t:down(controls[i]) end
+				end
+			end
+			keys=next;t:wait_ticks(1)
+		end
 		assert(intcup94.ball.flags&0x80~=0 and intcup94.ball.x<0,'goal flag outside P1 attack')
-		t:up('ArrowRight')
+		for i=1,5 do if keys&(1<<(i-1))~=0 then t:up(controls[i]) end end
 		t:wait_until('American and French coach reactions',function()
 			return intcup94.score.panels[0].frame~=-1 and intcup94.score.panels[1].frame~=-1
 		end,260)

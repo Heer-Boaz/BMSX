@@ -9,6 +9,7 @@ local credits_scene<const> = require('video/staff_roll')
 local shootout<const> = require('video/penalties')
 local scoreboard<const> = require('video/scoreboard')
 local stadium<const> = require('video/stadium')
+local goal_mesh<const> = require('video/stadium_planes').goal_mesh
 local art<const> = require('video/indexed')
 bss pitch_packets: word[3072]
 local rom<const> = require('cartlib/rom_dir')
@@ -16,51 +17,8 @@ local ball_spin<const>: *u8 = rom.resource('ic_animation').addr
 local batch<const> = list.new(&pitch_packets[0],3072)
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
--- Only a change of camera depth changes row projection; horizontal pans
--- reuse it. All band data are fixed words, independent of atlas size.
-bss row_scales: word[65]
-bss row_lines: word[65]
-bss visible_bands: word[64]
-bss band_radius: word[64]
-local projected_y,projected_lens,projected_pk,band_count,bound_teams
-
-local turf<const> = function(m,pk)
-	art.select_pitch(pk,(pk or m.round==1) and 0 or m.turf+1)
-	local rows<const>,stride<const> = pk and 64 or 52,pk and 3 or 5
-	local lens<const> = m.tracking.projected_angle|(m.tracking.projected_focal<<8)
-	if m.scroll_y~=projected_y or lens~=projected_lens or pk~=projected_pk then
-		projected_pk=pk
-		projected_y,projected_lens=m.scroll_y,lens;band_count=0
-		for j=0,rows do
-			local sc<const>,line<const> = camera.ground_row(m,j*8,rows*8)
-			row_scales[j]=sc;row_lines[j]=line
-			if j>0 and sc>0 and row_scales[j-1]>0 and line>0 and row_lines[j-1]<224 and line>row_lines[j-1] then
-				visible_bands[band_count]=j-1;band_count=band_count+1
-				band_radius[j-1]=1+(160<<16)//math.min(sc,row_scales[j-1])
-			end
-		end
-	end
-	local mid<const> = (pk and 416 or 544)-m.scroll_x
-	for n=0,band_count-1 do
-		local j<const> = visible_bands[n]
-		local prev<const>,below<const> = row_scales[j],row_scales[j+1]
-		local top<const>,bottom<const> = row_lines[j],row_lines[j+1]
-		local first<const> = math.max(0,(mid-band_radius[j])//128)
-		local last<const> = math.min(pk and 5 or 8,(mid+band_radius[j])//128)
-		local right=first*128-mid
-		local x0,x2=160+(right*prev)//65536,160+(right*below)//65536
-		local v<const> = (j*8)&255
-		for i=first,last do
-			right=right+128
-			local x1<const>,x3<const> = 160+(right*prev)//65536,160+(right*below)//65536
-			if (x1>0 or x3>0) and (x0<320 or x2<320) then
-				local u<const> = (i&1)<<7
-				art.ground(batch,((j>>5)*stride)+(i>>1),x0,x1,top,x2,x3,bottom,u,u+127,v,v+7)
-			end
-			x0,x2=x1,x3
-		end
-	end
-end
+local turf<const> = require('video/field').draw
+local bound_teams
 
 local present<const> = function(m,target)
 	local viewport<const> = target+(8<<16)
@@ -80,39 +38,60 @@ local present<const> = function(m,target)
 	end
 	if f and f.scene==finish.credits_roll then
 		batch:rect(0,0,320,224,0xff000000)
-		turf(m,false);credits_scene.draw(batch,f);art.submit(batch);return
+		turf(m,batch,false);credits_scene.draw(batch,f);art.submit(batch);return
 	end
 	if f and (f.scene==finish.qualified and f.age>=65 or f.scene==finish.opponent_select or f.scene==finish.champion) then
 		card.draw(batch,m);art.submit(batch);return
 	end
-	batch:rect(0,0,320,224,0xff15252b)
+	batch:rect(0,0,320,224,0xff000000)
 	if m.shootout and not (f.scene==finish.qualified and f.age>=65) then
-		turf(m,true);shootout.draw(batch,m);scoreboard.draw(batch,m)
+		turf(m,batch,true);shootout.draw(batch,m);scoreboard.draw(batch,m)
 		if f.portrait>=0 then result_screen.on_pitch(batch,f) end
 		art.submit(batch);return
 	end
-	turf(m,false)
+	turf(m,batch,false)
 	if m.tick<0 then
 		scoreboard.draw(batch,m);art.submit(batch);return
 	end
-	stadium.boards(m,batch);stadium.bench(m,batch);stadium.posts(m,batch)
 	local b<const> = m.ball
+	local bx,by,bs,bcol,brow,ball_lod
+	if not b.parked then
+		bx,by=b.x//65536,b.y//65536
+		local z<const> = b.z//65536
+		bs,bcol,brow=camera.project(m,bx,by,z)
+		if bs>0 and bs<=0x80000 then
+			-- 7fc8 chooses one of three ball sizes. D7=-1 shifts by
+			-- 63 (zero result); a zero F3 zoom byte is a full-size cell.
+			ball_lod=bs<=0x20000 and -1 or (bs<=0x40000 and 0 or 1)
+			local sc,sx,sy=bs,bcol,brow
+			if z~=0 then sc,sx,sy=camera.project(m,bx,by,0) end
+			local unit<const> = ball_lod<0 and 256 or math.min(256,((sc>>ball_lod)+1023)//1024)
+			-- 807c/30f0 emits the ground shadow outside the sorted sprite list.
+			art.draw(batch,0x9e+ball_lod,0,160-sx,240-sy,unit,unit)
+		end
+	end
+	stadium.boards(m,batch);stadium.bench(m,batch)
+	local posts<const>,variant<const> = stadium.posts,stadium.project_goals(m)
 	local count=0
 	-- 2f7a's painter order: far actors first. Sort the visible set in place,
 	-- including the ball at ground depth even while its projected anchor rises.
 	local holder<const> = m.owner
 	local split<const> = holder and holder.slot==10 and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
 	local staff<const> = m.goal_line
-	for i=1,26+staff.count do
+	for i=1,28+staff.count do
 		local scale,sx,sy,y
 		if i<=22 then
 			local a<const> = m.players[i]
 			scale,sx,sy,y=a.scale,a.screen_x,a.screen_y,a.y
 		elseif i==23 then
-			if b.parked then goto next_entity end
-			y=b.y//65536;scale,sx,sy=camera.project(m,b.x//65536,y,b.z//65536)
-		elseif i>26 then
-			local a<const> = staff[staff.order[i-26]]
+			if not ball_lod then goto next_entity end
+			y,scale,sx,sy=by,bs,bcol,brow
+		elseif i==27 or i==28 then
+			local p<const> = posts[i-26]
+			if not p.visible then goto next_entity end
+			scale,sx,sy,y=p.scale,160-p.x,240-p.y,p.depth
+		elseif i>28 then
+			local a<const> = staff[staff.order[i-28]]
 			scale,sx,sy,y=a.scale,a.sx,a.sy,a.y
 		elseif i==26 then
 			if m.net.graphic==0 then goto next_entity end
@@ -123,7 +102,7 @@ local present<const> = function(m,target)
 		else
 			y=m.ref.y//65536;scale,sx,sy=camera.project(m,m.ref.x//65536,y,0)
 		end
-		if scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256 then
+		if (i==27 or i==28) or (scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256) then
 			xs[i],ys[i],scales[i],depth[i]=160-sx,240-sy,scale,y
 			local j=count+1
 			while j>1 and depth[order[j-1]]<y do order[j]=order[j-1];j=j-1 end
@@ -138,10 +117,13 @@ local present<const> = function(m,target)
 		local lod=0
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
-		elseif i<27 and i~=11 and i~=22 and i~=25 and not (i<=22 and m.players[i].throw_pose) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		elseif i==23 then sc=ball_lod<0 and 0x40000 or (sc>>ball_lod)
+		elseif i<23 and i~=11 and i~=22 and not (i<=22 and m.players[i].throw_pose) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
-		if i>26 then
-			local a<const> = staff[staff.order[i-26]]
+		if i==27 or i==28 then
+			art.draw(batch,0x1472+variant,0,x,y,unit,posts[i-26].h)
+		elseif i>28 then
+			local a<const> = staff[staff.order[i-28]]
 			if a.double then art.draw(batch,a.pose+6,a.kit*2,x,y,unit,unit,a.mirror) end
 			art.draw(batch,a.pose,a.kit*2,a.double and x-a.offset or x,y,unit,unit,a.mirror)
 		elseif i==24 then
@@ -166,7 +148,7 @@ local present<const> = function(m,target)
 		elseif i==25 then art.draw(batch,holder.graphic,0,x,y,unit,unit)
 		elseif i==23 then
 			local frame<const> = ((b.heading>>3)&28)+((b.spin>>4)&3)
-			local base<const> = (lod~=0 and 0x2f or 0x40)
+			local base<const> = 0x40+17*ball_lod
 			art.draw(batch,base+ball_spin[frame],0,x,y,unit,unit)
 		else
 			local a<const> = m.players[i]
@@ -182,6 +164,12 @@ local present<const> = function(m,target)
 			if a.layer3~=0 then art.draw(batch,a.layer3+lod,plain&4==0 and (a.kit<<1) or 0,x,y,unit,unit) end
 			if (i==11 or i==22) and a.layer4~=0 then art.draw(batch,a.layer4,a.kit<<1,x,y,unit,unit) end
 		end
+	end
+	-- 62b600: PF3 priority 6, above the field's sprite lanes (4),
+	-- below the priority-14 overlays and the fixed scoreboard.
+	if posts[2].visible then
+		local a<const>,b<const> = posts[1],posts[2]
+		goal_mesh(batch,variant,a.x,a.roof,a.scale,b.x,b.roof,b.scale)
 	end
 	-- d730..da34: screen-space 1P marker, anchored to the selected player.
 	local a<const> = m.selected

@@ -5,6 +5,16 @@ local slide<const> = require('game/score').slide
 local draw<const> = function(batch,m)
 	local p<const>,b<const> = m.shootout,m.ball
 	local odd<const> = p.side
+	-- 18f52/30f0: in the shootout only an airborne ball publishes a
+	-- shadow. Its two-thirds zoom is projected at Z=0, before the actors.
+	if not p.saved and b.z//65536~=0 then
+		local floor_sc,sx<const>,sy<const> = camera.project(m,b.x//65536,b.y//65536,0)
+		floor_sc=floor_sc*2//3
+		local id=0x9f
+		if floor_sc>=0x20000 then floor_sc=floor_sc>>1;id=0xa0 end
+		local u<const> = math.min(256,(floor_sc+1023)//1024)
+		art.draw(batch,id,0,160-sx,240-sy,u,u)
+	end
 	local sc,sx,sy=camera.project(m,0x180,0x1080,0)
 	local unit=math.min(256,sc//1024)
 	art.draw(batch,p.shooter_pose,2*odd,160-sx,240-sy,unit,unit)

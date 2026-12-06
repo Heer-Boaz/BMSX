@@ -15,6 +15,7 @@ parser.add_argument(
     action='store_true',
     help='Read-only original 2.2O CPU observations during first P1 control',
 )
+parser.add_argument('--stadium', action='store_true', help='Read F3 video latches on the measured right, wide-shot or touch-far route.')
 parser.add_argument('--trace-attack', action='store_true',
                     help='Observe both 2.2O keepers and the ball during the open-play attack, through tick 0xd7f.')
 parser.add_argument('--celebration-variant',type=int,choices=range(1,8),
@@ -87,6 +88,9 @@ command = [
 env = dict(
     os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', IC94_OUT=str(out), IC94_ROUTE=args.route
 )
+if args.stadium:
+    assert args.game == 'intcup94' and args.route in ('right', 'wide-shot', 'touch-far')
+    env['IC94_STADIUM'] = '1'
 if args.trace_kickoff:
     assert args.game == 'intcup94'
     env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1')

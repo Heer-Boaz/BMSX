@@ -12,7 +12,7 @@ local latch<const> = function(c)
 	local sn<const>,cs<const> = table_base[angle],table_base[255-angle]
 	local product<const> = 2*cs*focal
 	c.projected_angle,c.projected_focal,c.sin,c.cos=angle,focal,sn,cs
-	c.projected_height=c.height
+	c.projected_height=c.height;c.field_y=nil
 	c.factor=product//65536;c.base=(focal<<16)//c.height
 	c.slope=words.divs((focal<<16)//(c.height+sn*1024//65536)-c.base,product//((c.height<<7)+sn*2))
 end
@@ -39,16 +39,26 @@ local project<const> = function(c,x,y,z)
 	return scale,hi//16,s16(row+16)
 end
 
--- Original F3 display is flipped on both axes. Coordinates are relative
--- to the 320x224 active window (BMSX adds the surrounding eight lines).
-local ground_row<const> = function(c,tex_y,height)
-	local y<const> = (height-tex_y)<<4
-	local dy<const> = y-((c.scroll_y+16)<<4)
-	local l<const> = c.tracking
-	local div<const> = l.height+l.sin*dy//0x80000
-	if div<=0 then return 0,0 end
-	local row<const> = words.divs(l.factor*dy,div)//16
-	return l.base+row*l.slope,224-row
+-- 6a26 walks up the raster until the first inverse-projected texel
+-- reaches the far rim. Its quotient is monotone up to the horizon.
+-- Find that same transition without building/scanning 224 line records.
+local field_edge<const> = function(c,y,rim)
+	if c.field_y==y and c.rim==rim then return c.edge end
+	c.field_y,c.rim=y,rim
+	local distance<const> = rim-y
+	local product<const> = 2*c.cos*c.projected_focal
+	local lo,hi=0,224
+	while lo<hi do
+		local n<const> = (lo+hi)>>1
+		local d<const> = product-2*n*c.sin
+		if d<=0 or words.divu((n*c.projected_height)<<16,d)>=distance then hi=n else lo=n+1 end
+	end
+	c.edge=lo-1
+	if lo<224 then
+		local sc<const> = c.base+c.edge*c.slope
+		c.wall_dy=words.divu(-1,sc+c.slope)
+	end
+	return c.edge
 end
 -- 16b78..16e24: regular play follows the previous tick's holder or the
 -- loose ball. A new player heading must persist for 15 ticks before the
@@ -109,4 +119,4 @@ local follow<const> = function(m)
 	end
 	c.x,c.y=x+c.offset_x,y+c.offset_y
 end
-return {project=project,ground_row=ground_row,latch=latch,new=new,follow=follow}
+return {project=project,field_edge=field_edge,latch=latch,new=new,follow=follow}

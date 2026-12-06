@@ -80,7 +80,7 @@ local award<const> = function(m,tick)
 		else s.kind=2+((tick&65535)%6) end
 	end
 	b.flags=(b.flags|0x880)&0xfffd
-	m.net.zone=0x87;m.phase=2
+	m.net.zone=0x87;m.phase=2;m.cheer=0 -- 16e4e starts task 35
 	m.restart={active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,
 		x=0,y=0,delay=-1,spotted=false,partner=nil,pair_ready=false,pair_wait=true,paired=false}
 	s.zoom=-1;s.last_zoom=-1;s.large=false

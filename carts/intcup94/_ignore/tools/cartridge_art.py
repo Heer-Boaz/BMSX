@@ -40,7 +40,7 @@ def pack_players(program, regions, out):
     ids.update(range(0x1550,0x1596))  # 18612 / 18824: shootout actors, neither uses field LOD
     fixed.update(range(0x15cc,0x15ec))  # meter, names and the two rows of attempts
     fixed.update([0x15f1,0x15f2,0x1618,0x161c])
-    ids.update(range(0x51,0x70));ids.update((0x9f,0xa0))
+    ids.update(range(0x51,0x70));ids.update(range(0x9d,0xa1))
     ids.update(fixed)
     ids.update((0x11ED, 0x1472, 0x1473, 0x154C))  # P1 marker (da12), left/right posts (e2f4)
     # Keep one copy per original 16x16 pen image. Mirroring and zoom use

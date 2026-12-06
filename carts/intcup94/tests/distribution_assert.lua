@@ -31,9 +31,10 @@ return {kind='integration',tests={
 		t:wait_until('straight',function() return intcup94.tick>=337 end,180)
 		t:up('ArrowUp')
 		t:wait_until('shooting range',function() return intcup94.selected.has_ball and intcup94.selected.x< -0x1420 end,700)
-		t:down('ArrowDown');t:down('KeyX')
+		-- Shoot along the run, into the keeper's lane rather than outside the near post.
+		t:down('KeyX')
 		t:wait_until('American shot',function() return not intcup94.selected.has_ball end,50)
-		t:up('KeyX');t:up('ArrowDown');t:up('ArrowRight')
+		t:up('KeyX');t:up('ArrowRight')
 		t:wait_until('French catch',function() return intcup94.phase==4 and intcup94.players[22].has_ball end,300)
 		assert(intcup94.selected.side==0,'CPU keeper took the human pad')
 		t:wait_until('French distribution',function()
