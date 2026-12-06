@@ -20,7 +20,7 @@ _G.cup_capture=emu.add_machine_frame_notifier(function()
  if f<2600 then return end
  local round=ram:read_u16(0x40f55c);local timer=ram:read_u16(0x411f70)
  if round>0 and round<7 then
-  if os.getenv('IC94_STOP')=='0' and round==1 and timer>0 and timer<=640 and timer%32==0 then
+  if os.getenv('IC94_STOP')=='0' and round==1 and timer>0 and timer<=640 and (timer%32==0 or timer%32>=28) then
    capture(f,round,'wheel-'..timer)
   end
   if timer==640 and not seen[round] then seen[round]=true;capture(f,round,'ring'..round) end

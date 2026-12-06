@@ -28,7 +28,12 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 					return f and f.scene==finish.opponent_select and f.stage==1 and f.timer<=640 and
 						(round~=1 or (f.cursor==0 and f.marker==15))
 				end,700)
-				if round==1 then t:capture('World opponent roulette at timer '..m.result.timer) end
+				if round==1 then
+					-- The host captures the next presentation, not the picture
+					-- at request time. Record both sides of that boundary.
+					t:capture('World opponent roulette requested at timer '..m.result.timer)
+					t:log('Roulette timer after presentation: '..m.result.timer)
+				end
 				t:press('KeyX',3)
 				for tick=1,300 do
 					local _,next<const> = cabinet.advance(m,0)
