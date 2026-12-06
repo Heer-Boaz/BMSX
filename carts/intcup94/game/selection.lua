@@ -1,5 +1,5 @@
 local rom<const> = require('cartlib/rom_dir')
-local music<const> = require('game/selection_music')
+local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local random<const> = require('game/random').advance
 local cup<const> = require('game/cup')

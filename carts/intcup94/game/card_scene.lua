@@ -2,6 +2,9 @@ local controls<const> = require('game/controls')
 local available<const> = require('game/relations').available
 local actors<const> = require('game/card_actors')
 local geo<const> = require('game/geometry')
+local music<const> = require('game/music')
+local apu<const> = require('cartlib/apu')
+local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local divs<const> = require('game/words').divs
 local slide<const> = require('game/score').slide
@@ -85,7 +88,7 @@ end
 -- on the same actor. The two counts have different owners.
 local run<const> = function(m,g)
 	local a<const>,c<const> = g.offender,m.tracking
-	sound.play(0x38)
+	sound.use_slots(music.foul.voices,11);sound.play(0x38)
 	while not available(a) do wait() end -- 1aca2, before showing the card
 	local team<const> = m.teams[a.side]
 	a.fouls=(a.fouls+1)&255;team.fouls=(team.fouls+1)&255
@@ -95,14 +98,21 @@ local run<const> = function(m,g)
 	c.lock=a;c.locked=true;c.offset_y=48;g.closeup=true
 	a.set_task=coroutine.wrap(actors.cautioned)
 	m.ref.show=coroutine.wrap(show)
+	-- 1af9c: FOUL begins on the yellow decision, not on the card pose.
+	if not g.red then music.start(music.foul,apu.sample_sequence()) end
 	announce(g,10,3);repeat wait() until not g.banner
 	if not g.red then
-		for i=1,3 do wait() end
+		-- Task 31: first announcement acknowledged at +124; its second
+		-- presentation starts at +126. Task 30 resumes the dwell at +249.
+		for i=1,4 do wait() end
 		announce(g,11,5);repeat wait() until not g.banner
+		wait()
 		for i=1,60 do wait() end
-		g.release_actor=true
+		g.release_actor=true;music.stop() -- 1aff2, +309
 	else
-		for i=1,3 do wait() end
+		-- Red launches the next caption directly at +124 (1b03a).
+		for i=1,2 do wait() end
+		stands.start(0x3e);stands.start(0x3c);stands.start(0x6b) -- 1b050..1b068
 		actors.gather(m,g)
 		-- 1b0ac..1b0e2: the second signal waits for the first
 		-- protester, then for the remaining group (at most 281 ticks).
@@ -111,13 +121,16 @@ local run<const> = function(m,g)
 		repeat wait() until g.protesters~=group
 		for i=1,281 do if g.protesters==0 then break end;wait() end
 		for i=1,120 do wait() end
+		-- 1b0f2..1b10c: the protest crowd stops; EXIT begins here.
+		stands.stop(0x2f);music.start(music.exit,apu.sample_sequence())
 		team.dismissals=team.dismissals+1
 		g.release_actor=true;announce(g,13,0x4d)
 		while not g.exited do wait() end
 		g.leave_group=true
 		for i=1,g.exit_wait+2 do wait() end
-		dismiss(m,a)
+		dismiss(m,a);music.stop() -- 1b186
 	end
+	sound.use_slots(0,11)
 	for i=1,30 do wait() end
 	g.closeup=false;g.ready=true
 end

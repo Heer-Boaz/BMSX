@@ -14,13 +14,13 @@ end
 
 -- Sound programs and attack/rest offsets stay mapped in cart ROM.
 -- The APU mixes each note separately, including overlapping attacks.
--- The cabinet uses two effect voices alongside the 14 selection voices.
--- On the pitch four independent stands take 12..15; effects use 0..11.
-local lo,hi,slot
-local cabinet<const> = function(on)
-	if on then lo,hi,slot=14,15,15 else lo,hi,slot=0,11,11 end
+-- Effect notes rotate only inside the slots assigned by the current scene.
+-- A colour card can therefore mix whistle and speech with ten music voices
+-- and all four stands without stealing a word from the referee.
+local lo,hi,slot=0,11,11
+local use_slots<const> = function(first,last)
+	lo,hi,slot=first,last,last
 end
-cabinet(false)
 local play<const> = function(cue)
 	local p<const> = scores[cue]
 	for i=p+1,p+3*words[p],3 do
@@ -28,4 +28,4 @@ local play<const> = function(cue)
 		slot=slot==lo and hi or slot-1
 	end
 end
-return {play=play,cabinet=cabinet}
+return {play=play,use_slots=use_slots}

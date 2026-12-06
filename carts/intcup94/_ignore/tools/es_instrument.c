@@ -16,11 +16,12 @@ static int word(const unsigned char *rom, unsigned bank, unsigned address) {
     return (int16_t)(rom[p] << 8 | rom[p+1]);
 }
 
-static void render(Osc *o, const unsigned char *rom, int32_t *dst, unsigned frames) {
+static unsigned render(Osc *o, const unsigned char *rom, int32_t *dst, unsigned frames) {
     unsigned ctrl = o->reg[0], step = o->reg[1]/2;
     uint32_t start = (uint32_t)o->reg[2]<<16 | o->reg[3], end = (uint32_t)o->reg[4]<<16 | o->reg[5];
     int k1 = o->reg[7]>>4, k2 = o->reg[6]>>4;
-    for (unsigned f=0; f<frames && o->running; ++f, dst+=8) {
+    unsigned f=0;
+    for (; f<frames && o->running; ++f, dst+=8) {
         uint32_t addr = o->phase>>9, frac = o->phase&511;
         int x = (word(rom,o->bank,addr)*(int)(512-frac)+word(rom,o->bank,addr+1)*(int)frac)>>9;
         int last=0;
@@ -45,16 +46,20 @@ static void render(Osc *o, const unsigned char *rom, int32_t *dst, unsigned fram
             } else o->phase=(o->phase+(o->reverse ? end-start : start-end))&0x1fffffff;
         }
     }
+    return f;
 }
 
-void es_key(const unsigned char *rom, unsigned bankmask, const uint16_t *gains, const unsigned char *records, size_t count, int32_t *dst) {
+uint32_t es_key(const unsigned char *rom, unsigned bankmask, const uint16_t *gains, const unsigned char *records, size_t count, int32_t *dst) {
     Osc osc[32]={0};
-    uint32_t pos=0;
+    uint32_t pos=0, last=0;
     for (size_t j=0; j<count; ++j, records+=8) {
         uint32_t t=(uint32_t)records[3]<<24 | records[2]<<16 | records[1]<<8 | records[0];
         unsigned slot=records[4], reg=records[5], value=records[7]<<8 | records[6];
         if (pos<t) {
-            for (int i=0;i<32;++i) if (osc[i].running) render(osc+i,rom,dst+8*pos,t-pos);
+            for (int i=0;i<32;++i) if (osc[i].running) {
+                uint32_t end=pos+render(osc+i,rom,dst+8*pos,t-pos);
+                if (end>last) last=end;
+            }
             pos=t;
         }
         if (slot==255) break;
@@ -75,4 +80,5 @@ void es_key(const unsigned char *rom, unsigned bankmask, const uint16_t *gains, 
             break;
         }
     }
+    return last;
 }

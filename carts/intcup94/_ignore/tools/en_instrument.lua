@@ -8,8 +8,12 @@ local en=m.devices[':taito_en:audiocpu'].spaces.program
 local screen=m.screens[':screen']
 local keys=assert(io.open('keys.bin','rb'))
 local seq,vol,count=string.unpack('>BBI2',keys:read(4))
-local from,to,dwell,fine=string.unpack('>BBBB',keys:read(4))
-local fade=assert(io.open('fader.bin','wb'))
+local fade_length=keys:read(1):byte()
+local from,to,dwell,fine,fade
+if fade_length~=0 then
+ from,to,dwell,fine=string.unpack('>BBBB',keys:read(fade_length))
+ fade=assert(io.open('fader.bin','wb'))
+end
 local flat,measure,baseline
 local out=assert(io.open('oscillators.bin','wb'))
 local page,ix,next_frame,stop_frame=0,-1,650,-1
@@ -78,7 +82,10 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
   packet(3,0x82,seq);stop_frame=-1;next_frame=f+9
  elseif f==next_frame then
   ix=ix+1
-  if ix==count then packet(3,0x81,0x2c,4,0x86,0x2c,from);return end
+  if ix==count then
+   if fade then packet(3,0x81,0x2c,4,0x86,0x2c,from) else out:close();keys:close();m:exit() end
+   return
+  end
   local bytes,frames=string.unpack('>I2I2',keys:read(4))
   local data=keys:read(bytes)
   for n=1,bytes,2 do en:write_direct_u16(0xc30000+n-1,string.unpack('>I2',data,n)) end

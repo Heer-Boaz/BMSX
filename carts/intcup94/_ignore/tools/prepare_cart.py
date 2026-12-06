@@ -19,7 +19,7 @@ from selection_art import pack_selection
 from title_art import pack_start
 from sound_bank import pack_effects
 from stadium_sound import pack_stands
-from selection_music import pack_selection_music
+from en_music import pack_music
 from score_art import pack_goal
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -52,7 +52,7 @@ pack_goal(program, regions, out)
 pack_start(program,regions,out)
 pack_effects(program,regions,out)
 pack_stands(program,regions,out)
-pack_selection_music(program,regions,out,args.rom,args.mame)
+pack_music(program,regions,out,args.rom,args.mame)
 # Shared geometry: country-specific tables live in ic_teams.
 geom = bytearray(struct.pack('<256h', *struct.unpack_from('>256h', program, 0x206A)))
 geom += program[0x73D4:0x7415] + bytes(3)

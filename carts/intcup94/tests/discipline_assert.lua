@@ -43,15 +43,15 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 	field_discipline=function(t)
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local yellow,red,kicks,yellows,reds,announced=false,false,0,0,0,0
-		local before,pending,prev=0,0,0
+		local before,pending,prev,decision=0,0,0,0
 		for i=1,14000 do
 			local prior<const> = m.phase
 			match.advance(m,m.tick<242 and 0 or play(m))
 			local c<const> = m.score.caption
 			if c~=prev and c>=10 then
-				if c==10 then before=m.score.minutes*60+m.score.seconds
-				elseif c==11 then yellow=true;yellows=yellows+1
-				elseif c==12 then red=true;reds=reds+1
+				if c==10 then before=m.score.minutes*60+m.score.seconds;decision=m.tick
+				elseif c==11 then assert(m.tick-decision==126);yellow=true;yellows=yellows+1
+				elseif c==12 then assert(m.tick-decision==124);red=true;reds=reds+1
 				elseif c==14 then pending=m.ball.kicks;announced=announced+1 end
 				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
 			end

@@ -4,7 +4,7 @@ local gpu<const> = require('cartlib/gx/gpu')
 local vram<const> = require('cartlib/gx/vram')
 local vblank<const> = require('cartlib/gx/vblank')
 local apu<const> = require('cartlib/apu')
-local music<const> = require('game/selection_music')
+local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local ticks<const> = require('game/tick_clock')
 local cabinet<const> = require('game/cabinet')
@@ -47,12 +47,13 @@ while true do
 	end
 	local redraw=false
 	local now<const> = apu.sample_sequence()
-	if intcup94.phase<0 then music.update(now) else stands.update(now) end
+	if intcup94.phase>=0 then stands.update(now) end
 	while now-schedule.deadline>=0 do
 		local changed<const>,next_match<const> = cabinet.advance(intcup94,keys)
 		if next_match then intcup94=next_match end
 		if changed then redraw=true end
 		ticks.next(schedule)
 	end
+	music.update(apu.sample_sequence())
 	if redraw then pitch.present(intcup94,back);display.origin(back);front,back=back,front end
 end

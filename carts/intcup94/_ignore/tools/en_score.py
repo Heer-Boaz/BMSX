@@ -2,13 +2,17 @@
 import struct
 
 
-def tracks(en, seq):
-    # C158b4: both directories have an 8-byte header; the lane offsets
-    # (C158a6) are relative to the selected score, not the directory.
+def score_header(en, seq):
+    # C158b4: both directories have an eight-byte header.
     base = 0x120000
     score = base + struct.unpack_from('>I', en, base+8+4*seq)[0]
     base = 0x12d9a6
     settings = base + struct.unpack_from('>H', en, base+8+2*seq)[0]
+    return score, settings
+
+
+def tracks(en, seq):
+    score, settings = score_header(en, seq)
     tempo = en[settings+30]
     for lane, offset in enumerate(struct.unpack_from('>8I', en, score+8)):
         if offset:
@@ -33,7 +37,7 @@ def events(track):
         if op == 0xe6:
             ticks += (a<<8)|b
         else:
-            assert delay & 128 and (op < 0x58 or op in (0xb0,0xb5,0xd9))
+            assert delay & 128 and (op < 0x58 or op in (0xb0,0xb1,0xb5,0xd9))
             yield ticks, op, a, b
             ticks += delay & 127
         p += 4
