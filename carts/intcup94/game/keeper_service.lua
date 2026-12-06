@@ -25,8 +25,8 @@ end
 -- from the goal by exactly one octant for the human goalie's team.
 local issue<const> = function(m,a,by_hand)
 	local h
-	if a==m.selected then
-		h=directions[m.nibble]
+	if a.control then
+		h=directions[a.command&15]
 		if h==255 then h=a.side==0 and 128 or 0
 		elseif h==64 or h==192 then h=h+((h==64)==(a.side==0) and 32 or -32) end
 	else
@@ -105,7 +105,7 @@ local advance<const> = function(m,a)
 		end
 		a.facing=h;m.tracking.offset_x=a.side==0 and -104 or 104
 		a.timeout=239
-		if a~=m.selected then a.timeout=a.timeout-60-(rng(m)&63) end
+		if not a.control then a.timeout=a.timeout-60-(rng(m)&63) end
 		if (m.tick+m.field_clock)&1~=0 then a.service=juggle;b.heading=h
 		else a.service=wait end
 		a.idle_frame=0;a.idle_left=30;n=0
@@ -115,8 +115,8 @@ local advance<const> = function(m,a)
 	-- bounce, control reaches the next wait and polls again on that tick.
 	while a.service==juggle or a.service==wait do
 		local timeout<const> = a.timeout-1;a.timeout=timeout
-		local command<const> = a==m.selected and a.last_command or 63
-		if timeout<0 then issue(m,a,a~=m.selected and ((m.tick+m.field_clock)&1)~=0);n=0;break
+		local command<const> = a.control and a.last_command or 63
+		if timeout<0 then issue(m,a,not a.control and ((m.tick+m.field_clock)&1)~=0);n=0;break
 		elseif command&16==0 then issue(m,a,false);n=0;break
 		elseif command&32==0 then issue(m,a,true);n=0;break end
 		if a.service==wait then

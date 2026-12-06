@@ -107,7 +107,7 @@ local on_pass<const> = function(m,a)
 	local v<const> = hyper and 2 or (t&1)
 	if hyper then m.hyper_used=true else m.super_used=true end
 	m.phase=8
-	m.special={actor=r,variant=v,graphic=0,costume=costumes[(v==1 and 8 or 0)+m.cup.member],
+	m.special={actor=r,variant=v,graphic=0,costume=costumes[(v==1 and 8 or 0)+r.captain.member],
 		caption=0,light=128,run=coroutine.wrap(windup)}
 end
 

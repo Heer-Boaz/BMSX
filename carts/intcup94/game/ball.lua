@@ -5,7 +5,7 @@ local s16<const> = require('game/words').signed16
 -- actor-record words. Their integer half is exposed by the original stores.
 local new<const> = function()
 	return {parked=false,kicks=0,land_x=0,land_y=0,land_ticks=0,x=0,y=0xe80<<16,z=0,vx=0,vy=0,vz=0,speed=0,heading=0xc0,flags=0,
-		p1_kick=false,old_speed=0,old_heading=0xc0,last_x=0,last_y=0,radius=0xe0,inner=0x58,spin=0}
+		old_speed=0,old_heading=0xc0,last_x=0,last_y=0,radius=0xe0,inner=0x58,spin=0}
 end
 
 -- 83a6..845e: leave the fractional halves alone when pulling the ball
@@ -81,14 +81,14 @@ local release<const> = function(m,a,h,speed,lift)
 	if a~=m.owner then return end
 	local b<const> = m.ball
 	b.flags=(b.flags&0x57ff)|0x1000
-	b.p1_kick=a==m.selected;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
+	b.released_by=a.control;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
 	a.has_ball=false
 end
 -- 85c8 releases a held ball without imparting velocity or changing last touch.
 -- An uncontrolled actor does not overwrite the releasing controller word.
 local drop<const> = function(m,a)
 	if m.ball.flags&0x8000==0 or a~=m.owner then return end
-	if a==m.selected then m.ball.p1_kick=true end
+	if a.control then m.ball.released_by=a.control end
 	m.ball.flags=m.ball.flags&0x7fff;a.has_ball=false
 end
 return {new=new,foot=foot,advance=advance,release=release,drop=drop}

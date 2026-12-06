@@ -10,7 +10,7 @@ local play<const> = function(m)
 		return 0
 	end
 	if m.phase==0 or m.phase==2 then return 0 end
-	local a<const>,b<const> = m.selected,m.ball
+	local a<const>,b<const> = m.cup.pads[0].actor,m.ball
 	if m.phase==3 or m.phase==4 then return m.tick%32<16 and 8 or 24 end
 	if a.has_ball then
 		if a.x< -0xd00 and a.y>=0xb00 and a.y<=0x1100 then return 24 end

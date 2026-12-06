@@ -12,17 +12,22 @@ local launch<const> = function(m,a,h,speed,lift)
 	ball.release(m,a,h,speed,lift)
 end
 
--- cf10..cffa, human shot toward the negative-X goal. The program aims
--- inside the posts only in its approach zone; midfield keeps stick heading.
+-- cf10..cffa. The positive-X branch really tests $2400 (normally
+-- beyond the line), not the mirror of $f000. Midfield keeps stick aim.
 local shoot<const> = function(m,a,tick)
 	local b<const> = m.ball
 	local h=a.target
-	if a.y>=0x300 and a.y<=0x1700 and a.x<=-0x1000 and ((h+64)&255)>128 then
-		local d<const> = ((geo.polar(-0x1a00-a.x,0x1100-a.y)-h+128)&255)-128
-		if d>=0 then h=(h+math.min(18,d)+(tick&1))&255
+	local right<const> = a.side==1
+	if a.y>=0x300 and a.y<=0x1700 and ((right and a.x>=0x2400 and ((h-64)&255)>128)
+		or (not right and a.x<=-0x1000 and ((h+64)&255)>128)) then
+		local dx<const> = (right and 0x1a00 or -0x1a00)-a.x
+		local d<const> = ((geo.polar(dx,0x1100-a.y)-h+128)&255)-128
+		if right and d<0 then h=(h+math.max(-18,d)-(tick&1))&255
+		elseif not right and d>=0 then h=(h+math.min(18,d)+(tick&1))&255
 		else
-			local other<const> = ((geo.polar(-0x1a00-a.x,0xb00-a.y)-h+128)&255)-128
-			if other<0 then h=(h+math.max(-18,other)-(tick&1))&255 end
+			local other<const> = ((geo.polar(dx,0xb00-a.y)-h+128)&255)-128
+			if right and other>=0 then h=(h+math.min(18,other)+(tick&1))&255
+			elseif not right and other<0 then h=(h+math.max(-18,other)-(tick&1))&255 end
 		end
 	end
 	-- a66a..a696 / 8520. The contact flag blocks re-capture by the shooter.
@@ -40,7 +45,7 @@ local pass_to<const> = function(m,a,tx,ty,speed)
 	b.flags=(b.flags & 0x77ff)|0x3000
 	b.land_x,b.land_y,b.land_ticks=tx,ty,distance//speed
 	rank(m,m.landing,tx,ty,false)
-	b.p1_kick=a==m.selected;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=angle,speed,(b.land_ticks*0xd0)<<8
+	b.released_by=a.control;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=angle,speed,(b.land_ticks*0xd0)<<8
 	a.has_ball=false
 end
 local pass<const> = function(m,a,x,y,speed,reach)

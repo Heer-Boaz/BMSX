@@ -9,7 +9,7 @@ local player<const> = require('game/player')
 -- teammate and the live ball. Neither a pass, its target, a shot, the
 -- release tick nor the action poses are chosen by the test.
 local compare<const> = function(t,last,s,f,poses)
-	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local a<const>,r<const>,k<const>,b<const> = m.players[s[1]+1],m.players[s[7]+1],m.players[11],m.ball
 	m.phase=1;m.owner=a;a.has_ball=true
 	a.x,a.y,a.facing,a.target,a.held_ticks=s[2],s[3],s[4],s[5],s[6]
@@ -20,7 +20,7 @@ local compare<const> = function(t,last,s,f,poses)
 	local hb,hp=0x811c9dc5,0x811c9dc5
 	for i=t,last do
 		m.tick=i-0x94e
-		local busy<const> = task.advance(m,a,0,i)
+		local busy<const> = task.advance(m,a,i)
 		if not busy then player.animate(m,a) end
 		player.publish(a)
 		if b.flags&0x8800==0x8000 then ball.foot(b,a) end
@@ -35,7 +35,7 @@ local compare<const> = function(t,last,s,f,poses)
 end
 return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tests={
 	from_kickoff_to_intercepted_pass=function()
-		local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
 		local h=0x811c9dc5
 		for i=0x94e,0xb42 do

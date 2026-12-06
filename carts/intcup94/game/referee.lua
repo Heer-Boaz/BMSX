@@ -25,7 +25,7 @@ local notice<const> = function(m,a,v)
 	local h<const> = geo.polar(dx,dy)
 	if ((h-r.facing+64)&255)>=128 then return end
 	local x<const>,y<const> = (a.x+v.x)//2,(a.y+v.y)//2
-	local g<const> = {offender=a,side=1-a.side,x=math.max(-0x1900,math.min(0x1900,x)),
+	local g<const> = {offender=a,officiated=m.teams[a.side].count>0 and m.cup.pads[a.last_port],side=1-a.side,x=math.max(-0x1900,math.min(0x1900,x)),
 		y=math.max(0x200,math.min(0x1800,y)),heading=(h+16)&0xe0,kind=3,age=0}
 	m.phase=6;m.set_piece=g;m.stop_x=g.x;m.stop_y=g.y
 	m.ball.flags=m.ball.flags|0x800;m.line_pending=false

@@ -1,3 +1,4 @@
+local claim<const> = require('game/controls').claim
 local geo<const> = require('game/geometry')
 local set<const> = require('game/set_piece_actor')
 local player<const> = require('game/player')
@@ -68,10 +69,10 @@ local take<const> = function(m,a,g)
 	end
 	m.score.caption=0
 	local h=g.base
-	if a.side==0 then
+	if a.control then
 		local left=239
-		repeat wait();left=left-1 until m.keys&48~=0 or left<0
-		local cmd<const> = directions[(~m.keys)&15]
+		repeat wait();left=left-1 until a.command&48~=48 or left<0
+		local cmd<const> = directions[a.command&15]
 		if cmd<256 then h=cmd end
 	else
 		for i=1,60 do wait() end
@@ -103,7 +104,7 @@ local begin<const> = function(m,g)
 	g.base=h;g.restart=true
 	local a<const> = nearest(m,g.side,g.x,g.y)
 	g.taker=a;a.set_task=coroutine.wrap(take);a.place=0
-	if a.side==0 then m.selected.command=63;m.selected=a end
+	claim(m,a)
 	local left<const> = 0x1200-d
 	if left>=0 then
 		local mx<const>,my<const> = (gx+g.x)//2,(0xe00+g.y)//2

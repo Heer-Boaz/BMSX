@@ -6,14 +6,14 @@ local big<const> = 0x1880
 local finish<const> = require('game/full_time')
 
 local credit_panel<const> = function(batch,x,credits,tick)
-	art.hud(batch,34,x,16)
+	art.hud(batch,29,x,16)
 	-- 1e38e: the World cabinet alternates CREDIT and INSERT COIN
 	-- on its free-running 128-tick clock. A coin offers PUSH START.
 	if (tick&127)<(credits==0 and 30 or 48) then
-		art.hud(batch,38,x,24)
-		art.hud(batch,39,x+16,32)
-		art.hud(batch,39+credits,x+24,32)
-	else art.hud(batch,credits~=0 and 37 or 36,x,24) end
+		art.hud(batch,33,x,24)
+		art.hud(batch,34,x+16,32)
+		art.hud(batch,34+credits,x+24,32)
+	else art.hud(batch,credits~=0 and 32 or 31,x,24) end
 end
 
 local draw<const> = function(batch,m)
@@ -34,12 +34,22 @@ local draw<const> = function(batch,m)
 	end
 
 	art.lighting(128)
-	if f and (f.scene==finish.offer and f.age>=32 or f.scene==finish.refused) and not f.spent then credit_panel(batch,0,m.credits,tick)
-	else
-		art.hud(batch,27+(s.portrait>>3),0,16)
-		art.hud(batch,35,0,16)
+	for port=0,1 do
+		local pad<const> = m.cup.pads[port]
+		local x<const> = port*272
+		if pad.stage==1 then
+			art.face(batch,port,pad.member,x,16)
+			art.draw(batch,0x1ca1,0,x,40,256,256)
+		elseif pad.stage>=2 then
+			art.hud(batch,21+s.flag,x,16);art.hud(batch,24+s.flag,x,32)
+			art.draw(batch,0x1ca2+((tick//3)&1),0,x,16+pad.choice*16,256,256)
+		elseif not pad.actor or f and (f.scene==finish.offer and f.age>=32 or f.scene==finish.refused)
+			and f.paid&(1<<port)==0 then credit_panel(batch,x,m.credits,tick)
+		else
+			art.face(batch,port,pad.portrait,x,16)
+			if port==0 then art.hud(batch,30,0,16) else art.draw(batch,0x1ca0,0,x,16,256,256) end
+		end
 	end
-	credit_panel(batch,272,m.credits,tick)
 	art.hud(batch,21+s.flag,0,0);art.hud(batch,24+s.flag,272,0)
 
 	if m.special and not m.special.hud then return end

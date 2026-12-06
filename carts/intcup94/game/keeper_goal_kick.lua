@@ -20,7 +20,7 @@ local take<const> = function(m,a,g)
 	b.z=b.z&65535;b.speed,b.vz=0,0;b.parked=false
 	b.flags=b.flags&0xe41b;set.claim(m,a)
 	a.x,a.y=a.fx//65536,a.fy//65536;a.motion=4
-	local human<const> = a.side==0
+	local human<const> = m.teams[a.side].count>0
 	local command=(m.tick+m.field_clock)&3>1 and 62 or 63
 	local remaining=human and 239 or 59
 	repeat

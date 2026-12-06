@@ -25,8 +25,8 @@ end
 
 -- One original field-player task resumes exactly once in slot order.
 -- The CPU and human controller share the same ongoing move and animation.
-local advance<const> = function(m,a,keys,t)
-	local b<const>,nibble<const> = m.ball,m.nibble
+local advance<const> = function(m,a,t)
+	local b<const> = m.ball
 	a.idle=0;a.stride=0;a.overlay=0;a.moving=false
 	local busy<const> = resume(m,a)
 	if not busy then
@@ -35,7 +35,7 @@ local advance<const> = function(m,a,keys,t)
 			a.target=geometry.polar(m.stop_x-a.x,m.stop_y-a.y);player.turn(a,a.target);player.ready(a)
 		elseif (m.phase==4 or m.phase==3 or m.phase==6) and (a.place==1 or a.place==2 or m.phase==4 and a.place==3) then regroup(m,a)
 		elseif m.phase==3 or m.phase==6 then
-			if a==m.selected then a.target=geometry.polar(b.x//65536-a.x,b.y//65536-a.y)
+			if a.control then a.target=geometry.polar(b.x//65536-a.x,b.y//65536-a.y)
 			else
 				-- 2e752: before task 08 arrives, 2924 is still the
 				-- previous formation anchor, not the rolling ball.
@@ -44,7 +44,8 @@ local advance<const> = function(m,a,keys,t)
 			end
 			player.turn(a,a.target);a.last_face=a.facing;player.ready(a)
 		elseif m.phase==0 then player.approach(a,b)
-		elseif a==m.selected then
+		elseif a.control then
+			local keys<const>,nibble<const> = ~a.command,a.command&15
 			a.boost=0
 			local before<const> = a.facing
 			local x<const>,y<const>,moving<const> = player.move(a,nibble)

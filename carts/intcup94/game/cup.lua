@@ -2,15 +2,18 @@ local random<const> = require('game/random').advance
 local sound<const> = require('game/sound')
 local world<const>: *u8 = require('cartlib/rom_dir').resource('ic_cup').addr
 
-local new<const> = function(home,member)
-	return {home=home,member=member,excluded={[home]=true}}
+local pad<const> = require('game/controls').pad
+local new<const> = function(country,member,port)
+	local pads<const> = {[0]=pad(0),pad(1)}
+	pads[port].side=port;pads[port].member=member
+	return {country=country,side=port,pads=pads,excluded={[country]=true}}
 end
 
 -- 2014a removes the defeated country for the rest of this credit's cup.
 -- 20536 takes ONE random word; it walks the cabinet's country list, it
 -- does not shuffle sixteen countries or manufacture a fixed bracket.
 local enter<const> = function(m,f)
-	m.cup.excluded[m.teams[1].id]=true
+	m.cup.excluded[m.teams[1-m.cup.side].id]=true
 	f.age=0;f.deck={};f.cursor=0;f.marker=0;f.scroll_x=0x1720000;f.velocity=0x100000;f.stage=0
 end
 

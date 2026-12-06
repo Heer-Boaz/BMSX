@@ -1,5 +1,6 @@
 """13744 and 22436: live home/away F3 colour windows compiled to partial CLUT uploads."""
 import struct
+from itertools import groupby
 
 from f3_palette import packed_color
 
@@ -11,16 +12,25 @@ def pack_colors(rom, palettes, out):
     shared={}
 
     def append(row,x,source,variants):
-        blob=b''.join(struct.pack(f'<{len(colors)}H',*colors) for colors in variants)
+        # GP0 consumes an integral number of DMA words even for a 3-pen strip.
         count=len(variants[0])
+        fmt=struct.Struct(f'<{count}H'+('2x' if count&1 else ''))
+        blob=b''.join(fmt.pack(*colors) for colors in variants)
         if blob not in shared:
             shared[blob]=len(data)
             data.extend(blob)
         ops.extend(struct.pack('<4HI',row,x,count,source,shared[blob]))
 
+    # Countries and member/dye strips have separate owners in 13ad2,
+    # 13f50 and 14190. Do not cartesian-expand 40 teams x 8 members x 2 dyes.
+    def member_table(addr):
+        return [addr+2*m+struct.unpack_from('>h',rom,addr+2*m)[0] for m in range(8)]
+    face_tables=member_table(0x13b40)
+    field_tables=member_table(0x13f80)
+    members=[(m,dye,False) for m in range(8) for dye in range(2)]+[(m,0,True) for m in range(8)]
     sources=((0x80,0x155f2,0),(0xa0,0x155f2,1),(0xe0,0x15ff2,0),(0x100,0x15ff2,1),
              (0x200,0x141f2,0),(0x220,0x141f2,1),(0xc20,0x155f2,0),(0xc40,0x155f2,1),
-             (0x400,0x155f2,2))
+             (0x400,0x155f2,4),(0x420,0x155f2,4),(0x440,0x155f2,5),(0x460,0x155f2,5))
     changes=(11,12,13,14,25,26,27)
     for row in range(len(palettes)//132):
         bank,=struct.unpack_from('<I',palettes,row*132)
@@ -30,19 +40,29 @@ def pack_colors(rom, palettes, out):
                 for first,base,source in sources:
                     if not first<=slot<first+32:
                         continue
-                    variants=[]
-                    for team in range(40):
-                        for member in range(8 if source==2 else 1):
-                            inks=[]
-                            for i in range(16):
-                                k=slot-first+i
-                                addr=base+64*team+k*2
-                                if source==2 and k in changes:
-                                    entry=0x13f80+2*member
-                                    addr=entry+struct.unpack_from('>h',rom,entry)[0]+2*changes.index(k)
-                                inks.append(packed_color(rom,addr,levels) if x+i else 0)
-                            variants.append(inks)
-                    append(row,x,source,variants)
+                    start=slot-first
+                    for dye,group in groupby(range(start,start+16),lambda k: source>=4 and k in changes):
+                        ks=list(group)
+                        at=x+ks[0]-start
+                        if dye:
+                            variants=[[packed_color(rom,field_tables[m]+16*d+2*changes.index(k),levels)
+                                       for k in ks] for m,d,_ in members]
+                            append(row,at,source-2,variants)
+                        else:
+                            variants=[[packed_color(rom,base+64*team+2*k,levels) if x+k-start else 0
+                                       for k in ks] for team in range(40)]
+                            if source>=4: variants.extend([variants[0]]*8)  # picker, no field actor yet
+                            append(row,at,source,variants)
+        elif bank in (0x10f,0x166):
+            port=int(bank==0x166)
+            variants=[]
+            for m,dye,preview in members:
+                gradient=0x33496+64*m
+                face=gradient if preview else face_tables[m]+32*dye
+                variants.append([0]+[packed_color(rom,(face if k<16 else gradient)+2*k,levels) for k in range(1,25)])
+            append(row,0,2+port,variants)
+            kit_addresses=[0x13844+16*t for t in range(40)]+[0x33496+64*m+50 for m in range(8)]
+            append(row,25,4+port,[[packed_color(rom,p+2*k,levels) for k in range(7)] for p in kit_addresses])
         elif bank in (0x100,0x101) or 0x110<=bank<0x12e:
             step=(bank-0x110)//2
             floor=(levels[31]-16*step)>>3 if step>=0 else 0

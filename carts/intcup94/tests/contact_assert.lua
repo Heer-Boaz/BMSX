@@ -6,7 +6,7 @@ local cup<const> = require('game/cup')
 local players<const> = require('tests/field_entry').players
 
 local setup<const> = function()
-	local m<const> = players(cup.new(0x13,0),6,1,3,0)
+	local m<const> = players(cup.new(0x13,0,0),6,1,3,0)
 	local a<const>,v<const> = m.players[1],m.players[12]
 	m.phase=1;m.tick=300;m.owner=m.players[2];m.ball.flags=0x8000;m.owner.has_ball=true
 	a.x,a.y,a.screen_x,a.screen_y=0,0x1000,0,100;a.facing,a.target=0,0
@@ -37,19 +37,19 @@ return {kind='unit',tests={
 	close_a_knee_is_not_a_free_kick=function()
 		local m<const>,a<const>,v<const> = setup()
 		m.ball.flags=0xc001;m.owner.has_ball=false;m.owner=v;v.has_ball=true;v.x=128;v.facing=128
-		m.nibble=11;a.last_command=63;a.command=(~20)&63
-		field.advance(m,a,20,m.tick)
+		a.last_command=63;a.command=(~20)&63
+		field.advance(m,a,m.tick)
 		assert(a.kick_graphic==0x4c1 and a.draw_z==32 and v.hit_flags==8 and v.facing==a.facing)
 		field.resume(m,v);player.publish(v)
 		assert(not v.has_ball and m.ball.flags&0x8000==0 and m.owner==v)
 		assert(v.graphic==0x2b1 and m.phase==1)
 		for i=1,130 do field.resume(m,a);field.resume(m,v);assert(m.phase==1) end
-		assert(not a.duel and not v.reaction and m.score.fouls==0)
+		assert(not a.duel and not v.reaction and m.cup.pads[0].fouls==0)
 	end,
 	neutral_a_uses_original_diagonal_and_fixed_poses=function()
 		local m<const>,a<const>,v<const> = setup()
-		a.facing,a.target=160,160;v.x=96;v.facing=0;m.nibble=15;a.last_command=63;a.command=(~16)&63
-		field.advance(m,a,16,m.tick)
+		a.facing,a.target=160,160;v.x=96;v.facing=0;a.last_command=63;a.command=(~16)&63
+		field.advance(m,a,m.tick)
 		assert(a.kick_graphic==0x433 and a.shadowless and a.x==-17 and a.y==0xfef)
 		assert(a.facing==128 and v.hit_flags==8 and v.facing==128)
 		for i=2,8 do field.resume(m,a) end

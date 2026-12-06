@@ -62,7 +62,7 @@ return {kind='integration',tests={
 		t:wait_until('right with ball',function() return intcup94.ball.heading==128 and intcup94.ball.speed==26 end,50)
 		t:down('KeyC')
 		t:wait_until('airborne pass',function() return intcup94.ball.flags&0x3000==0x3000 and intcup94.ball.z>0 end,50)
-		assert(intcup94.ball.speed==35 and not intcup94.selected.has_ball,'pass did not release')
+		assert(intcup94.ball.speed==35 and not intcup94.cup.pads[0].actor.has_ball,'pass did not release')
 		t:up('KeyC');t:up('ArrowRight')
 	end,
 }}

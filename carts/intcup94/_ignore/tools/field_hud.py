@@ -17,13 +17,6 @@ def char_panel(rom, rows, attr, watch_font=False):
     return w,h,pixels
 
 
-def field_faces(rom,first,end):
-    poses={v for expr in range(first,end) for v in rom[0x1df82+8*expr:0x1df86+8*expr]}
-    for pose in sorted(poses):
-        p,=struct.unpack_from('>I',rom,0x1dcbe+4*pose)
-        yield pose,p
-
-
 def hud_pens(rom):
     # 1e300 writes the first tile of rows 0 and 1 and two full rows.
     t=[v&255 for v in struct.unpack_from('>14H',rom,0x1e24c)]
@@ -34,3 +27,22 @@ def hud_pens(rom):
     # 1ead2: CREDIT on top, two digits below. Digits are separate draw cells.
     yield 208,160,0x10b,*char_panel(rom,[line(0x1e8f1)],0x8200)
     for i in range(10): yield 208+8*(i%6),168+8*(i//6),0x10b,*char_panel(rom,[[0x30+i]],0x8200)
+
+def station_pens(rom):
+    # World two-station configuration uses the last two 1e24c rows.
+    # Preserve the individual FIX X-flip bit rather than reversing digits.
+    frame=struct.unpack_from('>14H',rom,0x1e24c+5*28)
+    rows=[[0]*5+[frame[0]],[0]*5+[frame[1]],frame[2:8],frame[8:14]]
+    def fix(rows):
+        w,h=8*len(rows[0]),8*len(rows);out=bytearray(w*h)
+        for y,row in enumerate(rows):
+            for x,t in enumerate(row):
+                _,_,cell=char_panel(rom,[[t&255]],t)
+                for j in range(8): out[(y*8+j)*w+x*8:(y*8+j)*w+x*8+8]=cell[8*j:8*j+8]
+        return w,h,out
+    yield 0x1ca0,0x149,*fix(rows)
+    yield 0x1ca1,0x10b,*char_panel(rom,[rom[0x1e8ba:0x1e8c0]],0x8200)
+    # 1e866 writes the two alternating FIX borders around the chosen flag.
+    for i,base in enumerate((0x1e836,0x1e84e)):
+        words=struct.unpack_from('>12H',rom,base)
+        yield 0x1ca2+i,0x10b,*fix([words[:6],words[6:]])

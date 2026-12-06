@@ -17,9 +17,9 @@ return {kind='integration',tests={
 		t:wait_until('French tackle',function()
 			return intcup94.players[1].reaction and intcup94.owner==intcup94.players[12]
 		end,70)
-		t:wait_until('1P moves to teammate',function() return intcup94.selected==intcup94.players[2] end,20)
-		local x<const> = intcup94.selected.x
-		t:wait_until('replacement responds',function() return intcup94.selected.x<x end,20)
+		t:wait_until('1P moves to teammate',function() return intcup94.cup.pads[0].actor==intcup94.players[2] end,20)
+		local x<const> = intcup94.cup.pads[0].actor.x
+		t:wait_until('replacement responds',function() return intcup94.cup.pads[0].actor.x<x end,20)
 		t:up('ArrowRight')
 	end,
 }}

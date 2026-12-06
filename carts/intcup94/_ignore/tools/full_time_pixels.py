@@ -28,20 +28,25 @@ def native(frame): return picture(args.native_end/'screenshots'/f'frame_{frame:0
 def original(frame): return picture(args.loss/f'{frame:05d}.png')
 # Count all opaque pens, but not the different pitches underneath the two HUDs.
 hud=args.hud.read_bytes()
-def panel(ids,count):
+atlas=hud[-65536:]
+def panel(ids,count,face=False):
     mask=bytearray(48*32)
+    if face:
+        with args.hud.with_name('ic_faces.bin').open('rb') as poses:
+            poses.seek(512)  # member zero, expression zero, first frame
+            mask[:]=bytes(bool(pen) for pen in poses.read(48*32))
     for id,y0 in ids:
         uv,_,size=struct.unpack_from('<HHI',hud,144+8*id)
         w,h=size&65535,size>>16
         for y in range(h):
-            start=144+49*8+(uv>>8)*256+(uv&255)+y*256
-            for x,pen in enumerate(hud[start:start+w]):
+            start=uv+y*256
+            for x,pen in enumerate(atlas[start:start+w]):
                 if pen: mask[(y+y0)*48+x]=1
     assert sum(mask)==count
     return mask
 
-check('P1 face and border',original(3050),native(325),(0,16,48,48),panel([(27,0),(35,0)],1380))
-check('P2 panel and INSERT COIN',original(3050),native(325),(272,16,320,48),panel([(34,0),(36,8)],1468))
+check('P1 face and border',original(3050),native(325),(0,16,48,48),panel([(30,0)],1380,face=True))
+check('P2 panel and INSERT COIN',original(3050),native(325),(272,16,320,48),panel([(29,0),(31,8)],1468))
 check('waiting coach, inner panel',original(10920),native(7400),(112,64,208,128))
 check('full PIC coin sign',original(10920),native(7400),(69,137,256,150))
 check('watch bezel',original(10920),native(7400),(136,161,184,172))

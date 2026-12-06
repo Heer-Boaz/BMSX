@@ -8,7 +8,7 @@ local play<const> = require('tests/discipline_driver').play
 -- Controlled box contact. Place the two players and the watching official;
 -- take (or defend) the ensuing single kick with the cabinet switches.
 local box<const> = function(side,score_goal)
-	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	for i=1,250 do match.advance(m,0) end
 	local sign<const> = side==1 and 1 or -1
 	local a<const>,v<const> = m.players[(1-side)*11+3],m.players[side*11+4]
@@ -41,7 +41,7 @@ end
 
 return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,penalty_missed=190000000},tests={
 	field_discipline=function(t)
-		local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local yellow,red,kicks,yellows,reds,announced=false,false,0,0,0,0
 		local before,pending,prev=0,0,0
 		for i=1,14000 do
@@ -53,7 +53,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				elseif c==11 then yellow=true;yellows=yellows+1
 				elseif c==12 then red=true;reds=reds+1
 				elseif c==14 then pending=m.ball.kicks;announced=announced+1 end
-				t:log('caption '..c..' controller fouls '..m.score.fouls..' tick '..m.tick)
+				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
 			end
 			if prior==6 and m.phase==6 and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
 			if prior==6 and m.phase==1 and announced~=0 then
@@ -62,7 +62,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 				if red then
 					local gone=0
 					for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
-					assert(yellow and yellows==2 and reds==1 and m.teams[0].dismissals==1 and gone==1 and m.score.fouls==3)
+					assert(yellow and yellows==2 and reds==1 and m.teams[0].dismissals==1 and gone==1 and m.cup.pads[0].fouls==3)
 					assert(kicks>=2)
 					return
 				end
@@ -70,12 +70,12 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 			prev=c
 			if m.phase==5 then break end
 		end
-		error('no red-card restart; fouls '..m.score.fouls..' free kicks '..kicks..' at tick '..m.tick)
+		error('no red-card restart; fouls '..m.cup.pads[0].fouls..' free kicks '..kicks..' at tick '..m.tick)
 	end,
 	penalty_scored=function() box(1,true) end,
 	penalty_missed=function() box(0,false) end,
 	seen_contact=function()
-		local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.ref
 		m.phase=1;r.busy=false;r.x,r.y=0,0x1000<<16
 		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000

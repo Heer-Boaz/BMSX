@@ -19,7 +19,7 @@ local batch<const> = list.new(&pitch_packets[0],3072)
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
 local turf<const> = require('video/field').draw
-local bound_teams
+local bound_teams,bound_revision
 
 local present<const> = function(m,target)
 	local viewport<const> = target+(8<<16)
@@ -28,8 +28,8 @@ local present<const> = function(m,target)
 	if m.phase<0 then
 		art.lighting(128);title.draw(batch,m);art.submit(batch);return
 	end
-	if bound_teams~=m.teams then
-		art.bind_teams(m.cup.home,m.teams[1].id,m.cup.member);bound_teams=m.teams
+	if bound_teams~=m.teams or bound_revision~=m.roster_revision then
+		art.bind_teams(m);bound_teams=m.teams;bound_revision=m.roster_revision
 	end
 	art.cycle(m.chroma)
 	local f<const> = m.result
@@ -218,12 +218,16 @@ local present<const> = function(m,target)
 		local a<const>,b<const> = posts[1],posts[2]
 		goal_mesh(batch,variant,a.x,a.roof,a.scale,b.x,b.roof,b.scale)
 	end
-	-- d730..da34: screen-space 1P marker, anchored to the selected player.
-	local a<const> = m.selected
-	local sc<const>,sx<const>,sy<const> = a.scale,a.screen_x,a.screen_y
-	if sc>0 and m.phase~=0 and m.phase~=2 and (not g or g.hud) then
-		local lift<const> = ((sc>>3)*0xc0)>>16
-		art.draw(batch,0x11ed,0,160-sx,240-sy-lift,256,256)
+	-- da12 uses the pitch side, the permanent member bit and the
+	-- physical port. A change of possession does not swap 1P and 2P.
+	if m.phase~=0 and m.phase~=2 and (not g or g.hud) then
+		for port=0,1 do
+			local a<const> = m.cup.pads[port].actor
+			if a and a.scale>0 then
+				local lift<const> = ((a.scale>>3)*0xc0)>>16
+				art.draw(batch,0x11e5+port+4*a.side+(a.captain and 8 or 0),0,160-a.screen_x,240-a.screen_y-lift,256,256)
+			end
+		end
 	end
 	if g then art.lighting(128);special.draw(batch,g) end
 	scoreboard.draw(batch,m)

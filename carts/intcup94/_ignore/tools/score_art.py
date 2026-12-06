@@ -5,7 +5,7 @@ from powergoal.assets import decode_tile
 from playfield_tiles import tile_words
 from finish_art import finish_rects
 from cup_art import caption_line, cup_shapes
-from field_hud import field_faces, hud_pens
+from field_hud import hud_pens
 
 # Synthetic display-list indices AFTER the 2.2O sprite table. The packed cells
 # and cached pens use the same presentation format; their palette is the F3 PF
@@ -58,8 +58,10 @@ def score_shapes(rom,staff_shapes):
 
     # The card uses expression 3; only these faces need sprite-cache cells.
     # In-match expressions 0..2 are always in the HUD page below.
-    for pose,p in field_faces(rom,3,4):
-        yield rect(0x1900+pose,p,0x10f)
+    for member in range(8):
+        for pose in sorted(set(rom[0x1df9a+64*member:0x1df9e+64*member])):
+            p,=struct.unpack_from('>I',rom,0x1dcbe+4*pose)
+            yield rect(0x1900+pose,p,0x10f)
     for ident,p,bank in finish_rects(rom):
         yield rect(ident,p,bank)
     # 1ff26/1ff46 use 1da42. TOTAL uses its separate double-height font.
@@ -114,18 +116,26 @@ def pack_goal(rom, regions, out):
                     row[pos:pos+16]=bytes(v&31 for v in pens[y*16:y*16+16])
         flags+=row
     (out/'ic_flags.bin').write_bytes(flags)
-    # Filling the last 64 lines makes the upper HUD a few resident blits.
-    # No per-frame ROM tile walk, cache collisions or uploads for these panels.
-    for i,(pose,p) in enumerate(field_faces(rom,0,3)):
-        assert pose==i*8
-        rectangle((i%5)*48,192+(i//5)*32,3,tile_words(rom,p+4,6),0x10f)
+    # Two 48x32 resident panel slots. The seat uploads only on a changed
+    # published pose. The 80 frames live in mapped ROM, never in the heap.
+    faces=bytearray()
+    for pose,p in enumerate(struct.unpack_from('>80I',rom,0x1dcbe)):
+        pixels=bytearray(48*32)
+        for i,t in enumerate(tile_words(rom,p+4,6)):
+            pens=decode_tile(regions['tilemap'][128*t:128*t+128],regions['tilemap_hi'][64*t:64*t+64],'tilemap')
+            for y in range(16):
+                pos=(16*(i//3)+y)*48+16*(i%3)
+                pixels[pos:pos+16]=bytes(k&31 for k in pens[y*16:y*16+16])
+        faces+=pixels
+    (out/'ic_faces.bin').write_bytes(rom[0x1df7e:0x1e17e]+faces)
+    for port in range(2): glyph(48*port,192,48,32,0x10f if port==0 else 0x166)
     rectangle(144,224,3,tile_words(rom,0x39e18+4,6),0x10e)  # 1e226: inactive panel
     for x,y,bank,width,height,pixels in hud_pens(rom):
         glyph(x,y,width,height,bank)
         for row in range(height):
             start=(y+row)*256+x
             page[start:start+width]=pixels[row*width:(row+1)*width]
-    (out/'ic_goal.bin').write_bytes(data+page+rom[0x1df7e:0x1df9e])
+    (out/'ic_goal.bin').write_bytes(data+page)
 
     # 2c6f2: the three word streams per force are self-relative pointers
     # (frame, duration, net displacement). They advance together. Preserve

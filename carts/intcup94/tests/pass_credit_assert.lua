@@ -6,9 +6,9 @@ local deliver<const> = require('game/kick').pass_to
 -- Same three fixtures as capture_match.py --route pass --pass-fixture.
 -- The flight, goal decision, credit and camera all run in BLua32.
 local opening<const> = function()
-	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	while m.tick+m.field_clock<0xa66 do match.advance(m,m.tick+m.field_clock>=0xa65 and 8 or 0) end
-	assert(m.selected==m.players[1] and m.owner==m.selected and m.owner.has_ball)
+	assert(m.cup.pads[0].actor==m.players[1] and m.owner==m.cup.pads[0].actor and m.owner.has_ball)
 	return m
 end
 local goal<const> = function(own)
@@ -21,7 +21,7 @@ local goal<const> = function(own)
 	assert(m.phase==2 and m.owner==a and b.flags==0x3880 and b.speed==35 and b.vz==0xa9000)
 	assert(b.x//65536==(own and 0x1a03 or -0x1a03) and b.y//65536==0xc20 and b.z//65536==10)
 	assert(s.goals[0]==(own and 0 or 1) and s.goals[1]==(own and 1 or 0))
-	assert(a.goals==(own and 0 or 1) and s.personal_goals==a.goals)
+	assert(a.goals==(own and 0 or 1) and m.cup.pads[0].goals==a.goals)
 	assert(s.kind==(own and -1 or 2+0xa66%6))
 	for i=1,96 do match.advance(m,0) end
 	assert(m.tracking.locked and m.tracking.lock==a)
@@ -40,10 +40,10 @@ return {kind='unit',tests={
 		local a<const>,v<const>,b<const> = m.owner,m.players[12],m.ball
 		a.has_ball=false;v.has_ball=true;m.owner=v;b.flags=0xc001
 		local speed<const>,h<const>,vz<const>,kicks<const> = b.speed,b.heading,b.vz,b.kicks
-		local tx<const>,ty<const>,left<const>,credit<const> = b.land_x,b.land_y,b.land_ticks,b.p1_kick
+		local tx<const>,ty<const>,left<const>,credit<const> = b.land_x,b.land_y,b.land_ticks,b.released_by
 		deliver(m,a,-0x1c00,0xc20,35)
 		assert(m.owner==v and v.has_ball and b.flags==0xc001 and b.kicks==kicks)
 		assert(b.speed==speed and b.heading==h and b.vz==vz)
-		assert(b.land_x==tx and b.land_y==ty and b.land_ticks==left and b.p1_kick==credit)
+		assert(b.land_x==tx and b.land_y==ty and b.land_ticks==left and b.released_by==credit)
 	end,
 }}

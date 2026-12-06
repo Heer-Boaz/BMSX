@@ -4,8 +4,10 @@ local sound<const> = require('game/sound')
 local sample<const> = function(state,keys)
 	local pressed<const> = keys&~state.keys
 	state.keys=keys
-	if pressed&64~=0 and state.credits<9 then
-		state.credits=state.credits+1;sound.play(0x5f) -- accepted pulse, 0296
+	for bit=6,14,8 do
+		if pressed&(1<<bit)~=0 and state.credits<9 then
+			state.credits=state.credits+1;sound.play(0x5f) -- accepted pulse, 0296
+		end
 	end
 	return pressed
 end

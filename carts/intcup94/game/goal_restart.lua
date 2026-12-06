@@ -25,10 +25,11 @@ local centre<const> = function(m)
 	if g.back<48 then c.offset_y=g.back end
 end
 
+local claim<const> = require('game/controls').claim
 local ready<const> = function(m,a)
 	a.moving=false;a.stride=0;a.overlay=0
 	local h<const>,d<const> = geo.polar(m.ball.x//65536-a.x,m.ball.y//65536-a.y)
-	if m.score.command==0 and a~=m.selected then
+	if m.score.command==0 and not a.control then
 		-- 2e346 -> 2e712: a CPU field task already waiting at the
 		-- whistle faces the nearest octant, NOT the joystick's 8-way step.
 		relations.scan(m,a,a.x,a.y)
@@ -137,7 +138,7 @@ local advance<const> = function(m)
 				m.cheer=-1 -- 171fa stops task 35 before placing the ball
 				g.spotted=true;g.wide=3;c.lock=b;c.locked=true;c.offset_x,c.offset_y=0,0
 				relations.rank(m,m.ranks,0,0xe80,true)
-				if s.side==1 then m.selected=m.ranks[0][1];m.select_rank=1 end
+				claim(m,m.ranks[1-s.side][1])
 			end
 		end
 		if g.spotted and g.pending==0 then
@@ -151,7 +152,7 @@ local advance<const> = function(m)
 		b.flags=b.flags&0xf7fd
 		relations.rank(m,m.ranks,b.x//65536,b.y//65536,true)
 		m.players[(1-s.side)*11+11].hyper_landed=nil
-		m.phase=1;m.nibble=15
+		m.phase=1
 	end
 	m.tick=m.tick+1
 	return true

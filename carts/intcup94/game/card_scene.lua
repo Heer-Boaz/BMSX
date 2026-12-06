@@ -1,3 +1,4 @@
+local controls<const> = require('game/controls')
 local available<const> = require('game/relations').available
 local actors<const> = require('game/card_actors')
 local geo<const> = require('game/geometry')
@@ -72,7 +73,12 @@ local dismiss<const> = function(m,a)
 		local p<const> = m.players[i]
 		if p.receiver==gone then p.receiver=nil end
 	end
-	if m.selected==gone then m.selected=m.players[1] end
+	if gone.control then
+		for i=a.side*11+1,a.side*11+10 do
+			local next<const> = m.players[i]
+			if not next.control and not next.sent_off then controls.assign(gone.control,next);break end
+		end
+	end
 end
 
 -- 1aec0/1af34 checks the controller's foul byte, NOT a pair of yellows
@@ -83,8 +89,8 @@ local run<const> = function(m,g)
 	while not available(a) do wait() end -- 1aca2, before showing the card
 	local team<const> = m.teams[a.side]
 	a.fouls=(a.fouls+1)&255;team.fouls=(team.fouls+1)&255
-	if a.side==0 then m.score.fouls=team.fouls end
-	local n<const> = team.fouls
+	local n=team.fouls
+	if g.officiated then g.officiated.fouls=(g.officiated.fouls+1)&255;n=g.officiated.fouls end
 	g.red=team.dismissals<4 and (n==3 or n==6 or n==9)
 	c.lock=a;c.locked=true;c.offset_y=48;g.closeup=true
 	a.set_task=coroutine.wrap(actors.cautioned)

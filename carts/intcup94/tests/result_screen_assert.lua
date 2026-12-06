@@ -14,10 +14,10 @@ return {kind='integration',tests={
 		whistle(t,1,0)
 		t:wait_until('settled score card',function()
 			local f<const> = intcup94.result
-			return f and f.scene==finish.qualified and f.age>=170 and intcup94.score.portrait==0x38
+			return f and f.scene==finish.qualified and f.age>=170 and intcup94.cup.pads[0].portrait==0x38
 		end,500)
 		t:capture('round one: SCORE, FOUL and TOTAL')
-		assert(intcup94.score.personal_goals==0 and intcup94.score.total==0)
+		assert(intcup94.cup.pads[0].goals==0 and intcup94.cup.pads[0].total==0)
 	end,
 	tied_match_menu=function(t)
 		whistle(t,1,1)

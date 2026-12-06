@@ -1,3 +1,4 @@
+local control<const> = require('game/controls')
 local stands<const> = require('game/stands')
 local card<const> = require('game/card_scene')
 local free<const> = require('game/free_kick')
@@ -45,7 +46,7 @@ local penalty<const> = function(m,keys)
 	if p.resolved==3 and p.after==0 then
 		local s<const> = m.score
 		s.side=g.side;s.goals[g.side]=(s.goals[g.side]+1)&65535
-		if g.side==0 then s.personal_goals=s.personal_goals+1;s.total=s.total+1 end
+		if p.taker then p.taker.goals=p.taker.goals+1;p.taker.total=p.taker.total+1 end
 	end
 	if outcome==0 then return end
 	m.shootout=nil;m.score.caption=0
@@ -67,7 +68,7 @@ local penalty<const> = function(m,keys)
 			end
 			a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,0)
 		end
-		relations.rank(m,m.ranks,0,0xe80,true);m.selected=m.ranks[0][1]
+		relations.rank(m,m.ranks,0,0xe80,true);control.claim(m,m.ranks[1-g.side][1])
 	else
 		-- 19186..191ec: the defending keeper receives the ball in hand.
 		local k<const> = m.players[(1-g.side)*11+11]
@@ -75,7 +76,7 @@ local penalty<const> = function(m,keys)
 		k.fx,k.fy,k.fz=k.x<<16,k.y<<16,0
 		b.x,b.y,b.z=k.fx,k.fy,0xc0<<16;b.parked=true
 		set.claim(m,k);k.mode=0;k.service=service.turn;k.service_tick=0
-		if k.side==0 then m.selected=k end
+		control.claim(m,k)
 		m.tracking.lock=k;m.scroll_x,m.scroll_y=k.x//16,160
 		m.stop_x,m.stop_y=k.x,k.y;m.phase=4;m.set_piece=nil
 		for i=1,22 do

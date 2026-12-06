@@ -1,3 +1,4 @@
+local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local keeper<const> = require('game/keeper')
@@ -9,7 +10,7 @@ local ball<const> = require('game/ball')
 -- Start at a ball-task receipt, or at the earlier French shot for the
 -- airborne test. No keeper trajectory, restart choice or release is input.
 local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
-	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local a<const>,b<const> = m.players[s.keeper],m.ball
 	a.fx,a.fy,a.facing,a.gait=s[2],s[3],s[4],s[5];a.x,a.y=a.fx//65536,a.fy//65536;a.visible=true
 	m.scroll_x,m.scroll_y=s16(s[14]),s[15]
@@ -22,14 +23,14 @@ local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
 	local hk,hb=0x811c9dc5,0x811c9dc5
 	for i=s[1]+1,e do
 		m.tick=i-0x94e
-		if m.phase==4 and a.side==0 then m.selected=a end
+		if m.phase==4 and a.side==0 and not a.control then assign(m.cup.pads[0],a) end
 		if ambient then
 			if i==ambient[1] then m.rng=ambient[2] end
 			if i==ambient[cursor] then rng(m);cursor=cursor+1 end
 		end
 		camera.follow(m)
 		local pad<const> = i>=key_at and i<key_at+5 and keys or 0
-		a.last_command=a.command;a.command=(~pad)&63;m.nibble=(~pad)&15
+		a.last_command=a.command;a.command=(~pad)&63
 		keeper.advance(m,a)
 		local sc<const>,sx<const>,sy<const> = camera.project(m,a.x,a.y,a.draw_z)
 		a.visible=sc>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256;keeper.publish(a)

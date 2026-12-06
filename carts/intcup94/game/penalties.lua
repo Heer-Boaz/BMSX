@@ -20,11 +20,16 @@ local setup<const> = function(m,p)
 	local b<const> = m.ball
 	b.x,b.y,b.z=0x200<<16,0x1080<<16,0
 	b.speed,b.vz,b.flags,b.old_speed,b.vx,b.vy,b.spin=0,0,0,-1,0,0,0
-	p.side=p.single_side or (p.kicks&1);p.power=0;p.target=-1;p.locked=false;p.wind=-1;p.flight_age=-1
+	p.side=p.single_side or (p.first_side~(p.kicks&1));p.power=0;p.target=-1;p.locked=false;p.wind=-1;p.flight_age=-1
 	p.dive=-1;p.saved=false;p.landed=false;p.unreachable=false
 	p.keeper_x=0x200<<16;p.keeper_z=0;p.keeper_pose=0x1563;p.shooter_pose=0x1550
 	p.resolved=0;p.after=0;p.net=3;p.age=0
-	if p.side==0 then p.timer=299
+	-- 2d3b2 walks each side's paid-port mask on EVERY attempt,
+	-- then exchanges shooter and keeper for the opposite end.
+	local team<const>,opposition<const> = m.teams[p.side],m.teams[1-p.side]
+	p.taker=team.count==2 and m.cup.pads[p.kicks&1] or team.first
+	p.goalie=opposition.count==2 and m.cup.pads[p.kicks&1] or opposition.first
+	if p.taker then p.timer=299
 	else
 		local hi<const> = random.advance(m)
 		p.aim_full=random.advance(m)&63<m.difficulty
@@ -36,7 +41,11 @@ local setup<const> = function(m,p)
 	camera.latch(m.tracking)
 end
 local begin<const> = function(m,side)
-	local p<const> = {kicks=0,us=0,fr=0,marks={},winner=0,single_side=side}
+	-- 2d368: the lowest participating cabinet port owns the first row.
+	local first<const> = m.cup.pads[0].actor and m.cup.pads[0] or m.cup.pads[1]
+	local top<const>,bottom<const> = m.teams[first.side],m.teams[1-first.side]
+	local p<const> = {kicks=0,us=0,fr=0,marks={},winner=0,single_side=side,first_side=first.side,
+		top_name=top.count==2 and 8 or first.port,bottom_name=bottom.first and 2 or 3}
 	m.shootout=p;setup(m,p)
 	p.age=-2 -- 2ca76..2cfac: two ticks before the three actor tasks start.
 end
@@ -44,8 +53,8 @@ end
 -- 18702, at contact (not on button-down): take the current stick and the
 -- previously latched meter. Both teams run the same ball integrator.
 local strike<const> = function(m,p,keys)
-	local cmd=(~keys)&15
-	if p.side~=0 then cmd=commands[random.advance(m)%6] end
+	local cmd
+	if p.taker then cmd=(~(keys>>p.taker.shift))&15 else cmd=commands[random.advance(m)%6] end
 	local lr<const> = (cmd>>2)&3
 	local target=(~lr)&3
 	if target==3 then target=0 end
@@ -89,7 +98,7 @@ local advance<const> = function(m,keys,tick)
 			p.power=p.power+2
 			if p.power>112 then p.power=0 end
 			p.timer=p.timer-1
-			if p.side==0 then p.locked=keys&48~=0 or p.timer<0
+			if p.taker then p.locked=(keys>>p.taker.shift)&48~=0 or p.timer<0
 			else p.locked=(p.aim_full and p.power==110) or (p.timer<0 and p.power>=56) end
 			if p.locked then
 				-- af4 calls 2d1ae on the controller. A full-power strobe
@@ -136,7 +145,7 @@ local advance<const> = function(m,keys,tick)
 			p.kicks=p.kicks+1;p.after=0
 			local w<const> = verdict(p.kicks,p.us,p.fr)
 			if w==1 or w==2 then
-				p.winner=w
+				p.winner=p.first_side==0 and w or 3-w
 				for i=p.kicks,9 do p.marks[i]=2 end
 			else
 				if w==255 then

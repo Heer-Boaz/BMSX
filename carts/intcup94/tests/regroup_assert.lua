@@ -28,7 +28,7 @@ local entries<const> = {
 }
 return {kind='unit',tests={
 	back_into_shape=function()
-		local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.stop_x,m.stop_y=0x17bc,0xceb;m.phase=4;m.owner=m.players[11]
 		local h,runs,ready=0x811c9dc5,0,0
 		for i=1,#entries do

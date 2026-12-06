@@ -19,7 +19,8 @@ struct ic_hud
 	bank: u16
 	size: word
 end
-local glyphs<const>: *ic_hud = rom.resource('ic_goal').addr+144
+local goal<const> = rom.resource('ic_goal')
+local glyphs<const>: *ic_hud = goal.addr+144
 struct ic_cell
 	x: u8
 	y: u8
@@ -38,7 +39,10 @@ local colors<const> = rom.resource('ic_colors').addr
 local patch_count<const>: *word = colors
 local patches<const>: *ic_color_patch = colors+4
 local directory,cells,pens,grass_bank,grass_clut,hud_mode,active_pitch,hud,cluts
-local previous_home,previous_away,previous_member
+local sources<const> = {}
+local previous<const> = {[0]=-1,-1,-1,-1,-1,-1}
+local face_poses<const> = rom.resource('ic_faces').addr+512
+local shown_pose<const> = {[0]=-1,-1}
 local chroma_row,chroma_phase
 local cycles<const> = rom.resource('ic_chroma').addr
 local field_pages<const> = {}
@@ -69,7 +73,7 @@ local init<const> = function()
 	end
 	hud=vram.allocate(128,256,128,256)
 	hud_mode=gp0.palette8_draw_mode(hud.x,0,hud.y,0)
-	upload(&glyphs[49],hud.x,hud.y,128,256)
+	upload(goal.addr+goal.len-65536,hud.x,hud.y,128,256)
 	local atlas<const> = rom.resource('ic_players').addr
 	local header<const>: *word = atlas
 	directory=atlas+12
@@ -100,21 +104,28 @@ local cycle<const> = function(phase)
 	upload(cycles+64*phase,cluts.x,chroma_row,32,1);chroma_phase=phase
 end
 
-local bind_teams<const> = function(home,away,member)
-	if home==previous_home and away==previous_away and member==previous_member then return end
+-- Countries and member colours are independent CLUT sources. The ROM
+-- contains each strip once; changing hair does not reupload team fabric.
+local bind_teams<const> = function(m)
+	sources[0],sources[1]=m.teams[0].id,m.teams[1].id
+	for port=0,1 do
+		local p<const> = m.cup.pads[port]
+		if p.side<0 then sources[2+port]=16+p.member;sources[4+port]=40+p.member
+		else sources[2+port]=2*p.member+p.dye;sources[4+port]=m.teams[p.side].id end
+	end
 	local n<const> = *patch_count
 	local data<const> = colors+4+n*sizeof(ic_color_patch)
 	for i=0,n-1 do
 		local p<const>: *ic_color_patch = &patches[i]
-		local id,changed
-		if p->source==0 then id=home;changed=home~=previous_home
-		elseif p->source==1 then id=away;changed=away~=previous_away
-		else id=home*8+member;changed=home~=previous_home or member~=previous_member end
-		if changed then upload(data+p->offset+2*p->count*id,cluts.x+p->x,cluts.y+p->row,p->count,1) end
+		local id<const> = sources[p->source]
+		if id~=previous[p->source] then
+			upload(data+p->offset+2*((p->count+1)&~1)*id,cluts.x+p->x,cluts.y+p->row,p->count,1)
+		end
 	end
-	if home~=previous_home then upload(flags+2304*home,hud.x+32,hud.y+160,72,16) end
-	if away~=previous_away then upload(flags+2304*away,hud.x+32,hud.y+176,72,16) end
-	previous_home,previous_away,previous_member=home,away,member
+	for side=0,1 do
+		if sources[side]~=previous[side] then upload(flags+2304*sources[side],hud.x+32,hud.y+160+16*side,72,16) end
+	end
+	for i=0,5 do previous[i]=sources[i] end
 end
 
 -- 6c12 selects the tile-strip descriptor. A pitch change replaces the
@@ -179,14 +190,24 @@ local start_background<const> = function(batch,tick)
 end
 
 -- 1dbee and 1dc36: one 1:1 rectangle reads a complete live HUD glyph.
-local hud_glyph<const> = function(batch,id,x,y)
+local hud_glyph<const> = function(batch,id,x,y,flip)
 	local glyph<const>: *ic_hud = &glyphs[id]
 	if batch.word_count+5>batch.word_capacity then list.submit(batch);generation=generation+1 end
-	batch:mode(hud_mode)
+	local uv,mode=glyph->uv,hud_mode
+	if flip then uv=uv+(glyph->size&65535)-1;mode=mode|gp0.draw_mode_texture_rectangle_x_flip end
+	batch:mode(mode)
 	local p<const>: *word = batch.words+batch.word_count*4
 	p[0]=rect_color;p[1]=gp0.pair16(x,y)
-	p[2]=banks[glyph->bank]|glyph->uv;p[3]=glyph->size
+	p[2]=banks[glyph->bank]|uv;p[3]=glyph->size
 	batch.word_count=batch.word_count+4
+end
+
+-- 1e7de selects normal or X-flipped pen order by cabinet station.
+local face<const> = function(batch,port,pose,x,y)
+	if shown_pose[port]~=pose then
+		upload(face_poses+1536*pose,hud.x+24*port,hud.y+192,24,32);shown_pose[port]=pose
+	end
+	hud_glyph(batch,27+port,x,y,port==1)
 end
 
 -- PF0 zoom: geometry stays inside the visible raster even at 128x.
@@ -254,4 +275,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,cycle=cycle,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}
+return {init=init,cycle=cycle,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,face=face,banner=banner,draw=draw,submit=submitted}

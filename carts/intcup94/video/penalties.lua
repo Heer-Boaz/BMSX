@@ -17,12 +17,12 @@ local draw<const> = function(batch,m)
 	end
 	local sc,sx,sy=camera.project(m,0x180,0x1080,0)
 	local unit=math.min(256,sc//1024)
-	art.draw(batch,p.shooter_pose,2*odd,160-sx,240-sy,unit,unit)
-	if p.target<0 and p.wind<0 then art.draw(batch,0x15f2-odd,0,200-sx+sc*192//524288,256-sy-sc*192//524288,256,256) end
+	art.draw(batch,p.shooter_pose,2*(p.taker and p.taker.captain.kit or odd),160-sx,240-sy,unit,unit)
+	if p.target<0 and p.wind<0 then art.draw(batch,p.taker and 0x15f2+p.taker.port or 0x15f1,0,200-sx+sc*192//524288,256-sy-sc*192//524288,256,256) end
 	sc,sx,sy=camera.project(m,p.keeper_x//65536,0x480,p.keeper_z//65536)
 	unit=math.min(256,sc//1024)
 	art.draw(batch,p.keeper_pose,2*(1-odd),160-sx,240-sy,unit,unit)
-	if p.target<0 and p.wind<0 then art.draw(batch,0x15f1+odd,0,200-sx+sc*192//524288,256-sy-sc*192//524288,256,256) end
+	if p.target<0 and p.wind<0 then art.draw(batch,p.goalie and 0x15f2+p.goalie.port or 0x15f1,0,200-sx+sc*192//524288,256-sy-sc*192//524288,256,256) end
 	if not p.saved then
 		sc,sx,sy=camera.project(m,b.x//65536,b.y//65536,b.z//65536)
 		sc=sc*2//3
@@ -47,11 +47,14 @@ local draw<const> = function(batch,m)
 	for i=0,(p.power>>4)-1 do art.draw(batch,0x15dc,0,304,208-16*i,256,256) end
 	if p.power&15~=0 then art.draw(batch,0x15cc+(p.power&15),0,304,208-(p.power&~15),256,256) end
 	local age<const> = a-(p.kicks==0 and 173 or 49)
-	if p.wind<0 and age>=15 and age%60>=15 then art.draw(batch,odd==0 and 0x1618 or 0x161c,0,160,odd==0 and 64 or 192,256,256) end
+	if p.wind<0 and age>=15 and age%60>=15 then
+		if p.taker then art.draw(batch,0x1618+p.taker.port,0,160,64,256,256) end
+		if p.goalie then art.draw(batch,0x161c+p.goalie.port,0,160,192,256,256) end
+	end
 	if not p.single_side and (p.kicks>0 or a>=77) then
 		art.draw(batch,0x15dd,0,56,200,256,256)
-		art.draw(batch,0x15de,0,56,200,256,256)
-		art.draw(batch,0x15e1,0,56,200,256,256)
+		art.draw(batch,0x15de+p.top_name,0,56,200,256,256)
+		art.draw(batch,0x15de+p.bottom_name,0,56,200,256,256)
 		for i=0,9 do
 			local mark<const> = p.marks[i]
 			if mark then art.draw(batch,0x15e9+mark,0,49+(i>>1)*14,204+(i&1)*13,256,256) end

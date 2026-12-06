@@ -6,7 +6,7 @@ local match<const> = require('game/match')
 -- Digests fold the publicly stored ball words, its signed long velocity
 -- and the two camera words for EVERY tick, not only the two endpoints.
 local compare<const> = function(button,count,expected_ball,expected_camera)
-	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	for i=1,279 do match.advance(m,0) end
 	assert(m.scroll_x==1 and m.scroll_y==156,'ready camera '..m.scroll_x..','..m.scroll_y)
 	local h,c=0x811c9dc5,0x811c9dc5

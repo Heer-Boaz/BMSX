@@ -21,14 +21,15 @@ local finish<const> = require('game/full_time')
 local net<const> = require('game/goal_net')
 local camera<const> = require('video/camera')
 
+local controls<const> = require('game/controls')
 local teams<const> = require('game/teams')
 local random<const> = require('game/random').advance
 
 local new<const> = function(cup,away,round,difficulty,turf)
-	local pair<const> = {[0]=teams.select(cup.home,0,cup.member,difficulty),teams.select(away,1,cup.member,difficulty)}
-	local m<const> = {tick=-69,field_clock=0x94e,stand_zone=-1,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,line_pending=false,stop_x=0,stop_y=0,
+	local pair<const> = {[0]=teams.select(cup.side==0 and cup.country or away,0,difficulty),teams.select(cup.side==1 and cup.country or away,1,difficulty)}
+	local m<const> = {tick=-69,field_clock=0x94e,stand_zone=-1,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,roster_revision=0,phase=0,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,spectators=0,crowd_frame=0,cheer=-1,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
-		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=0,round=round,difficulty=difficulty,skill=0,nibble=15,chroma=0,select_rank=1,foot_sound_phase=0}
+		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=0,round=round,difficulty=difficulty,skill=0,chroma=0,foot_sound_phase=0}
 	for side=0,1 do
 		m.score.panels[side].coach=pair[side].coach
 		for i=0,9 do
@@ -41,7 +42,13 @@ local new<const> = function(cup,away,round,difficulty,turf)
 		if a.slot~=10 then a.work_mark=m.players[(1-a.side)*11+1] end
 		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,a.draw_z)
 	end
-	m.selected=m.players[1];m.selected.kit=0x1c
+	cup.pads[0].actor=nil;cup.pads[1].actor=nil
+	for port=0,1 do
+		local p<const> = cup.pads[port]
+		p.captain=nil;p.stage=0;p.goals=0;p.fouls=0
+		if p.side>=0 then controls.attach(m,p,p.side) end
+	end
+	if cup.pads[0].actor and cup.pads[1].actor then m.score.minutes=3;m.score.seconds=0 end
 	return m
 end
 
@@ -76,7 +83,7 @@ local possession<const> = function(m)
 		local held<const> = (b.flags&0x8000)~=0
 		m.history=((m.history<<1)|a.side)&65535;a.new_turn=true
 		if m.owner then m.owner.has_ball=false end
-		m.owner=a;a.has_ball=true;b.p1_kick=false
+		m.owner=a;a.has_ball=true;b.released_by=nil
 		b.flags=(b.flags&(held and 0x27fe or 0x07fe))|0x8000|(a.side<<14)|a.side
 		if a.slot==10 then
 			-- 7b90: this is issued by the BALL, after the keeper's
@@ -95,6 +102,7 @@ end
 
 local advance<const> = function(m,keys)
 	local pressed<const> = switches.sample(m,keys)
+	if m.phase~=5 and (m.cup.pads[0].side<0 or m.cup.pads[1].side<0) then controls.join(m,pressed) end
 	if m.ball.effects and (m.ball.effects.used~=0 or m.ball.effects.visible~=0) then effects.advance(m) end
 	-- 72be counts visible game ticks (not presentations); 2c5ce runs
 	-- its own eight-frame program even when the stand leaves the screen.
@@ -111,9 +119,10 @@ local advance<const> = function(m,keys)
 	if m.phase==5 then
 		local redraw<const> = finish.advance(m,pressed)
 		m.tick=m.tick+1
+		if not m.result then return redraw end
 		local scene<const> = m.result.scene
 		if scene==finish.retry or scene==finish.next_game then
-			local round,away,level,turf=m.round,m.teams[1].id,m.difficulty,m.turf
+			local round,away,level,turf=m.round,m.teams[1-m.cup.side].id,m.difficulty,m.turf
 			if scene==finish.next_game then
 				-- 3dd4 / 2f3a4 / 6e30: victory raises the CPU level and
 				-- rolls a different field colour, not another paid credit.
@@ -122,7 +131,6 @@ local advance<const> = function(m,keys)
 				turf=random(m)%3;if turf==m.turf then turf=(turf+1)%3 end
 			else level=math.max(3+2*(round-1),level-4) end
 			local next<const> = new(m.cup,away,round,level,turf)
-			next.score.total=m.score.total
 			next.rng=m.rng;next.credits=m.credits;next.keys=keys
 			-- 3b36 starts the field presentation 70 ticks before the
 			-- first 22 field tasks. Keep the cabinet clock running through it.
@@ -142,7 +150,11 @@ local advance<const> = function(m,keys)
 		if m.tick>=-64 then score.flags(m.score) end
 		score.opening(m.score,m.tick,m.round);m.tick=m.tick+1;return true
 	end
-	score.flags(m.score);score.portrait(m.score,m.selected.face)
+	score.flags(m.score)
+	for port=0,1 do
+		local p<const> = m.cup.pads[port]
+		if p.actor then score.portrait(p,p.captain.face) end
+	end
 	if m.special then special.advance(m) end
 	if m.phase==2 then return restart.advance(m) end
 	if m.phase==8 or m.phase==9 then
@@ -165,7 +177,6 @@ local advance<const> = function(m,keys)
 		m.tick=m.tick+1;return true
 	end
 	local b<const> = m.ball
-	local nibble<const> = (~keys)&15
 	-- 3be6..3c34 / 23d72: two opening presentation waits. On this
 	-- US-FRA route control and the normal camera task start together,
 	-- 242 game ticks after the original field-player entry.
@@ -179,7 +190,6 @@ local advance<const> = function(m,keys)
 	end
 
 	if m.phase==1 and b.flags&0x100==0 then score.clock(m.score) end
-	m.nibble=nibble
 	if m.phase~=0 then
 		local c<const> = m.tracking
 		local optics<const> = m.phase==6 or c.regular
@@ -191,8 +201,15 @@ local advance<const> = function(m,keys)
 		camera.follow(m)
 		if optics or c.projected_height~=c.height then camera.latch(c) end
 		if m.special then special.publish(m) end
-		if m.phase~=6 then relations.select(m,nibble) end
-		m.selected.last_command=m.selected.command;m.selected.command=(~keys)&63
+		for port=0,1 do
+			local p<const> = m.cup.pads[port]
+			if p.actor then
+				local command<const> = (~(keys>>p.shift))&63
+				if m.phase~=6 then relations.select(m,p,command&15) end
+				local a<const> = p.actor
+				a.last_command=a.command;a.command=command
+			end
+		end
 	end
 	local previous_phase<const> = m.phase
 	touchline.advance(m)
@@ -202,7 +219,6 @@ local advance<const> = function(m,keys)
 	local t<const> = (m.tick+m.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
 	local g<const> = m.special
 	local receiver<const> = g and not g.done and g.actor
-	local passer<const> = m.selected
 	for i=1,22 do
 		local a<const> = m.players[i]
 		if a.sent_off then goto next_slot end
@@ -211,7 +227,7 @@ local advance<const> = function(m,keys)
 		if a==receiver then busy=true
 		elseif taking then taking(m,a,m.set_piece)
 		elseif a.slot==10 then keeper.advance(m,a)
-		else busy=field_task.advance(m,a,keys,t) end
+		else busy=field_task.advance(m,a,t) end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.
 		camera.publish_actor(m,a)
@@ -221,7 +237,7 @@ local advance<const> = function(m,keys)
 			if not busy then player.animate(m,a) end
 			player.publish(a)
 		end
-		if a==passer and m.phase==8 then
+		if a.control and m.phase==8 then
 			if m.special.actor.slot>a.slot then special.advance(m);special.publish(m) end
 			m.tick=m.tick+1;return true
 		end

@@ -40,7 +40,7 @@ if args.replay:
     # Read the prepared original HUD, not the trace, PNG labels, text OCR or
     # guest result object. Only opaque pens have a defined colour over the field.
     hud=(args.generated/'ic_goal.bin').read_bytes()
-    atlas=hud[-65568:-32]
+    atlas=hud[-65536:]
     cluts={row[0]:row[1:] for row in struct.iter_unpack('<I64H',(args.generated/'ic_cluts.bin').read_bytes())}
     flags=(args.generated/'ic_flags.bin').read_bytes()
 

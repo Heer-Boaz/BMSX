@@ -1,15 +1,14 @@
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local rom<const> = require('cartlib/rom_dir')
-local resource<const> = rom.resource('ic_goal')
-local programs<const>: *u8 = resource.addr
-local faces<const>: *u8 = resource.addr+resource.len-32
+local programs<const>: *u8 = rom.resource('ic_goal').addr
+local faces<const>: *u8 = rom.resource('ic_faces').addr
 local s16<const> = require('game/words').signed16
 
 -- 1f53e/1f57e: one player, default cabinet time, USA v France.
 local new<const> = function()
 	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
-		personal_goals=0,fouls=0,total=0,face=-1,face_step=0,face_wait=0,portrait=0,flag=0,flag_fraction=65535,
+		flag=0,flag_fraction=65535,
 		wait=0,command=0,age=0,zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
 		bench_command={[0]=0,0},panels={[0]={action=0,step=0,left=0,frame=-1},{action=0,step=0,left=0,frame=-1}}}
 end
@@ -31,7 +30,7 @@ local portrait<const> = function(s,expression)
 		if s.face_wait~=0 then return end
 		step=(s.face_step+1)&3
 	end
-	local base<const> = expression<<3
+	local base<const> = (s.member<<6)+(expression<<3)
 	if faces[base+step]==255 then step=0 end
 	s.face_step=step;s.face_wait=faces[base+step];s.portrait=faces[base+4+step]
 end
@@ -73,8 +72,10 @@ local award<const> = function(m,tick)
 		m.owner.goals=(m.owner.goals+1)&255
 		-- 17024..17054: dribbling reads the actor controller; for a
 		-- free ball use the controller latched by the releasing kick.
-		if side==0 and ((b.flags&0x8000~=0 and m.owner==m.selected) or (b.flags&0x8000==0 and b.p1_kick)) then
-			s.personal_goals=(s.personal_goals+1)&65535;s.total=(s.total+1)&65535
+		local scorer
+		if b.flags&0x8000~=0 then scorer=m.owner.control else scorer=b.released_by end
+		if scorer then
+			scorer.goals=(scorer.goals+1)&65535;scorer.total=(scorer.total+1)&65535
 		end
 		if s16(s.goals[side]-s.goals[1-side])==1 and s.minutes==0 and s.seconds<=30 then s.kind=1
 		else s.kind=2+((tick&65535)%6) end

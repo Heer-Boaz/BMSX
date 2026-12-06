@@ -18,7 +18,7 @@ local new<const> = function(team,side,difficulty)
 		arc_x=0x340+reach*8,arc_y=0x600+reach*4,walking=false,closing=false,
 		break_left=0,break_frame=0,break_cell=0,gait=0,graphic=0xe7d,layer2=0,layer3=0,has_ball=false,
 		service=0,service_tick=0,layer4=0,plain=0,boost=0,command=63,last_command=63,distance=65535,seen_kick=0,flight=false,mode=0,motion=0,line_x=0,line_y=0,
-		lag=side==0 and difficulty>>2 or 12}
+		lag=12}
 end
 
 -- 13368 / 12c34: the ready pose and the keeper on his arc both submit

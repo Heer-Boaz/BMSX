@@ -2,6 +2,7 @@
 
 import struct
 from itertools import chain
+from field_hud import station_pens
 from title_art import title_pens, title_cluts
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
@@ -36,10 +37,10 @@ def pack_players(program, regions, out):
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
-    fixed = {0x6,0x11,*range(0x18,0x27),*range(0x15ec,0x15f1)}  # 1fcd0 / e660: card, choices, watch
+    fixed = {0x6,0x7,0x11,0x12,*range(0x18,0x27),*range(0x15ec,0x15f1)}  # 1fcd0 / e660: card, choices, watch
     ids.update(range(0x1550,0x1596))  # 18612 / 18824: shootout actors, neither uses field LOD
     fixed.update(range(0x15cc,0x15ec))  # meter, names and the two rows of attempts
-    fixed.update([0x15f1,0x15f2,0x1618,0x161c])
+    fixed.update([0x15f1,0x15f2,0x15f3,0x1618,0x1619,0x161c,0x161d])
     ids.update(range(0x51,0x70));ids.update(range(0x9d,0xa1))
     # 10858, 10bfc: big actors do NOT use the 6e6 field LOD. World
     # stores four adjacent costume strips for each of the two pose programs.
@@ -48,7 +49,8 @@ def pack_players(program, regions, out):
     fixed.update(range(0x136f,0x138f))  # 8658: ground spray in eight directions
     fixed.update(range(0x16af,0x16bf))  # 10d08/10d10/10dd8: torn goalmouth equipment
     ids.update(fixed)
-    ids.update((0x11ED, 0x1472, 0x1473, 0x154C))  # P1 marker (da12), left/right posts (e2f4)
+    ids.update(range(0x11e5,0x11f9))  # da12: side, captain bit and physical port
+    ids.update((0x1472,0x1473,0x154c))  # goalposts and ground shadow
     # Keep one copy per original 16x16 pen image. Mirroring and zoom use
     # per-composite flags in the datapath, not four pre-rendered atlases.
     cache = {}
@@ -92,7 +94,7 @@ def pack_players(program, regions, out):
                 if slot is not None:seq.extend(struct.pack('<BBH',cx,cy,slot))
         bank = ctl & 255
         if graphic in fixed: banks_used.add(bank)
-        else: banks_used.update((bank + 2 * kit) & 255 for kit in (0, 1, 0x1C))
+        else: banks_used.update((bank + 2 * kit) & 255 for kit in (0, 1, 0x1C, 0x1D, 0x1E, 0x1F))
         if 0x13DD <= graphic < 0x140F:  # 22b14: the third attendant kit
             banks_used.add((bank + 4) & 255)
         record(graphic,left,top,bank,flips,seq)
@@ -112,7 +114,7 @@ def pack_players(program, regions, out):
         record(ident,0,0,bank,int(right_panel),seq)
     sign=picture(program,0xeac0)
     logo=picture(program,0x3a9e8)
-    for ident,bank,w,h,pixels in chain(finish_pens(program,sign),title_pens(program,logo),cup_pens(program)):
+    for ident,bank,w,h,pixels in chain(finish_pens(program,sign),title_pens(program,logo),cup_pens(program),station_pens(program)):
         seq=bytearray()
         for y in range(0,h,16):
             for x in range(0,w,16):
@@ -153,7 +155,7 @@ def pack_players(program, regions, out):
                 row[pen]=0x8000|((rgb>>19)&31)|((rgb>>6)&0x3e0)|((rgb<<7)&0x7c00)
         palettes+=struct.pack('<I64H',ident,*row)
     # The two coach rows and their 15 fade steps receive the active teams.
-    for bank in (0x100,0x101,*range(0x110,0x12e)):
+    for bank in (0x166,0x100,0x101,*range(0x110,0x12e)):
         palettes+=struct.pack('<I64H',bank,*([0]*64))
     for i,slot in enumerate((0x58,0x6e,0x70,6,8)):
         row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]

@@ -4,6 +4,7 @@ local flags<const> = require('game/score').flags
 local shootout<const> = require('game/penalties')
 local staff<const> = require('game/staff_roll')
 local cup<const> = require('game/cup')
+local controls<const> = require('game/controls')
 local card<const> = require('game/result_card')
 local slide<const> = require('game/score').slide
 
@@ -16,8 +17,10 @@ local over<const>,retry<const>,qualified<const>,choice<const>,penalties<const> =
 local opponent_select<const>,attract<const>,next_game<const>,champion<const>,credits_roll<const> = 10,11,12,13,14
 
 local begin<const> = function(m)
+	local field_phase<const> = m.phase
 	m.phase=5
-	m.result={scene=time_up,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,spent=false}
+	local versus<const> = m.teams[0].count>0 and m.teams[1].count>0
+	m.result={scene=time_up,versus=versus,field_phase=field_phase,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
 end
 
 local advance<const> = function(m,pressed)
@@ -25,12 +28,31 @@ local advance<const> = function(m,pressed)
 	if f.scene==attract then return false end
 	f.age=f.age+1
 	local age<const> = f.age
+	local was_paid<const> = f.paid
+	local can_pay<const> = f.scene==offer and age>34 or f.scene==accepted or f.scene==choice
+	local keys=0
+	for port=0,1 do
+		local p<const> = m.cup.pads[port]
+		if p.actor then
+			local edge<const> = (pressed>>p.shift)&255
+			if can_pay and edge&128~=0 and f.paid&(1<<port)==0 and m.credits~=0 then
+				m.credits=m.credits-1;f.paid=f.paid|(1<<port);s.fraction=255
+			end
+			if f.scene~=choice or f.paid&(1<<port)~=0 then keys=keys|edge end
+		end
+	end
 	if f.scene<=accepted or f.scene==qualified and age<65 or f.scene==penalties or f.scene==choice then flags(s) end
 	if f.scene==penalties then
 		local decision<const> = shootout.advance(m,m.keys,(m.field_clock+m.tick)&65535)
-		if decision==1 then -- 3f24: carry set, another continue on the shootout field
-			m.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,spent=false}
-		elseif decision==2 then
+		if decision~=0 and not m.teams[2-decision].first then -- 3f24: carry set, another continue on the shootout field
+			m.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
+		elseif decision~=0 then
+			local side<const> = 2-decision
+			for port=0,1 do
+				local p<const> = m.cup.pads[port]
+				if p.actor and p.side~=side then controls.leave(m,p) end
+			end
+			m.cup.side=side;m.cup.country=m.teams[side].id;m.cup.excluded[m.cup.country]=true
 			f.scene=qualified;f.age=0;card.begin(f)
 		end
 	elseif f.scene==time_up then
@@ -41,7 +63,7 @@ local advance<const> = function(m,pressed)
 		if age>=8 and age<129 then s.caption=6;s.slide=slide(age-8) end
 		if age==131 then
 			s.caption=0;f.age=0
-			if s.goals[0]>s.goals[1] then f.scene=qualified;card.begin(f)
+			if not f.versus and s.goals[m.cup.side]>s.goals[1-m.cup.side] then f.scene=qualified;card.begin(f)
 			else f.scene=offer end
 		end
 	elseif f.scene==offer then
@@ -50,16 +72,15 @@ local advance<const> = function(m,pressed)
 			local p<const> = (age-32)%220
 			f.portrait=p<170 and 0 or 1
 			if m.credits~=0 then f.sign=false end
-			if not f.spent then
+			if was_paid==0 then
 				if age==34 then return true end
-				if pressed&128~=0 and m.credits~=0 then m.credits=m.credits-1;f.spent=true;s.fraction=255 end
 				-- e716: D7:D6:D5 are packed decimal 20:00:66.
 				-- SBCD #67, #01, #00 subtracts 167 ten-thousandths.
 				-- An action edge instead subtracts exactly one second.
-				f.watch=f.watch-(pressed&0xb0~=0 and 10000 or 167)
+				f.watch=f.watch-(keys&0xb0~=0 and 10000 or 167)
 				if f.watch>=0 then return true end
 				f.watch=0
-				if not f.spent then f.age=0;f.scene=refused;f.portrait=2;return true end
+				if f.paid==0 then f.age=0;f.scene=refused;f.portrait=2;return true end
 			end
 			f.idle_phase=p;f.age=0;f.sign=false
 			f.watch_on=s.goals[0]~=s.goals[1]
@@ -82,8 +103,20 @@ local advance<const> = function(m,pressed)
 		f.portrait=age<120 and 0 or (age<140 and 6 or 7)
 		if age==140 then sound.play(0x22) end -- e7c6
 		if age==198 then
+			for port=0,1 do
+				local pad<const> = m.cup.pads[port]
+				if pad.actor and f.paid&(1<<port)==0 then controls.leave(m,pad) end
+			end
+			local first<const> = m.cup.pads[0].actor and m.cup.pads[0] or m.cup.pads[1]
+			m.cup.side=first.side;m.cup.country=m.teams[first.side].id;m.cup.excluded[m.cup.country]=true
 			if f.confirmed and f.choice==0 then
 				f.scene=penalties;f.age=0;f.portrait=-1;f.confirmed=nil;shootout.begin(m)
+			elseif f.versus then
+				-- 3d18..3d78: extend this field with its score and ball,
+				-- not a fresh 0-0 round. Only the paying ports return.
+				s.minutes=m.cup.pads[0].actor and m.cup.pads[1].actor and 3 or 1
+				s.seconds=s.minutes==3 and 0 or 30;s.fraction=54
+				m.phase=f.field_phase;m.result=nil;stands.start(0x3c);stands.start(0x6b)
 			else f.scene=retry end
 		end
 	elseif f.scene==choice then
@@ -91,8 +124,8 @@ local advance<const> = function(m,pressed)
 		-- penalty shootout at every drawn full-time whistle.
 		f.portrait=(f.idle_phase+age)%220<170 and 0 or 1
 		if age>16 and not f.confirmed then
-			if age<616 and pressed&0xb0==0 then
-				if pressed&3~=0 then f.choice=1-f.choice end
+			if age<616 and keys&0xb0==0 then
+				if keys&3~=0 then f.choice=1-f.choice end
 			else f.confirmed=age end
 		elseif f.confirmed and age==f.confirmed+16 then
 			f.scene=accepted;f.age=0;f.portrait=0;sound.play(0x08) -- e7a2 after e860
@@ -100,13 +133,13 @@ local advance<const> = function(m,pressed)
 	elseif f.scene==qualified then
 		-- 1f932 transfers a win to the score/opponent-selection task.
 		-- Its following opponent is not the first-round French team.
-		card.advance(f,s)
+		card.advance(f,m)
 		if age==349 then
 			if m.round==7 then f.scene=champion;f.age=0
 			else f.scene=opponent_select;cup.enter(m,f) end
 		end
 	elseif f.scene==opponent_select then
-		if cup.advance(m,f,pressed) then f.scene=next_game end
+		if cup.advance(m,f,keys) then f.scene=next_game end
 	elseif f.scene==champion then
 		-- 20092: no eighth opponent. 128 ticks to command 0f, 120
 		-- before the fade and a final 90 before the staff-roll controller.
@@ -116,7 +149,7 @@ local advance<const> = function(m,pressed)
 			staff.begin(m,f)
 		end
 	elseif f.scene==credits_roll then
-		if staff.advance(m,f,pressed) then f.scene=over;f.age=0;s.caption=0 end
+		if staff.advance(m,f,keys) then f.scene=over;f.age=0;s.caption=0 end
 	end
 	return true
 end

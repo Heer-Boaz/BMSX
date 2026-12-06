@@ -8,7 +8,7 @@ local match<const> = require('game/match')
 -- Same b352 entry as the physical duel. Change only the captain bit;
 -- for the grounded c028 branch also set the pre-reaction orientation.
 local compare<const> = function(ground)
-	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	m.rng=0x908e
 	local victim<const>,defender<const> = m.players[1],m.players[12]
 	local h=0x811c9dc5
@@ -28,7 +28,7 @@ return {kind='unit',tests={
 	-- Counter-tackle from the paid fourth game: a sliding player takes the
 	-- ball and is tackled before his own recovery list. No pose PC is seeded.
 	counter_slide=function()
-		local m<const> = field_entry(cup.new(0x13,0),33,4,3,0)
+		local m<const> = field_entry(cup.new(0x13,0,0),33,4,3,0)
 		local carrier<const>,victim<const>,tackler<const> = m.players[1],m.players[12],m.players[2]
 		carrier.x,carrier.y=-32,0xe80;carrier.has_ball=true
 		m.owner=carrier;m.ball.flags=0x8000

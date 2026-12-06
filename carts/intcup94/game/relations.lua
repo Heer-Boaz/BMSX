@@ -63,30 +63,43 @@ rodata selection_heading: u16[] = {65535,192,64,65535,128,160,96,128,0,224,32,0,
 
 -- d754..d7ae / d4ea..d5da. At most one ranked record per tick;
 -- the captain keeps his special kit regardless of who receives 1P.
-local select<const> = function(m,nibble)
-	local old<const> = m.selected
+local controls<const> = require('game/controls')
+local select<const> = function(m,p,nibble)
+	local old<const>,side<const> = p.actor,p.side
 	if old.has_ball then return end
+	local team<const> = m.teams[side]
+	local pair<const> = team.count==2
 	local a
-	if m.owner and m.owner.has_ball and m.owner.side==0 then a=m.owner
+	if m.owner and m.owner.has_ball and m.owner.side==side and not m.owner.control and
+		(not pair or (p.port+team.turn)&1==0) then
+		a=m.owner;team.turn=team.turn+1
 	else
-		a=m.ranks[0][m.select_rank]
-		if a.reaction or a.duel or a.sent_off then m.select_rank=(m.select_rank&3)+1;return end
-		if old==a then m.select_rank=1;return end
-		if old.reaction then
-			if a.distance>=0x400 then m.select_rank=1;return end
+		a=m.ranks[side][p.rank]
+		if a.reaction or a.duel or a.sent_off or (a.control and a~=old) then p.rank=(p.rank&3)+1;return end
+		if old==a then p.rank=1;return end
+		local forward<const> = side==0 and a.x or -a.x
+		if pair then
+			-- d5dc..d67c: the second joystick changes the switching
+			-- thresholds, including the candidate's projected field window.
+			if (a.screen_y&65535)>=200 or ((a.screen_x+192)&65535)>=384 or old.distance<0x380 or
+				old.distance<0x900 and (old.distance-a.distance<0x200 or forward<=-0x1200 and (m.ball.flags&1)==side) then
+				p.rank=1;return
+			end
+		elseif old.reaction then
+			if a.distance>=0x400 then p.rank=1;return end
 		elseif old.slot~=10 then
-			if old.distance<0x330 or (a.x<= -0x1200 and (m.ball.flags&1)==0) then m.select_rank=1;return end
+			if old.distance<0x330 or (forward<= -0x1200 and (m.ball.flags&1)==side) then p.rank=1;return end
 			if old.distance>=0x680 then
-				if old.distance-a.distance<0x100 then m.select_rank=1;return end
+				if old.distance-a.distance<0x100 then p.rank=1;return end
 			else
 				local h<const> = selection_heading[nibble]
-				if h==65535 then m.select_rank=1;return end
-				if ((h-a.bearing+40)&255)>80 then m.select_rank=(m.select_rank&3)+1;return end
+				if h==65535 then p.rank=1;return end
+				if ((h-a.bearing+40)&255)>80 then p.rank=(p.rank&3)+1;return end
 			end
 		end
 	end
-	m.select_rank=1;m.selected=a;old.command=63
-	old.switch_wait=(m.owner and m.owner.side~=0) and 0x22 or 0
+	controls.assign(p,a)
+	old.switch_wait=(m.owner and m.owner.side~=side) and 0x22 or 0
 	a.boost=0;a.task=0;a.remaining=0;a.pursuing=false
 end
 return {rank=rank,scan=scan,select=select,available=available,opponent_at=opponent_at}

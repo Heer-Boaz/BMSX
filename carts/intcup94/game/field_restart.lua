@@ -31,7 +31,7 @@ local take<const> = function(m,a,g)
 		b.z=b.z&65535
 	end
 	b.speed,b.vz=0,0;a.moving=false;a.layer3=0
-	local human<const> = a.side==0
+	local human<const> = m.teams[a.side].count>0
 	local remaining=human and 239 or 59
 	local base=0
 	repeat

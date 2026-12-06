@@ -74,7 +74,7 @@ end
 local begin_chase<const> = function(m,a,t)
 	local b<const> = m.ball
 	local speed=b.speed
-	if (b.flags&0x8000)~=0 and (m.owner~=m.selected or m.nibble~=15) then speed=m.owner.walk+m.owner.boost end
+	if (b.flags&0x8000)~=0 and (not m.owner.control or m.owner.command&15~=15) then speed=m.owner.walk+m.owner.boost end
 	a.target=speed>16 and (a.bearing+16)&0xe0 or a.bearing
 	a.pursuing=true;a.task=chase
 	a.remaining=1+math.max(4,22+(m.round<=1 and 3 or 0)-(((t&7)+m.difficulty)>>2)-m.skill-m.round)
@@ -102,14 +102,14 @@ local advance<const> = function(m,a,t)
 			begin_chase(m,a,t)
 		elseif a.task==cover_wait and defending and a.distance>=0x300 then
 			a.task=cover
-		elseif defending and a.side==0 then
+		elseif defending and m.teams[a.side].count>0 then
 			-- 2fc2e: the human team's two support players do not use
 			-- the opponent CPU's delayed tackle selection.
-			local order<const> = m.ranks[0]
+			local order<const> = m.ranks[a.side]
 			local run=false
 			if a.switch_wait>0 then a.switch_wait=a.switch_wait-1;stand(m,a);return
-			elseif order[1]~=m.selected then run=(order[1]==a or order[2]==a)
-			elseif m.selected.reaction or m.selected.distance>0x380 then
+			elseif not order[1].control then run=(order[1]==a or order[2]==a)
+			elseif order[1].reaction or order[1].distance>0x380 then
 				if order[2]==a then
 					if a.distance<=0x3c0 then stand(m,a);return end
 					run=true

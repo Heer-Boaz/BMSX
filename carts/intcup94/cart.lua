@@ -18,11 +18,16 @@ local front,back,size<const> = vram.configure(2)
 gpu.clear_color(front,size,0xff000000);gpu.clear_color(back,size,0xff000000)
 display.origin(front)
 pitch.init()
+-- Port numbers distinguish gamepads; the keyboard has one shared bitmap.
+-- Cabinet action names deliberately do not inherit overlapping default keys.
+local actions<const> = {'move_up','move_down','move_left','move_right','shoot','pass','coin','join'}
+local pads<const> = {move_up={'up'},move_down={'down'},move_left={'left'},move_right={'right'},shoot={'a'},pass={'b'},coin={'rb'},join={'start'}}
 input.add_player(1)
--- Dedicated cabinet switches. Select is the Libretro host's shortcut
--- modifier; leave it to the host. 5 / 1 are the usual arcade keyboard inputs.
-input.push_context(1,'cabinet',{coin={'Digit5'},p1_start={'Digit1'}},{coin={'rb'},p1_start={'start'}})
-local actions<const> = {'up','down','left','right','a','b','coin','p1_start'}
+input.push_context(1,'cabinet',{move_up={'ArrowUp'},move_down={'ArrowDown'},move_left={'ArrowLeft'},move_right={'ArrowRight'},
+	shoot={'KeyX'},pass={'KeyC'},coin={'Digit5'},join={'Digit1'}},pads)
+input.add_player(2)
+input.push_context(2,'cabinet',{move_up={'KeyW'},move_down={'KeyS'},move_left={'KeyA'},move_right={'KeyD'},
+	shoot={'KeyF'},pass={'KeyG'},coin={'Digit6'},join={'Digit2'}},pads)
 intcup94=cabinet.enter(0,0)
 pitch.present(intcup94,back);display.origin(back);front,back=back,front
 -- Establish the input / arcade-clock phase at a display edge, not at
@@ -34,8 +39,10 @@ while true do
 	input.advance_frame()
 	*input_control=icu.sample_next_vblank
 	local keys=0
-	for i=1,8 do
-		if input.is_action_pressed(1,clock.frame,actions[i]) then keys=keys|(1<<(i-1)) end
+	for port=1,2 do
+		for i=1,8 do
+			if input.is_action_pressed(port,clock.frame,actions[i]) then keys=keys|(1<<((port-1)*8+i-1)) end
+		end
 	end
 	local redraw=false
 	local now<const> = apu.sample_sequence()

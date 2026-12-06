@@ -12,7 +12,7 @@ local advance<const> = function(p,m,keys,tick)
 	if p.dive<0 then
 		if elapsed<delay then return end
 		local d
-		if p.side==0 then
+		if not p.goalie then
 			local r<const> = random.advance(m)
 			local n=tick%6
 			-- 188ce: LSR.B #8 clears the byte; the stock French catch
@@ -20,7 +20,7 @@ local advance<const> = function(p,m,keys,tick)
 			if r&255<40 then n=p.target-(p.target>=4 and 1 or 0) end
 			d=commands[n]>>2
 		else
-			d=((~keys)>>2)&3
+			d=(~(keys>>(p.goalie.shift+2)))&3
 			if (d==3 or d==0) and p.target&3~=0 then return end
 		end
 		p.dive=d;p.dive_age=0;p.keeper_dx=lateral[kind];p.keeper_vz=lift[kind]

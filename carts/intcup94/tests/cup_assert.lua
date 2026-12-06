@@ -19,8 +19,8 @@ end
 -- Seven real field entries in one fixture; reserve six post-win midfield windows.
 return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_fields=406425600},tests={
 	six_arcade_routers_build_seven_different_fields=function()
-		local m=field_entry(cup.new(0x13,0),6,1,3,0)
-		m.credits=2;m.score.total=4
+		local m=field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.credits=2;m.cup.pads[0].total=4
 		for i=0,5 do
 			m.rng=entry[i];full_time(m,1,0)
 			for t=1,480 do match.advance(m,0) end
@@ -37,7 +37,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 				if t==commits[i] then assert(f.next_team==opponents[i],'20356 round '..m.round) end
 				if next then
 					assert(t==commits[i]+81 and next.round==m.round+1 and next.cup==m.cup)
-					assert(next.credits==2 and next.score.total==4 and next.score.goals[0]==0)
+					assert(next.credits==2 and next.cup.pads[0].total==4 and next.score.goals[0]==0)
 					m=next
 				end
 			end
@@ -54,7 +54,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		assert(m.result.scene==finish.credits_roll)
 	end,
 	credits_end_without_input_and_return_unspent_coins=function()
-		local m=field_entry(cup.new(0x13,0),0xb,7,21,2)
+		local m=field_entry(cup.new(0x13,0,0),0xb,7,21,2)
 		m.credits=2;m.rng=0x2a2f
 		full_time(m,1,0)
 		for t=1,480+338 do cabinet.advance(m,0) end
@@ -70,7 +70,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		assert(m.phase==cabinet.start and m.credits==2)
 	end,
 	roulette_times_out_without_player_and_continue_keeps_country=function()
-		local m=field_entry(cup.new(0x13,0),0x1e,2,8,1)
+		local m=field_entry(cup.new(0x13,0,0),0x1e,2,8,1)
 		full_time(m,2,0)
 		for t=1,480+36+703 do match.advance(m,0) end
 		assert(m.result.scene==finish.opponent_select and m.result.stage==1 and m.result.timer==1)
