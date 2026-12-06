@@ -1,5 +1,7 @@
 # Kaarten, vrije trappen en de stem na de zevende winst
 
+**Nieuwe uitvoering:** [knockdowns, het fluitsignaal en goals uit een pass](contact-en-pass.md).
+
 **Vervolgmeting:** de [Super Shoot en Hyper Shoot](superschot.md) zijn inmiddels via de fabrieksinstelling speelbaar. Het betaalde WITH-menu hieronder is nog alleen op de originele kast aangetoond.
 
 **International Cup ’94, World 2.2O.** In de releasecart kan een speler nu een tegenstander vastpakken, gezien worden, een kaart krijgen en het spel met één speler minder hervatten. Bij een overtreding in het eigen strafschopgebied krijgt de tegenstander één strafschop. Het speciale schot is in de originele kast gereproduceerd, **nog niet** in de cart. De achtergrondmuziek is ook nog open. De twee spellen of hun adressen zijn nergens verwisseld.

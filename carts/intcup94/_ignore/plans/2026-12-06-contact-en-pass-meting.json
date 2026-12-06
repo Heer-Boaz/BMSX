@@ -1,0 +1,437 @@
+{
+  "game": "International Cup 94, World 2.2O, MAME 0.285",
+  "date": "2026-12-06",
+  "scope": "Historical observations only; no pinned dependency. Physical routes modify no match state. Pass-credit and accelerated roulette comparisons explicitly use controlled original inputs.",
+  "tested_game_and_tools_source": "1aca96b7f1db6e0f44908153238e6841c65a4657",
+  "integrated_origin_master_at_measurement": "5bf7114174e176b4e7d602576ef615551a3833cd",
+  "sha256": {
+    "intcup94.rom": "0cda6cd8f2887ca01bc969588c753bc870c3a9218c98ceb8e7adf9a8690719db",
+    "intcup94.debug.rom": "fbda4e56c7fa070a907470eec14ce372eecaacc08baf2e977ce0eff04c7ea027",
+    "bmsx-bios.rom": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a",
+    "libretro_bmsx.so": "fc2b0e3a89fc3d16d6cf0b9ed45b997a8017b29db7faadac14904bdca09f1fcb",
+    "bmsx_libretro_host.wsl": "3ec488afdf4bb21d6652dff221482146df99292ceb2e7f187b5f2f06e44d00ab",
+    "intcup94.bin": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f",
+    "ic_players.bin": "0ca6a23716a2d512cd2097e271b904b6988f49494018b20f81142ee28e9c2685",
+    "ic_animation.bin": "6f6954f86faf5ee9afda0a81e2660b70abf5b575a7f1104ba4b505f704c4638d",
+    "ic_voices.bin": "cf42f8837582e41e53942ecaeae8c7706f80468ce4cd9d8c4d07608e8c016b58"
+  },
+  "size_bytes": {
+    "intcup94.rom": 12429780,
+    "ic_animation.bin": 704,
+    "ic_players.bin": 9324772,
+    "ic_voices.bin": 608
+  },
+  "world_cold": {
+    "a": {
+      "switches_sha256": "5bb4ba4beb216da7db91fa990f03c3e3fb4cac129a91418f426a80ea31d8d301",
+      "first_close_a": "AB3 b454 40F768",
+      "first_knee": "ABD c646 410468",
+      "knee_entries": 24,
+      "accepted_fouls": 0
+    },
+    "b": {
+      "switches_sha256": "420cdf0f6caaea3a58d3e4015e6dc59dcf85c544ff2ce95fb61471fcb7a3f091",
+      "first_challenge": "A5B b666 40F568",
+      "victim": "A63 c4aa 410068",
+      "drawing_frames": "A63..A73, actor X stays FC80",
+      "notice_and_yellow": "A74 207da / 1af66",
+      "issued_whistle": "A80 command 22 caller 215ac",
+      "voices_hex": [
+        [
+          "A9C",
+          "03"
+        ],
+        [
+          "B1A",
+          "05"
+        ],
+        [
+          "C53",
+          "04"
+        ]
+      ],
+      "third_card": "11FD 1b000",
+      "front_grip": "1E33 b566 / 1E4D c3e2 + c3fc"
+    }
+  },
+  "world_pass_fixtures": {
+    "regular": [
+      [
+        "ISSUE",
+        "A66",
+        "40F568",
+        "40F568",
+        "8000",
+        "E620",
+        "C20",
+        "0",
+        "0",
+        "0",
+        "1A",
+        "A7000"
+      ],
+      [
+        "REGULAR",
+        "A66",
+        "40F568",
+        "40F568",
+        "3880",
+        "E5FD",
+        "C20",
+        "A",
+        "1",
+        "0",
+        "23",
+        "A9000"
+      ],
+      [
+        "CELEBRATE",
+        "A85",
+        "40F568",
+        "40F568",
+        "2882",
+        "E5A3",
+        "C20",
+        "18",
+        "1",
+        "0",
+        "C",
+        "FFF39000"
+      ]
+    ],
+    "own": [
+      [
+        "ISSUE",
+        "A66",
+        "40F568",
+        "40F568",
+        "8000",
+        "19E0",
+        "C20",
+        "0",
+        "0",
+        "0",
+        "1A",
+        "A7000"
+      ],
+      [
+        "OWN",
+        "A66",
+        "410068",
+        "40F568",
+        "3880",
+        "1A03",
+        "C20",
+        "A",
+        "0",
+        "1",
+        "23",
+        "A9000"
+      ],
+      [
+        "LAMENT",
+        "A85",
+        "40F568",
+        "40F568",
+        "2882",
+        "1A5D",
+        "C20",
+        "18",
+        "0",
+        "1",
+        "C",
+        "FFF39000"
+      ]
+    ],
+    "contested": [
+      [
+        "ISSUE",
+        "A66",
+        "40F568",
+        "410068",
+        "C001",
+        "FFCE",
+        "E68",
+        "0",
+        "0",
+        "0",
+        "1A",
+        "A7000"
+      ],
+      [
+        "REJECT",
+        "A66",
+        "40F568",
+        "410068",
+        "C001",
+        "FFCE",
+        "E68",
+        "0",
+        "0",
+        "0",
+        "1A",
+        "A7000"
+      ]
+    ]
+  },
+  "pass_event_columns_hex": [
+    "event",
+    "field_tick",
+    "A2",
+    "last_touch",
+    "ball_flags",
+    "X",
+    "Y",
+    "Z",
+    "home_score",
+    "away_score",
+    "speed",
+    "VZ"
+  ],
+  "native_pass": {
+    "pass_tick_observation": "host observation 1258; pressed P1 C, no shot; slot 5, X=-6563, Y=2862",
+    "score_tick": 1346,
+    "score": [
+      1,
+      0
+    ],
+    "last_touch": [
+      0,
+      5
+    ],
+    "camera_target": [
+      0,
+      5
+    ],
+    "individual_goals": 1,
+    "p1_goals": 1,
+    "celebration_kind": 3
+  },
+  "field_audio": {
+    "aperture": "120 ms starting 50 ms after isolated ES attack. Compare original field recording at A80 to native stereo callback frames 2866..2926. No mix channels disabled.",
+    "isolated_cue_hex": "22",
+    "reference_band_hz": [
+      3000,
+      3999
+    ],
+    "reference_energy_percent": 99.412,
+    "world": {
+      "broadband_correlation": 0.81,
+      "gain": 1.002,
+      "whistle_band_correlation": 0.9995
+    },
+    "libretro": {
+      "broadband_correlation": 0.7068,
+      "gain": 0.961,
+      "whistle_band_correlation": 0.9701
+    }
+  },
+  "guest": {
+    "suites": 28,
+    "scenarios": 94
+  },
+  "native_replay": {
+    "whistles": [
+      [
+        9971,
+        6,
+        "F3 team 6",
+        5,
+        0
+      ],
+      [
+        19948,
+        28,
+        "F3 team 28",
+        4,
+        0
+      ],
+      [
+        30982,
+        11,
+        "F3 team 11",
+        6,
+        0
+      ],
+      [
+        39744,
+        4,
+        "F3 team 4",
+        1,
+        0
+      ],
+      [
+        47168,
+        21,
+        "F3 team 21",
+        1,
+        0
+      ],
+      [
+        57168,
+        9,
+        "F3 team 9",
+        4,
+        0
+      ],
+      [
+        67761,
+        12,
+        "F3 team 12",
+        5,
+        0
+      ]
+    ],
+    "champion_frame": 68203
+  },
+  "replays": {
+    "contact-field": {
+      "switches_sha256": "c47d51a32a712093a2c62f20cb6c21c00302e49e29734528d1bdcd2b9be96a9a",
+      "captures": [
+        [
+          1966,
+          "FOUL"
+        ],
+        [
+          1985,
+          "referee yellow"
+        ],
+        [
+          2072,
+          "YELLOW CARD"
+        ],
+        [
+          2315,
+          "FREE KICK"
+        ],
+        [
+          2866,
+          "noticed landing"
+        ],
+        [
+          2900,
+          "FOUL"
+        ],
+        [
+          2926,
+          "end whistle window"
+        ],
+        [
+          3005,
+          "YELLOW CARD"
+        ],
+        [
+          3246,
+          "FREE KICK"
+        ],
+        [
+          5600,
+          "FOUL"
+        ],
+        [
+          5613,
+          "referee red"
+        ],
+        [
+          5706,
+          "RED CARD"
+        ],
+        [
+          5861,
+          "EXIT"
+        ],
+        [
+          6326,
+          "FREE KICK"
+        ],
+        [
+          6457,
+          "ten players at restart"
+        ],
+        [
+          6469,
+          "resumed"
+        ]
+      ]
+    },
+    "pass-goal": {
+      "switches_sha256": "5d279c9ead6554f11f7a1787762311be5338857d991bbde67af541e9cbcad46b",
+      "captures": [
+        [
+          1209,
+          "pass crosses line"
+        ],
+        [
+          1359,
+          "scorer after pass"
+        ]
+      ]
+    },
+    "contact-cup": {
+      "switches_sha256": "9c58cd4db44c44607eca9d2067d830beae0354352622420c5bf17011e35e01c3",
+      "captures": [
+        [
+          9971,
+          "full-time win"
+        ],
+        [
+          19948,
+          "full-time win"
+        ],
+        [
+          30982,
+          "full-time win"
+        ],
+        [
+          39744,
+          "full-time win"
+        ],
+        [
+          47168,
+          "full-time win"
+        ],
+        [
+          57168,
+          "full-time win"
+        ],
+        [
+          67761,
+          "full-time win"
+        ],
+        [
+          68203,
+          "YOU ARE SUPER HERO"
+        ],
+        [
+          68341,
+          "staff roll"
+        ],
+        [
+          73549,
+          "title after cup"
+        ]
+      ]
+    }
+  },
+  "checks": {
+    "card_caption_opaque_pixels": 30312,
+    "cup_wheel_timer": 576,
+    "cup_wheel_pixels": 71680,
+    "guest_champion_pixels": 71680,
+    "release_champion_pixels": 71680
+  },
+  "native_field": {
+    "team_fouls": [
+      1,
+      2,
+      3
+    ],
+    "second_contact": {
+      "offender_slot": 9,
+      "victim_slot": 8,
+      "victim_effect": 9,
+      "first_stopped_tick": 3310
+    },
+    "controller_only": true
+  }
+}

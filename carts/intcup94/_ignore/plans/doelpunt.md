@@ -1,5 +1,7 @@
 # Een doelpunt in International Cup ’94
 
+**Nieuwe uitvoering:** [knockdowns, het fluitsignaal en goals uit een pass](contact-en-pass.md).
+
 De VS kunnen rechts scoren, Frankrijk links. De bal loopt na de doellijn door: het net beweegt, remt het schot en kaatst de bal terug. De stand verandert meteen, de wedstrijdklok stopt, beide coaches reageren op hun eigen ploeg en de grote stand schuift in en uit. Ook bij de eerste aftrap komen de aankondigingen, vlaggen, cijfers en klok uit de ’94-ROM. Bij deze eerdere meting begon Start na de presentatie nog een nieuwe 0–0. De [vervolgmeting van viering en hervatting](hervatting.md) beschrijft de huidige cart: daarin trapt de tegenpartij vanzelf af in dezelfde wedstrijd.
 
 ## Van originele instructie tot uitvoering

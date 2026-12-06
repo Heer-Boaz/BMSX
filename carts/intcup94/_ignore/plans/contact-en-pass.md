@@ -1,0 +1,56 @@
+# Wanneer de scheids fluit en wie een passgoal krijgt
+
+**World 2.2O, 6 december.** Een speler die op zijn knieën valt is op zichzelf geen vrije trap. De vorige cart kon wel de heel korte greep uitvoeren, maar negeerde meerdere oorspronkelijke ingangen voor een duel. De port voert nu ook de twee korte A-sprongen, de gerichte B-aanloop met greep, de springende B-trap en de staande B-slag uit. Dit zijn andere ingrepen dan een sliding op de bal. Op het toetsenbord zijn arcade-A en -B respectievelijk **X en C**.
+
+| Originele instructies | BLua32 en waarneming |
+|---|---|
+| `a370..a438 → b3ec/b454`, `ca84/cb0c`, `b422 → 7622`, `bee4 → c646` | `field_task`, `field_combat`, `reaction`: richting ten opzichte van de tegenstander, sprong, projectie, verlies van balbezit en kniereactie. Op de natuurlijke A-route waren er 24 bezoeken aan de kniereactie en geen toegekende overtreding. Geen nepfluitje op de animatie. |
+| `bece → b490/bb24`, `b566 → cc2e/cc90`, `b666 → ca18` | `relations`, `field_combat`, `grapple`: de tien actieve tegenstanders worden in slotvolgorde onderzocht. De baldrager is niet per se het slachtoffer. De greep test na het tonen van de gemarkeerde pose; de slag test meteen. De springende B-trap test met **−128**, niet +128 (`MOVEQ`). Originele poseprogramma’s en beide spriteafstanden komen uit de ROM. |
+| `c3fc`, `c4aa → c524/c53e → 2071a`, `1aca2`, `1af34/1b000`, `215a6 → 1898` | `reaction`, `referee`, `card_scene`: de greep meldt bij vrijlaten; de springende trap bij **landen**, niet bij de eerste botsing. Een gemist incident geeft geen kaart. De beslissing, de scheidsrechtersanimatie, het fluitsignaal en de latere aankondigingen zijn aparte gebeurtenissen. De controller telt de bestrafte overtredingen; het hoeft niet drie keer dezelfde speler te zijn. |
+| `a9b4 → 8460 → 846a`, `16e78..16fb6`, `173d4`, `24ac6` | `kick`, `ball`, `score`, `goal_actors`: de tik tegen de bal klinkt ook bij een vergeefse pass. Alleen de speler in het laatste-balcontactrecord mag de passvlucht schrijven. De gepasseerde doellijn bepaalt de teamscore, het laatste balcontact de persoonlijke toekenning. Het type trap is geen eigendoelpuntvlag. |
+
+### Uit drie verschillende uitvoeringen
+
+- **Koude originele kast, alleen schakelaars.** De gerichte B-trap begint op klok `A5B`, raakt de tegenstander op `A63`, en wordt bij diens landing gezien op `A74`. Geel op `A74`; het hoorbare commando `22` volgt op `A80` (12 gameticks later). Daarna FOUL, YELLOW CARD, FREE KICK. De derde bestrafte overtreding van deze invoerroute levert rood op. Bij de A-proef doet de scheids niets bij de kniereactie. Zonder opname kunnen we niet vaststellen welke van deze of andere onderbrekingen de speler zag.
+- **Gerichte vergelijking met dezelfde oorspronkelijke pass.** Twee fixtures veranderen bij de fysieke P1-pass alleen de beginpositie van de bal en het richtpunt: vanaf `e620/0c20` over de negatieve doellijn en vanaf `19e0/0c20` over de positieve. Dezelfde VS-speler, hetzelfde pascommando, zelfde snelheid. De ROM kiest op klok `A66` respectievelijk 1–0 en een gewone viering, of 0–1 en een eigen doelpunt. Op `A85` begint de bijbehorende taak voor diezelfde speler. De derde fixture geeft de tegenstander het balbezit vóór de passafgifte: de ROM keert bij `8470` terug zonder een vlucht te schrijven. De BLua32-tests vergelijken de balwoorden, score, persoonlijke credit, animatie en cameradoel. Er is niet vastgesteld dat dit betwiste contact de oorzaak van de gemelde spelsituatie was.
+- **Betaalde Libretro-release, alleen fysieke controllerinvoer.** Op de passroute scoort VS-slot 5 rechtstreeks met C: 1–0, één persoonlijke goal, viering 3 en de camera bij die speler. In dezelfde scène kunnen spelers van de **tegenpartij** wel degelijk neerknielen. De veldreplay doorloopt geel, geel, rood, uit het veld, vrije trap en hervatting met tien spelers. Bij het tweede incident is het springende slachtoffer van B-effect 9 rechtstreeks aan de bestrafte speler gekoppeld. De drie replays bevatten alleen schakelaars en opnamemarkeringen. Een afzonderlijke betaalde run haalt opnieuw zeven overwinningen.
+- **Geluid met het publiek aan.** De gestopte veldreplay levert het fluitje aan de publieke PCM-callback van de core, niet alleen aan een commandolog. De ruwe correlatie met het geïsoleerde originele fluitje is 0,7068; die haalt de drempel van 0,9 voor een *geïsoleerd* effect niet. Zelfs de originele **kastmix** haalt hier slechts 0,8100. In de frequentieband die uit het originele sample alleen volgt (3–4 kHz, 99,4% van zijn energie) zijn die waarden 0,9701 en 0,9995. De geschatte amplitudeverhoudingen zijn 0,961 en 1,002. Geen kanaal gedempt en het fluitje niet kunstmatig versterkt. Geen uitspraak over het luidsprekervolume van een host.
+
+### Kosten en vervolg
+
+De release beslaat 12.429.780 bytes, 162.030 meer dan bij de vorige meting. De spritegegevens blijven ROM-resident; de extra poses delen dezelfde vier tegelcachepagina’s en framebuffer. De DBRA-programma’s gebruiken 166 extra ROM-bytes. Detectie tijdens een slag of sprong bestrijkt maximaal tien veldspelers; het bestaande spelersregister en het lopende programma dragen de toestand. Geen verzameling treffers of allocatie per geteste speler. Er is geen nieuwe Mini-frametijdmeting gedaan.
+
+Open zijn onder meer de overige **neutrale** B-technieken op middellange afstand (`b6ea/b822/b980/b9d8/bada`), hun specifieke slachtoffers, verdere AI-ingangen en de afzonderlijke blessurebeslissing na herhaalde incidenten. Deze zijn niet vervangen door een universele overtreding. Voor een afwijkende passgoal: leg doellijn, laatst aangeraakte speler en ploeg, cameradoel en wel/geen GOAL-letters op de oorspronkelijke én de BMSX-tick vast; een losse kniepose onderscheidt de situaties niet.
+
+[Meetgegevens met bronstand, beeldvensters en replayhashes](2026-12-06-contact-en-pass-meting.json). Codebasis voor de onafhankelijke uitvoering: [MAME: Taito F3 en World-ROM-definitie](https://github.com/mamedev/mame/blob/master/src/mame/taito/taito_f3.cpp). De beslissingen hierboven komen uit de uitvoering van het eigen World-programma, niet uit de driver.
+
+### Herhalen
+
+Maak de cart met de eigen World-zip zoals in [de bestaande kaartmeting](kaarten-en-vrije-trappen.md). Vanuit de repo-root, met lege submappen onder `$O`:
+
+```sh
+T=carts/intcup94; S=$T/_ignore/tools
+for move in a b; do
+  npm run test:exec -- "$PY" "$S/capture_discipline.py" --mame "$MAME" --rom-dir "$ROMS" \
+    --challenge "$move" --wav --out "$O/f3-$move"
+done
+for goal in regular own contested; do
+  npm run test:exec -- "$PY" "$S/capture_match.py" --mame "$MAME" --rom-dir "$ROMS" \
+    --route pass --pass-fixture "$goal" --out "$O/f3-pass-$goal"
+done
+for case in contact pass_credit; do
+  npm run test:exec -- node dist/host_headless_tooling.debug.js --debug --test "$T/tests/${case}_assert.lua" \
+    --capture-dir "$O/test-$case" intcup94
+done
+mkdir -p "$O/card"
+gzip -dc "$T/_ignore/replays/contact-field-input.json.gz" > "$O/card/input.json"
+H=(dist/bmsx_libretro_host.wsl --core dist/libretro_bmsx.so dist/intcup94.rom --backend software
+   --video sdl --hidden-window --system-dir dist/system --no-audio --rewind off --crt-postprocessing off --dither off)
+npm run test:exec -- env SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software IC94_PCM="$O/card/output.raw" \
+  IC94_PCM_START_CAPTURE=frame_02866.png IC94_PCM_STOP_CAPTURE=frame_02926.png \
+  gdb -batch -x "$S/libretro_pcm.gdb" --args "${H[@]}" --input-timeline "$O/card/input.json"
+# $O/note22 is de geïsoleerde MAME-probe (probe_sound.lua, IC94_COMMANDS=22).
+npm run test:exec -- "$PY" "$S/compare_field_whistle.py" "$O/note22" "$O/f3-b/field.wav" "$O/card/output.raw"
+```
+
+De wedstrijdtest vraagt nu om een echte open-handredding, niet om de eerste willekeurige onderbreking na een Franse trap. De roulettescreenshot meldt de waargenomen kasttimer: vergelijk precies die met `capture_cup.py --roulette-timeout` en `cup_pixels.py --roulette-tick <timer>`. Zo blijft de volledige pixelvergelijking geldig als het scherm één korte stand overslaat.
