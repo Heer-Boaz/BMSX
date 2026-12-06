@@ -384,11 +384,11 @@ static void test_evdev_controller_layouts(void) {
 		{BTN_SELECT, BTN_SELECT, RETRO_DEVICE_ID_JOYPAD_SELECT},
 		{BTN_START, BTN_START, RETRO_DEVICE_ID_JOYPAD_START},
 	};
-	// Enumerate a keyboard, Clover sockets 2 and 1, two identical USB
-	// pads, and one excess pad. Only the four admitted pads publish buttons.
-	const char* names[] = {"Keyboard", "Nintendo Clovercon - controller2", "Nintendo Clovercon - controller1",
-		"USB Gamepad", "USB Gamepad", "USB Gamepad"};
-	const unsigned ports[] = {BMSX_LIBRETRO_JOYPAD_PORTS, 1, 0, 2, 3, BMSX_LIBRETRO_JOYPAD_PORTS};
+	// Discovery order is not port order: USB is discovered before both
+	// Clover sockets. A keyboard and excess pad must not publish as P1.
+	const char* names[] = {"Keyboard", "USB Gamepad", "Nintendo Clovercon - controller2",
+		"Nintendo Clovercon - controller1", "USB Gamepad", "USB Gamepad"};
+	const unsigned ports[] = {BMSX_LIBRETRO_JOYPAD_PORTS, 2, 1, 0, 3, BMSX_LIBRETRO_JOYPAD_PORTS};
 	int pipes[6][2];
 	char paths[6][64];
 	g_input_devices = (InputDevices){0};
@@ -399,10 +399,9 @@ static void test_evdev_controller_layouts(void) {
 		close(fd);
 		evdev_name = names[i];
 		evdev_supported_key = i == 0 ? KEY_SPACE : BTN_SOUTH;
-		evdev_snapshot = i == 1;
+		evdev_snapshot = i == 2;
 		open_evdev_device(paths[i]);
 		InputDevice* device = &g_input_devices.devices[i];
-		require(device->pad_port == ports[i], "only gamepads claim vacant ports; Clovercons prefer their socket");
 		if (evdev_snapshot) {
 			require(device->pad_state == (1u << RETRO_DEVICE_ID_JOYPAD_B) && device->has_abs_xy
 				&& device->abs_x == 40 && device->abs_y == -40, "already-held buttons and axes sampled at open");
@@ -414,6 +413,9 @@ static void test_evdev_controller_layouts(void) {
 		device->fd = pipes[i][0];
 	}
 	evdev_snapshot = false;
+	assign_evdev_ports();
+	for (unsigned i = 0; i < 6; ++i)
+		require(g_input_devices.devices[i].pad_port == ports[i], "USB discovery cannot displace a numbered Clover socket");
 	open_evdev_device(paths[1]);
 	require(g_input_devices.device_count == 6 && g_input_devices.devices[1].fd == pipes[1][0], "no duplicate after hotplug");
 	const struct input_event extra = {.type = EV_KEY, .code = BTN_MODE, .value = 1};
@@ -423,7 +425,7 @@ static void test_evdev_controller_layouts(void) {
 	for (size_t j = 0; j < sizeof(bindings) / sizeof(bindings[0]); ++j) {
 		for (int down = 1; down >= 0; --down) {
 			for (unsigned i = 1; i <= 4; ++i) {
-				const struct input_event key = {.type = EV_KEY, .code = i <= 2 ? bindings[j].clovercon : bindings[j].standard,
+				const struct input_event key = {.type = EV_KEY, .code = (i == 2 || i == 3) ? bindings[j].clovercon : bindings[j].standard,
 					.value = down};
 				require(write(pipes[i][1], &key, sizeof(key)) == sizeof(key), "independent switch delivered");
 				poll_evdev_devices();
@@ -438,12 +440,12 @@ static void test_evdev_controller_layouts(void) {
 	const struct input_event faces[] = {
 		{.type = EV_KEY, .code = BTN_A, .value = 1}, {.type = EV_KEY, .code = BTN_B, .value = 1},
 		{.type = EV_KEY, .code = BTN_X, .value = 1}, {.type = EV_KEY, .code = BTN_Y, .value = 1}};
-	require(write(pipes[2][1], faces, sizeof(faces)) == sizeof(faces), "one pad presses all face buttons");
+	require(write(pipes[3][1], faces, sizeof(faces)) == sizeof(faces), "one pad presses all face buttons");
 	const uint16_t face_mask = (1u << RETRO_DEVICE_ID_JOYPAD_A) | (1u << RETRO_DEVICE_ID_JOYPAD_B)
 		| (1u << RETRO_DEVICE_ID_JOYPAD_X) | (1u << RETRO_DEVICE_ID_JOYPAD_Y);
 	const struct input_event select = {.type = EV_KEY, .code = BTN_SELECT, .value = 1};
 	const struct input_event start = {.type = EV_KEY, .code = BTN_START, .value = 1};
-	require(write(pipes[1][1], &select, sizeof(select)) == sizeof(select) &&
+	require(write(pipes[2][1], &select, sizeof(select)) == sizeof(select) &&
 		write(pipes[4][1], &start, sizeof(start)) == sizeof(start), "two different ports hold different halves of a chord");
 	poll_evdev_devices();
 	require(g_input_devices.pad_states[0] == face_mask && g_input_devices.pad_states[1] == (1u << RETRO_DEVICE_ID_JOYPAD_SELECT)
@@ -454,6 +456,7 @@ static void test_evdev_controller_layouts(void) {
 	require(disconnected_port == 3 && !g_input_devices.pad_states[3] && g_input_devices.pad_states[0] == face_mask
 		&& g_input_devices.pad_states[1] == (1u << RETRO_DEVICE_ID_JOYPAD_SELECT), "unplugging P4 preserves the other three ports");
 	open_evdev_device(paths[4]);
+	assign_evdev_ports();
 	require(g_input_devices.device_count == 6 && g_input_devices.devices[4].pad_port == 3, "new pad occupies the vacated port");
 	input_devices_set_cancel_gamepad_callback(NULL);
 	input_devices_close();

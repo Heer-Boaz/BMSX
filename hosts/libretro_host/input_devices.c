@@ -51,6 +51,7 @@ typedef struct InputDevice {
 	bool has_hat;
 	bool has_abs_xy;
 	bool clovercon_buttons;
+	bool needs_pad_port;
 	unsigned pad_port;
 	uint16_t pad_state;
 	uint16_t published_pad_state;
@@ -292,23 +293,12 @@ static void open_evdev_device(const char* path) {
 			}
 		}
 	}
+	device.needs_pad_port = gamepad;
 	device.pad_port = BMSX_LIBRETRO_JOYPAD_PORTS;
-	if (gamepad) {
-		unsigned used = 0;
-		for (size_t i = 0; i < input->device_count; ++i) {
-			const InputDevice* other = &input->devices[i];
-			if (other->fd >= 0) used |= (1u << other->pad_port);
-		}
-		unsigned preferred = 0;
-		if (device.clovercon_buttons) {
-			const char* number = name + sizeof("Nintendo Clovercon - controller") - 1;
-			if ((unsigned)(number[0] - '1') < BMSX_LIBRETRO_JOYPAD_PORTS && number[1] == '\0')
-				preferred = (unsigned)(number[0] - '1');
-		}
-		if (!(used & (1u << preferred))) device.pad_port = preferred;
-		else for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) {
-			if (!(used & (1u << port))) { device.pad_port = port; break; }
-		}
+	if (device.clovercon_buttons) {
+		const char* number = name + sizeof("Nintendo Clovercon - controller") - 1;
+		if ((unsigned)(number[0] - '1') < BMSX_LIBRETRO_JOYPAD_PORTS && number[1] == '\0')
+			device.pad_port = (unsigned)(number[0] - '1');
 	}
 	uint8_t pressed[(KEY_MAX + 8) / 8] = {0};
 	if (ioctl(fd, EVIOCGKEY(sizeof(pressed)), pressed) >= 0) {
@@ -355,6 +345,35 @@ static void open_evdev_device(const char* path) {
 	fprintf(stderr, "[libretro-host] input %s opened%s\n", path, device.clovercon_buttons ? " (Clovercon)" : "");
 }
 
+// A discovery batch has no player order (readdir/inotify). Preserve live
+// assignments, seat new numbered Clovercons first, then fill the free ports.
+static void assign_evdev_ports(void) {
+	InputDevices* input = &g_input_devices;
+	unsigned occupied = 0;
+	for (size_t i = 0; i < input->device_count; ++i) {
+		const InputDevice* d = &input->devices[i];
+		if (d->fd >= 0 && !d->needs_pad_port && d->pad_port < BMSX_LIBRETRO_JOYPAD_PORTS)
+			occupied |= 1u << d->pad_port;
+	}
+	for (size_t i = 0; i < input->device_count; ++i) {
+		InputDevice* d = &input->devices[i];
+		if (d->needs_pad_port && d->pad_port < BMSX_LIBRETRO_JOYPAD_PORTS && !(occupied & (1u << d->pad_port))) {
+			occupied |= 1u << d->pad_port;
+			d->needs_pad_port = false;
+		}
+	}
+	for (size_t i = 0; i < input->device_count; ++i) {
+		InputDevice* d = &input->devices[i];
+		if (d->needs_pad_port) {
+			unsigned port = 0;
+			while (port < BMSX_LIBRETRO_JOYPAD_PORTS && (occupied & (1u << port))) ++port;
+			d->pad_port = port;
+			d->needs_pad_port = false;
+			if (port < BMSX_LIBRETRO_JOYPAD_PORTS) occupied |= 1u << port;
+		}
+	}
+}
+
 static void open_evdev_devices(void) {
 	DIR* directory = opendir("/dev/input");
 	if (!directory) host_fatal("Cannot open /dev/input: %s", strerror(errno));
@@ -390,6 +409,7 @@ static void poll_evdev_hotplug(void) {
 			}
 			offset += sizeof(*event) + event->len;
 		}
+		assign_evdev_ports();
 	}
 }
 
@@ -829,6 +849,7 @@ void input_devices_open(
 		}
 		g_input_devices.evdev_watch_active = true;
 		open_evdev_devices();
+		assign_evdev_ports();
 		if (!g_input_devices.device_count) host_fatal("No input devices opened in /dev/input");
 		return;
 	}
