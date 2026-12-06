@@ -2,6 +2,8 @@
 
 **Status:** de overwinning eindigt niet meer op het scoreblad. Eén credit kan zonder nieuwe inworp zes tegenstanders selecteren en zeven duels afwerken. Na de zevende winst verschijnt de originele vierregelige **YOU ARE SUPER HERO**-kaart, daarna de aftiteltekst en GAME OVER. Dit is **geen** claim dat de volledige arcade inclusief alle cinematografie, overtredingen, menu's en muziek is gereconstrueerd.
 
+**Vervolg:** [Twee spelers en vier hostpoorten](twee-spelers.md) beschrijft de inmiddels speelbare coöp- en versusroute en wat er nog ontbreekt aan de landkeuze. Onderstaande meting betreft de éénspelerbeker.
+
 | Origineel | Eigenaar in de cart | Controle |
 |---|---|---|
 | `1f868/2014a/20536` (World-roster), `201ee..203e8` | `game/cup.lua`: één RNG-woord bepaalt waar het rondlopen door de landentabel begint. Het eigen en de verslagen landen vallen af. Na een actieflank of time-out stopt de wijzer niet onmiddellijk: de reeks 4/8/8 en de laatste 1–4 stappen horen bij de uitkomst. | Alle zes handmatig gestopte selecties tegen dezelfde 68020-ingangstoestanden. Onafhankelijke timeout- en herkansingstest. |

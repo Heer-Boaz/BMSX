@@ -1,0 +1,273 @@
+{
+  "meting": "2026-12-06 – World 2.2O, lokale tweespeler en vier Custom Host-poorten",
+  "bronstanden_bij_proef": {
+    "cart": "d70b020b54e7cd3f50d689ebb0f40609c3694f96",
+    "host": "594dfcd84d6560319c007dbed5c90234be737f51",
+    "geintegreerde_master": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947",
+    "integratie": "265aa98844ed305b737c8e8ad82e0133fa4157ad"
+  },
+  "artefacten": {
+    "intcup94.rom": {
+      "bytes": 12608150,
+      "sha256": "32c2d17a6965fd7bf420476a0a0fb8317905a7d59e0e1b91f2d72e5a888fe474"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 15700974,
+      "sha256": "8b8c2303f2f88118938fe52b7e1ce2c7c6e35b4557624005586e5d8b1a2eb11b"
+    },
+    "bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5108184,
+      "sha256": "5a2ef0d7fa193b862c8798e0d532394ee089eae5bf64c5470d16b17b28c02586"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 795168,
+      "sha256": "c979dd4e7bf13680fdad8b718bdf6162342f767fc0ebecc7d5bcaf608e267e5d"
+    },
+    "bmsx_libretro_host": {
+      "bytes": 122720,
+      "sha256": "eb15ad06253202d0cc218cf42d97308c42f028e839cfc2c86eb6e30d2b6ebedf"
+    },
+    "ic_faces.bin": {
+      "bytes": 123392,
+      "sha256": "a20acb2dd5adbaf9fa4171354306ae9a6e8af9c6146d4a41629b8304631ec286"
+    },
+    "ic_colors.bin": {
+      "bytes": 57460,
+      "sha256": "52509455fb1d016de2830407206d2b70fbb28481184cba8eedd7b964aa0a982b"
+    }
+  },
+  "mame": {
+    "both": {
+      "ports_csv_sha256": "990c94ea7ff547fd0fc586f1a6080918fde488d60c61a8affd13785efae722fb",
+      "samples": [
+        {
+          "frame": "3420",
+          "goals0": "0",
+          "team0": "13",
+          "humans0": "1",
+          "goals1": "0",
+          "team1": "0b",
+          "humans1": "1",
+          "minutes": "2",
+          "seconds": "45",
+          "dip": "ff8d",
+          "state1": "13",
+          "member1": "00",
+          "captain1": "0040f568",
+          "controlled1": "0040f968",
+          "state2": "0b",
+          "member2": "07",
+          "captain2": "00410068",
+          "controlled2": "00410368"
+        }
+      ]
+    },
+    "same": {
+      "ports_csv_sha256": "22e30b1452d8face34fb067111382e8657ed3d29fdbffdee094913b549315a9f",
+      "samples": [
+        {
+          "frame": "3420",
+          "goals0": "0",
+          "team0": "13",
+          "humans0": "2",
+          "goals1": "0",
+          "team1": "03",
+          "humans1": "0",
+          "minutes": "2",
+          "seconds": "49",
+          "dip": "ff8d",
+          "state1": "13",
+          "member1": "00",
+          "captain1": "0040f568",
+          "controlled1": "0040fa68",
+          "state2": "13",
+          "member2": "07",
+          "captain2": "0040f668",
+          "controlled2": "0040f968"
+        }
+      ]
+    },
+    "joincoop": {
+      "ports_csv_sha256": "31b0f3d14245d44ce732a25e164fa3b4289e5c48e10cc02c725cce26d20792d0",
+      "samples": [
+        {
+          "frame": "3120",
+          "goals0": "0",
+          "team0": "13",
+          "humans0": "1",
+          "goals1": "0",
+          "team1": "15",
+          "humans1": "0",
+          "minutes": "1",
+          "seconds": "23",
+          "dip": "ff8d",
+          "state1": "13",
+          "member1": "00",
+          "captain1": "0040f568",
+          "controlled1": "0040f568",
+          "state2": "ff",
+          "member2": "ff",
+          "captain2": "00000000",
+          "controlled2": "00000000"
+        },
+        {
+          "frame": "3420",
+          "goals0": "0",
+          "team0": "13",
+          "humans0": "2",
+          "goals1": "0",
+          "team1": "15",
+          "humans1": "0",
+          "minutes": "2",
+          "seconds": "48",
+          "dip": "ff8d",
+          "state1": "13",
+          "member1": "00",
+          "captain1": "0040f568",
+          "controlled1": "0040fd68",
+          "state2": "13",
+          "member2": "00",
+          "captain2": "0040f668",
+          "controlled2": "0040fb68"
+        }
+      ]
+    },
+    "paid2": {
+      "ports_csv_sha256": "fc24aeaad032aca1daf3ef212a97f943ccf019fc9ae853bb0e6d6f36216f6dfd",
+      "samples": [
+        {
+          "frame": "3420",
+          "goals0": "0",
+          "team0": "13",
+          "humans0": "1",
+          "goals1": "0",
+          "team1": "0b",
+          "humans1": "1",
+          "minutes": "2",
+          "seconds": "45",
+          "dip": "ff8d",
+          "state1": "13",
+          "member1": "00",
+          "captain1": "0040f568",
+          "controlled1": "0040f968",
+          "state2": "0b",
+          "member2": "07",
+          "captain2": "00410068",
+          "controlled2": "00410368"
+        },
+        {
+          "frame": "3960",
+          "goals0": "0",
+          "team0": "13",
+          "humans0": "0",
+          "goals1": "1",
+          "team1": "0b",
+          "humans1": "1",
+          "minutes": "1",
+          "seconds": "30",
+          "dip": "ff8d",
+          "state1": "93",
+          "member1": "80",
+          "captain1": "0040f568",
+          "controlled1": "0040f968",
+          "state2": "0b",
+          "member2": "07",
+          "captain2": "00410068",
+          "controlled2": "00410068"
+        }
+      ]
+    }
+  },
+  "cartscenario_bestanden": 30,
+  "cartscenario_geslaagd": 102,
+  "waarvan_nieuw": {
+    "two_keyboard": 2,
+    "two_ports": 6
+  },
+  "ctest_geslaagd": [
+    "bmsx_libretro_host_input_devices_tests",
+    "bmsx_libretro_host_sdl_ports_tests",
+    "bmsx_libretro_input_tests"
+  ],
+  "wsl_release_sdl": {
+    "coop": {
+      "pads": 4,
+      "route_completed": true,
+      "png_sha256": {
+        "sdl_present_520": "f51a8b113427fe05bbcfaff5f923af4b51be986d9636e61e564a7f75fd674c10",
+        "sdl_present_675": "fdecf5f1fbe0aec85c43be5bec7829b04fc4f764bcd44d9a55e97f7bbd443838",
+        "sdl_present_805": "e957a55e2f5e547141968661baafc4c782c982cd78ee1def62db7ff6ba98f3c2"
+      }
+    },
+    "versus": {
+      "pads": 4,
+      "route_completed": true,
+      "png_sha256": {
+        "sdl_present_520": "f51a8b113427fe05bbcfaff5f923af4b51be986d9636e61e564a7f75fd674c10",
+        "sdl_present_675": "e7298bd69aa7407c94eda7435ebacea7c586f9e86ef345783fd12dc1f2082c35",
+        "sdl_present_805": "bc6b3d18bd0f043902fdec54ab79085772f99a64e4e3f0de329a78e2b543fb60"
+      }
+    }
+  },
+  "vergelijking_portretten": {
+    "arcade_png_sha256": "39f9de91b99f47ee122b3731aca6286f5f5290c10a92ea76f5222f81ea541c73",
+    "arcade_frame": 3420,
+    "sdl_present": 675,
+    "kleur": "RGB-kanalen >> 3, zonder schalen",
+    "vensters": [
+      {
+        "port": 1,
+        "arcade_xyxy_exclusive": [
+          6,
+          17,
+          41,
+          40
+        ],
+        "native_xyxy_exclusive": [
+          6,
+          25,
+          41,
+          48
+        ],
+        "equal_rgb555": 805,
+        "compared": 805
+      },
+      {
+        "port": 2,
+        "arcade_xyxy_exclusive": [
+          278,
+          17,
+          313,
+          40
+        ],
+        "native_xyxy_exclusive": [
+          278,
+          25,
+          313,
+          48
+        ],
+        "equal_rgb555": 805,
+        "compared": 805
+      }
+    ]
+  },
+  "overige_regressie_rgb555": {
+    "roulette": {
+      "gelijk": 71680,
+      "totaal": 71680
+    },
+    "kampioen": {
+      "gelijk": 71680,
+      "totaal": 71680
+    }
+  },
+  "snes_mini": {
+    "armhf_host_elf_afhankelijkheden": 26,
+    "doelrootfs_loader_cli": "geslaagd",
+    "fysieke_vierpadproef": false
+  }
+}
