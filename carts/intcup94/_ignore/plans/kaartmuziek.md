@@ -26,7 +26,7 @@ De offline instrumentproef meet de originele oscillatoren per **losse toets**. D
 
 **De beker is op deze release opnieuw uitgespeeld.** De oude selectiereplay had nog de juiste eerste twee uitslagen, maar niet meer de verwachte landenvlaggen in de HUD op het derde meetmoment. Het oude meetbestand is niet aangepast. De [nieuwe eenmuntreplay](../replays/kaartmuziek-beker-input.json.gz) speelt zeven wedstrijden en wint de finale met de VS tegen Griekenland (7–0). Alle zeven eindstanden zijn van de echte HUD gelezen. Het volledige eindscherm **YOU ARE SUPER HERO** is 71.680/71.680 actieve pixels gelijk aan World; de gesproken uitroep in de core-uitgang correleert over 1,35 s voor 0,9986 met de originele DAC (gain 1,005). Daarna volgen de aftiteling en de titel.
 
-**Nog open:** de kleine kaart met land, rugnummer en spelersgegevens onder de grote gelekaartletters (`2a148/2a2aa`) ontbreekt nog. Neem de velden en FIX-tegels uit de World-ROM, niet uit een hostfont. Deze vergelijking betreft betaalde wedstrijden; hij bewijst niet de geluidskeuzes in attractmodus of de muziek en coachreacties van andere scènes.
+**Vervolg:** het destijds ontbrekende [spelerspaneel](spelerspaneel.md) is afzonderlijk teruggevonden, overgezet en gemeten bij gele én rode kaarten en gewone doelpunten. Deze vergelijking betreft betaalde wedstrijden; hij bewijst niet de geluidskeuzes in attractmodus of de muziek en coachreacties van andere scènes.
 
 ## Herhalen
 

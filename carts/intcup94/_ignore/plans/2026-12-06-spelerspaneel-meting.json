@@ -1,0 +1,330 @@
+{
+  "date": "2026-12-06",
+  "observed_master": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947",
+  "implementation": "e34b8de91605fe9dfee7c21270f6c71013b65ba5",
+  "scope": "International Cup 94 World 2.2O scorer/offender FIX; observations are not engine or BIOS dependencies.",
+  "world": {
+    "cards": [
+      {
+        "issue_tick": "EB0",
+        "return_pc": "2098C",
+        "actor": "40F768",
+        "flags": "C085",
+        "role": "2",
+        "name_at": "2B548",
+        "rows": [
+          "USA  No. 9",
+          "   F.ATKINS  ",
+          "SCORE:  0",
+          "FOUL:  1"
+        ],
+        "screen": "bd4d2629043d9695e266aaa7e2ca2cc1c51fa962862e810b73335bc7a06a6f47",
+        "clear_tick": "F78",
+        "clear_return_pc": "1AFCE"
+      },
+      {
+        "issue_tick": "1791",
+        "return_pc": "2098C",
+        "actor": "40F668",
+        "flags": "C011",
+        "role": "1",
+        "name_at": "2B556",
+        "rows": [
+          "USA  No.10",
+          "   A.CORIA   ",
+          "SCORE:  0",
+          "FOUL:  1"
+        ],
+        "screen": "c7742976fa0e60ed8c5449acb011c8f15532b1cefab3aa33b3c9a90cd257472e",
+        "clear_tick": "183F",
+        "clear_return_pc": "1AFCE"
+      },
+      {
+        "issue_tick": "1B2F",
+        "return_pc": "2098C",
+        "actor": "40FA68",
+        "flags": "C095",
+        "role": "5",
+        "name_at": "2B51E",
+        "rows": [
+          "USA  No. 6",
+          "   V.SHEBE   ",
+          "SCORE:  0",
+          "FOUL:  1"
+        ],
+        "screen": "42ff3072d6471d5e747146b2a549e0161015b6716637c3b1104ae0e70f9a907f",
+        "clear_tick": "1D88",
+        "clear_return_pc": "1B154"
+      },
+      {
+        "issue_tick": "1F6C",
+        "return_pc": "2098C",
+        "actor": "40FB68",
+        "flags": "C095",
+        "role": "6",
+        "name_at": "2B510",
+        "rows": [
+          "USA  No. 5",
+          "   T.ANGER   ",
+          "SCORE:  0",
+          "FOUL:  1"
+        ],
+        "screen": "3295febfcedbab2587e9b8ae08010d3c9514e05197986e9b19de1df4d731f59e",
+        "clear_tick": "202E",
+        "clear_return_pc": "1AFCE"
+      },
+      {
+        "issue_tick": "221A",
+        "return_pc": "2098C",
+        "actor": "40F868",
+        "flags": "C011",
+        "role": "3",
+        "name_at": "2B53A",
+        "rows": [
+          "USA  No. 8",
+          "   P.ZALDIS  ",
+          "SCORE:  0",
+          "FOUL:  1"
+        ],
+        "screen": "c75c0ae711707636a21f4806ac81bd09cecd6d2f67b215c732919016b45da715",
+        "clear_tick": "22E0",
+        "clear_return_pc": "1AFCE"
+      },
+      {
+        "issue_tick": "2611",
+        "return_pc": "2098C",
+        "actor": "40F968",
+        "flags": "C011",
+        "role": "4",
+        "name_at": "2B52C",
+        "rows": [
+          "USA  No. 7",
+          "  H.JONSHIL  ",
+          "SCORE:  0",
+          "FOUL:  1"
+        ],
+        "screen": "4c0539f3ab064cf9507fd666539064e347e500e6eee771046e237c08d08df79c"
+      }
+    ],
+    "goal": [
+      {
+        "issue_tick": "145B",
+        "return_pc": "1711E",
+        "actor": "410468",
+        "flags": "C111",
+        "role": "4",
+        "name_at": "2AA9C",
+        "rows": [
+          "FRA  No. 7",
+          "   N.MONLO   ",
+          "SCORE:  1",
+          "FOUL:  0"
+        ],
+        "screen": "aa745d408d5e7f50eac72e01b4abf6bebfbc6ff57781158f91f776a0cf630be5",
+        "clear_tick": "1686",
+        "clear_return_pc": "171E0"
+      }
+    ],
+    "japan": [
+      {
+        "issue_tick": "145B",
+        "return_pc": "1711E",
+        "actor": "410468",
+        "flags": "C311",
+        "role": "0",
+        "name_at": "2A4D2",
+        "rows": [
+          "JPN  No.11",
+          "  E.KUNIDERA ",
+          "SCORE:255",
+          "FOUL:100"
+        ],
+        "screen": "3595d0772eecfff19614454b1d11af68b4b9c3cf59f83eb5b7e3c0d883e51e0d"
+      }
+    ]
+  },
+  "assets": {
+    "ic_player_info.bin": {
+      "bytes": 6062,
+      "sha256": "6613ab303c063a76fd5d0ec225fe76aed22e6f673d7dc570891baffbd45c01dc"
+    },
+    "ic_goal.bin": {
+      "bytes": 66032,
+      "sha256": "fe95a31d3cb80306ae9a319390c6adb366f220da60ffad51261cb492451d05e8"
+    },
+    "player-info.rom": {
+      "bytes": 17384610,
+      "sha256": "c61d0c118acfee7320ea899cc9713d62189b3c57efdc110fbf6467511af4541b"
+    },
+    "player-info.debug.rom": {
+      "bytes": 20630618,
+      "sha256": "3604fee082ca508574a2ea0889a479c8b7a331852115d685a68dab7f542b07f9"
+    },
+    "bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5108184,
+      "sha256": "5a2ef0d7fa193b862c8798e0d532394ee089eae5bf64c5470d16b17b28c02586"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 795168,
+      "sha256": "c979dd4e7bf13680fdad8b718bdf6162342f767fc0ebecc7d5bcaf608e267e5d"
+    }
+  },
+  "rom_preparation": "Full private rebuild from audited World ZIP was byte-identical to the build input directory.",
+  "reference": "Two paid, cold, unchanged World matches, MAME 0.285. Japan is a separate controlled printer entry, not claimed as a selectable World team. Pass fixtures only set the initial delivery position and target.",
+  "pas_made_or_own": {
+    "regular": [
+      "REGULAR A66 40F568 40F568 3880 E5FD C20 A 1 0 23 A9000",
+      "CELEBRATE A85 40F568 40F568 2882 E5A3 C20 18 1 0 C FFF39000",
+      "PLAYER_INFO B09 40F568 40F568 2880 E6CB C20 0 1 0 0 0"
+    ],
+    "own": [
+      "OWN A66 410068 40F568 3880 1A03 C20 A 0 1 23 A9000",
+      "LAMENT A85 40F568 40F568 2882 1A5D C20 18 0 1 C FFF39000"
+    ]
+  },
+  "native_field": {
+    "cards": [
+      "frame_01100.png                                             0",
+      "frame_01460.png USA  No.10    A.CORIA    SCORE:  0 FOUL:  1 1264",
+      "frame_01628.png                                             0",
+      "frame_02396.png USA  No. 6    V.SHEBE    SCORE:  0 FOUL:  1 1270",
+      "frame_02564.png                                             0",
+      "frame_03620.png USA  No. 3     M.HECT    SCORE:  0 FOUL:  1 1205",
+      "frame_04196.png                                             0"
+    ],
+    "goals": [
+      "frame_01100.png                                             0",
+      "frame_03308.png USA  No. 3     M.HECT    SCORE:  1 FOUL:  0 1205",
+      "frame_03764.png                                             0",
+      "frame_04484.png USA  No. 6    V.SHEBE    SCORE:  1 FOUL:  0 1270",
+      "frame_04940.png                                             0",
+      "frame_06548.png USA  No. 6    V.SHEBE    SCORE:  2 FOUL:  0 1302",
+      "frame_07028.png                                             0",
+      "frame_08564.png USA  No. 3     M.HECT    SCORE:  2 FOUL:  0 1237",
+      "frame_08900.png                                             0"
+    ]
+  },
+  "direct_original_vs_cart_opaque_pixels": {
+    "release_A_CORIA": 1264,
+    "release_V_SHEBE": 1270,
+    "debug_Japan_255_100": 1604,
+    "format": "Exact BGR555, including black; transparent pixels show independently evolving pitch and are not compared."
+  },
+  "sdl_virtual_4_ports": [
+    "versus/eight member tiles: 12288/12288",
+    "versus/thirty flags: 23040/23040",
+    "versus/field face 1P: 805/805",
+    "versus/field face 2P: 805/805",
+    "coop/field face 1P: 805/805",
+    "coop/field face 2P: 805/805"
+  ],
+  "guest": {
+    "passed": 115,
+    "suites": 34
+  },
+  "wsl_cost": {
+    "before": [
+      "retro_run count=3200 avg_ms=0.647 p95_ms=0 p99_ms=1 max_ms=2.531 buckets_ms=0:3139,1:60,2:1",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=3200 dropped=0 warmup_frames=1400",
+      "over_15ms=0"
+    ],
+    "after": [
+      "retro_run count=3200 avg_ms=0.678 p95_ms=0 p99_ms=1 max_ms=2.460 buckets_ms=0:3105,1:93,2:2",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=3200 dropped=0 warmup_frames=1400",
+      "over_15ms=0"
+    ],
+    "work": "Same unpaced physical-input timeline on x86-64 software core, 1400 warm-up + 3200 frames; no audio device, screenshots or screen swap. No Mini timing claim."
+  },
+  "native_replay": {
+    "key_edges": 4038,
+    "coin_closures": 1,
+    "p1_start_closures": 1,
+    "whistles": [
+      [
+        11165,
+        6,
+        "FRA",
+        4,
+        0
+      ],
+      [
+        22416,
+        9,
+        "SWE",
+        6,
+        0
+      ],
+      [
+        30928,
+        2,
+        "ITA",
+        1,
+        0
+      ],
+      [
+        40995,
+        7,
+        "GBR",
+        3,
+        0
+      ],
+      [
+        52262,
+        26,
+        "DEN",
+        6,
+        0
+      ],
+      [
+        60666,
+        13,
+        "BEL",
+        1,
+        0
+      ],
+      [
+        72600,
+        16,
+        "GRE",
+        7,
+        0
+      ]
+    ],
+    "champion_frame": 73042,
+    "staff_frame": 73180,
+    "attract_frame": 78388,
+    "hero_pcm_window": [
+      72942,
+      73180
+    ],
+    "timeline": {
+      "bytes": 16254,
+      "sha256": "ee9b54077c27cb3761c8044b7f069bfade468a4cf3edd94f64163c8010c0feac"
+    },
+    "window_pcm": {
+      "bytes": 918308,
+      "sha256": "088efc22c6aa4fca929b3b94a83c05ba04b90ea6e0a0e2c30e29970730e255e6"
+    },
+    "scoreboard": [
+      "wheel-350: 71680/71680",
+      "champion: 71680/71680",
+      "1: USA 4-0 FRA at 0:00",
+      "2: USA 6-0 SWE at 0:00",
+      "3: USA 1-0 ITA at 0:00",
+      "4: USA 3-0 GBR at 0:00",
+      "5: USA 6-0 DEN at 0:00",
+      "6: USA 1-0 BEL at 0:00",
+      "7: USA 7-0 GRE at 0:00",
+      "champion: 71680/71680"
+    ],
+    "speech": [
+      "cue=49 native_sample=60960 time=1.270s corr=0.9990 gain=1.005"
+    ]
+  }
+}
