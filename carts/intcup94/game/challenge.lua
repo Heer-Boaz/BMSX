@@ -1,4 +1,5 @@
 local sound<const> = require('game/sound')
+local reaction<const> = require('game/reaction')
 local player<const> = require('game/player')
 local geo<const> = require('game/geometry')
 local poses<const> = require('game/poses')
@@ -109,13 +110,12 @@ local resume<const> = function(m,a)
 		if other and other.has_ball and other.side~=a.side and other.slot~=10 and not other.reaction and not other.duel then
 			local dx<const>,dy<const> = geo.vector(a.facing,64)
 			if ((a.x+dx//0x20000-other.x+128)&65535)<256 and ((a.y+dy//0x20000-other.y+128)&65535)<256 then
-				if not a.captain then other.facing=(a.facing+128)&255;other.target=other.facing end
-				other.hit_flags=a.captain and 5 or 8;other.hit_step=0;other.attacker=a
-				other.reaction=true;other.action=0;other.turn_graphic=0;other.task=0;other.remaining=0
+				reaction.tackle(other,a)
 				other.has_ball=false;a.has_ball=true;m.owner=a
 				m.history=((m.history<<1)|1)&65535;a.new_turn=true
 				local b<const> = m.ball
 				b.flags=(b.flags&0x37fe)|0x8000|(a.side<<14)|a.side
+				sound.play(0x3a) -- cdbe after the transfer
 			end
 		end
 	end
