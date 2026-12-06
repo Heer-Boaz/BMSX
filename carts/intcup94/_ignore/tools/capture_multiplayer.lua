@@ -8,7 +8,7 @@ local inputs={coin1=coin:field(16),coin2=coin:field(32),start1=buttons:field(0x1
     a1=buttons:field(1),a2=buttons:field(16),left2=stick:field(64),right2=stick:field(128)}
 local route=assert(os.getenv('IC94_MULTI_ROUTE'))
 local late=route=='join' or route=='joincoop'
-local pk=route=='pk-draw'
+local pk=route=='pk-draw' or route=='pk-right'
 local extension=route=='paid2' or route=='paidboth' or pk
 local log=assert(io.open('ports.csv','w'))
 log:write('frame,goals0,team0,humans0,goals1,team1,humans1,minutes,seconds,dip,')
@@ -35,7 +35,7 @@ if route=='same' then for f=2060,2190,13 do pulse(f,'left2') end end
 if extension then
     pulse(3550,'coin1');pulse(3590,'coin2');pulse(3760,'start2')
     if route=='paidboth' or pk then pulse(3760,'start1') end
-    if pk then pulse(10780,'coin2');pulse(10830,'start2') end -- only 2P buys the post-PK continue
+    if route=='pk-draw' then pulse(10780,'coin2');pulse(10830,'start2') end -- only 2P buys the post-PK continue
 end
 _G.capture_multiplayer=emu.add_machine_frame_notifier(function()
     local f=screen:frame_number()
@@ -45,6 +45,11 @@ _G.capture_multiplayer=emu.add_machine_frame_notifier(function()
         ram:write_u16(0x410e68,0);ram:write_u16(0x410e70,extension and not pk and 1 or 0);ram:write_u16(0x411f06,0)
     end
     if changes[f] then for key,v in pairs(changes[f]) do inputs[key]:set_value(v) end end
+    if route=='pk-right' and f>4200 and ram:read_u8(0x4128ca)~=0 then
+        local taker=ram:read_u32(0x4128b6)==0x410eb0
+        inputs.left2:set_value(taker and 1 or 0)
+        inputs.a2:set_value(taker and ram:read_u8(0x4128cb)==0 and ram:read_u16(0x4128be)==0x6a and 1 or 0)
+    end
     if f>=1000 and f%60==0 then
         log:write(f)
         for _,a in ipairs({0x410e68,0x410e70}) do

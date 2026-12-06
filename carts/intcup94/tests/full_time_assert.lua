@@ -83,6 +83,19 @@ return {kind='unit',tests={
 	separate_button_edges_advance_watch=function() watch_route(true) end,
 	paid_continue_plays_next_match=function() paid(false) end,
 	paid_draw_offers_normal_game=function() paid(true) end,
+	final_round_draw_retries_without_pk=function()
+		local m<const> = ended(1,1)
+		m.round=7 -- e786: even a paid draw in the final skips e860
+		for t=0x28ec,0x2b70 do
+			local _,next<const> = match.advance(m,t==0x2a3f and 64 or (t==0x2a7b and 128 or 0))
+			assert(m.result.scene~=finish.choice and m.result.scene~=finish.penalties)
+			if next then
+				assert(next.round==7 and next.score.goals[0]==0 and next.score.goals[1]==0 and next.credits==0)
+				return
+			end
+		end
+		error('final did not retry on the next credit')
+	end,
 	paid_draw_default_is_the_pk_controller=function()
 		local m<const> = ended(1,1)
 		for t=0x28ec,0x2a7c+616+16+198 do

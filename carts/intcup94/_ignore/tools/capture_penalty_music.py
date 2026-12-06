@@ -7,7 +7,7 @@ import subprocess
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--mame',required=True,type=Path);parser.add_argument('--rom-dir',required=True,type=Path)
 parser.add_argument('--out',required=True,type=Path)
-parser.add_argument('--route',required=True,choices=('field-goal','field-save','series-win','series-loss','versus-draw'))
+parser.add_argument('--route',required=True,choices=('field-goal','field-save','series-win','series-loss','versus-draw','versus-right'))
 a=parser.parse_args()
 out=a.out.resolve();out.mkdir(parents=True,exist_ok=False)
 tools=Path(__file__).parent.resolve()
@@ -18,8 +18,8 @@ if a.route.startswith('field'):
     lines.append('bpset 17d50,w@408114==fd2,{do w@411f92=1500;do w@411f94=e00;g}')
     env.update(IC94_CHALLENGE='grip',IC94_BOX_CAPTURE='1',IC94_FIELD_SWITCHES=str(tools/'capture_discipline.lua'))
     if a.route=='field-save':env['IC94_CENTRE_KEEPER']='1'
-elif a.route=='versus-draw':
-    env.update(IC94_MULTI_ROUTE='pk-draw',IC94_FIELD_SWITCHES=str(tools/'capture_multiplayer.lua'))
+elif a.route.startswith('versus'):
+    env.update(IC94_MULTI_ROUTE='pk-'+a.route.removeprefix('versus-'),IC94_FIELD_SWITCHES=str(tools/'capture_multiplayer.lua'))
 else:
     # Let the regular match expire; change only the score before the
     # continue decision. Payment, switches, PKs and verdict then run unaltered.
