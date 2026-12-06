@@ -1,5 +1,8 @@
 # Wereldbeker – zeven speelbare velden (World 2.2O)
 
+**Nieuwe startsituatie:** voor de huidige selectie vóór de eerste aftrap, actuele eenmuntreplay en land-/beeldcontroles, zie [landkeuze](landkeuze.md). De onderstaande opname en open punten horen bij de toen onderzochte versie.
+
+
 **Status:** de overwinning eindigt niet meer op het scoreblad. Eén credit kan zonder nieuwe inworp zes tegenstanders selecteren en zeven duels afwerken. Na de zevende winst verschijnt de originele vierregelige **YOU ARE SUPER HERO**-kaart, daarna de aftiteltekst en GAME OVER. Dit is **geen** claim dat de volledige arcade inclusief alle cinematografie, overtredingen, menu's en muziek is gereconstrueerd.
 
 **Vervolg:** [Twee spelers en vier hostpoorten](twee-spelers.md) beschrijft de inmiddels speelbare coöp- en versusroute en wat er nog ontbreekt aan de landkeuze. Onderstaande meting betreft de éénspelerbeker.

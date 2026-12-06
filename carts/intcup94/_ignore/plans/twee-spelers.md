@@ -8,7 +8,7 @@
 | Toetsenbord, speler 1 | pijltjes | X | C | 5 | 1 |
 | Toetsenbord, speler 2 | WASD | F | G | 6 | 2 |
 
-De cart gebruikt twee van de vier hostpoorten. Er is geen vierpersoonsvariant van het spel toegevoegd. Bij een koude start gebruikt de cart nog de verkorte route naar de eerste wedstrijd: de grote arcade-landenkeuze vóór de aftrap is **niet** overgezet. De speler die instapt kiest in de wedstrijd uit acht spelers en de twee landen die daadwerkelijk op het veld staan. De twee nieuwe routes zijn op WSL gespeeld; niet elk meerpersoonstoernooi of elke uitslagscène is tegen de kast uitgespeeld.
+De cart gebruikt twee van de vier hostpoorten. Er is geen vierpersoonsvariant van het spel toegevoegd. De volledige [betaalde lid- en landkeuze vóór de eerste aftrap](landkeuze.md) is inmiddels ook speelbaar. Een instapper tijdens de wedstrijd gebruikt nog steeds de eigen keuzeroute met de twee landen die op het veld staan. De twee nieuwe routes zijn op WSL gespeeld; niet elk meerpersoonstoernooi of elke uitslagscène is tegen de kast uitgespeeld.
 
 ## Wat de World-ROM beslist
 
@@ -59,14 +59,6 @@ npm run test:exec -- env IC94_MULTI_ROUTE=joincoop SDL_VIDEODRIVER=dummy \
   -video none -sound none -nothrottle -nosleep -frameskip 0 -skip_gameinfo -noplugins \
   -autoboot_delay 0 -autoboot_script "$S/capture_multiplayer.lua" -cfg_directory . \
   -nvram_directory . -inipath . -snapshot_directory . -seconds_to_run 105
-cc -O2 -shared -fPIC -o "$O/two_sdl_pads.so" "$S/two_sdl_pads.c" $(pkg-config --cflags --libs sdl2) -ldl
-for r in coop versus; do
-  printf '[{"frame":520,"capture":true},{"frame":675,"capture":true},{"frame":805,"capture":true}]\n' > "$O/$r/input.json"
-  (unset IC94_COOP; if [ "$r" = coop ]; then export IC94_COOP=1; fi
-   npm run test:exec -- env LD_PRELOAD="$O/two_sdl_pads.so" SDL_VIDEODRIVER=dummy \
-     SDL_RENDER_DRIVER=software SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1 \
-     dist/bmsx_libretro_host.wsl --core dist/libretro_bmsx.so dist/intcup94.rom --backend software \
-     --video sdl --system-dir dist/system --no-audio --rewind off --crt-postprocessing off --dither off \
-     --input-timeline "$O/$r/input.json") || exit 1
-done
 ```
+
+Voor de **actuele** WSL-padproef en tijden na de langere wedstrijdintro: volg het SDL-blok in [landkeuze](landkeuze.md#zelf-herhalen). De meetstaat hierboven blijft bij de toenmalige versie.

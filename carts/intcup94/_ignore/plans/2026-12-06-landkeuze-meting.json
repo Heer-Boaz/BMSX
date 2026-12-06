@@ -1,0 +1,356 @@
+{
+  "date": "2026-12-06",
+  "game": "International Cup '94 World 2.2O; origineel MAME 0.285",
+  "scope": "Bronstanden en hashes bij deze controle. Geen engine-, cartlib- of BIOS-pin.",
+  "tested_source": "a3cfc9c8f8443865bc455affa7cd10fb6b75afbc",
+  "observed_master": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947",
+  "artifacts": {
+    "intcup94.bin": {
+      "bytes": 524288,
+      "sha256": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f"
+    },
+    "landkeuze-beker-input.json.gz": {
+      "bytes": 17027,
+      "sha256": "4a8128db74982e080e8ce9061f6314f8bb0fe430f0c2eed5372382ecf38ac83e"
+    },
+    "intcup94.rom": {
+      "bytes": 12729638,
+      "sha256": "d69f8b23b7cf3e37c4adf8262af2b004fc06d28d87264a9ba91a2ff063b4f9f5"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 15916000,
+      "sha256": "b45341f1ca6967e3b705e8f4eb1904bcfb2fad9dd843448ff60ad09f5b6739f4"
+    },
+    "bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a"
+    },
+    "bmsx-bios.debug.rom": {
+      "bytes": 2805056,
+      "sha256": "e3b5292e5cab813a153a517c1568c01b75d53c766539742b06c5af62fcc5dd22"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5108184,
+      "sha256": "5a2ef0d7fa193b862c8798e0d532394ee089eae5bf64c5470d16b17b28c02586"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 795168,
+      "sha256": "c979dd4e7bf13680fdad8b718bdf6162342f767fc0ebecc7d5bcaf608e267e5d"
+    },
+    "ic_select.bin": {
+      "bytes": 188,
+      "sha256": "b500af8c2d791e706c571906d3e2a0a164ffaca1e1d774853adb3e1964464401"
+    },
+    "ic_cluts.bin": {
+      "bytes": 20460,
+      "sha256": "0655149dbe90b791cd97c2a300aab3c14fb8f3f24299af9ff174c36dd516451a"
+    },
+    "ic_players.bin": {
+      "bytes": 9486320,
+      "sha256": "fcb25ffbf64088d8d74902082f69f00b48a9d43dfb8b43b55117d3fa55f7a9f3"
+    }
+  },
+  "mame_original": {
+    "solo": {
+      "frame": 2548,
+      "members": [
+        0,
+        255
+      ],
+      "chosen": [
+        19,
+        255
+      ],
+      "teams": [
+        19,
+        6
+      ],
+      "rng": "908e",
+      "fields_csv_sha256": "9950924fc273d95cb210e00147c57d7e2000368be30f092c1d51bc727a695fbe"
+    },
+    "chosen": {
+      "frame": 2548,
+      "members": [
+        0,
+        255
+      ],
+      "chosen": [
+        4,
+        255
+      ],
+      "teams": [
+        4,
+        6
+      ],
+      "rng": "908e",
+      "fields_csv_sha256": "ab1fd20791be0f104028eecfa9120cecf804e9abe4848d3d6d21ea463e9f4682"
+    },
+    "versus": {
+      "frame": 2233,
+      "members": [
+        0,
+        7
+      ],
+      "chosen": [
+        19,
+        11
+      ],
+      "teams": [
+        19,
+        11
+      ],
+      "rng": "6ef9",
+      "fields_csv_sha256": "c0124f7bf99c96c76b808098b484f7f28698a56fd2ea20f553aed5bc48fb23a1"
+    },
+    "coop": {
+      "frame": 2328,
+      "members": [
+        0,
+        0
+      ],
+      "chosen": [
+        19,
+        19
+      ],
+      "teams": [
+        19,
+        21
+      ],
+      "rng": "da5d",
+      "fields_csv_sha256": "fe9736cc9cdc68d36379c38acf4b43e58b88e57ba6a20ea819684a8d3e0ab9c8"
+    },
+    "late": {
+      "frame": 2233,
+      "members": [
+        2,
+        7
+      ],
+      "chosen": [
+        16,
+        11
+      ],
+      "teams": [
+        16,
+        11
+      ],
+      "rng": "6ef9",
+      "fields_csv_sha256": "2fa66fdd423676d51f6b30f6c92b882a61294a1550faf937c0c410f99fdb778a"
+    },
+    "right": {
+      "frame": 3010,
+      "members": [
+        255,
+        7
+      ],
+      "chosen": [
+        255,
+        11
+      ],
+      "teams": [
+        4,
+        11
+      ],
+      "rng": "de84",
+      "fields_csv_sha256": "8c4433fa678a8f5635fd620e8e33a32daa14105da45652e6bffecfd80e5622e8"
+    },
+    "early": {
+      "frame": 2233,
+      "members": [
+        0,
+        7
+      ],
+      "chosen": [
+        19,
+        11
+      ],
+      "teams": [
+        19,
+        11
+      ],
+      "rng": "6ef9",
+      "fields_csv_sha256": "c0124f7bf99c96c76b808098b484f7f28698a56fd2ea20f553aed5bc48fb23a1"
+    },
+    "timeout": {
+      "frame": 3052,
+      "members": [
+        0,
+        255
+      ],
+      "chosen": [
+        19,
+        255
+      ],
+      "teams": [
+        19,
+        4
+      ],
+      "rng": "de84",
+      "fields_csv_sha256": "3f890b01b91e741ced6b5995aca1755af2074f1349e29cd87eb709c9b4c361ba"
+    }
+  },
+  "native_replay": {
+    "backend": "Stock WSL software core and Custom Host, no rewind / audio output / CRT / dither",
+    "input_sha256": "f21f5216382acdb5a4857099204cb1ee66cd5d52ceaf2a82d6065af40e090fb8",
+    "key_edges": 4256,
+    "coin_closures": 1,
+    "p1_start_closures": 1,
+    "captures": 10,
+    "whistles": [
+      [
+        10206,
+        6,
+        "FRA",
+        3,
+        0
+      ],
+      [
+        19277,
+        35,
+        "MEX",
+        2,
+        0
+      ],
+      [
+        28821,
+        16,
+        "GRE",
+        3,
+        0
+      ],
+      [
+        38611,
+        34,
+        "BOL",
+        3,
+        0
+      ],
+      [
+        48759,
+        22,
+        "ENG",
+        2,
+        1
+      ],
+      [
+        56973,
+        26,
+        "DEN",
+        1,
+        0
+      ],
+      [
+        66650,
+        5,
+        "ESP",
+        3,
+        0
+      ]
+    ],
+    "champion_frame": 67092,
+    "staff_frame": 67230,
+    "attract_frame": 72438,
+    "champion_png_sha256": "21e5b87b836f2a3432fe99db1ccfd3e684f8a3a773dfe6cd57b053370c242de8",
+    "host_exit_code": 0,
+    "champion_rgb555_matching_mame": [
+      71680,
+      71680
+    ]
+  },
+  "menu_pixels_bgr555": {
+    "member_strip": [
+      12288,
+      12288
+    ],
+    "flag_board": [
+      23040,
+      23040
+    ],
+    "versus_field_P1_P2": [
+      805,
+      805
+    ],
+    "coop_field_P1_P2": [
+      805,
+      805
+    ],
+    "field_pixels_compared_per_port": 805,
+    "other_visuals": "Independent scrolling background not part of these windows."
+  },
+  "sdl_routes": {
+    "versus": {
+      "frame_00440": "9a205b60428fe9ca9fd7d95a0f1398fe8142f0a5e7dbf03e58107f961544b8d3",
+      "frame_00870": "79b2f750d7a7fbe4e86c5e80578aa15de5c04818e98867666edf6ecfa3c94d80",
+      "frame_00990": "c1f0343902fe08026017b0438e9866ba30da6bc1d10c9ff67d404f97428f0d38",
+      "frame_01450": "dfad7ea5312a3f65f0ff16ef6630a87d24ddbf81900d879b7c296d028e7953fa",
+      "frame_01660": "ec05f7a1f3edd4228365c494dd5500660ccda2b39ab4206401dcfeb3a8a6ba9e",
+      "frame_02040": "853867253a74b44fd0cf6a075d506fe1036396edecd752654e8486a2a8af8ed0"
+    },
+    "coop": {
+      "frame_00440": "9a205b60428fe9ca9fd7d95a0f1398fe8142f0a5e7dbf03e58107f961544b8d3",
+      "frame_00870": "2bcd7d0259a4a6d36731e9115a464785c1486514c2a58ff6557ec20561feb9ca",
+      "frame_00990": "4e7138ffc2dd1b62b967fbb092475fcfc06edf51864cc76e9fc8d8c6172dfadf",
+      "frame_01450": "7d48044f427a0fee37096ca5969b79e6d2c21fad477d130b15a2a1ad68f03a18",
+      "frame_01660": "dd026aa53458058cf6aa4044aaaa6547e8e08ccd019c64d956329254a5cb0897",
+      "frame_02040": "67714d70e1a73aa5c0bfd13258105983f53f0ab0db69b1bd4d0fe36a99231be2"
+    },
+    "late": {
+      "frame_00440": "4edaf997d1e8833a888434eb5042695b2a7557e95df76427b684acf0b0edce14",
+      "frame_00870": "b9df5f0c9b09f3c4f916ce4a946143d083e9a3456b97708b60fa6385d3e4161b",
+      "frame_00990": "f34c29828683525bd1b421f2df430bd09f412ceae743cda0c5f38029b3a75c9a",
+      "frame_01450": "afcc108522808a86d6816f61004651e26c0bc27ac1d5249feaa45fb62a250dd5",
+      "frame_01660": "4dd2267aa7aee408c530aeae0ade67fb3360ecc88e1722f744a4419c568cdce0",
+      "frame_02040": "a6144d9097191efe601bae7e70e77c5734c3e95ee21ebb858efb1ba6fe7e92f4"
+    }
+  },
+  "guest": {
+    "suites": 32,
+    "passed": 111,
+    "roulette_request_tick": 352,
+    "roulette_tick_after_presentation": 350,
+    "roulette_rgb555_matching_mame": [
+      71680,
+      71680
+    ],
+    "champion_rgb555_matching_mame": [
+      71680,
+      71680
+    ]
+  },
+  "menu_cost_wsl": {
+    "start": "One-credit native replay, frames to 1070; first 200 excluded, no display swap, pacing or audio output.",
+    "retro_run_samples": 870,
+    "mean_ms": 0.68,
+    "p99_floor_ms_bucket": 1,
+    "max_ms": 1.415,
+    "over_period": 0,
+    "paced_runs": 0,
+    "dropped": 0
+  },
+  "private_media": {
+    "packed_selection_bytes": 188,
+    "tile_cache_rows_added": 0,
+    "palette_rows_added_by_selection_tables": 22,
+    "palette_vram_bytes_for_those_rows": 2816,
+    "unique_tiles_whole_atlas": 35712,
+    "cell_records_whole_atlas": 63821
+  },
+  "implementation_commit": "078240d4e0f4b305b51da2e9ad1aa66e60bcb20a",
+  "selection_cue": {
+    "command": "2a",
+    "source": "Isolated MAME audio command vs read-only public Libretro callback during the real paid selection",
+    "sample_rate": 48000,
+    "window": "Left, 200 ms at 50 ms after ES5505 note-on; bounded search per confirmation",
+    "member": {
+      "native_sample": 472940,
+      "correlation": 0.9953,
+      "gain": 0.931
+    },
+    "country": {
+      "native_sample": 961996,
+      "correlation": 0.9944,
+      "gain": 0.93
+    },
+    "mame_wav_sha256": "0ff14ed97a2d0ed599c74bbc43a66f6c17ac45ab6aee637b0c108580d76991f2",
+    "native_s16le_stereo_sha256": "d038a55164c216d33d2f13253df384859604cc9e227387717957b8c71c6c9855"
+  }
+}

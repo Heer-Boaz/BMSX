@@ -53,4 +53,4 @@ npm run test:exec -- env SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software IC94_P
 npm run test:exec -- "$PY" "$S/compare_field_whistle.py" "$O/note22" "$O/f3-b/field.wav" "$O/card/output.raw"
 ```
 
-De wedstrijdtest vraagt nu om een echte open-handredding, niet om de eerste willekeurige onderbreking na een Franse trap. De roulettescreenshot meldt de waargenomen kasttimer: vergelijk precies die met `capture_cup.py --roulette-timeout` en `cup_pixels.py --roulette-tick <timer>`. Zo blijft de volledige pixelvergelijking geldig als het scherm één korte stand overslaat.
+De wedstrijdtest vraagt nu om een echte open-handredding, niet om de eerste willekeurige onderbreking na een Franse trap. De roulettescreenshot vermeldt de aanvraag- én presentatietick: vergelijk de **na presentatie** gelogde klok met `capture_cup.py --roulette-timeout` en `cup_pixels.py --roulette-tick <timer>`. Zo blijft de volledige pixelvergelijking geldig als het scherm één korte stand overslaat.
