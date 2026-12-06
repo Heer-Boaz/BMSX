@@ -1,0 +1,548 @@
+{
+  "date": "2026-12-06",
+  "scope": "World 2.2O card music, referee and dismissal. Source observations for reproduction, not build pins.",
+  "cart_implementation": "77702baa5f1286c1468c85265571b9e2ccb00ac9",
+  "observed_master": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947",
+  "world": "MAME 0.285; physical switch decisions only for the two natural cabinet runs. Separate synthetic EN articulation bench and isolated, unmodified original score stimuli.",
+  "runtime": "Stock WSL software Custom Host/Libretro, public stereo S16 48 kHz callback; independent field matches and isolated original DAC. The 49.76 Hz host presentations do not set the original game clock.",
+  "artifacts": {
+    "release": {
+      "bytes": 17375228,
+      "sha256": "2445ee0070c4b56bb44be8e25b9baa0d454952468f1ac76965b0f84389e983e9"
+    },
+    "debug": {
+      "bytes": 20595473,
+      "sha256": "6906e3c04c38f2ca85f0c5dc8e195b89fe62f7170e9e05d1c1cca3d6822e1f3b"
+    },
+    "release_cheers_with": {
+      "bytes": 17375228,
+      "sha256": "4168ee209bb781f716fd5d2ebb29e0f139d31478de747c3cc3606bd91cf1eae8"
+    },
+    "bios": {
+      "bytes": 314002,
+      "sha256": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a"
+    },
+    "debug_bios": {
+      "bytes": 2805056,
+      "sha256": "e3b5292e5cab813a153a517c1568c01b75d53c766539742b06c5af62fcc5dd22"
+    },
+    "core": {
+      "bytes": 5108184,
+      "sha256": "5a2ef0d7fa193b862c8798e0d532394ee089eae5bf64c5470d16b17b28c02586"
+    },
+    "host": {
+      "bytes": 795168,
+      "sha256": "c979dd4e7bf13680fdad8b718bdf6162342f767fc0ebecc7d5bcaf608e267e5d"
+    }
+  },
+  "scores": {
+    "foul": {
+      "cue_hex": "65",
+      "EN_id": 9,
+      "bpm": 114,
+      "conductor_pulses": 480,
+      "ppq": 96,
+      "source_keys": 89,
+      "oscillator_attacks": 144,
+      "world_max_deviation_from_notated_grid_ms": 20.36,
+      "issue_latency_in_44100_Hz_samples": 490,
+      "issued_APU_attacks": 69,
+      "articulations": 46,
+      "slots": 10,
+      "prefix_source_frames": 768,
+      "score_bytes": 592,
+      "stereo_BADP_frames": 850228,
+      "source_rate": 29761,
+      "BADP_bytes": 881376,
+      "seek_blocks": 1555
+    },
+    "exit": {
+      "cue_hex": "66",
+      "EN_id": 10,
+      "bpm": 112,
+      "conductor_pulses": 1536,
+      "ppq": 96,
+      "source_keys": 333,
+      "oscillator_attacks": 537,
+      "world_max_deviation_from_notated_grid_ms": 31.96,
+      "issue_latency_in_44100_Hz_samples": 521,
+      "issued_APU_attacks": 273,
+      "articulations": 131,
+      "slots": 10,
+      "prefix_source_frames": 768,
+      "score_bytes": 1920,
+      "stereo_BADP_frames": 1695674,
+      "source_rate": 29761,
+      "BADP_bytes": 1757062,
+      "seek_blocks": 3067
+    }
+  },
+  "assets_rebuilt": {
+    "without_and_with": "Two fresh full extractions differed only in ic_sound_mask.bin, default is WITHOUT. All sound, pictures, score files generated from private ROM, never from a gameplay WAV.",
+    "mask_without": "00000000000000fb000000000037fe000000000000ff",
+    "mask_with": "00000000000000000000000000000000000000000000"
+  },
+  "world_reference": {
+    "checks": [
+      "EN 09: 89 keys, 144 ES attacks, maximum onset error 20.36 ms; no second pass.",
+      "EN 0a: 333 keys, 537 ES attacks, maximum onset error 31.96 ms; no second pass.",
+      "CHEERS False complete card transports [(9, 5.242), (9, 5.24), (10, 7.261), (9, 5.242), (9, 5.242)]",
+      "CHEERS True complete card transports [(9, 5.24), (9, 5.242), (10, 7.448), (9, 5.242), (9, 5.242), (10, 9.993)]"
+    ],
+    "cabinet": {
+      "factory": {
+        "captures": {
+          "debug.log": {
+            "bytes": 5270,
+            "sha256": "368556d7330f2ff135d0438a006678fb5340dbcab3986c6cde5e8f9b98cf30cc"
+          },
+          "edges.csv": {
+            "bytes": 3439,
+            "sha256": "679c93c634d2882b82f91d3585a7634d6a10def39b156ecfcf5ed049e9b69ff5"
+          },
+          "packets.csv": {
+            "bytes": 25849,
+            "sha256": "fa48b757f721946b8087a91e700b26d6cb68cc9c80c67acc34e13e45e4f8cfa0"
+          },
+          "effects.csv": {
+            "bytes": 260034,
+            "sha256": "46aef6f1d5ae51b329350d60223eeb9138e8210d8032dc9c4a4574d57366ed7c"
+          },
+          "field.wav": {
+            "bytes": 33550128,
+            "sha256": "244babcd3973d3714f0177d15af5123a6fa0a40a33bfde577a6ab0eca0b9f31f"
+          },
+          "intcup94/eeprom": {
+            "bytes": 128,
+            "sha256": "7794f409703f929a839c9e0d249e2cefb73bf2b897d5723099c67a7f13d115eb"
+          }
+        },
+        "card_actors": [
+          "YELLOW E7F 40F768 1",
+          "YELLOW 1746 40F668 2",
+          "RED 1AED 40FA68 3",
+          "WALK 1C1B FAA5 16C6 C095 0",
+          "TRIP 1CC7 F 1B60 C011 B4",
+          "OFF_PITCH 1D88 D15 1B60 C011 3C",
+          "YELLOW 1F35 40FB68 4",
+          "YELLOW 21E7 40F868 5",
+          "RED 25D1 40F968 6",
+          "WALK 26F3 F7A1 10F0 C011 3C"
+        ]
+      },
+      "cheers": {
+        "captures": {
+          "debug.log": {
+            "bytes": 5668,
+            "sha256": "60de3bbfa0aa819b22838316dcb5bd7a6ab49e2058c8d027702763b62ca130f2"
+          },
+          "edges.csv": {
+            "bytes": 2852,
+            "sha256": "4bf6e4be6e80809647c74f03283fd07ab13746b8f39eca369f5ca11075f7550d"
+          },
+          "packets.csv": {
+            "bytes": 29986,
+            "sha256": "f3e0eaf5ec1150a78f2cb3df6c7f6fc2ce587b0f9b0a1efc43ebba1e46eb080c"
+          },
+          "effects.csv": {
+            "bytes": 317404,
+            "sha256": "914c80b1cfdf9587a4f5095d6db2da684fef623c2f700c8e1ab4eec8e313c3f2"
+          },
+          "field.wav": {
+            "bytes": 33550128,
+            "sha256": "e6a5c5590ab973dbbd99089fe980ede184b662750d10e9729d3f86268b510974"
+          },
+          "intcup94/eeprom": {
+            "bytes": 128,
+            "sha256": "990d726467db01cd77513158b2a01d9f244fbaacaece5be46fa155f044fc36d2"
+          }
+        },
+        "card_actors": [
+          "YELLOW B56 40F768 1",
+          "YELLOW DDA 40FA68 2",
+          "RED 1668 40F568 3",
+          "WALK 1786 F50D 11BE C201 0",
+          "TRIP 183D F 1B60 C201 B4",
+          "OFF_PITCH 18FE D15 1B60 C201 3C",
+          "YELLOW 1AA1 40FA68 4",
+          "YELLOW 1F8C 40F568 5",
+          "RED 225D 40FA68 6",
+          "WALK 2396 3BB D4E C095 3C",
+          "OFF_PITCH 252C D13 1B60 C011 B4",
+          "YELLOW 2713 40FD68 7"
+        ]
+      }
+    }
+  },
+  "card_matches": {
+    "factory": {
+      "key_edges": 223,
+      "controls": {
+        "bytes": 21879,
+        "sha256": "687a671455aca690eb8ee9769296cbe20a89bf417fde7170cbf74e030598216d"
+      },
+      "PCM": {
+        "bytes": 17949416,
+        "sha256": "0d596b6a5c073f0fe8139671e9c4976323eb0702a161fc413292c7b8cd8ec373"
+      },
+      "APU": {
+        "bytes": 60479,
+        "sha256": "551d3a0648a711c9bc9dcf9de819a525b2eb9f23416fcd19531ae81d1e0586ca"
+      },
+      "comparisons": [
+        "reference: 3000..3999 Hz holds 99.412% of the energy",
+        "EN 09: 69/69 ordered APU attacks, stop at 5.227s; max issue-clock deviation 2.35 ms.",
+        "EN 09: 69/69 ordered APU attacks, stop at 5.245s; max issue-clock deviation 17.80 ms.",
+        "EN 0a: 273/273 ordered APU attacks, stop at 11.234s; max issue-clock deviation 18.04 ms.",
+        "World field: sample=3226843 broadband=0.7922 gain=0.992 whistle_band=0.9886",
+        "Libretro field: sample=1427110 broadband=0.8025 gain=0.934 whistle_band=0.9810",
+        "announcer 0.8891, level 1.003",
+        "announcer 0.9026, level 1.001",
+        "Word in both stereo mixes: 0.783s and 0.787s after the controller.",
+        "0.02..0.64s: spectrum 0.7453/0.7296; shifted -0.3976/-0.3763",
+        "1.30..2.38s: spectrum 0.6336/0.6306; shifted 0.1448/0.1405",
+        "0.03..2.38s L-R: APU/isolated 0.9035, 310 ms negative -0.0912; APU/field 0.8980, F3/isolated 0.9138",
+        "World field: sample=5056584 broadband=0.7679 gain=0.986 whistle_band=0.9772",
+        "Libretro field: sample=2320209 broadband=0.8134 gain=0.954 whistle_band=0.9992",
+        "announcer 0.8885, level 0.991",
+        "announcer 0.8985, level 0.998",
+        "Word in both stereo mixes: 0.781s and 0.785s after the controller.",
+        "0.02..0.64s: spectrum 0.5179/0.5202; shifted -0.2031/-0.1760",
+        "1.30..2.38s: spectrum 0.6012/0.5432; shifted 0.1413/0.1599",
+        "0.03..2.38s L-R: APU/isolated 0.8673, 310 ms negative -0.0499; APU/field 0.8671, F3/isolated 0.9259",
+        "announcer 0.8509, level 0.996",
+        "announcer 0.8175, level 1.002",
+        "Word in both stereo mixes: 0.782s and 0.802s after the controller.",
+        "0.05..0.65s: spectrum 0.9122/0.8911; shifted -0.1540/-0.2566",
+        "1.40..3.80s: spectrum 0.8329/0.8141; shifted 0.0043/-0.0654",
+        "4.00..6.00s: spectrum 0.8945/0.8870; shifted 0.0251/0.0757",
+        "0.03..3.00s L-R: APU/isolated 0.8478, 310 ms negative -0.0019; APU/field 0.8433, F3/isolated 0.8570",
+        "3.00..6.50s L-R: APU/isolated 0.8403, 310 ms negative -0.0329; APU/field 0.8591, F3/isolated 0.8408"
+      ],
+      "opaque_pixels": [
+        "FOUL (96,96): 3534/3534 opaque RGB555 pixels",
+        "YELLOW CARD (32,64): 5328/5328 opaque RGB555 pixels",
+        "YELLOW CARD (160,112): 3898/3898 opaque RGB555 pixels",
+        "RED CARD (32,96): 7108/7108 opaque RGB555 pixels",
+        "FREE KICK (32,96): 7392/7392 opaque RGB555 pixels",
+        "EXIT (96,96): 3052/3052 opaque RGB555 pixels"
+      ]
+    },
+    "cheers": {
+      "key_edges": 223,
+      "controls": {
+        "bytes": 21879,
+        "sha256": "687a671455aca690eb8ee9769296cbe20a89bf417fde7170cbf74e030598216d"
+      },
+      "PCM": {
+        "bytes": 17949416,
+        "sha256": "ba2ab060badcb4fa90d5216f1ea6e0b5a40b72b01d003ca11cf0864aab634050"
+      },
+      "APU": {
+        "bytes": 62657,
+        "sha256": "4cd21d54319d2fbe3e1ae5a15066040bc781164e17f51f6fff04322af3a10c11"
+      },
+      "comparisons": [
+        "reference: 3000..3999 Hz holds 99.412% of the energy",
+        "EN 09: 69/69 ordered APU attacks, stop at 5.227s; max issue-clock deviation 2.35 ms.",
+        "EN 09: 69/69 ordered APU attacks, stop at 5.245s; max issue-clock deviation 17.84 ms.",
+        "EN 0a: 273/273 ordered APU attacks, stop at 11.234s; max issue-clock deviation 18.04 ms.",
+        "World field: sample=2479302 broadband=0.6693 gain=1.010 whistle_band=0.9674",
+        "Libretro field: sample=1427110 broadband=0.7361 gain=0.937 whistle_band=0.9782",
+        "announcer 0.8293, level 0.999",
+        "announcer 0.8802, level 1.005",
+        "Word in both stereo mixes: 0.780s and 0.787s after the controller.",
+        "0.02..0.64s: spectrum 0.4248/0.4339; shifted -0.0888/-0.0818",
+        "1.30..2.38s: spectrum 0.4235/0.4360; shifted 0.1434/0.1444",
+        "0.03..2.38s L-R: APU/isolated 0.8717, 310 ms negative -0.1014; APU/field 0.7467, F3/isolated 0.7901",
+        "World field: sample=3003674 broadband=0.6490 gain=1.003 whistle_band=0.9302",
+        "Libretro field: sample=2320209 broadband=0.7635 gain=0.957 whistle_band=0.9962",
+        "announcer 0.8071, level 1.005",
+        "announcer 0.8783, level 0.996",
+        "Word in both stereo mixes: 0.782s and 0.785s after the controller.",
+        "0.02..0.64s: spectrum 0.5596/0.5418; shifted -0.1603/-0.1557",
+        "1.30..2.38s: spectrum 0.4812/0.4714; shifted 0.1444/0.1188",
+        "0.03..2.38s L-R: APU/isolated 0.8495, 310 ms negative -0.0438; APU/field 0.6963, F3/isolated 0.7719",
+        "announcer 0.8088, level 0.992",
+        "announcer 0.7929, level 1.025",
+        "Word in both stereo mixes: 0.782s and 0.802s after the controller.",
+        "0.05..0.65s: spectrum 0.7458/0.6868; shifted -0.1925/-0.2955",
+        "1.40..3.80s: spectrum 0.7224/0.6937; shifted 0.0026/-0.0410",
+        "4.00..6.00s: spectrum 0.7817/0.7575; shifted 0.0233/0.0613",
+        "0.03..3.00s L-R: APU/isolated 0.8450, 310 ms negative -0.0040; APU/field 0.7263, F3/isolated 0.7267",
+        "3.00..6.50s L-R: APU/isolated 0.8389, 310 ms negative -0.0355; APU/field 0.7721, F3/isolated 0.7705"
+      ],
+      "opaque_pixels": [
+        "FOUL (96,96): 3534/3534 opaque RGB555 pixels",
+        "YELLOW CARD (32,64): 5328/5328 opaque RGB555 pixels",
+        "YELLOW CARD (160,112): 3898/3898 opaque RGB555 pixels",
+        "RED CARD (32,96): 7108/7108 opaque RGB555 pixels",
+        "FREE KICK (32,96): 7392/7392 opaque RGB555 pixels",
+        "EXIT (96,96): 3052/3052 opaque RGB555 pixels"
+      ]
+    },
+    "short": {
+      "key_edges": 170,
+      "controls": {
+        "bytes": 16775,
+        "sha256": "4d7d5887c06198adff5597a92bedf89117b21b05161e32f0c9c14e4573e32259"
+      },
+      "PCM": {
+        "bytes": 18177064,
+        "sha256": "6e13eaf3391f271655d041e2f45b94a44476c9af8ecb6e6704df1a1ef422aad4"
+      },
+      "APU": {
+        "bytes": 58612,
+        "sha256": "e007192fcc6c37381df0583b8f180c8668f9b85e48058c734df7d06d42b09e13"
+      },
+      "comparisons": [
+        "reference: 3000..3999 Hz holds 99.412% of the energy",
+        "EN 09: 69/69 ordered APU attacks, stop at 5.225s; max issue-clock deviation 19.26 ms.",
+        "EN 09: 69/69 ordered APU attacks, stop at 5.225s; max issue-clock deviation 17.76 ms.",
+        "EN 0a: 219/273 ordered APU attacks, stop at 6.813s; max issue-clock deviation 17.93 ms.",
+        "World field: sample=3226843 broadband=0.7922 gain=0.992 whistle_band=0.9886",
+        "Libretro field: sample=1494506 broadband=0.7998 gain=0.939 whistle_band=0.9824",
+        "announcer 0.8891, level 1.003",
+        "announcer 0.9002, level 1.001",
+        "Word in both stereo mixes: 0.783s and 0.765s after the controller.",
+        "0.02..0.64s: spectrum 0.6502/0.6427; shifted -0.3594/-0.3435",
+        "1.30..2.38s: spectrum 0.5607/0.5425; shifted 0.1111/0.1159",
+        "0.03..2.38s L-R: APU/isolated 0.8387, 310 ms negative -0.0280; APU/field 0.8313, F3/isolated 0.9138",
+        "World field: sample=5056584 broadband=0.7679 gain=0.986 whistle_band=0.9772",
+        "Libretro field: sample=2138863 broadband=0.7928 gain=0.936 whistle_band=0.9838",
+        "announcer 0.8885, level 0.991",
+        "announcer 0.9033, level 1.005",
+        "Word in both stereo mixes: 0.781s and 0.782s after the controller.",
+        "0.02..0.64s: spectrum 0.5517/0.5554; shifted -0.2223/-0.1967",
+        "1.30..2.38s: spectrum 0.6429/0.5962; shifted 0.1420/0.1704",
+        "0.03..2.38s L-R: APU/isolated 0.8992, 310 ms negative -0.0876; APU/field 0.8954, F3/isolated 0.9259",
+        "announcer 0.8509, level 0.996",
+        "announcer 0.8155, level 1.000",
+        "Word in both stereo mixes: 0.782s and 0.802s after the controller.",
+        "0.05..0.65s: spectrum 0.9126/0.8904; shifted -0.1549/-0.2555",
+        "1.40..3.80s: spectrum 0.6802/0.6688; shifted 0.0143/-0.0436",
+        "4.00..6.00s: spectrum 0.8944/0.8868; shifted 0.0274/0.0776",
+        "0.03..3.00s L-R: APU/isolated 0.8479, 310 ms negative -0.0016; APU/field 0.8442, F3/isolated 0.8570",
+        "3.00..6.50s L-R: APU/isolated 0.8399, 310 ms negative -0.0321; APU/field 0.8590, F3/isolated 0.8408"
+      ],
+      "opaque_pixels": [
+        "FOUL (96,96): 3534/3534 opaque RGB555 pixels",
+        "YELLOW CARD (32,64): 5328/5328 opaque RGB555 pixels",
+        "YELLOW CARD (160,112): 3898/3898 opaque RGB555 pixels",
+        "RED CARD (32,96): 7108/7108 opaque RGB555 pixels",
+        "FREE KICK (32,96): 7392/7392 opaque RGB555 pixels",
+        "EXIT (96,96): 3052/3052 opaque RGB555 pixels"
+      ]
+    },
+    "wet-short": {
+      "key_edges": 170,
+      "controls": {
+        "bytes": 16775,
+        "sha256": "4d7d5887c06198adff5597a92bedf89117b21b05161e32f0c9c14e4573e32259"
+      },
+      "PCM": {
+        "bytes": 18177064,
+        "sha256": "a102869028a02d8b56ec70fb52bb44cb47a0444f7e8c5ce6a17e589603e655b7"
+      },
+      "APU": {
+        "bytes": 60705,
+        "sha256": "b0e37383c61d457a6e05ff7c6db7b42032e59a776add91fc68a65cebfe451c64"
+      },
+      "comparisons": [
+        "reference: 3000..3999 Hz holds 99.412% of the energy",
+        "EN 09: 69/69 ordered APU attacks, stop at 5.225s; max issue-clock deviation 19.23 ms.",
+        "EN 09: 69/69 ordered APU attacks, stop at 5.225s; max issue-clock deviation 17.76 ms.",
+        "EN 0a: 219/273 ordered APU attacks, stop at 6.813s; max issue-clock deviation 17.93 ms.",
+        "World field: sample=2479302 broadband=0.6693 gain=1.010 whistle_band=0.9674",
+        "Libretro field: sample=1494506 broadband=0.6723 gain=0.923 whistle_band=0.9493",
+        "announcer 0.8293, level 0.999",
+        "announcer 0.8777, level 0.998",
+        "Word in both stereo mixes: 0.780s and 0.765s after the controller.",
+        "0.02..0.64s: spectrum 0.5342/0.5449; shifted -0.1324/-0.1154",
+        "1.30..2.38s: spectrum 0.4777/0.4389; shifted 0.1682/0.1600",
+        "0.03..2.38s L-R: APU/isolated 0.8749, 310 ms negative -0.0432; APU/field 0.7489, F3/isolated 0.7901",
+        "World field: sample=3003674 broadband=0.6490 gain=1.003 whistle_band=0.9302",
+        "Libretro field: sample=2138863 broadband=0.7406 gain=0.935 whistle_band=0.9819",
+        "announcer 0.8071, level 1.005",
+        "announcer 0.8760, level 0.992",
+        "Word in both stereo mixes: 0.782s and 0.782s after the controller.",
+        "0.02..0.64s: spectrum 0.5678/0.5629; shifted -0.1881/-0.1724",
+        "1.30..2.38s: spectrum 0.5711/0.5557; shifted 0.1504/0.1467",
+        "0.03..2.38s L-R: APU/isolated 0.9023, 310 ms negative -0.0825; APU/field 0.7521, F3/isolated 0.7719",
+        "announcer 0.8088, level 0.992",
+        "announcer 0.7877, level 1.006",
+        "Word in both stereo mixes: 0.782s and 0.802s after the controller.",
+        "0.05..0.65s: spectrum 0.7462/0.6779; shifted -0.2019/-0.2838",
+        "1.40..3.80s: spectrum 0.6197/0.5930; shifted 0.0000/-0.0404",
+        "4.00..6.00s: spectrum 0.7795/0.7487; shifted 0.0138/0.0633",
+        "0.03..3.00s L-R: APU/isolated 0.8441, 310 ms negative -0.0059; APU/field 0.7247, F3/isolated 0.7267",
+        "3.00..6.50s L-R: APU/isolated 0.8382, 310 ms negative -0.0347; APU/field 0.7714, F3/isolated 0.7705"
+      ],
+      "opaque_pixels": [
+        "FOUL (96,96): 3534/3534 opaque RGB555 pixels",
+        "YELLOW CARD (32,64): 5328/5328 opaque RGB555 pixels",
+        "YELLOW CARD (160,112): 3898/3898 opaque RGB555 pixels",
+        "RED CARD (32,96): 7108/7108 opaque RGB555 pixels",
+        "FREE KICK (32,96): 7392/7392 opaque RGB555 pixels",
+        "EXIT (96,96): 3052/3052 opaque RGB555 pixels"
+      ]
+    }
+  },
+  "method": "Check ordered PLAY and STOP at APU writes, complete and interrupted scores separately. Align each real match once on a spoken word, not on the music. Measure the stereo spectrum against the natural World DAC and the isolated original, including deliberate time-shift negative controls. Whistle-band chosen from the isolated ES sample before observing either match.",
+  "broadband_control": {
+    "isolated_original_vs_whole_factory_mix": [
+      "cue=03 native_sample=1450207 time=30.213s corr=0.8478 gain=0.999",
+      "cue=05 native_sample=1552459 time=32.343s corr=0.9990 gain=1.006",
+      "cue=04 native_sample=1823356 time=37.987s corr=0.9990 gain=1.003",
+      "cue=06 native_sample=3628185 time=75.587s corr=0.9997 gain=1.006",
+      "cue=4d native_sample=3732365 time=77.758s corr=0.8662 gain=1.003",
+      "cue=22 native_sample=1427110 time=29.731s corr=0.8025 gain=0.934"
+    ],
+    "limit": "An isolated 420 ms FOUL/EXIT phrase and 120 ms whistle do NOT give >0.9 sample correlation against the full music mix. Spectral/word and whistle-band results above; not a claim of identical stereo PCM."
+  },
+  "regressions": {
+    "guest_suites": 33,
+    "guest_tests_passed": 113,
+    "paid_menu": [
+      "1784 ordered stereo attacks: 4 whole periods + 112 notes. 2 confirmations, one extra credit; 14 final STOPs.",
+      "coin correlation 0.9258; offset -8.874146s. No score retiming.",
+      "1..10s spectrum L/R 0.8385/0.8492; 370ms negative control 0.065; RMS ratio 0.985/0.999; stereo side ratio 1.044",
+      "12..16s spectrum L/R 0.8803/0.8848; 370ms negative control 0.025; RMS ratio 0.988/1.018; stereo side ratio 1.046",
+      "20..27s spectrum L/R 0.8944/0.8935; 370ms negative control 0.119; RMS ratio 0.987/0.997; stereo side ratio 1.018",
+      "30..35s spectrum L/R 0.8750/0.8723; 370ms negative control 0.145; RMS ratio 0.976/0.983; stereo side ratio 1.002",
+      "39..43s spectrum L/R 0.8585/0.8499; 370ms negative control 0.032; RMS ratio 0.949/0.969; stereo side ratio 1.014",
+      "2A, paid minus no-confirmation mix: 0.9940, 0.9893.",
+      "F3 fade ratios 0.952 0.476 0.202 0.048",
+      "APU fade ratios 0.73 0.451 0.175 0.038"
+    ],
+    "sdl_4_pads": {
+      "routes": [
+        "versus",
+        "coop",
+        "late"
+      ],
+      "selected_original_pixels": [
+        "versus/eight member tiles: 12288/12288",
+        "versus/thirty flags: 23040/23040",
+        "versus/field face 1P: 805/805",
+        "versus/field face 2P: 805/805",
+        "coop/field face 1P: 805/805",
+        "coop/field face 2P: 805/805"
+      ]
+    }
+  },
+  "timing": {
+    "workload": "Default physical card match without GDB, screenshots, pacing, screen swap or physical audio device. WSL x86-64, software video. Not a Mini measurement. Quantiles in 1 ms buckets.",
+    "observations": [
+      "retro_run count=3200 avg_ms=0.693 p95_ms=0 p99_ms=1 max_ms=2.141 buckets_ms=0:3117,1:82,2:1",
+      "core_without_present count=3200 avg_ms=0.693 p95_ms=0 p99_ms=1 max_ms=2.141 buckets_ms=0:3117,1:82,2:1",
+      "final_blit count=0 avg_ms=0.000 p95_ms=0 p99_ms=0 max_ms=0.000 buckets_ms=",
+      "swap count=0 avg_ms=0.000 p95_ms=0 p99_ms=0 max_ms=0.000 buckets_ms=",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=3200 dropped=0 warmup_frames=1400",
+      "over_15ms=0",
+      "audio_alsa_underruns=0 before_timing=0"
+    ]
+  },
+  "native_replay": {
+    "key_edges": 3986,
+    "coin_closures": 1,
+    "p1_start_closures": 1,
+    "whistles": [
+      [
+        11165,
+        6,
+        "FRA",
+        4,
+        0
+      ],
+      [
+        22416,
+        9,
+        "SWE",
+        6,
+        0
+      ],
+      [
+        30928,
+        2,
+        "ITA",
+        1,
+        0
+      ],
+      [
+        40995,
+        7,
+        "GBR",
+        3,
+        0
+      ],
+      [
+        52262,
+        26,
+        "DEN",
+        6,
+        0
+      ],
+      [
+        60666,
+        13,
+        "BEL",
+        1,
+        0
+      ],
+      [
+        72644,
+        16,
+        "GRE",
+        7,
+        0
+      ]
+    ],
+    "champion_frame": 73086,
+    "staff_frame": 73224,
+    "attract_frame": 78432,
+    "hero_pcm_window": [
+      72986,
+      73224
+    ],
+    "physical_input": {
+      "bytes": 382419,
+      "sha256": "3616432a05c8f155a08a4dc9a88e046f815bf987269bc99684841cd733260933"
+    },
+    "core_pcm_hero_window": {
+      "bytes": 918304,
+      "sha256": "3463379a9065a0ba0beb9d24f21c680438cab1c21dab1ac949903548409f48a7"
+    },
+    "core_screen_checks": [
+      "wheel-350: 71680/71680",
+      "champion: 71680/71680",
+      "1: USA 4-0 FRA at 0:00",
+      "2: USA 6-0 SWE at 0:00",
+      "3: USA 1-0 ITA at 0:00",
+      "4: USA 3-0 GBR at 0:00",
+      "5: USA 6-0 DEN at 0:00",
+      "6: USA 1-0 BEL at 0:00",
+      "7: USA 7-0 GRE at 0:00",
+      "champion: 71680/71680"
+    ],
+    "spoken_hero": [
+      "cue=49 native_sample=60955 time=1.270s corr=0.9986 gain=1.005"
+    ],
+    "scope": "Fresh paid playthrough. Old selection-music replay on this release no longer has the expected third-team HUD at its historic observation frame; its old measurement has not been overwritten."
+  },
+  "replays": {
+    "kaartmuziek-beker-input.json.gz": {
+      "bytes": 16185,
+      "sha256": "0861ea42eb985bda7ca83da896ace1c9a0cd48a780f97790c7247aabaf21140f"
+    },
+    "kaartmuziek-input.json.gz": {
+      "bytes": 1198,
+      "sha256": "ae1148057bfb5506f3e2358991c87faa3fe40757575943a6d54f7aa757bf9462"
+    },
+    "kaartmuziek-kort-input.json.gz": {
+      "bytes": 992,
+      "sha256": "74cda00dab996f27f7131aa9e57e6d3431ff12cbeef09c0d15d3482c10330c39"
+    }
+  }
+}

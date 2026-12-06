@@ -1,5 +1,7 @@
 # De muziek na de munt: World 53
 
+**Vervolg:** [World 65/66: de eigen muziek bij geel en bij het uitlopen na rood](kaartmuziek.md). Daar staat ook de nieuwe stemverdeling tijdens een kaart.
+
 International Cup ’94 speelt de **originele partituur** op de betaalde startpagina, tijdens MEMBER SELECT en tijdens TEAM SELECT. Een tweede munt of Start begint het stuk niet opnieuw. Bij de exitzoom klinkt de muziek uit; pas bij de veldentree worden de veertien muziekstemmen vrijgegeven. De koude titel houdt zijn eigen klank. Er is geen lied of spelopname in de cartridge gezet.
 
 | World-bron | Vertaling | Onafhankelijke controle |

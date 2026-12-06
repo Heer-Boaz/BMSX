@@ -1,5 +1,7 @@
 # Kaarten, vrije trappen en de stem na de zevende winst
 
+**Nieuwste kaartproef:** [de twee partituren, fluit in de wedstrijdmix en het uitlopen na rood](kaartmuziek.md).
+
 **Nieuwe uitvoering:** [knockdowns, het fluitsignaal en goals uit een pass](contact-en-pass.md).
 
 **Vervolgmeting:** de [Super Shoot en Hyper Shoot](superschot.md) zijn inmiddels via de fabrieksinstelling speelbaar. Het betaalde WITH-menu hieronder is nog alleen op de originele kast aangetoond.

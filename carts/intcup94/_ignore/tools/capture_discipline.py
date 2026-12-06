@@ -60,6 +60,7 @@ debug=out/'discipline.debug'
 debug.write_text('\n'.join([*lines,'g','quit'])+'\n')
 driver=Path(__file__).with_suffix('.lua').resolve()
 observe={'IC94_FIELD_SWITCHES':str(driver)} if args.wav else {}
+if args.in_box: observe['IC94_BOX_CAPTURE']='1'
 with (out/'mame.log').open('w') as stream:
     subprocess.run([str(args.mame.resolve()),'intcup94','-rompath',str(args.rom_dir.resolve()),
         '-video','none',*(['-sound','sdl','-wavwrite',str(out/'field.wav')] if args.wav else ['-sound','none']),'-nothrottle','-nosleep','-frameskip','0','-skip_gameinfo','-noplugins',

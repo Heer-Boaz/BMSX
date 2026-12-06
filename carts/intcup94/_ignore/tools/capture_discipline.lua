@@ -12,8 +12,12 @@ local inputs=assert(io.open(out..'/edges.csv','w'));inputs:write('frame,switches
 local challenge=os.getenv('IC94_CHALLENGE')
 local old=-1
 local function word(addr) return (ram:read_u16(addr)~0x8000)-0x8000 end
-local shots={[0xeb7]='foul',[0xec2]='official',[0xf35]='yellow',[0x106b]='free',
-    [0x1ba1]='red',[0x1c52]='exit',[0x1048]='box-title'}
+-- 23b70 publishes the actually selected caption. Photograph its settled
+-- pose, not a match timestamp: changing CHEERS changes the path to the foul.
+local shots={[3]='free',[6]='foul',[7]='yellow',[8]='red',[9]='exit'}
+local captured={}
+local caption,began
+local box=os.getenv('IC94_BOX_CAPTURE')
 _G.discipline_frames=emu.add_machine_frame_notifier(function()
     local f=sc:frame_number()
     if f==1000 then m.debugger.visible_cpu=m.devices[':maincpu'];m.debugger.execution_state='stop' end
@@ -38,8 +42,14 @@ _G.discipline_frames=emu.add_machine_frame_notifier(function()
             elseif challenge=='b' and dist<0x40000 and f%15<9 then n=n|32
             elseif dist<0x9000 and f%15<9 then n=32 end
         end
-        local name=shots[ram:read_u16(0x408114)]
-        if name then sc:snapshot(out..'/'..name..'.png') end
+        local tick,id=ram:read_u16(0x408114),ram:read_u16(0x4127ca)
+        if id~=caption then caption,began=id,tick end
+        local age=(tick-began)&0xffff
+        local name
+        if age==56 then name=shots[id]
+        elseif id==6 and age==67 then name='official'
+        elseif box and tick==0x1048 then name='box-title' end
+        if name and not captured[name] then sc:snapshot(out..'/'..name..'.png');captured[name]=true end
     end
     if old~=n then
         for i,k in ipairs(keys) do k:set_value((n>>(i-1))&1) end

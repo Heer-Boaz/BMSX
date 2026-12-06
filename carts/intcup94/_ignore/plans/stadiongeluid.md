@@ -1,5 +1,7 @@
 # Wat de World-kast aanstuurt, en wat de cart laat horen
 
+**Instelling van de kast:** de tribunes uit deze proef horen bij `CHEERS: WITH`. De World-fabrieksstand laat specifieke commando’s weg, niet het hele publiek of alle geluid. Beide standen zijn nu [in dezelfde kaartwedstrijd vergeleken](kaartmuziek.md).
+
 **Vervolg:** de destijds openstaande 53 draait nu in de cartridge. Zie [selectiemuziek, stereovergelijking en bekerreplay](selectiemuziek.md).
 
 De eerste wedstrijd begon in de cart midden in de aankondiging. Zowel bij Start als in volgende rondes begint het veld nu bij de oorspronkelijke presentatie: 69 gameticks vóór de veldspelers. De klok voor een vervolg schuift nog steeds door; het spel zelf gebruikt geen vastgelegde route of opname.
