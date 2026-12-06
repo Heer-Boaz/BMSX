@@ -1,0 +1,6 @@
+[
+  {"frame": 120, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 2400, "pressId": 5, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 125, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 2500, "pressId": 6, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 295, "capture": true, "description": "CREDIT 01: a single unspent cabinet credit"},
+  {"frame": 325, "capture": true, "description": "PUSH START from the original FIX glyphs"}
+]

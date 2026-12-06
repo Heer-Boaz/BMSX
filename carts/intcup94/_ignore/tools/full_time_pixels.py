@@ -6,6 +6,8 @@ from PIL import Image
 
 p=ArgumentParser(description=__doc__)
 for name in ('loss','win','native_end','guest_result','hud'): p.add_argument(name,type=Path)
+p.add_argument('--credit-panels',nargs=2,type=Path,metavar=('MAME','NATIVE'),
+               help='Original coin-without-Start route and the native credit_panel_frames timeline.')
 args=p.parse_args()
 def picture(p,guest=False):
     im=Image.open(p).convert('RGB')
@@ -47,3 +49,9 @@ check('stopped watch including digits',original(12150),native(8400),(144,176,176
 check('GAME OVER',original(12360),native(9000),(0,0,320,224))
 check('winning card (controlled scores on both machines)',picture(args.win/'11070.png'),
       picture(args.guest_result/'frame_00001.png',True),(0,0,320,224))
+
+if args.credit_panels:
+    arcade,guest=args.credit_panels
+    for label,original_frame,guest_frame in [('CREDIT 01',11250,295),('PUSH START',11850,325)]:
+        check(label,picture(arcade/f'{original_frame:05d}.png'),
+              picture(guest/'screenshots'/f'frame_{guest_frame:05d}.png',True),(273,24,319,40))

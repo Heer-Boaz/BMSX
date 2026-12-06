@@ -1,0 +1,495 @@
+{
+  "measurement": "2026-12-06. Revisions identify the measured build, not a required engine/BIOS/cartlib version.",
+  "article": "eindsignaal.md",
+  "sources": {
+    "tested_cartridge": "fb8b027b20eff857eb1d24ca81a93c1c18a529e9",
+    "previous_checkpoint": "d42ab18ea5f471be83ea37eda40b652daa6ead13",
+    "observed_origin_master": "b729143f18b44847e172429060bcec6c01998e07"
+  },
+  "fixture": "International Cup '94 (Ver 2.2O 1994/05/26), default one-player settings; rebuilt locally from the audited private set.",
+  "binaries": {
+    "intcup94.rom": {
+      "bytes": 8079290,
+      "sha256": "f8b720c0797d6e76b28536ca2f5ffee3c4bdf52d6f6a8ae6c7fda50c463e847f"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 10513728,
+      "sha256": "11624afb959f15dadcfeff48da93046dfe26ed85edbf52c30a1f0357146f87a6"
+    },
+    "bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa"
+    },
+    "bmsx-bios.debug.rom": {
+      "bytes": 2805056,
+      "sha256": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 788008,
+      "sha256": "92bb5cb8cb31d2728690cdef86289ecf23f1fafbffc5fa37ed5811ae601b7a34"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5048984,
+      "sha256": "787b20568ffe6228ab96871dc9362bf351e7e2f42b600813db42b551a62728a5"
+    }
+  },
+  "original": {
+    "loss": {
+      "conditions": "Cold boot, original unmodified result; no continue.",
+      "version": {
+        "mame": "0.285",
+        "last_frame": "13110",
+        "first_goal_flag": "5284"
+      },
+      "timeline": [
+        "END 28EB 3C7C 0 1",
+        "END 28F2 3CB0 0 1",
+        "END 296E 3CB6 0 1",
+        "END 296E E5E2 0 1",
+        "END 2E3F E732 0 1",
+        "END 2EBE 3EB8 0 1"
+      ],
+      "word_digests": [
+        "post-commit-loss watch 1200 1be6273b",
+        "COACH 15 df8e61eb 298e..2e4e",
+        "handoffs 3c7c@28eb 3cb0@28f2 3cb6@296e e5e2@296e e732@2e3f 3eb8@2ebe"
+      ],
+      "result_csv_sha256": "210be397728f1c8f3144517c8c72018dcd6b50b62f52113a88073ed458086401",
+      "inputs_sha256": "861243dd22c16a0663d29ef20daa30ddbf06e7cb96e2c2fc053e4fc3627bfae8",
+      "same_result_csv_and_game_over_image_on_second_cold_boot": true
+    },
+    "credit": {
+      "conditions": "Cold boot, original unmodified result; insert a coin but do not spend it.",
+      "version": {
+        "mame": "0.285",
+        "last_frame": "13110",
+        "first_goal_flag": "5284"
+      },
+      "timeline": [
+        "END 28EB 3C7C 0 1",
+        "END 28F2 3CB0 0 1",
+        "END 296E 3CB6 0 1",
+        "END 296E E5E2 0 1",
+        "END 2E3F E732 0 1",
+        "END 2EBE 3EB8 0 1"
+      ],
+      "word_digests": [
+        "result-credit watch 1200 1be6273b",
+        "COACH 15 df8e61eb 298e..2e4e",
+        "handoffs 3c7c@28eb 3cb0@28f2 3cb6@296e e5e2@296e e732@2e3f 3eb8@2ebe"
+      ],
+      "result_csv_sha256": "7628adf32f7cc15d17a5049afb15f8503d7442762d063c34758d03ee15fe79c4",
+      "inputs_sha256": "5c767845dfc81d9e1a09cad10ee0ab78109efe221128668e22b48a70b3a6a9a0"
+    },
+    "skip": {
+      "conditions": "Cold boot, original unmodified result; separate press/release edges.",
+      "version": {
+        "mame": "0.285",
+        "last_frame": "13110",
+        "first_goal_flag": "5284"
+      },
+      "timeline": [
+        "END 28EB 3C7C 0 1",
+        "END 28F2 3CB0 0 1",
+        "END 296E 3CB6 0 1",
+        "END 296E E5E2 0 1",
+        "END 2A33 E732 0 1",
+        "END 2AB2 3EB8 0 1"
+      ],
+      "word_digests": [
+        "end-skip watch 164 29a04c35",
+        "COACH 5 d375c7c1 298e..2a42",
+        "handoffs 3c7c@28eb 3cb0@28f2 3cb6@296e e5e2@296e e732@2a33 3eb8@2ab2"
+      ],
+      "result_csv_sha256": "f472cac877e7fa2456a92f57946b4e3900d36ed24fedf18ee5b9e383bdbf46e3",
+      "inputs_sha256": "cfe9fc5bee256d66dd08e1824f7249e8a0c369f2bec08ff21a23949f735b4b1b"
+    },
+    "retry": {
+      "conditions": "Cold boot, original unmodified result; one coin and Start.",
+      "version": {
+        "mame": "0.285",
+        "last_frame": "13110",
+        "first_goal_flag": "5284"
+      },
+      "timeline": [
+        "END 28EB 3C7C 0 1",
+        "END 28F2 3CB0 0 1",
+        "END 296E 3CB6 0 1",
+        "END 296E E5E2 0 1",
+        "END 2A7C E774 0 1",
+        "CHOICE 2B30 0 1",
+        "NEW 2B42 1 0 1",
+        "LIVE 2C7A 1 11E A567"
+      ],
+      "word_digests": [
+        "end-retry watch 236 8507a9d2",
+        "COACH 6 af33c6e6 298e..2b08",
+        "handoffs 3c7c@28eb 3cb0@28f2 3cb6@296e e5e2@296e e774@2a7c",
+        "new/live [(11074, 1, 0, 1)] [(11386, 1, 286, 42343)]"
+      ],
+      "result_csv_sha256": "b7af75e06840f8437a4030e579c0d7152ed2d30f5a66889cb7fc452574b1e05d",
+      "inputs_sha256": "8dc1109a0729995d0f8928dd8d22cf4435858630be9c9ff6af98e4c70ecdaa32"
+    },
+    "tie_normal": {
+      "conditions": "Controlled scores 1-1 at 3c7c; physical coin/start/down/action.",
+      "version": {
+        "mame": "0.285",
+        "last_frame": "13110",
+        "first_goal_flag": "5284"
+      },
+      "timeline": [
+        "END 28EB 3C7C 1 1",
+        "END 28F2 3CB0 1 1",
+        "END 296E 3CB6 1 1",
+        "END 296E E5E2 1 1",
+        "END 2A7C E774 1 1",
+        "CHOICE 2A8C 0 258",
+        "CHOICE 2ACB 1 219",
+        "CHOICE 2BA3 0 1",
+        "NEW 2BB5 1 1 1",
+        "LIVE 2CED 1 11E A567"
+      ],
+      "word_digests": [
+        "end-draw watch 236 8507a9d2",
+        "COACH 6 9e812df1 298e..2b7b",
+        "handoffs 3c7c@28eb 3cb0@28f2 3cb6@296e e5e2@296e e774@2a7c",
+        "new/live [(11189, 1, 1, 1)] [(11501, 1, 286, 42343)]"
+      ],
+      "result_csv_sha256": "1f4bcda37d9eda838b995f852de22c4ad414cde6d5371f00bde3010f4450c786",
+      "inputs_sha256": "eadf240f24516ff7cd8058e27b03dbada12714447bded584741f5902bf70dd35"
+    },
+    "tie_pk": {
+      "conditions": "Controlled scores 1-1 at 3c7c; physical coin/start, default timed-out choice.",
+      "version": {
+        "mame": "0.285",
+        "last_frame": "13110",
+        "first_goal_flag": "5284"
+      },
+      "timeline": [
+        "END 28EB 3C7C 1 1",
+        "END 28F2 3CB0 1 1",
+        "END 296E 3CB6 1 1",
+        "END 296E E5E2 1 1",
+        "END 2A7C E774 1 1",
+        "CHOICE 2A8C 0 258",
+        "END 2DBA 3EE6 1 1"
+      ],
+      "word_digests": [
+        "result-pk watch 236 8507a9d2",
+        "COACH 11 9d98de6e 298e..2d80",
+        "handoffs 3c7c@28eb 3cb0@28f2 3cb6@296e e5e2@296e e774@2a7c 3ee6@2dba"
+      ],
+      "result_csv_sha256": "e38215cf030af3734e7f1e686036bd56637215e2719690d7769c0a6e1b790172",
+      "inputs_sha256": "8dc1109a0729995d0f8928dd8d22cf4435858630be9c9ff6af98e4c70ecdaa32"
+    },
+    "win": {
+      "conditions": "Controlled scores 1-0 at 3c7c; no change to the individual scoring record or result display.",
+      "version": {
+        "mame": "0.285",
+        "last_frame": "13110",
+        "first_goal_flag": "5284"
+      },
+      "timeline": [
+        "END 28EB 3C7C 1 0",
+        "END 28F2 3CB0 1 0",
+        "END 296E 3CB6 1 0",
+        "END 296E 1F932 1 0",
+        "END 2ACB 20092 1 0",
+        "END 2E99 3DD4 1 0",
+        "NEW 2E9A 2 1 0",
+        "LIVE 2FD4 2 11E 4079"
+      ],
+      "word_digests": [
+        "result-win watch 0 811c9dc5",
+        "PLAYERS 31 bfeb5d5c 29c2..29e0",
+        "PANEL 31 b10a52ef 29c1..29df",
+        "handoffs 3c7c@28eb 3cb0@28f2 3cb6@296e 1f932@296e 20092@2acb 3dd4@2e99",
+        "new/live [(11930, 2, 1, 0)] [(12244, 2, 286, 16505)]"
+      ],
+      "result_csv_sha256": "203867d6f7c9c088503cfe3c102f02d93109775fe2ba6dcb6ceff9ffbc072956",
+      "inputs_sha256": "861243dd22c16a0663d29ef20daa30ddbf06e7cb96e2c2fc053e4fc3627bfae8"
+    }
+  },
+  "resources": {
+    "files": {
+      "ic_animation.bin": {
+        "bytes": 538,
+        "sha256": "c7370e73220e9f4b09ae367ef51291980358edaa900da56da1b37e3dc46c0a78"
+      },
+      "ic_cluts.bin": {
+        "bytes": 10956,
+        "sha256": "276f4ee8d33c325894c1f94d99f99bee6841a0e193eba8164b556b7da5d4e473"
+      },
+      "ic_geometry.bin": {
+        "bytes": 1608,
+        "sha256": "be74e67e07712b5e91d886c9bfde94b6e322d5a71784a3d972d85084ba513453"
+      },
+      "ic_goal.bin": {
+        "bytes": 66056,
+        "sha256": "1536ee0091e45a3987d09560162b60bb80222c75a1d20e8901c360b6718ecfbb"
+      },
+      "ic_keeper.bin": {
+        "bytes": 130,
+        "sha256": "6f703fa2e8d90a40ae3360d7ac69ad6a3a38e950cb903e05feeafb0fd48cc088"
+      },
+      "ic_lens.bin": {
+        "bytes": 512,
+        "sha256": "28b61f267ba198953e9ac019d4e5c90b2b24448107a423d29762378206365e32"
+      },
+      "ic_net.bin": {
+        "bytes": 162,
+        "sha256": "713743d495b67428acbbe2bca6d387de07871802bb83007864d4d9d620448c45"
+      },
+      "ic_pitch.bin": {
+        "bytes": 655872,
+        "sha256": "d2309c228380b4cca4371cb91811d21ac90b20a615bcbcd005ccdd23b2541587"
+      },
+      "ic_players.bin": {
+        "bytes": 7015796,
+        "sha256": "3b9f0ab1b5e74f0d3442a417175b51249c3751903d2d9343c102c406fb079894"
+      },
+      "ic_scene.bin": {
+        "bytes": 360,
+        "sha256": "76c1df6cf1ed2298754f395c14d8fb3eb17f4b2fafad437f20ec9d04fb14b3d6"
+      },
+      "ic_touchline.bin": {
+        "bytes": 374,
+        "sha256": "70a06fd13377d8f8905334a2bd62eaa689dac6aebd1da90e3e0c944f2b3ddd89"
+      }
+    },
+    "sum_bytes": 7752364,
+    "identical_second_extraction": true,
+    "active_art_rectangles": 3883,
+    "unique_pen_tiles": 26387,
+    "component_cells": 45084,
+    "clut_rows": 83
+  },
+  "vram": {
+    "framebuffers": 307200,
+    "pitch": 655360,
+    "pitch_palette": 512,
+    "sprite_cache": 262144,
+    "hud_page": 65536,
+    "clut_rows": 10624,
+    "sum_bytes": 1301376,
+    "scope": "Named allocations, not alignment overhead, BIOS usage or a measured high-water mark."
+  },
+  "tests": {
+    "intcup94_debug_cases": 64,
+    "suites": {
+      "boot": 2,
+      "setpiece": 7,
+      "service": 7,
+      "duel": 2,
+      "kickoff": 3,
+      "regroup": 1,
+      "restart": 3,
+      "score": 4,
+      "attack": 6,
+      "opposition": 1,
+      "reaction": 2,
+      "full_time": 8,
+      "keeper": 4,
+      "flight": 3,
+      "distribution": 2,
+      "result_screen": 2,
+      "celebration": 7
+    },
+    "powergoal_subset": "tests/carts/powergoal/intcup94_reuse_assert.lua",
+    "powergoal_passed": 4,
+    "rebuilt_at_tested_commit_and_compared_both_ROM_hashes": true
+  },
+  "native": {
+    "final-end": {
+      "input": "full_time_frames.json",
+      "input_json_sha256": "09ed1b3d56465f057c2921d1c6030510ca94a49483bd7b021abe17dcff570af1",
+      "crt": false,
+      "dither": false,
+      "audio": false,
+      "backend": "native libretro software",
+      "surface": "SDL dummy / software",
+      "process_exit": 0,
+      "retro_run": {
+        "count": 8767,
+        "avg_ms": 0.64,
+        "p95_ms": 0,
+        "p99_ms": 1,
+        "max_ms": 2.693
+      },
+      "schedule": {
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0
+      },
+      "output": {
+        "presented": 8767,
+        "dropped": 0,
+        "warmup_frames": 285
+      },
+      "screenshot_sha256": {
+        "frame_00325.png": "67db00acd573d532ce7e903636104f20618627a21dd56e79d0848dfcba4f65a0",
+        "frame_07120.png": "41aa58873f1f1c16b88d59deee09f18f71a2875148b715750bada03c68656e8c",
+        "frame_07255.png": "908f31dc52b0a742e48c082637e3be2f2e8594b1a2c40c582a0b36d265d53c17",
+        "frame_07315.png": "a18718296e30fa0fe499aa4fd24c72b6627ecf420f92304e072bda2dc52d1bf1",
+        "frame_07400.png": "571a668685c435a2d494a20ddbda826436e5b37a3d2daeacf3af9ead4722e14b",
+        "frame_08000.png": "e52b643ff73936203ab434ad57255e42a24b3973421ace4e555e5c831172a515",
+        "frame_08400.png": "360ade6d534d824c67a9458164e8a98698ba9f7c66aee87321b1a884d2bbc2b8",
+        "frame_08600.png": "73df2fd2f278957e2ecba78544ef4fb6aa617dd37d337a000ad5effc301fbba3",
+        "frame_09000.png": "73df2fd2f278957e2ecba78544ef4fb6aa617dd37d337a000ad5effc301fbba3"
+      }
+    },
+    "final-paid": {
+      "input": "continue_frames.json",
+      "input_json_sha256": "19d4bd1dfc17ffbd93ff6bd5ce87c42fb6e73b2645730ecc1acacf13a78d6ef9",
+      "crt": false,
+      "dither": false,
+      "audio": false,
+      "backend": "native libretro software",
+      "surface": "SDL dummy / software",
+      "process_exit": 0,
+      "retro_run": {
+        "count": 8267,
+        "avg_ms": 0.666,
+        "p95_ms": 0,
+        "p99_ms": 1,
+        "max_ms": 2.922
+      },
+      "schedule": {
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0
+      },
+      "output": {
+        "presented": 8267,
+        "dropped": 0,
+        "warmup_frames": 285
+      },
+      "screenshot_sha256": {
+        "frame_07400.png": "571a668685c435a2d494a20ddbda826436e5b37a3d2daeacf3af9ead4722e14b",
+        "frame_07720.png": "5db20dd8064aeee49b63c97ba8529c70b293a540d52d858c71b3019373b71ce8",
+        "frame_07745.png": "ff25b1ecad0cfd2378fe0d72a976ee4e02ed54c858ed423e283631a884ad3f45",
+        "frame_07860.png": "6771867d0a2d0dd2afd94c362d673d6b2d26ba9607028702263519caa7ad4f72",
+        "frame_08000.png": "149f504706c0b03ba945b8a37e0e9ce2f87aea0b4127eaf2eb53fa71f42fb478",
+        "frame_08190.png": "f529fdeec6bd4f8aea5897962dbf060cd1e9806a15c4fbfc52774b08c25e035c",
+        "frame_08390.png": "d7c44338622c8830b08c3d40d6ec0708bbf235cf56f0983b0c024a2491ca7387",
+        "frame_08500.png": "da37a98b52888003c326afeabc79e14b8e28c1791dccaed9c483b20d104000d4"
+      }
+    },
+    "final-credit": {
+      "input": "credit_panel_frames.json",
+      "input_json_sha256": "e244582d4989d5f0cf6701da7f3528699514dea9b3c004c874cf4ded5cf36b3c",
+      "crt": false,
+      "dither": false,
+      "audio": false,
+      "backend": "native libretro software",
+      "surface": "SDL dummy / software",
+      "process_exit": 0,
+      "retro_run": {
+        "count": 92,
+        "avg_ms": 0.714,
+        "p95_ms": 1,
+        "p99_ms": 2,
+        "max_ms": 2.88
+      },
+      "schedule": {
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0
+      },
+      "output": {
+        "presented": 92,
+        "dropped": 0,
+        "warmup_frames": 285
+      },
+      "screenshot_sha256": {
+        "frame_00295.png": "594f1dbeef9c84ded9cd5fb84638103169b5c6aa0e3f06955512011e7253be37",
+        "frame_00325.png": "55cd6045056c4660861c9a128c51eabf8b373b186b08a913c58d276ec7f5281f"
+      }
+    },
+    "wayland-paid": {
+      "input": "continue_frames.json",
+      "input_json_sha256": "19d4bd1dfc17ffbd93ff6bd5ce87c42fb6e73b2645730ecc1acacf13a78d6ef9",
+      "crt": false,
+      "dither": false,
+      "audio": false,
+      "backend": "native libretro software",
+      "surface": "hidden Wayland SDL / software",
+      "process_exit": 143,
+      "retro_run": {
+        "count": 8267,
+        "avg_ms": 2.204,
+        "p95_ms": 2,
+        "p99_ms": 2,
+        "max_ms": 8.125
+      },
+      "schedule": {
+        "over_period": 0,
+        "paced_runs": 8267,
+        "missed_deadlines": 0
+      },
+      "output": {
+        "presented": 8267,
+        "dropped": 0,
+        "warmup_frames": 285
+      },
+      "screenshot_sha256": {
+        "frame_07400.png": "571a668685c435a2d494a20ddbda826436e5b37a3d2daeacf3af9ead4722e14b",
+        "frame_07720.png": "5db20dd8064aeee49b63c97ba8529c70b293a540d52d858c71b3019373b71ce8",
+        "frame_07745.png": "ff25b1ecad0cfd2378fe0d72a976ee4e02ed54c858ed423e283631a884ad3f45",
+        "frame_07860.png": "6771867d0a2d0dd2afd94c362d673d6b2d26ba9607028702263519caa7ad4f72",
+        "frame_08000.png": "149f504706c0b03ba945b8a37e0e9ce2f87aea0b4127eaf2eb53fa71f42fb478",
+        "frame_08190.png": "f529fdeec6bd4f8aea5897962dbf060cd1e9806a15c4fbfc52774b08c25e035c",
+        "frame_08390.png": "d7c44338622c8830b08c3d40d6ec0708bbf235cf56f0983b0c024a2491ca7387",
+        "frame_08500.png": "da37a98b52888003c326afeabc79e14b8e28c1791dccaed9c483b20d104000d4"
+      },
+      "scope": "The full paced timing report and all eight captures were produced; the launching shell returned 143, not a clean-exit pass. The separate short Wayland run exited 0."
+    },
+    "wayland-field": {
+      "input": "full_time_frames.json through frame 325",
+      "input_json_sha256": "8c0e83c0a81b749161d97ce0dda55699386777f60d9945a690242fd14ff08687",
+      "crt": false,
+      "dither": false,
+      "audio": false,
+      "backend": "native libretro software",
+      "surface": "hidden Wayland SDL / software",
+      "process_exit": 0,
+      "retro_run": {
+        "count": 92,
+        "avg_ms": 2.232,
+        "p95_ms": 2,
+        "p99_ms": 3,
+        "max_ms": 3.877
+      },
+      "schedule": {
+        "over_period": 0,
+        "paced_runs": 92,
+        "missed_deadlines": 0
+      },
+      "output": {
+        "presented": 92,
+        "dropped": 0,
+        "warmup_frames": 285
+      },
+      "screenshot_sha256": {
+        "frame_00325.png": "67db00acd573d532ce7e903636104f20618627a21dd56e79d0848dfcba4f65a0"
+      }
+    }
+  },
+  "pixels": [
+    "P1 face and border: 1380/1380",
+    "P2 panel and INSERT COIN: 1468/1468",
+    "waiting coach, inner panel: 6144/6144",
+    "full PIC coin sign: 2431/2431",
+    "watch bezel: 528/528",
+    "stopped watch including digits: 512/512",
+    "GAME OVER: 71680/71680",
+    "winning card (controlled scores on both machines): 71680/71680",
+    "CREDIT 01: 736/736",
+    "PUSH START: 736/736"
+  ],
+  "limits": [
+    "First-round 1P USA vs France.",
+    "Unported: 20092 opponent selection and further rounds, 3ee6 penalty gameplay, attract/final sequence, full sound/music.",
+    "No assertion of whole-pitch parity, all fouls/face programs, crossfades, scanline transitions or SNES Mini performance."
+  ]
+}
