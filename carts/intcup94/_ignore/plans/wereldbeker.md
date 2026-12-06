@@ -14,18 +14,30 @@
 
 ## Welke proeven spelen echt voetbal?
 
-* **Zonder score- of tijdinjectie:** `tests/cup_play_assert.lua` bedient alleen knoppen vanaf een lege kast; leest de actuele bal/speler en schiet en verdedigt. De BLua32-cart won **3–0**, gebruikte de roulette en ging met dezelfde credit naar het tweede veld. Dit is een test van de echte gameticks, niet zeven natuurlijke zeges of een native videosessie.
-* **Hele route:** `tests/cup_screen_assert.lua` start met de echte munt- en startknoppen, speelt op elk nieuw veld en bedient de roulette. Net als bij de originele MAME-vergelijking worden alleen klok en score verkort na de aftrap; voor de eerste beeldvergelijking ook het gemeten RNG-ingangswoord. Niet-geobserveerde wachtticks lopen door dezelfde controller, zonder zeven keer de hele animatie op de host te presenteren. De cart maakt de nieuwe teams, opstellingen en resultaten zelf. Geen test schrijft een volgende scène, ronde of geselecteerd land.
-* 15 normale WSL-Libretro-replays (zonder debug-ROM); dit zijn fysieke routes voor o.a. twee doelrichtingen, doeltrap, inworp, continue en PK, **niet** een ongeknipte native bekerfinale. De betaalde shootout blijft bereikbaar na een betaald gelijkspel. Geen Mini- of browsertiming gemeten.
+* **De volledige beker, zonder ingrepen:** de gewone releasecart start vanaf een lege kast op de WSL-Libretro-host. De [invoeropname](../replays/world-cup-input.json.gz) bevat uitsluitend 4.102 schakelaarflanken en 18 verzoeken om een beeld te bewaren. Eén munt, één start, geen ingebouwde testspeler, savestates, versnelling van de spelklok of voortijdige eindsignalen. Nederland werd in de finale met 2–0 verslagen. Daarna volgen het kampioensbeeld, de niet-overgeslagen aftiteling, GAME OVER en het titelscherm.
+* De invoer is opgenomen met een externe speler die de actuele bal en geselecteerde speler las en alleen de joystick bediende. De gepubliceerde proef speelt die knoppen **open-loop** opnieuw af op de ongewijzigde Libretro-core: tijdens deze run kijkt of stuurt geen debugger mee. `cup_pixels.py` leest de twee landvlaggen, de cijfers en 0:00 uit elk van de zeven native eindbeelden, onafhankelijk van de beschrijvingen in de invoer. Op de kampioenskaart komt het **hele** actieve native scherm overeen met MAME.
+* **Gecontroleerde vergelijkingen:** `cup_play_assert.lua` speelt onafhankelijk met alleen schakelaars tot de tweede wedstrijd (3–0). `cup_assert.lua` en `cup_screen_assert.lua` testen gericht het stoppen van de roulette en beide uitgangen na de finale. Net als bij de oorspronkelijke MAME-vergelijking worden in de verkorte route klok en score bij de aftrap gezet; voor de eerste beeldvergelijking ook het gemeten RNG-ingangswoord. Geen test schrijft een volgende scène, ronde of geselecteerd land.
+* 74 BLua32-cartscenario’s en, naast de volledige native beker, 15 gewone WSL-Libretro-replays voor onder meer beide doelrichtingen, doeltrap, inworp, continue en strafschoppen. De volledige beker gebruikt **geen** doelpunt- of eindfluitfixture en geen strafschoppen; de betaalde shootout is afzonderlijk gespeeld. Geen Mini- of browsertiming gemeten.
+
+| Ronde | Tegenstander in de invoeropname | Eindstand VS |
+|---:|---|---:|
+| 1 | Frankrijk (FRA) | 3–0 |
+| 2 | Oostenrijk (AUT) | 4–0 |
+| 3 | Bulgarije (BUL) | 1–0 |
+| 4 | GOS (CIS) | 1–0 |
+| 5 | Kameroen (CMR) | 3–0 |
+| 6 | Colombia (COL) | 5–0 |
+| 7 | Nederland (HOL) | 2–0 |
 
 ## Opnieuw uitvoeren
 
-De particuliere, geaudite World-ROM blijft buiten Git. Geen engine-, BIOS- of cartlib-pin. Bij deze meting: engine uit master `b729143f1`, M68020-programma SHA-256 `8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f`, releasecart `11a4238fd55d140344ec1132fa6addacdbe1592ca7ce5cbb278a2eb0960f56f6`. Deze identificaties dienen uitsluitend om de proef te herleiden. De MAME-runner verwacht een werkende MAME-omgeving (op deze WSL-host de al gebruikte MAME-librarymap in `LD_LIBRARY_PATH` en headless SDL/Qt).
+De particuliere, geaudite World-ROM blijft buiten Git. Geen engine-, BIOS- of cartlib-pin. Bij deze meting: engine uit master `b729143f1`, geteste cartbron `559c31ed6`, M68020-programma SHA-256 `8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f`, releasecart `11a4238fd55d140344ec1132fa6addacdbe1592ca7ce5cbb278a2eb0960f56f6`. Deze identificaties dienen uitsluitend om de proef te herleiden. [Meetbestand met checksums en opnamepunten](2026-12-06-wereldbeker-meting.json). De MAME-runner verwacht een werkende MAME-omgeving (op deze WSL-host de al gebruikte MAME-librarymap in `LD_LIBRARY_PATH` en headless SDL/Qt). Gebruik voor de extractie en beeldvergelijking Python met Pillow (bijvoorbeeld de bestaande onderzoeksomgeving); het spel zelf gebruikt geen van deze Python-voorzieningen.
 
 ```sh
 S=carts/intcup94/_ignore/tools; T=carts/intcup94/tests; O="$PWD/.bmsx/intcup94/eigen-beker"
-mkdir -p "$O"
-python3 "$S/prepare_cart.py" "$ROMS/intcup94.zip"
+PY=${PYTHON:-python3}
+mkdir -p "$O/replay"
+"$PY" "$S/prepare_cart.py" "$ROMS/intcup94.zip"
 npm run build:toolchain:cart -- intcup94
 npm run build:toolchain:cart -- intcup94 --debug
 for test in "$T"/*_assert.lua; do
@@ -33,11 +45,17 @@ for test in "$T"/*_assert.lua; do
   npm run test:exec -- node dist/host_headless_tooling.debug.js --debug --test "$test" \
       --capture-dir "$O/guest-$n" intcup94 || exit 1
 done
-npm run test:exec -- python3 "$S/capture_cup.py" --mame "$MAME" --rom-dir "$ROMS" --out "$O/mame"
-npm run test:exec -- python3 "$S/capture_cup.py" --mame "$MAME" --rom-dir "$ROMS" --skip-credits --out "$O/mame-skip"
-npm run test:exec -- python3 "$S/cup_pixels.py" "$O/mame" "$O/guest-cup_screen"
+npm run test:exec -- "$PY" "$S/capture_cup.py" --mame "$MAME" --rom-dir "$ROMS" --out "$O/mame"
+npm run test:exec -- "$PY" "$S/capture_cup.py" --mame "$MAME" --rom-dir "$ROMS" --skip-credits --out "$O/mame-skip"
+gzip -dc carts/intcup94/_ignore/replays/world-cup-input.json.gz > "$O/replay/input.json"
+npm run test:exec -- env SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
+  dist/bmsx_libretro_host.wsl --core dist/libretro_bmsx.so dist/intcup94.rom --backend software \
+  --video sdl --hidden-window --system-dir dist/system --no-audio --rewind off \
+  --crt-postprocessing off --dither off --input-timeline "$O/replay/input.json"
+npm run test:exec -- "$PY" "$S/cup_pixels.py" "$O/mame" "$O/guest-cup_screen" \
+  --replay "$O/replay/screenshots"
 ```
 
 **Kosten en referenties:** 2.712 bytes voor de directory en gedeelde formaties, 261 bytes land-/sterktetabellen en 870 bytes aftitelopdrachten in gemapte ROM. Vlaggen voor alle landen: 92.160 bytes in ROM; alleen de twee actieve landen (4.608 bytes) bezetten hun bestaande HUD-ruimte. Patroonpagina's blijven gedeeld; kleurwissels schrijven geen atlas opnieuw. `ic_colors` bevat 71.100 ROM-bytes aan uploads en gedeelde segmenten. Het VRAM-werkgebied bevat nog steeds 10 mogelijke veldpagina's, één HUD-pagina en 4 sprite-cachepagina's, geen nieuwe volledige framebuffers. Vooraf bestudeerd: [MAME F3's FIX/PF- en sprite-eigenaren](https://github.com/mamedev/mame/blob/master/src/mame/taito/taito_f3_v.cpp) en [Google Research Football: Team::InitPlayers / Mirror](https://github.com/google-research/football/blob/master/third_party/gfootball_engine/src/onthepitch/team.cpp) voor eigendom van opstelling/spelers. De spelregels komen uit de World-ROM, niet uit die tweede referentie.
 
-**Nog af te maken:** de echte betaalde lid- en landkeuze vóór de eerste aftrap (`1b600, 1b794/1b7d2 → 1f868`; nu de gedocumenteerde VS/Frankrijk-start), meerspeler, overtredingen/kaarten, overige speciale acties en geluids-/muzieksequenties. De drie eindfilms missen nog afzonderlijke spelers-/confettichoreografie, camera- en rastereffecten; de aftiteling is géén volledige pixelreconstructie van die films. De natuurlijke volledige zevenrondenrun en werkelijke doelhardwarekosten blijven aparte acceptatieproeven.
+**Nog af te maken:** de echte betaalde lid- en landkeuze vóór de eerste aftrap (`1b600, 1b794/1b7d2 → 1f868`; nu de gedocumenteerde VS/Frankrijk-start), meerspeler, overtredingen/kaarten, overige speciale acties en geluids-/muzieksequenties. De drie eindfilms missen nog afzonderlijke spelers-/confettichoreografie, camera- en rastereffecten; de aftiteling is géén volledige pixelreconstructie van die films. De complete éénspelersroute is op WSL-Libretro bewezen; doelhardwarekosten, multiplayer en de nog ontbrekende arcaderoutes zijn dat niet.

@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-06",
+  "game": "International Cup 94 World 2.2O; BMSX one player; MAME 0.285",
+  "scope": "Historical execution evidence only. No engine, cartlib or BIOS pin.",
+  "tested_game_source": "559c31ed60896cb3f80cecd8c3599ce02b177799",
+  "observed_origin_master": "b729143f18b44847e172429060bcec6c01998e07",
+  "sha256": {
+    "intcup94.rom": "11a4238fd55d140344ec1132fa6addacdbe1592ca7ce5cbb278a2eb0960f56f6",
+    "intcup94.debug.rom": "d67140a69908873d96213bd9b1b5f6719b3ce86a6a73f4df86741a5d54ce2279",
+    "bmsx-bios.rom": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa",
+    "bmsx-bios.debug.rom": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151",
+    "libretro_bmsx.so": "787b20568ffe6228ab96871dc9362bf351e7e2f42b600813db42b551a62728a5",
+    "bmsx_libretro_host.wsl": "92bb5cb8cb31d2728690cdef86289ecf23f1fafbffc5fa37ed5811ae601b7a34",
+    "intcup94.bin": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f",
+    "world-cup-input.json.gz": "cb9924b48a2c387bb4a8353667c40a38a73443c6a54a2e97239318a8b4b9c3a8"
+  },
+  "native_replay": {
+    "backend": "WSL Libretro software; normal release; no rewind, audio output, CRT or dither",
+    "input_sha256": "9a8a5acb6137a7aa4ccbdaf30bee4cb6e589e95108bccee105ab55dbd26ade45",
+    "key_edges": 4102,
+    "coin_closures": 1,
+    "p1_start_closures": 1,
+    "captures": 18,
+    "qualified": [
+      "USA 3-0 FRA",
+      "USA 4-0 AUT",
+      "USA 1-0 BUL",
+      "USA 1-0 CIS",
+      "USA 3-0 CMR",
+      "USA 5-0 COL",
+      "USA 2-0 HOL"
+    ],
+    "champion_frame": 64173,
+    "champion_png_sha256": "21e5b87b836f2a3432fe99db1ccfd3e684f8a3a773dfe6cd57b053370c242de8",
+    "champion_bgr555_pixels_matching_mame": 71680,
+    "staff_frame": 64651,
+    "game_over_frame": 69379,
+    "attract_frame": 69554,
+    "host_exit_code": 0
+  },
+  "additional_checks": {
+    "blua32_scenarios": 74,
+    "other_libretro_input_routes": 15,
+    "other_libretro_captures": 109,
+    "mame_controlled_cup_endings": [
+      "credits timeout",
+      "skip credits"
+    ],
+    "guest_roulette_bgr555_pixels_matching_mame": 71680
+  }
+}
