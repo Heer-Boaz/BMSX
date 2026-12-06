@@ -199,10 +199,7 @@ void physicalPressurePacesLargeLiveHeap() {
 			if (!halted) require(after - before <= GC_STEP_WORDS, "an awake CPU lends only one quantum");
 			++physicalSteps;
 		}
-		for (u32 steps = 0; heap.finalMarkPending(); ++steps) {
-			require(steps < 8u, "atomic work uses its regular deferred scheduler boundary");
-			heap.stepFinalMark();
-		}
+		heap.finishFinalMark();
 	}
 	require(exercisedHalt && physicalSteps >= 50u && !heap.active() && heap.white() == (white ^ 1u)
 		&& heap.tableRecordAddress(garbage) == 0u && arena.unoccupiedBytes() > 2u * pressureBytes,
@@ -273,8 +270,7 @@ void physicalReservationsPaySweepWork(GcPhase phase) {
 	}
 	for (int steps = 0; gc.phase() != phase; ++steps) {
 		require(steps < 128, "reach the requested reclamation phase");
-		if (gc.finalMarkPending()) gc.stepFinalMark();
-		else gc.step(valueNil(), valueNil(), valueNil(), 0u, false, gc.phase() == GcPhase::Sweep ? 1u : GC_STEP_WORDS);
+		gc.step(valueNil(), valueNil(), valueNil(), 0u, false, gc.phase() == GcPhase::Sweep ? 1u : GC_STEP_WORDS);
 	}
 	require(heap.usedBytes() + reservationCharge < heap.capacity(),
 		"logical admission alone fits without allocation recovery");
@@ -362,8 +358,7 @@ void collectorWorkIgnoresInactiveThreadFrames() {
 		std::vector<std::pair<GcPhase, size_t>> steps;
 		do {
 			const auto phase = heap.phase();
-			const size_t work = heap.finalMarkPending()
-				? heap.stepFinalMark() : cpu.stepHeap(valueNil(), valueNil(), valueNil());
+			const size_t work = cpu.stepHeap(valueNil(), valueNil(), valueNil());
 			steps.emplace_back(phase, work);
 			require(steps.size() < 32, "the automatic cycle drains in bounded quanta");
 		} while (heap.active());
@@ -386,10 +381,7 @@ void refusedResizeFaultsAtIssuePc() {
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(table.address())); frame.registers.set(1, valueInteger(1025)); frame.setTop(2);
 	cpu.stepHeap(valueNil(), valueNil(), valueNil());
-	require(cpu.gcHeap().finalMarkPending() && cpu.runUntilDepth(0, 1, 0u, CpuRunKind::Scheduled) == RunResult::Yielded
-		&& cpu.instructionBudgetRemaining == 1 && cpu.readFramePc(0) == m.rom.textAddress,
-		"a scheduled offer cannot issue the WIDE store while final remark owns the mutator");
-	while (cpu.gcHeap().finalMarkPending()) cpu.gcHeap().stepFinalMark();
+	require(cpu.collecting(), "start in an existing collector epoch");
 	while (cpu.heapAllocator().allocate(4088u, true)) {}
 	const auto grant = [&](int n) { return cpu.runUntilDepth(0, n, 0u, CpuRunKind::Scheduled); };
 	require(grant(1) == RunResult::ParkedAllocation, "physical refusal parks the WIDE store at issue");
@@ -946,9 +938,8 @@ void weakValuesSkipMarkingStorageWithoutStrongEdges() {
 		require(heap.finalMarkPending() && !heap.isAlive(deadValue) && heap.isAlive(key) == !bothWeak,
 			"one mark quantum skips the weak array, marking only the hash keys when strong");
 		require(weak.getInteger(1) == valueTable(deadValue), "marking does not clear weak entries");
-		int finalSteps = 0;
-		while (heap.finalMarkPending() && finalSteps < 16) { heap.stepFinalMark(); ++finalSteps; }
-		require(heap.phase() == GcPhase::Sweep && finalSteps > 1, "real weak clearing remains resumable");
+		heap.finishFinalMark();
+		require(heap.phase() == GcPhase::Sweep, "one atomic final pass clears the weak entries");
 		while (heap.active()) cpu.stepHeap(valueNil(), valueNil(), valueNil());
 		require(isNil(weak.getInteger(1)) && heap.tableRecordAddress(deadValue) == 0u,
 			"the final pass clears dead weak values");
@@ -1007,53 +998,6 @@ void resumesMetatableModeProbe() {
 	memory.restoreSaveState(ram);
 	cpu.restoreRuntimeState(state);
 	finish(true);
-}
-
-void resumesFinalWeakCleanup() {
-	Machine machine(image(), true);
-	auto& cpu = machine.cpu;
-	auto& heap = cpu.gcHeap();
-	auto& memory = machine.memory;
-	constexpr u32 slots = 3 * GC_STEP_WORDS;
-	auto weak = cpu.createTable(slots, 0), strong = cpu.createTable(1, 0);
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(weak.address()));
-	frame.registers.set(1, valueTable(strong.address()));
-	frame.setTop(2);
-	const auto mode = cpu.stringPool().intern("__mode");
-	auto weakMeta = cpu.createTable(0, 1);
-	weakMeta.setStringKey(mode, valueString(cpu.stringPool().intern("v")));
-	weak.setMetatableAddress(weakMeta.address());
-	auto onlyStrong = cpu.createTable(), first = cpu.createTable(), last = cpu.createTable();
-	strong.setInteger(1, valueTable(onlyStrong.address()));
-	weak.setInteger(1, valueTable(first.address()));
-	weak.setInteger(slots, valueTable(last.address()));
-	const auto advance = [&] { return cpu.stepHeap(valueNil(), valueNil(), valueNil()); };
-	for (int step = 0; heap.phase() != GcPhase::Atomic && step < 30; ++step) advance();
-	require(heap.phase() == GcPhase::Atomic, "the last mark pass is ready");
-	size_t cleared = 0;
-	for (int step = 0; !isNil(weak.getInteger(1)) && step < 30; ++step) cleared = heap.stepFinalMark();
-	require(heap.phase() == GcPhase::Atomic && isNil(weak.getInteger(1))
-		&& weak.getInteger(slots) == valueTable(last.address())
-		&& heap.tableRecordAddress(first.address()) == first.address() && cleared > 0 && cleared <= GC_STEP_WORDS + 1,
-		"the final pass spends its reported quantum clearing only a prefix before object reclamation");
-	const u32 control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
-	require(memory.readRamRecordWord(control + GC_TRACE_RECORD) == weak.address(), "a weak slot frontier is present in RAM");
-	const auto state = cpu.captureRuntimeState();
-	const auto ram = memory.captureSaveState();
-	const auto finish = [&] {
-		for (int step = 0; heap.phase() == GcPhase::Atomic && step < 30; ++step) heap.stepFinalMark();
-		require(heap.phase() == GcPhase::Sweep && isNil(weak.getInteger(slots)), "all weak entries are resolved before sweep starts");
-		for (int step = 0; heap.active() && step < 40; ++step) advance();
-		require(!heap.active() && heap.tableRecordAddress(first.address()) == 0u && heap.tableRecordAddress(last.address()) == 0u
-			&& heap.tableRecordAddress(onlyStrong.address()) == onlyStrong.address(),
-			"the two weak values die; an ordinary table retains its values");
-		return memory.captureSaveState().ram;
-	};
-	const auto expected = finish();
-	memory.restoreSaveState(ram);
-	cpu.restoreRuntimeState(state);
-	require(finish() == expected, "partly cleared weak entries replay to identical RAM");
 }
 
 void resumesWeakTableRemark() {
@@ -1262,7 +1206,7 @@ void automaticAssistDefersScopedRoots() {
 		frame.registers.set(1, valueString(publishedText));
 		frame.setTop(2);
 	}
-	for (int step = 0; heap.finalMarkPending() && step < 20; ++step) heap.stepFinalMark();
+	heap.finishFinalMark();
 	for (int step = 0; heap.active() && step < 20; ++step) cpu.stepHeap(valueNil(), valueNil(), valueNil());
 	require(!heap.active() && heap.tableRecordAddress(published) == published
 		&& strings.find(strings.toString(publishedText)) == publishedText,
@@ -1271,7 +1215,7 @@ void automaticAssistDefersScopedRoots() {
 		"a preliminary assist does not keep released host roots alive");
 }
 
-void restoredFinalMarkSpansSteps() {
+void restoredFinalMarkRepeatsAtomicPass() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	auto& heap = cpu.gcHeap();
 	auto weak = cpu.createTable(2 * GC_STEP_WORDS, 0), meta = cpu.createTable(0, 1);
@@ -1283,11 +1227,12 @@ void restoredFinalMarkSpansSteps() {
 	require(heap.finalMarkPending(), "the final pass is ready");
 	const auto state = cpu.captureRuntimeState();
 	const auto ram = machine.memory.captureSaveState();
-	require(heap.finishFinalMark() > GC_STEP_WORDS, "the synchronous final step spans several physical quanta");
+	const size_t work = heap.finishFinalMark();
+	const auto finished = machine.memory.captureSaveState().ram;
+	require(work > GC_STEP_WORDS && heap.phase() == GcPhase::Sweep, "one atomic final pass spans several physical quanta");
 	machine.memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-	unsigned steps = 0;
-	while (heap.finalMarkPending()) { heap.stepFinalMark(); ++steps; }
-	require(steps > 1 && heap.phase() == GcPhase::Sweep, "restored final marking completes in bounded host steps");
+	require(heap.finishFinalMark() == work && heap.phase() == GcPhase::Sweep && machine.memory.captureSaveState().ram == finished,
+		"a restored pending final pass repeats the same atomic work");
 }
 
 void collectUnattachedThreadRecord() {
@@ -1661,8 +1606,7 @@ void highRetainedPacing() {
 		require(before == cpu.instructionBudgetRemaining, "ordinary allocation advances collection without debiting the guest grant");
 		if (!cpu.gcHeap().finalMarkPending()) continue;
 		++pauses;
-		for (int step = 0; cpu.gcHeap().finalMarkPending() && step < 256; ++step) cpu.gcHeap().stepFinalMark();
-		require(!cpu.gcHeap().finalMarkPending(), "the stopped final pass drains in bounded quanta");
+		cpu.gcHeap().finishFinalMark();
 	}
 	require(pauses >= 2, "retained data survives repeated automatically paced cycles");
 	require(cpu.luaHeap().usedBytes() <= cpu.luaHeap().capacity() && frame.registers.get(0) == valueTable(retained.address()),
@@ -1699,10 +1643,10 @@ int main(int argc, char** argv) {
 		resumesRootBanksBeforeTracing(); resumesCompletionRootBank(); resumesLargeClosureCaptures(); resumesOpenThreadAfterClosingInstruction();
 		resumesTableAfterPrimitiveDisplacement();
 		weakValuesSkipMarkingStorageWithoutStrongEdges();
-		resumesFinalWeakCleanup(); resumesMetatableModeProbe(); resumesWeakTableRemark();
+		resumesMetatableModeProbe(); resumesWeakTableRemark();
 		secondMarkPassAndCredit(); strongWritesLeaveLargeTablesOutOfFinalRemark(false); strongWritesLeaveLargeTablesOutOfFinalRemark(true);
 		strongWritesLeaveLargeTablesOutOfFinalRemark(false, true);
-		automaticAssistDefersScopedRoots(); restoredFinalMarkSpansSteps();
+		automaticAssistDefersScopedRoots(); restoredFinalMarkRepeatsAtomicPass();
 		collectUnattachedThreadRecord(); sweepCoroutineRecord(); sweepUnselectsSuspendedTransferFrames(); stackShrinkAndAdmission(); highRetainedPacing();
 		std::cout << "guest GC work tests passed\n";
 		return 0;

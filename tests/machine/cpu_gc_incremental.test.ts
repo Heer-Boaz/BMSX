@@ -546,19 +546,15 @@ test('a weak-key chain and an unreachable cycle survive rewind with the same rea
 	const cycle = cpu.createTable();
 	tables.set(entries, valueTable(cycle), valueTable(cycle)); tables.setInteger(view, 1, valueTable(cycle));
 	while (!gc.finalMarkPending()) gc.step();
-	const history = new RamHistory(); history.start(memory);
-	let parked = history.capture(memory, null), scratch: Uint32Array = new Uint32Array(parked.length);
 	const credit = cpu.instructionBudgetRemaining;
-	// Seek to every final-mark boundary, including the middle of a hash scan.
-	// No schedule, visit order, number of rounds or equality of private heaps is the oracle.
-	for (let steps = 0; gc.finalMarkPending() && steps < 1000; ++steps) {
-		const state = cpu.captureRuntimeState();
-		gc.stepFinalMark(31);
-		history.restore(memory, parked, parked); cpu.restoreRuntimeState(state);
-		gc.stepFinalMark(31);
-		history.capture(memory, parked, scratch); [parked, scratch] = [scratch, parked];
-	}
+	// The final pass is atomic: a checkpoint can only hold it pending, never part-way.
+	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
+	gc.finishFinalMark();
+	const finished = memory.captureSaveState();
+	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
+	gc.finishFinalMark();
 	assert.ok(!gc.finalMarkPending());
+	assert.deepEqual(memory.captureSaveState(), finished, 'a restored pending final pass repeats the same atomic work');
 	while (gc.active()) gc.step();
 	assert.equal(cpu.instructionBudgetRemaining, credit);
 	assert.ok(isNil(tables.getInteger(view, 1)));
@@ -591,10 +587,8 @@ test('weak values skip marking storage that has no strong edges', () => {
 		assert.equal(gc.isAlive(deadValue), false);
 		assert.equal(gc.isAlive(key), !bothWeak);
 		assert.equal(tables.getInteger(weak, 1), valueTable(deadValue), 'marking does not clear weak entries');
-		let finalSteps = 0;
-		while (gc.finalMarkPending() && finalSteps < 16) { gc.stepFinalMark(); ++finalSteps; }
-		assert.equal(gc.phase(), GcPhase.Sweep);
-		assert.ok(finalSteps > 1, 'real weak clearing remains resumable');
+		gc.finishFinalMark();
+		assert.equal(gc.phase(), GcPhase.Sweep, 'one atomic final pass clears the weak entries');
 		while (gc.active()) gc.step();
 		assert.ok(isNil(tables.getInteger(weak, 1)));
 		assert.equal(gc.tableRecordAddress(deadValue), 0);
@@ -644,48 +638,6 @@ test('a colliding weak-mode lookup survives rewind and a changed metatable', () 
 	assert.deepEqual(finish(false), finishWeak, 'rewind resumes the chain rather than replacing a pending weak decision');
 	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
 	finish(true);
-});
-
-test('final mark rewinds a partly cleared weak Table without retiring unvisited entries', () => {
-	const cpu = machine(), { gc, memory } = cpu;
-	const slots = 3 * GC_STEP_WORDS;
-	const weak = cpu.createTable(slots, 0), strong = cpu.createTable(1, 0);
-	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, weak); frame.registers.setTable(1, strong); frame.top = 2;
-	const weakMeta = cpu.createTable(0, 1);
-	const mode = cpu.stringPool.intern('__mode');
-	gc.tables.setStringKey(weakMeta, mode, valueString(cpu.stringPool.intern('v')));
-	gc.tables.setMetatableAddress(weak, weakMeta);
-	const onlyStrong = cpu.createTable(), first = cpu.createTable(), last = cpu.createTable();
-	gc.tables.setInteger(strong, 1, valueTable(onlyStrong));
-	gc.tables.setInteger(weak, 1, valueTable(first));
-	gc.tables.setInteger(weak, slots, valueTable(last));
-	for (let step = 0; gc.phase() !== GcPhase.Atomic && step < 30; ++step) gc.step();
-	assert.equal(gc.phase(), GcPhase.Atomic);
-	let work = 0;
-	for (let step = 0; !isNil(gc.tables.getInteger(weak, 1)) && step < 30; ++step) work = gc.stepFinalMark();
-	assert.ok(work > 0 && work <= GC_STEP_WORDS + 1, 'weak clearing respects the host work allowance');
-	assert.equal(gc.phase(), GcPhase.Atomic, 'entry cleanup has not crossed the final mark boundary');
-	assert.ok(isNil(gc.tables.getInteger(weak, 1)));
-	assert.equal(gc.tables.getInteger(weak, slots), valueTable(last));
-	assert.equal(gc.tableRecordAddress(first), first, 'object reclamation waits for all weak entries');
-	const control = cpu.heapAllocator.managementOffset() + HEAP_GC_CONTROL_OFFSET;
-	assert.equal(memory.readRamRecordWord(control + GC_TRACE_RECORD), weak);
-	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-	const finish = () => {
-		for (let step = 0; gc.phase() === GcPhase.Atomic && step < 30; ++step) gc.stepFinalMark();
-		assert.equal(gc.phase(), GcPhase.Sweep);
-		assert.ok(isNil(gc.tables.getInteger(weak, slots)));
-		for (let step = 0; gc.active() && step < 40; ++step) gc.step();
-		assert.equal(gc.phase(), GcPhase.Pause);
-		assert.equal(gc.tableRecordAddress(first), 0);
-		assert.equal(gc.tableRecordAddress(last), 0);
-		assert.equal(gc.tableRecordAddress(onlyStrong), onlyStrong, 'an ordinary table retains its values');
-		return memory.captureSaveState();
-	};
-	const expected = finish();
-	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-	assert.deepEqual(finish(), expected);
 });
 
 for (const reuseHome of [false, true]) test(`weak Table admission uses the surviving mappings at the quota ceiling (reuse home=${reuseHome})`, () => {
@@ -792,7 +744,7 @@ test('physical allocations advance reclamation and replay from a checkpoint with
 
 	for (let i = 0; i < 64 && !gc.finalMarkPending(); ++i) gc.step();
 	assert.equal(gc.phase(), GcPhase.Atomic);
-	for (let i = 0; i < 64 && gc.finalMarkPending(); ++i) gc.stepFinalMark();
+	gc.finishFinalMark();
 	assert.equal(gc.phase(), GcPhase.Sweep);
 
 	luaHeap.setCollectionTarget(0);
@@ -953,7 +905,7 @@ test('allocation assists defer transient Value and String ranges until final own
 		const deadName = stringPool.toString(temporaryText);
 		cpu.releaseLocalRoots(scope);
 		released = true;
-		for (let step = 0; gc.finalMarkPending() && step < 20; ++step) gc.stepFinalMark();
+		gc.finishFinalMark();
 		for (let step = 0; gc.active() && step < 20; ++step) gc.step();
 		assert.equal(gc.active(), false);
 		assert.equal(gc.tableRecordAddress(published), published, 'final guest roots include the late publication');
@@ -1001,7 +953,7 @@ test('an ordinary assist keeps debt beyond its bounded quantum and stops credit 
 	assert.equal(gc.phase(), GcPhase.Mark);
 });
 
-test('a captured long final mark can finish in bounded host steps', () => {
+test('a captured pending final mark repeats the same atomic pass', () => {
 	const cpu = machine(), { gc, memory } = cpu;
 	const weak = cpu.createTable(2 * GC_STEP_WORDS, 0), meta = cpu.createTable(0, 1);
 	gc.tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
@@ -1011,12 +963,14 @@ test('a captured long final mark can finish in bounded host steps', () => {
 	for (let i = 0; !gc.finalMarkPending() && i < 20; ++i) gc.step();
 	assert.equal(gc.phase(), GcPhase.Atomic);
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-	assert.ok(gc.finishFinalMark() > GC_STEP_WORDS, 'the synchronous final step spans several physical quanta');
-	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-	let steps = 0;
-	while (gc.finalMarkPending()) { gc.stepFinalMark(); ++steps; }
-	assert.ok(steps > 1);
+	const work = gc.finishFinalMark();
+	const finished = memory.captureSaveState();
+	assert.ok(work > GC_STEP_WORDS, 'one atomic final pass spans several physical quanta');
 	assert.equal(gc.phase(), GcPhase.Sweep);
+	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
+	assert.equal(gc.finishFinalMark(), work);
+	assert.equal(gc.phase(), GcPhase.Sweep);
+	assert.deepEqual(memory.captureSaveState(), finished, 'a restored pending final pass repeats the same atomic work');
 });
 
 test('a rooted raw Thread frame retains its table edge and is collected without an execution view', () => {
@@ -1161,8 +1115,7 @@ test('allocation pressure advances resumable collection above two MiB retained',
 		assert.equal(cpu.instructionBudgetRemaining, before, 'ordinary admission does not debit collector work');
 		if (!cpu.gc.finalMarkPending()) continue;
 		++pauses;
-		for (let step = 0; cpu.gc.finalMarkPending() && step < 256; ++step) cpu.gc.stepFinalMark();
-		assert.equal(cpu.gc.finalMarkPending(), false);
+		cpu.gc.finishFinalMark();
 	}
 	assert.ok(pauses >= 2, 'retained data survives repeated automatically paced cycles');
 	assert.equal(diagnostics.fullCollections, 0, 'no allocation required a space-exhausted collection');

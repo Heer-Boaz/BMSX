@@ -198,27 +198,15 @@ for (const [phaseName, afterHelper, scheduled, interpreted] of allocatingCases) 
 		frame.registers.set(5, valueBool(true));
 		frame.registers.setNil(4);
 		cpu.luaHeap.setCollectionTarget(cpu.luaHeap.usedBytes());
-		assert.equal(cpu.runUntilDepth(0, 10_000, cpu.rootThread.address, scheduled ? CpuRunKind.Scheduled : CpuRunKind.Direct),
-			scheduled ? RunResult.Yielded : RunResult.Halted);
+		assert.equal(cpu.runUntilDepth(0, 10_000, cpu.rootThread.address, scheduled ? CpuRunKind.Scheduled : CpuRunKind.Direct), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
-		const publishedPhase = afterHelper === GcPhase.Atomic && !scheduled ? GcPhase.Sweep : afterHelper;
-		assert.equal(gc.phase(), publishedPhase, 'direct calls finish pending remark before continuing; scheduled grants publish it');
-		if (!interpreted) assert.equal(calls[0].exit, CompiledBlockExit.AllocateTable, 'the dirty prefix reaches the shared allocating helper');
-		if (scheduled) {
-			assert.equal(calls.length, interpreted ? 0 : 1, 'Atomic blocks generated reentry after the published helper boundary');
-			assert.equal(gc.nativeGrantAllowed(), false);
-		} else {
+		const publishedPhase = afterHelper === GcPhase.Atomic ? GcPhase.Sweep : afterHelper;
+		assert.equal(gc.phase(), publishedPhase, 'every grant finishes pending remark at its published frontier and continues');
+		if (!interpreted) {
+			assert.equal(calls[0].exit, CompiledBlockExit.AllocateTable, 'the dirty prefix reaches the shared allocating helper');
 			assert.ok(calls.slice(1).some(call => call.phase === publishedPhase), 'the warm suffix resumes in generated code after the assist');
-			assert.equal(gc.nativeGrantAllowed(), true);
 		}
-		if (scheduled) {
-			const credit = 10_000 - BASE_CYCLES[OpCode.MOV] - BASE_CYCLES[OpCode.LOADNIL] - BASE_CYCLES[OpCode.NEWT];
-			assert.equal(frame.pc, image.image.header.textAddress + 3 * INSTRUCTION_BYTES);
-			assert.equal(frame.registers.getTag(4), ValueTag.Nil);
-			while (gc.finalMarkPending()) gc.stepFinalMark();
-			assert.equal(cpu.instructionBudgetRemaining, credit, 'maintenance spends no guest credit');
-			assert.equal(cpu.runUntilDepth(0, credit, cpu.rootThread.address, CpuRunKind.Scheduled), RunResult.Halted);
-		}
+		assert.equal(gc.nativeGrantAllowed(), true);
 		assert.equal(frame.registers.get(4), valueInteger(1));
 		for (const slot of [1, 2, 9]) assert.equal(frame.registers.getTag(slot), ValueTag.Nil);
 		assert.equal(gc.tables.getInteger(receiver, 1), valueTable(child));

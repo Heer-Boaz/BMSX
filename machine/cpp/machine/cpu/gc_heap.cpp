@@ -653,15 +653,6 @@ size_t GcHeap::finishFinalMark(Value root0, Value root1, Value root2) {
 	return accountEpochWork(work);
 }
 
-size_t GcHeap::stepFinalMark(size_t limit) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
-	auto& profile = m_cpu.m_diagnosticGcProfile;
-	GcStepMeasurement total(profile);
-	GcPhaseMeasurement atomicTime(profile.atomicNanoseconds);
-#endif
-	return accountEpochWork(finalMarkWork(valueNil(), valueNil(), valueNil(), false, limit));
-}
-
 size_t GcHeap::finalMarkWork(Value root0, Value root1, Value root2, bool scopedRoots, size_t limit) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	auto& profile = m_cpu.m_diagnosticGcProfile;

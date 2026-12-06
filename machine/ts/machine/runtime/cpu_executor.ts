@@ -96,7 +96,7 @@ export class CpuExecutionState {
 		let result = CpuExecutionResult.Yielded;
 		const cpu = this.runtime.machine.cpu;
 		let running = true;
-		while (running && !cpu.gc.finalMarkPending()) {
+		while (running) {
 			switch (this.runSlice(state, MAX_CPU_SLICE_CYCLES)) {
 				case CpuSliceResult.Advanced:
 					continue;

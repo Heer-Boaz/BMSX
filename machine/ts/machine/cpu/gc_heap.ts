@@ -644,12 +644,6 @@ export class GcHeap {
 		} finally { this.diagnostics?.endStep(); }
 	}
 
-	public stepFinalMark(limit = GC_STEP_WORDS): number {
-		this.diagnostics?.beginStep();
-		this.diagnostics?.beginAtomic();
-		try { return this.accountEpochWork(this.finalMarkWork(valueNil(), valueNil(), valueNil(), false, limit)); }
-		finally { this.diagnostics?.endStep(); }
-	}
 	private finalMarkWork(t0: Value, t1: Value, t2: Value, scopedRoots: boolean, limit: number): number {
 		let work = 0;
 		if (this.remarkStage() === RemarkStage.None) this.setRemarkStage(RemarkStage.Threads);

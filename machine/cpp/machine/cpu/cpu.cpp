@@ -1892,13 +1892,10 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth
 		return GrantAdmission::Halted;
 	if ((m_runSignals & RunYield) != 0u) return GrantAdmission::RequestedYield;
 	if (remainingCycles <= 0) return GrantAdmission::Yielded;
-	if (m_heap.finalMarkPending()) {
-		// lj_trace_exit drives atomic collection with a published stack. A
-		// scheduled BMSX grant hands it to bounded host pulses; direct calls
-		// have no scheduler, so finish the remark here, at zero guest cost.
-		if (m_runKind == CpuRunKind::Scheduled) return GrantAdmission::Yielded;
-		m_heap.finishFinalMark();
-	}
+	// lj_trace_exit drives the atomic phase with a published stack, completes
+	// it in one lj_gc_step and resumes the mutator. Finish the remark here, at
+	// zero guest cost, and continue the same grant.
+	m_heap.finishFinalMark();
 	return GrantAdmission::Admitted;
 }
 
