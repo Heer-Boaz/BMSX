@@ -333,6 +333,14 @@ Distinguish guest work, native fast-path work, cold paths and proposals.
   owner does the count, allocation and reinsertion; the opcode loop no
   longer polls a second pending operation.
 
+  **Update (2026-12-06):** the WIDE reservation and split table slots
+  described above are historical. The [returning NEWREF implementation
+  and ARM32 comparison](table-newref.md) replace the issuing-store exit on
+  a recorded insertion. A missing-key nil assignment does not allocate;
+  this needs one value-tag guard only when the compiler cannot prove it.
+  Table memory is now charged at the complete TValue/node sizes. The
+  following figures describe the earlier tariff change, not this change.
+
   Same ROM before/after, x86-64 native enabled, 8 warm-ups. For the input
   below, PUC 5.5.1 (`LUA_32BITS`), vendored LuaJIT and BMSX all returned
   **1,441,600**. BMSX debited **224,947 → 148,467 guest cycles**; removing

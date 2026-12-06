@@ -32,7 +32,14 @@ bool NativeIrRegion::unrollLoop(u16 inheritedFrames) {
 
 	// Rebuild instruction spans from row offsets: growing the arena may relocate it.
 	m_instructions.reserve(2 * rows);
-	for (size_t r = 0; r < rows; ++r) m_instructions.push_back(m_instructions[r]);
+	for (size_t r = 0; r < rows; ++r) {
+		auto& copy = m_instructions.emplace_back(m_instructions[r]);
+		if (copy.newRef) {
+			m_newReferences.push_back(m_newReferences[copy.newRef - 1]);
+			copy.newRef = static_cast<NativeReferenceId>(m_newReferences.size());
+			std::get<NativeReferencedSlot>(copy.operation).ref = copy.newRef;
+		}
+	}
 	m_blocks.reserve(2 * n);
 	const auto prefixEdge = [n](size_t e) { return e == n ? 2 * n : e == 0 ? n : e; };
 	for (size_t i = 0; i < n; ++i) {

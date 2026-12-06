@@ -17,8 +17,8 @@ NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique
 	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, const NativeCompileSpecializations& specs, const NativeRegisterCache::State* parentState)
 	: m_compiler(sljit_create_compiler(nullptr)), m_cache(workspace.recipes, m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
 													  NativeBlockAbi::wordRegisters, NativeBlockAbi::floatRegisters),
-	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir.blocks()), m_recordPlans(ir.recordPlans()), m_templates(records), m_admissionReplays(replays), m_uses(uses),
-	  m_constants(specs.imageConstants), m_prototypes(specs.prototypeProbes), m_indexKey(specs.indexKey), m_rootClosure(specs.rootClosure), m_parentSnapshot(specs.parentSnapshot), m_parentState(parentState) {
+	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir.blocks()), m_newReferences(ir.newReferences()), m_recordPlans(ir.recordPlans()), m_templates(records), m_admissionReplays(replays), m_uses(uses),
+	  m_constants(specs.imageConstants), m_prototypes(specs.prototypeProbes), m_indexKey(specs.indexKey), m_newIndexKey(specs.newIndexKey), m_rootClosure(specs.rootClosure), m_parentSnapshot(specs.parentSnapshot), m_parentState(parentState) {
 	if (!m_compiler)
 		throw std::bad_alloc();
 	sljit_set_context(m_compiler, 0, NativeBlockAbi::signature, NativeBlockAbi::scratches, NativeBlockAbi::saveds,
@@ -356,6 +356,7 @@ void NativeLowering::lower(const NativeInstruction& source) {
 		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_MEM1(SLJIT_R0), offset, SLJIT_MEM1(SLJIT_R0), offset, SLJIT_IMM, 1);
 	}
 #endif
+	if (source.newRef) emitNewReference(m_newReferences[source.newRef - 1], source);
 	std::visit([&](const auto& op) {
 		lowerOperation(op, source);
 	}, source.operation);

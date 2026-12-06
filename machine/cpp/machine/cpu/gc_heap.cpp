@@ -469,13 +469,9 @@ size_t GcHeap::traceTable(u32 address, size_t limit, i32 modeNode) {
 void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 end) {
 	const bool values = mode != kTableWeakValues;
 	const u32 array = table.arrayCapacity(), hash = table.hashSlots();
-	const u8* arrayWords = memory.ramData() + (table.arrayAddress() & RAM_RECORD_WORD_MASK);
-	const u8* arrayTags = arrayWords + 4u * array;
+	const auto elements = table.values(array);
 	if (values) for (u32 slot = first; slot < std::min(array, end); ++slot) {
-		const auto tag = static_cast<ValueTag>(arrayTags[slot]);
-		// Scalars still consume scan work; only reference tags need payloads.
-		// The implicit Integer array key never owns a collector edge.
-		if (valueTagHasGcEdge(tag)) markValue(valueFromTag(tag, readLE32(arrayWords + slot * 4u)));
+		if (valueTagHasGcEdge(valueTag(elements[slot]))) markValue(elements[slot]);
 	}
 	const u8* nodes = memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
 	const u32 start = std::max(first, array), last = std::min(array + hash, end);
@@ -483,7 +479,7 @@ void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 e
 		bool unresolved = false;
 		for (u32 i = start; i < last; ++i) {
 			const u32 slot = mode == kEphemeronReverse ? array + hash - 1u - i : i - array;
-			const u8* node = nodes + (slot << HASH_NODE_SHIFT);
+			const u8* node = nodes + (slot * HASH_NODE_BYTES);
 			const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
 			if (!valueTagHasGcEdge(tag)) continue;
 			const auto keyTag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::KeyTag)]);
@@ -499,7 +495,7 @@ void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 e
 		return;
 	}
 	for (u32 slot = start; slot < last; ++slot) {
-		const u8* node = nodes + ((slot - array) << HASH_NODE_SHIFT);
+		const u8* node = nodes + ((slot - array) * HASH_NODE_BYTES);
 		const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
 		if (tag == ValueTag::Nil) continue;
 		const auto keyTag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::KeyTag)]);

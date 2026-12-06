@@ -8,7 +8,7 @@ import type { GcHeap } from './gc_heap';
 import { libraryString, libraryInteger } from './string_library';
 import type { StringPool } from './string_pool';
 import { TableLookupStatus } from './table';
-import { isConcatOperand, isNil, valueFromTag, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag, ValueTag, type Value } from './value';
+import { isConcatOperand, isNil, valueFromTag, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag, VALUE_BYTES, ValueTag, type Value } from './value';
 
 // PUC's UBox lifetime: real bytes held across a Lua call, not a byte cursor
 // or a host continuation. The common synchronous join never creates a box.
@@ -71,7 +71,7 @@ export function putTable(heap: GcHeap, strings: StringPool, tail: ConcatBuffer, 
 	if (!isNil(prefix) && valueTag(prefix) !== ValueTag.Buffer) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const box = isNil(prefix) ? 0 : valuePayload(prefix), record = valuePayload(source);
 	const capacity = table ? heap.tables.arrayCapacity(record) : 0;
-	const array = capacity ? heap.tables.values(record, capacity) : null;
+	const array = capacity ? heap.tables.arrayAddress(record) : 0;
 	tail.byteLength = 0;
 	let returned = length > 5;
 	if (i <= last) for (;;) {
@@ -79,7 +79,7 @@ export function putTable(heap: GcHeap, strings: StringPool, tail: ConcatBuffer, 
 		if (returned) { v = slots.get(base + 5); returned = false; }
 		else {
 			const slot = (i - 1) >>> 0;
-			v = slot < capacity ? array!.get(slot) : table ? heap.tables.getHash(record, valueInteger(i)) : valueNil();
+			v = slot < capacity ? heap.tables.readValue(array + slot * VALUE_BYTES) : table ? heap.tables.getHash(record, valueInteger(i)) : valueNil();
 			if (isNil(v)) {
 				const lookup = heap.tables.lookup;
 				heap.tables.finishIndex(source, valueInteger(i), lookup);

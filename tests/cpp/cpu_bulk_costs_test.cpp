@@ -197,7 +197,7 @@ void rebuildWork(bool scalar) {
   } else {
    for (int i = 0; i < 1024; ++i) table.set(valueFloat(i + 0.5f), valueInteger(i));
    r.set(1, valueFloat(1024.5f));
-   const int retainedSlots = static_cast<int>((cpu.luaHeap().capacity() - cpu.luaHeap().usedBytes() - 20 * HEAP_PAGE_SIZE) / 5);
+   const int retainedSlots = static_cast<int>((cpu.luaHeap().capacity() - cpu.luaHeap().usedBytes() - 20 * HEAP_PAGE_SIZE) / sizeof(Value));
    r.set(4, valueTable(cpu.createTable(retainedSlots).address()));
    cpu.collectHeap();
    cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
@@ -215,9 +215,8 @@ void rebuildWork(bool scalar) {
   } else {
    if (table.get(key) != valueInteger(73)) throw std::runtime_error("rebuild lost its inserted mapping");
    if (scenario == "weak-collection") {
-    if (!cpu.gcHeap().finalMarkPending() || isNil(table.get(field)) || isNil(table.get(other)))
-     throw std::runtime_error("rebuild does not enter a pending final collection inside the store");
-    cpu.gcHeap().finishFinalMark();
+    // A direct (unscheduled) run completes an already pending atomic pass
+    // at admission, before it issues SETT. NEWREF itself does not collect.
     if (cpu.instructionBudgetRemaining != 0 || !isNil(table.get(field)) || !isNil(table.get(other)) || table.get(key) != valueInteger(73))
      throw std::runtime_error("final collection sees the migrated weak entries and charges no guest grant");
    }

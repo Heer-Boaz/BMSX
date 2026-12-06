@@ -71,6 +71,10 @@ private:
 	void emitCallSpecialization(const NativeInlineEnter&, NativeSlot, NativeBlockExitSite& changed, NativeBlockExitSite& insufficient);
 	void lowerOperation(const NativeInlineReturn&, const NativeInstruction&);
 	void lowerOperation(const NativeCallSite&, const NativeInstruction&);
+	void emitAbsentKey(NativeValueRef receiver, i16 key, NativeTableKey, const NativeAbsentKey&, bool insert, NativeBlockExitSite&);
+	void emitNewReference(const NativeNewReference&, const NativeInstruction&);
+	void lowerOperation(const NativeMissingIndex&, const NativeInstruction&);
+	void lowerOperation(const NativeReferencedSlot&, const NativeInstruction&);
 	void lowerOperation(const NativeTableAccess&, const NativeInstruction&);
 	void lowerOperation(const NativeVararg&, const NativeInstruction&);
 
@@ -155,8 +159,6 @@ private:
 	void emitLocatedField(const NativeTableAccess&, NativeBlockExitSite*, sljit_s32 base, sljit_sw data, sljit_sw type);
 	void emitReusedField(u8 home, const NativeTableAccess&, NativeBlockExitSite*);
 	void emitTableReadResult(int slot, std::optional<ValueTag> resultTag, sljit_s32 tag = SLJIT_R3, NativeHashNode node = {});
-	void admitTableValueWrite();
-	void emitTableValueWrite(int value);
 	enum class StoreBarrierRecord : u8 { Table, TableField, HashEntry, ClosedUpvalue, Global };
 	void emitStoreBarrier(int source, NativeGcBarrier barrier, StoreBarrierRecord record);
 	void emitStoreBarriers();
@@ -174,13 +176,14 @@ private:
 	std::span<const std::unique_ptr<NativeBlock>> m_blocks;
 	const NativeCodeBindings& m_bindings;
 	std::span<const NativeIrBlock> m_ir;
+	std::span<const NativeNewReference> m_newReferences;
 	std::span<const NativeRecordPlan> m_recordPlans;
 	std::span<const NativeRecordTemplate> m_templates;
 	std::span<NativeBlockExitSite> m_admissionReplays;
 	NativeRegisterUses& m_uses;
 	std::span<const NativeImageConstant> m_constants;
 	std::span<const NativePrototypeProbe> m_prototypes;
-	StringId m_indexKey;
+	StringId m_indexKey, m_newIndexKey;
 	NativeClosureIdentity m_rootClosure;
 	const NativeTraceSnapshot* m_parentSnapshot;
 	const NativeRegisterCache::State* m_parentState;

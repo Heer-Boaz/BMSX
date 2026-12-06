@@ -19,14 +19,14 @@ void CPU::runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out) {
 	const bool table = valueIsTable(source);
 	const TableRecord list(m_heap, valuePayload(source));
 	const u32 capacity = table ? list.arrayCapacity() : 0u;
-	const auto array = capacity ? list.values(capacity) : ValueSpan{};
+	const auto array = capacity ? list.values(capacity) : std::span<Value>{};
 	bool returned = args.size() > 5;
 	if (i <= last) for (;;) {
 		Value v;
 		if (returned) { v = args[5]; returned = false; }
 		else {
 			const u32 slot = static_cast<u32>(i) - 1u;
-			v = slot < capacity ? array.get(slot) : table ? list.getHash(valueInteger(i)) : valueNil();
+			v = slot < capacity ? array[slot] : table ? list.getHash(valueInteger(i)) : valueNil();
 			if (isNil(v)) {
 				TableLookupResult lookup;
 				TableRecord::finishIndex(m_heap, source, valueInteger(i), lookup);

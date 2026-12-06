@@ -147,8 +147,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			frame.registers.set(1, key);
 			frame.registers.setInteger(3, 17);
-			cpu.runUntilDepth(0, 1);
-			assert.equal(1 - cpu.instructionBudgetRemaining, cycles);
+			cpu.runUntilDepth(0, cycles + BASE_CYCLES[OpCode.JMP]);
+			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(valueTag(frame.registers.get(3)), ValueTag.Nil);
 		}
 		tables.set(record, field, valueNil());
@@ -157,8 +157,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		tables.set(stringIndex, field, valueBool(false));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.set(1, field);
-		cpu.runUntilDepth(0, 1);
-		assert.equal(1 - cpu.instructionBudgetRemaining, cycles);
+		cpu.runUntilDepth(0, cycles + BASE_CYCLES[OpCode.JMP]);
+		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(valueTag(frame.registers.get(3)), ValueTag.False);
 
 		tables.setStringKey(stringMeta, indexKey, valueBuiltinFunction(BuiltinFunctionId.Type));

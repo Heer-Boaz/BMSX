@@ -75,6 +75,11 @@ struct NativeRecordedFor {
 struct NativeTraceObservation {
 	u16 index = 0; // 1-based in the opcode's arena, or an inline root-relative stack slot.
 	static constexpr u16 Prototype = 0x1000; // Fixed field: terminal probe, 1-based.
+	// Only indexed opcodes use these bits: proof of a missing slot, not a nil-valued node.
+	static constexpr u16 Absent = 0x8000, EmptyHash = 0x4000, Bare = 0x2000, NilStore = 0x1000;
+	void observeAbsent(ValueTag key, bool empty, bool bare, bool nilStore) {
+		index = Absent | (empty ? EmptyHash : 0) | (bare ? Bare : 0) | (nilStore ? NilStore : 0) | u8(key);
+	}
 	static constexpr u16 IdentityKey = 0x2000, Literal = 0x4000, OpenSlot = 0x8000;
 	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Prototype);
 	void observeArray(std::vector<NativeRecordedArray>& arena, u32 capacity, ValueTag tag) {
@@ -115,7 +120,7 @@ struct NativeCompileSpecializations {
 	std::span<const u32> closedCells{};
 	std::span<const Value> literals{};
 	std::span<const NativePrototypeProbe> prototypeProbes{};
-	StringId indexKey{};
+	StringId indexKey{}, newIndexKey{};
 	NativeClosureIdentity rootClosure{}; // Late specialization of the physical frame (rec_upvalue).
 };
 
@@ -127,7 +132,7 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<NativePrototypeProbe> prototypeProbes;
-	StringId indexKey{};
+	StringId indexKey{}, newIndexKey{};
 	std::vector<NativeRecordedArray> arrays;
 	std::vector<NativeRecordedFor> numericFors;
 	std::vector<u32> closedCells;
@@ -148,7 +153,7 @@ struct NativeCompileSpecializationBuffer {
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, rootClosure};
+		return {rejectedFieldProofs, imageConstants, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, newIndexKey, rootClosure};
 	}
 };
 

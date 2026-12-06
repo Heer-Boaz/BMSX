@@ -1,3 +1,4 @@
+import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import assert from 'node:assert/strict';
@@ -196,9 +197,10 @@ return true`, 3);
    const table = prepare(0, 0);
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
    const base = BASE_CYCLES[op] + (op === OpCode.CALL ? 1 : 0);
-   assert.equal(cpu.runUntilDepth(0, base), RunResult.Yielded);
+   const lap = base + BASE_CYCLES[OpCode.JMP];
+   assert.equal(cpu.runUntilDepth(0, lap), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 0);
-   assert.equal(frame.pc, entry + INSTRUCTION_BYTES);
+   assert.equal(frame.pc, entry);
    assert.equal(cpu.gc.tables.get(table, key), valueInteger(73));
    for (const hash of [8, 1024]) for (const kind of [CpuRunKind.Direct, CpuRunKind.Scheduled]) {
     const full = prepare(integer ? 0 : 512, hash);
@@ -265,7 +267,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    } else {
     for (let i = 0; i < 1024; ++i) cpu.gc.tables.set(table, valueFloat(i + 0.5), valueInteger(i));
     r.setFloat(1, 1024.5);
-    const retainedSlots = ((cpu.luaHeap.capacity() - cpu.luaHeap.usedBytes() - 20 * HEAP_PAGE_SIZE) / 5) | 0;
+    const retainedSlots = ((cpu.luaHeap.capacity() - cpu.luaHeap.usedBytes() - 20 * HEAP_PAGE_SIZE) / VALUE_BYTES) | 0;
     r.setTable(4, cpu.createTable(retainedSlots));
     cpu.collectTrackedHeapBytes();
     cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
@@ -285,10 +287,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    } else {
     assert.equal(cpu.gc.tables.get(table, key), valueInteger(73));
     if (scenario === 'weak-collection') {
-     assert.equal(cpu.gc.finalMarkPending(), true, 'the store does not enter the pending final collection');
-     assert.notEqual(valueTag(cpu.gc.tables.get(table, field)), ValueTag.Nil);
-     assert.notEqual(valueTag(cpu.gc.tables.get(table, other)), ValueTag.Nil);
-     cpu.gc.finishFinalMark();
+     // Direct grant admission finishes the pre-existing atomic pass before SETT.
      assert.equal(cpu.instructionBudgetRemaining, 0, 'final work uses no guest grant');
      assert.ok(isNil(cpu.gc.tables.get(table, field)));
      assert.ok(isNil(cpu.gc.tables.get(table, other)));

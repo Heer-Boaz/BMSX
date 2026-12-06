@@ -185,7 +185,7 @@ void CPU::finishNativeRecording(NativeTraceLink link) {
 // not change the length of a legal guest chain.
 static NativeRecordedHashSlot recordedHashSlot(const GcHeap& heap, const TableRecord& table, const u8* node) {
 	const auto* vector = heap.memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
-	return {table.hashSlots(), static_cast<u32>(node - vector) >> HASH_NODE_SHIFT};
+	return {table.hashSlots(), static_cast<u32>(node - vector) / HASH_NODE_BYTES};
 }
 
 static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, ValueTag receiver, const u8* own,
@@ -405,21 +405,30 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			if (!string && node && node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
 				trace.hashSlots.push_back(recordedHashSlot(m_heap, table, node));
 				step.observation.index = static_cast<u16>(trace.hashSlots.size());
+			} else if (store && !node && !table.newIndexMetatable()) {
+				step.observation.observeAbsent(ValueTag::String, !table.hashSlots(), !table.metatableAddress(),
+					isNil(readRK(*trace.image, frame.registers, row.c)));
 			} else if (!store) step.observation.index = recordPrototypeField(m_heap, table, key, valueTag(base), node, trace.prototypeProbes);
 		}
-	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI) || row.op == u8(OpCode::SETT)) {
-		const bool write = row.op == u8(OpCode::SETT);
+	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI) || row.op == u8(OpCode::SETT) || row.op == u8(OpCode::SETI)) {
+		const bool write = row.op == u8(OpCode::SETT) || row.op == u8(OpCode::SETI);
 		const Value base = frame.registers.get(write ? row.a : row.b);
 		if (valueIsTable(base)) {
-			const Value key = row.op == u8(OpCode::GETI) ? valueInteger(row.c) : readRK(*trace.image, frame.registers, write ? row.b : row.c);
-			if (tableKeyIsGcIdentity(valueTag(key))) {
-				// Record a type, not a particular object or hash slot.
-				step.observation.index = NativeTraceObservation::IdentityKey | u8(valueTag(key));
-			} else if (valueIsInteger(key) && (!write || trace.anchor.loop())) {
-				Value element;
-				if (const u32 size = TableRecord(m_heap, valuePayload(base)).getIntegerArrayKey(asInteger(key), element))
-					step.observation.observeArray(trace.arrays, size, valueTag(element));
-			}
+			const auto opcode = static_cast<OpCode>(row.op);
+			const Value key = opcode == OpCode::GETI ? valueInteger(row.c) : opcode == OpCode::SETI ? valueInteger(row.b)
+				: readRK(*trace.image, frame.registers, write ? row.b : row.c);
+			const auto tag = valueTag(key);
+			const TableRecord table(m_heap, valuePayload(base));
+			const bool inArray = valueIsInteger(key) && valuePayload(key) - 1u < table.arrayCapacity();
+			if (inArray) {
+				if (!write || trace.anchor.loop())
+					step.observation.observeArray(trace.arrays, table.arrayCapacity(), valueTag(table.values(table.arrayCapacity())[valuePayload(key) - 1u]));
+			} else if (tag != ValueTag::Float && !isNil(key) && table.findNodeIndex(key) < 0
+				&& !(write ? table.newIndexMetatable() : table.metatableAddress())) {
+				step.observation.observeAbsent(tag, !table.hashSlots(), !table.metatableAddress(),
+					write && isNil(readRK(*trace.image, frame.registers, row.c)));
+			} else if (tableKeyIsGcIdentity(tag))
+				step.observation.index = NativeTraceObservation::IdentityKey | u8(tag);
 		}
 	} else if (row.op == u8(OpCode::CALL) && decodeValueCount(row.b, -1) == 3 && decodeValueCount(row.c, -1) == 1
 		&& frame.registers.containsRange(row.a, 4)

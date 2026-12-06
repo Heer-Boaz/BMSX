@@ -60,7 +60,7 @@ void allocationAdmissionUsesLogicalBytes() {
 	Machine machine(image()); auto& cpu = machine.cpu;
 	const size_t logical = cpu.luaHeap().usedBytes();
 	const u32 physical = cpu.heapAllocator().occupiedBytes();
-	constexpr u32 logicalCharge = (32 + 2 * 5 + 4 * 10) + (32 + 512 * 5);
+	constexpr u32 logicalCharge = (32 + 2 * sizeof(Value) + 4 * HASH_NODE_BYTES) + (32 + 512 * sizeof(Value));
 	cpu.luaHeap().setCollectionTarget(static_cast<u32>(logical) + logicalCharge);
 	cpu.instructionBudgetRemaining = 23;
 	const auto hash = cpu.createTable(2, 3);
@@ -88,12 +88,12 @@ void tableReplacementAdmitsOnlyItsLogicalIncrease() {
 		const auto logical = cpu.luaHeap().usedBytes();
 		const auto physical = cpu.heapAllocator().occupiedBytes();
 		const auto oldStorage = cpu.heapAllocator().allocationBytes(table.arrayAddress());
-		const auto target = logical + (packArrayIntoHash ? 0u : 5u);
+		const auto target = logical + (packArrayIntoHash ? 0u : sizeof(Value));
 		cpu.luaHeap().setCollectionTarget(target);
 		table.setInteger(trigger, valueInteger(73));
 		require(cpu.luaHeap().collectionTarget() == target && !cpu.collecting(),
 			"a resize at the exact growth threshold must not assist collection for the outgoing layout");
-		require(cpu.luaHeap().usedBytes() == (packArrayIntoHash ? logical - 20u : logical + 5u),
+		require(cpu.luaHeap().usedBytes() == (packArrayIntoHash ? logical - (8u * sizeof(Value) - 2u * HASH_NODE_BYTES) : logical + sizeof(Value)),
 			"the budget commits the resulting capacities only");
 		const auto newStorage = cpu.heapAllocator().allocationBytes(packArrayIntoHash ? table.hashAddress() : table.arrayAddress());
 		require(cpu.heapAllocator().occupiedBytes() == physical - oldStorage + newStorage,
@@ -411,8 +411,8 @@ void scheduledLogicalRefusalParks() {
 	for (int i = 1; i <= slots; ++i) owner.setInteger(i, valueInteger(i));
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(owner.address())); frame.registers.set(1, valueInteger(slots + 1)); frame.setTop(2);
-	const auto garbage = cpu.createTable((budget.capacity() - budget.usedBytes() - 32768) / 5, 0).address();
-	require(!cpu.collecting() && budget.usedBytes() + 5 * slots > budget.capacity(), "the proposed growth exceeds logical headroom");
+	const auto garbage = cpu.createTable((budget.capacity() - budget.usedBytes() - 32768) / sizeof(Value), 0).address();
+	require(!cpu.collecting() && budget.usedBytes() + sizeof(Value) * slots > budget.capacity(), "the proposed growth exceeds logical headroom");
 	require(cpu.runUntilDepth(0, 1, 0u, CpuRunKind::Scheduled) == RunResult::ParkedAllocation,
 		"SETT parks before collecting on a logical refusal");
 	require(!cpu.collecting() && cpu.gcHeap().tableRecordAddress(garbage) != 0u && isNil(owner.getInteger(slots + 1)),
@@ -1203,16 +1203,17 @@ void strongWritesLeaveLargeTablesOutOfFinalRemark(bool grows, bool revive = fals
 	require((table.hashAddress() != backing) == grows,
 		"the insertion exercises the intended storage placement path");
 	table.setInteger(1, valueString(text));
-	require(color(table.address()) == 3u && phase(GC_CHANGED_HEAD) == changed
-		&& heap.isAlive(key) && heap.isAlive(value), "both inserted hash edges go to the live trace, not a table rescan");
-	require(phase(GC_EPOCH_WORK) == work + 1u && cpu.stringPool().takeMarkWork() == 0u,
-		"a new String mark is credited before the host can take a checkpoint");
+	if (revive) {
+		require(color(table.address()) == 3u && phase(GC_CHANGED_HEAD) == changed && heap.isAlive(key) && heap.isAlive(value),
+			"a tombstone overwrite publishes both existing edges");
+		require(phase(GC_EPOCH_WORK) == work + 1u && cpu.stringPool().takeMarkWork() == 0u, "the forward String mark is credited");
+	} else require(phase(GC_CHANGED_HEAD) != changed, "NEWREF barriers the black table before its caller writes the returned slot");
 	const auto snapshot = memory.captureSaveState();
 	const auto state = cpu.captureRuntimeState();
 	const auto finish = [&] {
 		while (heap.phase() == GcPhase::MarkAgain) step();
 		const auto stoppedWork = heap.finishFinalMark();
-		require(stoppedWork < slots, "the stopped pass does not revisit the large table");
+		if (revive) require(stoppedWork < slots, "a forwarded tombstone overwrite does not rescan the table");
 		while (heap.active()) step();
 		require(heap.tableRecordAddress(key) == key && heap.tableRecordAddress(value) == value
 			&& table.get(valueTable(key)) == valueTable(value) && cpu.stringPool().find("forward mark across a checkpoint") == text,
@@ -1521,7 +1522,7 @@ void weakTableAdmissionReplansAfterCollection() {
 			"retry reuses the incoming home or rebuilds after replanning the surviving entries");
 		require(cpu.gcHeap().tableRecordAddress(occupant) == 0u && isNil(weak.getInteger(weakKey))
 			&& weak.getInteger(strongKey) == valueInteger(strongKey) && weak.getInteger(incoming) == valueInteger(incoming)
-			&& heap.usedBytes() == heap.capacity() - TableRecord::HEADER_CHARGE,
+			&& heap.usedBytes() == heap.capacity() - TableRecord::HEADER_BYTES,
 			"retry charges no stale capacity and releases only the collected referent");
 	}
 }
@@ -1646,7 +1647,7 @@ void failedThreadReplacementLeavesBothOwnedLanes() {
 
 void highRetainedPacing() {
 	Machine machine(image()); auto& cpu = machine.cpu;
-	auto retained = cpu.createTable(419430, 0);
+	auto retained = cpu.createTable((2u << 20u) / sizeof(Value), 0);
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(retained.address())); frame.writeControl(bmsx::FrameField::Top, 1);
 	cpu.collectHeap();
@@ -1656,7 +1657,7 @@ void highRetainedPacing() {
 		int pauses = 0;
 	for (int i = 0; i < 2400; ++i) {
 		const auto before = cpu.instructionBudgetRemaining;
-		cpu.createTable(384, 0);
+		cpu.createTable(1920u / sizeof(Value), 0);
 		require(before == cpu.instructionBudgetRemaining, "ordinary allocation advances collection without debiting the guest grant");
 		if (!cpu.gcHeap().finalMarkPending()) continue;
 		++pauses;

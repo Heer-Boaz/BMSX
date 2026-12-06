@@ -50,12 +50,9 @@ enum class NativeTagCheck : u8 { Dynamic, Proved, Rejected };
 enum class NativeWordSource : u8 { Dynamic, Integer, Float, Invalid };
 enum class NativeGcBarrier : u8 { None, Reference, Dynamic };
 enum class NativeNilValue : u8 { Dynamic, Nil, Present };
-enum class NativeArrayLengthEffect : u8 { ByValue, AdvanceAtBoundary, RetreatAtBoundary };
 
 struct NativeStorePlan {
 	NativeNilValue nilValue = NativeNilValue::Dynamic;
-	// Applies only on an admitted in-capacity integer-key route.
-	NativeArrayLengthEffect arrayLength = NativeArrayLengthEffect::ByValue;
 	// An admitted type proof removes the tag test, or the whole barrier for
 	// values which cannot introduce a collector edge.
 	NativeGcBarrier barrier = NativeGcBarrier::Dynamic;
@@ -297,6 +294,41 @@ struct NativeArrayRange {
 	u16 previous; // Earlier ABC on the same invariant array size.
 	bool ascending, checkProgress;
 };
+// Deoptimization names the guest operands; native memory operands name a
+// separate reference definition (NEWREF), never a decoded slot prediction.
+struct NativeIndexOperands {
+	NativeValueRef value, receiver;
+	i16 key;
+	NativeTableKey keyKind;
+	bool write;
+	constexpr NativeSlotAccess slots() const {
+		const NativeValueRef k = keyKind == NativeTableKey::Value ? key : NATIVE_NO_OPERAND;
+		if (write) return {.reads = {receiver, k, value}};
+		return {.reads = {receiver, k, NATIVE_NO_OPERAND}, .writes = {static_cast<u16>(value), 1}};
+	}
+};
+struct NativeAbsentKey {
+	ValueTag keyTag;
+	bool emptyHash, bare, freshMiss = false;
+};
+struct NativeMissingIndex : NativeIndexOperands {
+	NativeAbsentKey guard;
+};
+using NativeReferenceId = u16; // 1-based reference in the region's SSA graph.
+struct NativeNewReference {
+	NativeValueRef receiver;
+	i16 key;
+	NativeTableKey keyKind;
+	NativeAbsentKey guard;
+};
+struct NativeReferencedSlot : NativeIndexOperands {
+	NativeReferenceId ref;
+	std::optional<u8> home{};
+	bool wasNonNil = true;
+	enum Elision : u8 { Live, Overwritten, SameValue } elided = Live;
+	NativeStorePlan store{};
+};
+
 struct NativeTableAccess {
 	NativeValueRef value;
 	NativeValueRef receiver;
@@ -449,7 +481,7 @@ using NativeOperation = std::variant<
 	NativeReplay, NativeJump, NativeClosingSlot, NativeMachineTrap, NativeForControl, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation, NativeSetList,
 	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeForwardedLoad, NativeNot, NativeClearSlots, NativePoolRead,
 	NativeLength, NativeIsNext, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
-	NativeTableAccess, NativeArithmetic, NativeForLoop, NativeTruthBranch, NativeComparison, NativeCallSite, NativeInlineEnter, NativeInlineReturn, NativeVararg>;
+	NativeTableAccess, NativeMissingIndex, NativeReferencedSlot, NativeArithmetic, NativeForLoop, NativeTruthBranch, NativeComparison, NativeCallSite, NativeInlineEnter, NativeInlineReturn, NativeVararg>;
 
 struct NativeSlotType {
 	NativeSlot slot;

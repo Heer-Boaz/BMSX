@@ -6,6 +6,8 @@ import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../spec/blua32/image_fo
 import type { StringId, StringPool } from './string_pool';
 import type { GcHeap } from './gc_heap';
 
+// Table arrays and hash nodes hold little-endian pairs of payload and tag words.
+export const VALUE_BYTES = 8, VALUE_TAG_OFFSET = 4;
 export const enum ValueTag {
 	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
 	Buffer, // Library-owned bytes live across a real Lua call.

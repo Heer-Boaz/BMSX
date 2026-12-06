@@ -64,11 +64,40 @@ struct NativeBlockValues {
 // of a recorded path. The caller supplies its entry or unsubstituted loop PHI.
 NativeValueId nativeTraceOrigin(std::span<const NativeIrBlock>, size_t block, size_t entry, NativeValueId);
 
+// Sparse use chains for NEWREF results on the recorded path. A reference is
+// the address of a TValue, not the contents and not a table/node shape.
+class NativeReferenceValues {
+public:
+	static void eliminateStores(NativeIrBlock&);
+	void forward(std::span<NativeIrBlock>, std::span<const NativeInstruction>,
+		std::span<NativeNewReference>, std::span<const NativeImageConstant>);
+private:
+	struct Key {
+		std::optional<Value> literal;
+		NativeValueId value;
+	};
+	struct Fact {
+		NativeReferenceId ref;
+		NativeValueId receiver, stored;
+		Key key;
+		i16 source;
+		bool valueKnown, present;
+	};
+	struct Use { u16 block, row; NativeReferenceId ref; bool wasNonNil; };
+	struct Interval { u16 block, row, lastBlock, lastRow; std::optional<u8> home; };
+	std::vector<Fact> m_live;
+	struct StoreKey { NativeValueId receiver; std::optional<Value> key; };
+	std::vector<StoreKey> m_stores;
+	std::vector<Use> m_uses;
+	std::vector<Interval> m_ranges;
+};
+
 class NativeRegionValues {
 public:
-	void build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {}, bool peeled = false, StringId indexKey = 0);
+	void build(std::span<NativeIrBlock> blocks, std::span<const NativeInstruction> instructions, std::span<NativeNewReference> refs = {}, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {}, bool peeled = false, StringId indexKey = 0);
 private:
 	NativeRegionFields m_fields;
+	NativeReferenceValues m_referenceValues;
 	std::vector<NativeRowValues> m_rows;
 	std::vector<NativeSlotBoundary> m_writes;
 };

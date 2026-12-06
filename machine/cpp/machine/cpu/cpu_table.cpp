@@ -96,8 +96,8 @@ bool CPU::finishTableAssignment(CallFrame& frame, Value key, Value value, const 
 
 u32 CPU::allocateTable(int arraySize, int hashSize, LuaAllocationMode mode) {
 	const size_t hashCapacity = TableRecord::hashCapacity(hashSize);
-	const u32 address = m_luaHeap.allocateRecord(TableRecord::HEADER_BYTES, true, 5u * arraySize,
-		static_cast<u32>(TableHeader::ArrayStorage), valueNil(), valueNil(), valueNil(), TableRecord::HEADER_CHARGE + TableRecord::allocationCharge(arraySize, hashCapacity), mode,
+	const u32 address = m_luaHeap.allocateRecord(TableRecord::HEADER_BYTES, true, sizeof(Value) * arraySize,
+		static_cast<u32>(TableHeader::ArrayStorage), valueNil(), valueNil(), valueNil(), TableRecord::HEADER_BYTES + TableRecord::storageBytes(arraySize, hashCapacity), mode,
 		TableRecord::hashStorageBytes(hashCapacity), static_cast<u32>(TableHeader::HashStorage));
 	if (!address) return 0u;
 	TableRecord(m_heap, address).initialize(arraySize, hashCapacity);
@@ -115,7 +115,11 @@ void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
 	const Value table = frame.registers.get(a);
 	if (!valueIsTable(table)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const int count = frame.readWindow(FrameField::Top) - a - 1;
-	if (count > 0) TableRecord(m_heap, valuePayload(table)).writableArray(offset + count).copyFrom(frame.registers, offset, a + 1, count);
+	if (count > 0) {
+		const auto slots = TableRecord(m_heap, valuePayload(table)).writableArray(offset + count).subspan(offset, count);
+		for (int i = 0; i < count; ++i) slots[i] = frame.registers.get(a + 1 + i);
+		m_memory.invalidateRamWrite(reinterpret_cast<u8*>(slots.data()) - m_memory.ramData(), slots.size_bytes());
+	}
 	frame.setTop(a + 1);
 }
 

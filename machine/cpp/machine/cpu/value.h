@@ -17,8 +17,8 @@ class StringPool;
 class GcHeap;
 struct Thread;
 
-// Only transient complete values use this transport word. Persistent slots use
-// ValueStorage's separate 32-bit payload and byte-tag planes, never Value[].
+// Complete language values in table slots and in transport. VM register windows
+// retain separate 32-bit payload and byte-tag planes.
 using Value = uint64_t;
 enum class ValueTag : uint8_t {
 	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,

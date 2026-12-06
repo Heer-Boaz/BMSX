@@ -1,3 +1,5 @@
+import { HASH_NODE_BYTES } from '../../machine/ts/machine/cpu/table';
+import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
@@ -69,7 +71,7 @@ for (const wide of [false, true]) test(`NEWT pays the base cycle charge and rese
 	const table = frame.registers.getPayload(0), slots = wide ? 128 : 4;
 	assert.equal(generated.gc.tables.arrayCapacity(table), 2);
 	assert.equal(generated.gc.tables.hashSize(table), slots);
-	assert.equal(generated.luaHeap.usedBytes() - before, 32 + 2 * 5 + slots * 10);
+	assert.equal(generated.luaHeap.usedBytes() - before, 32 + 2 * VALUE_BYTES + slots * HASH_NODE_BYTES);
 });
 
 test('SETFIELD grows the destination for the inserted key regardless of unused WIDE bits', () => {
@@ -110,11 +112,12 @@ test('SETFIELD grows the destination for the inserted key regardless of unused W
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, pc);
 			return { cpu, table, source, oldKey, key };
 		});
-		assert.equal(runFixedOffer(cases[0].cpu, cases[1].cpu, 1), RunResult.Yielded);
+		const lap = (3 - width) * cycles + BASE_CYCLES[OpCode.JMP];
+		assert.equal(runFixedOffer(cases[0].cpu, cases[1].cpu, lap), RunResult.Yielded);
 		for (const { cpu, table, source, oldKey, key } of cases) {
 			const tables = cpu.gc.tables;
-			assert.equal(cpu.instructionBudgetRemaining, 1 - cycles);
-			assert.equal(cpu.readFramePc(0), pc + width * INSTRUCTION_BYTES);
+			assert.equal(cpu.instructionBudgetRemaining, 0);
+			assert.equal(cpu.readFramePc(0), pc);
 			assert.equal(tables.hashSize(table), expected);
 			assert.equal(tables.getStringKey(table, oldKey), valueInteger(9));
 			assert.equal(tables.getStringKey(table, key), value === null ? valueNil() : valueInteger(value));
@@ -267,9 +270,9 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 		const empty = cpu.createTable(); r.setTable(0, empty); r.set(3, values[3]); r.set(4, values[3]); r.setNil(9);
 		const state = { remainingCycles: 24, registerTop: frame.top, memoryAddress: 0 };
 		const exit = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state)];
-		assert.equal(exit.exit, generic ? CompiledBlockExit.WriteIndex : CompiledBlockExit.WriteField);
-		assert.equal(cpu.gc.tables.storedSlotCount(empty), 0); assert.equal(valueTag(cpu.gc.tables.getStringKey(empty, key)), ValueTag.Nil);
-		assert.equal(r.get(8), values[3]); assert.equal(r.get(2), values[3]); assert.equal(valueTag(r.get(9)), ValueTag.Nil);
+		assert.equal(exit.exit, CompiledBlockExit.Continue);
+		assert.equal(cpu.gc.tables.storedSlotCount(empty), 1); assert.equal(cpu.gc.tables.getStringKey(empty, key), constant ? valueBool(false) : values[3]);
+		assert.equal(r.get(8), values[3]); assert.equal(r.get(2), values[3]); assert.equal(r.get(9), values[3]);
 	});
 }
 

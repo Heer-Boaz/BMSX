@@ -1,4 +1,4 @@
-import { valueFromTag, valueTag } from './value';
+import { canonicalTableKey, valueIsNaN, valueFromTag, valueTag } from './value';
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
 import { luaFloatResultBits, luaFloatToInteger, luaFloatToWord, luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import type { CPU } from './cpu';
@@ -135,12 +135,12 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');
 	const cartridges = memory.cartridgeController;
 	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1', 'q', 'kt', 'gl', 'sy',
-		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', 'tb', 'tv', 'vt', 'cpu', 'rec', functionSource)(
+		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', 'tb', 'tv', 'vt', 'ck', 'nan', 'cpu', 'rec', functionSource)(
 		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(), cartridges,
 		cartridges.romStorage(0), cartridges.romStorage(1), strings, image.constTags, globalSlots, systemGlobalSlots,
 		f32BitsToNumber, numberToF32Bits, luaFloatResultBits, luaFloatToInteger, luaFloatToWord,
 		luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits,
-		luaShiftLeft, luaShiftRight, luaPow, cop0Words, heap, exits, heap.tables, valueFromTag, valueTag, cpu, templates) as RegionBody;
+		luaShiftLeft, luaShiftRight, luaPow, cop0Words, heap, exits, heap.tables, valueFromTag, valueTag, canonicalTableKey, valueIsNaN, cpu, templates) as RegionBody;
 	const templateBytes = templates.reduce((n, t) => n + t.keys.byteLength + t.fields.byteLength + t.next.byteLength + 4, 0);
 	const region = new CompiledRegion(execute, exits, functionSource.length + templateBytes, slotExtent, requiredCaptures);
 	for (let entry = 0; entry < publicCount; ++entry) {

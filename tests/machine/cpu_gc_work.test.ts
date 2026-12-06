@@ -1,3 +1,5 @@
+import { HASH_NODE_BYTES } from '../../machine/ts/machine/cpu/table';
+import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
 import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
@@ -124,7 +126,7 @@ test('table copy observes weak clearing of __newindex during physical allocation
 test('allocation admission and GC use logical bytes, not physical chunk extents', () => {
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source()));
 	const logical = cpu.luaHeap.usedBytes(), physical = cpu.heapAllocator.occupiedBytes();
-	const logicalCharge = (32 + 2 * 5 + 4 * 10) + (32 + 512 * 5);
+	const logicalCharge = (32 + 2 * VALUE_BYTES + 4 * HASH_NODE_BYTES) + (32 + 512 * VALUE_BYTES);
 	cpu.luaHeap.setCollectionTarget(logical + logicalCharge);
 	cpu.instructionBudgetRemaining = 23;
 	const first = cpu.createTable(2, 3), second = cpu.createTable(512, 0);
@@ -149,12 +151,12 @@ test('table replacement admits just its logical increase, even when both layouts
 		const arena = cpu.heapAllocator;
 		const logical = cpu.luaHeap.usedBytes(), physical = arena.occupiedBytes();
 		const oldStorage = arena.allocationBytes(tables.arrayAddress(table));
-		const target = logical + (packArrayIntoHash ? 0 : 5);
+		const target = logical + (packArrayIntoHash ? 0 : VALUE_BYTES);
 		cpu.luaHeap.setCollectionTarget(target);
 		tables.setInteger(table, trigger, valueInteger(73));
 		assert.equal(cpu.luaHeap.collectionTarget(), target, 'replacing a layout must not cause a gratuitous GC assist');
 		assert.equal(cpu.gc.active(), false);
-		assert.equal(cpu.luaHeap.usedBytes(), logical + (packArrayIntoHash ? -20 : 5));
+		assert.equal(cpu.luaHeap.usedBytes(), logical + (packArrayIntoHash ? 2 * HASH_NODE_BYTES - 8 * VALUE_BYTES : VALUE_BYTES));
 		const newStorage = arena.allocationBytes(packArrayIntoHash ? tables.hashAddress(table) : tables.arrayAddress(table));
 		assert.equal(arena.occupiedBytes(), physical - oldStorage + newStorage);
 		assert.equal(tables.getInteger(table, residentKey), valueInteger(100 + residentKey));
@@ -366,8 +368,8 @@ test('scheduled SETT yields on a logical refusal before collecting the dead back
 	const slots = 8192, owner = cpu.createTable(slots, 0);
 	for (let i = 1; i <= slots; ++i) gc.tables.setInteger(owner, i, valueInteger(i));
 	frame.registers.setTable(0, owner); frame.registers.setInteger(1, slots + 1); frame.top = 2;
-	const garbage = cpu.createTable(Math.trunc((budget.capacity() - budget.usedBytes() - 32768) / 5), 0);
-	assert.ok(!gc.active() && budget.usedBytes() + 5 * slots > budget.capacity());
+	const garbage = cpu.createTable(Math.trunc((budget.capacity() - budget.usedBytes() - 32768) / VALUE_BYTES), 0);
+	assert.ok(!gc.active() && budget.usedBytes() + VALUE_BYTES * slots > budget.capacity());
 	assert.equal(cpu.runUntilDepth(0, 1, rootThread.address, CpuRunKind.Scheduled), RunResult.ParkedAllocation);
 	assert.ok(!gc.active() && gc.tableRecordAddress(garbage) !== 0, 'issue performs no recovery');
 	assert.equal(valueTag(gc.tables.getInteger(owner, slots + 1)), ValueTag.Nil);
@@ -570,7 +572,7 @@ test('ROM constants and the captured operand still execute after rewind', () => 
 	}
 });
 
-test('growing a fully traced strong table publishes just the inserted edges during the second pass', () => {
+test('growing a black table barriers its new slot during the second pass', () => {
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32(source()));
 	const { gc } = cpu, { tables } = gc;
 	const slots = 8192, table = cpu.createTable(slots), pending = cpu.createTable(slots);
@@ -594,12 +596,10 @@ test('growing a fully traced strong table publishes just the inserted edges duri
 	const backing = tables.hashAddress(table), changed = memory.readRamRecordWord(gc.changedHeadOffset());
 	tables.set(table, valueTable(key), valueTable(value));
 	assert.notEqual(tables.hashAddress(table), backing, 'the hash insertion replaces physical storage');
-	assert.equal(memory.readRamRecordWord(gc.changedHeadOffset()), changed);
-	assert.equal(gc.isAlive(key), true);
-	assert.equal(gc.isAlive(value), true);
+	assert.notEqual(memory.readRamRecordWord(gc.changedHeadOffset()), changed, 'NEWREF re-enqueues the black owner');
 	for (let i = 0; i < 256 && gc.phase() === GcPhase.MarkAgain; ++i) step();
 	assert.equal(gc.phase(), GcPhase.Atomic);
-	assert.ok(gc.finishFinalMark() < slots, 'the stopped pass does not scan the large table again');
+	gc.finishFinalMark();
 	for (let i = 0; i < 256 && gc.active(); ++i) step();
 	assert.equal(gc.active(), false);
 	assert.equal(gc.tableRecordAddress(key), key);

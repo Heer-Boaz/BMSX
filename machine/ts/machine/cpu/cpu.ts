@@ -119,7 +119,7 @@ import {
 import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
 	EMPTY_CALL_ARGS,
-	ValueTag,
+	VALUE_BYTES, ValueTag,
 	valueTable, valueClosure, valueNil, valueInteger, valuePayload, valueFromTag, valueToByteString, isConcatOperand,
 	canonicalTableKey, valueIsInteger, valueIsFloat, valueIsNumber, tableKeyIsGcIdentity, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool, valueThread, asThread,
 	isNil, isTruthy, valueTag, valueToInteger,
@@ -279,7 +279,6 @@ export class CPU implements MappedPageInvalidator {
 	public readonly gc: GcHeap;
 	public readonly stringPool: StringPool;
 	private readonly stringRange: StringRange;
-	private lengthKey!: StringId;
 	private concatKey!: StringId;
 	private closeKey!: StringId;
 	private callKey!: StringId;
@@ -403,7 +402,7 @@ export class CPU implements MappedPageInvalidator {
 		this.stringRange = new StringRange(this.stringPool);
 		const indexKey = this.stringPool.intern('__index');
 		const newIndexKey = this.stringPool.intern('__newindex');
-		this.lengthKey = this.stringPool.intern('__len');
+		const lengthKey = this.stringPool.intern('__len');
 		this.concatKey = this.stringPool.intern('__concat');
 		this.closeKey = this.stringPool.intern('__close');
 		this.callKey = this.stringPool.intern('__call');
@@ -415,7 +414,7 @@ export class CPU implements MappedPageInvalidator {
 		this.nameKey = this.stringPool.intern('__name');
 		this.packCountKey = this.stringPool.intern('n');
 		this.modeKey = this.stringPool.intern('__mode');
-		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, indexKey, newIndexKey);
+		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, indexKey, newIndexKey, lengthKey);
 		this.systemGlobalBank = new GlobalBank(memory, this.gc);
 		this.globalBank = new GlobalBank(memory, this.gc);
 		this.errorInErrorHandlingStringId = this.stringPool.intern('error in error handling');
@@ -448,8 +447,8 @@ export class CPU implements MappedPageInvalidator {
 
 	public allocateTable(arraySize: number, hashSize: number, mode: LuaAllocationMode): number {
 		const hashCapacity = TableRecords.hashCapacity(hashSize);
-		const address = this.luaHeap.allocateRecord(TableRecords.HEADER_BYTES, true, 5 * arraySize,
-			TableHeader.ArrayStorage, valueNil(), valueNil(), valueNil(), TableRecords.HEADER_CHARGE + TableRecords.allocationCharge(arraySize, hashCapacity), mode, TableRecords.hashStorageBytes(hashCapacity), TableHeader.HashStorage);
+		const address = this.luaHeap.allocateRecord(TableRecords.HEADER_BYTES, true, VALUE_BYTES * arraySize,
+			TableHeader.ArrayStorage, valueNil(), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(arraySize, hashCapacity), mode, TableRecords.hashStorageBytes(hashCapacity), TableHeader.HashStorage);
 		if (address === 0) return 0;
 		this.gc.tables.initialize(address, arraySize, hashCapacity);
 		this.gc.publishObject(address);
@@ -642,7 +641,7 @@ export class CPU implements MappedPageInvalidator {
 		const registers = frame.registers;
 		if (registers.getTag(a) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const count = frame.top - a - 1;
-		if (count > 0) registers.copyRangeTo(this.gc.tables.writableArray(registers.getPayload(a), offset + count), offset, a + 1, count);
+		if (count > 0) this.gc.tables.writeArrayRange(registers.getPayload(a), offset, registers, a + 1, count);
 		frame.top = a + 1;
 	}
 
@@ -775,7 +774,7 @@ export class CPU implements MappedPageInvalidator {
 				return false;
 			case ValueTag.Table: {
 				const record = registers.getPayload(source);
-				const method = this.gc.tables.metafield(record, this.lengthKey);
+				const method = this.gc.tables.metafield(record, this.gc.lengthKey);
 				if (!isNil(method)) {
 					const operand = valueTable(record);
 					if (this.invokeImplicit(frame, method, destination, SINGLE_CALL_RESULT, operand, operand)) this.finishConcatReturns();
@@ -3648,7 +3647,7 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.TablePack: {
 				const n = args.length, tables = this.gc.tables, record = this.createTable(n, 1);
 				// Fresh, current-white and sized for the complete argument list.
-				if (n) args.registers.copyRangeTo(tables.values(record, n), 0, args.base, n);
+				if (n) tables.writeArrayRange(record, 0, args.registers, args.base, n);
 				tables.setStringKey(record, this.packCountKey, valueInteger(n));
 				out.push(valueTable(record));
 				break;
@@ -4560,7 +4559,7 @@ export class CPU implements MappedPageInvalidator {
 		heap.markString(this.modeKey);
 		heap.markString(heap.indexKey);
 		heap.markValue(this.gc.tables.newIndexKey);
-		heap.markString(this.lengthKey);
+		heap.markString(this.gc.lengthKey);
 		heap.markString(this.callKey); heap.markString(this.closeKey); heap.markString(this.concatKey); heap.markString(this.equalKey); heap.markString(this.lessKey); heap.markString(this.lessEqualKey);
 		heap.markString(this.metatableKey); heap.markString(this.toStringKey); heap.markString(this.nameKey); heap.markString(this.packCountKey);
 		heap.markString(this.errorInErrorHandlingStringId);

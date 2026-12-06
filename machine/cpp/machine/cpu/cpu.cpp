@@ -1160,7 +1160,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (n) {
 				// Fresh, current-white and sized for the complete argument list.
 				auto array = table.values(n);
-				args.placeInto(array, 0, n, 0);
+				for (u32 i = 0; i < n; ++i) array[i] = args[i];
 			}
 			table.setStringKey(m_heap.packCountKey, valueInteger(n));
 			out.push_back(valueTable(table.address()));

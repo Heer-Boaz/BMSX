@@ -395,10 +395,12 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			for (let i = 1; i <= capacity; ++i) tables.setInteger(table, i, valueInteger(i));
 			r.setTable(0, table); r.set(1, valueFloat(capacity + 1)); r.setInteger(8, 91);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
-			assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
-			assert.equal(3 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETT]);
+			const lap = 2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP];
+			assert.equal(cpu.runUntilDepth(0, lap), RunResult.Yielded);
+			assert.equal(cpu.instructionBudgetRemaining, 0);
+			assert.equal(frame.pc, start);
 			assert.equal(valueTag(tables.getInteger(table, capacity + 1)), ValueTag.False);
-			assert.equal(r.get(8), valueInteger(91));
+			assert.equal(r.get(8), valueTable(table));
 		}
 	});
 }

@@ -441,6 +441,7 @@ if(BMSX_ENABLE_NATIVE_BLOCKS)
 		machine/cpu/jit/ir/stack_extent.cpp
 		machine/cpu/jit/ir/field_addresses.cpp
 		machine/cpu/jit/ir/hash_refs.cpp
+		machine/cpu/jit/ir/reference_values.cpp
 		machine/cpu/jit/ir/array_refs.cpp
 		machine/cpu/jit/ir/loop_bounds.cpp
 		machine/cpu/jit/ir/region_fields.cpp

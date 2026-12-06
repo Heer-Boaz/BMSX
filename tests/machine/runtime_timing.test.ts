@@ -418,7 +418,7 @@ test('a WIDE NEWT with refused backing retires once before VBlank, including aft
 		assert.equal(arena.allocate(backing, true), 0);
 		arena.free(partial);
 		const occupied = arena.occupiedBytes(), charged = budget.usedBytes();
-		const tableCharge = TableRecords.HEADER_CHARGE + TableRecords.allocationCharge(0, 2);
+		const tableCharge = TableRecords.HEADER_BYTES + TableRecords.storageBytes(0, 2);
 		assert.ok(charged + tableCharge < budget.capacity(), 'the physical rather than logical mechanism refuses storage');
 		cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 
@@ -458,10 +458,8 @@ test('a WIDE NEWT with refused backing retires once before VBlank, including aft
 			assert.equal(samples, 1);
 			assert.equal(valueTag(tables.getStringKey(table, keyX)), ValueTag.Nil);
 			assert.equal(valueTag(tables.getStringKey(table, keyY)), ValueTag.Nil);
-			cpu.runUntilDepth(0, 1);
+			cpu.runUntilDepth(0, 2 * BASE_CYCLES[OpCode.SETFIELD]);
 			assert.equal(tables.getStringKey(table, keyX), valueInteger(31));
-			assert.equal(valueTag(tables.getStringKey(table, keyY)), ValueTag.Nil);
-			cpu.runUntilDepth(0, 1);
 			assert.equal(tables.getStringKey(table, keyY), valueInteger(57));
 			return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 		};
@@ -661,13 +659,12 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 	}
 });
 
-test('a table write parked by the grant that enters Atomic keeps its weak receiver and descendants', () => {
-	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.NEWT, 3, 0, 0);
-	writeInstruction(code, 1, OpCode.SETT, 0, 1, 2);
-	writeInstruction(code, 2, OpCode.RET, 0, 0, 0);
+test('a table write parked before final marking keeps its weak receiver and descendants', () => {
+	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeInstruction(code, 0, OpCode.SETT, 0, 1, 2);
+	writeInstruction(code, 1, OpCode.RET, 0, 0, 0);
 	const system = linkRawTestSystemBlua32({
-		text: code, functions: [{ firstWord: 0, wordCount: 3, maxStack: 4 }],
+		text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
 	}, 0x10000);
@@ -702,16 +699,16 @@ test('a table write parked by the grant that enters Atomic keeps its weak receiv
 		assert.notEqual(spare, 0);
 		while (arena.allocate(4088, true) !== 0) {}
 		arena.free(spare);
-		assert.equal(arena.allocate(5120, true), 0, 'the replacement cannot allocate before collection');
+		assert.equal(arena.allocate(TableRecords.storageBytes(1024, 0), true), 0, 'the replacement cannot allocate before collection');
 
 		for (let i = 0; gc.phase() !== GcPhase.MarkAgain && i < 1024; ++i) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 		assert.equal(gc.phase(), GcPhase.MarkAgain);
 		assert.equal(gc.isAlive(owner), false);
 		assert.equal(gc.isAlive(child), false);
-		budget.setCollectionTarget(0);
-		const writePc = cpu.readFramePc(0) + INSTRUCTION_BYTES;
-		assert.equal(scheduler.runCyclesToNextLogicalTick(BASE_CYCLES[OpCode.NEWT] + BASE_CYCLES[OpCode.SETT]), false);
-		assert.ok(cpu.allocationParked() && gc.finalMarkPending(), 'NEWT enters Atomic before SETT parks in the same grant');
+		const writePc = cpu.readFramePc(0);
+		assert.equal(scheduler.runCyclesToNextLogicalTick(BASE_CYCLES[OpCode.SETT]), false);
+		assert.ok(cpu.allocationParked());
+		assert.equal(gc.phase(), GcPhase.MarkAgain, 'the refused insertion does not run the collector');
 		assert.equal(cpu.readFramePc(0), writePc);
 		const parked = captureRuntimeSaveState(runtime);
 		const finish = () => {

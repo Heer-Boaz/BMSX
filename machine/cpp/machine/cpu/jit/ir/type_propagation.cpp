@@ -375,6 +375,18 @@ struct NativeTypePropagation::Transfer {
 		if (op.access == NativeAccess::Write) op.barrier = barrier(0);
 	}
 
+	void operator()(const NativeMissingIndex& op) const {
+		if (!op.write) result(ValueTag::Nil);
+	}
+	NativeStorePlan tableStore() const {
+		if (const auto type = input(2)) {
+			facts.require(type);
+			return {type->tag == ValueTag::Nil ? NativeNilValue::Nil : NativeNilValue::Present,
+				valueTagHasGcEdge(type->tag) ? NativeGcBarrier::Reference : NativeGcBarrier::None};
+		}
+		return {};
+	}
+	void operator()(NativeReferencedSlot& op) const { if (op.write) op.store = tableStore(); }
 	void operator()(NativeTableAccess& op) const {
 		op.receiverCheck = check(0, op.receiverTag);
 		if (op.receiverCheck == NativeTagCheck::Rejected) return;
@@ -411,12 +423,7 @@ struct NativeTypePropagation::Transfer {
 			if (op.indexType != NativeTableIndexType::Dynamic) facts.require(key);
 		}
 		if (op.mode == NativeTableMode::Write) {
-			if (const auto type = input(2)) {
-				facts.require(type);
-				op.store = {type->tag == ValueTag::Nil ? NativeNilValue::Nil : NativeNilValue::Present,
-					type->tag == ValueTag::Nil ? NativeArrayLengthEffect::RetreatAtBoundary : NativeArrayLengthEffect::AdvanceAtBoundary,
-					valueTagHasGcEdge(type->tag) ? NativeGcBarrier::Reference : NativeGcBarrier::None};
-			}
+			op.store = tableStore();
 			return;
 		}
 		if (op.resultTag) result(*op.resultTag);

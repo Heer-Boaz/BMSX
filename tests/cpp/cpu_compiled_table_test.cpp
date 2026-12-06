@@ -820,7 +820,10 @@ void wideAllocationFailure() {
 #endif
 	for (auto* m : {&native, &scalar}) {
 		auto& cpu = m->cpu; auto& root = *cpu.activeThread()->frameAtDepth(0); root.registers.set(8, valueInteger(73)); root.registers.set(9, valueNil()); root.writeControl(bmsx::FrameField::Top, 9);
-		const auto key = cpu.stringPool().find("retained"); auto retained = cpu.createTable(690000); cpu.setGlobalByKey(*key, valueTable(retained.address()));
+		// Keep a real table reachable, leaving less backing than the WIDE NEWT needs.
+		const auto key = cpu.stringPool().find("retained");
+		auto retained = cpu.createTable((cpu.heapAllocator().unoccupiedBytes() - 128u * 1024u) / sizeof(Value));
+		cpu.setGlobalByKey(*key, valueTable(retained.address()));
 		cpu.collectHeap();
 	}
 	for (auto* machine : {&native, &scalar}) {
@@ -1384,7 +1387,7 @@ void warmTableStoresCompleteTheirEffects() {
 	auto fields = asTable(registers.get(8), native.cpu.gcHeap());
 	const Value child = registers.get(1);
 	require(registers.get(5) == valueInteger(1) && isNil(registers.get(6)) && registers.get(7) == child
-		&& table.lengthHint() == 1 && table.getInteger(1) == child
+		&& TableRecord::length(&table) == 1 && table.getInteger(1) == child
 		&& native.memory.readRamRecordByte(table.address() + GC_COLOR_OFFSET) == 2u,
 		"the stores append, retreat, then append and requeue the black owner for its new edge");
 	require(registers.get(9) == child && fields.getStringKey(*native.cpu.stringPool().find("retained")) == child
@@ -1636,7 +1639,7 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	const Value raw = valueFloatBits(0x7fc01234u);
 	const u32 storage = receiver.hashAddress();
 	const auto bytes = cpu.luaHeap().usedBytes();
-	const auto charge = TableRecord::allocationCharge(0, 1);
+	const auto charge = TableRecord::storageBytes(0, 1);
 	start(keysSlot + 3, raw);
 	require(test::runFixedOffer(cpu, scalar.cpu, 0) == RunResult::Yielded
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc && isNil(receiver.get(inserted))
@@ -1738,7 +1741,7 @@ void nativeArrayStoresFollowHistorySessions() {
 	const std::weak_ptr<NativeCodeRegion> unrecorded = page.nativeBlocks->entry(word)->region;
 	const int grant = BASE_CYCLES[static_cast<u8>(OpCode::SETI)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 	require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc
-		&& table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
+		&& table.getInteger(1) == valueInteger(101) && TableRecord::length(&table) == 1,
 		"the published unrecorded store appends within its grant");
 	table.setInteger(1, valueNil());
 	RamHistory history;
@@ -1750,17 +1753,17 @@ void nativeArrayStoresFollowHistorySessions() {
 	cpu.prepareSystemNativeCode();
 	const std::weak_ptr<NativeCodeRegion> recorded = page.nativeBlocks->entry(word)->region;
 	require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc
-		&& table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
+		&& table.getInteger(1) == valueInteger(101) && TableRecord::length(&table) == 1,
 		"the replacement history-aware store appends within the same grant");
 	history.capture(memory, &first, second);
 	cpu.runUntilDepth(0, 0);
 	require(recorded.lock() == page.nativeBlocks->entry(word)->region,
 		"checkpoint re-arming retains the recording-mode native region");
 	history.restore(memory, second, first);
-	require(isNil(table.getInteger(1)) && table.lengthHint() == 0,
-		"rewinding restores the original value lanes and length hint");
+	require(isNil(table.getInteger(1)) && TableRecord::length(&table) == 0,
+		"rewinding restores the values and the original sequence border");
 	history.restore(memory, first, second);
-	require(table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
+	require(table.getInteger(1) == valueInteger(101) && TableRecord::length(&table) == 1,
 		"forward restoration recovers every lane of the native append");
 	watches.disarmHistoryWrites();
 	cpu.prepareSystemNativeCode();
@@ -1768,7 +1771,7 @@ void nativeArrayStoresFollowHistorySessions() {
 		"explicit preparation replaces the recording region when history ends");
 	table.setInteger(1, valueNil());
 	require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.readFramePc(0) == pc
-		&& table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
+		&& table.getInteger(1) == valueInteger(101) && TableRecord::length(&table) == 1,
 		"native appends resume without rewind after stopping history");
 	auto meta = TableRecord(cpu.gcHeap(), table.metatableAddress());
 	auto destination = cpu.createTable(1, 0);
@@ -1827,27 +1830,24 @@ void nativeIntegerGrowthReturnsWithinTheGrant() {
 	auto dynamic = asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap());
 	auto immediate = asTable(cpu.readFrameRegister(0, 2), cpu.gcHeap());
 	auto signedHash = asTable(cpu.readFrameRegister(0, 7), cpu.gcHeap());
-	const u32 dynamicStorage = dynamic.arrayAddress(), immediateStorage = immediate.arrayAddress();
-	require(dynamic.arrayCapacity() == 1 && dynamic.lengthHint() == 1
-		&& immediate.arrayCapacity() == 1 && immediate.lengthHint() == 1 && signedHash.hashSlots() == 1,
+	require(dynamic.arrayCapacity() == 1 && TableRecord::length(&dynamic) == 1
+		&& immediate.arrayCapacity() == 1 && TableRecord::length(&immediate) == 1 && signedHash.hashSlots() == 1,
 		"the two array parts and the negative-key hash start full");
 	const auto bytes = cpu.luaHeap().usedBytes();
-	const auto delta = 2 * (TableRecord::allocationCharge(2, 0) - TableRecord::allocationCharge(1, 0))
-		+ TableRecord::allocationCharge(1, 2) - TableRecord::allocationCharge(1, 1);
+	const auto delta = 2 * (TableRecord::storageBytes(2, 0) - TableRecord::storageBytes(1, 0))
+		+ TableRecord::storageBytes(1, 2) - TableRecord::storageBytes(1, 1);
 	const auto cycles = [](OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; };
 	const int grant = 2 * cycles(OpCode::MOV) + 2 * cycles(OpCode::SETT) + cycles(OpCode::SETI) + cycles(OpCode::HALT);
 	require(test::runFixedOffer(cpu, scalar.cpu, grant) == RunResult::Halted
 		&& cpu.instructionBudgetRemaining == 0 && cpu.readFramePc(0) == pc + 6 * INSTRUCTION_BYTES
 		&& cpu.readFrameRegister(0, 5) == appended,
 		"all three returning stores preserve the live native value through the exact grant and suffix");
-	require(dynamic.arrayCapacity() == 2 && immediate.arrayCapacity() == 2 && dynamic.arrayAddress() == dynamicStorage && immediate.arrayAddress() == immediateStorage,
-		"register-key and immediate dense appends both use the capacity of their original chunks");
 	for (const auto* table : {&dynamic, &immediate}) {
-		require(table->arrayCapacity() == 2 && table->hashSlots() == 0 && table->lengthHint() == 2
+		require(table->arrayCapacity() == 2 && table->hashSlots() == 0 && TableRecord::length(table) == 2
 			&& test::samePublishedValue(table->getInteger(1), retained) && table->getInteger(2) == appended,
-			"array growth preserves the Lua value in the prefix, writes the new value, and advances the length hint");
+			"array growth preserves the Lua value in the prefix, writes the new value, and extends the sequence");
 	}
-	require(signedHash.arrayCapacity() == 1 && signedHash.hashSlots() == 2 && signedHash.lengthHint() == 1
+	require(signedHash.arrayCapacity() == 1 && signedHash.hashSlots() == 2 && TableRecord::length(&signedHash) == 1
 		&& test::samePublishedValue(signedHash.getInteger(1), retained) && signedHash.getInteger(-1) == valueInteger(73)
 		&& signedHash.getInteger(negativeKey) == appended && cpu.luaHeap().usedBytes() == bytes + delta,
 		"a signed out-of-array key grows only the hash and charges only the resulting logical storage");
@@ -2165,7 +2165,7 @@ void wideFieldUnderPressure(FieldPressure pressure, bool weak = false) {
 		require(result == RunResult::Yielded && !cpu.allocationParked() && cpu.readFramePc(0) == pc + 2u * INSTRUCTION_BYTES
 			&& owner.hashSlots() == 2 && owner.getStringKey(field) == valueInteger(91)
 			&& owner.getStringKey(resident) == valueInteger(37)
-			&& budget.usedBytes() - budgetBefore == TableRecord::allocationCharge(0, 2) - TableRecord::allocationCharge(0, 1),
+			&& budget.usedBytes() - budgetBefore == TableRecord::storageBytes(0, 2) - TableRecord::storageBytes(0, 1),
 			"only the minimum reservation fits and is charged; the write completes without parking");
 		return;
 	}
@@ -2267,11 +2267,11 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 	run(ordinary, growth, raw);
 	require(table.getStringKey(growth) == raw && valueTag(table.getStringKey(resident)) == ValueTag::False
 		&& table.hashSlots() == 2 && table.hashAddress() != storage && table.getInteger(1) == valueInteger(61)
-		&& cpu.luaHeap().usedBytes() == bytes + TableRecord::allocationCharge(0, 1),
+		&& cpu.luaHeap().usedBytes() == bytes + TableRecord::storageBytes(0, 1),
 		"the changed dynamic key grows full own storage and preserves both earlier mappings");
 	run(ordinary, resident, valueInteger(39));
 	require(table.getStringKey(resident) == valueInteger(39) && table.getStringKey(growth) == raw
-		&& cpu.luaHeap().usedBytes() == bytes + TableRecord::allocationCharge(0, 1),
+		&& cpu.luaHeap().usedBytes() == bytes + TableRecord::storageBytes(0, 1),
 		"switching back to the earlier String key changes only the selected own mapping");
 	const u32 nilPc = pc + nilEntry * INSTRUCTION_BYTES;
 	for (auto* machine : {&native, &scalar}) {

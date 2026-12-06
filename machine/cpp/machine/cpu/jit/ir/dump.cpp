@@ -47,6 +47,8 @@ struct OperationName {
 	const char* operator()(const NativeUpvalueAccess&) const { return "capture"; }
 	const char* operator()(const NativeControlAccess&) const { return "control"; }
 	const char* operator()(const NativeMemoryAccess&) const { return "memory"; }
+	const char* operator()(const NativeMissingIndex&) const { return "href-miss"; }
+	const char* operator()(const NativeReferencedSlot& a) const { return a.write ? "hstore" : "hload"; }
 	const char* operator()(const NativeTableAccess& op) const {
 		if (op.prototype) return "load-prototype-field";
 		if (op.loopField) return op.mode == NativeTableMode::Write ? "store-loop-field" : "load-loop-field";
@@ -172,6 +174,14 @@ struct OperationPlan {
 		else out << strategies[unsigned(std::get<NativeComparisonStrategy>(op.strategy))];
 		out << (op.skipOnMatch ? " skip-on-match" : " skip-on-miss");
 	}
+	void operator()(const NativeMissingIndex& op) const {
+		out << " key-tag=" << unsigned(op.guard.keyTag) << (op.guard.freshMiss ? " absence=proved-by-new-table" : " absence=guarded");
+	}
+	void operator()(const NativeReferencedSlot& op) const {
+		out << " ref=@" << op.ref;
+		if (op.elided == NativeReferencedSlot::Overwritten) out << " elided=overwritten";
+		if (op.elided == NativeReferencedSlot::SameValue) out << " elided=unchanged-value";
+	}
 	void operator()(const NativeTableAccess& op) const {
 		if (op.hash.count) out << " hash-count=" << op.hash.count << " kslot=" << op.hash.slot;
 		if (op.hashRef) out << " base=" << op.hashRef << (op.hashInput ? ":reuse" : ":guard");
@@ -202,8 +212,6 @@ struct OperationPlan {
 			out << " value=" << nilPlans[unsigned(op.store.nilValue)];
 			if (op.keyKind == NativeTableKey::Integer || (op.keyKind == NativeTableKey::Value
 					&& (op.indexType == NativeTableIndexType::Dynamic || op.indexType == NativeTableIndexType::Integer))) {
-				constexpr std::array hintEffects{"by-value", "advance-at-boundary", "retreat-at-boundary"};
-				out << " array-hint=" << hintEffects[unsigned(op.store.arrayLength)];
 			}
 		}
 	}
@@ -311,6 +319,12 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 				}
 			}
 
+			if (inst.newRef) {
+				const auto& ref = region.newReferences()[inst.newRef - 1];
+				out << "  @" << inst.pc << " ref=@" << inst.newRef << " = newref r" << ref.receiver
+					<< " key=" << ref.key << " key-tag=" << unsigned(ref.guard.keyTag)
+					<< (ref.guard.freshMiss ? " absence=proved-by-new-table" : " absence=guarded") << '\n';
+			}
 			out << "  @" << inst.pc << ' ';
 			const auto& writes = inst.slots.writes;
 			if (writes.count != 0 || writes.open) {

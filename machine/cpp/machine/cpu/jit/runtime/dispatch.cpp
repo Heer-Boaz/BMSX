@@ -6,7 +6,6 @@
 #include "machine/cpu/jit/runtime/execution.h"
 #include "machine/cpu/upvalue.h"
 #include "machine/cpu/value_arithmetic.h"
-#include "machine/cpu/value_length.h"
 
 #include <algorithm>
 
@@ -33,10 +32,14 @@ enum class NativeBlockTransition : u8 {
 #include "machine/cpu/cpu_control.inl"
 
 u32 CPU::readNativeLength(GcHeap* heap, const StringPool* strings, Value* operand) noexcept {
-	if (valueIsTable(*operand) && TableRecord(*heap, valuePayload(*operand)).metatableAddress() != 0u) return 0;
-	const auto length = measureValueLength(*operand, *strings, heap);
-	if (!length) return 0;
-	*operand = valueInteger(*length);
+	if (valueIsTable(*operand)) {
+		const TableRecord table(*heap, valuePayload(*operand));
+		if (!isNil(table.metatableField(heap->lengthKey))) return 0;
+		*operand = valueInteger(TableRecord::length(&table));
+		return 1;
+	}
+	if (!valueIsString(*operand)) return 0;
+	*operand = valueInteger(strings->byteLength(asStringId(*operand)));
 	return 1;
 }
 

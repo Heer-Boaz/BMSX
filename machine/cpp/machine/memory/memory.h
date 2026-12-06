@@ -99,6 +99,11 @@ public:
 	}
 	// Stack, global and table values live in allocator-owned storage, never
 	// in executable bus RAM. Only rewind observes writes to their planes.
+	// One aligned private slot (a whole Value, or one of its words) cannot straddle a page.
+	void recordPrivateValueWrite(const void* slot) {
+		if (m_ramPageWriteWatches.historyWritesArmed())
+			m_ramPageWriteWatches.groupData()[(reinterpret_cast<const u8*>(slot) - m_ram.data()) >> MAPPED_PAGE_BYTE_SHIFT] &= MAPPED_WATCH_GROUP_MASK;
+	}
 	void recordPrivateValueWrite(const void* payload, const u8* tag) {
 		if (!m_ramPageWriteWatches.historyWritesArmed()) return;
 		const auto* base = m_ram.data();

@@ -40,7 +40,7 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions,
 		auto& operation = instructions[index].operation;
 		const auto* field = fixedField(operation);
 		if (!field) {
-			if (nativeHeapEffect(operation) == NativeHeapEffect::Boundary) count = 0;
+			if (nativeHeapEffect(instructions[index]) == NativeHeapEffect::Boundary) count = 0;
 			continue;
 		}
 		if (field->loopField || field->fieldNode) continue;
@@ -116,7 +116,7 @@ void NativeIrRegion::planFields(NativeIrBlock& block, NativeCompileSpecializatio
 			select(index, rows[index].inputs[0], ValueTag::Table);
 			continue;
 		}
-		if (nativeHeapEffect(operation) == NativeHeapEffect::Boundary) {
+		if (nativeHeapEffect(instructions[index]) == NativeHeapEffect::Boundary) {
 			frontier = index + 1;
 			continue;
 		}
@@ -179,7 +179,7 @@ void planNativeHistoryWrites(NativeIrBlock& block) {
 		// public entry plans from an empty set; no fact crosses a call, GC,
 		// general RAM write or independently entered block. A closed-cell
 		// store cannot change a table slot or revoke its history admission.
-		if (nativeHeapEffect(instruction.operation) == NativeHeapEffect::Boundary) {
+		if (nativeHeapEffect(instruction) == NativeHeapEffect::Boundary) {
 			count = 0;
 			continue;
 		}

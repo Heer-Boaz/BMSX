@@ -22,7 +22,15 @@ void NativeMemoryValues::transfer(NativeIrBlock& block, u8 row, NativeRowValues&
 	}
 	auto* table = std::get_if<NativeTableAccess>(&inst.operation);
 	if (!table) {
-		if (nativeHeapEffect(inst.operation) == NativeHeapEffect::Boundary) m_count = 0;
+		if (nativeHeapEffect(inst) == NativeHeapEffect::Boundary) m_count = 0;
+		else if (const auto* ref = std::get_if<NativeReferencedSlot>(&inst.operation); ref && ref->write) {
+			if (ref->keyKind == NativeTableKey::Value) m_count = 0;
+			else if (ref->keyKind == NativeTableKey::Field) {
+				const auto k = nativeImageConstant(m_constants, ref->key);
+				auto fields = std::span(m_fields).first(m_count);
+				m_count = k ? std::ranges::remove(fields, asStringId(*k), &Field::key).begin() - fields.begin() : 0;
+			}
+		}
 		return;
 	}
 	const bool write = table->mode == NativeTableMode::Write;

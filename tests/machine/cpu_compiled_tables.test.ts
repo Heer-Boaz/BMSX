@@ -1,3 +1,4 @@
+import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -185,13 +186,13 @@ test('negative integer keys use hash storage without disturbing the array', () =
 		cpu.gc.tables.setInteger(table, key, valueInteger(73));
 		r.setInteger(1, key);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.runUntilDepth(0, 3 * BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.SETT]);
+		cpu.runUntilDepth(0, 3 * BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP]);
 		assert.equal(r.getInteger(3), 73);
 		assert.equal(r.getInteger(4), 89);
 		assert.equal(cpu.gc.tables.getInteger(table, key), valueInteger(89));
 		assert.equal(cpu.gc.tables.getInteger(table, 1), valueInteger(61), 'the array lane remains untouched');
 		assert.equal(r.getInteger(6), 61, 'inheritance still sees the live positive array value');
-		assert.equal(frame.pc, pc + 4 * INSTRUCTION_BYTES);
+		assert.equal(frame.pc, pc);
 	}
 });
 
@@ -317,7 +318,7 @@ for (const generic of [false, true]) test(`compiled array reads resolve inherite
 		[entry, entry + 1, entry + 2], 'the field load and cold continuation retain complete source ownership');
 });
 
-test('compiled array stores retain hints and length searches preserve live registers', () => {
+test('compiled array stores update the sequence and length searches preserve live registers', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(text, 0, OpCode.K1, 8, 0, 0);
 	writeInstruction(text, 1, OpCode.SETI, 0, 2, 2);
@@ -491,7 +492,7 @@ test('compiled NEWT materializes allocation roots and leaves destination untouch
 		const root = cpu.rootThread.frameAtDepth(0); root.registers.setInteger(8, 73); root.registers.setNil(9); root.top = 9;
 		cpu.collectTrackedHeapBytes(); // Discard the tables made while warming the code.
 		cpu.rootThread.resizeStack(32); // The exception frame must not allocate during the failed NEWT.
-		const retained = cpu.createTable(660000);
+		const retained = cpu.createTable(((Math.min(cpu.heapAllocator.unoccupiedBytes(), cpu.luaHeap.capacity() - cpu.luaHeap.usedBytes()) - 128 * 1024) / VALUE_BYTES) | 0);
 		cpu.setGlobalByKey(cpu.stringPool.find('retained')!, valueTable(retained));
 		cpu.collectTrackedHeapBytes();
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);

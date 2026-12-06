@@ -8,12 +8,12 @@ import * as Closure from './closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from './upvalue';
 import * as Upvalue from './upvalue';
 import {
-	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_SHIFT, HASH_NODE_VALUE_WORD, TableRecords, type TableStringProbe,
+	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_BYTES, HASH_NODE_VALUE_WORD, TableRecords, type TableStringProbe,
 } from './table';
 import type { StringId } from './string_pool';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
 import { FRAME_CONTROL_BYTES, FrameField, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
-import { ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
+import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
 import type { ValueSlots } from './value_slots';
 import { GC_STEP_WORDS, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from './errors';
@@ -93,7 +93,7 @@ export class GcHeap {
 		}
 	}
 	public constructor(private readonly cpu: CPU, public readonly budget: LuaHeap, public readonly memory: Memory,
-		public readonly arena: HeapAllocator, private readonly modeKey: StringId, public readonly indexKey: StringId, newIndexKey: StringId) {
+		public readonly arena: HeapAllocator, private readonly modeKey: StringId, public readonly indexKey: StringId, newIndexKey: StringId, public readonly lengthKey: StringId) {
 		this.controlOffset = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET;
 		this.threads = new ThreadRecords(memory, arena, budget);
 		this.tables = new TableRecords(this, newIndexKey);
@@ -478,13 +478,13 @@ export class GcHeap {
 		const values = mode !== 2;
 		const memory = this.memory, tables = this.tables;
 		const array = tables.arrayCapacity(table), hash = tables.hashSize(table);
-		const arrayWords = tables.arrayAddress(table), arrayTags = arrayWords + 4 * array;
+		const arrayWords = tables.arrayAddress(table), arrayTags = arrayWords + VALUE_TAG_OFFSET;
 		const arrayEnd = Math.min(array, end), hashEnd = Math.min(array + hash, end);
 		if (values) for (let slot = first; slot < arrayEnd; ++slot) {
-			const tag = memory.readRamRecordByte(arrayTags + slot);
+			const tag = memory.readRamRecordByte(arrayTags + slot * VALUE_BYTES);
 			// Scalars still consume scan work; only reference tags need payloads.
 			// The implicit Integer array key never owns a collector edge.
-			if (valueTagHasGcEdge(tag)) this.markValue(valueFromTag(tag, memory.readRamRecordWord(arrayWords + slot * 4)));
+			if (valueTagHasGcEdge(tag)) this.markValue(valueFromTag(tag, memory.readRamRecordWord(arrayWords + slot * VALUE_BYTES)));
 		}
 		const nodes = tables.hashAddress(table);
 		const start = Math.max(first, array) - array, last = hashEnd - array;
@@ -492,7 +492,7 @@ export class GcHeap {
 			let unresolved = false;
 			for (let i = start; i < last; ++i) {
 				const slot = mode === EPHEMERON_REVERSE_MODE ? hash - 1 - i : i;
-				const node = nodes + (slot << HASH_NODE_SHIFT);
+				const node = nodes + (slot * HASH_NODE_BYTES);
 				const tag = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG);
 				if (!valueTagHasGcEdge(tag)) continue;
 				const key = valueFromTag(memory.readRamRecordByte(node + HASH_NODE_KEY_TAG), memory.readRamRecordWord(node + HASH_NODE_KEY_WORD));
@@ -506,7 +506,7 @@ export class GcHeap {
 			return;
 		}
 		for (let slot = start; slot < last; ++slot) {
-			const node = nodes + (slot << HASH_NODE_SHIFT);
+			const node = nodes + (slot * HASH_NODE_BYTES);
 			const tag = memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG);
 			if (tag === ValueTag.Nil) continue;
 			const keyTag = memory.readRamRecordByte(node + HASH_NODE_KEY_TAG);

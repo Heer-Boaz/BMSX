@@ -62,7 +62,9 @@ struct NativeBlockAbi {
 	// hold a host node pointer; immutable fields hold their raw Value lanes.
 	static constexpr int loopFieldBase = (forwardedTags + NATIVE_FORWARDED_VALUE_HOMES + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
 	static constexpr int loopFieldStride = 8;
-	static constexpr int helperResultOffset = loopFieldBase + NATIVE_LOOP_FIELD_HOMES * loopFieldStride;
+	// Returning helpers may take a pointer to a TValue or an array of TValues.
+	static constexpr int helperResultOffset = (loopFieldBase + NATIVE_LOOP_FIELD_HOMES * loopFieldStride + alignof(Value) - 1)
+		& ~(alignof(Value) - 1);
 	static constexpr int closureOffset = helperResultOffset + 64;
 	static constexpr int coldExitOffset = (closureOffset + NATIVE_INLINE_DEPTH * sizeof(u32) + alignof(void*) - 1) & ~(alignof(void*) - 1);
 	static constexpr int stateOffset = coldExitOffset + sizeof(void*);
