@@ -5,7 +5,7 @@ local vram<const> = require('cartlib/gx/vram')
 local vblank<const> = require('cartlib/gx/vblank')
 local apu<const> = require('cartlib/apu')
 local ticks<const> = require('game/tick_clock')
-local match<const> = require('game/match')
+local cabinet<const> = require('game/cabinet')
 local pitch<const> = require('video/pitch')
 local input<const> = require('cartlib/input/input')
 local clock<const> = require('cartlib/clock')
@@ -22,7 +22,7 @@ input.add_player(1)
 -- modifier; leave it to the host. 5 / 1 are the usual arcade keyboard inputs.
 input.push_context(1,'cabinet',{coin={'Digit5'},p1_start={'Digit1'}},{coin={'rb'},p1_start={'start'}})
 local actions<const> = {'up','down','left','right','a','b','coin','p1_start'}
-intcup94=match.new()
+intcup94=cabinet.enter(0,0)
 pitch.present(intcup94,back);display.origin(back);front,back=back,front
 -- Establish the input / arcade-clock phase at a display edge, not at
 -- whichever sample happens to finish uploading the initial scene.
@@ -39,7 +39,7 @@ while true do
 	local redraw=false
 	local now<const> = apu.sample_sequence()
 	while now-schedule.deadline>=0 do
-		local changed<const>,next_match<const> = match.advance(intcup94,keys)
+		local changed<const>,next_match<const> = cabinet.advance(intcup94,keys)
 		if next_match then intcup94=next_match end
 		if changed then redraw=true end
 		ticks.next(schedule)

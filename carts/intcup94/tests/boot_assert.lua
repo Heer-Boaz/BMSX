@@ -1,5 +1,7 @@
+local start<const> = require('tests/cabinet_start').start
 return {kind='integration',tests={
 	opening=function(t)
+		start(t)
 		t:wait_until('live players',function() return intcup94~=nil and intcup94.phase==1 end,600)
 		assert(intcup94.players[1].has_ball,'opening not in possession '..intcup94.tick)
 		t:down('ArrowRight')
@@ -9,6 +11,7 @@ return {kind='integration',tests={
 		t:up('KeyX');t:up('ArrowRight')
 	end,
 	defender_wins_the_ball=function(t)
+		start(t)
 		t:wait_until('approaching defender',function() return intcup94~=nil and intcup94.tick>=277 end,600)
 		t:down('ArrowRight')
 		t:wait_until('French tackle',function()

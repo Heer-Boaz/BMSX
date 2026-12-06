@@ -33,9 +33,9 @@ end
 
 -- 13738 shares 13640 with formation, then turns in steps of eight and
 -- snaps the facing. The later throw target still uses the unsnapped D2/D3.
-local approach<const> = function(a,x,y,h,speed)
+local approach<const> = function(m,a,x,y,h,speed)
 	while run_to(a,x,y,speed) do
-		if a.slot~=10 then player.animate(a);player.publish(a) end
+		if a.slot~=10 then player.animate(m,a);player.publish(a) end
 		wait()
 	end
 	while true do

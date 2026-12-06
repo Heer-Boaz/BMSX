@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local geometry<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 
@@ -84,7 +85,7 @@ local run<const> = function(a)
 	return s16(a.x+dx//65536),s16(a.y+dy//65536)
 end
 
-local animate<const> = function(a)
+local animate<const> = function(m,a)
 	if a.action~=0 or a.idle~=0 then return end
 	if a.stride==0x633 then
 		if a.visible then
@@ -98,6 +99,12 @@ local animate<const> = function(a)
 		if not a.visible then return end
 		a.gait=a.gait+((a.walk+a.boost)>>3)
 		if a.gait>=((a.stride==0x281 or a.stride==0x259) and 0x28 or 0x50) then a.gait=0 end
+		if a.has_ball then
+			local phase<const> = a.gait&0x78 -- c794..c7be, one shared alternating latch
+			if (phase==0 or phase==0x28) and phase~=m.foot_sound_phase then
+				m.foot_sound_phase=phase;sound.play(phase==0 and 0x16 or 0x17)
+			end
+		end
 	else a.gait=1 end
 end
 -- c6ce publishes three composites for a stationary field player.

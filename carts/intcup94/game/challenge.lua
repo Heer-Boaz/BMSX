@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local player<const> = require('game/player')
 local geo<const> = require('game/geometry')
 local poses<const> = require('game/poses')
@@ -89,6 +90,7 @@ end
 -- b352/cd46: a pose containing bit 15 probes *after* yielding. In
 -- particular there is no hit on the first frame of the sliding pose.
 local slide<const> = function(a)
+	sound.play(0x18) -- b360, at the beginning of the slide, not its hit
 	a.sliding=true;a.z=1;a.facing=a.target;a.remaining=0;a.pursuing=false
 	a.slide_speed=a.captain and 124 or 94
 	a.pose_pc=0;a.pose_wait=slide_program[0];a.action=slide_program[1]&0x7fff

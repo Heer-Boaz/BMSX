@@ -1,0 +1,25 @@
+local start<const> = require('tests/cabinet_start').start
+local finish<const> = require('game/full_time')
+return {kind='integration',tests={
+	paid_kicks_and_keeper=function(t)
+		start(t)
+		t:wait_until('live game',function() return intcup94 and intcup94.phase==1 end,600)
+		local m<const> = intcup94
+		m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=1;m.score.goals[1]=1
+		t:wait_until('continue',function() return m.result and m.result.sign end,350)
+		t:press('Digit5',3);t:press('Digit1',3)
+		t:wait_until('PK selection',function() return m.result.scene==finish.choice and m.result.age>=18 end,90)
+		t:press('KeyX',3)
+		t:wait_until('P1 shooter, CPU in goal',function() return m.shootout and m.shootout.age>=186 end,650)
+		t:capture('P1 kick and live strength meter')
+		t:down('ArrowLeft');t:down('ArrowUp')
+		t:press('KeyX',4)
+		t:wait_until('contact',function() return m.shootout.flight_age>=2 end,135)
+		assert(m.ball.heading==0xcc and m.shootout.target==5)
+		t:capture('high shot to the side')
+		t:up('ArrowLeft');t:up('ArrowUp')
+		t:wait_until('opposition kicks',function() return m.shootout.kicks==1 and m.shootout.age==60 end,750)
+		t:capture('P1 defending and first attempt recorded')
+		assert(m.shootout.marks[0]~=nil and m.shootout.marks[1]==nil)
+	end,
+}}

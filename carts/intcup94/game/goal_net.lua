@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local rom<const> = require('cartlib/rom_dir')
 local s16<const> = require('game/words').signed16
 local data<const>: *u16 = rom.resource('ic_net').addr
@@ -18,6 +19,7 @@ local advance<const> = function(n,b)
 		local zone=(ax<0x1b00 and 4 or 0)|(y>=0xb00 and y<0x1100 and 2 or 0)|(z<=0x260 and 1 or 0)
 		if b.flags&2~=0 then zone=zone|4
 		elseif zone&4==0 then
+			sound.play(0x26) -- 7e36: rear net impact only
 			b.flags=b.flags|2;zone=zone|4;first=true;n.active=true;n.recoil=false
 			n.speed=b.speed;n.mirror=b.x>=0;n.x=n.mirror and 0x1c80 or -0x1c80
 			local speed<const> = s16(b.speed)

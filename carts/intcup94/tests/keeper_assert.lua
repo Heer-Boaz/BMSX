@@ -37,7 +37,7 @@ local replay<const> = function(t,e,last,fx,fy,face,gait,x,y,z,vz,heading,r,ek,eb
 	assert(hk==ek,'keeper motion and submitted layers: '..hk)
 	assert(hb==eb,'ball through palm contact: '..hb)
 end
-return {kind='unit',tests={
+return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 	open_play_both_goals=function()
 		local m<const> = match.new()
 		m.rng=0x908e

@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local pose<const> = require('game/poses').start
 local geo<const> = require('game/geometry')
 local rank<const> = require('game/relations').rank
@@ -5,6 +6,7 @@ local s16<const> = require('game/words').signed16
 
 -- 8520. Both teams publish the same kick to the ball and both keepers.
 local launch<const> = function(m,a,h,speed,lift)
+	sound.play(0x1a) -- 8520, including an attempted aerial contact
 	local b<const> = m.ball
 	b.flags=(b.flags&0x57ff)|0x1000
 	b.p1_kick=a==m.selected;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
@@ -32,6 +34,7 @@ end
 -- a91a..a9be and 8460. A pass has a target point, not constant gravity
 -- plus a hardwired trajectory. The number of flight ticks sets its lift.
 local pass_to<const> = function(m,a,tx,ty,speed)
+	sound.play(0x19) -- 8460
 	local b<const> = m.ball
 	local angle<const>,distance<const> = geo.polar(tx-b.x//65536,ty-b.y//65536)
 	b.flags=(b.flags & 0x77ff)|0x3000

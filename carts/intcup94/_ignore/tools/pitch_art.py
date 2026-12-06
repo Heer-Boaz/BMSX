@@ -7,22 +7,27 @@ from f3_palette import packed_color
 from playfield_tiles import tile_words
 
 
-def pack_pitch(rom, regions, out):
+def pack_pitch(rom, regions, out, stage):
     # 6c12 descriptor 1 (US–France opening); orientation follows the F3 flip.
-    desc = 0x3112C + 0x22
+    desc = 0x3112C + stage*0x22
     table = int.from_bytes(rom[desc + 16 : desc + 20], 'big')
     rows = struct.unpack_from('>H', rom, desc + 6)[0] + 1
-    assert (table, rows) == (0x3128A, 26)
+    first,columns=(10,18) if stage==1 else (8,12)
+    stride=(columns+3)//4
+    assert (table,rows)==((0x3128a,26) if stage==1 else (0x31316,32))
     levels = rom[0x336E:0x338E]
     palette = {}
-    pages = [bytearray(65536) for _ in range(10)]
+    pages = [bytearray(65536) for _ in range(2*stride)]
     tile_cache = {}
-    for col in range(18):
-        ptr = struct.unpack_from('>I', rom, table + 4 * (col - 10))[0]
+    for col in range(columns):
+        ptr = struct.unpack_from('>I', rom, table + 4 * (col-first))[0]
         attr = struct.unpack_from('>H', rom, ptr)[0]
         tiles = tile_words(rom, ptr+2, rows*4)
         bank = attr & 511
-        for index, tile in enumerate(tiles):
+        # D78 has 8192 physical PF tiles. The outer strips of descriptor
+        # 8 read beyond their repeating stand art; F3 wraps the tile address.
+        for index, code in enumerate(tiles):
+            tile=code & 0x1fff
             key = (attr, tile)
             if key not in tile_cache:
                 pens = decode_tile(
@@ -42,12 +47,12 @@ def pack_pitch(rom, regions, out):
                 tile_cache[key] = pixels
             x = col * 64 + (index % 4) * 16
             y = (index // 4) * 16
-            page = pages[(y // 256) * 5 + x // 256]
+            page = pages[(y // 256) * stride + x // 256]
             src = tile_cache[key]
             for j in range(16):
                 dest = ((y % 256) + j) * 256 + x % 256
                 page[dest : dest + 16] = src[j * 16 : j * 16 + 16]
     colors = [0, *palette]
     colors += [0] * (256 - len(colors))
-    (out / 'ic_pitch.bin').write_bytes(struct.pack('<256H', *colors) + b''.join(pages))
+    (out / ('ic_pitch.bin' if stage==1 else 'ic_pk_pitch.bin')).write_bytes(struct.pack('<256H', *colors) + b''.join(pages))
     return len(pages), len(palette)

@@ -18,6 +18,11 @@ def score_shapes(rom):
     def rect(ident,p,bank):
         w,h=struct.unpack_from('>HH',rom,p);w+=1;h+=1
         return ident,bank,w,h,tile_words(rom,p+4,w*h)
+    # 2d0fc uses two halves. Only the left half carries F3 X-flip clear.
+    for i,ptr in enumerate(struct.unpack_from('>14I',rom,0x2d0aa)):
+        yield rect(0x1a30+i,ptr,0x143)
+    for i,(ptr,bank) in enumerate(((0x39af6,0x144),(0x39b38,0x145),(0x379c0,0x146),(0x39b64,0x147))):
+        yield rect(0x1a40+i,ptr,bank)
     for side,team in enumerate((0x13,0x06)):
         kind=rom[0x225b8+team]
         for frame in range(16):
@@ -31,7 +36,7 @@ def score_shapes(rom):
     # 23b70: a caption is a line of 1dae8 matrix glyphs. Space and I
     # consume a single column; the other letters consume two. Keep the
     # original line, including internal spaces, as one sparse PF rectangle.
-    for i,program in enumerate((0x23726,0x23430,0x2344C,0x2349A,0x2369C,0x2362a,0x2367c)):
+    for i,program in enumerate((0x23726,0x23430,0x2344C,0x2349A,0x2369C,0x2362a,0x2367c,0x23488,0x23556)):
         rows=[[],[],[]]
         ptr=program+6
         while (code:=struct.unpack_from('>H',rom,ptr)[0])!=0xffff:

@@ -1,5 +1,7 @@
+local start<const> = require('tests/cabinet_start').start
 return {kind='integration',tests={
 	france_wins_the_ball_and_tests_the_us_keeper=function(t)
+		start(t)
 		-- Physical P1 buttons only. No injected seed, poses or ball state;
 		-- the CPU has to win possession, create a shot and beat the box.
 		t:wait_until('field',function() return intcup94 and intcup94.tick>=265 end,650)

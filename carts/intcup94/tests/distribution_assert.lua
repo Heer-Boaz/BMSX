@@ -1,5 +1,7 @@
+local start<const> = require('tests/cabinet_start').start
 return {kind='integration',tests={
 	us_keeper_returns_a_french_shot=function(t)
+		start(t)
 		t:wait_until('field',function() return intcup94 and intcup94.tick>=275 end,650)
 		t:down('ArrowRight')
 		t:wait_until('let the defender tackle',function() return intcup94.tick>=338 end,250)
@@ -19,6 +21,7 @@ return {kind='integration',tests={
 		assert(intcup94.ball.x<x,'the throw did not travel')
 	end,
 	french_keeper_distributes_unassisted=function(t)
+		start(t)
 		t:wait_until('field',function() return intcup94 and intcup94.tick>160 end,600)
 		t:down('ArrowRight');t:down('ArrowDown')
 		t:wait_until('cut',function() return intcup94.tick>=250 end,300)

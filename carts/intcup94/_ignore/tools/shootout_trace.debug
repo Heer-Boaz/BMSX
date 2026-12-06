@@ -1,0 +1,19 @@
+focus maincpu
+g
+bpset 3c7c,1,{do temp0=1;g}
+bpset 2ca6e,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 2cfac,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 2cb54,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 185ea,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 186a8,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 18752,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 1892a,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 18b20,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 18ea6,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 18eba,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 2cba0,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 2cc8a,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 3f12,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+bpset 3d98,temp0,{printf "KICK %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X %X\n",w@408114,pc,w@4128c6,w@4128c8,b@4128cb,w@4128be,w@411d50,b@411d52,w@410b6c,w@410b6e,d@410b80,d0&ffff,d1&ffff,d2&ffff,d3&ffff,w@40e85c,w@412928;g}
+g
+quit

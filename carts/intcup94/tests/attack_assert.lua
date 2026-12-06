@@ -19,7 +19,7 @@ local compare<const> = function(t,last,s,f,poses)
 	for i=t,last do
 		m.tick=i-0x94e
 		local busy<const> = task.advance(m,a,0,i)
-		if not busy then player.animate(a) end
+		if not busy then player.animate(m,a) end
 		player.publish(a)
 		if b.flags&0x8800==0x8000 then ball.foot(b,a) end
 		ball.advance(b,m.tick)

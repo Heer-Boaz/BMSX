@@ -14,7 +14,7 @@ local take<const> = function(m,a,g)
 	set.claim(m,a);c.lock=b;c.locked=true
 	a.waiting_out=false;a.break_left=0;a.break_frame=0;a.break_cell=0
 	a.mode=0;a.service=0;a.plain=0;a.layer2,a.layer3,a.layer4=0,0,0
-	set.approach(a,x,y,x>0 and 128 or 0,a.walk*2)
+	set.approach(m,a,x,y,x>0 and 128 or 0,a.walk*2)
 	c.lock=a;c.offset_x=a.side==0 and -120 or 120;c.offset_y=0
 	b.x=((x+(x<0 and 448 or -448))<<16)|(b.x&65535);b.y=(y<<16)|(b.y&65535)
 	b.z=b.z&65535;b.speed,b.vz=0,0;b.parked=false

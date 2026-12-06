@@ -9,7 +9,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--mame', required=True, type=Path)
 parser.add_argument('--rom-dir', required=True, type=Path)
 parser.add_argument('--game', choices=('pwrgoal', 'intcup94'), default='intcup94')
-parser.add_argument('--route', choices=('idle', 'right', 'shoot', 'pass', 'flank', 'flank-shot', 'touch-far', 'touch-us', 'touch-aim', 'wide-shot', 'corner'), required=True)
+parser.add_argument('--route', choices=('title', 'idle', 'right', 'shoot', 'pass', 'flank', 'flank-shot', 'touch-far', 'touch-us', 'touch-aim', 'wide-shot', 'corner'), required=True)
 parser.add_argument(
     '--trace-kickoff',
     action='store_true',
@@ -19,6 +19,8 @@ parser.add_argument('--trace-attack', action='store_true',
                     help='Observe both 2.2O keepers and the ball during the open-play attack, through tick 0xd7f.')
 parser.add_argument('--celebration-variant',type=int,choices=range(1,8),
                     help='Controlled comparison ONLY: replace the regular goal variant at 16fae.')
+parser.add_argument('--trace-sound',action='store_true',help='Observe accepted World sound commands, callers and caption cues through full time.')
+parser.add_argument('--shootout',choices=('idle','played'),help='Controlled 1–1 at regulation expiry, physical paid shootout, observed at each contact and verdict.')
 parser.add_argument('--trace-full-time', action='store_true',help='Follow the regulation clock at zero and the ordinary one-player result controller.')
 parser.add_argument('--continue-input', choices=('none','credit','retry','normal','skip'),default='none',
                     help='Physical coin/start inputs at the continue screen. normal also selects a normal match on a tie.')
@@ -35,6 +37,9 @@ parser.add_argument('--captain-fixture', choices=('air','ground'),
                     help='Controlled comparison ONLY: set actor bit 9 at b352; ground also sets the entry facing at c028.')
 parser.add_argument('--out', required=True, type=Path)
 args = parser.parse_args()
+if args.shootout:
+    args.trace_full_time, args.result_fixture, args.continue_input = True, 'draw', 'retry'
+
 if args.celebration_variant:
     assert args.trace_restart
 if args.trace_goal:
@@ -77,7 +82,7 @@ command = [
     '-snapshot_directory',
     str(out / 'snap'),
     '-seconds_to_run',
-    '420' if args.trace_full_time else '220',
+    '420' if args.trace_full_time or args.trace_sound else '220',
 ]
 env = dict(
     os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', IC94_OUT=str(out), IC94_ROUTE=args.route
@@ -161,14 +166,25 @@ if args.trace_out:
 if args.trace_full_time:
     assert args.game == 'intcup94'
     env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_FINISH=args.continue_input, IC94_STOP='23000')
-    script = Path(__file__).with_name('full_time_trace.debug')
-    if args.result_fixture:
-        goals = '1;do w@410e70=' + ('0' if args.result_fixture=='win' else '1')
-        source=script.read_text().replace('bpset 3c7c,1,{', 'bpset 3c7c,1,{do w@410e68='+goals+';')
-        script=out/'controlled-result.debug';script.write_text(source)
+    if args.shootout:
+        env['IC94_PK'] = args.shootout
+    script = Path(__file__).with_name('shootout_trace.debug' if args.shootout else 'full_time_trace.debug')
+    if args.result_fixture or args.trace_sound:
+        source=script.read_text()
+        if args.result_fixture:
+            goals = '1;do w@410e70=' + ('0' if args.result_fixture=='win' else '1')
+            source=source.replace('bpset 3c7c,1,{', 'bpset 3c7c,1,{do w@410e68='+goals+';')
+        if args.trace_sound:
+            probes=Path(__file__).with_name('sound_trace.debug').read_text().splitlines()[2:-2]
+            source=source.removesuffix('g\nquit\n')+'\n'.join(probes)+'\ng\nquit\n'
+        script=out/'result.debug';script.write_text(source)
     command += ['-debug','-debugger','qt','-debugscript',str(script.resolve()),'-debuglog']
 else:
     assert not args.result_fixture and args.continue_input=='none'
+if args.trace_sound and not args.trace_full_time:
+    assert args.game=='intcup94' and '-debug' not in command
+    env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_FINISH='none', IC94_STOP='23000')
+    command.extend(['-debug','-debugger','qt','-debugscript',str(Path(__file__).with_name('sound_trace.debug').resolve()),'-debuglog'])
 if args.trace_service:
     from service_capture import observe
     observe(args.trace_service, args.service_release, args.service_aim, out, env, command)

@@ -1,8 +1,10 @@
+local start<const> = require('tests/cabinet_start').start
 local finish<const> = require('game/full_time')
 
 -- Controlled comparison, as on MAME at 3c7c: set just the end-of-game
 -- clock/score. The cartridge itself must select, animate and draw the result.
 local whistle<const> = function(t,us,fr)
+	start(t)
 	t:wait_until('opening kickoff',function() return intcup94~=nil and intcup94.phase==1 end,600)
 	local s<const> = intcup94.score
 	s.minutes=0;s.seconds=0;s.goals[0],s.goals[1]=us,fr

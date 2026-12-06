@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 local poses<const> = require('game/poses')
@@ -50,6 +51,7 @@ local resume<const> = function(m,a)
 	elseif a.play==heel then
 		local face<const> = a.facing
 		if m.owner==a then kick.pass(m,a,a.x,a.y,32+m.round,a.pass_reach) end
+		sound.play(0x30);sound.play(0x07) -- a6f6/a700: SUPER TECH, FINE PLAY
 		a.facing=face;poses.start(a,a.heel_base+3,100,1)
 	else
 		if m.owner==a then b.z=b.z&65535;kick.launch(m,a,a.target,63,0x220000) end
@@ -89,6 +91,7 @@ local pass<const> = function(m,a,t,h,reach)
 		else a.facing=h;a.play=straight;resume(m,a) end
 	elseif reach<=0x800 and (h&127)==0 and ((prev-h+0x90)&255)<=0x20 then
 		-- a6a8 locks the ball to the boot before the backheel.
+		sound.play(0x3a) -- a6b2
 		local b<const> = m.ball
 		b.flags=b.flags|0x800;b.x=(a.x<<16)|(b.x&65535);b.y=(a.y<<16)|(b.y&65535);b.vx,b.vy=0,0
 		a.heel_base=0x693+(((h+64)&128)~=0 and 0 or 4)

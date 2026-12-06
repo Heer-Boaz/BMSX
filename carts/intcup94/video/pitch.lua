@@ -1,9 +1,11 @@
 local gpu<const> = require('cartlib/gx/gpu')
 local list<const> = require('cartlib/gx/command_list')
 local camera<const> = require('video/camera')
+local title<const> = require('video/title')
 local finish<const> = require('game/full_time')
 local result_screen<const> = require('video/full_time')
 local card<const> = require('video/result_card')
+local shootout<const> = require('video/penalties')
 local scoreboard<const> = require('video/scoreboard')
 local stadium<const> = require('video/stadium')
 local art<const> = require('video/indexed')
@@ -15,18 +17,21 @@ local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},
 
 -- Only a change of camera depth changes row projection; horizontal pans
 -- reuse it. All band data are fixed words, independent of atlas size.
-bss row_scales: word[53]
-bss row_lines: word[53]
-bss visible_bands: word[52]
-bss band_radius: word[52]
-local projected_y,projected_lens,band_count
+bss row_scales: word[65]
+bss row_lines: word[65]
+bss visible_bands: word[64]
+bss band_radius: word[64]
+local projected_y,projected_lens,projected_pk,band_count
 
-local turf<const> = function(m)
+local turf<const> = function(m,pk)
+	art.select_pitch(pk)
+	local rows<const>,stride<const> = pk and 64 or 52,pk and 3 or 5
 	local lens<const> = m.tracking.projected_angle|(m.tracking.projected_focal<<8)
-	if m.scroll_y~=projected_y or lens~=projected_lens then
+	if m.scroll_y~=projected_y or lens~=projected_lens or pk~=projected_pk then
+		projected_pk=pk
 		projected_y,projected_lens=m.scroll_y,lens;band_count=0
-		for j=0,52 do
-			local sc<const>,line<const> = camera.ground_row(m,j*8)
+		for j=0,rows do
+			local sc<const>,line<const> = camera.ground_row(m,j*8,rows*8)
 			row_scales[j]=sc;row_lines[j]=line
 			if j>0 and sc>0 and row_scales[j-1]>0 and line>0 and row_lines[j-1]<224 and line>row_lines[j-1] then
 				visible_bands[band_count]=j-1;band_count=band_count+1
@@ -34,13 +39,13 @@ local turf<const> = function(m)
 			end
 		end
 	end
-	local mid<const> = 544-m.scroll_x
+	local mid<const> = (pk and 416 or 544)-m.scroll_x
 	for n=0,band_count-1 do
 		local j<const> = visible_bands[n]
 		local prev<const>,below<const> = row_scales[j],row_scales[j+1]
 		local top<const>,bottom<const> = row_lines[j],row_lines[j+1]
 		local first<const> = math.max(0,(mid-band_radius[j])//128)
-		local last<const> = math.min(8,(mid+band_radius[j])//128)
+		local last<const> = math.min(pk and 5 or 8,(mid+band_radius[j])//128)
 		local right=first*128-mid
 		local x0,x2=160+(right*prev)//65536,160+(right*below)//65536
 		local v<const> = (j*8)&255
@@ -49,7 +54,7 @@ local turf<const> = function(m)
 			local x1<const>,x3<const> = 160+(right*prev)//65536,160+(right*below)//65536
 			if (x1>0 or x3>0) and (x0<320 or x2<320) then
 				local u<const> = (i&1)<<7
-				art.ground(batch,((j>>5)*5)+(i>>1),x0,x1,top,x2,x3,bottom,u,u+127,v,v+7)
+				art.ground(batch,((j>>5)*stride)+(i>>1),x0,x1,top,x2,x3,bottom,u,u+127,v,v+7)
 			end
 			x0,x2=x1,x3
 		end
@@ -60,6 +65,9 @@ local present<const> = function(m,target)
 	local viewport<const> = target+(8<<16)
 	gpu.draw_target(viewport,320|(224<<16))
 	list.begin(batch,0,viewport)
+	if m.phase<0 then
+		art.lighting(false);title.draw(batch,m);art.submit(batch);return
+	end
 	local f<const> = m.result
 	art.lighting(f and f.portrait>=0)
 	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
@@ -70,7 +78,12 @@ local present<const> = function(m,target)
 		card.draw(batch,f,m.score);art.submit(batch);return
 	end
 	batch:rect(0,0,320,224,0xff15252b)
-	turf(m)
+	if m.shootout and not (f.scene==finish.qualified and f.age>=65) then
+		turf(m,true);shootout.draw(batch,m);scoreboard.draw(batch,m)
+		if f.portrait>=0 then result_screen.on_pitch(batch,f) end
+		art.submit(batch);return
+	end
+	turf(m,false)
 	if m.tick<0 then
 		scoreboard.draw(batch,m);art.submit(batch);return
 	end

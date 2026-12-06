@@ -18,7 +18,7 @@ local take<const> = function(m,a,g)
 	set.claim(m,a);c.lock=a;c.locked=true
 	a.fx=(a.x<<16)|(a.x<0 and 65535 or 0);a.fy=(a.y<<16)|(a.y<0 and 65535 or 0)
 	a.action,a.idle,a.overlay,a.turn_graphic,a.kick_graphic=0,0,0,0,0;a.boost=0
-	set.approach(a,g.x,g.y,h,a.walk*2)
+	set.approach(m,a,g.x,g.y,h,a.walk*2)
 	c.offset_y=a.y>0xe80 and -40 or 0
 	if throwing then
 		b.x=(a.x<<16)|(b.x&65535);b.y=(a.y<<16)|(b.y&65535);b.z=(448<<16)|(b.z&65535)

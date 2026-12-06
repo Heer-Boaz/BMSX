@@ -26,8 +26,10 @@ local draw<const> = function(batch,m)
 	else art.hud(batch,us,48,0) end
 	if fr>=10 then art.hud(batch,fr//10,208,0) end
 	art.hud(batch,fr%10,240,0)
-	art.hud(batch,10+s.minutes,128,16);art.hud(batch,20,144,16)
-	art.hud(batch,10+s.seconds//10,160,16);art.hud(batch,10+s.seconds%10,176,16)
+	if not m.shootout then
+		art.hud(batch,10+s.minutes,128,16);art.hud(batch,20,144,16)
+		art.hud(batch,10+s.seconds//10,160,16);art.hud(batch,10+s.seconds%10,176,16)
+	end
 
 	art.lighting(false)
 	if f and (f.scene==finish.offer and f.age>=32 or f.scene==finish.refused) and not f.spent then credit_panel(batch,0,m.credits,tick)

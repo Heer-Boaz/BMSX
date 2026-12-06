@@ -1,0 +1,29 @@
+local match<const> = require('game/match')
+local finish<const> = require('game/full_time')
+local switches<const> = require('game/credit')
+local title<const>,start<const> = -1,-2
+
+-- The attract title (39e42) and the credit screen (1b4a2) are different
+-- controllers. Only 1d8ce may debit the first credit; a held Start is not
+-- a second edge when the member/field controller takes over.
+local enter<const> = function(credits,keys)
+	return {phase=credits==0 and title or start,tick=0,keys=keys,credits=credits}
+end
+local advance<const> = function(m,keys)
+	if m.phase>=0 then
+		local redraw<const>,next<const> = match.advance(m,keys)
+		if m.result and m.result.scene==finish.attract then return true,enter(m.credits,m.keys) end
+		return redraw,next
+	end
+	local edge<const> = switches.sample(m,keys)
+	m.tick=m.tick+1
+	if m.phase==title then
+		if m.credits~=0 then m.phase=start;m.tick=0 end
+	elseif m.tick>=3 and edge&128~=0 then
+		local next<const> = match.new()
+		next.keys=keys;next.credits=m.credits-1
+		return true,next
+	end
+	return true
+end
+return {enter=enter,advance=advance,title=title,start=start}

@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local divs<const> = require('game/words').divs
 local next_word<const> = require('game/random').advance
@@ -72,6 +73,7 @@ local advance<const> = function(m)
 			end
 		end
 		if r.remaining~=0 then
+			if r.mode==2 and r.remaining==20 then sound.play(0x22) end -- 2159a
 			r.remaining=r.remaining-1
 			if r.mode==4 then r.x=r.x+(r.vx<<16) end
 			return

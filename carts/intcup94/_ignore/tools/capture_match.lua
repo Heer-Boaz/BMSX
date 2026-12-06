@@ -16,8 +16,10 @@ local events = {{1050,'coin',1},{1054,'coin',0},{1300,'start',1},{1310,'start',0
     {1600,'start',1},{1610,'start',0},{1800,'a',1},{1810,'a',0},
     {2100,'a',1},{2110,'a',0},{2400,'a',1},{2410,'a',0}}
 local route = os.getenv('IC94_ROUTE')
-local movement = route ~= 'idle'
-if route=='touch-far' then
+local movement = route ~= 'idle' and route ~= 'title'
+if route=='title' then
+    events={{2190,'coin',1},{2194,'coin',0}}
+elseif route=='touch-far' then
     events[#events+1]={2840,'up',1};events[#events+1]={3370,'up',0}
 elseif route=='corner' then
     for _,e in ipairs({{2840,'left',1},{2840,'up',1},{2920,'up',0},{3600,'left',0}}) do events[#events+1]=e end
@@ -89,6 +91,7 @@ local function picture(f)
     local err=screen:snapshot(string.format('%s/%05d.png',out,f));assert(not err,tostring(err))
 end
 local take={[1400]=true,[2300]=true,[2400]=true,[2480]=true,[2580]=true,[2600]=true,[2700]=true,[2800]=true,[2900]=true,[2955]=true,[3050]=true,[3200]=true,[3400]=true}
+if route=='title' then take={[2160]=true,[2180]=true,[2230]=true,[2290]=true} end
 local function dump(f)
     local file=assert(io.open(string.format('%s/%05d-workram.bin',out,f),'wb'))
     file:write(ram:read_range(0x400000,0x41ffff,8));file:close()
@@ -110,6 +113,7 @@ if os.getenv('IC94_RESTART')=='1' then
     restart=assert(io.open(out..'/restart.csv','w'))
     restart:write('tick,slot,x,y,z,facing,flags,task,selected,rng,tilt,focus,panx,pany,ball_x,ball_y,ball_flags,owner,kind,ready,aimx,aimy,screenx,screeny\n')
 end
+local shootout=os.getenv('IC94_PK')
 local finish=os.getenv('IC94_FINISH')
 local finish_frame,result
 if finish then
@@ -118,6 +122,7 @@ if finish then
 end
 local attack = os.getenv('IC94_ATTACK')=='1'
 local goal, event, last, stop = nil, 1, 0, attack and 3730 or (movement and 3400 or 12000)
+if route=='title' then stop=2300 end
 if os.getenv('IC94_STOP') then stop=tonumber(os.getenv('IC94_STOP')) end
 handles[#handles+1]=emu.add_machine_frame_notifier(function()
     local f=screen:frame_number()
@@ -176,7 +181,8 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
     if finish and f>3300 then
         local clock=ram:read_u16(0x411f06)
         if not finish_frame and clock==0 then
-            finish_frame=f;stop=f+2400
+            finish_frame=f;stop=f+(shootout and 11300 or 2400)
+            if shootout then for n=1800,8000,240 do take[f+n]=true end end
             for n=0,1800,30 do take[f+n]=true end
             if finish=='retry' or finish=='normal' or finish=='credit' then
                 events[#events+1]={f+340,'coin',1};events[#events+1]={f+345,'coin',0}
@@ -200,6 +206,13 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
     end
     last=flags
     if take[f] then picture(f); if f==2800 or f==2955 or f==goal then dump(f) end end
+    if shootout=='played' and finish_frame and f>finish_frame+1050 and ram:read_u8(0x4128ca)~=0 then
+        local n=ram:read_u16(0x4128c6)
+        local vx=ram:read_u32(0x410b88)
+        local keys={up=n%2==0,left=n%2==1 and vx>0 and vx<0x80000000,right=n%2==1 and vx>=0x80000000,
+            a=n%2==0 and ram:read_u8(0x4128cb)==0 and ram:read_u16(0x4128be)==0x6a}
+        for key,down in pairs(keys) do fields[key]:set_value(down and 1 or 0) end
+    end
     local e=events[event]
     while e and f==e[1] do
         fields[e[2]]:set_value(e[3]);inputs:write(table.concat(e,',')..'\n');event=event+1;e=events[event]

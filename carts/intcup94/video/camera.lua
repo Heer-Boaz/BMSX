@@ -8,12 +8,13 @@ local latch<const> = function(c)
 	-- 68e4 runs after the actor tasks: 6760 sees the PREVIOUS line table
 	-- even when the camera task just changed the angle/focal registers.
 	local angle<const>,focal<const> = c.angle,c.focal
-	if c.projected_angle==angle and c.projected_focal==focal then return end
+	if c.projected_angle==angle and c.projected_focal==focal and c.projected_height==c.height then return end
 	local sn<const>,cs<const> = table_base[angle],table_base[255-angle]
 	local product<const> = 2*cs*focal
 	c.projected_angle,c.projected_focal,c.sin,c.cos=angle,focal,sn,cs
-	c.factor=product//65536;c.base=(focal<<16)//120
-	c.slope=words.divs((focal<<16)//(120+sn*1024//65536)-c.base,product//((120<<7)+sn*2))
+	c.projected_height=c.height
+	c.factor=product//65536;c.base=(focal<<16)//c.height
+	c.slope=words.divs((focal<<16)//(c.height+sn*1024//65536)-c.base,product//((c.height<<7)+sn*2))
 end
 
 -- 6760 / 67d2. Unlike 2.5O, the flight path DOES NOT add z to zoom.
@@ -22,7 +23,7 @@ local project<const> = function(c,x,y,z)
 	local dx<const> = s16(x-(c.scroll_x<<4))
 	local dy<const> = s16(y-((c.scroll_y+16)<<4))
 	local l<const> = c.tracking
-	local div<const> = s16(120+(l.sin*dy)//0x80000)
+	local div<const> = s16(l.height+(l.sin*dy)//0x80000)
 	if div<=0 then return 0,dx,-256 end
 	local row,scale
 	if z==0 then
@@ -40,11 +41,11 @@ end
 
 -- Original F3 display is flipped on both axes. Coordinates are relative
 -- to the 320x224 active window (BMSX adds the surrounding eight lines).
-local ground_row<const> = function(c,tex_y)
-	local y<const> = (416-tex_y)<<4
+local ground_row<const> = function(c,tex_y,height)
+	local y<const> = (height-tex_y)<<4
 	local dy<const> = y-((c.scroll_y+16)<<4)
 	local l<const> = c.tracking
-	local div<const> = 120+l.sin*dy//0x80000
+	local div<const> = l.height+l.sin*dy//0x80000
 	if div<=0 then return 0,0 end
 	local row<const> = words.divs(l.factor*dy,div)//16
 	return l.base+row*l.slope,224-row
@@ -54,7 +55,7 @@ end
 -- camera looks ahead. Do not reverse a pan because of camera motion alone.
 local new<const> = function()
 	local c<const> = {subject=nil,lock=nil,locked=false,offset_y=0,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0,offset_x=0,frac_x=0,frac_y=0}
-	c.angle,c.focal=128,344;latch(c);return c
+	c.angle,c.focal,c.height=128,344,120;latch(c);return c
 end
 
 local follow<const> = function(m)

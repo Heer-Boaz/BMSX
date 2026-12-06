@@ -1,4 +1,6 @@
+local sound<const> = require('game/sound')
 local flags<const> = require('game/score').flags
+local shootout<const> = require('game/penalties')
 local card<const> = require('game/result_card')
 local slide<const> = require('game/score').slide
 
@@ -17,13 +19,21 @@ end
 
 local advance<const> = function(m,pressed)
 	local f<const>,s<const> = m.result,m.score
-	if f.scene==attract or f.scene==penalties or f.scene==opponent_select then return false end
+	if f.scene==attract or f.scene==opponent_select then return false end
 	f.age=f.age+1
 	local age<const> = f.age
 	if f.scene~=over and (f.scene~=qualified or age<65) then flags(s) end
-	if f.scene==time_up then
+	if f.scene==penalties then
+		local decision<const> = shootout.advance(m,m.keys,(m.field_clock+m.tick)&65535)
+		if decision==1 then -- 3f24: carry set, another continue on the shootout field
+			m.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,spent=false}
+		elseif decision==2 then
+			f.scene=qualified;f.age=0;card.begin(f)
+		end
+	elseif f.scene==time_up then
 		-- 3c98: three vblanks; 3f9e drains the sound-stop list; 3cb0
 		-- issues banner 0e. 23b70 publishes the scroll one tick later.
+		if age==47 then sound.play(0x0d) end -- 237fa[0e], 23cce: TIME UP
 		if age>=8 and age<129 then s.caption=6;s.slide=slide(age-8) end
 		if age==131 then
 			s.caption=0;f.age=0
@@ -49,7 +59,7 @@ local advance<const> = function(m,pressed)
 			end
 			f.idle_phase=p;f.age=0;f.sign=false
 			f.watch_on=s.goals[0]~=s.goals[1]
-			if f.watch_on then f.scene=accepted;f.portrait=0 else f.scene=choice end
+			if f.watch_on then f.scene=accepted;f.portrait=0;sound.play(0x08) else f.scene=choice end -- e7a2
 		end
 	elseif f.scene==refused then
 		-- ea96: three five-tick transitions before the final seated pose.
@@ -65,7 +75,12 @@ local advance<const> = function(m,pressed)
 	elseif f.scene==accepted then
 		-- eaae: paid CONTINUE has a different coach program from refusal.
 		f.portrait=age<120 and 0 or (age<140 and 6 or 7)
-		if age==198 then f.scene=f.confirmed and f.choice==0 and penalties or retry end
+		if age==140 then sound.play(0x22) end -- e7c6
+		if age==198 then
+			if f.confirmed and f.choice==0 then
+				f.scene=penalties;f.age=0;f.portrait=-1;f.confirmed=nil;shootout.begin(m)
+			else f.scene=retry end
+		end
 	elseif f.scene==choice then
 		-- e860: appeared only after a paid drawn match, not a free
 		-- penalty shootout at every drawn full-time whistle.
@@ -75,7 +90,7 @@ local advance<const> = function(m,pressed)
 				if pressed&3~=0 then f.choice=1-f.choice end
 			else f.confirmed=age end
 		elseif f.confirmed and age==f.confirmed+16 then
-			f.scene=accepted;f.age=0;f.portrait=0
+			f.scene=accepted;f.age=0;f.portrait=0;sound.play(0x08) -- e7a2 after e860
 		end
 	elseif f.scene==qualified then
 		-- 1f932 transfers a win to the score/opponent-selection task.

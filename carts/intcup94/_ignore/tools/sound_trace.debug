@@ -1,0 +1,6 @@
+focus maincpu
+g
+bpset 1898,1,{printf "CMD %X %X %X %X %X\n",w@408114,w@(sp+4),d@sp,w@4127ca,w@4127c8;g}
+bpset 23b70,1,{printf "BANNER %X %X %X\n",w@408114,d7&ffff,w@(a6+9e);g}
+g
+quit

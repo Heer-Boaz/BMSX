@@ -1,4 +1,6 @@
+local sound<const> = require('game/sound')
 local player<const> = require('game/player')
+local switches<const> = require('game/credit')
 local ball<const> = require('game/ball')
 local relations<const> = require('game/relations')
 local field_task<const> = require('game/field_task')
@@ -17,7 +19,7 @@ local camera<const> = require('video/camera')
 local new<const> = function()
 	local m<const> = {tick=0,field_clock=0x94e,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
-		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1}
+		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1,foot_sound_phase=0}
 	for side=0,1 do
 		for i=0,9 do
 			m.players[side*11+i+1]=player.new(side,i)
@@ -72,16 +74,17 @@ local possession<const> = function(m)
 			a.service=service.pickup;m.phase=4
 			return
 		end
-		if not held then b.heading,b.vz=a.facing,0 end
+		if not held then
+			if b.speed~=0 then sound.play(0x1c) end -- 7bce..7bf0
+			b.heading,b.vz=a.facing,0
+		end
 		b.radius,b.inner=0xe0,0x58
 	end
 	if b.flags&0x8800==0x8000 then ball.foot(b,m.owner) end
 end
 
 local advance<const> = function(m,keys)
-	local pressed<const> = keys&~m.keys;m.keys=keys
-	-- The World credit counter stops accepting coins at nine (fdc/12e0).
-	if pressed&64~=0 and m.credits<9 then m.credits=m.credits+1 end
+	local pressed<const> = switches.sample(m,keys)
 	if m.phase==5 then
 		local redraw<const> = finish.advance(m,pressed)
 		m.tick=m.tick+1
@@ -145,7 +148,7 @@ local advance<const> = function(m,keys)
 		if a.slot==10 then
 			keeper.publish(a)
 		elseif not taking then
-			if not busy then player.animate(a) end
+			if not busy then player.animate(m,a) end
 			player.publish(a)
 		end
 	end

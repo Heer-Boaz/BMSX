@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
 local pose<const> = require('game/keeper_pose')
@@ -15,6 +16,7 @@ local contact<const> = function(m,a,parry_only)
 	if not parry_only then
 		local r<const> = rng(m)&15
 		if r~=15 and r<=skill[m.round-1] then
+			sound.play(0x1f) -- 1200a
 			-- 12002 starts the keeper-possession stoppage (1ac50 #4).
 			-- The held-ball service is a separate match restart task.
 			if m.owner then m.owner.has_ball=false end

@@ -1,10 +1,14 @@
 [
-  {"frame": 196, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": true, "value": 1, "timestamp": 3920, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
-  {"frame": 318, "capture": true, "description": "over the near touchline"},
-  {"frame": 377, "capture": true, "description": "THROW IN on the French restart"},
-  {"frame": 380, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": false, "value": 0, "timestamp": 7600, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
-  {"frame": 439, "capture": true, "description": "French receiver and the referee"},
-  {"frame": 477, "capture": true, "description": "thrower ready"},
-  {"frame": 511, "capture": true, "description": "throw to the field"},
-  {"frame": 585, "capture": true, "description": "back in open play"}
+  {"frame": 8, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 160, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 12, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 240, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 20, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 400, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 24, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 480, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 208, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": true, "value": 1, "timestamp": 4160, "pressId": 5, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 330, "capture": true, "description": "over the near touchline"},
+  {"frame": 389, "capture": true, "description": "THROW IN on the French restart"},
+  {"frame": 392, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": false, "value": 0, "timestamp": 7840, "pressId": 6, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 451, "capture": true, "description": "French receiver and the referee"},
+  {"frame": 489, "capture": true, "description": "thrower ready"},
+  {"frame": 523, "capture": true, "description": "throw to the field"},
+  {"frame": 597, "capture": true, "description": "back in open play"}
 ]

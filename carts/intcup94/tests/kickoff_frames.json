@@ -1,70 +1,33 @@
 [
+  {"frame": 8, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 160, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 12, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 240, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 20, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 400, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 24, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 480, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {
-    "frame": 38,
+    "frame": 50,
     "capture": true,
     "description": "opening run"
   },
   {
-    "frame": 180,
+    "frame": 192,
     "capture": true,
     "description": "starting eleven"
   },
   {
-    "frame": 239,
+    "frame": 251,
     "capture": true,
     "description": "marked player at midfield"
   },
   {
-    "frame": 243,
+    "frame": 255,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": true,
       "value": 1,
-      "timestamp": 4860,
-      "pressId": 1,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 245,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "KeyX",
-      "down": true,
-      "value": 1,
-      "timestamp": 4900,
-      "pressId": 2,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 247,
-    "capture": true,
-    "description": "right and shoot"
-  },
-  {
-    "frame": 250,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "KeyX",
-      "down": false,
-      "value": 0,
-      "timestamp": 5000,
-      "pressId": 2,
+      "timestamp": 5100,
+      "pressId": 5,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -75,24 +38,65 @@
   },
   {
     "frame": 257,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": true,
+      "value": 1,
+      "timestamp": 5140,
+      "pressId": 6,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 259,
+    "capture": true,
+    "description": "right and shoot"
+  },
+  {
+    "frame": 262,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": false,
+      "value": 0,
+      "timestamp": 5240,
+      "pressId": 6,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 269,
     "capture": true,
     "description": "ball in flight"
   },
   {
-    "frame": 287,
+    "frame": 299,
     "capture": true,
     "description": "following the shot"
   },
   {
-    "frame": 300,
+    "frame": 312,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 6000,
-      "pressId": 1,
+      "timestamp": 6240,
+      "pressId": 5,
       "modifiers": {
         "ctrl": false,
         "alt": false,

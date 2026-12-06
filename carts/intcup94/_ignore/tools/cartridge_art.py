@@ -1,6 +1,8 @@
 """Pack full-size 2.2O composites and retain their original anchors and kit palettes."""
 
 import struct
+from itertools import chain
+from title_art import title_pens, title_cluts
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
 from score_art import score_shapes
@@ -32,6 +34,10 @@ def pack_players(program, regions, out):
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
     fixed = {0x11,*range(0x18,0x1e),*range(0x15ec,0x15f1)}  # 1fcd0 / e660: card, choices, watch
+    ids.update(range(0x1550,0x1596))  # 18612 / 18824: shootout actors, neither uses field LOD
+    fixed.update(range(0x15cc,0x15ec))  # meter, names and the two rows of attempts
+    fixed.update([0x15f1,0x15f2,0x1618,0x161c])
+    ids.update(range(0x51,0x70));ids.update((0x9f,0xa0))
     ids.update(fixed)
     ids.update((0x11ED, 0x1472, 0x1473, 0x154C))  # P1 marker (da12), left/right posts (e2f4)
     # Keep one copy per original 16x16 pen image. Mirroring and zoom use
@@ -94,7 +100,8 @@ def pack_players(program, regions, out):
                 seq.extend(struct.pack('<BBH', x, i // w, slot))
         record(ident,0,0,bank,int(right_panel),seq)
     sign=picture(program,0xeac0)
-    for ident,bank,w,h,pixels in finish_pens(program,sign):
+    logo=picture(program,0x3a9e8)
+    for ident,bank,w,h,pixels in chain(finish_pens(program,sign),title_pens(program,logo)):
         seq=bytearray()
         for y in range(0,h,16):
             for x in range(0,w,16):
@@ -159,12 +166,14 @@ def pack_players(program, regions, out):
     # 13ad2 and the P1 portrait palette publish skin/hair, gradient and
     # the seven USA kit colours separately. These are ROM words, not pixels
     # sampled from a captured player face.
-    for bank,base in ((0x142,0x34dd6),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
+    for bank,base in ((0x143,0x33356+0x54*32),(0x144,0x33e16),(0x145,0x34c16),(0x146,0x34196),(0x147,0x34c96),(0x142,0x34dd6),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
         addrs=[base+2*i for i in range(32)]
         if bank==0x10f:
             addrs[16:25]=[0x33496+2*i for i in range(16,25)]
             addrs[25:]=[0x13974+2*i for i in range(7)]
         pal=[packed_color(program,a,levels) for a in addrs[1:]]
         palettes+=struct.pack('<I64H',bank,0,*pal,*([0]*32))
+    for bank,colors in title_cluts(program,logo):
+        palettes+=struct.pack('<I64H',bank,*colors,*([0]*(64-len(colors))))
     (out/'ic_cluts.bin').write_bytes(palettes)
     return len(records),len(unique),len(cells)//4,len(palettes)//132

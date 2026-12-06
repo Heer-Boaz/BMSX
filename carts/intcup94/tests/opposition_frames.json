@@ -1,14 +1,18 @@
 [
+  {"frame": 8, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 160, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 12, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 240, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 20, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 400, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 24, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 480, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {
-    "frame": 196,
+    "frame": 208,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowDown",
       "down": true,
       "value": 1,
-      "timestamp": 3920,
-      "pressId": 1,
+      "timestamp": 4160,
+      "pressId": 5,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -18,15 +22,15 @@
     }
   },
   {
-    "frame": 197,
+    "frame": 209,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": true,
       "value": 1,
-      "timestamp": 3940,
-      "pressId": 2,
+      "timestamp": 4180,
+      "pressId": 6,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -36,15 +40,15 @@
     }
   },
   {
-    "frame": 238,
+    "frame": 250,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowDown",
       "down": false,
       "value": 0,
-      "timestamp": 4760,
-      "pressId": 3,
+      "timestamp": 5000,
+      "pressId": 7,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -54,15 +58,15 @@
     }
   },
   {
-    "frame": 348,
+    "frame": 360,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 6960,
-      "pressId": 4,
+      "timestamp": 7200,
+      "pressId": 8,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -72,57 +76,57 @@
     }
   },
   {
-    "frame": 790,
+    "frame": 802,
     "capture": true,
     "description": "France advances towards the US penalty area"
   },
   {
-    "frame": 940,
+    "frame": 952,
     "capture": true,
     "description": "France reaches the American box"
   },
   {
-    "frame": 1000,
+    "frame": 1012,
     "capture": true,
     "description": "the shot at the left goal"
   },
   {
-    "frame": 1030,
+    "frame": 1042,
     "capture": true,
     "description": "France scores; GOAL expands"
   },
   {
-    "frame": 1106,
+    "frame": 1118,
     "capture": true,
     "description": "American and French coaches react"
   },
   {
-    "frame": 1180,
+    "frame": 1192,
     "capture": true,
     "description": "France leads zero-one"
   },
   {
-    "frame": 1330,
+    "frame": 1342,
     "capture": true,
     "description": "the French players line up for the celebration"
   },
   {
-    "frame": 1420,
+    "frame": 1432,
     "capture": true,
     "description": "the line of French players salutes"
   },
   {
-    "frame": 1630,
+    "frame": 1642,
     "capture": true,
     "description": "USA gathers at the centre spot"
   },
   {
-    "frame": 1780,
+    "frame": 1792,
     "capture": true,
     "description": "neutral coach panels at the American kickoff; still 0-1"
   },
   {
-    "frame": 1930,
+    "frame": 1942,
     "capture": true,
     "description": "open play after the US kickoff, still 0-1"
   }

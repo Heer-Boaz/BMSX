@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local motion<const> = require('game/keeper_motion')
 local rng<const> = require('game/random').advance
@@ -50,6 +51,7 @@ local advance<const> = function(m,a)
 	local b<const> = m.ball
 	local n=a.service_tick
 	if a.service==pickup then
+		sound.play(0x1f) -- 1217e
 		-- 12198 tests height at receipt, not the predicted landing.
 		b.parked=true;a.service_tick=0;n=0;a.mode=0
 		b.speed=b.speed//2

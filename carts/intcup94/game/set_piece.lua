@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local actor<const> = require('game/set_piece_actor')
 local field<const> = require('game/field_restart').take
 local keeper<const> = require('game/keeper_goal_kick').take
@@ -39,6 +40,8 @@ local advance<const> = function(m)
 			if a~=g.taker and a.slot~=10 then a.place=1 end
 		end
 	end
+	-- 23d7e..23dee issues the ROM caption cue when the sign has slid in.
+	if g.age==41 then sound.play(g.kind==throw_in and 0x09 or (g.kind==corner and 0x0a or 0x0c)) end
 	if g.age>=3 and g.age<124 then m.score.caption=3+g.kind;m.score.slide=-slide(g.age-3)
 	elseif g.age==124 then m.score.caption=0 end
 end

@@ -26,7 +26,8 @@ struct ic_cell
 	tile: u16
 end
 
-local directory,cells,pens,grass_bank,hud_mode
+local directory,cells,pens,grass_bank,grass_clut,hud_mode,active_pitch
+local field_pages<const> = {}
 local field_modes<const>,tile_modes<const>,tile_origins<const>,banks<const> = {},{},{},{}
 bss tile_tags: word[1024]
 bss queued_tile: word[1024]
@@ -44,16 +45,13 @@ local lighting<const> = function(dim)
 end
 
 local init<const> = function()
-	local grass=rom.resource('ic_pitch').addr
 	local clut<const> = vram.allocate(256,1,16,1)
-	upload(grass,clut.x,clut.y,256,1)
+	grass_clut=clut
 	grass_bank=gp0.uv_clut(0,0,clut.x,clut.y)
-	grass=grass+512
 	for i=0,9 do
 		local page<const> = vram.allocate(128,256,128,256)
 		field_modes[i]=gp0.palette8_draw_mode(page.x,0,page.y,0)
-		upload(grass,page.x,page.y,128,256)
-		grass=grass+65536
+		field_pages[i]=page
 	end
 	local hud<const> = vram.allocate(128,256,128,256)
 	hud_mode=gp0.palette8_draw_mode(hud.x,0,hud.y,0)
@@ -80,6 +78,19 @@ local init<const> = function()
 	end
 end
 
+-- 6c12 selects the tile-strip descriptor. A pitch change replaces the
+-- indexed VRAM pages; both pitches never need to be resident together.
+local select_pitch<const> = function(pk)
+	if active_pitch==pk then return end
+	active_pitch=pk
+	local src=rom.resource(pk and 'ic_pk_pitch' or 'ic_pitch').addr
+	upload(src,grass_clut.x,grass_clut.y,256,1);src=src+512
+	for i=0,(pk and 5 or 9) do
+		local page<const> = field_pages[i]
+		upload(src,page.x,page.y,128,256);src=src+65536
+	end
+end
+
 local quad<const> = function(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
 	if batch.word_count+10>batch.word_capacity then list.submit(batch);generation=generation+1 end
 	batch:mode(mode)
@@ -90,6 +101,39 @@ local quad<const> = function(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
 	p[5]=(x2&65535)|(y1<<16);p[6]=gp0.uv(u0,v1)
 	p[7]=(x3&65535)|(y1<<16);p[8]=gp0.uv(u1,v1)
 	batch.word_count=batch.word_count+9
+end
+
+-- 1cf6c: a two-row ROM ribbon with a separate zoom, blend coefficient and
+-- scroll on each scanline. It borrows two texture pages until the field loads.
+struct ic_start_line
+	step: u16
+	offset: u16
+	bank: u16
+end
+local start_strip<const> = rom.resource('ic_start').addr
+local start_lines<const>: *ic_start_line = start_strip+16384
+local start_background<const> = function(batch,tick)
+	if active_pitch~=2 then
+		active_pitch=2
+		for i=0,1 do
+			local page<const> = field_pages[i]
+			upload(start_strip+i*8192,page.x,page.y,128,32)
+		end
+	end
+	for y=0,223 do
+		local line<const>: *ic_start_line = &start_lines[y]
+		local v<const> = y-32-tick
+		local u=((63+tick+((v//32)%6)*64)<<8)+line->offset
+		local step<const>,ink<const> = line->step,banks[line->bank]
+		local x=0
+		while x<320 do
+			local col<const> = u&65535
+			local count<const> = math.min(320-x,-((col-65536)//step))
+			quad(batch,x,x+count,y,x,x+count,y+1,col>>8,(col+(count-1)*step)>>8,v&31,v&31,
+				ink,field_modes[(u>>16)&1])
+			u=u+count*step;x=x+count
+		end
+	end
 end
 
 local ground<const> = function(batch,page,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1)
@@ -166,4 +210,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,lighting=lighting,ground=ground,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}
+return {init=init,start_background=start_background,select_pitch=select_pitch,lighting=lighting,ground=ground,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}

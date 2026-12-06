@@ -1,85 +1,17 @@
 [
+  {"frame": 8, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 160, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 12, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 240, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 20, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 400, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 24, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 480, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {
-    "frame": 196,
+    "frame": 208,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowDown",
       "down": true,
       "value": 1,
-      "timestamp": 3920,
-      "pressId": 1,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 197,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowRight",
-      "down": true,
-      "value": 1,
-      "timestamp": 3940,
-      "pressId": 2,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 238,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowDown",
-      "down": false,
-      "value": 0,
-      "timestamp": 4760,
-      "pressId": 3,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 292,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowUp",
-      "down": true,
-      "value": 1,
-      "timestamp": 5840,
-      "pressId": 4,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 308,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowUp",
-      "down": false,
-      "value": 0,
-      "timestamp": 6160,
+      "timestamp": 4160,
       "pressId": 5,
       "modifiers": {
         "ctrl": false,
@@ -90,14 +22,32 @@
     }
   },
   {
-    "frame": 435,
+    "frame": 209,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "KeyX",
+      "code": "ArrowRight",
       "down": true,
       "value": 1,
-      "timestamp": 8700,
+      "timestamp": 4180,
+      "pressId": 6,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 250,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowDown",
+      "down": false,
+      "value": 0,
+      "timestamp": 5000,
       "pressId": 7,
       "modifiers": {
         "ctrl": false,
@@ -108,14 +58,14 @@
     }
   },
   {
-    "frame": 440,
+    "frame": 304,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "KeyX",
-      "down": false,
-      "value": 0,
-      "timestamp": 8800,
+      "code": "ArrowUp",
+      "down": true,
+      "value": 1,
+      "timestamp": 6080,
       "pressId": 8,
       "modifiers": {
         "ctrl": false,
@@ -126,15 +76,15 @@
     }
   },
   {
-    "frame": 442,
+    "frame": 320,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "ArrowRight",
+      "code": "ArrowUp",
       "down": false,
       "value": 0,
-      "timestamp": 8840,
-      "pressId": 10,
+      "timestamp": 6400,
+      "pressId": 9,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -145,31 +95,85 @@
   },
   {
     "frame": 447,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": true,
+      "value": 1,
+      "timestamp": 8940,
+      "pressId": 11,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 452,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "KeyX",
+      "down": false,
+      "value": 0,
+      "timestamp": 9040,
+      "pressId": 12,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 454,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowRight",
+      "down": false,
+      "value": 0,
+      "timestamp": 9080,
+      "pressId": 14,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 459,
     "capture": true,
     "description": "French keeper dives on the shot"
   },
   {
-    "frame": 495,
+    "frame": 507,
     "capture": true,
     "description": "France keeper has collected the ball"
   },
   {
-    "frame": 555,
+    "frame": 567,
     "capture": true,
     "description": "waiting with the ball; no player input"
   },
   {
-    "frame": 603,
+    "frame": 615,
     "capture": true,
     "description": "French keeper runs up to the drop"
   },
   {
-    "frame": 627,
+    "frame": 639,
     "capture": true,
     "description": "French punt in flight"
   },
   {
-    "frame": 663,
+    "frame": 675,
     "capture": true,
     "description": "1P is still a US outfielder while play continues"
   }

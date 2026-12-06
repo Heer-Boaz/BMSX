@@ -1,12 +1,14 @@
+local start<const> = require('tests/cabinet_start').start
 return {kind='integration',tests={
 	french_kickoff_after_an_american_goal=function(t)
+		start(t)
 		t:wait_until('players entering',function() return intcup94~=nil and intcup94.tick>160 end,500)
 		t:down('ArrowRight');t:down('ArrowUp')
-		t:wait_until('cut past the midfielders',function() return intcup94.tick>=250 end,240)
+		t:wait_until('cut past the midfielders',function() return intcup94.tick>=249 end,240)
 		t:up('ArrowUp')
-		t:wait_until('bend towards the box',function() return intcup94.tick>=321 end,240)
+		t:wait_until('bend towards the box',function() return intcup94.tick>=320 end,240)
 		t:down('ArrowDown')
-		t:wait_until('straight approach',function() return intcup94.tick>=336 end,160)
+		t:wait_until('straight approach',function() return intcup94.tick>=335 end,160)
 		t:up('ArrowDown')
 		t:wait_until('P1 in shooting range',function() return intcup94.selected.has_ball and intcup94.selected.x< -0x1420 end,460)
 		t:down('ArrowUp');t:down('KeyX')
@@ -35,6 +37,7 @@ return {kind='integration',tests={
 		assert(game.score.seconds~=seconds,'clock did not resume')
 	end,
 	from_kickoff_to_touchline=function(t)
+		start(t)
 		t:wait_until('kickoff',function() return intcup94~=nil and intcup94.phase==1 end,600)
 		t:down('ArrowDown')
 		t:wait_until('touchline',function() return intcup94.phase==3 end,700)
@@ -50,6 +53,7 @@ return {kind='integration',tests={
 		assert(intcup94==game and game.score.goals[0]==0 and game.score.goals[1]==0 and game.score.fraction~=fraction)
 	end,
 	controlled_pass=function(t)
+		start(t)
 		t:wait_until('kickoff',function() return intcup94~=nil and intcup94.phase==1 end,600)
 		t:down('ArrowRight')
 		t:wait_until('right with ball',function() return intcup94.ball.heading==128 and intcup94.ball.speed==26 end,50)
