@@ -93,14 +93,15 @@ local award<const> = function(m,tick)
 	stands.start(0x3c) -- 16e58
 	if s.kind~=-1 then
 		-- 16fd2 indexes 16faa with the SCORING TEAM's total modulo 3.
-		sound.use_slots(10,11)
+		sound.use_slots(0,7)
 		stands.start(0x3d)
 		local which<const> = s.goals[side]%3
 		if which==0 then stands.start(0x3f) elseif which==2 then sound.play(0x38) end
+		-- The rear net (26) remains a field effect, not a PA voice.
 		-- 16ff8..17022: even TEAM goals call GOAL GOAL first. A
 		-- Super takes its own branch regardless of team or personal tally.
-		if s.powered then sound.play(0x7f)
-		elseif s.goals[side]&1==0 then sound.play(0x7e)
+		if s.powered then music.band.start(music.super_goal,apu.sample_sequence())
+		elseif s.goals[side]&1==0 then music.band.start(music.even_goal,apu.sample_sequence())
 		else music.announcer.start(music.goal_call,apu.sample_sequence()) end
 	end
 	m.net.zone=0x87;m.phase=2;m.cheer=0 -- 16e4e starts task 35

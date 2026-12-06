@@ -94,7 +94,7 @@ def pack_effects(program, regions, out, machine, env):
             patch,key,vel,lane_gain,song_gain,volume,pitch,bank,half,index = map(int,row.values())
             tones[patch,key,vel,lane_gain,song_gain] = (
                 (bank,pitch,*instrument(region,en,half,index),0xfbf0,0xfbf0,0), volume)
-    for cue in (0x7e,0x7f,*range(0x88,0x8f),0x90,0x91,0x92,0x95,0x96):
+    for cue in (*range(0x88,0x8f),0x90,0x91,0x92,0x95,0x96):
         descriptor, = struct.unpack_from('>I',program,0x7f948+4*cue)
         kind,seq,volume = program[descriptor:descriptor+3]
         assert kind==0

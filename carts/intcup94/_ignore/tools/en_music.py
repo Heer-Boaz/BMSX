@@ -27,7 +27,8 @@ PREFIX = 768  # one 49.76 Hz presentation plus the command submission window
 # First two effect slots outside the score on both layouts; the field also
 # retains its four crowd strips. The source program selects the track by cue.
 SCORES = ((0x53, 'selection', 14), (0x65, 'foul', 10), (0x66, 'exit', 10),
-          (0x54, 'goal', 8), (0x79, 'goal2', 8), (0x7d, 'goal_call', 2))
+          (0x54, 'goal', 8), (0x79, 'goal2', 8), (0x7d, 'goal_call', 2),
+          (0x7e, 'even_goal', 2), (0x7f, 'super_goal', 2))
 
 
 def arrangement(en, seq):

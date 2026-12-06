@@ -3,11 +3,11 @@ local output<const> = apu.output_sample_rate_hz
 
 -- Independent EN conductors keep their own cursor and slot range. Only
 -- fixed scratch is allocated at boot; the active score and keys stay in ROM.
-local new<const> = function(first,capacity)
+local new<const> = function(capacity)
 	local levels<const> = {}
 	local slots,next_slots={},{}
 	for i=0,capacity-1 do levels[i]=0;slots[i]=i;next_slots[i]=i end
-	local active,bank
+	local active,bank,first
 	local period,fraction,den,voices,notes,fade_count,prefix,rate,ahead
 	local gains: *u16
 	local ends: *u32
@@ -30,7 +30,7 @@ local new<const> = function(first,capacity)
 		perm=map
 		local sequence<const> = period==0 and map or map+((voices+3)&~3)
 		attacks=sequence;fader=sequence+4*notes
-		bank=s.bank;ahead=prefix*output//rate
+		bank,first=s.bank,s.first;ahead=prefix*output//rate
 		base=at;carry=0;pos=0;due=base+(attacks[0]&0xfffff)
 		for i=0,voices-1 do slots[i]=i;levels[i]=0 end
 		master=4096;fade_pos=-1;active=true
