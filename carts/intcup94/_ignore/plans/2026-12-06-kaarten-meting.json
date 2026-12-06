@@ -1,0 +1,291 @@
+{
+  "date": "2026-12-06",
+  "game": "International Cup 94 / World 2.2O; MAME 0.285",
+  "scope": "Measurement identifiers only; not build dependencies.",
+  "tested_game_source": "bb6027dc3efad9e83fce6859252659275e97338a",
+  "observed_origin_master": "b729143f18b44847e172429060bcec6c01998e07",
+  "sha256": {
+    "intcup94.rom": "005c4b67abbca2be3a91e041b20225740ce927396f889b6c1973263a0cf0ad4f",
+    "intcup94.debug.rom": "42ceface227b071bae34c66e8007f8057fec859ed377ef89fcb0414b0952fd9a",
+    "bmsx-bios.rom": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa",
+    "bmsx-bios.debug.rom": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151",
+    "bmsx_libretro_host.wsl": "92bb5cb8cb31d2728690cdef86289ecf23f1fafbffc5fa37ed5811ae601b7a34",
+    "libretro_bmsx.so": "787b20568ffe6228ab96871dc9362bf351e7e2f42b600813db42b551a62728a5",
+    "intcup94.bin": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f",
+    "ic_players.bin": "af2f991dc466f210608582c02ce15adf9951ae51ef9b565e84a45b4489c075d6",
+    "ic_cluts.bin": "6a061707cfed391b4447cc3e83f1ab6cc00661400c3ffb51282e5339beb6efed",
+    "ic_oneshots.bin": "cbc8b2d27635857abb1d4e27c9f46390e7e9f4dfc694c733faedfef4c562e5b3",
+    "discipline-field-input.json.gz": "525cae96147b6aa1d3e82ecedf2dfa776539f6912fd665663c433b3e7b584b8f",
+    "discipline-cup-input.json.gz": "da89eb32b508bf9d2f92e8b38da12736028f1e437818d63c19d1370c9c58173a",
+    "super-shoot-arcade.csv": "975bbe4986bda59c271fa67b7b49358c1bb69a8c19ba88fa734784747a86e343"
+  },
+  "cart_scenarios_passed": 79,
+  "native_replay": {
+    "backend": "Stock x86-64 WSL Libretro software, normal release; CRT/dither/rewind and SDL sink off; PCM measured at audio_output_sample_batch.",
+    "input_sha256": "aad1b0dd08a88f15b97a11dcc717cc50e3cb6ed6a847f855b4402303af8b3429",
+    "key_edges": 4010,
+    "coin_closures": 1,
+    "p1_start_closures": 1,
+    "captures": 12,
+    "whistles": [
+      [
+        9922,
+        6,
+        "FRA",
+        5,
+        0
+      ],
+      [
+        18987,
+        0,
+        "GER",
+        2,
+        0
+      ],
+      [
+        29757,
+        2,
+        "ITA",
+        3,
+        0
+      ],
+      [
+        39553,
+        21,
+        "AUT",
+        4,
+        0
+      ],
+      [
+        46984,
+        5,
+        "ESP",
+        1,
+        0
+      ],
+      [
+        80779,
+        26,
+        "DEN",
+        4,
+        0
+      ],
+      [
+        89859,
+        30,
+        "BUL",
+        4,
+        0
+      ]
+    ],
+    "champion_frame": 90300,
+    "staff_frame": 90439,
+    "game_over_frame": 95647,
+    "attract_frame": 96020,
+    "champion_png_sha256": "21e5b87b836f2a3432fe99db1ccfd3e684f8a3a773dfe6cd57b053370c242de8",
+    "champion_exact_RGB555": 71680,
+    "attract_png_sha256": "b402a882f98cebadc1756195c2950f9ceb493f143e30ddceef6d4bdf8b34363e"
+  },
+  "field_replay": {
+    "input_sha256": "1d4bb13ac9d748f78eabef242ec75946d4551b3ba7e70480239ee34cfa743198",
+    "key_edges": 237,
+    "coin_closures": 1,
+    "p1_start_closures": 1,
+    "captures": 9,
+    "captures_by_name": {
+      "referee yellow": 373,
+      "FOUL": 377,
+      "YELLOW CARD": 481,
+      "FREE KICK": 746,
+      "referee red": 2274,
+      "RED CARD": 2374,
+      "EXIT": 2528,
+      "ten players at restart": 3309,
+      "resumed": 3321
+    }
+  },
+  "arcade_field": {
+    "card_events_hex": [
+      [
+        "YELLOW",
+        "E7F",
+        "40F768",
+        "1"
+      ],
+      [
+        "YELLOW",
+        "1746",
+        "40F668",
+        "2"
+      ],
+      [
+        "RED",
+        "1AED",
+        "40FA68",
+        "3"
+      ],
+      [
+        "YELLOW",
+        "1F35",
+        "40FB68",
+        "4"
+      ],
+      [
+        "YELLOW",
+        "21E7",
+        "40F868",
+        "5"
+      ],
+      [
+        "RED",
+        "25D1",
+        "40F968",
+        "6"
+      ]
+    ],
+    "first_restart_hex": [
+      "SPOT 1033 410668 33A B71 40 98 158",
+      "KICK 10F2 410668 26A002C BC000180"
+    ],
+    "controlled_box_hex": [
+      "PENALTY FD3 1500 E00",
+      "OUTCOME 11A2 4 0 0",
+      "CENTRE 1277 0 1"
+    ]
+  },
+  "original_super_shoot_hex": [
+    "MENU A33 85 7 2",
+    "MENU DC3 85 5 5",
+    "TRIGGER E2F 5 40FA68 F2A5 129C 5",
+    "TRIGGER 136F 5 40F568 165 1090 5",
+    "ISSUE 1394 40F568 5 0",
+    "DEBIT 1394 40F568 1 FF",
+    "ANIMATION 1394 40F768 0",
+    "VOICE 1394 61 10AF8",
+    "KICK 1456 40F768 1",
+    "VOICE 1456 5E 10B84",
+    "KEEPER 1487 410A68 1100",
+    "VOICE 1487 60 12ED6"
+  ],
+  "visible_captions": {
+    "columns": [
+      "caption",
+      "active x",
+      "active y",
+      "identical opaque RGB555 pixels",
+      "original opaque pixels"
+    ],
+    "rows": [
+      [
+        "FOUL",
+        96,
+        96,
+        3534,
+        3534
+      ],
+      [
+        "YELLOW CARD",
+        32,
+        64,
+        5328,
+        5328
+      ],
+      [
+        "YELLOW CARD",
+        160,
+        112,
+        3898,
+        3898
+      ],
+      [
+        "RED CARD",
+        32,
+        96,
+        7108,
+        7108
+      ],
+      [
+        "FREE KICK",
+        32,
+        96,
+        7392,
+        7392
+      ],
+      [
+        "EXIT",
+        96,
+        96,
+        3052,
+        3052
+      ]
+    ]
+  },
+  "voices": {
+    "columns": [
+      "F3 cue hex",
+      "sample position in captured stream",
+      "normalized correlation",
+      "gain relative to original MAME DAC"
+    ],
+    "sample_rate": 48000,
+    "channel": "left of stereo S16LE",
+    "after_attack_seconds": 0.05,
+    "field_comparison_seconds": 0.42,
+    "field": [
+      [
+        "03",
+        401286,
+        0.9471,
+        1.01
+      ],
+      [
+        "04",
+        3128167,
+        0.9991,
+        1.003
+      ],
+      [
+        "05",
+        501827,
+        0.9996,
+        1.007
+      ],
+      [
+        "06",
+        2327612,
+        0.999,
+        1.005
+      ],
+      [
+        "4d",
+        2476164,
+        0.9983,
+        1.003
+      ]
+    ],
+    "champion_comparison_seconds": 2.0,
+    "champion": [
+      [
+        "49",
+        389607,
+        0.9989,
+        1.006
+      ]
+    ],
+    "champion_window_host_frames": [
+      89859,
+      90780
+    ],
+    "champion_pcm_bytes": 3553616
+  },
+  "costs": {
+    "release_bytes": 10974204,
+    "pose_bank_bytes": 8510312,
+    "unique_pens_16x16": 32034,
+    "cached_pages": 4,
+    "cache_page_bytes": 65536,
+    "clut_rows": 112,
+    "new_clut_rows": 2,
+    "additional_vram_bytes_for_cluts": 256
+  }
+}

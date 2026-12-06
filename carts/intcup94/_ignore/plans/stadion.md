@@ -2,6 +2,8 @@
 
 **World 2.2O**, niet Power Goal. Het doel is niet één sprite en het publiek is geen deel van de grastextuur. De verschillen zijn eerst bekeken met beide doelrichtingen, een gewone verre zijlijn en de ingezoomde doelpuntviering. Vervolgens zijn de afzonderlijke F3-lagen uit diezelfde uitvoeringen vergeleken met de cart. De originele ROM, RAM-dumps, beelden en afgeleide beeldresources staan niet in Git.
 
+De latere vergelijking van kaarten, vrije trappen en hun camerastanden staat in [kaarten-en-vrije-trappen.md](kaarten-en-vrije-trappen.md).
+
 ## Van originele instructies naar beeld
 
 | World 2.2O | Cart | Wat dit verandert |
