@@ -967,6 +967,17 @@ if(BMSX_BUILD_TESTS)
 			target_link_libraries(bmsx_libretro_host_input_devices_tests PRIVATE SDL2::SDL2)
 			add_test(NAME bmsx_libretro_host_input_devices_tests COMMAND bmsx_libretro_host_input_devices_tests)
 
+			add_executable(bmsx_libretro_host_sdl_ports_tests
+				${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_sdl_ports_test.c
+				${BMSX_LIBRETRO_HOST_DIR}/input_devices.c
+				${BMSX_LIBRETRO_HOST_DIR}/keyboard_input.c
+				${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c
+			)
+			target_compile_definitions(bmsx_libretro_host_sdl_ports_tests PRIVATE BMSX_LIBRETRO_HOST_SDL=1)
+			target_include_directories(bmsx_libretro_host_sdl_ports_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR} ${BMSX_LIBRETRO_DIR})
+			target_link_libraries(bmsx_libretro_host_sdl_ports_tests PRIVATE SDL2::SDL2)
+			add_test(NAME bmsx_libretro_host_sdl_ports_tests COMMAND bmsx_libretro_host_sdl_ports_tests)
+
 			find_package(Python3 REQUIRED COMPONENTS Interpreter)
 			add_library(bmsx_libretro_host_signal_test_core SHARED
 				${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_signal_core.c)

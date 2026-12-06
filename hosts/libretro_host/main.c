@@ -429,8 +429,8 @@ int main(int argc, char** argv) {
 	fprintf(stderr, "[libretro-host] need_fullpath=%s\n",
 			session.system_info.need_fullpath ? "true" : "false");
 
-	core->retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
-	core->retro_set_controller_port_device(1, RETRO_DEVICE_JOYPAD);
+	for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port)
+		core->retro_set_controller_port_device(port, RETRO_DEVICE_JOYPAD);
 	core_session_load_content(&session, no_game, game_path, slot1_path);
 
 	struct retro_system_av_info av = {0};

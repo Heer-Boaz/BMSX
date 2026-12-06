@@ -22,7 +22,6 @@
 
 enum {
 	kMaximumInputDevices = KEYBOARD_INPUT_EVDEV_SOURCE_COUNT,
-	kGamepadPortCount = 2,
 	kMouseButtonPrimary = 1 << 0,
 	kMouseButtonSecondary = 1 << 1,
 	kMouseButtonAux = 1 << 2,
@@ -81,7 +80,7 @@ typedef struct InputDevices {
 	size_t device_count;
 	int evdev_watch_fd;
 	bool evdev_watch_active;
-	uint16_t pad_states[kGamepadPortCount];
+	uint16_t pad_states[BMSX_LIBRETRO_JOYPAD_PORTS];
 	int32_t mouse_absolute_x;
 	int32_t mouse_absolute_y;
 	int32_t mouse_delta_x;
@@ -96,8 +95,10 @@ typedef struct InputDevices {
 	uint64_t exit_combo_start_milliseconds;
 	bool quit_requested;
 #ifdef BMSX_LIBRETRO_HOST_SDL
-	SDL_GameController* controller;
-	SDL_JoystickID controller_id;
+	struct {
+		SDL_GameController* handle;
+		SDL_JoystickID id;
+	} controllers[BMSX_LIBRETRO_JOYPAD_PORTS];
 	bool focused;
 #endif
 } InputDevices;
@@ -278,8 +279,36 @@ static void open_evdev_device(const char* path) {
 	char name[64];
 	device.clovercon_buttons = ioctl(fd, EVIOCGNAME(sizeof(name)), name) >= 0
 		&& strncmp(name, "Nintendo Clovercon - controller", sizeof("Nintendo Clovercon - controller") - 1) == 0;
-	if (device.clovercon_buttons && strcmp(name, "Nintendo Clovercon - controller2") == 0) {
-		device.pad_port = 1;
+	// Only EV_KEY nodes with mapped pad buttons own a RetroPad port.
+	// An ABS_X/Y tablet, a keyboard or a composite HID mouse must not
+	// consume a player's port. Numbered Clovercons prefer their socket.
+	uint8_t key_bits[(KEY_MAX + 8) / 8] = {0};
+	bool gamepad = device.clovercon_buttons;
+	if (!gamepad && ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(key_bits)), key_bits) >= 0) {
+		for (unsigned code = BTN_MISC; code <= KEY_MAX; ++code) {
+			if ((key_bits[code / 8] & (1u << (code % 8))) && map_evdev_key_to_pad(code, false)) {
+				gamepad = true;
+				break;
+			}
+		}
+	}
+	device.pad_port = BMSX_LIBRETRO_JOYPAD_PORTS;
+	if (gamepad) {
+		unsigned used = 0;
+		for (size_t i = 0; i < input->device_count; ++i) {
+			const InputDevice* other = &input->devices[i];
+			if (other->fd >= 0) used |= (1u << other->pad_port);
+		}
+		unsigned preferred = 0;
+		if (device.clovercon_buttons) {
+			const char* number = name + sizeof("Nintendo Clovercon - controller") - 1;
+			if ((unsigned)(number[0] - '1') < BMSX_LIBRETRO_JOYPAD_PORTS && number[1] == '\0')
+				preferred = (unsigned)(number[0] - '1');
+		}
+		if (!(used & (1u << preferred))) device.pad_port = preferred;
+		else for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) {
+			if (!(used & (1u << port))) { device.pad_port = port; break; }
+		}
 	}
 	uint8_t pressed[(KEY_MAX + 8) / 8] = {0};
 	if (ioctl(fd, EVIOCGKEY(sizeof(pressed)), pressed) >= 0) {
@@ -365,7 +394,7 @@ static void poll_evdev_hotplug(void) {
 }
 
 static void close_evdev_device(InputDevice* device, size_t index) {
-	if ((device->pad_state | device->published_pad_state) != 0 && g_cancel_gamepad_input) {
+	if (device->pad_port < BMSX_LIBRETRO_JOYPAD_PORTS && (device->pad_state | device->published_pad_state) != 0 && g_cancel_gamepad_input) {
 		g_cancel_gamepad_input(device->pad_port);
 	}
 	keyboard_input_release_source(
@@ -376,10 +405,10 @@ static void close_evdev_device(InputDevice* device, size_t index) {
 	device->published_pad_state = 0;
 }
 
-static void finalize_pad_state(uint16_t pad_state, uint16_t player2_pad_state) {
+static void finalize_pad_state(const uint16_t pads[BMSX_LIBRETRO_JOYPAD_PORTS]) {
 	InputDevices* input = &g_input_devices;
-	input->pad_states[0] = pad_state;
-	input->pad_states[1] = player2_pad_state;
+	memcpy(input->pad_states, pads, sizeof(input->pad_states));
+	const uint16_t pad_state = pads[0];
 	const bool exit_combo_down =
 			(pad_state & (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_START)) &&
 			(pad_state & (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_L)) &&
@@ -472,7 +501,7 @@ static void apply_evdev_absolute_axes(InputDevice* device, uint16_t* pad_state) 
 
 static void poll_evdev_devices(void) {
 	InputDevices* input = &g_input_devices;
-	uint16_t pad_states[kGamepadPortCount] = {0};
+	uint16_t pad_states[BMSX_LIBRETRO_JOYPAD_PORTS] = {0};
 	reset_mouse_frame_state();
 	for (size_t index = 0; index < input->device_count; ++index) {
 		InputDevice* device = &input->devices[index];
@@ -570,17 +599,18 @@ static void poll_evdev_devices(void) {
 		if (device->fd < 0) {
 			continue;
 		}
-		device->published_pad_state = device->pad_state;
+		if (device->pad_port == BMSX_LIBRETRO_JOYPAD_PORTS) continue;
 		uint16_t* pad_state = &pad_states[device->pad_port];
-		*pad_state |= device->pad_state;
+		*pad_state = device->pad_state;
 		if (device->has_hat) {
 			apply_evdev_hat(device, pad_state);
 		} else if (device->has_abs_xy) {
 			apply_evdev_absolute_axes(device, pad_state);
 		}
+		device->published_pad_state = *pad_state;
 	}
 	update_pointer_from_surface();
-	finalize_pad_state(pad_states[0], pad_states[1]);
+	finalize_pad_state(pad_states);
 }
 
 #ifdef BMSX_LIBRETRO_HOST_SDL
@@ -601,29 +631,25 @@ static uint8_t map_sdl_mouse_buttons(uint32_t buttons) {
 
 static void open_sdl_controller(int device_index) {
 	InputDevices* input = &g_input_devices;
-	input->controller = SDL_GameControllerOpen(device_index);
-	if (!input->controller) {
-		return;
+	const SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(device_index);
+	unsigned free_port = BMSX_LIBRETRO_JOYPAD_PORTS;
+	for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) {
+		if (input->controllers[port].handle) {
+			if (input->controllers[port].id == id) return; // startup enumeration plus DEVICEADDED
+		} else if (free_port == BMSX_LIBRETRO_JOYPAD_PORTS) free_port = port;
 	}
-	SDL_Joystick* joystick =
-			SDL_GameControllerGetJoystick(input->controller);
-	input->controller_id = SDL_JoystickInstanceID(joystick);
-	fprintf(
-			stderr,
-			"[libretro-host] SDL gamepad: %s\n",
-			SDL_GameControllerName(input->controller));
+	if (free_port == BMSX_LIBRETRO_JOYPAD_PORTS) return;
+	SDL_GameController* handle = SDL_GameControllerOpen(device_index);
+	if (!handle) return;
+	input->controllers[free_port].handle = handle;
+	input->controllers[free_port].id = id;
+	fprintf(stderr, "[libretro-host] SDL gamepad %u: %s\n", free_port + 1, SDL_GameControllerName(handle));
 }
 
-static void open_first_sdl_controller(void) {
-	const int joystick_count = SDL_NumJoysticks();
-	for (int index = 0; index < joystick_count; ++index) {
-		if (SDL_IsGameController(index)) {
-			open_sdl_controller(index);
-			if (g_input_devices.controller) {
-				return;
-			}
-		}
-	}
+static void close_sdl_controller(unsigned port) {
+	if (g_cancel_gamepad_input) g_cancel_gamepad_input(port);
+	SDL_GameControllerClose(g_input_devices.controllers[port].handle);
+	g_input_devices.controllers[port].handle = NULL;
 }
 
 static void set_mouse_absolute_position(int x, int y, bool update_delta) {
@@ -665,7 +691,7 @@ static void update_sdl_mouse_position(void) {
 			&input->pointer_inside_game_viewport);
 }
 
-static uint16_t sdl_controller_pad_state(void) {
+static uint16_t sdl_controller_pad_state(SDL_GameController* controller) {
 	static const SdlControllerPadBinding bindings[] = {
 		{SDL_CONTROLLER_BUTTON_DPAD_UP, (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_UP)},
 		{SDL_CONTROLLER_BUTTON_DPAD_DOWN, (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_DOWN)},
@@ -682,13 +708,12 @@ static uint16_t sdl_controller_pad_state(void) {
 		{SDL_CONTROLLER_BUTTON_LEFTSTICK, (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_L3)},
 		{SDL_CONTROLLER_BUTTON_RIGHTSTICK, (uint16_t)(1u << RETRO_DEVICE_ID_JOYPAD_R3)},
 	};
-	InputDevices* input = &g_input_devices;
 	uint16_t pad_state = 0;
 	for (size_t index = 0;
 			index < sizeof(bindings) / sizeof(bindings[0]);
 			++index) {
 		if (SDL_GameControllerGetButton(
-				input->controller,
+				controller,
 				bindings[index].controller_button)) {
 			pad_state |= bindings[index].pad_button;
 		}
@@ -700,7 +725,9 @@ static void handle_sdl_window_event(const SDL_WindowEvent* event) {
 	InputDevices* input = &g_input_devices;
 	switch (event->event) {
 		case SDL_WINDOWEVENT_FOCUS_LOST:
-			if (g_cancel_gamepad_input) g_cancel_gamepad_input(0);
+			for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) {
+				if (input->controllers[port].handle && g_cancel_gamepad_input) g_cancel_gamepad_input(port);
+			}
 			input->focused = false;
 			input->mouse_buttons = 0;
 			input->mouse_wheel_y = 0;
@@ -749,18 +776,14 @@ static void poll_sdl_devices(void) {
 				handle_sdl_window_event(&event.window);
 				break;
 			case SDL_CONTROLLERDEVICEADDED:
-				if (!input->controller &&
-						SDL_IsGameController(event.cdevice.which)) {
-					open_sdl_controller(event.cdevice.which);
-				}
+				open_sdl_controller(event.cdevice.which);
 				break;
 			case SDL_CONTROLLERDEVICEREMOVED:
-				if (input->controller &&
-						event.cdevice.which == input->controller_id) {
-					if (g_cancel_gamepad_input) g_cancel_gamepad_input(0);
-					SDL_GameControllerClose(input->controller);
-					input->controller = NULL;
-					input->controller_id = -1;
+				for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) {
+					if (input->controllers[port].handle && input->controllers[port].id == event.cdevice.which) {
+						close_sdl_controller(port);
+						break;
+					}
 				}
 				break;
 			case SDL_MOUSEWHEEL: {
@@ -775,16 +798,15 @@ static void poll_sdl_devices(void) {
 				break;
 		}
 	}
+	uint16_t pads[BMSX_LIBRETRO_JOYPAD_PORTS] = {0};
 	if (input->focused) {
 		update_sdl_mouse_position();
-	}
-	uint16_t pad_state = 0;
-	if (input->focused) {
-		if (input->controller) {
-			pad_state = sdl_controller_pad_state();
+		for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) {
+			if (input->controllers[port].handle)
+				pads[port] = sdl_controller_pad_state(input->controllers[port].handle);
 		}
 	}
-	finalize_pad_state(pad_state, 0);
+	finalize_pad_state(pads);
 }
 #endif
 
@@ -796,7 +818,6 @@ void input_devices_open(
 		.driver = driver,
 		.surface = surface,
 #ifdef BMSX_LIBRETRO_HOST_SDL
-		.controller_id = -1,
 		.focused = initial_focus,
 #endif
 	};
@@ -818,7 +839,9 @@ void input_devices_open(
 				SDL_GetError());
 	}
 	SDL_ShowCursor(SDL_DISABLE);
-	open_first_sdl_controller();
+	const int joystick_count = SDL_NumJoysticks();
+	for (int index = 0; index < joystick_count; ++index)
+		if (SDL_IsGameController(index)) open_sdl_controller(index);
 #else
 	(void)initial_focus;
 	host_fatal("SDL input driver not available in this build");
@@ -829,11 +852,9 @@ void input_devices_close(void) {
 	InputDevices* input = &g_input_devices;
 #ifdef BMSX_LIBRETRO_HOST_SDL
 	if (input->driver == BMSX_INPUT_DRIVER_SDL) {
-		if (g_cancel_gamepad_input) g_cancel_gamepad_input(0);
+		for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port)
+			if (input->controllers[port].handle) close_sdl_controller(port);
 		keyboard_input_release_source(KEYBOARD_INPUT_SOURCE_SDL);
-		if (input->controller) {
-			SDL_GameControllerClose(input->controller);
-		}
 		SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
 		return;
 	}
@@ -900,7 +921,7 @@ int16_t input_devices_state(
 		unsigned id) {
 	InputDevices* input = &g_input_devices;
 	if (device == RETRO_DEVICE_JOYPAD) {
-		return port < kGamepadPortCount && (input->pad_states[port] & (uint16_t)(1u << id)) ? 1 : 0;
+		return port < BMSX_LIBRETRO_JOYPAD_PORTS && (input->pad_states[port] & (uint16_t)(1u << id)) ? 1 : 0;
 	}
 	if (port != 0) {
 		return 0;

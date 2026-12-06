@@ -38,6 +38,7 @@ extern "C" {
 #define BMSX_ENVIRONMENT_SET_RUN_CADENCE_V1 \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x42d3u)
 #define BMSX_SUBSYSTEM_DUAL_CARTRIDGE 1u
+#define BMSX_LIBRETRO_JOYPAD_PORTS 4u
 
 /* Sent immediately before RETRO_ENVIRONMENT_SHUTDOWN. EXIT_GAME asks the
  * frontend to exit without a suspend point; SUSPEND requests one. A frontend

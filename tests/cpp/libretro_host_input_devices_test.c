@@ -15,6 +15,7 @@
 #include "host_shortcuts.h"
 
 static uint32_t sdl_buttons;
+static int controller_token;
 static SDL_Event queued_event;
 static bool event_queued;
 static unsigned keyboard_cancellations;
@@ -28,6 +29,7 @@ static BmsxHostShortcutState gamepad_shortcuts;
 static uint32_t keyboard_buttons;
 static const char* evdev_name;
 static bool evdev_snapshot;
+static unsigned evdev_supported_key = BTN_SOUTH;
 static uint64_t clock_milliseconds = 1000;
 static unsigned disconnected_port;
 
@@ -46,6 +48,13 @@ static int test_ioctl(int fd, unsigned long request, ...) {
 		char* name = va_arg(args, char*);
 		va_end(args);
 		return snprintf(name, 64, "%s", evdev_name) + 1;
+	}
+	if (request == EVIOCGBIT(EV_KEY, (KEY_MAX + 8) / 8)) {
+		va_list args; va_start(args, request);
+		uint8_t* bits = va_arg(args, uint8_t*); va_end(args);
+		memset(bits, 0, (KEY_MAX + 8) / 8);
+		bits[evdev_supported_key / 8] |= 1u << (evdev_supported_key % 8);
+		return (KEY_MAX + 8) / 8;
 	}
 	if (evdev_snapshot && request == EVIOCGKEY((KEY_MAX + 8) / 8)) {
 		va_list args; va_start(args, request);
@@ -175,7 +184,7 @@ static void test_lifecycle_cancellation(void) {
 	keyboard_input_set_callback((struct retro_keyboard_callback){keyboard_event});
 	keyboard_input_set_cancel_callback(cancel_keyboard);
 	input_devices_set_cancel_gamepad_callback(cancel_gamepad);
-	g_input_devices = (InputDevices){.pad_states = {menu_chord}, .focused = true};
+	g_input_devices = (InputDevices){.controllers = {{(SDL_GameController*)&controller_token,23}}, .pad_states = {menu_chord}, .focused = true};
 	keyboard_input_post(KEYBOARD_INPUT_SOURCE_SDL, RETROK_RCTRL, true);
 	keyboard_input_post(KEYBOARD_INPUT_SOURCE_SDL, RETROK_RALT, true);
 	const SDL_WindowEvent lost_focus = {.event = SDL_WINDOWEVENT_FOCUS_LOST};
@@ -188,9 +197,6 @@ static void test_lifecycle_cancellation(void) {
 	require(keyboard_cancellations == 1, "releasing an already empty keyboard source cannot cancel another source");
 
 	keyboard_cancellations = gamepad_cancellations = synthetic_releases = 0;
-	static int controller_token;
-	g_input_devices.controller = (SDL_GameController*)&controller_token;
-	g_input_devices.controller_id = 23;
 	g_input_devices.pad_states[0] = menu_chord;
 	queued_event = (SDL_Event){.cdevice = {.type = SDL_CONTROLLERDEVICEREMOVED, .which = 23}};
 	event_queued = true;
@@ -378,111 +384,83 @@ static void test_evdev_controller_layouts(void) {
 		{BTN_SELECT, BTN_SELECT, RETRO_DEVICE_ID_JOYPAD_SELECT},
 		{BTN_START, BTN_START, RETRO_DEVICE_ID_JOYPAD_START},
 	};
-	int pipes[3][2];
-	char paths[3][64] = {"/tmp/bmsx-input-0-XXXXXX", "/tmp/bmsx-input-1-XXXXXX", "/tmp/bmsx-input-2-XXXXXX"};
+	// Enumerate a keyboard, Clover sockets 2 and 1, two identical USB
+	// pads, and one excess pad. Only the four admitted pads publish buttons.
+	const char* names[] = {"Keyboard", "Nintendo Clovercon - controller2", "Nintendo Clovercon - controller1",
+		"USB Gamepad", "USB Gamepad", "USB Gamepad"};
+	const unsigned ports[] = {BMSX_LIBRETRO_JOYPAD_PORTS, 1, 0, 2, 3, BMSX_LIBRETRO_JOYPAD_PORTS};
+	int pipes[6][2];
+	char paths[6][64];
 	g_input_devices = (InputDevices){0};
-	const char* names[] = {
-		"Xbox Wireless Controller", "Nintendo Clovercon - controller1", "Nintendo Clovercon - controller2",
-	};
-	for (unsigned source = 0; source < 3; ++source) {
-		evdev_name = names[source];
-		const int file = mkstemp(paths[source]);
-		require(file >= 0, "each evdev node has a distinct path");
-		close(file);
-		evdev_snapshot = source == 2;
-		open_evdev_device(paths[source]);
-		if (source == 2) {
-			require(g_input_devices.devices[source].pad_state == (1u << RETRO_DEVICE_ID_JOYPAD_B)
-				&& g_input_devices.devices[source].has_abs_xy
-				&& g_input_devices.devices[source].abs_x == 40 && g_input_devices.devices[source].abs_y == -40,
-				"a newly opened controller starts with its actual held buttons and axes");
-			g_input_devices.devices[source].pad_state = 0;
-			g_input_devices.devices[source].abs_x = g_input_devices.devices[source].abs_y = 0;
+	for (unsigned i = 0; i < 6; ++i) {
+		strcpy(paths[i], "/tmp/bmsx-pad-XXXXXX");
+		const int fd = mkstemp(paths[i]);
+		require(fd >= 0, "test owns device path");
+		close(fd);
+		evdev_name = names[i];
+		evdev_supported_key = i == 0 ? KEY_SPACE : BTN_SOUTH;
+		evdev_snapshot = i == 1;
+		open_evdev_device(paths[i]);
+		InputDevice* device = &g_input_devices.devices[i];
+		require(device->pad_port == ports[i], "only gamepads claim vacant ports; Clovercons prefer their socket");
+		if (evdev_snapshot) {
+			require(device->pad_state == (1u << RETRO_DEVICE_ID_JOYPAD_B) && device->has_abs_xy
+				&& device->abs_x == 40 && device->abs_y == -40, "already-held buttons and axes sampled at open");
+			device->pad_state = 0;
+			device->abs_x = device->abs_y = 0;
 		}
-		evdev_snapshot = false;
-		close(g_input_devices.devices[source].fd);
-		require(pipe2(pipes[source], O_NONBLOCK) == 0, "each evdev controller has its own event stream");
-		g_input_devices.devices[source].fd = pipes[source][0];
+		close(device->fd);
+		require(pipe2(pipes[i], O_NONBLOCK) == 0, "test owns event stream");
+		device->fd = pipes[i][0];
 	}
-	open_evdev_device(paths[0]);
-	require(g_input_devices.device_count == 3 && g_input_devices.devices[0].fd == pipes[0][0],
-		"initial enumeration and a queued hotplug notification cannot open a source twice");
-	for (unsigned source = 0; source < 3; ++source) {
-		for (size_t index = 0; index < sizeof(bindings) / sizeof(bindings[0]); ++index) {
-			struct input_event event = {
-				.type = EV_KEY,
-				.code = source ? bindings[index].clovercon : bindings[index].standard,
-				.value = 1,
-			};
-			require(write(pipes[source][1], &event, sizeof(event)) == sizeof(event), "evdev press is delivered");
-			poll_evdev_devices();
-			for (unsigned button = 0; button < 16; ++button) {
-				require(input_devices_state(source == 2 ? 1 : 0, RETRO_DEVICE_JOYPAD, 0, button) == (button == bindings[index].retro),
-					"each controller's physical button publishes exactly its positional RetroPad bit");
+	evdev_snapshot = false;
+	open_evdev_device(paths[1]);
+	require(g_input_devices.device_count == 6 && g_input_devices.devices[1].fd == pipes[1][0], "no duplicate after hotplug");
+	const struct input_event extra = {.type = EV_KEY, .code = BTN_MODE, .value = 1};
+	const struct input_event overflow = {.type = EV_KEY, .code = BTN_START, .value = 1};
+	require(write(pipes[0][1], &extra, sizeof(extra)) == sizeof(extra) &&
+		write(pipes[5][1], &overflow, sizeof(overflow)) == sizeof(overflow), "unassigned inputs delivered");
+	for (size_t j = 0; j < sizeof(bindings) / sizeof(bindings[0]); ++j) {
+		for (int down = 1; down >= 0; --down) {
+			for (unsigned i = 1; i <= 4; ++i) {
+				const struct input_event key = {.type = EV_KEY, .code = i <= 2 ? bindings[j].clovercon : bindings[j].standard,
+					.value = down};
+				require(write(pipes[i][1], &key, sizeof(key)) == sizeof(key), "independent switch delivered");
+				poll_evdev_devices();
+				for (unsigned source = 1; source <= 4; ++source) {
+					const bool held = down ? source <= i : source > i;
+					require(g_input_devices.pad_states[ports[source]] == (held ? 1u << bindings[j].retro : 0),
+						"the physical switch affects only its own port");
+				}
 			}
-			event.value = 0;
-			require(write(pipes[source][1], &event, sizeof(event)) == sizeof(event), "evdev release is delivered");
-			poll_evdev_devices();
-			require(g_input_devices.pad_states[source == 2 ? 1 : 0] == 0, "releasing a physical button clears its RetroPad contribution");
 		}
 	}
-	struct input_event press = {.type = EV_KEY, .code = BTN_SOUTH, .value = 1};
-	require(write(pipes[0][1], &press, sizeof(press)) == sizeof(press), "standard bottom press is delivered");
-	press.code = BTN_B;
-	require(write(pipes[1][1], &press, sizeof(press)) == sizeof(press), "Clovercon bottom press is delivered");
-	poll_evdev_devices();
-	require(g_input_devices.pad_states[0] == (1u << RETRO_DEVICE_ID_JOYPAD_B),
-		"different controller encodings combine at the same physical bottom position");
-	press.value = 0;
-	require(write(pipes[1][1], &press, sizeof(press)) == sizeof(press), "Clovercon bottom release is delivered");
-	poll_evdev_devices();
-	require(g_input_devices.pad_states[0] == (1u << RETRO_DEVICE_ID_JOYPAD_B),
-		"one controller's release does not erase the other's held bottom button");
-	press.code = BTN_SOUTH;
-	require(write(pipes[0][1], &press, sizeof(press)) == sizeof(press), "standard bottom release is delivered");
-	poll_evdev_devices();
-	require(g_input_devices.pad_states[0] == 0, "the combined button releases when both sources release");
-	struct input_event chord[] = {
-		{.type = EV_KEY, .code = BTN_A, .value = 1},
-		{.type = EV_KEY, .code = BTN_B, .value = 1},
-		{.type = EV_KEY, .code = BTN_X, .value = 1},
-		{.type = EV_KEY, .code = BTN_Y, .value = 1},
-	};
-	require(write(pipes[1][1], chord, sizeof(chord)) == sizeof(chord), "Clovercon face chord is delivered");
-	poll_evdev_devices();
-	const uint16_t face_buttons = (1u << RETRO_DEVICE_ID_JOYPAD_A) | (1u << RETRO_DEVICE_ID_JOYPAD_B)
+	const struct input_event faces[] = {
+		{.type = EV_KEY, .code = BTN_A, .value = 1}, {.type = EV_KEY, .code = BTN_B, .value = 1},
+		{.type = EV_KEY, .code = BTN_X, .value = 1}, {.type = EV_KEY, .code = BTN_Y, .value = 1}};
+	require(write(pipes[2][1], faces, sizeof(faces)) == sizeof(faces), "one pad presses all face buttons");
+	const uint16_t face_mask = (1u << RETRO_DEVICE_ID_JOYPAD_A) | (1u << RETRO_DEVICE_ID_JOYPAD_B)
 		| (1u << RETRO_DEVICE_ID_JOYPAD_X) | (1u << RETRO_DEVICE_ID_JOYPAD_Y);
-	require(g_input_devices.pad_states[0] == face_buttons, "Clovercon face buttons remain independent when held together");
-	for (size_t index = 0; index < sizeof(chord) / sizeof(chord[0]); ++index) chord[index].value = 0;
-	require(write(pipes[1][1], chord, sizeof(chord)) == sizeof(chord), "Clovercon face releases are delivered");
+	const struct input_event select = {.type = EV_KEY, .code = BTN_SELECT, .value = 1};
+	const struct input_event start = {.type = EV_KEY, .code = BTN_START, .value = 1};
+	require(write(pipes[1][1], &select, sizeof(select)) == sizeof(select) &&
+		write(pipes[4][1], &start, sizeof(start)) == sizeof(start), "two different ports hold different halves of a chord");
 	poll_evdev_devices();
-	require(g_input_devices.pad_states[0] == 0, "all Clovercon face buttons release");
-	struct input_event select = {.type = EV_KEY, .code = BTN_SELECT, .value = 1};
-	struct input_event start = {.type = EV_KEY, .code = BTN_START, .value = 1};
-	require(write(pipes[1][1], &select, sizeof(select)) == sizeof(select)
-		&& write(pipes[2][1], &start, sizeof(start)) == sizeof(start), "publish buttons on both Clovercons");
-	poll_evdev_devices();
-	require(g_input_devices.pad_states[0] == (1u << RETRO_DEVICE_ID_JOYPAD_SELECT)
-		&& g_input_devices.pad_states[1] == (1u << RETRO_DEVICE_ID_JOYPAD_START),
-		"Clovercon players publish independent RetroPad ports and cannot form a split chord");
+	require(g_input_devices.pad_states[0] == face_mask && g_input_devices.pad_states[1] == (1u << RETRO_DEVICE_ID_JOYPAD_SELECT)
+		&& g_input_devices.pad_states[3] == (1u << RETRO_DEVICE_ID_JOYPAD_START), "split chord cannot become a host gesture");
 	disconnected_port = ~0u;
 	input_devices_set_cancel_gamepad_callback(record_disconnected_port);
-	close(pipes[2][1]);
-	poll_evdev_devices();
-	require(disconnected_port == 1 && g_input_devices.pad_states[0] == (1u << RETRO_DEVICE_ID_JOYPAD_SELECT)
-		&& g_input_devices.pad_states[1] == 0,
-		"disconnecting player two cancels only its own core input");
-	select.value = 0;
-	require(write(pipes[1][1], &select, sizeof(select)) == sizeof(select), "release player one's Select");
-	poll_evdev_devices();
+	close(pipes[4][1]); poll_evdev_devices();
+	require(disconnected_port == 3 && !g_input_devices.pad_states[3] && g_input_devices.pad_states[0] == face_mask
+		&& g_input_devices.pad_states[1] == (1u << RETRO_DEVICE_ID_JOYPAD_SELECT), "unplugging P4 preserves the other three ports");
+	open_evdev_device(paths[4]);
+	require(g_input_devices.device_count == 6 && g_input_devices.devices[4].pad_port == 3, "new pad occupies the vacated port");
 	input_devices_set_cancel_gamepad_callback(NULL);
-	open_evdev_device(paths[2]);
-	require(g_input_devices.device_count == 3 && g_input_devices.devices[2].fd >= 0,
-		"a later controller reuses the disconnected source slot");
 	input_devices_close();
-	close(pipes[0][1]);
-	close(pipes[1][1]);
-	for (unsigned source = 0; source < 3; ++source) unlink(paths[source]);
+	for (unsigned i = 0; i < 6; ++i) {
+		if (i != 4) close(pipes[i][1]);
+		unlink(paths[i]);
+	}
 }
 
 static void test_evdev_hotplug_notifications(void) {
@@ -519,12 +497,12 @@ static void test_exit_hold(void) {
 	const uint16_t old_combo = (1u << RETRO_DEVICE_ID_JOYPAD_START)
 		| (1u << RETRO_DEVICE_ID_JOYPAD_L) | (1u << RETRO_DEVICE_ID_JOYPAD_R);
 	clock_milliseconds = 6000;
-	finalize_pad_state(old_combo, 0);
+	finalize_pad_state((uint16_t[BMSX_LIBRETRO_JOYPAD_PORTS]){old_combo});
 	clock_milliseconds = 7999;
-	finalize_pad_state(old_combo, 0);
+	finalize_pad_state((uint16_t[BMSX_LIBRETRO_JOYPAD_PORTS]){old_combo});
 	require(!input_devices_quit_requested(), "the existing exit combo retains its own threshold");
 	clock_milliseconds = 8000;
-	finalize_pad_state(old_combo, 0);
+	finalize_pad_state((uint16_t[BMSX_LIBRETRO_JOYPAD_PORTS]){old_combo});
 	require(input_devices_quit_requested(), "the existing exit combo still works");
 	g_input_devices = (InputDevices){0};
 }
@@ -568,28 +546,28 @@ int main(void) {
 		require(map_evdev_key_to_pad(bindings[index].evdev, false) == expected,
 			"evdev emits canonical positional RetroPad bits");
 		sdl_buttons = 1u << bindings[index].sdl;
-		require(sdl_controller_pad_state() == expected,
+		require(sdl_controller_pad_state((SDL_GameController*)&controller_token) == expected,
 			"the shipping SDL table emits the same positional RetroPad bits");
-		finalize_pad_state(sdl_controller_pad_state(), 0);
+		finalize_pad_state((uint16_t[BMSX_LIBRETRO_JOYPAD_PORTS]){sdl_controller_pad_state((SDL_GameController*)&controller_token)});
 		for (unsigned button = 0; button < 16; ++button) {
 			require(input_devices_state(0, RETRO_DEVICE_JOYPAD, 0, button) == (button == bindings[index].retro),
 				"the public frontend callback exposes exactly the mapped button");
 		}
 		sdl_buttons = 0;
-		require(sdl_controller_pad_state() == 0, "releasing a physical SDL button clears its RetroPad contribution");
-		finalize_pad_state(sdl_controller_pad_state(), 0);
+		require(sdl_controller_pad_state((SDL_GameController*)&controller_token) == 0, "releasing a physical SDL button clears its RetroPad contribution");
+		finalize_pad_state((uint16_t[BMSX_LIBRETRO_JOYPAD_PORTS]){sdl_controller_pad_state((SDL_GameController*)&controller_token)});
 		require(input_devices_state(0, RETRO_DEVICE_JOYPAD, 0, bindings[index].retro) == 0,
 			"the public frontend callback releases the mapped button");
 		all_buttons |= expected;
 		all_sdl_buttons |= 1u << bindings[index].sdl;
 	}
 	sdl_buttons = all_sdl_buttons;
-	require(sdl_controller_pad_state() == all_buttons, "simultaneous SDL buttons retain independent positional bits");
+	require(sdl_controller_pad_state((SDL_GameController*)&controller_token) == all_buttons, "simultaneous SDL buttons retain independent positional bits");
 	require(map_evdev_key_to_pad(BTN_TL2, false) == (1u << RETRO_DEVICE_ID_JOYPAD_L2)
 		&& map_evdev_key_to_pad(BTN_TR2, false) == (1u << RETRO_DEVICE_ID_JOYPAD_R2),
 		"evdev trigger positions remain unchanged");
 	sdl_buttons = (1u << SDL_CONTROLLER_BUTTON_LEFTSTICK) | (1u << SDL_CONTROLLER_BUTTON_RIGHTSTICK);
-	require(sdl_controller_pad_state() == ((1u << RETRO_DEVICE_ID_JOYPAD_L3) | (1u << RETRO_DEVICE_ID_JOYPAD_R3)),
+	require(sdl_controller_pad_state((SDL_GameController*)&controller_token) == ((1u << RETRO_DEVICE_ID_JOYPAD_L3) | (1u << RETRO_DEVICE_ID_JOYPAD_R3)),
 		"SDL stick-click positions remain unchanged");
 	test_lifecycle_cancellation();
 	test_keyups_before_source_cancellation();
