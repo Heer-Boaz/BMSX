@@ -1,8 +1,8 @@
 """Observe the World goal conductor and EN queue, not merely the calls in the ROM.
 
 Ordinary and Super use switch inputs only; Super uses the operator's menu.
-The three optional comparison routes change exactly one input word/pointer
-at the original decision (previous team total, match time, or last touch).
+The four controlled variations change only the prior team total, match time,
+last touch or selected shot variant at the corresponding original decision.
 """
 import argparse
 import os

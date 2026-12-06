@@ -131,7 +131,7 @@ local advance<const> = function(m)
 				if s.kind~=-1 then
 					stands.stop(0x2e);stands.stop(0x2d);stands.start(0x6b)
 					sound.use_slots(10,11) -- return the PA pair to field effects; eight score voices below
-					music.band.start(g.tune==0x79 and music.goal2 or music.goal,apu.sample_sequence())
+					music.band.start(music.goals[g.tune],apu.sample_sequence())
 				end
 				g.delay=-1
 			end
