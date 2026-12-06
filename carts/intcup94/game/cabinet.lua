@@ -1,3 +1,4 @@
+local sound<const> = require('game/sound')
 local match<const> = require('game/match')
 local cup<const> = require('game/cup')
 local finish<const> = require('game/full_time')
@@ -19,7 +20,10 @@ local advance<const> = function(m,keys)
 	local edge<const> = switches.sample(m,keys)
 	m.tick=m.tick+1
 	if m.phase==title then
-		if m.credits~=0 then m.phase=start;m.tick=0 end
+		if m.credits~=0 then m.phase=start;m.tick=0
+		-- World 39e42 -> 3a124 -> 3a9d0. The title mark sounds
+		-- once on the entrance, not as a looping selection tune.
+		elseif m.tick==0xd3 then sound.play(0x34) end
 	elseif m.tick>=3 and edge&128~=0 then
 		local next<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		next.keys=keys;next.credits=m.credits-1

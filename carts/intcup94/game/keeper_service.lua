@@ -1,3 +1,4 @@
+local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local motion<const> = require('game/keeper_motion')
@@ -57,6 +58,7 @@ local advance<const> = function(m,a)
 		b.speed=b.speed//2
 		if ((b.z//65536-a.z)&65535)>128 or b.flags&0x300~=0 then
 			b.flags=b.flags&0xfcff
+			stands.start(0x3e) -- 121fa
 			a.service=high;a.flash=15;a.slide_done=false
 			a.base=0xfad+6*(((a.facing+16)&255)>>5)
 		else a.service=low;a.base=0x1085+15*(((a.facing+16)&255)>>5) end
@@ -87,6 +89,7 @@ local advance<const> = function(m,a)
 		a.service=turn;n=0
 	end
 	if a.service==turn then
+		if n==0 then stands.interruption() end -- 123be
 		local h<const> = a.side==0 and 128 or 0
 		if n<30 then
 			local d<const> = ((h-a.facing+128)&255)-128
@@ -190,7 +193,7 @@ local advance<const> = function(m,a)
 	end
 	-- 12a34/17a6c release the match before normal actor dispatch resumes.
 	a.service=0;a.seen_kick=b.kicks;a.walking=false;a.flight=false
-	m.tracking.offset_x=0;m.phase=1
+	stands.resume();m.stand_zone=-1;m.tracking.offset_x=0;m.phase=1
 	return false
 end
 

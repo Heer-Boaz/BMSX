@@ -1,3 +1,4 @@
+local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local actor<const> = require('game/set_piece_actor')
 local field<const> = require('game/field_restart').take
@@ -21,7 +22,7 @@ local begin<const> = function(m)
 		g.x=x<0 and -0x1a80 or 0x1a80;g.y=y>0xe80 and 0x1980 or 0x80
 		m.stop_x,m.stop_y=g.x,g.y
 	end
-	m.set_piece=g;m.phase=3;b.flags=b.flags|0x800;m.line_pending=false
+	stands.interruption();m.set_piece=g;m.phase=3;b.flags=b.flags|0x800;m.line_pending=false
 	if kind~=goal_kick then m.ref.signal=g end
 end
 

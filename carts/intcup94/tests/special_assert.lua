@@ -1,3 +1,4 @@
+local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local kick<const> = require('game/kick')
@@ -6,7 +7,7 @@ local keeper<const> = require('game/special_keeper')
 -- Controlled World positions, not playback. Give a teammate the ball;
 -- the normal joystick/pass handler computes and ranks the actual landing.
 local setup<const> = function(seconds,clock,tied)
-	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
 	for i=1,246 do match.advance(m,0) end
 	local a<const>,r<const>,b<const> = m.players[3],m.players[1],m.ball
 	if m.owner then m.owner.has_ball=false end

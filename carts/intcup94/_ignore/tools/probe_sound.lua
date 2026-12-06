@@ -5,7 +5,7 @@ local f3=m.devices[':maincpu'].spaces.program
 local en=m.devices[':taito_en:audiocpu'].spaces.program
 local screen=m.screens[':screen']
 local out=os.getenv('IC94_OUT')
-local file=assert(io.open(out..'/effects.csv','w'));file:write('frame,cue,slot,bank,pitch,start9,end9,acc9,control,left,right,k1,k2,active\n')
+local file=assert(io.open(out..'/effects.csv','w'));file:write('frame,cue,slot,bank,pitch,start9,end9,acc9,control,left,right,k1,k2,active,time\n')
 local masks={[0]=0xfff,[1]=0xfffe,[2]=0x1fff,[3]=0xffe0,[4]=0x1fff,[5]=0xffe0,[6]=0xfff0,[7]=0xfff0,[8]=0xff00,[9]=0xff00,[10]=0x1fff,[11]=0xffff}
 local regs,banks,acc,handles={},{},{},{}
 for v=0,31 do regs[v]={};banks[v]=0;acc[v]=0 end
@@ -20,16 +20,15 @@ handles[#handles+1]=en:install_write_tap(0x200000,0x20001f,'cue_es',function(off
  local r=regs[page];local bits=mask&masks[i];r[i]=(r[i] or 0)&~bits|val&bits
  if i==10 or i==11 then acc[page]=acc[page]|(bits<<(i==10 and 16 or 0)) end
  if i==0 and r[0]&3==0 and acc[page]==0x1fffffff then
-  file:write(table.concat({screen:frame_number(),cue,page,banks[page],r[1],(r[2]<<16)|r[3],(r[4]<<16)|r[5],(r[10]<<16)|r[11],r[0],r[8],r[9],r[7],r[6],active},','),'\n');acc[page]=0
+  file:write(table.concat({screen:frame_number(),cue,page,banks[page],r[1],(r[2]<<16)|r[3],(r[4]<<16)|r[5],(r[10]<<16)|r[11],r[0],r[8],r[9],r[7],r[6],active,m.time:as_double()},','),'\n');acc[page]=0
  end
 end)
-local ids={}
-for id in os.getenv('IC94_COMMANDS'):gmatch('%x+') do ids[#ids+1]=tonumber(id,16) end
-handles[#handles+1]=emu.add_machine_frame_notifier(function()
- local f=screen:frame_number()
- if f>=650 and (f-650)%35==0 and (f-650)//35<#ids then
-  cue=ids[(f-650)//35+1]
-  if not os.getenv('IC94_CONTROL') then
+-- Space-separated command groups; '+' sends the same simultaneous
+-- commands as 3ba6/3bb0, without an artificial 35-frame gap.
+local groups={}
+for group in os.getenv('IC94_COMMANDS'):gmatch('%S+') do groups[#groups+1]=group end
+local function issue(id)
+   cue=id
    local p=f3:read_u32(0x7f948+4*cue)
    local kind=f3:read_u8(p)
    local a,b=f3:read_u8(p+1),f3:read_u8(p+2)
@@ -37,6 +36,9 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
    if kind==2 then -- 19e4
     local c,d,e,g=f3:read_u8(p+3),f3:read_u8(p+4),f3:read_u8(p+5),f3:read_u8(p+6)
     packets={6,0x8d,a,c,d,e,6,0x8e,a,c,g,b}
+   elseif kind==3 then -- 19ae: the descriptor contains the ring packet
+    packets={}
+    for i=1,a do packets[i]=f3:read_u8(p+i+1) end
    else -- 18f0..191e: one sequence start and its volume
     assert(kind==0 and a<128)
     packets={3,0x81,a,4,0x86,a,b}
@@ -44,7 +46,12 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
    local producer=f3:read_u16(0xc00480)//2
    for _,v in ipairs(packets) do f3:write_u8(0xc00000+producer,v);producer=(producer+1)&1023 end
    f3:write_u16(0xc00480,2*producer)
-  end
+end
+handles[#handles+1]=emu.add_machine_frame_notifier(function()
+ local f=screen:frame_number()
+ if f>=650 and (f-650)%35==0 and not os.getenv('IC94_CONTROL') then
+  local group=groups[(f-650)//35+1]
+  if group then for id in group:gmatch('%x+') do issue(tonumber(id,16)) end end
  end
  if f==945 then file:close();m:exit() end
 end)

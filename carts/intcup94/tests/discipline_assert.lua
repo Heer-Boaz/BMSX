@@ -1,3 +1,4 @@
+local field_entry<const> = require('tests/field_entry').players
 local match<const> = require('game/match')
 local cup<const> = require('game/cup')
 local referee<const> = require('game/referee')
@@ -7,7 +8,7 @@ local play<const> = require('tests/discipline_driver').play
 -- Controlled box contact. Place the two players and the watching official;
 -- take (or defend) the ensuing single kick with the cabinet switches.
 local box<const> = function(side,score_goal)
-	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
 	for i=1,250 do match.advance(m,0) end
 	local sign<const> = side==1 and 1 or -1
 	local a<const>,v<const> = m.players[(1-side)*11+3],m.players[side*11+4]
@@ -40,7 +41,7 @@ end
 
 return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,penalty_missed=190000000},tests={
 	field_discipline=function(t)
-		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
 		local yellow,red,kicks,yellows,reds,announced=false,false,0,0,0,0
 		local before,pending,prev=0,0,0
 		for i=1,14000 do
@@ -74,7 +75,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 	penalty_scored=function() box(1,true) end,
 	penalty_missed=function() box(0,false) end,
 	seen_contact=function()
-		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
 		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.ref
 		m.phase=1;r.busy=false;r.x,r.y=0,0x1000<<16
 		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000

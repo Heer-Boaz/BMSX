@@ -1,11 +1,11 @@
-"""Compile finite World voices and the two-track special-shot shouts from the ROM."""
-
+"""Build ROM-resident instruments and finite World APU scores, never mixed recordings."""
 import csv
 from pathlib import Path
 import struct
 import wave
 
 from powergoal.audio import CLOCK_HZ, preview_voice
+from en_score import tracks, events
 
 
 def gain_q12(volume):
@@ -14,32 +14,30 @@ def gain_q12(volume):
     return (5*level+128)//256
 
 
-def finite_voice(region, half, index, bank, pitch, acc, start, end, control, volume, k1, k2, active):
-    assert control in (0xd04,0xf04) and active==31
-    # The source directory has one pointer and a 12-character name per
-    # instrument. The next 512K words select bit 28 of each Q9 address.
-    base = half << 20  # byte address on the 16-bit bus
-    entry = base + 2*(1 + 14*index)
+def instrument(region, en, half, index):
+    if half == -1:
+        # The factory percussion bank has no directory on the sample bus:
+        # its three full Q9 addresses are in the EN program itself (C1B452).
+        return struct.unpack_from('>3I', en, 0x100000+index)
+    base = half << 20
+    entry = base + 2*(1+14*index)
     header = base + 2*int.from_bytes(region[entry:entry+4:2], 'big')
-    attack, loop, stop = struct.unpack('>3I', region[header+4:header+28:2])
-    half_bit = (half & 1) << 28
-    assert (attack | half_bit, loop | half_bit, stop | half_bit) == (acc, start, end)
-    # M19's ES5505 phase integrator (including the fractional first fetch).
-    # The duration is computed from the instrument endpoints, never a trace.
+    return tuple(word | ((half&1)<<28) for word in struct.unpack('>3I', region[header+4:header+28:2]))
+
+
+def finite_voice(region, bank, pitch, acc, start, end, k1, k2):
+    # M19's ES5505 phase integrator, including the fractional first fetch.
     frames = (2*(end-acc))//pitch+1
-    note = dict(accumulator_raw_9=attack|half_bit, start_raw_9=loop|half_bit,
-                end_raw_9=stop|half_bit, bank_register=bank, frequency=pitch,
-                initial_direction='forward', loop_mode='none', active_last=active)
-    native = CLOCK_HZ // (16*(active+1))
+    note = dict(accumulator_raw_9=acc, start_raw_9=start, end_raw_9=end, bank_register=bank,
+                frequency=pitch, initial_direction='forward', loop_mode='none', active_last=31)
+    native = CLOCK_HZ // 512
     pcm, rate, truncated = preview_voice(region, note, (frames+1)/native)
     assert not truncated and len(pcm)==2*frames
-    # All these controls select four low-pass poles. Truncate toward zero
-    # as in ES5505 apply_filters; no filter runs per voice in game RAM.
     state = [0]*4
     filtered = bytearray(len(pcm))
     cutoffs = (k1>>4, k1>>4, k1>>4, k2>>4)
     for n, (value,) in enumerate(struct.iter_unpack('<h', pcm)):
-        for j, k in enumerate(cutoffs):
+        for j,k in enumerate(cutoffs):
             delta = (value-state[j])*k
             value = state[j] + ((delta+(4095 if delta<0 else 0))>>12)
             state[j] = value
@@ -47,58 +45,65 @@ def finite_voice(region, half, index, bank, pitch, acc, start, end, control, vol
     return filtered,rate
 
 
-def write_voice(out,cue,pcm,rate,rest=0):
-    with wave.open(str(out/f'ic_sfx_{cue:02x}.wav'), 'wb') as wav:
+def write_voice(path,pcm,rate,rest=0):
+    with wave.open(str(path), 'wb') as wav:
         wav.setparams((1,2,rate,0,'NONE','not compressed'))
         wav.writeframesraw(bytes(2*rest))
         wav.writeframes(pcm)
 
 
 def pack_effects(program, regions, out):
-    region = regions['taito_en:ensoniq']
-    effects = bytearray()
+    region, en = regions['taito_en:ensoniq'], regions['taito_en:audiocpu']
+    scores, prefixes = {}, {}
     with Path(__file__).with_name('effects.csv').open() as stream:
         for row in csv.DictReader(stream):
-            cue,*registers=map(int,row.values())
-            descriptor,=struct.unpack_from('>I',program,0x7f948+4*cue)
-            assert program[descriptor]==2
-            pcm,rate=finite_voice(region,*registers)
-            write_voice(out,cue,pcm,rate)
-            effects+=struct.pack('<HH',cue,gain_q12(registers[8]))
-    (out/'ic_oneshots.bin').write_bytes(effects)
+            cue,half,index,bank,pitch,acc,start,end,control,vol,k1,k2,active = map(int,row.values())
+            descriptor, = struct.unpack_from('>I',program,0x7f948+4*cue)
+            assert program[descriptor]==2 and control in (0xd04,0xf04) and active==31
+            assert instrument(region,en,half,index)==(acc,start,end)
+            wave_key = (bank,pitch,acc,start,end,k1,k2)
+            prefixes[wave_key]=0
+            scores[cue]=[(0,wave_key,vol)]
 
-    # These are type-0 *scores*, not type-2 commands. 16026 selects the
-    # EN CPU directory at C20000. Two simultaneous tracks select the same
-    # patch/key, with separate velocity and an initial rest on track two.
-    # Compile that rest into the head of ONE shared source. APU START_SAMPLE
-    # then dispatches both voices together without rounding to a video frame.
-    en=regions['taito_en:audiocpu']
-    directory=0x120000
-    echoes=bytearray()
-    with Path(__file__).with_name('shout_scores.csv').open() as stream:
+    tones = {}
+    with Path(__file__).with_name('score_tones.csv').open() as stream:
         for row in csv.DictReader(stream):
-            cue,*registers,patch,key,echo_volume=map(int,row.values())
-            descriptor,=struct.unpack_from('>I',program,0x7f948+4*cue)
-            kind,seq,vol=program[descriptor:descriptor+3]
-            assert (kind,vol)==(0,0x73)
-            score=directory+struct.unpack_from('>I',en,directory+4*seq)[0]
-            lanes=struct.unpack_from('>II',en,score+8)
-            starts=[]
-            for lane,velocity in zip(lanes,(125,89)):
-                p=score+lane
-                length,=struct.unpack_from('>I',en,p)
-                # The two bank selects, note, hold and E9 end are read
-                # from each score lane (not from the mixed DAC waveform).
-                assert length==26 and en[p+4:p+12]==bytes.fromhex('80e6000280d9007d')
-                delay,ctl,zero,bank,now,note,vel,duration=en[p+12:p+20]
-                assert (ctl,zero,bank,now,note,vel)==(0xd9,0,patch,0x80,key,velocity)
-                assert en[p+24:p+26]==bytes.fromhex('80e9')
-                starts.append(delay-0x80)
-            assert starts[0]==0
-            pcm,rate=finite_voice(region,*registers)
-            # Default tempo 120, 96 pulses/quarter. Both instruments
-            # reach their ROM endpoints before their score lanes stop.
-            rest=(starts[1]*rate+96)//192
-            write_voice(out,cue,pcm,rate,rest)
-            echoes+=struct.pack('<4H',cue,gain_q12(registers[8]),rest,gain_q12(echo_volume))
-    (out/'ic_echoes.bin').write_bytes(echoes)
+            patch,key,vel,lane_gain,song_gain,volume,pitch,bank,half,index = map(int,row.values())
+            tones[patch,key,vel,lane_gain,song_gain] = (
+                (bank,pitch,*instrument(region,en,half,index),0xfbf0,0xfbf0), volume)
+    for cue in (*range(0x88,0x8f),0x90,0x91,0x92,0x95,0x96):
+        descriptor, = struct.unpack_from('>I',program,0x7f948+4*cue)
+        kind,seq,volume = program[descriptor:descriptor+3]
+        assert kind==0
+        notes = []
+        for tempo,strip,track in tracks(en,seq):
+            patch = strip[1]
+            for at,op,x,y in events(track):
+                if op==0xd9:
+                    patch=y
+                elif op!=0xe9:
+                    wave_key,gain=tones[patch,op,x,strip[2],volume]
+                    notes.append((at,wave_key,gain))
+        # The audio timer, not vblank, determines the gaps. A finite cue
+        # can launch all its voices together, seeking past unused rest in
+        # each source. No polling and no PCM duplication for the echoes.
+        first=min(n[0] for n in notes)
+        score=[]
+        for at,wave_key,gain in sorted(notes):
+            ms=(at-first)*60000//(96*tempo)
+            delay=(ms*(CLOCK_HZ//512)+500)//1000
+            prefixes[wave_key]=max(prefixes.get(wave_key,0),delay)
+            score.append((delay,wave_key,gain))
+        scores[cue]=score
+
+    wave_ids={}
+    for i,(key,prefix) in enumerate(prefixes.items()):
+        wave_ids[key]=i
+        pcm,rate=finite_voice(region,*key)
+        write_voice(out/f'ic_note_{i:02x}.wav',pcm,rate,prefix)
+    data=bytearray(struct.pack('<H',len(wave_ids)))
+    for cue,notes in sorted(scores.items()):
+        data+=struct.pack('<2H',cue,len(notes))
+        for delay,key,gain in notes:
+            data+=struct.pack('<3H',wave_ids[key],gain_q12(gain),prefixes[key]-delay)
+    (out/'ic_voices.bin').write_bytes(data)

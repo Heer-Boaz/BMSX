@@ -1,3 +1,4 @@
+local stands<const> = require('game/stands')
 local card<const> = require('game/card_scene')
 local free<const> = require('game/free_kick')
 local camera<const> = require('video/camera')
@@ -18,6 +19,7 @@ local advance<const> = function(m)
 	if not g.scene then g.scene=coroutine.wrap(card.run) end
 	g.scene(m,g);card.overlay(m,g)
 	if g.ready then
+		stands.interruption() -- 17d32, after the referee releases the players
 		local x<const> = g.side==0 and -g.x or g.x
 		if x>=0x1200 and x<0x1a00 and g.y>=0x580 and g.y<0x1580 then
 			m.tracking.lock=nil;m.phase=7

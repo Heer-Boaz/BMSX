@@ -1,3 +1,4 @@
+local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local flags<const> = require('game/score').flags
 local shootout<const> = require('game/penalties')
@@ -35,6 +36,7 @@ local advance<const> = function(m,pressed)
 	elseif f.scene==time_up then
 		-- 3c98: three vblanks; 3f9e drains the sound-stop list; 3cb0
 		-- issues banner 0e. 23b70 publishes the scroll one tick later.
+		if age==4 then for seq=0x2c,0x2f do stands.stop(seq) end end -- 3cac -> 3ffe
 		if age==47 then sound.play(0x0d) end -- 237fa[0e], 23cce: TIME UP
 		if age>=8 and age<129 then s.caption=6;s.slide=slide(age-8) end
 		if age==131 then
@@ -69,6 +71,7 @@ local advance<const> = function(m,pressed)
 		-- The coach and stopped watch remain on the field during the fade.
 		if age==109 then f.scene=over;f.age=0 end -- 281c8 lays out the stadium
 	elseif f.scene==over then
+		if age==60 then sound.play(0x88) end -- 237fa[10], 23cce
 		if age>=20 and age<=60 then s.caption=7;s.slide=320-8*(age-20) end
 		-- 23e80 holds GAME OVER for 300 ticks. The attract controller
 		-- is outside the match; do not silently start a paid game.

@@ -1,3 +1,4 @@
+local stands<const> = require('game/stands')
 local s16<const> = require('game/words').signed16
 local run_to<const> = require('game/formation').run_to
 local player<const> = require('game/player')
@@ -52,6 +53,6 @@ end
 local whistle<const> = function(m)
 	local c<const> = m.tracking
 	m.ball.flags=m.ball.flags&0xf7ff;c.lock=nil;c.offset_x,c.offset_y=0,0;c.locked=false
-	m.phase=1;m.score.caption=0;m.set_piece=nil
+	stands.resume();m.stand_zone=-1;m.phase=1;m.score.caption=0;m.set_piece=nil
 end
 return {pick=pick,claim=claim,approach=approach,whistle=whistle,throw_in=2}

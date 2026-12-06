@@ -1,18 +1,16 @@
+local stands<const> = require('game/stands')
+local sound<const> = require('game/sound')
 local rom<const> = require('cartlib/rom_dir')
 local resource<const> = rom.resource('ic_goal')
 local programs<const>: *u8 = resource.addr
 local faces<const>: *u8 = resource.addr+resource.len-32
 local s16<const> = require('game/words').signed16
 
--- 1dc46 / 1eee0: both teams' flag accumulators start at FFFF on
--- original tick 90e, before the field-player entry at 94e.
-local flag_entry<const> = 65535+(0x94e-0x90e)*0x2492
-
 -- 1f53e/1f57e: one player, default cabinet time, USA v France.
 local new<const> = function()
 	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
-		personal_goals=0,fouls=0,total=0,face=-1,face_step=0,face_wait=0,portrait=0,flag=(-(flag_entry>>16))%3,flag_fraction=flag_entry&65535,
-		wait=0,command=0,age=0,zoom=-1,last_zoom=-1,slide=0,caption=1,large=false,
+		personal_goals=0,fouls=0,total=0,face=-1,face_step=0,face_wait=0,portrait=0,flag=0,flag_fraction=65535,
+		wait=0,command=0,age=0,zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
 		bench_command={[0]=0,0},panels={[0]={action=0,step=0,left=0,frame=-1},{action=0,step=0,left=0,frame=-1}}}
 end
 
@@ -55,8 +53,10 @@ end
 
 -- 3be6/3c34: the field actors start during the hold of "1ST GAME".
 -- "KICK OFF" runs to completion before the live ball is released.
-local opening<const> = function(s,tick)
-	if tick<=54 then s.caption=1;s.slide=slide(66+tick)
+local opening<const> = function(s,tick,round)
+	if tick==-26 then sound.play(round==7 and 0x90 or 0x88+round)
+	elseif tick==158 then sound.play(0x95) end -- 23cd2: cue AFTER the sign has slid in
+	if tick>=-66 and tick<=54 then s.caption=1;s.slide=slide(66+tick)
 	elseif tick>=118 and tick<=238 then s.caption=2;s.slide=slide(tick-118)
 	else s.caption=0 end
 end
@@ -80,6 +80,13 @@ local award<const> = function(m,tick)
 		else s.kind=2+((tick&65535)%6) end
 	end
 	b.flags=(b.flags|0x880)&0xfffd
+	stands.start(0x3c) -- 16e58
+	if s.kind~=-1 then
+		-- 16fd2 indexes 16faa with the SCORING TEAM's total modulo 3.
+		stands.start(0x3d)
+		local which<const> = s.goals[side]%3
+		if which==0 then stands.start(0x3f) elseif which==2 then sound.play(0x38) end
+	end
 	m.net.zone=0x87;m.phase=2;m.cheer=0 -- 16e4e starts task 35
 	m.restart={active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,
 		x=0,y=0,delay=-1,spotted=false,partner=nil,pair_ready=false,pair_wait=true,paired=false}
@@ -161,6 +168,7 @@ local advance<const> = function(m,busy)
 		if own and age==178 then s.bench_command[0],s.bench_command[1]=1,1 end
 		if age==stop+2 then s.command=3;s.age=0 end
 	elseif s.command==5 then
+		if age==43 then sound.play(0x95) end -- 23dc8, conceding kickoff
 		if age>=3 and age<124 then
 			s.caption=2;s.slide=(s.side==0 and 1 or -1)*slide(age-3)
 		end

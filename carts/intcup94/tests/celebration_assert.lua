@@ -1,3 +1,4 @@
+local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local score<const> = require('game/score')
@@ -61,7 +62,7 @@ local runs<const> = {
 
 local compare<const> = function(t,f,kind)
 	local e<const> = runs[kind]
-	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
 	local b<const>,s<const>,c<const> = m.ball,m.score,m.tracking
 	local owner<const> = m.players[f.scorer]
 	m.owner=owner;m.selected=m.players[f.selected]

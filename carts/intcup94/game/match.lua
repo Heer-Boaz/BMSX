@@ -1,3 +1,4 @@
+local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local player<const> = require('game/player')
 local switches<const> = require('game/credit')
@@ -25,7 +26,7 @@ local random<const> = require('game/random').advance
 
 local new<const> = function(cup,away,round,difficulty,turf)
 	local pair<const> = {[0]=teams.select(cup.home,0,cup.member,difficulty),teams.select(away,1,cup.member,difficulty)}
-	local m<const> = {tick=0,field_clock=0x94e,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,line_pending=false,stop_x=0,stop_y=0,
+	local m<const> = {tick=-69,field_clock=0x94e,stand_zone=-1,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,spectators=0,crowd_frame=0,cheer=-1,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
 		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=0,round=round,difficulty=difficulty,skill=0,nibble=15,chroma=0,select_rank=1,foot_sound_phase=0}
 	for side=0,1 do
@@ -125,8 +126,7 @@ local advance<const> = function(m,keys)
 			next.rng=m.rng;next.credits=m.credits;next.keys=keys
 			-- 3b36 starts the field presentation 70 ticks before the
 			-- first 22 field tasks. Keep the cabinet clock running through it.
-			next.field_clock=(m.field_clock+m.tick+69)&65535;next.tick=-69
-			next.score.flag=0;next.score.flag_fraction=65535
+			next.field_clock=(m.field_clock+m.tick+69)&65535
 			return true,next
 		end
 		return redraw
@@ -138,8 +138,9 @@ local advance<const> = function(m,keys)
 		finish.begin(m);m.tick=m.tick+1;return true
 	end
 	if m.tick<0 then
+		if m.tick==-66 then stands.start(0x3c);stands.start(0x6b) end -- 3ba6, 3bb0
 		if m.tick>=-64 then score.flags(m.score) end
-		score.opening(m.score,m.tick);m.tick=m.tick+1;return true
+		score.opening(m.score,m.tick,m.round);m.tick=m.tick+1;return true
 	end
 	score.flags(m.score);score.portrait(m.score,m.selected.face)
 	if m.special then special.advance(m) end
@@ -168,7 +169,7 @@ local advance<const> = function(m,keys)
 	-- 3be6..3c34 / 23d72: two opening presentation waits. On this
 	-- US-FRA route control and the normal camera task start together,
 	-- 242 game ticks after the original field-player entry.
-	if m.phase==0 then score.opening(m.score,m.tick) end
+	if m.phase==0 then score.opening(m.score,m.tick,m.round) end
 	if m.tick==242 then
 		m.phase=1
 		for i=1,22 do
@@ -244,6 +245,7 @@ local advance<const> = function(m,keys)
 		m.stop_x,m.stop_y=b.x//65536,b.y//65536
 		for i=1,22 do if m.players[i].slot~=10 then m.players[i].place=1 end end
 	end
+	if m.phase==1 and not b.parked then stands.zone(m) end
 	-- 7d12..7dcc, the ball centre enters a 0x100-deep end plane.
 	local x<const>,y<const>,z<const> = math.abs(b.x//65536),b.y//65536,b.z//65536
 	if not b.parked and m.phase==1 and b.flags&0xe0==0 and x>0x1a00 and x<0x1b00 and y>=0xb00 and y<0x1100 and z<=0x260 then

@@ -1,0 +1,62 @@
+local rom<const> = require('cartlib/rom_dir')
+local apu<const> = require('cartlib/apu')
+local ticks<const>: *u32 = rom.resource('ic_stand_ticks').addr
+local mix<const> = rom.resource('ic_stand_mix')
+local words<const>: *u16 = mix.addr
+local programs<const>,strips<const> = {},{}
+for seq=0x2c,0x2f do
+	strips[seq]={wave=apu.source(rom.audio(string.format('ic_stand_%02x',seq))),
+		slot=seq-0x20,first=ticks[seq-0x2c],playing=false,gain=0}
+end
+for i=0,mix.len//2-1,3 do programs[words[i]]=i end
+
+-- 1884 -> EN 81/86. Each strip owns a fixed APU voice: a footstep
+-- cannot replace a sustained crowd, and a zone change does not rewind it.
+local start<const> = function(cue)
+	local p<const> = programs[cue]
+	local s<const> = strips[words[p+1]]
+	if s.playing then apu.stop_slot(s.slot,0) end
+	s.gain=words[p+2];s.playing=true;s.pos=s.first
+	s.origin=apu.sample_sequence();s.due=s.origin+ticks[s.pos]
+end
+local stop<const> = function(seq)
+	local s<const> = strips[seq]
+	if s.playing then apu.stop_slot(s.slot,0);s.playing=false end
+end
+local update<const> = function(now)
+	for seq=0x2c,0x2f do
+		local s<const> = strips[seq]
+		if s.playing and now-s.due>=0 then
+			if ticks[s.pos+1]==0xffffffff then stop(seq)
+			else
+				-- VBlank publishes the command; retain the score's sample
+				-- phase even when that edge lands between two presentations.
+				local late<const> = (now-s.due)*s.wave.sample_rate_hz//apu.output_sample_rate_hz
+				apu.play(s.wave,s.slot,0x10000,s.gain,late,0,apu.filter_coefficient_one,0,0)
+				s.pos=s.pos+1;s.due=s.origin+ticks[s.pos]
+			end
+		end
+	end
+end
+
+-- 7f7e: unsigned word magnitude, clamp, DIVU 0533; the ball task
+-- posts two 86 packets only on entry into a different fifth of the pitch.
+local zone<const> = function(m)
+	local z<const> = math.min(math.abs(m.ball.x//65536),0x19fe)//0x533
+	if m.stand_zone~=z then
+		m.stand_zone=z
+		for i=0,1 do
+			local p<const> = programs[0x6d+5*i+z]
+			local s<const> = strips[words[p+1]]
+			s.gain=words[p+2]
+			if s.playing then apu.set_slot_gain(s.slot,s.gain) end
+		end
+	end
+end
+local interruption<const> = function()
+	start(0x3c);stop(0x2d);start(0x3e) -- 123be / 175e4 / 1765c / 176fc / 17d32
+end
+local resume<const> = function()
+	stop(0x2f);start(0x6b) -- 17a6c
+end
+return {start=start,stop=stop,update=update,zone=zone,interruption=interruption,resume=resume}

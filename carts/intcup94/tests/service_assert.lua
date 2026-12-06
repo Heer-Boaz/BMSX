@@ -1,5 +1,5 @@
+local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
-local match<const> = require('game/match')
 local keeper<const> = require('game/keeper')
 local service<const> = require('game/keeper_service')
 local camera<const> = require('video/camera')
@@ -9,7 +9,7 @@ local ball<const> = require('game/ball')
 -- Start at a ball-task receipt, or at the earlier French shot for the
 -- airborne test. No keeper trajectory, restart choice or release is input.
 local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
-	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
 	local a<const>,b<const> = m.players[s.keeper],m.ball
 	a.fx,a.fy,a.facing,a.gait=s[2],s[3],s[4],s[5];a.x,a.y=a.fx//65536,a.fy//65536;a.visible=true
 	m.scroll_x,m.scroll_y=s16(s[14]),s[15]

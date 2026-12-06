@@ -70,7 +70,7 @@ local windup<const> = function(m,g)
 	for i=1,42 do wait() end
 	-- 2399e: 18 in, 10 wait; second row takes 18, both hold for
 	-- 52 and leave over 12. Wait for task 31 to clear its command.
-	sound.shout(v==2 and 0x92 or 0x91)
+	sound.play(v==2 and 0x92 or 0x91)
 	for i=1,110 do g.caption=i;wait() end
 	g.caption=0
 	for i=1,3 do wait() end

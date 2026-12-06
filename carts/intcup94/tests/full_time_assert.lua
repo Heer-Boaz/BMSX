@@ -1,3 +1,4 @@
+local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local finish<const> = require('game/full_time')
@@ -7,7 +8,7 @@ local kick<const> = require('game/kick')
 -- State at the end of the last running tick. No future timer, decision,
 -- target scene, pose or rendered frame is passed to the guest.
 local ended<const> = function(us,fr)
-	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+	local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
 	m.tick=0x28eb-m.field_clock;m.rng=0x0d4a;m.phase=1
 	m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=us;m.score.goals[1]=fr
 	m.owner=m.players[16];m.ball.x=1495<<16;m.ball.y=3641<<16;m.ball.flags=0xc001
@@ -112,7 +113,7 @@ return {kind='unit',tests={
 		assert(m.credits==9 and m.score.goals[1]==1)
 	end,
 	player_credit_survives_a_change_of_control=function()
-		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(0x13,0),6,1,3,0)
 		local a<const> = m.players[1]
 		m.owner=a;m.ball.x=-0x1a10<<16;m.ball.flags=0x8000
 		kick.launch(m,a,128,63,0x220000)

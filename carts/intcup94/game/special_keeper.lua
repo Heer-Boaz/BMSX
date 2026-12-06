@@ -66,7 +66,9 @@ local carry<const> = function(m,a)
 		end
 		move(a,vx,vy);a.z=a.fz//65536;a.draw_z=a.z
 		local back<const> = math.abs(a.x)>=0x1b00 and b.flags&2==0
-		if back then b.flags=b.flags|2;net.impact(m.net,b) end
+		if back then
+			b.flags=b.flags|2;net.impact(m.net,b);sound.play(0x96) -- 12d62..12d72
+		end
 		net.step(m.net,b,back)
 		a.graphic=base+(n<0 and 1 or 0);a.layer2=a.graphic+7;a.plain=2
 		if n<0 and n>=-11 then a.layer3=base+4+((-n)>>2);a.plain=2 else a.layer3=0 end

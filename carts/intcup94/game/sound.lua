@@ -1,35 +1,25 @@
 local rom<const> = require('cartlib/rom_dir')
 local apu<const> = require('cartlib/apu')
-local resource<const> = rom.resource('ic_oneshots')
-local notes<const>: *u16 = resource.addr
-local sounds<const> = {}
-for i=0,resource.len//2-1,2 do
-	local cue<const> = notes[i]
-	local source<const> = apu.source(rom.audio(string.format('ic_sfx_%02x',cue)))
-	source.gain_q12=notes[i+1];sounds[cue]=source
+local resource<const> = rom.resource('ic_voices')
+local words<const>: *u16 = resource.addr
+local waves<const>,scores<const> = {},{}
+for i=0,words[0]-1 do
+	waves[i]=apu.source(rom.audio(string.format('ic_note_%02x',i)))
 end
-local scores<const> = rom.resource('ic_echoes')
-local parts<const>: *u16 = scores.addr
-for i=0,scores.len//2-1,4 do
-	local cue<const> = parts[i]
-	local source<const> = apu.source(rom.audio(string.format('ic_sfx_%02x',cue)))
-	source.gain_q12=parts[i+1];source.rest=parts[i+2];source.echo=parts[i+3];sounds[cue]=source
+local index=1
+while index<resource.len//2 do
+	scores[words[index]]=index+1
+	index=index+2+3*words[index+1]
 end
 
--- Map independent finite note attacks onto APU slots. Source, both
--- phases of the shout and all ordinary samples stay in cartridge ROM.
-local slot=15
-local attack<const> = function(note,gain,start)
-	apu.play(note,slot,0x10000,gain,start,0,apu.filter_coefficient_one,0,0)
-	slot=(slot-1)&15
-end
+-- Sound programs and attack/rest offsets stay mapped in cart ROM.
+-- The APU mixes each note separately, including overlapping attacks.
+local slot=11
 local play<const> = function(cue)
-	local note<const> = sounds[cue]
-	attack(note,note.gain_q12,0)
+	local p<const> = scores[cue]
+	for i=p+1,p+3*words[p],3 do
+		apu.play(waves[words[i]],slot,0x10000,words[i+1],words[i+2],0,apu.filter_coefficient_one,0,0)
+		slot=slot==0 and 11 or slot-1
+	end
 end
-local shout<const> = function(cue)
-	local note<const> = sounds[cue]
-	attack(note,note.gain_q12,note.rest);attack(note,note.echo,0)
-end
-
-return {play=play,shout=shout}
+return {play=play}
