@@ -30,6 +30,12 @@ program = regions['maincpu'][: extents['maincpu']]
 out = args.out
 out.mkdir(parents=True, exist_ok=True)
 pack_teams(program,out)
+# 10bfa reads (DBRA dwell, graphic) until FFFF; three strips per Super.
+special=bytearray()
+for p,n in ((0x10954,35),(0x10a22,33)):
+    special+=struct.pack(f'<{n}H',*struct.unpack_from(f'>{n}H',program,p))
+special+=program[0x10bc6:0x10bce]+program[0x10bdc:0x10be4]
+(out/'ic_special.bin').write_bytes(special)
 (out/'ic_ending_lens.bin').write_bytes(b''.join(
     struct.pack('<10H', *struct.unpack_from('>10H',program,p)) for p in (0x2618e,0x26294,0x263ec)))
 print('players: records, unique pen tiles, component cells, kit banks:', pack_players(program, regions, out))

@@ -8,6 +8,7 @@ local q<const>: *u16 = geo.cosine
 
 -- db22 / 110d4 / 1174a. A goalkeeper has his own live task: the field
 -- player's role, dribble and nearest-player scans do not run in this slot.
+local special<const> = require('game/special_keeper')
 local new<const> = function(team,side,difficulty)
 	local rows<const>: *u16 = team.formation+60
 	local x<const>,y<const> = s16(side==0 and rows[1] or -rows[1]),rows[2]
@@ -85,6 +86,11 @@ end
 
 local advance<const> = function(m,a)
 	a.motion=0;a.layer2=0;a.layer3=0;a.layer4=0;a.plain=0
+	if a.power_hit then
+		special.hit(m,a)
+		if a.impact then return end
+	end
+	if a.parry and special.parry(a) then return end
 	if a.service~=0 then
 		if service.advance(m,a) then return end
 	elseif a.mode~=0 then
@@ -94,7 +100,7 @@ local advance<const> = function(m,a)
 			service.advance(m,a);return
 		end
 	end
-	if m.phase==6 then a.motion=4;return end
+	if m.phase==6 or m.phase==8 then a.motion=4;return end
 	if m.phase==3 then stoppage(m,a);return end
 	if a.waiting_out then a.waiting_out=false;a.break_frame=0;a.break_left=0;a.break_cell=0 end
 	if m.phase==4 then a.motion=4;return end
@@ -104,7 +110,10 @@ local advance<const> = function(m,a)
 	local gx<const> = a.side==0 and 0x1a00 or -0x1a00
 	local issued<const> = a.seen_kick~=b.kicks
 	if issued then
-		a.seen_kick=b.kicks;a.flight=true;plan.launch(m,a,b)
+		a.seen_kick=b.kicks
+		-- 11498..114a6: an issued powered shot clears the keeper's
+		-- ordinary pass-flight flag. He holds his arc, not the lead line.
+		a.flight=b.flags&0x300==0;plan.launch(m,a,b)
 		if a.mode~=0 and save.advance(m,a) then return end
 	elseif b.flags&0x8000~=0 or b.z>>16==0 then a.flight=false end
 	local tx,ty,view

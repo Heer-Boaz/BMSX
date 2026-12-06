@@ -5,4 +5,9 @@ local advance<const> = function(m)
 	return m.rng
 end
 
-return {advance=advance}
+-- 1fb6 calls 1fbc, swaps, then falls through 1fbc again.
+local longword<const> = function(m)
+	local upper<const> = advance(m)
+	return (upper<<16)|advance(m)
+end
+return {advance=advance,longword=longword}

@@ -4,13 +4,12 @@ local geo<const> = require('game/geometry')
 local rank<const> = require('game/relations').rank
 local s16<const> = require('game/words').signed16
 
--- 8520. Both teams publish the same kick to the ball and both keepers.
+local ball<const> = require('game/ball')
+local special<const> = require('game/special_shot')
+-- 8520 issues the audible contact even for an attempted aerial kick.
 local launch<const> = function(m,a,h,speed,lift)
-	sound.play(0x1a) -- 8520, including an attempted aerial contact
-	local b<const> = m.ball
-	b.flags=(b.flags&0x57ff)|0x1000
-	b.p1_kick=a==m.selected;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
-	a.has_ball=false
+	sound.play(0x1a)
+	ball.release(m,a,h,speed,lift)
 end
 
 -- cf10..cffa, human shot toward the negative-X goal. The program aims
@@ -56,5 +55,6 @@ local pass<const> = function(m,a,x,y,speed,reach)
 	pass_to(m,a,tx,ty,speed)
 	b.z=b.z&65535
 	a.facing=a.target
+	if reach~=0x800 or speed~=32 then special.on_pass(m,a) end
 end
 return {launch=launch,shoot=shoot,pass=pass,pass_to=pass_to}

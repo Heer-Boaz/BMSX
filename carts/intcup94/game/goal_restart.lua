@@ -48,7 +48,7 @@ local advance<const> = function(m)
 		c.angle,c.focal=math.max(128,c.angle-2),math.max(344,c.focal-8)
 		if c.angle==128 and c.focal==344 then g.wide=0 end
 	end
-	camera.follow(m)
+	if m.shake then m.shake() else camera.follow(m) end
 	-- 16c3e uses the previous line table. By 2221a the new pan and
 	-- 68e4 coefficients are visible to the bench and field actors.
 	camera.latch(c)
@@ -58,7 +58,17 @@ local advance<const> = function(m)
 	for i=1,22 do
 		local a<const> = m.players[i]
 		if a.sent_off then goto next_slot end
-		if a.set_task then
+		if a.after_impact and a.visible then
+			-- 12fac..13004 keeps the flattened keeper, the loose cloth
+			-- and the shrinking dust until the camera clips him.
+			local zoom<const> = math.min(255,((256-math.min(256,(a.scale+1023)//1024))*a.after_impact)>>8)
+			if zoom<192 then
+				a.layer3=a.graphic-3+((a.after_impact>>4)%3);a.plain=6
+				a.dust3=a.after_impact;a.after_impact=a.after_impact+4
+			else a.layer3=0 end
+		elseif a.after_impact then
+			a.after_impact=nil;a.dust3=nil;a.layer2=0;a.layer3=0;a.plain=0
+		elseif a.set_task then
 			-- A quick goal off the delivery can arrive before the taker
 			-- has finished his throw or run-up. Finish that live task
 			-- before his queued goal reaction; do not resume it at kickoff.
@@ -81,8 +91,7 @@ local advance<const> = function(m)
 		elseif a.mode~=0 then
 			a.motion=0;save.advance(m,a);keeper.publish(a)
 		end
-		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,a.draw_z)
-		a.visible=a.scale>0 and a.screen_x>=-224 and a.screen_x<224 and a.screen_y>=-128 and a.screen_y<256
+		camera.publish_actor(m,a)
 		::next_slot::
 	end
 	if g.wide==2 then
@@ -101,7 +110,8 @@ local advance<const> = function(m)
 		for i=1,22 do
 			local a<const> = m.players[i]
 			if a.slot==10 and a.side~=s.side then
-				a.goal_task=coroutine.wrap(keeper.concede);a.goal_queued=true
+				-- 12eb0 retains the stripped keeper on the pitch until play resumes.
+				if not a.hyper_landed then a.goal_task=coroutine.wrap(keeper.concede);a.goal_queued=true end
 			elseif not a.sent_off and (a.slot~=10 or a==owner) then
 				a.goal_task=coroutine.wrap(actors.run);a.goal_queued=true;g.pending=g.pending+1
 			end
@@ -138,6 +148,7 @@ local advance<const> = function(m)
 		c.lock=nil;c.locked=false;c.offset_x,c.offset_y=0,0
 		b.flags=b.flags&0xf7fd
 		relations.rank(m,m.ranks,b.x//65536,b.y//65536,true)
+		m.players[(1-s.side)*11+11].hyper_landed=nil
 		m.phase=1;m.nibble=15
 	end
 	m.tick=m.tick+1

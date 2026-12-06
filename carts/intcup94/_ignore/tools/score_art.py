@@ -51,6 +51,11 @@ def score_shapes(rom,staff_shapes):
             w,tiles,ptr=caption_line(rom,ptr+2)
             yield 0x1b90+2*n+line,0x105,w,3,tiles
 
+    # 239c0/239d6 print two independently scrolling rows without a header.
+    for ident,p in ((0x1b9a,0x23526),(0x1b9b,0x2353e),(0x1b9c,0x23532)):
+        w,tiles,_=caption_line(rom,p)
+        yield ident,0x105,w,3,tiles
+
     # The card uses expression 3; only these faces need sprite-cache cells.
     # In-match expressions 0..2 are always in the HUD page below.
     for pose,p in field_faces(rom,3,4):

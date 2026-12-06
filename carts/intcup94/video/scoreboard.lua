@@ -21,17 +21,19 @@ local draw<const> = function(batch,m)
 	local tick<const> = m.field_clock+m.tick-1
 	-- 1f67c: only the displayed digits saturate at 99.
 	local us<const>,fr<const> = math.min(s.goals[0],99),math.min(s.goals[1],99)
-	if us>=10 then
-		art.hud(batch,us//10,48,0);art.hud(batch,us%10,80,0)
-	else art.hud(batch,us,48,0) end
-	if fr>=10 then art.hud(batch,fr//10,208,0) end
-	art.hud(batch,fr%10,240,0)
-	if not m.shootout then
-		art.hud(batch,10+s.minutes,128,16);art.hud(batch,20,144,16)
-		art.hud(batch,10+s.seconds//10,160,16);art.hud(batch,10+s.seconds%10,176,16)
+	if not m.special or m.special.hud then
+		if us>=10 then
+			art.hud(batch,us//10,48,0);art.hud(batch,us%10,80,0)
+		else art.hud(batch,us,48,0) end
+		if fr>=10 then art.hud(batch,fr//10,208,0) end
+		art.hud(batch,fr%10,240,0)
+		if not m.shootout then
+			art.hud(batch,10+s.minutes,128,16);art.hud(batch,20,144,16)
+			art.hud(batch,10+s.seconds//10,160,16);art.hud(batch,10+s.seconds%10,176,16)
+		end
 	end
 
-	art.lighting(false)
+	art.lighting(128)
 	if f and (f.scene==finish.offer and f.age>=32 or f.scene==finish.refused) and not f.spent then credit_panel(batch,0,m.credits,tick)
 	else
 		art.hud(batch,27+(s.portrait>>3),0,16)
@@ -40,6 +42,7 @@ local draw<const> = function(batch,m)
 	credit_panel(batch,272,m.credits,tick)
 	art.hud(batch,21+s.flag,0,0);art.hud(batch,24+s.flag,272,0)
 
+	if m.special and not m.special.hud then return end
 	for side=0,1 do
 		local p<const> = s.panels[side]
 		if p.frame~=-1 then

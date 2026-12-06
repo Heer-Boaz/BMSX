@@ -39,6 +39,8 @@ local patch_count<const>: *word = colors
 local patches<const>: *ic_color_patch = colors+4
 local directory,cells,pens,grass_bank,grass_clut,hud_mode,active_pitch,hud,cluts
 local previous_home,previous_away,previous_member
+local chroma_row,chroma_phase
+local cycles<const> = rom.resource('ic_chroma').addr
 local field_pages<const> = {}
 local field_modes<const>,tile_modes<const>,tile_origins<const>,banks<const> = {},{},{},{}
 bss tile_tags: word[1024]
@@ -49,8 +51,8 @@ local generation=1
 -- GP0 modulates the sampled texture directly: no framebuffer copy, second
 -- palette set or full-screen alpha pass. FIX and the unshaded PF use raw texels.
 local quad_color,rect_color,cell_color
-local lighting<const> = function(dim)
-	local ink<const> = dim and 0x505050 or 0x01808080
+local lighting<const> = function(level)
+	local ink<const> = level==128 and 0x01808080 or level*0x010101
 	quad_color=gp0.draw_textured_quad|ink
 	rect_color=gp0.draw_textured_rectangle|ink
 	cell_color=(gp0.draw_raw_textured_rectangle_16x16&~0x01000000)|ink
@@ -84,6 +86,7 @@ local init<const> = function()
 	local p=kits.addr
 	for row=0,rows-1 do
 		local index<const>: *word = p
+		if *index==0x8a then chroma_row=cluts.y+row;chroma_phase=0 end
 		banks[*index]=gp0.uv_clut(0,0,cluts.x,cluts.y+row)
 		upload(p+4,cluts.x,cluts.y+row,64,1)
 		p=p+132
@@ -92,6 +95,11 @@ end
 
 -- Only replace the CLUT segments and the three resident HUD flags owned
 -- by the changed team. All other sprite/PF rows survive field entry.
+local cycle<const> = function(phase)
+	if chroma_phase==phase then return end
+	upload(cycles+64*phase,cluts.x,chroma_row,32,1);chroma_phase=phase
+end
+
 local bind_teams<const> = function(home,away,member)
 	if home==previous_home and away==previous_away and member==previous_member then return end
 	local n<const> = *patch_count
@@ -246,4 +254,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}
+return {init=init,cycle=cycle,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}

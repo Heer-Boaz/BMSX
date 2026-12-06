@@ -1,3 +1,4 @@
+local effects<const> = require('game/field_effects')
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 -- x/y/z are signed 16.16; these are the live registers, not the truncated
@@ -51,7 +52,13 @@ local advance<const> = function(b,tick)
 		if b.z<0 then
 			local hard<const> = b.vz < -0xd0000
 			b.flags=b.flags & 0xefff
-			if hard then b.vz=(-b.vz)>>1 else b.vz=0 end
+			if hard then
+				b.vz=(-b.vz)>>1
+				if b.speed>32 or (b.vz>0x200000 and b.y//65536<=0x1a00) then
+					local p<const> = effects.emit(b,0,b.x//65536,b.y//65536,0)
+					if p then p.aux=b.heading end
+				end
+			else b.vz=0 end
 			b.z=0
 			if hard or tick&1==0 then
 				b.speed=b.speed-(b.speed>>2)
@@ -67,5 +74,14 @@ local advance<const> = function(b,tick)
 		if b.flags&0xe0==0 then b.flags=b.flags&0xfbff end
 	end
 	b.spin=(b.spin+b.speed)&65535
+	if b.flags&0x300~=0 and tick&1==0 then effects.emit(b,0,b.x//65536,b.y//65536,b.z//65536) end
 end
-return {new=new,foot=foot,advance=advance}
+-- 852a is the shared release datapath, after the caller's own sound.
+local release<const> = function(m,a,h,speed,lift)
+	if a~=m.owner then return end
+	local b<const> = m.ball
+	b.flags=(b.flags&0x57ff)|0x1000
+	b.p1_kick=a==m.selected;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
+	a.has_ball=false
+end
+return {new=new,foot=foot,advance=advance,release=release}

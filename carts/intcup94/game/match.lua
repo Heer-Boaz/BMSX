@@ -6,6 +6,9 @@ local relations<const> = require('game/relations')
 local field_task<const> = require('game/field_task')
 local keeper<const> = require('game/keeper')
 local service<const> = require('game/keeper_service')
+local effects<const> = require('game/field_effects')
+local special<const> = require('game/special_shot')
+local special_keeper<const> = require('game/special_keeper')
 local set_piece<const> = require('game/set_piece')
 local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
@@ -24,7 +27,7 @@ local new<const> = function(cup,away,round,difficulty,turf)
 	local pair<const> = {[0]=teams.select(cup.home,0,cup.member,difficulty),teams.select(away,1,cup.member,difficulty)}
 	local m<const> = {tick=0,field_clock=0x94e,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,spectators=0,crowd_frame=0,cheer=-1,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
-		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=0,round=round,difficulty=difficulty,skill=0,nibble=15,select_rank=1,foot_sound_phase=0}
+		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=0,round=round,difficulty=difficulty,skill=0,nibble=15,chroma=0,select_rank=1,foot_sound_phase=0}
 	for side=0,1 do
 		m.score.panels[side].coach=pair[side].coach
 		for i=0,9 do
@@ -49,15 +52,15 @@ local contact<const> = function(m,first,count)
 	if b.flags&0x8000~=0 then hx,hy=40,32
 	elseif b.speed>40 then hx,hy=64,48 end
 	local x<const>,y<const>,z<const> = b.x//65536,b.y//65536,b.z//65536
+	local actors<const>,width<const>,height<const> = m.players,2*hx+1,2*hy+1
 	for index=first,first+count-1 do
-		local a<const> = m.players[index]
-		-- 8210 checks the actor's busy bit. A keeper running to an
-		-- intercept is eligible; one already committed to the jump is not.
-		local available<const> = a.slot==10 and (a.mode==0 or a.mode==1 or a.mode==5) or a.action==0
-		if available and not a.sent_off and not a.duel and not a.reaction and not a.set_task and ((z-a.z)&65535)<0x1c0
-			and ((x-a.x+hx)&65535)<hx*2+1 and ((y-a.y+hy)&65535)<hy*2+1
-			and (a~=m.owner or b.flags&0x1000==0) then
-			return a
+		local a<const> = actors[index]
+		if ((x-a.x+hx)&65535)<width and ((y-a.y+hy)&65535)<height and ((z-a.z)&65535)<0x1c0 then
+			-- 8210 checks the busy bit only of possible contacts. A
+			-- keeper already committed to the jump/parry is unavailable.
+			local available<const> = a.slot==10 and (a.mode==0 or a.mode==1 or a.mode==5) or a.action==0
+			if available and not a.sent_off and not a.duel and not a.reaction and not a.set_task and not a.parry
+				and (a~=m.owner or b.flags&0x1000==0) then return a end
 		end
 	end
 end
@@ -91,6 +94,7 @@ end
 
 local advance<const> = function(m,keys)
 	local pressed<const> = switches.sample(m,keys)
+	if m.ball.effects and (m.ball.effects.used~=0 or m.ball.effects.visible~=0) then effects.advance(m) end
 	-- 72be counts visible game ticks (not presentations); 2c5ce runs
 	-- its own eight-frame program even when the stand leaves the screen.
 	if not m.shootout then
@@ -130,7 +134,7 @@ local advance<const> = function(m,keys)
 	if m.phase==7 then
 		discipline.penalty(m,keys);score.flags(m.score);m.tick=m.tick+1;return true
 	end
-	if m.score.minutes==0 and m.score.seconds==0 and m.phase~=6 then
+	if m.score.minutes==0 and m.score.seconds==0 and m.phase~=6 and m.phase~=8 and m.phase~=9 then
 		finish.begin(m);m.tick=m.tick+1;return true
 	end
 	if m.tick<0 then
@@ -138,7 +142,27 @@ local advance<const> = function(m,keys)
 		score.opening(m.score,m.tick);m.tick=m.tick+1;return true
 	end
 	score.flags(m.score);score.portrait(m.score,m.selected.face)
+	if m.special then special.advance(m) end
 	if m.phase==2 then return restart.advance(m) end
+	if m.phase==8 or m.phase==9 then
+		if m.shake then m.shake() else camera.follow(m) end
+		camera.latch(m.tracking)
+		if m.phase==9 then m.impact.impact()
+		else
+			-- 11360/113a0: existing keeper actions can finish, but no
+			-- new intercept is planned during the receiver's cutaway.
+			for i=11,22,11 do
+				local a<const> = m.players[i]
+				keeper.advance(m,a);keeper.publish(a)
+			end
+			special.publish(m)
+		end
+		if m.phase~=8 or m.special.light~=0 then
+			touchline.advance(m);goal_line.advance(m)
+			for i=1,22 do camera.publish_actor(m,m.players[i]) end
+		end
+		m.tick=m.tick+1;return true
+	end
 	local b<const> = m.ball
 	local nibble<const> = (~keys)&15
 	-- 3be6..3c34 / 23d72: two opening presentation waits. On this
@@ -153,7 +177,7 @@ local advance<const> = function(m,keys)
 		end
 	end
 
-	if m.phase==1 then score.clock(m.score) end
+	if m.phase==1 and b.flags&0x100==0 then score.clock(m.score) end
 	m.nibble=nibble
 	if m.phase~=0 then
 		local c<const> = m.tracking
@@ -164,7 +188,8 @@ local advance<const> = function(m,keys)
 			elseif g.closeup then camera.settle(c,192,120,600) end
 		elseif c.regular then c.regular=not camera.settle(c,128,120,344) end
 		camera.follow(m)
-		if optics then camera.latch(c) end
+		if optics or c.projected_height~=c.height then camera.latch(c) end
+		if m.special then special.publish(m) end
 		if m.phase~=6 then relations.select(m,nibble) end
 		m.selected.last_command=m.selected.command;m.selected.command=(~keys)&63
 	end
@@ -174,23 +199,30 @@ local advance<const> = function(m,keys)
 	if m.ref.show then m.ref.show(m,m.set_piece)
 	elseif m.phase~=6 or m.set_piece.restart then referee.advance(m) end
 	local t<const> = (m.tick+m.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
+	local g<const> = m.special
+	local receiver<const> = g and not g.done and g.actor
+	local passer<const> = m.selected
 	for i=1,22 do
 		local a<const> = m.players[i]
 		if a.sent_off then goto next_slot end
 		local busy
 		local taking<const> = a.set_task
-		if taking then taking(m,a,m.set_piece)
+		if a==receiver then busy=true
+		elseif taking then taking(m,a,m.set_piece)
 		elseif a.slot==10 then keeper.advance(m,a)
 		else busy=field_task.advance(m,a,keys,t) end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.
-		a.scale,a.screen_x,a.screen_y=camera.project(m,a.air_x or a.x,a.y,a.draw_z)
-		a.visible=a.scale>0 and a.screen_x>=-224 and a.screen_x<224 and a.screen_y>=-128 and a.screen_y<256
+		camera.publish_actor(m,a)
 		if a.slot==10 then
 			keeper.publish(a)
 		elseif not taking then
 			if not busy then player.animate(m,a) end
 			player.publish(a)
+		end
+		if a==passer and m.phase==8 then
+			if m.special.actor.slot>a.slot then special.advance(m);special.publish(m) end
+			m.tick=m.tick+1;return true
 		end
 		::next_slot::
 	end
@@ -198,8 +230,15 @@ local advance<const> = function(m,keys)
 	if not b.parked then
 		if m.tick>=241 then relations.rank(m,m.ranks,b.x//65536,b.y//65536,true) end
 		if m.phase~=4 and b.flags&0xa000==0x2000 then b.land_ticks=b.land_ticks-1 end
-		if m.phase~=4 and m.phase~=3 and m.phase~=6 and b.flags&0xe0==0 then possession(m) end
-		ball.advance(b,t)
+		if b.flags&0x100~=0 then special_keeper.contact(m)
+		elseif m.phase~=4 and m.phase~=3 and m.phase~=6 and b.flags&0xe0==0 then possession(m) end
+		if not b.parked then
+			ball.advance(b,t)
+			if b.flags&0x200~=0 then
+				local sc<const> = camera.project(m,b.x//65536,b.y//65536,b.z//65536)
+				if sc>0 and sc<=0x80000 then m.chroma=(m.chroma+1)%31 end
+			end
+		end
 	end
 	if m.phase==4 and previous_phase~=4 then
 		m.stop_x,m.stop_y=b.x//65536,b.y//65536

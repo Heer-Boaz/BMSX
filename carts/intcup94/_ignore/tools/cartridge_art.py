@@ -25,7 +25,7 @@ def pack_players(program, regions, out):
     # with no outfielder LOD displacement at 12c54 / 13374 / 13434.
     ids.update(range(0xE6D, 0x1105))
     ids.update(range(0x111D, 0x117F))  # keeper wait, bounce and eight directional throws
-    ids.update(range(0x1191, 0x11D9))  # 12726: run-up/shoot and held-ball overlays
+    ids.update(range(0x117f, 0x11e5))  # 12726: run-up/shoot and held-ball overlays
     ids.update(range(0x2F, 0x40 + 17))
     ids.update(range(0x138F, 0x13DD))  # 21b30: full-size and distant advertising boards
     # 24ac6, 251c6: goal runs, jumps and solo/team gestures. 140f is a
@@ -41,6 +41,12 @@ def pack_players(program, regions, out):
     fixed.update(range(0x15cc,0x15ec))  # meter, names and the two rows of attempts
     fixed.update([0x15f1,0x15f2,0x1618,0x161c])
     ids.update(range(0x51,0x70));ids.update(range(0x9d,0xa1))
+    # 10858, 10bfc: big actors do NOT use the 6e6 field LOD. World
+    # stores four adjacent costume strips for each of the two pose programs.
+    fixed.update(range(0x1642,0x16af))
+    fixed.update(range(0x70,0x9d))  # 802c/8056 powered ball, three sizes
+    fixed.update(range(0x136f,0x138f))  # 8658: ground spray in eight directions
+    fixed.update(range(0x16af,0x16bf))  # 10d08/10d10/10dd8: torn goalmouth equipment
     ids.update(fixed)
     ids.update((0x11ED, 0x1472, 0x1473, 0x154C))  # P1 marker (da12), left/right posts (e2f4)
     # Keep one copy per original 16x16 pen image. Mirroring and zoom use
@@ -50,7 +56,7 @@ def pack_players(program, regions, out):
     runs = {}
     cells = bytearray()
     records = {}
-    banks_used = set()
+    banks_used = {0x8e,0x90}  # 10cb6 boot ball and 8072 Hyper ball ink
 
     def record(graphic,left,top,bank,flips,seq):
         key=bytes(seq)
@@ -128,6 +134,10 @@ def pack_players(program, regions, out):
     )
     levels = program[0x336E:0x338E]
     table = [packed_color(program,0x341d6+slot*2,levels) for slot in range(0x1000)]
+    # 34d2 -> 32f0 rotates pens 1..31 in bank 8a. One 64-byte
+    # palette write per changed presentation; no new VRAM row per phase.
+    cycle=table[0x8a1:0x8c0]
+    (out/'ic_chroma.bin').write_bytes(b''.join(struct.pack('<32H',0,*(cycle[-n:]+cycle[:-n])) for n in range(31)))
     palettes=bytearray()
     for bank in sorted(banks_used):
         palettes+=struct.pack('<I64H',bank,0,*[table[(bank<<4)|i] for i in range(1,64)])

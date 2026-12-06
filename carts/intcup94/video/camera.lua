@@ -39,6 +39,14 @@ local project<const> = function(c,x,y,z)
 	return scale,hi//16,s16(row+16)
 end
 
+-- 6760/c73e: publish once. The previous projection is also read by
+-- field AI; projecting only at presentation would change its decisions.
+local publish_actor<const> = function(m,a)
+	local sc<const>,x<const>,y<const> = project(m,a.air_x or a.x,a.y,a.draw_z)
+	a.scale,a.screen_x,a.screen_y=sc,x,y
+	a.visible=sc>0 and x>=-224 and x<224 and y>=-128 and y<256
+end
+
 -- 6a26 walks up the raster until the first inverse-projected texel
 -- reaches the far rim. Its quotient is monotone up to the horizon.
 -- Find that same transition without building/scanning 224 line records.
@@ -128,4 +136,4 @@ local follow<const> = function(m)
 	end
 	c.x,c.y=x+c.offset_x,y+c.offset_y
 end
-return {project=project,field_edge=field_edge,latch=latch,settle=settle,new=new,follow=follow}
+return {project=project,publish_actor=publish_actor,field_edge=field_edge,latch=latch,settle=settle,new=new,follow=follow}
