@@ -1,0 +1,22 @@
+local cabinet<const> = require('game/cabinet')
+local select<const> = require('game/selection')
+return {kind='integration',tests={
+	two_paid_boards_to_first_field=function(t)
+		t:wait_until('World title',function() return intcup94 and intcup94.phase==cabinet.title end,100)
+		t:press('Digit5',4);t:press('Digit6',4);t:down('Digit1');t:down('Digit2');t:wait_ticks(4)
+		t:up('Digit1');t:up('Digit2')
+		t:wait_until('member board',function() return intcup94.stage==select.members and intcup94.timer<=420 end,470)
+		t:capture('World member board, both stations')
+		t:press('ArrowRight',4);t:wait_ticks(8);t:press('ArrowRight',4);t:wait_ticks(8)
+		t:down('KeyC');t:down('KeyF');t:wait_ticks(5);t:up('KeyC');t:up('KeyF')
+		t:wait_until('both flag cursors',function() return intcup94.stage==select.countries and intcup94.timer<=610 end,330)
+		t:capture('World flag board')
+		t:press('ArrowDown',4);t:wait_ticks(10);t:press('ArrowDown',4);t:wait_ticks(10)
+		t:press('ArrowRight',4);t:wait_ticks(10);t:press('ArrowRight',4);t:wait_ticks(10)
+		t:down('KeyX');t:down('KeyG');t:wait_ticks(4);t:up('KeyX');t:up('KeyG')
+		t:wait_until('paid teams on pitch',function() return intcup94.phase==1 end,550)
+		assert(intcup94.cup.pads[0].member==2 and intcup94.cup.pads[1].member==7)
+		assert(intcup94.teams[0].id==16 and intcup94.teams[1].id==11)
+		t:capture('Chosen teams playing')
+	end,
+}}

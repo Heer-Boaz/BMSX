@@ -16,6 +16,11 @@ def tile_words(rom, p, count):
     return tiles[:count]
 
 
+def tile_rectangle(rom, p):
+    w,h=(n+1 for n in struct.unpack_from('>2H',rom,p))
+    return w,h,tile_words(rom,p+4,w*h)
+
+
 def flipped_tile(regions, code, attr):
     """F3 PF cell seen on the flipped cabinet screen (get_tile_info / scanline_draw)."""
     t = code & 0x1fff

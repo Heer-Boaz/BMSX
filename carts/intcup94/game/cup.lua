@@ -1,4 +1,5 @@
-local random<const> = require('game/random').advance
+local rolls<const> = require('game/random')
+local random<const> = rolls.advance
 local sound<const> = require('game/sound')
 local world<const>: *u8 = require('cartlib/rom_dir').resource('ic_cup').addr
 
@@ -7,6 +8,25 @@ local new<const> = function(country,member,port)
 	local pads<const> = {[0]=pad(0),pad(1)}
 	pads[port].side=port;pads[port].member=member
 	return {country=country,side=port,pads=pads,excluded={[country]=true}}
+end
+
+-- 8730/8774: the attract controller draws its two distinct countries
+-- and round before the first paid screen. Do not prescribe its exit seed.
+local attract_draw<const> = function(m)
+	local a,b
+	repeat
+		local pair<const> = rolls.longword(m)
+		a=((pair>>16)*40)>>16;b=((pair&65535)*40)>>16
+	until a~=b and world[a]~=255 and world[b]~=255
+	rolls.longword(m)
+end
+
+-- 1f868..1f8ee. Both paid sides are already known in versus. With
+-- one human side the CPU rejects missing World entries and the chosen team.
+local first_opponent<const> = function(m,home)
+	local away
+	repeat away=world[random(m)%40] until away~=255 and away~=home
+	return away
 end
 
 -- 2014a removes the defeated country for the rest of this credit's cup.
@@ -65,4 +85,4 @@ local advance<const> = function(m,f,pressed)
 	return false
 end
 
-return {new=new,enter=enter,advance=advance}
+return {attract_draw=attract_draw,first_opponent=first_opponent,new=new,enter=enter,advance=advance}

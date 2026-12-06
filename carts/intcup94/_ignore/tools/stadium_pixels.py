@@ -12,27 +12,13 @@ import struct
 import sys
 
 import numpy as np
-from PIL import Image
+from raster_capture import rgb555, pixels
 
 ref = Path(__file__).resolve().parents[3] / 'powergoal/_ignore/reference'
 sys.path[:0] = [str(ref), str(ref/'tools')]
 from update_manifest import parse_driver
 from powergoal.roms import audit_roms, reconstruct
 from playfield_tiles import flipped_tile
-
-
-def rgb555(rgb):
-    return ((rgb >> 19) & 31) | ((rgb >> 6) & 0x3e0) | ((rgb << 7) & 0x7c00)
-
-
-def pixels(path, guest):
-    im = Image.open(path).convert('RGB')
-    if guest:
-        assert im.size == (320,240)
-        im = im.crop((0,8,320,232))
-    assert im.size == (320,224)
-    r,g,b = np.moveaxis(np.asarray(im,dtype=np.int32),2,0)
-    return rgb555(r<<16 | g<<8 | b)
 
 
 def sample(prefix, pf, cell):

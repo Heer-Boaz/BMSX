@@ -3,7 +3,7 @@ local play<const> = require('tests/field_driver').play
 local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX'}
 return {kind='integration',tests={
 	french_kickoff_after_an_american_goal=function(t)
-		start(t)
+		start(t,true)
 		-- Score in live play. A keeper is allowed to stop the first attempt;
 		-- it is the ensuing goal and French restart that this scenario tests.
 		local keys=0
@@ -40,7 +40,7 @@ return {kind='integration',tests={
 		assert(game.score.seconds~=seconds,'clock did not resume')
 	end,
 	from_kickoff_to_touchline=function(t)
-		start(t)
+		start(t,true)
 		t:wait_until('kickoff',function() return intcup94~=nil and intcup94.phase==1 end,600)
 		t:down('ArrowDown')
 		t:wait_until('touchline',function() return intcup94.phase==3 end,700)
@@ -56,7 +56,7 @@ return {kind='integration',tests={
 		assert(intcup94==game and game.score.goals[0]==0 and game.score.goals[1]==0 and game.score.fraction~=fraction)
 	end,
 	controlled_pass=function(t)
-		start(t)
+		start(t,true)
 		t:wait_until('kickoff',function() return intcup94~=nil and intcup94.phase==1 end,600)
 		t:down('ArrowRight')
 		t:wait_until('right with ball',function() return intcup94.ball.heading==128 and intcup94.ball.speed==26 end,50)

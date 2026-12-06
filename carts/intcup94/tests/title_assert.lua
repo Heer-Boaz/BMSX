@@ -11,7 +11,7 @@ return {kind='integration',tests={
 		t:up('Digit1');t:up('Digit5');t:wait_ticks(4)
 		t:press('Digit5',4);assert(intcup94.credits==2)
 		t:press('Digit1',4)
-		t:wait_until('first field',function() return intcup94.phase==0 end,90)
+		t:wait_until('paid member board',function() return intcup94.phase==cabinet.choose and intcup94.ports[0].paid end,20)
 		assert(intcup94.credits==1)
 	end,
 }}

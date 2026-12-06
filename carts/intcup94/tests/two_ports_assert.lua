@@ -7,10 +7,14 @@ local kick<const> = require('game/kick')
 local finish<const> = require('game/full_time')
 
 local start<const> = function(credits,keys)
-	local c<const> = cabinet.enter(credits,0)
+	local c<const> = cabinet.enter(credits,0,0,0)
 	for i=1,3 do cabinet.advance(c,0) end
-	local _,m<const> = cabinet.advance(c,keys)
-	return m
+	cabinet.advance(c,keys)
+	for t=1,2300 do
+		local _,m<const> = cabinet.advance(c,t%60==20 and 0x1010 or 0)
+		if m then return m end
+	end
+	error('no paid field')
 end
 local choose<const> = function(m,side)
 	-- P2's live two-flag chooser defaults to the right-hand field team.
@@ -22,13 +26,13 @@ end
 
 return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=190000000},tests={
 	two_coin_closures_not_held_starts=function()
-		local c<const> = cabinet.enter(0,0)
+		local c<const> = cabinet.enter(0,0,0,0)
 		cabinet.advance(c,0x4040);cabinet.advance(c,0x4040);cabinet.advance(c,0);cabinet.advance(c,0)
 		assert(c.credits==2)
-		local _,m<const> = cabinet.advance(c,0x8080)
-		assert(m.credits==0 and m.cup.pads[0].actor and m.cup.pads[1].stage==1)
-		for i=1,5 do match.advance(m,0x8080) end
-		assert(m.credits==0 and m.cup.pads[1].stage==1)
+		cabinet.advance(c,0x8080)
+		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
+		for i=1,5 do cabinet.advance(c,0x8080) end
+		assert(c.credits==0 and c.phase==cabinet.choose)
 		local one<const> = start(1,0x8080)
 		assert(one.cup.pads[0].actor and not one.cup.pads[1].actor and one.cup.pads[1].stage==0)
 		local right<const> = start(1,0x8000)
@@ -59,7 +63,6 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 	end,
 	away_release_is_not_home_credit=function()
 		local m<const> = start(2,0x8080)
-		choose(m,1)
 		local p<const>,q<const> = m.cup.pads[0],m.cup.pads[1]
 		local a<const> = q.actor
 		m.owner=a;a.has_ball=true;m.ball.flags=0xc001;m.ball.x=0x1a10<<16
@@ -68,7 +71,7 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 	end,
 	taker_and_keeper_use_different_ports=function()
 		local m<const> = start(2,0x8080)
-		choose(m,1);pk.begin(m,1)
+		pk.begin(m,1)
 		local p<const> = m.shootout
 		assert(p.taker==m.cup.pads[1] and p.goalie==m.cup.pads[0])
 		for i=1,184 do pk.advance(m,16,i) end
@@ -84,7 +87,6 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 	end,
 	away_port_pays_to_extend_a_versus_game=function()
 		local m<const> = start(2,0x8080)
-		choose(m,1)
 		while m.tick<300 do match.advance(m,0) end
 		m.score.goals[1]=1;m.score.minutes=0;m.score.seconds=0
 		match.advance(m,0)

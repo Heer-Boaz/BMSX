@@ -106,6 +106,27 @@ end
 
 -- Countries and member colours are independent CLUT sources. The ROM
 -- contains each strip once; changing hair does not reupload team fabric.
+local apply_colors<const> = function(mask)
+	local n<const> = *patch_count
+	local data<const> = colors+4+n*sizeof(ic_color_patch)
+	for i=0,n-1 do
+		local p<const>: *ic_color_patch = &patches[i]
+		local id<const> = sources[p->source]
+		if mask&(1<<p->source)~=0 and id~=previous[p->source] then
+			upload(data+p->offset+2*((p->count+1)&~1)*id,cluts.x+p->x,cluts.y+p->row,p->count,1)
+		end
+	end
+	for i=0,5 do if mask&(1<<i)~=0 then previous[i]=sources[i] end end
+end
+
+-- Member/country preview writes the same face and fabric CLUTs used on
+-- the pitch. It does not own the active field flags or a second set of kits.
+local select_colors<const> = function(port,member,dye,kit)
+	if sources[2+port]==member*2+dye and sources[4+port]==kit then return end
+	sources[2+port]=member*2+dye;sources[4+port]=kit
+	apply_colors(20<<port)
+end
+
 local bind_teams<const> = function(m)
 	sources[0],sources[1]=m.teams[0].id,m.teams[1].id
 	for port=0,1 do
@@ -113,19 +134,10 @@ local bind_teams<const> = function(m)
 		if p.side<0 then sources[2+port]=16+p.member;sources[4+port]=40+p.member
 		else sources[2+port]=2*p.member+p.dye;sources[4+port]=m.teams[p.side].id end
 	end
-	local n<const> = *patch_count
-	local data<const> = colors+4+n*sizeof(ic_color_patch)
-	for i=0,n-1 do
-		local p<const>: *ic_color_patch = &patches[i]
-		local id<const> = sources[p->source]
-		if id~=previous[p->source] then
-			upload(data+p->offset+2*((p->count+1)&~1)*id,cluts.x+p->x,cluts.y+p->row,p->count,1)
-		end
-	end
 	for side=0,1 do
 		if sources[side]~=previous[side] then upload(flags+2304*sources[side],hud.x+32,hud.y+160+16*side,72,16) end
 	end
-	for i=0,5 do previous[i]=sources[i] end
+	apply_colors(63)
 end
 
 -- 6c12 selects the tile-strip descriptor. A pitch change replaces the
@@ -275,4 +287,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,cycle=cycle,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,face=face,banner=banner,draw=draw,submit=submitted}
+return {init=init,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,face=face,banner=banner,draw=draw,submit=submitted}

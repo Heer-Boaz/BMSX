@@ -28,7 +28,7 @@ input.push_context(1,'cabinet',{move_up={'ArrowUp'},move_down={'ArrowDown'},move
 input.add_player(2)
 input.push_context(2,'cabinet',{move_up={'KeyW'},move_down={'KeyS'},move_left={'KeyA'},move_right={'KeyD'},
 	shoot={'KeyF'},pass={'KeyG'},coin={'Digit6'},join={'Digit2'}},pads)
-intcup94=cabinet.enter(0,0)
+intcup94=cabinet.enter(0,0,0,0)
 pitch.present(intcup94,back);display.origin(back);front,back=back,front
 -- Establish the input / arcade-clock phase at a display edge, not at
 -- whichever sample happens to finish uploading the initial scene.

@@ -4,7 +4,7 @@ local finish<const> = require('game/full_time')
 
 return {kind='integration',phase_cycles={single_paid_cup_to_championship=406425600},tests={
 	single_paid_cup_to_championship=function(t)
-		start(t)
+		start(t,true)
 		local played={[intcup94.cup.country]=true}
 		for round=1,7 do
 			t:wait_until('live kickoff',function() return intcup94.phase==1 and intcup94.tick>248 end,520)

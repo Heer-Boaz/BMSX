@@ -25,11 +25,11 @@ local controls<const> = require('game/controls')
 local teams<const> = require('game/teams')
 local random<const> = require('game/random').advance
 
-local new<const> = function(cup,away,round,difficulty,turf)
+local new<const> = function(cup,away,round,difficulty,turf,rng,field_clock)
 	local pair<const> = {[0]=teams.select(cup.side==0 and cup.country or away,0,difficulty),teams.select(cup.side==1 and cup.country or away,1,difficulty)}
-	local m<const> = {tick=-69,field_clock=0x94e,stand_zone=-1,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,roster_revision=0,phase=0,line_pending=false,stop_x=0,stop_y=0,
+	local m<const> = {tick=-69,field_clock=field_clock,stand_zone=-1,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,roster_revision=0,phase=0,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,spectators=0,crowd_frame=0,cheer=-1,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
-		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=0,round=round,difficulty=difficulty,skill=0,chroma=0,foot_sound_phase=0}
+		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=rng,round=round,difficulty=difficulty,skill=0,chroma=0,foot_sound_phase=0}
 	for side=0,1 do
 		m.score.panels[side].coach=pair[side].coach
 		for i=0,9 do
@@ -130,11 +130,8 @@ local advance<const> = function(m,keys)
 				level=math.min(32,level+2+math.min(8,math.abs(m.score.goals[0]-m.score.goals[1])))
 				turf=random(m)%3;if turf==m.turf then turf=(turf+1)%3 end
 			else level=math.max(3+2*(round-1),level-4) end
-			local next<const> = new(m.cup,away,round,level,turf)
-			next.rng=m.rng;next.credits=m.credits;next.keys=keys
-			-- 3b36 starts the field presentation 70 ticks before the
-			-- first 22 field tasks. Keep the cabinet clock running through it.
-			next.field_clock=(m.field_clock+m.tick+69)&65535
+			local next<const> = new(m.cup,away,round,level,turf,m.rng,(m.field_clock+m.tick+69)&65535)
+			next.credits=m.credits;next.keys=keys
 			return true,next
 		end
 		return redraw

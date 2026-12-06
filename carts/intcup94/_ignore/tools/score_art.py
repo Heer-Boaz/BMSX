@@ -2,7 +2,7 @@
 import struct
 
 from powergoal.assets import decode_tile
-from playfield_tiles import tile_words
+from playfield_tiles import tile_words, tile_rectangle
 from finish_art import finish_rects
 from cup_art import caption_line, cup_shapes
 from field_hud import hud_pens
@@ -16,19 +16,16 @@ CAPTION = 0x18a0
 
 
 def score_shapes(rom,staff_shapes):
-    def rect(ident,p,bank):
-        w,h=struct.unpack_from('>HH',rom,p);w+=1;h+=1
-        return ident,bank,w,h,tile_words(rom,p+4,w*h)
     # 2d0fc uses two halves. Only the left half carries F3 X-flip clear.
     for i,ptr in enumerate(struct.unpack_from('>14I',rom,0x2d0aa)):
-        yield rect(0x1a30+i,ptr,0x143)
+        yield 0x1a30+i,0x143,*tile_rectangle(rom,ptr)
     for i,(ptr,bank) in enumerate(((0x39af6,0x144),(0x39b38,0x145),(0x379c0,0x146),(0x39b64,0x147))):
-        yield rect(0x1a40+i,ptr,bank)
+        yield 0x1a40+i,bank,*tile_rectangle(rom,ptr)
     yield from cup_shapes(rom)
     yield from staff_shapes
     for side in range(2):
         for frame,p in enumerate(struct.unpack_from('>48I',rom,0x224f2)):
-            yield rect(PANEL+64*side+frame,p,0x100+side)
+            yield PANEL+64*side+frame,0x100+side,*tile_rectangle(rom,p)
     # 1db5c: big score glyphs are four columns read from a 24-word stride.
     for i,k in enumerate(struct.unpack_from('>11H',rom,0x1dba0)):
         tiles=[struct.unpack_from('>H',rom,0x371e6+2*(4*k+24*y+x))[0] for y in range(5) for x in range(4)]
@@ -61,9 +58,9 @@ def score_shapes(rom,staff_shapes):
     for member in range(8):
         for pose in sorted(set(rom[0x1df9a+64*member:0x1df9e+64*member])):
             p,=struct.unpack_from('>I',rom,0x1dcbe+4*pose)
-            yield rect(0x1900+pose,p,0x10f)
+            yield 0x1900+pose,0x10f,*tile_rectangle(rom,p)
     for ident,p,bank in finish_rects(rom):
-        yield rect(ident,p,bank)
+        yield ident,bank,*tile_rectangle(rom,p)
     # 1ff26/1ff46 use 1da42. TOTAL uses its separate double-height font.
     for i in range(10):
         yield 0x1a10+i,0x105,1,1,[struct.unpack_from('>H',rom,0x37732+2*i)[0]]

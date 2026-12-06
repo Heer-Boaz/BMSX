@@ -2,6 +2,8 @@
 
 import struct
 from itertools import chain
+
+from selection_art import selection_shapes, selection_pens, selection_cluts
 from field_hud import station_pens
 from title_art import title_pens, title_cluts
 from powergoal.assets import decode_tile
@@ -48,6 +50,7 @@ def pack_players(program, regions, out):
     fixed.update(range(0x70,0x9d))  # 802c/8056 powered ball, three sizes
     fixed.update(range(0x136f,0x138f))  # 8658: ground spray in eight directions
     fixed.update(range(0x16af,0x16bf))  # 10d08/10d10/10dd8: torn goalmouth equipment
+    fixed.update(range(0x10));fixed.update(range(0x27,0x2f))  # 1cba4 / 1cc2e / 1d52e
     ids.update(fixed)
     ids.update(range(0x11e5,0x11f9))  # da12: side, captain bit and physical port
     ids.update((0x1472,0x1473,0x154c))  # goalposts and ground shadow
@@ -101,7 +104,7 @@ def pack_players(program, regions, out):
     pf_cache={}
     script,staff=compile_roll(program)
     (out/"ic_staff.bin").write_bytes(script)
-    for ident,bank,w,h,tiles in score_shapes(program,staff):
+    for ident,bank,w,h,tiles in chain(score_shapes(program,staff),selection_shapes(program)):
         # 22760 uses 1d3ba instead of 38fa: reverse tile order AND pen
         # direction, about this particular frame's own width.
         right_panel = bank == 0x101
@@ -114,7 +117,7 @@ def pack_players(program, regions, out):
         record(ident,0,0,bank,int(right_panel),seq)
     sign=picture(program,0xeac0)
     logo=picture(program,0x3a9e8)
-    for ident,bank,w,h,pixels in chain(finish_pens(program,sign),title_pens(program,logo),cup_pens(program),station_pens(program)):
+    for ident,bank,w,h,pixels in chain(finish_pens(program,sign),title_pens(program,logo),cup_pens(program),station_pens(program),selection_pens(program)):
         seq=bytearray()
         for y in range(0,h,16):
             for x in range(0,w,16):
@@ -175,7 +178,7 @@ def pack_players(program, regions, out):
             addrs[25:]=[0x13974+2*i for i in range(7)]
         pal=[packed_color(program,a,levels) for a in addrs[1:]]
         palettes+=struct.pack('<I64H',bank,0,*pal,*([0]*32))
-    for bank,colors in title_cluts(program,logo):
+    for bank,colors in chain(title_cluts(program,logo),selection_cluts(program)):
         palettes+=struct.pack('<I64H',bank,*colors,*([0]*(64-len(colors))))
     (out/'ic_cluts.bin').write_bytes(palettes)
     pack_colors(program,palettes,out)

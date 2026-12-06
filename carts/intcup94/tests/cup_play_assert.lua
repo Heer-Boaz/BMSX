@@ -5,7 +5,7 @@ local play<const> = require('tests/field_driver').play
 
 return {kind='unit',phase_cycles={natural_single_credit=2032128000},tests={
 	natural_single_credit=function(tst)
-		local m=cabinet.enter(0,0)
+		local m=cabinet.enter(0,0,0,0)
 		for t=1,17000 do
 			local keys=t==2 and 64 or (t==7 and 128 or 0)
 			if m.phase>=0 then keys=play(m) end

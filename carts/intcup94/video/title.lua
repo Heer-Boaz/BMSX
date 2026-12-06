@@ -1,7 +1,9 @@
 local art<const> = require('video/indexed')
+local selection<const> = require('video/selection')
 local cabinet<const> = require('game/cabinet')
 
 local draw<const> = function(batch,m)
+	if m.phase==cabinet.choose then selection.draw(batch,m);return end
 	if m.phase==cabinet.start then
 		art.start_background(batch,m.tick)
 		art.draw(batch,0x1a47,0,88,112,256,256);art.draw(batch,0x1a48,0,88,128,256,256)

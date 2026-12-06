@@ -2,7 +2,7 @@
 import struct
 
 from field_hud import char_panel
-from playfield_tiles import tile_words
+from playfield_tiles import tile_rectangle
 
 
 def caption_line(rom, p):
@@ -21,14 +21,11 @@ def caption_line(rom, p):
 
 
 def cup_shapes(rom):
-    def rect(ident,p,bank):
-        w,h = (n+1 for n in struct.unpack_from('>2H',rom,p))
-        return ident,bank,w,h,tile_words(rom,p+4,w*h)
     for i,p in enumerate(reversed(struct.unpack_from('>14I',rom,0x1faae+28*4))):
-        yield rect(0x1b00+i,p,0x15a)
+        yield 0x1b00+i,0x15a,*tile_rectangle(rom,p)
     for team,p in enumerate(struct.unpack_from('>40I',rom,0x1c6e2)):
-        yield rect(0x1b10+team,p,0x106)
-    yield rect(0x1b38,0x39bdc,0x105)
+        yield 0x1b10+team,0x106,*tile_rectangle(rom,p)
+    yield 0x1b38,0x105,*tile_rectangle(rom,0x39bdc)
     for i in range(10):
         yield 0x1b80+i,0x141,1,2,[struct.unpack_from('>H',rom,p+2*i)[0] for p in (0x37952,0x37966)]
     for i in range(7):
