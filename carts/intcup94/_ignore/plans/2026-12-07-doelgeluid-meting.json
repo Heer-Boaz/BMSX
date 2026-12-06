@@ -1,0 +1,849 @@
+{
+  "measured": "2026-12-06/07 Europe/Amsterdam, International Cup 94 World 2.2O",
+  "test_basis": {
+    "game": "900ff0c3d95f0446f7298230cf02bc2329e0c36a",
+    "upstream_master_observed": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947",
+    "comparison_game": "a2a699e14cb3d39a10950b0cd81f9940a4add66e",
+    "role": "Observation at test time only. Build with current BMSX, BIOS and cartlib."
+  },
+  "artifacts": {
+    "intcup94.rom": {
+      "bytes": 20134108,
+      "sha256": "a470f7bda17c3bdbc58c120811b8a8a3b0dd60042eba825153865062280da215"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 23391010,
+      "sha256": "d60052a02d4dde9d7981c49cfde26542c7cd47b8cabe49434d6a70a544ca883f"
+    },
+    "bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a"
+    },
+    "bmsx-bios.debug.rom": {
+      "bytes": 2805056,
+      "sha256": "e3b5292e5cab813a153a517c1568c01b75d53c766539742b06c5af62fcc5dd22"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5108184,
+      "sha256": "5a2ef0d7fa193b862c8798e0d532394ee089eae5bf64c5470d16b17b28c02586"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 795168,
+      "sha256": "c979dd4e7bf13680fdad8b718bdf6162342f767fc0ebecc7d5bcaf608e267e5d"
+    }
+  },
+  "two_private_builds": {
+    "files": 102,
+    "sha256_of_sorted_sha256sum_manifest": "8615ebc70ce547b3ccdd9178f95f2399ac75efd5d0a00468fb846d5828f8413b",
+    "bytes_before_rompacking": 43782430,
+    "new_release_bytes": 2702318,
+    "old_release_bytes": 17431790
+  },
+  "world": {
+    "odd": {
+      "plane_hex": "13b8",
+      "issue_hex": [
+        [
+          "13b8",
+          "7d",
+          "17022"
+        ],
+        [
+          "1671",
+          "54",
+          "171c0"
+        ]
+      ],
+      "resume_hex": "17b1",
+      "matched_en_packets": 8
+    },
+    "even": {
+      "plane_hex": "13b8",
+      "issue_hex": [
+        [
+          "13b8",
+          "7e",
+          "17022"
+        ],
+        [
+          "13f5",
+          "7d",
+          "17100"
+        ],
+        [
+          "1671",
+          "54",
+          "171c0"
+        ]
+      ],
+      "resume_hex": "17b1",
+      "matched_en_packets": 12
+    },
+    "late": {
+      "plane_hex": "13b8",
+      "issue_hex": [
+        [
+          "13b8",
+          "7d",
+          "17022"
+        ],
+        [
+          "14ef",
+          "79",
+          "171c0"
+        ]
+      ],
+      "resume_hex": "16c1",
+      "matched_en_packets": 8
+    },
+    "own": {
+      "plane_hex": "13b8",
+      "issue_hex": [],
+      "resume_hex": "16bf",
+      "matched_en_packets": 0
+    },
+    "super": {
+      "plane_hex": "14fe",
+      "issue_hex": [
+        [
+          "14fe",
+          "7f",
+          "17006"
+        ],
+        [
+          "17ad",
+          "79",
+          "171c0"
+        ]
+      ],
+      "resume_hex": "1912",
+      "matched_en_packets": 8
+    },
+    "hyper": {
+      "plane_hex": "1525",
+      "issue_hex": [
+        [
+          "1525",
+          "7f",
+          "17006"
+        ],
+        [
+          "171c",
+          "54",
+          "171c0"
+        ]
+      ],
+      "resume_hex": "1867",
+      "matched_en_packets": 8
+    }
+  },
+  "built_scores": {
+    "54": {
+      "stem": "goal",
+      "bpm": 188,
+      "world_lanes": 7,
+      "world_keys": 142,
+      "packed_stereo_patches": 63,
+      "issued_attacks": 109,
+      "max_slots": 8,
+      "score_bytes": 856,
+      "score_sha256": "507635bd02ac3a3d42a33e45fd2ecd8ced3ed8613b70582e845780c37e411c43",
+      "stereo_key_frames": 939606,
+      "source_rate": 29761,
+      "prefix_frames": 768
+    },
+    "79": {
+      "stem": "goal2",
+      "bpm": 188,
+      "world_lanes": 7,
+      "world_keys": 224,
+      "packed_stereo_patches": 142,
+      "issued_attacks": 188,
+      "max_slots": 8,
+      "score_bytes": 1644,
+      "score_sha256": "92a68aa6d9ddd4b70eac326ebac9bbfef1f5195e47380152c6344cab7643cac2",
+      "stereo_key_frames": 1229064,
+      "source_rate": 29761,
+      "prefix_frames": 768
+    },
+    "7d": {
+      "stem": "goal_call",
+      "bpm": 120,
+      "world_lanes": 2,
+      "world_keys": 2,
+      "packed_stereo_patches": 2,
+      "issued_attacks": 2,
+      "max_slots": 2,
+      "score_bytes": 60,
+      "score_sha256": "2147401bc56f5cec212e58b114ebcca30070b50a19ae970656d7a9180acf2a9e",
+      "stereo_key_frames": 195559,
+      "source_rate": 29761,
+      "prefix_frames": 768
+    },
+    "7e": {
+      "stem": "even_goal",
+      "bpm": 120,
+      "world_lanes": 2,
+      "world_keys": 2,
+      "packed_stereo_patches": 2,
+      "issued_attacks": 2,
+      "max_slots": 2,
+      "score_bytes": 60,
+      "score_sha256": "4204ba191f33980cf648ce851d7100a28cc26fcf22441c314a166097a1b21637",
+      "stereo_key_frames": 83258,
+      "source_rate": 29761,
+      "prefix_frames": 768
+    },
+    "7f": {
+      "stem": "super_goal",
+      "bpm": 120,
+      "world_lanes": 2,
+      "world_keys": 2,
+      "packed_stereo_patches": 2,
+      "issued_attacks": 2,
+      "max_slots": 2,
+      "score_bytes": 60,
+      "score_sha256": "20bda098be5cd4453625729470b8f6fc586af028ad68f9dba8325d5c2247a93e",
+      "stereo_key_frames": 138637,
+      "source_rate": 29761,
+      "prefix_frames": 768
+    }
+  },
+  "release_routes": {
+    "cup": {
+      "timeline": "doelgeluid-cup-input.json.gz",
+      "sha256_gzip": "abae593b894458e4cbbd00965591fc0fae2d3469e3b5071d6e5505c436266245",
+      "physical_edges": 219,
+      "capture_presentations": [
+        1250,
+        1700,
+        2200,
+        3200,
+        4100,
+        5200
+      ],
+      "identical_captures_in_controls": [
+        "echo",
+        "fanfare",
+        "shout"
+      ],
+      "events_at_end_seconds_keys": [
+        [
+          "goal_call",
+          32.1108,
+          43.0858,
+          2
+        ],
+        [
+          "goal",
+          38.3833,
+          43.0858,
+          109
+        ],
+        [
+          "even",
+          63.3827,
+          64.8428,
+          2
+        ],
+        [
+          "goal_call",
+          64.4076,
+          78.2739,
+          2
+        ],
+        [
+          "goal",
+          72.8268,
+          78.2739,
+          109
+        ],
+        [
+          "goal_call",
+          83.8003,
+          94.2904,
+          2
+        ],
+        [
+          "goal",
+          89.608,
+          94.2904,
+          109
+        ]
+      ],
+      "worst_note_issue_clock_ms": 19.85
+    },
+    "versus": {
+      "timeline": "doelgeluid-versus-input.json.gz",
+      "sha256_gzip": "f90fe475699a9437360634d5b12687855493793bfa4f449161f6e364e3587de9",
+      "physical_edges": 326,
+      "capture_presentations": [
+        1250,
+        1700,
+        2200,
+        3200,
+        4100,
+        5000
+      ],
+      "identical_captures_in_controls": [
+        "echo",
+        "fanfare",
+        "shout"
+      ],
+      "events_at_end_seconds_keys": [
+        [
+          "goal_call",
+          58.7204,
+          72.0642,
+          2
+        ],
+        [
+          "goal",
+          67.1005,
+          72.0642,
+          109
+        ],
+        [
+          "even",
+          82.6523,
+          84.1124,
+          2
+        ],
+        [
+          "goal_call",
+          83.6596,
+          95.9182,
+          2
+        ],
+        [
+          "goal",
+          90.6329,
+          95.9182,
+          109
+        ]
+      ],
+      "worst_note_issue_clock_ms": 19.92
+    },
+    "super": {
+      "timeline": "doelgeluid-super-input.json.gz",
+      "sha256_gzip": "0efb578a75e3013f1c75ae1e1a3d9d77e6143b58182a925b24e252c15378c7f3",
+      "physical_edges": 458,
+      "capture_presentations": [
+        4656,
+        4776,
+        4819,
+        4861,
+        5467
+      ],
+      "identical_captures_in_controls": [
+        "echo",
+        "fanfare"
+      ],
+      "events_at_end_seconds_keys": [
+        [
+          "special",
+          98.6888,
+          101.1017,
+          2
+        ],
+        [
+          "goal2",
+          103.9364,
+          110.8495,
+          188
+        ]
+      ],
+      "worst_note_issue_clock_ms": 19.65
+    },
+    "hyper": {
+      "timeline": "doelgeluid-hyper-input.json.gz",
+      "sha256_gzip": "b85acef9aac4526d6b17eac00e2c4fcc7c1e0d6f50186695b1e887df7be04fad",
+      "physical_edges": 302,
+      "capture_presentations": [
+        3600,
+        4700,
+        5250,
+        6762,
+        6916,
+        6960,
+        6983,
+        7075,
+        7688
+      ],
+      "identical_captures_in_controls": [
+        "echo",
+        "fanfare",
+        "shout"
+      ],
+      "events_at_end_seconds_keys": [
+        [
+          "goal_call",
+          65.6938,
+          83.9008,
+          2
+        ],
+        [
+          "goal2",
+          77.5504,
+          83.9008,
+          188
+        ],
+        [
+          "special",
+          143.1829,
+          145.5958,
+          2
+        ],
+        [
+          "goal2",
+          148.4491,
+          155.4827,
+          188
+        ]
+      ],
+      "worst_note_issue_clock_ms": 19.65
+    }
+  },
+  "stereo_world_dac_comparison": {
+    "method": "Real public Libretro callback, 48 kHz stereo. Identical cold input; subtract private key-gain-only control after mixing. One first-transient alignment per programme, none per window. Report unmuted field on same alignment. Spectra use 2048-point windows at 10ms hops. Bus issue origin is independently estimated at the callback boundary, not sample-accurate command time.",
+    "representative_first_instance_per_program": {
+      "goal_call": {
+        "route": "cup",
+        "aligned_first_attack_s": 32.138292,
+        "attack_waveform_corr": 0.9997,
+        "attack_gain": 1.004,
+        "windows": [
+          {
+            "seconds": [
+              0.05,
+              0.6
+            ],
+            "spectrum_L_R": [
+              0.9671,
+              0.9625
+            ],
+            "half_window_rotated_L_R": [
+              -0.5152,
+              -0.4989
+            ],
+            "unmuted_field_L_R": [
+              0.1733,
+              0.1741
+            ],
+            "rms_ratio_L_R": [
+              1.002,
+              1.002
+            ]
+          },
+          {
+            "seconds": [
+              1.2,
+              2.0
+            ],
+            "spectrum_L_R": [
+              0.9378,
+              0.9404
+            ],
+            "half_window_rotated_L_R": [
+              -0.3717,
+              -0.2825
+            ],
+            "unmuted_field_L_R": [
+              0.0926,
+              0.128
+            ],
+            "rms_ratio_L_R": [
+              0.993,
+              1.011
+            ]
+          },
+          {
+            "seconds": [
+              4.05,
+              4.78
+            ],
+            "spectrum_L_R": [
+              0.9277,
+              0.9246
+            ],
+            "half_window_rotated_L_R": [
+              -0.2204,
+              -0.1496
+            ],
+            "unmuted_field_L_R": [
+              0.1186,
+              0.1227
+            ],
+            "rms_ratio_L_R": [
+              0.986,
+              1.038
+            ]
+          }
+        ]
+      },
+      "goal": {
+        "route": "cup",
+        "aligned_first_attack_s": 38.424875,
+        "attack_waveform_corr": 0.6003,
+        "attack_gain": 0.581,
+        "windows": [
+          {
+            "seconds": [
+              0.04,
+              1.2
+            ],
+            "spectrum_L_R": [
+              0.8761,
+              0.8701
+            ],
+            "half_window_rotated_L_R": [
+              -0.3268,
+              -0.2794
+            ],
+            "unmuted_field_L_R": [
+              0.8761,
+              0.8701
+            ],
+            "rms_ratio_L_R": [
+              0.976,
+              0.991
+            ]
+          },
+          {
+            "seconds": [
+              1.2,
+              2.4
+            ],
+            "spectrum_L_R": [
+              0.8033,
+              0.7791
+            ],
+            "half_window_rotated_L_R": [
+              -0.0739,
+              -0.035
+            ],
+            "unmuted_field_L_R": [
+              0.8033,
+              0.7791
+            ],
+            "rms_ratio_L_R": [
+              0.958,
+              0.952
+            ]
+          },
+          {
+            "seconds": [
+              2.4,
+              3.65
+            ],
+            "spectrum_L_R": [
+              0.7808,
+              0.7496
+            ],
+            "half_window_rotated_L_R": [
+              -0.1536,
+              -0.1262
+            ],
+            "unmuted_field_L_R": [
+              0.7336,
+              0.7097
+            ],
+            "rms_ratio_L_R": [
+              0.963,
+              0.932
+            ]
+          }
+        ]
+      },
+      "even": {
+        "route": "cup",
+        "aligned_first_attack_s": 63.410438,
+        "attack_waveform_corr": 0.9938,
+        "attack_gain": 1.004,
+        "windows": [
+          {
+            "seconds": [
+              0.05,
+              0.6
+            ],
+            "spectrum_L_R": [
+              0.9779,
+              0.9777
+            ],
+            "half_window_rotated_L_R": [
+              -0.371,
+              -0.421
+            ],
+            "unmuted_field_L_R": [
+              0.2917,
+              0.2934
+            ],
+            "rms_ratio_L_R": [
+              1.004,
+              1.011
+            ]
+          },
+          {
+            "seconds": [
+              0.64,
+              1.1
+            ],
+            "spectrum_L_R": [
+              0.9751,
+              0.9755
+            ],
+            "half_window_rotated_L_R": [
+              -0.4452,
+              -0.4594
+            ],
+            "unmuted_field_L_R": [
+              0.3984,
+              0.3726
+            ],
+            "rms_ratio_L_R": [
+              1.017,
+              1.004
+            ]
+          }
+        ]
+      },
+      "special": {
+        "route": "super",
+        "aligned_first_attack_s": 98.712479,
+        "attack_waveform_corr": 0.9978,
+        "attack_gain": 1.004,
+        "windows": [
+          {
+            "seconds": [
+              0.06,
+              0.85
+            ],
+            "spectrum_L_R": [
+              0.9708,
+              0.972
+            ],
+            "half_window_rotated_L_R": [
+              -0.2725,
+              -0.3121
+            ],
+            "unmuted_field_L_R": [
+              0.2813,
+              0.3018
+            ],
+            "rms_ratio_L_R": [
+              0.966,
+              0.968
+            ]
+          },
+          {
+            "seconds": [
+              0.9,
+              1.52
+            ],
+            "spectrum_L_R": [
+              0.972,
+              0.9715
+            ],
+            "half_window_rotated_L_R": [
+              -0.3808,
+              -0.3907
+            ],
+            "unmuted_field_L_R": [
+              0.5181,
+              0.4696
+            ],
+            "rms_ratio_L_R": [
+              1.015,
+              1.004
+            ]
+          },
+          {
+            "seconds": [
+              1.75,
+              2.1
+            ],
+            "spectrum_L_R": [
+              0.9596,
+              0.9534
+            ],
+            "half_window_rotated_L_R": [
+              -0.4374,
+              -0.4255
+            ],
+            "unmuted_field_L_R": [
+              0.3895,
+              0.4017
+            ],
+            "rms_ratio_L_R": [
+              1.04,
+              1.078
+            ]
+          }
+        ]
+      },
+      "goal2": {
+        "route": "super",
+        "aligned_first_attack_s": 103.971979,
+        "attack_waveform_corr": 0.8324,
+        "attack_gain": 0.819,
+        "windows": [
+          {
+            "seconds": [
+              0.04,
+              1.2
+            ],
+            "spectrum_L_R": [
+              0.8285,
+              0.7843
+            ],
+            "half_window_rotated_L_R": [
+              -0.3529,
+              -0.155
+            ],
+            "unmuted_field_L_R": [
+              0.8285,
+              0.7843
+            ],
+            "rms_ratio_L_R": [
+              0.936,
+              0.933
+            ]
+          },
+          {
+            "seconds": [
+              1.2,
+              2.4
+            ],
+            "spectrum_L_R": [
+              0.8055,
+              0.7696
+            ],
+            "half_window_rotated_L_R": [
+              -0.1556,
+              -0.0256
+            ],
+            "unmuted_field_L_R": [
+              0.8055,
+              0.7696
+            ],
+            "rms_ratio_L_R": [
+              0.907,
+              0.925
+            ]
+          },
+          {
+            "seconds": [
+              2.4,
+              3.65
+            ],
+            "spectrum_L_R": [
+              0.7546,
+              0.7364
+            ],
+            "half_window_rotated_L_R": [
+              -0.006,
+              0.0082
+            ],
+            "unmuted_field_L_R": [
+              0.7546,
+              0.7364
+            ],
+            "rms_ratio_L_R": [
+              0.994,
+              0.97
+            ]
+          },
+          {
+            "seconds": [
+              3.75,
+              4.9
+            ],
+            "spectrum_L_R": [
+              0.6857,
+              0.6503
+            ],
+            "half_window_rotated_L_R": [
+              -0.3198,
+              -0.2979
+            ],
+            "unmuted_field_L_R": [
+              0.6857,
+              0.6503
+            ],
+            "rms_ratio_L_R": [
+              1.047,
+              0.934
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "shoot_word_pixels": {
+    "super": [
+      4776,
+      5061,
+      4786
+    ],
+    "hyper": [
+      6916,
+      4739,
+      4786
+    ]
+  },
+  "hyper_hud": {
+    "3600": "USA leads 1-0, scorer panel",
+    "4700": "1-1, ball at own goal; no scorer call or goal score between the two legitimate USA goals",
+    "5250": "1-1, play resumed",
+    "7688": "2-1, after HYPER"
+  },
+  "regressions": {
+    "guest": [
+      36,
+      124
+    ],
+    "sdl": "All four SDL devices attached and pressed. Paid versus and coop P1/P2 field faces 805/805 each; member grid 12288/12288, flags 23040/23040. Separate late-join run also booted with four virtual devices. No physical controllers.",
+    "release_card_graphics_opaque_pixels": [
+      3534,
+      5328,
+      3898,
+      7108,
+      7392,
+      3052
+    ],
+    "card_music": "Foul, dismissal, official and announcements on stock stereo, see compare_card_music.py.",
+    "selection_music": "Four full EN periods, extra coin, confirmations, fade and stop on stock audio and bus."
+  },
+  "full_paid_cup": {
+    "timeline": "hattrick-beker-input.json.gz",
+    "score_at_zero": [
+      "8-0 FRA",
+      "10-0 SAU",
+      "5-0 BOL",
+      "8-0 IRL",
+      "5-0 DEN",
+      "5-0 ARG",
+      "4-0 ESP"
+    ],
+    "champion_rgb555_equal": 71680,
+    "champion_frame": 81253,
+    "cue49_window_frames": [
+      81153,
+      81391
+    ],
+    "original_phrase_seconds": 1.35,
+    "public_waveform_corr": 0.9989,
+    "gain": 1.005
+  },
+  "timing": {
+    "workload": "Same released SUPER route without captures, GDB, SDL playback or pacing; WSL x86_64 stock Libretro software. Not ARM or SNES Mini.",
+    "warmup": 4400,
+    "last_frame": 5467,
+    "display_hz_reported": 49.76,
+    "results": [
+      "retro_run count=1067 avg_ms=0.925 p95_ms=1 p99_ms=2 max_ms=3.981 buckets_ms=0:782,1:249,2:32,3:4",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=1067 dropped=0 warmup_frames=4400"
+    ]
+  }
+}
