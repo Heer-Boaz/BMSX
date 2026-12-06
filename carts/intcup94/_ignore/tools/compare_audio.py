@@ -40,6 +40,8 @@ if __name__ == '__main__':
     parser.add_argument('probe', type=Path)
     parser.add_argument('native', type=Path, help='48 kHz stereo S16LE from the core or the SDL sink')
     parser.add_argument('cue', type=lambda v:int(v,0))
+    parser.add_argument('--attack-clock',choices=('frame','es'),default='frame',
+                        help='Use the end-of-video-frame observation or the ES voice register timestamp from probe_sound.lua.')
     parser.add_argument('--after-attack', type=float, default=.05, help='Position of the reference phrase in the original note (seconds).')
     parser.add_argument('--duration',type=float,default=.25,help='Length of the reference phrase in seconds.')
     parser.add_argument('--from-second', type=float, default=0.)
@@ -50,7 +52,8 @@ if __name__ == '__main__':
     with wave.open(str(args.probe/'original.wav')) as wav:
         rate=wav.getframerate()
         assert (rate,wav.getsampwidth(),wav.getnchannels())==(48000,2,2)
-        wav.setpos(round(rate*(int(note['frame'])*28296/1667875+args.after_attack)))
+        attack=float(note['time']) if args.attack_clock=='es' else int(note['frame'])*28296/1667875
+        wav.setpos(round(rate*(attack+args.after_attack)))
         phrase=np.frombuffer(wav.readframes(round(rate*args.duration)),'<i2').reshape(-1,2)[:,0]
     pcm=np.memmap(args.native,dtype='<i2',mode='r').reshape(-1,2)
     end=len(pcm) if args.until_second is None else min(len(pcm),round(rate*args.until_second))

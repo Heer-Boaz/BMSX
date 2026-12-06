@@ -22,7 +22,10 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 				for tick=1,480 do cabinet.advance(m,0) end
 				t:wait_until('opponent roulette',function()
 					local f<const> = m.result
-					return f and f.scene==finish.opponent_select and f.stage==1 and f.timer<=640
+					-- The fixture captures the NEXT presentation. At F3 timer
+					-- 640 the name advances to slot 0; P1 still marks slot 15.
+					return f and f.scene==finish.opponent_select and f.stage==1 and
+						(round==1 and f.timer==641 or round~=1 and f.timer<=640)
 				end,700)
 				if round==1 then t:capture('World opponent roulette') end
 				t:press('KeyX',3)
