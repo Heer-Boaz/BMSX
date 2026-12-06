@@ -15,5 +15,5 @@
   {"frame": 8012, "capture": true, "description": "continue without player input"},
   {"frame": 8412, "capture": true, "description": "refused continue"},
   {"frame": 8612, "capture": true, "description": "GAME OVER in the stadium"},
-  {"frame": 9012, "capture": true, "description": "final stadium picture"}
+  {"frame": 9012, "capture": true, "description": "the cabinet returns to the World title"}
 ]

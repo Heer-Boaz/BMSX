@@ -1,17 +1,17 @@
 [
   {"frame": 8, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 160, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {"frame": 12, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 240, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
-  {"frame": 20, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 400, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
-  {"frame": 24, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 480, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 21, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 420, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 25, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 500, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {
-    "frame": 250,
+    "frame": 251,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": true,
       "value": 1,
-      "timestamp": 5000,
+      "timestamp": 5020,
       "pressId": 5,
       "modifiers": {
         "ctrl": false,
@@ -22,14 +22,14 @@
     }
   },
   {
-    "frame": 302,
+    "frame": 303,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 6040,
+      "timestamp": 6060,
       "pressId": 6,
       "modifiers": {
         "ctrl": false,
@@ -40,29 +40,29 @@
     }
   },
   {
-    "frame": 752,
+    "frame": 753,
     "capture": true,
     "description": "France approaches the US box"
   },
   {
-    "frame": 800,
+    "frame": 801,
     "capture": true,
     "description": "US keeper gathers the ball"
   },
   {
-    "frame": 881,
+    "frame": 882,
     "capture": true,
     "description": "1P with the ball before the throw input"
   },
   {
-    "frame": 882,
+    "frame": 883,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": true,
       "value": 1,
-      "timestamp": 17640,
+      "timestamp": 17660,
       "pressId": 7,
       "modifiers": {
         "ctrl": false,
@@ -73,33 +73,15 @@
     }
   },
   {
-    "frame": 883,
+    "frame": 884,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyC",
       "down": true,
       "value": 1,
-      "timestamp": 17660,
+      "timestamp": 17680,
       "pressId": 8,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 892,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "KeyC",
-      "down": false,
-      "value": 0,
-      "timestamp": 17840,
-      "pressId": 9,
       "modifiers": {
         "ctrl": false,
         "alt": false,
@@ -113,10 +95,28 @@
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
-      "code": "ArrowUp",
+      "code": "KeyC",
       "down": false,
       "value": 0,
       "timestamp": 17860,
+      "pressId": 9,
+      "modifiers": {
+        "ctrl": false,
+        "alt": false,
+        "shift": false,
+        "meta": false
+      }
+    }
+  },
+  {
+    "frame": 894,
+    "event": {
+      "type": "button",
+      "deviceId": "keyboard:0",
+      "code": "ArrowUp",
+      "down": false,
+      "value": 0,
+      "timestamp": 17880,
       "pressId": 10,
       "modifiers": {
         "ctrl": false,
@@ -127,17 +127,17 @@
     }
   },
   {
-    "frame": 897,
+    "frame": 898,
     "capture": true,
     "description": "stepping into the aimed throw"
   },
   {
-    "frame": 905,
+    "frame": 906,
     "capture": true,
     "description": "ball in flight above the throwing hand"
   },
   {
-    "frame": 982,
+    "frame": 983,
     "capture": true,
     "description": "1P back in the field without Start"
   }

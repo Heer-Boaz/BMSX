@@ -1,236 +1,26 @@
 [
   {"frame": 8, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 160, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {"frame": 12, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 240, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
-  {"frame": 20, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 400, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
-  {"frame": 24, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 480, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
-  {
-    "frame": 208,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowDown",
-      "down": true,
-      "value": 1,
-      "timestamp": 4160,
-      "pressId": 5,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 209,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowRight",
-      "down": true,
-      "value": 1,
-      "timestamp": 4180,
-      "pressId": 6,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 263,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowDown",
-      "down": false,
-      "value": 0,
-      "timestamp": 5260,
-      "pressId": 7,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 317,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowUp",
-      "down": true,
-      "value": 1,
-      "timestamp": 6340,
-      "pressId": 8,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 333,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowUp",
-      "down": false,
-      "value": 0,
-      "timestamp": 6660,
-      "pressId": 9,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 424,
-    "capture": true,
-    "description": "USA approaches the French box"
-  },
-  {
-    "frame": 432,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowUp",
-      "down": true,
-      "value": 1,
-      "timestamp": 8640,
-      "pressId": 10,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 432,
-    "capture": true,
-    "description": "P1 lines up the shot at the right goal"
-  },
-  {
-    "frame": 433,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "KeyX",
-      "down": true,
-      "value": 1,
-      "timestamp": 8660,
-      "pressId": 11,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 438,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "KeyX",
-      "down": false,
-      "value": 0,
-      "timestamp": 8760,
-      "pressId": 12,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 439,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowUp",
-      "down": false,
-      "value": 0,
-      "timestamp": 8780,
-      "pressId": 13,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 456,
-    "capture": true,
-    "description": "USA scores; the ball rebounds in the net"
-  },
-  {
-    "frame": 528,
-    "capture": true,
-    "description": "GOAL with both coach reactions"
-  },
-  {
-    "frame": 560,
-    "event": {
-      "type": "button",
-      "deviceId": "keyboard:0",
-      "code": "ArrowRight",
-      "down": false,
-      "value": 0,
-      "timestamp": 11200,
-      "pressId": 14,
-      "modifiers": {
-        "ctrl": false,
-        "alt": false,
-        "shift": false,
-        "meta": false
-      }
-    }
-  },
-  {
-    "frame": 568,
-    "capture": true,
-    "description": "settled coach panels after the American goal"
-  },
-  {
-    "frame": 640,
-    "capture": true,
-    "description": "USA leads one-nil"
-  },
-  {
-    "frame": 736,
-    "capture": true,
-    "description": "American goal celebration on the touchline"
-  },
-  {
-    "frame": 880,
-    "capture": true,
-    "description": "France sets up at the centre spot"
-  },
-  {
-    "frame": 1000,
-    "capture": true,
-    "description": "neutral coach panels at the French kickoff; still 1-0"
-  },
-  {
-    "frame": 1144,
-    "capture": true,
-    "description": "open play after the French kickoff, still 1-0"
-  }
+  {"frame": 22, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 440, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 26, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 520, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 210, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": true, "value": 1, "timestamp": 4200, "pressId": 5, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 211, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowRight", "down": true, "value": 1, "timestamp": 4220, "pressId": 6, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 252, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": false, "value": 0, "timestamp": 5040, "pressId": 7, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 306, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": true, "value": 1, "timestamp": 6120, "pressId": 8, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 322, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": false, "value": 0, "timestamp": 6440, "pressId": 9, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 420, "capture": true, "description": "USA approaches the French box"},
+  {"frame": 436, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": true, "value": 1, "timestamp": 8720, "pressId": 21, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 436, "capture": true, "description": "1P lines up the shot"},
+  {"frame": 437, "event": {"type": "button", "deviceId": "keyboard:0", "code": "KeyX", "down": true, "value": 1, "timestamp": 8740, "pressId": 22, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 442, "event": {"type": "button", "deviceId": "keyboard:0", "code": "KeyX", "down": false, "value": 0, "timestamp": 8840, "pressId": 23, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 442, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": false, "value": 0, "timestamp": 8840, "pressId": 24, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 442, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowRight", "down": false, "value": 0, "timestamp": 8840, "pressId": 25, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 465, "capture": true, "description": "USA scores; the ball rebounds in the net"},
+  {"frame": 507, "capture": true, "description": "GOAL starts to cross the pitch"},
+  {"frame": 562, "capture": true, "description": "American and French coach reactions"},
+  {"frame": 645, "capture": true, "description": "USA leads one-nil"},
+  {"frame": 762, "capture": true, "description": "American goal celebration on the touchline"},
+  {"frame": 875, "capture": true, "description": "France sets up at the centre spot"},
+  {"frame": 960, "capture": true, "description": "kickoff banner, still 1-0"},
+  {"frame": 1100, "capture": true, "description": "open play after the French kickoff"}
 ]

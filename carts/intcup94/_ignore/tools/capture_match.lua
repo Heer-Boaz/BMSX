@@ -114,6 +114,8 @@ if os.getenv('IC94_RESTART')=='1' then
     restart:write('tick,slot,x,y,z,facing,flags,task,selected,rng,tilt,focus,panx,pany,ball_x,ball_y,ball_flags,owner,kind,ready,aimx,aimy,screenx,screeny\n')
 end
 local shootout=os.getenv('IC94_PK')
+local pk_fields={'up','left','right','a'}
+local pk_held=0
 local finish=os.getenv('IC94_FINISH')
 local finish_frame,result
 if finish then
@@ -206,12 +208,27 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
     end
     last=flags
     if take[f] then picture(f); if f==2800 or f==2955 or f==goal then dump(f) end end
-    if shootout=='played' and finish_frame and f>finish_frame+1050 and ram:read_u8(0x4128ca)~=0 then
-        local n=ram:read_u16(0x4128c6)
-        local vx=ram:read_u32(0x410b88)
-        local keys={up=n%2==0,left=n%2==1 and vx>0 and vx<0x80000000,right=n%2==1 and vx>=0x80000000,
-            a=n%2==0 and ram:read_u8(0x4128cb)==0 and ram:read_u16(0x4128be)==0x6a}
-        for key,down in pairs(keys) do fields[key]:set_value(down and 1 or 0) end
+    if shootout=='played' and finish_frame and f>finish_frame+1050 then
+        local pressed=0
+        if ram:read_u8(0x4128ca)~=0 then
+            if ram:read_u16(0x4128c6)&1==0 then
+                pressed=1
+                if ram:read_u8(0x4128cb)==0 and ram:read_u16(0x4128be)==0x6a then pressed=9 end
+            else
+                local vx=ram:read_u32(0x410b88)
+                if vx~=0 then pressed=vx<0x80000000 and 2 or 4 end
+            end
+        end
+        if pressed~=pk_held then
+            for i,key in ipairs(pk_fields) do
+                local bit=1<<(i-1)
+                if (pressed~pk_held)&bit~=0 then
+                    local down=pressed&bit~=0 and 1 or 0
+                    fields[key]:set_value(down);inputs:write(string.format('%d,%s,%d\n',f,key,down))
+                end
+            end
+            pk_held=pressed
+        end
     end
     local e=events[event]
     while e and f==e[1] do

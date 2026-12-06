@@ -1,0 +1,261 @@
+{
+  "date": "2026-12-06",
+  "tested_game_source": "9447cfe2ebeb006b1b49e10551800b0757836f0b",
+  "observed_origin_master": "b729143f18b44847e172429060bcec6c01998e07",
+  "game": "International Cup ’94 (Ver 2.2O 1994/05/26), one player; MAME 0.285",
+  "scope": "Historical measurement, not an engine, cartlib or BIOS dependency. Original ROM and derived media stay local.",
+  "binaries": {
+    "intcup94.rom": {
+      "bytes": 9674044,
+      "sha256": "12e5bd1d05475dadaee99dec8faec3764da293cbe39bc16abd46e46bbd631c3e"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 12213325,
+      "sha256": "02510c3a1951b50f2aa9d54f5dd09f252060880199b34f6a479ea9c5a609096a"
+    },
+    "bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa"
+    },
+    "bmsx-bios.debug.rom": {
+      "bytes": 2805056,
+      "sha256": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 788008,
+      "sha256": "92bb5cb8cb31d2728690cdef86289ecf23f1fafbffc5fa37ed5811ae601b7a34"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5048984,
+      "sha256": "787b20568ffe6228ab96871dc9362bf351e7e2f42b600813db42b551a62728a5"
+    }
+  },
+  "media": {
+    "packed_BADP_entries": 19,
+    "packed_BADP_bytes": 308026,
+    "effect_directory_bytes": 76,
+    "regular_and_shootout_pitch_pages": [
+      10,
+      6
+    ],
+    "settled_cold_title": {
+      "mame_frame": 2160,
+      "BMSX_active_crop": [
+        0,
+        8,
+        320,
+        224
+      ],
+      "identical_RGB555_pixels": 71680,
+      "pixels": 71680
+    }
+  },
+  "audio": {
+    "scope": "48 kHz S16 stereo, software Libretro WSL core, read-only sample_batch before the SDL sink. Compare left-channel 12000-sample windows with MAME -wavwrite. Gain is not per-clip normalization.",
+    "windows": {
+      "coin": {
+        "command_hex": "5f",
+        "route": "kickoff",
+        "reference_attack_offset_seconds": 0.05,
+        "native_sample": 59576,
+        "correlation": 0.9792,
+        "gain_to_reference": 0.944
+      },
+      "whistle": {
+        "command_hex": "22",
+        "route": "kickoff",
+        "reference_attack_offset_seconds": 0.05,
+        "native_sample": 240159,
+        "correlation": 0.9926,
+        "gain_to_reference": 0.949
+      },
+      "kick": {
+        "command_hex": "1a",
+        "route": "kickoff",
+        "reference_attack_offset_seconds": 0.05,
+        "native_sample": 300911,
+        "correlation": 0.9974,
+        "gain_to_reference": 0.998
+      },
+      "THROW IN": {
+        "command_hex": "09",
+        "route": "throw_in",
+        "reference_attack_offset_seconds": 0.05,
+        "native_sample": 410824,
+        "correlation": 0.9992,
+        "gain_to_reference": 1.006
+      },
+      "CORNER KICK": {
+        "command_hex": "0a",
+        "route": "corner",
+        "reference_attack_offset_seconds": 0.05,
+        "native_sample": 523034,
+        "correlation": 0.9946,
+        "gain_to_reference": 1.0
+      },
+      "GOAL KICK": {
+        "command_hex": "0c",
+        "route": "goal_kick",
+        "reference_attack_offset_seconds": 0.05,
+        "native_sample": 512438,
+        "correlation": 0.9986,
+        "gain_to_reference": 1.005
+      },
+      "TIME UP": {
+        "command_hex": "0d",
+        "route": "continue",
+        "reference_attack_offset_seconds": 0.05,
+        "native_sample": 7052988,
+        "correlation": 0.9996,
+        "gain_to_reference": 1.004
+      },
+      "NICE FIGHT": {
+        "command_hex": "08",
+        "route": "continue",
+        "reference_attack_offset_seconds": 0.05,
+        "native_sample": 7520823,
+        "correlation": 0.999,
+        "gain_to_reference": 1.004
+      },
+      "FINE PLAY": {
+        "command_hex": "07",
+        "route": "continue",
+        "reference_attack_offset_seconds": 0.85,
+        "native_sample": 8171829,
+        "correlation": 0.9568,
+        "gain_to_reference": 1.015
+      },
+      "PENALTY KICK": {
+        "command_hex": "0b",
+        "route": "shootout",
+        "reference_attack_offset_seconds": 0.05,
+        "native_sample": 7448481,
+        "correlation": 0.9997,
+        "gain_to_reference": 1.003
+      }
+    },
+    "overlap_control": {
+      "cue_hex": "07",
+      "attack_offset_seconds": 0.05,
+      "native_sample": 8133429,
+      "correlation": 0.7764,
+      "gain_to_reference": 0.981,
+      "other_original_commands_same_tick": [
+        "19",
+        "30",
+        "1c"
+      ]
+    }
+  },
+  "original_sequences": {
+    "onsets_after_isolated_command": {
+      "0x53": 250,
+      "0x88": 2,
+      "0x89": 2,
+      "0x95": 2
+    },
+    "window_MAME_frames": [
+      650,
+      945
+    ],
+    "cold_no_command_onsets_in_window": 0,
+    "implemented": false
+  },
+  "shootout": {
+    "MAME_entry": "Natural regulation flow; only score words at 3c7c set to 1-1. Physical coin/start; physical controls from 3ee6. Game computes ball, penalty state and verdict.",
+    "idle": {
+      "kicks": 6,
+      "result": "0-3"
+    },
+    "played": {
+      "kicks": 8,
+      "result": "2-0"
+    },
+    "source_of_per_kick_expected_words": "carts/intcup94/tests/penalties_assert.lua; compare with shootout_trace.debug",
+    "unmodified_native": "shootout_frames.json: empty cabinet, USA scores, France equalizes, regulation ends at 1-1, second coin and Start, paid PK, American opening kick scores; later another continue offer and the title. No state fixture."
+  },
+  "guest_tests": {
+    "attack": 6,
+    "boot": 2,
+    "celebration": 7,
+    "distribution": 2,
+    "duel": 2,
+    "flight": 3,
+    "full_time": 8,
+    "keeper": 4,
+    "kickoff": 3,
+    "opposition": 1,
+    "penalties": 3,
+    "reaction": 2,
+    "regroup": 1,
+    "restart": 3,
+    "result_screen": 2,
+    "score": 4,
+    "service": 7,
+    "setpiece": 7,
+    "shootout_screen": 1,
+    "title": 1
+  },
+  "native_physical": {
+    "continue": {
+      "input_sha256": "c057981f1f4a9136e9f6b50d3d016709155c757943d6d4049260c85f958ce136",
+      "captures": 8
+    },
+    "corner": {
+      "input_sha256": "0a850a9b39f8e673141b3acb8a06c4b3516cb6b23093a837996b395e066cb879",
+      "captures": 9
+    },
+    "credit_panel": {
+      "input_sha256": "2ac816f7c2558dceeb621d542269b733391c18f630329c392427e445ab0a86cf",
+      "captures": 2
+    },
+    "duel": {
+      "input_sha256": "de537d249d6d94546f553d1d7dc2c4bf66c4e5e0499d8dbb7a4623be7b712f30",
+      "captures": 5
+    },
+    "france_punt": {
+      "input_sha256": "fa4d5e149fa48b2cb9456ec35ac53afda30262a379e843b8c1ffa6e4d7b3519d",
+      "captures": 6
+    },
+    "full_time": {
+      "input_sha256": "ae36ac34fd71bc64b0c098220eebee99be297feba540431aa11f047fcecc88ce",
+      "captures": 9
+    },
+    "goal_kick": {
+      "input_sha256": "d3c4497c8a9ed1232b865a210da8306758d0280942e05f1c55b422b22c524e03",
+      "captures": 6
+    },
+    "kickoff": {
+      "input_sha256": "d503563c85032062fe5718a12de899c655ae426ff098c943aca34767d064a158",
+      "captures": 6
+    },
+    "opposition": {
+      "input_sha256": "a5915498ab2cb3e92d4474857bda31d91a99beca35e9ad05c309c70079c13440",
+      "captures": 11
+    },
+    "punt": {
+      "input_sha256": "c11cd627489567b88bdd5005ab97d1a348c480b9fad496e305f5b80fb644a65d",
+      "captures": 6
+    },
+    "shootout": {
+      "input_sha256": "ab4a9d7a3a15feee2aa723c9164b5cee32ba6eb5332532233cb9a5db246dddb0",
+      "captures": 13
+    },
+    "stoppage": {
+      "input_sha256": "168f4768f94c40dee784fbaf554aa897f5cf79567f0570d3227ace7a79bb3be9",
+      "captures": 10
+    },
+    "throw_aim": {
+      "input_sha256": "440bdf091a1596ccda751547885b125a44a55f9661d884602d1ff981ea283701",
+      "captures": 6
+    },
+    "throw": {
+      "input_sha256": "58711db1013f53935d013683c6b3d4a0ed811e63a5eeca808acbaca5306f5e32",
+      "captures": 6
+    },
+    "throw_in": {
+      "input_sha256": "48643f4075b501cc180f24c0634c03df84b08a860419b82a1cd0df6db1e2a105",
+      "captures": 6
+    }
+  }
+}

@@ -1,22 +1,22 @@
 [
   {"frame": 8, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 160, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {"frame": 12, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 240, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
-  {"frame": 20, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 400, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
-  {"frame": 24, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 480, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 21, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 420, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 25, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 500, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {
-    "frame": 248,
+    "frame": 249,
     "capture": true,
     "description": "France closes on P1"
   },
   {
-    "frame": 255,
+    "frame": 256,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": true,
       "value": 1,
-      "timestamp": 5100,
+      "timestamp": 5120,
       "pressId": 5,
       "modifiers": {
         "ctrl": false,
@@ -27,29 +27,29 @@
     }
   },
   {
-    "frame": 262,
+    "frame": 263,
     "capture": true,
     "description": "turn towards the carrier"
   },
   {
-    "frame": 270,
+    "frame": 271,
     "capture": true,
     "description": "sliding challenge"
   },
   {
-    "frame": 280,
+    "frame": 281,
     "capture": true,
     "description": "P1 has moved to a teammate"
   },
   {
-    "frame": 307,
+    "frame": 308,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 6140,
+      "timestamp": 6160,
       "pressId": 6,
       "modifiers": {
         "ctrl": false,
@@ -60,7 +60,7 @@
     }
   },
   {
-    "frame": 314,
+    "frame": 315,
     "capture": true,
     "description": "France carries the ball"
   }

@@ -1,17 +1,17 @@
 [
   {"frame": 8, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": true, "value": 1, "timestamp": 160, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {"frame": 12, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit5", "down": false, "value": 0, "timestamp": 240, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
-  {"frame": 20, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 400, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
-  {"frame": 24, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 480, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 21, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": true, "value": 1, "timestamp": 420, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
+  {"frame": 25, "event": {"type": "button", "deviceId": "keyboard:0", "code": "Digit1", "down": false, "value": 0, "timestamp": 500, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "altGraph": false, "meta": false, "shift": false}}},
   {
-    "frame": 250,
+    "frame": 251,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": true,
       "value": 1,
-      "timestamp": 5000,
+      "timestamp": 5020,
       "pressId": 5,
       "modifiers": {
         "ctrl": false,
@@ -22,14 +22,14 @@
     }
   },
   {
-    "frame": 302,
+    "frame": 303,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowRight",
       "down": false,
       "value": 0,
-      "timestamp": 6040,
+      "timestamp": 6060,
       "pressId": 6,
       "modifiers": {
         "ctrl": false,
@@ -40,32 +40,32 @@
     }
   },
   {
-    "frame": 800,
+    "frame": 801,
     "capture": true,
     "description": "US keeper gathers the ball"
   },
   {
-    "frame": 896,
+    "frame": 897,
     "capture": true,
     "description": "1P waits in the penalty area with the ball"
   },
   {
-    "frame": 1040,
+    "frame": 1041,
     "capture": true,
     "description": "still in possession without input"
   },
   {
-    "frame": 1076,
+    "frame": 1077,
     "capture": true,
     "description": "running onto the dropped ball"
   },
   {
-    "frame": 1088,
+    "frame": 1089,
     "capture": true,
     "description": "keeper punts; ball in flight and 1P is back in the field"
   },
   {
-    "frame": 1112,
+    "frame": 1113,
     "capture": true,
     "description": "US outfielder follows the punt without Start"
   }
