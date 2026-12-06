@@ -1,0 +1,574 @@
+{
+  "measurement": "2026-12-06. Revisions identify what was tested, not a required engine, BIOS or cartlib version.",
+  "article": "uitbal.md",
+  "sources": {
+    "tested_cartridge": "42a8ef7272bcb78655a522bc1f2ee11828620354",
+    "previous_checkpoint": "a6b900fe02585963a48827f73e8a028e81e04252",
+    "observed_origin_master": "b729143f18b44847e172429060bcec6c01998e07",
+    "observed_local_master": "8b5965e059f3addd6c369ec13e03cbcc4140bc44"
+  },
+  "build": {
+    "release": {
+      "bytes": 7814254,
+      "sha256": "0e1cf5098bfdae877c516cd944259b1ca8e8cc962f648cc6a9fcceaa0d2d493f"
+    },
+    "debug": {
+      "bytes": 10179350,
+      "sha256": "ed016cbd83633da9297b6a0a8e5a4aa7b9405d331eb069b89d0a43f8dcb8af55"
+    },
+    "bios": {
+      "bytes": 314002,
+      "sha256": "66b19eff214e1b02414b6788cc041093ad642bd039ddf10e897f88c3cb05a8aa"
+    },
+    "debug_bios": {
+      "bytes": 2805056,
+      "sha256": "55ebea18f6f3a2b8c78a70f0a40ed2cd99fcc6b53060d505e36da7f9c8d59151"
+    },
+    "native_core": {
+      "bytes": 5048984,
+      "sha256": "787b20568ffe6228ab96871dc9362bf351e7e2f42b600813db42b551a62728a5"
+    },
+    "wsl_host": {
+      "bytes": 788008,
+      "sha256": "92bb5cb8cb31d2728690cdef86289ecf23f1fafbffc5fa37ed5811ae601b7a34"
+    }
+  },
+  "original": {
+    "game": "intcup94, World Ver 2.2O 1994/05/26",
+    "mame": "0.285",
+    "maincpu": {
+      "bytes": 524288,
+      "sha256": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f"
+    },
+    "debug_program": "carts/intcup94/_ignore/tools/setpiece_trace.debug",
+    "debug_program_sha256": "af11b2341a3efeefa2e168108244c7875169b65565dc75799b361db639c00d08",
+    "method": "Cold boot, input ports only, no debugger writes. All paths start with coin and team selection. Files and images stay private.",
+    "units": "Observation times are MC68020 game ticks (decimal); slots are 0..10 USA, 11..21 France. land = target X,Y raw 16-bit words. first = [tick, slot] for the first new possessor, an observation of the original, not an asserted whole-field result.",
+    "digests": "FNV-1a on words, from setpiece_digests.py. approach: x/y/facing; stance: feet and independently determined facing; pose: selected original graphic layers; flight: six raw post-release ticks. The separate keeper run-up facing is not a passed comparison.",
+    "runs": {
+      "touch-far": {
+        "first_observed_video_frame": 2500,
+        "last_video_frame": 5000,
+        "observations": {
+          "stop": 2727,
+          "entry": 2758,
+          "slot": 19,
+          "placed": 2796,
+          "whistle": 2911,
+          "release": 2920,
+          "land": [
+            737,
+            4593
+          ],
+          "first": [
+            2984,
+            16
+          ]
+        },
+        "fnv32": {
+          "approach": "aa332a32",
+          "stance": "adfad37d",
+          "pose": "6c989a99",
+          "flight": "e48314f3"
+        },
+        "observations_sha256": {
+          "inputs.csv": "8b7c3e69fbc3cd0a9c312532263020c1c0131030f89d27bdcc8a89c6ffd5d06b",
+          "frames.csv": "2d062dbac0b00c3d4091edbf263a854c6f478988914f88e1d2954a22a0404e55",
+          "setpiece.csv": "dfa6458966360e16e160b8c535ca4a9766abf5368de6d2c9c5ac1bd465119f77",
+          "complete.csv": "0407c0fd98ef59757993b357aaa28be2ee5ad83c7b1caac690097f97c8b4686c",
+          "debug.log": "e9b25b0e91c485ce664452cbbefa5a4ddef02f4fa689f235120e55693b07612c"
+        }
+      },
+      "touch-us": {
+        "first_observed_video_frame": 2500,
+        "last_video_frame": 5000,
+        "observations": {
+          "stop": 3486,
+          "entry": 3517,
+          "slot": 5,
+          "placed": 3599,
+          "whistle": 3850,
+          "release": 3859,
+          "land": [
+            4712,
+            2216
+          ],
+          "first": [
+            3924,
+            7
+          ]
+        },
+        "fnv32": {
+          "approach": "cf838d58",
+          "stance": "9175fca2",
+          "pose": "2ecce421",
+          "flight": "360c0c8d"
+        },
+        "observations_sha256": {
+          "inputs.csv": "0373ff07c131b48ab24df45e8ff923789e2b3e1571b46e1b028fce642a34a15c",
+          "frames.csv": "9c17dedf872a62a18f88b3f8d1b1cd47cb7c55a40a7d836b380ec5100f97c075",
+          "setpiece.csv": "c3c207b734f17244072b82d5e79df6b76dcae42721f513b0061f52d1a04961d1",
+          "complete.csv": "0f37fd531a06a589dac6b89b241d975666dba8e6a40782168b223539bc0ef3d8",
+          "debug.log": "d77f6c8b08ccb4fe306ddcf68ad820b819d2e1e54af4fbce0cea42a976a8a9a3"
+        }
+      },
+      "touch-aim": {
+        "first_observed_video_frame": 2500,
+        "last_video_frame": 5000,
+        "observations": {
+          "stop": 3486,
+          "entry": 3517,
+          "slot": 5,
+          "placed": 3599,
+          "whistle": 3626,
+          "release": 3635,
+          "land": [
+            3263,
+            1617
+          ],
+          "first": [
+            3700,
+            4
+          ]
+        },
+        "fnv32": {
+          "approach": "cf838d58",
+          "stance": "ff5bd382",
+          "pose": "9ef6e421",
+          "flight": "67084d8d"
+        },
+        "observations_sha256": {
+          "inputs.csv": "204d4e52201a3b40cf60efd75e9fcae135bc35870439644fa69498d65f3b474a",
+          "frames.csv": "a4e33d212431d92034f10f28678b05026897404054eb3dbe2fbf23535737d1b4",
+          "setpiece.csv": "ac8ebea44ba55c47b6720ae6ba2ab5f04a1bb281349c8aae9aa4b4ac87021d29",
+          "complete.csv": "9e772e75443637a9304d9f0d1210498c3546653c54d90d824d24a8b466af8069",
+          "debug.log": "d5c4c1f02cb0fd6b7c904377c7ee409434cfd95cbdaf7c6f3e6ed9bf7b73f84b"
+        }
+      },
+      "corner": {
+        "first_observed_video_frame": 2500,
+        "last_video_frame": 5000,
+        "observations": {
+          "stop": 3331,
+          "entry": 3362,
+          "slot": 12,
+          "placed": 3441,
+          "whistle": 3515,
+          "release": 3515,
+          "land": [
+            5034,
+            2562
+          ],
+          "first": [
+            3593,
+            7
+          ]
+        },
+        "fnv32": {
+          "approach": "5d2cbb35",
+          "stance": "9a44d96f",
+          "pose": "811c9dc5",
+          "flight": "5ec6c0bf"
+        },
+        "observations_sha256": {
+          "inputs.csv": "39ab85b7ba6b32d4cafe479567526565516fc3f57f5905e1328cf6a044919941",
+          "frames.csv": "c7ea2678d9e8e82d0c73bfc15c6fc7fb617e40621382b07d00929fe8030c96fa",
+          "setpiece.csv": "de2c9d65d393391cc1c9c4b6b5b984b02c81cd82009f0cb9ecd60ee918f07930",
+          "complete.csv": "32343063343537bf83479cddf451566e9d65bbab8b8c1d2071651414f1d7b039",
+          "debug.log": "8f73e36df65fbb01251558fd854e67fd6034779cacd36314c5f3704c0ae6492b"
+        }
+      },
+      "wide-shot": {
+        "first_observed_video_frame": 2500,
+        "last_video_frame": 5000,
+        "observations": {
+          "stop": 3612,
+          "entry": 3643,
+          "slot": 21,
+          "placed": 3654,
+          "whistle": 3820,
+          "release": 3820,
+          "land": [
+            63648,
+            5239
+          ],
+          "first": [
+            3921,
+            14
+          ]
+        },
+        "fnv32": {
+          "approach": "96027569",
+          "stance": "02385136",
+          "pose": "4e8a4765",
+          "flight": "3aff0783"
+        },
+        "observations_sha256": {
+          "inputs.csv": "ba7a7dcb7e63cb3c48fa7154d37219cda63d4c1029d36708f62b63560ddbe0a4",
+          "frames.csv": "38a97b5022aaede3bc337d5386f6e34320916d20e20bc2cdef973622fe36c93c",
+          "setpiece.csv": "eb0306e1b230fe4083ecf63da346ffa5bb5291e661680954ebaf75d04e714e6b",
+          "complete.csv": "fb4a78aef02c22024c0dca56c09ae42ebd5b1e2dd0ad089a906b28a02fa12ea1",
+          "debug.log": "3f1353d4ca67cfa0b7cafaf5cf570798ad73228ead82e6d08ca59b79a4f42f08"
+        },
+        "open_keeper_runup_facing_fnv32": "c4a3f56d"
+      }
+    }
+  },
+  "whole_field_comparison": {
+    "route": "touch-far",
+    "kickoff_rng": "908e",
+    "first_divergence": "a83: 410168 (FRA field slot 1) takes an extra lane RNG word on the cart. Unpatched.",
+    "same_hex": {
+      "out": "aa7",
+      "assigned_slot": "13",
+      "overhead": "aec",
+      "whistle": "b5f",
+      "throw": "b68"
+    },
+    "throw_heading_hex": {
+      "original": "ce",
+      "cart": "cc"
+    },
+    "first_reception_hex": {
+      "original": "ba8",
+      "cart": "ba7"
+    }
+  },
+  "open_register_comparison": "Goal kick, tick ee5: cart facing 00 vs original f8. 131c2 consumes D1 left by the F3 sprite-list path (and on the kick the distance ranking). Visible latched layers, feet and ball trajectory tested separately.",
+  "resources": {
+    "composites": 3784,
+    "unique_pen_tiles": 25508,
+    "component_cells": 44062,
+    "palette_banks": 67,
+    "pitch_pages": 10,
+    "pitch_colours": 22,
+    "private_extractions_compared": 2,
+    "files": {
+      "ic_animation.bin": {
+        "bytes": 538,
+        "sha256": "c7370e73220e9f4b09ae367ef51291980358edaa900da56da1b37e3dc46c0a78"
+      },
+      "ic_cluts.bin": {
+        "bytes": 8844,
+        "sha256": "c66a49c651dcc403b79f9a4c3ab16c2630c689c23a39d204f14ec686e603f791"
+      },
+      "ic_geometry.bin": {
+        "bytes": 1608,
+        "sha256": "be74e67e07712b5e91d886c9bfde94b6e322d5a71784a3d972d85084ba513453"
+      },
+      "ic_goal.bin": {
+        "bytes": 49464,
+        "sha256": "fb363086e8998371ba88599eaefc6a554003916a8b62a35db8e52a1fc90c2e40"
+      },
+      "ic_keeper.bin": {
+        "bytes": 130,
+        "sha256": "6f703fa2e8d90a40ae3360d7ac69ad6a3a38e950cb903e05feeafb0fd48cc088"
+      },
+      "ic_lens.bin": {
+        "bytes": 512,
+        "sha256": "28b61f267ba198953e9ac019d4e5c90b2b24448107a423d29762378206365e32"
+      },
+      "ic_net.bin": {
+        "bytes": 162,
+        "sha256": "713743d495b67428acbbe2bca6d387de07871802bb83007864d4d9d620448c45"
+      },
+      "ic_pitch.bin": {
+        "bytes": 655872,
+        "sha256": "d2309c228380b4cca4371cb91811d21ac90b20a615bcbcd005ccdd23b2541587"
+      },
+      "ic_players.bin": {
+        "bytes": 6782016,
+        "sha256": "e3bb75807dacf6b5148072ab5f185e3b65b5e954fb8d3569d6988db8d4050812"
+      },
+      "ic_scene.bin": {
+        "bytes": 360,
+        "sha256": "76c1df6cf1ed2298754f395c14d8fb3eb17f4b2fafad437f20ec9d04fb14b3d6"
+      },
+      "ic_touchline.bin": {
+        "bytes": 374,
+        "sha256": "70a06fd13377d8f8905334a2bd62eaa689dac6aebd1da90e3e0c944f2b3ddd89"
+      }
+    },
+    "sum_bytes": 7499880
+  },
+  "vram": {
+    "named_allocation_bytes": {
+      "framebuffers": 307200,
+      "pitch_texture": 655360,
+      "pitch_palette": 512,
+      "sprite_cache": 262144,
+      "goal_hud_texture": 49152,
+      "other_palette_rows": 8576
+    },
+    "sum_bytes": 1282944,
+    "scope": "Excludes alignment gaps and other BIOS allocations. Static count, not peak RAM or a Mini measurement."
+  },
+  "guest_tests": {
+    "runner": "npm run test:exec -- node dist/host_headless_tooling.debug.js --debug --test <file> <cart>",
+    "passed": 58,
+    "cases": {
+      "carts/intcup94/tests/attack_assert.lua": [
+        "from_kickoff_to_intercepted_pass",
+        "pass_into_the_box",
+        "cross_back_across_goal",
+        "first_time_shot",
+        "angled_rebound",
+        "high_return_against_committed_keeper"
+      ],
+      "carts/intcup94/tests/boot_assert.lua": [
+        "opening",
+        "defender_wins_the_ball"
+      ],
+      "carts/intcup94/tests/celebration_assert.lua": [
+        "usa_row",
+        "french_touchline",
+        "late_lead",
+        "slide",
+        "solo",
+        "jumping_pair",
+        "running_pair"
+      ],
+      "carts/intcup94/tests/distribution_assert.lua": [
+        "us_keeper_returns_a_french_shot",
+        "french_keeper_distributes_unassisted"
+      ],
+      "carts/intcup94/tests/duel_assert.lua": [
+        "cold_straight_dribble",
+        "original_opening_word"
+      ],
+      "carts/intcup94/tests/flight_assert.lua": [
+        "dribble",
+        "shoot",
+        "pass"
+      ],
+      "carts/intcup94/tests/keeper_assert.lua": [
+        "open_play_both_goals",
+        "short_lateral_parry",
+        "diagonal_dive",
+        "high_lateral_parry"
+      ],
+      "carts/intcup94/tests/kickoff_assert.lua": [
+        "original_first_contact",
+        "neutral_and_right",
+        "field_centre_projection"
+      ],
+      "carts/intcup94/tests/opposition_assert.lua": [
+        "france_wins_the_ball_and_tests_the_us_keeper"
+      ],
+      "carts/intcup94/tests/reaction_assert.lua": [
+        "backwards_fall",
+        "grounded_skid"
+      ],
+      "carts/intcup94/tests/regroup_assert.lua": [
+        "back_into_shape"
+      ],
+      "carts/intcup94/tests/restart_assert.lua": [
+        "french_kickoff_after_an_american_goal",
+        "from_kickoff_to_touchline",
+        "controlled_pass"
+      ],
+      "tests/carts/powergoal/intcup94_reuse_assert.lua": [
+        "quantized_facing",
+        "every_random_word",
+        "signed_short_table_direction_and_distance",
+        "international_cup_ground_projection"
+      ],
+      "carts/intcup94/tests/score_assert.lua": [
+        "french_net_and_screen_tasks",
+        "countdown_crosses_minute_and_stops_at_zero",
+        "own_goal_has_no_scorer_or_goal_letters",
+        "late_lead"
+      ],
+      "carts/intcup94/tests/service_assert.lua": [
+        "high_throw_neutral",
+        "high_throw_up",
+        "high_kick_down",
+        "high_timeout_neutral",
+        "low_timeout_neutral",
+        "air_throw_neutral",
+        "france_timeout"
+      ],
+      "carts/intcup94/tests/setpiece_assert.lua": [
+        "cold_far_line",
+        "goal_lines_follow_last_touch",
+        "touch_far",
+        "touch_us",
+        "touch_aim",
+        "corner",
+        "wide_shot"
+      ]
+    }
+  },
+  "native": {
+    "scope": "Delivered x86-64 WSL libretro host, its software core and release cartridge, no audio, CRT, dither or rewind. verified-* uses SDL dummy/unpaced; wayland-corner uses a paced hidden WSLg/Wayland software window. p95/p99 are reported integer-millisecond histogram buckets. Not hardware, GPU or audio validation.",
+    "pixel_comparison": "All nine saved PNGs in wayland-corner are byte-identical to verified-corner.",
+    "runs": {
+      "verified-throw_in": {
+        "input": "carts/intcup94/tests/throw_in_frames.json",
+        "input_sha256": "c518393f0324938a1e8b7c711d1942843346df5cd35b3565638cf0c042102ce6",
+        "button_events": 2,
+        "retro_run": {
+          "count": 352,
+          "avg_ms": 0.718,
+          "p95_ms": 1,
+          "p99_ms": 2,
+          "max_ms": 3.634
+        },
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0,
+        "presented": 1,
+        "dropped": 0,
+        "warmup_frames": 285,
+        "screenshot_sha256": {
+          "frame_00318.png": "d7b54971483b8f6b5e8546aa97382879fd6d558836a5a48f9914bcc5b10d2911",
+          "frame_00377.png": "865984672fc805ba80f9657f94b765a884eb25b176d3c629b9c5252f303fc642",
+          "frame_00439.png": "18358e59ffa5ddd3be6afaba37996826e39fe9e0aa0af0a4a862073b43eb9667",
+          "frame_00477.png": "cd0c519a4b2de4112dc717bfd640ba6c2a35fcbe542b4d3a8ff59b7f35d678d6",
+          "frame_00511.png": "cc7c733ebf15426132b65c70d5d3efc64e893c6c96d8dccdf10b7761266c7ad4",
+          "frame_00585.png": "15e2d79b0b3051d8f88ec7086aa2e2ec0439f86d39806321a0662fb4ac415d73"
+        }
+      },
+      "verified-throw_aim": {
+        "input": "carts/intcup94/tests/throw_aim_frames.json",
+        "input_sha256": "a2fd48c10d56f5da64cac05e76907dbcb6175772feaa4fddba230aab925de745",
+        "button_events": 14,
+        "retro_run": {
+          "count": 575,
+          "avg_ms": 0.674,
+          "p95_ms": 1,
+          "p99_ms": 1,
+          "max_ms": 2.388
+        },
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0,
+        "presented": 1,
+        "dropped": 0,
+        "warmup_frames": 285,
+        "screenshot_sha256": {
+          "frame_00580.png": "de2ba3dcc2808f2cf04a82b1be8c1c69b111441a111de62ce62a31d7cb5539ac",
+          "frame_00631.png": "2bfc6e76bc276903f50c356b852aedf301283bbf7a0935815d514b16a8c15003",
+          "frame_00684.png": "4d3d84c3ab8e182c6d75b3ff41cca84598af5cff724a75730cd48f46f3418f35",
+          "frame_00713.png": "d4dcbd9e04418a753ac5bbe6c6b89a553f88fc4fa7e9acdf13c356cc7325e1fe",
+          "frame_00746.png": "a0f1e09e20fd94efda76830a5bfdb902ec29de7e825a74220ecad9f0ed0a2d74",
+          "frame_00808.png": "db6c226723f74aeebc3da1866d57e9605614a97e7bda80751b322a8a01007000"
+        }
+      },
+      "verified-goal_kick": {
+        "input": "carts/intcup94/tests/goal_kick_frames.json",
+        "input_sha256": "3e8363cb004a7919f3f6845d5ce7fbeaa8bc2ef17b52e8098bd7ba854aac34ec",
+        "button_events": 10,
+        "retro_run": {
+          "count": 456,
+          "avg_ms": 0.666,
+          "p95_ms": 1,
+          "p99_ms": 1,
+          "max_ms": 2.58
+        },
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0,
+        "presented": 1,
+        "dropped": 0,
+        "warmup_frames": 285,
+        "screenshot_sha256": {
+          "frame_00433.png": "77f1e1cf0b38563a7e78ce8e599d79c12f6c23676b621983c3f6a24c8ebb7a8a",
+          "frame_00487.png": "7dce0fb8ea650eadd6d7004dffa312311dad7308b69c7eb3b2036e895ec8e75b",
+          "frame_00550.png": "a53750783d096baa79c691faa92fb6bb795e1baa8c9e5fd7a3fb4a9f73ad2bbf",
+          "frame_00612.png": "dc33726f8eaa0f86b179a506d3b1830152d69cd1c454f6dc863f51a8f9256008",
+          "frame_00629.png": "01722daba8124d8d5470029f824b66bf087e143902a721c650cb88896278cc24",
+          "frame_00689.png": "f8fd330fa387690c61f4dde456431b1675921c9d778a58210fad42aa9291b811"
+        }
+      },
+      "verified-corner": {
+        "input": "carts/intcup94/tests/corner_frames.json",
+        "input_sha256": "8fcd0ce17274449883a830c73d33ad1a5bb5df069e0133a369ab9ba45945fb20",
+        "button_events": 4,
+        "retro_run": {
+          "count": 1277,
+          "avg_ms": 0.684,
+          "p95_ms": 0,
+          "p99_ms": 1,
+          "max_ms": 2.186
+        },
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0,
+        "presented": 1,
+        "dropped": 0,
+        "warmup_frames": 285,
+        "screenshot_sha256": {
+          "frame_00432.png": "3a20cf5fa16d604e56e25167cae659cf1b3512607e67bb3df27abeef51d98cd0",
+          "frame_00515.png": "9f3af46442add6a3d0041de2f9d99f6e4448395fd64c4db7935c6d97c47939c9",
+          "frame_00605.png": "a93fe9f15034b5dc5ade99267fe1a0f2b74fd805acc354a8b231c6bac21fc024",
+          "frame_00685.png": "a4f500b5b17c7a60ffd84f5a67b0efc2a2e961500f1ab2867e4244912e1aaced",
+          "frame_00731.png": "76805cb561994d8896baa46db421553a4b9a1c78b04b08b476315d7e63f50801",
+          "frame_00825.png": "4d40864491819b594748ce3cc5850ce0760841782108dfa5c72b9c66f47fcc5c",
+          "frame_00960.png": "d2a4603b2e30507383a99d21006dfcb965a2db65c28c83b00f0659cb8c63691a",
+          "frame_01350.png": "c275c3ead77cbadc2dcc5f83b3fd9a24331fe4ce108db80380e76e4ff662a210",
+          "frame_01510.png": "b9ed272a66eb9e661fba1dbe50acc26394db7e417ee77e190ef6c96b71b33e42"
+        }
+      },
+      "verified-stoppage": {
+        "input": "carts/intcup94/tests/stoppage_frames.json",
+        "input_sha256": "b29c377843459c237e7b9ab69788bc2f90f07699196b198c4e52963b8c629408",
+        "button_events": 10,
+        "retro_run": {
+          "count": 899,
+          "avg_ms": 0.62,
+          "p95_ms": 0,
+          "p99_ms": 1,
+          "max_ms": 2.794
+        },
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0,
+        "presented": 1,
+        "dropped": 0,
+        "warmup_frames": 285,
+        "screenshot_sha256": {
+          "frame_00412.png": "598210c9ecb43af8a7e1255338487cd7a1dcf91ba68037fd3772a4385bf792b1",
+          "frame_00420.png": "f9744497a8bb0c1eb16ffcb80bc956b8d7de7f058c521caf01707dacf36cadd1",
+          "frame_00444.png": "265912ebbd2c56ffc83d10914c98679ba8827ec99265418b0bb4f5ba54f99c74",
+          "frame_00516.png": "7a69eca01ed9d509582159393e7eed803f08b359eec338b2abf7400519f79feb",
+          "frame_00556.png": "68189e14fe25910e6f9e210877a6c14a7403bca1f7f781ba8cd8869667542372",
+          "frame_00628.png": "ce31c2ddc67b5c14f3f053c6948c9ec11cd5970dbec411c2973fcfb60c04382e",
+          "frame_00724.png": "4ea68c22648966472884bd1b7156a9c5d3683e9f7f88e5efc6672192ab5f753e",
+          "frame_00868.png": "20c2be827599bb6acce7815141a2ef42ae1488caaf9659661e10ac4b94062808",
+          "frame_00988.png": "144dfa0127bcf937143f58d3fc7f2c0efab8c357042e47eb5ce3c86b27a523cc",
+          "frame_01132.png": "21e231db8f9c65a461edff457bca23f505a1f77705d3b0aebd2d83999249535a"
+        }
+      },
+      "wayland-corner": {
+        "input": "carts/intcup94/tests/corner_frames.json",
+        "input_sha256": "8fcd0ce17274449883a830c73d33ad1a5bb5df069e0133a369ab9ba45945fb20",
+        "button_events": 4,
+        "retro_run": {
+          "count": 1277,
+          "avg_ms": 2.264,
+          "p95_ms": 2,
+          "p99_ms": 3,
+          "max_ms": 5.067
+        },
+        "over_period": 0,
+        "paced_runs": 1277,
+        "missed_deadlines": 0,
+        "presented": 1,
+        "dropped": 0,
+        "warmup_frames": 285,
+        "screenshot_sha256": {
+          "frame_00432.png": "3a20cf5fa16d604e56e25167cae659cf1b3512607e67bb3df27abeef51d98cd0",
+          "frame_00515.png": "9f3af46442add6a3d0041de2f9d99f6e4448395fd64c4db7935c6d97c47939c9",
+          "frame_00605.png": "a93fe9f15034b5dc5ade99267fe1a0f2b74fd805acc354a8b231c6bac21fc024",
+          "frame_00685.png": "a4f500b5b17c7a60ffd84f5a67b0efc2a2e961500f1ab2867e4244912e1aaced",
+          "frame_00731.png": "76805cb561994d8896baa46db421553a4b9a1c78b04b08b476315d7e63f50801",
+          "frame_00825.png": "4d40864491819b594748ce3cc5850ce0760841782108dfa5c72b9c66f47fcc5c",
+          "frame_00960.png": "d2a4603b2e30507383a99d21006dfcb965a2db65c28c83b00f0659cb8c63691a",
+          "frame_01350.png": "c275c3ead77cbadc2dcc5f83b3fd9a24331fe4ce108db80380e76e4ff662a210",
+          "frame_01510.png": "b9ed272a66eb9e661fba1dbe50acc26394db7e417ee77e190ef6c96b71b33e42"
+        }
+      }
+    }
+  }
+}
