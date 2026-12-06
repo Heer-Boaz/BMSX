@@ -7,13 +7,13 @@ local program<const>: *u16 = poses.program+124
 -- enters c646; the captain's signed 8005 at b3c2 instead enters c028.
 local advance<const> = function(a)
 	if a.hit_flags==8 then
-		if a.action==0 then poses.start(a,0x2b1,9)
+		if a.action==0 then a.face=1;poses.start(a,0x2b1,9)
 		else
 			local pc<const> = a.pose_pc
 			poses.advance(a)
 			if a.action==0 then
 				if pc==12 then poses.start(a,0x2c9,13)
-				else a.reaction=false;a.pursuing=false;return false end
+				else a.face=0;a.reaction=false;a.pursuing=false;return false end
 			end
 		end
 		return true
@@ -24,10 +24,11 @@ local advance<const> = function(a)
 	-- altitude on the task stack; it does not write actor-record Z.
 	if a.hit_step==3 then
 		poses.advance(a)
-		if a.action==0 then a.reaction=false;a.pursuing=false;return false end
+		if a.action==0 then a.face=0;a.reaction=false;a.pursuing=false;return false end
 		return true
 	end
 	if a.hit_step==0 then
+		a.face=2
 		local h<const> = a.attacker.facing
 		local airborne<const> = ((a.facing-h+64)&128)~=0
 		a.hit_heading=h;a.facing=h

@@ -1,0 +1,24 @@
+focus maincpu
+g
+bpset 3c7c,1,{do temp0=1;printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset 3cb0,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset 3cb6,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset e5e2,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset ea7a,temp0,{printf "COACH %X %X %X\n",w@408114,d@sp,d7&ffff;g}
+bpset e984,temp0,{printf "BCD %X %X %X %X\n",w@408114,d7&ff,d6&ff,d5&ff;g}
+bpset e732,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset e774,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset e8a6,temp0,{printf "CHOICE %X %X %X\n",w@408114,d7&ff,d6&ffff;g}
+bpset e7f2,temp0,{printf "CHOICE %X %X %X\n",w@408114,d7&ff,w@sp;g}
+bpset 1fd12,temp0,{printf "PLAYERS %X %X\n",w@408114,d2;g}
+bpset 1fdf2,temp0,{printf "PANEL %X %X %X\n",w@408114,d2&ffff,d3&ffff;g}
+bpset 1fe58,temp0,{printf "EXIT %X %X %X\n",w@408114,d2&ffff,d3&ffff;g}
+bpset 20092,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset 1f932,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset 3ee6,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset 3dd4,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset 3b36,temp0,{printf "NEW %X %X %X %X\n",w@408114,w@40f55c,w@410e68,w@410e70;g}
+bpset 3eb8,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset 3c40,temp0,{printf "LIVE %X %X %X %X\n",w@408114,w@40f55c,w@411f06,w@40e85c;g}
+g
+quit

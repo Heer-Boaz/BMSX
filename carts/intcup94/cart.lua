@@ -18,22 +18,30 @@ gpu.clear_color(front,size,0xff000000);gpu.clear_color(back,size,0xff000000)
 display.origin(front)
 pitch.init()
 input.add_player(1)
-local actions<const> = {'up','down','left','right','a','b'}
+-- Dedicated cabinet switches. Select is the Libretro host's shortcut
+-- modifier; leave it to the host. 5 / 1 are the usual arcade keyboard inputs.
+input.push_context(1,'cabinet',{coin={'Digit5'},p1_start={'Digit1'}},{coin={'rb'},p1_start={'start'}})
+local actions<const> = {'up','down','left','right','a','b','coin','p1_start'}
 intcup94=match.new()
 pitch.present(intcup94,back);display.origin(back);front,back=back,front
+-- Establish the input / arcade-clock phase at a display edge, not at
+-- whichever sample happens to finish uploading the initial scene.
+vblank.wait()
 local schedule<const> = ticks.new(apu.sample_sequence())
 while true do
 	vblank.wait()
 	input.advance_frame()
 	*input_control=icu.sample_next_vblank
 	local keys=0
-	for i=1,6 do
+	for i=1,8 do
 		if input.is_action_pressed(1,clock.frame,actions[i]) then keys=keys|(1<<(i-1)) end
 	end
 	local redraw=false
 	local now<const> = apu.sample_sequence()
 	while now-schedule.deadline>=0 do
-		if match.advance(intcup94,keys) then redraw=true end
+		local changed<const>,next_match<const> = match.advance(intcup94,keys)
+		if next_match then intcup94=next_match end
+		if changed then redraw=true end
 		ticks.next(schedule)
 	end
 	if redraw then pitch.present(intcup94,back);display.origin(back);front,back=back,front end

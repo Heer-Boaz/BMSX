@@ -10,11 +10,12 @@ local touchline<const> = require('game/touchline')
 local referee<const> = require('game/referee')
 local score<const> = require('game/score')
 local restart<const> = require('game/goal_restart')
+local finish<const> = require('game/full_time')
 local net<const> = require('game/goal_net')
 local camera<const> = require('video/camera')
 
 local new<const> = function()
-	local m<const> = {tick=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,line_pending=false,stop_x=0,stop_y=0,
+	local m<const> = {tick=0,field_clock=0x94e,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
 		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1}
 	for side=0,1 do
@@ -63,7 +64,7 @@ local possession<const> = function(m)
 		local held<const> = (b.flags&0x8000)~=0
 		m.history=((m.history<<1)|a.side)&65535;a.new_turn=true
 		if m.owner then m.owner.has_ball=false end
-		m.owner=a;a.has_ball=true
+		m.owner=a;a.has_ball=true;b.p1_kick=false
 		b.flags=(b.flags&(held and 0x27fe or 0x07fe))|0x8000|(a.side<<14)|a.side
 		if a.slot==10 then
 			-- 7b90: this is issued by the BALL, after the keeper's
@@ -78,7 +79,31 @@ local possession<const> = function(m)
 end
 
 local advance<const> = function(m,keys)
-	score.flags(m.score)
+	local pressed<const> = keys&~m.keys;m.keys=keys
+	-- The World credit counter stops accepting coins at nine (fdc/12e0).
+	if pressed&64~=0 and m.credits<9 then m.credits=m.credits+1 end
+	if m.phase==5 then
+		local redraw<const> = finish.advance(m,pressed)
+		m.tick=m.tick+1
+		if m.result.scene==finish.retry then
+			local next<const> = new()
+			next.rng=m.rng;next.credits=m.credits;next.keys=keys
+			-- 3b36 starts the field presentation 70 ticks before the
+			-- first 22 field tasks. Keep the cabinet clock running through it.
+			next.field_clock=(m.field_clock+m.tick+69)&65535;next.tick=-69
+			next.score.flag=0;next.score.flag_fraction=65535
+			return true,next
+		end
+		return redraw
+	end
+	if m.score.minutes==0 and m.score.seconds==0 then
+		finish.begin(m);m.tick=m.tick+1;return true
+	end
+	if m.tick<0 then
+		if m.tick>=-64 then score.flags(m.score) end
+		score.opening(m.score,m.tick);m.tick=m.tick+1;return true
+	end
+	score.flags(m.score);score.portrait(m.score,m.selected.face)
 	if m.phase==2 then return restart.advance(m) end
 	local b<const> = m.ball
 	local nibble<const> = (~keys)&15
@@ -105,7 +130,7 @@ local advance<const> = function(m,keys)
 	touchline.advance(m)
 	goal_line.advance(m)
 	referee.advance(m)
-	local t<const> = m.tick+0x94e -- phase of the 16-bit F3 field clock on entry
+	local t<const> = (m.tick+m.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
 	for i=1,22 do
 		local a<const> = m.players[i]
 		local busy
@@ -129,7 +154,7 @@ local advance<const> = function(m,keys)
 		if m.tick>=241 then relations.rank(m,m.ranks,b.x//65536,b.y//65536,true) end
 		if m.phase~=4 and b.flags&0xa000==0x2000 then b.land_ticks=b.land_ticks-1 end
 		if m.phase~=4 and m.phase~=3 and b.flags&0xe0==0 then possession(m) end
-		ball.advance(b,m.tick)
+		ball.advance(b,t)
 	end
 	if m.phase==4 and previous_phase~=4 then
 		m.stop_x,m.stop_y=b.x//65536,b.y//65536

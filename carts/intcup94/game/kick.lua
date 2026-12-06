@@ -4,15 +4,17 @@ local rank<const> = require('game/relations').rank
 local s16<const> = require('game/words').signed16
 
 -- 8520. Both teams publish the same kick to the ball and both keepers.
-local launch<const> = function(a,b,h,speed,lift)
+local launch<const> = function(m,a,h,speed,lift)
+	local b<const> = m.ball
 	b.flags=(b.flags&0x57ff)|0x1000
-	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
+	b.p1_kick=a==m.selected;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
 	a.has_ball=false
 end
 
 -- cf10..cffa, human shot toward the negative-X goal. The program aims
 -- inside the posts only in its approach zone; midfield keeps stick heading.
-local shoot<const> = function(a,b,tick)
+local shoot<const> = function(m,a,tick)
+	local b<const> = m.ball
 	local h=a.target
 	if a.y>=0x300 and a.y<=0x1700 and a.x<=-0x1000 and ((h+64)&255)>128 then
 		local d<const> = ((geo.polar(-0x1a00-a.x,0x1100-a.y)-h+128)&255)-128
@@ -24,7 +26,7 @@ local shoot<const> = function(a,b,tick)
 	end
 	-- a66a..a696 / 8520. The contact flag blocks re-capture by the shooter.
 	a.target,a.facing=h,h
-	b.z=b.z&65535;launch(a,b,h,63,0x220000);pose(a,0x171,0)
+	b.z=b.z&65535;launch(m,a,h,63,0x220000);pose(a,0x171,0)
 end
 
 -- a91a..a9be and 8460. A pass has a target point, not constant gravity
@@ -35,7 +37,7 @@ local pass_to<const> = function(m,a,tx,ty,speed)
 	b.flags=(b.flags & 0x77ff)|0x3000
 	b.land_x,b.land_y,b.land_ticks=tx,ty,distance//speed
 	rank(m,m.landing,tx,ty,false)
-	b.kicks=b.kicks+1;b.heading,b.speed,b.vz=angle,speed,(b.land_ticks*0xd0)<<8
+	b.p1_kick=a==m.selected;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=angle,speed,(b.land_ticks*0xd0)<<8
 	a.has_ball=false
 end
 local pass<const> = function(m,a,x,y,speed,reach)

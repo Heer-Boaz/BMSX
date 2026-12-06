@@ -19,6 +19,10 @@ parser.add_argument('--trace-attack', action='store_true',
                     help='Observe both 2.2O keepers and the ball during the open-play attack, through tick 0xd7f.')
 parser.add_argument('--celebration-variant',type=int,choices=range(1,8),
                     help='Controlled comparison ONLY: replace the regular goal variant at 16fae.')
+parser.add_argument('--trace-full-time', action='store_true',help='Follow the regulation clock at zero and the ordinary one-player result controller.')
+parser.add_argument('--continue-input', choices=('none','credit','retry','normal','skip'),default='none',
+                    help='Physical coin/start inputs at the continue screen. normal also selects a normal match on a tie.')
+parser.add_argument('--result-fixture', choices=('win','draw'), help='Controlled comparison ONLY: set the team scores at 3c7c, after time expires.')
 parser.add_argument('--trace-out', action='store_true',help='Observe the first World 2.2O out ball, its taker and the return to play.')
 parser.add_argument('--trace-restart', action='store_true', help='Record the first goal, actor paths, live camera and conceding kickoff.')
 parser.add_argument('--trace-goal', action='store_true',
@@ -73,7 +77,7 @@ command = [
     '-snapshot_directory',
     str(out / 'snap'),
     '-seconds_to_run',
-    '220',
+    '420' if args.trace_full_time else '220',
 ]
 env = dict(
     os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', IC94_OUT=str(out), IC94_ROUTE=args.route
@@ -154,6 +158,17 @@ if args.trace_out:
     env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_OUT_PLAY='1', IC94_STOP='5000')
     script = Path(__file__).with_name('setpiece_trace.debug').resolve()
     command.extend(['-debug','-debugger','qt','-debugscript',str(script),'-debuglog'])
+if args.trace_full_time:
+    assert args.game == 'intcup94'
+    env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_FINISH=args.continue_input, IC94_STOP='23000')
+    script = Path(__file__).with_name('full_time_trace.debug')
+    if args.result_fixture:
+        goals = '1;do w@410e70=' + ('0' if args.result_fixture=='win' else '1')
+        source=script.read_text().replace('bpset 3c7c,1,{', 'bpset 3c7c,1,{do w@410e68='+goals+';')
+        script=out/'controlled-result.debug';script.write_text(source)
+    command += ['-debug','-debugger','qt','-debugscript',str(script.resolve()),'-debuglog']
+else:
+    assert not args.result_fixture and args.continue_input=='none'
 if args.trace_service:
     from service_capture import observe
     observe(args.trace_service, args.service_release, args.service_aim, out, env, command)

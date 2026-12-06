@@ -89,7 +89,7 @@ local advance<const> = function(m)
 	if g.back~=0 then centre(m)
 	else
 		b.parked=false
-		if not g.spotted then ball.advance(b,m.tick);net.advance(m.net,b) end
+		if not g.spotted then ball.advance(b,m.tick+m.field_clock);net.advance(m.net,b) end
 	end
 	local before<const> = s.command
 	score.advance(m,busy)

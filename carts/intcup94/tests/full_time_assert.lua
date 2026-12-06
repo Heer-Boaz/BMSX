@@ -1,0 +1,124 @@
+local match<const> = require('game/match')
+local finish<const> = require('game/full_time')
+local score<const> = require('game/score')
+local kick<const> = require('game/kick')
+
+-- State at the end of the last running tick. No future timer, decision,
+-- target scene, pose or rendered frame is passed to the guest.
+local ended<const> = function(us,fr)
+	local m<const> = match.new()
+	m.tick=0x28eb-m.field_clock;m.rng=0x0d4a;m.phase=1
+	m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=us;m.score.goals[1]=fr
+	m.owner=m.players[16];m.ball.x=1495<<16;m.ball.y=3641<<16;m.ball.flags=0xc001
+	m.scroll_x=91;m.scroll_y=147
+	match.advance(m,0)
+	assert(m.phase==5 and m.result.scene==finish.time_up)
+	return m
+end
+
+local watch_route<const> = function(skip)
+	local m<const> = ended(0,1)
+	local f<const> = m.result
+	local h,n=0x811c9dc5,0
+	local last<const> = skip and 0x2a33 or 0x2e3f
+	for t=0x28ec,last+127+342 do
+		local keys=0
+		if skip and t>=0x29ef and t<=0x2a53 and ((t-0x29ef)&3)<2 then keys=16 end
+		match.advance(m,keys)
+		if t==0x28f3 then assert(m.score.caption==6 and m.score.slide==320) end
+		if t==0x296e then assert(f.scene==finish.offer and f.age==0) end
+		if t>=0x2990 and t<=last then
+			h=(h~t)*16777619;h=(h~(f.watch//100))*16777619;n=n+1
+		end
+		if t==last then assert(f.scene==finish.refused and f.portrait==2 and f.watch==0) end
+		if t==last+5 then assert(f.portrait==3) end
+		if t==last+10 then assert(f.portrait==4) end
+		if t==last+15 then assert(f.portrait==5) end
+		if t==last+109 then assert(f.scene==finish.game_over) end
+		if t==last+169 then assert(m.score.caption==7 and m.score.slide==0) end
+	end
+	assert(n==(skip and 164 or 1200))
+	assert(h==(skip and 0x29a04c35 or 0x1be6273b),'published watch: '..h)
+	assert(m.score.goals[1]==1 and m.ball.x==1495<<16 and m.ball.y==3641<<16 and m.owner==m.players[16])
+	assert(m.scroll_x==91 and m.scroll_y==147 and m.rng==0xd4a and f.scene==finish.attract)
+	assert(not match.advance(m,0),'no redraw of a finished stadium')
+end
+
+local paid<const> = function(draw)
+	local m=ended(draw and 1 or 0,1)
+	local last<const> = draw and 0x2bb5 or 0x2b42
+	local h=0x811c9dc5
+	for t=0x28ec,last+312 do
+		local keys=0
+		if t>=0x2a3f and t<0x2a44 then keys=64
+		elseif t>=0x2a7b and t<0x2a85 then keys=128
+		elseif draw and t>=0x2acb and t<0x2ad0 then keys=2
+		elseif draw and t>=0x2adf and t<0x2ae4 then keys=16 end
+		local _,next<const> = match.advance(m,keys)
+		if t>=0x2990 and t<=0x2a7b then h=(h~t)*16777619;h=(h~(m.result.watch//100))*16777619 end
+		if t==0x2a44 then assert(m.credits==1 and not m.result.sign,'coin latch') end
+		if t==0x2a7c then
+			assert(m.result.scene==(draw and finish.choice or finish.accepted) and m.credits==0)
+			assert(m.result.watch_on==not draw and m.score.fraction==255)
+		end
+		if draw and t==0x2acb then assert(m.result.choice==1,'NORMAL GAME') end
+		if t==(draw and 0x2b67 or 0x2af4) then assert(m.result.portrait==6) end
+		if t==(draw and 0x2b7b or 0x2b08) then assert(m.result.portrait==7) end
+		if next then
+			assert(t==last and next~=m and next.field_clock==last+70 and next.tick==-69)
+			assert(m.score.goals[1]==1 and next.score.goals[1]==0 and next.credits==0 and next.rng==m.rng)
+			m=next
+		end
+		if t==last+311 then assert(m.phase==0 and m.tick==242) end
+	end
+	assert(h==0x8507a9d2)
+	assert(m.phase==1 and m.ball.flags&0x8000~=0 and m.score.minutes==1 and m.score.seconds==30 and m.score.fraction==53)
+end
+
+return {kind='unit',tests={
+	watch_runs_out=function() watch_route(false) end,
+	separate_button_edges_advance_watch=function() watch_route(true) end,
+	paid_continue_plays_next_match=function() paid(false) end,
+	paid_draw_offers_normal_game=function() paid(true) end,
+	paid_draw_default_is_the_pk_controller=function()
+		local m<const> = ended(1,1)
+		for t=0x28ec,0x2a7c+616+16+198 do
+			local keys=t==0x2a3f and 64 or (t==0x2a7b and 128 or 0)
+			local _,next<const> = match.advance(m,keys);assert(not next)
+		end
+		assert(m.result.scene==finish.penalties and m.result.choice==0)
+	end,
+	win_runs_original_player_and_panel_programs=function()
+		local m<const> = ended(1,0)
+		local fg,panel=0x811c9dc5,0x811c9dc5
+		for t=0x28ec,0x2acb do
+			match.advance(m,0)
+			local f<const> = m.result
+			if t==0x296e then assert(f.scene==finish.qualified) end
+			if t>=0x29c2 and t<=0x29e0 then fg=(fg~t)*16777619;fg=(fg~f.player_x)*16777619 end
+			if t>=0x29c1 and t<=0x29df then
+				panel=(panel~t)*16777619;panel=(panel~(f.panel_x&65535))*16777619;panel=(panel~f.panel_speed)*16777619
+			end
+			if t==0x29c1 then assert(m.score.portrait==0x40) end
+			if t==0x29c3 then assert(m.score.portrait==0x48) end
+		end
+		assert(fg==0xbfeb5d5c and panel==0xb10a52ef,'MC68020 player/panel positions')
+		assert(m.result.scene==finish.opponent_select and m.score.goals[0]==1 and not match.advance(m,0))
+	end,
+	credits_are_edges_and_cabinet_limit_is_nine=function()
+		local m<const> = ended(0,1)
+		for i=1,16 do match.advance(m,64);match.advance(m,64);match.advance(m,0) end
+		assert(m.credits==9 and m.score.goals[1]==1)
+	end,
+	player_credit_survives_a_change_of_control=function()
+		local m<const> = match.new()
+		local a<const> = m.players[1]
+		m.owner=a;m.ball.x=-0x1a10<<16;m.ball.flags=0x8000
+		kick.launch(m,a,128,63,0x220000)
+		m.selected=m.players[3]
+		score.award(m,0x1600)
+		assert(m.score.personal_goals==1 and m.score.total==1 and a.goals==1)
+		kick.launch(m,a,128,63,0x220000);score.award(m,0x1700)
+		assert(m.score.goals[0]==2 and m.score.personal_goals==1 and a.goals==2)
+	end,
+}}

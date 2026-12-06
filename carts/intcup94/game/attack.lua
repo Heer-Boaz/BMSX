@@ -52,7 +52,7 @@ local resume<const> = function(m,a)
 		if m.owner==a then kick.pass(m,a,a.x,a.y,32+m.round,a.pass_reach) end
 		a.facing=face;poses.start(a,a.heel_base+3,100,1)
 	else
-		if m.owner==a then b.z=b.z&65535;kick.launch(a,b,a.target,63,0x220000) end
+		if m.owner==a then b.z=b.z&65535;kick.launch(m,a,a.target,63,0x220000) end
 		poses.start(a,0x171,0)
 	end
 	a.play=0
@@ -73,7 +73,7 @@ local shot<const> = function(m,a,t,h,weight)
 	else
 		-- a606 / cdd8, unlike a66a: continue moving throughout the
 		-- kick and follow-through. The ROM supplies duration/graphic pairs.
-		a.facing=h;m.ball.z=m.ball.z&65535;kick.launch(a,m.ball,h,63,0x220000)
+		a.facing=h;m.ball.z=m.ball.z&65535;kick.launch(m,a,h,63,0x220000)
 		a.play=fast;a.play_wait=0;a.play_pc=0;resume(m,a)
 	end
 end

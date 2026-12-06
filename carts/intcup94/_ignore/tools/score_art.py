@@ -3,6 +3,8 @@ import struct
 
 from powergoal.assets import decode_tile
 from playfield_tiles import tile_words
+from finish_art import finish_rects
+from field_hud import field_faces, hud_pens
 
 # Synthetic display-list indices AFTER the 2.2O sprite table. The packed cells
 # and cached pens use the same presentation format; their palette is the F3 PF
@@ -29,7 +31,7 @@ def score_shapes(rom):
     # 23b70: a caption is a line of 1dae8 matrix glyphs. Space and I
     # consume a single column; the other letters consume two. Keep the
     # original line, including internal spaces, as one sparse PF rectangle.
-    for i,program in enumerate((0x23726,0x23430,0x2344C,0x2349A,0x2369C)):
+    for i,program in enumerate((0x23726,0x23430,0x2344C,0x2349A,0x2369C,0x2362a,0x2367c)):
         rows=[[],[],[]]
         ptr=program+6
         while (code:=struct.unpack_from('>H',rom,ptr)[0])!=0xffff:
@@ -42,6 +44,17 @@ def score_shapes(rom):
                 for y,row in enumerate(rows):
                     row.extend(struct.unpack_from('>'+'H'*width,rom,0x3754e+4*k+40*y))
         yield CAPTION+i,0x105,len(rows[0]),3,sum(rows,[])
+
+    # The card uses expression 3; only these faces need sprite-cache cells.
+    # In-match expressions 0..2 are always in the HUD page below.
+    for pose,p in field_faces(rom,3,4):
+        yield rect(0x1900+pose,p,0x10f)
+    for ident,p,bank in finish_rects(rom):
+        yield rect(ident,p,bank)
+    # 1ff26/1ff46 use 1da42. TOTAL uses its separate double-height font.
+    for i in range(10):
+        yield 0x1a10+i,0x105,1,1,[struct.unpack_from('>H',rom,0x37732+2*i)[0]]
+        yield 0x1a20+i,0x105,1,2,[struct.unpack_from('>H',rom,p+2*i)[0] for p in (0x377ae,0x377c2)]
 
 
 def pack_goal(rom, regions, out):
@@ -60,26 +73,37 @@ def pack_goal(rom, regions, out):
     w,h=(n+1 for n in struct.unpack_from('>HH',rom,0x384f8))
     # The static HUD is read EVERY frame. Put its live digits on the same
     # page, instead of re-walking their 16x16 component lists each frame.
-    page=bytearray(256*192)
-    layouts=[(0,0,w,tile_words(rom,0x384fc,w*h))]
-    for i,k in enumerate(rom[0x1dc2c:0x1dc36]):
-        tiles=[struct.unpack_from('>H',rom,0x37112+2*(2*k+10*y+x))[0] for y in range(3) for x in range(2)]
-        layouts.append(((i&7)*32,96+(i>>3)*48,2,tiles))
-    for i,t in enumerate(struct.unpack_from('>11H',rom,0x371ba)):
-        layouts.append((64+i*16,144,1,[t]))
-    for side,team in enumerate((0x13,0x06)):
-        for phase,ptr in enumerate(struct.unpack_from('>3I',rom,0x1eafe+24*team)):
-            layouts.append((64+48*phase,160+16*side,3,tile_words(rom,ptr+4,3)))
-    for glyph,(x,y,width,tiles) in enumerate(layouts):
+    page=bytearray(256*256)
+    def glyph(x,y,w,h,bank):
+        data.extend(struct.pack('<HHI',x|(y<<8),bank,w|(h<<16)))
+    def rectangle(x,y,w,tiles,bank):
         for i,t in enumerate(tiles):
             pixels=decode_tile(regions['tilemap'][128*t:128*t+128],regions['tilemap_hi'][64*t:64*t+64],'tilemap')
             for row in range(16):
-                p=(y+(i//width)*16+row)*256+x+(i%width)*16
+                p=(y+(i//w)*16+row)*256+x+(i%w)*16
                 page[p:p+16]=bytes(v&31 for v in pixels[row*16:row*16+16])
-        if glyph:
-            bank=0x103 if glyph<=10 else (0x104 if glyph<=21 else 0x106)
-            data+=struct.pack('<HHI',x|(y<<8),bank,(width*16)|((16*len(tiles)//width)<<16))
-    (out/'ic_goal.bin').write_bytes(data+page)
+        if bank: glyph(x,y,16*w,16*len(tiles)//w,bank)
+    rectangle(0,0,w,tile_words(rom,0x384fc,w*h),0)
+    for i,k in enumerate(rom[0x1dc2c:0x1dc36]):
+        tiles=[struct.unpack_from('>H',rom,0x37112+2*(2*k+10*y+x))[0] for y in range(3) for x in range(2)]
+        rectangle((i&7)*32,96+(i>>3)*48,2,tiles,0x103)
+    for i,t in enumerate(struct.unpack_from('>11H',rom,0x371ba)):
+        rectangle(64+i*16,144,1,[t],0x104)
+    for side,team in enumerate((0x13,0x06)):
+        for phase,ptr in enumerate(struct.unpack_from('>3I',rom,0x1eafe+24*team)):
+            rectangle(64+48*phase,160+16*side,3,tile_words(rom,ptr+4,3),0x106)
+    # Filling the last 64 lines makes the upper HUD a few resident blits.
+    # No per-frame ROM tile walk, cache collisions or uploads for these panels.
+    for i,(pose,p) in enumerate(field_faces(rom,0,3)):
+        assert pose==i*8
+        rectangle((i%5)*48,192+(i//5)*32,3,tile_words(rom,p+4,6),0x10f)
+    rectangle(144,224,3,tile_words(rom,0x39e18+4,6),0x10e)  # 1e226: inactive panel
+    for x,y,bank,width,height,pixels in hud_pens(rom):
+        glyph(x,y,width,height,bank)
+        for row in range(height):
+            start=(y+row)*256+x
+            page[start:start+width]=pixels[row*width:(row+1)*width]
+    (out/'ic_goal.bin').write_bytes(data+page+rom[0x1df7e:0x1df9e])
 
     # 2c6f2: the three word streams per force are self-relative pointers
     # (frame, duration, net displacement). They advance together. Preserve

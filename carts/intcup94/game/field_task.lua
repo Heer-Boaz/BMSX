@@ -46,7 +46,7 @@ local advance<const> = function(m,a,keys,t)
 			a.moving=moving
 			if a.has_ball then
 				relations.scan(m,a,x,y)
-				if keys&16~=0 and nibble~=15 then kick.shoot(a,b,t)
+				if keys&16~=0 and nibble~=15 then kick.shoot(m,a,t)
 				elseif keys&32~=0 then
 					kick.pass(m,a,x,y,nibble==15 and 32 or 35,nibble==15 and 0x800 or 0x1500);poses.start(a,0x159,5)
 				elseif moving then challenge.carry(m,a,x,y,before)

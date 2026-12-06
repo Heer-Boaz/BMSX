@@ -1,12 +1,26 @@
 local art<const> = require('video/indexed')
 -- X starts at 16 times the original PF program column.
-rodata caption_x: u8[] = {32,48,32,0,48}
+rodata caption_x: u8[] = {32,48,32,0,48,48,16}
 local big<const> = 0x1880
 
-local draw<const> = function(batch,s)
+local finish<const> = require('game/full_time')
+
+local credit_panel<const> = function(batch,x,credits,tick)
+	art.hud(batch,34,x,16)
+	-- 1e38e: the World cabinet alternates CREDIT and INSERT COIN
+	-- on its free-running 128-tick clock. A coin offers PUSH START.
+	if (tick&127)<(credits==0 and 30 or 48) then
+		art.hud(batch,38,x,24)
+		art.hud(batch,39,x+16,32)
+		art.hud(batch,39+credits,x+24,32)
+	else art.hud(batch,credits~=0 and 37 or 36,x,24) end
+end
+
+local draw<const> = function(batch,m)
+	local s<const>,f<const> = m.score,m.result
+	local tick<const> = m.field_clock+m.tick-1
 	-- 1f67c: only the displayed digits saturate at 99.
 	local us<const>,fr<const> = math.min(s.goals[0],99),math.min(s.goals[1],99)
-	art.hud(batch,21+s.flag,0,0);art.hud(batch,24+s.flag,272,0)
 	if us>=10 then
 		art.hud(batch,us//10,48,0);art.hud(batch,us%10,80,0)
 	else art.hud(batch,us,48,0) end
@@ -14,6 +28,15 @@ local draw<const> = function(batch,s)
 	art.hud(batch,fr%10,240,0)
 	art.hud(batch,10+s.minutes,128,16);art.hud(batch,20,144,16)
 	art.hud(batch,10+s.seconds//10,160,16);art.hud(batch,10+s.seconds%10,176,16)
+
+	art.lighting(false)
+	if f and (f.scene==finish.offer and f.age>=32 or f.scene==finish.refused) and not f.spent then credit_panel(batch,0,m.credits,tick)
+	else
+		art.hud(batch,27+(s.portrait>>3),0,16)
+		art.hud(batch,35,0,16)
+	end
+	credit_panel(batch,272,m.credits,tick)
+	art.hud(batch,21+s.flag,0,0);art.hud(batch,24+s.flag,272,0)
 
 	for side=0,1 do
 		local p<const> = s.panels[side]

@@ -1,0 +1,89 @@
+local flags<const> = require('game/score').flags
+local card<const> = require('game/result_card')
+local slide<const> = require('game/score').slide
+
+-- The main match controller, not the HUD clock, observes 00:00 at 3c76.
+-- 972 stops the pitch tasks. Task 31 and the continue controller have
+-- their own clocks; no more player contacts, camera pans or match seconds.
+local time_up<const>,offer<const>,refused<const>,accepted<const> = 1,2,3,4
+local over<const>,retry<const>,qualified<const>,choice<const>,penalties<const> = 5,6,7,8,9
+
+local opponent_select<const>,attract<const> = 10,11
+
+local begin<const> = function(m)
+	m.phase=5
+	m.result={scene=time_up,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,spent=false}
+end
+
+local advance<const> = function(m,pressed)
+	local f<const>,s<const> = m.result,m.score
+	if f.scene==attract or f.scene==penalties or f.scene==opponent_select then return false end
+	f.age=f.age+1
+	local age<const> = f.age
+	if f.scene~=over and (f.scene~=qualified or age<65) then flags(s) end
+	if f.scene==time_up then
+		-- 3c98: three vblanks; 3f9e drains the sound-stop list; 3cb0
+		-- issues banner 0e. 23b70 publishes the scroll one tick later.
+		if age>=8 and age<129 then s.caption=6;s.slide=slide(age-8) end
+		if age==131 then
+			s.caption=0;f.age=0
+			if s.goals[0]>s.goals[1] then f.scene=qualified;card.begin(f)
+			else f.scene=offer end
+		end
+	elseif f.scene==offer then
+		if age==32 then f.portrait=0;f.watch_on=true;f.sign=m.credits==0 end
+		if age>=34 then
+			local p<const> = (age-32)%220
+			f.portrait=p<170 and 0 or 1
+			if m.credits~=0 then f.sign=false end
+			if not f.spent then
+				if age==34 then return true end
+				if pressed&128~=0 and m.credits~=0 then m.credits=m.credits-1;f.spent=true;s.fraction=255 end
+				-- e716: D7:D6:D5 are packed decimal 20:00:66.
+				-- SBCD #67, #01, #00 subtracts 167 ten-thousandths.
+				-- An action edge instead subtracts exactly one second.
+				f.watch=f.watch-(pressed&0xb0~=0 and 10000 or 167)
+				if f.watch>=0 then return true end
+				f.watch=0
+				if not f.spent then f.age=0;f.scene=refused;f.portrait=2;return true end
+			end
+			f.idle_phase=p;f.age=0;f.sign=false
+			f.watch_on=s.goals[0]~=s.goals[1]
+			if f.watch_on then f.scene=accepted;f.portrait=0 else f.scene=choice end
+		end
+	elseif f.scene==refused then
+		-- ea96: three five-tick transitions before the final seated pose.
+		if age<15 then f.portrait=2+age//5 else f.portrait=5 end
+		-- The coach and stopped watch remain on the field during the fade.
+		if age==109 then f.scene=over;f.age=0 end -- 281c8 lays out the stadium
+	elseif f.scene==over then
+		if age>=20 and age<=60 then s.caption=7;s.slide=320-8*(age-20) end
+		-- 23e80 holds GAME OVER for 300 ticks. The attract controller
+		-- is outside the match; do not silently start a paid game.
+		if age==360 then f.scene=attract end
+		return age>=20 and age<=60
+	elseif f.scene==accepted then
+		-- eaae: paid CONTINUE has a different coach program from refusal.
+		f.portrait=age<120 and 0 or (age<140 and 6 or 7)
+		if age==198 then f.scene=f.confirmed and f.choice==0 and penalties or retry end
+	elseif f.scene==choice then
+		-- e860: appeared only after a paid drawn match, not a free
+		-- penalty shootout at every drawn full-time whistle.
+		f.portrait=(f.idle_phase+age)%220<170 and 0 or 1
+		if age>16 and not f.confirmed then
+			if age<616 and pressed&0xb0==0 then
+				if pressed&3~=0 then f.choice=1-f.choice end
+			else f.confirmed=age end
+		elseif f.confirmed and age==f.confirmed+16 then
+			f.scene=accepted;f.age=0;f.portrait=0
+		end
+	elseif f.scene==qualified then
+		-- 1f932 transfers a win to the score/opponent-selection task.
+		-- Its following opponent is not the first-round French team.
+		card.advance(f,s)
+		if age==349 then f.scene=opponent_select;return false end
+	end
+	return true
+end
+return {begin=begin,advance=advance,time_up=time_up,offer=offer,refused=refused,accepted=accepted,
+	game_over=over,retry=retry,qualified=qualified,choice=choice,penalties=penalties,opponent_select=opponent_select,attract=attract}

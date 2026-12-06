@@ -1,5 +1,7 @@
 local rom<const> = require('cartlib/rom_dir')
-local programs<const>: *u8 = rom.resource('ic_goal').addr
+local resource<const> = rom.resource('ic_goal')
+local programs<const>: *u8 = resource.addr
+local faces<const>: *u8 = resource.addr+resource.len-32
 local s16<const> = require('game/words').signed16
 
 -- 1dc46 / 1eee0: both teams' flag accumulators start at FFFF on
@@ -9,7 +11,7 @@ local flag_entry<const> = 65535+(0x94e-0x90e)*0x2492
 -- 1f53e/1f57e: one player, default cabinet time, USA v France.
 local new<const> = function()
 	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
-		flag=(-(flag_entry>>16))%3,flag_fraction=flag_entry&65535,
+		personal_goals=0,fouls=0,total=0,face=-1,face_step=0,face_wait=0,portrait=0,flag=(-(flag_entry>>16))%3,flag_fraction=flag_entry&65535,
 		wait=0,command=0,age=0,zoom=-1,last_zoom=-1,slide=0,caption=1,large=false,
 		bench_command={[0]=0,0},panels={[0]={action=0,step=0,left=0,frame=-1},{action=0,step=0,left=0,frame=-1}}}
 end
@@ -18,6 +20,22 @@ local flags<const> = function(s)
 	local next<const> = s.flag_fraction+0x2492
 	if next>=65536 then s.flag=(s.flag+2)%3 end
 	s.flag_fraction=next&65535
+end
+
+-- 1e17e: the selected player's expression is independent of the pitch
+-- graphic. Four durations precede four frame IDs. Zero holds; ff loops.
+local portrait<const> = function(s,expression)
+	local step
+	if s.face~=expression then s.face=expression;step=0
+	elseif s.face_wait==0 then return
+	else
+		s.face_wait=s.face_wait-1
+		if s.face_wait~=0 then return end
+		step=(s.face_step+1)&3
+	end
+	local base<const> = expression<<3
+	if faces[base+step]==255 then step=0 end
+	s.face_step=step;s.face_wait=faces[base+step];s.portrait=faces[base+4+step]
 end
 
 local clock<const> = function(s)
@@ -53,6 +71,11 @@ local award<const> = function(m,tick)
 	if m.owner.side~=side then s.kind=-1
 	else
 		m.owner.goals=(m.owner.goals+1)&255
+		-- 17024..17054: dribbling reads the actor controller; for a
+		-- free ball use the controller latched by the releasing kick.
+		if side==0 and ((b.flags&0x8000~=0 and m.owner==m.selected) or (b.flags&0x8000==0 and b.p1_kick)) then
+			s.personal_goals=(s.personal_goals+1)&65535;s.total=(s.total+1)&65535
+		end
 		if s16(s.goals[side]-s.goals[1-side])==1 and s.minutes==0 and s.seconds<=30 then s.kind=1
 		else s.kind=2+((tick&65535)%6) end
 	end
@@ -156,4 +179,4 @@ local advance<const> = function(m,busy)
 		elseif age==125 then s.large=false;s.command=4 end
 	end
 end
-return {slide=slide,new=new,flags=flags,clock=clock,opening=opening,award=award,advance=advance,kickoff=kickoff}
+return {portrait=portrait,slide=slide,new=new,flags=flags,clock=clock,opening=opening,award=award,advance=advance,kickoff=kickoff}

@@ -101,7 +101,7 @@ local advance<const> = function(m,a)
 		a.facing=h;m.tracking.offset_x=a.side==0 and -104 or 104
 		a.timeout=239
 		if a~=m.selected then a.timeout=a.timeout-60-(rng(m)&63) end
-		if (m.tick+0x94e)&1~=0 then a.service=juggle;b.heading=h
+		if (m.tick+m.field_clock)&1~=0 then a.service=juggle;b.heading=h
 		else a.service=wait end
 		a.idle_frame=0;a.idle_left=30;n=0
 	end
@@ -111,7 +111,7 @@ local advance<const> = function(m,a)
 	while a.service==juggle or a.service==wait do
 		local timeout<const> = a.timeout-1;a.timeout=timeout
 		local command<const> = a==m.selected and a.last_command or 63
-		if timeout<0 then issue(m,a,a~=m.selected and ((m.tick+0x94e)&1)~=0);n=0;break
+		if timeout<0 then issue(m,a,a~=m.selected and ((m.tick+m.field_clock)&1)~=0);n=0;break
 		elseif command&16==0 then issue(m,a,false);n=0;break
 		elseif command&32==0 then issue(m,a,true);n=0;break end
 		if a.service==wait then
@@ -169,7 +169,7 @@ local advance<const> = function(m,a)
 				local dx<const>,dy<const> = geo.vector(a.facing,128)
 				b.x=((a.x+dx//131072)<<16)|(b.x&65535);b.y=((a.y+dy//131072)<<16)|(b.y&65535)
 				b.z=(320<<16)|(b.z&65535);b.parked=false
-				kick.launch(a,b,a.facing,a.walk+6,0)
+				kick.launch(m,a,a.facing,a.walk+6,0)
 			elseif n==28 then
 				b.flags=b.flags&0xf7ff
 				if b.heading==a.facing then deliver(m,a,0x1200,40) end

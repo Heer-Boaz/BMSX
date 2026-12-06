@@ -4,7 +4,7 @@ return {kind='integration',tests={
 		-- the CPU has to win possession, create a shot and beat the box.
 		t:wait_until('field',function() return intcup94 and intcup94.tick>=265 end,650)
 		t:down('ArrowRight')
-		t:wait_until('release stick',function() return intcup94.tick>=329 end,250)
+		t:wait_until('release stick',function() return intcup94.tick>=327 end,250)
 		t:up('ArrowRight')
 		t:wait_until('French delivery',function()
 			return intcup94.ball.kicks~=0 and intcup94.ball.flags&1~=0

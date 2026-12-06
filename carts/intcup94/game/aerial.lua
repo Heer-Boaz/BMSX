@@ -25,15 +25,15 @@ local advance<const> = function(m,a)
 	end
 	if a.air_phase==wind then
 		if kind<=long_volley then
-			if m.owner==a then b.z=b.z&65535;kick.launch(a,b,a.target,54,0x2a0000) end
+			if m.owner==a then b.z=b.z&65535;kick.launch(m,a,a.target,54,0x2a0000) end
 			if kind==short_volley then poses.start(a,0x56f,92,4) else poses.start(a,0x587,121,4) end
 			a.air_phase=recover;return true
 		elseif kind==falling or kind==turning then
-			if m.owner==a then b.z=(0xc0<<16)|(b.z&65535);kick.launch(a,b,a.target,63,0x1e0000) end
+			if m.owner==a then b.z=(0xc0<<16)|(b.z&65535);kick.launch(m,a,a.target,63,0x1e0000) end
 			if kind==falling then poses.start(a,0x557,138);a.air_phase=fall;return true end
 			lift(a,219,a.target,0,32)
 		elseif kind==heel then
-			if m.owner==a then b.z=(0x80<<16)|(b.z&65535);kick.launch(a,b,a.target,63,0x200000) end
+			if m.owner==a then b.z=(0x80<<16)|(b.z&65535);kick.launch(m,a,a.target,63,0x200000) end
 			poses.start(a,a.air_base+3,152,1);a.air_phase=fall;return true
 		elseif kind==overhead then
 			lift(a,215,a.target,0x40,16);a.air_dx,a.air_dy=geo.vector(a.target,24)
@@ -66,7 +66,7 @@ local advance<const> = function(m,a)
 			end
 			b.x=(x<<16)|(b.x&65535);b.y=(y<<16)|(b.y&65535)
 			b.z=((z+(kind==overhead and 0x100 or 0x80))<<16)|(b.z&65535)
-			if raw==0x453f or raw==0x45cf or raw==0x4623 then kick.launch(a,b,a.target,63,0x1a0000) end
+			if raw==0x453f or raw==0x45cf or raw==0x4623 then kick.launch(m,a,a.target,63,0x1a0000) end
 		end
 		a.air_hold=a.air_hold-1
 		if a.air_hold==0 then a.air_pc=a.air_pc+2;a.air_hold=prog[a.air_pc]+1 end
@@ -77,7 +77,7 @@ local advance<const> = function(m,a)
 		if a.air_hold==0 then
 			a.air_pc=a.air_pc+2
 			if prog[a.air_pc]==0 then
-				if m.owner==a then kick.launch(a,b,a.target,63,0x1e0000) end
+				if m.owner==a then kick.launch(m,a,a.target,63,0x1e0000) end
 				a.air_pc=a.air_pc+1
 			end
 			if prog[a.air_pc]==65535 then a.kick_graphic=0;a.aerial=0;return false end

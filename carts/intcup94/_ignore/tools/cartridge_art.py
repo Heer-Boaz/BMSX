@@ -4,6 +4,7 @@ import struct
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
 from score_art import score_shapes
+from finish_art import finish_pens, picture
 
 
 def pack_players(program, regions, out):
@@ -30,6 +31,8 @@ def pack_players(program, regions, out):
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
+    fixed = {0x11,*range(0x18,0x1e),*range(0x15ec,0x15f1)}  # 1fcd0 / e660: card, choices, watch
+    ids.update(fixed)
     ids.update((0x11ED, 0x1472, 0x1473, 0x154C))  # P1 marker (da12), left/right posts (e2f4)
     # Keep one copy per original 16x16 pen image. Mirroring and zoom use
     # per-composite flags in the datapath, not four pre-rendered atlases.
@@ -73,7 +76,8 @@ def pack_players(program, regions, out):
                 slot=tile(t,cache,'sprites',63)
                 if slot is not None:seq.extend(struct.pack('<BBH',cx,cy,slot))
         bank = ctl & 255
-        banks_used.update((bank + 2 * kit) & 255 for kit in (0, 1, 0x1C))
+        if graphic in fixed: banks_used.add(bank)
+        else: banks_used.update((bank + 2 * kit) & 255 for kit in (0, 1, 0x1C))
         if 0x13DD <= graphic < 0x140F:  # 22b14: the third attendant kit
             banks_used.add((bank + 4) & 255)
         record(graphic,left,top,bank,flips,seq)
@@ -89,6 +93,20 @@ def pack_players(program, regions, out):
                 x = w - 1 - i % w if right_panel else i % w
                 seq.extend(struct.pack('<BBH', x, i // w, slot))
         record(ident,0,0,bank,int(right_panel),seq)
+    sign=picture(program,0xeac0)
+    for ident,bank,w,h,pixels in finish_pens(program,sign):
+        seq=bytearray()
+        for y in range(0,h,16):
+            for x in range(0,w,16):
+                pen=bytearray(256)
+                n=min(16,w-x)
+                for j in range(min(16,h-y)):
+                    offset=(j+y)*w+x
+                    pen[16*j:16*j+n]=pixels[offset:offset+n]
+                if any(pen):
+                    k=unique.setdefault(bytes(pen),len(unique))
+                    seq.extend(struct.pack('<BBH',x//16,y//16,k))
+        record(ident,0,0,bank,0,seq)
     size=max(records)+1
     raw = bytearray(size * 12)
     for ident, row in records.items():
@@ -133,5 +151,20 @@ def pack_players(program, regions, out):
                 colors=[0x8000 | max(c&31,floor) | (max((c>>5)&31,floor)<<5)
                         | (max((c>>10)&31,floor)<<10) for c in row]
                 palettes+=struct.pack('<I64H',0x110+step*2+i,0,*colors,*([0]*32))
+    for i,slot in enumerate((0x40,0x36,0x38,0x3a,0x01)):
+        row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]
+        palettes+=struct.pack('<I64H',0x107+i,0,*row,*([0]*32))
+    colors=sign[3]
+    palettes+=struct.pack('<I64H',0x10c,*colors,*([0]*(64-len(colors))))
+    # 13ad2 and the P1 portrait palette publish skin/hair, gradient and
+    # the seven USA kit colours separately. These are ROM words, not pixels
+    # sampled from a captured player face.
+    for bank,base in ((0x142,0x34dd6),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
+        addrs=[base+2*i for i in range(32)]
+        if bank==0x10f:
+            addrs[16:25]=[0x33496+2*i for i in range(16,25)]
+            addrs[25:]=[0x13974+2*i for i in range(7)]
+        pal=[packed_color(program,a,levels) for a in addrs[1:]]
+        palettes+=struct.pack('<I64H',bank,0,*pal,*([0]*32))
     (out/'ic_cluts.bin').write_bytes(palettes)
     return len(records),len(unique),len(cells)//4,len(palettes)//132

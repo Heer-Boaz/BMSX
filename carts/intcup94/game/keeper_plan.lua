@@ -89,7 +89,7 @@ local launch<const> = function(m,a,b)
 	a.vx,a.vy=geo.vector(dir,fast and stride or speed)
 	local near_axis<const> = ((h+32)&127)<64
 	if not near_axis then a.sequence=(drift or low) and 2 or 1
-	elseif (m.tick&1)==0 then a.sequence=drift and (low and 4 or 3) or 1
+	elseif ((m.field_clock+m.tick)&1)==0 then a.sequence=drift and (low and 4 or 3) or 1
 	else a.sequence=drift and low and 6 or 5 end
 	a.mode=1
 end

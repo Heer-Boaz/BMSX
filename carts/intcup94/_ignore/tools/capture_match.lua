@@ -1,5 +1,6 @@
--- Cold-boot screen, ball-task words and ES5505 observations. Physical controls
--- only. No injected game state, audio commands, forced goals or save states.
+-- Cold-boot screen, ball-task words and ES5505 observations. Input here is
+-- physical only. Explicit comparison fixtures live in the debugger script;
+-- the default route never changes a score, audio command or work-RAM word.
 local m = manager.machine
 local ic94=m.system.name=='intcup94'
 assert(ic94 or m.system.name=='pwrgoal')
@@ -109,6 +110,12 @@ if os.getenv('IC94_RESTART')=='1' then
     restart=assert(io.open(out..'/restart.csv','w'))
     restart:write('tick,slot,x,y,z,facing,flags,task,selected,rng,tilt,focus,panx,pany,ball_x,ball_y,ball_flags,owner,kind,ready,aimx,aimy,screenx,screeny\n')
 end
+local finish=os.getenv('IC94_FINISH')
+local finish_frame,result
+if finish then
+    result=assert(io.open(out..'/result.csv','w'))
+    result:write('frame,tick,clock,fraction,us,fr,banner,round,rng,ball_flags,x,y,z,who,panx,pany\n')
+end
 local attack = os.getenv('IC94_ATTACK')=='1'
 local goal, event, last, stop = nil, 1, 0, attack and 3730 or (movement and 3400 or 12000)
 if os.getenv('IC94_STOP') then stop=tonumber(os.getenv('IC94_STOP')) end
@@ -136,7 +143,7 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
         if not goal and f>(ic94 and 2900 or 2500) and flags&0x80~=0 and last&0x80==0 then
             goal=f
             for _,offset in ipairs({0,15,30,60,90,120,150,180,210,240,270,300,360,420,480,540,600}) do take[f+offset]=true end
-            if not movement then stop=f+600 end
+            if not movement and not finish then stop=f+600 end
         end
     end
     if restart and goal and f<=goal+1500 then
@@ -166,6 +173,31 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
                 flags,ram:read_u32(owner),ram:read_u16(0x411abc),ram:read_u16(0x411abe),ram:read_u16(0x411ac0),ram:read_u16(a+0x1c)},','),'\n')
         end
     end
+    if finish and f>3300 then
+        local clock=ram:read_u16(0x411f06)
+        if not finish_frame and clock==0 then
+            finish_frame=f;stop=f+2400
+            for n=0,1800,30 do take[f+n]=true end
+            if finish=='retry' or finish=='normal' or finish=='credit' then
+                events[#events+1]={f+340,'coin',1};events[#events+1]={f+345,'coin',0}
+                if finish~='credit' then
+                    events[#events+1]={f+400,'start',1};events[#events+1]={f+410,'start',0}
+                    if finish=='normal' then
+                        events[#events+1]={f+480,'down',1};events[#events+1]={f+485,'down',0}
+                        events[#events+1]={f+500,'a',1};events[#events+1]={f+505,'a',0}
+                    end
+                end
+            elseif finish=='skip' then
+                for n=260,360,4 do events[#events+1]={f+n,'a',1};events[#events+1]={f+n+2,'a',0} end
+            end
+        end
+        if clock<3 or finish_frame then
+            result:write(table.concat({f,tick,clock,ram:read_u8(0x411f08),ram:read_u16(0x410e68),ram:read_u16(0x410e70),
+                ram:read_u16(0x4127c8),ram:read_u16(0x40f55c),ram:read_u16(0x40e85c),flags,
+                ram:read_u16(ball+8),ram:read_u16(ball+10),ram:read_u16(ball+12),ram:read_u32(owner),
+                ram:read_u16(0x408144),ram:read_u16(0x40813c)},','),'\n')
+        end
+    end
     last=flags
     if take[f] then picture(f); if f==2800 or f==2955 or f==goal then dump(f) end end
     local e=events[event]
@@ -174,7 +206,7 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
     end
     if f==stop then
         local done=assert(io.open(out..'/complete.csv','w')); done:write('mame,last_frame,first_goal_flag\n',emu.app_version(),',',f,',',goal or '', '\n');done:close()
-        inputs:close();frames:close();audio:close();if duel then duel:close() end;if restart then restart:close() end;if outlet then outlet:close() end;m:exit()
+        if result then result:close() end;inputs:close();frames:close();audio:close();if duel then duel:close() end;if restart then restart:close() end;if outlet then outlet:close() end;m:exit()
     end
 end)
 _G.intcup94_observation=handles

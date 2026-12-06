@@ -1,6 +1,9 @@
 local gpu<const> = require('cartlib/gx/gpu')
 local list<const> = require('cartlib/gx/command_list')
 local camera<const> = require('video/camera')
+local finish<const> = require('game/full_time')
+local result_screen<const> = require('video/full_time')
+local card<const> = require('video/result_card')
 local scoreboard<const> = require('video/scoreboard')
 local stadium<const> = require('video/stadium')
 local art<const> = require('video/indexed')
@@ -57,8 +60,20 @@ local present<const> = function(m,target)
 	local viewport<const> = target+(8<<16)
 	gpu.draw_target(viewport,320|(224<<16))
 	list.begin(batch,0,viewport)
+	local f<const> = m.result
+	art.lighting(f and f.portrait>=0)
+	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
+		art.lighting(false)
+		result_screen.stadium(batch,m.score);art.submit(batch);return
+	end
+	if f and (f.scene==finish.qualified and f.age>=65 or f.scene==finish.opponent_select) then
+		card.draw(batch,f,m.score);art.submit(batch);return
+	end
 	batch:rect(0,0,320,224,0xff15252b)
 	turf(m)
+	if m.tick<0 then
+		scoreboard.draw(batch,m);art.submit(batch);return
+	end
 	stadium.boards(m,batch);stadium.bench(m,batch);stadium.posts(m,batch)
 	local b<const> = m.ball
 	local count=0
@@ -154,7 +169,11 @@ local present<const> = function(m,target)
 		local lift<const> = ((sc>>3)*0xc0)>>16
 		art.draw(batch,0x11ed,0,160-sx,240-sy-lift,256,256)
 	end
-	scoreboard.draw(batch,m.score)
+	scoreboard.draw(batch,m)
+	if f then
+		if f.scene==finish.qualified then card.draw(batch,f,m.score)
+		else result_screen.on_pitch(batch,f) end
+	end
 	art.submit(batch)
 end
 return {init=art.init,present=present}

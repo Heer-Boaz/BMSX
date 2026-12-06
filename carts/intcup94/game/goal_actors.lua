@@ -123,7 +123,7 @@ local scorer<const> = function(m,a)
 		-- 24b28..24b82: a non-captain may pick the next eligible teammate.
 		if kind~=4 then
 			g.wide=2
-			if not a.captain and (m.tick+0x94e)&1~=0 then
+			if not a.captain and (m.tick+m.field_clock)&1~=0 then
 				for i=a.side*11+a.slot+2,a.side*11+10 do
 					local mate<const> = m.players[i]
 					if not mate.captain then g.partner=mate;break end
@@ -242,7 +242,7 @@ local defeated<const> = function(m,a)
 	a.layer2=0;a.layer3=0;a.graphic=0x2e1+oct
 	for i=1,16 do wait() end
 	local task_id<const> = a.side*11+a.slot+9
-	a.graphic=0x2d1+oct+(((m.tick+0x94e+task_id)&1)<<3)
+	a.graphic=0x2d1+oct+(((m.tick+m.field_clock+task_id)&1)<<3)
 	if m.owner==a then
 		for i=1,420 do wait() end
 		g.active=false

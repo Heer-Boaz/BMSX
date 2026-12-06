@@ -1,0 +1,15 @@
+[
+  {"frame": 196, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowLeft", "down": true, "value": 1, "timestamp": 3920, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 196, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": true, "value": 1, "timestamp": 3920, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 250, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": false, "value": 0, "timestamp": 5000, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 325, "capture": true, "description": "P1 portrait and the idle cabinet panel"},
+  {"frame": 850, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowLeft", "down": false, "value": 0, "timestamp": 17000, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 7120, "capture": true, "description": "late in USA-France"},
+  {"frame": 7255, "capture": true, "description": "end of regulation"},
+  {"frame": 7315, "capture": true, "description": "end of the announcement"},
+  {"frame": 7400, "capture": true, "description": "original coach, coin sign and running watch"},
+  {"frame": 8000, "capture": true, "description": "continue without player input"},
+  {"frame": 8400, "capture": true, "description": "refused continue"},
+  {"frame": 8600, "capture": true, "description": "GAME OVER in the stadium"},
+  {"frame": 9000, "capture": true, "description": "final stadium picture"}
+]

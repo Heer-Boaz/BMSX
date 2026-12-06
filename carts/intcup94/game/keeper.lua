@@ -13,7 +13,7 @@ local new<const> = function(side,difficulty)
 	local rows<const>: *u16 = geo.formation+(side*11+10)*6
 	local x<const>,y<const> = s16(side==0 and rows[1] or -rows[1]),rows[2]
 	local reach<const> = math.max(0,15-stats[5])+32-difficulty
-	return {side=side,slot=10,goals=0,x=x,y=y,z=0,draw_z=0,fx=(x<<16)|(x<0 and 65535 or 0),fy=y<<16,fz=0,
+	return {side=side,slot=10,goals=0,face=0,x=x,y=y,z=0,draw_z=0,fx=(x<<16)|(x<0 and 65535 or 0),fy=y<<16,fz=0,
 		facing=side==0 and 128 or 0,walk=stats[2]-5,kit=side,
 		arc_x=0x340+reach*8,arc_y=0x600+reach*4,walking=false,closing=false,
 		break_left=0,break_frame=0,break_cell=0,gait=0,graphic=0xe7d,layer2=0,layer3=0,has_ball=false,
@@ -70,7 +70,7 @@ local stoppage<const> = function(m,a)
 				a.folded=not a.folded
 			end
 		elseif i==0 and not a.waiting_out then
-			a.folded=(m.tick+0x94e)&0x8000~=0;a.waiting_out=true;i=-1
+			a.folded=(m.tick+m.field_clock)&0x8000~=0;a.waiting_out=true;i=-1
 		end
 		if i<0 then
 			a.break_left=(rng(m)&31)+30;a.break_cell=0;a.break_frame=-1
@@ -158,7 +158,7 @@ local concede<const> = function(m,a)
 	local base<const> = 0x108b+15*(a.facing>>5)
 	a.layer2=0;a.layer3=0
 	for i=15,0,-1 do a.graphic=base+(i>>3);coroutine.yield() end
-	a.graphic=base-1-(((m.tick+0x94e)>>2)&1)
+	a.graphic=base-1-(((m.tick+m.field_clock)>>2)&1)
 	if own then
 		for i=1,360 do coroutine.yield() end
 		m.restart.active=false

@@ -32,6 +32,17 @@ bss tile_tags: word[1024]
 bss queued_tile: word[1024]
 local generation=1
 
+-- e6aa's line coefficients keep 5/8 of the playfield intensity.
+-- GP0 modulates the sampled texture directly: no framebuffer copy, second
+-- palette set or full-screen alpha pass. FIX and the unshaded PF use raw texels.
+local quad_color,rect_color,cell_color
+local lighting<const> = function(dim)
+	local ink<const> = dim and 0x505050 or 0x01808080
+	quad_color=gp0.draw_textured_quad|ink
+	rect_color=gp0.draw_textured_rectangle|ink
+	cell_color=(gp0.draw_raw_textured_rectangle_16x16&~0x01000000)|ink
+end
+
 local init<const> = function()
 	local grass=rom.resource('ic_pitch').addr
 	local clut<const> = vram.allocate(256,1,16,1)
@@ -44,9 +55,9 @@ local init<const> = function()
 		upload(grass,page.x,page.y,128,256)
 		grass=grass+65536
 	end
-	local hud<const> = vram.allocate(128,192,128,256)
+	local hud<const> = vram.allocate(128,256,128,256)
 	hud_mode=gp0.palette8_draw_mode(hud.x,0,hud.y,0)
-	upload(&glyphs[27],hud.x,hud.y,128,192)
+	upload(&glyphs[49],hud.x,hud.y,128,256)
 	local atlas<const> = rom.resource('ic_players').addr
 	local header<const>: *word = atlas
 	directory=atlas+12
@@ -73,7 +84,7 @@ local quad<const> = function(batch,x0,x1,y0,x2,x3,y1,u0,u1,v0,v1,clut,mode)
 	if batch.word_count+10>batch.word_capacity then list.submit(batch);generation=generation+1 end
 	batch:mode(mode)
 	local p<const>: *word = batch.words+batch.word_count*4
-	p[0]=gp0.draw_raw_textured_quad | 0x808080
+	p[0]=quad_color
 	p[1]=(x0&65535)|(y0<<16);p[2]=clut|gp0.uv(u0,v0)
 	p[3]=(x1&65535)|(y0<<16);p[4]=gp0.uv_texpage(u1,v0,mode)
 	p[5]=(x2&65535)|(y1<<16);p[6]=gp0.uv(u0,v1)
@@ -91,7 +102,7 @@ local hud_glyph<const> = function(batch,id,x,y)
 	if batch.word_count+5>batch.word_capacity then list.submit(batch);generation=generation+1 end
 	batch:mode(hud_mode)
 	local p<const>: *word = batch.words+batch.word_count*4
-	p[0]=gp0.draw_raw_textured_rectangle|0x808080;p[1]=gp0.pair16(x,y)
+	p[0]=rect_color;p[1]=gp0.pair16(x,y)
 	p[2]=banks[glyph->bank]|glyph->uv;p[3]=glyph->size
 	batch.word_count=batch.word_count+4
 end
@@ -143,7 +154,7 @@ local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror
 				if v0>v1 then mode=mode|gp0.draw_mode_texture_rectangle_y_flip end
 				batch:mode(mode)
 				local p<const>: *word = batch.words+batch.word_count*4
-				p[0]=gp0.draw_raw_textured_rectangle_16x16|0x808080
+				p[0]=cell_color
 				p[1]=gp0.pair16(x0,y0);p[2]=clut|gp0.uv(u0,v0)
 				batch.word_count=batch.word_count+3
 			else quad(batch,x0,x1,y0,x0,x1,y1,u0,u1,v0,v1,clut,tile_modes[page]) end
@@ -155,4 +166,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,ground=ground,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}
+return {init=init,lighting=lighting,ground=ground,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}
