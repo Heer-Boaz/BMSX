@@ -130,6 +130,7 @@ local hit<const> = function(m,a)
 		a.mode=0;a.parry=0;sound.play(0x20)
 		return
 	end
+	m.score.powered=true -- 12cbc / 12ec8, survives the later ball-flag clear
 	m.phase=9;m.impact=a;b.parked=true
 	m.tracking.lock=a;m.tracking.locked=true
 	a.impact=coroutine.wrap(impact);a.impact(m,a,hyper)

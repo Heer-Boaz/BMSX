@@ -103,7 +103,7 @@ local run<const> = function(m,g)
 	a.set_task=coroutine.wrap(actors.cautioned)
 	m.ref.show=coroutine.wrap(show)
 	-- 1af9c: FOUL begins on the yellow decision, not on the card pose.
-	if not g.red then music.start(music.foul,apu.sample_sequence()) end
+	if not g.red then music.band.start(music.foul,apu.sample_sequence()) end
 	announce(g,10,3);repeat wait() until not g.banner
 	if not g.red then
 		-- Task 31: first announcement acknowledged at +124; its second
@@ -113,7 +113,7 @@ local run<const> = function(m,g)
 		wait()
 		m.score.info.name=nil -- 1afc8, when task 31 acknowledges the yellow caption
 		for i=1,60 do wait() end
-		g.release_actor=true;music.stop() -- 1aff2, +309
+		g.release_actor=true;music.band.stop() -- 1aff2, +309
 	else
 		-- Red launches the next caption directly at +124 (1b03a).
 		for i=1,2 do wait() end
@@ -127,14 +127,14 @@ local run<const> = function(m,g)
 		for i=1,281 do if g.protesters==0 then break end;wait() end
 		for i=1,120 do wait() end
 		-- 1b0f2..1b10c: the protest crowd stops; EXIT begins here.
-		stands.stop(0x2f);music.start(music.exit,apu.sample_sequence())
+		stands.stop(0x2f);music.band.start(music.exit,apu.sample_sequence())
 		team.dismissals=team.dismissals+1
 		g.release_actor=true;announce(g,13,0x4d)
 		while not g.exited do wait() end
 		m.score.info.name=nil -- 1b14e, off the pitch, before the remaining dwell
 		g.leave_group=true
 		for i=1,g.exit_wait+2 do wait() end
-		dismiss(m,a);music.stop() -- 1b186
+		dismiss(m,a);music.band.stop() -- 1b186
 	end
 	sound.use_slots(0,11)
 	for i=1,30 do wait() end

@@ -54,6 +54,8 @@ while true do
 		if changed then redraw=true end
 		ticks.next(schedule)
 	end
-	music.update(apu.sample_sequence())
+	local audio_now<const> = apu.sample_sequence()
+	music.band.update(audio_now)
+	if intcup94.phase==2 then music.announcer.update(audio_now) end
 	if redraw then pitch.present(intcup94,back);display.origin(back);front,back=back,front end
 end

@@ -1,0 +1,41 @@
+local start<const> = require('tests/cabinet_start').start
+local score<const> = require('game/score')
+local active<const>: *word = 0x08000190 -- APU active voices, not a cart event log
+
+-- Only goal-entry inputs are seeded. Observe real sequencer starts via the
+-- active APU mask while the ordinary match, letter and audio clocks run.
+local goal<const> = function(t,previous,powered,own)
+	start(t,true)
+	t:wait_until('live field, previous PA clear',function()
+		return intcup94.phase==1 and (*active&0xf00)==0
+	end,580)
+	local m<const> = intcup94
+	local s<const>,b<const> = m.score,m.ball
+	s.goals[1]=previous;m.owner=m.players[own and 1 or 16]
+	b.x=0x1a10<<16;b.flags=powered and 0x1101 or 0x1001
+	score.award(m,0x13b8)
+	t:wait_ticks(4)
+	assert(s.goals[1]==previous+1)
+	local early<const> = *active&0xf00
+	if own then
+		assert(early==0 and s.kind==-1)
+		t:wait_until('own-goal score centred',function() return s.large and s.slide==0 end,370)
+		assert((*active&0x3ff)==0)
+	elseif powered or previous==1 then
+		assert(early==0xc00,'two PA notes, no long call yet')
+		t:wait_until('GOAL zoom',function() return s.command==1 and s.age>=22 end,210)
+		assert((*active&0x300)==0)
+		t:wait_until('after the 30-tick decision',function() return s.age>=43 end,40)
+		assert(((*active&0x300)~=0)==not powered,'special never chains the regular shout')
+	else
+		assert(early==0x100,'first long GOAL articulation')
+		t:wait_until('second GOAL articulation',function() return (*active&0x200)~=0 end,250)
+	end
+end
+
+return {kind='integration',tests={
+	first_team_goal=function(t) goal(t,0,false,false) end,
+	second_team_goal=function(t) goal(t,1,false,false) end,
+	powered_even_goal=function(t) goal(t,1,true,false) end,
+	own_goal_bypasses_both=function(t) goal(t,0,false,true) end,
+}}

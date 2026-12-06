@@ -1,5 +1,7 @@
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
+local music<const> = require('game/music')
+local apu<const> = require('cartlib/apu')
 local info<const> = require('game/player_info')
 local rom<const> = require('cartlib/rom_dir')
 local programs<const>: *u8 = rom.resource('ic_goal').addr
@@ -9,7 +11,7 @@ local s16<const> = require('game/words').signed16
 -- 1f53e/1f57e: one player, default cabinet time, USA v France.
 local new<const> = function()
 	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
-		flag=0,flag_fraction=65535,info={issue=0},milestone=0,
+		flag=0,flag_fraction=65535,info={issue=0},milestone=0,powered=false,
 		wait=0,command=0,age=0,zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
 		bench_command={[0]=0,0},panels={[0]={action=0,step=0,left=0,frame=-1},{action=0,step=0,left=0,frame=-1}}}
 end
@@ -68,6 +70,9 @@ local award<const> = function(m,tick)
 	local side<const> = b.x<0 and 0 or 1
 	s.goals[side]=(s.goals[side]+1)&65535
 	s.caption=0;s.milestone=0;s.side=side;s.wait=30;s.command=0;s.age=0
+	-- 16e42 latches a direct powered crossing; a keeper impact has
+	-- already latched 411d4a before its task cleared both ball bits.
+	if b.flags&0x300~=0 then s.powered=true end
 	if m.owner.side~=side then s.kind=-1
 	else
 		m.owner.goals=(m.owner.goals+1)&255
@@ -88,13 +93,19 @@ local award<const> = function(m,tick)
 	stands.start(0x3c) -- 16e58
 	if s.kind~=-1 then
 		-- 16fd2 indexes 16faa with the SCORING TEAM's total modulo 3.
+		sound.use_slots(10,11)
 		stands.start(0x3d)
 		local which<const> = s.goals[side]%3
 		if which==0 then stands.start(0x3f) elseif which==2 then sound.play(0x38) end
+		-- 16ff8..17022: even TEAM goals call GOAL GOAL first. A
+		-- Super takes its own branch regardless of team or personal tally.
+		if s.powered then sound.play(0x7f)
+		elseif s.goals[side]&1==0 then sound.play(0x7e)
+		else music.announcer.start(music.goal_call,apu.sample_sequence()) end
 	end
 	m.net.zone=0x87;m.phase=2;m.cheer=0 -- 16e4e starts task 35
 	m.restart={active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,
-		x=0,y=0,delay=-1,spotted=false,partner=nil,pair_ready=false,pair_wait=true,paired=false}
+		x=0,y=0,delay=-2,spotted=false,partner=nil,pair_ready=false,pair_wait=true,paired=false}
 	s.zoom=-1;s.last_zoom=-1;s.large=false
 end
 
@@ -164,6 +175,11 @@ local advance<const> = function(m,busy)
 		if age>=34 and age<=stop then animate_panels(s)
 		elseif age==stop+1 then s.panels[0].frame=-1;s.panels[1].frame=-1 end
 		if not own then
+			-- 170e8..17100: thirty ticks from the GOAL command, NOT
+			-- from the plane crossing, with the original 7E still sounding.
+			if age==30 and not s.powered and s.goals[s.side]&1==0 then
+				music.announcer.start(music.goal_call,apu.sample_sequence())
+			end
 			if age>=3 and age<35 then s.zoom=254-(age-3)*8
 			elseif age>=55 and age<99 then
 				local bounce<const> = (age-55)%22;s.zoom=6*math.min(bounce,22-bounce)

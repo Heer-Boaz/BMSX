@@ -16,7 +16,7 @@ local title<const>,start<const>,choose<const> = -1,-2,-3
 local enter<const> = function(credits,keys,rng,clock)
 	local m<const> = {phase=credits==0 and title or start,tick=0,keys=keys,credits=credits,rng=rng,clock=clock}
 	sound.use_slots(music.selection.voices,15)
-	if credits==0 then cup.attract_draw(m) else music.start(music.selection,apu.sample_sequence()+credit_lead) end
+	if credits==0 then cup.attract_draw(m) else music.band.start(music.selection,apu.sample_sequence()+credit_lead) end
 	return m
 end
 local advance<const> = function(m,keys)
@@ -28,13 +28,13 @@ local advance<const> = function(m,keys)
 	local edge<const> = switches.sample(m,keys)
 	m.tick=m.tick+1;m.clock=(m.clock+1)&65535
 	if m.phase==title then
-		if m.credits~=0 then m.phase=start;m.tick=0;music.start(music.selection,apu.sample_sequence()+credit_lead)
+		if m.credits~=0 then m.phase=start;m.tick=0;music.band.start(music.selection,apu.sample_sequence()+credit_lead)
 		-- World 39e42 -> 3a124 -> 3a9d0. The title mark sounds
 		-- once on the entrance, not as a looping selection tune.
 		elseif m.tick==0xd3 then sound.play(0x34) end
 	elseif m.phase==choose then
 		if selection.advance(m,edge) then
-			music.stop();sound.use_slots(0,11)
+			music.band.stop();sound.use_slots(0,11)
 			local season<const>,away<const> = selection.draw_field(m)
 			local next<const> = match.new(season,away,1,3,0,m.rng,(m.clock+69)&65535)
 			next.keys=keys;next.credits=m.credits

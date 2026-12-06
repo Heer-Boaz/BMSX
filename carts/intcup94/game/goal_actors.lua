@@ -82,8 +82,10 @@ local scorer<const> = function(m,a)
 	local g<const>,s<const>,c<const> = m.restart,m.score,m.tracking
 	local kind<const>,sign<const> = s.kind,a.side==0 and 1 or -1
 	c.lock=a;c.locked=true;c.offset_y=48;g.wide=1
-	if kind==7 then row(m,a);return end
+	g.tune=0x54 -- 24ae6: overwritten only by the following scorer branches
+	if kind==7 then g.tune=0x79;row(m,a);return end
 	if kind==1 then
+		g.tune=0x79 -- 24ec6
 		local left<const> = ((a.facing+64)&255)>=128
 		a.facing=left and 160 or 224
 		local times<const>: *u16 = step.blob+offsets[7]
@@ -147,7 +149,7 @@ local scorer<const> = function(m,a)
 		local mate<const> = g.partner
 		g.pair_wait=false
 		if mate and g.pair_ready then
-			g.extra=90
+			g.tune=0x79 -- 24c88: the partner actually reached the mark
 			local x<const>,y<const> = mate.x,mate.y
 			step.curved(m,a,x+(a.x<0 and 0x1e0 or -0x1e0),y+0x1a0,0x30a,28,false,false)
 			local base<const> = a.x<0 and 0x1625 or 0x1620

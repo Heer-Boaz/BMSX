@@ -75,7 +75,7 @@ local advance<const> = function(m,pressed)
 		end
 		return
 	elseif m.stage==outro then
-		if m.age==29 then m.stage=exit_zoom;m.age=0;music.fade(apu.sample_sequence()) end
+		if m.age==29 then m.stage=exit_zoom;m.age=0;music.band.fade(apu.sample_sequence()) end
 		return
 	elseif m.stage==exit_zoom then
 		return m.age==95

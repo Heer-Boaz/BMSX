@@ -1,3 +1,6 @@
+local sound<const> = require('game/sound')
+local music<const> = require('game/music')
+local apu<const> = require('cartlib/apu')
 local stands<const> = require('game/stands')
 local actors<const> = require('game/goal_actors')
 local field<const> = require('game/field_task')
@@ -107,7 +110,7 @@ local advance<const> = function(m)
 	local before<const> = s.command
 	score.advance(m,busy)
 	if before==0 and s.command~=0 then
-		g.active=true;g.extra=(s.kind==1 or s.kind==7) and 90 or 0
+		g.active=true
 		g.barrier=s.kind==4 and -1 or 0
 		for i=1,22 do
 			local a<const> = m.players[i]
@@ -122,16 +125,23 @@ local advance<const> = function(m)
 	end
 	if s.command==4 and not g.active then
 		if not g.spotted then
-			if g.delay<0 then
+			-- 17176..171c2 is before the wait for the scorer behind
+			-- the line and before the 60-tick hold. Own goals bypass it.
+			if g.delay==-2 then
+				if s.kind~=-1 then
+					stands.stop(0x2e);stands.stop(0x2d);stands.start(0x6b)
+					music.band.start(g.tune==0x79 and music.goal2 or music.goal,apu.sample_sequence())
+				end
+				g.delay=-1
+			end
+			if g.delay==-1 then
 				if s.kind==-1 or owner.y<=0x1a00 then
 					s.info.name=nil -- 171da: scorer has come back from behind the end line
 					g.delay=s.kind==-1 and 0 or 60
 				end
 			elseif g.delay>0 then g.delay=g.delay-1 end
 			if g.delay==0 then
-				if s.kind~=-1 then
-					stands.stop(0x2e);stands.stop(0x2d);stands.start(0x6b) -- 1718a..171b6
-				end
+				g.extra=g.tune==0x79 and 90 or 0 -- 1724c
 				-- 181c6/17210. Do not assign a new last touch or clock.
 				b.x,b.y,b.z=b.x&65535,(0xe80<<16)|(b.y&65535),0;b.speed,b.vz,b.vx,b.vy,b.old_speed=0,0,0,0,0
 				-- 181d8 calls 85c8 on the holder. A dribbled goal or an
@@ -151,6 +161,13 @@ local advance<const> = function(m)
 		-- 17a6c clears the stop at the END of this game tick. Let the
 		-- existing contact scan award the first live touch on the next.
 		c.lock=nil;c.locked=false;c.offset_x,c.offset_y=0,0
+		-- 1729a..172da: the kickoff acknowledgement releases the
+		-- goal conductors, not the end of GOAL or the last score note.
+		if s.kind~=-1 then
+			if not s.powered then music.announcer.stop() end
+			music.band.stop();sound.use_slots(0,11)
+		end
+		s.powered=false
 		stands.resume();m.stand_zone=-1
 		b.flags=b.flags&0xf7fd
 		relations.rank(m,m.ranks,b.x//65536,b.y//65536,true)
