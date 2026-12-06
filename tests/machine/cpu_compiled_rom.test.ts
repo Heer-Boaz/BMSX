@@ -6,7 +6,7 @@ import { ValueTag, valueInteger, type Value } from '../../machine/ts/machine/cpu
 import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
+import { COMPILED_SIDE_EXIT_THRESHOLD, COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { CompiledCodeLookup } from '../../machine/ts/machine/cpu/compiled_code_lookup';
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
@@ -59,7 +59,7 @@ function machine(systemRom: Uint8Array, slots: CartridgeSocketMediaPair, backend
 	return { cpu, memory, addresses };
 }
 
-test('a compiled RET stitches a cold caller only after the actual transfer', () => {
+test('one cold RET does not compile its caller, repeated actual transfers do', () => {
 	const text = new Uint8Array(14 * 4);
 	for (const first of [0, 6]) {
 		writeInstruction(text, first, OpCode.WIDE, 0, 0, 0);
@@ -90,8 +90,10 @@ test('a compiled RET stitches a cold caller only after the actual transfer', () 
 		};
 		for (let i = 0; i <= COMPILED_BLOCK_THRESHOLD; ++i) call(2, 1);
 		call(0, 2);
+		if (backend === CpuExecutionBackend.JavaScript) assert.ok(!entry(3));
+		for (let i = 1; i < COMPILED_SIDE_EXIT_THRESHOLD; ++i) call(0, 2);
 		if (backend === CpuExecutionBackend.JavaScript) { assert.ok(entry(3)); assert.ok(!entry(9)); }
-		call(1, 1);
+		for (let i = 0; i < COMPILED_SIDE_EXIT_THRESHOLD; ++i) call(1, 1);
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(entry(9));
 		call(0, 2);
 	}

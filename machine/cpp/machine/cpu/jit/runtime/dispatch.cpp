@@ -6,7 +6,6 @@
 #include "machine/cpu/jit/runtime/execution.h"
 #include "machine/cpu/upvalue.h"
 #include "machine/cpu/value_arithmetic.h"
-#include "machine/cpu/value_length.h"
 
 #include <algorithm>
 
@@ -33,10 +32,14 @@ enum class NativeBlockTransition : u8 {
 #include "machine/cpu/cpu_control.inl"
 
 u32 CPU::readNativeLength(GcHeap* heap, const StringPool* strings, Value* operand) noexcept {
-	if (valueIsTable(*operand) && TableRecord(*heap, valuePayload(*operand)).metatableAddress() != 0u) return 0;
-	const auto length = measureValueLength(*operand, *strings, heap);
-	if (!length) return 0;
-	*operand = valueInteger(*length);
+	if (valueIsTable(*operand)) {
+		const TableRecord table(*heap, valuePayload(*operand));
+		if (!isNil(table.metatableField(heap->lengthKey))) return 0;
+		*operand = valueInteger(TableRecord::length(&table));
+		return 1;
+	}
+	if (!valueIsString(*operand)) return 0;
+	*operand = valueInteger(strings->byteLength(asStringId(*operand)));
 	return 1;
 }
 
@@ -154,7 +157,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	const auto kind = exit->exit;
 	const bool continuing = kind == NativeBlockExit::Continue;
 	BMSX_TRACE_ONLY(run->witness = {.kind = kind, .returnCheck = kind == NativeBlockExit::Return ? run->returnCheck : NativeReturnCheck::None,
-		.site = kind == NativeBlockExit::ScalarBoundary ? exit->nextPc : exit->currentPc,
+		.site = exit->instructionPc(),
 		.target = exit->nextPc, .credit = state.remainingCycles};
 		if ((continuing || kind == NativeBlockExit::ScalarBoundary) && exit->link.guard) {
 			auto& guard = *exit->link.guard;
@@ -469,7 +472,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				: readRK(*frame->executionImage, frame->registers, access.key);
 			const Value value = readRK(*frame->executionImage, frame->registers, access.value);
 			if (field || valueIsString(key)) {
-				if (cpu.storeTableFieldIndex(*frame, base, asStringId(key), value, access.extraHashSlots))
+				if (cpu.storeTableFieldIndex(*frame, base, asStringId(key), value))
 					transition = NativeBlockTransition::Redispatch;
 			} else if (cpu.storeTableIndex(*frame, base, key, value)) transition = NativeBlockTransition::Redispatch;
 			break;

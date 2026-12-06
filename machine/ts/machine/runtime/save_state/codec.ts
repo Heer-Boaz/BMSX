@@ -1160,7 +1160,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 			writer.u32(pending.receiver);
 			writer.u64(pending.key);
 			writer.u64(pending.value);
-			writer.u8(pending.extraHashSlots);
 		} else {
 			writer.i32(pending.destination);
 			writer.i32(pending.arraySize);
@@ -1190,7 +1189,7 @@ function readPendingAllocation(reader: BinaryReader): PendingAllocation | null {
 	switch (kind) {
 		case PendingAllocationKind.TableAssignment:
 			return { recovery, instructionPc, lastPc, nextPc, kind, receiver: reader.u32(),
-				key: reader.u64() as Value, value: reader.u64() as Value, extraHashSlots: reader.u8() };
+				key: reader.u64() as Value, value: reader.u64() as Value };
 		case PendingAllocationKind.TableCreation:
 			return { recovery, instructionPc, lastPc, nextPc, kind, destination: reader.i32(), arraySize: reader.i32(), hashSize: reader.i32() };
 		default:

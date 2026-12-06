@@ -40,6 +40,7 @@ public:
 	virtual void scalarPath(u32 pc, const char* outcome) = 0;
 	virtual void body(u32 root, u32 pc, unsigned words, const char* entry) = 0;
 	virtual void stopped(const NativeExitWitness&) = 0;
+	virtual void continuation(const char* decision) = 0;
 	virtual void recording(const char* event, u32 root, u32 pc, u32 parent, unsigned rows, const char* outcome) = 0;
 	virtual ~NativeTraceObserver() = default;
 };

@@ -673,7 +673,7 @@ test('typed pending allocations preserve their issued instruction and active ope
 	const requests: PendingAllocation[] = [
 		{ ...frontier, kind: PendingAllocationKind.TableCreation, destination: 17, arraySize: 1024, hashSize: 5 },
 		{ ...frontier, kind: PendingAllocationKind.TableAssignment, receiver: 0x12345678,
-			key: valueString(0x01023458), value: valueFloatBits(0xffc12345), extraHashSlots: 255 },
+			key: valueString(0x01023458), value: valueFloatBits(0xffc12345) },
 	];
 	for (const pending of requests) {
 		state.cpuState.pendingAllocation = pending;

@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { compileJavaScriptRegion } from '../../machine/ts/machine/cpu/compiled_region';
 import { createDecodedInstructionPage } from '../../machine/ts/machine/cpu/execution_image';
-import { HASH_NODE_SHIFT, HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG } from '../../machine/ts/machine/cpu/table';
+import { HASH_NODE_BYTES, HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG } from '../../machine/ts/machine/cpu/table';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { valueTag, ValueTag, valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valueBool, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -106,16 +106,12 @@ test('rewind restores array writes including a changed dynamic key', () => {
 	for (const i of [1, 2, 2049]) assert.equal(f.tables.getInteger(table, i), valueInteger(41));
 });
 
-test('a coalesced field sequence restores both archive pages of an eight-byte-aligned hash node', () => {
+test('a coalesced field sequence restores both TValue lanes at the end of an archive page', () => {
 	const f = fixture([[OpCode.SETFIELD, 0, 0, 1], [OpCode.SETFIELD, 0, 0, 2]]);
-	let table = f.cpu.createTable(0, 256);
-	for (let attempt = 0; (f.tables.hashAddress(table) & 15) !== 8 && attempt < 8; ++attempt) {
-		f.cpu.heapAllocator.allocate(16, true); table = f.cpu.createTable(0, 256);
-	}
+	const table = f.cpu.createTable(0, 256);
 	const backing = f.tables.hashAddress(table) & RAM_RECORD_WORD_MASK;
-	assert.equal(backing & 15, 8);
 	let straddlingSlot = 0;
-	while (((backing + (straddlingSlot << HASH_NODE_SHIFT) + HASH_NODE_VALUE_WORD) & 4095) !== 4092) ++straddlingSlot;
+	while (straddlingSlot < 256 && ((backing + straddlingSlot * HASH_NODE_BYTES) & 4095) < 4096 - HASH_NODE_BYTES) ++straddlingSlot;
 	assert.ok(straddlingSlot < 256);
 	const probe = { node: -1, value: valueNil() };
 	let key = 0;
@@ -130,11 +126,48 @@ test('a coalesced field sequence restores both archive pages of an eight-byte-al
 	const archive = new RamHistory(); archive.start(f.memory);
 	const before = archive.capture(f.memory, null);
 	assert.equal(f.run(f.compile(), Uint32Array.of(key)).exit, CompiledBlockExit.Continue);
-	const after = archive.capture(f.memory, before), node = backing + (straddlingSlot << HASH_NODE_SHIFT);
+	const after = archive.capture(f.memory, before), node = backing + (straddlingSlot * HASH_NODE_BYTES);
 	for (const offset of [node + HASH_NODE_VALUE_WORD, node + HASH_NODE_VALUE_TAG])
 		assert.notEqual(after[offset >>> 12], before[offset >>> 12]);
 	archive.restore(f.memory, after, before);
 	assert.equal(f.tables.getStringKey(table, key), valueInteger(17));
 	archive.restore(f.memory, before, after);
 	assert.equal(f.tables.getStringKey(table, key), f.registers.get(2));
+});
+
+test('a later field overwrite cannot discard the value seen by an intervening guard', () => {
+	for (const guarded of [false, true]) {
+		const f = fixture([[OpCode.SETFIELD, 0, 0, -1], guarded ? [OpCode.GETFIELD, 5, 4, 0] : [OpCode.MOV, 5, 4, 0],
+			[OpCode.SETFIELD, 0, 0, 3]]);
+		const t = f.cpu.createTable();
+		f.registers.setTable(0, t); f.registers.setInteger(3, 10); f.registers.setNil(4);
+		const exit = f.run(f.compile());
+		assert.equal(exit.exit === CompiledBlockExit.Continue, !guarded);
+		assert.equal(f.tables.getStringKey(t, f.key), guarded ? valueString(f.key) : valueInteger(10));
+	}
+});
+
+test('an insertion through an unknown receiver invalidates the previous JS slot', () => {
+	const f = fixture([[OpCode.SETFIELD, 0, 0, 1], [OpCode.SETT, 2, 3, 4], [OpCode.GETFIELD, 5, 0, 0]]);
+	const t = f.cpu.createTable();
+	f.registers.setTable(0, t); f.registers.setTable(2, t);
+	f.registers.setInteger(1, 21); f.registers.setInteger(4, 22);
+	const other = valueString(f.cpu.stringPool.intern('second')); f.registers.set(3, other);
+	assert.equal(f.run(f.compile()).exit, CompiledBlockExit.Continue);
+	assert.equal(f.tables.hashSize(t), 2);
+	assert.equal(f.registers.get(5), valueInteger(21)); assert.equal(f.tables.get(t, other), valueInteger(22));
+});
+
+test('compiled length tests the method rather than the presence of a metatable', () => {
+	const f = fixture([[OpCode.LEN, 1, 0, 0]]);
+	const t = f.cpu.createTable(1), mt = f.cpu.createTable();
+	f.tables.setInteger(t, 1, valueInteger(7)); f.tables.setMetatableAddress(t, mt);
+	f.registers.setTable(0, t);
+	const region = f.compile();
+	assert.equal(f.run(region).exit, CompiledBlockExit.Continue);
+	assert.equal(f.registers.get(1), valueInteger(1));
+	f.tables.setStringKey(mt, f.cpu.gc.lengthKey, valueBool(false));
+	f.registers.setInteger(1, 99);
+	assert.equal(f.run(region).exit, CompiledBlockExit.Length);
+	assert.equal(f.registers.get(1), valueInteger(99));
 });

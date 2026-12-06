@@ -19,7 +19,7 @@ NativeHashNode NativeLowering::emitFieldImport(const NativeFieldLookup& lookup, 
 	}
 	const auto hash = lookup.prototype ? m_prototypes[lookup.prototype - 1].hit : lookup.hash;
 	const auto base = hash.count ? header : SLJIT_R1, scratch = hash.count ? SLJIT_R1 : SLJIT_R2;
-	const sljit_sw ofs = hash.slot << HASH_NODE_SHIFT;
+	const sljit_sw ofs = hash.slot * HASH_NODE_BYTES;
 	if (hash.count) {
 		if (!vectorReady) {
 			fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(header), u32(TableHeader::Hash),

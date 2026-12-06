@@ -353,7 +353,7 @@ void recordConstructorPublishesBoundedGroups() {
 			&& prepared.cpu.readFramePc(0) == start + 7 * INSTRUCTION_BYTES
 			&& prepared.cpu.instructionBudgetRemaining == admitted - constructionCycles,
 			"positive credit completes the proved constructor and retains its whole bounded debt");
-		require(prepared.cpu.luaHeap().usedBytes() - before == 32u + 8u * 10u,
+		require(prepared.cpu.luaHeap().usedBytes() - before == TableRecord::HEADER_BYTES + 8u * HASH_NODE_BYTES,
 			"construction reserves the complete field capacity once");
 		require(scalar.cpu.runUntilDepth(0, constructionCycles) == RunResult::Yielded
 			&& scalar.cpu.readFramePc(0) == start + 7 * INSTRUCTION_BYTES,

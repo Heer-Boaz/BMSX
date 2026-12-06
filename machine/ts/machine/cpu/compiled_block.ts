@@ -13,7 +13,7 @@ import { JavaScriptRegisterCache, type CompiledExitWriteBacks } from './compiled
 import { emitComparison } from './compiled_block_compare';
 import type { CompiledRegion } from './compiled_region';
 import { compiledContextSupports, emitContext } from './compiled_block_context';
-import { CompiledTableWrites, compiledTableSupports, emitTableOperation } from './compiled_block_table';
+import { type CompiledTableReferences, compiledTableSupports, emitTableOperation } from './compiled_block_table';
 import { COP0_EXEC, COP0_STATUS, cop0FieldImplemented } from '../../spec/blua32/cop0';
 import { compiledControlSupports, emitControl } from './compiled_block_control';
 import type { CallFrame } from './call_state';
@@ -24,6 +24,7 @@ export const enum CpuExecutionBackend {
 }
 
 export const COMPILED_BLOCK_THRESHOLD = 8;
+export const COMPILED_SIDE_EXIT_THRESHOLD = 10, COMPILED_SIDE_EXIT_TRIES = 4;
 /** Fixed source bound for one admitted execution group, independent of host speed. */
 export const COMPILED_BLOCK_MAX_INSTRUCTIONS = 64;
 
@@ -241,7 +242,7 @@ export function emitJavaScriptBlock(
 	let pc = plan.pc;
 	const source: string[] = [];
 	const registers = new JavaScriptRegisterCache(residents, outputs, writeBacks, image);
-	const tableWrites = new CompiledTableWrites();
+	const tableRefs: CompiledTableReferences = {};
 	let cycles = 0;
 	let sourceWords = 0;
 	let registerTop = 0;
@@ -268,7 +269,11 @@ export function emitJavaScriptBlock(
 		// Captures/helpers and general RAM effects end a write proof. Guard
 		// failures leave the generated span; any continuation starts afresh.
 		if (compiledBlockHasContinuation(op, page.b[word]) || compiledBlockEndsBlock(op, page.b[word])
-			|| op === OpCode.SETGL || op === OpCode.LEN) tableWrites.clear();
+			|| store || words || op === OpCode.SETGL || op === OpCode.LEN) tableRefs.definition = undefined;
+		// Unrelated guarded operations may publish the old value without
+		// invalidating its address. Never remove a store across such a guard.
+		if (tableRefs.definition && !compiledTableSupports(op) && sideExitKinds[op] !== undefined)
+			tableRefs.definition.effect = undefined;
 		const displaced = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D;
 		if (op === OpCode.SELF) registerTop = Math.max(registerTop, page.a[word] + 2);
 		const imported = loopImports?.get(currentPc);
@@ -318,7 +323,7 @@ export function emitJavaScriptBlock(
 		} else if (compiledContextSupports(op)) {
 			source.push(emitContext(op, page, word, registers, exitIndex, imported !== undefined));
 		} else if (compiledTableSupports(op)) {
-			source.push(emitTableOperation(op, page, word, registers, exitIndex, tableWrites));
+			emitTableOperation(op, page, word, registers, exitIndex, tableRefs, source);
 		} else if (load || store || words) {
 			if (!words && page.c[word] === MemoryAccessKind.F64LE) source.push('B-=2;');
 			const selector = page.b[word], tag = registers.tagOperand(selector), payload = registers.wordOperand(selector);

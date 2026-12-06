@@ -121,6 +121,8 @@ void NativeRegisterUses::beginBlock(const NativeIrBlock& block, size_t count) {
 			&& !std::holds_alternative<NativeJump>(row.operation))) m_observers |= position;
 		if (const auto* read = std::get_if<NativeForwardedLoad>(&instructions[i].operation))
 			m_homeReads[read->home] |= position;
+		else if (const auto* ref = std::get_if<NativeReferencedSlot>(&row.operation); ref && ref->home)
+			(row.newRef ? m_refDefs : m_refReads)[*ref->home] |= position;
 		else if (const auto* op = std::get_if<NativeTableAccess>(&instructions[i].operation)) {
 			if (op->retainValue) m_homeDefs[op->retainValue->home] |= position;
 			if (const auto node = block.nodeOperand(*op, i))

@@ -16,7 +16,7 @@ void NativeArrayLayouts::plan(std::span<NativeIrBlock> blocks, std::span<const N
 	bool loopKill = false, loopCellStore = false;
 	for (const auto& b : blocks.subspan(head)) {
 		for (const auto& i : b.instructions) {
-			const auto effect = nativeHeapEffect(i.operation);
+			const auto effect = nativeHeapEffect(i);
 			loopCellStore |= effect == NativeHeapEffect::ClosedCellStore;
 			loopKill |= effect == NativeHeapEffect::Boundary;
 		}
@@ -39,7 +39,8 @@ void NativeArrayLayouts::plan(std::span<NativeIrBlock> blocks, std::span<const N
 		}
 		for (u16 r = 0; r < block.instructions.size(); ++r) {
 			const auto& op = block.instructions[r].operation;
-			const auto effect = nativeHeapEffect(op);
+			if (const auto* ref = std::get_if<NativeReferencedSlot>(&op); ref && ref->home) occupied |= 1u << *ref->home;
+			const auto effect = nativeHeapEffect(block.instructions[r]);
 			if (effect == NativeHeapEffect::ClosedCellStore || effect == NativeHeapEffect::Boundary) {
 				cellVersion = block.values.firstRow + r + 1;
 				if (effect == NativeHeapEffect::Boundary) epoch = cellVersion;

@@ -88,6 +88,12 @@ def explain(i, targets, stack, helper=None):
     m = i.mnemonic.removesuffix('.w')
     a = split_ops(i.op_str)
     flag = ' Werk ook de conditievlaggen bij.' if i.update_flags else ''
+    if m == 'ite':
+        return f'Voer de volgende instructie uit bij {CONDITIONS[a[0]]}, of de instructie daarna bij de omgekeerde conditie.'
+    if m.startswith('mov') and m[3:] in CONDITIONS:
+        return f'Kopieer {a[1]} naar {a[0]} bij {CONDITIONS[m[3:]]}.' + flag
+    if m == 'ror':
+        return f'Roteer {a[1]} over {a[2]} bits naar rechts in {a[0]}.' + flag
     if m == 'it':
         return f'Voer de volgende instructie alleen uit bij {CONDITIONS.get(a[0], a[0])}; deze instructie berekent geen Lua-waarde.'
     if m in ('bx', 'bxgt', 'blx'):
@@ -159,8 +165,8 @@ def explain(i, targets, stack, helper=None):
         return f'Kopieer de volledige 32-bit floating-pointstatus en besturingsbits uit {a[1]} naar {a[0]}; de ARM-conditievlaggen veranderen niet.'
     if m == 'vmsr':
         return f'Schrijf de floating-pointstatus en besturingsbits uit {a[1]} naar {a[0]}.'
-    if m == 'vcmp.f64':
-        return f'Vergelijk {a[0]} en {a[1]} als 64-bit floats; zet de conditievlaggen in FPSCR.'
+    if m in ('vcmp.f32', 'vcmp.f64'):
+        return f'Vergelijk {a[0]} en {a[1]} als {m[-2:]}-bit floats; zet de conditievlaggen in FPSCR.'
     if m == 'vcvt.f64.f32':
         return f'Converteer de 32-bit float in {a[1]} naar een 64-bit float in {a[0]}.'
     if m == 'vcvt.f64.s32':
@@ -199,13 +205,13 @@ def context_overrides(insns, state_offset):
     return out
 
 
-def annotate_case(directory, symbol_file):
+def annotate_case(directory, symbol_file, bytecode=None):
     meta = json.loads((directory / 'native.json').read_text())
     offsets = meta['frameOffsets']
     stack = {offsets[name]: description for name, description in STACK_NAMES.items()}
     for depth, home in enumerate(range(offsets['closures'], offsets['coldExit'], 4), 1):
         stack[home] = f'Lua-closure op framediepte {depth}'
-    frontend = json.loads((directory / 'bytecode.json').read_text())
+    frontend = json.loads((bytecode or directory / 'bytecode.json').read_text())
     modules = json.loads((directory / 'elf-modules.json').read_text())['modules']
     syms = symbols(symbol_file, modules[0]['loadBias'])
     starts = [s[0] for s in syms]
@@ -290,7 +296,17 @@ def annotate_case(directory, symbol_file):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('output_root', type=pathlib.Path)
+    parser.add_argument('output_root', nargs='?', type=pathlib.Path)
+    parser.add_argument('--run', type=pathlib.Path, help='annotate one captured directory instead of a suite')
+    parser.add_argument('--bytecode', type=pathlib.Path, help='linked fixture bytecode.json')
+    parser.add_argument('--symbols', type=pathlib.Path, help='matching nm -nSC output from the measured ELF')
     args = parser.parse_args()
+    if args.run:
+        if not args.symbols or args.output_root:
+            parser.error("--run requires --symbols and no suite directory")
+        print(json.dumps(annotate_case(args.run, args.symbols, args.bytecode)))
+        raise SystemExit
+    if not args.output_root:
+        parser.error("provide a suite directory or --run")
     for d in sorted(args.output_root.glob('*/bmsx')):
         print(json.dumps(annotate_case(d, args.output_root / 'bmsx-runner.symbols.txt')))

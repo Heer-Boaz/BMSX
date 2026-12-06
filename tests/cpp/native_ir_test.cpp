@@ -331,7 +331,7 @@ void rangeWritesAndMethodCopiesDefineValues() {
 	};
 	std::array blocks{NativeIrBlock{.instructions = instructions}};
 	NativeRegionValues graph;
-	graph.build(blocks, instructions.size());
+	graph.build(blocks, instructions);
 	const auto rows = blocks[0].values.rows;
 	const auto& method = rows[1];
 	require(method.inputs[0] == method.inputs[1], "SELF binds A+1 to the captured receiver");
@@ -372,14 +372,12 @@ void guestDefinitionsEndAtUsesAndRealSnapshots() {
 }
 
 void loopInputsFollowCopiesAcrossBlocks() {
-	std::array head{
+	std::array instructions{
 		NativeInstruction(NativeArithmetic{20, 1, 1, OpCode::ADD, NativeArithmeticHint{}}),
 		NativeInstruction(NativeMove{24, 22, ValueMoveKind::Copy}),
 		NativeInstruction(NativeMove{22, 23, ValueMoveKind::Copy}),
 		NativeInstruction(NativeMove{12, 8, ValueMoveKind::Copy}),
 		NativeInstruction(NativeMove{13, 9, ValueMoveKind::Copy}),
-	};
-	std::array tail{
 		NativeInstruction(NativeArithmetic{1, 1, 13, OpCode::ADD, NativeArithmeticHint{}}),
 		NativeInstruction(NativeMove{14, 1, ValueMoveKind::Copy}),
 		NativeInstruction(NativeArithmetic{1, 1, 12, OpCode::ADD, NativeArithmeticHint{}}),
@@ -388,10 +386,12 @@ void loopInputsFollowCopiesAcrossBlocks() {
 		NativeInstruction(NativeMove{17, 20, ValueMoveKind::Copy}),
 		NativeInstruction(NativeMove{23, 24, ValueMoveKind::Copy}),
 	};
+	auto head = std::span(instructions).first<5>();
+	auto tail = std::span(instructions).subspan<5>();
 	std::array blocks{NativeIrBlock{.instructions = head, .successors = {1, 2}},
 		NativeIrBlock{.instructions = tail, .successors = {0, 2}}};
 	NativeRegionValues values;
-	values.build(blocks, head.size() + tail.size());
+	values.build(blocks, instructions);
 	NativeBackwardFlow flow;
 	flow.reset(blocks, [](const auto& b) { return b.successors; });
 	NativeRegisterUses uses;
@@ -475,13 +475,15 @@ void recordedLoopForwardsThePreviousFieldStore() {
 }
 
 void loopParametersHaveDistinctPublicInputsAndPrivateArguments() {
-	std::array header{NativeInstruction(NativeMove{3, 0, ValueMoveKind::Copy})};
-	std::array body{NativeInstruction(NativeMove{0, 1, ValueMoveKind::Copy}),
+	std::array instructions{NativeInstruction(NativeMove{3, 0, ValueMoveKind::Copy}),
+		NativeInstruction(NativeMove{0, 1, ValueMoveKind::Copy}),
 		NativeInstruction(NativeArithmetic{1, 1, 3, OpCode::ADD, NativeArithmeticHint{}})};
+	auto header = std::span(instructions).first<1>();
+	auto body = std::span(instructions).subspan<1>();
 	std::array blocks{NativeIrBlock{.instructions = header, .successors = {1, 2}},
 		NativeIrBlock{.instructions = body, .successors = {0, 2}}};
 	NativeRegionValues graph;
-	graph.build(blocks, 3);
+	graph.build(blocks, instructions);
 	const auto& head = blocks[0].values;
 	const auto& back = blocks[1].values;
 	require(head.rows[0].inputs[0] == head.parameter(0) && head.parameter(0) != back.parameter(0),

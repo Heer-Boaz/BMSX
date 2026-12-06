@@ -292,6 +292,9 @@ int main(void) {
 	bmsx_frame_timing_record(&guest_report, 502, 60000000, 18000000, 20000000u, 80000000u, 250000, true, 0, false, false, true,
 		&gx_upload, NULL, NULL, 3000, 7000, &completed);
 	CHECK(guest_report.guest_progress_runs == 3u && guest_report.retro_run.count == 3u);
+	CHECK(guest_report.slow_frames[0].host_frame == 502 && guest_report.slow_frames[0].guest.before.scheduler_cycles == first_cycle + 4);
+	CHECK(guest_report.slow_frames[0].guest.after.tick_sequence == 59);
+	CHECK(guest_report.slow_frames[2].host_frame == 501 && guest_report.slow_frames[2].guest.after.scheduler_cycles == first_cycle + 4);
 	CHECK(guest_report.zero_guest_tick_runs == 2u && guest_report.zero_guest_cycle_runs == 1u);
 	CHECK(guest_report.guest.before.tick_sequence == 58 && guest_report.guest.after.tick_sequence == 59);
 	CHECK(guest_report.guest.before.scheduler_cycles == first_cycle

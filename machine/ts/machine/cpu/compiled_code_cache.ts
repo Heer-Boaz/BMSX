@@ -84,6 +84,7 @@ export class CompiledCodeCache {
 			page.refreshState[block.firstWord] |= DECODED_REFRESH_DECODE;
 			cache.entries[block.firstWord] = null;
 			cache.visits[block.firstWord] = 0;
+			if (page.continuationVisits) page.continuationVisits[block.firstWord] = 0;
 			cache.occupied[block.firstWord >>> 5] &= ~(1 << (block.firstWord & 31));
 			--cache.entryCount;
 		}

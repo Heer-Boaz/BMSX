@@ -54,11 +54,11 @@ NativeValueId nativeTraceOrigin(std::span<const NativeIrBlock> blocks, size_t b,
 	return id;
 }
 
-void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructionCount, std::span<const NativeImageConstant> constants, size_t fieldSites, std::span<const NativeInheritedValue> inherited, bool peeled, StringId indexKey) {
+void NativeRegionValues::build(std::span<NativeIrBlock> blocks, std::span<const NativeInstruction> region, std::span<NativeNewReference> refs, std::span<const NativeImageConstant> constants, size_t fieldSites, std::span<const NativeInheritedValue> inherited, bool peeled, StringId indexKey) {
 	m_rows.clear();
-	m_rows.resize(instructionCount);
+	m_rows.resize(region.size());
 	m_writes.clear();
-	m_writes.reserve(2 * instructionCount); // borrowed timelines remain at fixed addresses
+	m_writes.reserve(2 * region.size()); // borrowed timelines remain at fixed addresses
 	const bool across = blocks.size() > 1 && fieldSites > 1 && !constants.empty();
 	NativeMemoryValues memory(constants);
 	const auto bind = [&](NativeIrBlock& block, bool optimize) {
@@ -107,18 +107,19 @@ void NativeRegionValues::build(std::span<NativeIrBlock> blocks, size_t instructi
 		blockValues = {rows, std::span(m_writes).subspan(start), static_cast<u16>(1 + index), static_cast<u16>(first)};
 
 		if (!index) blockValues.inherited = inherited;
-		bind(block, !across);
+		bind(block, !across && refs.empty());
 		first += rows.size();
 	}
-	if (across) {
-		m_fields.plan(blocks, constants, fieldSites, peeled, indexKey);
+	if (!refs.empty()) m_referenceValues.forward(blocks, region, refs, constants);
+	if (across) m_fields.plan(blocks, constants, fieldSites, peeled, indexKey);
+	if (across || !refs.empty()) {
 		for (auto& block : blocks) {
 			for (unsigned fields = block.fieldParams.valuesIn; fields; fields &= fields - 1) {
 				const auto f = std::countr_zero(fields);
 				block.fieldParams.arguments[f] = block.values.parameter(-1 - f);
 			}
 			// A transit block passes these names through without rebinding rows.
-			if (std::ranges::any_of(block.instructions, [](const auto& row) {
+			if (!refs.empty() || std::ranges::any_of(block.instructions, [](const auto& row) {
 				return std::holds_alternative<NativeTableAccess>(row.operation) || std::holds_alternative<NativeUpvalueAccess>(row.operation);
 			})) bind(block, true);
 		}

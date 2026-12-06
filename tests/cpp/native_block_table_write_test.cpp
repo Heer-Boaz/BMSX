@@ -746,10 +746,10 @@ void compactArraySlots(CPU& cpu, Memory& memory) {
 				require(exit->exit == NativeBlockExit::Continue && exit->currentPc == source[1].pc
 					&& exit->nextPc == source[1].pc + INSTRUCTION_BYTES && registers.get(1) == v && table.getInteger(slot) == v,
 					"array writes and aliased loads transfer both raw planes without a table exit");
-				require(table.lengthHint() == model.lengthHint() && TableRecord::length(&table) == TableRecord::length(&model),
+				require(TableRecord::length(&table) == TableRecord::length(&model),
 					"native append and deletion apply the same length effect as the scalar owner");
 				require(state.remainingCycles == 100 - write.baseCycles - read.baseCycles,
-					"array hint effects add no guest charge");
+					"array writes have no additional guest charge");
 			}
 		}
 		if (generic) for (Value k : {valueInteger(0), valueInteger(-1), valueInteger(5), valueFloat(1), valueBool(true)}) {
@@ -806,7 +806,7 @@ void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 			&& exit->nextPc == 0x2000u && state.remainingCycles == 0 && registers.get(3) == valueInteger(1),
 			"an admitted non-mark store preserves the native prefix and completes the next native instruction");
 		require((field ? owner.getStringKey(name) : owner.getInteger(1)) == child
-			&& owner.lengthHint() == (field ? 0u : 1u), "the exact input and append effect committed at the original store");
+			&& TableRecord::length(&owner) == (field ? 0u : 1u), "the exact input and append effect committed at the original store");
 		const u32 record = valuePayload(child);
 		require(memory.readRamRecordByte(owner.address() + GC_COLOR_OFFSET) == heap.white()
 			&& memory.readRamRecordWord(heap.changedHeadOffset()) == changed
@@ -818,12 +818,7 @@ void nonMarkTableStoresLeaveCollectorStateUnchanged() {
 
 void firstPrivateArrayWriteMarksAllHistoryPages(CPU& cpu, Memory& memory) {
 	auto table = cpu.createTable(4096, 0);
-	const u32 words = table.arrayAddress(), tags = words + table.arrayCapacity() * sizeof(u32);
-	const u32 hint = table.address() + static_cast<u32>(TableHeader::Length);
-	const std::array pages{(words & RAM_RECORD_WORD_MASK) >> MAPPED_PAGE_BYTE_SHIFT,
-		(tags & RAM_RECORD_WORD_MASK) >> MAPPED_PAGE_BYTE_SHIFT, (hint & RAM_RECORD_WORD_MASK) >> MAPPED_PAGE_BYTE_SHIFT};
-	require(pages[0] != pages[1] && pages[0] != pages[2] && pages[1] != pages[2],
-		"payload, tag and descriptor are in distinct tracked pages");
+	const u32 page = (table.arrayAddress() & RAM_RECORD_WORD_MASK) >> MAPPED_PAGE_BYTE_SHIFT;
 	DecodedInstruction store{};
 	store.op = static_cast<u8>(OpCode::SETI);
 	store.a = 0; store.b = 1; store.c = 2; store.width = 1;
@@ -837,10 +832,9 @@ void firstPrivateArrayWriteMarksAllHistoryPages(CPU& cpu, Memory& memory) {
 	auto& watches = memory.ramWriteWatches();
 	watches.armHistoryWrites();
 	require(block->run(registers.view(), state)->exit == NativeBlockExit::Continue
-		&& table.getInteger(1) == valueInteger(101) && table.lengthHint() == 1,
+		&& table.getInteger(1) == valueInteger(101) && TableRecord::length(&table) == 1,
 		"the first private array write marks its history groups inline and completes the append");
-	for (const u32 page : pages)
-		require(watches.historyPageDirty(page, page + 1), "inline stores account for all three pages, including the hint");
+	require(watches.historyPageDirty(page, page + 1), "the inline store accounts for the complete aligned TValue");
 	registers.set(2, valueInteger(102));
 	state.remainingCycles = 100;
 	require(block->run(registers.view(), state)->exit == NativeBlockExit::Continue && table.getInteger(1) == valueInteger(102),
@@ -848,19 +842,14 @@ void firstPrivateArrayWriteMarksAllHistoryPages(CPU& cpu, Memory& memory) {
 	watches.disarmHistoryWrites();
 }
 
-void fieldHistoryRestoresBothPagesOfAStraddlingNode() {
+void fieldHistoryRestoresAnAlignedValueAtPageEnd() {
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
 	auto table = cpu.createTable(0, 256);
-	for (unsigned attempt = 0; (table.hashAddress() & 15u) != 8u && attempt != 8; ++attempt) {
-		cpu.heapAllocator().allocate(16, true);
-		table = cpu.createTable(0, 256);
-	}
-	require((table.hashAddress() & 15u) == 8u, "the fixture uses a real eight-byte-aligned hash backing");
 	u32 straddlingSlot = 0;
-	while (((table.hashAddress() + (straddlingSlot << HASH_NODE_SHIFT) + static_cast<u32>(HashNodeField::ValueWord)) & 4095u) != 4092u)
+	while (straddlingSlot < table.hashSlots() && ((table.hashAddress() + straddlingSlot * HASH_NODE_BYTES) & 4095u) < 4096u - HASH_NODE_BYTES)
 		++straddlingSlot;
-	require(straddlingSlot < table.hashSlots(), "a real hash node straddles the archive page boundary");
+	require(straddlingSlot < table.hashSlots(), "a real node reaches the end of an archive page");
 	StringId key = 0;
 	for (unsigned i = 0; i != 8192 && !key; ++i) {
 		const auto candidate = cpu.stringPool().intern("straddling field " + std::to_string(i));
@@ -869,13 +858,13 @@ void fieldHistoryRestoresBothPagesOfAStraddlingNode() {
 	require(key != 0, "an ordinary String key occupies the straddling slot");
 	const auto before = valueInteger(0x12345678), after = valueFromTag(ValueTag::False, 0x87654321u);
 	require(table.setStringKey(key, before) == static_cast<i32>(straddlingSlot), "the semantic table owner populates the selected slot");
-	const u32 node = table.hashAddress() + (straddlingSlot << HASH_NODE_SHIFT);
+	const u32 node = table.hashAddress() + straddlingSlot * HASH_NODE_BYTES;
 	const u32 word = (node + static_cast<u32>(HashNodeField::ValueWord)) & RAM_RECORD_WORD_MASK;
 	const u32 tag = (node + static_cast<u32>(HashNodeField::ValueTag)) & (MAIN_RAM_SIZE - 1u);
 	DecodedInstruction store{.c = 1, .op = static_cast<u8>(OpCode::SETFIELD), .width = 1,
 		.baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)]};
-	// The second write shares its admission, including the independently
-	// located tag page, and the node address established by the first write.
+	// The second write shares its admission, including both TValue lanes, and the node
+	// address established by the first write.
 	const std::array source{NativeBlockInstruction{&store, 0x1000u}, NativeBlockInstruction{&store, 0x1004u}};
 	auto block = test::compileNative(source, memory, cpu.stringPool());
 	ValueSlots constants(1), registers(2);
@@ -888,11 +877,11 @@ void fieldHistoryRestoresBothPagesOfAStraddlingNode() {
 		"a watched own-field overwrite completes in the admitted native sequence");
 	for (const u32 offset : {word, tag}) {
 		const u32 page = offset >> MAPPED_PAGE_BYTE_SHIFT;
-		require(memory.ramWriteWatches().historyPageDirty(page, page + 1), "both value lanes mark their separate history groups");
+		require(memory.ramWriteWatches().historyPageDirty(page, page + 1), "both value lanes belong to the watched page");
 	}
 	archive.capture(memory, &first, second);
 	require(first[word / 4096] != second[word / 4096] && first[tag / 4096] != second[tag / 4096],
-		"both archive pages receive independent changed versions");
+		"the archive captures both lanes of an aligned TValue");
 	archive.restore(memory, second, first);
 	require(table.getStringKey(key) == before, "rewind restores the original payload and tag together");
 	archive.restore(memory, first, second);
@@ -974,7 +963,7 @@ void repeatedWritesShareHistoryWithoutLeakingProofs() {
 	memory.ramWriteWatches().disarmHistoryWrites();
 }
 
-void repeatedArrayWritesKeepConditionalHeaderAndNewKeys(CPU& cpu, Memory& memory) {
+void repeatedArrayWritesMarkChangedKeys(CPU& cpu, Memory& memory) {
 	auto table = cpu.createTable(4096, 0);
 	std::array decoded{
 		DecodedInstruction{.b = 1, .c = 1, .op = static_cast<u8>(OpCode::SETI)},
@@ -993,18 +982,17 @@ void repeatedArrayWritesKeepConditionalHeaderAndNewKeys(CPU& cpu, Memory& memory
 	ValueSlots registers(4);
 	registers.set(0, valueTable(table.address())); registers.set(1, valueNil());
 	registers.set(2, valueInteger(41)); registers.set(3, valueInteger(2));
-	const u32 words = table.arrayAddress(), tags = words + table.arrayCapacity() * sizeof(u32);
+	const u32 words = table.arrayAddress();
 	auto& watches = memory.ramWriteWatches();
 	watches.armHistoryWrites();
 	NativeBlockRunState state{.heap = &cpu.gcHeap(), .remainingCycles = 100};
-	require(block->run(registers.view(), state) == &block->terminal && table.lengthHint() == 2
+	require(block->run(registers.view(), state) == &block->terminal && TableRecord::length(&table) == 2
 		&& table.getInteger(1) == valueInteger(41) && table.getInteger(2049) == valueInteger(41),
 		"repeated array stores retain their length effects and changed dynamic-key definitions");
-	for (const u32 address : {table.address() + static_cast<u32>(TableHeader::Length), words, tags,
-		words + 2048u * static_cast<u32>(sizeof(u32)), tags + 2048u}) {
+	for (const u32 address : {words, words + 2048u * u32(sizeof(Value))}) {
 		const auto group = (address & RAM_RECORD_WORD_MASK) >> MAPPED_PAGE_BYTE_SHIFT;
 		require(watches.historyPageDirty(group, group + 1),
-			"a header first changed by the later write and both new key lanes retain independent history admission");
+			"the changed key marks its own history page");
 	}
 	watches.disarmHistoryWrites();
 }
@@ -1026,10 +1014,10 @@ void boundaryLengthRetainsNativeFrame(CPU& cpu, Memory& memory) {
 	const Value root = valueTable(cpu.createTable().address());
 	const int cycles = instructionCharge(decoded);
 	const int prefixCycles = instructionCharge(std::span(decoded).first<2>());
-	for (const i32 expected : {1 << 30, INT32_MAX}) {
+	for (const i32 last : {1 << 30, INT32_MAX}) {
 		auto table = cpu.createTable(0, 128);
 		for (int bit = 30; bit >= 0; --bit) table.set(valueInteger(i32{1} << bit), valueBool(false));
-		if (expected == INT32_MAX) table.set(valueInteger(expected), valueBool(false));
+		if (last == INT32_MAX) table.set(valueInteger(last), valueBool(false));
 		ValueSlots registers(7);
 		registers.set(0, valueTable(table.address())); registers.set(1, root);
 		const int grant = cycles + 1;
@@ -1037,7 +1025,7 @@ void boundaryLengthRetainsNativeFrame(CPU& cpu, Memory& memory) {
 		const auto* exit = block->run(registers.view(), state);
 		require(exit->exit == NativeBlockExit::Continue && exit->currentPc == source[3].pc && exit->nextPc == decoded[3].bx(),
 			"table LEN and its suffix stay in one native invocation");
-		require(registers.get(0) == valueInteger(expected), "native LEN returns a full signed Integer boundary and supports source aliasing");
+		require(registers.get(0) == valueInteger(2), "native LEN follows the sparse overflow search and supports source aliasing");
 		require(registers.get(5) == root && registers.get(6) == root, "live raw references survive the nonallocating length call");
 		require(state.remainingCycles == 1, "length charges only its fixed instruction cost");
 
@@ -1051,7 +1039,7 @@ void boundaryLengthRetainsNativeFrame(CPU& cpu, Memory& memory) {
 			require(boundary->exit == NativeBlockExit::Continue && boundary->currentPc == source[1].pc
 				&& boundary->nextPc == source[2].pc && state.remainingCycles == shortGrant - prefixCycles,
 				"LEN may exhaust its grant, but its continuation cannot begin");
-			require(registers.get(0) == valueInteger(expected) && registers.get(6) == root && isNil(registers.get(5))
+			require(registers.get(0) == valueInteger(2) && registers.get(6) == root && isNil(registers.get(5))
 				&& state.registerTop == 7, "an exhausted LEN publishes its result and prefix, not the following MOV");
 		}
 	}
@@ -1279,9 +1267,9 @@ int main() {
 		nonMarkTableStoresLeaveCollectorStateUnchanged();
 
 		firstPrivateArrayWriteMarksAllHistoryPages(cpu, memory);
-		fieldHistoryRestoresBothPagesOfAStraddlingNode();
+		fieldHistoryRestoresAnAlignedValueAtPageEnd();
 		repeatedWritesShareHistoryWithoutLeakingProofs();
-		repeatedArrayWritesKeepConditionalHeaderAndNewKeys(cpu, memory);
+		repeatedArrayWritesMarkChangedKeys(cpu, memory);
 		boundaryLengthRetainsNativeFrame(cpu, memory);
 		guardedTableFactsFollowRegisterDefinitions(cpu, memory);
 		tableFactsAreValidatedAtIndependentRegionEntries(cpu, memory);

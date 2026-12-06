@@ -111,6 +111,8 @@ function buildLibretroCore(
 	runCommand(cmake, [
 		'--build',
 		buildDirectory,
+		'--target',
+		'bmsx_libretro',
 		'--config',
 		buildType,
 		'--parallel',

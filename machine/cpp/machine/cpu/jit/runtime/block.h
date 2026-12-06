@@ -4,6 +4,9 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#if defined(BMSX_NATIVE_DECISION_MAP)
+#include <source_location>
+#endif
 #include <array>
 #include <vector>
 
@@ -124,6 +127,9 @@ struct NativeBlockExitSite {
 	u32 nextPc = 0;
 	u32 currentPc = 0;
 	u32 lastPc = 0;
+	// Replay has not issued the guarded operation: nextPc names it even
+	// at entry, where no completed instruction supplies currentPc.
+	u32 instructionPc() const { return exit == NativeBlockExit::ScalarBoundary ? nextPc : currentPc; }
 	// Branches and pre-CALL identity guards may link to native entries.
 	union {
 		mutable NativeBlockLink link{};
@@ -165,6 +171,17 @@ public:
 	~NativeCodeRegion();
 	NativeCodeRegion(const NativeCodeRegion&) = delete;
 	NativeCodeRegion& operator=(const NativeCodeRegion&) = delete;
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	struct Decision {
+		const char* kind;
+		std::uintptr_t instruction, cold;
+		u32 guestPc;
+		NativeBlockExit exit;
+		std::source_location origin;
+		const char* reason = "";
+	};
+	std::vector<Decision> decisions;
+#endif
 	size_t codeBytes = 0;
 	NativeTraceLink traceLink = NativeTraceLink::NotRecorded;
 	size_t snapshotBytes() const { return m_snapshotMaps.capacity() * sizeof(u32) + m_guards.capacity() * sizeof(NativeTraceExit); }

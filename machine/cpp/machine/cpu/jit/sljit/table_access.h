@@ -8,20 +8,17 @@ namespace bmsx {
 struct NativeTableScratch {
 private:
 	struct Layout {
-		u32 receiver;
-		union { u32 keyWord, arrayLength; };
-		u32 wordOffset, tagOffset;
+		u32 keyWord, keyTag;
 		sljit_sw returnAddress;
 	};
 	static constexpr auto begin = NativeBlockAbi::helperResultOffset;
-	static_assert(begin + sizeof(Layout) <= NativeBlockAbi::stackBytes);
 public:
 	static constexpr auto returnAddress = begin + offsetof(Layout, returnAddress);
-	static constexpr auto receiver = begin + offsetof(Layout, receiver);
+	// The TValue follows the probe scratch, whose size is only a word multiple on ARM32.
+	static constexpr auto keyValue = (begin + sizeof(Layout) + alignof(Value) - 1) & ~(alignof(Value) - 1);
+	static_assert(keyValue + sizeof(Value) <= NativeBlockAbi::closureOffset);
 	static constexpr auto keyWord = begin + offsetof(Layout, keyWord);
-	static constexpr auto arrayLength = begin + offsetof(Layout, arrayLength);
-	static constexpr auto wordOffset = begin + offsetof(Layout, wordOffset);
-	static constexpr auto tagOffset = begin + offsetof(Layout, tagOffset);
+	static constexpr auto keyTag = begin + offsetof(Layout, keyTag);
 };
 
 // An HREFK addresses a node by displacement from a native vector register.
@@ -36,6 +33,8 @@ std::array<sljit_jump*, 2> emitStringProbe(sljit_compiler*, sljit_s32 header, st
 std::array<sljit_jump*, 2> checkStringNodeKey(sljit_compiler*, std::optional<StringId> fixedKey, NativeHashNode node = {},
 	sljit_s32 scratch = SLJIT_R2);
 
+// ARM asm_href: 24-byte Node, index * 3 * sizeof(Value).
+void emitHashNodeIndex(sljit_compiler*, sljit_s32 dest, sljit_s32 base, sljit_s32 index);
 // Polymorphic HREF leaf: R0 header, R2 key tag, R3 key word; R1 node or null.
 sljit_label* emitDynamicIdentityProbe(sljit_compiler*);
 
@@ -54,7 +53,6 @@ private:
 	};
 	static constexpr auto begin = (NativeBlockAbi::helperResultOffset + alignof(Layout) - 1)
 		& ~(alignof(Layout) - 1);
-	static_assert(begin + sizeof(Layout) <= NativeBlockAbi::stackBytes);
 public:
 	static constexpr auto cursor = begin + offsetof(Layout, cursor);
 	static constexpr auto arrayEnd = begin + offsetof(Layout, arrayEnd);

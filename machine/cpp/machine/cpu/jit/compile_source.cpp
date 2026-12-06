@@ -250,10 +250,6 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, NativeSourceInput in
 				const auto& instruction = page.words[cursor];
 				const u32 pc = pagePc + cursor * INSTRUCTION_BYTES;
 				instructions.push_back({workspace.captureInstruction(instruction), pc});
-				if (instruction.op == static_cast<u8>(OpCode::SETFIELD)) {
-					const u8 extraHashSlots = instructionFieldExtraHashSlots(page.sourceWords[cursor], instruction.width);
-					if (extraHashSlots) specializations.fieldGrowth.push_back({pc, extraHashSlots});
-				}
 				footprint.include(cursor, instruction.width);
 				const u32 successor = cursor + instruction.width;
 				if (nativeBlockEndsBlock(instruction.op, instruction.b) || successor >= DECODED_PAGE_WORDS
@@ -284,9 +280,6 @@ void CPU::prepareNativeSources(Blua32ExecutionImage& image, NativeSourceInput in
 	for (const auto& source : std::span(codePages).first(codePageCount))
 		source.page->fieldProofFeedback.appendSnapshot(source.pc, specializations.rejectedFieldProofs);
 	captureImageConstants(sources, instructions.size(), image.constPool, m_stringPool, specializations.imageConstants);
-	auto& growth = specializations.fieldGrowth;
-	std::ranges::sort(growth, {}, &NativeFieldGrowth::pc);
-	if (recording) growth.erase(std::ranges::unique(growth, {}, &NativeFieldGrowth::pc).begin(), growth.end());
 	const auto bindingsPages = std::span(codePages).first(codePageCount);
 	const NativeCodeBindings bindings(m_memory, m_stringPool, this, bindingsPages, m_nativeHistoryWrites);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)

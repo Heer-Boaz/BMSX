@@ -1,3 +1,4 @@
+import { HASH_NODE_BYTES } from '../../machine/ts/machine/cpu/table';
 import { publishedValue } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -21,19 +22,19 @@ function machine(): CPU {
 	return new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 }
 
-test('Table budget charges allocated Value and hash slots rather than physical hash links', () => {
+test('Table budget charges complete array Values and hash nodes', () => {
 	const cpu = machine(), start = cpu.luaHeap.usedBytes();
 	const occupied = cpu.heapAllocator.occupiedBytes();
 	const table = cpu.createTable(8, 16);
-	assert.equal(cpu.luaHeap.usedBytes() - start, 32 + 5 * 8 + 10 * 16);
+	assert.equal(cpu.luaHeap.usedBytes() - start, 32 + v.VALUE_BYTES * 8 + HASH_NODE_BYTES * 16);
 	assert.equal(cpu.heapAllocator.occupiedBytes() - occupied, cpu.gc.tables.getTrackedHeapBytes(table));
 	const base = cpu.gc.tables.arrayAddress(table);
-	const tags = base + 8 * 4;
+	const slot = base + 2 * v.VALUE_BYTES;
 	// An empty node terminates its own collision link.
 	assert.equal(cpu.memory.readRamRecordWord(cpu.gc.tables.hashAddress(table) + HASH_NODE_LINK) | 0, -1);
 	cpu.gc.tables.setInteger(table, 3, v.valueFloatBits(0xffa12345));
-	assert.equal(cpu.memory.readRamRecordWord(base + 8), 0xffa12345);
-	assert.equal(cpu.memory.readRamRecordByte(tags + 2), v.ValueTag.Float);
+	assert.equal(cpu.memory.readRamRecordWord(slot), 0xffa12345);
+	assert.equal(cpu.memory.readRamRecordByte(slot + v.VALUE_TAG_OFFSET), v.ValueTag.Float);
 	assert.equal(cpu.gc.tables.getInteger(table, 3), v.valueFloatBits(0xffa12345));
 	cpu.gc.tables.clear(table); assert.equal(cpu.luaHeap.usedBytes() - start, 32);
 });
@@ -124,24 +125,24 @@ test('tombstone-driven rebuild returns only retired capacity and preserves live 
 	assert.equal(tables.hashSize(tombstones), 4);
 	assert.equal(tables.hashSize(spare), 16);
 	assert.equal(tables.arrayCapacity(tombstones), tables.arrayCapacity(spare));
-	assert.equal(cpu.luaHeap.usedBytes(), start - (16 - 4) * 10);
+	assert.equal(cpu.luaHeap.usedBytes(), start - (16 - 4) * HASH_NODE_BYTES);
 	for (const id of [keys[0], keys[1], collision]) assert.equal(tables.getInteger(tombstones, id), tables.getInteger(spare, id));
 
 	const logical = cpu.luaHeap.usedBytes(), table = cpu.createTable(0, 3);
 	const backing = tables.hashAddress(table);
-	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 40, 'an empty three-slot request immediately charges four slots');
+	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 4 * HASH_NODE_BYTES, 'an empty three-slot request immediately charges four slots');
 	for (let i = 0; i < 4; ++i) tables.setInteger(table, keys[i], v.valueInteger(29));
 	assert.equal(tables.hashSize(table), 4);
 	assert.equal(tables.hashAddress(table), backing);
-	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 40);
+	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 4 * HASH_NODE_BYTES);
 	const ram = cpu.memory.captureSaveState();
 	tables.setInteger(table, keys[0], v.valueNil());
 	assert.ok(v.isNil(tables.getInteger(table, keys[0])));
-	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 40);
+	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 4 * HASH_NODE_BYTES);
 	cpu.memory.restoreSaveState(ram);
 	assert.equal(tables.getInteger(table, keys[0]), v.valueInteger(29));
 	tables.setInteger(table, keys[0], v.valueNil());
-	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 40, 'deletion after restore retains the rounded reservation');
+	assert.equal(cpu.luaHeap.usedBytes(), logical + 32 + 4 * HASH_NODE_BYTES, 'deletion after restore retains the rounded reservation');
 });
 
 test('hash deletion and replay retain backing while a hash slot can be reused', () => {
@@ -180,11 +181,11 @@ test('allocation stress reaches hash backing growth, not writes into existing sl
 	tables.setInteger(table, -5, v.valueInteger(5));
 	assert.notEqual(tables.hashAddress(table), backing);
 	assert.equal(tables.hashSize(table), 8);
-	assert.equal(stress.allocations, 1, 'a full four-slot backing needs one growth admission');
-	assert.ok(cpu.gc.active(), 'the hook actually advanced the collector');
+	assert.equal(stress.allocations, 0, 'successful NEWREF does not start the collector or require published VM roots');
+	assert.equal(tables.getInteger(table, -5), v.valueInteger(5));
 	tables.setInteger(table, -4, v.valueInteger(5));
 	tables.setInteger(table, -4, v.valueNil());
-	assert.equal(stress.allocations, 1, 'neither replacement nor removal admits new bytes');
+	assert.equal(stress.allocations, 0, 'neither replacement nor removal starts the collector');
 });
 
 test('Table keys normalize Integer/Float identity without changing stored value bits', () => {
@@ -267,9 +268,9 @@ test('a full array-only border respects false and the actual last-slot occupancy
 	assert.equal(tables.length(table), 1);
 	tables.setInteger(table, 2, v.valueBool(false));
 	assert.equal(tables.length(table), 2);
-	const tagBase = tables.arrayAddress(table) + tables.arrayCapacity(table) * 4;
-	cpu.memory.writeRamRecordByte(tagBase + 1, v.ValueTag.Nil);
-	assert.equal(tables.length(table), 1, 'a stale hint cannot hide a changed guest-RAM tag');
+	const lastTag = tables.arrayAddress(table) + v.VALUE_BYTES + v.VALUE_TAG_OFFSET;
+	cpu.memory.writeRamRecordByte(lastTag, v.ValueTag.Nil);
+	assert.equal(tables.length(table), 1, 'length consumes the current last-slot tag');
 	assert.equal(tables.length(cpu.createTable()), 0);
 });
 

@@ -333,7 +333,7 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 	arena.free(partial);
 	const auto occupied = arena.occupiedBytes();
 	const auto charged = budget.usedBytes();
-	require(charged + TableRecord::HEADER_CHARGE + TableRecord::allocationCharge(0, 2) < budget.capacity(),
+	require(charged + TableRecord::HEADER_BYTES + TableRecord::storageBytes(0, 2) < budget.capacity(),
 		"logical capacity can admit both allocations");
 	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
 	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
@@ -369,7 +369,7 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 			"the saved operation retires, without re-running NEWT itself");
 		const Value result = cpu.readFrameRegister(0, 0);
 		require(valueIsTable(result) && cpu.readFramePc(0) == entry + 2u * INSTRUCTION_BYTES && cpu.lastPc == entry + INSTRUCTION_BYTES
-			&& budget.usedBytes() == beforeCommit + TableRecord::HEADER_CHARGE + TableRecord::allocationCharge(0, 2)
+			&& budget.usedBytes() == beforeCommit + TableRecord::HEADER_BYTES + TableRecord::storageBytes(0, 2)
 			&& machine.scheduler.nowCycles() == edge - 1 + cycles && scheduler.lastTickCpuUsedCycles == cycles && input.sampleCount == 1,
 			"one complete table, one instruction charge and one VBlank sample retire together");
 		auto updated = asTable(result, cpu.gcHeap());

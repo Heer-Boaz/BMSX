@@ -96,8 +96,8 @@ bool CPU::finishTableAssignment(CallFrame& frame, Value key, Value value, const 
 
 u32 CPU::allocateTable(int arraySize, int hashSize, LuaAllocationMode mode) {
 	const size_t hashCapacity = TableRecord::hashCapacity(hashSize);
-	const u32 address = m_luaHeap.allocateRecord(TableRecord::HEADER_BYTES, true, 5u * arraySize,
-		static_cast<u32>(TableHeader::ArrayStorage), valueNil(), valueNil(), valueNil(), TableRecord::HEADER_CHARGE + TableRecord::allocationCharge(arraySize, hashCapacity), mode,
+	const u32 address = m_luaHeap.allocateRecord(TableRecord::HEADER_BYTES, true, sizeof(Value) * arraySize,
+		static_cast<u32>(TableHeader::ArrayStorage), valueNil(), valueNil(), valueNil(), TableRecord::HEADER_BYTES + TableRecord::storageBytes(arraySize, hashCapacity), mode,
 		TableRecord::hashStorageBytes(hashCapacity), static_cast<u32>(TableHeader::HashStorage));
 	if (!address) return 0u;
 	TableRecord(m_heap, address).initialize(arraySize, hashCapacity);
@@ -115,7 +115,11 @@ void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
 	const Value table = frame.registers.get(a);
 	if (!valueIsTable(table)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const int count = frame.readWindow(FrameField::Top) - a - 1;
-	if (count > 0) TableRecord(m_heap, valuePayload(table)).writableArray(offset + count).copyFrom(frame.registers, offset, a + 1, count);
+	if (count > 0) {
+		const auto slots = TableRecord(m_heap, valuePayload(table)).writableArray(offset + count).subspan(offset, count);
+		for (int i = 0; i < count; ++i) slots[i] = frame.registers.get(a + 1 + i);
+		m_memory.invalidateRamWrite(reinterpret_cast<u8*>(slots.data()) - m_memory.ramData(), slots.size_bytes());
+	}
 	frame.setTop(a + 1);
 }
 
@@ -134,8 +138,8 @@ void CPU::markPendingAllocationRoots(GcHeap& heap) {
 	heap.markValue(assignment->value);
 }
 
-bool CPU::parkTableWrite(CallFrame& frame, u32 receiver, Value key, Value value, u8 extraHashSlots) {
-	parkAllocation(frame, PendingTableAssignment{receiver, extraHashSlots, canonicalTableKey(key), value});
+bool CPU::parkTableWrite(CallFrame& frame, u32 receiver, Value key, Value value) {
+	parkAllocation(frame, PendingTableAssignment{receiver, canonicalTableKey(key), value});
 	return true;
 }
 
@@ -177,7 +181,7 @@ void CPU::resumeAllocation() {
 	bool retired;
 	if (const auto* assignment = std::get_if<PendingTableAssignment>(&pending.operands)) {
 		retired = TableRecord(m_heap, assignment->receiver).resumeAssignment(
-			assignment->key, assignment->value, assignment->extraHashSlots);
+			assignment->key, assignment->value);
 	} else {
 		const auto& create = std::get<PendingTableCreation>(pending.operands);
 		const u32 address = allocateTable(create.arraySize, create.hashSize, LuaAllocationMode::Retry);
@@ -226,18 +230,17 @@ bool CPU::storeTableIntegerIndex(CallFrame& frame, Value base, int index, Value 
 	return false;
 }
 
-bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value value, u8 extraHashSlots, i32 ownSlot) {
+bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value value, i32 ownSlot) {
 	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveStringAssignment(key, result, ownSlot);
 	if (finishTableAssignment(frame, valueString(key), value, result)) return true;
-	if (result.receiver != valuePayload(base)) extraHashSlots = 0;
 	TableRecord table(m_heap, result.receiver);
 	const int slot = m_runKind == CpuRunKind::Scheduled
-		? table.assignScheduled(valueString(key), value, result.slot, extraHashSlots)
-		: table.setStringKey(key, value, result.slot, extraHashSlots);
+		? table.assignScheduled(valueString(key), value, result.slot)
+		: table.setStringKey(key, value, result.slot);
 	if (slot == TableRecord::HASH_STORE_DECLINED)
-		return parkTableWrite(frame, result.receiver, valueString(key), value, extraHashSlots);
+		return parkTableWrite(frame, result.receiver, valueString(key), value);
 	return false;
 }
 

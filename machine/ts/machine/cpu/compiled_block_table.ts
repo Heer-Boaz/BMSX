@@ -1,104 +1,91 @@
 import { OpCode } from '../../spec/blua32/opcode';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
-import { ValueTag } from './value';
+import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag } from './value';
 import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';
-import { TableHeader, TableLookupStatus, HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG } from './table';
+import { TableHeader, TableLookupStatus } from './table';
 import type { DecodedInstructionPage } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
 type TableOpCode = OpCode.GETT | OpCode.SETT | OpCode.GETI | OpCode.SETI | OpCode.GETFIELD | OpCode.SETFIELD | OpCode.SELF | OpCode.LEN;
 
-/** Successful writes in one straight span own their two history lanes. */
-export class CompiledTableWrites {
-	private readonly writes = new Set<string>();
-	public clear(): void { this.writes.clear(); }
-	public admit(op: TableOpCode, receiver: number, key: number, registers: JavaScriptRegisterCache): boolean {
-		const dynamic = op === OpCode.SETT;
-		// Dynamic RK pool reads have no shared captured definition in native IR.
-		if (dynamic && key < 0) return false;
-		const identity = `${registers.valueIdentity(receiver)}:${op}:${dynamic ? registers.valueIdentity(key) : key}`;
-		if (this.writes.has(identity)) return true;
-		this.writes.add(identity);
-		return false;
-	}
-}
-
+// A static JS block need not predict presence. Its local names the actual
+// HREF/AREF or NEWREF result, including zero on a nil-to-miss assignment.
+// An unproved store may rehash an aliased table and supersedes this fact.
+type SlotDefinition = { receiver: number; kind: number; key: number; slot: string; source: number; stored: number; present: boolean; effect?: number };
+export type CompiledTableReferences = { definition?: SlotDefinition };
 export function compiledTableSupports(op: number): op is TableOpCode {
 	return op === OpCode.GETT || op === OpCode.SETT || op === OpCode.GETI || op === OpCode.SETI
 		|| op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF || op === OpCode.LEN;
 }
 
-function emitStringHit(load: boolean, key: string, failure: string, admitted: boolean): string {
-	return `const N=tb.stringNode(A,${key});if(!N) ${failure}
-		const V=m.getUint8(N+${HASH_NODE_VALUE_TAG});if(V===${ValueTag.Nil}) ${failure}
-		${load ? `VT=V;VW=m.getUint32(N+${HASH_NODE_VALUE_WORD},true);`
-			: `if(VT===${ValueTag.Nil}) ${failure}${admitted
-				? `m.setUint32(N+${HASH_NODE_VALUE_WORD},VW,true);m.setUint8(N+${HASH_NODE_VALUE_TAG},VT);`
-				: `h.memory.wd(N+${HASH_NODE_VALUE_WORD},VW);h.memory.wb(N+${HASH_NODE_VALUE_TAG},VT);`}`}`;
-}
-
-function emitArrayHit(load: boolean, index: string, failure: string, admitted: boolean): string {
-	return `const I=${index},C=m.getUint32(A+${TableHeader.Array},true);if(I<=0||I>C) ${failure}
-		const D=m.getUint32(A+${TableHeader.ArrayStorage},true)&${RAM_RECORD_WORD_MASK},W=D+(I-1)*4,T=D+C*4+I-1,V=m.getUint8(T);
-		${load ? `if(V===${ValueTag.Nil}&&m.getUint32(A+${TableHeader.Metatable},true)!==0) ${failure}VT=V;VW=m.getUint32(W,true);`
-			: `if(V===${ValueTag.Nil}){const M=m.getUint32(A+${TableHeader.Metatable},true);if(M!==0&&m.getUint8((M&${RAM_RECORD_WORD_MASK})+${TableHeader.NewIndexAbsent})!==1) ${failure}}
-			${admitted ? 'm.setUint32(W,VW,true);m.setUint8(T,VT);' : 'h.memory.wd(W,VW);h.memory.wb(T,VT);'}const L=m.getUint32(A+${TableHeader.Length},true);
-			if(VT!==${ValueTag.Nil}?I===L+1:I===L)h.memory.wd(A+${TableHeader.Length},VT!==${ValueTag.Nil}?L+1:L-1);`}`;
-}
-
 export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage, word: number,
-	r: JavaScriptRegisterCache, exit: number, writes: CompiledTableWrites): string {
+	r: JavaScriptRegisterCache, exit: number, refs: CompiledTableReferences, code: string[]): void {
 	const a = page.a[word], b = page.b[word], c = page.c[word];
 	if (op === OpCode.LEN) {
 		const tag = r.knownTag(b), operand = r.wordOperand(b);
-		if (tag === ValueTag.String) return r.writeInteger(a, `q.byteLength(${operand})`);
+		if (tag === ValueTag.String) { code.push(r.writeInteger(a, `q.byteLength(${operand})`)); return; }
 		const failure = r.exit(exit);
-		if (tag === ValueTag.Table)
-			return `{const A=${operand};if(tb.metatableAddress(A)!==0) ${failure}${r.writeInteger(a, 'tb.length(A)')}}`;
-		return `{const l=${r.tagOperand(b)},A=${operand};let n;
-			if(l===${ValueTag.Table}){if(tb.metatableAddress(A)!==0) ${failure}n=tb.length(A);}
+		if (tag === ValueTag.Table) {
+			code.push(`{const A=${operand};if(vt(tb.metafield(A,h.lengthKey))!==${ValueTag.Nil}) ${failure}${r.writeInteger(a, 'tb.length(A)')}}`); return;
+		}
+		code.push(`{const l=${r.tagOperand(b)},A=${operand};let n;
+			if(l===${ValueTag.Table}){if(vt(tb.metafield(A,h.lengthKey))!==${ValueTag.Nil}) ${failure}n=tb.length(A);}
 			else if(l===${ValueTag.String})n=q.byteLength(A);
 			else ${failure}
-			${r.writeInteger(a, 'n')}}`;
+			${r.writeInteger(a, 'n')}}`); return;
 	}
 	const load = op === OpCode.GETT || op === OpCode.GETI || op === OpCode.GETFIELD || op === OpCode.SELF;
 	const base = load ? b : a, key = load ? c : b;
-	const admitted = !load && writes.admit(op, base, key, r);
-	const receiver = op === OpCode.SELF ? r.copy(a + 1, b) : '';
+	const field = op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF;
+	const immediate = op === OpCode.GETI || op === OpCode.SETI, kind = field ? 1 : immediate ? 2 : 0;
+	const owner = r.valueIdentity(base), name = kind ? key : r.valueIdentity(key);
+	const prev = refs.definition, same = prev && prev.receiver === owner && prev.kind === kind && prev.key === name;
 	const failure = r.exit(exit);
-	// Static JS regions have no recorded HREFK chain. A fixed read can still
-	// finish a plain lookup in this activation. Only a Lua call/error leaves
-	// the region, carrying the real lookup so the CPU needn't walk it again.
-	if (op === OpCode.GETFIELD || op === OpCode.SELF) {
-		return `${receiver}{const BT=${r.tagOperand(base)},BW=${r.wordOperand(base)},K=k[${key}];let VT,VW;
-			let O=BW,depth=0;
-			H:{M:{if(BT!==${ValueTag.Table}){if(BT!==${ValueTag.String})break M;
-			const root=h.stringIndexTable;if(vt(root)!==${ValueTag.Table})break M;O=root>>>0;depth=1;}
-			const A=O&${RAM_RECORD_WORD_MASK},N=tb.stringNode(A,K);
-			if(N){VT=m.getUint8(N+${HASH_NODE_VALUE_TAG});if(VT!==${ValueTag.Nil}){VW=m.getUint32(N+${HASH_NODE_VALUE_WORD},true);break H;}}
-			if(m.getUint32(A+${TableHeader.Metatable},true)===0){VT=${ValueTag.Nil};VW=0;break H;}}
-			const Q=tb.lookup;tb.finishIndex(tv(depth?${ValueTag.Table}:BT,O),tv(${ValueTag.String},K),Q,depth);
-			if(Q.status!==${TableLookupStatus.Resolved}) ${failure}
-			VT=vt(Q.value);VW=Q.value>>>0;}${r.writeEncoded(a,'VT','VW')}}`;
+	const baseTag = r.tagOperand(base), baseWord = r.wordOperand(base);
+	const keyTag = (!field && !immediate) ? r.tagOperand(key) : '';
+	const keyWord = (!field && !immediate) ? r.wordOperand(key) : '';
+	const self = op === OpCode.SELF ? r.copy(a + 1, b) : '';
+	const table = ValueTag.Table, nil = ValueTag.Nil;
+	if (load && same && prev.present && prev.stored === r.valueIdentity(prev.source)) { code.push(self + r.copy(a, prev.source)); return; }
+	const K = field ? `tv(${ValueTag.String},k[${key}])` : immediate ? `tv(${ValueTag.Integer},${key}>>>0)` : `ck(tv(${keyTag},${keyWord}))`;
+	const probe = field ? `tb.stringNode(O,k[${key}])`
+		: immediate ? `(${key-1}>>>0)<m.getUint32(A+${TableHeader.Array},true)?(m.getUint32(A+${TableHeader.ArrayStorage},true)&${RAM_RECORD_WORD_MASK})+(${key-1})*${VALUE_BYTES}:tb.valueSlot(O,K)` : 'tb.valueSlot(O,K)';
+	const ref = same ? prev.slot : `ts${word}`;
+	if (load) {
+		const slot = same ? ref : 'P';
+		if (prev) prev.effect = undefined; // A non-forwarded load can observe the pending store.
+		// Strings use the same __index chain as the interpreter. Calls leave
+		// with the lookup result, while an own value or ordinary miss returns here.
+		code.push(`${self}{const BT=${baseTag},BW=${baseWord},K=${K};let O=BW,depth=0,VT,VW;
+			H:{M:{${same ? '' : `if(BT!==${table}){${field ? `if(BT!==${ValueTag.String})break M;const root=h.stringIndexTable;if(vt(root)!==${table})break M;O=root>>>0;depth=1;` : 'break M;'}}`}
+			const A=O&${RAM_RECORD_WORD_MASK};${same ? '' : `const P=${probe};`}
+			if(${slot}){VT=m.getUint8(${slot}+${VALUE_TAG_OFFSET});if(VT!==${nil}){VW=m.getUint32(${slot},true);break H;}}
+			if(!m.getUint32(A+${TableHeader.Metatable},true)){VT=${nil};VW=0;break H;}}
+			const Q=tb.lookup;tb.finishIndex(tv(depth?${table}:BT,O),K,Q,depth);if(Q.status!==${TableLookupStatus.Resolved}) ${failure}
+			VT=vt(Q.value);VW=Q.value>>>0;}${r.writeEncoded(a,'VT','VW')}}`); return;
 	}
-	const value = load ? 'let VT,VW;' : `const VT=${r.tagOperand(c)},VW=${r.wordOperand(c)};`;
-	// A stored value is an edge even if a previous write admitted its history lanes.
-	const barrier = load ? '' : emitGcEdgeWrite('VT', r.knownTag(c),
-		`if(m.getUint8(A+${GC_COLOR_OFFSET})===3)h.writeBlackTableValue(A,VT,VW);`);
-	let access: string;
-	if (op === OpCode.GETI || op === OpCode.SETI) access = emitArrayHit(load, `${key}`, failure, admitted) + barrier;
-	else if (op === OpCode.SETFIELD)
-		access = emitStringHit(false, `k[${key}]`, failure, admitted) + barrier;
-	else {
-		const identity = load
-			? `const V=tb.getHash(A,tv(KT,KW));VT=vt(V);VW=V>>>0;if(VT===${ValueTag.Nil}&&m.getUint32(A+${TableHeader.Metatable},true)!==0) ${failure}`
-			: `if(!tb.tryAssignIdentity(A,tv(KT,KW),tv(VT,VW))) ${failure}`;
-		access = `const KT=${r.tagOperand(key)},KW=${r.wordOperand(key)};` +
-			`if(KT===${ValueTag.Integer}||KT===${ValueTag.Float}){const i=KT===${ValueTag.Integer}?KW|0:fi(KW);if(i===null) ${failure}${emitArrayHit(load,'i',failure,admitted)}${barrier}}` +
-			`else if(KT===${ValueTag.String}){${emitStringHit(load,'KW',failure,admitted)}${barrier}}` +
-			`else if(KT===${ValueTag.Table}||KT===${ValueTag.Closure}||KT===${ValueTag.Thread}){${identity}}else ${failure}`;
-	}
-	return `${receiver}if(${r.tagOperand(base)}!==${ValueTag.Table}) ${failure}{const A=${r.wordOperand(base)}&${RAM_RECORD_WORD_MASK};${value}${access}` +
-		(load ? r.writeEncoded(a, 'VT', 'VW') : '') + '}';
+	const tag = r.knownTag(c), present = tag !== undefined && tag !== nil;
+	// lj_opt_dse_ahstore. The first store's type proof must guarantee
+	// that this store cannot call __newindex or require new storage.
+	const stored = r.valueIdentity(c);
+	if (same && prev.present && prev.stored === stored) return;
+	const overwritten = same && prev.present && prev.effect !== undefined;
+	if (overwritten) code[prev.effect!] = '';
+	const next: SlotDefinition = refs.definition = { receiver: owner, kind, key: name, slot: ref, source: c, stored, present };
+	const barrier = emitGcEdgeWrite('VT', tag, `if(m.getUint8(A+${GC_COLOR_OFFSET})===3)h.writeBlackTableValue(O,VT,VW);`);
+	const store = same && prev.present && !overwritten
+		? `m.setUint32(${ref},VW,true);m.setUint32(${ref}+${VALUE_TAG_OFFSET},VT,true);`
+		: `h.memory.writeRamRecordPair(${ref},VW,VT);`;
+	// newKey already barriers the new edge before handing back its slot.
+	// Reanimating an existing dead hash mapping instead barriers its key.
+	const missing = `const M=m.getUint32(A+${TableHeader.Metatable},true);if(M&&m.getUint8((M&${RAM_RECORD_WORD_MASK})+${TableHeader.NewIndexAbsent})!==1) ${failure}
+		if(VT!==${nil}){if(!${ref}){${ref}=tb.newKey(O,K);if(!${ref}) ${failure}}else h.writeTableAssignment(O,VT,VW,K);}`;
+	const method = immediate || (same && prev.present && present) ? '' : `if(K===tb.newIndexKey)h.memory.wb(A+${TableHeader.NewIndexAbsent},+(VT===${nil}));`;
+	code.push(`${same ? '' : `let ${ref};if(${baseTag}!==${table}) ${failure}`}{const O=${baseWord},A=O&${RAM_RECORD_WORD_MASK},K=${K},VT=${r.tagOperand(c)},VW=${r.wordOperand(c)};
+		${!kind && !same ? `if(vt(K)===${nil}||nan(K)) ${failure}` : ''}${same ? '' : `${ref}=${probe};`}
+		${same && prev.present ? barrier : `if(!${ref}||m.getUint8(${ref}+${VALUE_TAG_OFFSET})===${nil}){${missing}}else{${barrier}}`}`);
+	// A later store may replace this effect, never its NEWREF or guards.
+	next.effect = code.length;
+	code.push((same && prev.present ? store : `if(${ref}){${store}}`), method + '}');
 }

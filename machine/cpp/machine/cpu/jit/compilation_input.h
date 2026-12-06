@@ -25,11 +25,6 @@ struct NativeImageConstant {
 	constexpr NativeImageConstant(u32 k = 0, Value v = {}, i16 b = -1) : index(k), byte(b), value(v) {}
 };
 
-struct NativeFieldGrowth {
-	u32 pc;
-	u8 extraHashSlots;
-};
-
 // Frame zero is the independent physical entry. Child slots have a fixed
 // displacement in the same contiguous thread stack. A prototype-only
 // frame may be entered with any instance; an exact frame guards its identity.
@@ -80,6 +75,11 @@ struct NativeRecordedFor {
 struct NativeTraceObservation {
 	u16 index = 0; // 1-based in the opcode's arena, or an inline root-relative stack slot.
 	static constexpr u16 Prototype = 0x1000; // Fixed field: terminal probe, 1-based.
+	// Only indexed opcodes use these bits: proof of a missing slot, not a nil-valued node.
+	static constexpr u16 Absent = 0x8000, EmptyHash = 0x4000, Bare = 0x2000, NilStore = 0x1000;
+	void observeAbsent(ValueTag key, bool empty, bool bare, bool nilStore) {
+		index = Absent | (empty ? EmptyHash : 0) | (bare ? Bare : 0) | (nilStore ? NilStore : 0) | u8(key);
+	}
 	static constexpr u16 IdentityKey = 0x2000, Literal = 0x4000, OpenSlot = 0x8000;
 	static_assert(NATIVE_REGION_MAX_INSTRUCTIONS < Prototype);
 	void observeArray(std::vector<NativeRecordedArray>& arena, u32 capacity, ValueTag tag) {
@@ -109,7 +109,6 @@ struct NativeBlockInstruction {
 struct NativeCompileSpecializations {
 	std::span<const NativeRejectedFieldProof> rejectedFieldProofs{}; // sorted by PC
 	std::span<const NativeImageConstant> imageConstants{}; // sorted by index
-	std::span<const NativeFieldGrowth> fieldGrowth{}; // sorted by PC; nonzero prefix operands only
 	std::span<const NativeInlineFramePlan> inlineFrames{};
 	NativeTraceLink link = NativeTraceLink::NotRecorded;
 	const NativeTraceSnapshot* parentSnapshot = nullptr;
@@ -121,7 +120,7 @@ struct NativeCompileSpecializations {
 	std::span<const u32> closedCells{};
 	std::span<const Value> literals{};
 	std::span<const NativePrototypeProbe> prototypeProbes{};
-	StringId indexKey{};
+	StringId indexKey{}, newIndexKey{};
 	NativeClosureIdentity rootClosure{}; // Late specialization of the physical frame (rec_upvalue).
 };
 
@@ -130,11 +129,10 @@ struct NativeCompileSpecializations {
 struct NativeCompileSpecializationBuffer {
 	std::vector<NativeRejectedFieldProof> rejectedFieldProofs;
 	std::vector<NativeImageConstant> imageConstants;
-	std::vector<NativeFieldGrowth> fieldGrowth;
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<NativePrototypeProbe> prototypeProbes;
-	StringId indexKey{};
+	StringId indexKey{}, newIndexKey{};
 	std::vector<NativeRecordedArray> arrays;
 	std::vector<NativeRecordedFor> numericFors;
 	std::vector<u32> closedCells;
@@ -148,7 +146,6 @@ struct NativeCompileSpecializationBuffer {
 	void clear() {
 		rejectedFieldProofs.clear();
 		imageConstants.clear();
-		fieldGrowth.clear();
 		inlineFrames.clear();
 		hashSlots.clear(); prototypeProbes.clear(); arrays.clear(); numericFors.clear();
 		closedCells.clear(); literals.clear(); rootClosure = {};
@@ -156,7 +153,7 @@ struct NativeCompileSpecializationBuffer {
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, fieldGrowth, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, rootClosure};
+		return {rejectedFieldProofs, imageConstants, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, newIndexKey, rootClosure};
 	}
 };
 

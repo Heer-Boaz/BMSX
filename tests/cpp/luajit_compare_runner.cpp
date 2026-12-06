@@ -17,16 +17,20 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <iomanip>
+#include "support/linux_elf_modules.h"
 #include <iostream>
 #include <iterator>
-#include <link.h>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
 #include <unistd.h>
+
+#ifdef BMSX_COMPARE_ARM_TIMING_MODEL
+extern "C" void bmsx_model_begin(uint64_t, uint64_t);
+extern "C" void bmsx_model_end(uint64_t, uint64_t);
+#endif
 
 namespace {
 using namespace bmsx;
@@ -176,6 +180,15 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 		writeBinary(directory / filename, region.range);
 		finalMap << std::hex << region.range.start << ' ' << region.range.bytes << ' ' << region.range.symbol << '\n';
 		if (index) manifest << ',';
+#if defined(BMSX_NATIVE_DECISION_MAP)
+		std::ofstream map(directory / ("region-" + std::to_string(index) + ".decisions.tsv"));
+		map << "kind\taddress\tcold\tguest_pc\texit\tfile\tline\tfunction\treason\n";
+		for (const auto& d : region.owner->decisions)
+			map << d.kind << '\t' << d.instruction << '\t' << d.cold << '\t' << d.guestPc << '\t'
+				<< NATIVE_GATE_EXIT_NAMES[static_cast<size_t>(d.exit)] << '\t' << d.origin.file_name() << '\t'
+				<< d.origin.line() << '\t' << d.origin.function_name() << '\t' << d.reason << '\n';
+		require(map.good(), "cannot write decision map");
+#endif
 		manifest << "{\"symbol\":\"" << region.range.symbol << "\",\"start\":" << region.range.start
 			<< ",\"bytes\":" << region.range.bytes << ",\"snapshotBytes\":" << region.owner->snapshotBytes() << ",\"sourceInstructions\":" << region.owner->sourceInstructions
 			<< ",\"file\":\"" << filename << "\",\"entries\":[";
@@ -244,32 +257,6 @@ void marker(std::string_view text) {
 		"cannot write measurement marker");
 }
 
-void captureElfModules(const fs::path& directory, const char* executable) {
-	std::ofstream output(directory / "elf-modules.json");
-	struct Context { std::ostream& out; const char* executable; bool first = true; } context{output, executable};
-	output << "{\"modules\":[";
-	dl_iterate_phdr([](dl_phdr_info* info, size_t, void* opaque) {
-		auto& state = *static_cast<Context*>(opaque);
-		if (!state.first) state.out << ',';
-		state.first = false;
-		state.out << "{\"path\":" << std::quoted(info->dlpi_name[0] ? info->dlpi_name : state.executable)
-			<< ",\"loadBias\":" << info->dlpi_addr << ",\"segments\":[";
-		bool firstSegment = true;
-		for (size_t index = 0; index < info->dlpi_phnum; ++index) {
-			const auto& segment = info->dlpi_phdr[index];
-			if (segment.p_type != PT_LOAD) continue;
-			if (!firstSegment) state.out << ',';
-			firstSegment = false;
-			state.out << "{\"start\":" << info->dlpi_addr + segment.p_vaddr
-				<< ",\"bytes\":" << segment.p_memsz << ",\"virtualAddress\":" << segment.p_vaddr
-				<< ",\"fileOffset\":" << segment.p_offset << ",\"flags\":" << segment.p_flags << '}';
-		}
-		state.out << "]}";
-		return 0;
-	}, &context);
-	output << "]}\n";
-	require(output.good(), "cannot write loaded ELF address map");
-}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -332,8 +319,14 @@ int main(int argc, char** argv) {
 		census.active = true; census.initial = true; census.entered = false; census.edge = {};
 #endif
 		marker("BMSX_COMPARE_BEGIN\n");
+#ifdef BMSX_COMPARE_ARM_TIMING_MODEL
+		bmsx_model_begin(0, 0);
+#endif
 		cpu.beginCompletionCall(closure);
 		const auto result = cpu.runUntilDepth(0, grant);
+#ifdef BMSX_COMPARE_ARM_TIMING_MODEL
+		bmsx_model_end(0, 0);
+#endif
 		marker("BMSX_COMPARE_END\n");
 #if defined(BMSX_NATIVE_EXIT_TRACE)
 		census.finish(); cpu.observeNativeTrace(nullptr);
@@ -342,7 +335,7 @@ int main(int argc, char** argv) {
 		requireCompletion(cpu, result);
 		const auto actual = checksum(cpu);
 		require(valuesEqual(expected, actual), "measured checksum differs from warmup");
-		captureElfModules(directory, argv[0]);
+		bmsx::test::captureElfModules(directory, argv[0]);
 		std::ostringstream report;
 		report << std::setprecision(17) << "{\"architecture\":\"" << architecture()
 			<< "\",\"history\":false,\"compilerWorker\":false,\"warmups\":" << warmups << ",\"cycleGrant\":" << grant

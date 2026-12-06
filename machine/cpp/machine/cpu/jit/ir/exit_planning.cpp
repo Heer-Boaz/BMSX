@@ -80,6 +80,20 @@ struct NativeCheckedExit {
 			{.upvalue = {access.slot, access.capture}}};
 	}
 
+	NativeExitPlan operator()(const NativeIndexOperands& a) const {
+		NativeExitOperands operands{.table = {.value = a.value, .receiver = a.receiver, .key = a.key}};
+		switch (a.keyKind) {
+		case NativeTableKey::Field: return {a.write ? NativeBlockExit::WriteField : NativeBlockExit::ReadField, operands};
+		case NativeTableKey::Value: return {a.write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex, operands};
+		case NativeTableKey::Integer: return {a.write ? NativeBlockExit::WriteInteger : NativeBlockExit::ReadInteger, operands};
+		}
+		BMSX_UNREACHABLE();
+	}
+	NativeExitPlan operator()(const NativeMissingIndex& a) const { return (*this)(static_cast<const NativeIndexOperands&>(a)); }
+	NativeExitPlan operator()(const NativeReferencedSlot& a) const {
+		if (!block.instructions[row].newRef) return {};
+		return (*this)(static_cast<const NativeIndexOperands&>(a));
+	}
 	NativeExitPlan operator()(const NativeTableAccess& access) const {
 		const bool write = access.mode == NativeTableMode::Write;
 		// Once the exact node is admitted, only a new key-selector check,
@@ -88,11 +102,10 @@ struct NativeCheckedExit {
 			const auto ref = block.nodeOperand(access, row);
 			if (access.loopField || (ref && ref->input && nativeImageConstant(constants, access.key))) return {};
 		}
-		NativeExitOperands operands{.table = {
+		const NativeExitOperands operands{.table = {
 			.value = access.value, .receiver = access.receiver, .key = access.key,
 			.resultProof = access.keyKind == NativeTableKey::Field ? access.resultTag : std::nullopt,
 		}};
-		if (write) operands.table.extraHashSlots = access.extraHashSlots;
 		switch (access.keyKind) {
 		case NativeTableKey::Field: return {write ? NativeBlockExit::WriteField : NativeBlockExit::ReadField, operands};
 		case NativeTableKey::Value: return {write ? NativeBlockExit::WriteIndex : NativeBlockExit::ReadIndex, operands};
@@ -178,7 +191,7 @@ void NativeIrRegion::buildBlock(std::span<NativeInstruction> operations, bool cp
 			move->capture->guard = !provedCapture || provedCapture->capture->index != move->capture->index
 				|| provedCapture->captureSlot() != move->captureSlot();
 			provedCapture = move;
-		} else if (provedCapture && nativeHeapEffect(instruction.operation) == NativeHeapEffect::Boundary) provedCapture = nullptr;
+		} else if (provedCapture && nativeHeapEffect(instruction) == NativeHeapEffect::Boundary) provedCapture = nullptr;
 		if (auto* control = std::get_if<NativeControlAccess>(&instruction.operation)) {
 			control->checkPrivilege = !controlGuarded;
 			controlGuarded = true;

@@ -660,7 +660,10 @@ void divisionBudget(bool skip) {
 						"division debt stops at the executor's next bounded admission point");
 					require(frame->registers.get(quotient) == (completed >= 2 ? valueFloat(-7.0f / 3.0f) : valueNil()), "DIV writes only after admission");
 					require(frame->registers.get(floor) == (completed >= 3 ? valueInteger(-3) : valueNil()), "FLOORDIV writes only after admission");
-					require(frame->registers.get(2) == (completed >= 4 ? valueBool(true) : completed >= 1 ? valueInteger(9) : valueNil()),
+					const auto marker = frame->registers.get(2);
+					// KBOOL writes a tag, not a canonicalized copy of the preceding MOV payload.
+					require(completed >= 4 ? valueTag(marker) == ValueTag::True
+						: completed >= 1 ? marker == valueInteger(9) : isNil(marker),
 						"the successor marker is not published early");
 				}
 			}

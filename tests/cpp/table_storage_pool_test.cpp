@@ -99,19 +99,19 @@ void fullByteChainsWidenOnRehash(bmsx::CPU& cpu) {
 	copy.clear();
 }
 
-void tableSlotWritesMarkBothHistoryPages(bmsx::CPU& cpu) {
+void tableSlotWritesMarkTheirHistoryPage(bmsx::CPU& cpu) {
 	using namespace bmsx;
-	constexpr u32 capacity = MAPPED_PAGE_BYTE_SIZE / sizeof(u32);
+	constexpr u32 capacity = 2 * MAPPED_PAGE_BYTE_SIZE / sizeof(Value);
 	auto table = cpu.createTable(capacity, 0);
 	table.setInteger(1, valueInteger(7));
 	const u32 word = table.arrayAddress() & RAM_RECORD_WORD_MASK;
 	const u32 wordPage = word >> MAPPED_PAGE_BYTE_SHIFT;
-	const u32 tagPage = (word + capacity * sizeof(u32)) >> MAPPED_PAGE_BYTE_SHIFT;
+	const u32 lastPage = (word + (capacity - 1) * sizeof(Value)) >> MAPPED_PAGE_BYTE_SHIFT;
 	auto& watches = cpu.memory().ramWriteWatches();
 	watches.armHistoryWrites();
 	table.setInteger(1, valueBool(false));
-	require(watches.historyPageDirty(wordPage, wordPage + 1) && watches.historyPageDirty(tagPage, tagPage + 1),
-		"changing a table value dirties the separate payload and tag pages for rewind");
+	require(watches.historyPageDirty(wordPage, wordPage + 1) && !watches.historyPageDirty(lastPage, lastPage + 1),
+		"changing one table value dirties its page, not the untouched tail");
 	watches.disarmHistoryWrites();
 	table.clear();
 }
@@ -162,7 +162,7 @@ void hashBudgetFollowsReservedSlots(bmsx::CPU& cpu) {
 	spare.setInteger(collision, valueInteger(23));
 	require(tombstones.hashAddress() != before && tombstones.hashSlots() == 4u && spare.hashSlots() == 16u,
 		"a tombstone rebuild chooses a smaller hash reservation");
-	require(cpu.luaHeap().usedBytes() == used - 12u * 10u && tombstones.arrayCapacity() == spare.arrayCapacity(),
+	require(cpu.luaHeap().usedBytes() == used - 12u * HASH_NODE_BYTES && tombstones.arrayCapacity() == spare.arrayCapacity(),
 		"rebuild releases the discarded slots but keeps the array range");
 	for (auto key : {keys[0], keys[1], collision})
 		require(tombstones.getInteger(key) == spare.getInteger(key), "both physical layouts retain the same mappings");
@@ -172,10 +172,10 @@ void hashBudgetFollowsReservedSlots(bmsx::CPU& cpu) {
 	auto table = cpu.createTable(0, 3);
 	const u32 backing = table.hashAddress();
 	for (size_t i = 0; i < 4; ++i) table.setInteger(keys[i], valueInteger(29));
-	require(table.hashSlots() == 4u && table.hashAddress() == backing && cpu.luaHeap().usedBytes() == logical + 32u + 40u,
+	require(table.hashSlots() == 4u && table.hashAddress() == backing && cpu.luaHeap().usedBytes() == logical + TableRecord::HEADER_BYTES + 4u * HASH_NODE_BYTES,
 		"a three-slot request reserves and pays for all four slots");
 	table.setInteger(keys[0], valueNil());
-	require(cpu.luaHeap().usedBytes() == logical + 32u + 40u, "removal does not release reserved storage");
+	require(cpu.luaHeap().usedBytes() == logical + TableRecord::HEADER_BYTES + 4u * HASH_NODE_BYTES, "removal does not release reserved storage");
 	table.clear();
 }
 
@@ -260,7 +260,7 @@ int main() {
 		mixedGrowthKeepsUnchangedStorage(cpu);
 		firstIntegerPlacement(cpu);
 		partialArrayDensity(cpu);
-		tableSlotWritesMarkBothHistoryPages(cpu);
+		tableSlotWritesMarkTheirHistoryPage(cpu);
 		rebuildingHashMarksAllDestinationPages(cpu);
 		hashBudgetFollowsReservedSlots(cpu);
 		reservedHashSurvivesDeletionAndRestore(cpu);
@@ -274,8 +274,8 @@ int main() {
 		const u32 bodyAddress = first.arrayAddress();
 		const u32 firstHeader = arena.allocationBytes(first.address() - GC_OBJECT_PREFIX);
 		first.setInteger(3, valueInteger(99));
-		require(memory.readRamRecordWord(bodyAddress + 2 * 4u) == 99u, "array payload lives in guest RAM");
-		memory.writeRamRecordWord(bodyAddress + 2 * 4u, 11u);
+		require(memory.readRamRecordWord(bodyAddress + 2 * sizeof(Value) + VALUE_LOW_WORD_BYTE_OFFSET) == 99u, "array payload lives in guest RAM");
+		memory.writeRamRecordWord(bodyAddress + 2 * sizeof(Value) + VALUE_LOW_WORD_BYTE_OFFSET, 11u);
 		require(first.getInteger(3) == valueInteger(11), "table reads consume the physical bytes");
 		require(arena.occupiedBytes() == physicalBefore + firstHeader + arena.allocationBytes(bodyAddress) + arena.allocationBytes(first.hashAddress()),
 			"the header and body are separate physical allocations");

@@ -89,10 +89,11 @@ NativeOperationFlow nativeOperationFlow(const NativeOperation& operation) {
 	return std::visit(OperationFlow{}, operation);
 }
 
-// Effects on a successful inline path, not on its semantic miss. In
-// particular SETFIELD cannot insert, rehash, delete or invoke a metamethod
-// and then fall through; those cases leave the region before the mutation.
+// Effects on the continuing path, not on a guard's out-of-line continuation.
+// The separately scheduled NEWREF is a structural mutation before HSTORE.
 NativeHeapEffect nativeHeapEffect(const NativeOperation& operation) {
+	if (auto* slot = std::get_if<NativeReferencedSlot>(&operation))
+		return slot->write ? NativeHeapEffect::ExistingElement : NativeHeapEffect::None;
 	if (auto* table = std::get_if<NativeTableAccess>(&operation))
 		return table->mode == NativeTableMode::Write ? NativeHeapEffect::ExistingElement : NativeHeapEffect::None;
 	// SETUP leaves before an open-cell write. Its continuing path changes
@@ -114,6 +115,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	NativeCompilationOptions options, NativeCompileSpecializations specializations, std::span<const NativeInheritedValue> inherited) {
 	m_blocks.clear();
 	m_instructions.clear();
+	m_newReferences.clear();
 	m_entryTypes.clear();
 	m_sideExits.clear();
 	m_admissionReplays.clear();
@@ -143,11 +145,20 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		const size_t first = m_instructions.size();
 		const u16 child = i + 1 < sources.size() && sources[i + 1].frame > source.frame ? sources[i + 1].frame : 0;
 		for (const auto& inst : source.instructions) {
+			NativeReferenceId newRef = 0;
 			auto operation = specializations.inlineFrames.empty() ? translateNativeOperation(*inst.decoded)
 				: translateInlineOperation(inst, source.frame, specializations.inlineFrames, &inst == &source.instructions.back() ? child : 0);
 			if (const auto observed = inst.observation.index) {
 				if (auto* field = std::get_if<NativeTableAccess>(&operation)) {
-					if (field->keyKind == NativeTableKey::Field) {
+					if (observed & NativeTraceObservation::Absent) {
+						const NativeIndexOperands operands{field->value, field->receiver, field->key, field->keyKind, field->mode == NativeTableMode::Write};
+						const NativeAbsentKey guard{static_cast<ValueTag>(observed & 0xff), bool(observed & NativeTraceObservation::EmptyHash), bool(observed & NativeTraceObservation::Bare)};
+						if (operands.write && !(observed & NativeTraceObservation::NilStore)) {
+							m_newReferences.push_back({field->receiver, field->key, field->keyKind, guard});
+							newRef = static_cast<NativeReferenceId>(m_newReferences.size());
+							operation = NativeReferencedSlot{operands, newRef};
+						} else operation = NativeMissingIndex{operands, guard};
+					} else if (field->keyKind == NativeTableKey::Field) {
 						if (observed & NativeTraceObservation::Prototype) {
 							if (nativeImageConstant(specializations.imageConstants, field->key)) {
 								field->prototype = observed & ~NativeTraceObservation::Prototype;
@@ -182,18 +193,14 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			if (auto* field = std::get_if<NativeTableAccess>(&operation)) {
 				if (field->keyKind != NativeTableKey::Field) ++indexed;
 				else if (field->readsFixedField()) ++fixedReads;
-				else if (field->mode == NativeTableMode::Write) {
-					++fixedStores;
-					const auto hints = specializations.fieldGrowth;
-					const auto hint = std::ranges::lower_bound(hints, inst.pc, {}, &NativeFieldGrowth::pc);
-					if (hint != hints.end() && hint->pc == inst.pc) field->extraHashSlots = hint->extraHashSlots;
-				}
+				else if (field->mode == NativeTableMode::Write) ++fixedStores;
 			}
 			if (const auto* load = std::get_if<NativeConstantLoad>(&operation)) {
 				if (const auto constant = nativeImageConstant(specializations.imageConstants, load->index))
 					operation = NativeLiteral{load->result, *constant};
 			}
 			auto& row = m_instructions.emplace_back(std::move(operation));
+			row.newRef = newRef;
 			row.pc = inst.pc;
 			row.width = inst.decoded->width;
 			row.baseCycles = inst.decoded->baseCycles;
@@ -313,7 +320,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	specializations.inlineFrames = m_inlineFrames;
 	const size_t fieldSites = (fixedReads + fixedStores) * (peeled ? 2 : 1);
 	m_ownFieldAddresses.reserve(fieldSites);
-	m_values.build(m_blocks, m_instructions.size(), specializations.imageConstants, fieldSites, inherited, peeled, specializations.indexKey);
+	m_values.build(m_blocks, m_instructions, m_newReferences, specializations.imageConstants, fieldSites, inherited, peeled, specializations.indexKey);
 	if (peeled && (stackCapture || !m_inlineFrames.empty())) planLoopBindings();
 	// Only the self-linked trace has a real pre-roll to define its field
 	// arguments. Independent CFG entries still import their closed fields.
@@ -348,7 +355,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			else if (block.instructions.size() > 1 && callee.site == block.values.parameterSite && callee.lane >= 0
 				&& std::ranges::all_of(block.instructions.first(block.instructions.size() - 1), [](const auto& row) {
 					// Argument preparation has not committed a heap/device effect.
-					return nativeHeapEffect(row.operation) == NativeHeapEffect::None
+					return nativeHeapEffect(row) == NativeHeapEffect::None
 						&& !std::holds_alternative<NativeMemoryAccess>(row.operation) && !std::holds_alternative<NativeControlAccess>(row.operation);
 				})) {
 				enter->guardSlot = callee.lane;
@@ -366,6 +373,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			}
 		}
 		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0, specializations.imageConstants, recorded);
+		if (!m_newReferences.empty()) NativeReferenceValues::eliminateStores(block);
 		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {
 			block.terminal.frame = enter->child;
 			block.terminal.top = NativeFrameTop::placed(enter->copied + enter->padded);

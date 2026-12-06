@@ -352,6 +352,8 @@ export type DecodedInstructionPage = MappedPageBinding & {
 	bodyWords: Uint32Array;
 	refreshState: Uint8Array;
 	compiledBlocks: CompiledBlockPage | null;
+	// Materialized exits share the receiving physical PC; call/loop anchor heat is independent.
+	continuationVisits: Uint8Array | null;
 };
 
 export type Blua32ExecutionImage = {
@@ -409,7 +411,7 @@ export function createDecodedInstructionPage(
 		bodyWords: new Uint32Array(DECODED_PAGE_WORDS),
 		refreshState: new Uint8Array(DECODED_PAGE_WORDS),
 		...binding,
-		compiledBlocks: null,
+		compiledBlocks: null, continuationVisits: null,
 	};
 	page.refreshState.fill(DECODED_REFRESH_DECODE);
 	page.ops.fill(OpCode.WIDE);

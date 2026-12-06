@@ -3,10 +3,10 @@
 import {CPU} from '../../machine/ts/machine/cpu/cpu';
 import {createDecodedInstructionPage,DecodedDispatchOp} from '../../machine/ts/machine/cpu/execution_image';
 import {ValueTag} from '../../machine/ts/machine/cpu/value';
-import {OpCode,OPCODE_RK_OPERANDS,OPCODE_USES_BX,OPCODE_USES_DISP,RK_OPERAND_B,RK_OPERAND_C} from '../../machine/ts/spec/blua32/opcode';
-import {signExtend,writeInstructionWord} from '../../machine/ts/spec/blua32/instruction_format';
+import {OpCode,OPCODE_RK_OPERANDS,OPCODE_USES_BX,OPCODE_USES_DISP,RK_OPERAND_B,RK_OPERAND_C,opcodeHasBranchTarget} from '../../machine/ts/spec/blua32/opcode';
+import {SYSTEM_GLOBAL_BX,signExtend,writeInstructionWord} from '../../machine/ts/spec/blua32/instruction_format';
 import {decodeBlua32InstructionAtPc} from '../../toolchain/ts/rompack/disassembler';
-const cpu:any=Object.create(CPU.prototype),page=createDecodedInstructionPage(false,null,0);
+const cpu:any=Object.create(CPU.prototype),page=createDecodedInstructionPage({key:0,cacheable:false,readBytes:null,readByteOffset:0,writeWatches:null,writeWatchIndex:0});
 const code=new Uint8Array(8);
 const globalSlots=new Uint32Array(4096),systemGlobalSlots=new Uint32Array(4096);
 for(let i=0;i<globalSlots.length;i++){globalSlots[i]=(0x12340000+i)>>>0;systemGlobalSlots[i]=(0x56780000+i)>>>0;}
@@ -25,24 +25,21 @@ for(let n=0;n<count;n++){
  body=(random()&~0xfc0000)|(op<<18);source=wide?(random()&~0xfc0000):body;source>>>=0;body>>>=0;
  // Global opcodes bind image-name indices through the activated map slots. Keep
  // those indices in this fixture's populated range for both instruction widths.
- if(op>=54 && op<=57){body&=0x00ffffff;if(wide)source&=~0xfc0;else source=body;}
+ const global=op===OpCode.GETGL || op===OpCode.SETGL;
+ if(global){body&=0x80ffffff;if(wide)source&=~0xfc0;else source=body;}
  pc=(random()&~0x3ff)>>>0;page.widths[0]=0;cpu.decodeInstruction(frame,page,0,pc,false);
  writeInstructionWord(code,0,source);writeInstructionWord(code,1,body);
  const d=decodeBlua32InstructionAtPc(code,0,0);
  const rkB=signExtend(d.b,9+wide*6),rkC=signExtend(d.c,9+wide*6);
  const usesBx=OPCODE_USES_BX[op]!==0,usesDisp=OPCODE_USES_DISP[op]!==0;
- const operandByte=usesDisp || op===OpCode.SETFIELD ? page.operandByte[0] : 0;
+ const operandByte=usesDisp ? page.operandByte[0] : 0;
  const next=(pc+(wide?8:4))>>>0,target=(next+d.sbx*4)>>>0;
  if(page.a[0]!==d.a)throw new Error(`CPU/disassembler A mismatch in vector ${n}`);
- if(d.extraHashSlots!==(op===OpCode.SETFIELD && wide?source>>>24:0)
-  || (op===OpCode.SETFIELD && page.operandByte[0]!==d.extraHashSlots))
-   throw new Error(`CPU/disassembler SETFIELD hint mismatch in vector ${n}`);
  if(usesBx) {
-  if((op>=40 && op<=42 && page.bx[0]!==target)
-   || (op===11 && page.sbx[0]!==d.sbx)
-   || ((op===2 || op===43 || op===53) && page.bx[0]!==d.bx)
-   || (op>=54 && op<=57 && page.bx[0] !== (op<=55 ? systemGlobalSlots[d.bx] : globalSlots[d.bx]))
-   || (op===43 && page.c[0]!==d.c))
+  const slots=d.bx&SYSTEM_GLOBAL_BX ? systemGlobalSlots : globalSlots;
+  const expected=opcodeHasBranchTarget(op) ? target : global ? slots[d.bx&~SYSTEM_GLOBAL_BX] : d.bx;
+  if((op===OpCode.KSMI ? page.sbx[0]!==d.sbx : page.bx[0]!==expected)
+   || (op===OpCode.CLOSURE && page.c[0]!==d.c))
    throw new Error(`CPU/disassembler Bx mismatch in vector ${n}`);
  } else {
   const rk=OPCODE_RK_OPERANDS[op]!;
@@ -51,5 +48,6 @@ for(let n=0;n<count;n++){
   if(page.b[0]!==b || page.c[0]!==c || (usesDisp && page.operandByte[0]!==d.disp))
    throw new Error(`CPU/disassembler operands mismatch in vector ${n}`);
  }
- process.stdout.write(`${hex(pc)} ${hex(source)} ${hex(body)} ${wide} ${hex(op)} ${hex(d.a)} ${hex(d.b)} ${hex(d.c)} ${hex(d.bx)} ${hex(d.sbx)} ${hex(rkB)} ${hex(rkC)} ${hex(target)} ${hex(operandByte)} ${page.ops[0]===DecodedDispatchOp.ReservedMemory?1:0} ${wide&&op===0?1:0}\n`);
+ const memoryKind=usesDisp || op===OpCode.LOAD_MEM || op===OpCode.STORE_MEM;
+ process.stdout.write(`${hex(pc)} ${hex(source)} ${hex(body)} ${wide} ${hex(op)} ${hex(d.a)} ${hex(d.b)} ${hex(d.c)} ${hex(d.bx)} ${hex(d.sbx)} ${hex(rkB)} ${hex(rkC)} ${hex(target)} ${hex(operandByte)} ${memoryKind&&page.ops[0]===DecodedDispatchOp.ReservedInstruction?1:0} ${wide&&op===0?1:0}\n`);
 }

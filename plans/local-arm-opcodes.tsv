@@ -1,0 +1,65 @@
+BMSX opcode	LuaJIT handlers	Pietious event collector: BMSX intervals	Pietious event collector: BMSX mean cycles	Pietious event collector: LuaJIT intervals	Pietious event collector: LuaJIT weighted mean cycles	Opcode coverage: BMSX intervals	Opcode coverage: BMSX mean cycles	Opcode coverage: LuaJIT intervals	Opcode coverage: LuaJIT weighted mean cycles	comparison
+WIDE		0				0				instruction encoding prefix
+MOV	MOV	1664	119.57	512	10.50	104	118.45	129	13.04	semantic family, not a paired dynamic instance
+LOADK	KSTR KNUM KSHORT KPRI	256	105.30	772	9.26	0		88	8.53	semantic family, not a paired dynamic instance
+LOADNIL	KNIL	512	154.81	0		1	203.00	1	13.00	semantic family, not a paired dynamic instance
+LOAD_MEM_D		0				0				BLua32 machine operation
+TBC		256	68.00			0				no to-be-closed bytecode in pin
+KBOOL	KPRI	0		256	10.63	21	99.71	16	8.25	semantic family, not a paired dynamic instance
+SETLIST		0				1	1922.00			list initialization; TSETM only covers multi-result tail
+K0	KSHORT	1	156.00	516	8.58	2	133.00	72	8.60	semantic family, not a paired dynamic instance
+K1	KSHORT	514	99.81	516	8.58	2	106.50	72	8.60	semantic family, not a paired dynamic instance
+ITERN	ITERN	512	492.01	512	28.71	0		0		semantic family, not a paired dynamic instance
+KSMI	KSHORT	1	144.00	516	8.58	4	132.50	72	8.60	semantic family, not a paired dynamic instance
+STORE_MEM_D		0				0				BLua32 machine operation
+ISNEXT	ISNEXT	256	118.73	256	25.66	0		0		semantic family, not a paired dynamic instance
+GETT	TGETV	1024	231.80	1024	88.79	48	179.19	48	26.71	semantic family, not a paired dynamic instance
+SETT	TSETV	768	1924.37	768	448.37	0		0		semantic family, not a paired dynamic instance
+NEWT	TNEW TDUP	768	1320.48	768	787.12	1	2063.00	1	161.00	semantic family, not a paired dynamic instance
+ADD	ADDVV ADDVN ADDNV	384	174.71	384	19.17	128	135.95	128	17.20	semantic family, not a paired dynamic instance
+SUB	SUBVV SUBVN SUBNV	0		0		16	119.56	16	41.00	semantic family, not a paired dynamic instance
+MUL	MULVV MULVN MULNV	0		0		16	152.81	16	48.88	semantic family, not a paired dynamic instance
+DIV	DIVVV DIVVN DIVNV	0		0		16	142.00	16	101.25	semantic family, not a paired dynamic instance
+MOD	MODVV MODVN MODNV	0		0		64	197.92	64	78.22	semantic family, not a paired dynamic instance
+FLOORDIV		0				0				no floor-division bytecode in pin
+POW	POW	0		0		16	236.44	16	356.12	semantic family, not a paired dynamic instance
+BAND	BAND	0		0		16	144.25	16	14.69	semantic family, not a paired dynamic instance
+BOR	BOR	0		0		16	140.69	16	14.31	semantic family, not a paired dynamic instance
+BXOR	BXOR	0		0		16	138.38	16	17.12	semantic family, not a paired dynamic instance
+SHL	BSHL	0		0		16	150.81	16	46.94	semantic family, not a paired dynamic instance
+SHR	BSHR	0		0		16	170.81	16	58.06	semantic family, not a paired dynamic instance
+CONCAT	CAT	0		0		16	1709.12	32	500.62	semantic family, not a paired dynamic instance
+CONCATN	CAT	0		0		16	1535.75	32	500.62	semantic family, not a paired dynamic instance
+UNM	UNM	0		0		5	119.00	5	30.60	semantic family, not a paired dynamic instance
+NOT	NOT	0		0		16	91.50	16	14.81	semantic family, not a paired dynamic instance
+LEN	LEN	512	351.67	512	47.67	16	224.94	16	19.50	semantic family, not a paired dynamic instance
+BNOT	BNOT	0		0		16	90.62	16	114.69	semantic family, not a paired dynamic instance
+EQ	ISEQV ISNEV ISEQS ISNES ISEQN ISNEN ISEQP ISNEP	1024	201.33	256	17.98	0		0		semantic family, not a paired dynamic instance
+LT	ISLT ISGE	0		0		16	171.25	16	32.56	semantic family, not a paired dynamic instance
+LE	ISLE ISGT	0		0		5	254.20	5	27.40	semantic family, not a paired dynamic instance
+MFC0		0				0				BLua32 machine operation
+MTC0		0				0				BLua32 machine operation
+JMP	JMP UCLO	1024	117.93	0		1	446.00	6	23.83	semantic family, not a paired dynamic instance
+JMPIF	IST ISTC	896	75.96	896	17.13	2	78.50	2	18.50	semantic family, not a paired dynamic instance
+JMPIFNOT	ISF ISFC	384	89.11	384	16.90	16	68.06	16	16.75	semantic family, not a paired dynamic instance
+CLOSURE	FNEW	0		0		1	2743.00	1	325.00	semantic family, not a paired dynamic instance
+GETUP	UGET	1408	122.78	896	19.99	67	120.99	67	21.33	semantic family, not a paired dynamic instance
+SETUP	USETV USETS USETN USETP	0		0		16	239.75	16	17.00	semantic family, not a paired dynamic instance
+VARARG	VARG	512	300.13	0		1	819.00	1	42.00	semantic family, not a paired dynamic instance
+CALL	CALL CALLM CALLT CALLMT	768	1114.03	512	18.23	34	955.29	34	15.62	semantic family, not a paired dynamic instance
+RET	RET RET0 RET1 RETM	512	710.60	256	25.00	34	634.29	34	22.56	semantic family, not a paired dynamic instance
+LOAD_MEM		0				0				BLua32 machine operation
+STORE_MEM		0				0				BLua32 machine operation
+STORE_MEM_WORDS		0				0				BLua32 machine operation
+RFE		0				0				BLua32 machine operation
+LOADKR		0				0				dynamic constant-pool index
+FORPREP	FORI	257	189.74	257	22.00	1	445.00	1	21.00	semantic family, not a paired dynamic instance
+FORLOOP	FORL IFORL	256	106.12	256	20.50	16	122.56	16	20.94	semantic family, not a paired dynamic instance
+GETGL	GGET	256	132.50	256	31.75	16	111.06	16	34.06	semantic family, not a paired dynamic instance
+SETGL	GSET	0		0		16	117.06	16	40.88	semantic family, not a paired dynamic instance
+GETI	TGETB	256	146.36	256	19.00	0		0		semantic family, not a paired dynamic instance
+SETI	TSETB	0		0		16	259.06	16	23.00	semantic family, not a paired dynamic instance
+GETFIELD	TGETS	2048	158.10	2048	31.30	32	142.84	48	31.90	semantic family, not a paired dynamic instance
+SETFIELD	TSETS	768	600.67	768	35.71	33	454.52	33	82.27	semantic family, not a paired dynamic instance
+SELF		0				16	161.75			method lookup + receiver move; no single handler
+HALT		0				0				BLua32 machine operation

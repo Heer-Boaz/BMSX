@@ -1,3 +1,5 @@
+import { HASH_NODE_BYTES } from '../../machine/ts/machine/cpu/table';
+import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
@@ -69,10 +71,10 @@ for (const wide of [false, true]) test(`NEWT pays the base cycle charge and rese
 	const table = frame.registers.getPayload(0), slots = wide ? 128 : 4;
 	assert.equal(generated.gc.tables.arrayCapacity(table), 2);
 	assert.equal(generated.gc.tables.hashSize(table), slots);
-	assert.equal(generated.luaHeap.usedBytes() - before, 32 + 2 * 5 + slots * 10);
+	assert.equal(generated.luaHeap.usedBytes() - before, 32 + 2 * VALUE_BYTES + slots * HASH_NODE_BYTES);
 });
 
-test('a WIDE SETFIELD hint affects only growth at its original table and follows code replacement', () => {
+test('SETFIELD grows the destination for the inserted key regardless of unused WIDE bits', () => {
 	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0, 6);
 	writeInstruction(code, 1, OpCode.SETFIELD, 0, 0, 1);
@@ -92,7 +94,7 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 	}
 	const frame = machines[0].cpu.rootThread.frameAtDepth(0);
 	const decoded = frame.executionImage.decodedPages.get(pc)!;
-	assert.ok(decoded.compiledBlocks!.entries[0], 'the first hinted store has a generated entry before code replacement');
+	assert.ok(decoded.compiledBlocks!.entries[0], 'the WIDE store has a generated entry before code replacement');
 
 	const assign = (capacity: number, value: number | null, throughMetatable: boolean, expected: number, width: number) => {
 		const cases = machines.map(({ cpu }) => {
@@ -110,11 +112,12 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, pc);
 			return { cpu, table, source, oldKey, key };
 		});
-		assert.equal(runFixedOffer(cases[0].cpu, cases[1].cpu, 1), RunResult.Yielded);
+		const lap = (3 - width) * cycles + BASE_CYCLES[OpCode.JMP];
+		assert.equal(runFixedOffer(cases[0].cpu, cases[1].cpu, lap), RunResult.Yielded);
 		for (const { cpu, table, source, oldKey, key } of cases) {
 			const tables = cpu.gc.tables;
-			assert.equal(cpu.instructionBudgetRemaining, 1 - cycles);
-			assert.equal(cpu.readFramePc(0), pc + width * INSTRUCTION_BYTES);
+			assert.equal(cpu.instructionBudgetRemaining, 0);
+			assert.equal(cpu.readFramePc(0), pc);
 			assert.equal(tables.hashSize(table), expected);
 			assert.equal(tables.getStringKey(table, oldKey), valueInteger(9));
 			assert.equal(tables.getStringKey(table, key), value === null ? valueNil() : valueInteger(value));
@@ -123,15 +126,15 @@ test('a WIDE SETFIELD hint affects only growth at its original table and follows
 	};
 	assign(2, 73, false, 2, 2); // No growth.
 	assign(1, null, false, 1, 2); // Nil to missing.
-	assign(1, 73, true, 2, 2); // No hint on the forwarded table.
-	assign(1, 73, false, 8, 2); // One existing + one insertion + six more.
+	assign(1, 73, true, 2, 2);
+	assign(1, 73, false, 2, 2);
 	for (const { memory } of machines) memory.writeU32(pc, packInstructionWord(OpCode.WIDE, 0, 0, 0, 7));
-	assign(1, 73, false, 16, 2); // Only the prefix changed; round 9 up.
+	assign(1, 73, false, 2, 2);
 	for (const { memory } of machines) memory.writeU32(pc, packInstructionWord(OpCode.SETFIELD, 0, 0, 1));
-	assign(1, 73, false, 2, 1); // No retained hint after removing WIDE.
+	assign(1, 73, false, 2, 1);
 });
 
-for (const pressure of ['fragmented', 'exhausted']) test(`hinted SETFIELD under ${pressure} pressure`, () => {
+for (const pressure of ['fragmented', 'exhausted']) test(`WIDE SETFIELD under ${pressure} pressure`, () => {
 	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
 	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0, 31);
 	writeInstruction(code, 1, OpCode.SETFIELD, 0, 0, 1);
@@ -145,7 +148,7 @@ for (const pressure of ['fragmented', 'exhausted']) test(`hinted SETFIELD under 
 	regs.setTable(0, table); regs.setInteger(1, 73);
 	budget.setCollectionTarget(budget.capacity());
 	const backing = TableRecords.storageBytes(0, 64);
-	cpu.createTable(1024, 0); // Recoverable storage for the hinted growth.
+	cpu.createTable(1024, 0); // Reclaimable when rehash cannot allocate its backing.
 	const minimum = TableRecords.storageBytes(0, 2);
 	const hole = arena.allocate(minimum, true);
 	while (arena.allocate(backing, true) !== 0) {}
@@ -267,9 +270,9 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 		const empty = cpu.createTable(); r.setTable(0, empty); r.set(3, values[3]); r.set(4, values[3]); r.setNil(9);
 		const state = { remainingCycles: 24, registerTop: frame.top, memoryAddress: 0 };
 		const exit = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state)];
-		assert.equal(exit.exit, generic ? CompiledBlockExit.WriteIndex : CompiledBlockExit.WriteField);
-		assert.equal(cpu.gc.tables.storedSlotCount(empty), 0); assert.equal(valueTag(cpu.gc.tables.getStringKey(empty, key)), ValueTag.Nil);
-		assert.equal(r.get(8), values[3]); assert.equal(r.get(2), values[3]); assert.equal(valueTag(r.get(9)), ValueTag.Nil);
+		assert.equal(exit.exit, CompiledBlockExit.Continue);
+		assert.equal(cpu.gc.tables.storedSlotCount(empty), 1); assert.equal(cpu.gc.tables.getStringKey(empty, key), constant ? valueBool(false) : values[3]);
+		assert.equal(r.get(8), values[3]); assert.equal(r.get(2), values[3]); assert.equal(r.get(9), values[3]);
 	});
 }
 

@@ -24,7 +24,7 @@ void NativeRecordedHashes::plan(std::span<NativeIrBlock> irBlocks, size_t observ
 		else entry = b;
 		for (u16 r = 0; r < ir.instructions.size(); ++r, ++tick) {
 			auto& op = ir.instructions[r].operation;
-			if (nativeHeapEffect(op) == NativeHeapEffect::Boundary) {
+			if (nativeHeapEffect(ir.instructions[r]) == NativeHeapEffect::Boundary) {
 				block.pred = block.last = none;
 				entry = b;
 				continue;

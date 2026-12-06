@@ -47,6 +47,9 @@
 	"scripts": {
 		"test": "bash scripts/test.sh bash scripts/test_node_areas.sh selected",
 		"test:exec": "bash scripts/test.sh",
+		"trace:opcodes": "bash scripts/test.sh python3 tests/benchmarks/native_trace/opcodes.py",
+		"trace:decisions": "bash scripts/test.sh python3 tests/benchmarks/native_trace/decisions.py",
+		"trace:jit-cost": "bash scripts/test.sh python3 tests/benchmarks/native_trace/report.py arm-cost",
 		"trace:jit-exits": "bash scripts/test.sh python3 tests/benchmarks/native_trace/report.py capture",
 		"test:suite": "bash scripts/test.sh bash scripts/test_suite.sh",
 		"test:platform": "bash scripts/test.sh node scripts/test_platform.mjs",

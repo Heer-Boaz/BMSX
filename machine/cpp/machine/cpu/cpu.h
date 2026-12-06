@@ -105,7 +105,6 @@ enum class AllocationRecovery : u32 { None, Current, RetryCurrent, Fresh, RetryF
 enum class PendingAllocationKind : u32 { TableAssignment, TableCreation };
 struct PendingTableAssignment {
 	u32 receiver;
-	u8 extraHashSlots;
 	Value key, value;
 	bool operator==(const PendingTableAssignment&) const = default;
 };
@@ -473,7 +472,7 @@ private:
 	bool finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
 	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
 	bool finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result);
-	bool parkTableWrite(CallFrame&, u32 receiver, Value key, Value value, u8 extraHashSlots = 0);
+	bool parkTableWrite(CallFrame&, u32 receiver, Value key, Value value);
 	void parkAllocation(CallFrame&, PendingAllocation::Operands);
 	u32 allocateTable(int arraySize, int hashSize, LuaAllocationMode);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
@@ -482,7 +481,7 @@ private:
 	void markPendingAllocationRoots(GcHeap& heap);
 	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
 	bool storeTableIntegerIndex(CallFrame&, Value base, int index, Value value);
-	bool storeTableFieldIndex(CallFrame&, Value base, StringId key, Value value, u8 extraHashSlots, i32 ownSlot = TABLE_HASH_UNPROBED);
+	bool storeTableFieldIndex(CallFrame&, Value base, StringId key, Value value, i32 ownSlot = TABLE_HASH_UNPROBED);
 	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
 	void executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]);
 	bool executeLength(CallFrame& frame, int destination, Value operand);

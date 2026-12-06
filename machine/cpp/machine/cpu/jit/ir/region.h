@@ -45,6 +45,7 @@ using NativeIrReplayId = u16;
 struct NativeInstruction {
 	NativeOperation operation;
 	NativeSlotAccess slots;
+	NativeReferenceId newRef = 0; // Definition scheduled before this guest effect at its snapshot.
 	u32 pc = 0;
 	NativeIrSideExit slow{}, replay{};
 	u8 width = 0, baseCycles = 0;
@@ -151,6 +152,7 @@ public:
 	void build(std::span<const NativeBlockSource> source, NativeRegisterUses& uses, bool cpuOwned = false,
 		NativeCompilationOptions options = {}, NativeCompileSpecializations specializations = {}, std::span<const NativeInheritedValue> inherited = {});
 	std::span<const NativeIrBlock> blocks() const { return m_blocks; }
+	std::span<const NativeNewReference> newReferences() const { return m_newReferences; }
 	std::span<const NativeInstruction> instructions() const { return m_instructions; }
 	std::span<const NativeIrExit> sideExits() const { return m_sideExits; }
 	std::span<const NativeIrExit> sideExits(const NativeIrBlock& block) const {
@@ -167,6 +169,7 @@ private:
 	NativeLoopValues m_loops;
 	NativeTypePropagation m_types;
 	std::vector<NativeInstruction> m_instructions;
+	std::vector<NativeNewReference> m_newReferences;
 	std::vector<NativeSlotType> m_entryTypes;
 	std::vector<NativeIrBlock> m_blocks;
 	std::vector<NativeIrExit> m_sideExits;
@@ -207,6 +210,9 @@ enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative
 NativeOperationFlow nativeOperationFlow(const NativeOperation& operation);
 enum class NativeHeapEffect : u8 { None, ExistingElement, ClosedCellStore, Frame, Boundary };
 NativeHeapEffect nativeHeapEffect(const NativeOperation& operation);
+inline NativeHeapEffect nativeHeapEffect(const NativeInstruction& row) {
+	return row.newRef ? NativeHeapEffect::Boundary : nativeHeapEffect(row.operation);
+}
 void planNativeHistoryWrites(NativeIrBlock& block);
 
 } // namespace bmsx

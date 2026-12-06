@@ -3,6 +3,7 @@
 #include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/table_access.h"
+#include "machine/cpu/jit/sljit/value_transport.h"
 #include "machine/cpu/table.h"
 #include "machine/memory/mapped_page.h"
 #include "spec/blua32/opcode.h"
@@ -13,11 +14,7 @@
 namespace bmsx {
 
 namespace {
-constexpr auto receiver = NativeTableScratch::receiver;
 constexpr auto keyWord = NativeTableScratch::keyWord;
-constexpr auto arrayLength = NativeTableScratch::arrayLength;
-constexpr auto wordOffset = NativeTableScratch::wordOffset;
-constexpr auto tagOffset = NativeTableScratch::tagOffset;
 } // namespace
 
 void NativeLowering::lowerOperation(const NativeIsNext& entry, const NativeInstruction&) {
@@ -75,24 +72,8 @@ void NativeLowering::lowerOperation(const NativeTableIterator& iterator, const N
 	emitExit(m_blocks[m_current]->terminal);
 }
 
-void NativeLowering::admitTableValueWrite() {
-	for (const auto address : {wordOffset, tagOffset})
-		emitRamRecordWriteWatch(SLJIT_MEM1(SLJIT_SP), address, SLJIT_R2, SLJIT_R3);
-}
-
-void NativeLowering::emitTableValueWrite(int value) {
-	auto* c = m_compiler;
-	emitRawLoad(value, SLJIT_R2, SLJIT_R3);
-	for (bool word : {true, false}) {
-		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), word ? wordOffset : tagOffset);
-		sljit_emit_op1(c, word ? SLJIT_MOV32 : SLJIT_MOV_U8, NativeBlockAbi::ramOperand(c, SLJIT_R1, SLJIT_R1), 0,
-			word ? SLJIT_R2 : SLJIT_R3, 0);
-	}
-}
-
-// R1 is the zero-based slot. As in rec_idx_key, keep asize and the array
-// vector as distinct operands. BMSX places the byte tags immediately after
-// the words. Stores need RAM offsets for rewind; reads index the host planes.
+// AREF yields a pointer to a complete TValue. The vector and its extent
+// remain independent operands, just as in rec_idx_key.
 sljit_s32 NativeLowering::emitArrayReference(const NativeTableAccess& access, NativeBlockExitSite& exit) {
 	auto* c = m_compiler;
 	const auto ref = access.arrayLayout;
@@ -109,29 +90,27 @@ sljit_s32 NativeLowering::emitArrayReference(const NativeTableAccess& access, Na
 			fault(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R1, 0, end.first, end.second), exit, m_cache.state());
 	}
 	if (!access.boundsProved && !(access.rangeGuard && access.rangeGuard->ascending))
-		fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL, SLJIT_R1, 0, size, 0), exit, m_cache.state());
+		fault(BMSX_GUARD(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL, SLJIT_R1, 0, size, 0),
+			"cold when unsigned array index >= allocated slot count"), exit, m_cache.state());
 	if (reuse) words = m_cache.readTableRef(ref->vector, words);
 	else {
 		sljit_emit_op1(c, SLJIT_MOV_U32, words, 0, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::ArrayStorage));
 		NativeBlockAbi::emitRamMask(c, words, words, RAM_RECORD_WORD_MASK);
-		if (ref || access.mode != NativeTableMode::Write) NativeBlockAbi::emitRamAddress(c, words, words);
+		NativeBlockAbi::emitRamAddress(c, words, words);
 		if (ref) {
 			m_cache.defineTableRef(ref->size, size, 0);
 			m_cache.defineTableRef(ref->vector, words, 0);
 		}
 	}
-	if (ref && access.mode == NativeTableMode::Write) {
-		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R2, 0, words, 0, NativeBlockAbi::ram, 0);
-		words = SLJIT_R2;
-	}
-	emitVectorIndex(c, SLJIT_R3, words, size, 2);
-	return words;
+	emitVectorIndex(c, SLJIT_R3, words, SLJIT_R1, 3);
+	return SLJIT_R3;
 }
 
 void NativeLowering::emitArrayRead(const NativeTableAccess& access, NativeBlockExitSite& exit) {
 	auto* c = m_compiler;
-	const auto words = emitArrayReference(access, exit);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R3, 0, SLJIT_MEM2(SLJIT_R3, SLJIT_R1), 0);
+	emitArrayReference(access, exit);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_R3, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R2), VALUE_HEADER_BYTE_OFFSET);
 	if (access.resultTag) {
 		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R3, 0, SLJIT_IMM, u8(*access.resultTag)), exit, m_cache.state());
 	}
@@ -147,25 +126,22 @@ void NativeLowering::emitArrayRead(const NativeTableAccess& access, NativeBlockE
 	} else if (access.resultTag) {
 		const auto target = m_cache.write(access.value, *access.resultTag);
 		if (*access.resultTag == ValueTag::Float)
-			sljit_emit_fop1(c, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM2(words, SLJIT_R1), 2);
-		else sljit_emit_op1(c, SLJIT_MOV32, target.reg, 0, SLJIT_MEM2(words, SLJIT_R1), 2);
-	} else sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM2(words, SLJIT_R1), 2);
+			sljit_emit_fop1(c, SLJIT_MOV_F32, target.reg, 0, SLJIT_MEM1(SLJIT_R2), VALUE_LOW_WORD_BYTE_OFFSET);
+		else sljit_emit_op1(c, SLJIT_MOV32, target.reg, 0, SLJIT_MEM1(SLJIT_R2), VALUE_LOW_WORD_BYTE_OFFSET);
+	} else sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), VALUE_LOW_WORD_BYTE_OFFSET);
 }
 
 void NativeLowering::emitArrayStore(const NativeTableAccess& access, NativeBlockExitSite& exit) {
 	const auto value = access.value;
 	const auto& plan = access.store;
 	auto* c = m_compiler;
-	const auto words = emitArrayReference(access, exit);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_MEM1(SLJIT_SP), tagOffset, SLJIT_R3, 0, SLJIT_R1, 0);
-	emitVectorIndex(c, SLJIT_R3, words, SLJIT_R1, 2);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), wordOffset, SLJIT_R3, 0);
+	emitArrayReference(access, exit);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_R3, 0);
 	// Only an absent own element can dispatch __newindex. For an empty
 	// element, consult the shared metatable's current proof before leaving.
 	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::Metatable));
 	auto* noMetatable = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0);
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), tagOffset);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R3, 0, NativeBlockAbi::ramOperand(c, SLJIT_R3, SLJIT_R3), 0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R1), VALUE_HEADER_BYTE_OFFSET);
 	auto* own = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R3, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Nil));
 	NativeBlockAbi::emitRamMask(c, SLJIT_R2, SLJIT_R2, RAM_RECORD_WORD_MASK);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R2, SLJIT_R2);
@@ -175,49 +151,13 @@ void NativeLowering::emitArrayStore(const NativeTableAccess& access, NativeBlock
 	sljit_set_label(noMetatable, direct);
 	sljit_set_label(own, direct);
 
-	// Table storage and its descriptor are independent allocations. The
-	// value write cannot change which post-store length effect applies.
-	if (!plan.historyValueAdmitted) admitTableValueWrite();
-
-	// R3 becomes the expected old hint, R1 the replacement. A valid slot
-	// selected by SETI or a positive Integer key cannot produce UINT32_MAX.
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R3, 0, SLJIT_R1, 0);
-	switch (plan.arrayLength) {
-	case NativeArrayLengthEffect::ByValue: {
-		emitTag(value, SLJIT_R2);
-		auto* present = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
-			SLJIT_IMM, static_cast<u8>(ValueTag::Nil));
-		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 1);
-		auto* retreat = sljit_emit_jump(c, SLJIT_JUMP);
-		sljit_set_label(present, sljit_emit_label(c));
-		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 1);
-		sljit_set_label(retreat, sljit_emit_label(c));
-		break;
+	if (m_bindings.historyWriteWatches && !plan.historyValueAdmitted) {
+		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R3, 0, SLJIT_R1, 0, NativeBlockAbi::ram, 0);
+		emitRamRecordWriteWatch(SLJIT_R3, 0, SLJIT_R2, SLJIT_R3);
 	}
-	case NativeArrayLengthEffect::AdvanceAtBoundary:
-		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 1);
-		break;
-	case NativeArrayLengthEffect::RetreatAtBoundary:
-		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 1);
-		break;
-	}
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), arrayLength, SLJIT_IMM, -1);
-	auto* unchanged = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R3, 0,
-		SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::Length));
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), arrayLength, SLJIT_R1, 0);
-	if (m_bindings.historyWriteWatches) {
-		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), receiver,
-			SLJIT_IMM, static_cast<u32>(TableHeader::Length));
-		emitRamRecordWriteWatch(SLJIT_R1, 0, SLJIT_R2, SLJIT_R3);
-	}
-	sljit_set_label(unchanged, sljit_emit_label(c));
-
+	emitRawLoad(value, SLJIT_R2, SLJIT_R3);
+	emitValueTransportStore(c, SLJIT_R1, 0, SLJIT_R2, SLJIT_R3);
 	emitStoreBarrier(value, plan.barrier, StoreBarrierRecord::Table);
-	emitTableValueWrite(value);
-	auto* keep = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_SP), arrayLength, SLJIT_IMM, -1);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R0), static_cast<u32>(TableHeader::Length),
-		SLJIT_MEM1(SLJIT_SP), arrayLength);
-	sljit_set_label(keep, sljit_emit_label(c));
 }
 
 sljit_jump* NativeLowering::emitStringValueTag(sljit_s32 tag, std::optional<ValueTag> resultTag, NativeHashNode node) {
@@ -306,10 +246,12 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 	if (!fixedKey) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), keyWord, keyIndex ? SLJIT_R2 : SLJIT_R3, 0);
 	const auto node = recorded.value_or(NativeHashNode{});
 	const auto misses = recorded ? checkStringNodeKey(c, fixedKey, node) : emitStringProbe(c, SLJIT_R0, fixedKey);
-	for (auto* miss : misses) fault(miss, exit, missState);
+	fault(BMSX_GUARD(misses[0], recorded ? "cold when recorded node's string ID differs" : "cold when receiver has no hash vector"), exit, missState);
+	fault(BMSX_GUARD(misses[1], recorded ? "cold when recorded node key is not a string" : "cold when string probe exhausts the chain"), exit, missState);
 	// The admitted node replaces the header. Fixed-field reads can reuse
 	// R0 for their tag, leaving R3 available to a live guest value.
-	fault(emitStringValueTag(load ? (keyIndex ? SLJIT_R0 : SLJIT_R3) : SLJIT_R2, resultTag, node), exit, missState);
+	fault(BMSX_GUARD(emitStringValueTag(load ? (keyIndex ? SLJIT_R0 : SLJIT_R3) : SLJIT_R2, resultTag, node),
+		resultTag ? "cold when hash value tag differs from recorded tag" : "cold when hash value is nil"), exit, missState);
 	if (temporary) m_cache.defineTableRef(*temporary, node.base, node.offset);
 	if (load) {
 		const bool primitive = resultTag && *resultTag <= ValueTag::True;
@@ -336,18 +278,10 @@ void NativeLowering::emitStringStore(int value, NativeStorePlan plan, NativeBloc
 	}
 	emitStoreBarrier(value, plan.barrier, StoreBarrierRecord::TableField);
 	if (m_bindings.historyWriteWatches && !plan.historyValueAdmitted) {
-		// Allocations are eight-byte aligned. The word and tag can straddle
-		// a history page even though hash nodes have a 16-byte stride.
+		// A Value is eight-byte aligned: both lanes belong to one page.
 		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R2, 0, node.base, 0, NativeBlockAbi::ram, 0);
-		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, node.offset + u32(HashNodeField::ValueWord));
+		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, node.offset);
 		emitRamRecordWriteWatch(SLJIT_R2, 0, SLJIT_R3, SLJIT_R0);
-		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R3, 0, SLJIT_R2, 0, SLJIT_IMM, MAPPED_PAGE_BYTE_MASK);
-		auto* onePage = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R3, 0,
-			SLJIT_IMM, MAPPED_PAGE_BYTE_SIZE - sizeof(u32));
-		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM,
-			static_cast<u32>(HashNodeField::ValueTag) - static_cast<u32>(HashNodeField::ValueWord));
-		emitRamRecordWriteWatch(SLJIT_R2, 0, SLJIT_R3, SLJIT_R0);
-		sljit_set_label(onePage, sljit_emit_label(c));
 	}
 	// A proved scalar tag is an immediate, not a permanently reserved GPR.
 	// Keep a dynamic retained tag stable until both its consumers are emitted.
@@ -374,6 +308,9 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	const int key = access.key;
 	const int value = access.value;
 	if (ref && ref->input) {
+#if defined(BMSX_NATIVE_DECISION_MAP)
+		m_workspace.notes.push_back({"reused-field-node", nullptr, instruction.pc, NativeBlockExit::Continue});
+#endif
 		emitReusedField(ref->home, access, sideExit(instruction.slow));
 		return;
 	}
@@ -381,6 +318,11 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	const bool recorded = access.hash.count != 0;
 	const bool arrayInput = access.arrayLayout && access.arrayLayout->input;
 	const bool guardReceiver = !arrayInput && !access.hashInput && access.receiverCheck == NativeTagCheck::Dynamic;
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	if (!guardReceiver && access.receiverCheck != NativeTagCheck::Rejected)
+		m_workspace.notes.push_back({arrayInput ? "array-layout-input" : access.hashInput ? "hash-layout-input" : "proved-receiver-tag",
+			nullptr, instruction.pc, NativeBlockExit::Continue});
+#endif
 	const bool method = access.mode == NativeTableMode::ReadMethod;
 	const bool stageSelf = method && exit.exit == NativeBlockExit::ScalarBoundary;
 	// Acquire the optional vector register before the first guard. A single
@@ -402,8 +344,6 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	if (needsHeader && access.receiverTag == ValueTag::Table) {
 		if (!method || stageSelf) emitPayload(base, SLJIT_R0);
 		NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
-		if (!load && access.keyKind != NativeTableKey::Field)
-			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), receiver, SLJIT_R0, 0);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
 	}
 	std::optional<NativeHashNode> node;
@@ -424,13 +364,13 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::Hash),
 			SLJIT_IMM, hash.count), exit, m_cache.state());
 		emitHashVector(c, SLJIT_R0, SLJIT_R1);
-		node = NativeHashNode{SLJIT_R1, static_cast<sljit_sw>(hash.slot << HASH_NODE_SHIFT)};
+		node = NativeHashNode{SLJIT_R1, static_cast<sljit_sw>(hash.slot * HASH_NODE_BYTES)};
 	} else if (recorded) {
 		if (!access.hashInput)
 			fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::Hash),
 				SLJIT_IMM, access.hash.count), exit, m_cache.state());
 		if (!resident || !access.hashInput) emitHashVector(c, SLJIT_R0, storage);
-		node = NativeHashNode{storage, static_cast<sljit_sw>(access.hash.slot << HASH_NODE_SHIFT)};
+		node = NativeHashNode{storage, static_cast<sljit_sw>(access.hash.slot * HASH_NODE_BYTES)};
 	}
 	switch (access.keyKind) {
 	case NativeTableKey::Value: {

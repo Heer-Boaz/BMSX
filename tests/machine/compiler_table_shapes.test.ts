@@ -3,10 +3,13 @@ import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueBuiltinFunction, valueInteger, valueIsTable, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
+import { INSTRUCTION_BYTES, instructionOpcode, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { decodeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 
-test('O3 predicts a fresh local table shape without moving or replacing stores', () => {
+test('table constructors reserve their own fields, not later writes or forwarded assignments', () => {
 	const source = `
 local forwarded<const> = {}
 local mt<const> = { __newindex = forwarded }
@@ -24,9 +27,14 @@ return receiver.x, forwarded.x, plain.alpha, plain.beta, plain[1], plain[2], pla
 `;
 	for (const optLevel of [0, 3] as const) {
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'table_shapes.lua', optLevel));
-		const text = disassembleTestBlua32Functions(image, image.symbols.functionAddresses);
-		const capacities = Array.from(text.matchAll(/\bNEWT r\d+, (\d+), (\d+)/g), match => match.slice(1).map(Number));
-		assert.deepEqual(capacities, optLevel === 3 ? [[0, 0], [0, 1], [0, 1], [2, 2]] : [[0, 0], [0, 1], [0, 0], [0, 0]]);
+		const layout = image.image;
+		const capacities: number[][] = [];
+		for (let i = 0; i < layout.textBytes.length / INSTRUCTION_BYTES;) {
+			const d = decodeBlua32InstructionAtPc(layout.textBytes, layout.header.textAddress, layout.header.textAddress + i * INSTRUCTION_BYTES);
+			if (d.op === OpCode.NEWT) capacities.push([d.b, d.c]);
+			i += instructionOpcode(readInstructionWord(layout.textBytes, i)) === OpCode.WIDE ? 2 : 1;
+		}
+		assert.deepEqual(capacities, [[0, 0], [0, 1], [0, 0], [0, 0]]);
 		const { cpu } = createTestSystemCpu(image);
 		cpu.setGlobalByKey(cpu.stringPool.find('setmetatable')!, valueBuiltinFunction(BuiltinFunctionId.SetMetatable));
 		assert.equal(cpu.runUntilDepth(0, 1_000), RunResult.Halted);
@@ -37,31 +45,7 @@ return receiver.x, forwarded.x, plain.alpha, plain.beta, plain[1], plain[2], pla
 	}
 });
 
-test('O3 does not infer a shape through a shadowed constructor, a rebound local, or a nested function', () => {
-	const source = `
-local function setmetatable(table, ignored)
-	return table
-end
-local replacement<const> = {}
-local shadow<const> = setmetatable({}, replacement)
-shadow.field = 1
-local rebound = {}
-local original = rebound
-rebound = replacement
-rebound.other = 2
-local captured<const> = {}
-local function add_captured_field()
-	captured.field = 3
-end
-return shadow, original, captured, add_captured_field, replacement
-`;
-	const image = linkTestSystemBlua32(compileLuaSource(source, 'table_shape_boundaries.lua', 3));
-	const text = disassembleTestBlua32Functions(image, image.symbols.functionAddresses);
-	const capacities = Array.from(text.matchAll(/\bNEWT r\d+, (\d+), (\d+)/g), match => match.slice(1).map(Number));
-	assert.deepEqual(capacities, [[0, 0], [0, 0], [0, 0], [0, 0]]);
-});
-
-test('O3 puts a distinct suffix field request on the writes of a dynamically returned table', () => {
+test('stores on a dynamic factory result encode only their operands and use the actual returned table', () => {
 	const source = `
 local factory<const> = {}
 factory.make = function() return { original = 3 } end
@@ -82,57 +66,21 @@ return result.original, result.one, result.two, result.three, result.four, statu
 `;
 	for (const level of [0, 3] as const) {
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'table_growth_request.lua', level));
-		const fieldRuns = image.symbols.functionAddresses.map(address => Array.from(
-			disassembleTestBlua32Functions(image, [address]).matchAll(/; \+(\d+) hash slots/g), match => Number(match[1]),
-		)).filter(run => run.length > 0);
-		assert.equal(fieldRuns.length > 0, level === 3);
-		for (const run of fieldRuns) assert.deepEqual(run, [2, 2, 1]);
+		const code = image.image.textBytes;
+		let stores = 0;
+		for (let word = 0; word < code.length / INSTRUCTION_BYTES; ++word) {
+			const head = readInstructionWord(code, word);
+			const wide = instructionOpcode(head) === OpCode.WIDE;
+			const body = wide ? readInstructionWord(code, ++word) : head;
+			if (instructionOpcode(body) !== OpCode.SETFIELD) continue;
+			++stores;
+			if (wide) assert.equal(head >>> 24, 0);
+		}
+		assert.ok(stores > 0);
 		const { cpu } = createTestSystemCpu(image);
 		assert.equal(cpu.runUntilDepth(0, 10_000), RunResult.Halted);
 		const results = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(results.slice(0, -1), [7, 13, 12, 14, 15, 20].map(valueInteger));
 		assert.equal(cpu.gc.tables.hashSize(valuePayload(results[6])), 8);
 	}
-});
-
-test('O3 does not request growth across receiver, scope, rebinding, or return boundaries', () => {
-	const source = `
-local function build(factory, other)
-	local instance<const> = factory()
-	instance.first = 1
-	other.field = 2
-	instance.last = 3
-	do
-		local instance<const> = other
-		instance.x = 4
-		instance.y = 5
-	end
-	return instance
-end
-local function rebound(factory, other)
-	local instance = factory()
-	instance.x = 1
-	instance = other
-	instance.y = 2
-	instance.z = 3
-	return instance
-end
-local function different_result(factory)
-	local instance<const> = factory()
-	instance.a = 1
-	instance.b = 2
-	return instance.a
-end
-local function explicit_effect(factory, effect)
-	local instance<const> = factory()
-	instance.a = 1
-	instance.b = effect(instance)
-	instance.c = 3
-	return instance
-end
-return build, rebound, different_result, explicit_effect
-`;
-	const image = linkTestSystemBlua32(compileLuaSource(source, 'table_growth_boundaries.lua', 3));
-	const text = disassembleTestBlua32Functions(image, image.symbols.functionAddresses);
-	assert.doesNotMatch(text, /hash slots/);
 });

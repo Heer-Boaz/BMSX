@@ -17,8 +17,8 @@ NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique
 	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, const NativeCompileSpecializations& specs, const NativeRegisterCache::State* parentState)
 	: m_compiler(sljit_create_compiler(nullptr)), m_cache(workspace.recipes, m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
 													  NativeBlockAbi::wordRegisters, NativeBlockAbi::floatRegisters),
-	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir.blocks()), m_recordPlans(ir.recordPlans()), m_templates(records), m_admissionReplays(replays), m_uses(uses),
-	  m_constants(specs.imageConstants), m_prototypes(specs.prototypeProbes), m_indexKey(specs.indexKey), m_rootClosure(specs.rootClosure), m_parentSnapshot(specs.parentSnapshot), m_parentState(parentState) {
+	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir.blocks()), m_newReferences(ir.newReferences()), m_recordPlans(ir.recordPlans()), m_templates(records), m_admissionReplays(replays), m_uses(uses),
+	  m_constants(specs.imageConstants), m_prototypes(specs.prototypeProbes), m_indexKey(specs.indexKey), m_newIndexKey(specs.newIndexKey), m_rootClosure(specs.rootClosure), m_parentSnapshot(specs.parentSnapshot), m_parentState(parentState) {
 	if (!m_compiler)
 		throw std::bad_alloc();
 	sljit_set_context(m_compiler, 0, NativeBlockAbi::signature, NativeBlockAbi::scratches, NativeBlockAbi::saveds,
@@ -47,6 +47,10 @@ void NativeLowering::Workspace::clear() {
 	snapshotWords.clear();
 	snapshotCalls.clear();
 	coldBranches.clear();
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	notes.clear();
+	spans.clear();
+#endif
 	for (auto& transfers : coldTransfers) transfers.clear();
 	numericWordMisses.clear();
 	romReads.clear();
@@ -157,7 +161,13 @@ void NativeLowering::emitConstant(int guest, Value value) {
 	if (tag <= ValueTag::True) m_cache.definePrimitives(guest, 1, tag);
 	else m_cache.defineValue(guest, {NativeRecoverySource::Immediate, valuePayload(value)}, {NativeRecoverySource::Immediate, u8(tag)});
 }
-void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge BMSX_TRACE_ONLY(, NativeStopReason check)) {
+void NativeLowering::fault(Guard guard, NativeBlockExitSite& site, const State& state, Charge charge BMSX_TRACE_ONLY(, NativeStopReason check)) {
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	auto* jump = guard.jump;
+	if (!jump) m_workspace.notes.push_back({"not-emitted", nullptr, site.instructionPc(), site.exit, guard.origin, guard.reason});
+#else
+	auto* jump = guard;
+#endif
 	// Several guards of one guest operation can publish the same state.
 	if (!jump) return;
 	const SemanticExit target{&site, charge};
@@ -169,11 +179,19 @@ void NativeLowering::fault(sljit_jump* jump, NativeBlockExitSite& site, const St
 		if (exit.target != target) break;
 		BMSX_TRACE_ONLY(if (exit.check != check) continue;)
 		if (m_cache.samePublication(exit.state, state)) {
-			m_workspace.coldBranches.push_back({jump, i});
+			m_workspace.coldBranches.push_back({jump, i
+#if defined(BMSX_NATIVE_DECISION_MAP)
+				, guard.origin, guard.reason
+#endif
+			});
 			return;
 		}
 	}
-	m_workspace.coldBranches.push_back({jump, m_workspace.coldExits.size()});
+	m_workspace.coldBranches.push_back({jump, m_workspace.coldExits.size()
+#if defined(BMSX_NATIVE_DECISION_MAP)
+		, guard.origin, guard.reason
+#endif
+	});
 	m_workspace.coldExits.push_back({.target = target, .state = state BMSX_TRACE_ONLY(, .check = check)});
 }
 void NativeLowering::lowerOperation(const NativeForwardedLoad& read, const NativeInstruction&) {
@@ -296,6 +314,11 @@ void NativeLowering::lowerOperation(const NativeTruthBranch& branch, const Nativ
 }
 
 void NativeLowering::lower(const NativeInstruction& source) {
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	auto* begin = sljit_emit_label(m_compiler);
+	if (std::holds_alternative<NativeForwardedLoad>(source.operation))
+		m_workspace.notes.push_back({"forwarded", nullptr, source.pc, NativeBlockExit::Continue});
+#endif
 	++m_instruction;
 	if (m_terminal)
 		return;
@@ -333,9 +356,13 @@ void NativeLowering::lower(const NativeInstruction& source) {
 		sljit_emit_op2(m_compiler, SLJIT_ADD32, SLJIT_MEM1(SLJIT_R0), offset, SLJIT_MEM1(SLJIT_R0), offset, SLJIT_IMM, 1);
 	}
 #endif
+	if (source.newRef) emitNewReference(m_newReferences[source.newRef - 1], source);
 	std::visit([&](const auto& op) {
 		lowerOperation(op, source);
 	}, source.operation);
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	m_workspace.spans.push_back({begin, sljit_emit_label(m_compiler), source.pc});
+#endif
 }
 
 void NativeLowering::endBlock() {
@@ -408,7 +435,7 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 			if (exit.map) snapshot.map = snapshotMaps.data() + *exit.map;
 			if (exit.hints) snapshot.registerHints = snapshotMaps.data() + *exit.hints;
 			sljit_set_label(exit.guard, restore);
-			m_workspace.external.push_back({exit.guard, restore, &link});
+			m_workspace.external.push_back({exit.guard, restore, exit.target.site});
 		}
 		if (exit.map) {
 			sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset,
@@ -440,6 +467,10 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 		for (auto* call : m_workspace.snapshotCalls) sljit_set_label(call, restore);
 		sljit_emit_ijump(m_compiler, SLJIT_JUMP, SLJIT_IMM, reinterpret_cast<sljit_sw>(gate.restoreSnapshot));
 	}
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	auto& decisions = m_blocks.front()->region->decisions;
+	decisions.reserve(m_workspace.coldBranches.size() + m_workspace.external.size() + m_workspace.spans.size() + m_workspace.notes.size());
+#endif
 	void* code = sljit_generate_code(m_compiler, 0, nullptr);
 	if (!code)
 		throw std::bad_alloc();
@@ -448,10 +479,25 @@ void* NativeLowering::generate(size_t& codeBytes, std::vector<u32>& snapshotMaps
 		if (m_workspace.entries[index].guarded) m_blocks[index]->m_body = reinterpret_cast<void*>(sljit_get_label_addr(m_workspace.entries[index].guarded));
 	}
 	for (const auto& branch : m_workspace.external) {
-		branch.link->patchAddress = sljit_get_jump_addr(branch.jump);
-		branch.link->coldEntry = sljit_get_label_addr(branch.coldEntry);
-		branch.link->executableOffset = sljit_get_executable_offset(m_compiler);
+		auto* link = &branch.site->link;
+		link->patchAddress = sljit_get_jump_addr(branch.jump);
+		link->coldEntry = sljit_get_label_addr(branch.coldEntry);
+		link->executableOffset = sljit_get_executable_offset(m_compiler);
 	}
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	const auto host = [&](sljit_jump* jump) { return sljit_get_jump_addr(jump) + sljit_get_executable_offset(m_compiler); };
+	for (const auto& branch : m_workspace.coldBranches) {
+		const auto& cold = m_workspace.coldExits[branch.target];
+		const auto& site = *cold.target.site;
+		decisions.push_back({"guard", host(branch.jump), sljit_get_label_abs_addr(cold.label), site.instructionPc(), site.exit, branch.origin, branch.reason});
+	}
+	for (const auto& b : m_workspace.external)
+		decisions.push_back({"link", host(b.jump), sljit_get_label_abs_addr(b.coldEntry), b.site->instructionPc(), b.site->exit, {}});
+	for (const auto& row : m_workspace.spans)
+		decisions.push_back({"body", sljit_get_label_abs_addr(row.begin), sljit_get_label_abs_addr(row.end), row.pc, NativeBlockExit::Continue, {}});
+	for (const auto& n : m_workspace.notes)
+		decisions.push_back({n.kind, n.jump ? host(n.jump) : 0, 0, n.pc, n.exit, n.origin, n.reason});
+#endif
 	return code;
 }
 

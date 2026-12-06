@@ -47,7 +47,8 @@ struct Census : NativeTraceObserver {
 	// Unlike tails (first scalar PC), this samples the state at EVERY issue.
 	std::map<std::tuple<bool, Edge, u8, u8>, i64> dispatchWork;
 	std::map<std::tuple<bool, Edge, u32, std::string_view>, u64> paths;
-	std::map<std::tuple<bool, Edge, Resume>, Counts> tails;
+	std::string_view publicDecision = "not-offered";
+	std::map<std::tuple<bool, Edge, Resume, std::string_view>, Counts> tails;
 	Census(FILE* output, SystemDebugTransmit* serial, const char* from, const char* until)
 		: output(output), serial(serial), from(from), until(until), active(this->from.empty()) {}
 
@@ -58,7 +59,7 @@ struct Census : NativeTraceObserver {
 			flush(); // Close the cost interval on the issuing instruction, even mid-tick.
 			std::fprintf(output, "M\t%d\t%s\n", tick, line.c_str());
 			const auto name = line.substr(0, line.find_first_of("\t "));
-			if (!active && !done && name == from) { active = true; entered = false; }
+			if (!active && !done && !from.empty() && name == from) { active = true; entered = false; }
 			if (active && !until.empty() && name == until) { done = true; active = false; }
 		}
 	}
@@ -69,7 +70,7 @@ struct Census : NativeTraceObserver {
 				if (!entered) first = {pc, op, dispatch, bool(context & ScalarRecording), warmEntry, emittable};
 				dispatchWork[{initial, edge, context, dispatch < OPCODE_COUNT ? u8(0) : dispatch}] += cost;
 				auto& w = work[{initial,edge,std::get<0>(first),pc,op,emittable}]; w.cycles += cost; ++w.issues;
-				auto& t = tails[{initial,edge,first}]; t.cycles += cost; ++t.issues;
+				auto& t = tails[{initial,edge,first,publicDecision}]; t.cycles += cost; ++t.issues;
 				sideWork[{initial, edge, side}].cycles += cost;
 				if (!entered) { ++t.episodes; entered = true; }
 			}
@@ -80,9 +81,13 @@ struct Census : NativeTraceObserver {
 		edge = {w.site, w.target, w.guardRoot, w.kind, w.route, w.reason, w.returnCheck, w.credit > 0};
 		initial = false; entered = false;
 		side = w.side;
+		// A guard can already have made the decision at its private snapshot.
+		// Replace it only if the materialized public receiver was actually visited.
+		publicDecision = side == NativeSideStatus::None ? "not-offered" : sideStates[u8(side)];
 		if (active) ++stops[edge];
 		if (active) ++sideWork[{false, edge, side}].stops;
 	}
+	void continuation(const char* decision) override { publicDecision = decision; }
 	void scalarPath(u32 pc, const char* outcome) override {
 		if (active) ++paths[{initial, edge, pc, outcome}];
 	}
@@ -116,9 +121,11 @@ struct Census : NativeTraceObserver {
 			std::fprintf(output, "\t%u\t%s\t%lld\n", unsigned(context), dispatch ? selectors[dispatch] : "guest-op", (long long)cycles);
 		}
 		for (const auto& [key,v] : tails) {
-			const auto& [initial,e,resume] = key; const auto [pc,op,selector,recording,entry,emittable] = resume;
+			const auto& [initial,e,resume,decision] = key; const auto [pc,op,selector,recording,entry,emittable] = resume;
 			std::fprintf(output, "T\t%d", initial); printEdge(e); std::fprintf(output, "\t%x\t%lld\t%llu\t%llu\t%s\t%s\t%d\t%d\t%d\n", pc,
 				(long long)v.cycles, (unsigned long long)v.issues, (unsigned long long)v.episodes, selectors[op], selectors[selector], recording, entry, emittable);
+			std::fprintf(output, "U\t%d", initial); printEdge(e); std::fprintf(output, "\t%x\t%s\t%llu\t%lld\n", pc, decision.data(),
+				(unsigned long long)v.episodes, (long long)v.cycles);
 		}
 		for (const auto& [key, count] : paths) {
 			const auto& [initial, e, pc, outcome] = key;

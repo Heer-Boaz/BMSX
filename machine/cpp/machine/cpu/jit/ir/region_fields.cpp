@@ -43,7 +43,7 @@ bool NativeRegionFields::sameReceiver(std::span<const NativeIrBlock> blocks, u16
 			const auto pred = static_cast<u16>((edge - 1) / 2);
 			const auto& ir = blocks[pred];
 			const auto& op = ir.instructions.back().operation;
-			if (std::max(left, right) >= nativeFrameSlotLimit(op) || nativeHeapEffect(op) == NativeHeapEffect::Boundary)
+			if (std::max(left, right) >= nativeFrameSlotLimit(op) || nativeHeapEffect(ir.instructions.back()) == NativeHeapEffect::Boundary)
 				return false;
 			const auto before = [&](i16 slot) { return ir.values.before(ir.instructions, ir.instructions.size(), slot); };
 			if (!compare(pred, before(left), before(right))) return false;
@@ -199,15 +199,17 @@ void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks
 		for (size_t r = 0; r < ir.instructions.size(); ++r) {
 			const auto& inst = ir.instructions[r];
 			auto& row = m_rows[ir.values.firstRow + r];
-			const auto effect = nativeHeapEffect(inst.operation);
+			const auto effect = nativeHeapEffect(inst);
 			if (effect == NativeHeapEffect::Boundary) row.killed = 0xff;
 			const auto* access = std::get_if<NativeTableAccess>(&inst.operation);
-			row.store = access && access->mode == NativeTableMode::Write;
-			const auto key = row.store && access->keyKind == NativeTableKey::Field ? nativeImageConstant(constants, access->key) : std::nullopt;
+			const auto* ref = std::get_if<NativeReferencedSlot>(&inst.operation);
+			row.store = (access && access->mode == NativeTableMode::Write) || (ref && ref->write);
+			const auto keyKind = access ? access->keyKind : ref ? ref->keyKind : NativeTableKey::Value;
+			const auto key = row.store && keyKind == NativeTableKey::Field ? nativeImageConstant(constants, access ? access->key : ref->key) : std::nullopt;
 			for (size_t f = 0; f < count; ++f) {
 				const auto bit = 1u << f;
 				const auto& param = m_fields[f];
-				if (row.store && !(row.field & bit) && access->keyKind != NativeTableKey::Integer
+				if (row.store && !(row.field & bit) && keyKind != NativeTableKey::Integer
 					&& (!key || asStringId(*key) == param.lookup.key || (param.lookup.prototype && asStringId(*key) == indexKey))) row.killed |= bit;
 				if (param.receiver.loop) continue; // Rebinding a VM slot does not rebind the capture.
 				const auto slot = param.receiver.index;
