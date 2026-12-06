@@ -27,6 +27,11 @@
 #include <vector>
 #include <unistd.h>
 
+#ifdef BMSX_COMPARE_ARM_TIMING_MODEL
+extern "C" void bmsx_model_begin(uint64_t, uint64_t);
+extern "C" void bmsx_model_end(uint64_t, uint64_t);
+#endif
+
 namespace {
 using namespace bmsx;
 namespace fs = std::filesystem;
@@ -175,6 +180,15 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 		writeBinary(directory / filename, region.range);
 		finalMap << std::hex << region.range.start << ' ' << region.range.bytes << ' ' << region.range.symbol << '\n';
 		if (index) manifest << ',';
+#if defined(BMSX_NATIVE_DECISION_MAP)
+		std::ofstream map(directory / ("region-" + std::to_string(index) + ".decisions.tsv"));
+		map << "kind\taddress\tcold\tguest_pc\texit\tfile\tline\tfunction\treason\n";
+		for (const auto& d : region.owner->decisions)
+			map << d.kind << '\t' << d.instruction << '\t' << d.cold << '\t' << d.guestPc << '\t'
+				<< NATIVE_GATE_EXIT_NAMES[static_cast<size_t>(d.exit)] << '\t' << d.origin.file_name() << '\t'
+				<< d.origin.line() << '\t' << d.origin.function_name() << '\t' << d.reason << '\n';
+		require(map.good(), "cannot write decision map");
+#endif
 		manifest << "{\"symbol\":\"" << region.range.symbol << "\",\"start\":" << region.range.start
 			<< ",\"bytes\":" << region.range.bytes << ",\"snapshotBytes\":" << region.owner->snapshotBytes() << ",\"sourceInstructions\":" << region.owner->sourceInstructions
 			<< ",\"file\":\"" << filename << "\",\"entries\":[";
@@ -305,8 +319,14 @@ int main(int argc, char** argv) {
 		census.active = true; census.initial = true; census.entered = false; census.edge = {};
 #endif
 		marker("BMSX_COMPARE_BEGIN\n");
+#ifdef BMSX_COMPARE_ARM_TIMING_MODEL
+		bmsx_model_begin(0, 0);
+#endif
 		cpu.beginCompletionCall(closure);
 		const auto result = cpu.runUntilDepth(0, grant);
+#ifdef BMSX_COMPARE_ARM_TIMING_MODEL
+		bmsx_model_end(0, 0);
+#endif
 		marker("BMSX_COMPARE_END\n");
 #if defined(BMSX_NATIVE_EXIT_TRACE)
 		census.finish(); cpu.observeNativeTrace(nullptr);

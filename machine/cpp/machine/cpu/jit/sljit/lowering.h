@@ -110,13 +110,25 @@ private:
 		Charge charge;
 		bool operator==(const SemanticExit&) const = default;
 	};
-	void fault(sljit_jump* jump, NativeBlockExitSite& site, const State& state, Charge charge = Charge::Pending
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	// Preserve the guard producer when an admission forwards a branch to fault().
+	struct Guard {
+		sljit_jump* jump;
+		const char* reason;
+		std::source_location origin;
+		Guard(sljit_jump* j, const char* r = "", std::source_location at = std::source_location::current())
+			: jump(j), reason(r), origin(at) {}
+	};
+#define BMSX_GUARD(jump, reason) Guard{(jump), (reason)}
+#else
+	using Guard = sljit_jump*;
+#define BMSX_GUARD(jump, reason) (jump)
+#endif
+	void fault(Guard guard, NativeBlockExitSite& site, const State& state, Charge charge = Charge::Pending
 		BMSX_TRACE_ONLY(, NativeStopReason check = NativeStopReason::GuardReplay));
-	// Identify the branch that failed, not a reconstruction from its PC.
-	// An ordinary build emits the same shared cold exit as any other guard.
 	template<NativeStopReason Check>
-	void entryCheck(sljit_jump* jump, NativeBlockExitSite& replay) {
-		fault(jump, replay, m_cache.state() BMSX_TRACE_ONLY(, Charge::Pending, Check));
+	void entryCheck(Guard guard, NativeBlockExitSite& replay) {
+		fault(guard, replay, m_cache.state() BMSX_TRACE_ONLY(, Charge::Pending, Check));
 	}
 	void emitLeave(NativeBlockExitSite& exit, Charge charge);
 	void emitPublishedLeave(NativeBlockExitSite& exit, Charge charge);
@@ -183,11 +195,15 @@ private:
 	struct Branch {
 		sljit_jump* jump;
 		size_t target;
+#if defined(BMSX_NATIVE_DECISION_MAP)
+		std::source_location origin{};
+		const char* reason = "";
+#endif
 	};
 	struct ExternalBranch {
 		sljit_jump* jump;
 		sljit_label* coldEntry;
-		NativeBlockLink* link;
+		NativeBlockExitSite* site;
 	};
 	struct NumericWordMiss {
 		const NativeArithmetic* arithmetic;
@@ -246,6 +262,19 @@ struct NativeLowering::Workspace {
 	std::vector<u32> snapshotWords;
 	std::vector<sljit_jump*> snapshotCalls;
 	std::vector<Branch> coldBranches;
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	struct Note {
+		const char* kind;
+		sljit_jump* jump;
+		u32 pc;
+		NativeBlockExit exit;
+		std::source_location origin = std::source_location::current();
+		const char* reason = "";
+	};
+	struct RowSpan { sljit_label* begin; sljit_label* end; u32 pc; };
+	std::vector<RowSpan> spans;
+	std::vector<Note> notes;
+#endif
 	std::array<std::vector<sljit_jump*>, ColdTransferCount> coldTransfers;
 	std::vector<NumericWordMiss> numericWordMisses;
 	std::vector<RomRead> romReads;

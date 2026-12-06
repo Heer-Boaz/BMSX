@@ -154,7 +154,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	const auto kind = exit->exit;
 	const bool continuing = kind == NativeBlockExit::Continue;
 	BMSX_TRACE_ONLY(run->witness = {.kind = kind, .returnCheck = kind == NativeBlockExit::Return ? run->returnCheck : NativeReturnCheck::None,
-		.site = kind == NativeBlockExit::ScalarBoundary ? exit->nextPc : exit->currentPc,
+		.site = exit->instructionPc(),
 		.target = exit->nextPc, .credit = state.remainingCycles};
 		if ((continuing || kind == NativeBlockExit::ScalarBoundary) && exit->link.guard) {
 			auto& guard = *exit->link.guard;

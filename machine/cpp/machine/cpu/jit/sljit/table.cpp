@@ -109,7 +109,8 @@ sljit_s32 NativeLowering::emitArrayReference(const NativeTableAccess& access, Na
 			fault(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R1, 0, end.first, end.second), exit, m_cache.state());
 	}
 	if (!access.boundsProved && !(access.rangeGuard && access.rangeGuard->ascending))
-		fault(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL, SLJIT_R1, 0, size, 0), exit, m_cache.state());
+		fault(BMSX_GUARD(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL, SLJIT_R1, 0, size, 0),
+			"cold when unsigned array index >= allocated slot count"), exit, m_cache.state());
 	if (reuse) words = m_cache.readTableRef(ref->vector, words);
 	else {
 		sljit_emit_op1(c, SLJIT_MOV_U32, words, 0, SLJIT_MEM1(SLJIT_R0), u32(TableHeader::ArrayStorage));
@@ -306,10 +307,12 @@ void NativeLowering::emitStringSlot(bool load, int value, NativeBlockExitSite& e
 	if (!fixedKey) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), keyWord, keyIndex ? SLJIT_R2 : SLJIT_R3, 0);
 	const auto node = recorded.value_or(NativeHashNode{});
 	const auto misses = recorded ? checkStringNodeKey(c, fixedKey, node) : emitStringProbe(c, SLJIT_R0, fixedKey);
-	for (auto* miss : misses) fault(miss, exit, missState);
+	fault(BMSX_GUARD(misses[0], recorded ? "cold when recorded node's string ID differs" : "cold when receiver has no hash vector"), exit, missState);
+	fault(BMSX_GUARD(misses[1], recorded ? "cold when recorded node key is not a string" : "cold when string probe exhausts the chain"), exit, missState);
 	// The admitted node replaces the header. Fixed-field reads can reuse
 	// R0 for their tag, leaving R3 available to a live guest value.
-	fault(emitStringValueTag(load ? (keyIndex ? SLJIT_R0 : SLJIT_R3) : SLJIT_R2, resultTag, node), exit, missState);
+	fault(BMSX_GUARD(emitStringValueTag(load ? (keyIndex ? SLJIT_R0 : SLJIT_R3) : SLJIT_R2, resultTag, node),
+		resultTag ? "cold when hash value tag differs from recorded tag" : "cold when hash value is nil"), exit, missState);
 	if (temporary) m_cache.defineTableRef(*temporary, node.base, node.offset);
 	if (load) {
 		const bool primitive = resultTag && *resultTag <= ValueTag::True;
@@ -374,6 +377,9 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	const int key = access.key;
 	const int value = access.value;
 	if (ref && ref->input) {
+#if defined(BMSX_NATIVE_DECISION_MAP)
+		m_workspace.notes.push_back({"reused-field-node", nullptr, instruction.pc, NativeBlockExit::Continue});
+#endif
 		emitReusedField(ref->home, access, sideExit(instruction.slow));
 		return;
 	}
@@ -381,6 +387,11 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	const bool recorded = access.hash.count != 0;
 	const bool arrayInput = access.arrayLayout && access.arrayLayout->input;
 	const bool guardReceiver = !arrayInput && !access.hashInput && access.receiverCheck == NativeTagCheck::Dynamic;
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	if (!guardReceiver && access.receiverCheck != NativeTagCheck::Rejected)
+		m_workspace.notes.push_back({arrayInput ? "array-layout-input" : access.hashInput ? "hash-layout-input" : "proved-receiver-tag",
+			nullptr, instruction.pc, NativeBlockExit::Continue});
+#endif
 	const bool method = access.mode == NativeTableMode::ReadMethod;
 	const bool stageSelf = method && exit.exit == NativeBlockExit::ScalarBoundary;
 	// Acquire the optional vector register before the first guard. A single

@@ -82,7 +82,7 @@ void NativeLowering::emitIdentityAccess(const NativeTableAccess& a, NativeBlockE
 
 	// A genuine NEWREF or a method needs the semantic owner. A matching
 	// tombstone can instead be reactivated after checking __newindex.
-	fault(sljit_emit_jump(c, SLJIT_JUMP), exit, m_cache.state());
+	fault(BMSX_GUARD(sljit_emit_jump(c, SLJIT_JUMP), "identity key absent: insertion requires the table store"), exit, m_cache.state());
 	sljit_set_label(found, sljit_emit_label(c));
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), u32(HashNodeField::ValueTag));
 	auto* own = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, imm, u8(ValueTag::Nil));

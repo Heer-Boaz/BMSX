@@ -108,7 +108,11 @@ void NativeLowering::emitPublishedLeave(NativeBlockExitSite& exit, Charge charge
 	ColdTransfer target = exit.activation ? LeaveInline : Leave;
 	if (charge == Charge::Pending && exit.cycles) target = exit.activation ? PublishInline : Publish;
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_IMM, reinterpret_cast<sljit_sw>(&exit));
-	m_workspace.coldTransfers[target].push_back(sljit_emit_jump(m_compiler, SLJIT_JUMP));
+	auto* transfer = sljit_emit_jump(m_compiler, SLJIT_JUMP);
+	m_workspace.coldTransfers[target].push_back(transfer);
+#if defined(BMSX_NATIVE_DECISION_MAP)
+	m_workspace.notes.push_back({"publish", transfer, exit.instructionPc(), exit.exit});
+#endif
 	m_terminal = true;
 }
 
@@ -277,7 +281,7 @@ void NativeLowering::emitExit(NativeBlockExitSite& exit, size_t edge, EdgePositi
 	auto* jump = sljit_emit_jump(m_compiler, (transferred ? SLJIT_JUMP : SLJIT_SIG_GREATER) | SLJIT_REWRITABLE_JUMP);
 	auto* coldEntry = sljit_emit_label(m_compiler);
 	sljit_set_label(jump, coldEntry);
-	m_workspace.external.push_back({jump, coldEntry, &exit.link});
+	m_workspace.external.push_back({jump, coldEntry, &exit});
 	emitPublishedLeave(exit, Charge::Paid);
 }
 

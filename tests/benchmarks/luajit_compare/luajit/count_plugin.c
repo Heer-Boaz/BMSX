@@ -28,16 +28,24 @@ static GMutex records_mutex;
 static _Atomic bool active;
 static _Atomic unsigned int begins, ends, memory_read_failures;
 static char *output_path;
+static FILE *edge_stream;
+static unsigned int marker_vcpu;
+static uint64_t first_pc, last_pc;
 static _Thread_local InsnRecord *previous_instruction;
 
 static void instruction_exec(unsigned int vcpu_index, void *userdata)
 {
-    (void)vcpu_index;
     if (atomic_load_explicit(&active, memory_order_relaxed)) {
+        if (edge_stream && vcpu_index != marker_vcpu) { fputs("decision stream requires one measured thread\n", stderr); abort(); }
         InsnRecord *record = userdata;
         if (previous_instruction && record->address != previous_instruction->address + previous_instruction->size) {
             atomic_fetch_add_explicit(&previous_instruction->nonsequential_successors, 1, memory_order_relaxed);
+            if (edge_stream) {
+                uint32_t pair[2] = {GUINT32_TO_LE((uint32_t)previous_instruction->address), GUINT32_TO_LE((uint32_t)record->address)};
+                if (fwrite(pair, sizeof(pair), 1, edge_stream) != 1) abort();
+            }
         }
+        if (edge_stream && !previous_instruction) first_pc = record->address;
         atomic_fetch_add_explicit(&record->executions, 1, memory_order_relaxed);
         previous_instruction = record;
     } else {
@@ -129,9 +137,11 @@ static void syscall_enter(qemu_plugin_id_t id, unsigned int vcpu_index,
         return;
     }
     if (matches(data, "BMSX_COMPARE_BEGIN")) {
+        marker_vcpu = vcpu_index;
         atomic_fetch_add_explicit(&begins, 1, memory_order_relaxed);
         atomic_store_explicit(&active, true, memory_order_relaxed);
     } else if (matches(data, "BMSX_COMPARE_END")) {
+        if (edge_stream && previous_instruction) last_pc = previous_instruction->address;
         atomic_store_explicit(&active, false, memory_order_relaxed);
         atomic_fetch_add_explicit(&ends, 1, memory_order_relaxed);
     }
@@ -170,6 +180,7 @@ static void finish(qemu_plugin_id_t id, void *userdata)
         nonsequential += ns;
     }
     fclose(output);
+    if (edge_stream && fclose(edge_stream)) { perror("decision edges"); exit(1); }
     g_list_free(records);
     char *summary_path = g_strconcat(output_path, ".summary.json", NULL);
     output = fopen(summary_path, "w");
@@ -180,9 +191,9 @@ static void finish(qemu_plugin_id_t id, void *userdata)
       "  \"marker_memory_read_failures\":%u,\n  \"instruction_executions\":%" PRIu64 ",\n"
       "  \"unique_executed_instruction_versions\":%" PRIu64 ",\n  \"read_events\":%" PRIu64 ",\n"
       "  \"write_events\":%" PRIu64 ",\n  \"read_bytes\":%" PRIu64 ",\n  \"write_bytes\":%" PRIu64 ",\n"
-      "  \"nonsequential_successors\":%" PRIu64 "\n}\n",
+      "  \"nonsequential_successors\":%" PRIu64 ",\n  \"first_pc\":%" PRIu64 ",\n  \"last_pc\":%" PRIu64 "\n}\n",
       QEMU_PLUGIN_VERSION, b, e, (b == 1 && e == 1 && !atomic_load(&active)) ? "true" : "false",
-      atomic_load(&memory_read_failures), total, unique, reads, writes, read_bytes, write_bytes, nonsequential);
+      atomic_load(&memory_read_failures), total, unique, reads, writes, read_bytes, write_bytes, nonsequential, first_pc, last_pc);
     fclose(output);
     g_free(summary_path);
 }
@@ -196,6 +207,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     }
     for (int n = 0; n < argc; n++) {
         if (!strncmp(argv[n], "out=", 4)) output_path = g_strdup(argv[n] + 4);
+        else if (!strncmp(argv[n], "edges=", 6)) {
+            edge_stream = fopen(argv[n] + 6, "wb");
+            if (!edge_stream) { perror(argv[n] + 6); return -1; }
+        }
         else { fprintf(stderr, "comparison plugin: unknown argument %s\n", argv[n]); return -1; }
     }
     if (!output_path) { fprintf(stderr, "comparison plugin requires out=/absolute/file.tsv\n"); return -1; }

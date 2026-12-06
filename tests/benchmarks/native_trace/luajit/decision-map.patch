@@ -1,0 +1,113 @@
+--- a/src/lj_trace.h
++++ b/src/lj_trace.h
+@@ -13,0 +14,4 @@
++#include <stdio.h>
++extern FILE *lj_decision_file;
++#define DECISION(...) do { if (lj_decision_file) fprintf(lj_decision_file, __VA_ARGS__); } while (0)
++LJ_FUNC void lj_decision_bc(jit_State *J);
+--- a/src/lj_trace.c
++++ b/src/lj_trace.c
+@@ -34,0 +35,11 @@
++/* Offline benchmark map; no callbacks or probes in the emitted code. */
++FILE *lj_decision_file;
++void lj_decision_bc(jit_State *J)
++{
++  if (lj_decision_file && J->pt) {
++    BCPos pos = proto_bcpos(J->pt, J->pc);
++    fprintf(lj_decision_file, "B\t%p\t%u\t%d\t%s\n", (void *)J->pc,
++            (unsigned)bc_op(*J->pc), lj_debug_line(J->pt, pos), proto_chunknamestr(J->pt));
++  }
++}
++
+@@ -460,0 +472 @@
++  DECISION("T\t%u\n", (unsigned)traceno);
+@@ -721,0 +734 @@
++      lj_decision_bc(J);
+--- a/src/lj_dispatch.c
++++ b/src/lj_dispatch.c
+@@ -67,0 +68,9 @@
++#if LJ_HASJIT
++  if (!lj_decision_file && getenv("BMSX_LJ_DECISIONS")) {
++    lj_decision_file = fopen(getenv("BMSX_LJ_DECISIONS"), "w");
++    if (!lj_decision_file) { perror("BMSX_LJ_DECISIONS"); abort(); }
++    DECISION("VM\t%p\t%p\n", (void *)lj_vm_exit_handler, (void *)lj_vm_exit_interp);
++    for (i = 0; i < GG_LEN_DDISP; i++)
++      DECISION("V\t%p\t%u\n", (void *)makeasmfunc(lj_bc_ofs[i]), i);
++  }
++#endif
+--- a/src/lj_snap.c
++++ b/src/lj_snap.c
+@@ -123,0 +124 @@
++  lj_decision_bc(J);
+--- a/src/lj_asm.c
++++ b/src/lj_asm.c
+@@ -2544,0 +2545 @@
++    DECISION("A\t%u\n", (unsigned)T->traceno);
+@@ -2567,0 +2569 @@
++      MCode *end = as->mcp;
+@@ -2573,2 +2575,4 @@
+-      if (!ra_used(ir) && !ir_sideeff(ir) && (as->flags & JIT_F_OPT_DCE))
+-	continue;  /* Dead-code elimination can be soooo easy. */
++      if (!ra_used(ir) && !ir_sideeff(ir) && (as->flags & JIT_F_OPT_DCE)) {
++        DECISION("D\t%u\t%d\t%u\n", (unsigned)T->traceno, (int)as->curins-REF_BIAS, (unsigned)as->snapno);
++        continue;
++      }
+@@ -2579,0 +2584,3 @@
++      if (as->mcp < end)
++        DECISION("I\t%u\t%d\t%u\t%p\t%p\n", (unsigned)T->traceno, (int)as->curins-REF_BIAS,
++                 (unsigned)as->snapno, (void *)as->mcp, (void *)end);
+@@ -2628,0 +2636,13 @@
++  if (lj_decision_file) {
++    SnapNo n;
++#ifdef EXITSTATE_CHECKEXIT
++    if (as->parent)  /* lj_trace_exit maps a side stack check to its parent snapshot. */
++      DECISION("SP\t%u\t%u\t%u\t%u\n", (unsigned)T->traceno, (unsigned)T->nsnap,
++               (unsigned)T->ir[REF_BASE].op1, (unsigned)T->ir[REF_BASE].op2);
++#endif
++    for (n = 0; n < T->nsnap; n++) {
++      SnapShot *s = &T->snap[n];
++      DECISION("S\t%u\t%u\t%p\n", (unsigned)T->traceno, (unsigned)n,
++               (void *)snap_pc(T->snapmap + s->mapofs + s->nent));
++    }
++  }
+--- a/src/lj_asm_arm.h
++++ b/src/lj_asm_arm.h
+@@ -138 +138,2 @@
+-static void asm_guardcc(ASMState *as, ARMCC cc)
++#define asm_guardcc(as, cc) asm_decision_guard(as, cc, __func__, __LINE__)
++static void asm_decision_guard(ASMState *as, ARMCC cc, const char *reason, int line)
+@@ -145,0 +147,2 @@
++    DECISION("G\t%u\t%p\t%u\t%d\tfallthrough\t%s\t%d\t%u\n", (unsigned)as->T->traceno,
++             (void *)as->mcp, (unsigned)as->snapno, (int)as->curins-REF_BIAS, reason, line, (unsigned)cc);
+@@ -148,0 +152,2 @@
++  DECISION("G\t%u\t%p\t%u\t%d\tbranch\t%s\t%d\t%u\n", (unsigned)as->T->traceno,
++           (void *)as->mcp, (unsigned)as->snapno, (int)as->curins-REF_BIAS, reason, line, (unsigned)cc);
+@@ -2041,0 +2047 @@
++  DECISION("G\t%u\t%p\t%u\t0\tbranch\tasm_stack_check\t%d\t%u\n", (unsigned)as->T->traceno, (void *)as->mcp, (unsigned)exitno, __LINE__, (unsigned)CC_LS);
+--- a/src/lj_opt_fold.c
++++ b/src/lj_opt_fold.c
+@@ -2537 +2537 @@
+-TRef LJ_FASTCALL lj_opt_fold(jit_State *J)
++static TRef decision_fold(jit_State *J, int *rule)
+@@ -2564,0 +2565 @@
++  *rule = -1;  /* A retry may end in CSE instead of another fold. */
+@@ -2590,2 +2591 @@
+-      if (ref != NEXTFOLD)
+-	break;
++      if (ref != NEXTFOLD) { *rule = (int)(fh >> 24); break; }
+@@ -2608,0 +2609,15 @@
++}
++
++TRef LJ_FASTCALL lj_opt_fold(jit_State *J)
++{
++  int rule = -1;
++  IRIns original = *fins;
++  IRRef before = J->cur.nins;
++  TRef tr = decision_fold(J, &rule);
++  if (lj_decision_file && irt_isguard(original.t) && before == J->cur.nins) {
++    DECISION("P\t%u\t%p\t%d\t%u\t%u\t%u\t%d\t%d\t%u\n",
++             (unsigned)J->cur.traceno, (void *)J->pc, (int)(J->state == LJ_TRACE_RECORD),
++             (unsigned)original.o, (unsigned)original.op1, (unsigned)original.op2,
++             rule, (int)tref_ref(tr)-REF_BIAS, (unsigned)(tr == REF_DROP));
++  }
++  return tr;
