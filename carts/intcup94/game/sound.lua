@@ -14,12 +14,18 @@ end
 
 -- Sound programs and attack/rest offsets stay mapped in cart ROM.
 -- The APU mixes each note separately, including overlapping attacks.
-local slot=11
+-- The cabinet uses two effect voices alongside the 14 selection voices.
+-- On the pitch four independent stands take 12..15; effects use 0..11.
+local lo,hi,slot
+local cabinet<const> = function(on)
+	if on then lo,hi,slot=14,15,15 else lo,hi,slot=0,11,11 end
+end
+cabinet(false)
 local play<const> = function(cue)
 	local p<const> = scores[cue]
 	for i=p+1,p+3*words[p],3 do
 		apu.play(waves[words[i]],slot,0x10000,words[i+1],words[i+2],0,apu.filter_coefficient_one,0,0)
-		slot=slot==0 and 11 or slot-1
+		slot=slot==lo and hi or slot-1
 	end
 end
-return {play=play}
+return {play=play,cabinet=cabinet}

@@ -1,4 +1,6 @@
 local rom<const> = require('cartlib/rom_dir')
+local music<const> = require('game/selection_music')
+local apu<const> = require('cartlib/apu')
 local random<const> = require('game/random').advance
 local cup<const> = require('game/cup')
 local sound<const> = require('game/sound')
@@ -73,7 +75,7 @@ local advance<const> = function(m,pressed)
 		end
 		return
 	elseif m.stage==outro then
-		if m.age==29 then m.stage=exit_zoom;m.age=0 end
+		if m.age==29 then m.stage=exit_zoom;m.age=0;music.fade(apu.sample_sequence()) end
 		return
 	elseif m.stage==exit_zoom then
 		return m.age==95

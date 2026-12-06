@@ -25,8 +25,32 @@ handles[#handles+1]=en:install_write_tap(0x200000,0x20001f,'cue_es',function(off
 end)
 -- Space-separated command groups; '+' sends the same simultaneous
 -- commands as 3ba6/3bb0, without an artificial 35-frame gap.
+-- The paid route uses ONLY cabinet switches. Decode actual producer
+-- publications, not expected calls from the BMSX controller.
+local paid=os.getenv('IC94_PAID')
+local ring,previous
+local fields,changes
+if paid then
+ ring=assert(io.open(out..'/packets.csv','w'));ring:write('frame,time,packet\n')
+ local ioport=m.ioport.ports
+ fields={coin=ioport[':EEPROMIN']:field(16),start=ioport[':IN.0']:field(0x1000),a=ioport[':IN.0']:field(1)}
+ changes={[1050]={'coin',1},[1055]={'coin',0},[2800]={'start',1},[2805]={'start',0},
+          [3200]={'a',1},[3205]={'a',0},[3600]={'a',1},[3605]={'a',0},[3910]={'a',1},[3915]={'a',0}}
+ handles[#handles+1]=f3:install_write_tap(0xc00480,0xc00483,'paid_ring',function(_,v,k)
+  if previous and k&0xffff0000~=0 then
+   local next=((v>>16)&65535)//2
+   while previous~=next do
+    local len=f3:read_u8(0xc00000+previous)
+    local bytes={}
+    for i=1,len-1 do bytes[i]=('%02x'):format(f3:read_u8(0xc00000+((previous+i)&1023))) end
+    ring:write(screen:frame_number(),',',('%.9f'):format(m.time:as_double()),',',table.concat(bytes),'\n')
+    previous=(previous+len)&1023
+   end
+  end
+ end)
+end
 local groups={}
-for group in os.getenv('IC94_COMMANDS'):gmatch('%S+') do groups[#groups+1]=group end
+if not paid then for group in os.getenv('IC94_COMMANDS'):gmatch('%S+') do groups[#groups+1]=group end end
 local function issue(id)
    cue=id
    local p=f3:read_u32(0x7f948+4*cue)
@@ -49,6 +73,12 @@ local function issue(id)
 end
 handles[#handles+1]=emu.add_machine_frame_notifier(function()
  local f=screen:frame_number()
+ if paid then
+  if f==1000 then previous=f3:read_u16(0xc00480)//2 end
+  if changes[f] then fields[changes[f][1]]:set_value(changes[f][2]) end
+  if f==4450 then ring:close();file:close();m:exit() end
+  return
+ end
  if f>=650 and (f-650)%35==0 and not os.getenv('IC94_CONTROL') then
   local group=groups[(f-650)//35+1]
   if group then for id in group:gmatch('%x+') do issue(tonumber(id,16)) end end

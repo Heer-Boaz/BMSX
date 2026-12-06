@@ -1,6 +1,7 @@
 """Generate private International Cup '94 media from the original ROM alone (never from a match capture)."""
 
 import argparse
+import os
 from pathlib import Path
 import struct
 import sys
@@ -18,10 +19,12 @@ from selection_art import pack_selection
 from title_art import pack_start
 from sound_bank import pack_effects
 from stadium_sound import pack_stands
+from selection_music import pack_selection_music
 from score_art import pack_goal
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('rom', type=Path)
+parser.add_argument("--mame", default=os.environ.get("MAME", "mame"), help="MAME executable for the offline EN instrument compiler")
 parser.add_argument('--out', type=Path, default=cart / '_ignore/generated')
 args = parser.parse_args()
 spec = parse_driver((ref / 'reference/mame/taito_f3.cpp').read_text(), ['intcup94'])['intcup94']
@@ -49,6 +52,7 @@ pack_goal(program, regions, out)
 pack_start(program,regions,out)
 pack_effects(program,regions,out)
 pack_stands(program,regions,out)
+pack_selection_music(program,regions,out,args.rom,args.mame)
 # Shared geometry: country-specific tables live in ic_teams.
 geom = bytearray(struct.pack('<256h', *struct.unpack_from('>256h', program, 0x206A)))
 geom += program[0x73D4:0x7415] + bytes(3)
