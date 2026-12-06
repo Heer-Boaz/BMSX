@@ -7,8 +7,7 @@ import numpy as np
 from PIL import Image
 
 from score_pixels import parse_driver, audit_roms, reconstruct, ref
-from powergoal.assets import decode_tile
-from cup_art import caption_line
+from caption_pixels import compare_caption_line
 
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('rom',type=Path)
@@ -30,13 +29,4 @@ for code,arcade,label in ((6,'foul','FOUL'),(7,'yellow','YELLOW CARD'),(8,'red',
     for _ in range(lines):
         y,x=rom[p:p+2]
         x*=16;y=(13-y)*16
-        cols,tiles,p=caption_line(rom,p+2)
-        mask=np.zeros((48,16*cols),dtype=bool)
-        for i,t in enumerate(tiles):
-            pens=decode_tile(regions['tilemap'][128*t:128*t+128],regions['tilemap_hi'][64*t:64*t+64],'tilemap')
-            cx,cy=16*(i%cols),16*(i//cols)
-            mask[cy:cy+16,cx:cx+16]=(np.frombuffer(bytes(pens),np.uint8).reshape(16,16)&31)!=0
-        h,w=mask.shape
-        hit=np.all(src[y:y+h,x:x+w]==dst[y:y+h,x:x+w],axis=2)&mask
-        print(f'{label} ({x},{y}): {hit.sum()}/{mask.sum()} opaque RGB555 pixels')
-        assert hit.sum()==mask.sum() and mask.any()
+        p=compare_caption_line(regions,src,dst,p+2,x,y,label)

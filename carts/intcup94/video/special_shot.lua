@@ -26,9 +26,11 @@ local draw<const> = function(batch,g)
 	end
 	if g.caption~=0 then
 		local n<const> = g.caption
+		-- 23986 submits these bands with line scroll. Their settled
+		-- PF origin in the active display is 1 pixel past the tile grid.
 		local out<const> = math.max(0,n-98)*16
-		art.draw(batch,g.variant==2 and 0x1b9b or 0x1b9a,0,32+math.max(0,18-n)*16-out,64,256,256)
-		art.draw(batch,0x1b9c,0,128-math.max(0,18-math.max(0,n-28))*16+out,112,256,256)
+		art.draw(batch,g.variant==2 and 0x1b9b or 0x1b9a,0,33+math.max(0,18-n)*16-out,64,256,256)
+		art.draw(batch,0x1b9c,0,129-math.max(0,18-math.max(0,n-28))*16+out,112,256,256)
 	end
 end
 return {draw=draw}
