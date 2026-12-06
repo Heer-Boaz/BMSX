@@ -1,0 +1,382 @@
+{
+  "date": "2026-12-06",
+  "scope": "World 2.2O hat-trick field announcement, double, PA note and release. Source observations for reproduction, not build pins.",
+  "cart_implementation": "190680051b8256841a521d5bdfe785ed916d87f9",
+  "observed_master": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947",
+  "artifacts": {
+    "intcup94.rom": {
+      "bytes": 17431790,
+      "sha256": "834c913dbba672edc5a12e16ff3aac0f3884aef6b1347b98c916af16b6502ad4"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 20683231,
+      "sha256": "4d1ea1f1b98787fff2f052b18c9cf5a6a2a52b6ff6b47e4f2ac015b1fa9bd32c"
+    },
+    "bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a"
+    },
+    "bmsx-bios.debug.rom": {
+      "bytes": 2805056,
+      "sha256": "e3b5292e5cab813a153a517c1568c01b75d53c766539742b06c5af62fcc5dd22"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5108184,
+      "sha256": "5a2ef0d7fa193b862c8798e0d532394ee089eae5bf64c5470d16b17b28c02586"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 795168,
+      "sha256": "c979dd4e7bf13680fdad8b718bdf6162342f767fc0ebecc7d5bcaf608e267e5d"
+    },
+    "ic_voices.bin": {
+      "bytes": 628,
+      "sha256": "aba3c455915eeed0aeaac1d0ed04385b44bf734129a7e6133b67a697f78592fc"
+    },
+    "ic_players.bin": {
+      "bytes": 9487344,
+      "sha256": "b40cf1fbf2b5ab7d9f495840e10fab264fd0d9b1bff892025425ba9c42a3f1d8"
+    },
+    "ic_player_info.bin": {
+      "bytes": 6062,
+      "sha256": "6613ab303c063a76fd5d0ec225fe76aed22e6f673d7dc570891baffbd45c01dc"
+    }
+  },
+  "world": {
+    "France3": {
+      "method": "Only actor byte +18 changed BEFORE addq.b at 16fb2; no timing, branch, name, PF memory or audio writes.",
+      "sequence": [
+        "SHOW 145B 1711E 410468 C111 4 0 3 0 13 6",
+        "POST 145B 13",
+        "FIELD_TEXT 145E 13",
+        "VOICE 1486 E",
+        "ACK 14D8 13",
+        "POST 14D8 12",
+        "FIELD_TEXT 14DB 12",
+        "VOICE 1503 0",
+        "ACK 1555 12"
+      ],
+      "settled_screen": "c97c4817ab21ef46541652ec41d3cbcfc2c8ec275cd1a32acd412f1ee36944d2",
+      "audio_packets": [
+        "5254 8f010224",
+        "5254 8d01024000",
+        "5254 8e0102327e",
+        "5336 8f010232"
+      ]
+    },
+    "France6": {
+      "method": "Only actor byte +18 changed BEFORE addq.b at 16fb2; no timing, branch, name, PF memory or audio writes.",
+      "sequence": [
+        "SHOW 145B 1711E 410468 C111 4 0 6 0 13 6",
+        "POST 145B 14",
+        "FIELD_TEXT 145E 14",
+        "VOICE 1486 4A",
+        "ACK 14D8 14",
+        "POST 14D8 12",
+        "FIELD_TEXT 14DB 12",
+        "VOICE 1503 0",
+        "ACK 1555 12"
+      ],
+      "settled_screen": "02c7255f669d8493210f2e3be6182c2fb43430f065443ebad316f345971eabc9",
+      "audio_packets": [
+        "5254 8f010224",
+        "5254 8d01024005",
+        "5254 8e0102297e",
+        "5336 8f010229"
+      ]
+    },
+    "USA3": {
+      "method": "Only actor byte +18 changed BEFORE addq.b at 16fb2; no timing, branch, name, PF memory or audio writes.",
+      "sequence": [
+        "SHOW EC4 1711E 40F668 C095 1 0 3 0 13 6",
+        "POST EC4 FFED",
+        "FIELD_TEXT EC7 13",
+        "VOICE EEF E",
+        "ACK F41 13",
+        "POST F41 FFEE",
+        "FIELD_TEXT F44 12",
+        "VOICE F6C 0",
+        "ACK FBE 12"
+      ],
+      "settled_screen": "ff424632be3c9ce05868872bf824e901be98d1ddd0830ca788930816ebf41268"
+    },
+    "USA6": {
+      "method": "Only actor byte +18 changed BEFORE addq.b at 16fb2; no timing, branch, name, PF memory or audio writes.",
+      "sequence": [
+        "SHOW EC4 1711E 40F668 C095 1 0 6 0 13 6",
+        "POST EC4 FFEC",
+        "FIELD_TEXT EC7 14",
+        "VOICE EEF 4A",
+        "ACK F41 14",
+        "POST F41 FFEE",
+        "FIELD_TEXT F44 12",
+        "VOICE F6C 0",
+        "ACK FBE 12"
+      ],
+      "settled_screen": "0c4406dc79d55f912b367dbbabe33b231d882066b0d1f45ec0c9d409dbfb0554"
+    }
+  },
+  "articulation": {
+    "0xe": {
+      "source": "World sample bank 1, instrument 13",
+      "isolated_ES_attack": {
+        "frame": "651",
+        "cue": "14",
+        "slot": "31",
+        "bank": "4",
+        "pitch": "362",
+        "start9": "439622144",
+        "end9": "446399488",
+        "acc9": "439622271",
+        "control": "3332",
+        "left": "59648",
+        "right": "59648",
+        "k1": "64496",
+        "k2": "64496",
+        "active": "31",
+        "time": "11.04707348483"
+      },
+      "original_DAC": {
+        "bytes": 5702448,
+        "sha256": "5c422246a63b67f29fad92844b469b142979c96679e5d26377ed0a87f422f2c8"
+      }
+    },
+    "0x4a": {
+      "source": "World sample bank 1, instrument 29",
+      "isolated_ES_attack": {
+        "frame": "651",
+        "cue": "74",
+        "slot": "31",
+        "bank": "4",
+        "pitch": "358",
+        "start9": "309015040",
+        "end9": "319852544",
+        "acc9": "309015167",
+        "control": "3332",
+        "left": "59648",
+        "right": "59648",
+        "k1": "64496",
+        "k2": "64496",
+        "active": "31",
+        "time": "11.047088447335"
+      },
+      "original_DAC": {
+        "bytes": 2572848,
+        "sha256": "07caccd9afee687be29e8c67eb132b85ef5566aaba87a7867e72c5b73493bdef"
+      },
+      "gate_arcade_ticks": 82,
+      "envelope_changes": 186,
+      "first_change_at_29761_Hz": [
+        41419,
+        232
+      ],
+      "end": [
+        53169,
+        0
+      ],
+      "envelope": {
+        "bytes": 930,
+        "sha256": "1caa3aef4649638c57be267e0d0bfa30caaad46b58942213e5e41fc0ee49ce9c"
+      },
+      "storage": "Source PCM built from sample ROM, ES phase, taps, EN levels. No match recording or streamed score."
+    }
+  },
+  "native_announcements": {
+    "hat": {
+      "input": {
+        "bytes": 35840,
+        "sha256": "222672e12cafdf1d5507a300ee85120ade9ea4dfc1761092f1cd10aa060794c5"
+      },
+      "PCM": {
+        "bytes": 632784,
+        "sha256": "fc4714fd72a4d9d12c291cd2dbc0bfcdc6aac9c5b1046c526212a7587025dc5b"
+      },
+      "muted_control_PCM": {
+        "bytes": 632784,
+        "sha256": "452fc022b6a19064a6604d2fe2bfc9b8e427eddbc47c199fdd8a6f385f3de0cb"
+      },
+      "window": [
+        "frame_09716.png",
+        "frame_09880.png"
+      ],
+      "compared_to_original_note": [
+        "cue 0E: attack at output sample 43322, calibration 0.9965",
+        "  paid 0.05..1.15s: corr=0.8194 gain=1.019",
+        "  difference 0.05..1.15s: corr=0.9975 gain=1.002"
+      ],
+      "full_field_announcement_opaque_pixels": [
+        "PF 13 line 1 (32,96): 6872/6872 opaque RGB555 pixels"
+      ],
+      "identical_control_screens": 4
+    },
+    "double": {
+      "input": {
+        "bytes": 80929,
+        "sha256": "89063e4671a9b6d2e69f15f666f5c75fbd3fce9a5b31d9152689e0f000ac5e60"
+      },
+      "PCM": {
+        "bytes": 694516,
+        "sha256": "169f66fd521f3f45aba020b2c48c6046887263bcb343a5323f5cda4ee3066962"
+      },
+      "muted_control_PCM": {
+        "bytes": 694516,
+        "sha256": "8f4cf633765659b697a57276d64a23b960a830845fc9ce6a19b94ab6bca3550d"
+      },
+      "window": [
+        "frame_15758.png",
+        "frame_15938.png"
+      ],
+      "compared_to_original_note": [
+        "cue 4A: attack at output sample 34658, calibration 0.9997",
+        "  paid 0.05..1.50s: corr=0.7473 gain=1.005",
+        "  difference 0.05..1.50s: corr=0.9996 gain=1.006",
+        "  paid 1.40..1.58s: corr=0.3955 gain=1.046",
+        "  difference 1.40..1.58s: corr=0.9989 gain=1.013",
+        "  negative control: un-gated original",
+        "  paid 1.40..1.58s: corr=0.2864 gain=0.195",
+        "  difference 1.40..1.58s: corr=0.7625 gain=0.200"
+      ],
+      "full_field_announcement_opaque_pixels": [
+        "PF 14 line 1 (32,48): 5984/5984 opaque RGB555 pixels",
+        "PF 14 line 2 (96,96): 2772/2772 opaque RGB555 pixels",
+        "PF 14 line 3 (144,144): 4100/4100 opaque RGB555 pixels"
+      ],
+      "identical_control_screens": 6,
+      "scorer_before_scroll": [
+        "frame_15766.png USA  No. 3     M.HECT    SCORE:  6 FOUL:  0 1237"
+      ]
+    }
+  },
+  "field_audio_method": "Single physical switch replay, unmodified release first. Identical replay on a private cart copy with only the two PA gain words zero; no change to voice scheduling, BIOS, executable or other sounds. Both public callbacks have equal sample count and all screenshots identical. L and R subtraction exactly equal. Align early phrase once and compare the gated tail at that same offset plus an un-gated negative control. Whole mixed-field correlations are recorded separately.",
+  "guest": {
+    "passed": 120,
+    "suites": 35
+  },
+  "other_regressions": {
+    "4_SDL_host_ports_2_cart_players": [
+      "versus/eight member tiles: 12288/12288",
+      "versus/thirty flags: 23040/23040",
+      "versus/field face 1P: 805/805",
+      "versus/field face 2P: 805/805",
+      "coop/field face 1P: 805/805",
+      "coop/field face 2P: 805/805"
+    ],
+    "cards_and_free_kick": [
+      "FOUL (96,96): 3534/3534 opaque RGB555 pixels",
+      "YELLOW CARD (32,64): 5328/5328 opaque RGB555 pixels",
+      "YELLOW CARD (160,112): 3898/3898 opaque RGB555 pixels",
+      "RED CARD (32,96): 7108/7108 opaque RGB555 pixels",
+      "FREE KICK (32,96): 7392/7392 opaque RGB555 pixels",
+      "EXIT (96,96): 3052/3052 opaque RGB555 pixels"
+    ]
+  },
+  "cost": {
+    "workload": "WSL x86-64 software core, same paid versus from 14000 through 15938 including sixth goal, no pacing, swap, audio device, GDB or screenshots. Not a Mini test.",
+    "timing": [
+      "retro_run count=1938 avg_ms=0.622 p95_ms=0 p99_ms=0 max_ms=1.256 buckets_ms=0:1923,1:15",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=1938 dropped=0 warmup_frames=14000",
+      "over_15ms=0"
+    ],
+    "release_cart_bytes": 17431790,
+    "increase_bytes_from_player_panel": 47180,
+    "additional_unique_16x16_pen_tiles": 2,
+    "additional_sparse_component_cells": 128
+  },
+  "replays": {
+    "hattrick-beker-input.json.gz": {
+      "bytes": 15376,
+      "sha256": "c8ec7f1da256c83d763610ebf857e6723220c28f664c4878d1864347da2d7ffa"
+    },
+    "dubbele-hattrick-twee-spelers-input.json.gz": {
+      "bytes": 3800,
+      "sha256": "e5cc88015bf2877dfb5c43ae00597618097e521f6324cd079b1ea9f25128ae9c"
+    }
+  },
+  "native_replay": {
+    "key_edges": 3754,
+    "coin_closures": 1,
+    "p1_start_closures": 1,
+    "whistles": [
+      [
+        12581,
+        6,
+        "FRA",
+        8,
+        0
+      ],
+      [
+        26685,
+        32,
+        "SAU",
+        10,
+        0
+      ],
+      [
+        37099,
+        34,
+        "BOL",
+        5,
+        0
+      ],
+      [
+        49358,
+        14,
+        "IRL",
+        8,
+        0
+      ],
+      [
+        60456,
+        26,
+        "DEN",
+        5,
+        0
+      ],
+      [
+        71474,
+        1,
+        "ARG",
+        5,
+        0
+      ],
+      [
+        80811,
+        5,
+        "ESP",
+        4,
+        0
+      ]
+    ],
+    "champion_frame": 81253,
+    "staff_frame": 81391,
+    "attract_frame": 86599,
+    "hero_pcm_window": [
+      81153,
+      81391
+    ],
+    "scored_hat_tricks": 6,
+    "scoreboard": [
+      "wheel-350: 71680/71680",
+      "champion: 71680/71680",
+      "1: USA 8-0 FRA at 0:00",
+      "2: USA 10-0 SAU at 0:00",
+      "3: USA 5-0 BOL at 0:00",
+      "4: USA 8-0 IRL at 0:00",
+      "5: USA 5-0 DEN at 0:00",
+      "6: USA 5-0 ARG at 0:00",
+      "7: USA 4-0 ESP at 0:00",
+      "champion: 71680/71680"
+    ],
+    "hero_PCM": {
+      "bytes": 918308,
+      "sha256": "af82abccfac2730eb79e50b8ca72d14005d3afc436ea6a386df0f8106f045f7e"
+    },
+    "spoken_hero": [
+      "cue=49 native_sample=60976 time=1.270s corr=0.9993 gain=1.006"
+    ]
+  },
+  "asset_reproduction": {
+    "files_compared": 92,
+    "method": "Independent full preparation from original World ZIP including isolated EN release and music instruments; all private generated files byte-identical."
+  }
+}
