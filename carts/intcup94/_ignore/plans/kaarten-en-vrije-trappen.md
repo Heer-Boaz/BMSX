@@ -1,5 +1,7 @@
 # Kaarten, vrije trappen en de stem na de zevende winst
 
+**Reguliere strafschoppen en betaalde PK GAME:** [originele muziek, eindfluit en wat er na de laatste trap gebeurt](strafschopmuziek.md).
+
 **Nieuwste kaartproef:** [de twee partituren, fluit in de wedstrijdmix en het uitlopen na rood](kaartmuziek.md).
 
 **Nieuwe uitvoering:** [knockdowns, het fluitsignaal en goals uit een pass](contact-en-pass.md).

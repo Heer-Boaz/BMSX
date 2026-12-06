@@ -1,0 +1,1228 @@
+{
+  "measured": "2026-12-07, World 2.2O and BMSX x86-64 WSL software Libretro",
+  "test_basis": {
+    "game": "3d3dc62a7cccf7a0639986d06cd85c3176c77d94",
+    "tests": "65808765a29f8929cbf5f578c732d77b0d774e1b",
+    "observed_master": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947",
+    "prior_branch": "fbab4cdf9030bb4df91c5251064c1349d4c7dc17",
+    "role": "Measurement only; no BIOS, engine, or cartlib version dependency."
+  },
+  "artifacts": {
+    "intcup94.rom": {
+      "bytes": 24284318,
+      "sha256": "69bf758e0e84aed203445630f35325fa7aeb4fb928396bb103aa38d71ff33e0a"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 27555980,
+      "sha256": "15c6aef5f4cccc410fc384c9dc525e83de5d0d106d2ca431ee34853d78ffc365"
+    },
+    "bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5108184,
+      "sha256": "5a2ef0d7fa193b862c8798e0d532394ee089eae5bf64c5470d16b17b28c02586"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 795168,
+      "sha256": "c979dd4e7bf13680fdad8b718bdf6162342f767fc0ebecc7d5bcaf608e267e5d"
+    }
+  },
+  "source": {
+    "maincpu_sha256": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f",
+    "score": "C272A4",
+    "settings": "C2F4B6",
+    "world_start": "7FF44: 00 0F 67",
+    "world_fade": "7FFD1: 03 07 07 89 0F 67 00 33 00",
+    "pulses": 6144,
+    "ppq": 96,
+    "bpm": 135,
+    "dispatch_samples": 498,
+    "notes_by_lane": [
+      134,
+      118,
+      209,
+      46,
+      46,
+      112,
+      132,
+      387
+    ],
+    "game_clock_hz": "1667875/28296"
+  },
+  "music": {
+    "period_samples": 1254400,
+    "sample_rate": 44100,
+    "keys": 299,
+    "chord_events": 878,
+    "score_bytes": 5580,
+    "instrument_rom_bytes": 4050330,
+    "decoded_es_rate": 29761,
+    "instrument_offline_wav_bytes": 15613012,
+    "voices": 10,
+    "fade_points": 55,
+    "reproduced_files": 106,
+    "media_sha256_of_sorted_sha256sum_list": "1a3b8548f3d9146c8f45a3a18b68e2329523bd97ca0926b9bf77947a9d52650c"
+  },
+  "release_routes": {
+    "field-goal": {
+      "original": {
+        "entry_tick": 4051,
+        "start_tick": 4099,
+        "banner_tick": 4167,
+        "fade_ticks": [
+          4514
+        ],
+        "stop_tick": 4725
+      },
+      "original_downbeats_ms": [
+        0.0,
+        3.783,
+        3.401,
+        3.094
+      ],
+      "native": {
+        "attacks": 304,
+        "full_loops": 0,
+        "seconds": 9.8069,
+        "max_issue_error_ms": 0.111,
+        "fade_publications": 51,
+        "kicks": 1,
+        "net": 1,
+        "saves": 0
+      },
+      "pk_speech_world_core": [
+        0.8168,
+        0.8151
+      ],
+      "opening_drum": 0.5574,
+      "speech_minus_drum_ms": -16.083,
+      "closing_rms": [
+        202.382,
+        0.0
+      ],
+      "spectrum": [
+        {
+          "at": 0,
+          "duration": 3,
+          "isolated": [
+            0.7919,
+            0.7999
+          ],
+          "shifted_isolated": [
+            0.1122,
+            0.1007
+          ],
+          "field": [
+            0.5558,
+            0.59
+          ],
+          "shifted_field": [
+            0.1028,
+            0.085
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.959,
+            0.957
+          ]
+        },
+        {
+          "at": 3,
+          "duration": 3,
+          "isolated": [
+            0.8264,
+            0.8112
+          ],
+          "shifted_isolated": [
+            0.0288,
+            0.0539
+          ],
+          "field": [
+            0.3987,
+            0.3747
+          ],
+          "shifted_field": [
+            0.123,
+            0.1356
+          ],
+          "field_margin_025": false,
+          "rms_ratio": [
+            0.949,
+            0.952
+          ]
+        }
+      ],
+      "replay": {
+        "path": "../replays/strafschopmuziek-veld-doel-input.json.gz",
+        "sha256": "65558c6ce8e05747c3aad2aafc2a267b610efed0c1c9bd37f1d01bf1379c5549",
+        "button_events": 529,
+        "last_presentation": 4819,
+        "matching_null_captures": 2
+      }
+    },
+    "field-save": {
+      "original": {
+        "entry_tick": 4051,
+        "start_tick": 4099,
+        "banner_tick": 4167,
+        "fade_ticks": [
+          4448
+        ],
+        "stop_tick": 4659
+      },
+      "original_downbeats_ms": [
+        0.0,
+        3.783,
+        3.401,
+        3.094
+      ],
+      "native": {
+        "attacks": 271,
+        "full_loops": 0,
+        "seconds": 8.6815,
+        "max_issue_error_ms": 0.111,
+        "fade_publications": 51,
+        "kicks": 1,
+        "net": 0,
+        "saves": 1
+      },
+      "pk_speech_world_core": [
+        0.8168,
+        0.8151
+      ],
+      "opening_drum": 0.5574,
+      "speech_minus_drum_ms": -16.083,
+      "closing_rms": [
+        209.959,
+        0.0
+      ],
+      "spectrum": [
+        {
+          "at": 0,
+          "duration": 3,
+          "isolated": [
+            0.7918,
+            0.8
+          ],
+          "shifted_isolated": [
+            0.1122,
+            0.1007
+          ],
+          "field": [
+            0.5555,
+            0.59
+          ],
+          "shifted_field": [
+            0.1029,
+            0.0851
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.959,
+            0.957
+          ]
+        }
+      ],
+      "replay": {
+        "path": "../replays/strafschopmuziek-veld-redding-input.json.gz",
+        "sha256": "c5a143ab6d9663f8da1f54fe4b321dd61b9f2b0713fd6cf6d0534b11cc4efbf8",
+        "button_events": 504,
+        "last_presentation": 4606,
+        "matching_null_captures": 2
+      }
+    },
+    "series-win": {
+      "original": {
+        "entry_tick": 11706,
+        "start_tick": 11709,
+        "banner_tick": 11777,
+        "fade_ticks": [
+          15140
+        ],
+        "stop_tick": 15252
+      },
+      "original_downbeats_ms": [
+        0.0,
+        3.783,
+        3.401,
+        3.094
+      ],
+      "native": {
+        "attacks": 1885,
+        "full_loops": 2,
+        "seconds": 60.911,
+        "max_issue_error_ms": 0.219,
+        "fade_publications": 51,
+        "kicks": 8,
+        "net": 2,
+        "saves": 6
+      },
+      "pk_speech_world_core": [
+        0.8115,
+        0.816
+      ],
+      "opening_drum": 0.5579,
+      "speech_minus_drum_ms": 2.354,
+      "closing_rms": [
+        249.333,
+        0.0
+      ],
+      "spectrum": [
+        {
+          "at": 0,
+          "duration": 3,
+          "isolated": [
+            0.7917,
+            0.7995
+          ],
+          "shifted_isolated": [
+            0.1112,
+            0.1005
+          ],
+          "field": [
+            0.7024,
+            0.7209
+          ],
+          "shifted_field": [
+            0.0673,
+            0.0537
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.959,
+            0.956
+          ]
+        },
+        {
+          "at": 3,
+          "duration": 3,
+          "isolated": [
+            0.8268,
+            0.8124
+          ],
+          "shifted_isolated": [
+            0.029,
+            0.0545
+          ],
+          "field": [
+            0.7514,
+            0.7401
+          ],
+          "shifted_field": [
+            0.0471,
+            0.0771
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.948,
+            0.952
+          ]
+        },
+        {
+          "at": 12,
+          "duration": 4,
+          "isolated": [
+            0.8296,
+            0.8116
+          ],
+          "shifted_isolated": [
+            0.1262,
+            0.1505
+          ],
+          "field": [
+            0.5578,
+            0.5291
+          ],
+          "shifted_field": [
+            0.1112,
+            0.1362
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.967,
+            0.979
+          ]
+        },
+        {
+          "at": 21,
+          "duration": 4,
+          "isolated": [
+            0.8599,
+            0.8253
+          ],
+          "shifted_isolated": [
+            -0.0587,
+            -0.0142
+          ],
+          "field": [
+            0.87,
+            0.8387
+          ],
+          "shifted_field": [
+            -0.0651,
+            -0.0169
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.956,
+            0.966
+          ]
+        },
+        {
+          "at": 27,
+          "duration": 5,
+          "isolated": [
+            0.8541,
+            0.8527
+          ],
+          "shifted_isolated": [
+            0.1189,
+            0.1181
+          ],
+          "field": [
+            0.5038,
+            0.512
+          ],
+          "shifted_field": [
+            0.0189,
+            0.0483
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.95,
+            0.958
+          ]
+        },
+        {
+          "at": 38,
+          "duration": 6,
+          "isolated": [
+            0.8404,
+            0.8328
+          ],
+          "shifted_isolated": [
+            0.1429,
+            0.2078
+          ],
+          "field": [
+            0.5118,
+            0.5442
+          ],
+          "shifted_field": [
+            0.0768,
+            0.1271
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.946,
+            0.958
+          ]
+        }
+      ],
+      "replay": {
+        "path": "../replays/strafschopmuziek-solo-winst-input.json.gz",
+        "sha256": "ac797e1d6df5e89b68fcdbac9dfbd64ee72d6d98ca01d3e08dc6ef1f7c2d964c",
+        "button_events": 323,
+        "last_presentation": 9201,
+        "matching_null_captures": 2
+      },
+      "final_whistle": {
+        "broadband": 0.9925,
+        "gain": 0.952,
+        "3_to_4_khz": 0.9966
+      }
+    },
+    "series-loss": {
+      "original": {
+        "entry_tick": 11706,
+        "start_tick": 11709,
+        "banner_tick": 11777,
+        "fade_ticks": [
+          15321
+        ],
+        "stop_tick": 15433
+      },
+      "original_downbeats_ms": [
+        0.0,
+        3.783,
+        3.401,
+        3.094
+      ],
+      "native": {
+        "attacks": 2000,
+        "full_loops": 2,
+        "seconds": 64.7895,
+        "max_issue_error_ms": 0.214,
+        "fade_publications": 51,
+        "kicks": 6,
+        "net": 3,
+        "saves": 0
+      },
+      "pk_speech_world_core": [
+        0.8115,
+        0.8171
+      ],
+      "opening_drum": 0.5575,
+      "speech_minus_drum_ms": 2.333,
+      "closing_rms": [
+        209.702,
+        0.0
+      ],
+      "spectrum": [
+        {
+          "at": 0,
+          "duration": 3,
+          "isolated": [
+            0.7926,
+            0.8001
+          ],
+          "shifted_isolated": [
+            0.1113,
+            0.1004
+          ],
+          "field": [
+            0.7034,
+            0.7217
+          ],
+          "shifted_field": [
+            0.0674,
+            0.0533
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.959,
+            0.956
+          ]
+        },
+        {
+          "at": 3,
+          "duration": 3,
+          "isolated": [
+            0.8268,
+            0.8118
+          ],
+          "shifted_isolated": [
+            0.0286,
+            0.0533
+          ],
+          "field": [
+            0.8321,
+            0.8179
+          ],
+          "shifted_field": [
+            0.0228,
+            0.0495
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.948,
+            0.952
+          ]
+        },
+        {
+          "at": 12,
+          "duration": 4,
+          "isolated": [
+            0.8297,
+            0.8114
+          ],
+          "shifted_isolated": [
+            0.1263,
+            0.1491
+          ],
+          "field": [
+            0.8379,
+            0.8222
+          ],
+          "shifted_field": [
+            0.1206,
+            0.1451
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.966,
+            0.978
+          ]
+        },
+        {
+          "at": 21,
+          "duration": 4,
+          "isolated": [
+            0.8659,
+            0.8284
+          ],
+          "shifted_isolated": [
+            -0.0653,
+            -0.0181
+          ],
+          "field": [
+            0.8748,
+            0.8411
+          ],
+          "shifted_field": [
+            -0.0716,
+            -0.0207
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.962,
+            0.97
+          ]
+        },
+        {
+          "at": 27,
+          "duration": 5,
+          "isolated": [
+            0.8557,
+            0.8536
+          ],
+          "shifted_isolated": [
+            0.1171,
+            0.1172
+          ],
+          "field": [
+            0.8086,
+            0.8114
+          ],
+          "shifted_field": [
+            0.1086,
+            0.1056
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.951,
+            0.958
+          ]
+        },
+        {
+          "at": 38,
+          "duration": 6,
+          "isolated": [
+            0.8396,
+            0.8325
+          ],
+          "shifted_isolated": [
+            0.1425,
+            0.2082
+          ],
+          "field": [
+            0.8011,
+            0.7943
+          ],
+          "shifted_field": [
+            0.128,
+            0.1918
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.947,
+            0.959
+          ]
+        },
+        {
+          "at": 53,
+          "duration": 6,
+          "isolated": [
+            0.8571,
+            0.8397
+          ],
+          "shifted_isolated": [
+            0.072,
+            0.0891
+          ],
+          "field": [
+            0.8086,
+            0.7947
+          ],
+          "shifted_field": [
+            0.0552,
+            0.0734
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.96,
+            0.96
+          ]
+        }
+      ],
+      "replay": {
+        "path": "../replays/strafschopmuziek-solo-verlies-input.json.gz",
+        "sha256": "9f08e087cdd4b35c2ef9cac290674065b7c9cc108e6ef8d2e7144859cf7298ab",
+        "button_events": 14,
+        "last_presentation": 10662,
+        "matching_null_captures": 2
+      },
+      "final_whistle": {
+        "broadband": 0.988,
+        "gain": 0.95,
+        "3_to_4_khz": 0.9946
+      }
+    },
+    "versus-draw": {
+      "original": {
+        "entry_tick": 3813,
+        "start_tick": 3816,
+        "banner_tick": 3884,
+        "fade_ticks": [],
+        "stop_tick": 10483
+      },
+      "original_downbeats_ms": [
+        0.0,
+        3.783,
+        3.401,
+        3.094
+      ],
+      "native": {
+        "attacks": 3500,
+        "full_loops": 3,
+        "seconds": 113.1204,
+        "max_issue_error_ms": 0.232,
+        "fade_publications": 0,
+        "kicks": 10,
+        "net": 0,
+        "saves": 0
+      },
+      "pk_speech_world_core": [
+        0.8,
+        0.8128
+      ],
+      "opening_drum": 0.5575,
+      "speech_minus_drum_ms": 3.417,
+      "closing_rms": [
+        211.699,
+        292.819
+      ],
+      "spectrum": [
+        {
+          "at": 0,
+          "duration": 3,
+          "isolated": [
+            0.784,
+            0.7941
+          ],
+          "shifted_isolated": [
+            0.1187,
+            0.1099
+          ],
+          "field": [
+            0.6934,
+            0.7142
+          ],
+          "shifted_field": [
+            0.0705,
+            0.0596
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.951,
+            0.949
+          ]
+        },
+        {
+          "at": 3,
+          "duration": 3,
+          "isolated": [
+            0.8265,
+            0.8122
+          ],
+          "shifted_isolated": [
+            0.0285,
+            0.0537
+          ],
+          "field": [
+            0.8274,
+            0.8147
+          ],
+          "shifted_field": [
+            0.0196,
+            0.0476
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.949,
+            0.952
+          ]
+        },
+        {
+          "at": 12,
+          "duration": 4,
+          "isolated": [
+            0.8293,
+            0.8115
+          ],
+          "shifted_isolated": [
+            0.1266,
+            0.1495
+          ],
+          "field": [
+            0.8339,
+            0.8195
+          ],
+          "shifted_field": [
+            0.1194,
+            0.1447
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.966,
+            0.979
+          ]
+        },
+        {
+          "at": 21,
+          "duration": 4,
+          "isolated": [
+            0.8652,
+            0.829
+          ],
+          "shifted_isolated": [
+            -0.0676,
+            -0.016
+          ],
+          "field": [
+            0.8706,
+            0.8386
+          ],
+          "shifted_field": [
+            -0.0755,
+            -0.0207
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.963,
+            0.972
+          ]
+        },
+        {
+          "at": 27,
+          "duration": 5,
+          "isolated": [
+            0.8551,
+            0.8536
+          ],
+          "shifted_isolated": [
+            0.1175,
+            0.1176
+          ],
+          "field": [
+            0.8037,
+            0.8064
+          ],
+          "shifted_field": [
+            0.1025,
+            0.1014
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.951,
+            0.958
+          ]
+        },
+        {
+          "at": 38,
+          "duration": 6,
+          "isolated": [
+            0.8403,
+            0.8325
+          ],
+          "shifted_isolated": [
+            0.1421,
+            0.2066
+          ],
+          "field": [
+            0.8302,
+            0.8255
+          ],
+          "shifted_field": [
+            0.1522,
+            0.2181
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.946,
+            0.958
+          ]
+        },
+        {
+          "at": 53,
+          "duration": 6,
+          "isolated": [
+            0.8559,
+            0.8378
+          ],
+          "shifted_isolated": [
+            0.0724,
+            0.0905
+          ],
+          "field": [
+            0.8249,
+            0.8107
+          ],
+          "shifted_field": [
+            0.0632,
+            0.0843
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.962,
+            0.962
+          ]
+        },
+        {
+          "at": 82,
+          "duration": 5,
+          "isolated": [
+            0.8627,
+            0.8599
+          ],
+          "shifted_isolated": [
+            0.0697,
+            0.0907
+          ],
+          "field": [
+            0.8356,
+            0.8356
+          ],
+          "shifted_field": [
+            0.0625,
+            0.0879
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.969,
+            0.967
+          ]
+        }
+      ],
+      "replay": {
+        "path": "../replays/strafschopmuziek-versus-gelijk-input.json.gz",
+        "sha256": "6e3332df612282cc605965cdbe811a314111d865be90d7c247ad6c0a6d901cad",
+        "button_events": 32,
+        "last_presentation": 15734,
+        "matching_null_captures": 3
+      },
+      "final_whistle": {
+        "broadband": 0.9741,
+        "gain": 0.94,
+        "3_to_4_khz": 0.9846
+      }
+    },
+    "versus-right": {
+      "original": {
+        "entry_tick": 3813,
+        "start_tick": 3816,
+        "banner_tick": 3884,
+        "fade_ticks": [
+          7331
+        ],
+        "stop_tick": 7443
+      },
+      "original_downbeats_ms": [
+        0.0,
+        3.783,
+        3.401,
+        3.094
+      ],
+      "native": {
+        "attacks": 1900,
+        "full_loops": 2,
+        "seconds": 61.534,
+        "max_issue_error_ms": 0.233,
+        "fade_publications": 51,
+        "kicks": 6,
+        "net": 3,
+        "saves": 0
+      },
+      "pk_speech_world_core": [
+        0.8,
+        0.8128
+      ],
+      "opening_drum": 0.5575,
+      "speech_minus_drum_ms": 3.417,
+      "closing_rms": [
+        208.603,
+        0.0
+      ],
+      "spectrum": [
+        {
+          "at": 0,
+          "duration": 3,
+          "isolated": [
+            0.784,
+            0.7941
+          ],
+          "shifted_isolated": [
+            0.1187,
+            0.1099
+          ],
+          "field": [
+            0.6934,
+            0.7142
+          ],
+          "shifted_field": [
+            0.0705,
+            0.0596
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.951,
+            0.949
+          ]
+        },
+        {
+          "at": 3,
+          "duration": 3,
+          "isolated": [
+            0.8265,
+            0.8122
+          ],
+          "shifted_isolated": [
+            0.0285,
+            0.0537
+          ],
+          "field": [
+            0.8274,
+            0.8147
+          ],
+          "shifted_field": [
+            0.0196,
+            0.0476
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.949,
+            0.952
+          ]
+        },
+        {
+          "at": 12,
+          "duration": 4,
+          "isolated": [
+            0.8293,
+            0.8114
+          ],
+          "shifted_isolated": [
+            0.1266,
+            0.149
+          ],
+          "field": [
+            0.7787,
+            0.7686
+          ],
+          "shifted_field": [
+            0.1102,
+            0.1417
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.967,
+            0.978
+          ]
+        },
+        {
+          "at": 21,
+          "duration": 4,
+          "isolated": [
+            0.8615,
+            0.8223
+          ],
+          "shifted_isolated": [
+            -0.064,
+            -0.0158
+          ],
+          "field": [
+            0.7726,
+            0.7428
+          ],
+          "shifted_field": [
+            -0.0066,
+            0.0449
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.961,
+            0.969
+          ]
+        },
+        {
+          "at": 27,
+          "duration": 5,
+          "isolated": [
+            0.8552,
+            0.8538
+          ],
+          "shifted_isolated": [
+            0.1173,
+            0.1176
+          ],
+          "field": [
+            0.7832,
+            0.7808
+          ],
+          "shifted_field": [
+            0.1033,
+            0.126
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.951,
+            0.958
+          ]
+        },
+        {
+          "at": 38,
+          "duration": 6,
+          "isolated": [
+            0.836,
+            0.829
+          ],
+          "shifted_isolated": [
+            0.1434,
+            0.2068
+          ],
+          "field": [
+            0.4834,
+            0.477
+          ],
+          "shifted_field": [
+            0.0484,
+            0.0774
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.94,
+            0.952
+          ]
+        },
+        {
+          "at": 53,
+          "duration": 6,
+          "isolated": [
+            0.8574,
+            0.8394
+          ],
+          "shifted_isolated": [
+            0.0712,
+            0.0899
+          ],
+          "field": [
+            0.4737,
+            0.4797
+          ],
+          "shifted_field": [
+            0.006,
+            0.0374
+          ],
+          "field_margin_025": true,
+          "rms_ratio": [
+            0.962,
+            0.963
+          ]
+        }
+      ],
+      "replay": {
+        "path": "../replays/strafschopmuziek-versus-p2-wint-input.json.gz",
+        "sha256": "295fff10cf052f06178fe4c4d1b5ac1f6633274b7cf15b01ede5ed9280321c2c",
+        "button_events": 39,
+        "last_presentation": 12965,
+        "matching_null_captures": 2
+      },
+      "final_whistle": {
+        "broadband": 0.9738,
+        "gain": 0.934,
+        "3_to_4_khz": 0.9811
+      }
+    }
+  },
+  "operator_switch_native": {
+    "cheers-draw": {
+      "reaction_0x39": 0,
+      "reaction_0x3b": 10,
+      "standing_crowd_strip_2c": 12
+    },
+    "cheers-cpu": {
+      "reaction_0x39": 3,
+      "reaction_0x3b": 3,
+      "standing_crowd_strip_2c": 7
+    },
+    "pk-draw": {
+      "reaction_0x39": 0,
+      "reaction_0x3b": 0,
+      "standing_crowd_strip_2c": 0
+    },
+    "pk-loss": {
+      "reaction_0x39": 0,
+      "reaction_0x3b": 0,
+      "standing_crowd_strip_2c": 0
+    }
+  },
+  "timing": {
+    "core": "WSL software backend, unpaced; missed_deadlines=0 is not a paced deadline measurement",
+    "versus": [
+      "retro_run count=5000 avg_ms=0.669 p95_ms=0 p99_ms=1 max_ms=3.113 buckets_ms=0:4871,1:128,3:1",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=5000 dropped=0 warmup_frames=10000"
+    ],
+    "regulation_save": [
+      "retro_run count=425 avg_ms=0.657 p95_ms=0 p99_ms=1 max_ms=1.281 buckets_ms=0:415,1:10",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=425 dropped=0 warmup_frames=4176"
+    ]
+  },
+  "regressions": {
+    "guest_suites": 36,
+    "guest_cases": 127,
+    "prior_scores_absolute_decoded_attacks": 1063,
+    "paid_native_replays": {
+      "clock-menu": {
+        "commands": 2315,
+        "max_delta": {
+          "cmd": 0,
+          "slot": 0,
+          "gain": 0,
+          "channels": 0,
+          "frames": 0,
+          "start": 1,
+          "output_frames": 0
+        },
+        "matching_screens": 11
+      },
+      "clock-factory": {
+        "commands": 1757,
+        "max_delta": {
+          "cmd": 0,
+          "slot": 0,
+          "gain": 0,
+          "channels": 0,
+          "frames": 0,
+          "start": 1,
+          "output_frames": 965
+        },
+        "matching_screens": 9
+      },
+      "n-versus": {
+        "commands": 1562,
+        "max_delta": {
+          "cmd": 0,
+          "slot": 0,
+          "gain": 0,
+          "channels": 0,
+          "frames": 0,
+          "start": 1,
+          "output_frames": 965
+        },
+        "matching_screens": 6
+      }
+    }
+  },
+  "next_source": {
+    "cue": "55",
+    "en": "05",
+    "entry": "1f9c8",
+    "observed_after_right_win": "1d60: PLAY 55, 2207: STOP 55",
+    "stop_next_opponent": "203b8",
+    "stop_final": "200f6"
+  }
+}

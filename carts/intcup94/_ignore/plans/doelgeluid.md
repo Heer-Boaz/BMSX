@@ -40,9 +40,10 @@ Normaal en SUPER gebruiken de schakelaars van de kast (SUPER: originele operator
 Voor onafhankelijke DAC-referenties: maak zoals bij kaartmuziek één `note54`, `note79`, `note7d`, `note7e`, `note7f` met `probe_sound.lua`; bijvoorbeeld `IC94_COMMANDS=7f IC94_END_FRAME=1910` en `-wavwrite "$W/note7f/original.wav"`. Voor elke native route: pak de gzip uit als `input.json` in zijn eigen map en neem de publieke callback (`libretro_pcm.gdb`, `output.raw`) en APU-bus (`menu_bus.gdb`, `commands.csv`) van de release op. Afzonderlijke runs gebruiken privémeetkopieën van diezelfde ROM: alleen de nootvolumes van respectievelijk de lange roep, de twee echo-sequensen of de twee fanfares staan op nul. Geen wijzigingen in het spel of de uitlijning van de ROM. Vergelijk ook de beelden op alle aangevraagde presentaties.
 
 ```sh
-for group in shout echo fanfare; do
-  npm run test:exec -- "$PY" "$S/goal_audio_control.py" "$group" dist/intcup94.rom "$W/$group.rom" || exit 1
-done
+# Nieuwe privébestanden; geen meting schrijft in de speelbare ROM.
+npm run test:exec -- tsx "$S/music_gain_control.ts" dist/intcup94.rom "$W/shout.rom" goal_call
+npm run test:exec -- tsx "$S/music_gain_control.ts" dist/intcup94.rom "$W/echo.rom" even_goal super_goal
+npm run test:exec -- tsx "$S/music_gain_control.ts" dist/intcup94.rom "$W/fanfare.rom" goal goal2
 # Na identieke hostinvoer met release en meetkopie:
 npm run test:exec -- "$PY" "$S/compare_goal_audio.py" "$W" "$W/n-super" special goal2 \
   --echo-control "$W/n-super-echo/output.raw" --fanfare-control "$W/n-super-fanfare/output.raw"
@@ -51,4 +52,4 @@ npm run test:exec -- "$PY" "$S/compare_goal_audio.py" "$W" "$W/n-versus" goal_ca
   --fanfare-control "$W/n-versus-fanfare/output.raw"
 ```
 
-**Hervatten: strafschoppenmuziek.** `7a` (`7ff44: 00 0f 67`) is een afzonderlijk World-stuk: *HAT!P.K.*, EN-programma `c272a4`, acht partijen, 135 BPM, met lusbit. De spelcode start het via `2c9b2/2cade → 1898`; `1924a/194de/1952e → 1a58` zijn stopoproepen. Meet eerst reguliere penalty versus betaalde PK GAME, inclusief de overgang naar de volgende trap, beslissende serie en continue. De bestaande strafschopbesturing en gesproken aankondiging zijn geen bewijs dat deze muziek al speelt. Ook andere wedstrijd- en eindmuziek blijft apart te onderzoeken.
+**Vervolg uitgevoerd:** [strafschoppenmuziek, eindfluit en de beslissing bij twee spelers](strafschopmuziek.md). Daar staan ook de originele bronlocaties, de zes speelbare routes en de volgende ingang bij de winstkaart (55).
