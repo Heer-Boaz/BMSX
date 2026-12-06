@@ -6,7 +6,7 @@ modified and no DAC recording is an input to the cart's asset build.
 """
 import argparse
 import json
-import struct
+from music_bank import MusicBank
 import wave
 from pathlib import Path
 
@@ -24,17 +24,10 @@ PARTS={'goal_call':[(.05,.60),(1.2,2.),(4.05,4.78)],
 
 
 def decode(directory,stem,first,voices):
-    raw=(directory/f'ic_{stem}_music.bin').read_bytes()
-    period,_,_,n,count,prefix,rate,v,nfade=struct.unpack_from('<9I',raw)
-    assert period==nfade==0 and v==voices
-    gains=struct.unpack_from(f'<{n}H',raw,36)
-    j=36+2*((n+1)&~1);offsets=struct.unpack_from(f'<{n+1}I',raw,j)
-    words=struct.unpack_from(f'<{count}I',raw,j+4*(n+1))
-    notes=[]
-    for word in words:
-        k=(word>>20)&255
-        notes.append((word&0xfffff,(word>>28)+first,offsets[k]+prefix,offsets[k+1],gains[k]))
-    return notes,rate
+    score=MusicBank(directory/f'ic_{stem}_music.bin')
+    assert not score.period and not score.slew and score.voices==voices
+    notes=[(at,first+role,score.ends[k]+score.prefix,score.ends[k+1],score.gains[k]) for at,k,role in score.attacks]
+    return notes,score.rate
 
 
 def score_windows(bus,assets):

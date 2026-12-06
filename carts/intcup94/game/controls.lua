@@ -44,12 +44,17 @@ local rebuild<const> = function(m,side)
 	m.roster_revision=m.roster_revision+1
 end
 
-local leave<const> = function(m,p)
+-- The PK referee can take the field record away while the cabinet still
+-- remembers the selected side/member for a paid retry (194b4 / 1953e).
+local detach<const> = function(m,p)
 	local side<const> = p.side
 	p.actor.control=nil;p.actor.command=63
 	if p.captain.captain==p then p.captain.captain=nil;p.captain.kit=side end
-	p.side=-1;p.stage=0;p.actor=nil;p.captain=nil;p.total=0;p.fouls=0;p.goals=0
-	rebuild(m,side)
+	p.actor=nil;p.captain=nil;rebuild(m,side)
+end
+local leave<const> = function(m,p)
+	if p.actor then detach(m,p) end
+	p.side=-1;p.stage=0;p.total=0;p.fouls=0;p.goals=0
 end
 
 -- db5c / d6ac. Joining never reinitializes the match or the ball.
@@ -108,4 +113,4 @@ local join<const> = function(m,pressed)
 	end
 end
 
-return {pad=pad,assign=assign,claim=claim,attach=attach,leave=leave,join=join}
+return {pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,leave=leave,join=join}

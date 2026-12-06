@@ -33,7 +33,7 @@ local advance<const> = function(m,pressed)
 	local keys=0
 	for port=0,1 do
 		local p<const> = m.cup.pads[port]
-		if p.actor then
+		if p.side>=0 then
 			local edge<const> = (pressed>>p.shift)&255
 			if can_pay and edge&128~=0 and f.paid&(1<<port)==0 and m.credits~=0 then
 				m.credits=m.credits-1;f.paid=f.paid|(1<<port);s.fraction=255
@@ -44,13 +44,13 @@ local advance<const> = function(m,pressed)
 	if f.scene<=accepted or f.scene==qualified and age<65 or f.scene==penalties or f.scene==choice then flags(s) end
 	if f.scene==penalties then
 		local decision<const> = shootout.advance(m,m.keys,(m.field_clock+m.tick)&65535)
-		if decision~=0 and not m.teams[2-decision].first then -- 3f24: carry set, another continue on the shootout field
+		if decision==shootout.both_out or decision~=0 and not m.teams[2-decision].first then -- 3f24: carry set, another continue on the shootout field
 			m.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
 		elseif decision~=0 then
 			local side<const> = 2-decision
 			for port=0,1 do
 				local p<const> = m.cup.pads[port]
-				if p.actor and p.side~=side then controls.leave(m,p) end
+				if p.side>=0 and p.side~=side then controls.leave(m,p) end
 			end
 			m.cup.side=side;m.cup.country=m.teams[side].id;m.cup.excluded[m.cup.country]=true
 			f.scene=qualified;f.age=0;card.begin(f)
@@ -83,7 +83,7 @@ local advance<const> = function(m,pressed)
 				if f.paid==0 then f.age=0;f.scene=refused;f.portrait=2;return true end
 			end
 			f.idle_phase=p;f.age=0;f.sign=false
-			f.watch_on=s.goals[0]~=s.goals[1]
+			f.watch_on=s.goals[0]~=s.goals[1] or m.shootout~=nil or m.round==7 -- e77e..e78c
 			if f.watch_on then f.scene=accepted;f.portrait=0;sound.play(0x08) else f.scene=choice end -- e7a2
 		end
 	elseif f.scene==refused then
@@ -105,9 +105,9 @@ local advance<const> = function(m,pressed)
 		if age==198 then
 			for port=0,1 do
 				local pad<const> = m.cup.pads[port]
-				if pad.actor and f.paid&(1<<port)==0 then controls.leave(m,pad) end
+				if pad.side>=0 and f.paid&(1<<port)==0 then controls.leave(m,pad) end
 			end
-			local first<const> = m.cup.pads[0].actor and m.cup.pads[0] or m.cup.pads[1]
+			local first<const> = f.paid&1~=0 and m.cup.pads[0] or m.cup.pads[1]
 			m.cup.side=first.side;m.cup.country=m.teams[first.side].id;m.cup.excluded[m.cup.country]=true
 			if f.confirmed and f.choice==0 then
 				f.scene=penalties;f.age=0;f.portrait=-1;f.confirmed=nil;shootout.begin(m)

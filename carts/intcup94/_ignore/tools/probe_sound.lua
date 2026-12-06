@@ -64,6 +64,9 @@ if paid then
  changes={[1050]={'coin',1},[1055]={'coin',0},[2800]={'start',1},[2805]={'start',0},
           [3200]={'a',1},[3205]={'a',0},[3600]={'a',1},[3605]={'a',0},[3910]={'a',1},[3915]={'a',0}}
 end
+-- For long isolated EN programs keep the cabinet out of attract mode.
+-- The original EN processor, its score memory and ES board keep running.
+local isolated=os.getenv('IC94_ISOLATE_BOARD')
 local finish=tonumber(os.getenv('IC94_END_FRAME') or '945')
 local groups={}
 if not paid and not field then for group in os.getenv('IC94_COMMANDS'):gmatch('%S+') do groups[#groups+1]=group end end
@@ -89,6 +92,13 @@ local function issue(id,release)
 end
 handles[#handles+1]=emu.add_machine_frame_notifier(function()
  local f=screen:frame_number()
+ if isolated and f>=600 then
+  if f==600 then
+   local cpu=m.devices[':maincpu']
+   cpu.state['SR'].value=0x2700;f3:write_u16(0x400000,0x60fe);cpu.state['PC'].value=0x400000
+  end
+  f3:write_u32(0x4a0000,0)
+ end
  if field or paid then
   if f==1000 then previous=f3:read_u16(0xc00480)//2 end
   if field then return end

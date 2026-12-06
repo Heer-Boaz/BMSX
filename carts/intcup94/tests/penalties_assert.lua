@@ -37,6 +37,7 @@ local route<const> = function(played)
 		end
 		if p.kicks>before then assert((p.us<<8|p.fr)==expected[p.kicks],'kick '..p.kicks..' '..p.us..':'..p.fr) end
 		if m.result.scene==wanted then
+			assert(tick==(played and 0x3b95 or 0x3c4a))
 			assert(p.kicks==#expected and m.score.goals[0]==1 and m.score.goals[1]==1 and m.credits==0)
 			return
 		end
@@ -46,6 +47,45 @@ end
 return {kind='unit',tests={
 	cpu_wins_after_six=function() route(false) end,
 	shoot_and_save_to_qualify=function() route(true) end,
+	two_humans_draw_then_only_right_pays=function()
+		local c<const> = cup.new(0x13,0,0)
+		c.pads[1].side=1;c.pads[1].member=7
+		local m<const> = field_entry(c,0x0b,1,3,0)
+		m.phase=5;m.result={scene=finish.penalties,age=0,portrait=-1,paid=3};penalties.begin(m)
+		local p<const> = m.shootout
+		local last=0
+		while m.result.scene==finish.penalties do
+			match.advance(m,0)
+			if p.kicks~=last then
+				last=p.kicks
+				assert(p.kicks<=10 and p.us==0 and p.fr==0 and p.marks[p.kicks-1]==1)
+			end
+		end
+		assert(last==10 and p.after==61 and m.result.scene==finish.offer)
+		assert(m.teams[0].count==0 and m.teams[1].count==0 and not c.pads[0].actor and not c.pads[1].actor)
+		for t=1,250 do
+			local _,next<const> = match.advance(m,t==40 and 0x4000 or (t==50 and 0x8000 or 0))
+			assert(m.result.scene~=finish.choice and m.result.scene~=finish.penalties)
+			if next then
+				assert(next.credits==0 and next.score.minutes==1 and next.score.seconds==30)
+				assert(not c.pads[0].actor and c.pads[1].side==1 and c.pads[1].captain and next.cup.country==0x0b)
+				return
+			end
+		end
+		error('right port did not return to a new regulation match')
+	end,
+	human_against_cpu_gets_an_extra_pair=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		penalties.begin(m)
+		-- Entry to 2cba0 with the tenth kick missed on a tied scoreboard.
+		local p<const> = m.shootout
+		p.age=400;p.kicks=9;p.us=2;p.fr=2;p.side=1;p.taker=nil;p.goalie=m.cup.pads[0]
+		p.dive=3;p.target=0;p.dive_age=32;p.wind=160;p.flight_age=127;p.resolved=2;p.after=120
+		penalties.advance(m,0,0)
+		assert(p.winner==0 and p.kicks==10 and p.us==0 and p.fr==0 and p.next_kick)
+		for tick=1,47 do penalties.advance(m,0,tick) end
+		assert(p.taker==m.cup.pads[0] and not p.goalie and p.wind<0)
+	end,
 	tied_pairs_and_early_decisions=function()
 		assert(penalties.verdict(5,3,0)==0 and penalties.verdict(6,3,0)==2 and penalties.verdict(6,0,3)==1)
 		assert(penalties.verdict(9,4,4)==0 and penalties.verdict(10,4,4)==255)

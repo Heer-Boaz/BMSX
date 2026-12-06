@@ -24,7 +24,10 @@ end
 -- A colour card can therefore mix whistle and speech with ten music voices
 -- and all four stands without stealing a word from the referee.
 local lo,hi,slot=0,11,11
+local cue_at<const> = {}
+for i=0,15 do cue_at[i]=-1 end
 local use_slots<const> = function(first,last)
+	for i=lo,first-1 do cue_at[i]=-1 end -- ownership passes to the score
 	lo,hi,slot=first,last,last
 end
 local play<const> = function(cue)
@@ -32,7 +35,14 @@ local play<const> = function(cue)
 	local p<const> = scores[cue]
 	for i=p+1,p+3*words[p],3 do
 		apu.play(waves[words[i]],slot,0x10000,words[i+1],words[i+2],0,apu.filter_coefficient_one,0,0)
-		slot=slot==lo and hi or slot-1
+		cue_at[slot]=cue;slot=slot==lo and hi or slot-1
 	end
 end
-return {play=play,use_slots=use_slots,enabled=enabled}
+-- 2d00e -> 1ac4: retire only the field reactions, not a simultaneous
+-- whistle or kick. The allocation above owns their physical voices.
+local stop_reactions<const> = function()
+	for i=lo,hi do
+		if cue_at[i]>=0x37 and cue_at[i]<=0x3b then apu.stop_slot(i,0);cue_at[i]=-1 end
+	end
+end
+return {play=play,use_slots=use_slots,enabled=enabled,stop_reactions=stop_reactions}

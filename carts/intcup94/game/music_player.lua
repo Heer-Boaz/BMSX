@@ -31,11 +31,11 @@ local new<const> = function(capacity)
 		local sequence<const> = period==0 and map or map+((voices+3)&~3)
 		attacks=sequence;fader=sequence+4*notes
 		bank,first=s.bank,s.first;ahead=prefix*output//rate
-		base=at;carry=0;pos=0;due=base+(attacks[0]&0xfffff)
+		base=at;carry=0;pos=0;due=base+(attacks[0]&0x3ffff)
 		for i=0,voices-1 do slots[i]=i;levels[i]=0 end
 		master=4096;fade_pos=-1;active=true
 	end
-	local fade<const> = function(now) -- 1b8c2 -> 97 (EN 89, not a stop)
+	local fade<const> = function(now) -- EN 89 changes the master gain without ending the score
 		fade_at=now;fade_pos=0
 	end
 	local stop<const> = function()
@@ -58,7 +58,7 @@ local new<const> = function(capacity)
 		-- transient and the score clock independently of the presentation rate.
 		while pos<notes and now-due>=-ahead do
 			local event<const> = attacks[pos]
-			local id<const>,slot<const> = (event>>20)&255,slots[event>>28]
+			local id<const>,slot<const> = (event>>18)&1023,slots[event>>28]
 			levels[slot]=gains[id]
 			bank.frame_count=ends[id+1]
 			apu.play(bank,first+slot,0x10000,(levels[slot]*master)>>12,
@@ -70,8 +70,9 @@ local new<const> = function(capacity)
 				slots,next_slots=next_slots,slots
 				pos=0;base=base+period;carry=carry+fraction
 				if carry>=den then carry=carry-den;base=base+1 end
+				due=base
 			end
-			due=base+(attacks[pos]&0xfffff)
+			due=due+(attacks[pos]&0x3ffff)
 		end
 	end
 	return {start=start,fade=fade,stop=stop,update=update}

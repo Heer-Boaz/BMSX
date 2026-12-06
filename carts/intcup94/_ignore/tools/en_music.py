@@ -2,8 +2,8 @@
 
 The offline instrument bench feeds *one note* to the World EN firmware. Its
 oscillator controls select and shape words from the private ES sample ROM.
-For a one-shot, an independent original EN start measures just the first-attack
-latency. The score events come from the ROM; no song audio or trace is packed.
+An independent original EN start measures only the first-attack latency
+where the game issues a cue directly. The score events come from the ROM; no song audio or trace is packed.
 """
 import ctypes
 from itertools import groupby
@@ -15,6 +15,7 @@ import tempfile
 import wave
 
 import numpy as np
+from music_bank import write_bank
 from en_score import score_header, tracks, events
 from sound_bank import gain_q12
 from en_board_mix import mix_key, transfer
@@ -28,7 +29,7 @@ PREFIX = 768  # one 49.76 Hz presentation plus the command submission window
 # retains its four crowd strips. The source program selects the track by cue.
 SCORES = ((0x53, 'selection', 14), (0x65, 'foul', 10), (0x66, 'exit', 10),
           (0x54, 'goal', 8), (0x79, 'goal2', 8), (0x7d, 'goal_call', 2),
-          (0x7e, 'even_goal', 2), (0x7f, 'super_goal', 2))
+          (0x7e, 'even_goal', 2), (0x7f, 'super_goal', 2), (0x7a, 'penalty', 10))
 
 
 def arrangement(en, seq):
@@ -106,8 +107,9 @@ def pack_music(program, regions, out, machine, env):
             kind, seq, volume = program[p:p+3]
             assert kind == 0
             fade = b''
-            if cue == 0x53:
-                p, = struct.unpack_from('>I', program, 0x7f948+4*0x97)
+            if cue in (0x53,0x7a):
+                release=0x97 if cue==0x53 else 0x9d
+                p, = struct.unpack_from('>I', program, 0x7f948+4*release)
                 assert program[p:p+5] == bytes((3,7,7,0x89,seq))
                 fade = program[p+5:p+9]
                 assert (fade[0],fade[1],fade[3]) == (volume,0,0)
@@ -134,7 +136,7 @@ def pack_score(work, machine, env, kernels, synth, volume_curve, region, out, st
     waveforms={}
     den=PPQ*tempo
     dispatch=0
-    probe=not repeat
+    probe=stem!='selection'
     slew=[]
     for audition in range(2):
         frames={art:(((((art[3]&3)<<8)|art[4])*3600 + den-1)//den)+120 for art in pending}
@@ -193,20 +195,13 @@ def pack_score(work, machine, env, kernels, synth, volume_curve, region, out, st
             bank.writeframesraw(bytes(4*PREFIX))
             bank.writeframesraw((pcm//g).astype('<i2').tobytes())
             boundaries.append(boundaries[-1]+PREFIX+len(pcm))
-    # Absolute sample offsets within one conductor period. Preserve the
-    # remainder across repeats, independent of BLua32 word rollover.
+    # Encode differences of exact sample positions, not independently rounded
+    # delays. A long conductor and simultaneous notes still use one word per attack.
     loop, carry = divmod(length*60*44100, den)
     if not repeat: loop, carry = 0, 0
-    with (out/f'ic_{stem}_music.bin').open('wb') as f:
-        f.write(struct.pack('<9I',loop,carry,den,len(waves),len(attacks),PREFIX,RATE,
-                            voices,len(slew)))
-        for g in gains: f.write(struct.pack('<H',g))
-        if len(waves)&1: f.write(b'\0\0')
-        f.write(struct.pack(f'<{len(boundaries)}I',*boundaries))
-        f.write(bytes(perm)+bytes((-len(perm))%4))
-        for (tick, _, ix), slot in zip(attacks,slots,strict=True):
-            f.write(struct.pack('<I',(dispatch+tick*60*44100//den) | ix<<20 | slot<<28))
-        for at, level in slew: f.write(struct.pack('<I',at | level<<19))
+    sequence=((dispatch+tick*60*44100//den,key,role) for (tick,_,key),role in zip(attacks,slots,strict=True))
+    write_bank(out/f'ic_{stem}_music.bin',loop,carry,den,PREFIX,RATE,voices,gains,boundaries,perm,
+               sequence,len(attacks),slew)
     print(stem, 'music: BPM, pulses, keys, patches, issued attacks, slots, stereo frames:',
           tempo,length,key_count,len(waves),len(attacks),voices,sum(used)+len(waves)*PREFIX, 'EN dispatch samples:',dispatch)
 

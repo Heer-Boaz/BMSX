@@ -6,7 +6,7 @@ and stands in the two matches do not share positions or a random seed.
 """
 import argparse
 from pathlib import Path
-import struct
+from music_bank import MusicBank
 import wave
 import numpy as np
 from compare_audio import locate
@@ -22,16 +22,10 @@ def original(path):
 
 
 def score_rows(stem, directory):
-    d=(directory/f'ic_{stem}_music.bin').read_bytes()
-    period,_,_,n,count,prefix,rate,voices,nfade=struct.unpack_from('<9I',d)
-    assert period==nfade==0 and voices==10
-    p=36+2*((n+1)&~1);offsets=struct.unpack_from(f'<{n+1}I',d,p)
-    track=struct.unpack_from(f'<{count}I',d,p+4*(n+1))
-    rows=[]
-    for event in track:
-        k=(event>>20)&255
-        rows.append((event&0xfffff,event>>28,offsets[k],offsets[k+1]))
-    return rows,rate,prefix,voices
+    score=MusicBank(directory/f'ic_{stem}_music.bin')
+    assert not score.period and not score.slew and score.voices==10
+    rows=[(at,role,score.ends[k],score.ends[k+1]) for at,k,role in score.attacks]
+    return rows,score.rate,score.prefix,score.voices
 
 
 def commands(path,directory,red_ending):

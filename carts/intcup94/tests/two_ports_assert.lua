@@ -74,15 +74,15 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 		pk.begin(m,1)
 		local p<const> = m.shootout
 		assert(p.taker==m.cup.pads[1] and p.goalie==m.cup.pads[0])
-		for i=1,184 do pk.advance(m,16,i) end
+		for i=1,229 do pk.advance(m,16,i) end -- includes the regulation-only 45-tick transition
 		assert(not p.locked and p.power>0)
-		pk.advance(m,0x1000,185);assert(p.locked)
-		for i=186,254 do
+		pk.advance(m,0x1000,230);assert(p.locked)
+		for i=231,299 do
 			pk.advance(m,(4<<8),i)
 			if p.flight_age>=12 then break end
 		end
 		assert(p.target==1 and p.dive<0)
-		pk.advance(m,4,255);assert(p.dive==2)
+		pk.advance(m,4,300);assert(p.dive==2)
 		pk.begin(m,0);assert(m.shootout.taker==m.cup.pads[0] and m.shootout.goalie==m.cup.pads[1])
 	end,
 	away_port_pays_to_extend_a_versus_game=function()

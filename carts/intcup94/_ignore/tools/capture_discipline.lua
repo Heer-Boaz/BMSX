@@ -18,6 +18,7 @@ local shots={[3]='free',[6]='foul',[7]='yellow',[8]='red',[9]='exit'}
 local captured={}
 local caption,began
 local box=os.getenv('IC94_BOX_CAPTURE')
+local centre=os.getenv('IC94_CENTRE_KEEPER')
 _G.discipline_frames=emu.add_machine_frame_notifier(function()
     local f=sc:frame_number()
     if f==1000 then m.debugger.visible_cpu=m.devices[':maincpu'];m.debugger.execution_state='stop' end
@@ -43,6 +44,7 @@ _G.discipline_frames=emu.add_machine_frame_notifier(function()
             elseif dist<0x9000 and f%15<9 then n=32 end
         end
         local tick,id=ram:read_u16(0x408114),ram:read_u16(0x4127ca)
+        if centre and tick>=0x1003 and tick<=0x12a0 then n=0 end -- let P1 defend the middle
         if id~=caption then caption,began=id,tick end
         local age=(tick-began)&0xffff
         local name

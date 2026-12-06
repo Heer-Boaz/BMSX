@@ -8,7 +8,7 @@ import argparse
 from collections import Counter
 import csv
 from pathlib import Path
-import struct
+from music_bank import MusicBank
 import wave
 
 import numpy as np
@@ -37,23 +37,18 @@ def corr(x,y):
 def registers(commands, score):
     with commands.open() as f:
         bus=[dict((k,int(v)) for k,v in row.items()) for row in csv.DictReader(f)]
-    data=score.read_bytes()
-    period,rem,den,n,nel,prefix,rate,voices,nfade=struct.unpack_from('<9I',data)
-    p=36+2*((n+1)&~1)
-    ends=struct.unpack_from(f'<{n+1}I',data,p)
-    p+=4*(n+1)
-    perm=data[p:p+voices]
-    track=struct.unpack_from(f'<{nel}I',data,p+((voices+3)&~3))
+    score=MusicBank(score)
+    voices,ends,nel=score.voices,score.ends,len(score.attacks)
     bank=Counter(x['source'] for x in bus if x['cmd']==1).most_common(1)[0][0]
     played=[x for x in bus if x['source']==bank and x['cmd']==1]
     mapping=list(range(voices))
     # No matched subsequence: require every attack, in order, from the very
     # first note, including overlapping keys AND the changing slot permutation.
     for i,rec in enumerate(played):
-        v=track[i%nel];key=(v>>20)&255
-        assert rec['frames']==ends[key+1] and rec['channels']==2 and rec['slot']==mapping[v>>28],i
-        assert ends[key]<=rec['start']<ends[key]+prefix+rate//50,i
-        if i%nel==nel-1: mapping=[mapping[j] for j in perm]
+        _,key,role=score.attacks[i%nel]
+        assert rec['frames']==ends[key+1] and rec['channels']==2 and rec['slot']==mapping[role],i
+        assert ends[key]<=rec['start']<ends[key]+score.prefix+score.rate//50,i
+        if i%nel==nel-1: mapping=[mapping[j] for j in score.perm]
     first,last=played[0]['output_frames'],played[-1]['output_frames']
     mark=[x for x in bus if x['output_frames']<first and x['cmd']==1]
     assert len(mark)==2 and mark[0]['source']!=mark[1]['source'] # cold title, then one coin
@@ -69,8 +64,7 @@ def registers(commands, score):
           f'{len(extra)-1} confirmations, one extra credit; {voices} final STOPs.')
     # The first non-unity register write follows the 89 command by the
     # first non-unity point in the measured envelope (plus VBlank quantization).
-    ramps=struct.unpack_from(f'<{nfade}I',data,p+((voices+3)&~3)+4*nel)
-    fade-=round(RATE*(ramps[1]&0x7ffff)/44100)
+    fade-=round(RATE*score.slew[1][0]/44100)
     return mark[1]['output_frames'],fade,stop[0]['output_frames'],extra
 
 

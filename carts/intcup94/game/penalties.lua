@@ -1,4 +1,9 @@
 local sound<const> = require('game/sound')
+local detach<const> = require('game/controls').detach
+local apu<const> = require('cartlib/apu')
+local music<const> = require('game/music')
+local stands<const> = require('game/stands')
+local both_out<const> = 3 -- 2cc34: both side pointers become -1, nobody qualifies
 local ball<const> = require('game/ball')
 local keeper<const> = require('game/penalty_keeper')
 local random<const> = require('game/random')
@@ -29,6 +34,8 @@ local setup<const> = function(m,p)
 	local team<const>,opposition<const> = m.teams[p.side],m.teams[1-p.side]
 	p.taker=team.count==2 and m.cup.pads[p.kicks&1] or team.first
 	p.goalie=opposition.count==2 and m.cup.pads[p.kicks&1] or opposition.first
+	p.shooter_kit=p.taker and p.taker.captain.kit or p.side
+	p.keeper_kit=p.goalie and p.goalie.captain.kit or 1-p.side
 	if p.taker then p.timer=299
 	else
 		local hi<const> = random.advance(m)
@@ -47,7 +54,9 @@ local begin<const> = function(m,side)
 	local p<const> = {kicks=0,us=0,fr=0,marks={},winner=0,single_side=side,first_side=first.side,
 		top_name=top.count==2 and 8 or first.port,bottom_name=bottom.first and 2 or 3}
 	m.shootout=p;setup(m,p)
-	p.age=-2 -- 2ca76..2cfac: two ticks before the three actor tasks start.
+	-- 2cee4: only a first regulation kick waits 45 ticks for the field
+	-- transition. A paid series enters with bit 6 set and skips that wait.
+	p.age=side and -47 or -2
 end
 
 -- 18702, at contact (not on button-down): take the current stick and the
@@ -69,17 +78,39 @@ end
 local advance<const> = function(m,keys,tick)
 	local p<const>,b<const> = m.shootout,m.ball
 	p.age=p.age+1
-	if p.age<0 then return 0 end
+	if p.kicks==0 and p.age==(p.single_side and -46 or -1) then
+		sound.stop_reactions()
+		for seq=0x2c,0x2f do stands.stop(seq) end
+		stands.start(0x3c) -- 2c96c / 2ca94, after the field stop list
+	end
+	if p.age<0 then
+		if p.age==-1 then stands.stop(0x2e) end -- 2cf20
+		return 0
+	end
 	if p.winner~=0 then
 		p.after=p.after+1
-		return p.after==113 and p.winner or 0
+		if p.after==60 then -- 1945c, common to all verdicts
+			sound.play(0x22);stands.stop(0x2c);stands.stop(0x2e)
+		end
+		local stop<const> = p.winner==both_out and 60 or 112
+		if p.after==stop then
+			music.band.stop();sound.use_slots(0,11)
+			if p.winner==both_out then -- 19538, both sides lose their field records
+				for port=0,1 do detach(m,m.cup.pads[port]) end
+			end
+		end
+		return p.after==stop+1 and p.winner or 0
 	end
 	if p.next_kick then
 		p.next_kick=p.next_kick-1
+		if p.next_kick==1 then stands.stop(0x2e) end -- 2cf20, before the next actors
 		if p.next_kick==0 then p.next_kick=nil;setup(m,p) end
 		return 0
 	end
 	local a<const> = p.age
+	if p.kicks==0 and a==1 then
+		sound.use_slots(music.penalty.voices,11);music.band.start(music.penalty,apu.sample_sequence()) -- 2c9b2 / 2cade
+	end
 	if p.kicks==0 and a==69 then sound.play(0x0b) end -- 23ce4 on opening PK banner
 	local opening<const> = p.kicks==0 and 173 or 49
 	if p.kicks==0 and a>=2 and a<78 then
@@ -127,6 +158,11 @@ local advance<const> = function(m,keys,tick)
 				p.saved=true;p.save_at=p.dive_age;p.resolved=2;sound.play(0x1f) -- 18b30
 			elseif b.speed==0 and b.z//65536==0 then p.resolved=2 end
 		end
+		if p.resolved~=0 then -- 19552 chooses the reaction from power, result and human sides
+			if p.power<=48 then sound.play(0x3b)
+			elseif (p.taker and not p.goalie and p.resolved==2) or (p.goalie and not p.taker and p.resolved==3) then sound.play(0x39)
+			else stands.start(0x3d) end
+		end
 		if p.resolved~=0 and not p.single_side then
 			local index<const> = p.kicks>=10 and p.kicks&1 or p.kicks
 			p.marks[index]=p.resolved==3 and 0 or 1
@@ -140,13 +176,25 @@ local advance<const> = function(m,keys,tick)
 		if p.single_side then
 			-- 2ca30 waits 61 ticks after a goal; 1917c/19368 and
 			-- 19246 hold the result and restore the field. No second kick.
-			if p.after==(p.resolved==3 and 272 or 211) then return p.resolved end
+			local release<const> = p.resolved==3 and 61 or 1
+			if p.after==release then stands.stop(0x2e);music.band.fade(apu.sample_sequence()) end -- 19168
+			if p.after==release+211 then
+				music.band.stop();sound.use_slots(0,11);stands.resume() -- 19246 -> 17a6c
+				return p.resolved
+			end
 		elseif p.after==(p.resolved==3 and 241 or 121) then
 			p.kicks=p.kicks+1;p.after=0
 			local w<const> = verdict(p.kicks,p.us,p.fr)
 			if w==1 or w==2 then
 				p.winner=p.first_side==0 and w or 3-w
 				for i=p.kicks,9 do p.marks[i]=2 end
+				for port=0,1 do
+					local pad<const> = m.cup.pads[port]
+					if pad.actor and pad.side~=2-p.winner then detach(m,pad) end -- 194b4
+				end
+				music.band.fade(apu.sample_sequence()) -- 194c6
+			elseif w==255 and p.taker and p.goalie then
+				p.winner=both_out -- 1952a: whistle and hard stop, no fade, no extra pair
 			else
 				if w==255 then
 					p.us=0;p.fr=0
@@ -160,4 +208,4 @@ local advance<const> = function(m,keys,tick)
 	p.flight_age=p.flight_age+1
 	return 0
 end
-return {begin=begin,advance=advance,verdict=verdict}
+return {begin=begin,advance=advance,verdict=verdict,both_out=both_out}

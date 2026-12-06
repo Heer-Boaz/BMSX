@@ -17,7 +17,7 @@ local draw<const> = function(batch,m)
 	end
 	local sc,sx,sy=camera.project(m,0x180,0x1080,0)
 	local unit=math.min(256,sc//1024)
-	art.draw(batch,p.shooter_pose,2*(p.taker and p.taker.captain.kit or odd),160-sx,240-sy,unit,unit)
+	art.draw(batch,p.shooter_pose,2*p.shooter_kit,160-sx,240-sy,unit,unit)
 	if p.target<0 and p.wind<0 then art.draw(batch,p.taker and 0x15f2+p.taker.port or 0x15f1,0,200-sx+sc*192//524288,256-sy-sc*192//524288,256,256) end
 	sc,sx,sy=camera.project(m,p.keeper_x//65536,0x480,p.keeper_z//65536)
 	unit=math.min(256,sc//1024)
