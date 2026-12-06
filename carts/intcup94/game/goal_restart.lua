@@ -57,7 +57,14 @@ local advance<const> = function(m)
 	local busy=false
 	for i=1,22 do
 		local a<const> = m.players[i]
-		if a.goal_task then
+		if a.set_task then
+			-- A quick goal off the delivery can arrive before the taker
+			-- has finished his throw or run-up. Finish that live task
+			-- before his queued goal reaction; do not resume it at kickoff.
+			a.set_task()
+			if a==owner then busy=a.set_task~=nil end
+			if a.slot==10 then keeper.publish(a) end
+		elseif a.goal_task then
 			if a.goal_queued then
 				local moving
 				if a.slot==10 then

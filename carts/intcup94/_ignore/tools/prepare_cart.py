@@ -133,6 +133,6 @@ for address, words in ((0xA69E, 5), (0xA9CA, 4), (0xC688, 10), (0xB3D4, 12),
                        (0xAE98, 7), (0xA716, 6), (0xA64C, 15),
                        (0xAEF0,9), (0xAD98,10), (0xAE3A,10), (0xAE36,2),
                        (0xAF6A,16), (0xB014,44), (0xB100,11), (0xB18E,6),
-                       (0xB19A,9), (0xB288,15)):
+                       (0xB19A,9), (0xB288,15), (0x17C92,4)):
     animation += struct.pack(f'<{words}H', *struct.unpack_from(f'>{words}H', program, address))
 (out / 'ic_animation.bin').write_bytes(animation)

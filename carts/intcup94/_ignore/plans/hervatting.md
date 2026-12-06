@@ -1,5 +1,7 @@
 # Een doelpunt onderbreekt de wedstrijd, maar begint geen nieuwe
 
+**Vervolgmeting:** [inworp, hoekschop en doeltrap](uitbal.md). De oude OUT/Start-grens hieronder beschrijft deze eerdere meetstand, niet de huidige cartridge.
+
 Speel VS–Frankrijk. Na de goal vieren de spelers, reageert de bank en beweegt de camera terug naar de middencirkel. De ploeg die het doelpunt tegen kreeg neemt de aftrap; de klok loopt vanaf de oude tijd verder. Je hoeft niets in te drukken. De eerdere [doelmeting](doelpunt.md) blijft de vergelijking van net, klok, portretten en groot scorebord. Alleen bij een **uitbal** geeft deze versie nog `OUT   START: NEW MATCH`.
 
 ## Van de ’94-ROM naar een speelbare scène

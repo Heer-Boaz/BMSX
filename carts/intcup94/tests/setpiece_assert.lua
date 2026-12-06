@@ -1,0 +1,159 @@
+local match<const> = require('game/match')
+local set<const> = require('game/set_piece')
+local ball<const> = require('game/ball')
+local s16<const> = require('game/words').signed16
+
+-- Reproduce with _ignore/tools/setpiece_digests.py. Positions/eligibility
+-- are inputs to 177b0. All positions, headings, composites and ball words
+-- after dispatch are calculated in the cart, not played back from MAME.
+local lineup<const> = function(m,side,words)
+	for i=0,9 do
+		local a<const> = m.players[side*11+i+1]
+		if not a.set_task then
+			a.x,a.y=s16(words[i*3+1]),s16(words[i*3+2])
+			a.place=words[i*3+3]==0 and 2 or 3
+		end
+	end
+end
+
+local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim)
+	local m<const> = match.new()
+	local b<const>,a<const> = m.ball,m.players[slot+1]
+	local out<const>,spot<const>,owner<const>,flags<const> = state[1],state[2],state[3],state[4]
+	local placed<const>,whistle<const>,release<const> = flight[1],flight[2],flight[3]
+	m.line_x,m.line_y=s16(spot>>16),s16(spot);m.owner=m.players[owner+1]
+	b.flags=flags;m.owner.has_ball=flags&0x8000~=0
+	b.x,b.y,b.z=entry[5],entry[6],entry[7];m.rng=entry[4]
+	set.begin(m)
+	local g<const> = m.set_piece
+	assert(g.kind==kind and g.side==a.side)
+	if choice then lineup(m,a.side,choice) end
+	for i=1,30 do set.advance(m) end
+	assert(g.taker==a,'wrong player appointed')
+	if aim then lineup(m,a.side,aim) end
+	a.fx,a.fy,a.facing=entry[1],entry[2],entry[3]
+	a.x,a.y=a.fx//65536,a.fy//65536;a.visible=true
+	local ha,hp,hb,hs=0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5
+	local ci=1
+	for t=out+31,release+5 do
+		m.tick=t-0x94e
+		if ci<=#commands and commands[ci]==t then a.command=commands[ci+1];ci=ci+2 end
+		a.set_task(m,a,g)
+		if m.phase==3 then set.advance(m) end
+		if not b.parked then ball.advance(b,m.tick) end
+		if t<placed then
+			ha=(ha~(a.x&65535))*16777619;ha=(ha~(a.y&65535))*16777619;ha=(ha~a.facing)*16777619
+		elseif t<=release then
+			hs=(hs~(a.x&65535))*16777619;hs=(hs~(a.y&65535))*16777619
+			if kind~=set.goal_kick or a.motion~=0 then hs=(hs~a.facing)*16777619 end
+			if kind==set.throw_in or (kind==set.goal_kick and a.motion==0) then
+				local kit<const> = a.kit<<16
+				hp=(hp~(a.graphic|(a.plain&1==0 and kit or 0)))*16777619
+				if a.layer2~=0 then hp=(hp~(a.layer2|(a.plain&2==0 and kit or 0)))*16777619 end
+			end
+		end
+		assert(m.phase==(t<whistle and 3 or 1),'whistle at '..t..' phase '..m.phase)
+		assert(b.kicks==(t<release and 0 or 1),'release at '..t)
+		if t>=release then
+			hb=(hb~b.x)*16777619;hb=(hb~b.y)*16777619;hb=(hb~b.z)*16777619
+			hb=(hb~b.vz)*16777619;hb=(hb~b.speed)*16777619;hb=(hb~b.heading)*16777619;hb=(hb~b.flags)*16777619
+		end
+	end
+	assert(ha==flight[6],'approach '..ha)
+	assert(b.land_x==s16(flight[4]) and b.land_y==s16(flight[5]),'land '..b.land_x..' '..b.land_y)
+	assert(hs==flight[9],'placing, aiming and release stance '..hs)
+	assert(hp==flight[7],'submitted layers and palette '..hp)
+	assert(hb==flight[8],'six ball ticks '..hb)
+end
+
+local us_candidates<const> = {0x3c2,0xf61,0x1,0x2f2,0x130c,0x1,0x5b4,0xa0e,0x1,0xb8e,0x1781,0x1,0x676,0xc10,0x1,0xa99,0xd94,0x1,0xd3c,0x1292,0x1,0x608,0xb04,0x1,0x745,0xdb9,0x1,0x928,0x1041,0x1}
+
+return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
+	-- No division of the task here: a pad held at kickoff drives all 22
+	-- actors, officials and the live ball. The full-field receiver/angle
+	-- difference after release is recorded in uitbal.md, not made a spec.
+	cold_far_line=function()
+		local m<const> = match.new()
+		m.rng=0x908e
+		local thrower,whistled,released
+		for i=0x94e,0xbb0 do
+			local old<const> = m.phase;match.advance(m,i>=0xa2e and 1 or 0)
+			local b<const> = m.ball
+			if i==0xaa7 then
+				assert(m.phase==3 and m.line_x==0x40 and m.line_y==0x190a and b.flags==0x8840)
+			elseif i==0xac5 then
+				thrower=m.set_piece.taker;assert(thrower==m.players[20] and not b.parked)
+			end
+			if i==0xaec then assert(b.parked and m.owner==thrower and thrower.throw_pose) end
+			if old==3 and m.phase==1 then assert(i==0xb5f and b.parked);whistled=true end
+			if whistled and not released and not b.parked then
+				assert(i==0xb68 and b.speed==32 and b.flags&0x40~=0);released=true
+			end
+			if released and b.flags&0x8000~=0 then
+				assert(m.phase==1 and b.flags&0xe0==0 and m.owner~=thrower);return
+			end
+		end
+		error('no legal first receiver after the throw')
+	end,
+	goal_lines_follow_last_touch=function()
+		for last=0,1 do
+			for goal=0,1 do
+				for edge=0,1 do
+					local m<const> = match.new()
+					m.ball.flags=0x20|last;m.line_x=goal==0 and 0x1a08 or -0x1a08;m.line_y=edge==0 and 0x900 or 0x1390
+					set.begin(m)
+					local g<const> = m.set_piece
+					assert(g.side==1-last and (g.kind==set.corner)==(last==goal))
+					if g.kind==set.corner then
+						assert(g.x==(goal==0 and 0x1a80 or -0x1a80) and g.y==(edge==0 and 0x80 or 0x1980))
+					else assert(g.x==m.line_x and g.y==m.line_y) end
+				end
+			end
+		end
+	end,
+	touch_far=function()
+		compare(0x2,
+			0x13,
+			{0xaa7,0x40190a,0x0,0x8840},
+			{0xf9bcffff,0x17560000,0xc0,0xaf59,0x9fcc,0x3b14,0x0},
+			{0xaec,0xb5f,0xb68,0x2e1,0x11f1,0xaa332a32,0x6c989a99,0xe48314f3,0xadfad37d},
+			{0xaec,0x3b},
+			{0x3e6,0xea8,0x1,0x2f9,0x12b0,0x1,0xc00,0xa68,0x1,0xae0,0x15dd,0x1,0x4,0xb7d,0x1,0x42,0x1263,0x1,0xf91a,0xae6,0x1,0xf9ae,0xf48,0x1,0xf9bc,0x1756,0x1,0xf107,0xf13,0x1},
+			{0x135e,0xb2e,0x1,0x1364,0x10de,0x1,0xe7c,0x89c,0x1,0xeda,0x1398,0x1,0x356,0x7ac,0x1,0x346,0x10d6,0x1,0xfb04,0x8be,0x1,0xfbfa,0xb1e,0x1,0x30,0x197a,0x0,0xf2d4,0xb9e,0x1})
+	end,
+	touch_us=function()
+		compare(0x2,
+			0x5,
+			{0xd9e,0x128200fd,0xb,0x4841},
+			{0xa990000,0xd940000,0xd0,0x0,0xb11e,0x5826,0x0},
+			{0xe0f,0xf0a,0xf13,0x1268,0x8a8,0xcf838d58,0x2ecce421,0x360c0c8d,0x9175fca2},
+			{0xe0f,0x37,0xe70,0x3f},
+			us_candidates)
+	end,
+	touch_aim=function()
+		compare(0x2,
+			0x5,
+			{0xd9e,0x128200fd,0xb,0x4841},
+			{0xa990000,0xd940000,0xd0,0x0,0xb11e,0x5826,0x0},
+			{0xe0f,0xe2a,0xe33,0xcbf,0x651,0xcf838d58,0x9ef6e421,0x67084d8d,0xff5bd382},
+			{0xe0f,0x37,0xe2a,0x17},
+			us_candidates)
+	end,
+	corner=function()
+		compare(0x1,
+			0xc,
+			{0xd03,0x1a0612b0,0xa,0x824},
+			{0xcfa0000,0x12ae0000,0x0,0x174e,0x9506,0x11dc,0x0},
+			{0xd71,0xdbb,0xdbb,0x13aa,0xa02,0x5d2cbb35,0x811c9dc5,0x5ec6c0bf,0x9a44d96f},
+			{0xd71,0x3f},
+			{0xc04,0xf9a,0x1,0xcfa,0x12ae,0x1,0xbd6,0xbde,0x1,0x776,0x168c,0x1,0x444,0xba4,0x1,0x3fa,0x13f4,0x1,0xfbd4,0xb3a,0x1,0xfc38,0xe34,0x1,0xfccc,0x1636,0x1,0xf41c,0xe40,0x1})
+	end,
+	wide_shot=function()
+		compare(0x0,
+			0x15,
+			{0xe1c,0xe5d008ee,0x1,0x824},
+			{0xe6fc4eef,0xaaa4f30,0xa0,0xddb,0xd0d8,0x8f78,0x0},
+			{0xe46,0xeec,0xeec,0xf8a0,0x1477,0x96027569,0x4e8a4765,0x3aff0783,0x2385136},
+			{0xe46,0x3e})
+	end,
+}}

@@ -29,7 +29,7 @@ def score_shapes(rom):
     # 23b70: a caption is a line of 1dae8 matrix glyphs. Space and I
     # consume a single column; the other letters consume two. Keep the
     # original line, including internal spaces, as one sparse PF rectangle.
-    for i,program in enumerate((0x23726,0x23430)):
+    for i,program in enumerate((0x23726,0x23430,0x2344C,0x2349A,0x2369C)):
         rows=[[],[],[]]
         ptr=program+6
         while (code:=struct.unpack_from('>H',rom,ptr)[0])!=0xffff:

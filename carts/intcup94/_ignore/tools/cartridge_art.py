@@ -13,7 +13,7 @@ def pack_players(program, regions, out):
              (0x259, 80), (0x2B1, 64), (0x391, 120), (0x4EF, 0x62B-0x4EF), (0x62B, 96), (0x693, 8)]
     ids = {g + offset for start, n in bases for g in range(start, start + n) for offset in (0, 0x6E6)}
     # 20e48 / 20ef6: the referee uses his own 0xbb LOD displacement.
-    ref = [*range(0x11F9, 0x1259), *range(0x1298, 0x12A8), *range(0x12A9, 0x12B2)]
+    ref = [*range(0x11F9, 0x1259), *range(0x1298, 0x12B4)]
     ids.update(g + lod for g in ref for lod in (0, 0xBB))
     # Keepers use their own three-layer stance, running and side-step sprites,
     # with no outfielder LOD displacement at 12c54 / 13374 / 13434.
@@ -28,6 +28,7 @@ def pack_players(program, regions, out):
     ids.update(range(0x1620,0x162b))
     ids.update(range(0x13dd,0x140f))  # 22b14 attendants: 25 near and 25 distant poses
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
+    ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
     ids.update((0x11ED, 0x1472, 0x1473, 0x154C))  # P1 marker (da12), left/right posts (e2f4)
     # Keep one copy per original 16x16 pen image. Mirroring and zoom use

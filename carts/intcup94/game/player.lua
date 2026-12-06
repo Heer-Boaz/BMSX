@@ -44,7 +44,7 @@ local new<const> = function(side,slot)
 	local walk<const> = stats[2]
 	local a<const> = {slot=slot,goals=0,role=rows[idx],side=side,x=x,y=rows[idx+2],z=0,home_x=x,home_y=rows[idx+2],
 		facing=0,target=0,walk=walk,dribble=stats[3],challenge_skill=stats[4],captain=side==0 and slot==0,boost=0,has_ball=false,held_ticks=0,new_turn=true,receiver=nil,last_receiver=-1,play=0,aerial=0,place=0,pose_stride=8,kick_graphic=0,
-		gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=0x633,layer2=0,layer3=0,moving=false,action=0,pose_pc=0,pose_wait=0,kit=side,approach=false,
+		plain=0,gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=0x633,layer2=0,layer3=0,moving=false,action=0,pose_pc=0,pose_wait=0,kit=side,approach=false,
 		bearing=0,distance=0,scan_left=1,work_dist=0xff000000,mark_dist=0xff000000,
 		work_mark=nil,mark=nil,lane=0,aim_x=0,aim_y=0,turn_sign=0,last_face=0,
 		command=63,last_command=63,turn_graphic=0,turn_hold=0,pivot_left=0,pivot_frames=0,pivot_base=0,pivot_face=0,turn_command=0,task=0,remaining=0,switch_wait=0,pursuing=false,defending=false,slide_speed=0,sliding=false,reaction=false,hit_step=0,hit_flags=0,hit_speed=0,hit_dz=0,hit_heading=0,draw_z=0,attacker=nil}
@@ -121,4 +121,4 @@ local publish<const> = function(a)
 	elseif a.idle~=0 then a.graphic=a.idle+oct
 	else stand(a,oct) end
 end
-return {new=new,approach=approach,move=move,run=run,turn=turn,animate=animate,publish=publish,ready=ready,stand=stand}
+return {new=new,directions=directions,approach=approach,move=move,run=run,turn=turn,animate=animate,publish=publish,ready=ready,stand=stand}

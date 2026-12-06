@@ -9,7 +9,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--mame', required=True, type=Path)
 parser.add_argument('--rom-dir', required=True, type=Path)
 parser.add_argument('--game', choices=('pwrgoal', 'intcup94'), default='intcup94')
-parser.add_argument('--route', choices=('idle', 'right', 'shoot', 'pass', 'flank', 'flank-shot'), required=True)
+parser.add_argument('--route', choices=('idle', 'right', 'shoot', 'pass', 'flank', 'flank-shot', 'touch-far', 'touch-us', 'touch-aim', 'wide-shot', 'corner'), required=True)
 parser.add_argument(
     '--trace-kickoff',
     action='store_true',
@@ -19,6 +19,7 @@ parser.add_argument('--trace-attack', action='store_true',
                     help='Observe both 2.2O keepers and the ball during the open-play attack, through tick 0xd7f.')
 parser.add_argument('--celebration-variant',type=int,choices=range(1,8),
                     help='Controlled comparison ONLY: replace the regular goal variant at 16fae.')
+parser.add_argument('--trace-out', action='store_true',help='Observe the first World 2.2O out ball, its taker and the return to play.')
 parser.add_argument('--trace-restart', action='store_true', help='Record the first goal, actor paths, live camera and conceding kickoff.')
 parser.add_argument('--trace-goal', action='store_true',
                     help='Follow the first natural French goal through presentation and the next kickoff.')
@@ -147,6 +148,11 @@ if args.trace_restart:
         content=script.read_text().replace('bpset 16fae,1,{',f'bpset 16fae,1,{{do b@4127d1={args.celebration_variant};')
         script=out/'controlled-variant.debug'
         script.write_text(content)
+    command.extend(['-debug','-debugger','qt','-debugscript',str(script),'-debuglog'])
+if args.trace_out:
+    assert args.game=='intcup94'
+    env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_OUT_PLAY='1', IC94_STOP='5000')
+    script = Path(__file__).with_name('setpiece_trace.debug').resolve()
     command.extend(['-debug','-debugger','qt','-debugscript',str(script),'-debuglog'])
 if args.trace_service:
     from service_capture import observe

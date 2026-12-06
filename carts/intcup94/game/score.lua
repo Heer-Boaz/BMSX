@@ -156,4 +156,4 @@ local advance<const> = function(m,busy)
 		elseif age==125 then s.large=false;s.command=4 end
 	end
 end
-return {new=new,flags=flags,clock=clock,opening=opening,award=award,advance=advance,kickoff=kickoff}
+return {slide=slide,new=new,flags=flags,clock=clock,opening=opening,award=award,advance=advance,kickoff=kickoff}

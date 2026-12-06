@@ -1,0 +1,22 @@
+[
+  {"frame": 196, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": true, "value": 1, "timestamp": 3920, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 197, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowRight", "down": true, "value": 1, "timestamp": 3940, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 257, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": false, "value": 0, "timestamp": 5140, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 321, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": true, "value": 1, "timestamp": 6420, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 337, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": false, "value": 0, "timestamp": 6740, "pressId": 5, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 390, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": true, "value": 1, "timestamp": 7800, "pressId": 6, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 397, "event": {"type": "button", "deviceId": "keyboard:0", "code": "KeyX", "down": true, "value": 1, "timestamp": 7940, "pressId": 7, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 401, "event": {"type": "button", "deviceId": "keyboard:0", "code": "KeyX", "down": false, "value": 0, "timestamp": 8020, "pressId": 8, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 401, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": false, "value": 0, "timestamp": 8020, "pressId": 9, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 401, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowRight", "down": false, "value": 0, "timestamp": 8020, "pressId": 10, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 580, "capture": true, "description": "ball rolls out after the clearance"},
+  {"frame": 631, "capture": true, "description": "American throw-in at the near line"},
+  {"frame": 680, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowRight", "down": true, "value": 1, "timestamp": 13600, "pressId": 11, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 684, "capture": true, "description": "1P directs the throw"},
+  {"frame": 701, "event": {"type": "button", "deviceId": "keyboard:0", "code": "KeyC", "down": true, "value": 1, "timestamp": 14020, "pressId": 12, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 705, "event": {"type": "button", "deviceId": "keyboard:0", "code": "KeyC", "down": false, "value": 0, "timestamp": 14100, "pressId": 13, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 710, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowRight", "down": false, "value": 0, "timestamp": 14200, "pressId": 14, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 713, "capture": true, "description": "pass-button release"},
+  {"frame": 746, "capture": true, "description": "next player takes over"},
+  {"frame": 808, "capture": true, "description": "match continues"}
+]

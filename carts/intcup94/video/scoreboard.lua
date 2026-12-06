@@ -1,4 +1,6 @@
 local art<const> = require('video/indexed')
+-- X starts at 16 times the original PF program column.
+rodata caption_x: u8[] = {32,48,32,0,48}
 local big<const> = 0x1880
 
 local draw<const> = function(batch,s)
@@ -27,7 +29,7 @@ local draw<const> = function(batch,s)
 		end
 	end
 	if s.caption~=0 then
-		local x<const> = s.caption==1 and 32 or 48
+		local x<const> = caption_x[s.caption-1]
 		art.draw(batch,0x189f+s.caption,0,x+s.slide,96,256,256)
 	elseif s.last_zoom>=0 and s.zoom>=0 then
 		-- 61e/6cc: X scroll is explicitly a publication behind Y. The

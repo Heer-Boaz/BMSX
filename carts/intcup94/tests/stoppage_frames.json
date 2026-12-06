@@ -95,14 +95,14 @@
     "description": "USA approaches the French box"
   },
   {
-    "frame": 436,
+    "frame": 420,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": true,
       "value": 1,
-      "timestamp": 8720,
+      "timestamp": 8400,
       "pressId": 6,
       "modifiers": {
         "ctrl": false,
@@ -113,19 +113,19 @@
     }
   },
   {
-    "frame": 436,
+    "frame": 420,
     "capture": true,
     "description": "P1 lines up the shot at the right goal"
   },
   {
-    "frame": 437,
+    "frame": 421,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": true,
       "value": 1,
-      "timestamp": 8740,
+      "timestamp": 8420,
       "pressId": 7,
       "modifiers": {
         "ctrl": false,
@@ -136,14 +136,14 @@
     }
   },
   {
-    "frame": 442,
+    "frame": 426,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "KeyX",
       "down": false,
       "value": 0,
-      "timestamp": 8840,
+      "timestamp": 8520,
       "pressId": 8,
       "modifiers": {
         "ctrl": false,
@@ -154,14 +154,14 @@
     }
   },
   {
-    "frame": 443,
+    "frame": 427,
     "event": {
       "type": "button",
       "deviceId": "keyboard:0",
       "code": "ArrowUp",
       "down": false,
       "value": 0,
-      "timestamp": 8860,
+      "timestamp": 8540,
       "pressId": 9,
       "modifiers": {
         "ctrl": false,
@@ -172,12 +172,12 @@
     }
   },
   {
-    "frame": 460,
+    "frame": 444,
     "capture": true,
     "description": "USA scores; the ball rebounds in the net"
   },
   {
-    "frame": 532,
+    "frame": 516,
     "capture": true,
     "description": "GOAL with both coach reactions"
   },

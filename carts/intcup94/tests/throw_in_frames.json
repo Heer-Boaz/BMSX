@@ -1,0 +1,10 @@
+[
+  {"frame": 196, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": true, "value": 1, "timestamp": 3920, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 318, "capture": true, "description": "over the near touchline"},
+  {"frame": 377, "capture": true, "description": "THROW IN on the French restart"},
+  {"frame": 380, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": false, "value": 0, "timestamp": 7600, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 439, "capture": true, "description": "French receiver and the referee"},
+  {"frame": 477, "capture": true, "description": "thrower ready"},
+  {"frame": 511, "capture": true, "description": "throw to the field"},
+  {"frame": 585, "capture": true, "description": "back in open play"}
+]

@@ -1,4 +1,5 @@
 local geo<const> = require('game/geometry')
+local divs<const> = require('game/words').divs
 local next_word<const> = require('game/random').advance
 local steps<const>: *word = geo.ref_step
 local scripts<const>: *u16 = require('game/poses').program+62
@@ -11,6 +12,45 @@ end
 
 local advance<const> = function(m)
 	local r<const> = m.ref
+	-- 20a98 / 20ae0: the official runs to the crossing or corner,
+	-- turns, then points. His ordinary watch-ball RNG does not run here.
+	local g<const> = r.signal
+	if g then
+		r.signal=nil
+		local left<const> = g.kind==2 and g.x<r.x//65536 or g.kind==1 and g.x<0
+		local dx<const> = g.x+(left and 256 or -256)-r.x//65536
+		local dy<const> = g.y+(g.kind==1 and (g.y>=0xe80 and 64 or -64) or 0)-r.y//65536
+		local h<const>,d<const> = geo.polar(dx,dy)
+		r.mode=9;r.aim=(h+16)&0xe0;r.mirror=left;r.cycle=0;r.step=0
+		r.remaining=d//36-1
+		r.x=r.x&0xffff0000;r.y=r.y&0xffff0000
+		if r.remaining>0 then r.vx=divs(dx<<16,r.remaining+1);r.vy=divs(dy<<16,r.remaining+1) end
+	end
+	if r.mode==9 then
+		if r.remaining>0 then
+			r.remaining=r.remaining-1;r.x=r.x+r.vx;r.y=r.y+r.vy
+			r.step=r.step+42130
+			if r.step>=65536 then r.step=r.step-65536;r.cycle=(r.cycle+4)&31 end
+			local d<const> = ((r.aim-r.facing+128)&255)-128
+			r.facing=(r.facing+math.max(-8,math.min(8,d)))&255
+			return
+		end
+		r.mode=10;r.aim=r.y//65536>=0xe80 and 192 or 64
+	end
+	if r.mode==10 then
+		if m.phase~=3 then r.remaining=0;r.mode=0
+		elseif r.facing~=r.aim then
+			local d<const> = ((r.aim-r.facing+128)&255)-128
+			r.facing=(r.facing+math.max(-8,math.min(8,d)))&255;return
+		else r.mode=11;r.pose=0x12af;r.remaining=16 end
+	end
+	if r.mode==11 then
+		if r.remaining==0 then
+			if r.pose==0x12af then r.pose=0x12b0;r.remaining=40
+			elseif m.phase==3 then r.remaining=8 else r.mode=0 end
+		end
+		if r.mode==11 then r.remaining=r.remaining-1;return end
+	end
 	if m.tick<118 then return end -- 9c4: opening whistle task is signalled
 	if m.tick==118 then r.remaining=79;r.mode=1 end
 	if r.mode==1 then

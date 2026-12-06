@@ -1,0 +1,18 @@
+[
+  {"frame": 196, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": true, "value": 1, "timestamp": 3920, "pressId": 1, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 197, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowRight", "down": true, "value": 1, "timestamp": 3940, "pressId": 2, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 251, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": false, "value": 0, "timestamp": 5020, "pressId": 3, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 305, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": true, "value": 1, "timestamp": 6100, "pressId": 4, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 321, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowUp", "down": false, "value": 0, "timestamp": 6420, "pressId": 5, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 408, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": true, "value": 1, "timestamp": 8160, "pressId": 6, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 415, "event": {"type": "button", "deviceId": "keyboard:0", "code": "KeyX", "down": true, "value": 1, "timestamp": 8300, "pressId": 7, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 419, "event": {"type": "button", "deviceId": "keyboard:0", "code": "KeyX", "down": false, "value": 0, "timestamp": 8380, "pressId": 8, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 419, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowDown", "down": false, "value": 0, "timestamp": 8380, "pressId": 9, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 419, "event": {"type": "button", "deviceId": "keyboard:0", "code": "ArrowRight", "down": false, "value": 0, "timestamp": 8380, "pressId": 10, "modifiers": {"ctrl": false, "alt": false, "shift": false, "meta": false}}},
+  {"frame": 433, "capture": true, "description": "American shot misses"},
+  {"frame": 487, "capture": true, "description": "GOAL KICK awarded to France"},
+  {"frame": 550, "capture": true, "description": "goalkeeper at the spot"},
+  {"frame": 612, "capture": true, "description": "before the run-up"},
+  {"frame": 629, "capture": true, "description": "ball leaving the box"},
+  {"frame": 689, "capture": true, "description": "ball is playable again"}
+]

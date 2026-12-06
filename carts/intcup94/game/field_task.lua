@@ -27,8 +27,17 @@ local advance<const> = function(m,a,keys,t)
 	a.idle=0;a.stride=0;a.overlay=0;a.moving=false
 	local busy<const> = resume(m,a)
 	if not busy then
-		if a.place~=0 and m.phase~=4 then a.place=0;a.target=a.facing;a.task=0;a.remaining=0 end
-		if m.phase==4 and a.place~=0 then regroup(m,a)
+		if a.place~=0 and m.phase~=4 and m.phase~=3 then a.place=0;a.target=a.facing;a.task=0;a.remaining=0 end
+		if (m.phase==4 or m.phase==3) and (a.place==1 or a.place==2 or m.phase==4 and a.place==3) then regroup(m,a)
+		elseif m.phase==3 then
+			if a==m.selected then a.target=geometry.polar(b.x//65536-a.x,b.y//65536-a.y)
+			else
+				-- 2e752: before task 08 arrives, 2924 is still the
+				-- previous formation anchor, not the rolling ball.
+				relations.scan(m,a,a.x,a.y)
+				a.target=(geometry.polar(m.stop_x-a.x,m.stop_y-a.y)+16)&0xe0
+			end
+			player.turn(a,a.target);a.last_face=a.facing;player.ready(a)
 		elseif m.phase==0 then player.approach(a,b)
 		elseif a==m.selected then
 			a.boost=0

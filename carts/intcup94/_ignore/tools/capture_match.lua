@@ -16,13 +16,24 @@ local events = {{1050,'coin',1},{1054,'coin',0},{1300,'start',1},{1310,'start',0
     {2100,'a',1},{2110,'a',0},{2400,'a',1},{2410,'a',0}}
 local route = os.getenv('IC94_ROUTE')
 local movement = route ~= 'idle'
-if route=='flank' or route=='flank-shot' then
+if route=='touch-far' then
+    events[#events+1]={2840,'up',1};events[#events+1]={3370,'up',0}
+elseif route=='corner' then
+    for _,e in ipairs({{2840,'left',1},{2840,'up',1},{2920,'up',0},{3600,'left',0}}) do events[#events+1]=e end
+elseif route=='flank' or route=='flank-shot' or route=='wide-shot' or route=='touch-us' or route=='touch-aim' then
     -- Physical USA run. France's keeper receives the ball in round one;
     -- nothing reads a position to choose or trigger this shot.
-    for _,e in ipairs({{2840,'right',1},{2840,'down',1},{2880,'down',0},{2944,'up',1},
-        {2968,'up',0}}) do events[#events+1]=e end
+    local home_throw=route=='touch-us' or route=='touch-aim'
+    local cut=home_throw and 2864 or 2880
+    local bend=home_throw and 2928 or 2944
+    local straight=home_throw and 2936 or 2968
+    for _,e in ipairs({{2840,'right',1},{2840,'down',1},{cut,'down',0},{bend,'up',1},
+        {straight,'up',0}}) do events[#events+1]=e end
     local shot=route=='flank' and {{3795,'a',1},{3798,'a',0},{3798,'right',0}}
         or {{3819,'up',1},{3820,'a',1},{3824,'a',0},{3824,'right',0},{3824,'up',0}}
+    if route=='wide-shot' then shot={{3802,'down',1},{3812,'a',1},{3816,'a',0},{3816,'right',0},{3816,'down',0}}
+    elseif route=='touch-us' then shot={{3930,'right',0}}
+    elseif route=='touch-aim' then shot={{3860,'b',1},{3864,'b',0},{3865,'right',0}} end
     for _,e in ipairs(shot) do events[#events+1]=e end
 elseif movement then
     events[#events+1]={2895,'right',1}
@@ -88,6 +99,11 @@ if ic94 and movement and os.getenv('IC94_TRACE')=='1' then
     duel=assert(io.open(out..'/duel.csv','w'))
     duel:write('tick,slot,x,y,z,facing,target,dist,ball_angle,selected,rng,ref_x,ref_y,ref_face\n')
 end
+local outlet, first_out
+if os.getenv('IC94_OUT_PLAY')=='1' then
+    outlet=assert(io.open(out..'/setpiece.csv','w'))
+    outlet:write('tick,slot,x,y,z,facing,flags,task,command,ready,walk,role,selected,rng,clock,fraction,stop,spot_x,spot_y,banner,tracking,offset_x,offset_y,target,ball_flags,owner,land_x,land_y,land_ticks,activity\n')
+end
 local restart
 if os.getenv('IC94_RESTART')=='1' then
     restart=assert(io.open(out..'/restart.csv','w'))
@@ -135,6 +151,21 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
                 ram:read_u16(a+0x38),ram:read_u16(a+0x3a)},','),'\n')
         end
     end
+    if outlet and f>2800 and not first_out and flags&0x60~=0 and last&0xe0==0 then
+        first_out=f
+        for offset=0,600,15 do take[f+offset]=true end
+    end
+    if outlet and first_out and f<=first_out+770 then
+        for slot=0,21 do
+            local a=0x40f568+slot*256
+            outlet:write(table.concat({tick,slot,ram:read_u16(a+8),ram:read_u16(a+10),ram:read_u16(a+12),
+                ram:read_u16(a+6),ram:read_u16(a),ram:read_u16(a+0x1e),ram:read_u16(a+0x16),ram:read_u8(a+0x27),
+                ram:read_u16(a+0x2c),ram:read_u16(a+0x14),(ram:read_u32(0x410e90)-0x40f568)//256,ram:read_u16(0x40e85c),
+                ram:read_u16(0x411f06),ram:read_u8(0x411f08),ram:read_u16(0x411d5a),ram:read_u16(0x411b02),ram:read_u16(0x411b04),
+                ram:read_u16(0x4127c8),ram:read_u8(0x411d48),ram:read_u16(0x411d3e),ram:read_u16(0x411d40),ram:read_u32(0x411d42),
+                flags,ram:read_u32(owner),ram:read_u16(0x411abc),ram:read_u16(0x411abe),ram:read_u16(0x411ac0),ram:read_u16(a+0x1c)},','),'\n')
+        end
+    end
     last=flags
     if take[f] then picture(f); if f==2800 or f==2955 or f==goal then dump(f) end end
     local e=events[event]
@@ -143,7 +174,7 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
     end
     if f==stop then
         local done=assert(io.open(out..'/complete.csv','w')); done:write('mame,last_frame,first_goal_flag\n',emu.app_version(),',',f,',',goal or '', '\n');done:close()
-        inputs:close();frames:close();audio:close();if duel then duel:close() end;if restart then restart:close() end;m:exit()
+        inputs:close();frames:close();audio:close();if duel then duel:close() end;if restart then restart:close() end;if outlet then outlet:close() end;m:exit()
     end
 end)
 _G.intcup94_observation=handles

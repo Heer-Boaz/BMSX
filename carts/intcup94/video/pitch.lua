@@ -1,7 +1,6 @@
 local gpu<const> = require('cartlib/gx/gpu')
 local list<const> = require('cartlib/gx/command_list')
 local camera<const> = require('video/camera')
-local stoppage<const> = require('video/stoppage')
 local scoreboard<const> = require('video/scoreboard')
 local stadium<const> = require('video/stadium')
 local art<const> = require('video/indexed')
@@ -103,7 +102,7 @@ local present<const> = function(m,target)
 		local lod=0
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
-		elseif i<27 and i~=11 and i~=22 and i~=25 and sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		elseif i<27 and i~=11 and i~=22 and i~=25 and not (i<=22 and m.players[i].throw_pose) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i>26 then
 			local a<const> = staff[staff.order[i-26]]
@@ -117,7 +116,11 @@ local present<const> = function(m,target)
 				art.draw(batch,(r.mode==2 and 0x1209 or 0x12ae)+n+lod,0,x,y,unit,unit)
 				art.draw(batch,r.pose+n+lod,0,x,y,unit,unit)
 			elseif r.mode>=4 and r.mode<=6 then art.draw(batch,r.pose+lod,0,x,y,unit,unit,r.facing==128)
-			elseif r.mode==8 then art.draw(batch,0x1211+((r.cycle>>2)<<3)+oct+lod,0,x,y,unit,unit)
+			elseif r.mode==11 then
+				local n<const> = r.facing==192 and 3 or 0
+				art.draw(batch,0x12a8+n+lod,0,x,y,unit,unit,r.mirror)
+				art.draw(batch,r.pose+n+lod,0,x,y,unit,unit)
+			elseif r.mode==8 or r.mode==9 then art.draw(batch,0x1211+((r.cycle>>2)<<3)+oct+lod,0,x,y,unit,unit)
 			else
 				art.draw(batch,0x1209+oct+lod,0,x,y,unit,unit)
 				art.draw(batch,0x1201+oct+lod,0,x,y,unit,unit)
@@ -136,7 +139,7 @@ local present<const> = function(m,target)
 				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
 				art.draw(batch,0x154c,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end
-			local plain<const> = (i==11 or i==22) and a.plain or 0
+			local plain<const> = a.plain
 			if (not split or a~=holder) and a.graphic+lod<0x1721 then art.draw(batch,a.graphic+lod,plain&1==0 and (a.kit<<1) or 0,x,y,unit,unit) end
 			if a.layer2~=0 then art.draw(batch,a.layer2+lod,plain&2==0 and (a.kit<<1) or 0,x,y,unit,unit) end
 			if a.prop then art.draw(batch,a.prop,a.kit<<1,x,y,unit,unit,a.prop_mirror) end
@@ -152,10 +155,6 @@ local present<const> = function(m,target)
 		art.draw(batch,0x11ed,0,160-sx,240-sy-lift,256,256)
 	end
 	scoreboard.draw(batch,m.score)
-	if m.phase==3 then stoppage.draw(batch) end
 	art.submit(batch)
 end
-local init<const> = function()
-	art.init();stoppage.init()
-end
-return {init=init,present=present}
+return {init=art.init,present=present}

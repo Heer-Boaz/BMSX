@@ -16,7 +16,7 @@ local new<const> = function(side,difficulty)
 	return {side=side,slot=10,goals=0,x=x,y=y,z=0,draw_z=0,fx=(x<<16)|(x<0 and 65535 or 0),fy=y<<16,fz=0,
 		facing=side==0 and 128 or 0,walk=stats[2]-5,kit=side,
 		arc_x=0x340+reach*8,arc_y=0x600+reach*4,walking=false,closing=false,
-		gait=0,graphic=0xe7d,layer2=0,layer3=0,has_ball=false,
+		break_left=0,break_frame=0,break_cell=0,gait=0,graphic=0xe7d,layer2=0,layer3=0,has_ball=false,
 		service=0,service_tick=0,layer4=0,plain=0,boost=0,command=63,last_command=63,distance=65535,seen_kick=0,flight=false,mode=0,motion=0,line_x=0,line_y=0,
 		lag=side==0 and difficulty>>2 or 12}
 end
@@ -25,7 +25,7 @@ end
 -- three layers. The painter order changes with the facing byte.
 local stand<const> = function(a,ready)
 	local oct<const> = ((a.facing+16)&255)>>5
-	local base=0xe85+15*oct
+	local base=0xe85+15*oct+a.break_cell
 	local step=5
 	if ready then base=0xe6d+oct;step=8 end
 	a.graphic=base+2*step
@@ -56,6 +56,34 @@ local publish<const> = function(a)
 	end
 end
 
+-- 11360..113d6. The clip test reads the LAST PUBLISHED screen words:
+-- 13374/12c54 only store those on a successful clip, and zero initially
+-- lies inside the box. An off-camera keeper still rolls the idle choice.
+rodata gesture_time: u8[] = {9,5,13,5,5,4,4,4}
+rodata gesture_cell: u8[] = {0,1,2,1,0,0,3,4}
+local stoppage<const> = function(m,a)
+	if a.break_left==0 then
+		local i=a.break_frame
+		if i==-1 then
+			if rng(m)&3==0 then
+				i=a.folded and 5 or 0
+				a.folded=not a.folded
+			end
+		elseif i==0 and not a.waiting_out then
+			a.folded=(m.tick+0x94e)&0x8000~=0;a.waiting_out=true;i=-1
+		end
+		if i<0 then
+			a.break_left=(rng(m)&31)+30;a.break_cell=0;a.break_frame=-1
+			a.break_motion=a.folded and 3 or 4
+		else
+			a.break_left=gesture_time[i];a.break_cell=gesture_cell[i]
+			a.break_motion=3
+			if i==4 or i==7 then a.break_frame=-2 else a.break_frame=i+1 end
+		end
+	end
+	a.motion=a.break_motion;a.break_left=a.break_left-1
+end
+
 local advance<const> = function(m,a)
 	a.motion=0;a.layer2=0;a.layer3=0;a.layer4=0;a.plain=0
 	if a.service~=0 then
@@ -67,6 +95,8 @@ local advance<const> = function(m,a)
 			service.advance(m,a);return
 		end
 	end
+	if m.phase==3 then stoppage(m,a);return end
+	if a.waiting_out then a.waiting_out=false;a.break_frame=0;a.break_left=0;a.break_cell=0 end
 	if m.phase==4 then a.motion=4;return end
 	if m.phase==0 and m.tick>=58 then a.motion=4;return end
 	local b<const> = m.ball
