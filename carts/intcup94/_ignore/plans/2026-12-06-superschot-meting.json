@@ -1,0 +1,456 @@
+{
+  "date": "2026-12-06",
+  "game": "International Cup 94 / World 2.2O; MAME 0.285",
+  "scope": "Build and measurement identifiers only, not dependency selectors.",
+  "tested_game_source": "c93c00dabef37ebd01c9bc51982417550a419802",
+  "integrated_engine_at_measurement": "a9fb2fe1b5b9ee1b274c62cf28cd0343d44c2ef8",
+  "preintegration_game_source": "08e6121819154f172653cbe9c4faafb41d4fbf83",
+  "sha256": {
+    "intcup94.rom": "fe344d508ba5ce8f039b0b66e83a0ea1f1fce4ba37d17c7e7dbf601664422b93",
+    "intcup94.debug.rom": "df1f073e1a7fe0b0d8f3ce3652a27df929abec5635da22e252c698521046a76c",
+    "bmsx-bios.rom": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a",
+    "bmsx-bios.debug.rom": "e3b5292e5cab813a153a517c1568c01b75d53c766539742b06c5af62fcc5dd22",
+    "libretro_bmsx.so": "c4f0a7a89c6dad3d20303b455249693cdc44ddc95b91e61ce89aa669b3877ffb",
+    "bmsx_libretro_host.wsl": "3ec488afdf4bb21d6652dff221482146df99292ceb2e7f187b5f2f06e44d00ab",
+    "host_headless_tooling.debug.js": "d53ab8b583e0d67db9e2d3d0db98f961f52442838859a926825b93a35eb3e1a4",
+    "ic_players.bin": "c804c2bef78f88d8cf9abef0ed6473572f4f8de282cb933648b0175e4661c123",
+    "ic_cluts.bin": "45a7428767ad43cd456b3770bd8aaa04fbe2e5c0dc9315477fcadad860af81e7",
+    "ic_special.bin": "6dfd125d7cd22c179f67a264914338ac5ed1b741e8bad81afdd4479a15df9dff",
+    "ic_chroma.bin": "423107a34d1d8ba4160c355fd456c92de6b65b939edb8b73dcc4ca06f4e9e9cb",
+    "ic_echoes.bin": "0203095dbb7ce2ffd83e24e61c52d5cf83db337d5477e270dd3bf56c708c9838",
+    "ic_oneshots.bin": "a999ba4201a7913c9700d3e4e4801e5249f4e35f37d88c84d62c124e7de56e93",
+    "hyper-shoot-input.json.gz": "1486f6f74e4931be8f517f0f08acde95d9e3d7f7bbb5bc7f2b380da34cdd1204",
+    "super-shoot-input.json.gz": "3a3ff3cf7a725eb612f86c9c8acd0f3e3b8867f79673908079691933b0258dac",
+    "super-shoot-factory.csv": "71d90f514e23c26dfe6d7c4d322b1d4a0ef59452b94ac1441dc8ee040ec013f6",
+    "super-shoot-arcade.csv": "975bbe4986bda59c271fa67b7b49358c1bb69a8c19ba88fa734784747a86e343",
+    "intcup94.bin": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f"
+  },
+  "mame": {
+    "with_replay": "Physical operator-enabled menu, 5 to 1 units on successful pass. No runtime patch for variant 0. For controlled 1,2 only write byte 411b3b after selection at d42a.",
+    "hex_ticks_choice_focus_kick_keeper_goal": [
+      [
+        "1394",
+        "1394",
+        "1456",
+        "1487",
+        "14fe"
+      ],
+      [
+        "1394",
+        "1394",
+        "1470",
+        "149f",
+        "1514"
+      ],
+      [
+        "1394",
+        "13bd",
+        "147d",
+        "14a8",
+        "1525"
+      ]
+    ],
+    "controlled_without": "Original factory EEPROM. Physical factory input; set the pre-pass positions, set clock to 0:20 and place captain at computed pass endpoint. No writes to receiver selection, variant, ball in flight, keeper response or result.",
+    "factory_observations": [
+      "DEADLINE B6B 14 40F768 40F568 800 E00 0 0",
+      "DECIDE B6B 40F768 40F568 211 0 FD80 E00 FD80 E00 0",
+      "ACCEPT B6B 40F768 40F568 1 14 0 0",
+      "GP1 B6C 40F568 1",
+      "KICK C48 40F568"
+    ]
+  },
+  "release_replays": {
+    "super": {
+      "mode": "cold release software Libretro, unmodified game, one human credit; controller edges only",
+      "variant": 0,
+      "when": "0:12",
+      "score_before": "0-0",
+      "score_after": "1-0",
+      "key_edges": 398,
+      "pcm_sha256": "bba6299c7ce2e846a8192b8bdfc5b9e011960c979ebcca33c52bb84624cf8802",
+      "input_sha256": "1d62633278d92343a0552b6f6e2231ce0cc231e8eb9ac2f302997e0749cc29d8",
+      "presentations": {
+        "before pass": {
+          "frame": 3857,
+          "png_sha256": "1fce7b759f5400e482c433193f0a03e2317cf328069cfc165208bc9c5299c45d"
+        },
+        "captain receives": {
+          "frame": 3872,
+          "png_sha256": "6faf13fc3cc524feb0ec0e7e80c331f5df15d3cf5a2eb11f8f1035afd68a987e"
+        },
+        "wind-up": {
+          "frame": 3892,
+          "png_sha256": "82cc4b96387415ced058b374b1378b8868e0a54b113ecfeb2469af79fc2f69fe"
+        },
+        "boot": {
+          "frame": 3922,
+          "png_sha256": "b2e52f7413589293dfe73cf2db5a8b0d9a9bbca3ca1e87080d4bd829e3ffb8c7"
+        },
+        "SUPER SHOOT": {
+          "frame": 3993,
+          "png_sha256": "3ae4a2c9eb56e6a7685736a87a1530f45c206ee9c26d4eb2d30882a9a434cc56"
+        },
+        "launch": {
+          "frame": 4037,
+          "png_sha256": "8a467ded971456f849e5c6563fc57c21947b64a9904851b4a62cfc8b8b6cb92c"
+        },
+        "powered ball": {
+          "frame": 4049,
+          "png_sha256": "bc5c2e2fa331f23fee3b36654d1cb0da7097ff4467c0240fb7863e8927ed7e71"
+        },
+        "trail": {
+          "frame": 4064,
+          "png_sha256": "c8ee75aeaf076746f88898fb14ecd61e2038bb3973cad9cb7970c7b7f1e45c3a"
+        },
+        "goal": {
+          "frame": 4111,
+          "png_sha256": "ec3316548058f216333cf1802ddf5f8f7881da846d40267bd1fc8412f97804d4"
+        },
+        "after shot": {
+          "frame": 4196,
+          "png_sha256": "c5b01eaf6232621ea05049240573aed1d85c0130b7b9c9d18d699d6e7983fc17"
+        }
+      },
+      "caption_match": [
+        "SUPER (33,64): 5061/5061 opaque RGB555 pixels",
+        "SHOOT (129,112): 4786/4786 opaque RGB555 pixels"
+      ],
+      "dac_vs_original_mame": {
+        "5e": {
+          "left_channel": true,
+          "ref_start_seconds": 0.05,
+          "ref_duration_seconds": 0.28,
+          "native_offset_samples": 175531,
+          "correlation": 0.9953,
+          "gain": 0.992
+        },
+        "61": {
+          "left_channel": true,
+          "ref_start_seconds": 0.25,
+          "ref_duration_seconds": 0.33,
+          "native_offset_samples": 26941,
+          "correlation": 0.99,
+          "gain": 0.969
+        },
+        "91": {
+          "left_channel": true,
+          "ref_start_seconds": 0.05,
+          "ref_duration_seconds": 0.28,
+          "native_offset_samples": 82264,
+          "correlation": 0.9667,
+          "gain": 1.08
+        }
+      }
+    },
+    "hyper": {
+      "mode": "cold release software Libretro, unmodified game, one human credit; controller edges only",
+      "variant": 2,
+      "when": "0:20",
+      "score_before": "1-1",
+      "score_after": "2-1",
+      "key_edges": 428,
+      "pcm_sha256": "464ebe00a4f865b25ebf5c69fa01962bd6602b06c7d6528f25b147cf51495964",
+      "input_sha256": "d3503dbe2f74b0120a262f3c0909a78ea1994830ca2973bbd69de956c551f93b",
+      "presentations": {
+        "before pass": {
+          "frame": 4620,
+          "png_sha256": "351d949aa6386f1e30aed35c0817e0c8a4f248c1d1f770de2648a50ba860b32c"
+        },
+        "captain receives": {
+          "frame": 4635,
+          "png_sha256": "8da04c40e79bc32d09d18e842a4888de4a76aa25d1fd31a135f7b03b484d3ea2"
+        },
+        "wind-up": {
+          "frame": 4655,
+          "png_sha256": "5ec478ab29a289a0a6ecdd039a6afa84b7860b141c5bbdfbc24e56963a56acf1"
+        },
+        "boot": {
+          "frame": 4685,
+          "png_sha256": "850a15bddb828bcc5aba008159aec69d38e7d44d7f7f5b1956f625768da8aebc"
+        },
+        "HYPER SHOOT": {
+          "frame": 4789,
+          "png_sha256": "23dcd4b93d67bb25f65db2712ad9cf5fbd328e6be917ff50494c65214e7a7783"
+        },
+        "launch": {
+          "frame": 4833,
+          "png_sha256": "efac22887f45f473d668115349b8c8ea2322711b6df79465768c01fe9f2c2536"
+        },
+        "powered ball": {
+          "frame": 4845,
+          "png_sha256": "8464318e15b07d5a36db6b4dbd08f7472e1d255f724598bbad03ae776b2afcac"
+        },
+        "trail": {
+          "frame": 4860,
+          "png_sha256": "0af86482b4231dc053e37ad5cacafbf22dd7018cd03a3f5be90545339d5816ef"
+        },
+        "keeper hit": {
+          "frame": 4887,
+          "png_sha256": "50ce45bcefbabc18ff3d2ebfec50cc8d0d25a13fee32d7f7cc21064d648c1dcb"
+        },
+        "carry": {
+          "frame": 4895,
+          "png_sha256": "f1dca979dc1f6c67ed2ad72e5918af5da26bfd286e79a4ce66443263c963767a"
+        },
+        "net impact": {
+          "frame": 4905,
+          "png_sha256": "af7e3906a794010ce1aa035f71b610540846fdc3852e9e8029eb42cfecbfc3b8"
+        },
+        "back of net": {
+          "frame": 4911,
+          "png_sha256": "2655ef473808aef530bbd7c4a6d518228c3d464255a6a1b7608e4a21db81363a"
+        },
+        "rebound": {
+          "frame": 4919,
+          "png_sha256": "cd76c456a1bfbe5cdad26108e0df408fb1403a386d8a38ac59917024a25129a3"
+        },
+        "keeper in flight": {
+          "frame": 4928,
+          "png_sha256": "82d58a94c933cea12b5241423a29b29824e1fb3bea54084bcb81b30fdc96d3cc"
+        },
+        "flying equipment": {
+          "frame": 4938,
+          "png_sha256": "29e0fc6e3f6db6579c826a94e6787c2aceb9e10565137baf498105be36fc73db"
+        },
+        "return": {
+          "frame": 4956,
+          "png_sha256": "62d360a725547bf82c5a3309773bee13c881226edb5047728a5d5ffce4a5a611"
+        },
+        "second bounce": {
+          "frame": 4965,
+          "png_sha256": "1eb13dc2aaa8c5206619ac419585af5dc6a6cde5361149fa5624249789323f0d"
+        },
+        "landing": {
+          "frame": 4972,
+          "png_sha256": "4a5d04773e5b769dc7885b42c61689f00ecd287038ab7c312539a5a2fa508c3e"
+        },
+        "goal awarded": {
+          "frame": 4978,
+          "png_sha256": "fb4d3f29752b0c0a65f65fb92d18eda3387a165afc0b3af5443da4aba71a65da"
+        },
+        "celebration": {
+          "frame": 4984,
+          "png_sha256": "95cfede729f68fdce3b653d4311baaea35650550be05d1a4f6846a6298970db8"
+        },
+        "after shot": {
+          "frame": 4996,
+          "png_sha256": "78eacfe6afbe112e8e3e448da879c12e582a457f8d10cf5cf3ecf996774f848f"
+        }
+      },
+      "caption_match": [
+        "HYPER (33,64): 4739/4739 opaque RGB555 pixels",
+        "SHOOT (129,112): 4786/4786 opaque RGB555 pixels"
+      ],
+      "dac_vs_original_mame": {
+        "5d": {
+          "left_channel": true,
+          "ref_start_seconds": 0.05,
+          "ref_duration_seconds": 0.28,
+          "native_offset_samples": 207363,
+          "correlation": 0.9959,
+          "gain": 0.997
+        },
+        "61": {
+          "left_channel": true,
+          "ref_start_seconds": 0.25,
+          "ref_duration_seconds": 0.33,
+          "native_offset_samples": 60700,
+          "correlation": 0.9866,
+          "gain": 0.961
+        },
+        "92": {
+          "left_channel": true,
+          "ref_start_seconds": 0.05,
+          "ref_duration_seconds": 0.28,
+          "native_offset_samples": 114097,
+          "correlation": 0.9307,
+          "gain": 0.912
+        }
+      }
+    }
+  },
+  "checks": {
+    "cart_scenarios": {
+      "attack": [
+        "from_kickoff_to_intercepted_pass",
+        "pass_into_the_box",
+        "cross_back_across_goal",
+        "first_time_shot",
+        "angled_rebound",
+        "high_return_against_committed_keeper"
+      ],
+      "boot": [
+        "opening",
+        "defender_wins_the_ball"
+      ],
+      "celebration": [
+        "usa_row",
+        "french_touchline",
+        "late_lead",
+        "slide",
+        "solo",
+        "jumping_pair",
+        "running_pair"
+      ],
+      "cup": [
+        "six_arcade_routers_build_seven_different_fields",
+        "credits_end_without_input_and_return_unspent_coins",
+        "roulette_times_out_without_player_and_continue_keeps_country"
+      ],
+      "cup_play": [
+        "natural_single_credit"
+      ],
+      "cup_screen": [
+        "single_paid_cup_to_championship"
+      ],
+      "discipline": [
+        "field_discipline",
+        "penalty_scored",
+        "penalty_missed",
+        "seen_contact"
+      ],
+      "distribution": [
+        "us_keeper_returns_a_french_shot",
+        "french_keeper_distributes_unassisted"
+      ],
+      "duel": [
+        "cold_straight_dribble",
+        "original_opening_word"
+      ],
+      "flight": [
+        "dribble",
+        "shoot",
+        "pass"
+      ],
+      "full_time": [
+        "watch_runs_out",
+        "separate_button_edges_advance_watch",
+        "paid_continue_plays_next_match",
+        "paid_draw_offers_normal_game",
+        "paid_draw_default_is_the_pk_controller",
+        "win_runs_original_player_and_panel_programs",
+        "credits_are_edges_and_cabinet_limit_is_nine",
+        "player_credit_survives_a_change_of_control"
+      ],
+      "keeper": [
+        "open_play_both_goals",
+        "short_lateral_parry",
+        "diagonal_dive",
+        "high_lateral_parry"
+      ],
+      "kickoff": [
+        "original_first_contact",
+        "neutral_and_right",
+        "field_centre_projection"
+      ],
+      "opposition": [
+        "france_wins_the_ball_and_tests_the_us_keeper"
+      ],
+      "penalties": [
+        "cpu_wins_after_six",
+        "shoot_and_save_to_qualify",
+        "tied_pairs_and_early_decisions"
+      ],
+      "reaction": [
+        "backwards_fall",
+        "grounded_skid"
+      ],
+      "regroup": [
+        "back_into_shape"
+      ],
+      "restart": [
+        "french_kickoff_after_an_american_goal",
+        "from_kickoff_to_touchline",
+        "controlled_pass"
+      ],
+      "result_screen": [
+        "winner_card",
+        "tied_match_menu"
+      ],
+      "score": [
+        "french_net_and_screen_tasks",
+        "countdown_crosses_minute_and_stops_at_zero",
+        "own_goal_has_no_scorer_or_goal_letters",
+        "late_lead"
+      ],
+      "service": [
+        "high_throw_neutral",
+        "high_throw_up",
+        "high_kick_down",
+        "high_timeout_neutral",
+        "low_timeout_neutral",
+        "air_throw_neutral",
+        "france_timeout"
+      ],
+      "setpiece": [
+        "cold_far_line",
+        "goal_lines_follow_last_touch",
+        "touch_far",
+        "touch_us",
+        "touch_aim",
+        "corner",
+        "wide_shot"
+      ],
+      "shootout_screen": [
+        "paid_kicks_and_keeper"
+      ],
+      "special": [
+        "bicycle",
+        "overhead",
+        "hyper",
+        "refusals",
+        "keeper_box"
+      ],
+      "stadium_screen": [
+        "stadium_views"
+      ],
+      "title": [
+        "cold_title_coin_and_start"
+      ]
+    },
+    "two_releases": "All 31 presentation PNGs and both bounded DAC windows byte-identical across the engine integration.",
+    "host_scope": "TS guest cases and real WSL x86-64 software Libretro; no mini, GLES, Studio or speaker measurement.",
+    "clean_rom_regeneration": {
+      "files_compared_byte_for_byte": 62,
+      "different": 0
+    }
+  },
+  "rom_art_cost": {
+    "sprite_PF_rom_bytes": 9175028,
+    "unique_tiles": 34532,
+    "nonempty_lists": 4702,
+    "cell_references": 62007,
+    "shared_sprite_cache_vram_bytes": 262144,
+    "effect_slots": 11,
+    "animated_palette_rom_bytes": 1984,
+    "animated_palette_upload_bytes": 64,
+    "cutscene_data_rom_bytes": 152
+  },
+  "host_timing_unpaced_hyper": {
+    "scope": "Stock core/host, SDL dummy, offscreen software gameplay, rewind/CRT/dither/audio sink off. No GDB. Host frames include firmware boot, so count is not the difference between timeline frame numbers.",
+    "warmup_host_frames": 4620,
+    "samples": 428,
+    "retro_run_ms": {
+      "mean": 0.69,
+      "p95_integer_bucket": 1,
+      "p99_integer_bucket": 2,
+      "max": 2.429
+    },
+    "presented": 428,
+    "dropped": 0,
+    "measured_final_blits": 0,
+    "swaps": 0,
+    "retro_run_exceeding_16_67ms": 0,
+    "physical_display_deadlines": "not measured"
+  },
+  "mame_echo_ms": {
+    "91": 124.309149,
+    "92": 124.304161
+  },
+  "open": [
+    "WITH operator menu and purchase controls on BMSX",
+    "Original zone/crowd controls 6d..76 and multivoice impact score 96",
+    "Title/field music and complete mix",
+    "Other teams, releases and hardware targets have not been compared for this route."
+  ]
+}

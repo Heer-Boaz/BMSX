@@ -15,14 +15,16 @@ parser.add_argument('--mame',required=True,type=Path)
 parser.add_argument('--rom-dir',required=True,type=Path)
 parser.add_argument('--factory-nvram',required=True,type=Path)
 parser.add_argument('--out',required=True,type=Path)
-parser.add_argument('--force-variant',type=int,choices=(1,2),help='Controlled comparison, not another recorded menu selection')
+mode=parser.add_mutually_exclusive_group()
+mode.add_argument('--factory-pass',action='store_true',help='WITHOUT operator menu; supply only formation and 0:20 on a real long pass')
+mode.add_argument('--force-variant',type=int,choices=(1,2),help='Controlled comparison, not another recorded menu selection')
 args=parser.parse_args()
 v=args.force_variant or 0
 out=args.out.resolve()
 out.mkdir(parents=True,exist_ok=False)
 nvram=bytearray(args.factory_nvram.read_bytes())
 assert nvram[0x14]==0x8d and sum(struct.unpack_from('<16H',nvram))&0xffff==0
-nvram[0x14]&=~8
+if not args.factory_pass: nvram[0x14]&=~8
 struct.pack_into('<H',nvram,30,-sum(struct.unpack_from('<15H',nvram))&0xffff)
 (out/'intcup94').mkdir()
 (out/'intcup94/eeprom').write_bytes(nvram)
@@ -45,8 +47,13 @@ for pc,label,fields in points:
 if v:
     lines.append(f'bpset d42a,w@408114==1394,{{do b@411b3b={v};g}}')
 lines+=['bpset 1898,w@408114>=1394 && w@408114<=1525,{printf "VOICE %X %X %X\\n",w@408114,w@(sp+4),d@sp;g}','g','quit']
-debug=out/'super.debug'
-debug.write_text('\n'.join(lines)+'\n')
+if args.factory_pass:
+    debug=Path(__file__).with_name('factory_pass.debug').resolve()
+    tape='super-shoot-factory.csv'
+else:
+    debug=out/'super.debug'
+    debug.write_text('\n'.join(lines)+'\n')
+    tape='super-shoot-arcade.csv'
 with (out/'mame.log').open('w') as stream:
     subprocess.run([str(args.mame.resolve()),'intcup94','-rompath',str(args.rom_dir.resolve()),
         '-video','none','-sound','none','-nothrottle','-nosleep','-frameskip','0','-skip_gameinfo','-noplugins',
@@ -54,9 +61,17 @@ with (out/'mame.log').open('w') as stream:
         '-cfg_directory',str(out),'-nvram_directory',str(out),'-inipath',str(out),'-snapshot_directory',str(out),
         '-debug','-debugger','qt','-debugscript',str(debug),'-debuglog','-seconds_to_run','150'],
         cwd=out,env={**os.environ,'IC94_OUT':str(out),'IC94_VARIANT':str(v),
-                     'IC94_INPUT':str(Path(__file__).resolve().parents[1]/'replays/super-shoot-arcade.csv')},
+                     'IC94_INPUT':str(Path(__file__).resolve().parents[1]/'replays'/tape)},
         stdout=stream,stderr=subprocess.STDOUT,check=True)
 events=[line.split() for line in (out/'debug.log').read_text().splitlines() if not line.startswith('>')]
+if args.factory_pass:
+    for event in ('DEADLINE B6B 14 40F768 40F568 800 E00 0 0',
+                  'DECIDE B6B 40F768 40F568 211 0 FD80 E00 FD80 E00 0',
+                  'ACCEPT B6B 40F768 40F568 1 14 0 0','GP1 B6C 40F568 1','KICK C48 40F568'):
+        assert event.split() in events,event
+        print(event)
+    raise SystemExit(0)
+
 # 10af0 (focus) follows the 41-tick Hyper aura; 10b8c is common
 # to both strike instructions. Values below are World execution oracles.
 focus=('1394','1394','13BD')[v]

@@ -1,0 +1,13 @@
+focus maincpu
+g
+bpset d1fe,1,{printf "DEADLINE %X %X %X %X %X %X %X %X\n",w@408114,w@411f06, a2, d@411ac2, w@(a2+8),w@(a2+a),w@410e68,w@410e70;g}
+bpset d280,1,{printf "DECIDE %X %X %X %X %X %X %X %X %X %X\n",w@408114,a2,a0,w@(a0),w@(a0+1c),w@(a0+8),w@(a0+a),w@411abc,w@411abe,w@411d5a;g}
+bpset d2f6,1,{printf "ACCEPT %X %X %X %X %X %X %X\n",w@408114,a2,a0,b@411b3b,w@411f06,w@410e68,w@410e70;g}
+bpset 10af0,1,{printf "GP1 %X %X %X\n",w@408114,a2,b@411b3b;g}
+bpset 10b7c,1,{printf "KICK %X %X\n",w@408114,a2;g}
+bpset 12ec2,1,{printf "GK %X %X\n",w@408114,a2;g}
+bpset 16e66,1,{printf "GOAL %X %X\n",w@408114,a2;g}
+bpset a91a,a2>40f568 && a2<410068 && w@411d5a==0 && temp0==0,{do d2=800;do d3=e00;do w@(a2+8)=800;do w@(a2+a)=e00;do w@410b70=800;do w@410b72=e00;g}
+bpset 8460,a2>=40f568 && a2<410068 && a2!=40f568 && (d0&ffff)==23 && w@411d5a==0 && temp0==0,{do temp0=1;do w@411f06=14;do w@40f570=d0>>10;do w@40f572=d1;g}
+g
+quit
