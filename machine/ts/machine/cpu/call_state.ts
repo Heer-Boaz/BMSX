@@ -59,8 +59,12 @@ export class CallFrame {
 	/** Host translation admission for the next PC, not checkpoint state. */
 	public compilationEntry = true;
 	public hotCallEntry = false;
-	public get stackBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.StackBase); }
-	public get stackCapacity(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.StackCapacity); }
+	// Window fields are signed register indices, like C++ CallFrame::readWindow.
+	private readWindow(field: FrameField): number {
+		return this.controlMemory.readRamRecordWord(this.controlOffset + field) | 0;
+	}
+	public get stackBase(): number { return this.readWindow(FrameField.StackBase); }
+	public get stackCapacity(): number { return this.readWindow(FrameField.StackCapacity); }
 	public controlOffset = 0;
 
 	public readonly controlMemory: Memory;
@@ -116,18 +120,18 @@ export class CallFrame {
 	public captureAddress(index: number): number {
 		return this.controlMemory.readRamRecordWord(this.closureAddress + CLOSURE_CAPTURE_WORDS + index * 4);
 	}
-	public get varargBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.VarargBase); }
-	public get varargCount(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.VarargCount); }
-	public get returnBase(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.ReturnBase); }
+	public get varargBase(): number { return this.readWindow(FrameField.VarargBase); }
+	public get varargCount(): number { return this.readWindow(FrameField.VarargCount); }
+	public get returnBase(): number { return this.readWindow(FrameField.ReturnBase); }
 	public get returnCount(): number {
-		const count = this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.ReturnCount);
+		const count = this.readWindow(FrameField.ReturnCount);
 		const flags = this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags);
 		return (flags & FRAME_EXTEND_RESULT_TOP) !== 0 ? count | CALL_RESULT_EXTEND_TOP : count;
 	}
 	public setCallResultTop(end: number, word: number): void {
 		if ((word & CALL_RESULT_EXTEND_TOP) === 0 || end > this.top) this.top = end;
 	}
-	public get top(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Top); }
+	public get top(): number { return this.readWindow(FrameField.Top); }
 	public set top(word: number) {
 		this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Top, word);
 	}

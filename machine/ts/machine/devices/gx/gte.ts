@@ -355,7 +355,8 @@ export class GxGte {
 	private synchronizeNormalAccess(busSignals: MappedBusSignals): void {
 		if ((busSignals & MAPPED_BUS_MASTER_DMA) !== 0 || !this.scheduler.isCpuSliceActive()) return;
 		const remaining = this.normalCompletionCycle - this.scheduler.currentNowCycles();
-		if (remaining > 0) this.cpu.instructionBudgetRemaining -= remaining;
+		// Like the C++ int stall, keep the CPU budget field in small-integer representation.
+		if (remaining > 0) this.cpu.instructionBudgetRemaining -= remaining | 0;
 		this.normalCompletionCycle = 0;
 	}
 
