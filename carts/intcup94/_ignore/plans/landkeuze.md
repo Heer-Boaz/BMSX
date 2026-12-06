@@ -1,5 +1,7 @@
 # De eerste aftrap begint bij MEMBER SELECT
 
+**Vervolg:** de destijds openstaande 53 draait nu in de cartridge. Zie [selectiemuziek, stereovergelijking en bekerreplay](selectiemuziek.md).
+
 Op de World-kast kies je eerst je voetballer en dan je land. **A of B bevestigt** op beide schermen. Op het toetsenbord: speler 1 gebruikt **5 → 1**, de pijlen en **X/C**; speler 2 **6 → 2**, WASD en **F/G**. Op een controller zijn het **RB → Start**, de richtingen en **A/B**. Elke start kost één munt. Je kunt in de openingszoom of tijdens de lidkeuze nog een tweede speler aanmelden. Daarna wacht een nieuwe speler tot de wedstrijd om in te stappen.
 
 Er staan **acht voetballers en dertig landen** op deze kast. De interne tabel heeft veertig land-ID’s; de vijf rijen van zes op het keuzescherm komen uit de World-regiotabel van de eigen ROM. De rij met voetballers loopt links/rechts rond. De landenlijst stopt bij zijn randen. Twee verschillende landen spelen tegen elkaar. Twee keer hetzelfde land betekent samen op één ploeg tegen de computer, ook als je allebei dezelfde voetballer kiest. De tweede keuze van hetzelfde lid krijgt een andere kleur. De cart geeft de gekozen spelers, landen, kleuren, toevalsstand en doorlopende veldklok rechtstreeks aan de eerste wedstrijd; er is geen vaste VS–Frankrijk-start meer.

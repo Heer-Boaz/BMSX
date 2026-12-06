@@ -1,0 +1,260 @@
+{
+  "scope": "Measured on this source only. No engine, BIOS or cartlib pin.",
+  "implementation": "92df381edb4091edd23f9e204a0e8d68bd21fd46",
+  "observed_master": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947",
+  "runtime": "Stock WSL software Libretro and Custom Host, no speed change, no game state injection.",
+  "original": "International Cup 94 World. MAME 0.251; physical coin, Start, A only; read-only EN and ring probes.",
+  "sha256": {
+    "intcup94.rom": {
+      "bytes": 14721980,
+      "sha256": "662ecc28a780b3d864ef58defb3c91e6dfd35fd0a82ff9f5bad5acecafba575d"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 17936367,
+      "sha256": "f1671947d85d5ab297abc4d9d301206fb36cbcc7ebd158b33eb5198b916ce406"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5108184,
+      "sha256": "5a2ef0d7fa193b862c8798e0d532394ee089eae5bf64c5470d16b17b28c02586"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 795168,
+      "sha256": "c979dd4e7bf13680fdad8b718bdf6162342f767fc0ebecc7d5bcaf608e267e5d"
+    },
+    "bmsx-bios.rom": {
+      "bytes": 314002,
+      "sha256": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a"
+    },
+    "bmsx-bios.debug.rom": {
+      "bytes": 2805056,
+      "sha256": "e3b5292e5cab813a153a517c1568c01b75d53c766539742b06c5af62fcc5dd22"
+    },
+    "ic_selection_music.bin": {
+      "bytes": 2716,
+      "sha256": "0aa736a529c0aac911dd9175405465c32b2df2b3689fdd5d7c8f6aad3fb8d0ce"
+    },
+    "ic_selection_keys.wav": {
+      "bytes": 7639856,
+      "sha256": "ec8369b11ebd2ec4b0b70f0655c3e7325f0e770d04e34b9c4447562921ff9ca7"
+    },
+    "selectiemuziek-input.json.gz": {
+      "bytes": 237,
+      "sha256": "def2ac7bfdb2d856248cb044baf09b5274d2706bcb8a83a9f9f4582765d7c3f8"
+    },
+    "selectiemuziek-beker-input.json.gz": {
+      "bytes": 16443,
+      "sha256": "e62334a2a4415a2cf0e176c5234ad602c0f9c7c0cc67e7130c6866a0af8ef4b0"
+    },
+    "intcup94.bin": {
+      "bytes": 524288,
+      "sha256": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f"
+    },
+    "sound.bin": {
+      "bytes": 262144,
+      "sha256": "a6d4dd651e6228ffd71fa5862165304bbed55644146eedf6f348290b96b0c182"
+    }
+  },
+  "evidence_sha256": {
+    "world/original.wav": {
+      "bytes": 14496048,
+      "sha256": "31ff066a42d7a03682f81fdfa5d8c567df9db0559192586783e4dce5aed2634f"
+    },
+    "world/effects.csv": {
+      "bytes": 260229,
+      "sha256": "2ea51e207e2f1f10defb70bee2a015382b54cc8a529b6a8399d2cdaa5072ad68"
+    },
+    "world/packets.csv": {
+      "bytes": 954,
+      "sha256": "01e65e66af0f9ad1344680d603c49c0e381b95b3e3592557adf75388dc70bd8b"
+    },
+    "verified/input.json": {
+      "bytes": 1408,
+      "sha256": "de7507a0be767216e90005883e6cd53bd709238c09a79dc67218bba25ce582db"
+    },
+    "verified/commands.csv": {
+      "bytes": 84398,
+      "sha256": "d6bff4b420e74b613802de172b16910775c13c6870838dedd83748d2f32a34c5"
+    },
+    "verified/output.raw": {
+      "bytes": 13705140,
+      "sha256": "2ee77f75ac75705a4baf698694ca2fd1a29c69d5f2fff940c8160b035ad6fe6f"
+    },
+    "no-confirm/input.json": {
+      "bytes": 998,
+      "sha256": "fa83fae9725d885ed8d4a366da673597026da43107ea33e49e097d04e412e95a"
+    },
+    "no-confirm/output.raw": {
+      "bytes": 13705140,
+      "sha256": "b67c1069cd63a9b70e535f1ec59f69210dccf2f77a78e51eea43a6f904d3a3fe"
+    },
+    "hero/input.json": {
+      "bytes": 393554,
+      "sha256": "83f68f9cb5f167ab44f55a91648d820c09fe4325a23669254735e1c679df98ee"
+    },
+    "hero/output.raw": {
+      "bytes": 918308,
+      "sha256": "a6f8bc3997ca32b6b4ad03b4bc77f46624b14be6df96b2fe3c94d09bf82ec76f"
+    }
+  },
+  "program": {
+    "cue_hex": "53",
+    "seq": 3,
+    "bpm": 166,
+    "ppq": 96,
+    "period_pulses": 3072,
+    "pulse_unit": "60 / (166 * 96) seconds",
+    "notes_per_period": 418,
+    "es_attacks_per_period": 630,
+    "period_seconds": 11.566265060240964,
+    "key_articulations": 128,
+    "apu_voices": 14,
+    "menu_fx_slots": [
+      14,
+      15
+    ],
+    "badp_stereo_bytes": 1986661,
+    "badp_frames": 1909953,
+    "badp_rate": 29761,
+    "score_bytes": 2716,
+    "largest_seek_stride_source_frames": 768,
+    "field": "4 stands in slots 12..15; effects 0..11",
+    "one_full_cart_bytes_above_prior": 1992342,
+    "build_reproduction": "Independent empty output directory: zero differences for every file."
+  },
+  "world": {
+    "published": [
+      {
+        "packet": "8103",
+        "frame": 1066,
+        "time_s": 18.08827725
+      },
+      {
+        "packet": "890367003300",
+        "frame": 3963,
+        "time_s": 67.251399687
+      },
+      {
+        "packet": "8203",
+        "frame": 4057,
+        "time_s": 68.845939875
+      }
+    ],
+    "es_attacks_in_4_repeats": 2520,
+    "comparisons": [
+      "17: 32 keys/period, 256 ES attacks, min/median/max from score -2.45/5.49/11.86 ms",
+      "4e: 39 keys/period, 312 ES attacks, min/median/max from score -1.38/13.01/30.88 ms",
+      "2f: 66 keys/period, 528 ES attacks, min/median/max from score -2.67/6.20/19.21 ms",
+      "29: 4 keys/period, 32 ES attacks, min/median/max from score -3.77/7.58/18.63 ms",
+      "54: 39 keys/period, 156 ES attacks, min/median/max from score -4.77/4.42/17.37 ms",
+      "All four periods: 2520 original oscillator attacks"
+    ]
+  },
+  "audio": {
+    "probe": "A real coin aligns the source and port once. No alignment on the music, no stretching. Measure 2048-point spectra in 480-sample hops on a stereo 48 kHz callback, centered per band. Deliberately displace the music 370 ms for the negative control. RMS ratios are native/source. Confirmation comparison subtracts a second real run omitting only the two confirms.",
+    "results": [
+      " 1..10s spectrum L/R 0.8388/0.8491; 370ms negative control 0.065; RMS ratio 0.985/0.999; stereo side ratio 1.041",
+      "12..16s spectrum L/R 0.8817/0.8848; 370ms negative control 0.024; RMS ratio 0.989/1.019; stereo side ratio 1.048",
+      "20..27s spectrum L/R 0.8956/0.8944; 370ms negative control 0.118; RMS ratio 0.987/0.998; stereo side ratio 1.017",
+      "30..35s spectrum L/R 0.8755/0.8725; 370ms negative control 0.146; RMS ratio 0.977/0.984; stereo side ratio 1.004",
+      "39..43s spectrum L/R 0.8591/0.8499; 370ms negative control 0.032; RMS ratio 0.949/0.969; stereo side ratio 1.010",
+      "2A, paid minus no-confirmation mix: 0.9846, 0.9934.",
+      "F3 fade ratios 0.952 0.476 0.202 0.048",
+      "APU fade ratios 0.737 0.469 0.183 0.041"
+    ],
+    "diagnosis_before_dsp": "On the individual-key dry implementation the L-R RMS ratio was only 0.160..0.186 of MAME; output level and the melody alone did not reveal this."
+  },
+  "native_replay": {
+    "input_sha256": "83f68f9cb5f167ab44f55a91648d820c09fe4325a23669254735e1c679df98ee",
+    "key_edges": 4100,
+    "coin_closures": 1,
+    "p1_start_closures": 1,
+    "captures": 11,
+    "whistles": [
+      [
+        10005,
+        6,
+        "FRA",
+        3,
+        0
+      ],
+      [
+        19825,
+        11,
+        "CIS",
+        4,
+        0
+      ],
+      [
+        29682,
+        33,
+        "NOR",
+        4,
+        0
+      ],
+      [
+        40124,
+        1,
+        "ARG",
+        3,
+        1
+      ],
+      [
+        49165,
+        4,
+        "NED",
+        3,
+        0
+      ],
+      [
+        57104,
+        16,
+        "GRE",
+        1,
+        0
+      ],
+      [
+        69747,
+        14,
+        "IRL",
+        9,
+        0
+      ]
+    ],
+    "champion_frame": 70189,
+    "staff_frame": 70327,
+    "attract_frame": 75535,
+    "hero_pcm_window": [
+      70089,
+      70327
+    ],
+    "spoken_hero": "cue=49 native_sample=60936 time=1.270s corr=0.9996 gain=1.006"
+  },
+  "scenarios": {
+    "files": 33,
+    "passed": 112
+  },
+  "sdl_4_pads": {
+    "routes": [
+      "versus",
+      "coop",
+      "late"
+    ],
+    "image_comparisons": [
+      "versus/eight member tiles: 12288/12288",
+      "versus/thirty flags: 23040/23040",
+      "versus/field face 1P: 805/805",
+      "versus/field face 2P: 805/805",
+      "coop/field face 1P: 805/805",
+      "coop/field face 2P: 805/805"
+    ]
+  },
+  "timing": {
+    "workload": "2260 paid-menu retro_run calls after 440 warmup, real release core, software rendering, no pacing, swap, realtime audio sink or Mini hardware. 1-ms histogram buckets.",
+    "avg_ms": 0.738,
+    "p99_ms_bucket": 1,
+    "max_ms": 1.451,
+    "over_frame_period": 0,
+    "presented": 2260,
+    "dropped": 0
+  }
+}
