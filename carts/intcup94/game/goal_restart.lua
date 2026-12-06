@@ -57,6 +57,7 @@ local advance<const> = function(m)
 	local busy=false
 	for i=1,22 do
 		local a<const> = m.players[i]
+		if a.sent_off then goto next_slot end
 		if a.set_task then
 			-- A quick goal off the delivery can arrive before the taker
 			-- has finished his throw or run-up. Finish that live task
@@ -82,6 +83,7 @@ local advance<const> = function(m)
 		end
 		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,a.draw_z)
 		a.visible=a.scale>0 and a.screen_x>=-224 and a.screen_x<224 and a.screen_y>=-128 and a.screen_y<256
+		::next_slot::
 	end
 	if g.wide==2 then
 		c.angle,c.focal=math.min(192,c.angle+(m.scroll_y>=196 and 1 or 0)),math.min(600,c.focal+(g.raised and 4 or 0))
@@ -100,7 +102,7 @@ local advance<const> = function(m)
 			local a<const> = m.players[i]
 			if a.slot==10 and a.side~=s.side then
 				a.goal_task=coroutine.wrap(keeper.concede);a.goal_queued=true
-			elseif a.slot~=10 or a==owner then
+			elseif not a.sent_off and (a.slot~=10 or a==owner) then
 				a.goal_task=coroutine.wrap(actors.run);a.goal_queued=true;g.pending=g.pending+1
 			end
 		end

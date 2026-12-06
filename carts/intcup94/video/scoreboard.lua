@@ -53,7 +53,13 @@ local draw<const> = function(batch,m)
 			art.draw(batch,0x1800+(side<<6)+p.frame,delta,x,y,256,256)
 		end
 	end
-	if s.caption~=0 then
+	if s.caption>=10 then
+		-- 233bc programs give the row and column of EACH printed line.
+		local n<const> = s.caption-10
+		local x<const> = (n==0 or n==3) and 96 or 32
+		art.draw(batch,0x1b90+2*n,0,x+s.slide,n==1 and 64 or 96,256,256)
+		if n==1 then art.draw(batch,0x1b93,0,160+s.slide,112,256,256) end
+	elseif s.caption~=0 then
 		local x<const> = caption_x[s.caption-1]
 		if s.caption==1 and m.round~=1 then
 			art.draw(batch,0x1b40+m.round-2,0,(m.round==7 and 0 or x)+s.slide,96,256,256)

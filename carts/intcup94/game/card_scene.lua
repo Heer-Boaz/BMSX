@@ -1,0 +1,117 @@
+local actors<const> = require('game/card_actors')
+local geo<const> = require('game/geometry')
+local sound<const> = require('game/sound')
+local divs<const> = require('game/words').divs
+local slide<const> = require('game/score').slide
+local wait<const> = coroutine.yield
+local whistle<const>: *u16 = require('game/poses').program+62
+rodata card: u16[] = {6,0x1289,6,0x128a,64,0x128b,6,0x128a,6,0x1289,0}
+
+-- 20926 / 20e8c / 214da: the official whistles, walks to the
+-- offender (one body length short), faces him, then raises the card.
+local show<const> = function(m,g)
+	local r<const>,a<const> = m.ref,g.offender
+	r.facing=g.heading;r.mode=2
+	for pc=0,4,2 do
+		r.pose=whistle[pc+1]
+		for left=whistle[pc],1,-1 do
+			if left==20 then sound.play(0x22) end
+			wait()
+		end
+	end
+	local x<const>,y<const> = r.x//65536,r.y//65536
+	local dx<const>,dy<const> = a.x-x,a.y+(a.y>=y and -256 or 256)-y
+	local h<const>,d<const> = geo.polar(dx,dy)
+	local n<const> = d//32
+	r.mode=9;r.cycle=0
+	if n>0 then
+		local vx<const>,vy<const> = divs(dx<<16,n),divs(dy<<16,n)
+		local frac=0;r.x=x<<16;r.y=y<<16
+		for i=1,n do
+			r.x,r.y=r.x+vx,r.y+vy;frac=frac+37449
+			if frac>=65536 then r.cycle=(r.cycle+4)&31;frac=frac-65536 end
+			r.facing=geo.turn_toward(r.facing,h);wait()
+		end
+	end
+	r.facing=a.y>=r.y//65536 and 64 or 192;r.mode=12;g.raised=true
+	for pc=0,8,2 do
+		r.pose=card[pc+1]
+		for i=1,card[pc] do wait() end
+	end
+	r.mode=0;r.remaining=0;r.show=nil
+end
+
+-- Task 31 runs concurrently with the protesting actors and the exit.
+-- Its signed playfield motion and its voice have their own issue tick.
+local announce<const> = function(g,id,cue)
+	g.banner=id;g.cue=cue;g.age=0
+end
+local overlay<const> = function(m,g)
+	if not g.banner then return end
+	local n<const> = g.age
+	if n>120 then m.score.caption=0;g.banner=nil;return end
+	m.score.caption=g.banner;m.score.slide=-slide(n)
+	if n==40 then sound.play(g.cue) end
+	g.age=n+1
+end
+
+-- d0c6: the first two records have fixed kickoff jobs. Dismiss their
+-- player, NOT the kickoff job: move a surviving player's record there.
+local dismiss<const> = function(m,a)
+	local gone=a
+	if a.slot<2 then
+		for i=a.side*11+3,a.side*11+10 do
+			local p<const> = m.players[i]
+			if not p.sent_off then gone=p;break end
+		end
+		a.x,a.y,a.kit=gone.x,gone.y,gone.kit;a.captain=false
+	end
+	gone.sent_off=true;gone.has_ball=false;gone.set_task=nil
+	for i=1,22 do
+		local p<const> = m.players[i]
+		if p.receiver==gone then p.receiver=nil end
+	end
+	if m.selected==gone then m.selected=m.players[1] end
+end
+
+-- 1aec0/1af34 checks the controller's foul byte, NOT a pair of yellows
+-- on the same actor. The two counts have different owners.
+local run<const> = function(m,g)
+	local a<const>,c<const> = g.offender,m.tracking
+	sound.play(0x38)
+	while a.duel do wait() end
+	local team<const> = m.teams[a.side]
+	a.fouls=(a.fouls+1)&255;team.fouls=(team.fouls+1)&255
+	if a.side==0 then m.score.fouls=team.fouls end
+	local n<const> = team.fouls
+	g.red=team.dismissals<4 and (n==3 or n==6 or n==9)
+	c.lock=a;c.locked=true;c.offset_y=48;g.closeup=true
+	a.set_task=coroutine.wrap(actors.cautioned)
+	m.ref.show=coroutine.wrap(show)
+	announce(g,10,3);repeat wait() until not g.banner
+	if not g.red then
+		for i=1,3 do wait() end
+		announce(g,11,5);repeat wait() until not g.banner
+		for i=1,60 do wait() end
+		g.release_actor=true
+	else
+		for i=1,3 do wait() end
+		actors.gather(m,g)
+		-- 1b0ac..1b0e2: the second signal waits for the first
+		-- protester, then for the remaining group (at most 281 ticks).
+		announce(g,12,6)
+		local group<const> = g.protesters
+		repeat wait() until g.protesters~=group
+		for i=1,281 do if g.protesters==0 then break end;wait() end
+		for i=1,120 do wait() end
+		team.dismissals=team.dismissals+1
+		g.release_actor=true;announce(g,13,0x4d)
+		while not g.exited do wait() end
+		g.leave_group=true
+		for i=1,g.exit_wait+2 do wait() end
+		dismiss(m,a)
+	end
+	for i=1,30 do wait() end
+	g.closeup=false;g.ready=true
+end
+return {run=run,overlay=overlay}

@@ -94,6 +94,7 @@ local advance<const> = function(m,a)
 			service.advance(m,a);return
 		end
 	end
+	if m.phase==6 then a.motion=4;return end
 	if m.phase==3 then stoppage(m,a);return end
 	if a.waiting_out then a.waiting_out=false;a.break_frame=0;a.break_left=0;a.break_cell=0 end
 	if m.phase==4 then a.motion=4;return end

@@ -10,6 +10,7 @@ local rank<const> = function(m,orders,bx,by,publish)
 		local count=0
 		for i=side*11+1,side*11+10 do
 			local a<const> = m.players[i]
+			if a.sent_off then goto next_slot end
 			local h<const>,d<const> = geo.polar(bx-a.x,by-a.y)
 			if publish then a.bearing,a.distance=h,d end
 			local j=count
@@ -18,6 +19,7 @@ local rank<const> = function(m,orders,bx,by,publish)
 				j=j-1
 			end
 			if j<4 and d<65535 then order[j+1],ds[j+1]=a,d;if count<4 then count=count+1 end end
+			::next_slot::
 		end
 	end
 end
@@ -32,7 +34,7 @@ local scan<const> = function(m,a,x,y)
 		a.work_dist=a.work_dist|0xff000000;a.work_mark=m.players[first]
 	end
 	local other<const> = m.players[first+10-a.scan_left]
-	if not other.reaction then
+	if not other.reaction and not other.sent_off then
 		local dx<const>,dy<const> = s16(other.x-x),s16(other.y-y)
 		local d<const> = dx*dx+dy*dy
 		if (d~0x80000000)<(a.work_dist~0x80000000) then a.work_dist,a.work_mark=d,other end
@@ -52,7 +54,7 @@ local select<const> = function(m,nibble)
 	if m.owner and m.owner.has_ball and m.owner.side==0 then a=m.owner
 	else
 		a=m.ranks[0][m.select_rank]
-		if a.reaction then m.select_rank=(m.select_rank&3)+1;return end
+		if a.reaction or a.duel or a.sent_off then m.select_rank=(m.select_rank&3)+1;return end
 		if old==a then m.select_rank=1;return end
 		if old.reaction then
 			if a.distance>=0x400 then m.select_rank=1;return end

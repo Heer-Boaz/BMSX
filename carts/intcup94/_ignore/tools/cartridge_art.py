@@ -16,10 +16,10 @@ def pack_players(program, regions, out):
     # c6ce/c73e/cde6 + 68ca use both art sets, not just fixed overhead LOD0.
     # Only pack graphics selected by this cartridge.
     bases = [(0xA1, 24), (0xB9, 80), (0x109, 80), (0x159, 56), (0x191, 200),
-             (0x259, 80), (0x2B1, 64), (0x391, 120), (0x4EF, 0x62B-0x4EF), (0x62B, 96), (0x693, 8)]
+             (0x259, 80), (0x2B1, 0x317-0x2B1), (0x391, 120), (0x4D1, 0x62B-0x4D1), (0x62B, 96), (0x693, 8)]
     ids = {g + offset for start, n in bases for g in range(start, start + n) for offset in (0, 0x6E6)}
     # 20e48 / 20ef6: the referee uses his own 0xbb LOD displacement.
-    ref = [*range(0x11F9, 0x1259), *range(0x1298, 0x12B4)]
+    ref = [*range(0x11F9, 0x1259), *range(0x1288, 0x1290), *range(0x1298, 0x12B4)]
     ids.update(g + lod for g in ref for lod in (0, 0xBB))
     # Keepers use their own three-layer stance, running and side-step sprites,
     # with no outfielder LOD displacement at 12c54 / 13374 / 13434.
@@ -131,6 +131,17 @@ def pack_players(program, regions, out):
     palettes=bytearray()
     for bank in sorted(banks_used):
         palettes+=struct.pack('<I64H',bank,0,*[table[(bank<<4)|i] for i in range(1,64)])
+    # 209a0/209b6 write palette RAM entries 119b/119c directly.
+    # Ref composites use bank 18: the F3 sprite bank mux is (bank<<4)|pen.
+    # Preserve the other pens, including the referee’s uniform and skin.
+    for ident,ink in ((0x164,(0xb5b500,0xe4e400)),(0x165,(0xb50000,0xe43200))):
+        row=[0]+[table[(0x18<<4)|pen] for pen in range(1,64)]
+        for pen in range(1,64):
+            slot=(0x18<<4)|pen
+            if slot in (0x19b,0x19c):
+                rgb=ink[slot-0x19b]
+                row[pen]=0x8000|((rgb>>19)&31)|((rgb>>6)&0x3e0)|((rgb<<7)&0x7c00)
+        palettes+=struct.pack('<I64H',ident,*row)
     # The two coach rows and their 15 fade steps receive the active teams.
     for bank in (0x100,0x101,*range(0x110,0x12e)):
         palettes+=struct.pack('<I64H',bank,*([0]*64))

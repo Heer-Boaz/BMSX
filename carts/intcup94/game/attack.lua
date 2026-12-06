@@ -18,7 +18,7 @@ local choose<const> = function(m,a)
 		cursor=cursor&7
 		local slot<const> = choices[cursor]
 		local candidate<const> = m.players[a.side*11+slot+1]
-		if candidate~=a and not candidate.reaction then a.receiver=candidate;break end
+		if candidate~=a and not candidate.reaction and not candidate.sent_off then a.receiver=candidate;break end
 		cursor=cursor+1
 	end
 	m.pass_cursor[a.side]=cursor&7

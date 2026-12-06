@@ -44,9 +44,9 @@ local present<const> = function(m,target)
 		card.draw(batch,m);art.submit(batch);return
 	end
 	batch:rect(0,0,320,224,0xff000000)
-	if m.shootout and not (f.scene==finish.qualified and f.age>=65) then
+	if m.shootout and not (f and f.scene==finish.qualified and f.age>=65) then
 		turf(m,batch,true);shootout.draw(batch,m);scoreboard.draw(batch,m)
-		if f.portrait>=0 then result_screen.on_pitch(batch,f) end
+		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
 		art.submit(batch);return
 	end
 	turf(m,batch,false)
@@ -82,6 +82,7 @@ local present<const> = function(m,target)
 		local scale,sx,sy,y
 		if i<=22 then
 			local a<const> = m.players[i]
+			if a.sent_off or a.held_by then goto next_entity end
 			scale,sx,sy,y=a.scale,a.screen_x,a.screen_y,a.y
 		elseif i==23 then
 			if not ball_lod then goto next_entity end
@@ -134,6 +135,11 @@ local present<const> = function(m,target)
 				art.draw(batch,(r.mode==2 and 0x1209 or 0x12ae)+n+lod,0,x,y,unit,unit)
 				art.draw(batch,r.pose+n+lod,0,x,y,unit,unit)
 			elseif r.mode>=4 and r.mode<=6 then art.draw(batch,r.pose+lod,0,x,y,unit,unit,r.facing==128)
+			elseif r.mode==12 then
+				local n<const> = r.facing==192 and 4 or 0
+				local ink<const> = (m.set_piece.red and 0x165 or 0x164)-0x18
+				art.draw(batch,0x1288+n+lod,ink,x,y,unit,unit)
+				art.draw(batch,r.pose+n+lod,ink,x,y,unit,unit)
 			elseif r.mode==11 then
 				local n<const> = r.facing==192 and 3 or 0
 				art.draw(batch,0x12a8+n+lod,0,x,y,unit,unit,r.mirror)
@@ -153,12 +159,13 @@ local present<const> = function(m,target)
 		else
 			local a<const> = m.players[i]
 			if a.draw_z>0 then
-				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(m,a.x,a.y,0)
+				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(m,a.air_x or a.x,a.y,0)
 				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
 				art.draw(batch,0x154c,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end
 			local plain<const> = a.plain
 			if (not split or a~=holder) and a.graphic+lod<0x1721 then art.draw(batch,a.graphic+lod,plain&1==0 and (a.kit<<1) or 0,x,y,unit,unit) end
+			if a.gripped then art.draw(batch,a.pair_graphic+lod,a.gripped.kit<<1,x,y,unit,unit) end
 			if a.layer2~=0 then art.draw(batch,a.layer2+lod,plain&2==0 and (a.kit<<1) or 0,x,y,unit,unit) end
 			if a.prop then art.draw(batch,a.prop,a.kit<<1,x,y,unit,unit,a.prop_mirror) end
 			if a.layer3~=0 then art.draw(batch,a.layer3+lod,plain&4==0 and (a.kit<<1) or 0,x,y,unit,unit) end

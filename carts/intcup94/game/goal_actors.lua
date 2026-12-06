@@ -126,7 +126,7 @@ local scorer<const> = function(m,a)
 			if not a.captain and (m.tick+m.field_clock)&1~=0 then
 				for i=a.side*11+a.slot+2,a.side*11+10 do
 					local mate<const> = m.players[i]
-					if not mate.captain then g.partner=mate;break end
+					if not mate.captain and not mate.sent_off then g.partner=mate;break end
 				end
 				if g.partner then wait() end
 			end

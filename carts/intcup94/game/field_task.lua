@@ -7,11 +7,14 @@ local relations<const> = require('game/relations')
 local outfield<const> = require('game/outfield')
 local aerial<const> = require('game/aerial')
 local challenge<const> = require('game/challenge')
+local grapple<const> = require('game/grapple')
 local reaction<const> = require('game/reaction')
 -- Yielding actions already in flight still own the actor at a stoppage.
 local resume<const> = function(m,a)
 	local busy=false
-	if a.reaction then busy=reaction.advance(a)
+	if a.held_by then return true
+	elseif a.duel then a.duel(m,a,a.attacker);busy=a.duel~=nil
+	elseif a.reaction then busy=reaction.advance(a)
 	elseif a.sliding then busy=challenge.resume(m,a)
 	elseif a.aerial~=0 then busy=aerial.advance(m,a)
 	elseif a.pivot_left~=0 then busy=challenge.pivot_step(a)
@@ -27,9 +30,11 @@ local advance<const> = function(m,a,keys,t)
 	a.idle=0;a.stride=0;a.overlay=0;a.moving=false
 	local busy<const> = resume(m,a)
 	if not busy then
-		if a.place~=0 and m.phase~=4 and m.phase~=3 then a.place=0;a.target=a.facing;a.task=0;a.remaining=0 end
-		if (m.phase==4 or m.phase==3) and (a.place==1 or a.place==2 or m.phase==4 and a.place==3) then regroup(m,a)
-		elseif m.phase==3 then
+		if a.place~=0 and m.phase~=4 and m.phase~=3 and m.phase~=6 then a.place=0;a.target=a.facing;a.task=0;a.remaining=0 end
+		if m.phase==6 and not m.set_piece.restart then
+			a.target=geometry.polar(m.stop_x-a.x,m.stop_y-a.y);player.turn(a,a.target);player.ready(a)
+		elseif (m.phase==4 or m.phase==3 or m.phase==6) and (a.place==1 or a.place==2 or m.phase==4 and a.place==3) then regroup(m,a)
+		elseif m.phase==3 or m.phase==6 then
 			if a==m.selected then a.target=geometry.polar(b.x//65536-a.x,b.y//65536-a.y)
 			else
 				-- 2e752: before task 08 arrives, 2924 is still the
@@ -53,7 +58,8 @@ local advance<const> = function(m,a,keys,t)
 				else relations.scan(m,a,x,y);a.x,a.y=x,y;b.radius,b.inner=0xe0,0x58 end
 			else
 				relations.scan(m,a,x,y)
-				if keys&16~=0 and a.last_command&16~=0 and nibble~=15 and a.mark_dist>=0x14400
+				if keys&32~=0 and a.last_command&32~=0 and grapple.attempt(m,a,x,y) then return true
+				elseif keys&16~=0 and a.last_command&16~=0 and nibble~=15 and a.mark_dist>=0x14400
 					and (b.flags&0x8000~=0 or b.z//65536<0x100 or (a.distance>=0x200 and a.mark_dist<0xc4000)) then
 					challenge.slide(a);challenge.drift(a)
 				elseif moving then challenge.shadow(a,x,y)

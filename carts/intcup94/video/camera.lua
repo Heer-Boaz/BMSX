@@ -68,6 +68,15 @@ local new<const> = function()
 	c.angle,c.focal,c.height=128,344,120;latch(c);return c
 end
 
+-- Task 1f has three independently slewed lens registers (16ae8,
+-- 16b16, 16b3e). The free-kick view is 40/98/158, not the PK's 0/80/80.
+local settle<const> = function(c,angle,height,focal)
+	c.angle=c.angle+math.max(-2,math.min(2,angle-c.angle))
+	c.height=c.height+math.max(-1,math.min(1,height-c.height))
+	c.focal=c.focal+math.max(-8,math.min(8,focal-c.focal))
+	return c.angle==angle and c.height==height and c.focal==focal
+end
+
 local follow<const> = function(m)
 	local c<const>,b<const> = m.tracking,m.ball
 	local a,x,y
@@ -119,4 +128,4 @@ local follow<const> = function(m)
 	end
 	c.x,c.y=x+c.offset_x,y+c.offset_y
 end
-return {project=project,field_edge=field_edge,latch=latch,new=new,follow=follow}
+return {project=project,field_edge=field_edge,latch=latch,settle=settle,new=new,follow=follow}

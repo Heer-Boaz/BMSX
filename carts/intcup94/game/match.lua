@@ -9,6 +9,7 @@ local service<const> = require('game/keeper_service')
 local set_piece<const> = require('game/set_piece')
 local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
+local discipline<const> = require('game/discipline')
 local referee<const> = require('game/referee')
 local score<const> = require('game/score')
 local restart<const> = require('game/goal_restart')
@@ -53,7 +54,7 @@ local contact<const> = function(m,first,count)
 		-- 8210 checks the actor's busy bit. A keeper running to an
 		-- intercept is eligible; one already committed to the jump is not.
 		local available<const> = a.slot==10 and (a.mode==0 or a.mode==1 or a.mode==5) or a.action==0
-		if available and not a.reaction and not a.set_task and ((z-a.z)&65535)<0x1c0
+		if available and not a.sent_off and not a.duel and not a.reaction and not a.set_task and ((z-a.z)&65535)<0x1c0
 			and ((x-a.x+hx)&65535)<hx*2+1 and ((y-a.y+hy)&65535)<hy*2+1
 			and (a~=m.owner or b.flags&0x1000==0) then
 			return a
@@ -126,7 +127,10 @@ local advance<const> = function(m,keys)
 		end
 		return redraw
 	end
-	if m.score.minutes==0 and m.score.seconds==0 then
+	if m.phase==7 then
+		discipline.penalty(m,keys);score.flags(m.score);m.tick=m.tick+1;return true
+	end
+	if m.score.minutes==0 and m.score.seconds==0 and m.phase~=6 then
 		finish.begin(m);m.tick=m.tick+1;return true
 	end
 	if m.tick<0 then
@@ -152,17 +156,27 @@ local advance<const> = function(m,keys)
 	if m.phase==1 then score.clock(m.score) end
 	m.nibble=nibble
 	if m.phase~=0 then
+		local c<const> = m.tracking
+		local optics<const> = m.phase==6 or c.regular
+		if m.phase==6 then
+			local g<const> = m.set_piece
+			if g.restart then camera.settle(c,64,152,344)
+			elseif g.closeup then camera.settle(c,192,120,600) end
+		elseif c.regular then c.regular=not camera.settle(c,128,120,344) end
 		camera.follow(m)
-		relations.select(m,nibble)
+		if optics then camera.latch(c) end
+		if m.phase~=6 then relations.select(m,nibble) end
 		m.selected.last_command=m.selected.command;m.selected.command=(~keys)&63
 	end
 	local previous_phase<const> = m.phase
 	touchline.advance(m)
 	goal_line.advance(m)
-	referee.advance(m)
+	if m.ref.show then m.ref.show(m,m.set_piece)
+	elseif m.phase~=6 or m.set_piece.restart then referee.advance(m) end
 	local t<const> = (m.tick+m.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
 	for i=1,22 do
 		local a<const> = m.players[i]
+		if a.sent_off then goto next_slot end
 		local busy
 		local taking<const> = a.set_task
 		if taking then taking(m,a,m.set_piece)
@@ -170,7 +184,7 @@ local advance<const> = function(m,keys)
 		else busy=field_task.advance(m,a,keys,t) end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.
-		a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,a.draw_z)
+		a.scale,a.screen_x,a.screen_y=camera.project(m,a.air_x or a.x,a.y,a.draw_z)
 		a.visible=a.scale>0 and a.screen_x>=-224 and a.screen_x<224 and a.screen_y>=-128 and a.screen_y<256
 		if a.slot==10 then
 			keeper.publish(a)
@@ -178,12 +192,13 @@ local advance<const> = function(m,keys)
 			if not busy then player.animate(m,a) end
 			player.publish(a)
 		end
+		::next_slot::
 	end
 	-- No decision reads these records before the end of the opening wait.
 	if not b.parked then
 		if m.tick>=241 then relations.rank(m,m.ranks,b.x//65536,b.y//65536,true) end
 		if m.phase~=4 and b.flags&0xa000==0x2000 then b.land_ticks=b.land_ticks-1 end
-		if m.phase~=4 and m.phase~=3 and b.flags&0xe0==0 then possession(m) end
+		if m.phase~=4 and m.phase~=3 and m.phase~=6 and b.flags&0xe0==0 then possession(m) end
 		ball.advance(b,t)
 	end
 	if m.phase==4 and previous_phase~=4 then
@@ -199,7 +214,7 @@ local advance<const> = function(m,keys)
 			b.x=((b.x<0 and -0x19ff or 0x19ff)<<16)|(b.x&65535)
 			b.heading=(128-b.heading)&255
 		else score.award(m,t) end
-	elseif not b.parked then
+	elseif not b.parked and m.phase~=6 then
 		-- 7eb4: only the first crossing owns the restart. The ball can
 		-- still roll and hit the outer barrier or a pitch attendant.
 		if b.flags&0xe0==0 then
@@ -217,7 +232,8 @@ local advance<const> = function(m,keys)
 	-- An out during 1217e is pending until 12a34 releases the keeper.
 	if m.phase==1 and m.line_pending then
 		if b.flags&0x60~=0 then set_piece.begin(m) else m.line_pending=false end
-	elseif previous_phase==3 and m.phase==3 then set_piece.advance(m) end
+	elseif previous_phase==3 and m.phase==3 then set_piece.advance(m)
+	elseif m.phase==6 then discipline.advance(m) end
 	m.tick=m.tick+1;return true
 end
 return {new=new,advance=advance}

@@ -40,7 +40,7 @@ local draw<const> = function(batch,m)
 		art.draw(batch,0x1a30+2*p.net,0,160-sx,240-sy-168*unit//256,unit,unit)
 	end
 	local a<const> = p.age
-	if p.kicks==0 and a>=31 and a<152 then art.draw(batch,0x18a7,0,112-slide(a-31),96,256,256) end
+	if p.kicks==0 and a>=31 and a<152 then art.draw(batch,0x18a7,0,112+(p.single_side==0 and 1 or -1)*slide(a-31),96,256,256) end
 	if p.resolved==3 and p.after>=1 and p.after<=121 then art.draw(batch,0x18a8,0,96+(odd==0 and 1 or -1)*slide(p.after-1),96,256,256) end
 	-- 2d1d6: fill the column in sixteenths over its fixed printed scale.
 	art.draw(batch,0x15cc,0,304,208,256,256)
@@ -48,7 +48,7 @@ local draw<const> = function(batch,m)
 	if p.power&15~=0 then art.draw(batch,0x15cc+(p.power&15),0,304,208-(p.power&~15),256,256) end
 	local age<const> = a-(p.kicks==0 and 173 or 49)
 	if p.wind<0 and age>=15 and age%60>=15 then art.draw(batch,odd==0 and 0x1618 or 0x161c,0,160,odd==0 and 64 or 192,256,256) end
-	if p.kicks>0 or a>=77 then
+	if not p.single_side and (p.kicks>0 or a>=77) then
 		art.draw(batch,0x15dd,0,56,200,256,256)
 		art.draw(batch,0x15de,0,56,200,256,256)
 		art.draw(batch,0x15e1,0,56,200,256,256)

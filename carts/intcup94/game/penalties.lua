@@ -20,11 +20,11 @@ local setup<const> = function(m,p)
 	local b<const> = m.ball
 	b.x,b.y,b.z=0x200<<16,0x1080<<16,0
 	b.speed,b.vz,b.flags,b.old_speed,b.vx,b.vy,b.spin=0,0,0,-1,0,0,0
-	p.side=p.kicks&1;p.power=0;p.target=-1;p.locked=false;p.wind=-1;p.flight_age=-1
+	p.side=p.single_side or (p.kicks&1);p.power=0;p.target=-1;p.locked=false;p.wind=-1;p.flight_age=-1
 	p.dive=-1;p.saved=false;p.landed=false;p.unreachable=false
 	p.keeper_x=0x200<<16;p.keeper_z=0;p.keeper_pose=0x1563;p.shooter_pose=0x1550
 	p.resolved=0;p.after=0;p.net=3;p.age=0
-	if p.kicks&1==0 then p.timer=299
+	if p.side==0 then p.timer=299
 	else
 		local hi<const> = random.advance(m)
 		p.aim_full=random.advance(m)&63<m.difficulty
@@ -35,8 +35,8 @@ local setup<const> = function(m,p)
 	if p.kicks==0 then m.tracking.angle=0;m.tracking.focal=128 end
 	camera.latch(m.tracking)
 end
-local begin<const> = function(m)
-	local p<const> = {kicks=0,us=0,fr=0,marks={},winner=0}
+local begin<const> = function(m,side)
+	local p<const> = {kicks=0,us=0,fr=0,marks={},winner=0,single_side=side}
 	m.shootout=p;setup(m,p)
 	p.age=-2 -- 2ca76..2cfac: two ticks before the three actor tasks start.
 end
@@ -45,7 +45,7 @@ end
 -- previously latched meter. Both teams run the same ball integrator.
 local strike<const> = function(m,p,keys)
 	local cmd=(~keys)&15
-	if p.kicks&1~=0 then cmd=commands[random.advance(m)%6] end
+	if p.side~=0 then cmd=commands[random.advance(m)%6] end
 	local lr<const> = (cmd>>2)&3
 	local target=(~lr)&3
 	if target==3 then target=0 end
@@ -89,7 +89,7 @@ local advance<const> = function(m,keys,tick)
 			p.power=p.power+2
 			if p.power>112 then p.power=0 end
 			p.timer=p.timer-1
-			if p.kicks&1==0 then p.locked=keys&48~=0 or p.timer<0
+			if p.side==0 then p.locked=keys&48~=0 or p.timer<0
 			else p.locked=(p.aim_full and p.power==110) or (p.timer<0 and p.power>=56) end
 			if p.locked then
 				-- af4 calls 2d1ae on the controller. A full-power strobe
@@ -118,7 +118,7 @@ local advance<const> = function(m,keys,tick)
 				p.saved=true;p.save_at=p.dive_age;p.resolved=2;sound.play(0x1f) -- 18b30
 			elseif b.speed==0 and b.z//65536==0 then p.resolved=2 end
 		end
-		if p.resolved~=0 then
+		if p.resolved~=0 and not p.single_side then
 			local index<const> = p.kicks>=10 and p.kicks&1 or p.kicks
 			p.marks[index]=p.resolved==3 and 0 or 1
 			if p.resolved==3 then
@@ -128,7 +128,11 @@ local advance<const> = function(m,keys,tick)
 	else
 		p.after=p.after+1
 		if p.resolved==3 and p.after==60 then p.net=3 end
-		if p.after==(p.resolved==3 and 241 or 121) then
+		if p.single_side then
+			-- 2ca30 waits 61 ticks after a goal; 1917c/19368 and
+			-- 19246 hold the result and restore the field. No second kick.
+			if p.after==(p.resolved==3 and 272 or 211) then return p.resolved end
+		elseif p.after==(p.resolved==3 and 241 or 121) then
 			p.kicks=p.kicks+1;p.after=0
 			local w<const> = verdict(p.kicks,p.us,p.fr)
 			if w==1 or w==2 then

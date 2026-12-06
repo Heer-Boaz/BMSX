@@ -10,7 +10,7 @@ local select<const> = function(id,side,member,difficulty)
 	local raw<const>: *u8 = base+20*id+12
 	local tune<const>: *u8 = side==0 and cup+40+7*member or cup+96+5*difficulty
 	local speed<const> = (tune[2]~128)-128
-	return {id=id,formation=base+record[side],reverse=base+record[1-side],
+	return {ref_exempt=side==0 and tune[3]~=0,fouls=0,dismissals=0,id=id,formation=base+record[side],reverse=base+record[1-side],
 		lanes=base+record[2],receivers=base+record[3],attack=record[4],defend=record[5],
 		walk=(raw[2]+speed)&255,dribble=(raw[3]+speed)&255,challenge=(raw[4]+tune[3])&255,
 		catch=(raw[5]+tune[4])&255,keeper_walk=(raw[2]-5+(side==0 and speed or speed//2))&255,coach=raw[7]}

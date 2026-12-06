@@ -8,7 +8,28 @@ local scripts<const>: *u16 = require('game/poses').program+62
 -- Referee task 20bc8/20bee. This US-FRA field entry already has the
 -- official facing the centre. The presentation releases him before P1.
 local new<const> = function()
-	return {x=0,y=0x1000<<16,facing=192,aim=192,mode=0,remaining=0,pc=0,pose=0,cycle=0,vx=0}
+	return {x=0,y=0x1000<<16,facing=192,aim=192,busy=true,mode=0,remaining=0,pc=0,pose=0,cycle=0,vx=0}
+end
+
+-- 2071a: only a foul-producing contact asks the official. His view
+-- is a world-space box and a forward half-plane, not a random roll.
+local notice<const> = function(m,a,v)
+	local r<const> = m.ref
+	if m.phase~=1 or m.ball.flags&0x100~=0 or r.busy or a.slot==10 then return end
+	if ((a.screen_x+176)&65535)>=352 or ((a.screen_y+32)&65535)>=480 then return end
+	local dx<const>,dy<const> = a.x-r.x//65536,a.y-r.y//65536
+	if ((dx+0x4c0)&65535)>=0x980 or ((dy+0x4c0)&65535)>=0x980 then return end
+	-- dbb0 adds the selected member's challenge bonus to +32. +93
+	-- belongs to the two SUPER GUARD escorts (302e2), not ordinary AI pursuit.
+	if m.teams[a.side].ref_exempt then return end
+	local h<const> = geo.polar(dx,dy)
+	if ((h-r.facing+64)&255)>=128 then return end
+	local x<const>,y<const> = (a.x+v.x)//2,(a.y+v.y)//2
+	local g<const> = {offender=a,side=1-a.side,x=math.max(-0x1900,math.min(0x1900,x)),
+		y=math.max(0x200,math.min(0x1800,y)),heading=(h+16)&0xe0,kind=3,age=0}
+	m.phase=6;m.set_piece=g;m.stop_x=g.x;m.stop_y=g.y
+	m.ball.flags=m.ball.flags|0x800;m.line_pending=false
+	r.busy=true
 end
 
 local advance<const> = function(m)
@@ -17,7 +38,7 @@ local advance<const> = function(m)
 	-- turns, then points. His ordinary watch-ball RNG does not run here.
 	local g<const> = r.signal
 	if g then
-		r.signal=nil
+		r.busy=true;r.signal=nil
 		local left<const> = g.kind==2 and g.x<r.x//65536 or g.kind==1 and g.x<0
 		local dx<const> = g.x+(left and 256 or -256)-r.x//65536
 		local dy<const> = g.y+(g.kind==1 and (g.y>=0xe80 and 64 or -64) or 0)-r.y//65536
@@ -88,6 +109,7 @@ local advance<const> = function(m)
 	-- 20c1a..20ce6 samples a direction every seven ticks. A referee
 	-- watching the ball is a real consumer of the same word as the teams.
 	if r.remaining==0 then
+		r.busy=false
 		local dx<const>,dy<const> = m.ball.x//65536-r.x//65536,m.ball.y//65536-r.y//65536
 		local h<const> = geo.polar(dx,dy)
 		r.aim=h&0xf0;r.remaining=7
@@ -114,4 +136,4 @@ local advance<const> = function(m)
 		end
 	end
 end
-return {new=new,advance=advance}
+return {new=new,advance=advance,notice=notice}

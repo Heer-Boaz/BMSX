@@ -12,7 +12,18 @@ class StereoBatch(gdb.Breakpoint):
             addr = int(gdb.parse_and_eval('data'))
             sink.write(gdb.selected_inferior().read_memory(addr, 4*frames))
         return False
-StereoBatch('audio_output_sample_batch')
+pcm = StereoBatch('audio_output_sample_batch')
+if 'IC94_PCM_START_CAPTURE' in os.environ:
+    pcm.enabled = False
+    class CaptureWindow(gdb.Breakpoint):
+        def stop(self):
+            name = gdb.parse_and_eval('filename').string()
+            if name == os.environ['IC94_PCM_START_CAPTURE']:
+                pcm.enabled = True
+            elif name == os.environ['IC94_PCM_STOP_CAPTURE']:
+                pcm.enabled = False
+            return False
+    CaptureWindow('screenshot_save_png')
 end
 run
 python sink.close()

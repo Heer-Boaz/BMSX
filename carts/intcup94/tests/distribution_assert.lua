@@ -1,14 +1,37 @@
 local start<const> = require('tests/cabinet_start').start
+local play<const> = require('tests/field_driver').play
+local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX','KeyC'}
+
+-- A keeper can parry a shot. Exercise the field until an actual catch,
+-- rather than assuming a host input on a particular vblank must be caught.
+-- Only change physical key levels; never seed the ball, clock or keeper.
+local catch<const> = function(t,side)
+	start(t)
+	local m<const> = intcup94
+	local prior=0
+	for i=1,13000 do
+		if m.phase==4 and m.players[side*11+11].has_ball then
+			for k=1,6 do if prior&(1<<(k-1))~=0 then t:up(controls[k]) end end
+			return
+		end
+		if m.phase==5 then break end
+		local keys=play(m)
+		if side==0 and m.phase==1 then keys=0 end
+		for k=1,6 do
+			local bit<const> = 1<<(k-1)
+			if (keys~prior)&bit~=0 then
+				if keys&bit~=0 then t:down(controls[k]) else t:up(controls[k]) end
+			end
+		end
+		prior=keys;t:wait_ticks(1)
+	end
+	error('no field catch for side '..side)
+end
+
 return {kind='integration',tests={
 	us_keeper_returns_a_french_shot=function(t)
-		start(t)
-		t:wait_until('field',function() return intcup94 and intcup94.tick>=275 end,650)
-		t:down('ArrowRight')
-		t:wait_until('let the defender tackle',function() return intcup94.tick>=338 end,250)
-		t:up('ArrowRight')
-		t:wait_until('keeper receives 1P',function()
-			return intcup94.phase==4 and intcup94.selected==intcup94.players[11] and intcup94.selected.has_ball
-		end,1900)
+		catch(t,0)
+		t:wait_until('keeper receives 1P',function() return intcup94.selected==intcup94.players[11] end,8)
 		t:down('ArrowUp');t:down('KeyC')
 		t:wait_until('directional throw',function()
 			local b<const> = intcup94.ball
@@ -21,21 +44,7 @@ return {kind='integration',tests={
 		assert(intcup94.ball.x<x,'the throw did not travel')
 	end,
 	french_keeper_distributes_unassisted=function(t)
-		start(t)
-		t:wait_until('field',function() return intcup94 and intcup94.tick>160 end,600)
-		t:down('ArrowRight');t:down('ArrowDown')
-		t:wait_until('cut',function() return intcup94.tick>=250 end,300)
-		t:up('ArrowDown')
-		t:wait_until('bend',function() return intcup94.tick>=322 end,250)
-		t:down('ArrowUp')
-		t:wait_until('straight',function() return intcup94.tick>=337 end,180)
-		t:up('ArrowUp')
-		t:wait_until('shooting range',function() return intcup94.selected.has_ball and intcup94.selected.x< -0x1420 end,700)
-		-- Shoot along the run, into the keeper's lane rather than outside the near post.
-		t:down('KeyX')
-		t:wait_until('American shot',function() return not intcup94.selected.has_ball end,50)
-		t:up('KeyX');t:up('ArrowRight')
-		t:wait_until('French catch',function() return intcup94.phase==4 and intcup94.players[22].has_ball end,300)
+		catch(t,1)
 		assert(intcup94.selected.side==0,'CPU keeper took the human pad')
 		t:wait_until('French distribution',function()
 			local b<const> = intcup94.ball

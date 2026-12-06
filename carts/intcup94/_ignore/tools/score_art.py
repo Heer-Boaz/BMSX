@@ -41,6 +41,16 @@ def score_shapes(rom,staff_shapes):
         w,tiles,_=caption_line(rom,program+6)
         yield CAPTION+i,0x105,w,3,tiles
 
+    # 233bc: position each line independently; YELLOW / CARD is two
+    # staggered rows in the World game, not a single centered string.
+    for n,code in enumerate((6,7,8,9,3)):
+        ptr,=struct.unpack_from('>I',rom,0x233bc+4*code)
+        lines=struct.unpack_from('>H',rom,ptr+2)[0]+1
+        ptr+=4
+        for line in range(lines):
+            w,tiles,ptr=caption_line(rom,ptr+2)
+            yield 0x1b90+2*n+line,0x105,w,3,tiles
+
     # The card uses expression 3; only these faces need sprite-cache cells.
     # In-match expressions 0..2 are always in the HUD page below.
     for pose,p in field_faces(rom,3,4):

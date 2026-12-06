@@ -1,0 +1,88 @@
+local match<const> = require('game/match')
+local cup<const> = require('game/cup')
+local referee<const> = require('game/referee')
+
+local play<const> = require('tests/discipline_driver').play
+
+-- Controlled box contact. Place the two players and the watching official;
+-- take (or defend) the ensuing single kick with the cabinet switches.
+local box<const> = function(side,score_goal)
+	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+	for i=1,250 do match.advance(m,0) end
+	local sign<const> = side==1 and 1 or -1
+	local a<const>,v<const> = m.players[(1-side)*11+3],m.players[side*11+4]
+	local x<const> = 0x1500*sign
+	a.x,a.y,a.screen_x,a.screen_y=x,0xe00,0,96;v.x,v.y=x,0xe00
+	m.ref.x,m.ref.y=(x-0x200)<<16,0xe00<<16;m.ref.busy=false;m.ref.facing=0
+	referee.notice(m,a,v);assert(m.phase==6)
+	local entered,verdict,returned=false,0,false
+	local clock<const> = m.score.fraction
+	for i=1,2400 do
+		local keys=0
+		if m.shootout then
+			local p<const> = m.shootout;entered=true
+			assert(p.side==side and p.kicks==0 and m.credits==0)
+			if side==0 then
+				if score_goal then
+					keys=p.power>=106 and 20 or 4
+				else keys=16 end
+			else keys=score_goal and 4 or 0 end
+			if p.resolved~=0 then verdict=p.resolved end
+		end
+		match.advance(m,keys)
+		if entered and not m.shootout and m.phase~=7 then returned=true;break end
+	end
+	assert(returned and verdict~=0 and m.score.fraction==clock,'single penalty did not return to regulation')
+	assert(m.score.goals[side]==(verdict==3 and 1 or 0) and m.score.goals[1-side]==0)
+	if score_goal then assert(verdict==3 and m.phase==1,'no goal and centre restart')
+	else assert(verdict==2 and m.phase==4 and m.owner.slot==10 and m.owner.side~=side,'no keeper restart after miss') end
+end
+
+return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,penalty_missed=190000000},tests={
+	field_discipline=function(t)
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+		local yellow,red,kicks,yellows,reds,announced=false,false,0,0,0,0
+		local before,pending,prev=0,0,0
+		for i=1,14000 do
+			local prior<const> = m.phase
+			match.advance(m,m.tick<242 and 0 or play(m))
+			local c<const> = m.score.caption
+			if c~=prev and c>=10 then
+				if c==10 then before=m.score.minutes*60+m.score.seconds
+				elseif c==11 then yellow=true;yellows=yellows+1
+				elseif c==12 then red=true;reds=reds+1
+				elseif c==14 then pending=m.ball.kicks;announced=announced+1 end
+				t:log('caption '..c..' controller fouls '..m.score.fouls..' tick '..m.tick)
+			end
+			if prior==6 and m.phase==6 and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
+			if prior==6 and m.phase==1 and announced~=0 then
+				assert(m.ball.kicks>pending and (m.ball.speed==32 or m.ball.speed==44),'free kick not taken')
+				kicks=kicks+1;announced=0
+				if red then
+					local gone=0
+					for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
+					assert(yellow and yellows==2 and reds==1 and m.teams[0].dismissals==1 and gone==1 and m.score.fouls==3)
+					assert(kicks>=2)
+					return
+				end
+			end
+			prev=c
+			if m.phase==5 then break end
+		end
+		error('no red-card restart; fouls '..m.score.fouls..' free kicks '..kicks..' at tick '..m.tick)
+	end,
+	penalty_scored=function() box(1,true) end,
+	penalty_missed=function() box(0,false) end,
+	seen_contact=function()
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
+		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.ref
+		m.phase=1;r.busy=false;r.x,r.y=0,0x1000<<16
+		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000
+		r.facing=128;referee.notice(m,a,v);assert(m.phase==1)
+		r.facing=0;a.screen_x=176;referee.notice(m,a,v);assert(m.phase==1)
+		a.screen_x=0;r.busy=true;referee.notice(m,a,v);assert(m.phase==1)
+		r.busy=false;referee.notice(m,a,v)
+		assert(m.phase==6 and m.set_piece.offender==a and m.set_piece.side==1)
+		assert(m.stop_x==0x210 and m.stop_y==0x1000)
+	end,
+}}

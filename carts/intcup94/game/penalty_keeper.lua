@@ -12,7 +12,7 @@ local advance<const> = function(p,m,keys,tick)
 	if p.dive<0 then
 		if elapsed<delay then return end
 		local d
-		if p.kicks&1==0 then
+		if p.side==0 then
 			local r<const> = random.advance(m)
 			local n=tick%6
 			-- 188ce: LSR.B #8 clears the byte; the stock French catch

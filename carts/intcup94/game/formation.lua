@@ -17,7 +17,7 @@ local choose<const> = function(m,a,bx,by,keep)
 	if keep then
 		a.lane=lane
 		if a.defending then x=x+(a.side==0 and 512 or -512) end
-	elseif m.phase==3 and m.set_piece.kind~=0 then
+	elseif (m.phase==3 or m.phase==6) and m.set_piece.kind~=0 then
 		-- 2f132: throw-ins pull the receiving lines inward in Y;
 		-- corners use the base lanes and do not adjust X at all.
 		if m.set_piece.kind==2 then y=y+(by<0xe80 and 0x300 or -0x300) end

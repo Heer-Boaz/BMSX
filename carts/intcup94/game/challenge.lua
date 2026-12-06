@@ -106,7 +106,7 @@ local resume<const> = function(m,a)
 		-- 7692/770e scans positive opposing records holding the ball.
 		-- Exactly one actor can satisfy that invariant.
 		local other<const> = m.owner
-		if other and other.has_ball and other.side~=a.side and other.slot~=10 and not other.reaction then
+		if other and other.has_ball and other.side~=a.side and other.slot~=10 and not other.reaction and not other.duel then
 			local dx<const>,dy<const> = geo.vector(a.facing,64)
 			if ((a.x+dx//0x20000-other.x+128)&65535)<256 and ((a.y+dy//0x20000-other.y+128)&65535)<256 then
 				if not a.captain then other.facing=(a.facing+128)&255;other.target=other.facing end

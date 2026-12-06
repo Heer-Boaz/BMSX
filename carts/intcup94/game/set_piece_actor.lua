@@ -11,7 +11,7 @@ local pick<const> = function(m,side,x,y,except)
 	local d1,d2=0x7fffffff,0x7fffffff
 	for i=start,start+9 do
 		local a<const> = m.players[i]
-		if a~=except and a.action==0 and not a.reaction and not a.sliding and a.aerial==0 and not a.set_task and a.place~=2 then
+		if a~=except and not a.sent_off and not a.duel and a.action==0 and not a.reaction and not a.sliding and a.aerial==0 and not a.set_task and a.place~=2 then
 			local dx<const>,dy<const> = s16(x-a.x),s16(y-a.y)
 			local d<const> = (dx*dx+dy*dy)~0x80000000
 			if d<d1 then second,d2=first,d1;first,d1=a,d
