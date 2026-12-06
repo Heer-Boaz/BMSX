@@ -54,6 +54,9 @@ end
 -- 24448: the offender faces the official. His reaction begins when the
 -- official actually raises the card, independent of the scrolling caption.
 local cautioned<const> = function(m,a,g)
+	-- 1af90 diverts the field task; a positive bb24 pose must not
+	-- resume after the official releases its player at the free kick.
+	a.action=0;a.pose_stride=8;a.play=0;a.sliding=false;a.z=0;a.turn_graphic=0;a.pivot_left=0
 	local h<const> = a.y<m.ref.y//65536 and 64 or 192
 	a.facing=a.facing&0xf8
 	while a.facing~=h do

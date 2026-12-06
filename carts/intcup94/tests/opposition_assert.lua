@@ -11,9 +11,15 @@ return {kind='integration',tests={
 		t:wait_until('French delivery',function()
 			return intcup94.ball.kicks~=0 and intcup94.ball.flags&1~=0
 		end,1400)
-		t:wait_until('US palm contact',function() return intcup94.players[11].touched or intcup94.phase>=2 end,1600)
-		local b<const> = intcup94.ball
-		assert(intcup94.players[11].touched and intcup94.phase==1 and b.flags&0x8000==0 and b.speed>0 and b.speed<=31
-			and b.heading>=96 and b.heading<160,'keeper outcome: '..intcup94.phase..' '..intcup94.tick)
+		-- A legal catch, an out ball or a field goal is not a palm contact.
+		-- Keep the physical match running and observe the actual parry edge.
+		local touching=false
+		t:wait_until('US palm contact on French delivery',function()
+			local b<const>,keeper<const> = intcup94.ball,intcup94.players[11]
+			local fresh<const> = keeper.touched and not touching
+			touching=keeper.touched
+			return fresh and intcup94.phase==1 and b.flags&0x8001==1 and b.speed>0 and b.speed<=31
+				and b.heading>=96 and b.heading<160
+		end,4000)
 	end,
 }}

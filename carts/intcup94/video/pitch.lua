@@ -194,7 +194,7 @@ local present<const> = function(m,target)
 			else art.draw(batch,base+ball_spin[frame],0,x,y,unit,unit) end
 		else
 			local a<const> = m.players[i]
-			if a.draw_z>0 then
+			if a.draw_z>0 and not a.shadowless then
 				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(m,a.air_x or a.x,a.y,0)
 				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
 				art.draw(batch,0x154c,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)

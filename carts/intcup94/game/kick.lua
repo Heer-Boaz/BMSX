@@ -33,7 +33,8 @@ end
 -- a91a..a9be and 8460. A pass has a target point, not constant gravity
 -- plus a hardwired trajectory. The number of flight ticks sets its lift.
 local pass_to<const> = function(m,a,tx,ty,speed)
-	sound.play(0x19) -- 8460
+	sound.play(0x19) -- 8460: audible even if possession changed before delivery
+	if a~=m.owner then return end -- 846a, before touching any flight word
 	local b<const> = m.ball
 	local angle<const>,distance<const> = geo.polar(tx-b.x//65536,ty-b.y//65536)
 	b.flags=(b.flags & 0x77ff)|0x3000
@@ -52,9 +53,9 @@ local pass<const> = function(m,a,x,y,speed,reach)
 		b.x=((x+fx//0x20000)<<16)|(b.x&65535)
 		b.y=((y+fy//0x20000)<<16)|(b.y&65535)
 	end
-	pass_to(m,a,tx,ty,speed)
-	b.z=b.z&65535
 	a.facing=a.target
+	b.z=b.z&65535 -- a9b4 belongs to the field pass, not to the shared release
+	pass_to(m,a,tx,ty,speed)
 	if reach~=0x800 or speed~=32 then special.on_pass(m,a) end
 end
 return {launch=launch,shoot=shoot,pass=pass,pass_to=pass_to}

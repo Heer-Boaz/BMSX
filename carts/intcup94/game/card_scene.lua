@@ -1,3 +1,4 @@
+local available<const> = require('game/relations').available
 local actors<const> = require('game/card_actors')
 local geo<const> = require('game/geometry')
 local sound<const> = require('game/sound')
@@ -79,7 +80,7 @@ end
 local run<const> = function(m,g)
 	local a<const>,c<const> = g.offender,m.tracking
 	sound.play(0x38)
-	while a.duel do wait() end
+	while not available(a) do wait() end -- 1aca2, before showing the card
 	local team<const> = m.teams[a.side]
 	a.fouls=(a.fouls+1)&255;team.fouls=(team.fouls+1)&255
 	if a.side==0 then m.score.fouls=team.fouls end

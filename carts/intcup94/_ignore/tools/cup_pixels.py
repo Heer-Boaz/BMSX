@@ -8,6 +8,7 @@ from PIL import Image
 args=ArgumentParser(description=__doc__)
 args.add_argument('mame',type=Path)
 args.add_argument('cart',type=Path,help='cup_screen_assert captures')
+args.add_argument('--roulette-tick',type=int,help='Exact timer printed by cup_screen_assert; use capture_cup.py --roulette-timeout as the reference.')
 args.add_argument('--replay',type=Path,help='native world-cup-input screenshots')
 args.add_argument('--measurement',type=Path,default=Path(__file__).resolve().parents[1]/'plans/2026-12-06-wereldbeker-meting.json',
                   help='Frames, teams and both expected scores for the recorded input')
@@ -32,7 +33,7 @@ def board(name, path):
     assert equal==71680
 
 
-board('ring1',args.cart/'frame_00001.png')
+board('ring1' if args.roulette_tick is None else f'wheel-{args.roulette_tick}',args.cart/'frame_00001.png')
 board('champion',args.cart/'frame_00003.png')
 
 if args.replay:

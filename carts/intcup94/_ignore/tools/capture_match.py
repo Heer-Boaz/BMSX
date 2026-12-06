@@ -28,6 +28,8 @@ parser.add_argument('--continue-input', choices=('none','credit','retry','normal
 parser.add_argument('--result-fixture', choices=('win','draw'), help='Controlled comparison ONLY: set the team scores at 3c7c, after time expires.')
 parser.add_argument('--trace-out', action='store_true',help='Observe the first World 2.2O out ball, its taker and the return to play.')
 parser.add_argument('--trace-restart', action='store_true', help='Record the first goal, actor paths, live camera and conceding kickoff.')
+parser.add_argument('--pass-fixture',choices=('regular','own','contested'),
+                    help='World pass: change the initial delivery position/target, or give the ball to a rival before the queued release.')
 parser.add_argument('--trace-goal', action='store_true',
                     help='Follow the first natural French goal through presentation and the next kickoff.')
 parser.add_argument('--trace-service', choices=('high', 'low', 'air', 'france'),
@@ -189,9 +191,42 @@ if args.trace_sound and not args.trace_full_time:
     assert args.game=='intcup94' and '-debug' not in command
     env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_FINISH='none', IC94_STOP='23000')
     command.extend(['-debug','-debugger','qt','-debugscript',str(Path(__file__).with_name('sound_trace.debug').resolve()),'-debuglog'])
+if args.pass_fixture:
+    assert args.route=='pass' and args.game=='intcup94' and '-debug' not in command
+    env.update(QT_QPA_PLATFORM='offscreen', IC94_TRACE='1', IC94_STOP='3500')
+    mode=args.pass_fixture
+    if mode=='contested':
+        # Complete rival possession (7c2a/7c4a/7c52); don't edit the ball
+        # trajectory, return address, issuing player or the award/decision.
+        setup='do b@40f569=b@40f569 & bf;do b@410069=b@410069 | 40;do d@411ab4=410068;do w@411ab8=ffff;do w@410b68=c001'
+    else:
+        x,tx=('e620','e400') if mode=='regular' else ('19e0','1c00')
+        setup=f'do w@410b70={x};do w@410b72=c20;do d0={tx}0023;do d1=c20'
+    regs='w@408114,a2,d@411ab4,w@410b68,w@410b70,w@410b72,w@410b74,w@410e68,w@410e70,w@410b6c,d@410b80'
+    fmt=' '.join(['%X']*11)
+    lines=['focus maincpu','g',f'bpset 846a,w@408114==a66,{{{setup};printf "ISSUE {fmt}\\n",{regs};g}}']
+    for pc,label in ((0x8470,'REJECT'),(0x8472,'PASS'),(0x16f04,'OWN'),(0x16fae,'REGULAR'),
+                     (0x24ac6,'CELEBRATE'),(0x173e0,'LAMENT')):
+        lines.append(f'bpset {pc:x},1,{{printf "{label} {fmt}\\n",{regs};g}}')
+    script=out/'probe.debug'
+    script.write_text('\n'.join([*lines,'g','quit'])+'\n')
+    command.extend(['-debug','-debugger','qt','-debugscript',str(script),'-debuglog'])
 if args.trace_service:
     from service_capture import observe
     observe(args.trace_service, args.service_release, args.service_aim, out, env, command)
 with (out / 'mame.log').open('w') as log:
     subprocess.run(command, cwd=out, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+if args.pass_fixture:
+    events=[line.split() for line in (out/'debug.log').read_text().splitlines()]
+    first=next(e[1:] for e in events if e[:1]==['ISSUE'])
+    if mode=='contested':
+        assert first[:4]==['A66','40F568','410068','C001']
+        assert ['REJECT',*first] in events
+        assert not any(e[:2]==['PASS','A66'] for e in events)
+    else:
+        regular=mode=='regular'
+        branch,actor,plane,home,away=('REGULAR','40F568','E5FD','1','0') if regular else ('OWN','410068','1A03','0','1')
+        assert ['PASS',*first] in events
+        assert any(e[:10]==[branch,'A66',actor,'40F568','3880',plane,'C20','A',home,away] for e in events)
+        assert any(e[:4]==[('CELEBRATE' if regular else 'LAMENT'),'A85','40F568','40F568'] for e in events)
 print((out / 'complete.csv').read_text(), end='')

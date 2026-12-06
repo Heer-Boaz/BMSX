@@ -24,6 +24,22 @@ local rank<const> = function(m,orders,bx,by,publish)
 	end
 end
 
+-- be94 / 76e0 test the sign of the FIELD record, not "currently in a
+-- pose": a sliding opponent is still positive, a paired or airborne one is not.
+local available<const> = function(v)
+	return not v.sent_off and not v.duel and not v.reaction and not v.set_task and v.aerial==0
+end
+
+-- 76ca scans the ten positive opponents in slot order. No keeper or ball
+-- ownership test here: this hit box is shared by the kicking and paired moves.
+local opponent_at<const> = function(m,a,x,y)
+	local base<const> = (1-a.side)*11
+	for i=base+1,base+10 do
+		local v<const> = m.players[i]
+		if ((x-v.x+192)&65535)<384 and ((y-v.y+192)&65535)<384 and available(v) then return v end
+	end
+end
+
 -- be58 uses one opponent per call, NOT the closest actor this frame.
 -- Its published result and the minimum of the sweep in progress overlap.
 local scan<const> = function(m,a,x,y)
@@ -34,7 +50,7 @@ local scan<const> = function(m,a,x,y)
 		a.work_dist=a.work_dist|0xff000000;a.work_mark=m.players[first]
 	end
 	local other<const> = m.players[first+10-a.scan_left]
-	if not other.reaction and not other.sent_off then
+	if available(other) then
 		local dx<const>,dy<const> = s16(other.x-x),s16(other.y-y)
 		local d<const> = dx*dx+dy*dy
 		if (d~0x80000000)<(a.work_dist~0x80000000) then a.work_dist,a.work_mark=d,other end
@@ -73,4 +89,4 @@ local select<const> = function(m,nibble)
 	old.switch_wait=(m.owner and m.owner.side~=0) and 0x22 or 0
 	a.boost=0;a.task=0;a.remaining=0;a.pursuing=false
 end
-return {rank=rank,scan=scan,select=select}
+return {rank=rank,scan=scan,select=select,available=available,opponent_at=opponent_at}

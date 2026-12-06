@@ -16,7 +16,7 @@ def pack_players(program, regions, out):
     # c6ce/c73e/cde6 + 68ca use both art sets, not just fixed overhead LOD0.
     # Only pack graphics selected by this cartridge.
     bases = [(0xA1, 24), (0xB9, 80), (0x109, 80), (0x159, 56), (0x191, 200),
-             (0x259, 80), (0x2B1, 0x317-0x2B1), (0x391, 120), (0x4D1, 0x62B-0x4D1), (0x62B, 96), (0x693, 8)]
+             (0x259, 80), (0x2A9, 0x32D-0x2A9), (0x433, 6), (0x4C1, 16), (0x391, 120), (0x4D1, 0x62B-0x4D1), (0x62B, 96), (0x693, 8)]
     ids = {g + offset for start, n in bases for g in range(start, start + n) for offset in (0, 0x6E6)}
     # 20e48 / 20ef6: the referee uses his own 0xbb LOD displacement.
     ref = [*range(0x11F9, 0x1259), *range(0x1288, 0x1290), *range(0x1298, 0x12B4)]

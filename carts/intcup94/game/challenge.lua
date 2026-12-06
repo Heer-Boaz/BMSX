@@ -110,7 +110,7 @@ local resume<const> = function(m,a)
 		if other and other.has_ball and other.side~=a.side and other.slot~=10 and not other.reaction and not other.duel then
 			local dx<const>,dy<const> = geo.vector(a.facing,64)
 			if ((a.x+dx//0x20000-other.x+128)&65535)<256 and ((a.y+dy//0x20000-other.y+128)&65535)<256 then
-				reaction.tackle(other,a)
+				reaction.hit(other,a,a.captain and 0x8005 or 8)
 				other.has_ball=false;a.has_ball=true;m.owner=a
 				m.history=((m.history<<1)|1)&65535;a.new_turn=true
 				local b<const> = m.ball

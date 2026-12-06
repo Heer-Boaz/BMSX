@@ -9,6 +9,7 @@ local keys={joy:field(1),joy:field(2),joy:field(4),joy:field(8),buttons:field(1)
     buttons:field(2),ports[':EEPROMIN']:field(16),buttons:field(0x1000)}
 local out=os.getenv('IC94_OUT')
 local inputs=assert(io.open(out..'/edges.csv','w'));inputs:write('frame,switches\n')
+local challenge=os.getenv('IC94_CHALLENGE')
 local old=-1
 local function word(addr) return (ram:read_u16(addr)~0x8000)-0x8000 end
 local shots={[0xeb7]='foul',[0xec2]='official',[0xf35]='yellow',[0x106b]='free',
@@ -33,6 +34,8 @@ _G.discipline_frames=emu.add_machine_frame_notifier(function()
             if math.abs(dx)>40 and math.abs(dx)*2>=math.abs(dy) then n=dx<0 and 8 or 4 end
             if math.abs(dy)>40 and math.abs(dy)*2>=math.abs(dx) then n=n|(dy<0 and 2 or 1) end
             if ram:read_u32(0x411ab4)==a and ram:read_u16(0x410b68)&0x8000~=0 then n=f%64<28 and 8 or 24
+            elseif challenge=='a' and dist<0x28000 and f%15<9 then n=n|16
+            elseif challenge=='b' and dist<0x40000 and f%15<9 then n=n|32
             elseif dist<0x9000 and f%15<9 then n=32 end
         end
         local name=shots[ram:read_u16(0x408114)]

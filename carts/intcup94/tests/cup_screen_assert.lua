@@ -22,12 +22,13 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 				for tick=1,480 do cabinet.advance(m,0) end
 				t:wait_until('opponent roulette',function()
 					local f<const> = m.result
-					-- The fixture captures the NEXT presentation. At F3 timer
-					-- 640 the name advances to slot 0; P1 still marks slot 15.
-					return f and f.scene==finish.opponent_select and f.stage==1 and
-						(round==1 and f.timer==641 or round~=1 and f.timer<=640)
+					-- The cabinet wheel ticks faster than the BMSX display. A
+					-- lap transition can be skipped entirely by presentation.
+					-- Compare with MAME at the observed transition and countdown.
+					return f and f.scene==finish.opponent_select and f.stage==1 and f.timer<=640 and
+						(round~=1 or (f.cursor==0 and f.marker==15))
 				end,700)
-				if round==1 then t:capture('World opponent roulette') end
+				if round==1 then t:capture('World opponent roulette at timer '..m.result.timer) end
 				t:press('KeyX',3)
 				for tick=1,300 do
 					local _,next<const> = cabinet.advance(m,0)

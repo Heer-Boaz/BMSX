@@ -132,10 +132,7 @@ local advance<const> = function(m)
 				b.x,b.y,b.z=b.x&65535,(0xe80<<16)|(b.y&65535),0;b.speed,b.vz,b.vx,b.vy,b.old_speed=0,0,0,0,0
 				-- 181d8 calls 85c8 on the holder. A dribbled goal or an
 				-- own goal must not carry held possession to the centre.
-				if b.flags&0x8000~=0 then
-					if m.owner==m.selected then b.p1_kick=true end
-					m.owner.has_ball=false
-				end
+				ball.drop(m,m.owner)
 				b.flags=b.flags&0x641b
 				m.cheer=-1 -- 171fa stops task 35 before placing the ball
 				g.spotted=true;g.wide=3;c.lock=b;c.locked=true;c.offset_x,c.offset_y=0,0

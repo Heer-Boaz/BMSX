@@ -84,4 +84,11 @@ local release<const> = function(m,a,h,speed,lift)
 	b.p1_kick=a==m.selected;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
 	a.has_ball=false
 end
-return {new=new,foot=foot,advance=advance,release=release}
+-- 85c8 releases a held ball without imparting velocity or changing last touch.
+-- An uncontrolled actor does not overwrite the releasing controller word.
+local drop<const> = function(m,a)
+	if m.ball.flags&0x8000==0 or a~=m.owner then return end
+	if a==m.selected then m.ball.p1_kick=true end
+	m.ball.flags=m.ball.flags&0x7fff;a.has_ball=false
+end
+return {new=new,foot=foot,advance=advance,release=release,drop=drop}

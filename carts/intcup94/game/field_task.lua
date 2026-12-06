@@ -7,14 +7,14 @@ local relations<const> = require('game/relations')
 local outfield<const> = require('game/outfield')
 local aerial<const> = require('game/aerial')
 local challenge<const> = require('game/challenge')
-local grapple<const> = require('game/grapple')
+local combat<const> = require('game/field_combat')
 local reaction<const> = require('game/reaction')
 -- Yielding actions already in flight still own the actor at a stoppage.
 local resume<const> = function(m,a)
 	local busy=false
 	if a.held_by then return true
 	elseif a.duel then a.duel(m,a,a.attacker);busy=a.duel~=nil
-	elseif a.reaction then busy=reaction.advance(a)
+	elseif a.reaction then busy=reaction.advance(m,a)
 	elseif a.sliding then busy=challenge.resume(m,a)
 	elseif a.aerial~=0 then busy=aerial.advance(m,a)
 	elseif a.pivot_left~=0 then busy=challenge.pivot_step(a)
@@ -58,10 +58,11 @@ local advance<const> = function(m,a,keys,t)
 				else relations.scan(m,a,x,y);a.x,a.y=x,y;b.radius,b.inner=0xe0,0x58 end
 			else
 				relations.scan(m,a,x,y)
-				if keys&32~=0 and a.last_command&32~=0 and grapple.attempt(m,a,x,y) then return true
-				elseif keys&16~=0 and a.last_command&16~=0 and nibble~=15 and a.mark_dist>=0x14400
+				if keys&32~=0 and a.last_command&32~=0 and combat.b(m,a,x,y,nibble) then return true
+				elseif keys&16~=0 and a.last_command&16~=0
 					and (b.flags&0x8000~=0 or b.z//65536<0x100 or (a.distance>=0x200 and a.mark_dist<0xc4000)) then
-					challenge.slide(a);challenge.drift(a)
+					if a.mark_dist>=0x14400 then challenge.slide(a);challenge.drift(a)
+					else combat.close_a(m,a,x,y);return true end
 				elseif moving then challenge.shadow(a,x,y)
 				else
 					a.x,a.y=x,y
