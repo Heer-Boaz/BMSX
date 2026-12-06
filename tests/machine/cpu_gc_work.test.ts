@@ -90,7 +90,7 @@ test('inactive frame reserve does not consume automatic GC quanta', () => {
 		const steps: [GcPhase, number][] = [];
 		do {
 			const phase = gc.phase();
-			const work = gc.finalMarkPending() ? gc.stepFinalMark() : gc.step();
+			const work = gc.step();
 			steps.push([phase, work]);
 			assert.ok(steps.length < 32, 'the automatic cycle drains in bounded quanta');
 		} while (gc.active());
@@ -281,10 +281,7 @@ test('physical occupancy advances a large live epoch before a table replacement 
 			exercisedHalt = true;
 		}
 		if (wasActive || gc.active()) ++physicalSteps;
-		for (let steps = 0; gc.finalMarkPending(); ++steps) {
-			assert.ok(steps < 8);
-			gc.stepFinalMark();
-		}
+		gc.finishFinalMark();
 	}
 	assert.ok(exercisedHalt && physicalSteps >= 50 && !gc.active() && gc.white() === (white ^ 1));
 	assert.equal(gc.tableRecordAddress(garbage), 0);
@@ -345,11 +342,7 @@ test('a physically refused WIDE table store faults at its issue PC without inser
 	const table = cpu.createTable(1024, 0);
 	for (let i = 1; i <= 1024; ++i) cpu.gc.tables.setInteger(table, i, valueInteger(i));
 	frame.registers.setTable(0, table); frame.registers.setInteger(1, 1025); frame.top = 2;
-	cpu.gc.step(); assert.ok(cpu.gc.finalMarkPending());
-	assert.equal(cpu.runUntilDepth(0, 1, cpu.rootThread.address, CpuRunKind.Scheduled), RunResult.Yielded);
-	assert.equal(cpu.instructionBudgetRemaining, 1);
-	assert.equal(frame.pc, issuePc);
-	while (cpu.gc.finalMarkPending()) cpu.gc.stepFinalMark();
+	cpu.gc.step(); assert.ok(cpu.gc.active());
 	while (cpu.heapAllocator.allocate(4088, true)) {}
 	const grant = (n: number) => cpu.runUntilDepth(0, n, cpu.rootThread.address, CpuRunKind.Scheduled);
 	assert.equal(grant(1), RunResult.ParkedAllocation);

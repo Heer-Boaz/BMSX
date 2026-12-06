@@ -262,23 +262,20 @@ void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
 				&run.state, *page->nativeCode->cell(word), &frame.registers);
 			if (run.error) std::rethrow_exception(run.error);
 			require(!bus, "allocation returns at a published frontier");
-		} else require(cpu.runUntilDepth(0, 10000, 0, CpuRunKind::Scheduled) == RunResult::Yielded,
-			"the scheduled mutator returns its positive grant at Atomic, even on a scalar fallthrough");
-		require(heap.phase() == wanted && cpu.instructionBudgetRemaining > 0, "the real allocation assist reached the requested phase");
-		if (wanted == GcPhase::Atomic) {
-			require(isNil(frame.registers.get(4)) && frame.registers.get(1) == valueTable(child.address())
-				&& frame.readControl(FrameField::Pc) == rom.textAddress + 3 * INSTRUCTION_BYTES,
-				"Atomic returns to the CPU before the generated suffix; the dirty child was published before collection");
-			if (route != Route::Gate) {
-				const int credit = 10000 - BASE_CYCLES[u8(OpCode::MOV)] - BASE_CYCLES[u8(OpCode::LOADNIL)] - BASE_CYCLES[u8(OpCode::NEWT)];
-				while (heap.finalMarkPending()) heap.stepFinalMark();
-				require(cpu.instructionBudgetRemaining == credit && isNil(frame.registers.get(4)),
-					"only the issuing prefix is paid; bounded maintenance advances neither guest nor successor");
+		} else require(cpu.runUntilDepth(0, 10000, 0, CpuRunKind::Scheduled) == RunResult::Halted
+			&& (heap.phase() == GcPhase::Sweep || !heap.active()) && frame.registers.get(4) == valueInteger(1),
+			"a scheduled grant finishes final remark at the published frontier and continues, even on a scalar fallthrough");
+		if (route == Route::Gate) {
+			require(heap.phase() == wanted && cpu.instructionBudgetRemaining > 0, "the real allocation assist reached the requested phase");
+			if (wanted == GcPhase::Atomic) {
+				require(isNil(frame.registers.get(4)) && frame.registers.get(1) == valueTable(child.address())
+					&& frame.readControl(FrameField::Pc) == rom.textAddress + 3 * INSTRUCTION_BYTES,
+					"Atomic returns to the CPU before the generated suffix; the dirty child was published before collection");
+				cpu.runUntilDepth(0, cpu.instructionBudgetRemaining);
+			} else {
+				require(frame.registers.get(4) == valueInteger(1),
+					"the same native gate resumes after Mark or MarkAgain and executes its actual generated suffix");
 			}
-			cpu.runUntilDepth(0, cpu.instructionBudgetRemaining);
-		} else {
-			require(frame.registers.get(4) == valueInteger(1),
-				"the same native gate resumes after Mark or MarkAgain and executes its actual generated suffix");
 		}
 		require(isNil(frame.registers.get(1)) && isNil(frame.registers.get(2))
 			&& isNil(frame.registers.get(9)) && receiver.getInteger(1) == valueTable(child.address()),

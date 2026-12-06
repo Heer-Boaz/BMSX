@@ -75,7 +75,6 @@ export class FrameSchedulerState {
 		if (runtime.history.executionPaused || runtime.machine.gxGpu.backendServiceBlocksMachine()) return false;
 		if (runtime.videoBoundaryPending && runtime.admitVideoBoundaryMutation()) return false;
 		if (runtime.machine.scheduler.acceptedCpuCycles !== 0) return true;
-		if (runtime.machine.cpu.gc.finalMarkPending()) return false;
 		if (runtime.machine.cpu.allocationParked()) return runtime.machine.cpu.allocationReady();
 		return (runtime.frameLoop.frameActive && runtime.frameLoop.frameState.cycleBudgetRemaining > 0)
 			|| this.carriedCycleBudget > 0
@@ -99,11 +98,9 @@ export class FrameSchedulerState {
 		if (!backendBlocked && !this.backendServiceSuspended) this.accumulateHostTime(hostDeltaMs);
 		this.backendServiceSuspended = backendBlocked;
 		const cpu = runtime.machine.cpu;
-		const heap = cpu.gc;
 		if (runtime.machine.scheduler.acceptedCpuCycles !== 0) return backendBlocked ? Pulse.Blocked : Pulse.Ready;
-		if (cpu.allocationParked() ? cpu.advanceAllocationRecovery() : heap.finalMarkPending()) {
+		if (cpu.allocationParked() && cpu.advanceAllocationRecovery()) {
 			// Keep the host grant queued while the guest clock is stopped.
-			if (!cpu.allocationParked()) heap.stepFinalMark();
 			return Pulse.Maintenance;
 		}
 		return backendBlocked ? Pulse.Blocked : Pulse.Ready;

@@ -687,8 +687,7 @@ export class CPU implements MappedPageInvalidator {
 	public advanceAllocationRecovery(): boolean {
 		const write = this.pendingAllocation!;
 		if (write.recovery === AllocationRecovery.RetryCurrent || write.recovery === AllocationRecovery.RetryFresh) return false;
-		if (this.gc.finalMarkPending()) this.gc.stepFinalMark();
-		else this.gc.step(valueNil(), valueNil(), valueNil());
+		this.gc.step(valueNil(), valueNil(), valueNil());
 		if (!this.gc.active()) write.recovery = write.recovery === AllocationRecovery.Current
 			? AllocationRecovery.RetryCurrent : AllocationRecovery.RetryFresh;
 		return true;
@@ -2040,8 +2039,9 @@ export class CPU implements MappedPageInvalidator {
 
 	private admitMutatorGrant(): boolean {
 		if (this.instructionBudgetRemaining <= 0) return false;
-		if (!this.gc.finalMarkPending()) return true;
-		if (this.runKind === CpuRunKind.Scheduled) return false;
+		// lj_trace_exit drives the atomic phase with a published stack, completes
+		// it in one lj_gc_step and resumes the mutator. Finish the remark here, at
+		// zero guest cost, and continue the same grant.
 		this.gc.finishFinalMark();
 		return true;
 	}

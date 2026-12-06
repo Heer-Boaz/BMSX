@@ -72,7 +72,7 @@ return true`;
 
 export function runGcPressureStage(cpu: CPU): void {
 	for (let call = 0; call < 12000; ++call) {
-		if (cpu.gc.finalMarkPending()) { cpu.gc.stepFinalMark(); continue; }
+		if (cpu.gc.finalMarkPending()) { cpu.gc.finishFinalMark(); continue; }
 		const result = cpu.runUntilDepth(0, call % 3 === 0 ? 1 : call % 3 === 1 ? 17 : 2048);
 		if (cpu.readExceptionReturnFrameDepth() !== -1) assert.fail(`guest fault ${cpu.readLuaFaultReasonWord()} at ${cpu.readEpcWord().toString(16)}: ${valueToString(cpu.readFrameRegister(cpu.readExceptionReturnFrameDepth(), 0), cpu.stringPool)}`);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);

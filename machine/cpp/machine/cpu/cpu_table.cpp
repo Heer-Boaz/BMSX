@@ -163,8 +163,7 @@ bool CPU::advanceAllocationRecovery() {
 		case AllocationRecovery::RetryFresh: return false;
 		case AllocationRecovery::Current:
 		case AllocationRecovery::Fresh:
-			if (m_heap.finalMarkPending()) m_heap.stepFinalMark();
-			else m_heap.step(valueNil(), valueNil(), valueNil());
+			m_heap.step(valueNil(), valueNil(), valueNil());
 			if (!m_heap.active()) write.recovery = write.recovery == AllocationRecovery::Current
 				? AllocationRecovery::RetryCurrent : AllocationRecovery::RetryFresh;
 			return true;

@@ -40,7 +40,7 @@ void require(bool condition, const char* message) {
 int runPressureStage(bmsx::CPU& cpu) {
 	int finalSteps = 0;
 	for (int call = 0; call < 12000; ++call) {
-		if (cpu.gcHeap().finalMarkPending()) { cpu.gcHeap().stepFinalMark(); ++finalSteps; continue; }
+		if (cpu.gcHeap().finalMarkPending()) { cpu.gcHeap().finishFinalMark(); ++finalSteps; continue; }
 		const auto result = cpu.runUntilDepth(0, call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
 		require(cpu.readExceptionReturnFrameDepth() == -1 && cpu.readLuaFaultReasonWord() == 0, "unexpected guest fault in allocation pressure fixture");
 		if (result != bmsx::RunResult::Yielded) {

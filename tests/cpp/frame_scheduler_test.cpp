@@ -723,29 +723,22 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 		"the weak __newindex receiver and its only child remain white");
 	budget.setCollectionTarget(0);
 	const u32 writePc = cpu.readFramePc(0) + INSTRUCTION_BYTES;
-	require(!scheduler.runCyclesToNextLogicalTick(runtime, BASE_CYCLES[u8(OpCode::NEWT)] + BASE_CYCLES[u8(OpCode::SETT)])
-		&& heap.finalMarkPending() && !cpu.allocationParked() && cpu.readFramePc(0) == writePc,
-		"NEWT publishes once; SETT has not resolved a receiver or parked a write during final remark");
-	const auto stopped = captureRuntimeSaveState(runtime);
-	const auto clock = runtime.machine.scheduler.nowCycles();
-	const auto finish = [&] {
-		while (heap.finalMarkPending())
-			require(scheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::Maintenance, "each quantum belongs to the stopped collector");
-		require(runtime.machine.scheduler.nowCycles() == clock && cpu.readFramePc(0) == writePc
+	const auto before = captureRuntimeSaveState(runtime);
+	const auto run = [&] {
+		require(!scheduler.runCyclesToNextLogicalTick(runtime, BASE_CYCLES[u8(OpCode::NEWT)] + BASE_CYCLES[u8(OpCode::SETT)])
+			&& !heap.finalMarkPending() && !cpu.allocationParked() && cpu.readFramePc(0) == writePc + INSTRUCTION_BYTES
 			&& isNil(forwarding.getStringKey(cpu.stringPool().intern("__newindex"))),
-			"before SETT issues, final remark clears the weak target and no guest time elapses");
-		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed && !cpu.allocationParked()
-			&& receiver.getInteger(513) == valueInteger(23), "the first real store resolves the receiver after final remark");
+			"NEWT enters Atomic; the same grant finishes final remark before SETT resolves its receiver");
+		require(receiver.getInteger(513) == valueInteger(23), "the store resolves the receiver after final remark");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
-	finish();
-	applyRuntimeSaveState(runtime, stopped);
-	const auto expected = finish();
-	applyRuntimeSaveState(runtime, stopped);
-	require(finish() == expected, "restoring before the unissued write repeats collection and its observable store");
+	applyRuntimeSaveState(runtime, before);
+	const auto expected = run();
+	applyRuntimeSaveState(runtime, before);
+	require(run() == expected, "restoring before the grant repeats final remark and its observable store");
 }
 
-void testFinalCollectionRetainsTheMachineGrant() {
+void testScheduledAdmissionFinishesFinalRemark() {
 	using namespace bmsx;
 	TickRuntimeFixture fixture;
 	auto& runtime = fixture.runtime;
@@ -766,59 +759,20 @@ void testFinalCollectionRetainsTheMachineGrant() {
 	require(heap.finalMarkPending(), "the automatic final phase is ready to enter at the host boundary");
 	runtime.frameLoop.beginFrameState(runtime, 127, 0);
 	const i64 clock = runtime.machine.scheduler.nowCycles();
-	const i64 deadline = runtime.machine.scheduler.nextDeadline();
-	const auto pc = cpu.readFramePc(0);
-	const int cpuBudget = cpu.instructionBudgetRemaining;
-	require(scheduler.advanceLogicalTick(runtime, 400) == LogicalTickResult::Maintenance
-		&& heap.finalMarkPending(), "a logical tick offer performs one final quantum, not the entire pass");
 	const auto checkpoint = captureRuntimeSaveState(runtime);
 	const auto finish = [&] {
-		require(!scheduler.runCyclesToNextLogicalTick(runtime, 0) && heap.finalMarkPending(),
-			"resuming an exact CPU-clock grant does not advance the clock during the pause");
-		require(!scheduler.runDevicesToNextLogicalTick(runtime, 0),
-			"device-only ticks do not advance the paused machine");
-		for (int step = 0; heap.finalMarkPending() && step < 40; ++step) {
-			require(scheduler.advanceLogicalTick(runtime, 500) == LogicalTickResult::Maintenance,
-				"even the last collector quantum has its own outcome, not a guest tick");
-		}
-		require(!heap.finalMarkPending() && isNil(weak.getInteger(slots)), "the final pass cleared the unreachable value");
-		require(runtime.machine.scheduler.nowCycles() == clock && runtime.machine.scheduler.nextDeadline() == deadline
-			&& cpu.readFramePc(0) == pc && cpu.instructionBudgetRemaining == cpuBudget
-			&& runtime.frameLoop.frameActive && runtime.frameLoop.frameState.cycleBudgetGranted == 127
-			&& runtime.frameLoop.frameState.cycleBudgetRemaining == 127 && scheduler.lastTickSequence == 0,
-			"collection does not execute the CPU, deliver a device deadline or accept another grant");
+		const auto pulse = scheduler.maintenancePulseSequence();
+		scheduler.run(runtime, 1.0);
+		require(!heap.finalMarkPending() && isNil(weak.getInteger(slots)) && scheduler.maintenancePulseSequence() == pulse,
+			"the next scheduled admission completes final remark in one pass, without a maintenance pulse");
+		require(runtime.machine.scheduler.nowCycles() == clock + 127 + static_cast<i64>(runtime.timing.cpuCyclesPerMillisecond),
+			"the same host offer funds guest execution after final remark");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
 	applyRuntimeSaveState(runtime, checkpoint);
 	const auto expected = finish();
 	applyRuntimeSaveState(runtime, checkpoint);
-	require(finish() == expected, "the suspended collector resumes identically after a full save/load");
-
-	applyRuntimeSaveState(runtime, checkpoint);
-	scheduler.run(runtime, 1.0);
-	require(runtime.machine.scheduler.nowCycles() == clock && scheduler.captureState().accumulatedHostTimeMs == 1.0,
-		"a real-time offer waits in the scheduler while only the collector progresses");
-	for (int step = 0; heap.finalMarkPending() && step < 40; ++step) {
-		const auto pulse = scheduler.maintenancePulseSequence();
-		scheduler.run(runtime, 0.0);
-		require(scheduler.maintenancePulseSequence() == pulse + 1u,
-			"including the last reoffer, only actual maintenance reports a pulse");
-	}
-	require(!heap.finalMarkPending() && runtime.machine.scheduler.nowCycles() == clock,
-		"finishing the last maintenance quantum does not advance guest time");
-	require(scheduler.captureState().accumulatedHostTimeMs == 1.0,
-		"reoffers of one slot do not mint additional nominal frame grants");
-	const auto marked = captureRuntimeSaveState(runtime);
-	const auto resume = [&] {
-		scheduler.run(runtime, 2.0);
-		require(runtime.machine.scheduler.nowCycles() == clock + 127
-			+ static_cast<i64>(3.0 * runtime.timing.cpuCyclesPerMillisecond),
-			"both the queued host offer and the first post-collection offer fund guest execution");
-		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	};
-	const auto resumed = resume();
-	applyRuntimeSaveState(runtime, marked);
-	require(resume() == resumed, "restoring just after final mark retains the same real-time frontier");
+	require(finish() == expected, "restoring a pending final remark repeats the same atomic pass and guest progress");
 }
 
 void testPhysicalCollectionUsesCompletedVblank() {
@@ -2224,7 +2178,7 @@ int main() {
 	testParkedTableWriteRetiresBeforeVblank(true);
 #endif
 	testUnissuedWriteResolvesAfterFinalRemark();
-	testFinalCollectionRetainsTheMachineGrant();
+	testScheduledAdmissionFinishesFinalRemark();
 	testPhysicalCollectionUsesCompletedVblank();
 	testRuntimeRestoreRearmsCpuGp0Wait();
 	testGpuRawExtensionWordCodec();
