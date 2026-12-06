@@ -6,72 +6,12 @@ export function resolveInputPath(candidate: string): string {
 	return isAbsolute(candidate) ? candidate : resolve(process.cwd(), candidate);
 }
 
-let gitTrackedFilesCache: string[] | undefined;
-
 const FILESYSTEM_SOURCE_SCAN_EXCLUDED_DIRECTORIES = new Set([
 	'.bmsx',
 	'.git',
 	'_ignore',
 	'node_modules',
 ]);
-
-function requestedRootKeys(roots: readonly string[]): string[] {
-	const keys: string[] = [];
-	for (let index = 0; index < roots.length; index += 1) {
-		const absolute = resolveInputPath(roots[index]);
-		const relativePath = relative(process.cwd(), absolute).replace(/\\/g, '/').replace(/\/$/, '');
-		if (relativePath.length === 0) {
-			keys.push('.');
-		} else if (!relativePath.startsWith('../') && relativePath !== '..') {
-			keys.push(relativePath);
-		}
-	}
-	return keys;
-}
-
-function requestedExternalRoots(roots: readonly string[]): string[] {
-	const externalRoots: string[] = [];
-	for (let index = 0; index < roots.length; index += 1) {
-		const absolute = resolveInputPath(roots[index]);
-		const relativePath = relative(process.cwd(), absolute).replace(/\\/g, '/');
-		if (relativePath === '..' || relativePath.startsWith('../')) {
-			externalRoots.push(absolute);
-		}
-	}
-	return externalRoots;
-}
-
-function pathIsUnderRequestedRoot(path: string, roots: readonly string[]): boolean {
-	for (let index = 0; index < roots.length; index += 1) {
-		const root = roots[index];
-		if (root === '.' || path === root || path.startsWith(`${root}/`)) {
-			return true;
-		}
-	}
-	return false;
-}
-
-function gitTrackedFiles(): string[] {
-	if (gitTrackedFilesCache) {
-		return gitTrackedFilesCache;
-	}
-	const tracked = spawnSync('git', ['ls-files', '-z'], { cwd: process.cwd(), encoding: 'buffer' });
-	if (tracked.status !== 0) {
-		throw new Error('git ls-files failed; source scanning requires a Git worktree.');
-	}
-	gitTrackedFilesCache = tracked.stdout.toString('utf8').split('\0').filter(Boolean);
-	return gitTrackedFilesCache;
-}
-
-function gitTrackedAndUntrackedFiles(): string[] {
-	const untracked = spawnSync('git', ['ls-files', '-z', '--others', '--exclude-standard'], { cwd: process.cwd(), encoding: 'buffer' });
-	if (untracked.status !== 0) {
-		throw new Error('git ls-files --others --exclude-standard failed; source scanning requires Git exclude support.');
-	}
-	const untrackedFiles = untracked.stdout.toString('utf8').split('\0').filter(Boolean);
-	const files = new Set([...gitTrackedFiles(), ...untrackedFiles]);
-	return Array.from(files);
-}
 
 function collectExternalSourceFiles(
 	root: string,
@@ -97,24 +37,33 @@ function collectExternalSourceFiles(
 }
 
 export function collectSourceFiles(roots: readonly string[], extensions: ReadonlySet<string>): string[] {
-	const candidates = gitTrackedAndUntrackedFiles();
-	const rootKeys = requestedRootKeys(roots);
+	// Give Git the selection up front. Its index/pathspec walker prunes by
+	// common prefix; offline reference trees must not travel over this pipe
+	// to discover a handful of sources for a completely different cart.
 	const files: string[] = [];
-	for (let index = 0; index < candidates.length; index += 1) {
-		const candidate = candidates[index].replace(/\\/g, '/');
-		if (!pathIsUnderRequestedRoot(candidate, rootKeys)) {
+	const specs = new Set<string>();
+	for (const root of roots) {
+		const absolute = resolveInputPath(root);
+		const key = relative(process.cwd(), absolute).replace(/\\/g, '/');
+		if (key === '..' || key.startsWith('../') || isAbsolute(key)) {
+			collectExternalSourceFiles(absolute, extensions, files);
 			continue;
 		}
-		if (extensions.has(extname(candidate))) {
-			const absolute = resolve(process.cwd(), candidate);
-			if (existsSync(absolute)) {
-				files.push(absolute);
-			}
-		}
+		if (extensions.has(extname(key))) specs.add(`:(literal)${key}`);
+		const prefix = key ? key.replace(/[[*?\\]/g, '\\$&') + '/' : '';
+		for (const extension of extensions) specs.add(`:(glob)${prefix}**/*${extension}`);
 	}
-	const externalRoots = requestedExternalRoots(roots);
-	for (let index = 0; index < externalRoots.length; index += 1) {
-		collectExternalSourceFiles(externalRoots[index], extensions, files);
+	if (specs.size !== 0) {
+		const git = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate', '--', ...specs],
+			{ encoding: 'utf8', maxBuffer: Infinity });
+		if (git.error) throw git.error;
+		if (git.status !== 0) throw new Error(`git ls-files: ${git.stderr.trim()}`);
+		let start = 0;
+		for (let end = git.stdout.indexOf('\0'); end >= 0; end = git.stdout.indexOf('\0', start)) {
+			const path = git.stdout.slice(start, end);
+			if (extensions.has(extname(path)) && existsSync(path)) files.push(resolve(path));
+			start = end + 1;
+		}
 	}
 	return files;
 }
