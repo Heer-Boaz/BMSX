@@ -16,3 +16,31 @@ De opbouw volgt MAME's [Taito Ensoniq-board](https://github.com/mamedev/mame/blo
 **Nog open:** de originele selectiecompositie **53** (EN 03, na de munt, `1b4b4`), kaartmuziek **65/66** en overige muziek vereisen nog de muzikale patch-enveloppen, pitchbend, polyfonie en transport. Zet geen generiek lied onder het veld of het koude titelscherm. De uitklank van de percussielaag van **96** is niet identiek: `C04e2c` is de drumlaag, `C19824..C19886` de key-off met een ROM-snelheidstabel op `C089dc`. Ook de 86h-gainslew, de korte EN-startverschillen tussen strips en de volledige F3-eindmix zijn niet nagebouwd. Het gewone publiek, de stemmen en de titelklank zijn géén bewijs dat het volledige audiosysteem klaar is.
 
 **Opnieuw maken:** gebruik een **lege** privé-uitvoermap voor `prepare_cart.py <eigen intcup94.zip> --out <map>`; vervang de gegenereerde assetset, meng hem niet met oude `ic_sfx_*`-bestanden. Zet voor MAME `IC94_OUT` op een lege privédirectory, `IC94_COMMANDS=3c` (dan apart `6b`, `34`, `89`, `95`, `96`) en gebruik `probe_sound.lua` met `-wavwrite "$IC94_OUT/original.wav"`. `3c+6b` zet beide originele opdrachten in dezelfde ringpublicatie-tick. De Libretro-core neemt de twee tribunes gelijktijdig op; `compare_stands.py` vergelijkt die opname met de som van de twee **onafhankelijke** originele DAC-uitgangen. De meting en de actuele audio-replay staan bij dit document. Historische fysieke replays slaan niet automatisch op dezelfde hostframes na herstel van de veldintro.
+
+## Wat er tijdens de volledige bekerproef misging
+
+In ronde vier won een tegenstander de bal met een sliding en werd zelf getackeld **voordat zijn sliding afliep**. In de eerste bouw bleef na het daaropvolgende doelpunt één speler op de middenstip wachten. Zijn oude sliding was met de programmateller van de voltooide val hervat. Dat was geen traagheid: de hervatting kwam niet en de stock Libretro-core eindigde in de BIOS-monitor.
+
+De World-ROM onderbreekt die taak op `7658/0af4`. Zowel de gewone val (`c646`) als de captainvariant (`c028`) eindigt via `c674/c684 → 9d9e`: **MOVEA.L A6,A7** verwerpt de oude taakstack, `9dc4/9dce` zet doelrichting en hoogte voor het veld terug. De cart doet dit nu bij de geraakte speler, niet met een nooduitgang op de doellijn. De gewone overname speelt **3A**; de twee valroutes spelen respectievelijk **1E** en **1B**. `tests/reaction_assert.lua:counter_slide` wint de bal tweemaal met echte slidingcontacten en meet de 120 ticks van de gewone val tot de terugkeer in het veld. Referenties: beide taskeinden in de **World**-ROM en MAME’s [68020 MOVEA/JMP/JSR](https://github.com/mamedev/mame/blob/master/src/devices/cpu/m68000/m68k_in.lst).
+
+De [meetstaat](2026-12-06-stadiongeluid-meting.json) onderscheidt de gestuurde gasttests van vier koude, ongemodificeerde native uitvoeringen. In de bekerroute zijn de zeven eindstanden aan de vlaggen en cijfers van het **getoonde beeld** gecontroleerd: één munt, geen extra levens of geschreven scorewoorden. Het kampioensbeeld is 71.680/71.680 gelijke RGB555-pixels; de 1,35 s lange vergelijking van de originele stem **YOU ARE SUPER HERO** met de core-uitgang geeft 0,9986 correlatie. De Hyper-route is een aparte betaalde wedstrijd, niet een in de beker geplakt fragment.
+
+## Bewijs opnieuw uitvoeren
+
+De vier bestanden `_ignore/replays/stadium-audio-{title,field,hyper,cup}-input.json.gz` bevatten alleen knoppen en schermafdrukmomenten. Pak een bestand uit als `input.json` in een lege privédirectory; de WSL-host met de **release**-cartridge en -core berekent het spel opnieuw. Bijvoorbeeld voor de beker:
+
+```sh
+T=carts/intcup94
+D="$PWD/.bmsx/intcup94/reproduce-audio-cup"
+mkdir -p "$D"
+gzip -dc "$T/_ignore/replays/stadium-audio-cup-input.json.gz" > "$D/input.json"
+npm run test:exec -- env SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
+  IC94_PCM="$D/output.raw" IC94_PCM_START_CAPTURE=frame_67209.png IC94_PCM_STOP_CAPTURE=frame_67509.png \
+  gdb -batch -x "$T/_ignore/tools/libretro_pcm.gdb" --args dist/bmsx_libretro_host.wsl \
+  --core dist/libretro_bmsx.so dist/intcup94.rom --backend software --video sdl --hidden-window \
+  --system-dir dist/system --no-audio --rewind off --crt-postprocessing off --dither off --input-timeline "$D/input.json"
+```
+
+`--no-audio` schakelt hier alleen de hostuitgang uit; de probe leest de S16-stereoblokken van de core vóór SDL. Gebruik de start- en stopframes uit de meetstaat voor de andere drie proeven. Vergelijk met `compare_audio.py <originele-probe> <output.raw> 0x96 --attack-clock es --after-attack .015 --duration .09 --from-second 4`. `es` gebruikt het moment van de ES-registerschrijfactie; `frame` is de onafhankelijke video-observatie van de oudere kampioensmeting. Gebruik voor het publiek `compare_stands.py <origineel-3c> <origineel-6b> <veld-output.raw> --near .72`. Daar worden de twee individuele bronnen enkel in het kalibratievenster gesynchroniseerd, niet opnieuw per meetvenster. `cup_pixels.py <originele-cup> <gast-cup_screen-captures> --measurement <deze-meetstaat> --replay "$D/screenshots"` controleert zowel de eindprent als de zeven uitslagen.
+
+**Concrete vervolgingangen.** Pak eerst **53** op: speel op de originele World-kast een munt in, volg de zeven EN-strips van seq 03, en vergelijk werkelijke instrumentinzetten, key-off, pitchbend en stereo met de APU tijdens de landkeuze. **65/66** horen bij kaarten; **96** heeft al de zes correcte inzetten maar nog niet de juiste drumuitklank. Visueel is ook de eerste veldentree nog niet gelijk: World zoomt uit vanaf de middenlijn terwijl de cart al de gewone speellens gebruikt en de veldspelers te vroeg toont. Captureer lenswoorden `411916/18/1a`, scroll `408144/40813c` en de inschakeling van de acteurs vóór `094e`; de gemeten tussenstanden staan in de meetstaat. Niet oplossen met een geïnterpoleerde camera of een ingespeeld filmpje.

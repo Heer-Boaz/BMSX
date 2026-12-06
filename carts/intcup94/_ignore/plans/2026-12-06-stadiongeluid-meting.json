@@ -1,0 +1,542 @@
+{
+  "date": "2026-12-06",
+  "game": "International Cup ’94, World 2.2O (1994/05/26), MAME 0.285",
+  "scope": "Historical build and test receipts only; no engine, BIOS or cartlib pin. No ROM chips, PCM or artwork in these replays.",
+  "tested_game_source": "1c0a3e8835134208e55dd8e55682925d80994a20",
+  "tested_fixture_source": "0f039f1b8bc8cb25e499fb1f6ba3cf68e60d71c6",
+  "integrated_origin_master_at_measurement": "5bf7114174e176b4e7d602576ef615551a3833cd",
+  "sha256": {
+    "intcup94.rom": "52fe6b50e72df86ed07cf7fe457e04188bb458b1eed90a38d41af6bcdb0acc34",
+    "intcup94.debug.rom": "7227b53e6a05ce9fe762c30e4ee0a8e3fb51547486bc5860f1ca1c2def082b9f",
+    "bmsx-bios.rom": "448723c7d9a163dd6c9b65bc90ab1678d6638d27bdf9ea08ee6b09439286395a",
+    "bmsx-bios.debug.rom": "e3b5292e5cab813a153a517c1568c01b75d53c766539742b06c5af62fcc5dd22",
+    "libretro_bmsx.so": "fc2b0e3a89fc3d16d6cf0b9ed45b997a8017b29db7faadac14904bdca09f1fcb",
+    "bmsx_libretro_host.wsl": "3ec488afdf4bb21d6652dff221482146df99292ceb2e7f187b5f2f06e44d00ab",
+    "host_headless_tooling.debug.js": "d53ab8b583e0d67db9e2d3d0db98f961f52442838859a926825b93a35eb3e1a4",
+    "intcup94.bin": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f",
+    "ic_voices.bin": "ce659bac9fdb284bacb276b7ab815de92feb3df28a7ffab534e2b43c62680caa",
+    "ic_stand_mix.bin": "9cfc98edbd659cf89c79e850583f7739ce12a4eab5ff538fa3a129485f41fc85",
+    "ic_stand_ticks.bin": "b6199fa1eb5fc514ed53c4b93ec9a574db0b59a60435af6186271b16f67084e6"
+  },
+  "media": {
+    "clean_extractions_identical_files": 79,
+    "total_release_ROM_bytes": 12267750,
+    "packed_BADP_entries": 54,
+    "packed_BADP_bytes": 1107724,
+    "of_which_looped_bytes": 146235,
+    "loops_start_end_frames_packed_bytes": [
+      [
+        0,
+        110180,
+        58594
+      ],
+      [
+        2542,
+        36259,
+        20002
+      ],
+      [
+        9965,
+        67621,
+        38099
+      ],
+      [
+        11773,
+        52488,
+        29540
+      ]
+    ],
+    "mapped_finite_waveforms": 50,
+    "finite_cues": 50,
+    "most_starts_for_one_cue": 6,
+    "mapped_directory_bytes": {
+      "ic_voices.bin": 598,
+      "ic_stand_mix.bin": 102,
+      "ic_stand_ticks.bin": 688
+    },
+    "APU_clock_Hz": 44100,
+    "stand_first_two_absolute_score_deadlines_samples": {
+      "2c": [
+        11025,
+        425565
+      ],
+      "2d": [
+        11025,
+        425565
+      ],
+      "2e": [
+        8166,
+        394041
+      ],
+      "2f": [
+        6681,
+        322397
+      ]
+    },
+    "allocation_and_access": "12 transient APU voices + 4 dedicated strips. Mapped, immutable score/instrument data; 4 deadline checks per presentation and new starts on score edges, no guest PCM buffers."
+  },
+  "original_events": {
+    "cold_title_ticks_hex": [
+      "057c",
+      "064f"
+    ],
+    "title_command_hex": "34",
+    "stand_round_kickoff_game_ticks_hex": [
+      "090c",
+      "0934",
+      "09ec"
+    ],
+    "field_actor_entry_tick_hex": "094e",
+    "net_cue_hex": "96",
+    "MAME_ES_onsets_columns": [
+      "video_frame",
+      "voice",
+      "bank",
+      "frequency",
+      "volume_register_left",
+      "microseconds_from_first_ES_attack"
+    ],
+    "onsets": [
+      [
+        651,
+        31,
+        4,
+        596,
+        57600,
+        0
+      ],
+      [
+        653,
+        30,
+        7,
+        1024,
+        56576,
+        20185
+      ],
+      [
+        654,
+        29,
+        7,
+        1024,
+        56064,
+        41188
+      ],
+      [
+        655,
+        28,
+        7,
+        1024,
+        54528,
+        61191
+      ],
+      [
+        656,
+        27,
+        7,
+        1024,
+        53504,
+        82194
+      ],
+      [
+        657,
+        26,
+        7,
+        1024,
+        42752,
+        103237
+      ]
+    ],
+    "onset_sound_gain_note": "left is the raw ES5505 volume register, not a linear mixer coefficient"
+  },
+  "physical_replays": {
+    "title": {
+      "file": "stadium-audio-title-input.json.gz",
+      "sha256_gzip": "87a75dfdff54884c5f859a1e4d2d86d6e49ebf2df0387ca3d05614c7006717b2",
+      "sha256_input": "bfa2e1dea7e6cfc18669daaf3ad3d163783b71acfde8314bca8befaea3d89f98",
+      "key_edges": 0,
+      "coin_closures": 0,
+      "p1_start_closures": 0,
+      "capture_frames": [
+        3,
+        20,
+        180,
+        210,
+        270,
+        500
+      ],
+      "pcm_start_stop_capture": [
+        3,
+        500
+      ],
+      "pcm_stereo_frames": 479411,
+      "sha256_pcm": "2e63123bdab0685c4942cbe344cb008966928cfea87efd5dbd4cc4b6c19ff238"
+    },
+    "field": {
+      "file": "stadium-audio-field-input.json.gz",
+      "sha256_gzip": "44709ae73e2bf74e819be15a3ef5a0fbf8a7ad993af04fa9447553a66c0445f9",
+      "sha256_input": "70d28ef45fc0a0fd1bdd8c4a5fd8cdc85bc1d34b7f2410f0155720be232c17cc",
+      "key_edges": 4,
+      "coin_closures": 1,
+      "p1_start_closures": 1,
+      "capture_frames": [
+        3,
+        20,
+        50,
+        100,
+        170,
+        215,
+        320,
+        480,
+        1050
+      ],
+      "pcm_start_stop_capture": [
+        3,
+        1050
+      ],
+      "pcm_stereo_frames": 1009945,
+      "sha256_pcm": "7c8f0f342c65f2e197b4deaca0eed2f84a51234160e6788e5f746863bd38c0a2"
+    },
+    "hyper": {
+      "file": "stadium-audio-hyper-input.json.gz",
+      "sha256_gzip": "56c29985cadc01cf64d68b6260b25237db09cdab7896b51733fe0a5deb35442f",
+      "sha256_input": "be42edf32fb67f509c2b22ec923b359a0093456ac9ebde4133e9915762bc3c34",
+      "key_edges": 342,
+      "coin_closures": 1,
+      "p1_start_closures": 1,
+      "capture_frames": [
+        4748,
+        4901,
+        4945,
+        5003,
+        5011,
+        5017,
+        5023,
+        5026,
+        5031,
+        5043,
+        5055,
+        5071,
+        5079,
+        5111
+      ],
+      "pcm_start_stop_capture": [
+        4748,
+        5111
+      ],
+      "pcm_stereo_frames": 350153,
+      "sha256_pcm": "1426f699938dc9a66c79c45bd1fdd6464c6c007333a5a143c1d6cb283f1984a9"
+    },
+    "cup": {
+      "file": "stadium-audio-cup-input.json.gz",
+      "sha256_gzip": "5a9b0bff4a2d966ccf0eb8dc45662988aceaf8a128aa7e443f7b01a7130fa2d5",
+      "sha256_input": "2496a552fa51a69a38eb9e6031be17bbd35a172a64b5b019257ea4486eb2e90d",
+      "key_edges": 4084,
+      "coin_closures": 1,
+      "p1_start_closures": 1,
+      "capture_frames": [
+        9084,
+        20133,
+        29592,
+        38288,
+        46948,
+        56805,
+        66877,
+        67209,
+        67319,
+        67457,
+        67509,
+        72665
+      ],
+      "pcm_start_stop_capture": [
+        67209,
+        67509
+      ],
+      "pcm_stereo_frames": 289383,
+      "sha256_pcm": "c8d9783314aad38d9e1f03b397ad2b66e8c2bab1719bc7c772571158915e6dab"
+    }
+  },
+  "native_replay": {
+    "whistles": [
+      [
+        9084,
+        6,
+        "FRA",
+        4,
+        0
+      ],
+      [
+        20133,
+        22,
+        "ENG",
+        5,
+        0
+      ],
+      [
+        29592,
+        15,
+        "COL",
+        2,
+        0
+      ],
+      [
+        38288,
+        25,
+        "SUI",
+        1,
+        0
+      ],
+      [
+        46948,
+        11,
+        "CIS",
+        2,
+        0
+      ],
+      [
+        56805,
+        0,
+        "GER",
+        3,
+        0
+      ],
+      [
+        66877,
+        7,
+        "GBR",
+        4,
+        0
+      ]
+    ],
+    "champion_frame": 67319,
+    "staff_frame": 67457,
+    "attract_frame": 72665
+  },
+  "cup_frame_evidence": {
+    "compared": "Cold paid input (one coin/Start). Both flag sprites, both goal digits and 0:00 on each whistle; compare against original opaque HUD pens. Independent original fully composed stills for controlled cup fixture and physical champion. No reads/writes to guest state or forced winner in the stock replay.",
+    "champion_identical_RGB555_pixels": [
+      71680,
+      71680
+    ],
+    "controlled_round_one_roulette_identical_RGB555_pixels": [
+      71680,
+      71680
+    ],
+    "active_crop_xywh": [
+      0,
+      8,
+      320,
+      224
+    ]
+  },
+  "physical_hyper": {
+    "natural_variant": 2,
+    "accept": 4748,
+    "caption": 4901,
+    "launch": 4945,
+    "keeper_contact": 5003,
+    "back_net": 5017,
+    "stripped_keeper_on_turf_and_clothes": 5079,
+    "audio_measurement": "First net strike on the carried keeper route; not SUPER and not an ordinary goal."
+  },
+  "audio_windows": {
+    "34": [
+      {
+        "native_window_sample": 177742,
+        "original_attack_delay_s": 0.05,
+        "duration_s": 0.35,
+        "correlation": 0.9967,
+        "gain_to_reference": 1.0008,
+        "anchor": "es"
+      }
+    ],
+    "89": [
+      {
+        "native_window_sample": 55238,
+        "original_attack_delay_s": 0.05,
+        "duration_s": 0.32,
+        "correlation": 0.9307,
+        "gain_to_reference": 0.893,
+        "anchor": "es"
+      }
+    ],
+    "95": [
+      {
+        "native_window_sample": 204752,
+        "original_attack_delay_s": 0.05,
+        "duration_s": 0.32,
+        "correlation": 0.8326,
+        "gain_to_reference": 0.9217,
+        "anchor": "es"
+      }
+    ],
+    "96": [
+      {
+        "native_window_sample": 257218,
+        "original_attack_delay_s": 0.015,
+        "duration_s": 0.09,
+        "correlation": 0.9211,
+        "gain_to_reference": 0.9135,
+        "anchor": "es"
+      },
+      {
+        "native_window_sample": 258898,
+        "original_attack_delay_s": 0.05,
+        "duration_s": 0.22,
+        "correlation": 0.8367,
+        "gain_to_reference": 0.8603,
+        "anchor": "es"
+      },
+      {
+        "native_window_sample": 266098,
+        "original_attack_delay_s": 0.2,
+        "duration_s": 0.19,
+        "correlation": 0.463,
+        "gain_to_reference": 0.7713,
+        "anchor": "es"
+      }
+    ],
+    "stands": {
+      "original_cues": [
+        "3c",
+        "6b"
+      ],
+      "onset_samples": [
+        34939,
+        34938
+      ],
+      "offset_s_duration_0_2s_corr_gain": [
+        [
+          0.06,
+          0.4422,
+          0.4495
+        ],
+        [
+          1.8,
+          0.9381,
+          0.9434
+        ],
+        [
+          2.1,
+          0.9418,
+          0.9536
+        ],
+        [
+          2.8,
+          0.9493,
+          0.937
+        ],
+        [
+          3.1,
+          0.9387,
+          0.9582
+        ]
+      ]
+    },
+    "49": [
+      {
+        "anchor": "frame",
+        "native_window_sample": 70542,
+        "original_attack_delay_s": 0.05,
+        "duration_s": 1.35,
+        "correlation": 0.9986,
+        "gain_to_reference": 1.005
+      }
+    ]
+  },
+  "audio_method": "48 kHz S16LE stereo; read-only on the physical Libretro sample_batch, before SDL. Normalized cross-correlation on left against independent MAME -wavwrite. Finite cues use ES register time (49 uses original video frame); the native offset locates the start of the compared window. Stands: sum original 3c + 6b with unit gains; lock both phases once at +2.5s, then compare disjoint unadjusted 200ms windows. Gain is an observation, not applied to the reference.",
+  "guest_tests": {
+    "attack": 6,
+    "boot": 2,
+    "celebration": 7,
+    "cup": 3,
+    "cup_play": 1,
+    "cup_screen": 1,
+    "discipline": 4,
+    "distribution": 2,
+    "duel": 2,
+    "flight": 3,
+    "full_time": 8,
+    "keeper": 4,
+    "kickoff": 3,
+    "opposition": 1,
+    "penalties": 3,
+    "reaction": 3,
+    "regroup": 1,
+    "restart": 3,
+    "result_screen": 2,
+    "score": 4,
+    "service": 7,
+    "setpiece": 7,
+    "shootout_screen": 1,
+    "special": 5,
+    "stadium_screen": 1,
+    "title": 1
+  },
+  "before_fix": {
+    "tested_product": "4885ed27dc1b6b4dbba6e14a16916d446ea26270",
+    "observation": "Round 4 vs team 33. CPU field slot 0 won the ball while sliding, then lost it to a counter-slide at match tick 277. At tick 398 reaction complete with pose PC 18, at 399 the abandoned slide read word 20 as a duration. At the goal pending stayed 1. Stock WSL BIOS monitor: EPC 10BA56E4, Lua 0000000A. Not a timeout or a device race.",
+    "regression": "reaction_assert:counter_slide uses two actual slide hits; ordinary fall holds 12+108 ticks, returns to the field and the discarded task does not run. New cold cup validated independently, not assumed frame-identical to the broken run."
+  },
+  "unfinished_paid_pitch_entrance": {
+    "columns": [
+      "mame_frame",
+      "game_tick_hex",
+      "tilt",
+      "height",
+      "focal",
+      "scroll_y"
+    ],
+    "arcade": [
+      [
+        2556,
+        "0910",
+        4,
+        6,
+        344,
+        192
+      ],
+      [
+        2580,
+        "0928",
+        52,
+        54,
+        344,
+        188
+      ],
+      [
+        2604,
+        "0940",
+        100,
+        102,
+        344,
+        174
+      ],
+      [
+        2618,
+        "094e",
+        128,
+        120,
+        344,
+        160
+      ]
+    ],
+    "cart": "Pre-entry time and audio restored. Lens still starts at 128/120/344; players already drawn. Do not equate the restored 69 ticks with the original opening shot."
+  },
+  "performance": {
+    "route": "Unpaced WSL x86-64 software, hidden SDL no audio sink, stock release, cold physical Hyper run, 4748 host frames warmup incl BIOS. APU still runs; no rewind, CRT or dither. Not Mini or mobile data. RAM residency not measured.",
+    "host_timing_lines": [
+      "retro_run count=415 avg_ms=0.606 p95_ms=0 p99_ms=1 max_ms=2.274 buckets_ms=0:398,1:16,2:1",
+      "core_without_present count=415 avg_ms=0.606 p95_ms=0 p99_ms=1 max_ms=2.274 buckets_ms=0:398,1:16,2:1",
+      "final_blit count=0 avg_ms=0.000 p95_ms=0 p99_ms=0 max_ms=0.000 buckets_ms=",
+      "swap count=0 avg_ms=0.000 p95_ms=0 p99_ms=0 max_ms=0.000 buckets_ms=",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=415 dropped=0 warmup_frames=4748"
+    ]
+  },
+  "not_yet_proven_or_ported": [
+    "Entire paid selection tune 53, card music 65/66 and remaining music; no claim complete game audio.",
+    "96 percussion key-off/release, 86h gain slew, initial crowd attack/EN timing and stereo DSP return.",
+    "World field entrance lens/actor activation, full title animation and attract match.",
+    "Real SNES Mini/mobile, all rounds and cutscenes with arbitrary player choices."
+  ]
+}
