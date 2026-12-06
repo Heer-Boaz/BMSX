@@ -8,7 +8,8 @@ local en=m.devices[':taito_en:audiocpu'].spaces.program
 local screen=m.screens[':screen']
 local keys=assert(io.open('keys.bin','rb'))
 local seq,vol,count=string.unpack('>BBI2',keys:read(4))
-local fade_length=keys:read(1):byte()
+local fade_length,probe=string.unpack('>BB',keys:read(2))
+local issued
 local from,to,dwell,fine,fade
 if fade_length~=0 then
  from,to,dwell,fine=string.unpack('>BBBB',keys:read(fade_length))
@@ -38,6 +39,13 @@ handles[#handles+1]=en:install_write_tap(0x200000,0x20001f,'instrument_es',funct
  local r=regs[page];local bits=k&masks[i+1];local old=r[i]
  local val=(old or 0)&~bits|v&bits;r[i]=val
  if i==10 or i==11 then dirty[page]=dirty[page]|(i==10 and bits<<16 or bits) end
+ if issued and i==0 and val&3==0 and dirty[page]==0x1fffffff then
+  -- One scalar: latency from the unmodified EN sequence command to its
+  -- first oscillator attack. No notes, timestamps or PCM are copied.
+  local clock=assert(io.open('attack_clock.bin','wb'))
+  clock:write(string.pack('<I4',(m.time:as_double()-issued)*44100//1));clock:close()
+  issued=nil
+ end
  if ix==count then
   if i==0 and val&3==0 and dirty[page]==0x1fffffff then flat=page end
   if measure and page==flat and i==8 and old~=val then
@@ -65,6 +73,15 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
  if f==600 then
   cpu.state['SR'].value=0x2700
   main:write_u16(0x400000,0x60fe);cpu.state['PC'].value=0x400000
+ end
+ if probe~=0 then
+  if f==610 then
+   for s=0,31 do dirty[s]=0 end
+   issued=m.time:as_double();packet(3,0x81,seq,4,0x86,seq,vol)
+  end
+  if f==627 then packet(3,0x82,seq) end
+ end
+ if f==640 then
   en:write_direct_u32(0xc20008+4*seq,0x10000) -- private test score at C30000
   assert(en:read_u32(0xc20008+4*seq)==0x10000)
  end

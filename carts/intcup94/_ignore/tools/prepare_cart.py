@@ -25,6 +25,8 @@ from score_art import pack_goal
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('rom', type=Path)
 parser.add_argument("--mame", default=os.environ.get("MAME", "mame"), help="MAME executable for the offline EN instrument compiler")
+parser.add_argument('--cheers',choices=('without','with'),default='without',
+                    help='World operator CHEERS switch; the factory 93C46 selects WITHOUT.')
 parser.add_argument('--out', type=Path, default=cart / '_ignore/generated')
 args = parser.parse_args()
 spec = parse_driver((ref / 'reference/mame/taito_f3.cpp').read_text(), ['intcup94'])['intcup94']
@@ -34,6 +36,11 @@ regions, extents = reconstruct(chips, spec)
 program = regions['maincpu'][: extents['maincpu']]
 out = args.out
 out.mkdir(parents=True, exist_ok=True)
+# 18be..18ce tests one MSB-first bit for the cue, NOT a global mute.
+# The build programs the original operator choice; there is no invented
+# settings screen and no sampled stadium trace.
+mask = program[0x1862:0x1878]
+(out/'ic_sound_mask.bin').write_bytes(mask if args.cheers=='without' else bytes(len(mask)))
 pack_teams(program,out)
 pack_selection(program,out)
 # 10bfa reads (DBRA dwell, graphic) until FFFF; three strips per Super.

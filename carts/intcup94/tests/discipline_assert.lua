@@ -2,6 +2,7 @@ local field_entry<const> = require('tests/field_entry').players
 local match<const> = require('game/match')
 local cup<const> = require('game/cup')
 local referee<const> = require('game/referee')
+local actors<const> = require('game/card_actors')
 
 local play<const> = require('tests/discipline_driver').play
 
@@ -39,7 +40,31 @@ local box<const> = function(side,score_goal)
 	else assert(verdict==2 and m.phase==4 and m.owner.slot==10 and m.owner.side~=side,'no keeper restart after miss') end
 end
 
+-- Start at 245f4 with the two actual offender records observed on World.
+-- The input RNG selects the observed trip/no-trip branch; all motion,
+-- pose holds, friction and the controller signal are calculated in BLua32.
+local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
+	local g<const> = {raised=true,release_actor=true,red=true}
+	local m<const> = {rng=seed,ref={y=0x1900<<16}}
+	local a<const> = {side=0,x=x,y=y,facing=64}
+	local step<const> = coroutine.wrap(actors.cautioned)
+	for i=1,ticks do
+		step(m,a,g)
+		if i==steps then assert(a.x==-0xb00 and a.y==0x18ff)
+		elseif i==steps+13 then assert(a.x==-0xb00 and a.y==0x1a7f)
+		elseif i==steps+25 then assert(a.x==-0xa01 and a.y==0x1b60)
+		elseif i==steps+117 then assert(a.x==15 and a.y==0x1b60) end
+	end
+	assert(not g.exited and a.x==final_x and a.y==0x1b60)
+	step(m,a,g)
+	assert(g.exited and g.exit_wait==hold)
+end
+
 return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190000000,penalty_missed=190000000},tests={
+	two_world_exits=function()
+		walk_exit(-0xaf3,0x11be,0x2000,0x17c8-0x1786,0x18fe-0x1786,0xd15,60)
+		walk_exit(0x3bb,0xd4e,0,0x2440-0x2396,0x252c-0x2396,0xd13,180)
+	end,
 	field_discipline=function(t)
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local yellow,red,kicks,yellows,reds,announced=false,false,0,0,0,0

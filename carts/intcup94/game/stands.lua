@@ -1,4 +1,5 @@
 local rom<const> = require('cartlib/rom_dir')
+local enabled<const> = require('game/sound').enabled
 local apu<const> = require('cartlib/apu')
 local ticks<const>: *u32 = rom.resource('ic_stand_ticks').addr
 local mix<const> = rom.resource('ic_stand_mix')
@@ -13,6 +14,7 @@ for i=0,mix.len//2-1,3 do programs[words[i]]=i end
 -- 1884 -> EN 81/86. Each strip owns a fixed APU voice: a footstep
 -- cannot replace a sustained crowd, and a zone change does not rewind it.
 local start<const> = function(cue)
+	if not enabled(cue) then return end
 	local p<const> = programs[cue]
 	local s<const> = strips[words[p+1]]
 	if s.playing then apu.stop_slot(s.slot,0) end
@@ -46,10 +48,13 @@ local zone<const> = function(m)
 	if m.stand_zone~=z then
 		m.stand_zone=z
 		for i=0,1 do
-			local p<const> = programs[0x6d+5*i+z]
-			local s<const> = strips[words[p+1]]
-			s.gain=words[p+2]
-			if s.playing then apu.set_slot_gain(s.slot,s.gain) end
+			local cue<const> = 0x6d+5*i+z
+			if enabled(cue) then
+				local p<const> = programs[cue]
+				local s<const> = strips[words[p+1]]
+				s.gain=words[p+2]
+				if s.playing then apu.set_slot_gain(s.slot,s.gain) end
+			end
 		end
 	end
 end

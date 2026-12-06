@@ -3,6 +3,8 @@ local player<const> = require('game/player')
 local sound<const> = require('game/sound')
 local rng<const> = require('game/random').advance
 local wait<const> = coroutine.yield
+-- 246f2: the negative separator switches from constant steps to drag.
+rodata trip_dwell: u8[] = {5,7,7,50,8,8,8,7}
 rodata protest_offset: u16[] = {256,112,128,224,272,272}
 rodata protest_face: u8[] = {160,224,96,32}
 rodata protest_base: u16[] = {0x4e7,0x4eb,0x4e3,0x4df}
@@ -86,7 +88,7 @@ local cautioned<const> = function(m,a,g)
 			local end_x<const> = part==1 and 0 or 0xd00*sign
 			repeat
 				a.x=a.x+dx;motion.turn(a,a.target);motion.stride(a,28,0xb9,80);wait()
-			until (a.x-end_x)*sign>=0
+			until ((a.x-end_x)~(a.x-end_x-dx))&0x8000~=0
 			if part==1 and rng(m)&0x8000==0 then
 				-- 24706: the trip at midfield is optional and shortens
 				-- the controller's post-exit delay by the same 120 ticks.
@@ -94,10 +96,13 @@ local cautioned<const> = function(m,a,g)
 				local v=dx<<16
 				for p=0,7 do
 					a.graphic=0x2b1+8*p+((a.facing+16)&255)//32
-					local hold<const> = p==0 and 5 or ((p==1 or p==2) and 7 or (p==3 and 50 or (p==7 and 7 or 8)))
-					for n=1,hold do
-						a.x=a.x+v//65536
-						if p==3 and math.abs(v//65536)>1 then v=v-v//8 elseif p>3 then v=0 end
+					for n=1,trip_dwell[p] do
+						local vx<const> = v//65536
+						if p<3 then a.x=a.x+vx
+						elseif vx < -1 or vx > 1 then
+							-- 2475a: -1, 0 and +1 neither move nor decay.
+							a.x=a.x+vx;v=v-v//8
+						end
 						wait()
 					end
 				end

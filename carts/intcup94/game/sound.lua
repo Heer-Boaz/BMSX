@@ -1,6 +1,12 @@
 local rom<const> = require('cartlib/rom_dir')
 local apu<const> = require('cartlib/apu')
 local resource<const> = rom.resource('ic_voices')
+-- 18be/18c8: CHEERS WITHOUT suppresses only bits set in the World
+-- dispatch mask; referee, speech, music and even cue 3D remain enabled.
+local mask<const>: *u8 = rom.resource('ic_sound_mask').addr
+local enabled<const> = function(cue)
+	return mask[cue>>3]&(128>>(cue&7))==0
+end
 local words<const>: *u16 = resource.addr
 local waves<const>,scores<const> = {},{}
 for i=0,words[0]-1 do
@@ -22,10 +28,11 @@ local use_slots<const> = function(first,last)
 	lo,hi,slot=first,last,last
 end
 local play<const> = function(cue)
+	if not enabled(cue) then return end
 	local p<const> = scores[cue]
 	for i=p+1,p+3*words[p],3 do
 		apu.play(waves[words[i]],slot,0x10000,words[i+1],words[i+2],0,apu.filter_coefficient_one,0,0)
 		slot=slot==lo and hi or slot-1
 	end
 end
-return {play=play,use_slots=use_slots}
+return {play=play,use_slots=use_slots,enabled=enabled}

@@ -2,7 +2,8 @@
 
 The offline instrument bench feeds *one note* to the World EN firmware. Its
 oscillator controls select and shape words from the private ES sample ROM.
-It does not run the song, record cabinet audio or supply a playback timeline.
+For a one-shot, an independent original EN start measures just the first-attack
+latency. The score events come from the ROM; no song audio or trace is packed.
 """
 import ctypes
 from itertools import groupby
@@ -134,15 +135,22 @@ def pack_score(work, machine, env, kernels, synth, volume_curve, region, out, st
         span = max(((x&3)<<8)|y, changes[-1][0] if changes else 0)
         frames.append((span*3600 + PPQ*tempo-1)//(PPQ*tempo)+120)
     slew = []
+    den = PPQ*tempo
+    dispatch = 0
+    probe = not repeat
     while pending:
         with (work/'keys.bin').open('wb') as f:
-            f.write(struct.pack('>BBHB', seq, volume, len(pending), len(fade))+fade)
+            f.write(struct.pack('>BBHBB', seq, volume, len(pending), len(fade), probe)+fade)
             for i in pending:
                 single = single_key(forms[i])
                 f.write(struct.pack('>HH', len(single), frames[i])+single)
         limit = 60+sum(frames[i]+10 for i in pending)//58
         subprocess.run([*machine,'-sound','none','-autoboot_script',str(TOOLS/'en_instrument.lua'),
                         '-seconds_to_run',str(limit)],cwd=work,env=env,check=True)
+        if probe:
+            first, = struct.unpack('<I', (work/'attack_clock.bin').read_bytes())
+            dispatch = first - attacks[0][0]*60*44100//den
+            probe = False
         if fade:
             slew = master_fade(work)
             fade = b''
@@ -174,7 +182,6 @@ def pack_score(work, machine, env, kernels, synth, volume_curve, region, out, st
             boundaries.append(boundaries[-1]+PREFIX+len(pcm))
     # Absolute sample offsets within one conductor period. Preserve the
     # remainder across repeats, independent of BLua32 word rollover.
-    den = PPQ*tempo
     loop, carry = divmod(length*60*44100, den)
     if not repeat: loop, carry = 0, 0
     with (out/f'ic_{stem}_music.bin').open('wb') as f:
@@ -185,10 +192,10 @@ def pack_score(work, machine, env, kernels, synth, volume_curve, region, out, st
         f.write(struct.pack(f'<{len(boundaries)}I',*boundaries))
         f.write(bytes(perm)+bytes((-len(perm))%4))
         for (tick, _, ix), slot in zip(attacks,slots,strict=True):
-            f.write(struct.pack('<I',tick*60*44100//den | ix<<20 | slot<<28))
+            f.write(struct.pack('<I',(dispatch+tick*60*44100//den) | ix<<20 | slot<<28))
         for at, level in slew: f.write(struct.pack('<I',at | level<<19))
     print(stem, 'music: BPM, pulses, keys, patches, issued attacks, slots, stereo frames:',
-          tempo,length,key_count,len(waves),len(attacks),voices,sum(used)+len(waves)*PREFIX)
+          tempo,length,key_count,len(waves),len(attacks),voices,sum(used)+len(waves)*PREFIX, 'EN dispatch samples:',dispatch)
 
 
 def compile_oscillator(work):
