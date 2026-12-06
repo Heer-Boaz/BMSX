@@ -1910,7 +1910,7 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 issu
 }
 
 template <bool Instrumented>
-RunResult CPU::runLoop(
+BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	int targetDepth,
 	int instructionBudget
 ) {

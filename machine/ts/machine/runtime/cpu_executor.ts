@@ -177,7 +177,8 @@ export class CpuExecutionState {
 				advanceRuntimeTime(runtime, waitCycles);
 				continue;
 			}
-			let sliceBudget = Math.min(MAX_CPU_SLICE_CYCLES, endCycle - scheduler.nowCycles);
+			// Like the C++ int slice, a budget derived from absolute cycles stays a small integer.
+			let sliceBudget = Math.min(MAX_CPU_SLICE_CYCLES, endCycle - scheduler.nowCycles) | 0;
 			const nextDeadline = scheduler.nextDeadline();
 			if (nextDeadline !== Number.MAX_SAFE_INTEGER) {
 				const deadlineBudget = nextDeadline - scheduler.nowCycles;
@@ -186,7 +187,7 @@ export class CpuExecutionState {
 					continue;
 				}
 				if (deadlineBudget < sliceBudget) {
-					sliceBudget = deadlineBudget;
+					sliceBudget = deadlineBudget | 0;
 				}
 			}
 			const result = scheduler.runCpuSlice(targetDepth, sliceBudget, targetThread);
@@ -303,7 +304,7 @@ export class CpuExecutionState {
 				tickCompleted = advanceRuntimeTime(runtime, waitCycles);
 				continue;
 			}
-			let sliceBudget = state.cycleBudgetRemaining > maximumCpuCycles ? maximumCpuCycles : state.cycleBudgetRemaining;
+			let sliceBudget = (state.cycleBudgetRemaining > maximumCpuCycles ? maximumCpuCycles : state.cycleBudgetRemaining) | 0;
 			const nextDeadline = scheduler.nextDeadline();
 			if (nextDeadline !== Number.MAX_SAFE_INTEGER) {
 				const deadlineBudget = nextDeadline - scheduler.nowCycles;
@@ -313,7 +314,7 @@ export class CpuExecutionState {
 					continue;
 				}
 				if (deadlineBudget < sliceBudget) {
-					sliceBudget = deadlineBudget;
+					sliceBudget = deadlineBudget | 0;
 				}
 			}
 			const result = scheduler.runCpuSlice(0, sliceBudget, undefined, CpuRunKind.Scheduled);
