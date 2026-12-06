@@ -1,6 +1,7 @@
 local controls<const> = require('game/controls')
 local available<const> = require('game/relations').available
 local actors<const> = require('game/card_actors')
+local info<const> = require('game/player_info')
 local geo<const> = require('game/geometry')
 local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
@@ -39,6 +40,7 @@ local show<const> = function(m,g)
 		end
 	end
 	r.facing=a.y>=r.y//65536 and 64 or 192;r.mode=12;g.raised=true
+	info.publish(m,a) -- 20986: only once the official has reached the offender
 	for pc=0,8,2 do
 		r.pose=card[pc+1]
 		for i=1,card[pc] do wait() end
@@ -69,7 +71,9 @@ local dismiss<const> = function(m,a)
 			local p<const> = m.players[i]
 			if not p.sent_off then gone=p;break end
 		end
-		a.x,a.y,a.kit=gone.x,gone.y,gone.kit;a.captain=false
+		a.x,a.y,a.kit=gone.x,gone.y,gone.kit;a.captain=nil
+		-- d108 replaces the formation role, not the goal/foul bytes at +18/+19.
+		a.role,a.lanes,a.receivers=gone.role,gone.lanes,gone.receivers
 	end
 	gone.sent_off=true;gone.has_ball=false;gone.set_task=nil
 	for i=1,22 do
@@ -107,6 +111,7 @@ local run<const> = function(m,g)
 		for i=1,4 do wait() end
 		announce(g,11,5);repeat wait() until not g.banner
 		wait()
+		m.score.info.name=nil -- 1afc8, when task 31 acknowledges the yellow caption
 		for i=1,60 do wait() end
 		g.release_actor=true;music.stop() -- 1aff2, +309
 	else
@@ -126,6 +131,7 @@ local run<const> = function(m,g)
 		team.dismissals=team.dismissals+1
 		g.release_actor=true;announce(g,13,0x4d)
 		while not g.exited do wait() end
+		m.score.info.name=nil -- 1b14e, off the pitch, before the remaining dwell
 		g.leave_group=true
 		for i=1,g.exit_wait+2 do wait() end
 		dismiss(m,a);music.stop() -- 1b186

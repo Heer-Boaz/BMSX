@@ -104,6 +104,15 @@ local compare<const> = function(t,f,kind)
 	for tick=f.start,e[4]+150 do
 		if (tick-f.start)%40==0 then t:wait_ticks(1) end
 		match.advance(m,0)
+		if f==france and kind==4 then
+			-- 17118 / 171da on a paid World game. Neither boundary
+			-- coincides with starting or stopping the large score slide.
+			assert((s.info.name~=nil)==(tick>=0x145b and tick<0x1686),'French scorer FIX at '..tick)
+			if tick==0x145b then
+				assert(string.from_bytes(s.info.country,3)=='FRA' and string.from_bytes(s.info.name,13)=='   N.MONLO   ')
+				assert(s.info.shirt==7 and s.info.goals==1 and s.info.fouls==0)
+			end
+		end
 		if tick<e[1] then
 			run=(run~(owner.x&65535))*16777619;run=(run~(owner.y&65535))*16777619;run=(run~owner.facing)*16777619
 			lens=(lens~c.angle)*16777619;lens=(lens~c.focal)*16777619

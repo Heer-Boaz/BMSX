@@ -4,6 +4,7 @@ local s16<const> = require('game/words').signed16
 local gp0<const> = require('cartlib/gx/gp0')
 local upload<const> = require('cartlib/gx/upload').packed16
 local list<const> = require('cartlib/gx/command_list')
+local player_info<const> = require('video/player_info')
 
 struct ic_pose
 	left: u16
@@ -95,6 +96,7 @@ local init<const> = function()
 		upload(p+4,cluts.x,cluts.y+row,64,1)
 		p=p+132
 	end
+	player_info.init(hud_mode,banks[0x10b],banks[0x14a])
 end
 
 -- Only replace the CLUT segments and the three resident HUD flags owned

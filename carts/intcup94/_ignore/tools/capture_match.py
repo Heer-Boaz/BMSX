@@ -206,7 +206,7 @@ if args.pass_fixture:
     fmt=' '.join(['%X']*11)
     lines=['focus maincpu','g',f'bpset 846a,w@408114==a66,{{{setup};printf "ISSUE {fmt}\\n",{regs};g}}']
     for pc,label in ((0x8470,'REJECT'),(0x8472,'PASS'),(0x16f04,'OWN'),(0x16fae,'REGULAR'),
-                     (0x24ac6,'CELEBRATE'),(0x173e0,'LAMENT')):
+                     (0x24ac6,'CELEBRATE'),(0x173e0,'LAMENT'),(0x2a148,'PLAYER_INFO')):
         lines.append(f'bpset {pc:x},1,{{printf "{label} {fmt}\\n",{regs};g}}')
     script=out/'probe.debug'
     script.write_text('\n'.join([*lines,'g','quit'])+'\n')
@@ -229,4 +229,5 @@ if args.pass_fixture:
         assert ['PASS',*first] in events
         assert any(e[:10]==[branch,'A66',actor,'40F568','3880',plane,'C20','A',home,away] for e in events)
         assert any(e[:4]==[('CELEBRATE' if regular else 'LAMENT'),'A85','40F568','40F568'] for e in events)
+        assert any(e[:1]==['PLAYER_INFO'] for e in events)==regular
 print((out / 'complete.csv').read_text(), end='')

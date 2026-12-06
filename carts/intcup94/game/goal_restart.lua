@@ -123,7 +123,10 @@ local advance<const> = function(m)
 	if s.command==4 and not g.active then
 		if not g.spotted then
 			if g.delay<0 then
-				if s.kind==-1 or owner.y<=0x1a00 then g.delay=s.kind==-1 and 0 or 60 end
+				if s.kind==-1 or owner.y<=0x1a00 then
+					s.info.name=nil -- 171da: scorer has come back from behind the end line
+					g.delay=s.kind==-1 and 0 or 60
+				end
 			elseif g.delay>0 then g.delay=g.delay-1 end
 			if g.delay==0 then
 				if s.kind~=-1 then

@@ -32,3 +32,24 @@ def pack_teams(rom, out):
     # 1f868 selects the World table; seven-byte member and five-byte CPU tuning rows.
     roster, = struct.unpack_from('>I', rom, 0x1f854+4*struct.unpack_from('>H', rom, 0x7fffe)[0])
     (out/'ic_cup.bin').write_bytes(rom[roster:roster+40] + rom[0xde32:0xde6a] + rom[0xde6a:0xde6a+33*5])
+
+
+def pack_player_info(rom, out):
+    # 2a2aa: every displacement is relative to ITS OWN word, including
+    # the eleven role entries. Preserve the padding the FIX printer writes.
+    def text_at(entry):
+        p = entry + struct.unpack_from('>h', rom, entry)[0]
+        field = rom[p:rom.index(0,p)]
+        assert len(field)==13
+        return field
+
+    data = bytearray()
+    for country in range(40):
+        p = 0x2a4ee+2*country
+        team = p + struct.unpack_from('>h', rom, p)[0]
+        data.extend(rom[0x2a3a2+4*country:0x2a3a5+4*country])  # e.g. HOL, not the HUD's NED
+        for role in range(11): data.extend(text_at(team+2*role))
+    for variant in range(16): data.extend(text_at(0x2a442+2*variant))
+    for p in (0x2a1f0,0x2a212,0x2a230):
+        data.extend(rom[p:rom.index(0,p)])
+    (out/'ic_player_info.bin').write_bytes(data)

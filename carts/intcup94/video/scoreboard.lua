@@ -1,4 +1,5 @@
 local art<const> = require('video/indexed')
+local player_info<const> = require('video/player_info')
 -- X starts at 16 times the original PF program column.
 rodata caption_x: u8[] = {32,48,32,0,48,48,16}
 local big<const> = 0x1880
@@ -91,5 +92,6 @@ local draw<const> = function(batch,m)
 			art.draw(batch,big+fr//10,0,x+192,64,256,256);art.draw(batch,big+fr%10,0,x+256,64,256,256)
 		else art.draw(batch,big+fr,0,x+192,64,256,256) end
 	end
+	if s.info.name then player_info.draw(batch,s.info) end
 end
 return {draw=draw}

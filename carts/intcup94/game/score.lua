@@ -1,5 +1,6 @@
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
+local info<const> = require('game/player_info')
 local rom<const> = require('cartlib/rom_dir')
 local programs<const>: *u8 = rom.resource('ic_goal').addr
 local faces<const>: *u8 = rom.resource('ic_faces').addr
@@ -8,7 +9,7 @@ local s16<const> = require('game/words').signed16
 -- 1f53e/1f57e: one player, default cabinet time, USA v France.
 local new<const> = function()
 	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,kind=0,
-		flag=0,flag_fraction=65535,
+		flag=0,flag_fraction=65535,info={issue=0},
 		wait=0,command=0,age=0,zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
 		bench_command={[0]=0,0},panels={[0]={action=0,step=0,left=0,frame=-1},{action=0,step=0,left=0,frame=-1}}}
 end
@@ -164,7 +165,8 @@ local advance<const> = function(m,busy)
 			elseif age>=55 and age<99 then
 				local bounce<const> = (age-55)%22;s.zoom=6*math.min(bounce,22-bounce)
 			elseif age>=99 and age<131 then s.zoom=(age-99)*8
-			elseif age==131 then s.zoom=-1 end
+			elseif age==131 then s.zoom=-1
+			elseif age==132 then info.publish(m,m.owner) end -- 17118: GOAL finished; two ticks before the score slides
 		end
 		if own and age==178 then s.bench_command[0],s.bench_command[1]=1,1 end
 		if age==stop+2 then s.command=3;s.age=0 end

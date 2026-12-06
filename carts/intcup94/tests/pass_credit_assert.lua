@@ -30,6 +30,9 @@ local goal<const> = function(own)
 	else
 		assert(s.command==1 and s.zoom~=-1 and (a.graphic<0x2d1 or a.graphic>0x2e0))
 	end
+	repeat match.advance(m,0) until s.large
+	assert(s.info.issue==(own and 0 or 1) and (s.info.name==nil)==own)
+	if not own then assert(s.info.goals==1 and s.info.shirt==11 and s.info.fouls==0) end
 end
 
 return {kind='unit',tests={

@@ -5,7 +5,7 @@ from powergoal.assets import decode_tile
 from playfield_tiles import tile_words, tile_rectangle
 from finish_art import finish_rects
 from cup_art import caption_line, cup_shapes
-from field_hud import hud_pens
+from field_hud import hud_pens, char_panel
 
 # Synthetic display-list indices AFTER the 2.2O sprite table. The packed cells
 # and cached pens use the same presentation format; their palette is the F3 PF
@@ -132,6 +132,12 @@ def pack_goal(rom, regions, out):
         for row in range(height):
             start=(y+row)*256+x
             page[start:start+width]=pixels[row*width:(row+1)*width]
+    # Free part of the already-resident HUD page, beside the two face slots.
+    # FIX codes 20..6f include the lowercase o written by the World "No.".
+    width,height,pixels=char_panel(rom,[range(c,c+20) for c in range(32,112,20)],0x8000)
+    for row in range(height):
+        offset=(192+row)*256+96
+        page[offset:offset+width]=pixels[row*width:(row+1)*width]
     (out/'ic_goal.bin').write_bytes(data+page)
 
     # 2c6f2: the three word streams per force are self-relative pointers

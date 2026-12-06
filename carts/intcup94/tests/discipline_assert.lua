@@ -69,16 +69,27 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local yellow,red,kicks,yellows,reds,announced=false,false,0,0,0,0
 		local before,pending,prev,decision=0,0,0,0
+		local info<const> = m.score.info
+		local shown,cleared=0,0
 		for i=1,14000 do
 			local prior<const> = m.phase
 			match.advance(m,m.tick<242 and 0 or play(m))
 			local c<const> = m.score.caption
 			if c~=prev and c>=10 then
-				if c==10 then before=m.score.minutes*60+m.score.seconds;decision=m.tick
+				if c==10 then before=m.score.minutes*60+m.score.seconds;decision=m.tick;assert(info.name==nil)
 				elseif c==11 then assert(m.tick-decision==126);yellow=true;yellows=yellows+1
 				elseif c==12 then assert(m.tick-decision==124);red=true;reds=reds+1
 				elseif c==14 then pending=m.ball.kicks;announced=announced+1 end
 				t:log('caption '..c..' controller fouls '..m.cup.pads[0].fouls..' tick '..m.tick)
+			end
+			local g<const> = m.set_piece
+			if info.issue~=shown then
+				shown=info.issue
+				assert(g.raised and info.name and info.shirt==11-g.offender.role and info.fouls==g.offender.fouls and info.goals==g.offender.goals)
+			elseif info.name==nil and cleared<shown then
+				cleared=shown
+				if g.red then assert(g.exited and g.leave_group)
+				else assert(m.tick-decision==249 and not g.release_actor,'yellow cleared at '..(m.tick-decision)) end
 			end
 			if prior==6 and m.phase==6 and c>=10 then assert(m.score.minutes*60+m.score.seconds==before) end
 			if prior==6 and m.phase==1 and announced~=0 then
@@ -88,7 +99,7 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 					local gone=0
 					for j=1,10 do if m.players[j].sent_off then gone=gone+1 end end
 					assert(yellow and yellows==2 and reds==1 and m.teams[0].dismissals==1 and gone==1 and m.cup.pads[0].fouls==3)
-					assert(kicks>=2)
+					assert(kicks>=2 and shown==3 and cleared==shown)
 					return
 				end
 			end

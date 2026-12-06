@@ -14,7 +14,7 @@ from powergoal.roms import audit_roms, reconstruct
 from cartridge_art import pack_players
 from pitch_art import pack_pitch
 from stadium_art import pack_stadium
-from team_data import pack_teams
+from team_data import pack_player_info, pack_teams
 from selection_art import pack_selection
 from title_art import pack_start
 from sound_bank import pack_effects
@@ -42,6 +42,7 @@ out.mkdir(parents=True, exist_ok=True)
 mask = program[0x1862:0x1878]
 (out/'ic_sound_mask.bin').write_bytes(mask if args.cheers=='without' else bytes(len(mask)))
 pack_teams(program,out)
+pack_player_info(program,out)
 pack_selection(program,out)
 # 10bfa reads (DBRA dwell, graphic) until FFFF; three strips per Super.
 special=bytearray()
