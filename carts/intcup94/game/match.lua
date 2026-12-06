@@ -16,15 +16,20 @@ local finish<const> = require('game/full_time')
 local net<const> = require('game/goal_net')
 local camera<const> = require('video/camera')
 
-local new<const> = function()
+local teams<const> = require('game/teams')
+local random<const> = require('game/random').advance
+
+local new<const> = function(cup,away,round,difficulty,turf)
+	local pair<const> = {[0]=teams.select(cup.home,0,cup.member,difficulty),teams.select(away,1,cup.member,difficulty)}
 	local m<const> = {tick=0,field_clock=0x94e,credits=0,keys=0,players={},ball=ball.new(),score=score.new(),net=net.new(),owner=nil,selected=nil,phase=0,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
-		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),rng=0,round=1,difficulty=3,skill=0,nibble=15,select_rank=1,foot_sound_phase=0}
+		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=0,round=round,difficulty=difficulty,skill=0,nibble=15,select_rank=1,foot_sound_phase=0}
 	for side=0,1 do
+		m.score.panels[side].coach=pair[side].coach
 		for i=0,9 do
-			m.players[side*11+i+1]=player.new(side,i)
+			m.players[side*11+i+1]=player.new(pair[side],side,i)
 		end
-		m.players[side*11+11]=keeper.new(side,m.difficulty)
+		m.players[side*11+11]=keeper.new(pair[side],side,m.difficulty)
 	end
 	for i=1,22 do
 		local a<const> = m.players[i]
@@ -88,8 +93,18 @@ local advance<const> = function(m,keys)
 	if m.phase==5 then
 		local redraw<const> = finish.advance(m,pressed)
 		m.tick=m.tick+1
-		if m.result.scene==finish.retry then
-			local next<const> = new()
+		local scene<const> = m.result.scene
+		if scene==finish.retry or scene==finish.next_game then
+			local round,away,level,turf=m.round,m.teams[1].id,m.difficulty,m.turf
+			if scene==finish.next_game then
+				-- 3dd4 / 2f3a4 / 6e30: victory raises the CPU level and
+				-- rolls a different field colour, not another paid credit.
+				round=round+1;away=m.result.next_team
+				level=math.min(32,level+2+math.min(8,math.abs(m.score.goals[0]-m.score.goals[1])))
+				turf=random(m)%3;if turf==m.turf then turf=(turf+1)%3 end
+			else level=math.max(3+2*(round-1),level-4) end
+			local next<const> = new(m.cup,away,round,level,turf)
+			next.score.total=m.score.total
 			next.rng=m.rng;next.credits=m.credits;next.keys=keys
 			-- 3b36 starts the field presentation 70 ticks before the
 			-- first 22 field tasks. Keep the cabinet clock running through it.

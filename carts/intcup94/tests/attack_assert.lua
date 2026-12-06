@@ -1,3 +1,4 @@
+local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local task<const> = require('game/field_task')
 local ball<const> = require('game/ball')
@@ -7,7 +8,7 @@ local player<const> = require('game/player')
 -- teammate and the live ball. Neither a pass, its target, a shot, the
 -- release tick nor the action poses are chosen by the test.
 local compare<const> = function(t,last,s,f,poses)
-	local m<const> = match.new()
+	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 	local a<const>,r<const>,k<const>,b<const> = m.players[s[1]+1],m.players[s[7]+1],m.players[11],m.ball
 	m.phase=1;m.owner=a;a.has_ball=true
 	a.x,a.y,a.facing,a.target,a.held_ticks=s[2],s[3],s[4],s[5],s[6]
@@ -33,7 +34,7 @@ local compare<const> = function(t,last,s,f,poses)
 end
 return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tests={
 	from_kickoff_to_intercepted_pass=function()
-		local m<const> = match.new()
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		m.rng=0x908e
 		local h=0x811c9dc5
 		for i=0x94e,0xb42 do

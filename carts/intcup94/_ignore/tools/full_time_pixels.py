@@ -31,10 +31,10 @@ hud=args.hud.read_bytes()
 def panel(ids,count):
     mask=bytearray(48*32)
     for id,y0 in ids:
-        uv,_,size=struct.unpack_from('<HHI',hud,96+8*id)
+        uv,_,size=struct.unpack_from('<HHI',hud,144+8*id)
         w,h=size&65535,size>>16
         for y in range(h):
-            start=96+49*8+(uv>>8)*256+(uv&255)+y*256
+            start=144+49*8+(uv>>8)*256+(uv&255)+y*256
             for x,pen in enumerate(hud[start:start+w]):
                 if pen: mask[(y+y0)*48+x]=1
     assert sum(mask)==count

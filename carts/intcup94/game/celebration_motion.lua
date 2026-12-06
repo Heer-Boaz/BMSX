@@ -105,8 +105,8 @@ local sequence<const> = function(a,base,index,skip)
 end
 
 local home<const> = function(m,a)
-	local rows<const>: *u16 = m.score.side==1 and geo.formation or geo.second_formation
-	local idx<const> = (a.side*11+a.slot)*3
+	local rows<const>: *u16 = m.score.side==1 and m.teams[a.side].formation or m.teams[a.side].reverse
+	local idx<const> = a.slot*3
 	local x<const>,y<const> = rows[idx+1],rows[idx+2]
 	return a.side==0 and x or -x,y
 end

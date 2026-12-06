@@ -4,6 +4,7 @@ import struct
 from powergoal.assets import decode_tile
 from playfield_tiles import tile_words
 from finish_art import finish_rects
+from cup_art import caption_line, cup_shapes
 from field_hud import field_faces, hud_pens
 
 # Synthetic display-list indices AFTER the 2.2O sprite table. The packed cells
@@ -14,7 +15,7 @@ BIG = 0x1880
 CAPTION = 0x18a0
 
 
-def score_shapes(rom):
+def score_shapes(rom,staff_shapes):
     def rect(ident,p,bank):
         w,h=struct.unpack_from('>HH',rom,p);w+=1;h+=1
         return ident,bank,w,h,tile_words(rom,p+4,w*h)
@@ -23,11 +24,11 @@ def score_shapes(rom):
         yield rect(0x1a30+i,ptr,0x143)
     for i,(ptr,bank) in enumerate(((0x39af6,0x144),(0x39b38,0x145),(0x379c0,0x146),(0x39b64,0x147))):
         yield rect(0x1a40+i,ptr,bank)
-    for side,team in enumerate((0x13,0x06)):
-        kind=rom[0x225b8+team]
-        for frame in range(16):
-            p=struct.unpack_from('>I',rom,0x224f2+4*(kind*16+frame))[0]
-            yield rect(PANEL+64*side+16*kind+frame,p,0x100+side)
+    yield from cup_shapes(rom)
+    yield from staff_shapes
+    for side in range(2):
+        for frame,p in enumerate(struct.unpack_from('>48I',rom,0x224f2)):
+            yield rect(PANEL+64*side+frame,p,0x100+side)
     # 1db5c: big score glyphs are four columns read from a 24-word stride.
     for i,k in enumerate(struct.unpack_from('>11H',rom,0x1dba0)):
         tiles=[struct.unpack_from('>H',rom,0x371e6+2*(4*k+24*y+x))[0] for y in range(5) for x in range(4)]
@@ -37,18 +38,8 @@ def score_shapes(rom):
     # consume a single column; the other letters consume two. Keep the
     # original line, including internal spaces, as one sparse PF rectangle.
     for i,program in enumerate((0x23726,0x23430,0x2344C,0x2349A,0x2369C,0x2362a,0x2367c,0x23488,0x23556)):
-        rows=[[],[],[]]
-        ptr=program+6
-        while (code:=struct.unpack_from('>H',rom,ptr)[0])!=0xffff:
-            ptr+=2
-            if code==0x29:
-                for row in rows: row.append(0)
-            else:
-                k=rom[0x1db34+code]
-                width=1 if k==0x26 else 2
-                for y,row in enumerate(rows):
-                    row.extend(struct.unpack_from('>'+'H'*width,rom,0x3754e+4*k+40*y))
-        yield CAPTION+i,0x105,len(rows[0]),3,sum(rows,[])
+        w,tiles,_=caption_line(rom,program+6)
+        yield CAPTION+i,0x105,w,3,tiles
 
     # The card uses expression 3; only these faces need sprite-cache cells.
     # In-match expressions 0..2 are always in the HUD page below.
@@ -66,8 +57,7 @@ def pack_goal(rom, regions, out):
     # Task 33, original tables 22476/225b8. Preserve each team's four
     # (hold,portrait) choices; zero hold means do not advance again.
     data=bytearray()
-    for team in (0x13,0x06):
-        kind=rom[0x225b8+team]
+    for kind in range(3):
         for action in range(1,7):
             p=struct.unpack_from('>I',rom,0x22476+action*4)[0]
             data+=rom[p:p+4]
@@ -94,9 +84,21 @@ def pack_goal(rom, regions, out):
         rectangle((i&7)*32,96+(i>>3)*48,2,tiles,0x103)
     for i,t in enumerate(struct.unpack_from('>11H',rom,0x371ba)):
         rectangle(64+i*16,144,1,[t],0x104)
-    for side,team in enumerate((0x13,0x06)):
+    # Flag pixels are bound once on a team change, not read every field frame.
+    for side in range(2):
+        for phase in range(3):
+            glyph(64+48*phase,160+16*side,48,16,0x106)
+    flags=bytearray()
+    for team in range(40):
+        row=bytearray(144*16)
         for phase,ptr in enumerate(struct.unpack_from('>3I',rom,0x1eafe+24*team)):
-            rectangle(64+48*phase,160+16*side,3,tile_words(rom,ptr+4,3),0x106)
+            for col,t in enumerate(tile_words(rom,ptr+4,3)):
+                pens=decode_tile(regions['tilemap'][128*t:128*t+128],regions['tilemap_hi'][64*t:64*t+64],'tilemap')
+                for y in range(16):
+                    pos=y*144+48*phase+16*col
+                    row[pos:pos+16]=bytes(v&31 for v in pens[y*16:y*16+16])
+        flags+=row
+    (out/'ic_flags.bin').write_bytes(flags)
     # Filling the last 64 lines makes the upper HUD a few resident blits.
     # No per-frame ROM tile walk, cache collisions or uploads for these panels.
     for i,(pose,p) in enumerate(field_faces(rom,0,3)):

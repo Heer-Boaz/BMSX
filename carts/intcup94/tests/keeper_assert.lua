@@ -1,3 +1,4 @@
+local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local keeper<const> = require('game/keeper')
 local ball<const> = require('game/ball')
@@ -19,7 +20,7 @@ end
 -- word belongs to the rest of the match; all prediction, motion, contact,
 -- flight, layers and recovery are computed by production BLua32.
 local replay<const> = function(t,e,last,fx,fy,face,gait,x,y,z,vz,heading,r,ek,eb)
-	local m<const> = match.new()
+	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 	local a<const>,b<const> = m.players[11],m.ball
 	m.phase=1;m.rng=r
 	a.fx,a.fy,a.x,a.y=fx,fy,fx//65536,fy//65536
@@ -39,7 +40,7 @@ local replay<const> = function(t,e,last,fx,fy,face,gait,x,y,z,vz,heading,r,ek,eb
 end
 return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 	open_play_both_goals=function()
-		local m<const> = match.new()
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		m.rng=0x908e
 		local h=0x811c9dc5
 		for i=0x94e,0xad5 do

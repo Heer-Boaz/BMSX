@@ -1,3 +1,4 @@
+local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local score<const> = require('game/score')
 
@@ -5,7 +6,7 @@ return {kind='unit',tests={
 	french_net_and_screen_tasks=function()
 		-- 7c82: the ball at the end of the actual scoring tick, before
 		-- its next integration. No next position, collision or frame is fed in.
-		local m<const> = match.new()
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		local b<const>,s<const>,a<const> = m.ball,m.score,m.players[16]
 		b.x,b.y,b.z=0x1a1e0a8c,0x0cc3bd9a,0x0185c000
 		b.flags,b.speed,b.heading,b.vz=0x5001,63,246,0x10e000
@@ -52,7 +53,7 @@ return {kind='unit',tests={
 		assert(s.minutes==0 and s.seconds==0 and s.fraction==54)
 	end,
 	own_goal_has_no_scorer_or_goal_letters=function()
-		local m<const> = match.new()
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		local s<const>,a<const> = m.score,m.players[1]
 		m.owner=a;m.ball.x=0x1a10<<16
 		score.award(m,0x1600)
@@ -61,7 +62,7 @@ return {kind='unit',tests={
 		assert(s.panels[0].action==6 and s.panels[1].action==2)
 	end,
 	late_lead=function()
-		local m<const> = match.new()
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		local s<const>,a<const> = m.score,m.players[1]
 		m.owner=a;s.goals[1]=1
 		m.ball.x=-0x1a10<<16;s.goals[0]=1;s.minutes=0;s.seconds=30

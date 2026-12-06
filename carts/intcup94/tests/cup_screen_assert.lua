@@ -1,0 +1,51 @@
+local start<const> = require('tests/cabinet_start').start
+local cabinet<const> = require('game/cabinet')
+local finish<const> = require('game/full_time')
+
+return {kind='integration',phase_cycles={single_paid_cup_to_championship=406425600},tests={
+	single_paid_cup_to_championship=function(t)
+		start(t)
+		local played={[intcup94.cup.home]=true}
+		for round=1,7 do
+			t:wait_until('live kickoff',function() return intcup94.phase==1 and intcup94.tick>248 end,520)
+			local m<const> = intcup94
+			local opponent<const> = m.teams[1].id
+			assert(m.round==round and not played[opponent] and m.credits==0)
+			played[opponent]=true
+			t:press('ArrowRight',8)
+			if round==2 then t:capture('round two: live teams, flags and field') end
+			-- Same accelerated matches as the original test. No injection
+			-- into the roulette or construction of subsequent match objects.
+			m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=1
+			if round==1 then m.rng=0x409 end
+			if round~=7 then
+				for tick=1,480 do cabinet.advance(m,0) end
+				t:wait_until('opponent roulette',function()
+					local f<const> = m.result
+					return f and f.scene==finish.opponent_select and f.stage==1 and f.timer<=640
+				end,700)
+				if round==1 then t:capture('World opponent roulette') end
+				t:press('KeyX',3)
+				for tick=1,300 do
+					local _,next<const> = cabinet.advance(m,0)
+					if next then intcup94=next;break end
+				end
+				assert(intcup94~=m)
+				for tick=1,300 do cabinet.advance(intcup94,0) end
+			else
+				t:wait_until('World championship picture',function()
+					local f<const> = m.result
+					return f and f.scene==finish.champion and f.age>=174
+				end,850)
+				t:capture('YOU ARE SUPER HERO')
+				t:wait_until('staff roll',function()
+					return m.result.scene==finish.credits_roll and m.result.age>=300
+				end,700)
+				t:capture('International Cup 94 staff')
+				t:press('KeyC',4)
+				t:wait_until('stadium',function() return m.result.scene==finish.game_over end,100)
+				t:wait_until('back to cabinet',function() return intcup94.phase==cabinet.title end,500)
+			end
+		end
+	end,
+}}

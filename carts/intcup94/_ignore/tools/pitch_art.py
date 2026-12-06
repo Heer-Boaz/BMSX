@@ -42,8 +42,7 @@ def pack_pitch(rom, regions, out, stage):
                         slot = (bank << 4) | (pen & ((((attr >> 10) & 3) << 4) | 15))
                         # The opening stage palette upload starts at 33356; its
                         # two kit-overwritten slots are outside the field's used pens.
-                        color = packed_color(rom, 0x33356 + 2 * slot, levels)
-                        pixels[y * 16 + x] = palette.setdefault(color, len(palette) + 1)
+                        pixels[y * 16 + x] = palette.setdefault(slot, len(palette) + 1)
                 tile_cache[key] = pixels
             x = col * 64 + (index % 4) * 16
             y = (index // 4) * 16
@@ -52,7 +51,15 @@ def pack_pitch(rom, regions, out, stage):
             for j in range(16):
                 dest = ((y % 256) + j) * 256 + x % 256
                 page[dest : dest + 16] = src[j * 16 : j * 16 + 16]
-    colors = [0, *palette]
-    colors += [0] * (256 - len(colors))
-    (out / ('ic_pitch.bin' if stage==1 else 'ic_pk_pitch.bin')).write_bytes(struct.pack('<256H', *colors) + b''.join(pages))
+    cluts=bytearray()
+    for shade in (range(-1,3) if stage==1 else (-1,)):
+        colors=[0]
+        for slot in palette:
+            addr=0x33356+slot*2
+            if shade>=0:
+                if 0x1a0<=slot<0x1c0: addr=0x6ea2+128*shade+2*(slot-0x1a0)
+                elif 0x2a0<=slot<0x2c0: addr=0x6ee2+128*shade+2*(slot-0x2a0)
+            colors.append(packed_color(rom,addr,levels))
+        cluts+=struct.pack('<256H',*(colors+[0]*(256-len(colors))))
+    (out / ('ic_pitch.bin' if stage==1 else 'ic_pk_pitch.bin')).write_bytes(cluts + b''.join(pages))
     return len(pages), len(palette)

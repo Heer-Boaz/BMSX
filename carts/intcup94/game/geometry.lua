@@ -43,5 +43,5 @@ local turn_toward<const> = function(old,h)
 	if d>8 then return (old+8)&255 elseif d< -8 then return (old-8)&255 end
 	return old
 end
-return {turn_toward=turn_toward,cosine=address,vector=vector,polar=polar,formation=address+580,lanes=address+712,lane_x=address+952,
-	position_bonus=address+1000,evade=address+1008,team_stats=address+1136,ref_step=address+1152,intercept=address+1216,high_dive=address+1232,low_dive=address+1268,keeper_skill=address+1308,receivers=address+1315,second_formation=address+1476}
+return {turn_toward=turn_toward,cosine=address,vector=vector,polar=polar,lane_x=address+580,evade=address+628,
+	ref_step=address+756,intercept=address+820,high_dive=address+836,low_dive=address+872,keeper_skill=address+912}

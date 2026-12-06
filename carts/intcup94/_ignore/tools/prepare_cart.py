@@ -12,6 +12,7 @@ from update_manifest import parse_driver
 from powergoal.roms import audit_roms, reconstruct
 from cartridge_art import pack_players
 from pitch_art import pack_pitch
+from team_data import pack_teams
 from title_art import pack_start
 from sound_bank import pack_effects
 from score_art import pack_goal
@@ -27,39 +28,20 @@ regions, extents = reconstruct(chips, spec)
 program = regions['maincpu'][: extents['maincpu']]
 out = args.out
 out.mkdir(parents=True, exist_ok=True)
+pack_teams(program,out)
+(out/'ic_ending_lens.bin').write_bytes(b''.join(
+    struct.pack('<10H', *struct.unpack_from('>10H',program,p)) for p in (0x2618e,0x26294,0x263ec)))
 print('players: records, unique pen tiles, component cells, kit banks:', pack_players(program, regions, out))
 for stage in (1,8):
     print('field',stage,'texture pages, colours:',pack_pitch(program,regions,out,stage))
 pack_goal(program, regions, out)
 pack_start(program,regions,out)
 pack_effects(program,regions,out)
-# The 2038 Q15 table and the short octant table at 73d4. Both 11-player ROM
-# formation records are selected by dc54..dca4; only team 2 negates X.
+# Shared geometry: country-specific tables live in ic_teams.
 geom = bytearray(struct.pack('<256h', *struct.unpack_from('>256h', program, 0x206A)))
 geom += program[0x73D4:0x7415] + bytes(3)
-for addr in (0xE13C, 0xDFF2):
-    geom += struct.pack('<33H', *struct.unpack_from('>33H', program, addr))
-# 2f246 role/ball-column tactics and 2e806 movement bonuses for the two
-# selected teams. Resolve the 68020 ROM pointers here, not in the guest.
-for team in (0x13, 0x06):  # USA, France
-    p = struct.unpack_from('>I', program, 0x2F246 + 4 * team)[0]
-    geom += program[p:p + 10 * 12]
-for address, count in ((0x2F342, 24), (0x2E806 + 4*0x13, 2), (0x2E806 + 4*0x06, 2),
-                       (0x2ECB2, 64)):
+for address, count in ((0x2F342, 24), (0x2ECB2, 64)):
     geom += struct.pack(f'<{count}H', *struct.unpack_from(f'>{count}H', program, address))
-# daad/db02: team skill records (including the tackle button threshold).
-for side,team in enumerate((0x13, 0x06)):
-    stats = list(program[0xDD1A + 7*team:0xDD21 + 7*team])
-    # db5c/dbd2 on entry: USA's selected coach 0; CPU tune row 3 in round 1.
-    # DB9C and DC14 modify the same live records before the actors first run.
-    if side == 0:
-        shot, shot2, speed, challenge, catch = struct.unpack_from('>5b', program, 0xDE32)
-    else:
-        shot, shot2, speed, challenge, catch = struct.unpack_from('>5b', program, 0xDE6A + 5*3)
-    for i, delta in enumerate((shot, shot2, speed, speed, challenge, catch)):
-        stats[i] += delta
-    geom += bytes(stats)
-geom += bytes(2)
 geom += struct.pack('<16i', *struct.unpack_from('>16i', program, 0x20CEA))
 geom += program[0x2E61A:0x2E62A]
 # Jump programs 1182e / 11850: header, two signed longwords, then height thresholds.
@@ -69,15 +51,6 @@ for addr, count in ((0x1182e,12),(0x11850,15)):
     geom += struct.pack(f'<{count}H',*struct.unpack_from(f'>{count}H',program,addr+10))
     if len(geom) % 4: geom += bytes(4-len(geom)%4)
 geom += program[0x1111A:0x11121]
-# 2f7fc / 2e8ec: ten roles x eight pass choices. Store slot indices,
-# not 68020 byte offsets or pointers to the original team record.
-for team in (0x13, 0x06):
-    ptr = struct.unpack_from('>I',program,0x300A0+team*4)[0]
-    geom += bytes(offset >> 8 for offset in struct.unpack_from('>80H',program,ptr))
-# dca6: the opposite kickoff selects the other formation for BOTH sides.
-geom += bytes((-len(geom)) % 2)
-for addr in (0xE17E, 0xDFB0):
-    geom += struct.pack('<33H', *struct.unpack_from('>33H', program, addr))
 # 79cc/79d8 use a quarter-wave at 256 subangles (not 2038's direction table).
 (out/'ic_lens.bin').write_bytes(struct.pack('<256H', *struct.unpack_from('>256H', program, 0x77cc)))
 # Byte-pair pose sequences are read in place. Word programs are stored in the

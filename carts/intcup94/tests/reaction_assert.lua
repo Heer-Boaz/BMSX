@@ -1,10 +1,11 @@
+local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 
 -- Controlled original runs, not two extra naturally occurring matches.
 -- Same b352 entry as the physical duel. Change only the captain bit;
 -- for the grounded c028 branch also set the pre-reaction orientation.
 local compare<const> = function(ground)
-	local m<const> = match.new()
+	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 	m.rng=0x908e
 	local victim<const>,defender<const> = m.players[1],m.players[12]
 	local h=0x811c9dc5

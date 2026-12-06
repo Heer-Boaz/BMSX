@@ -107,7 +107,7 @@ local animate_panels<const> = function(s)
 			p.left=p.left-1
 			if p.left==0 then
 				p.step=(p.step+1)&3
-				local n<const> = ((side*6+p.action-1)<<3)+p.step
+				local n<const> = ((p.coach*6+p.action-1)<<3)+p.step
 				p.left=programs[n];p.frame=programs[n+4]
 			end
 		end

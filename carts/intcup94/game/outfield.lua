@@ -6,7 +6,6 @@ local challenge<const> = require('game/challenge')
 local s16<const> = require('game/words').signed16
 local intercept<const>: *u8 = geo.intercept
 local choose_lane<const> = require('game/formation').choose
-local bonus<const>: *u16 = geo.position_bonus
 local evade<const>: *u16 = geo.evade
 
 local stand<const> = function(m,a)
@@ -41,7 +40,7 @@ local formation<const> = function(m,a)
 	local b<const> = m.ball
 	choose_lane(m,a,b.x//65536,b.y//65536,true)
 	local sx<const> = a.screen_x
-	a.boost=bonus[a.side*2+(a.defending and 1 or 0)]+((sx< -232 or sx>=232) and 10 or 0)
+	a.boost=(a.defending and a.defend_bonus or a.attack_bonus)+((sx< -232 or sx>=232) and 10 or 0)
 	position(m,a,a.aim_x,a.aim_y,32)
 end
 
@@ -171,7 +170,7 @@ local advance<const> = function(m,a,t)
 				a.aim_x=math.max(-0x1980,math.min(0x1980,m.owner.x+dx//65536))
 				a.aim_y=math.max(0x180,math.min(0x1880,m.owner.y+dy//65536))
 				local sx<const> = a.screen_x
-				a.boost=bonus[a.side*2]+((sx< -232 or sx>=232) and 10 or 0)
+				a.boost=a.attack_bonus+((sx< -232 or sx>=232) and 10 or 0)
 				a.task=0;position(m,a,a.aim_x,a.aim_y,32);return
 			end
 			a.task=rest;a.remaining=13

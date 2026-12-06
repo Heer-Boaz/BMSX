@@ -1,3 +1,4 @@
+local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local formation<const> = require('game/formation')
 local s16<const> = require('game/words').signed16
@@ -27,7 +28,7 @@ local entries<const> = {
 }
 return {kind='unit',tests={
 	back_into_shape=function()
-		local m<const> = match.new()
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		m.stop_x,m.stop_y=0x17bc,0xceb;m.phase=4;m.owner=m.players[11]
 		local h,runs,ready=0x811c9dc5,0,0
 		for i=1,#entries do

@@ -1,10 +1,11 @@
+local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 
 -- Original expectations: _ignore/tools/duel_digests.py. The optional
 -- RAM word is test INPUT from before the actors start; nothing else is
 -- restored. Production starts its own RNG at zero.
 local compare<const> = function(measured)
-	local m<const> = match.new()
+	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 	if measured then m.rng=0x908e end
 	local play,actors,poses,teams,official=0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5
 	local until_tick<const> = measured and 0xabd or 0xa97

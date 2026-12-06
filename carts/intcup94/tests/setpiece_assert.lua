@@ -1,3 +1,4 @@
+local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local set<const> = require('game/set_piece')
 local ball<const> = require('game/ball')
@@ -17,7 +18,7 @@ local lineup<const> = function(m,side,words)
 end
 
 local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim)
-	local m<const> = match.new()
+	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 	local b<const>,a<const> = m.ball,m.players[slot+1]
 	local out<const>,spot<const>,owner<const>,flags<const> = state[1],state[2],state[3],state[4]
 	local placed<const>,whistle<const>,release<const> = flight[1],flight[2],flight[3]
@@ -73,7 +74,7 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 	-- actors, officials and the live ball. The full-field receiver/angle
 	-- difference after release is recorded in uitbal.md, not made a spec.
 	cold_far_line=function()
-		local m<const> = match.new()
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		m.rng=0x908e
 		local thrower,whistled,released
 		for i=0x94e,0xbb0 do
@@ -99,7 +100,7 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 		for last=0,1 do
 			for goal=0,1 do
 				for edge=0,1 do
-					local m<const> = match.new()
+					local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 					m.ball.flags=0x20|last;m.line_x=goal==0 and 0x1a08 or -0x1a08;m.line_y=edge==0 and 0x900 or 0x1390
 					set.begin(m)
 					local g<const> = m.set_piece

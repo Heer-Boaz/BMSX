@@ -152,3 +152,5 @@ Referentie voor de hardwaregrens: MAME
 en [ES5505 fase, filters en volume](https://github.com/mamedev/mame/blob/master/src/devices/sound/es5506.cpp).
 De genoemde spelsituaties en programmagegevens zijn onderzocht in de ’94-ROM,
 niet afgeleid uit de naam van een Power Goal-sample.
+
+Vervolg: [zeven velden, tegenstanderkeuze en het kampioensbeeld](wereldbeker.md).

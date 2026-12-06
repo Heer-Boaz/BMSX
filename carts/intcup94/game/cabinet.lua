@@ -1,4 +1,5 @@
 local match<const> = require('game/match')
+local cup<const> = require('game/cup')
 local finish<const> = require('game/full_time')
 local switches<const> = require('game/credit')
 local title<const>,start<const> = -1,-2
@@ -20,7 +21,7 @@ local advance<const> = function(m,keys)
 	if m.phase==title then
 		if m.credits~=0 then m.phase=start;m.tick=0 end
 	elseif m.tick>=3 and edge&128~=0 then
-		local next<const> = match.new()
+		local next<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		next.keys=keys;next.credits=m.credits-1
 		return true,next
 	end

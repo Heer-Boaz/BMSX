@@ -6,6 +6,9 @@ from title_art import title_pens, title_cluts
 from powergoal.assets import decode_tile
 from f3_palette import packed_color
 from score_art import score_shapes
+from cup_art import cup_pens
+from staff_roll import compile_roll
+from team_colors import pack_colors
 from finish_art import finish_pens, picture
 
 
@@ -33,7 +36,7 @@ def pack_players(program, regions, out):
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
-    fixed = {0x11,*range(0x18,0x1e),*range(0x15ec,0x15f1)}  # 1fcd0 / e660: card, choices, watch
+    fixed = {0x6,0x11,*range(0x18,0x27),*range(0x15ec,0x15f1)}  # 1fcd0 / e660: card, choices, watch
     ids.update(range(0x1550,0x1596))  # 18612 / 18824: shootout actors, neither uses field LOD
     fixed.update(range(0x15cc,0x15ec))  # meter, names and the two rows of attempts
     fixed.update([0x15f1,0x15f2,0x1618,0x161c])
@@ -88,7 +91,9 @@ def pack_players(program, regions, out):
             banks_used.add((bank + 4) & 255)
         record(graphic,left,top,bank,flips,seq)
     pf_cache={}
-    for ident,bank,w,h,tiles in score_shapes(program):
+    script,staff=compile_roll(program)
+    (out/"ic_staff.bin").write_bytes(script)
+    for ident,bank,w,h,tiles in score_shapes(program,staff):
         # 22760 uses 1d3ba instead of 38fa: reverse tile order AND pen
         # direction, about this particular frame's own width.
         right_panel = bank == 0x101
@@ -101,7 +106,7 @@ def pack_players(program, regions, out):
         record(ident,0,0,bank,int(right_panel),seq)
     sign=picture(program,0xeac0)
     logo=picture(program,0x3a9e8)
-    for ident,bank,w,h,pixels in chain(finish_pens(program,sign),title_pens(program,logo)):
+    for ident,bank,w,h,pixels in chain(finish_pens(program,sign),title_pens(program,logo),cup_pens(program)):
         seq=bytearray()
         for y in range(0,h,16):
             for x in range(0,w,16):
@@ -121,43 +126,17 @@ def pack_players(program, regions, out):
     (out / 'ic_players.bin').write_bytes(
         struct.pack('<III', len(unique), size, len(cells)) + raw + cells + b''.join(unique)
     )
-    # Original 2.2O palette programs 3274 / 141ac..141f0. Base (USA/FRA),
-    # and selected P1's seven alternate colours are read from the program.
     levels = program[0x336E:0x338E]
-    table = []
-    for slot in range(0x1000):
-        addr = 0x341D6 + slot * 2
-        if 0x80 <= slot < 0xA0:
-            addr = 0x15AB2 + (slot - 0x80) * 2
-        if 0xA0 <= slot < 0xC0:
-            addr = 0x15772 + (slot - 0xA0) * 2
-        if 0xE0 <= slot < 0x100:
-            addr = 0x164B2 + (slot - 0xE0) * 2
-        if 0x100 <= slot < 0x120:
-            addr = 0x16172 + (slot - 0x100) * 2
-        if 0x200 <= slot < 0x220:
-            addr = 0x146B2 + (slot - 0x200) * 2
-        if 0x400 <= slot < 0x420:
-            pos = slot - 0x400
-            patch = (11, 12, 13, 14, 25, 26, 27)
-            addr = 0x13F90 + patch.index(pos) * 2 if pos in patch else 0x15AB2 + 2 * pos
-        table.append(packed_color(program, addr, levels))
+    table = [packed_color(program,0x341d6+slot*2,levels) for slot in range(0x1000)]
     palettes=bytearray()
     for bank in sorted(banks_used):
         palettes+=struct.pack('<I64H',bank,0,*[table[(bank<<4)|i] for i in range(1,64)])
-    # PF banks C43C/C43E are overwritten by the team palettes at 22680.
-    for i,base in enumerate((0x14bf2+64*0x13,0x14bf2+64*6,
-                             0x33356+32*0x58,0x33356+32*0x6e,0x33356+32*0x70,0x33356+32*6,0x33356+32*8)):
-        row=[packed_color(program,base+2*p,levels) for p in range(1,32)]
-        palettes+=struct.pack('<I64H',0x100+i,0,*row,*([0]*32))
-        if i<2:
-            # 22436/462e: the 3-tick transition subtracts 16 from
-            # each RGB channel down to that pen's own target.
-            for step in range(15):
-                floor=(levels[31]-16*step)>>3
-                colors=[0x8000 | max(c&31,floor) | (max((c>>5)&31,floor)<<5)
-                        | (max((c>>10)&31,floor)<<10) for c in row]
-                palettes+=struct.pack('<I64H',0x110+step*2+i,0,*colors,*([0]*32))
+    # The two coach rows and their 15 fade steps receive the active teams.
+    for bank in (0x100,0x101,*range(0x110,0x12e)):
+        palettes+=struct.pack('<I64H',bank,*([0]*64))
+    for i,slot in enumerate((0x58,0x6e,0x70,6,8)):
+        row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]
+        palettes+=struct.pack('<I64H',0x102+i,0,*row,*([0]*32))
     for i,slot in enumerate((0x40,0x36,0x38,0x3a,0x01)):
         row=[packed_color(program,0x33356+32*slot+2*p,levels) for p in range(1,32)]
         palettes+=struct.pack('<I64H',0x107+i,0,*row,*([0]*32))
@@ -166,7 +145,7 @@ def pack_players(program, regions, out):
     # 13ad2 and the P1 portrait palette publish skin/hair, gradient and
     # the seven USA kit colours separately. These are ROM words, not pixels
     # sampled from a captured player face.
-    for bank,base in ((0x143,0x33356+0x54*32),(0x144,0x33e16),(0x145,0x34c16),(0x146,0x34196),(0x147,0x34c96),(0x142,0x34dd6),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
+    for bank,base in ((0x160,0x33996),(0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x15b,0x33396),(0x15a,0x34f16),(0x143,0x33356+0x54*32),(0x144,0x33e16),(0x145,0x34c16),(0x146,0x34196),(0x147,0x34c96),(0x142,0x34dd6),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
         addrs=[base+2*i for i in range(32)]
         if bank==0x10f:
             addrs[16:25]=[0x33496+2*i for i in range(16,25)]
@@ -176,4 +155,5 @@ def pack_players(program, regions, out):
     for bank,colors in title_cluts(program,logo):
         palettes+=struct.pack('<I64H',bank,*colors,*([0]*(64-len(colors))))
     (out/'ic_cluts.bin').write_bytes(palettes)
+    pack_colors(program,palettes,out)
     return len(records),len(unique),len(cells)//4,len(palettes)//132

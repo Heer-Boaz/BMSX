@@ -1,6 +1,8 @@
 local sound<const> = require('game/sound')
 local flags<const> = require('game/score').flags
 local shootout<const> = require('game/penalties')
+local staff<const> = require('game/staff_roll')
+local cup<const> = require('game/cup')
 local card<const> = require('game/result_card')
 local slide<const> = require('game/score').slide
 
@@ -10,7 +12,7 @@ local slide<const> = require('game/score').slide
 local time_up<const>,offer<const>,refused<const>,accepted<const> = 1,2,3,4
 local over<const>,retry<const>,qualified<const>,choice<const>,penalties<const> = 5,6,7,8,9
 
-local opponent_select<const>,attract<const> = 10,11
+local opponent_select<const>,attract<const>,next_game<const>,champion<const>,credits_roll<const> = 10,11,12,13,14
 
 local begin<const> = function(m)
 	m.phase=5
@@ -19,10 +21,10 @@ end
 
 local advance<const> = function(m,pressed)
 	local f<const>,s<const> = m.result,m.score
-	if f.scene==attract or f.scene==opponent_select then return false end
+	if f.scene==attract then return false end
 	f.age=f.age+1
 	local age<const> = f.age
-	if f.scene~=over and (f.scene~=qualified or age<65) then flags(s) end
+	if f.scene<=accepted or f.scene==qualified and age<65 or f.scene==penalties or f.scene==choice then flags(s) end
 	if f.scene==penalties then
 		local decision<const> = shootout.advance(m,m.keys,(m.field_clock+m.tick)&65535)
 		if decision==1 then -- 3f24: carry set, another continue on the shootout field
@@ -96,9 +98,24 @@ local advance<const> = function(m,pressed)
 		-- 1f932 transfers a win to the score/opponent-selection task.
 		-- Its following opponent is not the first-round French team.
 		card.advance(f,s)
-		if age==349 then f.scene=opponent_select;return false end
+		if age==349 then
+			if m.round==7 then f.scene=champion;f.age=0
+			else f.scene=opponent_select;cup.enter(m,f) end
+		end
+	elseif f.scene==opponent_select then
+		if cup.advance(m,f,pressed) then f.scene=next_game end
+	elseif f.scene==champion then
+		-- 20092: no eighth opponent. 128 ticks to command 0f, 120
+		-- before the fade and a final 90 before the staff-roll controller.
+		if age==128 then sound.play(0x49) end -- 200b8
+		if age==338 then
+			f.scene=credits_roll;f.age=0
+			staff.begin(m,f)
+		end
+	elseif f.scene==credits_roll then
+		if staff.advance(m,f,pressed) then f.scene=over;f.age=0;s.caption=0 end
 	end
 	return true
 end
 return {begin=begin,advance=advance,time_up=time_up,offer=offer,refused=refused,accepted=accepted,
-	game_over=over,retry=retry,qualified=qualified,choice=choice,penalties=penalties,opponent_select=opponent_select,attract=attract}
+	game_over=over,retry=retry,qualified=qualified,choice=choice,penalties=penalties,opponent_select=opponent_select,attract=attract,next_game=next_game,champion=champion,credits_roll=credits_roll}

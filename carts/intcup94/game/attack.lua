@@ -6,17 +6,17 @@ local aerial<const> = require('game/aerial')
 local challenge<const> = require('game/challenge')
 local player<const> = require('game/player')
 local scan<const> = require('game/relations').scan
-local choices<const>: *u8 = geo.receivers
 local fast_program<const>: *u16 = poses.program+204
 
 -- 2e8ec: one cursor per team, not one random receiver per tick.
 local choose<const> = function(m,a)
+	local choices<const>: *u8 = a.receivers
 	local cursor=m.pass_cursor[a.side]
 	if (m.history&3)==1 or (m.history&3)==2 then cursor=cursor+1 end
 	a.receiver=nil
 	for i=0,3 do
 		cursor=cursor&7
-		local slot<const> = choices[(a.side*10+a.role)*8+cursor]
+		local slot<const> = choices[cursor]
 		local candidate<const> = m.players[a.side*11+slot+1]
 		if candidate~=a and not candidate.reaction then a.receiver=candidate;break end
 		cursor=cursor+1

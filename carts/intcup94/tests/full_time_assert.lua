@@ -1,3 +1,4 @@
+local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local finish<const> = require('game/full_time')
 local score<const> = require('game/score')
@@ -6,7 +7,7 @@ local kick<const> = require('game/kick')
 -- State at the end of the last running tick. No future timer, decision,
 -- target scene, pose or rendered frame is passed to the guest.
 local ended<const> = function(us,fr)
-	local m<const> = match.new()
+	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 	m.tick=0x28eb-m.field_clock;m.rng=0x0d4a;m.phase=1
 	m.score.minutes=0;m.score.seconds=0;m.score.goals[0]=us;m.score.goals[1]=fr
 	m.owner=m.players[16];m.ball.x=1495<<16;m.ball.y=3641<<16;m.ball.flags=0xc001
@@ -103,7 +104,7 @@ return {kind='unit',tests={
 			if t==0x29c3 then assert(m.score.portrait==0x48) end
 		end
 		assert(fg==0xbfeb5d5c and panel==0xb10a52ef,'MC68020 player/panel positions')
-		assert(m.result.scene==finish.opponent_select and m.score.goals[0]==1 and not match.advance(m,0))
+		assert(m.result.scene==finish.opponent_select and m.score.goals[0]==1 and match.advance(m,0))
 	end,
 	credits_are_edges_and_cabinet_limit_is_nine=function()
 		local m<const> = ended(0,1)
@@ -111,7 +112,7 @@ return {kind='unit',tests={
 		assert(m.credits==9 and m.score.goals[1]==1)
 	end,
 	player_credit_survives_a_change_of_control=function()
-		local m<const> = match.new()
+		local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 		local a<const> = m.players[1]
 		m.owner=a;m.ball.x=-0x1a10<<16;m.ball.flags=0x8000
 		kick.launch(m,a,128,63,0x220000)

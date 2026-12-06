@@ -1,0 +1,65 @@
+local random<const> = require('game/random').advance
+local sound<const> = require('game/sound')
+local world<const>: *u8 = require('cartlib/rom_dir').resource('ic_cup').addr
+
+local new<const> = function(home,member)
+	return {home=home,member=member,excluded={[home]=true}}
+end
+
+-- 2014a removes the defeated country for the rest of this credit's cup.
+-- 20536 takes ONE random word; it walks the cabinet's country list, it
+-- does not shuffle sixteen countries or manufacture a fixed bracket.
+local enter<const> = function(m,f)
+	m.cup.excluded[m.teams[1].id]=true
+	f.age=0;f.deck={};f.cursor=0;f.marker=0;f.scroll_x=0x1720000;f.velocity=0x100000;f.stage=0
+end
+
+rodata brake: u16[] = {4,8,8}
+local advance<const> = function(m,f,pressed)
+	f.marker=f.cursor -- 20502 sprite list is presented one publication after FIX
+	if f.stage==0 then
+		if f.age==2 then
+			local i=random(m)%40
+			local n=0
+			while n<16 do
+				local id<const> = world[i]
+				if id~=255 and not m.cup.excluded[id] then f.deck[n]=id;n=n+1 end
+				i=(i+1)%40
+			end
+		elseif f.age>=4 and f.age<=34 then
+			f.scroll_x=f.scroll_x-f.velocity;f.velocity=f.velocity-0x6000
+		elseif f.age==36 then
+			f.stage=1;f.dwell=2;f.timer=704
+		end
+	elseif f.stage==1 then
+		f.timer=f.timer-1
+		if f.timer==0 or pressed&0x30~=0 then
+			sound.play(0x5f);f.stage=2;f.step=0
+		else
+			f.dwell=f.dwell-1
+			if f.dwell==0 then f.cursor=(f.cursor+1)&15;f.dwell=2 end
+		end
+	elseif f.stage==2 then
+		f.dwell=f.dwell-1
+		if f.dwell==0 then
+			if f.step==3 then f.stage=3;f.dwell=8;f.left=1+(random(m)&3)
+			else f.cursor=(f.cursor+1)&15;f.dwell=brake[f.step];f.step=f.step+1 end
+		end
+	elseif f.stage==3 then
+		f.dwell=f.dwell-1
+		if f.dwell==0 then
+			f.cursor=(f.cursor+1)&15;f.dwell=16;f.left=f.left-1
+			if f.left==0 then f.stage=4;f.hold=76 end
+		end
+	elseif f.stage==4 then
+		f.hold=f.hold-1
+		if f.hold==60 then sound.play(0x2a) end -- 2031a
+		if f.hold==0 then f.next_team=f.deck[f.cursor];f.stage=5;f.hold=81 end
+	else
+		f.hold=f.hold-1
+		if f.hold==0 then return true end -- 203e8 -> 3dd4
+	end
+	return false
+end
+
+return {new=new,enter=enter,advance=advance}

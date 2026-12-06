@@ -19,14 +19,26 @@ struct ic_hud
 	bank: u16
 	size: word
 end
-local glyphs<const>: *ic_hud = rom.resource('ic_goal').addr+96
+local glyphs<const>: *ic_hud = rom.resource('ic_goal').addr+144
 struct ic_cell
 	x: u8
 	y: u8
 	tile: u16
 end
 
-local directory,cells,pens,grass_bank,grass_clut,hud_mode,active_pitch
+struct ic_color_patch
+	row: u16
+	x: u16
+	count: u16
+	source: u16
+	offset: word
+end
+local flags<const> = rom.resource('ic_flags').addr
+local colors<const> = rom.resource('ic_colors').addr
+local patch_count<const>: *word = colors
+local patches<const>: *ic_color_patch = colors+4
+local directory,cells,pens,grass_bank,grass_clut,hud_mode,active_pitch,hud,cluts
+local previous_home,previous_away,previous_member
 local field_pages<const> = {}
 local field_modes<const>,tile_modes<const>,tile_origins<const>,banks<const> = {},{},{},{}
 bss tile_tags: word[1024]
@@ -53,7 +65,7 @@ local init<const> = function()
 		field_modes[i]=gp0.palette8_draw_mode(page.x,0,page.y,0)
 		field_pages[i]=page
 	end
-	local hud<const> = vram.allocate(128,256,128,256)
+	hud=vram.allocate(128,256,128,256)
 	hud_mode=gp0.palette8_draw_mode(hud.x,0,hud.y,0)
 	upload(&glyphs[49],hud.x,hud.y,128,256)
 	local atlas<const> = rom.resource('ic_players').addr
@@ -68,7 +80,7 @@ local init<const> = function()
 	end
 	local kits<const> = rom.resource('ic_cluts')
 	local rows<const> = kits.len//132
-	local cluts<const> = vram.allocate(64,rows,16,1)
+	cluts=vram.allocate(64,rows,16,1)
 	local p=kits.addr
 	for row=0,rows-1 do
 		local index<const>: *word = p
@@ -78,13 +90,34 @@ local init<const> = function()
 	end
 end
 
+-- Only replace the CLUT segments and the three resident HUD flags owned
+-- by the changed team. All other sprite/PF rows survive field entry.
+local bind_teams<const> = function(home,away,member)
+	if home==previous_home and away==previous_away and member==previous_member then return end
+	local n<const> = *patch_count
+	local data<const> = colors+4+n*sizeof(ic_color_patch)
+	for i=0,n-1 do
+		local p<const>: *ic_color_patch = &patches[i]
+		local id,changed
+		if p->source==0 then id=home;changed=home~=previous_home
+		elseif p->source==1 then id=away;changed=away~=previous_away
+		else id=home*8+member;changed=home~=previous_home or member~=previous_member end
+		if changed then upload(data+p->offset+2*p->count*id,cluts.x+p->x,cluts.y+p->row,p->count,1) end
+	end
+	if home~=previous_home then upload(flags+2304*home,hud.x+32,hud.y+160,72,16) end
+	if away~=previous_away then upload(flags+2304*away,hud.x+32,hud.y+176,72,16) end
+	previous_home,previous_away,previous_member=home,away,member
+end
+
 -- 6c12 selects the tile-strip descriptor. A pitch change replaces the
 -- indexed VRAM pages; both pitches never need to be resident together.
-local select_pitch<const> = function(pk)
-	if active_pitch==pk then return end
-	active_pitch=pk
+local active_shade
+local select_pitch<const> = function(pk,shade)
+	if active_pitch==pk and active_shade==shade then return end
 	local src=rom.resource(pk and 'ic_pk_pitch' or 'ic_pitch').addr
-	upload(src,grass_clut.x,grass_clut.y,256,1);src=src+512
+	upload(src+512*shade,grass_clut.x,grass_clut.y,256,1);active_shade=shade
+	if active_pitch==pk then return end
+	active_pitch=pk;src=src+(pk and 512 or 2048)
 	for i=0,(pk and 5 or 9) do
 		local page<const> = field_pages[i]
 		upload(src,page.x,page.y,128,256);src=src+65536
@@ -201,6 +234,12 @@ local draw<const> = function(batch,graphic,palette_offset,x,y,unit,height,mirror
 				p[0]=cell_color
 				p[1]=gp0.pair16(x0,y0);p[2]=clut|gp0.uv(u0,v0)
 				batch.word_count=batch.word_count+3
+			elseif unit>256 or height>256 then
+				local l<const>,r<const> = math.max(0,x0),math.min(320,x1)
+				local t<const>,b<const> = math.max(0,y0),math.min(224,y1)
+				local du<const>,dv<const> = u1<u0 and -1 or 1,v1<v0 and -1 or 1
+				quad(batch,l,r,t,l,r,b,u0+du*((l-x0)*16//(x1-x0)),u0+du*((r-1-x0)*16//(x1-x0)),
+					v0+dv*((t-y0)*16//(y1-y0)),v0+dv*((b-1-y0)*16//(y1-y0)),clut,tile_modes[page])
 			else quad(batch,x0,x1,y0,x0,x1,y1,u0,u1,v0,v1,clut,tile_modes[page]) end
 			queued_tile[slot]=generation
 		end
@@ -210,4 +249,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,start_background=start_background,select_pitch=select_pitch,lighting=lighting,ground=ground,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}
+return {init=init,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,ground=ground,hud=hud_glyph,banner=banner,draw=draw,submit=submitted}

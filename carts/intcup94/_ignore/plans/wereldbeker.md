@@ -1,0 +1,43 @@
+# Wereldbeker – zeven speelbare velden (World 2.2O)
+
+**Status:** de overwinning eindigt niet meer op het scoreblad. Eén credit kan zonder nieuwe inworp zes tegenstanders selecteren en zeven duels afwerken. Na de zevende winst verschijnt de originele vierregelige **YOU ARE SUPER HERO**-kaart, daarna de aftiteltekst en GAME OVER. Dit is **geen** claim dat de volledige arcade inclusief alle cinematografie, overtredingen, menu's en muziek is gereconstrueerd.
+
+| Origineel | Eigenaar in de cart | Controle |
+|---|---|---|
+| `1f868/2014a/20536` (World-roster), `201ee..203e8` | `game/cup.lua`: één RNG-woord bepaalt waar het rondlopen door de landentabel begint. Het eigen en de verslagen landen vallen af. Na een actieflank of time-out stopt de wijzer niet onmiddellijk: de reeks 4/8/8 en de laatste 1–4 stappen horen bij de uitkomst. | Alle zes handmatig gestopte selecties tegen dezelfde 68020-ingangstoestanden. Onafhankelijke timeout- en herkansingstest. |
+| `3dd4/2f3a4/2f3ce/6e30` | `game/match.lua`: ronde, moeilijkheid, tegenstander, totale persoonlijke score en veldkleur. Een betaalde herkansing behoudt de ronde en tegenstander. Na winst vervangt uitsluitend het nieuwe duel de 22 spelers, bal en wedstrijdklok. | MAME via de fysieke knoppen na zes keer 1–0: VS tegen Frankrijk, Bulgarije, Duitsland, Mexico, Kameroen, Engeland en GOS; CPU-niveaus 3, 6, 9, 12, 15, 18 en 21. **Geen vast speelschema:** andere speltoestand/stopmomenten leveren andere opponenten. |
+| `dc54/dca6, daaa/db9c/dc14, 2f246, 300a0, 2e806` | `team_data.py → game/teams.lua → player/keeper/formation/attack`: rol, twee verschillende aftrappen, looplanen, passkandidaten, basissterkte en CPU-niveau. Per veldspeler verwijzen twee adressen rechtstreeks naar zijn ROM-rij. De CPU-keepersnelheid krijgt de oorspronkelijke halve snelheidstoeslag. | USA/Frankrijk-veld-, redding-, duel- en hervattingstests blijven dezelfde oorspronkelijke uitkomsten eisen; de toernooitest speelt ook op elk volgend veld tot na balcontact en de eerste lopende seconde. |
+| `13744/14190/22436/225b2, 1eafe, 6e58, 23726..237f8` | `team_colors.py, score_art.py, pitch_art.py, video/indexed.lua, scoreboard.lua`: echte tenues, keepers, beide banken, HUD-vlaggen, het eigen type doelpuntcoach, veldkleur en van 1ST GAME tot FINAL GAME. De match wisselt de betreffende paletsegmenten en de drie vlagfasen, niet alle spelafbeeldingen. | Zie de ronde-twee-opname van de debugcart. Kleuren blijven vijfbit; de paletten zijn geen afgeleiden van een screenshot. Niet ieder land/ieder tenue is afzonderlijk pixelvergeleken. |
+| `1fb56/1fcd0, 20502/2062a, 20092/23646/23b70` | `cup_art.py, video/result_card.lua`: verschillende achtergrondstroken en spelers per ronde; de echte vlaggen, FIX-landcodes, 1P-rand en klok, en het originele kampioensbeeld. | Hele gestabiliseerde roulette én kampioensbeeld **71.680/71.680** pixels elk in 5-bit RGB tegen MAME. De acht zwarte randlijnen van 320×240 zijn geen deel van de 320×224 arcade-uitvoer. De intrede en uitzoom zijn hiermee niet pixelbewezen. |
+| `20282/2031a/200b8` | `sound_bank.py, game/cup.lua, full_time.lua`: selectieklik 5F, bevestiging 2A en kampioenscue 49. | Nieuwe 2A/49 als aparte World-notecommando's aangeboden aan de originele audiocpu; ES5505-key-ons en ROM-instrumentgrenzen gecontroleerd (respectievelijk bankhelft/instrument 0/20 en 1/28). Geen mix, zelf ingesproken uitroep of verzonnen muziek. |
+| `25c90/2617c/26608/27c46/27494/27220/272f8/3e5e` | `staff_roll.py, game/staff_roll.lua, video/staff_roll.lua`: RNG-keuze en beginlens van de drie films, de World-titel, het rijprogramma met namen en uitgavetekst, duur van de muziektaken en overslaan op een actieflank. | Twee cold boots van de originele kast, met en zonder overslaan. Voor film 3: `25c90=27c1, 27220=289f`; automatische uitgang op `3e72`, met spelerinvoer op `2994`. BMSX keert terug naar het titelscherm of, met een resterend krediet, naar het betaalde startscherm. |
+
+## Welke proeven spelen echt voetbal?
+
+* **Zonder score- of tijdinjectie:** `tests/cup_play_assert.lua` bedient alleen knoppen vanaf een lege kast; leest de actuele bal/speler en schiet en verdedigt. De BLua32-cart won **3–0**, gebruikte de roulette en ging met dezelfde credit naar het tweede veld. Dit is een test van de echte gameticks, niet zeven natuurlijke zeges of een native videosessie.
+* **Hele route:** `tests/cup_screen_assert.lua` start met de echte munt- en startknoppen, speelt op elk nieuw veld en bedient de roulette. Net als bij de originele MAME-vergelijking worden alleen klok en score verkort na de aftrap; voor de eerste beeldvergelijking ook het gemeten RNG-ingangswoord. Niet-geobserveerde wachtticks lopen door dezelfde controller, zonder zeven keer de hele animatie op de host te presenteren. De cart maakt de nieuwe teams, opstellingen en resultaten zelf. Geen test schrijft een volgende scène, ronde of geselecteerd land.
+* 15 normale WSL-Libretro-replays (zonder debug-ROM); dit zijn fysieke routes voor o.a. twee doelrichtingen, doeltrap, inworp, continue en PK, **niet** een ongeknipte native bekerfinale. De betaalde shootout blijft bereikbaar na een betaald gelijkspel. Geen Mini- of browsertiming gemeten.
+
+## Opnieuw uitvoeren
+
+De particuliere, geaudite World-ROM blijft buiten Git. Geen engine-, BIOS- of cartlib-pin. Bij deze meting: engine uit master `b729143f1`, M68020-programma SHA-256 `8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f`, releasecart `11a4238fd55d140344ec1132fa6addacdbe1592ca7ce5cbb278a2eb0960f56f6`. Deze identificaties dienen uitsluitend om de proef te herleiden. De MAME-runner verwacht een werkende MAME-omgeving (op deze WSL-host de al gebruikte MAME-librarymap in `LD_LIBRARY_PATH` en headless SDL/Qt).
+
+```sh
+S=carts/intcup94/_ignore/tools; T=carts/intcup94/tests; O="$PWD/.bmsx/intcup94/eigen-beker"
+mkdir -p "$O"
+python3 "$S/prepare_cart.py" "$ROMS/intcup94.zip"
+npm run build:toolchain:cart -- intcup94
+npm run build:toolchain:cart -- intcup94 --debug
+for test in "$T"/*_assert.lua; do
+  n=$(basename "$test" _assert.lua)
+  npm run test:exec -- node dist/host_headless_tooling.debug.js --debug --test "$test" \
+      --capture-dir "$O/guest-$n" intcup94 || exit 1
+done
+npm run test:exec -- python3 "$S/capture_cup.py" --mame "$MAME" --rom-dir "$ROMS" --out "$O/mame"
+npm run test:exec -- python3 "$S/capture_cup.py" --mame "$MAME" --rom-dir "$ROMS" --skip-credits --out "$O/mame-skip"
+npm run test:exec -- python3 "$S/cup_pixels.py" "$O/mame" "$O/guest-cup_screen"
+```
+
+**Kosten en referenties:** 2.712 bytes voor de directory en gedeelde formaties, 261 bytes land-/sterktetabellen en 870 bytes aftitelopdrachten in gemapte ROM. Vlaggen voor alle landen: 92.160 bytes in ROM; alleen de twee actieve landen (4.608 bytes) bezetten hun bestaande HUD-ruimte. Patroonpagina's blijven gedeeld; kleurwissels schrijven geen atlas opnieuw. `ic_colors` bevat 71.100 ROM-bytes aan uploads en gedeelde segmenten. Het VRAM-werkgebied bevat nog steeds 10 mogelijke veldpagina's, één HUD-pagina en 4 sprite-cachepagina's, geen nieuwe volledige framebuffers. Vooraf bestudeerd: [MAME F3's FIX/PF- en sprite-eigenaren](https://github.com/mamedev/mame/blob/master/src/mame/taito/taito_f3_v.cpp) en [Google Research Football: Team::InitPlayers / Mirror](https://github.com/google-research/football/blob/master/third_party/gfootball_engine/src/onthepitch/team.cpp) voor eigendom van opstelling/spelers. De spelregels komen uit de World-ROM, niet uit die tweede referentie.
+
+**Nog af te maken:** de echte betaalde lid- en landkeuze vóór de eerste aftrap (`1b600, 1b794/1b7d2 → 1f868`; nu de gedocumenteerde VS/Frankrijk-start), meerspeler, overtredingen/kaarten, overige speciale acties en geluids-/muzieksequenties. De drie eindfilms missen nog afzonderlijke spelers-/confettichoreografie, camera- en rastereffecten; de aftiteling is géén volledige pixelreconstructie van die films. De natuurlijke volledige zevenrondenrun en werkelijke doelhardwarekosten blijven aparte acceptatieproeven.

@@ -8,13 +8,12 @@ local q<const>: *u16 = geo.cosine
 
 -- db22 / 110d4 / 1174a. A goalkeeper has his own live task: the field
 -- player's role, dribble and nearest-player scans do not run in this slot.
-local new<const> = function(side,difficulty)
-	local stats<const>: *u8 = geo.team_stats+side*7
-	local rows<const>: *u16 = geo.formation+(side*11+10)*6
+local new<const> = function(team,side,difficulty)
+	local rows<const>: *u16 = team.formation+60
 	local x<const>,y<const> = s16(side==0 and rows[1] or -rows[1]),rows[2]
-	local reach<const> = math.max(0,15-stats[5])+32-difficulty
+	local reach<const> = math.max(0,15-team.catch)+32-difficulty
 	return {side=side,slot=10,goals=0,face=0,x=x,y=y,z=0,draw_z=0,fx=(x<<16)|(x<0 and 65535 or 0),fy=y<<16,fz=0,
-		facing=side==0 and 128 or 0,walk=stats[2]-5,kit=side,
+		facing=side==0 and 128 or 0,walk=team.keeper_walk,kit=side,
 		arc_x=0x340+reach*8,arc_y=0x600+reach*4,walking=false,closing=false,
 		break_left=0,break_frame=0,break_cell=0,gait=0,graphic=0xe7d,layer2=0,layer3=0,has_ball=false,
 		service=0,service_tick=0,layer4=0,plain=0,boost=0,command=63,last_command=63,distance=65535,seen_kick=0,flight=false,mode=0,motion=0,line_x=0,line_y=0,

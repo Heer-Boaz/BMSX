@@ -5,6 +5,7 @@ local title<const> = require('video/title')
 local finish<const> = require('game/full_time')
 local result_screen<const> = require('video/full_time')
 local card<const> = require('video/result_card')
+local credits_scene<const> = require('video/staff_roll')
 local shootout<const> = require('video/penalties')
 local scoreboard<const> = require('video/scoreboard')
 local stadium<const> = require('video/stadium')
@@ -21,10 +22,10 @@ bss row_scales: word[65]
 bss row_lines: word[65]
 bss visible_bands: word[64]
 bss band_radius: word[64]
-local projected_y,projected_lens,projected_pk,band_count
+local projected_y,projected_lens,projected_pk,band_count,bound_teams
 
 local turf<const> = function(m,pk)
-	art.select_pitch(pk)
+	art.select_pitch(pk,(pk or m.round==1) and 0 or m.turf+1)
 	local rows<const>,stride<const> = pk and 64 or 52,pk and 3 or 5
 	local lens<const> = m.tracking.projected_angle|(m.tracking.projected_focal<<8)
 	if m.scroll_y~=projected_y or lens~=projected_lens or pk~=projected_pk then
@@ -68,14 +69,21 @@ local present<const> = function(m,target)
 	if m.phase<0 then
 		art.lighting(false);title.draw(batch,m);art.submit(batch);return
 	end
+	if bound_teams~=m.teams then
+		art.bind_teams(m.cup.home,m.teams[1].id,m.cup.member);bound_teams=m.teams
+	end
 	local f<const> = m.result
 	art.lighting(f and f.portrait>=0)
 	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
 		art.lighting(false)
 		result_screen.stadium(batch,m.score);art.submit(batch);return
 	end
-	if f and (f.scene==finish.qualified and f.age>=65 or f.scene==finish.opponent_select) then
-		card.draw(batch,f,m.score);art.submit(batch);return
+	if f and f.scene==finish.credits_roll then
+		batch:rect(0,0,320,224,0xff000000)
+		turf(m,false);credits_scene.draw(batch,f);art.submit(batch);return
+	end
+	if f and (f.scene==finish.qualified and f.age>=65 or f.scene==finish.opponent_select or f.scene==finish.champion) then
+		card.draw(batch,m);art.submit(batch);return
 	end
 	batch:rect(0,0,320,224,0xff15252b)
 	if m.shootout and not (f.scene==finish.qualified and f.age>=65) then
@@ -184,7 +192,7 @@ local present<const> = function(m,target)
 	end
 	scoreboard.draw(batch,m)
 	if f then
-		if f.scene==finish.qualified then card.draw(batch,f,m.score)
+		if f.scene==finish.qualified then card.draw(batch,m)
 		else result_screen.on_pitch(batch,f) end
 	end
 	art.submit(batch)

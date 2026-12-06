@@ -1,14 +1,51 @@
+local finish<const> = require('game/full_time')
 local art<const> = require('video/indexed')
 -- 1fb56 replaces two eight-line bands per PF rectangle. The released
 -- pitch is still underneath the first bands; there is no framebuffer dump.
-local draw<const> = function(batch,f,s)
-	local last<const> = math.min(13,(f.age-39)//2)
-	for i=0,last do art.draw(batch,0x1a00+i,0,0,i<<4,256,256) end
-	if f.age>=84 then
-		local x<const> = 240-f.player_x//65536
-		for i=0x18,0x1d do art.draw(batch,i,0,x,208,256,256) end
+rodata player_first: u8[] = {0x18,0x1e,0x21,0x24}
+rodata slot_x: u16[] = {160,112,64,32,32,32,64,112,160,208,256,288,288,288,256,208}
+rodata slot_y: u16[] = {213,213,197,165,133,101,69,53,53,53,69,101,133,165,197,213}
+-- 20444: the FIX name is anchored to its flag, on the line under
+-- the marker. 20502 draws the P1 border independently of PF scrolling.
+local opponent<const> = function(batch,f,round)
+	if f.age<3 then return end
+	local offset<const> = f.scroll_x//65536-48
+	for i=0,15 do
+		art.draw(batch,0x1b10+f.deck[i],0,304-slot_x[i]+offset,228-slot_y[i],256,256)
 	end
-	if f.age>=83 and f.age<=348 then
+	art.draw(batch,0x1b38,0,80+offset,95,256,256)
+	art.draw(batch,0x1b39+round,0,144+offset,63,256,256)
+	if f.stage>0 then
+		local x<const>,y<const> = 320-slot_x[f.cursor],240-slot_y[f.cursor]
+		if f.stage<5 then
+			art.draw(batch,0x6,0,320-slot_x[f.marker],240-slot_y[f.marker],256,256)
+			art.draw(batch,0x1b50+f.deck[f.cursor],0,x-8,y-3,256,256)
+		end
+		local sec<const> = f.timer==0 and 0 or (f.timer-1)//64
+		if sec>=10 then art.draw(batch,0x1b81,0,144+offset,127,256,256) end
+		art.draw(batch,0x1b80+sec%10,0,160+offset,127,256,256)
+	end
+end
+
+local draw<const> = function(batch,m)
+	local f<const>,s<const>,round<const> = m.result,m.score,m.round
+	local result<const> = f.scene==finish.qualified
+	local last<const> = result and math.min(13,(f.age-39)//2) or 13
+	local bands<const> = (round==1 or round==5) and 0x1a00 or 0x1b00
+	for i=0,last do art.draw(batch,bands+i,0,0,i<<4,256,256) end
+	if not result or f.age>=84 then
+		local x<const> = 240-f.player_x//65536
+		local first<const> = player_first[(round-1)&3]
+		for i=first,first+(first==0x18 and 5 or 2) do art.draw(batch,i,0,x,208,256,256) end
+	end
+	if f.scene==finish.opponent_select then opponent(batch,f,round)
+	elseif f.scene==finish.champion and f.age>=129 then
+		local dx<const> = math.max(0,320-(f.age-129)*8)
+		art.draw(batch,0x1b46,0,32+dx,16,256,256)
+		art.draw(batch,0x1b47,0,80+dx,64,256,256)
+		art.draw(batch,0x1b48,0,112+dx,112,256,256)
+		art.draw(batch,0x1b49,0,160+dx,160,256,256)
+	elseif result and f.age>=83 and f.age<=348 then
 		local x<const> = 321-f.scroll//64
 		art.draw(batch,0x1900+s.portrait,0,x+16,64,256,256)
 		if f.age>=87 then

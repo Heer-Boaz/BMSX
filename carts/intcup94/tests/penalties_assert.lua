@@ -1,10 +1,11 @@
+local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local penalties<const> = require('game/penalties')
 local finish<const> = require('game/full_time')
 -- Entry at 3ee6. These two observations have the same regulation score
 -- and random word. Only physical player switches differ from here onward.
 local route<const> = function(played)
-	local m<const> = match.new()
+	local m<const> = match.new(cup.new(0x13,0),6,1,3,0)
 	m.score.goals[0],m.score.goals[1]=1,1
 	m.rng=0x0d4a;m.phase=5;m.result={scene=finish.penalties,age=0,portrait=-1}
 	m.tick=0x2dba+1-m.field_clock;penalties.begin(m)

@@ -1,0 +1,94 @@
+local cabinet<const> = require('game/cabinet')
+local cup<const> = require('game/cup')
+local match<const> = require('game/match')
+local finish<const> = require('game/full_time')
+
+-- MAME 2.2O at 20092. Clock/score and RNG are input observations,
+-- not prescribed teams, cursors, results, formations or next scenes.
+rodata entry: u16[] = {0x409,0xac63,0xc7d9,0x02c9,0x940b,0xa51e}
+rodata commits: u16[] = {0x101,0xe3,0xf7,0x109,0xfd,0xdf}
+rodata opponents: u8[] = {0x1e,0,0x23,0x0c,0x16,0x0b}
+rodata shades: u8[] = {1,0,1,2,1,2}
+
+local full_time<const> = function(m,home,away)
+	m.score.minutes=0;m.score.seconds=0;m.score.goals[0],m.score.goals[1]=home,away
+	match.advance(m,0)
+end
+
+-- Seven real field entries in one fixture; reserve six post-win midfield windows.
+return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_fields=406425600},tests={
+	six_arcade_routers_build_seven_different_fields=function()
+		local m=match.new(cup.new(0x13,0),6,1,3,0)
+		m.credits=2;m.score.total=4
+		for i=0,5 do
+			m.rng=entry[i];full_time(m,1,0)
+			for t=1,480 do match.advance(m,0) end
+			local f<const> = m.result
+			assert(f.scene==finish.opponent_select and f.age==0)
+			for t=1,commits[i]+81 do
+				local _,next<const> = match.advance(m,t==103+3*i and 16 or 0)
+				if t==36 then
+					assert(f.timer==704 and f.cursor==0)
+					local seen={}
+					for j=0,15 do assert(not seen[f.deck[j]] and not m.cup.excluded[f.deck[j]]);seen[f.deck[j]]=true end
+				end
+				if i==0 and t==103 then assert(f.stage==2 and f.timer==637 and f.cursor==1 and f.dwell==2) end
+				if t==commits[i] then assert(f.next_team==opponents[i],'20356 round '..m.round) end
+				if next then
+					assert(t==commits[i]+81 and next.round==m.round+1 and next.cup==m.cup)
+					assert(next.credits==2 and next.score.total==4 and next.score.goals[0]==0)
+					m=next
+				end
+			end
+			assert(m.teams[1].id==opponents[i] and m.turf==shades[i] and m.difficulty==6+i*3)
+			-- No setup snapshot: the original formation runs in, takes the
+			-- kickoff and plays on the new opponent's own role/lane records.
+			for t=1,400 do match.advance(m,0) end
+			assert(m.phase==1 and m.owner and m.score.seconds<30)
+		end
+		full_time(m,1,0)
+		for t=1,480 do match.advance(m,0) end
+		assert(m.round==7 and m.result.scene==finish.champion and not m.result.deck)
+		for t=1,338 do match.advance(m,0) end
+		assert(m.result.scene==finish.credits_roll)
+	end,
+	credits_end_without_input_and_return_unspent_coins=function()
+		local m=match.new(cup.new(0x13,0),0xb,7,21,2)
+		m.credits=2;m.rng=0x2a2f
+		full_time(m,1,0)
+		for t=1,480+338 do cabinet.advance(m,0) end
+		assert(m.result.ending==3 and m.result.scene==finish.credits_roll)
+		local presented=false
+		for t=1,5809 do
+			cabinet.advance(m,0)
+			if m.result.publisher then presented=true end
+			if t==5808 then assert(m.result.scene==finish.credits_roll) end
+		end
+		assert(presented and m.result.scene==finish.game_over)
+		for t=1,360 do local _,next<const> = cabinet.advance(m,0);if next then m=next end end
+		assert(m.phase==cabinet.start and m.credits==2)
+	end,
+	roulette_times_out_without_player_and_continue_keeps_country=function()
+		local m=match.new(cup.new(0x13,0),0x1e,2,8,1)
+		full_time(m,2,0)
+		for t=1,480+36+703 do match.advance(m,0) end
+		assert(m.result.scene==finish.opponent_select and m.result.stage==1 and m.result.timer==1)
+		match.advance(m,0);assert(m.result.stage==2 and m.result.timer==0)
+		local replacement
+		for t=1,280 do local _,next<const> = match.advance(m,0);if next then replacement=next;break end end
+		assert(replacement.round==3 and replacement.difficulty==12 and replacement.teams[1].id~=0x1e)
+		local original<const> = replacement.teams[1].id
+		full_time(replacement,0,3)
+		for t=1,165 do match.advance(replacement,0) end
+		match.advance(replacement,64);match.advance(replacement,128)
+		for t=1,200 do
+			local _,next<const> = match.advance(replacement,0)
+			if next then
+				assert(next.cup==replacement.cup and next.round==3 and next.teams[1].id==original)
+				assert(next.difficulty==8 and next.turf==replacement.turf and next.credits==0)
+				return
+			end
+		end
+		error('paid continue never resumed')
+	end,
+}}

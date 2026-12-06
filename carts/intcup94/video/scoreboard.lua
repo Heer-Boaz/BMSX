@@ -45,8 +45,8 @@ local draw<const> = function(batch,m)
 		if p.frame~=-1 then
 			local x,y=side==0 and 16 or 224,144
 			if p.action==4 then
-				-- 225b2: the USA class offsets VRAM by 4, France by 0x100.
-				if side==0 then x=x-16 else y=y-32 end
+				-- 225b2: the three coach classes have different PF offsets.
+				if p.coach==1 then x=x-16 elseif p.coach==0 then y=y-32 else y=y-48 end
 			end
 			local fade<const> = (s.age-34)//3
 			local delta<const> = fade<15 and 16+fade*2 or 0
@@ -55,7 +55,9 @@ local draw<const> = function(batch,m)
 	end
 	if s.caption~=0 then
 		local x<const> = caption_x[s.caption-1]
-		art.draw(batch,0x189f+s.caption,0,x+s.slide,96,256,256)
+		if s.caption==1 and m.round~=1 then
+			art.draw(batch,0x1b40+m.round-2,0,(m.round==7 and 0 or x)+s.slide,96,256,256)
+		else art.draw(batch,0x189f+s.caption,0,x+s.slide,96,256,256) end
 	elseif s.last_zoom>=0 and s.zoom>=0 then
 		-- 61e/6cc: X scroll is explicitly a publication behind Y. The
 		-- line zoom travels with X. 1d236: X=(342-149)*zoom; MAME F3

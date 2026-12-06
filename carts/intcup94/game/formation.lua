@@ -1,7 +1,6 @@
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
 local s16<const> = require('game/words').signed16
-local lanes<const>: *u8 = geo.lanes
 local columns<const>: *u16 = geo.lane_x
 
 -- 2f1d2/2f2e6: open play can keep a previously issued target; 1780a
@@ -10,7 +9,8 @@ local choose<const> = function(m,a,bx,by,keep)
 	local r<const> = rng(m)
 	local col=math.min(11,math.max(0,(bx+0x1800)//1024))
 	if a.side~=0 then col=11-col end
-	local lane<const> = lanes[(a.side*10+a.role)*12+col]&127
+	local lanes<const>: *u8 = a.lanes
+	local lane<const> = lanes[col]&127
 	if keep and a.lane==lane then return end
 	local y=((lane&0x70)<<6)+(((r>>8)~128)-128)*2+0x300+(by>=0xd00 and 0x400 or 0)
 	local x=s16(columns[lane&15]);if a.side~=0 then x=-x end
