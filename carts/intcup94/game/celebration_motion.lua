@@ -28,13 +28,15 @@ end
 -- 24106/24212: DIVS.L in both axes; latch the point reached, not a snap
 -- to the destination. 24252 can consume two steps on a single *offscreen*
 -- tick while returning home. The second step has no facing or pose call.
-local line<const> = function(m,a,x,y,speed,quick,clamp)
+local leg<const> = function(a,x,y,speed)
 	local dx<const>,dy<const> = x-a.x,y-a.y
 	local h<const>,distance<const> = geo.polar(dx,dy)
-	local n=distance//speed
-	local vx,vy
-	if n==0 then vx,vy=dy,dx;n=1
-	else vx,vy=divs(dx<<16,n),divs(dy<<16,n) end
+	local n<const> = distance//speed
+	if n==0 then return h,1,dy,dx end
+	return h,n,divs(dx<<16,n),divs(dy<<16,n)
+end
+local line<const> = function(m,a,x,y,speed,quick,clamp)
+	local h<const>,n,vx<const>,vy<const> = leg(a,x,y,speed)
 	local fx,fy=a.x<<16,a.y<<16
 	while n>0 do
 		turn(a,h)
@@ -49,7 +51,7 @@ local line<const> = function(m,a,x,y,speed,quick,clamp)
 		end
 		wait()
 	end
-	return vx,fx,fy
+	return vx,fx,fy,h
 end
 
 -- 24302/2432e/2440e: one bend uses (control.high+1) repeated
@@ -83,7 +85,7 @@ local curved<const> = function(m,a,x,y,control,speed,quick,clamp)
 		local h<const> = geo.polar(x-a.x,y-a.y)
 		if bend(a,h,control,speed,0xb9,80,clamp,false) then a.facing=h;break end
 	end
-	line(m,a,x,y,speed,quick,clamp)
+	return line(m,a,x,y,speed,quick,clamp)
 end
 
 local pursue<const> = function(a,x,y,control,speed)
@@ -110,5 +112,5 @@ local home<const> = function(m,a)
 	local x<const>,y<const> = rows[idx+1],rows[idx+2]
 	return a.side==0 and x or -x,y
 end
-return {line=line,curved=curved,bend=bend,turn=turn,pursue=pursue,sequence=sequence,home=home,
+return {leg=leg,line=line,curved=curved,bend=bend,turn=turn,pursue=pursue,sequence=sequence,home=home,
 	offsets=offsets,blob=blob,stride=stride}

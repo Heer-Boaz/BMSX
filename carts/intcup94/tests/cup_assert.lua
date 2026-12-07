@@ -17,7 +17,7 @@ local full_time<const> = function(m,home,away)
 end
 
 -- Seven real field entries in one fixture; reserve six post-win midfield windows.
-return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_fields=406425600},tests={
+return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_fields=406425600,credits_end_without_input_and_return_unspent_coins=406425600},tests={
 	one_or_two_paid_members_publish_their_own_card=function()
 		for n=1,2 do
 			local c<const> = cup.new(0x0b,7,1)

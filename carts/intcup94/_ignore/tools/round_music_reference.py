@@ -47,7 +47,9 @@ def ending(folder,enter):
     end,=[t for p,t in rows if p=='8210' and t>start]
     over,=[t for p,t in rows if p=='8106' and t>end]
     fades=[t for p,t in rows if p=='89106e005200' and start<t<end]
-    assert start==enter+222 and over==end+26
+    film,=[int(p[-1],16) for line in (folder/'debug.log').read_text().splitlines()
+           if (p:=line.split()) and p[0]=='CUP' and p[2]=='25D8E' and enter<=int(p[1],16)<start]
+    assert film in (1,2,3) and start==enter+(222 if film==3 else 218) and over==end+26
     # 272f8 initializes D7=1 for the timeout. A pad branches to 2730a
     # with the existing palette divider (1..8), even if 9E is now due.
     exit_loop=[(int(p[1],16),int(p[2],16)) for line in (folder/'debug.log').read_text().splitlines()

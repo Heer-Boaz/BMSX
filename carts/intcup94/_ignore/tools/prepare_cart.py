@@ -13,6 +13,8 @@ from update_manifest import parse_driver
 from powergoal.roms import audit_roms, reconstruct
 from cartridge_art import pack_players
 from pitch_art import pack_pitch
+from film_art import pack_confetti
+from staff_roll import pack_film
 from stadium_art import pack_stadium
 from team_data import pack_player_info, pack_teams
 from selection_art import pack_selection
@@ -50,8 +52,8 @@ for p,n in ((0x10954,35),(0x10a22,33)):
     special+=struct.pack(f'<{n}H',*struct.unpack_from(f'>{n}H',program,p))
 special+=program[0x10bc6:0x10bce]+program[0x10bdc:0x10be4]
 (out/'ic_special.bin').write_bytes(special)
-(out/'ic_ending_lens.bin').write_bytes(b''.join(
-    struct.pack('<10H', *struct.unpack_from('>10H',program,p)) for p in (0x2618e,0x26294,0x263ec)))
+pack_film(program,out)
+pack_confetti(program,regions,out)
 print('players: records, unique pen tiles, component cells, kit banks:', pack_players(program, regions, out))
 for stage in (1,8):
     print('field',stage,'texture pages, colours:',pack_pitch(program,regions,out,stage))

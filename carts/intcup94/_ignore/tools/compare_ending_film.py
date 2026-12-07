@@ -1,0 +1,97 @@
+"""Compare the three World endings' task exits and their independent visible planes.
+
+The cart never reads the captures. MAME records the actor RAM, CPU entry points,
+line RAM, palette, playfield and presented frame; the guest computes its own film.
+"""
+import argparse
+import csv
+from functools import cache
+import json
+from pathlib import Path
+import struct
+
+import numpy as np
+from stadium_pixels import sample, pixels, ref, parse_driver, audit_roms, reconstruct, flipped_tile
+
+
+def clock(folder):
+    events=[]
+    for line in (folder/'debug.log').read_text().splitlines():
+        p=line.split()
+        if p and p[0] in ('FILM','CUP'):
+            events.append((int(p[1],16),int(p[2],16)))
+    origin,=[t for t,pc in events if pc==0x25c9e]
+    at=lambda pc:[t-origin for t,k in events if k==pc]
+    start,=at(0x27494);stop,=at(0x25db2)
+    return dict(music=start,field_steps=at(0x27264),retire_cast=at(0x27276),
+                exit_edge=at(0x2730a)[0],exit_steps=at(0x2730e),stop=stop)
+
+
+def state(folder):
+    packed=(folder/'actors.bin').read_bytes()
+    with (folder/'film.csv').open() as f:
+        rows=list(csv.DictReader(f))
+    out={}
+    for age in (600,900,1500,1800,2400):
+        xy=head=0x811c9dc5
+        for i in range(22):
+            x,y,_,facing=struct.unpack_from('<4H',packed,(22*age+i)*16)
+            for word in x,y:xy=((xy^word)*16777619)&0xffffffff
+            if i<11:head=((head^facing)*16777619)&0xffffffff
+        r=rows[age]
+        out[age]=[f'{xy:08x}',f'{head:08x}',*[((int(r[k])+32768)&65535)-32768
+                        for k in ('angle','height','focal','scroll_x','scroll_y')]]
+    return out
+
+
+def compare(rom,world,manual,guest):
+    spec=parse_driver((ref/'reference/mame/taito_f3.cpp').read_text(),['intcup94'])['intcup94']
+    chips,audit=audit_roms([rom],'intcup94',specification=spec)
+    assert audit['valid']
+    regions,_=reconstruct(chips,spec)
+    @cache
+    def cell(attr,code):
+        pens=np.frombuffer(flipped_tile(regions,code,attr),np.uint8).reshape((16,16)).astype(np.int32)
+        return np.where(pens,((attr&511)<<4)|pens,0)
+    result=[]
+    for i,mid in enumerate((2529,3660,2656)):
+        src=world[i]
+        natural=clock(src);pad=clock(manual[i]);end=natural['retire_cast']
+        assert end==[[2559],[3689],[2686]][i] and pad['stop']-pad['exit_edge']==(72,65,72)[i]
+        assert natural['stop']==(5805,5805,5809)[i]
+        raster={}
+        ages=(340,900,1500,2400,*sorted((mid,3300)),5170)
+        for j,age in enumerate(ages):
+            prefix=src/f'film-{age:04}'
+            arcade=pixels(prefix.with_suffix('.png'),False)
+            bmsx=pixels(guest/f'frame_{1+7*i+j:05}.png',True)
+            obs=raster[age]=dict(equal=int(np.sum(arcade==bmsx)),raster=arcade.size)
+            if age==340:
+                for pf,title in enumerate(('credits','confetti','ground')):
+                    indices,ink,_,_=sample(prefix,pf,cell)
+                    mask=(indices!=0)&(arcade==ink)
+                    total=int(np.sum(mask));same=int(np.sum(bmsx[mask]==ink[mask]))
+                    obs[title]=[same,total]
+                    if pf<2:assert same==total and total>2500,(i,title,same,total)
+            if age==mid:
+                # Middle of an eight-tick latch window, not the scanout
+                # at its edge. Measure the actual pitch on both machines.
+                for k,frame in [('world_grass',arcade),('guest_grass',bmsx)]:
+                    obs[k]=[int(np.median((frame[190:220]>>shift)&31)) for shift in (0,5,10)]
+                assert max(abs(a-b) for a,b in zip(obs['world_grass'],obs['guest_grass']))<=1,obs
+            if age==5170:assert obs['equal']==arcade.size
+        result.append(dict(film=i+1,natural=natural,pad=pad,actors=state(src),pictures=raster))
+    return result
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('rom',type=Path);p.add_argument('guest',type=Path)
+    p.add_argument('--world',type=Path,nargs=3,required=True,help='natural lap, medals, exchange')
+    p.add_argument('--manual',type=Path,nargs=3,required=True,help='same films; pad at age 2510, 3600, 5170')
+    p.add_argument('--json',type=Path)
+    a=p.parse_args();rows=compare(a.rom,a.world,a.manual,a.guest)
+    if a.json:a.json.write_text(json.dumps(rows,indent=2)+'\n')
+    for r in rows:
+        print('World film',r['film'],'cast off',r['natural']['retire_cast'],'manual exit',r['pad']['stop'],
+              'opening PF (equal, visible):',r['pictures'][340]['credits'],r['pictures'][340]['confetti'])

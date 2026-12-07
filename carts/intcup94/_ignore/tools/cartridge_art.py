@@ -10,7 +10,7 @@ from powergoal.assets import decode_tile
 from f3_palette import packed_color
 from score_art import score_shapes
 from cup_art import cup_pens
-from staff_roll import compile_roll
+from staff_roll import compile_roll, staff_blue
 from team_colors import pack_colors
 from finish_art import finish_pens, picture
 
@@ -51,6 +51,8 @@ def pack_players(program, regions, out):
     fixed.update(range(0x136f,0x138f))  # 8658: ground spray in eight directions
     fixed.update(range(0x16af,0x16bf))  # 10d08/10d10/10dd8: torn goalmouth equipment
     fixed.update(range(0x10));fixed.update(range(0x27,0x2f))  # 1cba4 / 1cc2e / 1d52e
+    ids.update(range(0x15f6,0x1618))  # awards, medal presenter and props
+    ids.update(range(0x16e9,0x1721))  # 26fc8: four shirt-exchange strips, no field LOD
     ids.update(fixed)
     ids.update(range(0x11e5,0x11f9))  # da12: side, captain bit and physical port
     ids.update((0x1472,0x1473,0x154c))  # goalposts and ground shadow
@@ -171,7 +173,8 @@ def pack_players(program, regions, out):
     # 13ad2 and the P1 portrait palette publish skin/hair, gradient and
     # the seven USA kit colours separately. These are ROM words, not pixels
     # sampled from a captured player face.
-    for bank,base in ((0x160,0x33996),(0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x15b,0x33396),(0x15a,0x34f16),(0x143,0x33356+0x54*32),(0x144,0x33e16),(0x145,0x34c16),(0x146,0x34196),(0x147,0x34c96),(0x142,0x34dd6),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
+    palettes+=struct.pack('<I64H',0x160,0,*staff_blue(program),*([0]*32))
+    for bank,base in ((0x161,0x34096),(0x162,0x34056),(0x163,0x341d6+0x58*32),(0x15b,0x33396),(0x15a,0x34f16),(0x143,0x33356+0x54*32),(0x144,0x33e16),(0x145,0x34c16),(0x146,0x34196),(0x147,0x34c96),(0x142,0x34dd6),(0x141,0x33356+4*32),(0x140,0x336d6),(0x10e,0x337d6),(0x10f,0x13b50)):
         addrs=[base+2*i for i in range(32)]
         if bank==0x10f:
             addrs[16:25]=[0x33496+2*i for i in range(16,25)]

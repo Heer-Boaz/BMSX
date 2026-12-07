@@ -289,4 +289,4 @@ local submitted<const> = function(batch)
 	list.submit_fenced(batch)
 	generation=generation+1
 end
-return {init=init,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,face=face,banner=banner,draw=draw,submit=submitted}
+return {init=init,banks=banks,cycle=cycle,select_colors=select_colors,bind_teams=bind_teams,start_background=start_background,select_pitch=select_pitch,lighting=lighting,field_modes=field_modes,quad=quad,hud=hud_glyph,face=face,banner=banner,draw=draw,submit=submitted}

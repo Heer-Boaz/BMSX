@@ -111,10 +111,9 @@ def compare(work,assets,source):
             w=boards[name];natural=not w['action']
             duration=last.end-last.origin
             difference=duration-(w['stop']-w['staff'])*TICK
-            # The film (not its audio task) still lacks the palette divider
-            # on a late action. Report this unclosed differential rather
-            # than bless 65 ticks as the expected outcome of that route.
-            if name!='late':assert abs(difference)<.065
+            # All three routes use their live film divider. Leave room
+            # only for input/display and output sample-clock quantisation.
+            assert abs(difference)<.065,(name,difference)
             fade=last.origin+0x1374*TICK if w['fade'] else None
             groups,_=last.fader(fade)
             windows=[(.25,2.25)]

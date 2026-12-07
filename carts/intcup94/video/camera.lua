@@ -72,7 +72,7 @@ end
 -- loose ball. A new player heading must persist for 15 ticks before the
 -- camera looks ahead. Do not reverse a pan because of camera motion alone.
 local new<const> = function()
-	local c<const> = {subject=nil,lock=nil,locked=false,offset_y=0,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0,offset_x=0,frac_x=0,frac_y=0}
+	local c<const> = {pan_limit=224,subject=nil,lock=nil,locked=false,offset_y=0,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0,offset_x=0,frac_x=0,frac_y=0}
 	c.angle,c.focal,c.height=128,344,120;latch(c);return c
 end
 
@@ -116,13 +116,13 @@ local follow<const> = function(m)
 		if set then
 			-- 16ccc/16dcc carry signed Q16 remainders between camera
 			-- steps; X truncates toward zero, Y uses the upper word.
-			local xstep<const> = (math.max(-448,math.min(448,col))<<12)+c.frac_x
+			local xstep<const> = (math.max(-2*c.pan_limit,math.min(2*c.pan_limit,col))<<12)+c.frac_x
 			dx=words.divs(xstep,65536);c.frac_x=xstep-dx*65536
 			if row==0 then c.last_dy,c.frac_y=0,0 end
 			local ystep<const> = (math.max(-768,math.min(768,row))<<12)+c.frac_y
 			dy=ystep//65536;c.frac_y=ystep-words.divs(ystep,65536)*65536
 		else
-			col=math.max(-448,math.min(448,col))+8;dx=col//16
+			col=math.max(-2*c.pan_limit,math.min(2*c.pan_limit,col))+8;dx=col//16
 			if col<0 and col>=-14 then dx=0 end
 			dy=math.max(-768,math.min(768,row))//16
 			if dy==0 then c.last_dy=0 end

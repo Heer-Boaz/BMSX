@@ -5,6 +5,7 @@ local title<const> = require('video/title')
 local finish<const> = require('game/full_time')
 local result_screen<const> = require('video/full_time')
 local card<const> = require('video/result_card')
+local film<const> = require('video/ending_film')
 local credits_scene<const> = require('video/staff_roll')
 local shootout<const> = require('video/penalties')
 local scoreboard<const> = require('video/scoreboard')
@@ -36,12 +37,20 @@ local present<const> = function(m,target)
 	local g<const> = m.special
 	art.lighting(g and g.light or (f and f.portrait>=0 and 80 or 128))
 	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
-		art.lighting(128)
+		film.release();art.lighting(128)
 		result_screen.stadium(batch,m.score);art.submit(batch);return
 	end
 	if f and f.scene==finish.credits_roll then
 		batch:rect(0,0,320,224,0xff000000)
-		turf(m,batch,false);credits_scene.draw(batch,f);art.submit(batch);return
+		if f.age>=19 and not f.dark and not f.retired then
+			local level<const> = math.min(8,15-((f.mixer>>8)&15))<<4
+			if level~=0 then
+				art.lighting(level);turf(m,batch,false);film.draw(batch,m,f,level)
+			end
+		end
+		art.lighting(math.min(8,15-(f.mixer>>12))<<4)
+		if not f.retired then credits_scene.draw(batch,f) end
+		art.submit(batch);return
 	end
 	if f and (f.scene==finish.qualified and f.age>=65 or f.scene==finish.opponent_select or f.scene==finish.champion) then
 		card.draw(batch,m);art.submit(batch);return

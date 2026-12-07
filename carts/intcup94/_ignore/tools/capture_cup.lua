@@ -9,6 +9,7 @@ local e=1;local seen={};local off,ending,over=0,nil,nil
 local skip=tonumber(os.getenv('IC94_SKIP'))
 local out=os.getenv('IC94_CUP_OUT')
 local report=assert(io.open(out..'/frames.csv','w'));report:write('frame,tick,round,home,away,scene\n')
+local probe=os.getenv('IC94_FILM_READS') and dofile(os.getenv('IC94_FILM_READS'))
 local function capture(f,round,label)
  assert(not sc:snapshot(out..'/'..label..'.png'))
  report:write(string.format('%d,%d,%d,%d,%d,%s\n',f,ram:read_u16(0x408114),round,
@@ -34,10 +35,13 @@ _G.cup_capture=emu.add_machine_frame_notifier(function()
   local variant=ram:read_u16(0x412864)
   if not ending and variant>=1 and variant<=3 then ending=f end
   if ending then
+   if probe then probe(out,f-ending,ram,sc) end
    if f-ending==340 then capture(f,round,'staff') end
    if f-ending==skip then off=f+3;fields.a:set_value(1) end
   end
- elseif ending and not over then over=f end
+ elseif ending and not over then
+  over=f;if probe then probe(out,-1) end
+ end
  if f==off then fields.a:set_value(0) end
  if over and f>=over+430 then capture(f,round,'after-cup');report:close();m:exit() end
 end)

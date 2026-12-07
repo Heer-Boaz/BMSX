@@ -174,4 +174,4 @@ local concede<const> = function(m,a)
 	else repeat coroutine.yield() until not a.visible end
 	a.goal_task=nil;a.motion=4;stand(a,true)
 end
-return {new=new,advance=advance,publish=publish,concede=concede}
+return {new=new,advance=advance,publish=publish,concede=concede,stand=stand}

@@ -62,3 +62,32 @@ def compile_roll(rom):
     w,h=(v+1 for v in struct.unpack_from('>HH',rom,p))
     shapes.append((0x1c40,0x163,w,h,tile_words(rom,p+4,w*h)))
     return ops,shapes
+
+
+def staff_blue(rom):
+    # 27f86/28082/280b8: bank C0 is the first unwhitened gradient row.
+    # This task writes linear RGB directly, *not* the 3274 resistor ramp.
+    # 28108 tests bit 2 again for blue, and adds (not ORs) it at bit 1.
+    for pen in range(1,32):
+        col,=struct.unpack_from('>H',rom,0x33996+2*pen)
+        red=(col>>11&30)|(col>>3&1)
+        green=(col>>7&30)|(col>>2&1)
+        blue=((col>>3&30)+((col&4)>>1))&31
+        yield 0x8000|red|(green<<5)|(blue<<10)
+
+
+def pack_film(rom, out):
+    # Five words per 26608 key: duration, angle, elevation, focal and
+    # vertical framing. 265ba uses the current key's duration for pan too.
+    (out/'ic_ending_lens.bin').write_bytes(b''.join(
+        struct.pack(f'<{n}H',*struct.unpack_from(f'>{n}H',rom,p))
+        for p,n in ((0x2618e,25),(0x26294,30),(0x263ec,45))))
+    # 26b42 / 26dd2: both elevens consult one row per shirt number.
+    # Following the routes are byte pairs (dwell, pose) exactly as the
+    # three actor tasks consume them. No frame or per-film clock trace.
+    data=bytearray()
+    for p,n in ((0x269d4,11*8),(0x26736,10),(0x26cf0,4)):
+        data.extend(struct.pack(f'<{n}H',*struct.unpack_from(f'>{n}H',rom,p)))
+    for a,b in ((0x26a84,0x26b26),(0x26ee2,0x26f64),(0x27054,0x27062)):
+        data.extend(rom[a:b])
+    (out/'ic_ending_cast.bin').write_bytes(data)
