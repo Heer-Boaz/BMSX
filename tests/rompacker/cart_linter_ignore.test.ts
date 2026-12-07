@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 
@@ -8,9 +9,8 @@ import { lintCartSources } from '../../scripts/rompacker/cart_lua_linter_runtime
 import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_files';
 
 test('cart linter ignores non-runtime source files', async () => {
-	const root = join(process.cwd(), 'tmp', 'tests', 'rompacker', 'cart_linter_ignore');
+	const root = await mkdtemp(join(tmpdir(), 'bmsx-cart-linter-ignore-'));
 	try {
-		await rm(root, { recursive: true, force: true });
 		await mkdir(join(root, '_ignore'), { recursive: true });
 		await mkdir(join(root, 'test'), { recursive: true });
 		await writeFile(join(root, 'entry.lua'), 'return 1\n');

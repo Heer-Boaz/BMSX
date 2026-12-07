@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -8,11 +9,9 @@ import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_file
 import { lintCartSources } from '../../scripts/rompacker/cart_lua_linter_runtime';
 
 async function withCartLintFixture(name: string, source: string, run: (root: string) => Promise<void>): Promise<void> {
-	const root = join(process.cwd(), 'tmp', 'tests', 'rompacker', name);
+	const root = await mkdtemp(join(tmpdir(), `${name}-`));
 	const filePath = join(root, 'sample.lua');
 	try {
-		await rm(root, { recursive: true, force: true });
-		await mkdir(root, { recursive: true });
 		await writeFile(filePath, source);
 		await run(root);
 	} finally {

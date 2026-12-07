@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -71,14 +72,14 @@ test('Lua assets retain separate module-local and workspace source paths', async
 });
 
 test('source-only scenario roots retain library source without base compilation', async () => {
-	await rm(ROOT, { recursive: true, force: true });
+	const root = await mkdtemp(join(tmpdir(), 'bmsx-source-only-scenario-'));
 	try {
-		const resourcesRoot = join(ROOT, 'res');
-		const libraryRoot = join(ROOT, 'cartlib');
-		const scenarioPath = join(ROOT, 'tests', 'scenario_assert.lua');
+		const resourcesRoot = join(root, 'res');
+		const libraryRoot = join(root, 'cartlib');
+		const scenarioPath = join(root, 'tests', 'scenario_assert.lua');
 		await mkdir(resourcesRoot, { recursive: true });
 		await mkdir(libraryRoot, { recursive: true });
-		await mkdir(join(ROOT, 'tests'), { recursive: true });
+		await mkdir(join(root, 'tests'), { recursive: true });
 		await writeFile(join(resourcesRoot, 'entry.lua'), 'module<entry>\nreturn true');
 		await writeFile(join(libraryRoot, 'trace.lua'), "return require('cartlib/trace_storage')");
 		await writeFile(join(libraryRoot, 'trace_storage.lua'), 'return {}');
@@ -89,7 +90,7 @@ test('source-only scenario roots retain library source without base compilation'
 		const inputs = await prepareRomInputs([resourcesRoot], [...libraryFiles, scenarioPath], { kind: 'filesystem' });
 		const metadata = await getResMetaList(inputs, {
 			domain: 'cart',
-			virtualRoot: ROOT,
+			virtualRoot: root,
 			libraryLuaFiles: libraryFiles,
 			sourceOnlyLuaRootFiles: [scenarioPath],
 			sourceOnlyLuaModuleRoots: [],
@@ -112,7 +113,7 @@ test('source-only scenario roots retain library source without base compilation'
 		assert.equal(luaAssets[1].program_module, false);
 		assert.equal(luaAssets[2].program_module, true);
 	} finally {
-		await rm(ROOT, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true });
 	}
 });
 
